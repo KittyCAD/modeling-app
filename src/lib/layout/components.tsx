@@ -14,7 +14,6 @@ import type { ArtifactGraph } from '@src/lang/wasm'
 import { hotkeyDisplay } from '@src/lib/hotkeys'
 import { isDesktop } from '@src/lib/isDesktop'
 import { workspaceMenuItems } from '@src/menu/layoutMenu'
-import { DefaultLayoutToolbarID } from '@src/lib/layout/configs/default'
 import {
   canDockAtWorkspaceDivider,
   dockPane,
@@ -128,7 +127,6 @@ interface LayoutState {
     scope: string
     grip: (id: string) => PaneGripEvents
   }
-  paneHeaders?: boolean
   paneNameAlwaysShow?: boolean
   focusedPaneId?: string
   hideDockedPane?: (
@@ -189,7 +187,6 @@ interface LayoutRootNodeProps {
   /** Kind of a feature flag, remove in future */
   enableContextMenus?: boolean
   enablePaneDocking?: boolean
-  paneHeaders?: boolean
   attachPaneFocus?: (
     toggle: () => void,
     session?: PaneFocusSession
@@ -208,7 +205,6 @@ export const LayoutRootNode = memo(
     paneNameAlwaysShow = false,
     enableContextMenus = false,
     enablePaneDocking = false,
-    paneHeaders = false,
     attachPaneFocus,
   }: LayoutRootNodeProps) {
     const scope = useId()
@@ -232,15 +228,13 @@ export const LayoutRootNode = memo(
       layout: Layout
       paneId: string
     }>()
-    const availablePanes =
-      paneHeaders && enablePaneDocking
-        ? openDockPanes(layout, areaLibrary ?? nullAreaLibrary)
-        : []
-    const focusedPane =
-      availablePanes.find(({ pane }) => pane.id === selectedPaneId) ??
-      availablePanes.find(({ pane }) => pane.id === 'modeling-scene') ??
-      availablePanes[0]
-    const focusedPaneId = focusedPane?.pane.id
+    const openPaneIds = enablePaneDocking
+      ? openDockPaneIds(layout, areaLibrary ?? nullAreaLibrary)
+      : []
+    const focusedPaneId =
+      openPaneIds.find((id) => id === selectedPaneId) ??
+      openPaneIds.find((id) => id === 'modeling-scene') ??
+      openPaneIds[0]
     const focusLayout = useMemo(
       () =>
         zoomedLayout?.layout === layout
@@ -250,7 +244,7 @@ export const LayoutRootNode = memo(
     )
 
     useEffect(() => {
-      if (!paneHeaders || !enablePaneDocking) return
+      if (!enablePaneDocking) return
       const selectPane = (event: Event) => {
         const pane = event
           .composedPath()
@@ -268,10 +262,10 @@ export const LayoutRootNode = memo(
         document.removeEventListener('pointerdown', selectPane, true)
         document.removeEventListener('focusin', selectPane, true)
       }
-    }, [paneHeaders, enablePaneDocking, scope])
+    }, [enablePaneDocking, scope])
 
     useEffect(() => {
-      if (!focusedPaneId || (!focusLayout && availablePanes.length < 2)) return
+      if (!focusedPaneId || (!focusLayout && openPaneIds.length < 2)) return
       return attachPaneFocus?.(() => {
         setZoomedLayout((current) =>
           current?.layout === layout
@@ -281,7 +275,7 @@ export const LayoutRootNode = memo(
       }, focusLayout && { base: layout, projected: focusLayout })
     }, [
       attachPaneFocus,
-      availablePanes.length,
+      openPaneIds.length,
       focusedPaneId,
       focusLayout,
       layout,
@@ -325,7 +319,7 @@ export const LayoutRootNode = memo(
     }
 
     function togglePane(props: WithoutRootLayout<ITogglePane>) {
-      if (paneHeaders && props.shouldExpand)
+      if (enablePaneDocking && props.shouldExpand)
         setSelectedPaneId(props.targetNodeId)
       const current = getEditableLayout()
       applyLayoutEdit(
@@ -511,13 +505,12 @@ export const LayoutRootNode = memo(
         replaceLayoutNode,
         togglePane,
         enableContextMenus,
-        paneHeaders,
         paneNameAlwaysShow,
         focusedPaneId,
         hideDockedPane,
         addDockedPane,
-        dockablePanes: paneHeaders ? getDockablePanes() : undefined,
-        headerHosts: paneHeaders ? headerHosts : undefined,
+        dockablePanes: enablePaneDocking ? getDockablePanes() : undefined,
+        headerHosts: enablePaneDocking ? headerHosts : undefined,
         areaHosts: enablePaneDocking ? areaHosts : undefined,
         docking: enablePaneDocking ? { scope, grip } : undefined,
         // More API here if needed within nested layout components
@@ -527,7 +520,6 @@ export const LayoutRootNode = memo(
       [
         enableContextMenus,
         enablePaneDocking,
-        paneHeaders,
         paneNameAlwaysShow,
         focusedPaneId,
         focusLayout,
@@ -544,7 +536,7 @@ export const LayoutRootNode = memo(
 
     return (
       <LayoutStateContext.Provider value={providerValue}>
-        {paneHeaders && enablePaneDocking ? (
+        {enablePaneDocking ? (
           <div
             ref={workspaceRef}
             data-pane-workspace
@@ -598,16 +590,14 @@ export const LayoutRootNode = memo(
               }
               const headerId = paneId ?? area.id
               let headerHost = headerHosts.get(headerId)
-              if (paneHeaders && primary && !headerHost) {
+              if (primary && !headerHost) {
                 headerHost = document.createElement('div')
                 headerHost.className = 'contents'
                 headerHosts.set(headerId, headerHost)
               }
               return createPortal(
                 <DockPanelHeaderTarget.Provider
-                  value={
-                    paneHeaders ? (primary ? headerHost : null) : undefined
-                  }
+                  value={primary ? headerHost : null}
                 >
                   <SimpleArea
                     layout={area}
@@ -636,7 +626,6 @@ export const LayoutRootNode = memo(
     oldProps.actionLibrary === newProps.actionLibrary &&
     oldProps.enableContextMenus === newProps.enableContextMenus &&
     oldProps.enablePaneDocking === newProps.enablePaneDocking &&
-    oldProps.paneHeaders === newProps.paneHeaders &&
     oldProps.paneNameAlwaysShow === newProps.paneNameAlwaysShow &&
     oldProps.attachPaneFocus === newProps.attachPaneFocus &&
     oldProps.showDebugPanel === newProps.showDebugPanel &&
@@ -751,21 +740,17 @@ function mountedAreas(
   )
 }
 
-type OpenDockPane = { pane: Layout; group?: PaneLayoutType }
-
-function openDockPanes(layout: Layout, library: AreaLibrary): OpenDockPane[] {
+function openDockPaneIds(layout: Layout, library: AreaLibrary): string[] {
   if (layout.type === LayoutType.Simple) {
-    return layout.areaType === AreaType.ModelingScene ? [{ pane: layout }] : []
+    return layout.areaType === AreaType.ModelingScene ? [layout.id] : []
   }
   if (layout.type === LayoutType.Splits) {
-    return layout.children.flatMap((child) => openDockPanes(child, library))
+    return layout.children.flatMap((child) => openDockPaneIds(child, library))
   }
   return layout.activeIndices.flatMap((index) => {
     const pane = layout.children[index]
     if (!pane || isHiddenPane(pane, library)) return []
-    return hasPaneGroups(pane)
-      ? openDockPanes(pane, library)
-      : [{ pane, group: layout }]
+    return hasPaneGroups(pane) ? openDockPaneIds(pane, library) : [pane.id]
   })
 }
 
@@ -845,12 +830,12 @@ function horizontalHeaderTabs(
 ) {
   const hosts = children.flatMap((child, index) => {
     if (collapsed[index]) return []
-    const panes =
+    const paneIds =
       group && !hasPaneGroups(child)
-        ? [child]
-        : openDockPanes(child, library).map(({ pane }) => pane)
-    return panes.length
-      ? [{ index, first: panes[0].id, last: panes.at(-1)!.id }]
+        ? [child.id]
+        : openDockPaneIds(child, library)
+    return paneIds.length
+      ? [{ index, first: paneIds[0], last: paneIds.at(-1)! }]
       : []
   })
   const attachments = new Map<string, HeaderTabs>()
@@ -1037,7 +1022,6 @@ function PaneRail({
             />
           ) : null}
           <div
-            data-pane-dock-group
             className={`flex ${vertical ? 'flex-none flex-col' : 'min-w-max basis-0 shrink-0'}`}
             style={vertical ? undefined : { flexGrow: section.weight }}
           >
@@ -1114,8 +1098,8 @@ function SplitLayoutContents({
   spansWorkspaceWidth?: boolean
 }) {
   const ref = useRef<ImperativePanelGroupHandle>(null)
-  const { updateSplitSizes, docking, paneHeaders, areaLibrary } =
-    useLayoutState()
+  const { updateSplitSizes, docking, areaLibrary } = useLayoutState()
+  const docked = Boolean(docking)
   const children = 'children' in layout ? layout.children : undefined
   const savedSizes =
     'sizes' in layout &&
@@ -1125,7 +1109,7 @@ function SplitLayoutContents({
       : undefined
   const collapsedChildren = useMemo(
     () =>
-      paneHeaders
+      docked
         ? children?.map(
             (child, index) =>
               (paneSizeIndices !== undefined &&
@@ -1133,12 +1117,12 @@ function SplitLayoutContents({
               isFullyCollapsed(child)
           )
         : undefined,
-    [children, paneHeaders, paneSizeIndices]
+    [children, docked, paneSizeIndices]
   )
   const inheritedTabs = useContext(HeaderTabsContext)
   const headerTabs = useMemo(
     () =>
-      docking && direction === 'horizontal' && children && collapsedChildren
+      docked && direction === 'horizontal' && children && collapsedChildren
         ? horizontalHeaderTabs(
             children,
             collapsedChildren,
@@ -1151,7 +1135,7 @@ function SplitLayoutContents({
       children,
       collapsedChildren,
       direction,
-      docking,
+      docked,
       paneHeaderGroup,
     ]
   )
@@ -1326,17 +1310,16 @@ function SplitLayoutContents({
                           : undefined
                       }
                       enabled={
-                        Boolean(docking) &&
-                        ((layout.type === LayoutType.Panes &&
-                          (!paneHeaders || !hasPaneGroups(a))) ||
-                          (a.type === LayoutType.Simple &&
-                            a.areaType === AreaType.ModelingScene))
+                        (layout.type === LayoutType.Panes &&
+                          !hasPaneGroups(a)) ||
+                        (a.type === LayoutType.Simple &&
+                          a.areaType === AreaType.ModelingScene)
                       }
                     >
                       <LayoutNode
                         layout={a}
                         collapsedRailDirection={
-                          paneHeaders &&
+                          docked &&
                           isCollapsed &&
                           (!showCollapsedTitles ||
                             a.type === LayoutType.Splits ||
@@ -1730,7 +1713,7 @@ function PaneDockTarget({
   enabled: boolean
   children: ReactNode
 }) {
-  const { docking, paneHeaders } = useLayoutState()
+  const { docking } = useLayoutState()
   if (!enabled || !docking) return children
   return (
     <div
@@ -1739,25 +1722,10 @@ function PaneDockTarget({
       data-pane-visibility="open"
       data-pane-dock-id={pane.id}
       data-pane-dock-scope={docking.scope}
-      className={`group/pane-dock relative flex min-w-0 min-h-0 flex-1 ${paneHeaders ? 'flex-col' : ''}`}
+      className="relative flex min-w-0 min-h-0 flex-1 flex-col"
     >
-      {paneHeaders ? <DockPaneHeader pane={pane} group={group} /> : null}
-      {paneHeaders ? (
-        <div className="relative flex min-w-0 min-h-0 flex-1">{children}</div>
-      ) : (
-        children
-      )}
-      {!paneHeaders ? (
-        <button
-          type="button"
-          title={`Drag ${pane.label}`}
-          aria-label={`Drag ${pane.label}`}
-          {...docking.grip(pane.id)}
-          className="absolute left-1/2 top-0 z-10 -translate-x-1/2 touch-none cursor-grab rounded-sm bg-2 p-0.5 opacity-0 group-hover/pane-dock:opacity-100 focus-visible:opacity-100 active:cursor-grabbing"
-        >
-          <CustomIcon name="sixDots" className="size-4 rotate-90" aria-hidden />
-        </button>
-      ) : null}
+      <DockPaneHeader pane={pane} group={group} />
+      <div className="relative flex min-w-0 min-h-0 flex-1">{children}</div>
     </div>
   )
 }
@@ -2261,7 +2229,6 @@ function PaneLayout({
     togglePane,
     areaLibrary,
     docking,
-    paneHeaders,
     enableContextMenus,
     replaceLayoutNode,
   } = useLayoutState()
@@ -2274,13 +2241,9 @@ function PaneLayout({
       item: layout.children[itemIndex],
     }))
     .filter(({ item }) => item !== undefined && !shouldHide(item))
-  const drawerPane =
-    !paneHeaders && docking && layout.id === DefaultLayoutToolbarID.Right
-      ? areaLibrary[AreaType.Zookeeper]
-      : undefined
   const [onlyPane] = layout.children
   const RightToolbar =
-    !paneHeaders &&
+    !docking &&
     layout.side === 'inline-end' &&
     layout.children.length === 1 &&
     !layout.actions?.length &&
@@ -2288,9 +2251,6 @@ function PaneLayout({
     !shouldHide(onlyPane)
       ? areaLibrary[onlyPane.areaType]?.RightToolbar
       : undefined
-  const DockedProjectDrawer = !RightToolbar
-    ? drawerPane?.RightToolbar
-    : undefined
 
   const onToggleItem = (checked: boolean, targetNodeId: string) => {
     togglePane({
@@ -2373,11 +2333,11 @@ function PaneLayout({
     )
   }
 
-  if (paneHeaders) {
+  if (docking) {
     const slots = orderedPaneSlots(layout, areaLibrary)
     const direction = orientationToDirection(layout.splitOrientation)
     return (
-      <div data-pane-dock-group className="flex min-h-0 min-w-0 flex-1">
+      <div className="flex min-h-0 min-w-0 flex-1">
         {activePanes.length ? (
           <SplitLayoutContents
             direction={direction}
@@ -2413,11 +2373,9 @@ function PaneLayout({
 
   return (
     <div
-      data-pane-dock-group
       className={`min-w-0 flex-1 flex ${sideToTailwindLayoutDirection(layout.side)}`}
     >
       {renderToolbar()}
-      {DockedProjectDrawer ? <DockedProjectDrawer paneToggle={null} /> : null}
       {activePanes.length === 0 ? (
         <></>
       ) : (
@@ -2486,7 +2444,7 @@ function PaneButton({
   onChange: (checked: boolean) => void
 }) {
   const platform = usePlatform()
-  const { areaLibrary, docking } = useLayoutState()
+  const { areaLibrary } = useLayoutState()
   const buttonBorderWidthProp = `border${sideToReactCss(getOppositeSide(side))}Width`
   const isActiveIndex = parentActiveIndices.indexOf(childIndex) >= 0
   const resolvedAreaType =
@@ -2515,8 +2473,7 @@ function PaneButton({
         aria-pressed={parentActiveIndices.includes(childIndex)}
         aria-details={`tooltip-${pane.id}`}
         onChange={(checked) => onChange(checked)}
-        {...docking?.grip(pane.id)}
-        className={`ui-checked:border-primary dark:ui-checked:border-primary hover:b-3 border-transparent dark:border-transparent p-2 m-0 rounded-none border-0 hover:bg-2 ${docking ? 'touch-none' : ''} ${resolvedAreaType?.cssClassOverrides?.button || ''}`}
+        className={`ui-checked:border-primary dark:ui-checked:border-primary hover:b-3 border-transparent dark:border-transparent p-2 m-0 rounded-none border-0 hover:bg-2 ${resolvedAreaType?.cssClassOverrides?.button || ''}`}
         style={{ [buttonBorderWidthProp]: '2px' }}
         data-testid={`${pane.id}-pane-button`}
       >

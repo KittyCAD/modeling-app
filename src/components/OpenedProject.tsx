@@ -248,7 +248,6 @@ export function OpenedProject() {
           <section className="pointer-events-auto relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
             <LayoutRootNode
               enablePaneDocking
-              paneHeaders
               attachPaneFocus={paneFocus.attach}
               layout={currentLayout}
               getLayout={layout.get}

@@ -34,6 +34,13 @@ vi.mock('react-resizable-panels', async () => {
   return import(/* @vite-ignore */ browserEntry.href)
 })
 
+const allVisibleAreas: AreaLibrary = Object.fromEntries(
+  Object.values(AreaType).map((type) => [
+    type,
+    { hide: () => false, Component: () => <div>{type} content</div> },
+  ])
+)
+
 function usePluginActionDisabled() {
   const [disabledReason] = useState<string | undefined>(undefined)
   return disabledReason
@@ -55,7 +62,6 @@ describe('LayoutRootNode', () => {
       return (
         <LayoutRootNode
           enablePaneDocking
-          paneHeaders
           layout={layout}
           getLayout={() => layout}
           setLayout={setLayout}
@@ -108,7 +114,6 @@ describe('LayoutRootNode', () => {
       return (
         <LayoutRootNode
           enablePaneDocking
-          paneHeaders
           attachPaneFocus={attachPaneFocus}
           layout={layout}
           getLayout={() => layout}
@@ -251,7 +256,6 @@ describe('LayoutRootNode', () => {
       render(
         <LayoutRootNode
           enablePaneDocking
-          paneHeaders
           layout={layout}
           getLayout={() => layout}
           setLayout={setLayout}
@@ -423,7 +427,6 @@ describe('LayoutRootNode', () => {
         return (
           <LayoutRootNode
             enablePaneDocking
-            paneHeaders
             attachPaneFocus={attachPaneFocus}
             layout={layout}
             getLayout={() => layout}
@@ -525,23 +528,16 @@ describe('LayoutRootNode', () => {
         'code',
         direction === 'vertical' ? 'right' : 'bottom'
       )
-      const areaLibrary: AreaLibrary = Object.fromEntries(
-        Object.values(AreaType).map((type) => [
-          type,
-          { hide: () => false, Component: () => <div>{type} content</div> },
-        ])
-      )
       function Workspace({ paneNameAlwaysShow = false }) {
         const [layout, setLayout] = useState(docked)
         return (
           <LayoutRootNode
             enablePaneDocking
-            paneHeaders
             paneNameAlwaysShow={paneNameAlwaysShow}
             layout={layout}
             getLayout={() => layout}
             setLayout={setLayout}
-            areaLibrary={areaLibrary}
+            areaLibrary={allVisibleAreas}
             showDebugPanel={false}
             notifications={[]}
             artifactGraph={new Map()}
@@ -676,26 +672,19 @@ describe('LayoutRootNode', () => {
         center.activeIndices = [1]
         center.sizes = [100]
       }
-      const areaLibrary: AreaLibrary = Object.fromEntries(
-        Object.values(AreaType).map((type) => [
-          type,
-          { hide: () => false, Component: () => <div>{type} content</div> },
-        ])
-      )
       let latest: Layout = initial
       function Workspace() {
-        const [layout, setLayout] = useState(initial as Layout)
+        const [layout, setLayout] = useState(initial)
         return (
           <LayoutRootNode
             enablePaneDocking
-            paneHeaders
             layout={layout}
             getLayout={() => layout}
             setLayout={(next) => {
               latest = next
               setLayout(next)
             }}
-            areaLibrary={areaLibrary}
+            areaLibrary={allVisibleAreas}
             showDebugPanel={false}
             notifications={[]}
             artifactGraph={new Map()}
@@ -810,23 +799,16 @@ describe('LayoutRootNode', () => {
         },
       ],
     }
-    const areaLibrary: AreaLibrary = Object.fromEntries(
-      Object.values(AreaType).map((type) => [
-        type,
-        { hide: () => false, Component: () => <div>{type} content</div> },
-      ])
-    )
     function Workspace() {
       const [layout, setLayout] = useState<Layout>(initial)
       return (
         <LayoutRootNode
           enablePaneDocking
-          paneHeaders
           paneNameAlwaysShow
           layout={layout}
           getLayout={() => layout}
           setLayout={setLayout}
-          areaLibrary={areaLibrary}
+          areaLibrary={allVisibleAreas}
           showDebugPanel={false}
           notifications={[]}
           artifactGraph={new Map()}
@@ -875,22 +857,15 @@ describe('LayoutRootNode', () => {
   })
 
   it('collapses Modeling Scene and Logs into one vertical rail in Hybrid CAD', () => {
-    const areaLibrary: AreaLibrary = Object.fromEntries(
-      Object.values(AreaType).map((type) => [
-        type,
-        { hide: () => false, Component: () => <div>{type} content</div> },
-      ])
-    )
     function Workspace() {
       const [layout, setLayout] = useState(createHybridCadWorkspace)
       return (
         <LayoutRootNode
           enablePaneDocking
-          paneHeaders
           layout={layout}
           getLayout={() => layout}
           setLayout={setLayout}
-          areaLibrary={areaLibrary}
+          areaLibrary={allVisibleAreas}
           showDebugPanel={false}
           notifications={[]}
           artifactGraph={new Map()}
@@ -945,23 +920,16 @@ describe('LayoutRootNode', () => {
         }
       }
       const initialLayout = dockPaneAtWorkspaceEdge(initial, 'logs', edge)
-      const areaLibrary: AreaLibrary = Object.fromEntries(
-        Object.values(AreaType).map((type) => [
-          type,
-          { hide: () => false, Component: () => <div>{type} content</div> },
-        ])
-      )
       function Workspace({ paneNameAlwaysShow = false }) {
         const [layout, setLayout] = useState(initialLayout)
         return (
           <LayoutRootNode
             enablePaneDocking
-            paneHeaders
             paneNameAlwaysShow={paneNameAlwaysShow}
             layout={layout}
             getLayout={() => layout}
             setLayout={setLayout}
-            areaLibrary={areaLibrary}
+            areaLibrary={allVisibleAreas}
             showDebugPanel={false}
             notifications={[]}
             artifactGraph={new Map()}
@@ -1077,7 +1045,6 @@ describe('LayoutRootNode', () => {
         return (
           <LayoutRootNode
             enablePaneDocking
-            paneHeaders
             layout={layout}
             getLayout={() => layout}
             setLayout={setLayout}
@@ -1217,7 +1184,6 @@ describe('LayoutRootNode', () => {
         return (
           <LayoutRootNode
             enablePaneDocking
-            paneHeaders
             layout={layout}
             getLayout={() => layout}
             setLayout={setLayout}
@@ -1307,20 +1273,13 @@ describe('LayoutRootNode', () => {
       const nested = kind === 'nested'
       const atEdge = kind === 'workspace-edge'
       const setLayout = vi.fn<(layout: Layout) => void>()
-      const areaLibrary: AreaLibrary = Object.fromEntries(
-        Object.values(AreaType).map((type) => [
-          type,
-          { hide: () => false, Component: () => <div>{type} content</div> },
-        ])
-      )
       const workspace = (current: Layout) => (
         <LayoutRootNode
           enablePaneDocking
-          paneHeaders
           layout={current}
           getLayout={() => current}
           setLayout={setLayout}
-          areaLibrary={areaLibrary}
+          areaLibrary={allVisibleAreas}
           showDebugPanel={false}
           notifications={[]}
           artifactGraph={new Map()}
@@ -1497,20 +1456,13 @@ describe('LayoutRootNode', () => {
         targetNodeId: 'files',
       })!
       const setLayout = vi.fn<(layout: Layout) => void>()
-      const areaLibrary: AreaLibrary = Object.fromEntries(
-        Object.values(AreaType).map((type) => [
-          type,
-          { hide: () => false, Component: () => <div>{type} content</div> },
-        ])
-      )
       const { container } = render(
         <LayoutRootNode
           enablePaneDocking
-          paneHeaders
           layout={layout}
           getLayout={() => layout}
           setLayout={setLayout}
-          areaLibrary={areaLibrary}
+          areaLibrary={allVisibleAreas}
           showDebugPanel={false}
           notifications={[]}
           artifactGraph={new Map()}
@@ -1639,77 +1591,49 @@ describe('LayoutRootNode', () => {
     }
   )
 
-  it.each([false, true])(
-    'keeps the live pane mounted when docking (pane headers: %s)',
-    (paneHeaders) => {
-      const original: Layout = {
-        id: 'root',
-        label: 'Workspace',
-        type: LayoutType.Splits,
-        orientation: 'inline',
-        sizes: [35, 65],
-        children: [
-          {
-            id: 'left-toolbar',
-            label: 'Left toolbar',
-            type: LayoutType.Panes,
-            side: 'inline-start',
-            splitOrientation: 'block',
-            activeIndices: [0],
-            sizes: [100],
-            children: [
-              {
-                id: 'code',
-                label: 'Code Editor',
-                icon: 'code',
-                type: LayoutType.Simple,
-                areaType: AreaType.Code,
-              },
-            ],
-          },
-          {
-            id: 'scene',
-            label: 'Modeling scene',
-            type: LayoutType.Simple,
-            areaType: AreaType.ModelingScene,
-          },
-        ],
-      }
-      const library: AreaLibrary = {
-        [AreaType.Code]: {
-          hide: () => false,
-          Component: ({ onClose }) => (
-            <div>
-              <LayoutPanelHeader
-                id="code"
-                title="Code Editor"
-                Menu={<button type="button">Format draft</button>}
-                onClose={onClose}
-              />
-              <input aria-label="Draft" defaultValue="Initial" />
-            </div>
-          ),
+  it('keeps the live pane mounted when docking', () => {
+    const original: Layout = {
+      id: 'root',
+      label: 'Workspace',
+      type: LayoutType.Splits,
+      orientation: 'inline',
+      sizes: [25, 50, 25],
+      children: [
+        {
+          id: 'left-toolbar',
+          label: 'Left toolbar',
+          type: LayoutType.Panes,
+          side: 'inline-start',
+          splitOrientation: 'block',
+          activeIndices: [0],
+          sizes: [100],
+          children: [
+            {
+              id: 'code',
+              label: 'Code Editor',
+              icon: 'code',
+              type: LayoutType.Simple,
+              areaType: AreaType.Code,
+            },
+          ],
         },
-        [AreaType.ModelingScene]: {
-          hide: () => false,
-          Component: () => <div>Live scene</div>,
-        },
-      }
-
-      if (paneHeaders && original.type === LayoutType.Splits) {
-        const scene = original.children[1]
-        original.children[1] = {
-          type: LayoutType.Splits,
+        {
           id: 'center',
           label: 'Center',
+          type: LayoutType.Splits,
           orientation: 'block',
           sizes: [90, 10],
           children: [
-            { ...scene, id: 'modeling-scene' },
             {
-              type: LayoutType.Panes,
+              id: 'modeling-scene',
+              label: 'Modeling scene',
+              type: LayoutType.Simple,
+              areaType: AreaType.ModelingScene,
+            },
+            {
               id: 'logs-group',
               label: 'Logs group',
+              type: LayoutType.Panes,
               side: 'block-end',
               splitOrientation: 'block',
               activeIndices: [0],
@@ -1725,13 +1649,8 @@ describe('LayoutRootNode', () => {
               ],
             },
           ],
-        }
-        library[AreaType.Logs] = {
-          hide: () => false,
-          Component: () => <div>Live logs</div>,
-        }
-        original.sizes = [25, 50, 25]
-        original.children.push({
+        },
+        {
           id: 'right-test-group',
           label: 'Right group',
           type: LayoutType.Panes,
@@ -1748,336 +1667,316 @@ describe('LayoutRootNode', () => {
               areaType: AreaType.Zookeeper,
             },
           ],
-        })
-        library[AreaType.Zookeeper] = {
-          hide: () => false,
-          Component: () => <div>Live Zookeeper</div>,
-        }
-      }
-
-      let togglePaneFocus: (() => void) | undefined
-      const attachPaneFocus = (toggle: () => void) => {
-        togglePaneFocus = toggle
-        return () => {
-          togglePaneFocus = undefined
-        }
-      }
-
-      function Workspace() {
-        const [layout, setLayout] = useState(original)
-        return (
-          <>
-            {paneHeaders ? (
-              <ViewLayoutControls
-                selectWorkspace={vi.fn()}
-                layout={layout}
-                areaLibrary={library}
-                togglePane={(targetNodeId, shouldExpand) =>
-                  setLayout(
-                    togglePaneLayoutNode({
-                      rootLayout: structuredClone(layout),
-                      targetNodeId,
-                      shouldExpand,
-                      paneOpenBehavior: 'multiple',
-                    })
-                  )
-                }
-              />
-            ) : null}
-            <LayoutRootNode
-              enablePaneDocking
-              paneHeaders={paneHeaders}
-              attachPaneFocus={attachPaneFocus}
-              layout={layout}
-              getLayout={() => layout}
-              setLayout={setLayout}
-              areaLibrary={library}
-              showDebugPanel={false}
-              notifications={[]}
-              artifactGraph={new Map()}
+        },
+      ],
+    }
+    const library: AreaLibrary = {
+      [AreaType.Code]: {
+        hide: () => false,
+        Component: ({ onClose }) => (
+          <div>
+            <LayoutPanelHeader
+              id="code"
+              title="Code Editor"
+              Menu={<button type="button">Format draft</button>}
+              onClose={onClose}
             />
-          </>
-        )
-      }
+            <input aria-label="Draft" defaultValue="Initial" />
+          </div>
+        ),
+      },
+      [AreaType.ModelingScene]: {
+        hide: () => false,
+        Component: () => <div>Live scene</div>,
+      },
+      [AreaType.Logs]: {
+        hide: () => false,
+        Component: () => <div>Live logs</div>,
+      },
+      [AreaType.Zookeeper]: {
+        hide: () => false,
+        Component: () => <div>Live Zookeeper</div>,
+      },
+    }
 
-      const { container } = render(<Workspace />)
-      const live = within(container)
-      const input = screen.getByRole('textbox', { name: 'Draft' })
-      fireEvent.change(input, { target: { value: 'In-progress edit' } })
-      if (paneHeaders) {
-        fireEvent.click(screen.getByRole('button', { name: 'Logs' }))
-        expect(live.queryByText('Live logs')).toBeNull()
-        expect(live.getByText('Live scene')).toBeVisible()
-        expect(screen.getByRole('button', { name: 'Logs' })).toBeVisible()
-        fireEvent.click(screen.getByRole('button', { name: 'Expand Logs' }))
-        expect(live.getByText('Live logs')).toBeVisible()
-
-        fireEvent.focusIn(input)
-        expect(
-          document.querySelector(
-            '[data-onboarding-id="code-pane-button"][data-pane-focused]'
-          )
-        ).toBeInTheDocument()
-        act(() => togglePaneFocus?.())
-        expect(
-          document.querySelector('[data-pane-focus-expanded]')
-        ).toContainElement(input)
-        expect(live.queryByText('Live scene')).toBeNull()
-        expect(live.queryByText('Live logs')).toBeNull()
-        expect(
-          screen.getByRole('button', { name: 'Restore Modeling scene' })
-        ).toBeVisible()
-        expect(
-          screen.getByRole('button', { name: 'Restore Logs' })
-        ).toBeVisible()
-        act(() => togglePaneFocus?.())
-        expect(live.getByText('Live scene')).toBeVisible()
-        expect(live.getByText('Live logs')).toBeVisible()
-        expect(screen.getByRole('textbox', { name: 'Draft' })).toBe(input)
-
-        const grip = screen.getByRole('button', { name: 'Code Editor' })
-        const header = grip.closest('[data-onboarding-id]')!
-        const buttons = [...header.querySelectorAll('button')]
-        expect(buttons).toHaveLength(3)
-        expect(buttons.at(-2)).toBe(
-          screen.getByRole('button', { name: 'Format draft' })
-        )
-        expect(buttons.at(-1)).toBe(
-          screen.getByRole('button', { name: 'Collapse Code Editor' })
-        )
-        expect(screen.queryByTestId('code-header')).toBeNull()
-        fireEvent.click(grip.firstElementChild!)
-        expect(screen.queryByRole('textbox', { name: 'Draft' })).toBeNull()
-        fireEvent.click(
-          screen.getByRole('button', { name: 'Restore Code Editor' })
-        )
-        expect(screen.getByRole('textbox', { name: 'Draft' })).toBe(input)
-        fireEvent.click(
-          screen.getByRole('button', { name: 'Collapse Code Editor' })
-        )
-        expect(screen.queryByRole('textbox', { name: 'Draft' })).toBeNull()
-        fireEvent.click(screen.getByRole('button', { name: 'View' }))
-        fireEvent.click(screen.getByText('Panes', { exact: true }))
-        fireEvent.click(screen.getByRole('button', { name: 'Code Editor' }))
-        expect(screen.getByRole('textbox', { name: 'Draft' })).toBe(input)
-      }
-      const grip = screen.getByRole('button', {
-        name: paneHeaders ? 'Code Editor' : 'Drag Code Editor',
-      })
-      const scene = live.getByText('Live scene')
-      const target = scene.closest('[data-pane-dock-id]')!
-      vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(
-        new DOMRect(100, 0, 400, 400)
-      )
-      Object.defineProperty(grip, 'setPointerCapture', { value: vi.fn() })
-      const originalHitTest = Object.getOwnPropertyDescriptor(
-        document,
-        'elementFromPoint'
-      )
-      let hitElement = scene
-      Object.defineProperty(document, 'elementFromPoint', {
-        configurable: true,
-        value: vi.fn(() => hitElement),
-      })
-      function pointer(
-        type: 'pointerDown' | 'pointerMove' | 'pointerUp' | 'pointerCancel',
-        x: number,
-        y: number
-      ) {
-        const event = createEvent[type](grip)
-        Object.defineProperties(event, {
-          button: { value: 0 },
-          isPrimary: { value: true },
-          pointerId: { value: 1 },
-          clientX: { value: x },
-          clientY: { value: y },
-        })
-        fireEvent(grip, event)
-      }
-
-      try {
-        pointer('pointerDown', 25, 25)
-        for (const [edge, x, y, edgeClass, fillSize] of [
-          ['left', 110, 200, 'left-0', 'w-1/2'],
-          ['right', 490, 200, 'right-0', 'w-1/2'],
-          ['top', 300, 10, 'top-0', 'h-1/2'],
-          ['bottom', 300, 390, 'bottom-0', 'h-1/2'],
-        ] as const) {
-          pointer('pointerMove', x, y)
-          expect(
-            document.querySelector(`[data-pane-dock-preview="${edge}"] > div`)
-          ).toHaveClass(edgeClass, fillSize, 'bg-primary/15')
-        }
-        if (paneHeaders) {
-          hitElement = live.getByText('Live logs')
-          const logsPane = hitElement.closest('[data-pane-dock-id]')!
-          vi.spyOn(logsPane, 'getBoundingClientRect').mockReturnValue(
-            new DOMRect(100, 100, 400, 200)
-          )
-          pointer('pointerMove', 110, 200)
-          const groupSplit = document.querySelector(
-            '[data-pane-dock-preview="left"]'
-          )
-          expect(groupSplit).toHaveStyle({ height: '200px' })
-          expect(groupSplit!.firstElementChild).toHaveClass(
-            'left-0',
-            'w-1/2',
-            'bg-primary/15'
-          )
-
-          pointer('pointerMove', 300, 290)
-          const paneSplit = document.querySelector(
-            '[data-pane-dock-preview="bottom"]'
-          )
-          expect(paneSplit).toHaveStyle({ height: '200px' })
-          expect(paneSplit!.firstElementChild).toHaveClass(
-            'bottom-0',
-            'h-1/2',
-            'bg-primary/15'
-          )
-          const workspace = container.querySelector('[data-pane-workspace]')!
-          vi.spyOn(workspace, 'getBoundingClientRect').mockReturnValue(
-            new DOMRect(0, 0, 900, 600)
-          )
-          pointer('pointerMove', 110, 150)
-          const besideColumn = document.querySelector(
-            '[data-pane-dock-preview="left"]'
-          )
-          expect(besideColumn).toHaveStyle({ width: '400px', height: '200px' })
-          expect(besideColumn!.firstElementChild).toHaveClass(
-            'w-1/2',
-            'bg-primary/15'
-          )
-          for (const [edge, x, y] of [
-            ['top', 600, 5],
-            ['bottom', 600, 595],
-          ] as const) {
-            pointer('pointerMove', x, y)
-            const fullSplit = document.querySelector(
-              `[data-pane-dock-preview="${edge}"]`
-            )
-            expect(fullSplit).toHaveStyle({ width: '900px', height: '600px' })
-            expect(fullSplit!.firstElementChild).toHaveClass(
-              'h-1.5',
-              'bg-primary'
-            )
-          }
-          const rightPane = live
-            .getByText('Live Zookeeper')
-            .closest('[data-pane-dock-id]')!
-          vi.spyOn(rightPane, 'getBoundingClientRect').mockReturnValue(
-            new DOMRect(700, 0, 200, 600)
-          )
-          vi.spyOn(
-            rightPane.closest('[data-pane-dock-group]')!,
-            'getBoundingClientRect'
-          ).mockReturnValue(new DOMRect(700, 0, 200, 600))
-          pointer('pointerMove', 895, 300)
-          const joined = document.querySelector(
-            '[data-pane-dock-preview="bottom"]'
-          )
-          expect(joined).toHaveStyle({ width: '200px', height: '600px' })
-          expect(joined!.firstElementChild).toHaveClass(
-            'h-1/2',
-            'bg-primary/15'
-          )
-          hitElement = live.getByText('Live Zookeeper')
-          pointer('pointerMove', 890, 300)
-          expect(
-            document.querySelector('[data-pane-dock-preview="right"] > div')
-          ).toHaveClass('w-1/2', 'bg-primary/15')
-
-          vi.spyOn(
-            document.getElementById('handle-center')!,
-            'getBoundingClientRect'
-          ).mockReturnValue(new DOMRect(700, 0, 1, 600))
-          pointer('pointerMove', 704, 300)
-          expect(
-            document.querySelector('[data-pane-dock-preview="bottom"] > div')
-          ).toHaveClass('h-1/2', 'bg-primary/15')
-          pointer('pointerMove', 715, 300)
-          expect(
-            document.querySelector('[data-pane-dock-preview="left"] > div')
-          ).toHaveClass('w-1/2', 'bg-primary/15')
-          pointer('pointerMove', 5, 300)
-          expect(document.querySelector('[data-pane-dock-preview]')).toBeNull()
-          hitElement = scene
-        }
-        pointer('pointerCancel', 110, 200)
-        expect(document.querySelector('[data-pane-dock-preview]')).toBeNull()
-        expect(scene).toBeVisible()
-        fireEvent.click(grip, { detail: 1 })
-        expect(input).toBeVisible()
-
-        pointer('pointerDown', 25, 25)
-        pointer('pointerMove', 300, 200)
-        expect(
-          document.querySelector('[data-pane-dock-preview="stack"]')
-        ).toBeInTheDocument()
-        pointer('pointerUp', 300, 200)
-        expect(document.querySelector('[data-pane-dock-preview]')).toBeNull()
-      } finally {
-        if (originalHitTest)
-          Object.defineProperty(document, 'elementFromPoint', originalHitTest)
-        else Reflect.deleteProperty(document, 'elementFromPoint')
-      }
-
-      expect(screen.getByRole('textbox', { name: 'Draft' })).toBe(input)
-      expect(input).toHaveValue('In-progress edit')
-
-      expect(live.queryByText('Live scene')).toBeNull()
-      fireEvent.click(
-        paneHeaders
-          ? screen.getByRole('button', { name: 'Modeling scene' })
-          : screen.getByTestId('scene-pane-button')
-      )
-      expect(live.getByText('Live scene')).toBeVisible()
-      fireEvent.click(
-        paneHeaders
-          ? screen.getByRole('button', { name: 'Code Editor' })
-          : screen.getByTestId('code-pane-button')
-      )
-      expect(screen.getByRole('textbox', { name: 'Draft' })).toBe(input)
-      expect(input).toHaveValue('In-progress edit')
-
-      if (paneHeaders) {
-        fireEvent.contextMenu(
-          screen.getByRole('button', { name: 'Modeling scene' })
-        )
-        fireEvent.click(screen.getByText('Close Pane', { exact: true }))
-        expect(
-          screen.queryByRole('button', { name: 'Modeling scene' })
-        ).toBeNull()
-        expect(screen.getByRole('textbox', { name: 'Draft' })).toBe(input)
-
-        fireEvent.click(screen.getByRole('button', { name: 'View' }))
-        fireEvent.click(screen.getByText('Panes', { exact: true }))
-        fireEvent.click(screen.getByTestId('modeling-scene-pane-button'))
-        fireEvent.click(
-          screen.getByRole('button', { name: 'Collapse Code Editor' })
-        )
-        const collapsedCode = screen.getByRole('button', {
-          name: 'Expand Code Editor',
-        })
-        fireEvent.click(collapsedCode)
-        expect(screen.getByRole('textbox', { name: 'Draft' })).toBe(input)
-        fireEvent.click(
-          screen.getByRole('button', { name: 'Collapse Code Editor' })
-        )
-        fireEvent.contextMenu(
-          screen.getByRole('button', { name: 'Modeling scene' })
-        )
-        fireEvent.click(
-          screen.getByText('Close All Panes in Split', { exact: true })
-        )
-        expect(
-          screen.queryByRole('button', {
-            name: /^(Expand |Restore )?Code Editor$/,
-          })
-        ).toBeNull()
-        expect(live.queryByText('Live scene')).toBeNull()
-        expect(live.queryByText('Live logs')).toBeNull()
+    let togglePaneFocus: (() => void) | undefined
+    const attachPaneFocus = (toggle: () => void) => {
+      togglePaneFocus = toggle
+      return () => {
+        togglePaneFocus = undefined
       }
     }
-  )
+
+    function Workspace() {
+      const [layout, setLayout] = useState<Layout>(original)
+      return (
+        <>
+          <ViewLayoutControls
+            selectWorkspace={vi.fn()}
+            layout={layout}
+            areaLibrary={library}
+            togglePane={(targetNodeId, shouldExpand) =>
+              setLayout(
+                togglePaneLayoutNode({
+                  rootLayout: structuredClone(layout),
+                  targetNodeId,
+                  shouldExpand,
+                  paneOpenBehavior: 'multiple',
+                })
+              )
+            }
+          />
+          <LayoutRootNode
+            enablePaneDocking
+            attachPaneFocus={attachPaneFocus}
+            layout={layout}
+            getLayout={() => layout}
+            setLayout={setLayout}
+            areaLibrary={library}
+            showDebugPanel={false}
+            notifications={[]}
+            artifactGraph={new Map()}
+          />
+        </>
+      )
+    }
+
+    const { container } = render(<Workspace />)
+    const live = within(container)
+    const input = screen.getByRole('textbox', { name: 'Draft' })
+    fireEvent.change(input, { target: { value: 'In-progress edit' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Logs' }))
+    expect(live.queryByText('Live logs')).toBeNull()
+    expect(live.getByText('Live scene')).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Logs' })).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Logs' }))
+    expect(live.getByText('Live logs')).toBeVisible()
+
+    fireEvent.focusIn(input)
+    expect(
+      document.querySelector(
+        '[data-onboarding-id="code-pane-button"][data-pane-focused]'
+      )
+    ).toBeInTheDocument()
+    act(() => togglePaneFocus?.())
+    expect(
+      document.querySelector('[data-pane-focus-expanded]')
+    ).toContainElement(input)
+    expect(live.queryByText('Live scene')).toBeNull()
+    expect(live.queryByText('Live logs')).toBeNull()
+    expect(
+      screen.getByRole('button', { name: 'Restore Modeling scene' })
+    ).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Restore Logs' })).toBeVisible()
+    act(() => togglePaneFocus?.())
+    expect(live.getByText('Live scene')).toBeVisible()
+    expect(live.getByText('Live logs')).toBeVisible()
+    expect(screen.getByRole('textbox', { name: 'Draft' })).toBe(input)
+
+    const editorTitle = screen.getByRole('button', { name: 'Code Editor' })
+    const header = editorTitle.closest('[data-onboarding-id]')!
+    const buttons = [...header.querySelectorAll('button')]
+    expect(buttons).toHaveLength(3)
+    expect(buttons.at(-2)).toBe(
+      screen.getByRole('button', { name: 'Format draft' })
+    )
+    expect(buttons.at(-1)).toBe(
+      screen.getByRole('button', { name: 'Collapse Code Editor' })
+    )
+    expect(screen.queryByTestId('code-header')).toBeNull()
+    fireEvent.click(editorTitle.firstElementChild!)
+    expect(screen.queryByRole('textbox', { name: 'Draft' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Restore Code Editor' }))
+    expect(screen.getByRole('textbox', { name: 'Draft' })).toBe(input)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Collapse Code Editor' })
+    )
+    expect(screen.queryByRole('textbox', { name: 'Draft' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'View' }))
+    fireEvent.click(screen.getByText('Panes', { exact: true }))
+    fireEvent.click(screen.getByRole('button', { name: 'Code Editor' }))
+    expect(screen.getByRole('textbox', { name: 'Draft' })).toBe(input)
+    const grip = screen.getByRole('button', {
+      name: 'Code Editor',
+    })
+    const scene = live.getByText('Live scene')
+    const target = scene.closest('[data-pane-dock-id]')!
+    vi.spyOn(target, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(100, 0, 400, 400)
+    )
+    Object.defineProperty(grip, 'setPointerCapture', { value: vi.fn() })
+    const originalHitTest = Object.getOwnPropertyDescriptor(
+      document,
+      'elementFromPoint'
+    )
+    let hitElement = scene
+    Object.defineProperty(document, 'elementFromPoint', {
+      configurable: true,
+      value: vi.fn(() => hitElement),
+    })
+    function pointer(
+      type: 'pointerDown' | 'pointerMove' | 'pointerUp' | 'pointerCancel',
+      x: number,
+      y: number
+    ) {
+      const event = createEvent[type](grip)
+      Object.defineProperties(event, {
+        button: { value: 0 },
+        isPrimary: { value: true },
+        pointerId: { value: 1 },
+        clientX: { value: x },
+        clientY: { value: y },
+      })
+      fireEvent(grip, event)
+    }
+
+    try {
+      pointer('pointerDown', 25, 25)
+      for (const [edge, x, y, edgeClass, fillSize] of [
+        ['left', 110, 200, 'left-0', 'w-1/2'],
+        ['right', 490, 200, 'right-0', 'w-1/2'],
+        ['top', 300, 10, 'top-0', 'h-1/2'],
+        ['bottom', 300, 390, 'bottom-0', 'h-1/2'],
+      ] as const) {
+        pointer('pointerMove', x, y)
+        expect(
+          document.querySelector(`[data-pane-dock-preview="${edge}"] > div`)
+        ).toHaveClass(edgeClass, fillSize, 'bg-primary/15')
+      }
+      hitElement = live.getByText('Live logs')
+      const logsPane = hitElement.closest('[data-pane-dock-id]')!
+      vi.spyOn(logsPane, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(100, 100, 400, 200)
+      )
+      pointer('pointerMove', 110, 200)
+      const groupSplit = document.querySelector(
+        '[data-pane-dock-preview="left"]'
+      )
+      expect(groupSplit).toHaveStyle({ height: '200px' })
+      expect(groupSplit!.firstElementChild).toHaveClass(
+        'left-0',
+        'w-1/2',
+        'bg-primary/15'
+      )
+
+      pointer('pointerMove', 300, 290)
+      const paneSplit = document.querySelector(
+        '[data-pane-dock-preview="bottom"]'
+      )
+      expect(paneSplit).toHaveStyle({ height: '200px' })
+      expect(paneSplit!.firstElementChild).toHaveClass(
+        'bottom-0',
+        'h-1/2',
+        'bg-primary/15'
+      )
+      const workspace = container.querySelector('[data-pane-workspace]')!
+      vi.spyOn(workspace, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(0, 0, 900, 600)
+      )
+      for (const [edge, x, y] of [
+        ['top', 600, 5],
+        ['bottom', 600, 595],
+      ] as const) {
+        pointer('pointerMove', x, y)
+        const fullSplit = document.querySelector(
+          `[data-pane-dock-preview="${edge}"]`
+        )
+        expect(fullSplit).toHaveStyle({ width: '900px', height: '600px' })
+        expect(fullSplit!.firstElementChild).toHaveClass('h-1.5', 'bg-primary')
+      }
+      const rightPane = live
+        .getByText('Live Zookeeper')
+        .closest('[data-pane-dock-id]')!
+      vi.spyOn(rightPane, 'getBoundingClientRect').mockReturnValue(
+        new DOMRect(700, 0, 200, 600)
+      )
+      pointer('pointerMove', 895, 300)
+      const joined = document.querySelector('[data-pane-dock-preview="bottom"]')
+      expect(joined).toHaveStyle({ width: '200px', height: '600px' })
+      expect(joined!.firstElementChild).toHaveClass('h-1/2', 'bg-primary/15')
+      hitElement = live.getByText('Live Zookeeper')
+      pointer('pointerMove', 890, 300)
+      expect(
+        document.querySelector('[data-pane-dock-preview="right"] > div')
+      ).toHaveClass('w-1/2', 'bg-primary/15')
+
+      vi.spyOn(
+        document.getElementById('handle-center')!,
+        'getBoundingClientRect'
+      ).mockReturnValue(new DOMRect(700, 0, 1, 600))
+      pointer('pointerMove', 704, 300)
+      expect(
+        document.querySelector('[data-pane-dock-preview="bottom"] > div')
+      ).toHaveClass('h-1/2', 'bg-primary/15')
+      pointer('pointerMove', 715, 300)
+      expect(
+        document.querySelector('[data-pane-dock-preview="left"] > div')
+      ).toHaveClass('w-1/2', 'bg-primary/15')
+      pointer('pointerMove', 5, 300)
+      expect(document.querySelector('[data-pane-dock-preview]')).toBeNull()
+      hitElement = scene
+      pointer('pointerCancel', 110, 200)
+      expect(document.querySelector('[data-pane-dock-preview]')).toBeNull()
+      expect(scene).toBeVisible()
+      fireEvent.click(grip, { detail: 1 })
+      expect(input).toBeVisible()
+
+      pointer('pointerDown', 25, 25)
+      pointer('pointerMove', 300, 200)
+      expect(
+        document.querySelector('[data-pane-dock-preview="stack"]')
+      ).toBeInTheDocument()
+      pointer('pointerUp', 300, 200)
+      expect(document.querySelector('[data-pane-dock-preview]')).toBeNull()
+    } finally {
+      if (originalHitTest)
+        Object.defineProperty(document, 'elementFromPoint', originalHitTest)
+      else Reflect.deleteProperty(document, 'elementFromPoint')
+    }
+
+    expect(screen.getByRole('textbox', { name: 'Draft' })).toBe(input)
+    expect(input).toHaveValue('In-progress edit')
+
+    expect(live.queryByText('Live scene')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Modeling scene' }))
+    expect(live.getByText('Live scene')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Code Editor' }))
+    expect(screen.getByRole('textbox', { name: 'Draft' })).toBe(input)
+    expect(input).toHaveValue('In-progress edit')
+
+    fireEvent.contextMenu(
+      screen.getByRole('button', { name: 'Modeling scene' })
+    )
+    fireEvent.click(screen.getByText('Close Pane', { exact: true }))
+    expect(screen.queryByRole('button', { name: 'Modeling scene' })).toBeNull()
+    expect(screen.getByRole('textbox', { name: 'Draft' })).toBe(input)
+
+    fireEvent.click(screen.getByRole('button', { name: 'View' }))
+    fireEvent.click(screen.getByText('Panes', { exact: true }))
+    fireEvent.click(screen.getByTestId('modeling-scene-pane-button'))
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Collapse Code Editor' })
+    )
+    const collapsedCode = screen.getByRole('button', {
+      name: 'Expand Code Editor',
+    })
+    fireEvent.click(collapsedCode)
+    expect(screen.getByRole('textbox', { name: 'Draft' })).toBe(input)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Collapse Code Editor' })
+    )
+    fireEvent.contextMenu(
+      screen.getByRole('button', { name: 'Modeling scene' })
+    )
+    fireEvent.click(
+      screen.getByText('Close All Panes in Split', { exact: true })
+    )
+    expect(
+      screen.queryByRole('button', {
+        name: /^(Expand |Restore )?Code Editor$/,
+      })
+    ).toBeNull()
+    expect(live.queryByText('Live scene')).toBeNull()
+    expect(live.queryByText('Live logs')).toBeNull()
+  })
 })

@@ -109,21 +109,5 @@ describe('View layout menu', () => {
       'logs',
       'ttc',
     ])
-    expect(root).toMatchObject({
-      sizes: [20, 50, 30],
-      children: [
-        { id: 'left-toolbar', minimizedPaneIds: ['variables'] },
-        {
-          id: 'hybrid-cad-modeling',
-          splitOrientation: 'block',
-          sizes: [90, 10],
-          children: [{ id: 'modeling-scene' }, { id: 'logs' }],
-        },
-        { id: 'right-toolbar', children: [{ id: 'ttc' }] },
-      ],
-    })
-    expect(
-      findLayoutParentNode({ rootLayout: root, targetNodeId: 'debug' })
-    ).toBeUndefined()
   })
 })

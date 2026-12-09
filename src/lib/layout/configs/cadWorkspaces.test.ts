@@ -8,8 +8,10 @@ it('starts Hybrid CAD with every pane except Debug across three columns', () => 
   expect(workspace).toMatchObject({
     type: LayoutType.Splits,
     orientation: 'inline',
+    sizes: [20, 50, 30],
     children: [
       {
+        id: 'left-toolbar',
         type: LayoutType.Panes,
         splitOrientation: 'block',
         children: [
@@ -23,6 +25,7 @@ it('starts Hybrid CAD with every pane except Debug across three columns', () => 
         minimizedPaneIds: [DefaultLayoutPaneID.Variables],
       },
       {
+        id: 'hybrid-cad-modeling',
         type: LayoutType.Panes,
         splitOrientation: 'block',
         allowMultipleOpen: true,
@@ -31,6 +34,7 @@ it('starts Hybrid CAD with every pane except Debug across three columns', () => 
         children: [{ id: 'modeling-scene' }, { id: DefaultLayoutPaneID.Logs }],
       },
       {
+        id: 'right-toolbar',
         type: LayoutType.Panes,
         children: [{ id: DefaultLayoutPaneID.Zookeeper }],
         activeIndices: [0],

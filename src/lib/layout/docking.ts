@@ -307,11 +307,6 @@ export function mergeAlignedPaneSplits(
   return root
 }
 
-export function dockSplitsGroup(group: PaneLayout, dock: PaneDock) {
-  const orientation = dock === 'left' || dock === 'right' ? 'inline' : 'block'
-  return dock !== 'stack' && group.splitOrientation !== orientation
-}
-
 function detachPane(
   root: Layout,
   sourceId: string,
@@ -770,7 +765,7 @@ export function dockPane(
   if (!group) return original
   const orientation = dock === 'left' || dock === 'right' ? 'inline' : 'block'
   const before = dock === 'left' || dock === 'top'
-  const adjacent = !dockSplitsGroup(group, dock)
+  const adjacent = group.splitOrientation === orientation
 
   root = detachPane(root, sourceId, sourceParent, group)
 

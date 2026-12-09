@@ -45,7 +45,7 @@ export const doExport = async (
   page: Page,
   cmdBar: CmdBarFixture,
   testInfo: TestInfo,
-  exportFrom: 'dropdown' | 'sidebarButton' | 'commandBar' = 'dropdown'
+  exportFrom: 'dropdown' | 'commandBar' = 'dropdown'
 ): Promise<Paths> => {
   const relPathToSpec = path.relative(testInfo.project.testDir, testInfo.file)
   const specSubdir = path.dirname(relPathToSpec)
@@ -54,7 +54,7 @@ export const doExport = async (
     specSubdir === '.' || specSubdir === ''
       ? path.join(testInfo.project.testDir, snapshotsDirName)
       : path.join(testInfo.project.testDir, specSubdir, snapshotsDirName)
-  if (exportFrom === 'dropdown' || exportFrom === 'sidebarButton') {
+  if (exportFrom === 'dropdown') {
     const exportMenuButton = await projectExportButton(page)
     await expect(exportMenuButton).toBeVisible()
     await exportMenuButton.click()
@@ -91,7 +91,7 @@ export const doExport = async (
 
   await expect(page.getByText('Exported successfully')).toBeVisible()
 
-  if (exportFrom === 'sidebarButton' || exportFrom === 'commandBar') {
+  if (exportFrom === 'commandBar') {
     return {
       modelPath: '',
       imagePath: '',
