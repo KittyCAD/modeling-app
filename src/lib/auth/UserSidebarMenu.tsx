@@ -7,32 +7,27 @@ import Tooltip from '@src/components/Tooltip'
 import env from '@src/env'
 import usePlatform from '@src/hooks/usePlatform'
 import { isDesktop } from '@src/lib/isDesktop'
-import { PATHS } from '@src/lib/paths'
+import type { AccountSettingsSection } from '@src/lib/settings/registry/accountSettings'
 import { reportRejection } from '@src/lib/trap'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import { useMemo, useState } from 'react'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: user-menu navigation and route-derived context (useLocation, useNavigate).
-import { useLocation, useNavigate } from 'react-router-dom'
 
 const UserSidebarMenu = ({
   user,
   hasMultipleEnvironments = false,
   onSignOut,
   onSignOutAll,
-  settingsBasePath,
+  onOpenSettings,
 }: {
   user?: UserResponse
   hasMultipleEnvironments?: boolean
   onSignOut: () => void
   onSignOutAll: () => void
-  settingsBasePath?: string
+  onOpenSettings: (section: AccountSettingsSection) => void
 }) => {
   const platform = usePlatform()
-  const location = useLocation()
-  const filePath = settingsBasePath
   const displayedName = getDisplayName(user)
   const [imageLoadFailed, setImageLoadFailed] = useState(false)
-  const navigate = useNavigate()
   const fullEnvironmentName = env().VITE_ZOO_BASE_DOMAIN
   // Do not show the environment items on web
   const hideEnvironmentItems = !isDesktop()
@@ -67,24 +62,13 @@ const UserSidebarMenu = ({
             </>
           ),
           'data-testid': 'user-settings',
-          onClick: () => {
-            const targetPath =
-              filePath !== undefined
-                ? filePath + PATHS.SETTINGS_USER
-                : PATHS.HOME + PATHS.SETTINGS_USER
-            void navigate(targetPath)
-          },
+          onClick: () => onOpenSettings('user'),
         },
         {
           id: 'keybindings',
           Element: 'button',
           children: 'Keyboard shortcuts',
-          onClick: () => {
-            const targetPath = location.pathname.includes(PATHS.FILE)
-              ? filePath + PATHS.SETTINGS_KEYBINDINGS
-              : PATHS.HOME + PATHS.SETTINGS_KEYBINDINGS
-            void navigate(targetPath)
-          },
+          onClick: () => onOpenSettings('keybindings'),
         },
         'break',
         {
@@ -180,15 +164,7 @@ const UserSidebarMenu = ({
           (typeof props !== 'string' && !props.className?.includes('hidden'))
       ) as (ActionButtonProps | 'break')[],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-    [
-      platform,
-      location,
-      filePath,
-      navigate,
-      onSignOut,
-      onSignOutAll,
-      hasMultipleEnvironments,
-    ]
+    [platform, onOpenSettings, onSignOut, onSignOutAll, hasMultipleEnvironments]
   )
 
   // This image host goes down sometimes. We will instead rewrite the

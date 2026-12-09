@@ -2,15 +2,13 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { APP_NAME } from '@src/lib/constants'
 import { useApp } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
-import { PATHS } from '@src/lib/paths'
-import { accountMenuService } from '@src/lib/auth/registry/accountMenuContract'
 import {
   appHeaderItemsFacet,
   appHeaderLeftItemsFacet,
 } from '@src/registry/contracts/appHeader'
 import styles from './AppHeader.module.css'
 
-interface AppHeaderProps extends React.PropsWithChildren {
+interface AppHeaderProps {
   className?: string
   enableMenu?: boolean
   style?: React.CSSProperties
@@ -18,7 +16,6 @@ interface AppHeaderProps extends React.PropsWithChildren {
 }
 
 export const AppHeader = ({
-  children,
   className = '',
   style,
   enableMenu = false,
@@ -26,11 +23,6 @@ export const AppHeader = ({
 }: AppHeaderProps) => {
   useSignals()
   const app = useApp()
-  const AccountMenu = app.registry.optional(accountMenuService)?.Component
-  const executingPath = app.project?.executingPathSignal.value?.value
-  const absoluteFilePath = executingPath
-    ? PATHS.FILE + '/' + encodeURIComponent(executingPath)
-    : undefined
   const trafficLightsOffset = window.electron?.os.isMac ? 'ml-20' : ''
   const appHeaderItems = app.registry.observe(appHeaderItemsFacet).value
   const leftItems = [
@@ -76,17 +68,9 @@ export const AppHeader = ({
           .map(({ content }) => content)}
       </div>
       <div className="flex items-center gap-2 py-1.5 ml-auto">
-        {children ||
-          appHeaderItems.map(({ id, Component }) => (
-            <Component key={id} app={app} className={appHeaderItemClassName} />
-          ))}
-        {AccountMenu && (
-          <AccountMenu
-            settingsBasePath={
-              enableMenu ? (absoluteFilePath ?? PATHS.HOME) : PATHS.HOME
-            }
-          />
-        )}
+        {appHeaderItems.map(({ id, Component }) => (
+          <Component key={id} app={app} className={appHeaderItemClassName} />
+        ))}
       </div>
     </header>
   )

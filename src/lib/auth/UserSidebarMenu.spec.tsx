@@ -11,6 +11,7 @@ import UserSidebarMenu from '@src/lib/auth/UserSidebarMenu'
 import { describe, expect, test, vi } from 'vitest'
 
 const actions = {
+  onOpenSettings: vi.fn(),
   onSignOut: vi.fn(),
   onSignOutAll: vi.fn(),
 }
