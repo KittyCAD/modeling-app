@@ -32,6 +32,7 @@ import {
   addRunoutGdt,
   addStraightnessGdt,
   addSymmetryGdt,
+  resolveDistanceGdtSelections,
 } from '@src/lang/modifyAst/gdt'
 import {
   addHelicalGear,
@@ -83,6 +84,7 @@ import {
   getExistingGdtFontSize,
   resolveDistanceEdgeSelections,
 } from '@src/lib/gdtFramePosition'
+import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 
 type CommandArgsByName = {
@@ -312,34 +314,34 @@ const distanceCodemod = defineModelingCodemod<
   ...withStdLibExperimentalFeatures('GDT Distance'),
   run: async ({ args, ast, kclManager, wasmInstance }) => {
     const { artifactGraph, engineCommandManager } = kclManager
-    const objects =
-      !args.nodeToEdit && args.objects?.otherSelections.length
-        ? await resolveDistanceEdgeSelections(
-            args.objects,
-            engineCommandManager
-          )
-        : args.objects
-    return addDistanceGdt({
-      ...args,
-      objects,
-      ast,
+    const context = { ast, artifactGraph, wasmInstance }
+    if (args.nodeToEdit) return addDistanceGdt({ ...args, ...context })
+
+    const objects = args.objects?.otherSelections.length
+      ? await resolveDistanceEdgeSelections(args.objects, engineCommandManager)
+      : args.objects
+    const data = { ...args, objects, ...context }
+    const selections = resolveDistanceGdtSelections(data)
+    if (isErr(selections)) return selections
+
+    const defaults = await getDistanceFrameDefaults({
+      data: {
+        framePlane: args.framePlane,
+        framePosition: args.framePosition,
+        fontSize: args.fontSize ?? getExistingGdtFontSize(ast, kclManager.code),
+      },
+      measurements: selections.measurements,
+      engineCommandManager,
       artifactGraph,
+      outputUnit: kclManager.fileSettings.defaultLengthUnit,
       wasmInstance,
-      getFrameDefaults: (measurements) =>
-        getDistanceFrameDefaults({
-          data: {
-            framePlane: args.framePlane,
-            framePosition: args.framePosition,
-            fontSize:
-              args.fontSize ?? getExistingGdtFontSize(ast, kclManager.code),
-          },
-          measurements,
-          engineCommandManager,
-          artifactGraph,
-          outputUnit: kclManager.fileSettings.defaultLengthUnit,
-          wasmInstance,
-          rustContext: kclManager.rustContext,
-        }),
+      rustContext: kclManager.rustContext,
+    })
+    if (isErr(defaults)) return defaults
+    return addDistanceGdt({
+      ...data,
+      fontSize: defaults.fontSize ?? args.fontSize,
+      resolved: { ...selections, frames: defaults.frames },
     })
   },
 })
