@@ -166,8 +166,6 @@ export function OpenedProject() {
       <div className="relative flex flex-1 flex-col">
         <div className="relative flex items-center flex-col">
           <AppHeader
-            project={project?.projectIORefSignal.value}
-            file={project?.executingFileEntry.value}
             enableMenu={true}
             nativeFileMenuCreated={nativeFileMenuCreated}
           />

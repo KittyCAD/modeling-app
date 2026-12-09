@@ -1,10 +1,10 @@
-import { contract, service } from 'plankton'
-import type { ComponentType } from 'react'
+import { contract, Facet } from 'plankton'
 
 export const appLogoContract = contract({
-  appLogoService: service<{
-    Component: ComponentType<{ onHomeNavigate?: () => void }>
-  }>('app-header.logo'),
+  beforeAppLogoNavigateFacet: new Facet<() => void, readonly (() => void)[]>(
+    'app-logo.before-navigate',
+    (callbacks) => callbacks
+  ),
 })
 
-export const { appLogoService } = appLogoContract
+export const { beforeAppLogoNavigateFacet } = appLogoContract

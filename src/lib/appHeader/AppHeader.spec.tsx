@@ -62,6 +62,10 @@ it.each(['logo', 'menu'] as const)(
         undefined,
         { deferModeling: true }
       )
+      const resetEditor = vi.spyOn(
+        app.singletons.kclManager,
+        'resetForFileSwitch'
+      )
       const router = createMemoryRouter(
         [
           {
@@ -76,14 +80,7 @@ it.each(['logo', 'menu'] as const)(
             children: [
               {
                 path: '/file/:id',
-                element: (
-                  <AppHeader
-                    enableMenu
-                    nativeFileMenuCreated={false}
-                    project={project.projectIORefSignal.value}
-                    file={project.executingFileEntry.value}
-                  />
-                ),
+                element: <AppHeader enableMenu nativeFileMenuCreated={false} />,
               },
               {
                 path: '/home',
@@ -109,6 +106,9 @@ it.each(['logo', 'menu'] as const)(
           : screen.getByRole('button', { name: 'Go to Home' })
       )
       expect(await screen.findByText('Project library')).toBeVisible()
+      expect(resetEditor).toHaveBeenCalledOnce()
+      fireEvent.click(screen.getByRole('link', { name: 'Projects' }))
+      expect(resetEditor).toHaveBeenCalledOnce()
       expect(
         screen.queryByTestId('project-sidebar-toggle')
       ).not.toBeInTheDocument()
