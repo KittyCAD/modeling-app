@@ -36,22 +36,37 @@ vi.mock('@src/components/PublishDialog', () => ({
   },
 }))
 
-import { PublishButton } from '@src/components/PublishButton'
-import type { App } from '@src/lib/app'
-import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import { signal } from '@preact/signals-core'
+import type { useProjectStatus as projectStatusHook } from '@src/hooks/useProjectStatus'
+import {
+  cloudStorageService,
+  type CloudStorageService,
+} from '@src/lib/cloudProjects/registry/contract'
+import type { ZDSProject } from '@src/lib/projectSession'
+import publish from '@src/lib/publishing/registry'
+import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
+import {
+  authService,
+  type AuthRegistryService,
+} from '@src/lib/auth/registry/contract'
+import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import {
+  projectSession,
+  type ProjectSessionService,
+} from '@src/registry/contracts/projectSession'
+import { provide, Registry, slot } from 'plankton'
 import type { Project } from '@src/lib/project'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
   DIRECTORY_PROJECT_LIBRARY_TYPE,
 } from '@src/lib/projectLibraries'
+import {
+  PublishButton,
+  type PublishButtonProps,
+} from '@src/lib/publishing/PublishButton'
 import type {
-  HomeProjectActionsService,
   HomeProjectDuplicateToLibraryTarget,
   HomeProjectEntry,
-} from '@src/registry/contracts/homeProjects'
-import {
-  homeProjectActionsService,
-  homeProjectEntriesFacet,
 } from '@src/registry/contracts/homeProjects'
 import { MemoryRouter } from 'react-router-dom'
 
@@ -85,118 +100,66 @@ const fileOperations = {
     .fn()
     .mockResolvedValue(new TextEncoder().encode('cloned snapshot')),
 }
-function createApp({
+function publishProps({
   project = defaultProject,
-  homeProjectActions,
-  writeToFile = vi.fn().mockResolvedValue(undefined),
-  closeProject = vi.fn(),
-  settingsSend = vi.fn(),
-  codeState = {
-    value: '',
-  },
+  homeActions,
+  writeToFile = vi
+    .fn<PublishButtonProps['editor']['writeToFile']>()
+    .mockResolvedValue(undefined),
+  codeState = { value: '' },
 }: {
   project?: Project
-  homeProjectActions?: HomeProjectActionsService
-  writeToFile?: ReturnType<typeof vi.fn>
-  closeProject?: ReturnType<typeof vi.fn>
-  settingsSend?: ReturnType<typeof vi.fn>
-  codeState?: {
-    value: string
-  }
-} = {}) {
+  homeActions?: PublishButtonProps['homeActions']
+  writeToFile?: PublishButtonProps['editor']['writeToFile']
+  codeState?: { value: string }
+} = {}): PublishButtonProps {
   return {
-    fileOperations,
-    projectSignal: {
-      value: {
-        projectIORefSignal: {
-          value: project,
-        },
-      },
+    project,
+    token: 'token-123',
+    username: 'zoonaut',
+    isCheckingUser: false,
+    fileOperations:
+      fileOperations as unknown as PublishButtonProps['fileOperations'],
+    homeActions,
+    homeEntries: [homeProject],
+    cloudStorage: {
+      getProjectStatus: vi.fn(),
+      publishCurrentProject: mockState.publishCurrentProject,
+      getCurrentProjectPublicationDetails:
+        mockState.getCurrentProjectPublicationDetails,
+      idFor: () => 'remote-123',
     },
-    userFeatures: {
-      useHas: () => false,
-    },
-    auth: {
-      useAuthState: () => ({
-        matches: () => false,
+    editor: {
+      astSignal: signal<PublishButtonProps['editor']['astSignal']['value']>({
+        type: 'Program',
+        body: [],
+        start: 0,
+        end: 0,
+        moduleId: 0,
+        commentStart: 0,
       }),
-      useToken: () => 'token-123',
-      useUser: () => ({
-        username: 'zoonaut',
-      }),
+      isAstBodyEmpty: () => false,
+      hasErrors: () => false,
+      wasmInstancePromise: Promise.resolve(
+        {} as Awaited<PublishButtonProps['editor']['wasmInstancePromise']>
+      ),
+      path: '/projects/example/main.kcl',
+      get code() {
+        return codeState.value
+      },
+      writeToFile,
     },
-    singletons: {
-      kclManager: {
-        astSignal: {
-          value: {
-            body: [],
-          },
-        },
-        isAstBodyEmpty: () => false,
-        hasErrors: () => false,
-        wasmInstancePromise: Promise.resolve({}),
-        path: '/projects/example/main.kcl',
-        get code() {
-          return codeState.value
-        },
-        writeToFile,
-      },
-    },
-    closeProject,
-    settings: {
-      actor: {
-        send: settingsSend,
-      },
-    },
-    registry: {
-      required: (service: unknown) => {
-        if (service === homeProjectActionsService) {
-          return homeProjectActions
-        }
-        if (service === cloudStorageService) {
-          return {
-            publishCurrentProject: mockState.publishCurrentProject,
-            getCurrentProjectPublicationDetails:
-              mockState.getCurrentProjectPublicationDetails,
-            idFor: () => 'remote-123',
-          }
-        }
-        return undefined
-      },
-      optional: (service: unknown) => {
-        if (service === homeProjectActionsService) return homeProjectActions
-        if (service === cloudStorageService)
-          return {
-            publishCurrentProject: mockState.publishCurrentProject,
-            getCurrentProjectPublicationDetails:
-              mockState.getCurrentProjectPublicationDetails,
-            idFor: () => 'remote-123',
-          }
-        return undefined
-      },
-      get: (valueSpec: unknown) => {
-        if (valueSpec === homeProjectEntriesFacet) return [homeProject]
-        if (valueSpec === cloudStorageService)
-          return {
-            publishCurrentProject: mockState.publishCurrentProject,
-            getCurrentProjectPublicationDetails:
-              mockState.getCurrentProjectPublicationDetails,
-            idFor: () => 'remote-123',
-          }
-        return []
-      },
-    },
-  } as unknown as App
+  }
 }
-function renderPublishButton(app = createApp()) {
+function renderPublishButton(props = publishProps()) {
   return render(
     <MemoryRouter>
-      <PublishButton app={app} />
+      <PublishButton {...props} />
     </MemoryRouter>
   )
 }
-async function openPublishDialog(app: App) {
-  renderPublishButton(app)
+async function openPublishDialog(props: PublishButtonProps) {
+  renderPublishButton(props)
   fireEvent.click(screen.getByTestId('publish-button'))
   await waitFor(() => expect(mockState.publishDialogProps).not.toBeNull())
   if (!mockState.publishDialogProps) {
@@ -241,6 +204,77 @@ describe('PublishButton', () => {
       )
     }
   )
+  test('follows the current project and editor when the session provider is replaced', async () => {
+    const registry = new Registry()
+    const sessions = slot([])
+    const { useProjectStatus } = await vi.importActual<{
+      useProjectStatus: typeof projectStatusHook
+    }>('@src/hooks/useProjectStatus')
+    mockState.useProjectStatus.mockImplementation(useProjectStatus)
+    const props = publishProps()
+    props.cloudStorage.getProjectStatus = async (id) => ({
+      publicationStatus: id === 'next-project' ? 'pending_review' : 'draft',
+      feedback: undefined,
+    })
+    const sessionFor = (project: Project, hasErrors: boolean) =>
+      provide(projectSession, {
+        project: signal({
+          projectIORefSignal: signal(project),
+          executingEditor: signal({
+            ...props.editor,
+            hasErrors: () => hasErrors,
+          }),
+        } as unknown as ZDSProject),
+      } as ProjectSessionService)
+
+    await registry.configure([
+      publish,
+      sessions,
+      provide(cloudStorageService, props.cloudStorage as CloudStorageService),
+      provide(fileOperationsService, props.fileOperations),
+      provide(authService, {
+        token: signal(props.token),
+        user: signal({ username: props.username }),
+        state: signal({ matches: () => false }),
+      } as unknown as AuthRegistryService),
+    ])
+
+    const [{ Component }] = registry.get(appHeaderEndItemsFacet)
+    const view = render(
+      <MemoryRouter>
+        <Component className="" />
+      </MemoryRouter>
+    )
+    try {
+      expect(
+        screen.queryByRole('button', { name: 'Publish' })
+      ).not.toBeInTheDocument()
+      await act(async () => {
+        await registry.replace(sessions, [sessionFor(defaultProject, false)])
+      })
+      expect(screen.getByRole('button', { name: 'Publish' })).toBeEnabled()
+
+      await act(async () => {
+        await registry.replace(sessions, [
+          sessionFor(
+            { ...defaultProject, cloudProjectId: 'next-project' },
+            true
+          ),
+        ])
+      })
+      expect(
+        await screen.findByRole('button', { name: 'Pending Review' })
+      ).toBeDisabled()
+
+      await act(async () => {
+        await registry.replace(sessions, [])
+      })
+      expect(screen.queryByRole('button')).not.toBeInTheDocument()
+    } finally {
+      view.unmount()
+      await registry.dispose()
+    }
+  })
   test('highlights changes requested without putting feedback in the button', () => {
     mockState.useProjectStatus.mockReturnValue({
       publicationStatus: 'changes_requested',
@@ -274,27 +308,25 @@ describe('PublishButton', () => {
       defaultFile: '/cloud/example/main.kcl',
       localProjectPath: '/cloud/example',
     })
-    const writeToFile = vi.fn().mockResolvedValue(undefined)
-    const closeProject = vi.fn()
-    const settingsSend = vi.fn()
-    const homeProjectActions = {
+    const writeToFile = vi
+      .fn<PublishButtonProps['editor']['writeToFile']>()
+      .mockResolvedValue(undefined)
+    const homeActions = {
       canRename: vi.fn().mockReturnValue(true),
       rename: vi.fn(),
       getDuplicateToLibraryTargets: vi
         .fn()
         .mockReturnValue([cloudLibraryTarget]),
       duplicateToLibrary,
-    } as unknown as HomeProjectActionsService
+    }
     const codeState = {
       value: '',
     }
-    const app = createApp({
+    const props = publishProps({
       codeState,
       project: localProject,
-      homeProjectActions,
+      homeActions,
       writeToFile,
-      closeProject,
-      settingsSend,
     })
     duplicateToLibrary.mockImplementation(async () => {
       codeState.value = 'later source edit'
@@ -303,7 +335,7 @@ describe('PublishButton', () => {
         localProjectPath: '/cloud/example',
       }
     })
-    const dialogProps = await openPublishDialog(app)
+    const dialogProps = await openPublishDialog(props)
     expect(dialogProps.willCloneProjectToCloud).toBe(true)
     await act(async () => {
       await dialogProps.onSubmit(publishSubmission)
@@ -317,8 +349,6 @@ describe('PublishButton', () => {
         title: 'Example',
       }
     )
-    expect(closeProject).not.toHaveBeenCalled()
-    expect(settingsSend).not.toHaveBeenCalled()
     expect(duplicateToLibrary).toHaveBeenCalledBefore(
       mockState.publishCurrentProject
     )
@@ -333,16 +363,18 @@ describe('PublishButton', () => {
     const duplicateToLibrary = vi
       .fn()
       .mockRejectedValue(new Error('Upload failed'))
-    const homeProjectActions = {
+    const homeActions = {
+      canRename: vi.fn(),
+      rename: vi.fn(),
       getDuplicateToLibraryTargets: vi
         .fn()
         .mockReturnValue([cloudLibraryTarget]),
       duplicateToLibrary,
-    } as unknown as HomeProjectActionsService
+    }
     const dialogProps = await openPublishDialog(
-      createApp({
+      publishProps({
         project: localProject,
-        homeProjectActions,
+        homeActions,
       })
     )
     await act(async () => {

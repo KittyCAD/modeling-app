@@ -16,7 +16,7 @@ const saveState = signal<{ state: 'saved' | 'saving' | 'failed' } | undefined>(
 )
 const retrySave = vi.fn(async () => undefined)
 
-import { FileSaveStatus } from '@src/components/FileSaveStatus'
+import { FileSaveStatus } from '@src/lib/projectSession/FileSaveStatus'
 
 const props = {
   project: projectSignal,

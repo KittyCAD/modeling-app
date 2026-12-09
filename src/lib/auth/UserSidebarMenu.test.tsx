@@ -5,7 +5,7 @@ import {
 } from '@src/lib/auth/registry/contract'
 import accountMenu from '@src/lib/auth/registry/accountMenu'
 import type { ZDSProject } from '@src/lib/projectSession'
-import { appHeaderItemsFacet } from '@src/registry/contracts/appHeader'
+import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import {
   projectSession,
   type ProjectSessionService,
@@ -17,7 +17,6 @@ import { fireEvent, render, screen } from '@testing-library/react'
 import { provide, Registry } from 'plankton'
 import { RouterProvider, createMemoryRouter } from 'react-router-dom'
 import { expect, it, vi } from 'vitest'
-import type { App } from '@src/lib/app'
 
 vi.mock('@src/lib/isDesktop', () => ({ isDesktop: vi.fn(() => false) }))
 vi.mock('@src/hooks/usePlatform', () => ({ default: () => 'macos' }))
@@ -44,7 +43,7 @@ it.each([
         } as unknown as ZDSProject),
       } as ProjectSessionService),
     ])
-    const [{ Component }] = registry.get(appHeaderItemsFacet)
+    const [{ Component }] = registry.get(appHeaderEndItemsFacet)
     const router = createMemoryRouter(
       [
         {
@@ -52,7 +51,7 @@ it.each([
           element: (
             <>
               <RouterServiceSync router={routing} />
-              <Component className="" app={{} as App} />
+              <Component className="" />
             </>
           ),
         },

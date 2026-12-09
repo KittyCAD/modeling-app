@@ -2,7 +2,7 @@ import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
 import { readProjectMetadataFromToml } from '@src/lib/projectTomlMetadata'
 import '@src/lib/projectSession/next/testFeature'
 import { act, cleanup, render, screen } from '@testing-library/react'
-import { CloudProjectStatus } from '@src/lib/cloudProjects/next/CloudProjectStatus'
+import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
 import { OPEN_EDITOR_COMMAND } from '@src/lib/editors/commands'
 import { commandsFacet } from '@src/registry/contracts/commands'
@@ -421,14 +421,14 @@ async function openCloudShell() {
   )
   const { editors, editor } = opened
   const code = codeSurface(editors, editor)
+  const status = registry
+    .get(appHeaderEndItemsFacet)
+    .find(({ id }) => id === 'cloud-projects.status')
+  if (!status) throw new Error('Cloud status contribution is missing')
+  const Status = status.Component
   render(
     <>
-      <CloudProjectStatus
-        app={{
-          registry,
-        }}
-        className=""
-      />
+      <Status className="" />
       <EditorsPane
         editors={editors}
         indicators={registry.observe(editorTabIndicatorsFacet)}

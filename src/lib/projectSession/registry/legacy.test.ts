@@ -6,7 +6,7 @@ import {
 } from '@src/registry/contracts/fileOperations'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import projectSessionRegistryItem from '@src/lib/projectSession/registry/legacy'
-import { appHeaderLeftItemsFacet } from '@src/registry/contracts/appHeader'
+import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { statusBarLocalItemsFacet } from '@src/registry/contracts/statusBar'
 import {
   factory as defineFactory,
@@ -47,7 +47,7 @@ describe('project session extension', () => {
     registry = new Registry()
     await registry.configure([projectSessionRegistryItem])
     expect(
-      registry.get(appHeaderLeftItemsFacet).map((item) => item.id)
+      registry.get(appHeaderStartItemsFacet).map((item) => item.id)
     ).toContain('file-save-status')
     expect(
       registry.get(statusBarLocalItemsFacet).map((item) => item.id)

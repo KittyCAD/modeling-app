@@ -4,89 +4,34 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { getProjectHeaderButtonClasses } from '@src/components/actionButtonStyles'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { apiProjectLibraryId } from '@src/lib/cloudProjects/apiProjectLibraries'
-import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type { CloudStorageService } from '@src/lib/cloudProjects/service'
-import {
-  CLOUD_PROJECT_LIBRARY_TYPE,
-  PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE,
-} from '@src/lib/projectLibraries'
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { PATHS } from '@src/lib/routePaths'
-import type { AppHeaderItemProps } from '@src/registry/contracts/appHeader'
-import { authService } from '@src/lib/auth/registry/contract'
-import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
-import { routerService } from '@src/registry/contracts/router'
-import { runtimeService } from '@src/registry/contracts/runtime'
-import type { Registry } from 'plankton'
+import { PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE } from '@src/lib/projectLibraries'
 import { useEffect, useId, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 
 type ProjectSharing = {
   url: string
   projectId: string
-  cloud: CloudStorageService
+  getProjectSharingInfo: CloudStorageService['getProjectSharingInfo']
 }
 
-type GetMoveAction = (projectId: string) => (() => void) | undefined
+interface ShareProjectButtonProps {
+  projectKey?: string
+  sharing?: ProjectSharing
+  getMoveAction: (projectId: string) => (() => void) | undefined
+  organization: { id: string; name?: string | null }
+  getLibraryTitle: (libraryId: string) => string | undefined
+}
 
 export function ShareProjectButton({
-  app,
+  projectKey,
+  sharing,
   getMoveAction,
-}: AppHeaderItemProps & { getMoveAction: GetMoveAction }) {
-  useSignals()
-  const { registry } = app
-  const pathname = registry.optional(routerService)?.location.value.pathname
-  const onProjectRoute = pathname?.startsWith(`${PATHS.PROJECT}/`)
-  const onFileRoute = pathname?.startsWith(`${PATHS.FILE}/`)
-  const onLocalRoute = pathname?.startsWith(`${PATHS.LOCAL}/`)
-  if (!onProjectRoute && !onFileRoute && !onLocalRoute) return null
-
-  const auth = registry.optional(authService)
-  if (!auth?.isLoggedIn.value || !auth.organization.current.value) return null
-
-  const cloud = registry.optional(cloudStorageService)
-  const appUrl = registry.optional(runtimeService)?.current.value.appUrl
-
-  const nextProject = registry.optional(projectSessionService)?.currentProject
-    .value
-  const project = app.projectSignal.value?.projectIORefSignal.value
-  let projectId: string | undefined
-  let localProjectPath: string | undefined
-  if (onProjectRoute && nextProject?.storage?.type === 'cloud') {
-    projectId = nextProject.storage.projectId
-  } else if (onLocalRoute && !nextProject?.storage) {
-    localProjectPath = nextProject?.contents.path
-  } else if (onFileRoute && project) {
-    if (
-      project.cloudProjectId &&
-      project.path === cloud?.pathFor(project.cloudProjectId)
-    ) {
-      projectId = project.cloudProjectId
-    } else {
-      localProjectPath = project.path
-    }
-  }
-
-  const sharing =
-    cloud && projectId && appUrl
-      ? {
-          projectId,
-          url: new URL(
-            `${PATHS.PROJECT}/${encodeURIComponent(projectId)}`,
-            appUrl
-          ).href,
-          cloud,
-        }
-      : undefined
-  const projectKey = sharing?.url ?? localProjectPath
+  organization,
+  getLibraryTitle,
+}: ShareProjectButtonProps) {
   return (
-    <Popover
-      className="flex"
-      key={
-        projectKey ? `${projectKey}:${auth.user.value?.id ?? ''}` : undefined
-      }
-    >
+    <Popover className="flex">
       {(popover) => (
         <>
           <Popover.Button
@@ -100,9 +45,10 @@ export function ShareProjectButton({
           {popover.open && projectKey && (
             <ShareProjectDialog
               sharing={sharing}
-              registry={registry}
               getMoveAction={getMoveAction}
+              organization={organization}
               onClose={() => popover.close()}
+              getLibraryTitle={getLibraryTitle}
             />
           )}
         </>
@@ -113,17 +59,13 @@ export function ShareProjectButton({
 
 function ShareProjectDialog({
   sharing,
-  registry,
   getMoveAction,
+  organization,
+  getLibraryTitle,
   onClose,
-}: {
-  sharing?: ProjectSharing
-  registry: Registry
-  getMoveAction: GetMoveAction
-  onClose: () => void
-}) {
+}: Omit<ShareProjectButtonProps, 'projectKey'> & { onClose: () => void }) {
   useSignals()
-  const { url, projectId, cloud } = sharing ?? {}
+  const { url, projectId, getProjectSharingInfo } = sharing ?? {}
   const isLocal = !sharing
   const id = useId()
   const accessNoteId = `${id}-access-note`
@@ -135,29 +77,17 @@ function ShareProjectDialog({
   const access = details?.access
   const moveProject =
     projectId && access?.can_edit ? getMoveAction(projectId) : undefined
-  const organization =
-    registry.optional(authService)?.organization.current.value
   const organizationName =
-    organization && access?.organization_id === organization.id
+    access?.organization_id === organization.id
       ? organization.name?.trim()
       : undefined
   const libraryId = details?.libraryId
-  const library = libraryId
-    ? registry
-        .observe(projectLibraryTypesFacet)
-        .value.get(CLOUD_PROJECT_LIBRARY_TYPE)
-        ?.libraries?.find(
-          (library) =>
-            library.id === apiProjectLibraryId(libraryId) &&
-            !library.hiddenByDefault
-        )
-    : undefined
   const isPersonal = access?.scope === 'personal'
-  const libraryName =
-    library?.title ??
-    (isPersonal && !libraryId
+  const libraryName = libraryId
+    ? getLibraryTitle(libraryId)
+    : isPersonal
       ? PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE
-      : undefined)
+      : undefined
   let ownership: string | undefined
   if (isLocal) ownership = 'Local'
   if (isPersonal) ownership = 'Personal'
@@ -170,18 +100,18 @@ function ShareProjectDialog({
   }, [isLocal])
 
   useEffect(() => {
-    if (!cloud || !projectId) return
+    if (!getProjectSharingInfo || !projectId) return
     const controller = new AbortController()
     const { signal } = controller
     const load = async () => {
-      const info = await cloud
-        .getProjectSharingInfo(projectId, signal)
-        .catch(() => null)
+      const info = await getProjectSharingInfo(projectId, signal).catch(
+        () => null
+      )
       if (!signal.aborted) setDetails(info ?? null)
     }
     void load()
     return () => controller.abort()
-  }, [projectId, cloud])
+  }, [projectId, getProjectSharingInfo])
 
   const copyLink = async (url: string) => {
     try {
