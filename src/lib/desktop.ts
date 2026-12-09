@@ -44,6 +44,7 @@ import {
 import { isDesktop } from '@src/lib/isDesktop'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { createKCClient, kcCall } from '@src/lib/kcClient'
+import { getRelativePathIfContained } from '@src/lib/paths'
 import type { FileEntry, FileMetadata, Project } from '@src/lib/project'
 import {
   getDefaultDirectoryProjectLibraryPath,
@@ -51,6 +52,7 @@ import {
 } from '@src/lib/projectLibraries'
 import {
   getCloudProjectIdFromProjectTomlContents,
+  getProjectDefaultFileFromProjectTomlContents,
   getProjectIdFromProjectTomlContents,
   getProjectTitleFromProjectTomlContents,
   preserveProjectTomlMetadataInProjectSettingsContents,
@@ -135,6 +137,7 @@ async function readProjectTomlMetadata(
     const projectToml = await readTextFile(fileOperations, projectTomlPath)
     const environmentName = getEnvironmentNameFromEnv(env())
     return {
+      defaultFile: getProjectDefaultFileFromProjectTomlContents(projectToml),
       title: getProjectTitleFromProjectTomlContents(projectToml),
       projectId: getProjectIdFromProjectTomlContents(projectToml),
       cloudProjectId: getCloudProjectIdFromProjectTomlContents(
@@ -144,6 +147,7 @@ async function readProjectTomlMetadata(
     }
   } catch {
     return {
+      defaultFile: undefined,
       title: undefined,
       projectId: undefined,
       cloudProjectId: undefined,
@@ -731,21 +735,33 @@ export async function getProjectInfo(
     gitignoreStack
   )
 
+  const { defaultFile: configuredDefault, ...projectTomlMetadata } =
+    canReadWriteProjectPath
+      ? await readProjectTomlMetadata(fileOperations, projectPath)
+      : {}
+
   // If the projectPath does not have read write permissions, the default_file is empty string
   let default_file = ''
   if (canReadWriteProjectPath) {
-    // Create the default main.kcl file only if the project path has read write permissions
-    default_file = await getDefaultKclFileForDir(
-      fileOperations,
-      projectPath,
-      walked,
-      wasmInstance,
-      !options.readOnly && options.createMissingEntrypoint
-    )
+    if (configuredDefault) {
+      const configuredPath = fsZds.resolve(projectPath, configuredDefault)
+      if (getRelativePathIfContained(projectPath, configuredPath)) {
+        const configuredStat = await fileOperations
+          .stat(configuredPath)
+          .catch(() => undefined)
+        if (configuredStat?.kind === 'file') default_file = configuredPath
+      }
+    }
+    if (!default_file) {
+      default_file = await getDefaultKclFileForDir(
+        fileOperations,
+        projectPath,
+        walked,
+        wasmInstance,
+        !options.readOnly && options.createMissingEntrypoint
+      )
+    }
   }
-  const projectTomlMetadata = canReadWriteProjectPath
-    ? await readProjectTomlMetadata(fileOperations, projectPath)
-    : { title: undefined, projectId: undefined, cloudProjectId: undefined }
 
   const project = {
     ...walked,

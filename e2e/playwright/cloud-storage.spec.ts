@@ -24,6 +24,7 @@ import {
   CLOUD_ENVIRONMENT,
   cloudProjectResponse,
   projectToml,
+  zipProject,
 } from '@e2e/playwright/lib/cloudProjectTestUtils'
 import type { ConversationResultsPage } from '@kittycad/lib'
 import { decode } from '@msgpack/msgpack'
@@ -162,6 +163,71 @@ test.describe(
         releaseSettingsFailure.resolve(undefined)
       }
     })
+  }
+)
+
+test(
+  'imports a dropped ZIP into the cloud library shown on Home',
+  { tag: ['@web', '@browsers'] },
+  async ({ context, page }, testInfo) => {
+    test.setTimeout(180_000)
+    await mockClientErrorReports(context)
+    const remote = await mockCloudStorage(context)
+    const library = {
+      id: '12902000-0000-4000-8000-000000000092',
+      name: 'Shared Designs',
+      source: 'zds',
+    }
+    await context.route('**/user/project-libraries**', (route) =>
+      route.fulfill({
+        json: { items: [library], next_page: null },
+      })
+    )
+    await setup(context, page, testInfo)
+    await page.goto('/home')
+    await page
+      .getByRole('link', { name: 'Open Shared Designs library' })
+      .click({ timeout: 90_000 })
+    await expect(
+      page.getByRole('heading', { name: 'Shared Designs' })
+    ).toBeVisible()
+
+    const code = '@settings(kclVersion = 3.0)\n'
+    const zip = await zipProject({ 'Bracket/main.kcl': code })
+    const dataTransfer = await page.evaluateHandle(
+      (bytes) => {
+        const data = new DataTransfer()
+        data.items.add(new File([new Uint8Array(bytes)], 'Dropped Bracket.zip'))
+        return data
+      },
+      [...zip]
+    )
+    try {
+      await page
+        .getByTestId('home-section')
+        .dispatchEvent('drop', { dataTransfer })
+    } finally {
+      await dataTransfer.dispose()
+    }
+    await expect(
+      page.getByText(
+        'Import "Dropped Bracket.zip" into "Shared Designs (Personal)"?'
+      )
+    ).toBeVisible()
+    expect(remote.creates).toHaveLength(0)
+    await page.getByTestId('command-bar-submit').click()
+    await expect
+      .poll(() => remote.creates)
+      .toMatchObject([
+        {
+          title: 'Dropped Bracket',
+          files: { 'main.kcl': code },
+          metadata: {
+            library_id: library.id,
+            project_toml_path: 'project.toml',
+          },
+        },
+      ])
   }
 )
 
