@@ -14,7 +14,7 @@ import {
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { PATHS } from '@src/lib/routePaths'
 import type { AppHeaderItemProps } from '@src/registry/contracts/appHeader'
-import { authService } from '@src/registry/contracts/auth'
+import { authService } from '@src/lib/auth/registry/contract'
 import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
 import { routerService } from '@src/registry/contracts/router'
 import { runtimeService } from '@src/registry/contracts/runtime'

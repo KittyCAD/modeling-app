@@ -1,7 +1,7 @@
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
 import fsZds from '@src/lib/fs-zds'
-import { observations as authObservations } from '@src/registry/contracts/auth'
+import { observations as authObservations } from '@src/lib/auth/registry/contract'
 import { fileOperationsMountsFacet } from '@src/registry/contracts/fileOperations'
 import {
   factory as defineFactory,

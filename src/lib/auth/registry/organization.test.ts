@@ -5,7 +5,7 @@ import {
   sessionExpiredNotice,
 } from '@src/lib/sessionExpired'
 import type { RuntimeInfo } from '@src/registry/contracts/runtime'
-import { createAuthOrganizationState } from '@src/registry/extensions/auth/organization'
+import { createAuthOrganizationState } from '@src/lib/auth/registry/organization'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 const organization: UserOrgInfo = {

@@ -1,8 +1,9 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { APP_NAME } from '@src/lib/constants'
-import UserSidebarMenu from '@src/components/UserSidebarMenu'
 import { useApp } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
+import { PATHS } from '@src/lib/paths'
+import { accountMenuService } from '@src/lib/auth/registry/accountMenuContract'
 import {
   appHeaderItemsFacet,
   appHeaderLeftItemsFacet,
@@ -25,8 +26,11 @@ export const AppHeader = ({
 }: AppHeaderProps) => {
   useSignals()
   const app = useApp()
-  const { auth } = app
-  const user = auth.useUser()
+  const AccountMenu = app.registry.optional(accountMenuService)?.Component
+  const executingPath = app.project?.executingPathSignal.value?.value
+  const absoluteFilePath = executingPath
+    ? PATHS.FILE + '/' + encodeURIComponent(executingPath)
+    : undefined
   const trafficLightsOffset = window.electron?.os.isMac ? 'ml-20' : ''
   const appHeaderItems = app.registry.observe(appHeaderItemsFacet).value
   const leftItems = [
@@ -76,7 +80,13 @@ export const AppHeader = ({
           appHeaderItems.map(({ id, Component }) => (
             <Component key={id} app={app} className={appHeaderItemClassName} />
           ))}
-        <UserSidebarMenu user={user} />
+        {AccountMenu && (
+          <AccountMenu
+            settingsBasePath={
+              enableMenu ? (absoluteFilePath ?? PATHS.HOME) : PATHS.HOME
+            }
+          />
+        )}
       </div>
     </header>
   )

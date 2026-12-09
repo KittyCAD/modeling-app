@@ -24,7 +24,7 @@ import {
 import {
   type AuthRegistryService,
   authService,
-} from '@src/registry/contracts/auth'
+} from '@src/lib/auth/registry/contract'
 import {
   fileOperationsService,
   projectOperationsService,

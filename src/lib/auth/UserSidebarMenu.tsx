@@ -5,42 +5,35 @@ import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
 import env from '@src/env'
-import { useAbsoluteFilePath } from '@src/hooks/useAbsoluteFilePath'
 import usePlatform from '@src/hooks/usePlatform'
-import { useApp } from '@src/lib/boot'
-import { listAllEnvironmentsWithTokens } from '@src/lib/desktop'
 import { isDesktop } from '@src/lib/isDesktop'
 import { PATHS } from '@src/lib/paths'
 import { reportRejection } from '@src/lib/trap'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: user-menu navigation and route-derived context (useLocation, useNavigate).
 import { useLocation, useNavigate } from 'react-router-dom'
 
-let didListEnvironments = false
-
-const UserSidebarMenu = ({ user }: { user?: UserResponse }) => {
-  const { auth, fileOperations } = useApp()
+const UserSidebarMenu = ({
+  user,
+  hasMultipleEnvironments = false,
+  onSignOut,
+  onSignOutAll,
+  settingsBasePath,
+}: {
+  user?: UserResponse
+  hasMultipleEnvironments?: boolean
+  onSignOut: () => void
+  onSignOutAll: () => void
+  settingsBasePath?: string
+}) => {
   const platform = usePlatform()
   const location = useLocation()
-  const filePath = useAbsoluteFilePath({ warnIfNoExecutingPath: false })
+  const filePath = settingsBasePath
   const displayedName = getDisplayName(user)
   const [imageLoadFailed, setImageLoadFailed] = useState(false)
   const navigate = useNavigate()
   const fullEnvironmentName = env().VITE_ZOO_BASE_DOMAIN
-  const [hasMultipleEnvironments, setHasMultipleEnvironments] = useState(false)
-
-  useEffect(() => {
-    if (!didListEnvironments) {
-      didListEnvironments = true
-      listAllEnvironmentsWithTokens(fileOperations)
-        .then((environmentsWithTokens) => {
-          setHasMultipleEnvironments(environmentsWithTokens.length > 1)
-        })
-        .catch(reportRejection)
-    }
-  }, [fileOperations])
-
   // Do not show the environment items on web
   const hideEnvironmentItems = !isDesktop()
 
@@ -169,7 +162,7 @@ const UserSidebarMenu = ({ user }: { user?: UserResponse }) => {
               Sign out{hideEnvironmentItems ? '' : ` of ${fullEnvironmentName}`}
             </span>
           ),
-          onClick: () => auth.send({ type: 'Log out' }),
+          onClick: onSignOut,
           className: '', // Just making TS's filter type coercion happy 😠
         },
         {
@@ -177,7 +170,7 @@ const UserSidebarMenu = ({ user }: { user?: UserResponse }) => {
           Element: 'button',
           'data-testid': 'user-sidebar-sign-out',
           children: <span>Sign out of all environments</span>,
-          onClick: () => auth.send({ type: 'Log out all' }),
+          onClick: onSignOutAll,
           className:
             hideEnvironmentItems || !hasMultipleEnvironments ? 'hidden' : '',
         },
@@ -187,7 +180,15 @@ const UserSidebarMenu = ({ user }: { user?: UserResponse }) => {
           (typeof props !== 'string' && !props.className?.includes('hidden'))
       ) as (ActionButtonProps | 'break')[],
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-    [platform, location, filePath, navigate, auth.send, hasMultipleEnvironments]
+    [
+      platform,
+      location,
+      filePath,
+      navigate,
+      onSignOut,
+      onSignOutAll,
+      hasMultipleEnvironments,
+    ]
   )
 
   // This image host goes down sometimes. We will instead rewrite the

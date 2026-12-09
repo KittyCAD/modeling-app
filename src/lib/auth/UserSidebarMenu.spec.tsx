@@ -7,8 +7,13 @@ import {
   createRoutesFromElements,
 } from 'react-router-dom'
 
-import UserSidebarMenu from '@src/components/UserSidebarMenu'
-import { describe, expect, test } from 'vitest'
+import UserSidebarMenu from '@src/lib/auth/UserSidebarMenu'
+import { describe, expect, test, vi } from 'vitest'
+
+const actions = {
+  onSignOut: vi.fn(),
+  onSignOutAll: vi.fn(),
+}
 
 describe('UserSidebarMenu tests', () => {
   test("Renders user's name and email if available", async () => {
@@ -33,7 +38,7 @@ describe('UserSidebarMenu tests', () => {
 
     render(
       <TestWrap>
-        <UserSidebarMenu user={userWellFormed} />
+        <UserSidebarMenu {...actions} user={userWellFormed} />
       </TestWrap>
     )
 
@@ -73,7 +78,7 @@ describe('UserSidebarMenu tests', () => {
 
     render(
       <TestWrap>
-        <UserSidebarMenu user={userNoName} />
+        <UserSidebarMenu {...actions} user={userNoName} />
       </TestWrap>
     )
 
@@ -108,7 +113,7 @@ describe('UserSidebarMenu tests', () => {
 
     render(
       <TestWrap>
-        <UserSidebarMenu user={userNoAvatar} />
+        <UserSidebarMenu {...actions} user={userNoAvatar} />
       </TestWrap>
     )
 

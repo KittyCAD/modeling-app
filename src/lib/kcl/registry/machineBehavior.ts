@@ -1,4 +1,4 @@
-import { observations as authInput } from '@src/registry/contracts/auth'
+import { observations as authInput } from '@src/lib/auth/registry/contract'
 import { factory, provide } from 'plankton'
 import { inputs, observe, observeService } from '@src/registry/inputs'
 import { observations as commandsInput } from '@src/registry/contracts/commands'

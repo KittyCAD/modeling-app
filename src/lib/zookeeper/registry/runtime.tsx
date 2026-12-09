@@ -66,7 +66,7 @@ import {
 import {
   type AuthRegistryService,
   observations as authObservations,
-} from '@src/registry/contracts/auth'
+} from '@src/lib/auth/registry/contract'
 import {
   type FileOperationsRegistryService,
   observations as fileOperationsObservations,

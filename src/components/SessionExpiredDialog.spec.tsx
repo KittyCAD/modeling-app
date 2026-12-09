@@ -12,8 +12,8 @@ import {
   type AuthRegistryService,
   authService,
   provideAuthSessionExpiredListener,
-} from '@src/registry/contracts/auth'
-import authRegistryItem from '@src/registry/extensions/auth'
+} from '@src/lib/auth/registry/contract'
+import authRegistryItem from '@src/lib/auth/registry'
 import SignIn from '@src/routes/SignIn'
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { Registry } from 'plankton'

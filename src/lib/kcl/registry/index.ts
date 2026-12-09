@@ -68,7 +68,7 @@ import { isErr, reportRejection } from '@src/lib/trap'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import { uuidv4 } from '@src/lib/utils'
-import { observations as authInputs } from '@src/registry/contracts/auth'
+import { observations as authInputs } from '@src/lib/auth/registry/contract'
 import { observations as settingsInputs } from '@src/registry/contracts/settings'
 import { observations as wasmInputs } from '@src/registry/contracts/wasm'
 import {
