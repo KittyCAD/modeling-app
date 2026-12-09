@@ -108,7 +108,7 @@ type ScreenPoint = {
 /** What the camera needs from the local renderer, in the camera's world. */
 interface LocalCameraScene {
   /** What zoom to fit frames. */
-  getFitBounds(): Box3 | undefined
+  getFitBounds(): Promise<Box3 | undefined>
   /** What center view on selection centers on. */
   getSelectionBounds(): Box3 | undefined
 }
@@ -1305,25 +1305,40 @@ export class CameraControls {
     })
   }
 
+  private async frameLocalScene(padding: number, orientation?: 'isometric') {
+    const scene = this.getLocalScene()
+    const bounds = await scene?.getFitBounds()
+    if (!bounds || !this.localCameraMode || scene !== this.getLocalScene())
+      return
+
+    if (orientation === 'isometric') {
+      // The engine's isometric view looks along (-1, 1, -1) with Z up.
+      this.camera.quaternion.setFromRotationMatrix(
+        new Matrix4().lookAt(
+          new Vector3(1, -1, 1),
+          new Vector3(),
+          new Vector3(0, 0, 1)
+        )
+      )
+    }
+    frameLocalCamera(
+      this.camera,
+      this.target,
+      bounds,
+      padding,
+      this.lastPerspectiveFov,
+      this.normalizedViewportAspect()
+    )
+    this.onCameraChange()
+  }
+
   /**
    * Frames the model without turning the camera, as the engine's zoom_to_fit
    * does. `padding` grows the model's bounds by that fraction of their size.
    */
   async zoomToFit({ padding }: { padding: number }): Promise<void> {
     if (this.effectiveCameraMode === 'local') {
-      const bounds = this.getLocalScene()?.getFitBounds()
-      if (bounds) {
-        frameLocalCamera(
-          this.camera,
-          this.target,
-          bounds,
-          padding,
-          this.lastPerspectiveFov,
-          this.normalizedViewportAspect()
-        )
-        this.onCameraChange()
-      }
-      return
+      return this.frameLocalScene(padding)
     }
 
     await engineStreamZoomToFit({
@@ -1338,27 +1353,7 @@ export class CameraControls {
    */
   async viewIsometric({ padding }: { padding: number }): Promise<void> {
     if (this.effectiveCameraMode === 'local') {
-      const bounds = this.getLocalScene()?.getFitBounds()
-      if (bounds) {
-        // The engine's isometric view looks along (-1, 1, -1) with Z up.
-        this.camera.quaternion.setFromRotationMatrix(
-          new Matrix4().lookAt(
-            new Vector3(1, -1, 1),
-            new Vector3(),
-            new Vector3(0, 0, 1)
-          )
-        )
-        frameLocalCamera(
-          this.camera,
-          this.target,
-          bounds,
-          padding,
-          this.lastPerspectiveFov,
-          this.normalizedViewportAspect()
-        )
-        this.onCameraChange()
-      }
-      return
+      return this.frameLocalScene(padding, 'isometric')
     }
 
     await engineViewIsometric({

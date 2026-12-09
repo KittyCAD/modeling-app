@@ -318,6 +318,7 @@ export class LocalRenderer {
   // until something is hidden: only then is the engine asked, see getBodyIds.
   private bodyIds: ReadonlyMap<number, string> | null = null
   private visibilityVersion = 0
+  private visibilityUpdate?: Promise<void>
   private hoveredTarget: Mesh | null = null
   private hoverRequestVersion = 0
   private pointerOverCanvas = false
@@ -1395,23 +1396,35 @@ export class LocalRenderer {
     this.scheduleRender()
   }
 
-  /**
-   * What zoom to fit frames, as in the engine: the loaded model and the
-   * visible planes. In the engine's world: Z up, in mm.
-   */
-  getFitBounds(): Box3 | undefined {
+  /** Bounds of the visible model geometry and planes, in Z-up millimeters. */
+  async getFitBounds(): Promise<Box3 | undefined> {
+    // A named view can frame the model while its body IDs are still being resolved.
+    const update = this.visibilityUpdate
+    if (update) {
+      await update
+      if (update !== this.visibilityUpdate) return undefined
+    }
+
+    const modelBounds = new Box3()
+    const meshBounds = new Box3()
+    for (const root of [this.currentModel, this.drawnModel]) {
+      if (!root) continue
+      root.updateWorldMatrix(true, true)
+      root.traverseVisible((object) => {
+        if (!(object instanceof Mesh)) return
+        const { geometry } = object
+        if (!geometry.boundingBox) geometry.computeBoundingBox()
+        if (geometry.boundingBox) {
+          modelBounds.union(
+            meshBounds
+              .copy(geometry.boundingBox)
+              .applyMatrix4(object.matrixWorld)
+          )
+        }
+      })
+    }
     const bounds = this.gpu?.planeRenderer.getVisibleBounds() ?? new Box3()
-    if (this.currentModel) {
-      bounds.union(
-        gltfToEngineBounds(new Box3().setFromObject(this.currentModel))
-      )
-    }
-    // Edges and sketch lines are only in the drawn model.
-    if (this.drawnModel) {
-      bounds.union(
-        gltfToEngineBounds(new Box3().setFromObject(this.drawnModel))
-      )
-    }
+    bounds.union(gltfToEngineBounds(modelBounds))
     return bounds.isEmpty() ? undefined : bounds
   }
 
@@ -1441,6 +1454,7 @@ export class LocalRenderer {
     this.bodyFacesById.clear()
     this.loadedGltf = null
     this.bodyIds = null
+    this.visibilityUpdate = undefined
     gpu?.integerIdPicker.clearModel()
     gpu?.selectionHighlightRenderer.clearModel()
     gpu?.mbdRenderer.clear()
@@ -1524,7 +1538,7 @@ export class LocalRenderer {
     // Unknown after a failed run: the engine also keeps what it shows.
     if (hiddenById && !hidesSameObjects(hiddenById, this.hiddenById)) {
       this.hiddenById = hiddenById
-      this.refreshVisibility().catch(reportRejection)
+      this.visibilityUpdate = this.refreshVisibility().catch(reportRejection)
     }
   }
 
@@ -1962,7 +1976,7 @@ export class LocalRenderer {
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
       if (this.bodyIds === null && this.hasHiddenObjects()) {
         // Something was hidden while the model loaded.
-        this.refreshVisibility().catch(reportRejection)
+        this.visibilityUpdate = this.refreshVisibility().catch(reportRejection)
       }
       const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       if (!isCurrent()) return

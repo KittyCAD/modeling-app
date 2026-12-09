@@ -1,4 +1,5 @@
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
+import { CameraControls } from '@src/clientSideScene/CameraControls'
 import type * as FaceBatches from '@src/clientSideScene/localRenderer/faceBatches'
 import type * as FaceDepthBias from '@src/clientSideScene/localRenderer/faceDepthBias'
 import { applyFaceDepthBias } from '@src/clientSideScene/localRenderer/faceDepthBias'
@@ -84,7 +85,6 @@ type RendererInternals = {
   gpu: FakeGpu | null
   currentModel: Group | null
   drawnFaces: DrawnFaces | null
-  refreshVisibility(): Promise<void>
   targetsByEntityId: Map<string, Mesh[]>
   loadedSceneGeneration: number | null
   rebuildSelectionTargets(): void
@@ -676,25 +676,49 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
-  it('hides a body the active named view hides', async () => {
+  it('fits only the bodies shown by the active named view', async ({
+    onTestFinished,
+  }) => {
+    const previousView = activeViewSignal.peek()
     const f = fixture()
+    const controls = new CameraControls(
+      f.gpu.renderer.domElement,
+      new ConnectionManager({ settingsActor: {} as SettingsActorType }),
+      vi.fn(),
+      () => f.renderer
+    )
+    controls.localCameraMode = true
+    onTestFinished(() => {
+      controls.dispose()
+      f.renderer.dispose()
+      activeViewSignal.value = previousView
+    })
     f.done()
     await vi.waitFor(() => expect(f.onModelLoadSettled).toHaveBeenCalled())
-    const face = f.state.currentModel?.children[0]
-    if (!(face instanceof Mesh)) {
+    f.renderer.setDefaultPlaneVisibility({ xy: false, xz: false, yz: false })
+    const model = f.state.currentModel
+    const far = model?.children[0]
+    if (!model || !(far instanceof Mesh)) {
       throw new Error('Missing face')
     }
-    // The test GLB has no B-rep faces to take this from.
-    face.userData.faceUuid = 'face'
-    // The program shows the body, and its view hides it.
+    const near = far.clone()
+    near.userData = { bodyMeshIndex: 1, faceUuid: 'near-face' }
+    far.userData.faceUuid = 'far-face'
+    far.position.x = 100
+    model.add(near)
+    model.updateMatrixWorld(true)
     Object.assign(f.manager.execState, {
       namedViews: {
         batch: {
-          defaultView: { body: false },
+          defaultView: { near: false, far: false },
           namedViews: [
             {
               info: { name: 'Front', modulePath: { type: 'Main' } },
-              visibility: { body: true },
+              visibility: { near: false, far: true },
+            },
+            {
+              info: { name: 'Empty', modulePath: { type: 'Main' } },
+              visibility: { near: true, far: true },
             },
           ],
           failures: [],
@@ -702,35 +726,55 @@ describe('local GLB loading', () => {
         filenames: {},
       },
     })
-    // The engine says which body the face is on.
-    f.manager.engineCommandManager.sendSceneCommand.mockResolvedValue({
-      resp: {
-        type: 'modeling',
-        data: {
-          modeling_response: {
-            type: 'query_entity_type',
+    const lookup = Promise.withResolvers<undefined>()
+    f.manager.engineCommandManager.sendSceneCommand.mockImplementation(
+      async ({ cmd }) => {
+        await lookup.promise
+        return {
+          resp: {
+            type: 'modeling',
             data: {
-              reference: {
-                type: 'face',
-                face_id: 'face',
-                topology_fallback: { parent_id: 'body', primitive_index: 0 },
+              modeling_response: {
+                type: 'query_entity_type',
+                data: {
+                  reference: {
+                    type: 'face',
+                    face_id: cmd.entity_id,
+                    topology_fallback: {
+                      parent_id: cmd.entity_id === 'far-face' ? 'far' : 'near',
+                      primitive_index: 0,
+                    },
+                  },
+                },
               },
             },
           },
-        },
-      },
-    })
+        }
+      }
+    )
 
     activeViewSignal.value = { name: 'Front', moduleKey: 'Main' }
-    await f.state.refreshVisibility()
-    expect(face.visible).toBe(false)
+    const fit = controls.zoomToFit({ padding: 0 })
+    lookup.resolve(undefined)
+    await fit
+    expect(controls.target.x).toBe(500)
+    const nearDistance = controls.camera.position.distanceTo(controls.target)
+    expect(far.visible).toBe(false)
+    expect(f.state.drawnFaces?.faces).toEqual([near])
+
+    activeViewSignal.value = { name: 'Empty', moduleKey: 'Main' }
+    expect(await f.renderer.getFitBounds()).toBeUndefined()
     expect(f.state.drawnFaces?.faces).toEqual([])
 
     activeViewSignal.value = 'kclDefault'
-    await f.state.refreshVisibility()
-    expect(face.visible).toBe(true)
-    expect(f.state.drawnFaces?.faces).toEqual([face])
-    f.renderer.dispose()
+    await controls.viewIsometric({ padding: 0 })
+    expect(controls.target.x).toBe(50500)
+    expect(
+      controls.camera.position.distanceTo(controls.target)
+    ).toBeGreaterThan(nearDistance)
+    expect(far.visible).toBe(true)
+    expect(f.state.drawnFaces?.faces).toEqual([far, near])
+    expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
   })
 
   it("isn't settled while an execution runs", async () => {
@@ -904,11 +948,11 @@ describe('local GLB loading', () => {
     if (!model) throw new Error('Missing model')
     model.scale.setScalar(0.001)
 
-    const boundsWithPlanes = f.renderer.getFitBounds()
+    const boundsWithPlanes = await f.renderer.getFitBounds()
     expect(f.renderer.hasVisibleDefaultPlanes).toBe(true)
     f.renderer.setDefaultPlaneVisibility({ xy: false, xz: false, yz: false })
     expect(f.renderer.hasVisibleDefaultPlanes).toBe(false)
-    const modelBounds = f.renderer.getFitBounds()
+    const modelBounds = await f.renderer.getFitBounds()
     expect(modelBounds?.getSize(new Vector3()).length()).toBeLessThan(
       boundsWithPlanes?.getSize(new Vector3()).length() ?? 0
     )
