@@ -116,30 +116,38 @@ export class HomePageFixture {
     await this.page.waitForFunction(() =>
       window.app?.settings.actor.getSnapshot().matches('idle')
     )
-    const heading = this.page
-      .getByTestId('home-header')
-      .getByRole('heading', { level: 1 })
-    await heading.waitFor({ state: 'visible' })
-    if ((await heading.textContent()) === 'Project Libraries') {
-      const libraries = await this.page.evaluate(
-        () =>
-          window.app.settings.actor.getSnapshot().context.app.libraries.current
-      )
-      const directory = getDefaultDirectoryProjectLibrarySetting(libraries)
-      if (directory) {
-        await this.page
-          .getByRole('link', {
-            name: `Open ${directory.title} library`,
+    const libraries = await this.page.evaluate(
+      () =>
+        window.app.settings.actor.getSnapshot().context?.app.libraries.current
+    )
+    const directory = getDefaultDirectoryProjectLibrarySetting(libraries)
+    const libraryLink = this.page
+      .getByRole('link', {
+        name: directory
+          ? `Open ${directory.title} library`
+          : /^Open .+ library$/,
+        exact: Boolean(directory),
+      })
+      .first()
+    // Cloud cards in the overview can appear while the test directory is loading.
+    const grid = directory
+      ? this.page.locator('body').filter({
+          hasNot: this.page.getByTestId('home-header').getByRole('heading', {
+            name: 'Project Libraries',
             exact: true,
-          })
-          .click()
-        await expect(heading).toHaveText(directory.title)
-      }
-    }
-    const projectLink = this.page.getByTestId('project-link').first()
-    const noProjects = this.page.getByTestId('projects-none')
+          }),
+        })
+      : this.page
+    const projects = grid
+      .getByTestId('project-link')
+      .or(grid.getByTestId('projects-none'))
     // Initial listing is I/O readiness; use the configured action budget.
-    await projectLink.or(noProjects).first().waitFor({ state: 'visible' })
+    await libraryLink.or(projects).first().waitFor({ state: 'visible' })
+    // Activate the link in one browser turn in case the grid has already opened.
+    await libraryLink.evaluateAll(([link]) => {
+      if (link instanceof HTMLAnchorElement) link.click()
+    })
+    await projects.first().waitFor({ state: 'visible' })
     // Cached cards can be visible before the current refresh completes.
     await this.page
       .getByRole('button', { name: 'Refresh projects', includeHidden: true })
