@@ -69,7 +69,7 @@ pub(in crate::execution) enum Value {
     Module(ModuleId, Vec<Metadata>),
     Tuple(Vec<Value>, Vec<Metadata>),
     Array(Vec<Value>, RuntimeType),
-    Object(IndexMap<String, Value>, bool, KclObjectKind, Vec<Metadata>),
+    Object(Box<IndexMap<String, Value>>, bool, KclObjectKind, Vec<Metadata>),
     Plane(Box<PlaneValue>),
     Face(Box<FaceValue>),
     Sketch(Box<SketchValue>),
@@ -176,7 +176,7 @@ struct TagInfo {
 #[derive(Serialize, Deserialize)]
 enum TagGeometry {
     Sketch(SketchValue),
-    Solid(SolidValue),
+    Solid(Box<SolidValue>),
 }
 
 #[derive(Serialize, Deserialize)]
@@ -263,10 +263,12 @@ impl Value {
                 object_kind,
                 meta,
             } => Self::Object(
-                value
-                    .iter()
-                    .map(|(key, value)| Ok((key.clone(), Self::capture(value)?)))
-                    .collect::<Result<_, KclError>>()?,
+                Box::new(
+                    value
+                        .iter()
+                        .map(|(key, value)| Ok((key.clone(), Self::capture(value)?)))
+                        .collect::<Result<_, KclError>>()?,
+                ),
                 *constrainable,
                 object_kind.clone(),
                 meta.clone(),
@@ -628,7 +630,7 @@ impl TagValue {
             .map(|(epoch, info)| {
                 let geometry = match &info.geometry {
                     Geometry::Sketch(sketch) => TagGeometry::Sketch(SketchValue::capture(sketch)?),
-                    Geometry::Solid(solid) => TagGeometry::Solid(SolidValue::capture(solid)?),
+                    Geometry::Solid(solid) => TagGeometry::Solid(Box::new(SolidValue::capture(solid)?)),
                 };
                 Ok((
                     *epoch,

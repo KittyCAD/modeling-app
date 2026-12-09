@@ -1128,9 +1128,7 @@ export class KclManager extends File {
   get pendingFeatureTreeSourceSelection() {
     return this._pendingFeatureTreeSourceSelection.value
   }
-  set pendingFeatureTreeSourceSelection(
-    pendingFeatureTreeSourceSelection: PendingFeatureTreeSourceSelection | null
-  ) {
+  set pendingFeatureTreeSourceSelection(pendingFeatureTreeSourceSelection: PendingFeatureTreeSourceSelection | null) {
     this._pendingFeatureTreeSourceSelection.value =
       pendingFeatureTreeSourceSelection
   }

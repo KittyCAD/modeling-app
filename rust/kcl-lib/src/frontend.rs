@@ -298,7 +298,7 @@ struct StoredSketchScene {
 #[derive(Debug, Clone)]
 enum CachedSketchMemory {
     Compact(std::sync::Arc<[u8]>),
-    InMemory(SketchModeState),
+    InMemory(Box<SketchModeState>),
 }
 
 #[derive(Debug, Clone)]
@@ -635,7 +635,7 @@ impl FrontendState {
                 let len = bytes.len();
                 (CachedSketchMemory::Compact(bytes.into()), len)
             }
-            Err(_) => (CachedSketchMemory::InMemory(mock_memory), 0),
+            Err(_) => (CachedSketchMemory::InMemory(Box::new(mock_memory)), 0),
         };
         self.local_sketch_scenes.retain(|(existing, _)| existing != &key);
         self.local_sketch_scenes.push_back((
@@ -746,8 +746,8 @@ impl FrontendState {
             }
             CachedSketchMemory::InMemory(memory) => {
                 self.pending_local_sketch_seed = None;
-                self.local_sketch_seed = Some(memory.clone());
-                cache.write_old_memory(memory).await;
+                self.local_sketch_seed = Some((*memory).clone());
+                cache.write_old_memory(*memory).await;
             }
         }
     }

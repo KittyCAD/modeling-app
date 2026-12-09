@@ -316,7 +316,7 @@ mod tests {
 
         let checkpoint: ArenaCheckpoint<Value> = serde_json::from_reader(file.reopen().unwrap()).unwrap();
         let restored = checkpoint.restore(Value::restore).unwrap();
-        assert!(restored.get("later", range).is_err());
+        restored.get("later", range).unwrap_err();
         assert_eq!(restored.get("height", range).unwrap(), height);
         assert_eq!(restored.get("plane", range).unwrap(), plane);
         let KclValue::Function { value, meta } = restored.get("line", range).unwrap() else {
