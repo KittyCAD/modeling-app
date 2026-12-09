@@ -277,11 +277,11 @@ export async function openKclScene({
                   disposed ||
                   manager.localSceneDisconnected.peek() ||
                   model.executing.peek() ||
-                  model.failed.peek() ||
-                  !sceneInfra.localRenderer?.hasCompleteSketchFrames() ||
-                  measurements?.status !== 'ready' ||
-                  measurements.generation !==
-                    model.state.peek().engineSceneGeneration
+                  (!model.failed.peek() &&
+                    (!sceneInfra.localRenderer?.hasCompleteSketchFrames() ||
+                      measurements?.status !== 'ready' ||
+                      measurements.generation !==
+                        model.state.peek().engineSceneGeneration))
                 )
                   return
                 manager.disconnectLocalSceneIfIdle()
