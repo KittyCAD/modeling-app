@@ -298,6 +298,7 @@ export class ZDSProject {
         await newEditor.executeCode(newEditor.code, {
           frameScene: async () => {
             assertModelingCurrent()
+            if (newEditor.artifactGraph.size === 0) return
             await resetCameraAfterExecution({
               sceneInfra: newEditor.sceneInfra,
               settingsActor: this.app.settings.actor,

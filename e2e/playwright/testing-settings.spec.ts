@@ -670,23 +670,12 @@ test.describe(
           // Selectors and constants
           const darkBackgroundCss = 'oklch(0.3012 0 264.48)'
           const lightBackgroundCss = 'oklch(0.9911 0 264.48)'
-          const darkBackgroundColor: [number, number, number] = [50, 40, 51] // planes are on
-          const lightBackgroundColor: [number, number, number] = [227, 222, 230] // planes are on
+          const darkBackgroundColor: [number, number, number] = [30, 30, 30]
+          const lightBackgroundColor: [number, number, number] = [250, 250, 250]
           const backgroundColorTolerance = 20
-          const backgroundPixelIsColor = async (
-            streamColor: [number, number, number],
-            localColor: [number, number, number]
-          ) => {
-            const local = await page.evaluate(
-              () => window.engineCommandManager.geometryOnly
-            )
-            // Probe clear canvas in local mode; the old point includes translucent
-            // stream planes whose colours differ between renderers.
-            return sceneFixture.getGreatestPixDiff(
-              local ? { x: 1180, y: 20 } : { x: 1000, y: 200 },
-              local ? localColor : streamColor
-            )
-          }
+          // Probe clear canvas so the theme assertion is independent of the planes.
+          const backgroundPixelIsColor = (color: [number, number, number]) =>
+            sceneFixture.getGreatestPixDiff({ x: 1180, y: 20 }, color)
           const toolbar = page.getByRole('toolbar', { name: 'Modeling tools' })
 
           await test.step(`Test setup`, async () => {
@@ -704,9 +693,7 @@ test.describe(
               lightBackgroundCss
             )
             await expect
-              .poll(() =>
-                backgroundPixelIsColor(lightBackgroundColor, [250, 250, 250])
-              )
+              .poll(() => backgroundPixelIsColor(lightBackgroundColor))
               .toBeLessThanOrEqual(backgroundColorTolerance)
           })
 
@@ -720,9 +707,7 @@ test.describe(
               darkBackgroundCss
             )
             await expect
-              .poll(() =>
-                backgroundPixelIsColor(darkBackgroundColor, [30, 30, 30])
-              )
+              .poll(() => backgroundPixelIsColor(darkBackgroundColor))
               .toBeLessThanOrEqual(backgroundColorTolerance)
           })
         }
@@ -744,12 +729,12 @@ test.describe(
         })
 
         const lightBackgroundCss = 'oklch(0.9911 0 264.48)'
-        const lightBackgroundColor: [number, number, number] = [227, 222, 230]
+        const lightBackgroundColor: [number, number, number] = [250, 250, 250]
         const streamBackgroundColorTolerance = 20
         const streamBackgroundPixelIsColor = async (
           color: [number, number, number]
         ) => {
-          return sceneFixture.getGreatestPixDiff({ x: 1000, y: 200 }, color)
+          return sceneFixture.getGreatestPixDiff({ x: 1180, y: 20 }, color)
         }
         const toolbar = page.getByRole('toolbar', { name: 'Modeling tools' })
         const codeMirrorContent = page

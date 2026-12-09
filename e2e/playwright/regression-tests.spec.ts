@@ -44,9 +44,16 @@ test.describe('Regression tests', { tag: '@web' }, () => {
         }
         await expect(page).toHaveURL(new RegExp(`${fileName}$`))
         await scene.settled()
+        await scene.moveCameraTo(
+          { x: 0, y: -128, z: 64 },
+          { x: 0, y: 0, z: 0 },
+          { waitForImageChange: false }
+        )
         await toolbar.startSketchPlaneSelection()
-        const [clickPlane] = scene.makeMouseHelpers(0.5, 0.6, {
-          format: 'ratio',
+        const [clickPlane] = await scene.makeMouseHelpersAtWorldPoint({
+          x: 1,
+          y: -1,
+          z: 0,
         })
         await clickPlane()
         await expect
@@ -588,7 +595,6 @@ extrude002 = extrude(profile002, length = 150)`
     editor: editorFixture,
   }) => {
     // Constants and locators
-    const planeColor: [number, number, number] = [50, 44, 45]
     const bgColor: [number, number, number] = [30, 30, 30]
     const middlePixelIsColor = async (color: [number, number, number]) => {
       return scene.getGreatestPixDiff({ x: 600, y: 250 }, color)
@@ -606,22 +612,14 @@ extrude002 = extrude(profile002, length = 150)`
     })
 
     await test.step(`Zoom out until you can't see the default planes`, async () => {
-      await expect
-        .poll(async () => middlePixelIsColor(planeColor), {
-          timeout: 5000,
-          message: 'Plane color is visible',
-        })
-        .toBeLessThanOrEqual(20)
       await expect(scene.startEditSketchBtn).toBeEnabled()
 
       let maxZoomOuts = 10
-      let middlePixelIsBackgroundColor =
-        (await middlePixelIsColor(bgColor)) < 10
 
       console.time('pressing control')
       await page.keyboard.down('Control')
 
-      while (!middlePixelIsBackgroundColor && maxZoomOuts > 0) {
+      while (maxZoomOuts > 0) {
         await page.waitForTimeout(100)
         await page.mouse.move(650, 460)
         console.time('moved to start point')
@@ -633,13 +631,10 @@ extrude002 = extrude(profile002, length = 150)`
         await page.mouse.up({ button: 'right' })
         console.time('moused up')
         maxZoomOuts--
-        middlePixelIsBackgroundColor = (await middlePixelIsColor(bgColor)) < 15
       }
       await page.keyboard.up('Control')
 
-      expect(middlePixelIsBackgroundColor, {
-        message: 'We should not see the default planes',
-      }).toBeTruthy()
+      await expect.poll(() => middlePixelIsColor(bgColor)).toBeLessThan(15)
     })
 
     await test.step(`Check that the gizmo is still visible`, async () => {

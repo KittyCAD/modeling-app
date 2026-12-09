@@ -1653,7 +1653,8 @@ export class LocalRenderer {
     if (this.host.artifacts().size === 0) {
       this.clearModel()
       this.rebuildSelectionTargets()
-      await this.settleModelLoad(sceneGeneration, isCurrent)
+      this.loadedSceneGeneration = sceneGeneration
+      this.onModelLoadSettled?.(true)
       return
     }
     this.rebuildSelectionTargets()
