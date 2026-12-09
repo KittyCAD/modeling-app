@@ -697,7 +697,7 @@ function createCoreSettings() {
         },
       }),
       paneNameAlwaysShow: new Setting<boolean>({
-        title: 'Pane Name Always Show',
+        title: 'Pane Names Always Show',
         defaultValue: false,
         description: 'Show pane name even when a split is fully collapsed.',
         hideOnLevel: 'project',
