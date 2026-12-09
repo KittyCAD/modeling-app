@@ -262,8 +262,9 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
         isConnecting.current ||
         kclManager.isExecuting ||
         !kclManager.modelingState?.matches('idle') ||
-        !sceneInfra.localRenderer?.hasCompleteSketchFrames() ||
-        measurements.peek()?.status !== 'ready'
+        (!kclManager.hasErrors() &&
+          (!sceneInfra.localRenderer?.hasCompleteSketchFrames() ||
+            measurements.peek()?.status !== 'ready'))
       )
         return
 
