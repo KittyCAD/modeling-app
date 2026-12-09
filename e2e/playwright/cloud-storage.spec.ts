@@ -20,6 +20,7 @@ import {
   waitForAppLoad,
 } from '@e2e/playwright/lib/appSetup'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
+import { openFilePanel } from '@e2e/playwright/lib/paneSupport'
 import {
   CLOUD_ENVIRONMENT,
   cloudProjectResponse,
@@ -977,6 +978,69 @@ test(
         }
       }, root)
     ).toBe(false)
+  }
+)
+
+test(
+  'keeps generated cloud thumbnails out of Project Files after saving and reopening',
+  { tag: ['@web', '@browsers'] },
+  async ({ context, page }, testInfo) => {
+    await mockClientErrorReports(context)
+    const remote = await mockCloudStorage(context)
+    await context.route('**/user/org', (route) =>
+      route.fulfill({ status: 404, json: { message: 'No organization' } })
+    )
+    await context.route('**/user/project-libraries**', (route) =>
+      route.fulfill({ json: { items: [], next_page: null } })
+    )
+    await context.route('**/ml/conversations?**', (route) =>
+      route.fulfill({ json: { items: [], next_page: null } })
+    )
+    const image = Buffer.from(
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+      'base64'
+    )
+    remote.project.files['reference.png'] = image
+    remote.project.files['parts/thumbnail.png'] = image
+    await setup(context, page, testInfo)
+    const file = encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)
+    await page.goto(`/file/${file}`)
+    await waitForAppLoad(page)
+    await expect(page.locator('.cm-content').first()).toBeVisible()
+    await page.evaluate(async (bytes) => {
+      await window.app.projectSession.writeThumbnail(
+        window.app.project!.path,
+        new Uint8Array(bytes)
+      )
+    }, Array.from(image))
+    await expect
+      .poll(() => remote.project.files['thumbnail.png'], { timeout: 10_000 })
+      .toEqual(image)
+
+    const tree = page.getByTestId('file-pane-scroll-container')
+    const rootThumbnail = tree
+      .getByRole('treeitem', { name: 'thumbnail.png', exact: true })
+      .and(page.locator('[aria-level="1"]'))
+    await openFilePanel(page)
+    await expect(
+      tree.getByRole('treeitem', { name: 'reference.png', exact: true })
+    ).toBeVisible()
+    await expect(rootThumbnail).toHaveCount(0)
+    await page.reload()
+    await waitForAppLoad(page)
+    await expect(page.locator('.cm-content').first()).toBeVisible()
+    await openFilePanel(page)
+    await expect(
+      tree.getByRole('treeitem', { name: 'reference.png', exact: true })
+    ).toBeVisible()
+    await expect(rootThumbnail).toHaveCount(0)
+    await tree.getByRole('treeitem', { name: 'parts', exact: true }).click()
+    await expect(
+      tree.getByRole('treeitem', { name: 'thumbnail.png', exact: true })
+    ).toBeVisible()
+    expect(remote.project.files['thumbnail.png']).toEqual(image)
+    expect(remote.project.files['reference.png']).toEqual(image)
+    expect(remote.project.files['parts/thumbnail.png']).toEqual(image)
   }
 )
 

@@ -558,7 +558,10 @@ const collectAllFilesRecursiveFrom = async (
       )
       children.push(subChildren)
     } else {
-      if (!showAllFiles && configurationFileNames.has(e)) {
+      if (
+        !showAllFiles &&
+        (configurationFileNames.has(e) || relativePath === PROJECT_IMAGE_NAME)
+      ) {
         continue
       }
       children.push(
