@@ -1,5 +1,11 @@
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
+import type { ModelingCmd } from '@kittycad/lib'
 import type { KclManager } from '@src/lang/KclManager'
+import {
+  createLiteral,
+  createLocalName,
+  createVariableDeclaration,
+} from '@src/lang/create'
 import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
 import {
   addAngularityGdt,
@@ -22,13 +28,28 @@ import {
   getUsedDatumNames,
 } from '@src/lang/modifyAst/gdt'
 import {
+  getSketchSegmentName,
+  getVariableNameFromNodePath,
+} from '@src/lang/queryAst'
+import { getOriginalSegmentArtifact } from '@src/lang/std/artifactGraph'
+import {
   type Artifact,
   type ArtifactGraph,
   assertParse,
   recast,
 } from '@src/lang/wasm'
+import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
+import {
+  getModelingData,
+  getParentEntityIdForEntity,
+} from '@src/lib/engineConnection/utils'
+import { getDistanceFrameDefaults } from '@src/lib/gdtFramePosition'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
 import type RustContext from '@src/lib/rustContext'
+import {
+  getEventForQueryEntityTypeWithPoint,
+  getPrimitiveSelectionForEntity,
+} from '@src/lib/selections'
 import {
   clonedRegionBody,
   createSelectionFromArtifacts,
@@ -38,7 +59,8 @@ import {
 import { err } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { Selections } from '@src/machines/modelingSharedTypes'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
+import { v4 as uuidv4 } from 'uuid'
 
 let instanceInThisFile: ModuleType = null!
 let kclManagerInThisFile: KclManager = null!
@@ -1771,6 +1793,507 @@ part = subtract(plate, tools = tool)`
 
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
     })
+
+    async function executeDistanceModel(code: string) {
+      const result = await executeCode(
+        code,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      expect(kclManagerInThisFile.errors.map(({ message }) => message)).toEqual(
+        []
+      )
+      return result
+    }
+
+    const runDistance = modelingCommandCodemods['GDT Distance'].run
+    async function distanceCode(
+      ast: Parameters<typeof runDistance>[0]['ast'],
+      args: Parameters<typeof runDistance>[0]['args']
+    ) {
+      const result = await runDistance({
+        ast,
+        args,
+        kclManager: kclManagerInThisFile,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+      const code = recast(result.modifiedAst, instanceInThisFile)
+      if (err(code)) throw code
+      return code
+    }
+
+    function getCap(
+      graph: ArtifactGraph,
+      sweepId: string,
+      side: 'start' | 'end'
+    ) {
+      const cap = [...graph.values()].find(
+        (a) => a.type === 'cap' && a.sweepId === sweepId && a.subType === side
+      )
+      if (!cap) throw new Error(`Missing ${side} cap`)
+      return cap
+    }
+
+    function getWall(
+      ast: Parameters<typeof runDistance>[0]['ast'],
+      graph: ArtifactGraph,
+      walls: Artifact[],
+      name: string
+    ) {
+      const wall = walls.find((face) => {
+        if (face.type !== 'wall') return false
+        const segment = getOriginalSegmentArtifact(face.segId, graph)
+        return (
+          segment &&
+          getSketchSegmentName(ast, segment.id, graph, instanceInThisFile) ===
+            name
+        )
+      })
+      if (!wall) throw new Error(`Missing ${name} wall`)
+      return wall
+    }
+
+    async function commonEdge(faces: Artifact[], graph: ArtifactGraph) {
+      const engine = kclManagerInThisFile.engineCommandManager
+      const parentId = await getParentEntityIdForEntity(faces[0].id, engine)
+      if (!parentId) throw new Error('Missing edge parent')
+      const result = getModelingData(
+        await engine.sendSceneCommand({
+          type: 'modeling_cmd_req',
+          cmd_id: uuidv4(),
+          cmd: {
+            type: 'solid3d_get_common_edge',
+            object_id: parentId,
+            face_ids: faces.map((face) => face.id),
+          },
+        }),
+        'solid3d_get_common_edge',
+        'Could not find the selected edge.'
+      )
+      if (result.type === 'error') throw result.error
+      if (!result.data.edge) throw new Error('Missing common edge')
+      const selection = await getPrimitiveSelectionForEntity(
+        result.data.edge,
+        engine,
+        graph
+      )
+      if (selection?.primitiveType !== 'edge')
+        throw new Error('Expected a primitive edge selection')
+      return selection
+    }
+
+    function omitGeometryQueries(omit: (cmd: ModelingCmd) => boolean) {
+      const engine = kclManagerInThisFile.engineCommandManager
+      const send = engine.sendSceneCommand.bind(engine)
+      const spy = vi
+        .spyOn(engine, 'sendSceneCommand')
+        .mockImplementation((request, forceWebsocket) =>
+          request.type === 'modeling_cmd_req' && omit(request.cmd)
+            ? Promise.resolve(null)
+            : send(request, forceWebsocket)
+        )
+      onTestFinished(() => spy.mockRestore())
+      return spy
+    }
+
+    function variableZero(name: string) {
+      const valueAst = createLiteral(0, instanceInThisFile)
+      return {
+        valueAst,
+        valueText: '0',
+        valueCalculated: '0',
+        variableName: name,
+        variableIdentifierAst: createLocalName(name),
+        variableDeclarationAst: createVariableDeclaration(name, valueAst),
+        insertIndex: 0,
+      }
+    }
+
+    it('places YZ hole rims and skips curve queries for an explicit position', async () => {
+      const { ast, artifactGraph } =
+        await executeDistanceModel(`@settings(defaultLengthUnit = ft, kclVersion = 3.0)
+support = offsetPlane(YZ, offset = 4mm)
+profile = sketch(on = support) {
+  outer = circle(center = [0mm, 0mm], start = [20mm, 0mm])
+  left = circle(center = [-6mm, -1mm], start = [-3mm, -1mm])
+  right = circle(center = [6mm, -1mm], start = [9mm, -1mm])
+}
+profileRegion = region(sketch = profile, point = [0mm, 10mm])
+plate = extrude(profileRegion, length = 5mm)`)
+      const faces = getSweepCapAndWalls(artifactGraph)
+      if (!faces) throw new Error('Missing faces for the hole rims')
+      const engine = kclManagerInThisFile.engineCommandManager
+      const otherSelections = await Promise.all(
+        ['left', 'right'].map(async (name) => {
+          const wall = getWall(ast, artifactGraph, faces.walls, name)
+          const edge = await commonEdge([faces.endCap, wall], artifactGraph)
+          const pick = await getEventForQueryEntityTypeWithPoint(
+            {
+              entity_id: edge.entityId,
+              reference: {
+                type: 'edge',
+                side_faces: [faces.endCap.id, wall.id],
+              },
+            },
+            {
+              engineCommandManager: engine,
+              kclManager: kclManagerInThisFile,
+              rustContext: rustContextInThisFile,
+              wasmInstance: instanceInThisFile,
+            }
+          )
+          if (
+            pick?.type !== 'Set selection' ||
+            pick.data.selectionType !== 'enginePrimitiveSelection'
+          )
+            throw new Error(
+              'Expected the viewport pick to keep its primitive index'
+            )
+          return pick.data.selection
+        })
+      )
+      const args = {
+        objects: { graphSelections: [], otherSelections },
+        precision: variableZero('capEnd001'),
+      }
+      let missingReference: string | undefined
+      const query = omitGeometryQueries(
+        (cmd) =>
+          cmd.type === 'query_entity_type' && cmd.entity_id === missingReference
+      )
+      const code = await distanceCode(ast, args)
+      expect(code).toContain('framePlane = YZ')
+      expect(code).toContain('framePosition = [0ft, -0.0947ft]')
+      expect(code).toContain('precision = capEnd001')
+      expect(code).toContain('tagEnd = $capEnd002')
+      expect(code).toContain('plate.faces.capEnd002')
+      expect(code).toContain('profileRegion.tags.left')
+      expect(code).toContain('profileRegion.tags.right')
+      expect(code).not.toContain('edgeId(')
+
+      query.mockClear()
+      const zero = await getKclCommandValue(
+        '[0, 0]',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const explicit = await distanceCode(ast, { ...args, framePosition: zero })
+      expect(explicit).toContain('framePlane = YZ')
+      expect(explicit).toContain('framePosition = [0, 0]')
+      expect(
+        query.mock.calls.some(
+          ([request]) =>
+            request.type === 'modeling_cmd_req' &&
+            request.cmd.type.startsWith('curve_get_')
+        )
+      ).toBe(false)
+
+      for (const frame of [{}, { framePlane: 'YZ', framePosition: zero }]) {
+        const closedRim = await runDistance({
+          ast,
+          kclManager: kclManagerInThisFile,
+          wasmInstance: instanceInThisFile,
+          args: {
+            ...args,
+            ...frame,
+            objects: {
+              graphSelections: [],
+              otherSelections: [otherSelections[0]],
+            },
+          },
+        })
+        expect(closedRim).toBeInstanceOf(Error)
+        expect(closedRim).toHaveProperty(
+          'message',
+          expect.stringContaining('closed edge')
+        )
+      }
+
+      missingReference = otherSelections[0].entityId
+      const mixed = await distanceCode(ast, {
+        ...args,
+        framePlane: 'YZ',
+        framePosition: zero,
+      })
+      expect(mixed).toMatch(
+        new RegExp(
+          `from = edgeId\\(plate, index = ${otherSelections[0].primitiveIndex}\\),\\s*to = \\{`
+        )
+      )
+      const executed = await executeDistanceModel(code)
+      expect(
+        [...executed.artifactGraph.values()].filter(
+          (a) => a.type === 'gdtAnnotation'
+        )
+      ).toHaveLength(1)
+    })
+
+    it.each(['start', 'end'] as const)(
+      'qualifies %s caps through their multi-region extrusion output',
+      async (side) => {
+        const { ast, artifactGraph } =
+          await executeDistanceModel(`@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  left = circle(center = [0mm, 0mm], start = [5mm, 0mm])
+  right = circle(center = [20mm, 0mm], start = [25mm, 0mm])
+}
+leftRegion = region(segments = [profile.left])
+rightRegion = region(segments = [profile.right])
+plate = extrude([leftRegion, rightRegion], length = 5mm, tagStart = $start, tagEnd = $end)`)
+        const picks = ['right', 'left'].map((name) => {
+          const sweep = [...artifactGraph.values()].find((a) => {
+            const path =
+              a.type === 'sweep' && a.pathId
+                ? artifactGraph.get(a.pathId)
+                : undefined
+            return (
+              path?.type === 'path' &&
+              getVariableNameFromNodePath(
+                path.codeRef.pathToNode,
+                ast,
+                instanceInThisFile
+              ) === `${name}Region`
+            )
+          })
+          if (sweep?.type !== 'sweep') throw new Error('Missing region output')
+          const wall = sweep.surfaceIds
+            .map((id) => artifactGraph.get(id))
+            .find((a) => a?.type === 'wall')
+          if (!wall) throw new Error('Missing region wall')
+          return [wall, getCap(artifactGraph, sweep.id, side)]
+        })
+        const result = addDistanceGdt({
+          ast,
+          artifactGraph,
+          objects: selectionFromSideFaces(picks),
+          wasmInstance: instanceInThisFile,
+        })
+        if (err(result)) throw result
+        const code = recast(result.modifiedAst, instanceInThisFile)
+        if (err(code)) throw code
+        expect(code.replace(/\s+/g, '')).toContain(
+          `sideFaces=[rightRegion.tags.right,plate[1].faces.${side}]`
+        )
+        expect(code.replace(/\s+/g, '')).toContain(
+          `sideFaces=[leftRegion.tags.left,plate[0].faces.${side}]`
+        )
+        await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
+      }
+    )
+
+    it('keeps mixed graph and primitive edges tied to their own frame and names their body once', async () => {
+      const { ast, artifactGraph } =
+        await executeDistanceModel(`@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  front = line(start = [0mm, 0mm], end = [10mm, 0mm])
+  right = line(start = [10mm, 0mm], end = [10mm, 10mm])
+  back = line(start = [10mm, 10mm], end = [0mm, 10mm])
+  left = line(start = [0mm, 10mm], end = [0mm, 0mm])
+}
+profileRegion = region(sketch = profile, point = [5mm, 5mm])
+extrude(profileRegion, length = 10mm, tagEnd = $end)`)
+      const faces = getSweepCapAndWalls(artifactGraph)
+      if (!faces) throw new Error('Missing box faces')
+      const walls = ['front', 'right', 'back'].map((name) =>
+        getWall(ast, artifactGraph, faces.walls, name)
+      )
+      const taggedFaces = [walls[0], faces.endCap]
+      const [edge, graphFallback, primitive] = await Promise.all([
+        commonEdge(taggedFaces, artifactGraph),
+        commonEdge([walls[2], faces.endCap], artifactGraph),
+        commonEdge([walls[0], walls[1]], artifactGraph),
+      ])
+      const tagged = {
+        ...selectionFromSideFaces([taggedFaces]).graphSelections[0],
+        engineEntityId: edge.entityId,
+      }
+      omitGeometryQueries(
+        (cmd) =>
+          cmd.type === 'query_entity_type' &&
+          cmd.entity_id === primitive.entityId
+      )
+      const code = await distanceCode(ast, {
+        precision: variableZero('body001'),
+        objects: {
+          graphSelections: [
+            tagged,
+            tagged,
+            {
+              engineEntityId: graphFallback.entityId,
+              entityRef: {
+                type: 'edge',
+                side_faces: ['missing-wall', 'missing-cap'],
+              },
+              engineTopologyFallback: {
+                parentId: graphFallback.parentEntityId!,
+                primitiveIndex: graphFallback.primitiveIndex,
+              },
+            },
+          ],
+          otherSelections: [primitive],
+        },
+      })
+      const annotations = code.split('gdt::distance(')
+      expect(annotations).toHaveLength(4)
+      const [, taggedLength, graphLength, primitiveLength] = annotations
+      expect(code.match(/body001 = 0/g)).toHaveLength(1)
+      expect(code.match(/precision = body001/g)).toHaveLength(3)
+      expect(code.match(/body002 = extrude\(/g)).toHaveLength(1)
+      expect(taggedLength).toContain('body002.faces.end')
+      expect(taggedLength).toContain('framePlane = XY')
+      expect(graphLength).toContain(
+        `edgeId(body002, index = ${graphFallback.primitiveIndex})`
+      )
+      expect(graphLength).toContain('framePlane = XY')
+      expect(primitiveLength).toContain(
+        `edgeId(body002, index = ${primitive.primitiveIndex})`
+      )
+      expect(primitiveLength).toContain('framePlane = XZ')
+      const executed = await executeDistanceModel(code)
+      expect(
+        [...executed.artifactGraph.values()].filter(
+          (a) => a.type === 'gdtAnnotation'
+        )
+      ).toHaveLength(3)
+    })
+
+    it.each([
+      {
+        kind: 'side-by-side top caps',
+        y: 12,
+        z: 0,
+        plane: 'XY',
+        faceType: 'cap',
+      },
+      {
+        kind: 'stacked cylindrical walls',
+        y: 0,
+        z: 12,
+        plane: 'XZ',
+        faceType: 'wall',
+      },
+    ] as const)(
+      'infers the plane for $kind and leaves the setback to KCL',
+      async ({ y, z, plane, faceType }) => {
+        const { ast, artifactGraph } =
+          await executeDistanceModel(`@settings(kclVersion = 3.0)
+profile1 = sketch(on = XY) {
+  circle1 = circle(center = [0mm, 0mm], start = [4mm, 0mm])
+}
+support = offsetPlane(XY, offset = ${z}mm)
+profile2 = sketch(on = support) {
+  circle2 = circle(center = [0mm, ${y}mm], start = [4mm, ${y}mm])
+}
+region1 = region(segments = [profile1.circle1])
+region2 = region(segments = [profile2.circle2])
+extrude(region1, length = 5mm)
+extrude(region2, length = 5mm)`)
+        const faces = [...artifactGraph.values()].filter(
+          (a) =>
+            a.type === faceType && (a.type !== 'cap' || a.subType === 'end')
+        )
+        expect(faces).toHaveLength(2)
+        const code = await distanceCode(ast, {
+          objects: createSelectionFromArtifacts(faces, artifactGraph),
+        })
+        expect(code).toContain('framePlane = ' + plane)
+        expect(code).not.toContain('framePosition =')
+      }
+    )
+
+    it('uses endpoint midpoints to infer the plane when straight edge bounds are missing', async () => {
+      const { artifactGraph } = await executeDistanceModel(box)
+      const faces = getSweepCapAndWalls(artifactGraph)
+      if (!faces || faces.endCap.type !== 'cap')
+        throw new Error('Missing box faces')
+      const start = getCap(artifactGraph, faces.endCap.sweepId, 'start')
+      const edges = await Promise.all(
+        [start, faces.endCap].map((cap) =>
+          commonEdge([faces.walls[0], cap], artifactGraph)
+        )
+      )
+      const ids = edges.map(({ entityId }) => entityId)
+      const query = omitGeometryQueries(
+        (cmd) =>
+          cmd.type === 'bounding_box' &&
+          cmd.entity_ids.some((id) => ids.includes(id))
+      )
+      const defaults = await getDistanceFrameDefaults({
+        data: {},
+        measurements: [
+          [
+            { isEdge: true, selection: { engineEntityId: ids[0] } },
+            { isEdge: true, selection: { engineEntityId: ids[1] } },
+          ],
+        ],
+        engineCommandManager: kclManagerInThisFile.engineCommandManager,
+        wasmInstance: instanceInThisFile,
+        rustContext: rustContextInThisFile,
+      })
+      if (err(defaults)) throw defaults
+      expect(defaults.frames[0].framePlane).toBe('XZ')
+      expect(query).not.toHaveBeenCalledWith(
+        expect.objectContaining({
+          cmd: { type: 'bounding_box', entity_ids: ids, output_unit: 'mm' },
+        })
+      )
+    })
+
+    it.each(['entity references', 'adjacent faces'] as const)(
+      'infers a plane for opposite cap rims using %s alone',
+      async (topology) => {
+        const { ast, artifactGraph } =
+          await executeDistanceModel(`@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle(center = [0mm, 0mm], start = [5mm, 0mm])
+}
+plate = extrude(region(sketch = profile, point = [0mm, 0mm]), length = 20mm)`)
+        const faces = getSweepCapAndWalls(artifactGraph)
+        if (!faces || faces.endCap.type !== 'cap')
+          throw new Error('Missing cylinder faces')
+        const start = getCap(artifactGraph, faces.endCap.sweepId, 'start')
+        const otherSelections = await Promise.all(
+          [start, faces.endCap].map((cap) =>
+            commonEdge([faces.walls[0], cap], artifactGraph)
+          )
+        )
+        const ids = otherSelections.map(({ entityId }) => entityId)
+        const query = omitGeometryQueries(
+          (cmd) =>
+            (cmd.type === 'query_entity_type' &&
+              topology === 'adjacent faces' &&
+              ids.includes(cmd.entity_id)) ||
+            (cmd.type === 'curve_get_end_points' &&
+              ids.includes(cmd.curve_id)) ||
+            (cmd.type === 'bounding_box' &&
+              cmd.entity_ids.some((id) => ids.includes(id)))
+        )
+        const code = await distanceCode(ast, {
+          objects: { graphSelections: [], otherSelections },
+        })
+        expect(code).toContain('framePlane = XZ')
+        expect(
+          query.mock.calls.filter(
+            ([request]) =>
+              request.type === 'modeling_cmd_req' &&
+              request.cmd.type === 'solid3d_get_all_edge_faces'
+          )
+        ).toHaveLength(topology === 'adjacent faces' ? 2 : 0)
+        if (topology === 'adjacent faces') {
+          expect(code).toContain(
+            `from = edgeId(plate, index = ${otherSelections[0].primitiveIndex})`
+          )
+          expect(code).toContain(
+            `to = edgeId(plate, index = ${otherSelections[1].primitiveIndex})`
+          )
+        } else {
+          expect(code).toContain('from = {')
+          expect(code).toContain('to = {')
+          expect(code).not.toContain('edgeId(')
+        }
+      }
+    )
   })
 
   describe('Testing addAngularityGdt', () => {
