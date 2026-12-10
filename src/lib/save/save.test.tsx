@@ -933,10 +933,14 @@ describe('contributed editor saving', () => {
       const settings = requireSuccess(
         registry.required(editorsService).openEditor(toml, stored)
       )
-      change(
-        settings,
-        stored.replace('title = "Project"', 'title = "Unsaved title"')
-      )
+      const titleStart = stored.indexOf('Project')
+      settings.dispatch({
+        changes: {
+          from: titleStart,
+          to: titleStart + 'Project'.length,
+          insert: 'Unsaved title',
+        },
+      })
       naming().rename(editor)
       await naming().submit(editor, 'nested/renamed.kcl')
       expect(naming().state(editor).peek()).toBeUndefined()
@@ -958,6 +962,11 @@ describe('contributed editor saving', () => {
         defaultFile: 'nested/renamed.kcl',
       })
       expect(saving().state(settings).peek().dirty).toBe(true)
+      expect(settings.undo()).toBe(true)
+      expect(
+        readProjectMetadataFromToml(settings.contents.peek())
+      ).toMatchObject({ title: 'Project', defaultFile: 'nested/renamed.kcl' })
+      expect(settings.redo()).toBe(true)
       expect(await saving().save(settings)).toBeUndefined()
       expect(
         readProjectMetadataFromToml(

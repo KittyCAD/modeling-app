@@ -1,4 +1,5 @@
 import { batch } from '@preact/signals-core'
+import { Transaction } from '@codemirror/state'
 import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
@@ -86,7 +87,11 @@ export async function renameDefaultFile({
       }
       const next = setProjectDefaultFileInProjectTomlContents(text, defaultFile)
       const changes = buildMinimalDocumentChange(text, next)
-      if (changes) editor.dispatch({ changes })
+      if (changes)
+        editor.dispatch({
+          changes,
+          annotations: Transaction.addToHistory.of(false),
+        })
       const adopted = saving.adopt(editor, confirmed)
       if (isErr(adopted)) return adopted
     }
