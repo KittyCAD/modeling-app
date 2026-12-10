@@ -11,13 +11,15 @@ import { describe, expect, it, vi } from 'vitest'
 
 describe('community contribution adapters', () => {
   it('lets a core feature adapt its own shape and guest callback', async () => {
-    const source = await compilePlugin(`/* @zds-plugin
-id = "custom"
-name = "Custom"
-api_version = 1
-permissions = ["ui.notify"]
-*/
-export default zds => zds.contribute('example', { label: 'Custom feature', onSelect: () => zds.ui.notify('Selected') })`)
+    const source = await compilePlugin(`export default {
+  metadata: {
+    id: "custom",
+    name: "Custom",
+    apiVersion: 1,
+    permissions: ["ui.notify"],
+  },
+  activate: zds => zds.contribute('example', { label: 'Custom feature', onSelect: () => zds.ui.notify('Selected') }),
+}`)
     if (source instanceof Error) throw source
     const messages: string[] = []
     const runtime = await createPluginRuntime(
@@ -107,19 +109,21 @@ export default zds => zds.contribute('example', { label: 'Custom feature', onSel
   })
 
   it('requires separate grants to run a document view automatically or edit its buffer', async () => {
-    const plugin = `/* @zds-plugin
-id = "viewer"
-name = "Viewer"
-api_version = 1
-permissions = ["document.read", "document.runAutomatically", "document.write"]
-*/
-export default zds => zds.contribute('editorView', {
+    const plugin = `export default {
+  metadata: {
+    id: "viewer",
+    name: "Viewer",
+    apiVersion: 1,
+    permissions: ["document.read", "document.runAutomatically", "document.write"],
+  },
+  activate: zds => zds.contribute('editorView', {
   id: 'view',
   title: 'View',
   matches: '.md',
   render: () => ({ pages: [] }),
   edit: { title: 'Replace text', run: () => ({ revision: '', changes: [] }) },
-})`
+}),
+}`
     const readOnly = await compilePlugin(plugin.replace(/^  edit:.*\n/m, ''))
     const editable = await compilePlugin(plugin)
     const automatic = await compilePlugin(

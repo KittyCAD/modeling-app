@@ -1,4 +1,17 @@
 /** Public authoring contracts contain guest values, never live ZDS services or React components. */
+export interface PluginMetadata {
+  id: string
+  name: string
+  description?: string
+  apiVersion: 1
+  permissions: readonly string[]
+}
+
+export interface Plugin {
+  metadata: PluginMetadata
+  activate: Activate
+}
+
 export interface CommandContribution {
   id: string
   title: string

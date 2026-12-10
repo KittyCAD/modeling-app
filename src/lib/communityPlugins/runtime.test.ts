@@ -5,20 +5,27 @@ import {
 } from '@src/lib/communityPlugins/runtime'
 import { afterEach, describe, expect, it } from 'vitest'
 
-const header = `/* @zds-plugin
-id = "test"
-name = "Test"
-api_version = 1
-permissions = ["ui.notify"]
-*/\n`
+const metadata = `{
+  id: "test",
+  name: "Test",
+  apiVersion: 1,
+  permissions: ["ui.notify"],
+}\n`
 
 describe('isolated local plugins', () => {
   const runtimes: PluginRuntime[] = []
   afterEach(() => {
     for (const runtime of runtimes.splice(0)) runtime.dispose()
   })
-  async function load(body: string, grants = new Set(['ui.notify'])) {
-    const source = await compilePlugin(header + body)
+  async function load(
+    activation: string,
+    grants = new Set(['ui.notify']),
+    prelude = ''
+  ) {
+    const source = await compilePlugin(
+      `${prelude}
+export default { metadata: ${metadata}, activate: ${activation} }`
+    )
     if (source instanceof Error) throw source
     const messages: string[] = []
     const runtime = await createPluginRuntime(source, grants, (message) =>
@@ -28,11 +35,13 @@ describe('isolated local plugins', () => {
     return { runtime, messages }
   }
   const command = (body: string) =>
-    `export default zds => zds.contribute('command', { id: 'test', title: 'Test', run() { ${body} } })`
+    `zds => zds.contribute('command', { id: 'test', title: 'Test', run() { ${body} } })`
 
   it('erases SDK type imports and invokes a contributed command on demand', async () => {
     const { runtime, messages } = await load(
-      `import type { Activate } from '@zoo/zds-plugin'; const activate: Activate = zds => zds.contribute('command', { id: 'test', title: 'Test', run: () => zds.ui.notify('Hello') }); export default activate`
+      'activate',
+      undefined,
+      `import type { Activate } from '@zoo/zds-plugin'; const activate: Activate = zds => zds.contribute('command', { id: 'test', title: 'Test', run: () => zds.ui.notify('Hello') });`
     )
     if (runtime instanceof Error) throw runtime
     expect(messages).toEqual([])
@@ -53,6 +62,47 @@ describe('isolated local plugins', () => {
     expect(messages).toEqual([])
   })
 
+  it('invokes an activation method with its plugin object as the receiver', async () => {
+    const source = await compilePlugin(`export default {
+      metadata: ${metadata},
+      activate(zds) {
+        zds.contribute('command', {
+          id: 'name',
+          title: this.metadata.name,
+          run: () => {},
+        })
+      },
+    }`)
+    if (source instanceof Error) throw source
+    const runtime = await createPluginRuntime(
+      source,
+      new Set(['ui.notify']),
+      () => {}
+    )
+    if (runtime instanceof Error) throw runtime
+    runtimes.push(runtime)
+    expect(runtime.contributions).toMatchObject([
+      { kind: 'command', definition: { title: 'Test' } },
+    ])
+  })
+
+  it('rejects an activation getter installed during module initialization', async () => {
+    const source = await compilePlugin(`export default {
+      metadata: ${metadata},
+      activate() {},
+    };
+    Object.defineProperty(exports.default, 'activate', {
+      get() { throw new Error('Getter ran') },
+    });`)
+    if (source instanceof Error) throw source
+    const result = await createPluginRuntime(source, new Set(), () => {})
+    if (!(result instanceof Error)) {
+      result.dispose()
+      throw new Error('Expected the runtime to reject the getter')
+    }
+    expect(result.message).toBe('The plugin must define an activate function')
+  })
+
   it('does not expose browser, Node, Electron, or host globals', async () => {
     const { runtime, messages } = await load(
       command(
@@ -68,33 +118,33 @@ describe('isolated local plugins', () => {
 
   it('rejects activation side effects before publication', async () => {
     const { runtime, messages } = await load(
-      "export default zds => zds.ui.notify('not installed')"
+      "zds => zds.ui.notify('not installed')"
     )
     expect(runtime).toBeInstanceOf(Error)
     expect(messages).toEqual([])
   })
 
-  it.each([
-    'export default () => { while (true) {} }',
-    command('while (true) {}'),
-  ])('interrupts unbounded guest execution', async (body) => {
-    const { runtime } = await load(body)
-    if (runtime instanceof Error)
-      expect(runtime.message).toContain('interrupted')
-    else expect(runtime.invoke(0)?.message).toContain('interrupted')
-  })
+  it.each(['() => { while (true) {} }', command('while (true) {}')])(
+    'interrupts unbounded guest execution',
+    async (body) => {
+      const { runtime } = await load(body)
+      if (runtime instanceof Error)
+        expect(runtime.message).toContain('interrupted')
+      else expect(runtime.invoke(0)?.message).toContain('interrupted')
+    }
+  )
 
   it('rejects runtime imports rather than executing them in the host', async () => {
     const { runtime } = await load(
-      "import fs from 'node:fs'; export default () => fs.readFileSync('/etc/passwd')"
+      "() => fs.readFileSync('/etc/passwd')",
+      undefined,
+      "import fs from 'node:fs';"
     )
     expect(runtime).toBeInstanceOf(Error)
   })
 
   it('limits guest heap allocation', async () => {
-    const { runtime } = await load(
-      'export default () => new Array(10_000_000).fill(42)'
-    )
+    const { runtime } = await load('() => new Array(10_000_000).fill(42)')
     expect(runtime).toBeInstanceOf(Error)
   })
 
