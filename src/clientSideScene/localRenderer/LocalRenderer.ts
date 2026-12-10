@@ -267,6 +267,11 @@ export class LocalRenderer {
    */
   private drawnModel: Group | null = null
   private drawnFaces: DrawnFaces | null = null
+  private drawnSceneGeneration: number | null = null
+  private faceColors: {
+    generation: number
+    colors: ReadonlyMap<string, string>
+  } | null = null
   private readonly modelBounds = new Box3()
   private readonly gltfLoader = new GLTFLoader()
   // Shared by all model materials, so a new color doesn't rebuild their shaders.
@@ -443,7 +448,7 @@ export class LocalRenderer {
   }
 
   // Refresh everything that depends on what's pickable when the model or filter changes.
-  private rebuildSelectionTargets() {
+  private rebuildSelectionTargets({ refreshHighlights = true } = {}) {
     const { gpu } = this
     if (!gpu) return
     const { planeRenderer, edgeRenderer, sketchLineRenderer } = gpu
@@ -504,15 +509,17 @@ export class LocalRenderer {
         : undefined
     )
 
-    // All targets, so what's already selected stays highlighted when the filter changes
-    gpu.selectionHighlightRenderer.setTargets([
-      ...targets,
-      ...faceTargets,
-      ...edgeTargets.map(({ object }) => object),
-      ...sketchLineTargets.map(({ object }) => object),
-    ])
-    this.clearHover()
-    this.updateSelection()
+    if (refreshHighlights) {
+      // All targets, so what's already selected stays highlighted when the filter changes
+      gpu.selectionHighlightRenderer.setTargets([
+        ...targets,
+        ...faceTargets,
+        ...edgeTargets.map(({ object }) => object),
+        ...sketchLineTargets.map(({ object }) => object),
+      ])
+      this.clearHover()
+      this.updateSelection()
+    }
   }
 
   // Decides if the target can be selected by the currently set filter.
@@ -825,6 +832,64 @@ export class LocalRenderer {
 
   setBackfaceColor(backfaceColor: string) {
     this.backfaceColor.value.set(backfaceColor)
+    this.invalidateBaseRender()
+  }
+
+  /** Replace report colors for the current scene generation. An empty map clears them. */
+  setFaceColors(colors: ReadonlyMap<string, string>) {
+    if (this.disposed) return
+    const { drawnModel, drawnFaces, drawnSceneGeneration, faceColors } = this
+    const generation = this.host.sceneGeneration.peek()
+    const clearing = colors.size === 0
+    if (!clearing && (generation === null || this.host.executing.peek())) {
+      return
+    }
+    if (
+      clearing
+        ? !faceColors
+        : faceColors?.generation === generation &&
+          colors.size === faceColors.colors.size &&
+          [...colors].every(
+            ([id, color]) => faceColors.colors.get(id) === color
+          )
+    ) {
+      return
+    }
+
+    const palette =
+      clearing || generation === null
+        ? null
+        : { generation, colors: new Map(colors) }
+    const displayedColors =
+      palette?.generation === drawnSceneGeneration ? palette.colors : undefined
+    const hadDisplayedColors = faceColors?.generation === drawnSceneGeneration
+    if (
+      !drawnModel ||
+      !drawnFaces ||
+      (!displayedColors && !hadDisplayedColors)
+    ) {
+      // A report can arrive before its model export.
+      this.faceColors = palette
+      return
+    }
+
+    let replacement: DrawnFaces
+    try {
+      replacement = buildDrawnFaces(drawnFaces.faces, displayedColors)
+    } catch (error) {
+      reportRejection(error)
+      return
+    }
+
+    this.faceColors = palette
+    for (const object of drawnFaces.objects) object.removeFromParent()
+    for (const object of replacement.objects) drawnModel.add(object)
+    drawnModel.updateMatrixWorld(true)
+    this.drawnFaces = replacement
+    // The picker borrows the batch geometries. Move it to the replacements
+    // before freeing those buffers. Selection still uses the source faces.
+    this.rebuildSelectionTargets({ refreshHighlights: false })
+    disposeDrawnFaces(drawnFaces)
     this.invalidateBaseRender()
   }
 
@@ -1415,10 +1480,14 @@ export class LocalRenderer {
     return bounds.isEmpty() ? undefined : gltfToEngineBounds(bounds)
   }
 
-  private clearModel() {
+  private clearModel(retainFaceColorsFor?: number | null) {
     const { gpu } = this
     this.modelBounds.makeEmpty()
     this.loadedSceneGeneration = null
+    this.drawnSceneGeneration = null
+    if (this.faceColors?.generation !== retainFaceColorsFor) {
+      this.faceColors = null
+    }
     this.engineEntityReferences.clear()
     this.bodyFacesById.clear()
     gpu?.integerIdPicker.clearModel()
@@ -1464,7 +1533,7 @@ export class LocalRenderer {
     })
     let drawnFaces: DrawnFaces
     try {
-      drawnFaces = buildDrawnFaces(faces)
+      drawnFaces = buildDrawnFaces(faces, this.faceColors?.colors)
     } catch (error) {
       // Such as running out of memory on a huge model. The faces are drawn
       // one by one instead, but can't be picked.
@@ -1678,6 +1747,12 @@ export class LocalRenderer {
       return
     }
 
+    // The old geometry may remain visible while its replacement exports.
+    // Its report colors expired with the execution that produced it.
+    if (this.faceColors?.generation !== this.host.sceneGeneration.peek()) {
+      this.setFaceColors(new Map())
+    }
+
     // Before initialization finishes, initialize() loads the completed scene.
     if (this.gpu) {
       void this.refreshModel().catch(reportRejection)
@@ -1743,7 +1818,7 @@ export class LocalRenderer {
         return
       }
 
-      this.clearModel()
+      this.clearModel(sceneGeneration)
 
       const facePlanes = assignFaceUuids(gltf)
       this.currentModel = gltf.scene
@@ -1763,6 +1838,7 @@ export class LocalRenderer {
       if (LOCAL_WEBGPU_BATCH_FACES) {
         drawnModel.name = 'drawn_model'
         this.drawnModel = drawnModel
+        this.drawnSceneGeneration = sceneGeneration
       }
       gpu?.scene.add(drawnModel)
 

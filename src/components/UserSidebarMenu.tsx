@@ -7,6 +7,7 @@ import Tooltip from '@src/components/Tooltip'
 import env from '@src/env'
 import { useAbsoluteFilePath } from '@src/hooks/useAbsoluteFilePath'
 import usePlatform from '@src/hooks/usePlatform'
+import { IS_DFM_REVIEW_BUILD } from '@src/lib/appFolderName'
 import { useApp } from '@src/lib/boot'
 import { listAllEnvironmentsWithTokens } from '@src/lib/desktop'
 import { isDesktop } from '@src/lib/isDesktop'
@@ -153,7 +154,7 @@ const UserSidebarMenu = ({ user }: { user?: UserResponse }) => {
         {
           id: 'check-for-updates',
           Element: 'button',
-          hide: !isDesktop(),
+          hide: !isDesktop() || IS_DFM_REVIEW_BUILD,
           onClick: () => {
             window.electron?.appCheckForUpdates().catch(reportRejection)
           },

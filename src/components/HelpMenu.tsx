@@ -4,6 +4,7 @@ import { defaultStatusBarItemClassNames } from '@src/components/StatusBar/Status
 import Tooltip from '@src/components/Tooltip'
 import { useAbsoluteFilePath } from '@src/hooks/useAbsoluteFilePath'
 import { useMenuListener } from '@src/hooks/useMenu'
+import { IS_DFM_REVIEW_BUILD } from '@src/lib/appFolderName'
 import { useApp } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
 import { onboardingStartPath } from '@src/lib/onboardingPaths'
@@ -116,7 +117,7 @@ export function HelpMenu() {
             >
               Release notes
             </HelpMenuItem>
-            {isDesktop() && (
+            {isDesktop() && !IS_DFM_REVIEW_BUILD && (
               <HelpMenuItem
                 as="button"
                 onClick={() => {

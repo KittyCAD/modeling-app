@@ -3,6 +3,7 @@ import type { Feature } from '@kittycad/lib'
 import { SettingRestartButton } from '@src/components/Settings/SettingRestartButton'
 import { SettingsFieldInput } from '@src/components/Settings/SettingsFieldInput'
 import { SettingsSection } from '@src/components/Settings/SettingsSection'
+import { IS_DFM_REVIEW_BUILD } from '@src/lib/appFolderName'
 import { useApp } from '@src/lib/boot'
 import { getSettingsFolderPaths } from '@src/lib/desktopFS'
 import { isDesktop } from '@src/lib/isDesktop'
@@ -281,19 +282,21 @@ export const AllSettingsFields = forwardRef(
                   View version on GitHub
                 </ActionButton>
               )}
-              <ActionButton
-                Element="button"
-                onClick={() => {
-                  window.electron?.appCheckForUpdates().catch(reportRejection)
-                }}
-                iconStart={{
-                  icon: 'refresh',
-                  size: 'sm',
-                  className: 'p-1',
-                }}
-              >
-                Check for Updates
-              </ActionButton>
+              {!IS_DFM_REVIEW_BUILD && (
+                <ActionButton
+                  Element="button"
+                  onClick={() => {
+                    window.electron?.appCheckForUpdates().catch(reportRejection)
+                  }}
+                  iconStart={{
+                    icon: 'refresh',
+                    size: 'sm',
+                    className: 'p-1',
+                  }}
+                >
+                  Check for Updates
+                </ActionButton>
+              )}
             </div>
             <p className="max-w-2xl mt-6">
               Don't see the feature you want? Check to see if it's on{' '}

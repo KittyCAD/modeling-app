@@ -15,12 +15,19 @@ import {
   useRef,
   useState,
 } from 'react'
-import { DFM_CANCEL_CHANNEL, DFM_RUN_CHANNEL, type DfmRunResult } from './ipc'
+import {
+  DFM_CANCEL_CHANNEL,
+  DFM_RUN_CHANNEL,
+  type DfmCancelRequest,
+  type DfmRunRequest,
+  type DfmRunResult,
+} from './ipc'
 import {
   type ReportRow,
   type ReportTab,
   type ReviewReports,
   parseReviewReports,
+  reportFaceColors,
   reportFaceIndex,
   reportLegends,
 } from './reports'
@@ -39,6 +46,7 @@ const tabs: ReadonlyArray<{ id: ReportTab; label: string }> = [
 ]
 const buttonStyle =
   'rounded border b-4 bg-2 px-2.5 py-1 text-sm text-1 hover:bg-3 disabled:opacity-50'
+const noFaceColors: ReadonlyMap<string, string> = new Map()
 
 type ReviewRun = {
   requestId: string
@@ -83,11 +91,13 @@ export function DfmReview({
   const ready = engineReady && !editing
 
   const clearRun = useCallback(() => {
+    kclManager.sceneInfra.localRenderer?.setFaceColors(noFaceColors)
     const run = activeRun.current
     activeRun.current = undefined
     if (run?.runningWorker) {
+      const request: DfmCancelRequest = { requestId: run.requestId }
       window.electron?.pluginIpc
-        .invoke(DFM_CANCEL_CHANNEL, { requestId: run.requestId })
+        .invoke(DFM_CANCEL_CHANNEL, request)
         .catch(reportRejection)
     }
     releasePicking.current?.()
@@ -185,7 +195,7 @@ export function DfmReview({
       setStatus({ message })
     }
     try {
-      const bodyIds = await listBodyIds(engine)
+      const bodyIds = await listBodyIds(engine, ownsRun)
       if (!ownsRun()) return
       if (!bodyIds) {
         showError('Could not read the solid bodies in this model.')
@@ -195,7 +205,12 @@ export function DfmReview({
       const target =
         requestedBody && bodyIds.includes(requestedBody)
           ? requestedBody
-          : await selectedBodyId(engine, bodyIds, priorSelection)
+          : await selectedBodyId(
+              engine,
+              bodyIds,
+              priorSelection,
+              scene.revision.artifactGraph
+            )
       if (!ownsRun()) return
       setBody(target)
       if (!target) {
@@ -213,10 +228,11 @@ export function DfmReview({
         return
       }
       run.runningWorker = true
-      const response = await ipc.invoke<DfmRunResult>(DFM_RUN_CHANNEL, {
+      const request: DfmRunRequest = {
         requestId: run.requestId,
         archive,
-      })
+      }
+      const response = await ipc.invoke<DfmRunResult>(DFM_RUN_CHANNEL, request)
       run.runningWorker = false
       if (!ownsRun()) return
       if (!response.ok) {
@@ -249,6 +265,20 @@ export function DfmReview({
   const displayedRun = 'reports' in status ? status.run : undefined
   const rows = reports?.rows[tab]
   const faceIndex = useMemo(() => rows && reportFaceIndex(rows), [rows])
+  const localRenderer = kclManager.sceneInfra.localRenderer
+  const selectedRowId = selectedRow?.id
+
+  useLayoutEffect(() => {
+    if (
+      localRenderer &&
+      rows &&
+      displayedRun &&
+      activeRun.current === displayedRun &&
+      isReviewSceneCurrent(displayedRun.scene)
+    ) {
+      localRenderer.setFaceColors(reportFaceColors(rows, selectedRowId))
+    }
+  }, [displayedRun, localRenderer, rows, selectedRowId])
 
   useEffect(() => {
     if (
@@ -431,7 +461,9 @@ export function DfmReview({
               type="button"
               className={buttonStyle}
               disabled={!ready || 'loading' in status}
-              onClick={() => runReports(body).catch(reportRejection)}
+              onClick={() => {
+                runReports(body).catch(reportRejection)
+              }}
             >
               Run reports
             </button>

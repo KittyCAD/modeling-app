@@ -14,6 +14,7 @@ type AppFolderNameFromBuildOptions = {
 }
 
 export const STAGING_BUILD_SUFFIX = '-staging'
+export const IS_DFM_REVIEW_BUILD = Boolean(import.meta.env.VITE_ZDS_DFM_RUNNER)
 
 export const getAppFolderName = ({
   packageName,
@@ -22,6 +23,10 @@ export const getAppFolderName = ({
   isStagingOrDebug,
   appIdBase = 'dev.zoo.modeling-app',
 }: AppFolderNameOptions) => {
+  if (IS_DFM_REVIEW_BUILD && platform === 'darwin') {
+    return 'dev.zoo.modeling-app-dfm'
+  }
+
   if (platform === 'linux') {
     return isStagingOrDebug && !isStaging ? `${packageName}-local` : packageName
   }

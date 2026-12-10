@@ -685,6 +685,108 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
+  it('applies a pending palette to its scene and restores materials without dropping selection', async () => {
+    const f = fixture()
+    const pending = Promise.withResolvers<ModelingAppFile[]>()
+    f.manager.rustContext.export.mockReturnValueOnce(pending.promise)
+    f.done()
+    const colors = new Map([['report-face', '#3355ff']])
+    f.renderer.setFaceColors(colors)
+    colors.set('report-face', '#ffffff')
+    pending.resolve([triangleGlb('report-face')])
+    await vi.waitFor(() => expect(f.renderer.isModelSettled).toBe(true))
+    const face = f.state.drawnFaces?.faces[0]
+    const colored = f.state.drawnFaces?.objects[0]?.material
+    if (!face || !(colored instanceof MeshStandardNodeMaterial)) {
+      throw new Error('Missing report face')
+    }
+    expect(colored.color.getHexString()).toBe('3355ff')
+    expect(colored).not.toBe(face.material)
+    const dispose = vi.spyOn(colored, 'dispose')
+    f.manager.engineCommandManager.sendSceneCommand.mockResolvedValue({
+      resp: {
+        type: 'modeling',
+        data: {
+          modeling_response: {
+            type: 'select_get',
+            data: { entity_ids: ['report-face'] },
+          },
+        },
+      },
+    })
+    await f.state.syncSelectionFromEngine()
+    f.state.camera = f.manager.sceneInfra.camControls.camera
+    f.state.pointerOverCanvas = true
+    f.renderer.setPickingEnabled(true)
+    f.gpu.integerIdPicker.pick.mockResolvedValue({ target: face, stale: false })
+    await f.state.handleLocalSelectionCommand(
+      {
+        type: 'modeling_cmd_req',
+        cmd_id: 'hover-report-face',
+        cmd: {
+          type: 'highlight_set_entity',
+          selected_at_window: { x: 10, y: 20 },
+        },
+      },
+      { streamDimensions: { width: 800, height: 600 } }
+    )
+    expect(f.gpu.selectionHighlightRenderer.setHover).toHaveBeenLastCalledWith([
+      face,
+    ])
+    f.state.baseRenderDirty = false
+    f.renderer.setFaceColors(new Map([['report-face', '#55cc33']]))
+    const replacement = f.state.drawnFaces?.objects[0]?.material
+    expect(replacement).toBeInstanceOf(MeshStandardNodeMaterial)
+    expect((replacement as MeshStandardNodeMaterial).color.getHexString()).toBe(
+      '55cc33'
+    )
+    expect(f.state.baseRenderDirty).toBe(true)
+    expect(dispose).toHaveBeenCalledOnce()
+    f.renderer.setFaceColors(new Map())
+    expect(f.state.drawnFaces?.objects[0]?.material).toBe(face.material)
+    expect(f.gpu.integerIdPicker.setTargets.mock.lastCall?.[4]).toMatchObject({
+      drawn: f.state.drawnFaces,
+    })
+    expect(
+      f.gpu.selectionHighlightRenderer.setSelection
+    ).toHaveBeenLastCalledWith([face])
+    expect(f.gpu.selectionHighlightRenderer.setHover).toHaveBeenLastCalledWith([
+      face,
+    ])
+    f.renderer.dispose()
+  })
+
+  it('expires the visible palette when an execution replaces the scene', async () => {
+    const f = fixture()
+    const file = triangleGlb('report-face')
+    f.manager.rustContext.export.mockResolvedValue([file])
+    f.done()
+    await vi.waitFor(() => expect(f.renderer.isModelSettled).toBe(true))
+    const face = f.state.drawnFaces?.faces[0]
+    f.renderer.setFaceColors(new Map([['report-face', '#3355ff']]))
+    const colored = f.state.drawnFaces?.objects[0]?.material
+
+    f.manager.isExecutingSignal.value = true
+    f.done(true, false)
+    expect(f.state.drawnFaces?.objects[0]?.material).toBe(colored)
+
+    const pending = Promise.withResolvers<ModelingAppFile[]>()
+    f.manager.rustContext.export.mockReturnValueOnce(pending.promise)
+    f.manager.isExecutingSignal.value = true
+    f.done()
+    expect(f.state.drawnFaces?.faces[0]).toBe(face)
+    expect(f.state.drawnFaces?.objects[0]?.material).toBe(face?.material)
+
+    // A repeated face ID in the next export receives only that generation's colors.
+    pending.resolve([file])
+    await vi.waitFor(() => expect(f.renderer.isModelSettled).toBe(true))
+    expect(f.state.drawnFaces?.faces[0]).not.toBe(face)
+    expect(f.state.drawnFaces?.objects[0]?.material).toBe(
+      f.state.drawnFaces?.faces[0]?.material
+    )
+    f.renderer.dispose()
+  })
+
   it('merges the faces when the depth bias fails', async () => {
     vi.mocked(applyFaceDepthBias).mockImplementationOnce(() => {
       throw new Error('Depth bias failed')
@@ -1066,7 +1168,7 @@ function offsetPlane(): Extract<Artifact, { type: 'plane' }> {
   }
 }
 
-function triangleGlb(): ModelingAppFile {
+function triangleGlb(faceId?: string): ModelingAppFile {
   const vertices = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])
   const json = JSON.stringify({
     asset: { version: '2.0' },
@@ -1074,12 +1176,33 @@ function triangleGlb(): ModelingAppFile {
     // engine, it omits every empty array except curves3D.
     extensionsUsed: ['KITTYCAD_boundary_representation'],
     extensions: {
-      KITTYCAD_boundary_representation: { curves3D: [] },
+      KITTYCAD_boundary_representation: {
+        curves3D: [],
+        faces: faceId
+          ? [
+              {
+                surface: [0, 1],
+                loops: [],
+                extras: { KITTYCAD: { uuid: faceId } },
+              },
+            ]
+          : undefined,
+      },
     },
     scene: 0,
     scenes: [{ nodes: [0] }],
     nodes: [{ mesh: 0 }],
-    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
+    meshes: [
+      {
+        primitives: [
+          {
+            attributes: { POSITION: 0 },
+            material: 0,
+            extras: faceId ? { KITTYCAD: { faceIndex: 0 } } : undefined,
+          },
+        ],
+      },
+    ],
     materials: [
       { pbrMetallicRoughness: { metallicFactor: 0.3, roughnessFactor: 0.4 } },
     ],

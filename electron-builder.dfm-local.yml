@@ -1,0 +1,19 @@
+appId: dev.zoo.modeling-app-dfm
+productName: Zoo Design Studio DfM
+directories:
+  output: ../release
+  buildResources: assets
+electronDist: node_modules/electron/dist
+npmRebuild: false
+files:
+  - .vite/**
+  - "!node_modules/win-ca/pem/**"
+  - "!node_modules/*esbuild/**"
+  - "!node_modules/@napi-rs/**"
+extraResources:
+  - from: assets/icon.png
+    to: icon.png
+mac:
+  category: public.app-category.developer-tools
+  identity: "-"
+  notarize: false

@@ -1,6 +1,7 @@
 import {
   type BufferAttribute,
   BufferGeometry,
+  Color,
   InterleavedBuffer,
   InterleavedBufferAttribute,
   type Material,
@@ -32,7 +33,7 @@ export type DrawnFaces = {
   unbatched: readonly Mesh[]
   /** What draws the faces: the batches and a copy of each unbatched face. */
   objects: readonly Mesh[]
-  /** Copies of materials, which transparent batches draw with. */
+  /** Materials owned by the draw objects, including tinted and transparent copies. */
   materialCopies: readonly Material[]
 }
 
@@ -42,21 +43,56 @@ type VertexAttribute = BufferAttribute | InterleavedBufferAttribute
  * Faces must have up-to-date world matrices: only faces already in world space
  * are batched.
  */
-export function buildDrawnFaces(faces: readonly Mesh[]): DrawnFaces {
+export function buildDrawnFaces(
+  faces: readonly Mesh[],
+  faceColors?: ReadonlyMap<string, string>
+): DrawnFaces {
   const facesByMaterial = new Map<Material, number[]>()
   const unbatched: Mesh[] = []
+  const materialCopies: Material[] = []
+  const tintedMaterials = new Map<Material, Map<string, Material>>()
+  const drawMaterial = (face: Mesh, material: Material) => {
+    const id: unknown = face.userData.faceUuid
+    const color = typeof id === 'string' ? faceColors?.get(id) : undefined
+    if (
+      color === undefined ||
+      material.transparent ||
+      !('color' in material) ||
+      !(material.color instanceof Color)
+    ) {
+      return material
+    }
+    let byColor = tintedMaterials.get(material)
+    if (!byColor) {
+      byColor = new Map()
+      tintedMaterials.set(material, byColor)
+    }
+    let tinted = byColor.get(color)
+    if (!tinted) {
+      // The clone retains the glTF shading, backface color, and face depth bias.
+      const copy = material.clone()
+      if (!('color' in copy) || !(copy.color instanceof Color)) {
+        copy.dispose()
+        return material
+      }
+      copy.color.set(color)
+      byColor.set(color, copy)
+      materialCopies.push(copy)
+      tinted = copy
+    }
+    return tinted
+  }
   faces.forEach((face, faceIndex) => {
     if (!canBatch(face)) {
       unbatched.push(face)
       return
     }
-    const { material } = face
+    const material = drawMaterial(face, face.material)
     const indices = facesByMaterial.get(material) ?? []
     indices.push(faceIndex)
     facesByMaterial.set(material, indices)
   })
 
-  const materialCopies: Material[] = []
   const batches = Array.from(facesByMaterial, ([material, indices]) => {
     if (material.transparent) {
       // Clone the original because transparent batches set material.forceSinglePass,
@@ -68,7 +104,10 @@ export function buildDrawnFaces(faces: readonly Mesh[]): DrawnFaces {
   })
   // Copies, because the faces stay in the model, which isn't drawn.
   const copies = unbatched.map((face) => {
-    const copy = new Mesh(face.geometry, face.material)
+    const material = isArray(face.material)
+      ? face.material
+      : drawMaterial(face, face.material)
+    const copy = new Mesh(face.geometry, material)
     copy.name = face.name
     copy.renderOrder = face.renderOrder
     copy.matrixAutoUpdate = false

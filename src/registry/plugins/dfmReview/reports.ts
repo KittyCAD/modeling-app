@@ -43,12 +43,48 @@ const featureDetails: readonly Details[] = [
 
 const findingDetails: readonly Details[] = [
   ['local_depth_mm', 'Local depth', 'mm'],
+  ['cutter_diameter_mm', 'Cutter diameter', 'mm'],
+  ['minimum_cutter_diameter_mm', 'Diameter for ≤4:1', 'mm'],
+  ['ratio', 'Measured ratio', '×'],
+  ['threshold_ratio', 'Maximum ratio', '×'],
   ['corner_radius_mm', 'Corner radius', 'mm'],
   ['required_radius_mm', 'Required radius', 'mm'],
+  ['floor_radius_mm', 'Floor radius', 'mm'],
+  ['round_cutter_diameter_cap_mm', 'Maximum round cutter diameter', 'mm'],
+  ['full_diameter_depth_mm', 'Full-diameter depth', 'mm'],
   ['diameter_mm', 'Diameter', 'mm'],
+  ['tip_depth_mm', 'Tip depth', 'mm'],
   ['thickness_mm', 'Thickness', 'mm'],
+  ['minimum_thickness_mm', 'Minimum thickness', 'mm'],
+  ['nominal_thickness_mm', 'Nominal thickness', 'mm'],
+  ['unsupported_height_mm', 'Unsupported height', 'mm'],
+  ['estimated_setup_count', 'Estimated setups'],
+  ['verified_pocket_recess_direction_count', 'Pocket directions'],
+  ['required_reach_mm', 'Required reach', 'mm'],
+  ['working_reach_mm', 'Working reach', 'mm'],
   ['margin_mm', 'Margin', 'mm'],
 ]
+
+const findingTitles = new Map([
+  ['29', 'Pocket corner radius'],
+  ['30', 'Corner radius consistency'],
+  ['31', 'Pocket floor radius'],
+  ['32', 'Pocket depth-to-cutter ratio'],
+  ['33', 'Minimum wall thickness'],
+  ['34', 'Wall height to thickness'],
+  ['35', 'Wall thickness consistency'],
+  ['36', 'Bore depth-to-diameter ratio'],
+  ['37', 'Thread depth'],
+  ['38', 'Bore bottom'],
+  ['39', 'Thread callout'],
+  ['40', 'Hole position tolerance'],
+  ['41', 'Setup directions'],
+  ['42', 'Directional undercut'],
+  ['43', 'Tool access'],
+  ['46', 'Available drill sizes'],
+  ['48', 'Machine work envelope'],
+  ['window_radius', 'Window corner radius'],
+])
 
 export interface ReportRow {
   id: string
@@ -111,7 +147,9 @@ function measurements(
   return fields.flatMap(([field, label, unit]) => {
     const value = record[field]
     return typeof value === 'number' && Number.isFinite(value)
-      ? [`${label} ${Number(value.toPrecision(5))}${unit ? ` ${unit}` : ''}`]
+      ? [
+          `${label} ${Number(value.toPrecision(5))}${unit === '×' ? unit : unit ? ` ${unit}` : ''}`,
+        ]
       : []
   })
 }
@@ -209,6 +247,7 @@ export function parseReviewReports(
 
   const findingRows: ReportRow[] = []
   const findingKeys = new Set<string>()
+  const holes = featureReport.features.holes
   for (const finding of dfmReport.findings) {
     if (
       !isRecord(finding) ||
@@ -239,16 +278,35 @@ export function parseReviewReports(
     if (!style) return invalid
     const partWide =
       finding.rule === '41' || finding.rule === 'manufacturing_context'
+    const subtitle =
+      finding.rule === '36' && finding.check === 'drill_working_depth'
+        ? 'Drill working depth'
+        : findingTitles.get(finding.rule)
+    const bore =
+      (finding.rule === '36' || finding.rule === '38') &&
+      isArray(finding.related_feature_ids) &&
+      isRecord(holes)
+        ? finding.related_feature_ids
+            .map((id) => (typeof id === 'string' ? holes[id] : undefined))
+            .find(isRecord)
+        : undefined
+    const values = measurements({ ...bore, ...finding }, findingDetails)
+    if (isArray(finding.radius_groups)) {
+      for (const group of finding.radius_groups) {
+        if (isRecord(group))
+          values.push(...measurements(group, [['radius_mm', 'Radius', 'mm']]))
+      }
+    }
     findingRows.push({
       id: finding.id,
       title: /^\d+$/.test(finding.rule)
-        ? `Rule ${finding.rule}`
-        : formatLabel(finding.rule),
+        ? `Rule ${finding.rule}${subtitle ? ` · ${subtitle}` : ''}`
+        : (subtitle ?? formatLabel(finding.rule)),
       category: style.label,
       color: style.color,
       priority: partWide ? style.priority - 6 : style.priority,
       detail: finding.message,
-      measurements: measurements(finding, findingDetails),
+      measurements: values,
       faceIds: faces,
     })
   }

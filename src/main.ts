@@ -32,7 +32,10 @@ import {
   parseCLIArgs,
 } from '@src/commandLineArgs'
 import { initialiseWasmNode } from '@src/lang/wasmUtilsNode'
-import { getAppFolderNameFromBuild } from '@src/lib/appFolderName'
+import {
+  IS_DFM_REVIEW_BUILD,
+  getAppFolderNameFromBuild,
+} from '@src/lib/appFolderName'
 import type { AutoUpdateDownloadProgress } from '@src/lib/autoUpdate'
 import {
   OAUTH2_DEVICE_CLIENT_ID,
@@ -223,16 +226,17 @@ const persistElectronLifecycleReports = () => {
   }
 }
 
-/// Register our application to handle all "zoo-studio:" protocols.
 const singleInstanceLock = app.requestSingleInstanceLock()
-if (process.defaultApp) {
-  if (process.argv.length >= 2) {
-    app.setAsDefaultProtocolClient(ZOO_STUDIO_PROTOCOL, process.execPath, [
-      path.resolve(process.argv[1]),
-    ])
+if (!IS_DFM_REVIEW_BUILD) {
+  if (process.defaultApp) {
+    if (process.argv.length >= 2) {
+      app.setAsDefaultProtocolClient(ZOO_STUDIO_PROTOCOL, process.execPath, [
+        path.resolve(process.argv[1]),
+      ])
+    }
+  } else {
+    app.setAsDefaultProtocolClient(ZOO_STUDIO_PROTOCOL)
   }
-} else {
-  app.setAsDefaultProtocolClient(ZOO_STUDIO_PROTOCOL)
 }
 
 // Global app listeners
@@ -938,6 +942,10 @@ ipcMain.handle('disable-menu', (event, data) => {
 ipcMain.handle('get-path-userdata', () => app.getPath('userData'))
 
 app.on('ready', () => {
+  if (IS_DFM_REVIEW_BUILD) {
+    return
+  }
+
   // Disable auto updater on non-versioned builds
   if (packageJSON.version === '0.0.0' && viteEnv.MODE !== 'production') {
     return

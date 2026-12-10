@@ -1,5 +1,6 @@
 import {
   BufferGeometry,
+  DoubleSide,
   Float32BufferAttribute,
   InterleavedBuffer,
   InterleavedBufferAttribute,
@@ -168,6 +169,53 @@ describe('buildDrawnFaces', () => {
       [1, 1, 1],
       [2, 2, 2],
     ])
+  })
+
+  it('tints draw objects by face ID while keeping source meshes and depth bias', () => {
+    const base = new MeshBasicMaterial({
+      color: '#888888',
+      side: DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: 0.25,
+      polygonOffsetUnits: 16,
+    })
+    const glass = new MeshBasicMaterial({ color: '#333333', transparent: true })
+    const faces = [face(base), face(base), face(base), face(glass), face(glass)]
+    faces[0].userData.faceUuid = 'colored'
+    faces[2].userData.faceUuid = 'colored'
+    faces[2].matrixWorld.makeTranslation(1, 0, 0)
+    faces[3].userData.faceUuid = 'colored'
+
+    const drawn = buildDrawnFaces(faces, new Map([['colored', '#3355ff']]))
+
+    expect(drawn.faces).toBe(faces)
+    const [tinted, original, transparent] = drawn.batches
+    expect(values(tinted, FACE_INDEX_ATTRIBUTE)).toEqual([0, 0, 0])
+    expect(values(original, FACE_INDEX_ATTRIBUTE)).toEqual([1, 1, 1])
+    expect(values(transparent, FACE_INDEX_ATTRIBUTE)).toEqual([
+      3, 3, 3, 4, 4, 4,
+    ])
+    expect((tinted.material as MeshBasicMaterial).color.getHexString()).toBe(
+      '3355ff'
+    )
+    expect(tinted.material).toMatchObject({
+      side: DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: 0.25,
+      polygonOffsetUnits: 16,
+    })
+    expect(original.material).toBe(base)
+    expect((transparent.material as MeshBasicMaterial).color).toEqual(
+      glass.color
+    )
+    expect(drawn.unbatched).toEqual([faces[2]])
+    expect(drawn.objects.at(-1)?.material).toBe(tinted.material)
+    expect(faces[0].material).toBe(base)
+    expect(faces[2].material).toBe(base)
+    expect(base.color.getHexString()).toBe('888888')
+    const dispose = vi.spyOn(tinted.material, 'dispose')
+    disposeDrawnFaces(drawn)
+    expect(dispose).toHaveBeenCalledOnce()
   })
 
   it('disposes the batches, not the faces they share geometry with', () => {

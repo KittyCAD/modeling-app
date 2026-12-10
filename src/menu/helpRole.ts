@@ -1,6 +1,7 @@
 import type { BrowserWindow } from 'electron'
 import { shell } from 'electron'
 
+import { IS_DFM_REVIEW_BUILD } from '@src/lib/appFolderName'
 import { reportRejection } from '@src/lib/trap'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import { sendMenuAction } from '@src/menu/channels'
@@ -92,8 +93,11 @@ export const helpRole = (
       {
         id: 'Help.Check for updates',
         label: 'Check for Updates',
+        enabled: !IS_DFM_REVIEW_BUILD,
         click: () => {
-          appUpdater.checkForUpdates().catch(reportRejection)
+          if (!IS_DFM_REVIEW_BUILD) {
+            appUpdater.checkForUpdates().catch(reportRejection)
+          }
         },
       },
       { type: 'separator' },

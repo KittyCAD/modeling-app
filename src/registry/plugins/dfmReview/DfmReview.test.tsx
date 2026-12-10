@@ -7,7 +7,13 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react'
-import type { EntityType, QueryEntityTypeWithPoint } from '@kittycad/lib'
+import type {
+  BodyType,
+  EntityType,
+  QueryEntityTypeWithPoint,
+  WebSocketRequest,
+} from '@kittycad/lib'
+import type { Artifact, ArtifactGraph } from '@src/lang/wasm'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { EngineSceneViewExtensionProps } from '@src/registry/contracts/engineScene'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -40,6 +46,10 @@ const report: Extract<DfmRunResult, { ok: true }> = {
         status: 'flagged',
         severity: 'error',
         message: 'Pocket exceeds tool reach.',
+        local_depth_mm: 12,
+        cutter_diameter_mm: 2,
+        ratio: 6,
+        minimum_cutter_diameter_mm: 3,
         face_ids: [1, 2],
       },
       {
@@ -61,7 +71,16 @@ const report: Extract<DfmRunResult, { ok: true }> = {
 }
 
 function renderReview(
-  invoke: (channel: string, args: unknown) => Promise<unknown>
+  invoke: (channel: string, args: unknown) => Promise<unknown>,
+  {
+    graphSelections = [{ entityRef: { type: 'face', face_id: floor } }],
+    artifactGraph = new Map(),
+    bodies = { 'body-a': 'solid', 'body-b': 'solid' },
+  }: {
+    graphSelections?: Selections['graphSelections']
+    artifactGraph?: ArtifactGraph
+    bodies?: Record<string, BodyType>
+  } = {}
 ) {
   vi.stubGlobal('electron', { pluginIpc: { invoke } })
   const engine = new EventTarget()
@@ -69,7 +88,7 @@ function renderReview(
     | ((event: { data: QueryEntityTypeWithPoint }) => void)
     | undefined
   const selectionRanges: Selections = {
-    graphSelections: [{ entityRef: { type: 'face', face_id: floor } }],
+    graphSelections,
     otherSelections: [],
   }
   const model = {
@@ -82,11 +101,12 @@ function renderReview(
   const isExecutingSignal = signal(false)
   const kclManager = {
     path: '/project/main.kcl',
-    execStateSignal: signal({}),
+    execStateSignal: signal({ artifactGraph }),
     engineSceneGenerationSignal: signal(1),
     isExecutingSignal,
     hasEditsSinceLastExecutionSignal: signal(false),
     hasErrors: () => false,
+    sceneInfra: { localRenderer: { setFaceColors: vi.fn() } },
     selectionFilter,
     setSelectionFilter: (filter: EntityType[]) =>
       (selectionFilter.value = filter),
@@ -95,29 +115,51 @@ function renderReview(
   const modelingSend = vi.fn((event: { data: { selection: Selections } }) => {
     model.context.selectionRanges = event.data.selection
   })
-  const sendSceneCommand = vi.fn(async ({ cmd }: { cmd: { type: string } }) => {
+  const responseMap: Record<string, unknown> = { 'another-request': {} }
+  const sendSceneCommand = vi.fn(async (request: WebSocketRequest) => {
+    if (request.type === 'modeling_cmd_batch_req') {
+      const responses = Object.fromEntries(
+        request.requests.map(({ cmd, cmd_id }) => {
+          if (cmd.type !== 'solid3d_get_body_type')
+            throw new Error('Expected a body type query')
+          return [
+            cmd_id,
+            {
+              response: {
+                type: cmd.type,
+                data: { body_type: bodies[cmd.object_id] },
+              },
+            },
+          ]
+        })
+      )
+      return {
+        success: true,
+        resp: { type: 'modeling_batch', data: { responses } },
+      }
+    }
+    if (request.type !== 'modeling_cmd_req') return null
+    const command: string = request.cmd.type
     const reply = (data: unknown) => ({
       success: true,
       resp: {
         type: 'modeling',
-        data: { modeling_response: { type: cmd.type, data } },
+        data: { modeling_response: { type: command, data } },
       },
     })
-    switch (cmd.type) {
+    switch (command) {
       case 'scene_get_entity_ids':
-        return reply({ entity_ids: [['body-a', 'body-b']] })
+        return reply({ entity_ids: [Object.keys(bodies)] })
       case 'entity_get_parent_id':
         return reply({ entity_id: 'body-b' })
-      case 'solid3d_get_body_type':
-        return reply({ body_type: 'solid' })
-      case 'export3d':
-        return {
-          success: true,
-          resp: {
-            type: 'export',
-            data: { files: [{ name: 'body.3dm', contents: [1, 2, 3] }] },
-          },
+      case 'export3d': {
+        const resp = {
+          type: 'export',
+          data: { files: [{ name: 'body.3dm', contents: [1, 2, 3] }] },
         }
+        responseMap[request.cmd_id] = resp
+        return { success: true, resp }
+      }
       case 'entity_get_all_child_uuids':
         return reply({ entity_ids: children })
       default:
@@ -129,6 +171,7 @@ function renderReview(
       connection: {},
       isReady: true,
       sendSceneCommand,
+      responseMap,
       subscribeTo: ({ callback }: { callback: typeof observePick }) => {
         observePick = callback
         return () => {
@@ -155,6 +198,7 @@ function renderReview(
     kclManager,
     modelingSend,
     sendSceneCommand,
+    responseMap,
     pick: (faceId: string) => {
       act(() =>
         observePick?.({
@@ -172,10 +216,17 @@ afterEach(() => {
 
 test('exports the selected face parent and links report rows to live faces', async () => {
   const invoke = vi.fn().mockResolvedValue(report)
-  const { kclManager, pick, modelingSend, sendSceneCommand } =
+  const { kclManager, pick, modelingSend, responseMap, sendSceneCommand } =
     renderReview(invoke)
   fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
   await screen.findByRole('button', { name: /Pocket on face 1/ })
+  const setFaceColors = kclManager.sceneInfra.localRenderer.setFaceColors
+  expect(setFaceColors).toHaveBeenLastCalledWith(
+    new Map([
+      [floor, '#009E73'],
+      [wall, '#009E73'],
+    ])
+  )
   expect(sendSceneCommand).toHaveBeenCalledWith(
     expect.objectContaining({
       cmd: {
@@ -196,10 +247,23 @@ test('exports the selected face parent and links report rows to live faces', asy
     DFM_RUN_CHANNEL,
     expect.objectContaining({ archive: 'AQID' })
   )
+  expect(responseMap).toEqual({ 'another-request': {} })
 
   fireEvent.click(screen.getByRole('tab', { name: 'DfM' }))
-  const rule = screen.getByRole('button', { name: /Rule 32/ })
+  const rule = screen.getByRole('button', {
+    name: /Rule 32 · Pocket depth-to-cutter ratio/,
+  })
+  expect(rule).toHaveTextContent('Local depth 12 mm')
+  expect(rule).toHaveTextContent('Cutter diameter 2 mm')
+  expect(rule).toHaveTextContent('Measured ratio 6×')
+  expect(rule).toHaveTextContent('Diameter for ≤4:1 3 mm')
   fireEvent.click(rule)
+  expect(setFaceColors).toHaveBeenLastCalledWith(
+    new Map([
+      [floor, '#F0E442'],
+      [wall, '#F0E442'],
+    ])
+  )
   expect(modelingSend).toHaveBeenLastCalledWith({
     type: 'Set selection',
     data: {
@@ -220,13 +284,87 @@ test('exports the selected face parent and links report rows to live faces', asy
     screen.getByRole('combobox', { name: 'Reports for this face' })
   ).toBeVisible()
   expect(kclManager.selectionFilter.value).toEqual(['face'])
-
   const otherFilter: EntityType[] = ['edge']
   act(() => {
     kclManager.selectionFilter.value = otherFilter
   })
+  act(() => {
+    kclManager.hasEditsSinceLastExecutionSignal.value = true
+  })
+  expect(setFaceColors).toHaveBeenLastCalledWith(new Map())
+  expect(screen.queryByRole('button', { name: /Rule 32/ })).toBeNull()
+
   fireEvent.click(screen.getByRole('button', { name: 'Close DfM Review' }))
   expect(kclManager.selectionFilter.value).toBe(otherFilter)
+})
+
+test('automatically reviews the only solid body when a sheet is present', async () => {
+  const { sendSceneCommand } = renderReview(vi.fn().mockResolvedValue(report), {
+    graphSelections: [],
+    bodies: { sheet: 'surface', 'body-b': 'solid' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
+  await screen.findByRole('button', { name: /Pocket on face 1/ })
+  expect(screen.getAllByRole('option')).toHaveLength(2)
+  expect(screen.getByRole('combobox', { name: 'Body' })).toHaveValue('body-b')
+  expect(sendSceneCommand).toHaveBeenCalledWith(
+    expect.objectContaining({
+      cmd: expect.objectContaining({
+        type: 'export3d',
+        entity_ids: ['body-b'],
+      }),
+    })
+  )
+})
+
+test('resolves a selected Bodies pane sweep to its live root', async () => {
+  const codeRef = {
+    range: [0, 0, 0] as [number, number, number],
+    nodePath: { steps: [] },
+    pathToNode: [],
+  }
+  const sweep: Artifact = {
+    type: 'sweep',
+    id: 'extrude-b',
+    subType: 'extrusion',
+    pathId: 'body-b',
+    surfaceIds: [],
+    edgeIds: [],
+    method: 'new',
+    trajectoryId: null,
+    consumed: false,
+    codeRef,
+  }
+  const path: Artifact = {
+    type: 'path',
+    id: 'body-b',
+    subType: 'sketch',
+    planeId: 'plane',
+    segIds: [],
+    trajectorySweepId: null,
+    consumed: true,
+    sweepId: 'extrude-b',
+    codeRef,
+  }
+  const { sendSceneCommand } = renderReview(vi.fn().mockResolvedValue(report), {
+    graphSelections: [
+      { entityRef: { type: 'solid3d', solid3d_id: sweep.id }, codeRef },
+    ],
+    artifactGraph: new Map<string, Artifact>([
+      [sweep.id, sweep],
+      [path.id, path],
+    ]),
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
+  await screen.findByRole('button', { name: /Pocket on face 1/ })
+  expect(sendSceneCommand).toHaveBeenCalledWith(
+    expect.objectContaining({
+      cmd: expect.objectContaining({
+        type: 'export3d',
+        entity_ids: ['body-b'],
+      }),
+    })
+  )
 })
 
 test('cancels and discards a late response when execution begins', async () => {

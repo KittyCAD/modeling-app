@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 import { getAppFolderNameFromBuild } from '@src/lib/appFolderName'
 
@@ -105,5 +105,34 @@ const cases: AppFolderNameFromBuildCase[] = [
 describe('getAppFolderNameFromBuild', () => {
   it.each(cases)('$name', ({ input, expected }) => {
     expect(getAppFolderNameFromBuild(input)).toBe(expected)
+  })
+
+  it('isolates the custom desktop profile and settings folder', async () => {
+    vi.stubEnv(
+      'VITE_ZDS_DFM_RUNNER',
+      '/local/fruit-loops/native/run-cnc-reports'
+    )
+    vi.resetModules()
+    try {
+      const custom = await import('@src/lib/appFolderName')
+      expect(
+        custom.getAppFolderNameFromBuild({
+          packageName: 'zoo-modeling-app',
+          packageVersion: '0.0.0',
+          platform: 'darwin',
+        })
+      ).toBe('dev.zoo.modeling-app-dfm')
+      expect(
+        custom.getAppFolderName({
+          packageName: 'zoo-modeling-app',
+          platform: 'darwin',
+          isStaging: false,
+          isStagingOrDebug: true,
+        })
+      ).toBe('dev.zoo.modeling-app-dfm')
+    } finally {
+      vi.unstubAllEnvs()
+      vi.resetModules()
+    }
   })
 })

@@ -3,6 +3,7 @@ import { selectCommand } from '@src/lib/commandUtils'
 import { createProjectLibraryArgument } from '@src/lib/homeProjects/commands'
 import env from '@src/env'
 import type { App } from '@src/lib/app'
+import { IS_DFM_REVIEW_BUILD } from '@src/lib/appFolderName'
 import type { Command } from '@src/lib/commandTypes'
 import {
   EXPORT_PROJECT_ARCHIVE_COMMAND,
@@ -636,7 +637,7 @@ export function createApplicationCommands({
   return [
     addKCLFileToProject,
     exportProjectZipCommand,
-    ...(isDesktop() ? [checkForUpdatesCommand] : []),
+    ...(isDesktop() && !IS_DFM_REVIEW_BUILD ? [checkForUpdatesCommand] : []),
     resetLayoutCommand,
     setLayoutCommand,
     createASample,

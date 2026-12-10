@@ -6,6 +6,7 @@ import UAParser from 'ua-parser-js'
 
 import { ActionButton } from '@src/components/ActionButton'
 import { AutoUpdateStatus } from '@src/components/StatusBar/AutoUpdateStatus'
+import { IS_DFM_REVIEW_BUILD } from '@src/lib/appFolderName'
 import { autoUpdateReadySignal } from '@src/lib/autoUpdate'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { isDesktop } from '@src/lib/isDesktop'
@@ -59,14 +60,15 @@ export const ErrorPage = () => {
   const updateReady = autoUpdateReadySignal.value
   const browserCompatibilityError = isBrowserCompatibilityError(error)
   const latestDownloadUrl = withSiteBaseURL(`/${APP_DOWNLOAD_PATH}`)
+  const canCheckForUpdates = isDesktop() && !IS_DFM_REVIEW_BUILD
   // We log the error to the console no matter what
   console.error('error', error)
 
   useEffect(() => {
-    if (isDesktop()) {
+    if (canCheckForUpdates) {
       window.electron?.appCheckForUpdates().catch(reportRejection)
     }
-  }, [])
+  }, [canCheckForUpdates])
 
   useEffect(() => {
     const isRouteError = isRouteErrorResponse(error)
@@ -129,7 +131,7 @@ export const ErrorPage = () => {
             ? 'Your browser is out of date and cannot open Zoo Design Studio projects. Update your browser or use the latest Chrome, Edge, Firefox, or Safari.'
             : "We're sorry, something went wrong. The error has been reported to our team."}
         </p>
-        {isDesktop() && (
+        {canCheckForUpdates && (
           <div
             role="group"
             aria-label="App update"
@@ -188,7 +190,7 @@ export const ErrorPage = () => {
             </>
           )}
         </div>
-        {isDesktop() && (
+        {canCheckForUpdates && (
           <p className="mt-8 w-full overflow-auto">
             If the problem persists, please try reinstalling the{' '}
             <a
