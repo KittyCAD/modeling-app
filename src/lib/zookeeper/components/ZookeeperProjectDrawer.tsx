@@ -15,8 +15,11 @@ import {
   conversationKey,
   type ZookeeperHomeService,
 } from '@src/lib/zookeeper/registry/contract'
-import { reportRejection } from '@src/lib/trap'
-import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
+import { reportRejection, trap } from '@src/lib/trap'
+import {
+  conversationProjectPath,
+  type ProjectConversationSummary,
+} from '@src/lib/zookeeper/registry/projectConversations'
 import {
   ProjectConversationList,
   type ConversationPreviewSource,
@@ -32,11 +35,14 @@ import {
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import styles from './ZookeeperProjectDrawer.module.css'
 
+const PROJECT_PAGE_SIZE = 20
+
 export function ZookeeperProjectDrawer({
   paneToggle,
   session,
   currentProject,
   projectModificationTimes,
+  history,
   home,
   open,
   openProject,
@@ -46,6 +52,14 @@ export function ZookeeperProjectDrawer({
   session: ReadonlySignal<ZookeeperSessionEntry | undefined>
   currentProject: ReadonlySignal<Project | undefined>
   projectModificationTimes: ReadonlySignal<ReadonlyMap<string, number>>
+  history: {
+    hasMore(
+      project: HomeProjectEntry,
+      summaries: readonly ProjectConversationSummary[]
+    ): boolean
+    loading: ReadonlySignal<boolean>
+    loadMore(): Promise<Error | undefined>
+  }
   home: ZookeeperHomeService
   open: ReadonlySignal<boolean>
   openProject: (
@@ -60,6 +74,7 @@ export function ZookeeperProjectDrawer({
   const projects = app.registry.observe(homeProjectEntriesFacet).value
   const railRef = useRef<HTMLElement>(null)
   const [expanded, setExpanded] = useState(false)
+  const [projectCount, setProjectCount] = useState(PROJECT_PAGE_SIZE)
   const railHovered = useRef(false)
   const { preview, setPreview, keep, close, dismiss } = useConversationPreview<{
     key: string
@@ -93,10 +108,9 @@ export function ZookeeperProjectDrawer({
     active?.projectPath === activePath
       ? active?.controller.currentConversationId.value
       : undefined
-  const conversations = new Map<string, RailConversation>()
   const sortByModified = getSortFunction<HomeProjectEntry>('modified:desc')
   const modificationTimes = projectModificationTimes.value
-  const visibleRows = drawerProjects
+  const rows = drawerProjects
     .toSorted((a, b) => {
       const modified = (project: HomeProjectEntry) =>
         Math.max(
@@ -121,19 +135,27 @@ export function ZookeeperProjectDrawer({
         project,
         projectPath: path,
       }))
-      for (const item of items) conversations.set(item.key, item)
       return [
         {
           project,
           path,
           active: isActive,
           conversations: items,
+          hasMoreHistory: history.hasMore(project, summaries),
           pendingQuestion: items.find(
             ({ status, question }) => status === 'question' && question
           ),
         },
       ]
     })
+  const visibleRows = rows.filter(
+    (row, index) => index < projectCount || row.active
+  )
+  const hasMoreProjects = visibleRows.length < rows.length
+  const conversations = new Map<string, RailConversation>()
+  for (const row of visibleRows) {
+    for (const item of row.conversations) conversations.set(item.key, item)
+  }
   const selected =
     conversations.get(selectedKey.value ?? '') ??
     conversations.get(conversationKey(activePath ?? '', activeId))
@@ -248,7 +270,36 @@ export function ZookeeperProjectDrawer({
               onQuestionLeave={close}
               onThumbnailEnter={() => setExpanded(true)}
               onNewConversation={startNew}
-            />
+              loadingHistory={history.loading.value}
+              onLoadMoreConversations={() => {
+                if (history.loading.peek()) return
+                void history
+                  .loadMore()
+                  .then((error) =>
+                    trap(error, {
+                      altErr: new Error(
+                        'Could not load more conversations. Try again.'
+                      ),
+                    })
+                  )
+                  .catch(reportRejection)
+              }}
+            >
+              {hasMoreProjects && (
+                <div className="flex justify-center p-1">
+                  <button
+                    type="button"
+                    className="rounded px-2 py-1 text-xs text-2 hover:bg-2"
+                    aria-label="More projects"
+                    onClick={() =>
+                      setProjectCount((count) => count + PROJECT_PAGE_SIZE)
+                    }
+                  >
+                    More
+                  </button>
+                </div>
+              )}
+            </ProjectConversationList>
           </div>
           {question && preview?.anchor && (
             <ConversationQuestionPreview

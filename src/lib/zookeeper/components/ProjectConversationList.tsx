@@ -10,7 +10,12 @@ import type { FileOperationsRegistryService } from '@src/registry/contracts/file
 import { ConversationStatusMark } from '@src/lib/zookeeper/components/ConversationStatusMark'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
-import { useLayoutEffect, useRef, useState } from 'react'
+import {
+  type PropsWithChildren,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { ConversationSummaryRow } from '@src/lib/zookeeper/components/ConversationSummaryRow'
 
 export interface RailConversation extends ProjectConversationSummary {
@@ -23,6 +28,7 @@ export interface ProjectConversationRow {
   project: HomeProjectEntry
   path: string
   active: boolean
+  hasMoreHistory: boolean
   pendingQuestion?: RailConversation
   conversations: readonly RailConversation[]
 }
@@ -47,6 +53,8 @@ interface ProjectConversationListProps {
   onQuestionLeave: () => void
   onThumbnailEnter: () => void
   onNewConversation: (row: ProjectConversationRow) => void
+  onLoadMoreConversations: () => void
+  loadingHistory: boolean
   compact: boolean
   paneOpen: boolean
   onOpenProject: (row: ProjectConversationRow) => void
@@ -66,6 +74,8 @@ function ProjectRow({
   onQuestionLeave,
   onThumbnailEnter,
   onNewConversation,
+  onLoadMoreConversations,
+  loadingHistory,
   compact,
   paneOpen,
   onOpenProject,
@@ -76,6 +86,7 @@ function ProjectRow({
   const { project, path, pendingQuestion } = row
   const title = getHomeProjectDisplayName(project)
   const hasConversations = row.conversations.length > 0
+  const hasConversationList = hasConversations || row.hasMoreHistory
   const emphasizeNewChat = !hasConversations && !(row.active && paneOpen)
   const newChatLabel = `New chat in ${title}`
   const thumbnail = useProjectThumbnailUrl(
@@ -88,7 +99,13 @@ function ProjectRow({
   )
   const [showAll, setShowAll] = useState(false)
   const conversationList = useRef<HTMLDivElement>(null)
-  const hasMore = row.conversations.length > 3
+  const hasHiddenRows = !showAll && row.conversations.length > 3
+  const hasMore = hasHiddenRows || row.hasMoreHistory
+  const waitingForPage = !hasHiddenRows && loadingHistory
+  const rowHeight =
+    !compact && hasMore
+      ? 'grid-rows-[1.25rem_6rem]'
+      : 'grid-rows-[1.25rem_4.5rem]'
   useLayoutEffect(() => {
     if (!showAll) return
     conversationList.current
@@ -112,7 +129,7 @@ function ProjectRow({
       role="group"
       aria-label={`${title} conversations`}
       data-testid={row.active ? 'zookeeper-active-project' : undefined}
-      className={`grid grid-cols-[minmax(0,1fr)_4.5rem] grid-rows-[1.25rem_4.5rem] gap-y-1 border-b b-4 px-1.5 py-2 last:border-transparent ${compact ? '' : 'gap-x-2'} ${row.active ? 'bg-primary/10' : ''}`}
+      className={`grid grid-cols-[minmax(0,1fr)_4.5rem] ${rowHeight} gap-y-1 border-b b-4 px-1.5 py-2 last:border-transparent ${compact ? '' : 'gap-x-2'} ${row.active ? 'bg-primary/10' : ''}`}
     >
       <h3
         className="col-start-2 row-start-1 h-4 self-center truncate text-xs font-semibold leading-4"
@@ -139,9 +156,9 @@ function ProjectRow({
           onMouseEnter={(event) => {
             if (pendingQuestion)
               onPreview(pendingQuestion, event.currentTarget, 'thumbnail')
-            else if (hasConversations) onThumbnailEnter()
+            else if (hasConversationList) onThumbnailEnter()
           }}
-          onFocus={hasConversations ? onThumbnailEnter : undefined}
+          onFocus={hasConversationList ? onThumbnailEnter : undefined}
           onMouseLeave={() => {
             if (pendingQuestion) onQuestionLeave()
           }}
@@ -219,14 +236,20 @@ function ProjectRow({
             onResume={() => onResume(conversation)}
           />
         ))}
-        {hasMore && !showAll && (
+        {hasMore && (
           <button
             type="button"
-            aria-label="Show more conversations"
-            onClick={() => setShowAll(true)}
-            className="m-0 h-6 px-1 py-0 text-xs text-primary hover:underline"
+            aria-label={`More conversations in ${title}`}
+            aria-disabled={waitingForPage}
+            aria-busy={waitingForPage}
+            onClick={() => {
+              if (waitingForPage) return
+              setShowAll(true)
+              if (!hasHiddenRows) onLoadMoreConversations()
+            }}
+            className="m-0 h-6 px-1 py-0 text-xs text-primary hover:underline aria-disabled:opacity-50"
           >
-            Show more
+            More
           </button>
         )}
       </div>
@@ -236,13 +259,15 @@ function ProjectRow({
 
 export function ProjectConversationList({
   rows,
+  children,
   ...rowProps
-}: ProjectConversationListProps) {
+}: PropsWithChildren<ProjectConversationListProps>) {
   return (
     <div className="scrollbar-hide h-full overflow-x-hidden overflow-y-auto">
       {rows.map((row) => (
         <ProjectRow key={row.path} row={row} {...rowProps} />
       ))}
+      {children}
     </div>
   )
 }

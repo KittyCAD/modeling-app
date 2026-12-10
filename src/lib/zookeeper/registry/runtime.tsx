@@ -46,6 +46,7 @@ import {
   addConversationReplayCandidates,
   conversationProjectPath,
   createProjectConversationOverviews,
+  hasUnloadedProjectConversations,
   listProjectConversations,
 } from '@src/lib/zookeeper/registry/projectConversations'
 import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
@@ -832,15 +833,24 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     })
     const selection = createConversationSelection(runtime.session)
     const catalog = createConversationCatalog()
+    const accountId = computed(() => {
+      const auth = authInputs.authService.current.value
+      return auth?.isLoggedIn.value ? auth.user.value?.id : undefined
+    })
     let stopCatalog: (() => void) | undefined
     let stopEnvironment: (() => void) | undefined
     const refreshCatalog = () => {
       const auth = authInputs.authService.current.value
-      if (!auth?.isLoggedIn.value || !auth.user.value?.id) {
+      if (!auth || !accountId.value) {
         catalog.clear()
         return
       }
-      void catalog.load(auth.token.value).catch(reportRejection)
+      void catalog
+        .load(auth.token.value)
+        .then((error) => {
+          if (error) reportRejection(error)
+        })
+        .catch(reportRejection)
     }
     const overviews = createProjectConversationOverviews()
     const replays = createConversationReplays()
@@ -877,7 +887,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           return false
         const ids = overviews.entries.value.get(path)
         const pending = replays.pending.value
-        const settled = catalog.settled.value
+        const settled = catalog.initialPageSettled.value
         return (
           ids === undefined || ids.some((id) => !settled || pending.has(id))
         )
@@ -969,6 +979,21 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           session={runtime.sessionEntry}
           currentProject={runtime.currentProject}
           projectModificationTimes={runtime.projectModificationTimes}
+          history={{
+            loading: catalog.loading,
+            loadMore: catalog.loadMore,
+            hasMore(project, summaries) {
+              const path = conversationProjectPath(project)
+              return Boolean(
+                path &&
+                  catalog.hasMore.value &&
+                  hasUnloadedProjectConversations(
+                    projectConversationInputs(path),
+                    summaries
+                  )
+              )
+            },
+          }}
           home={home}
           open={isPaneOpen}
           openProject={openDrawerProject}
@@ -1041,27 +1066,24 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         })
         stopCatalog = effect(refreshCatalog)
         stopOverviews = effect(() => {
-          const auth = authInputs.authService.current.value
           overviews.refresh({
             projects: homeProjectInputs.homeProjectEntriesFacet.value,
             files: fileOperationsInputs.fileOperationsService.current.value,
             environment: environment.value,
-            account: auth?.isLoggedIn.value ? auth.user.value?.id : undefined,
+            account: accountId.value,
             includeAllProjects: runtime.currentProject.value !== undefined,
           })
         })
         stopReplays = effect(() => {
           const auth = authInputs.authService.current.value
-          const account = auth?.isLoggedIn.value
-            ? auth.user.value?.id
-            : undefined
+          const account = accountId.value
           if (!auth || !account) {
             replays.clear()
             return
           }
           const includeDrawer = runtime.currentProject.value !== undefined
           const visible = overviews.visibleProjects.value
-          const catalogSettled = catalog.settled.value
+          const discoverMissing = catalog.initialPageSettled.value
           const candidates = new Map<string, number>()
           for (const path of overviews.entries.value.keys()) {
             if (!includeDrawer && !visible.has(path)) continue
@@ -1069,7 +1091,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
               candidates,
               projectConversationInputs(path),
               includeDrawer ? 3 : 1,
-              catalogSettled
+              discoverMissing
             )
           }
           replays.refresh(

@@ -1,5 +1,9 @@
 import { createConversationReplays } from '@src/lib/zookeeper/conversationReplay'
-import { listProjectConversations } from '@src/lib/zookeeper/registry/projectConversations'
+import {
+  addConversationReplayCandidates,
+  hasUnloadedProjectConversations,
+  listProjectConversations,
+} from '@src/lib/zookeeper/registry/projectConversations'
 import {
   ControllableSetupWebSocket,
   encodeReplayMessage,
@@ -62,4 +66,51 @@ it('shows the latest question after loading without fetching older pages', async
     socket.sentPayloads.map((payload) => JSON.parse(payload).type)
   ).toEqual(['headers'])
   expect(socket.readyState).toBe(ControllableSetupWebSocket.CLOSED)
+})
+
+it('does not replay older unknown chats when the newest saved chat is empty', () => {
+  const project = {
+    path: '/project',
+    savedIds: ['older', 'newest'],
+    catalog: new Map(),
+    preparingPrompts: new Map(),
+  }
+  const candidates = new Map<string, number>()
+  addConversationReplayCandidates(candidates, project, 1, true)
+  expect([...candidates.keys()]).toEqual(['newest'])
+
+  candidates.clear()
+  addConversationReplayCandidates(
+    candidates,
+    {
+      ...project,
+      replays: new Map([['newest', { status: 'idle', updatedAt: 0 }]]),
+    },
+    1,
+    true
+  )
+  expect(candidates.size).toBe(0)
+})
+
+it('uses the saved conversation IDs for each project to decide if it can load more', () => {
+  const inputs = {
+    path: '/project',
+    savedIds: ['known-empty', 'older'],
+    catalog: new Map([
+      ['known-empty', { summary: '', updatedAt: 1 }],
+      ['different-project', { summary: 'Unrelated chat', updatedAt: 2 }],
+    ]),
+    preparingPrompts: new Map(),
+  }
+
+  expect(hasUnloadedProjectConversations(inputs, [])).toBe(true)
+  expect(
+    hasUnloadedProjectConversations(
+      { ...inputs, savedIds: ['known-empty'] },
+      []
+    )
+  ).toBe(false)
+
+  inputs.catalog.set('older', { summary: 'Older chat', updatedAt: 0 })
+  expect(hasUnloadedProjectConversations(inputs, [])).toBe(false)
 })

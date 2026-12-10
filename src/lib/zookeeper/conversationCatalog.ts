@@ -1,6 +1,7 @@
-import { signal, type ReadonlySignal } from '@preact/signals-core'
+import { batch, signal, type ReadonlySignal } from '@preact/signals-core'
 import { ml } from '@kittycad/lib'
-import { createKCClient } from '@src/lib/kcClient'
+import { createKCClient, kcCall } from '@src/lib/kcClient'
+import { isErr } from '@src/lib/trap'
 import { summarizePrompt } from '@src/lib/zookeeper/conversationStatus'
 
 export interface ConversationSummary {
@@ -10,49 +11,76 @@ export interface ConversationSummary {
 
 export function createConversationCatalog() {
   const entries = signal<ReadonlyMap<string, ConversationSummary>>(new Map())
-  const settled = signal(false)
-  let request: AbortController | undefined
-  const clear = () => {
-    request?.abort()
+  const initialPageSettled = signal(false)
+  const hasMore = signal(false)
+  const loading = signal(false)
+  let request:
+    | {
+        abort: AbortController
+        pager: ReturnType<typeof ml.list_conversations_for_user_pager>
+      }
+    | undefined
+
+  function clear() {
+    request?.abort.abort()
     request = undefined
-    settled.value = false
-    entries.value = new Map()
+    batch(() => {
+      initialPageSettled.value = false
+      hasMore.value = false
+      loading.value = false
+      entries.value = new Map()
+    })
   }
+
+  async function loadMore(): Promise<Error | undefined> {
+    const current = request
+    if (!current || loading.peek() || !current.pager.hasNext()) return
+
+    loading.value = true
+    const page = await kcCall(() => current.pager.next())
+    if (request !== current) return
+
+    batch(() => {
+      if (!isErr(page)) {
+        const next = new Map(entries.peek())
+        for (const conversation of page) {
+          next.set(conversation.id, {
+            summary:
+              summarizePrompt(conversation.first_prompt)?.slice(0, 140) ?? '',
+            updatedAt: Date.parse(conversation.updated_at) || 0,
+          })
+        }
+        entries.value = next
+        hasMore.value = current.pager.hasNext()
+      }
+      initialPageSettled.value = true
+      loading.value = false
+    })
+    if (isErr(page)) return page
+  }
+
   const readonlyEntries: ReadonlySignal<
     ReadonlyMap<string, ConversationSummary>
   > = entries
   return {
     entries: readonlyEntries,
-    settled,
+    initialPageSettled,
+    hasMore,
+    loading,
     clear,
-    async load(token: string) {
+    loadMore,
+    load(token: string) {
       clear()
-      const current = new AbortController()
-      request = current
-      const pager = ml.list_conversations_for_user_pager({
-        client: createKCClient(token, undefined, { signal: current.signal }),
-        limit: 100,
-        sort_by: 'created_at_descending',
-      })
-      try {
-        while (pager.hasNext()) {
-          const page = await pager.next()
-          if (current.signal.aborted) return
-          const next = new Map(entries.peek())
-          for (const conversation of page) {
-            next.set(conversation.id, {
-              summary:
-                summarizePrompt(conversation.first_prompt)?.slice(0, 140) ?? '',
-              updatedAt: Date.parse(conversation.updated_at) || 0,
-            })
-          }
-          entries.value = next
-        }
-      } catch (error) {
-        if (!current.signal.aborted) return Promise.reject(error)
-      } finally {
-        if (request === current) settled.value = true
+      const abort = new AbortController()
+      request = {
+        abort,
+        pager: ml.list_conversations_for_user_pager({
+          client: createKCClient(token, undefined, { signal: abort.signal }),
+          limit: 100,
+          sort_by: 'created_at_descending',
+        }),
       }
+      return loadMore()
     },
   }
 }
