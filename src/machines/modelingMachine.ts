@@ -314,7 +314,7 @@ async function enterSketchSolveFromSketchBlockArtifact({
   sketchSolveId: number
   initialSceneGraphDelta: SceneGraphDelta
 }> {
-  if (sketchBlockArtifact.codeOnly) {
+  if (sketchBlockArtifact.visualEditingDisabled) {
     return reject(new Error('This sketch can be edited in the code editor.'))
   }
   if (typeof sketchBlockArtifact.sketchId !== 'number') {
@@ -7842,7 +7842,7 @@ export const modelingMachine = setup({
               artifact,
               context.kclManager.artifactGraph
             )
-            if (sketchBlock?.id && !sketchBlock.codeOnly) {
+            if (sketchBlock?.id && !sketchBlock.visualEditingDisabled) {
               return {
                 artifactId: sketchBlock.id,
                 kclManager: context.kclManager,

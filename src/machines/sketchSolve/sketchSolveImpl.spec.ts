@@ -57,7 +57,7 @@ test.each([
       codeRef,
       planeId: 'plane',
       sketchId: 7,
-      codeOnly: change === 'forwarded block',
+      visualEditingDisabled: change === 'forwarded block',
     })
     if (change !== 'removed')
       graph.set('segment', { ...selected, pathId: 'new-path' })

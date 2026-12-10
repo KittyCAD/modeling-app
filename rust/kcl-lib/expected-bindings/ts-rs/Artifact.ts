@@ -459,7 +459,7 @@ pathId?: ArtifactId | null, codeRef: CodeRef,
 /**
  * The sketch ID (ObjectId) for the sketch scene object.
  */
-sketchId: ApiObjectId, codeOnly?: boolean, };
+sketchId: ApiObjectId, visualEditingDisabled?: boolean, };
 
 export type SketchBlockConstraint = { id: ArtifactId, 
 /**
