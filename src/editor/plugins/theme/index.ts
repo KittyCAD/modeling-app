@@ -37,8 +37,7 @@ const colors = {
   textFaded,
 }
 
-/** JavaScript and TypeScript share the app syntax palette, including type and JSX names. */
-export const editorTypeScriptHighlight = (['light', 'dark'] as const).map(
+export const editorSourceHighlight = (['light', 'dark'] as const).map(
   (themeType) =>
     syntaxHighlighting(
       HighlightStyle.define(
