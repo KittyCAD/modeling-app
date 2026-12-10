@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 780 242" width="780" height="242" role="img" aria-labelledby="title description">
+  <title id="title">Assembling a Registry with a Factory dependency</title>
+  <desc id="description">The list contains Binding A, Factory B, and Binding C. B needs Factory D. The Registry installs A, acquires D before B, then installs C. Circles are Bindings, squares are Factories, and the dashed arrow points from B to its dependency D.</desc>
+  <style>
+    @media (prefers-reduced-motion: no-preference) {
+      .stage-a { animation: assemble-a 6s ease-in-out infinite; }
+      .stage-d { animation: assemble-d 6s ease-in-out infinite; }
+      .stage-b { animation: assemble-b 6s ease-in-out infinite; }
+      .stage-c { animation: assemble-c 6s ease-in-out infinite; }
+
+      @keyframes assemble-a {
+        0%, 10% { opacity: 0; stroke-dashoffset: 1; }
+        21%, 89% { opacity: 1; stroke-dashoffset: 0; }
+        97%, 100% { opacity: 0; }
+      }
+
+      @keyframes assemble-d {
+        0%, 24% { opacity: 0; }
+        34%, 89% { opacity: 1; }
+        97%, 100% { opacity: 0; }
+      }
+
+      @keyframes assemble-b {
+        0%, 38% { opacity: 0; stroke-dashoffset: 1; }
+        48%, 89% { opacity: 1; stroke-dashoffset: 0; }
+        97%, 100% { opacity: 0; }
+      }
+
+      @keyframes assemble-c {
+        0%, 51% { opacity: 0; stroke-dashoffset: 1; }
+        61%, 89% { opacity: 1; stroke-dashoffset: 0; }
+        97%, 100% { opacity: 0; }
+      }
+    }
+  </style>
+
+  <g fill="#aec5c2" font-family="Iowan Old Style, Georgia, serif" font-size="22">
+    <text x="30" y="38">Extension list</text>
+    <text x="432" y="38">Assembled tree</text>
+  </g>
+
+  <g fill="#aec5c2" font-family="ui-monospace, monospace" font-size="28">
+    <text x="30" y="109">[</text>
+    <text id="input-a" x="65" y="109">A</text>
+    <text x="84" y="109">, [</text>
+    <text id="input-b" x="139" y="109">B</text>
+    <text x="158" y="109">,</text>
+    <text id="input-c" x="193" y="109">C</text>
+    <text x="226" y="109">] ]</text>
+  </g>
+  <g fill="#85ebc5" font-family="ui-monospace, monospace" font-size="28">
+    <use href="#input-a" class="stage-a"/>
+    <use href="#input-b" class="stage-b"/>
+    <use href="#input-c" class="stage-c"/>
+  </g>
+  <text x="31" y="143" fill="#aec5c2" font-family="Iowan Old Style, Georgia, serif" font-size="18">B needs D</text>
+
+  <g fill="#aec5c2" font-family="Iowan Old Style, Georgia, serif" font-size="17">
+    <circle cx="40" cy="191" r="8" fill="none" stroke="#85ebc5" stroke-width="1.7"/>
+    <text x="57" y="197">Binding</text>
+    <rect x="134" y="183" width="16" height="16" rx="2" fill="none" stroke="#85ebc5" stroke-width="1.7"/>
+    <text x="159" y="197">Factory</text>
+  </g>
+
+  <g fill="none" stroke="#6dbf9d" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M322 100 Q349 97 380 99 M369 90 L382 99 L370 109" stroke-width="2"/>
+    <path d="M327 103 Q345 102 358 103" stroke-width="1" opacity=".5"/>
+  </g>
+
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M581 50 L596 64 L582 78 L568 64 Z" stroke="#85ebc5" stroke-width="2.2"/>
+    <path d="M584 47 L599 62 M567 68 L580 81" stroke="#6dbf9d" opacity=".65"/>
+    <circle cx="582" cy="64" r="2.5" fill="#85ebc5"/>
+  </g>
+
+  <g fill="#85ebc5" font-family="ui-monospace, monospace" font-size="20" text-anchor="middle">
+    <g class="stage-a">
+      <path d="M576 73 C573 96 467 84 466 116" pathLength="1" stroke-dasharray="1" fill="none" stroke="#6dbf9d" stroke-linecap="round" stroke-width="2"/>
+      <circle cx="466" cy="136" r="19" fill="#142a2f" stroke="#85ebc5" stroke-width="1.8"/>
+      <text x="466" y="143">A</text>
+    </g>
+    <g class="stage-d">
+      <rect x="563" y="191" width="37" height="36" rx="3" fill="#142a2f" stroke="#85ebc5" stroke-width="1.8"/>
+      <text x="582" y="216">D</text>
+    </g>
+    <g class="stage-b">
+      <path d="M582 78 Q584 95 582 116" pathLength="1" stroke-dasharray="1" fill="none" stroke="#6dbf9d" stroke-linecap="round" stroke-width="2"/>
+      <rect x="563" y="117" width="37" height="37" rx="3" fill="#142a2f" stroke="#85ebc5" stroke-width="1.8"/>
+      <text x="582" y="143">B</text>
+      <g fill="none" stroke="#aec5c2" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M582 157 Q585 171 582 187" stroke-dasharray="3 4"/>
+        <path d="M577 182 L582 188 L587 182"/>
+      </g>
+      <text x="596" y="178" fill="#aec5c2" font-family="Iowan Old Style, Georgia, serif" font-size="17" text-anchor="start">needs</text>
+    </g>
+    <g class="stage-c">
+      <path d="M589 72 C599 96 697 83 696 116" pathLength="1" stroke-dasharray="1" fill="none" stroke="#6dbf9d" stroke-linecap="round" stroke-width="2"/>
+      <circle cx="696" cy="136" r="19" fill="#142a2f" stroke="#85ebc5" stroke-width="1.8"/>
+      <text x="696" y="143">C</text>
+    </g>
+  </g>
+</svg>

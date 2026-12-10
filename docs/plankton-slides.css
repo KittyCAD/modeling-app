@@ -11,20 +11,21 @@
   --plankton-text: #e3eeeb;
   --plankton-muted: #aec5c2;
   --plankton-accent: #85ebc5;
+  --plankton-slide-shift: 8px;
 
   background: var(--plankton-ink);
 }
 
 .slides-container:has(.plankton-slides-marker) .reveal {
-  --r-main-font: Avenir Next, system-ui, sans-serif;
-  --r-heading-font: var(--r-main-font);
-  --r-main-font-size: 25px;
+  --r-main-font: Iowan Old Style, Georgia, serif;
+  --r-heading-font: Rockwell, American Typewriter, Georgia, serif;
+  --r-main-font-size: 28px;
   --r-main-color: var(--plankton-text);
   --r-heading-color: var(--plankton-text);
   --r-heading-text-transform: none;
   --r-heading-font-weight: 700;
   --r-heading-line-height: 1.06;
-  --r-heading-letter-spacing: -0.04em;
+  --r-heading-letter-spacing: -0.025em;
   --r-link-color: var(--plankton-accent);
   --r-link-color-hover: #c3ffeb;
   --r-code-font: ui-monospace, SFMono-Regular, Consolas, monospace;
@@ -34,44 +35,96 @@
     #203f40 0%,
     var(--plankton-ink) 58%
   );
-  line-height: 1.42;
+  line-height: 1.23;
 }
 
 .slides-container:has(.plankton-slides-marker) .reveal .slides > section {
   box-sizing: border-box;
-  padding: 30px 64px;
+  padding: 17px 30px;
   text-align: left;
+  transition: opacity 140ms ease-out, transform 140ms ease-out, visibility 140ms;
+}
+
+.slides-container:has(.plankton-slides-marker)
+  .reveal.slide .slides > section.past {
+  transform: translateX(calc(-1 * var(--plankton-slide-shift)));
+}
+
+.slides-container:has(.plankton-slides-marker)
+  .reveal.slide .slides > section.future {
+  transform: translateX(var(--plankton-slide-shift));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .slides-container:has(.plankton-slides-marker) {
+    --plankton-slide-shift: 0px;
+  }
+
+  .slides-container:has(.plankton-slides-marker) .reveal .slides > section {
+    transition: none;
+  }
 }
 
 .slides-container:has(.plankton-slides-marker) .reveal h2 {
-  font-size: 1.85em;
-  margin: 0 0 0.62em;
+  font-size: 46px;
+  margin: 0 0 0.5em;
 }
 
 .slides-container:has(.plankton-slides-marker) .reveal h2::before {
-  background: var(--plankton-accent);
-  border-radius: 2px;
+  background: repeating-linear-gradient(
+    107deg,
+    var(--plankton-accent) 0 3px,
+    #6dbf9d 4px 5px,
+    #85ebc54d 5px 6px
+  );
+  clip-path: polygon(
+    0 62%,
+    12% 41%,
+    24% 53%,
+    36% 30%,
+    52% 44%,
+    69% 12%,
+    83% 28%,
+    100% 3%,
+    91% 50%,
+    76% 57%,
+    61% 77%,
+    45% 71%,
+    29% 92%,
+    14% 72%,
+    3% 96%
+  );
   content: "";
   display: block;
-  height: 4px;
-  margin-bottom: 20px;
-  width: 42px;
+  height: 8px;
+  margin-bottom: 10px;
+  width: 53px;
 }
 
 .slides-container:has(.plankton-slides-marker) .reveal p {
   line-height: inherit;
-  margin: 0.7em 0;
-  max-inline-size: 30em;
+  margin: 0.6em 0;
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal p + p {
+  margin-block-start: 0.82em;
+}
+
+.slides-container:has(.plankton-slides-marker)
+  .reveal img[src*="plankton-registry-assembly.svg"] {
+  display: block;
+  margin: 0;
+  max-width: 100%;
+  width: 780px;
 }
 
 .slides-container:has(.plankton-slides-marker) .reveal :is(ul, ol) {
   display: block;
-  margin: 0.65em 0 0.65em 1.15em;
-  max-inline-size: 28em;
+  margin: 0.45em 0 0.45em 1.15em;
 }
 
 .slides-container:has(.plankton-slides-marker) .reveal li + li {
-  margin-top: 0.28em;
+  margin-top: 0.23em;
 }
 
 .slides-container:has(.plankton-slides-marker) .reveal li p {
@@ -80,6 +133,49 @@
 
 .slides-container:has(.plankton-slides-marker) .reveal li::marker {
   color: var(--plankton-accent);
+}
+
+.slides-container:has(.plankton-slides-marker)
+  .reveal .slides > section:has(.plankton-examples-marker) {
+  padding-inline: 8px;
+}
+
+.slides-container:has(.plankton-slides-marker)
+  .reveal section:has(.plankton-examples-marker) ul {
+  columns: 3;
+  column-gap: 0.55em;
+  font-size: 19px;
+  line-height: 1.15;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.slides-container:has(.plankton-slides-marker)
+  .reveal section:has(.plankton-facet-examples) ul {
+  column-count: 2;
+}
+
+.slides-container:has(.plankton-slides-marker)
+  .reveal section:has(.plankton-factory-examples) ul {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-columns: repeat(3, max-content);
+  grid-template-rows: repeat(20, auto);
+  justify-content: space-between;
+}
+
+.slides-container:has(.plankton-slides-marker)
+  .reveal section:has(.plankton-examples-marker) li {
+  break-inside: avoid;
+  margin: 0 0 0.18em;
+  white-space: nowrap;
+}
+
+.slides-container:has(.plankton-slides-marker)
+  .reveal section:has(.plankton-examples-marker) a {
+  background-image: none;
+  padding-inline-end: 0;
 }
 
 .slides-container:has(.plankton-slides-marker) .reveal a {
@@ -103,8 +199,14 @@
 
 .slides-container:has(.plankton-slides-marker) .reveal pre {
   background: var(--plankton-code);
+  background-image: repeating-linear-gradient(
+    155deg,
+    #85ebc5b3 0 2px,
+    transparent 2px 5px
+  );
+  background-repeat: no-repeat;
+  background-size: 4px 100%;
   border: 1px solid var(--plankton-line);
-  border-inline-start: 4px solid var(--plankton-accent);
   border-radius: 8px;
   box-shadow: none;
   font-size: 0.79em;
@@ -134,33 +236,28 @@
   padding-block: 70px;
 }
 
-.slides-container:has(.plankton-slides-marker) .reveal section:has(h1)::after {
-  background:
-    radial-gradient(circle at 50% 50%, #b8f5db 0 2%, transparent 2.5%),
-    repeating-radial-gradient(
-      circle at 50% 50%,
-      #77e5bd66 0 1px,
-      transparent 2px 23px
-    );
-  border-radius: 50%;
-  content: "";
-  height: 280px;
-  inset-inline-end: 36px;
-  -webkit-mask-image: radial-gradient(circle, #000 48%, transparent 72%);
-  mask-image: radial-gradient(circle, #000 48%, transparent 72%);
-  pointer-events: none;
+.slides-container:has(.plankton-slides-marker) .reveal section:has(h1) p:has(img) {
+  margin: 0;
+}
+
+.slides-container:has(.plankton-slides-marker) .reveal section:has(h1) img {
+  height: 375px;
+  inset-inline-end: 28px;
+  margin: 0;
+  max-height: none;
+  max-width: none;
+  object-fit: contain;
   position: absolute;
   top: 50%;
-  transform: translateY(-50%);
-  width: 280px;
-  z-index: -1;
+  transform: translateY(-50%) rotate(5deg);
+  width: 328px;
 }
 
 .slides-container:has(.plankton-slides-marker) .reveal h1 {
   color: var(--plankton-accent);
-  font-size: 3em;
+  font-size: 68px;
   margin: 0;
-  max-inline-size: 9em;
+  max-inline-size: 8em;
 }
 
 .slides-container:has(.plankton-slides-marker) .reveal h1 + p {
