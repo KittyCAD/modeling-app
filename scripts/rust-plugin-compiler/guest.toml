@@ -1,0 +1,17 @@
+[package]
+name = "zds-guest"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[lib]
+path = "plugin.rs"
+crate-type = ["cdylib"]
+
+[dependencies]
+zds-plugin = { path = "/sdk" }
+
+[profile.release]
+opt-level = "s"
+panic = "abort"
+strip = "debuginfo"
