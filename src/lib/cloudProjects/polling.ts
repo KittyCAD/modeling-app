@@ -3,6 +3,7 @@ import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contra
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { RouterRegistryService } from '@src/registry/contracts/router'
+import type { UserEventsService } from '@src/registry/contracts/userEvents'
 import type { ZDSProject } from '@src/lib/projectSession'
 import { PATHS } from '@src/lib/paths'
 import { reportRejection } from '@src/lib/trap'
@@ -16,6 +17,13 @@ import {
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import { CloudApiError } from '@src/lib/cloudProjects/runtime/api'
 
+const PROJECT_INVALIDATIONS = new Set([
+  'project_changed',
+  'project_metadata_changed',
+  'project_access_changed',
+  'project_deleted',
+])
+
 /** Polls only while this opening owns the session; dirty buffers delay snapshot adoption. */
 export function watchCloudProject({
   cloud,
@@ -24,6 +32,7 @@ export function watchCloudProject({
   id,
   fileOperations,
   router,
+  userEvents,
 }: {
   cloud: CloudStorageService
   session: ProjectSessionService
@@ -31,6 +40,7 @@ export function watchCloudProject({
   id: string
   fileOperations: FileOperationsRegistryService
   router: RouterRegistryService
+  userEvents?: UserEventsService
 }) {
   let active = true
   const isCurrent = () => active && session.project.peek() === project
@@ -99,6 +109,14 @@ export function watchCloudProject({
   const stopActivity = cloud.subscribeProjectChanges((projectId) => {
     if (projectId === id) poller.activity()
   })
+  const stopEvents = userEvents?.subscribe((event) => {
+    if (event.project_id === id && PROJECT_INVALIDATIONS.has(event.type)) {
+      poller.checkNow()
+    }
+  })
+  const stopReady = effect(() => {
+    poller.setStreamReady(userEvents?.ready.value ?? false)
+  })
   let wasRunning = zookeeperPromptRunningSignal.peek()
   const stopPrompt = effect(() => {
     const running = zookeeperPromptRunningSignal.value
@@ -118,6 +136,8 @@ export function watchCloudProject({
     active = false
     poller.dispose()
     stopActivity()
+    stopEvents?.()
+    stopReady()
     stopPrompt()
     document.removeEventListener('visibilitychange', updateVisibility)
     window.removeEventListener('online', updateVisibility)

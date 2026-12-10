@@ -1243,7 +1243,7 @@ export function createCloudProjectRuntime(
           canApply() &&
           canAdopt(id) &&
           projectChangeCounters.get(id) === changeCounter &&
-          saves.peek().get(id)?.state !== 'failed' &&
+          saves.peek().get(id)?.state === 'saved' &&
           !opened.get(id)?.needsReconciliation
         if (!safe()) return { changed, refreshed: false }
         // Download without holding the mutation queue so slow networks cannot
