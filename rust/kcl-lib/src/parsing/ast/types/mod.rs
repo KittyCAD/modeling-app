@@ -5142,8 +5142,8 @@ cylinder = startSketchOn(-XZ)
                                 ty: Box::new(Type::Primitive(PrimitiveType::String)),
                                 len: ArrayLen::None
                             },
-                            56,
-                            62,
+                            55,
+                            63,
                             module_id
                         )
                     ),

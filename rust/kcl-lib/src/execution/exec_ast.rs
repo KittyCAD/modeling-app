@@ -6869,6 +6869,31 @@ mixedArr = [0, "a"]: [mm]
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn ascription_error_covers_complete_type() {
+        for version in ["2.0", "3.0"] {
+            for (value, ty) in [
+                ("[true]", "[number(mm)]"),
+                ("true", "number(mm)"),
+                ("[true]", "[number(mm); 1]"),
+                ("[true]", "[number(mm); 1+]"),
+                ("[[true]]", "[[number(mm)]]"),
+                ("[true]", "[number(mm)] | number(mm)"),
+            ] {
+                let code = format!("@settings(kclVersion = {version})\na = {value}\na: {ty} // trailing comment\n");
+                let error = parse_execute(&code).await.unwrap_err();
+                assert!(error.message().contains("could not coerce"), "{error:?}");
+                let start = code.rfind("\na: ").unwrap() + 1;
+                let end = start + "a: ".len() + ty.len();
+                assert_eq!(
+                    error.source_ranges(),
+                    vec![SourceRange::new(start, end, ModuleId::default())],
+                    "KCL {version}: {value} as {ty}"
+                );
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn neg_plane() {
         let program = r#"
 p = {

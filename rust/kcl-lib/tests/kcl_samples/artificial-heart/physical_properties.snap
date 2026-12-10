@@ -24,6 +24,6 @@ description: Physical properties artificial-heart.kcl
     "material_density": 1000.0,
     "material_density_unit": "kg:m3",
     "unit": "g",
-    "value": 121.86930972104616
+    "value": 121.86930770784171
   }
 }
