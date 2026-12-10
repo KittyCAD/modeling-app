@@ -9,6 +9,8 @@ import fsZds from '@src/lib/fs-zds'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
+import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
+import { renameDefaultFile } from '@src/lib/save/renameDefaultFile'
 import type {
   OpenProjectSession,
   ProjectSessionService,
@@ -154,6 +156,14 @@ export function createEditorNaming(
       )
     )
       return new Error('File path must stay within its project')
+    for (
+      let relative = fsZds.relative(root, destination);
+      relative !== '.';
+      relative = fsZds.dirname(relative)
+    ) {
+      if (fsZds.basename(relative).startsWith('.'))
+        return new Error('Choose a path without hidden files or folders')
+    }
     if (!current.source && !fsZds.extname(destination))
       destination += options.defaultExtension ?? ''
     return destination
@@ -218,7 +228,7 @@ export function createEditorNaming(
     await files.rename(source, destination)
     // Publish the confirmed move and buffer paths in one `batch` so
     // Open Editor and the open views observe the same file location.
-    return batch(() => {
+    const renamed = batch(() => {
       trap(
         current.projects.applyFileMutation(current.session, {
           type: 'renamed',
@@ -236,6 +246,40 @@ export function createEditorNaming(
         }
       }
     })
+    const project = current.session.project.peek()
+    const configured = project.metadata.defaultFile
+    if (
+      configured &&
+      fsZds.relative(
+        fsZds.resolve(project.contents.path, configured),
+        source
+      ) === ''
+    ) {
+      const settingsPath = fsZds.join(
+        project.contents.path,
+        PROJECT_SETTINGS_FILE_NAME
+      )
+      if (settingsPath !== source) {
+        const updated = await withSourceLock(settingsPath, () =>
+          renameDefaultFile({
+            session: current.session,
+            projects: current.projects,
+            source,
+            destination,
+            files,
+            editors,
+            saving,
+          })
+        )
+        if (isErr(updated))
+          trap(
+            new Error('File renamed, but project.toml could not be updated', {
+              cause: updated,
+            })
+          )
+      }
+    }
+    return renamed
   }
   async function createFile(
     editor: Editor,

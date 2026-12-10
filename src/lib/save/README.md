@@ -59,10 +59,16 @@ state and persistence boundary.
 Double-clicking a tab or pressing F2 on a focused tab opens the same path input for renaming. Renames wait for
 previously requested writes, reject existing destinations, and update every buffer
 for the original source while preserving document text, history, and views.
+Renaming the configured default file also updates `project.toml` and the project's
+default-file metadata. An open `project.toml` buffer receives the new path while
+retaining its other unsaved edits. Settings writes share the settings buffer's
+save queue; a failed settings update reports an error after the file move.
 First saves and renames to a path such as `parts/drafts/model.kcl` create missing
 destination directories through file operations before creating or moving the file.
 The confirmed mutation adds those directories and the destination to the in-memory
 tree without a scan.
+Destination paths cannot contain hidden files or folders, including cloud
+directory metadata such as `.zoo-directories.json`.
 Requests capture their project opening and stop adopting results when that opening
 or the editor closes. Storage operations already started may still finish against
 their captured path.

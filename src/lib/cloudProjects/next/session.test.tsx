@@ -1,3 +1,5 @@
+import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
+import { readProjectMetadataFromToml } from '@src/lib/projectTomlMetadata'
 import '@src/lib/projectSession/next/testFeature'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { CloudProjectStatus } from '@src/lib/cloudProjects/next/CloudProjectStatus'
@@ -54,7 +56,10 @@ const archive = (text: string) => [
   file('main.kcl', text),
   file('project.toml', 'title="Bracket"'),
 ]
-const remoteSnapshot = (revision: string, files = archive('original')) => ({
+const remoteSnapshot = (
+  revision: string,
+  files: readonly ProjectArchiveFile[] = archive('original')
+) => ({
   id: 'one',
   revision,
   files: files.map((file) => ({
@@ -684,3 +689,37 @@ it.each(['first save', 'rename'])(
     )
   }
 )
+
+it('persists a renamed cloud entrypoint and its configured default file', async () => {
+  const files = [
+    file('main.kcl', 'original'),
+    file('project.toml', 'title = "Cloud"\ndefault_file = "main.kcl"'),
+  ]
+  vi.mocked(api.getRemoteProject).mockResolvedValue(remoteSnapshot('1', files))
+  vi.mocked(parseProjectArchive).mockResolvedValue(files)
+  let revision = 1
+  vi.mocked(api.updateRemoteProject).mockImplementation(async ({ files }) =>
+    remoteSnapshot(String(++revision), files)
+  )
+  const { projects, editor } = await setup()
+  const root = projects.currentProject.peek()!.contents.path
+  const naming = registry.required(editorNamingService)
+  naming.rename(editor)
+  await naming.submit(editor, 'nested/renamed.kcl')
+  expect(naming.state(editor).peek()).toBeUndefined()
+  const stored = new TextDecoder().decode(
+    await fileServices.operations.readFile(`${root}/project.toml`)
+  )
+  expect(readProjectMetadataFromToml(stored)).toMatchObject({
+    title: 'Cloud',
+    defaultFile: 'nested/renamed.kcl',
+  })
+  expect(projects.currentProject.peek()?.metadata.defaultFile).toBe(
+    'nested/renamed.kcl'
+  )
+  const upload = vi.mocked(api.updateRemoteProject).mock.lastCall![0].files
+  expect(upload).toContainEqual(file('nested/renamed.kcl', 'original'))
+  expect(
+    upload.find((entry) => entry.relativePath === 'project.toml')?.data
+  ).toEqual(new TextEncoder().encode(stored))
+})

@@ -1,3 +1,4 @@
+import { readProjectMetadataFromToml } from '@src/lib/projectTomlMetadata'
 import '@src/lib/projectSession/next/testFeature'
 import { mkdtemp, rm, symlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -321,6 +322,11 @@ describe('contributed editor saving', () => {
     '.',
     'folder/',
     'C:\\outside.txt',
+    '.zoo-directories.json',
+    '.hidden.kcl',
+    'folder/.hidden.kcl',
+    '.hidden/file.kcl',
+    'folder/.hidden/file.kcl',
   ])(
     'rejects invalid project-relative path %j without writing',
     async (path) => {
@@ -830,6 +836,141 @@ describe('contributed editor saving', () => {
       }
     }
   )
+  it.each(['.hidden.txt', 'folder/.zoo-directories.json', '.hidden/notes.txt'])(
+    'rejects a hidden rename destination %s without storage effects',
+    async (path) => {
+      await namingProject()
+      const editor = open()
+      naming().rename(editor)
+      await naming().submit(editor, path)
+      expect(naming().state(editor).peek()?.error).toMatch(/hidden/)
+      expect(editor.src.peek()).toBe('/project/notes.txt')
+      expect(rename).not.toHaveBeenCalled()
+      expect(createDirectory).not.toHaveBeenCalled()
+    }
+  )
+  it('finishes a captured default-file update without changing a replacement project', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'zds-closed-default-rename-'))
+    const pending = deferred()
+    try {
+      const source = join(root, 'old.kcl')
+      const toml = join(root, 'project.toml')
+      await testFileOperations.createFile(source, 'original')
+      await testFileOperations.createFile(
+        toml,
+        'title = "Original"\ndefault_file = "old.kcl"'
+      )
+      rename.mockImplementation(testFileOperations.rename)
+      writeFile.mockImplementation(async (path, contents) => {
+        await pending.promise
+        await testFileOperations.writeFile(path, contents)
+      })
+      const projects = createProjectSessionService(testFileOperations)
+      projects.openProject({
+        contents: { name: 'project', path: root, children: [] },
+        metadata: {
+          title: 'Original',
+          defaultFile: 'old.kcl',
+          readWriteAccess: true,
+        },
+      })
+      await registry.replace(extra, [provide(projectSessionService, projects)])
+      const editor = open(source)
+      naming().rename(editor)
+      const submitted = naming().submit(editor, 'new.kcl')
+      await vi.waitFor(() => expect(writeFile).toHaveBeenCalled())
+      projects.openProject({
+        contents: {
+          name: 'replacement',
+          path: root + '-replacement',
+          children: [],
+        },
+        metadata: {
+          title: 'Replacement',
+          defaultFile: 'keep.kcl',
+          readWriteAccess: true,
+        },
+      })
+      pending.resolve()
+      await submitted
+      expect(
+        readProjectMetadataFromToml(
+          new TextDecoder().decode(await testFileOperations.readFile(toml))
+        )
+      ).toMatchObject({ defaultFile: 'new.kcl' })
+      expect(projects.currentProject.peek()?.metadata).toMatchObject({
+        title: 'Replacement',
+        defaultFile: 'keep.kcl',
+      })
+    } finally {
+      pending.resolve()
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+  it('renames the configured default file in project.toml while preserving an unsaved settings draft', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'zds-default-rename-'))
+    try {
+      const source = join(root, 'old.kcl')
+      const toml = join(root, 'project.toml')
+      const stored =
+        'title = "Project"\ndefault_file = "old.kcl"\n[settings.modeling]\nbase_unit = "mm"\n'
+      await testFileOperations.createFile(source, 'original')
+      await testFileOperations.createFile(toml, stored)
+      rename.mockImplementation(testFileOperations.rename)
+      writeFile.mockImplementation(testFileOperations.writeFile)
+      createDirectory.mockImplementation(testFileOperations.createDirectory)
+      const projects = createProjectSessionService(testFileOperations)
+      projects.openProject({
+        contents: { name: 'project', path: root, children: [] },
+        metadata: {
+          title: 'Project',
+          defaultFile: 'old.kcl',
+          readWriteAccess: true,
+        },
+      })
+      await registry.replace(extra, [provide(projectSessionService, projects)])
+      const editor = open(source)
+      const settings = requireSuccess(
+        registry.required(editorsService).openEditor(toml, stored)
+      )
+      change(
+        settings,
+        stored.replace('title = "Project"', 'title = "Unsaved title"')
+      )
+      naming().rename(editor)
+      await naming().submit(editor, 'nested/renamed.kcl')
+      expect(naming().state(editor).peek()).toBeUndefined()
+      const persisted = new TextDecoder().decode(
+        await testFileOperations.readFile(toml)
+      )
+      expect(readProjectMetadataFromToml(persisted)).toMatchObject({
+        title: 'Project',
+        defaultFile: 'nested/renamed.kcl',
+      })
+      expect(persisted).toContain('base_unit = "mm"')
+      expect(projects.currentProject.peek()?.metadata.defaultFile).toBe(
+        'nested/renamed.kcl'
+      )
+      expect(
+        readProjectMetadataFromToml(settings.contents.peek())
+      ).toMatchObject({
+        title: 'Unsaved title',
+        defaultFile: 'nested/renamed.kcl',
+      })
+      expect(saving().state(settings).peek().dirty).toBe(true)
+      expect(await saving().save(settings)).toBeUndefined()
+      expect(
+        readProjectMetadataFromToml(
+          new TextDecoder().decode(await testFileOperations.readFile(toml))
+        )
+      ).toMatchObject({
+        title: 'Unsaved title',
+        defaultFile: 'nested/renamed.kcl',
+      })
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
   it('moves a saved buffer into new directories without rereading the project', async () => {
     const root = await mkdtemp(join(tmpdir(), 'zds-nested-rename-'))
     const source = join(root, 'notes.txt')
