@@ -49,7 +49,10 @@ import { reportRejection, trap } from '@src/lib/trap'
 import { platform } from '@src/lib/utils'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import type { WebContentSendPayload } from '@src/menu/channels'
-import { HOME_COMMAND_SCOPE } from '@src/registry/contracts/commands'
+import {
+  commandsFacet,
+  HOME_COMMAND_SCOPE,
+} from '@src/registry/contracts/commands'
 import { type FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import {
   type HomeProjectActionsService,
@@ -509,16 +512,28 @@ const Home = () => {
       const isPrivateLibrary =
         library.type === DIRECTORY_PROJECT_LIBRARY_TYPE ||
         (library.type === CLOUD_PROJECT_LIBRARY_TYPE && !library.organizationId)
+      const args = { source, libraryId: library.id }
       if (isPrivateLibrary) {
-        void app.importProject(source, library).catch(reportRejection)
-        return
+        const command = registry
+          .get(commandsFacet)
+          .find(
+            ({ name, groupId }) =>
+              name === IMPORT_PROJECT_COMMAND.name &&
+              groupId === IMPORT_PROJECT_COMMAND.groupId
+          )
+        if (command) {
+          void Promise.resolve(command.onSubmit(args))
+            .then(trap)
+            .catch(reportRejection)
+          return
+        }
       }
       selectCommand(commands, {
         ...IMPORT_PROJECT_COMMAND,
-        argDefaultValues: { source, libraryId: library.id },
+        argDefaultValues: args,
       })
     },
-    [app, commands]
+    [commands, registry]
   )
   const projectLibraryDrag = useProjectLibraryDrag({
     projects: homeProjectEntries,

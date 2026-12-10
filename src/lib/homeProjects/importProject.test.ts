@@ -1,6 +1,6 @@
 import { posix } from '@chainner/node-path'
 import { readProjectImport } from '@src/lib/homeProjects/importProject'
-import { createProjectImporter } from '@src/lib/homeProjects/importProjectCommand'
+import { createImportProjectCommand } from '@src/lib/homeProjects/importProjectCommand'
 import JSZip from 'jszip'
 import { expect, test, vi } from 'vitest'
 
@@ -126,19 +126,19 @@ test('imports to a library using its create project operation', async () => {
     path: '/local',
   }
   const createProject = vi.fn(async () => undefined)
-  const importProject = createProjectImporter({
+  const command = createImportProjectCommand({
     cloudAccount: () => undefined,
     getTargets: () => [{ library, createProject: { run: createProject } }],
   })
 
-  await importProject(
-    {
+  await command.onSubmit({
+    libraryId: library.id,
+    source: {
       kind: 'folder',
       name: 'Bracket',
       files: [folderFile('main.kcl', 'x = 1\n')],
     },
-    library
-  )
+  })
 
   expect(createProject).toHaveBeenCalledExactlyOnceWith(
     expect.objectContaining({ library })

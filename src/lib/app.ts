@@ -7,10 +7,7 @@ import { type BillingRegistryService, billingService } from '@src/lib/billing'
 import { createAuthCommands } from '@src/lib/commandBarConfigs/authCommandConfig'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { createProjectCommands } from '@src/lib/homeProjects/commands'
-import {
-  createImportProjectCommand,
-  createProjectImporter,
-} from '@src/lib/homeProjects/importProjectCommand'
+import { createImportProjectCommand } from '@src/lib/homeProjects/importProjectCommand'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { setKclRuntimeFlagsOnWasm } from '@src/lib/kclRuntimeFlags'
 import { layoutService } from '@src/lib/layout/registry/contract'
@@ -504,13 +501,6 @@ export class App implements AppSubsystems {
     }
     return targets
   }
-  importProject = createProjectImporter({
-    getTargets: this.getCreateProjectLibraryTargets,
-    cloudAccount: () =>
-      this.auth.isLoggedIn.peek()
-        ? (this.auth.user.peek()?.id ?? this.auth.token.peek())
-        : undefined,
-  })
   syncAppCommands = () => {
     this.queueRegistry(() =>
       this.registry.replace(appCommandsSlot, [
@@ -521,7 +511,10 @@ export class App implements AppSubsystems {
           provideCommand(
             createImportProjectCommand({
               getTargets: this.getCreateProjectLibraryTargets,
-              importProject: this.importProject,
+              cloudAccount: () =>
+                this.auth.isLoggedIn.peek()
+                  ? (this.auth.user.peek()?.id ?? this.auth.token.peek())
+                  : undefined,
               currentLibraryId: () => this.currentProjectLibraryIdSignal.value,
             })
           ),
