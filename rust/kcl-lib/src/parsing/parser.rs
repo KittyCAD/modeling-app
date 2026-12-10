@@ -2414,7 +2414,7 @@ fn function_body(i: &mut TokenSlice) -> ModalResult<Node<Block>> {
     Ok(Node::new(
         Block {
             is_being_edited: false,
-            direct_sketch: None,
+            static_context: Default::default(),
             items: body,
             non_code_meta,
             inner_attrs,

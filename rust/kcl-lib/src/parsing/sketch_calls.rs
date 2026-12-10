@@ -4,6 +4,7 @@ use super::ast::types::ImportPath;
 use super::ast::types::ImportSelector;
 use super::ast::types::Node;
 use super::ast::types::Program;
+use super::ast::types::StaticBlockContext;
 use crate::walk::NodeMut;
 use crate::walk::traverse::TraversalReturn;
 use crate::walk::traverse::Visitor;
@@ -63,7 +64,11 @@ impl Visitor for SketchCalls {
                 // call correctly, including for ASTs produced by older clients.
                 let by_name = call.has_sketch_callee();
                 if let Some(block) = &mut call.block {
-                    block.direct_sketch = (by_name != direct).then_some(direct);
+                    block.static_context = match (by_name, direct) {
+                        (false, true) => StaticBlockContext::Sketch,
+                        (true, false) => StaticBlockContext::General,
+                        _ => StaticBlockContext::ByCalleeName,
+                    };
                 }
             }
             _ => {}

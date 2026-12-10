@@ -3371,11 +3371,11 @@ description: Result of parsing kcl4_blocks_transport.kcl
             "arguments": [],
             "block": {
               "commentStart": 0,
-              "directSketch": false,
               "end": 0,
               "items": [],
               "moduleId": 0,
               "start": 0,
+              "staticContext": "general",
               "type": "Block"
             },
             "callee": {

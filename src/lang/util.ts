@@ -143,14 +143,20 @@ export function isCursorInSketchCommandRange(
 export function isSketchBlock(expr: KCLNode): expr is Node<CallExpressionKw> & {
   block: NonNullable<CallExpressionKw['block']>
 } {
-  return (
-    expr.type === 'CallExpressionKw' &&
-    expr.block !== undefined &&
-    (expr.block.directSketch ??
-      (expr.callee.name.name === 'sketch' &&
+  if (expr.type !== 'CallExpressionKw' || expr.block === undefined) return false
+
+  switch (expr.block.staticContext ?? 'byCalleeName') {
+    case 'byCalleeName':
+      return (
+        expr.callee.name.name === 'sketch' &&
         !expr.callee.abs_path &&
-        expr.callee.path.length === 0))
-  )
+        expr.callee.path.length === 0
+      )
+    case 'general':
+      return false
+    case 'sketch':
+      return true
+  }
 }
 
 export function isCallExpressionKw(e: any): e is CallExpressionKw {
