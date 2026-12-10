@@ -41,6 +41,7 @@ import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
 import {
   fetchMigrationOriginal,
   getRestorableMigrationOriginal,
+  KCL_MIGRATION_PROMPT,
 } from '@src/lib/zookeeper/kclMigrationRestore'
 import {
   activeTextFileSignal,
@@ -632,7 +633,7 @@ class SessionController implements ZookeeperSessionController {
       return
     }
     const requestId = crypto.randomUUID()
-    this.enqueuePrompt('Migrate this project to KCL 3.0.', undefined, [], {
+    this.enqueuePrompt(KCL_MIGRATION_PROMPT, undefined, [], {
       migration: {
         request_id: requestId,
         project_snapshot: { project_id: projectId, snapshot_id: requestId },

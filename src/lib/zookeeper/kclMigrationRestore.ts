@@ -4,6 +4,8 @@ import { binaryToUuid, isArray, isRecord } from '@src/lib/utils'
 import { withAPIBaseURL } from '@src/lib/withBaseURL'
 import type { Exchange } from '@src/lib/zookeeper/zookeeperManagerMachine'
 
+export const KCL_MIGRATION_PROMPT = 'Migrate this project to KCL 3.0.'
+
 export interface MigrationOriginal {
   requestId: string
   projectId: string
@@ -42,19 +44,31 @@ export function getRestorableMigrationOriginal(
     (item) => 'end_of_stream' in item
   )
   if (!response) return
-  const promptId = response.end_of_stream.id
-  const requestId = exchange.migrationRequestId
-  const original = originals.find(
-    (item) =>
-      !item.restored &&
-      (requestId
-        ? item.requestId === requestId
-        : promptId && item.promptId === binaryToUuid(promptId))
-  )
-  if (!original) return
+  const id = response.end_of_stream.id
+  const { migrationRequestId, request } = exchange
   try {
     const candidate = localStorage.getItem(projectRestoreKey(projectPath))
-    if (candidate === null || candidate === original.requestId) return original
+    const promptId = id && binaryToUuid(id)
+    return originals.find((original) => {
+      if (
+        original.restored ||
+        (candidate !== null && candidate !== original.requestId)
+      ) {
+        return false
+      }
+      if (migrationRequestId) return original.requestId === migrationRequestId
+      if (original.promptId) return original.promptId === promptId
+
+      // A resumed migration replays as an ordinary user message without its ID.
+      return (
+        candidate === original.requestId &&
+        !!promptId &&
+        request?.type === 'user' &&
+        request.correlation_id === undefined &&
+        request.content === KCL_MIGRATION_PROMPT &&
+        request.project_name === original.projectId
+      )
+    })
   } catch {
     return
   }

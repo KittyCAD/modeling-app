@@ -1286,9 +1286,14 @@ export const zookeeperManagerMachine = setup({
 
       let migrationOriginals = context.migrationOriginals
       if ('end_of_stream' in event.response) {
+        const { id, whole_response: wholeResponse } =
+          event.response.end_of_stream
         conversation.exchanges[conversation.exchanges.length - 1] =
-          compactAppliedEdits(lastExchange)
-        const id = event.response.end_of_stream.id
+          compactAppliedEdits(
+            !lastExchange.deltasAggregated && wholeResponse
+              ? { ...lastExchange, deltasAggregated: wholeResponse }
+              : lastExchange
+          )
         if (
           lastExchange.migrationRequestId &&
           id &&

@@ -51,6 +51,11 @@ import {
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import * as zookeeperPromptRequest from '@src/lib/zookeeper/zookeeperPromptRequest'
 import * as projectFileTransport from '@src/lib/zookeeper/projectFileTransport'
+import {
+  getRestorableMigrationOriginal,
+  recordMigrationRestoreCandidate,
+  saveMigrationOriginal,
+} from '@src/lib/zookeeper/kclMigrationRestore'
 import { S } from '@src/machines/utils'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -3168,6 +3173,65 @@ describe('mirrored conversation messages', () => {
     receive(final)
     expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
     expect(actor.getSnapshot().context.replayNextCursor).toBe('older-cursor')
+  })
+
+  it('shows the final answer and original files for a resumed KCL migration', async () => {
+    const conversationId = 'resumed-migration-conversation'
+    const projectPath = '/demo/resumed-migration'
+    const projectId = 'local:resumed-migration'
+    const original = { requestId: 'migration-1', projectId, savedAt: 1 }
+    const content = 'Migrate this project to KCL 3.0.'
+    saveMigrationOriginal(conversationId, [], original)
+    recordMigrationRestoreCandidate(projectPath, original.requestId)
+    try {
+      const { actor, receive, ready } = await connect('msgpack', conversationId)
+      receive({
+        replay_page: {
+          conversation_id: conversationId,
+          messages: [
+            {
+              type: 'user',
+              content,
+              project_name: projectId,
+              active_file: 'main.kcl',
+            },
+            reasoning,
+          ].map(encodeReplayMessage),
+        },
+      })
+      await ready()
+      expect(actor.getSnapshot().context.awaitingResponse).toBe(true)
+
+      receive({
+        end_of_stream: {
+          id: 'migration-prompt',
+          whole_response: 'Migrated both files to KCL 3.',
+        },
+      })
+      const restorableOriginal = () => {
+        const { conversation, migrationOriginals } = actor.getSnapshot().context
+        return getRestorableMigrationOriginal(
+          projectPath,
+          conversation?.exchanges.at(-1),
+          migrationOriginals
+        )
+      }
+      expect(
+        actor.getSnapshot().context.conversation?.exchanges.at(-1)
+      ).toHaveProperty('deltasAggregated', 'Migrated both files to KCL 3.')
+      expect(restorableOriginal()).toEqual(original)
+
+      receive({ ...user(content), project_name: projectId })
+      receive({
+        end_of_stream: { id: 'ordinary-prompt', whole_response: 'Done.' },
+      })
+      expect(restorableOriginal()).toBeUndefined()
+    } finally {
+      localStorage.removeItem(`zookeeper.migrationOriginals.${conversationId}`)
+      localStorage.removeItem(
+        `zookeeper.migrationRestoreCandidate.${projectPath}`
+      )
+    }
   })
 
   it('loads a 15,601-message history one requested page at a time', async () => {
