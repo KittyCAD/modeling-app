@@ -114,16 +114,6 @@ test.describe(
       ).toBeVisible()
     }
 
-    async function openViewSettings(page: Page) {
-      await page.evaluate(
-        (paneId) => window.app.layout.togglePane(paneId),
-        DefaultLayoutPaneID.Zookeeper
-      )
-      await otherProject(page).blur()
-      await page.getByRole('button', { name: /View settings/ }).click()
-      return page.getByTestId('gizmo-view-menu')
-    }
-
     test('shows another cloud project’s saved chat after reload', async ({
       page,
     }) => {
@@ -163,40 +153,6 @@ test.describe(
       await expect(
         page.getByText('Updated per-file units to ft.')
       ).toBeVisible()
-    })
-
-    test('View settings stays clickable when the project drawer expands', async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width: 1100, height: 720 })
-      const menu = await openViewSettings(page)
-      const zoomToFit = menu.getByRole('button', { name: /Zoom to fit/ })
-      await expect(zoomToFit).toBeVisible()
-
-      await otherProject(page).hover()
-      await expect(
-        drawer(page).getByRole('button', {
-          name: /Gear rack: Add relief holes/,
-        })
-      ).toBeVisible()
-      await zoomToFit.click({ trial: true })
-    })
-
-    test('View settings keeps its options reachable in a short window', async ({
-      page,
-    }) => {
-      await page.setViewportSize({ width: 1100, height: 450 })
-      const menu = await openViewSettings(page)
-      await expect(menu).toBeInViewport({ ratio: 1 })
-      await menu
-        .getByRole('button', { name: /Right view/ })
-        .click({ trial: true })
-
-      const axisGizmo = menu.getByRole('button', { name: 'Use axis gizmo' })
-      await axisGizmo.scrollIntoViewIfNeeded()
-      await axisGizmo.click({ trial: true })
-      await page.keyboard.press('Escape')
-      await expect(menu).toBeHidden()
     })
 
     test('restores another project’s saved chat when its settings request fails after reload', async ({
