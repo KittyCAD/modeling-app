@@ -440,6 +440,7 @@ describe('getSketchBlockForArtifact', () => {
       codeRef,
       planeId: 'plane-1',
       sketchId: 7,
+      visualEditingDisabled: false,
     }
 
     const path: Artifact = {
@@ -503,6 +504,7 @@ describe('getArtifactFromRange', () => {
       },
       planeId: 'plane-1',
       sketchId: 1,
+      visualEditingDisabled: false,
     }
 
     artifactGraph.set(path.id, path)
@@ -542,6 +544,7 @@ describe('getArtifactFromRange', () => {
       },
       planeId: 'plane-1',
       sketchId: 1,
+      visualEditingDisabled: false,
     }
 
     artifactGraph.set(path.id, path)

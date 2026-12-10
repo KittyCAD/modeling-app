@@ -2508,7 +2508,7 @@ impl Node<CallExpressionKw> {
 
             // Create and add the sketch block artifact.
             exec_state.add_artifact(Artifact::SketchBlock(SketchBlock {
-                visual_editing_disabled: (!direct).then_some(true),
+                visual_editing_disabled: !direct,
                 id: artifact_id,
                 standard_plane,
                 plane_id: plane_artifact_id,
