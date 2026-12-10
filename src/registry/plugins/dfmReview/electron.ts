@@ -16,7 +16,9 @@ import {
 } from '@src/registry/plugins/dfmReview/ipc'
 import type { WebContents } from 'electron'
 
-const ANALYSIS_SITUS_REVISION = '5b6230509b48eb3fcee955a667a0cab47f1eb1fa'
+const ANALYSIS_SITUS_REVISION =
+  import.meta.env.VITE_ZDS_DFM_ANALYSIS_SITUS_REVISION ??
+  '5b6230509b48eb3fcee955a667a0cab47f1eb1fa'
 const BREP_FILE = 'part.brep'
 const FEATURE_FILE = 'feature-report.json'
 const DFM_FILE = 'dfm-report.json'
