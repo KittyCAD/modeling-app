@@ -76,6 +76,44 @@ it('routes Render to the focused editor, retains the palette target, and release
   }
 })
 
+it('renders each attached capability once for the focused document', async () => {
+  const registry = new Registry()
+  await registry.configure([editorsExtension])
+  const editors = registry.required(editorsService)
+  const editor = requireSuccess(editors.createEditor('skid'))
+  const view = requireSuccess(editors.createView(editor, 'editors.code'))
+  const element = document.createElement('button')
+  document.body.append(element)
+  const utils = createRenderTargets(
+    () => [{ ...view, element: signal(element) }],
+    () => false
+  )
+  const modeling = vi.fn(async () => {})
+  const sibling = vi.fn(async () => {})
+  const tree = vi.fn(async () => {})
+  try {
+    utils.attach(editor, modeling)
+    utils.attach(editor, sibling)
+    const close = utils.attach(editor, tree, {
+      id: 'kcl.model-tree',
+      matches: '.kcl',
+      execute: () => ({}),
+    })
+    element.focus()
+    await utils.run()
+    expect(tree).toHaveBeenCalledOnce()
+    expect(modeling).toHaveBeenCalledOnce()
+    expect(sibling).not.toHaveBeenCalled()
+    close()
+    await utils.run()
+    expect(tree).toHaveBeenCalledOnce()
+  } finally {
+    utils.dispose()
+    element.remove()
+    await registry.dispose()
+  }
+})
+
 it('contributes a scoped command and a remappable keymap binding', async () => {
   const registry = new Registry()
   await registry.configure([editorsExtension, renderCommands])

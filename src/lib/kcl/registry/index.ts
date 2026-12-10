@@ -1,3 +1,4 @@
+import { legacyModelTreeExtension } from '@src/lib/ifcSpike/legacyRegistry'
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
@@ -52,7 +53,10 @@ import {
   createKclViewExecution,
   type KclViewExecution,
 } from '@src/lib/kcl/modeling/viewExecution'
-import { createKclExecution } from '@src/lib/kcl/execution/executor'
+import {
+  createKclExecution,
+  type KclSourceLoader,
+} from '@src/lib/kcl/execution/executor'
 import { createIfcExecutor } from '@src/lib/ifcSpike/registry'
 import { defineDrawingsView } from '@src/lib/kcl/drawings/registry'
 import { defineVariablesView } from '@src/lib/kcl/registry/variables'
@@ -122,7 +126,7 @@ export const kclEditorsExtension = factory({
     const getWasm = () =>
       wasmInput.wasmPromiseFacet.value ??
       Promise.reject(new Error('Missing WASM promise registry value.'))
-    const execution = createKclExecution((contents, context) => {
+    const captureSources: KclSourceLoader = (contents, context) => {
       const extensions = readKclFileExtensions(getWasm())
       const captured = sources.capture({
         document: { src: context.src || undefined, contents },
@@ -134,12 +138,14 @@ export const kclEditorsExtension = factory({
           ),
       })
       return Promise.all([captured, extensions]).then(([snapshot]) => snapshot)
-    }, sources.revision)
+    }
+    const execution = createKclExecution(captureSources, sources.revision)
     const ifc = createIfcExecutor(
-      sources,
       () => executorsInput.executorsService.required(),
       {
-        source: execution.capability,
+        captureSources,
+        revision: sources.revision,
+        attachRender: render.attach,
         nativeSettings,
         settings: () => settingsInput.settingsService.required(),
         wasm: getWasm,
@@ -387,6 +393,7 @@ export const kclEditorsExtension = factory({
 })
 
 export default [
+  legacyModelTreeExtension,
   // The legacy file route needs these inputs even with project-shell editing off.
   kclExecutionSettingsExtension,
   withProjectShellFeature(

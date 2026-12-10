@@ -1,4 +1,4 @@
-const title = 'Water conditioning skid IFC'
+const title = 'Water conditioning skid (IFC comments)'
 try {
   const root = await navigator.storage.getDirectory()
   const dir = await root.getDirectoryHandle(title, { create: true })

@@ -12,6 +12,10 @@ vi.mock('@src/lib/commandBarConfigs/modelingCommandStdLibCommands', () => {
   throw new Error('KCL registry discovery must not load generated commands')
 })
 
+import {
+  layoutAreaLibraryFacet,
+  layoutContributionsFacet,
+} from '@src/lib/layout/registry/contract'
 import kclExtension from '@src/lib/kcl/registry'
 import {
   codeEditorsExtensionFacet,
@@ -35,6 +39,22 @@ it('discovers KCL Code and Modeling contributions without the legacy app or gene
     expect(
       registry.get(editorViewsFacet).some((view) => view.id === 'kcl.modeling')
     ).toBe(true)
+    expect(
+      registry
+        .get(editorViewsFacet)
+        .filter((view) => view.id === 'kcl.model-tree')
+    ).toHaveLength(1)
+    const pane = registry
+      .get(layoutContributionsFacet)
+      .find((contribution) => contribution.id === 'ifc-model-tree')
+    expect(pane).toMatchObject({
+      kind: 'area',
+      pane: { areaType: 'ifc-model-tree', label: 'Model Tree' },
+      placement: { targetPaneId: 'left-toolbar' },
+    })
+    expect(
+      registry.get(layoutAreaLibraryFacet)['ifc-model-tree'].Component
+    ).toBeDefined()
   } finally {
     await registry.dispose()
   }

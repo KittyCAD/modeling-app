@@ -512,7 +512,7 @@ export function ModelTree({
             save={(next) => {
               const error = save(next)
               if (error instanceof Error) return error
-              setStatus('Updated ' + next.tag + ' in KCL')
+              setStatus('Updated the @ifc comment for ' + next.tag)
             }}
           />
         )}

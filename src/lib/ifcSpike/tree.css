@@ -543,17 +543,26 @@
   background: var(--it-panel);
 }
 
+.it-legacy-pane {
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.it-legacy-pane,
 .it-workspace > aside {
   display: flex;
   flex-direction: column;
   min-height: 0;
 }
+.it-legacy-pane > .ifc-tree,
 .it-workspace > aside > .ifc-tree {
   flex: 1;
   min-height: 0;
 }
 .it-files {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
   padding: 0.4rem 0.6rem;

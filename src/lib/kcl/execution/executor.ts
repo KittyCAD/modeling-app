@@ -4,16 +4,19 @@ import { defineExecutorCapability } from '@src/lib/executors/registry/contract'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import { isErr } from '@src/lib/trap'
 
+export type KclSourceLoader = (
+  contents: string,
+  context: ExecutorRunContext
+) => Promise<KclSourceSnapshot | Error>
+
 /** Capture one connection-independent source snapshot for every view leasing this executor. */
 export function createKclExecution(
-  loadSources: (
-    contents: string,
-    context: ExecutorRunContext
-  ) => Promise<KclSourceSnapshot | Error>,
-  revision?: ReadonlySignal<unknown>
+  loadSources: KclSourceLoader,
+  revision?: ReadonlySignal<unknown>,
+  id = 'kcl.execution'
 ) {
   const capability = defineExecutorCapability({
-    id: 'kcl.execution',
+    id,
     revision,
     matches: ({ languageId }) => languageId === 'kcl',
     async execute(contents: string, context: ExecutorRunContext) {

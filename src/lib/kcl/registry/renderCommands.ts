@@ -4,6 +4,7 @@ import type {
   EditorViewInstance,
 } from '@src/lib/editors/registry/contract'
 import { observations as editorInputs } from '@src/lib/editors/registry/contract'
+import type { ExecutorCapability } from '@src/lib/executors/registry/contract'
 import { editorViewForTarget } from '@src/lib/editors/focus'
 import { factory } from 'plankton'
 import {
@@ -22,7 +23,10 @@ export function createRenderTargets(
   getViews: () => readonly EditorViewInstance[],
   paletteOpen: () => boolean
 ) {
-  const targets = new Map<Editor, Set<() => Promise<void>>>()
+  const targets = new Map<
+    Editor,
+    Map<() => Promise<void>, ExecutorCapability | undefined>
+  >()
   const changed = signal(0)
   const focused = signal<Editor | undefined>(undefined)
   const reconcile = () => {
@@ -38,15 +42,28 @@ export function createRenderTargets(
       void changed.value
       return !!focused.value && targets.has(focused.value)
     }),
-    run: () => targets.get(focused.peek()!)?.values().next().value?.(),
+    run: async () => {
+      const requests = new Map<
+        ExecutorCapability | undefined,
+        () => Promise<void>
+      >()
+      for (const [render, capability] of targets.get(focused.peek()!) ?? []) {
+        if (!requests.has(capability)) requests.set(capability, render)
+      }
+      await Promise.all([...requests.values()].map((render) => render()))
+    },
     reconcile,
-    attach: (editor: Editor, render: () => Promise<void>) => {
+    attach: (
+      editor: Editor,
+      render: () => Promise<void>,
+      capability?: ExecutorCapability
+    ) => {
       let entries = targets.get(editor)
       if (!entries) {
-        entries = new Set()
+        entries = new Map()
         targets.set(editor, entries)
       }
-      entries.add(render)
+      entries.set(render, capability)
       changed.value++
       reconcile()
       return () => {

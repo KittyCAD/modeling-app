@@ -22,7 +22,7 @@ export interface Item {
   body?: string
   properties?: Record<string, string>
 }
-function isItem(value: unknown): value is Item {
+export function isItem(value: unknown): value is Item {
   if (!value || typeof value !== 'object') return false
   const n = value as Partial<Item>
   return (

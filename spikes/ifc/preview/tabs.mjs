@@ -1,4 +1,4 @@
-const project = 'Water conditioning skid IFC'
+const project = 'Water conditioning skid (IFC comments)'
 const filename = '/' + project + '/utility-skid.kcl'
 if (location.pathname === '/local/' + encodeURIComponent('/' + project)) {
   let initializing = false

@@ -28,7 +28,10 @@ import { commandsFacet } from '@src/registry/contracts/commands'
 import { KCL_RENDER_COMMAND } from '@src/lib/kcl/registry/renderCommands'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import executorsExtension from '@src/lib/executors/registry'
-import { executorsService } from '@src/lib/executors/registry/contract'
+import {
+  executorsService,
+  executorCapabilityFacet,
+} from '@src/lib/executors/registry/contract'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import kclExtension, { kclEditorsExtension } from '@src/lib/kcl/registry'
 import { modelingBehaviorService } from '@src/lib/kcl/registry/contract'
@@ -754,6 +757,68 @@ it('shows stale tabs with Automatically Render Off and refreshes through the Ren
     expect(screen.getByRole('tab')).toHaveTextContent('Stale')
   } finally {
     initialExecution.resolve(resource.runtime.state.peek())
+    mounted?.unmount()
+    await registry.dispose()
+  }
+})
+
+it('opens a Model Tree as the only view and renders its own KCL capability', async () => {
+  const resource = createTestKclScene()
+  vi.mocked(openKclScene).mockResolvedValue(resource)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
+  const registry = new Registry()
+  await registry.configure([
+    testCommands,
+    testKeymap,
+    userFeaturesExtension,
+    editorsExtension,
+    executorsExtension,
+    kclExtension,
+    provide(fileOperationsService, testFileOperations),
+    provide(settingsService, createTestSettings()),
+    contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {})),
+  ])
+  let mounted: ReturnType<typeof render> | undefined
+  try {
+    const editors = registry.required(editorsService)
+    const editor = requireSuccess(editors.createEditor('answer = 42'))
+    requireSuccess(editors.setLanguage(editor.id, 'kcl'))
+    const tree = requireSuccess(editors.createView(editor, 'kcl.model-tree'))
+    mounted = render(
+      <EditorsPane
+        editors={editors}
+        layout={{
+          id: 'editors',
+          label: 'Editors',
+          type: LayoutType.Simple,
+          areaType: 'editors',
+        }}
+      />
+    )
+    await vi.waitFor(() =>
+      expect(resource.runtime.execute).toHaveBeenCalledOnce()
+    )
+    const executor = registry.required(executorsService).executors.peek()[0]
+    const capabilities = registry.get(executorCapabilityFacet)
+    const capability = capabilities.find((c) => c.id === 'kcl.model-tree')!
+    const modeling = capabilities.find((c) => c.id === 'kcl.execution')!
+    const snapshot = vi.mocked(resource.runtime.execute).mock.calls[0][0]
+    expect(executor.output.peek().get(capability)?.sources).toBe(snapshot)
+    expect(executor.result(modeling).peek().requested).toBeUndefined()
+    act(() => tree.element.peek()?.focus())
+    const renderCode = registry
+      .get(commandsFacet)
+      .find((c) => c.id === KCL_RENDER_COMMAND)!
+    await act(async () => {
+      await renderCode.onSubmit()
+    })
+    await vi.waitFor(() =>
+      expect(resource.runtime.execute).toHaveBeenCalledTimes(2)
+    )
+    expect(executor.result(modeling).peek().requested).toBeUndefined()
+    expect(executor.result(capability).peek().error).toBeUndefined()
+  } finally {
     mounted?.unmount()
     await registry.dispose()
   }

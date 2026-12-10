@@ -1,4 +1,4 @@
-import { isArray } from '@src/lib/utils'
+import { createSolidGeometry } from '@src/lib/ifcSpike/solidGeometry'
 import { computed, effect, signal, untracked } from '@preact/signals-core'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import type { EditorViewHost } from '@src/lib/editors/registry/contract'
@@ -17,12 +17,10 @@ import {
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { openKclScene, type KclSceneResource } from '@src/lib/kcl/scene/open'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
-import { isModelingResponse } from '@src/lib/kcSdkGuards'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 
 export type ViewerDependencies = {
-  source: KclExecutionCapability
   settings: () => SettingsRegistryService
   nativeSettings: SceneExecutionSettings
   wasm: () => Promise<ModuleType>
@@ -32,6 +30,7 @@ export type ViewerDependencies = {
 export function createTreeViewer(
   { onDispose }: EditorViewHost,
   executor: Executor,
+  capability: KclExecutionCapability,
   deps: ViewerDependencies
 ) {
   const settings = deps.settings()
@@ -52,7 +51,8 @@ export function createTreeViewer(
     async (size, signal, onDisconnect) => {
       const wasm = deps.wasm()
       const version = await readKclVersion(
-        executor.editor.contents.peek(),
+        executor.result(capability).peek().requested?.contents ??
+          executor.editor.contents.peek(),
         wasm
       )
       if (signal.aborted) return new Error('Model Tree closed.')
@@ -74,7 +74,7 @@ export function createTreeViewer(
   onDispose(session.dispose)
   execution = createKclViewExecution(
     executor,
-    deps.source,
+    capability,
     session,
     () => revision.value,
     () => deps.nativeSettings.configuration.peek()
@@ -83,7 +83,7 @@ export function createTreeViewer(
   onDispose(
     acquireKclExecutionPolicy(
       executor,
-      deps.source,
+      capability,
       execution,
       automatic,
       () => revision.value
@@ -108,12 +108,17 @@ function createTreeSelection(session: KclSession, execution: KclViewExecution) {
   const selected = signal(new Set<string>())
   const error = signal<Error | undefined>(undefined)
   let request = 0
-  let children = new Map<string, Promise<string[]>>()
+  const solids = computed(() => {
+    const scene = session.resource.value
+    if (!scene?.selection.model.value) return undefined
+    return createSolidGeometry(scene.commands, (format) =>
+      scene.runtime.exportModel(format)
+    )
+  })
   const stopModel = effect(() => {
     const scene = session.resource.value
     const model = scene?.selection.model.value
     request++
-    children = new Map()
     selected.value = new Set()
     error.value = undefined
     if (model) untracked(() => scene?.selection.setFilter(['solid3d']))
@@ -130,76 +135,6 @@ function createTreeSelection(session: KclSession, execution: KclViewExecution) {
     selected.value = solidIds
     error.value = undefined
   })
-  function resolveChildren(scene: KclSceneResource, id: string) {
-    let found = children.get(id)
-    if (!found) {
-      const cache = children
-      found = scene.commands
-        .sendSceneCommand({
-          type: 'modeling_cmd_req',
-          cmd_id: crypto.randomUUID(),
-          cmd: { type: 'entity_get_all_child_uuids', entity_id: id },
-        })
-        .then((reply) => {
-          const message = isArray(reply) ? reply[0] : reply
-          if (message && isModelingResponse(message)) {
-            const result = message.resp.data.modeling_response
-            if (result.type === 'entity_get_all_child_uuids')
-              return result.data.entity_ids
-          }
-          return Promise.reject(
-            new Error(
-              'Could not resolve solid ' +
-                id +
-                ': ' +
-                (message && 'errors' in message
-                  ? JSON.stringify(message.errors)
-                  : (JSON.stringify(message)?.slice(0, 180) ??
-                    'no engine reply'))
-            )
-          )
-        })
-        .catch((cause) => {
-          cache.delete(id)
-          return Promise.reject(cause)
-        })
-      cache.set(id, found)
-    }
-    return found
-  }
-  async function project(
-    scene: KclSceneResource,
-    ids: string[],
-    current: () => boolean
-  ) {
-    if (scene.presentation === 'streamed') {
-      await scene.commands.sendSceneCommand({
-        type: 'modeling_cmd_req',
-        cmd_id: crypto.randomUUID(),
-        cmd: {
-          type: 'select_entity',
-          entities: ids.map((id) => ({ type: 'solid3d', solid3d_id: id })),
-        },
-      })
-      return
-    }
-    // Local mesh primitives carry face and edge UUIDs. Resolve them from this execution's solid.
-    const members = await Promise.all(
-      ids.map((id) => resolveChildren(scene, id))
-    )
-    if (!current()) return
-    await scene.commands.sendSceneCommand({
-      type: 'modeling_cmd_req',
-      cmd_id: crypto.randomUUID(),
-      cmd: { type: 'select_clear' },
-    })
-    if (!current() || !members.length) return
-    await scene.commands.sendSceneCommand({
-      type: 'modeling_cmd_req',
-      cmd_id: crypto.randomUUID(),
-      cmd: { type: 'select_add', entities: [...new Set(members.flat())] },
-    })
-  }
   return {
     selected,
     error,
@@ -234,31 +169,10 @@ function createTreeSelection(session: KclSession, execution: KclViewExecution) {
         return Promise.reject(
           new Error('The model changed. Run the current KCL before exporting.')
         )
-      const owners = new Map<string, string>()
-      for (const id of ids) {
-        for (const child of await resolveChildren(scene, id)) {
-          const existing = owners.get(child)
-          if (existing && existing !== id)
-            return Promise.reject(
-              new Error('Two solids share an exported entity.')
-            )
-          owners.set(child, id)
-        }
-      }
-      const files = await scene.runtime.exportModel({
-        type: 'gltf',
-        storage: 'binary',
-        presentation: 'compact',
-        tessellation: { mode: 'visual' },
-        extras: ['geometry_uuids'],
-      })
-      const glb = files?.find((file) => file.name.endsWith('.glb'))
-      if (!glb || !current())
-        return Promise.reject(
-          new Error('The current scene could not be exported.')
-        )
-      const { readGeometry } = await import('@src/lib/ifcSpike/geometry')
-      return readGeometry(glb.contents, owners)
+      const geometry = solids.peek()
+      if (!geometry)
+        return Promise.reject(new Error('Wait for the current scene.'))
+      return geometry.exportGeometry(ids, () => !!current())
     },
     select(names: string[]) {
       const scene = session.resource.peek()
@@ -278,7 +192,23 @@ function createTreeSelection(session: KclSession, execution: KclViewExecution) {
       const current = () =>
         request === ticket && scene.selection.model.peek() === model
       error.value = undefined
-      void project(scene, ids, current)
+      const geometry = solids.peek()
+      if (!geometry) return new Error('Wait for the current scene.')
+      const projected =
+        scene.presentation === 'local'
+          ? geometry.highlightLocal(ids, current)
+          : scene.commands.sendSceneCommand({
+              type: 'modeling_cmd_req',
+              cmd_id: crypto.randomUUID(),
+              cmd: {
+                type: 'select_entity',
+                entities: ids.map((id) => ({
+                  type: 'solid3d',
+                  solid3d_id: id,
+                })),
+              },
+            })
+      void projected
         .then(() => {
           if (current()) selected.value = new Set(names)
         })
@@ -292,7 +222,6 @@ function createTreeSelection(session: KclSession, execution: KclViewExecution) {
       request++
       stopPicks()
       stopModel()
-      children.clear()
     },
   }
 }
