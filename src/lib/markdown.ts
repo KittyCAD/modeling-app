@@ -14,11 +14,20 @@ export const MARKED_OPTIONS: MarkedOptions = {
 
 export function renderSafeMarkdown(
   markdown: string,
-  { allowImages = true }: { allowImages?: boolean } = {}
+  {
+    allowImages = true,
+    projectDocument = false,
+    highlight,
+  }: {
+    allowImages?: boolean | 'project'
+    projectDocument?: boolean
+    highlight?: MarkedOptions['highlight']
+  } = {}
 ): string {
+  const options = { ...MARKED_OPTIONS, highlight }
   return Marked.parse(markdown, {
-    renderer: new SafeRenderer(MARKED_OPTIONS, allowImages),
-    ...MARKED_OPTIONS,
+    ...options,
+    renderer: new SafeRenderer(options, allowImages, projectDocument),
   })
 }
 
@@ -44,13 +53,39 @@ export function markdownToPlainText(markdown: string): string {
 export class SafeRenderer extends Renderer {
   constructor(
     options: MarkedOptions,
-    private readonly allowImages = true
+    private readonly allowImages: boolean | 'project' = true,
+    private readonly projectDocument = false
   ) {
     super(options)
   }
 
   image(href: string, title: string, text: string): string {
-    return this.allowImages ? super.image(href, title, text) : text
+    const isProjectImage =
+      this.projectDocument && !/^(?:[a-z][a-z\d+.-]*:|[/\\])/i.test(href.trim())
+    if (
+      !this.allowImages ||
+      (this.allowImages === 'project' && !isProjectImage)
+    )
+      return text
+    const image = super.image(href, title, text)
+    return isProjectImage
+      ? image.replace('<img src=', '<img data-project-image=')
+      : image
+  }
+
+  heading(text: string, level: number, raw: string): string {
+    const marker =
+      this.projectDocument &&
+      /\s*<span class="([\w -]+)" aria-hidden="true"><\/span>\s*$/.exec(raw)
+    if (marker && text.endsWith(escape(marker[0]))) {
+      const label = text.slice(0, -escape(marker[0]).length).trimEnd()
+      return super.heading(
+        `${label}<span class="${marker[1]}" aria-hidden="true"></span>`,
+        level,
+        raw.slice(0, marker.index).trimEnd()
+      )
+    }
+    return super.heading(text, level, raw)
   }
 
   link(href: string, title: string, text: string): string {

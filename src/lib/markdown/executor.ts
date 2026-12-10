@@ -5,5 +5,7 @@ import { renderSafeMarkdown } from '@src/lib/markdown'
 export const markdownExecutorCapability = defineExecutorCapability({
   id: 'markdown.render',
   matches: '.md',
-  execute: (contents: string) => ({ html: renderSafeMarkdown(contents) }),
+  execute: (contents: string) => ({
+    html: renderSafeMarkdown(contents, { projectDocument: true }),
+  }),
 })

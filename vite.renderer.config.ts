@@ -61,7 +61,7 @@ export default defineConfig((env) => {
       nodePolyfills({
         include: ['path'],
       }),
-      indexHtmlCsp(mode !== 'development'),
+      indexHtmlCsp(mode !== 'development', false),
       pluginExposeRenderer(name),
       viteTsconfigPaths(),
       lezer(),
