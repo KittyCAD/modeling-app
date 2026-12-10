@@ -1,15 +1,8 @@
-/* @zds-plugin
-id = "markdown-slide-example"
-name = "Markdown slide example"
-description = "Split a Markdown document into pages and append a draft slide."
-api_version = 1
-permissions = ["document.read", "document.runAutomatically", "document.write"]
-*/
-
 import type {
   Activate,
   CustomDocumentView,
   CustomViewNode,
+  Plugin,
 } from '@zoo/zds-plugin'
 
 const slideView: CustomDocumentView = {
@@ -219,4 +212,18 @@ const activate: Activate = (zds) => {
   })
 }
 
-export default activate
+export default {
+  metadata: {
+    id: 'markdown-slide-example',
+    name: 'Markdown slide example',
+    description:
+      'Split a Markdown document into pages and append a draft slide.',
+    apiVersion: 1,
+    permissions: [
+      'document.read',
+      'document.runAutomatically',
+      'document.write',
+    ],
+  },
+  activate,
+} satisfies Plugin
