@@ -237,10 +237,8 @@ const extension: Factory = defineFactory({
         if (blocked) return blocked
         const record = records.get(id)
         if (!record) return
+        // Modes refresh after the batch so source-matched capabilities can start first.
         record.source.value = src
-        for (const presentation of presentationRecords.values())
-          if (presentation.instance.editor === record.editor)
-            presentation.modes.refresh()
       },
       setLanguage: (id, languageId) => {
         const blocked = contextBoundary.checkCanManageEditors()
