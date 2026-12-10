@@ -239,7 +239,7 @@ export function ProjectConversationList({
   ...rowProps
 }: ProjectConversationListProps) {
   return (
-    <div className="scrollbar-hide h-full overflow-x-hidden overflow-y-auto">
+    <div className="scrollbar-hide min-h-0 flex-1 overflow-x-hidden overflow-y-auto pb-9 scroll-pb-9">
       {rows.map((row) => (
         <ProjectRow key={row.path} row={row} {...rowProps} />
       ))}
