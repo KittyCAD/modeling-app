@@ -570,16 +570,14 @@ test.describe(
           await toolbar.openPane(DefaultLayoutPaneID.Files)
           await fileTree.openFile('cube.step')
           await expect(
-            page.getByText('Text files larger than 1 MiB cannot be edited.', {
-              exact: false,
-            })
-          ).toBeVisible()
-          await expect(
             page.locator('#code-pane').getByRole('button', {
               name: 'Import in current file',
               exact: true,
             })
           ).toBeVisible()
+          await expect(
+            page.getByText('Failed to open cube.step:', { exact: false })
+          ).not.toBeVisible()
           await insertPartIntoAssembly(
             'cube.step',
             'cube',
