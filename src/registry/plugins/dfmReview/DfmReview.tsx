@@ -25,12 +25,17 @@ import {
   type DfmRunResult,
 } from './ipc'
 import {
+  type DfmBucket,
   type ReportRow,
   type ReportTab,
   type ReviewReports,
+  dfmFaceColors,
+  dfmFocusFaces,
+  dfmGeometryRows,
+  dfmGroupId,
+  dfmSections,
   featureFaceColors,
   parseReviewReports,
-  reportFaceColors,
   reportFaceIndex,
   reportLegends,
 } from './reports'
@@ -76,7 +81,9 @@ type CachedReview = {
 // The modeling overlay can unmount the pane while the editor stays open.
 const cachedReviews = new WeakMap<KclManager, CachedReview>()
 
-type ReportFocus = { row: ReportRow } | { group: string }
+type ReportGroup = { id: string; label: string; rows: ReportRow[] }
+
+type ReportFocus = { row: ReportRow } | { group: ReportGroup }
 
 type Status =
   | { loading: true }
@@ -100,6 +107,13 @@ export function DfmReview({
   const [tab, setTab] = useState<ReportTab>('features')
   const [focus, setFocus] = useState<ReportFocus>()
   const [disclosure, setDisclosure] = useState<string | null>()
+  const [sectionDisclosure, setSectionDisclosure] = useState<
+    Partial<Record<DfmBucket, boolean>>
+  >({})
+  const [ruleDisclosure, setRuleDisclosure] = useState<Record<string, boolean>>(
+    {}
+  )
+  const [showAllColors, setShowAllColors] = useState(false)
   const [located, setLocated] = useState<{ id: string; face: string }>()
   const [engineReady, setEngineReady] = useState(engine.isReady)
   const activeRun = useRef<ReviewRun | undefined>(undefined)
@@ -217,6 +231,8 @@ export function DfmReview({
     setFocus(undefined)
     setLocated(undefined)
     setDisclosure(undefined)
+    setSectionDisclosure({})
+    setRuleDisclosure({})
     setStatus({ loading: true })
     if (!ipc || !scene) {
       setStatus({
@@ -323,10 +339,9 @@ export function DfmReview({
   const reports = 'reports' in status ? status.reports : undefined
   const displayedRun = 'reports' in status ? status.run : undefined
   const rows = reports?.rows[tab]
-  const faceIndex = useMemo(() => rows && reportFaceIndex(rows), [rows])
   const localRenderer = kclManager.sceneInfra.localRenderer
   const featureRows = reports?.rows.features
-  const groups = useMemo(() => {
+  const featureGroups = useMemo(() => {
     const grouped = new Map<string, ReportRow[]>()
     for (const row of featureRows ?? []) {
       const members = grouped.get(row.category)
@@ -335,11 +350,66 @@ export function DfmReview({
     }
     return grouped
   }, [featureRows])
+  const dfmRows = reports?.rows.dfm
+  const sections = useMemo(() => dfmSections(dfmRows ?? []), [dfmRows])
+  const faceIndex = useMemo(
+    () =>
+      rows &&
+      reportFaceIndex(
+        tab === 'dfm'
+          ? dfmGeometryRows(
+              sections.flatMap(({ groups }) =>
+                groups.flatMap(({ rows }) => rows)
+              )
+            )
+          : rows
+      ),
+    [rows, sections, tab]
+  )
+  const dfmLabels = useMemo(() => {
+    const labelsByRow = new Map<ReportRow, string>()
+    for (const section of sections) {
+      for (const group of section.groups) {
+        const labels = group.rows.map(
+          (row) => row.dfm?.approach || row.detail || row.title
+        )
+        const counts = new Map<string, number>()
+        for (const label of labels)
+          counts.set(label, (counts.get(label) ?? 0) + 1)
+        group.rows.forEach((row, index) => {
+          const label = labels[index]
+          labelsByRow.set(
+            row,
+            counts.get(label) === 1 ? label : `Finding ${index + 1} · ${label}`
+          )
+        })
+      }
+    }
+    return labelsByRow
+  }, [sections])
   const defaultGroup =
     featureRows?.find((row) => row.faceIds.length)?.category ??
     featureRows?.[0]?.category
   const selectedRow = focus && 'row' in focus ? focus.row : undefined
   const selectedGroup = focus && 'group' in focus ? focus.group : undefined
+
+  const revealRow = useCallback(
+    (row: ReportRow) => {
+      if (tab === 'features') {
+        setDisclosure(row.category)
+        return
+      }
+      if (row.dfm) {
+        const { bucket, rule } = row.dfm
+        setSectionDisclosure((open) => ({ ...open, [bucket]: true }))
+        setRuleDisclosure((open) => ({
+          ...open,
+          [dfmGroupId(bucket, rule)]: true,
+        }))
+      }
+    },
+    [tab]
+  )
 
   useLayoutEffect(() => {
     if (
@@ -349,24 +419,21 @@ export function DfmReview({
       activeRun.current === displayedRun &&
       isReviewSceneCurrent(displayedRun.scene)
     ) {
-      const focusedRows = selectedGroup
-        ? (groups.get(selectedGroup) ?? [])
-        : selectedRow
-          ? [selectedRow]
-          : []
+      const focusedRows =
+        selectedGroup?.rows ?? (selectedRow ? [selectedRow] : [])
       localRenderer.setFaceColors(
         tab === 'features'
           ? featureFaceColors(rows, focusedRows)
-          : reportFaceColors(rows, selectedRow?.id)
+          : dfmFaceColors(rows, focusedRows, showAllColors)
       )
     }
   }, [
     displayedRun,
-    groups,
     localRenderer,
     rows,
     selectedGroup,
     selectedRow,
+    showAllColors,
     tab,
   ])
 
@@ -411,16 +478,25 @@ export function DfmReview({
         }
         const row =
           matches.find(({ id }) => id === selectedRow?.id) ??
-          matches.find(({ category }) => category === selectedGroup) ??
+          matches.find((candidate) =>
+            selectedGroup?.rows.includes(candidate)
+          ) ??
           matches[0]
+        if (tab === 'dfm') setShowAllColors(false)
         setFocus({ row })
-        if (tab === 'features') {
-          setDisclosure(row.category)
-        }
+        revealRow(row)
         setLocated({ id: row.id, face })
       },
     })
-  }, [displayedRun, engine, faceIndex, selectedGroup, selectedRow, tab])
+  }, [
+    displayedRun,
+    engine,
+    faceIndex,
+    revealRow,
+    selectedGroup,
+    selectedRow,
+    tab,
+  ])
 
   useLayoutEffect(() => {
     if (located) rowToReveal.current?.scrollIntoView?.({ block: 'nearest' })
@@ -436,14 +512,25 @@ export function DfmReview({
     }
   }, [open])
 
-  function focusFaces(nextFocus: ReportFocus, faceIds: readonly string[]) {
+  function focusReport(nextFocus: ReportFocus) {
     if (
-      !faceIds.length ||
       !displayedRun ||
       activeRun.current !== displayedRun ||
       !isReviewSceneCurrent(displayedRun.scene)
     )
       return
+    if (tab === 'dfm') setShowAllColors(false)
+    setFocus(nextFocus)
+    const focusedRows =
+      'group' in nextFocus ? nextFocus.group.rows : [nextFocus.row]
+    const faceIds =
+      tab === 'dfm'
+        ? dfmFocusFaces(focusedRows)
+        : [...new Set(focusedRows.flatMap((row) => row.faceIds))]
+    if (!faceIds.length) {
+      releaseSelection()
+      return
+    }
     const nextSelection: Selections = {
       graphSelections: faceIds.map((face_id) => ({
         entityRef: { type: 'face', face_id },
@@ -455,7 +542,6 @@ export function DfmReview({
       type: 'Set selection',
       data: { selectionType: 'completeSelection', selection: nextSelection },
     })
-    setFocus(nextFocus)
   }
 
   function switchTab(next: ReportTab) {
@@ -485,33 +571,42 @@ export function DfmReview({
     document.getElementById(`${id}-tab-${next}`)?.focus()
   }
 
-  function renderRow(row: ReportRow) {
+  function renderRow(row: ReportRow, groupLabel: string) {
+    const selected = row.id === selectedRow?.id
     return (
       <li key={row.id} className="border-t b-4">
         <button
           type="button"
           ref={row.id === located?.id ? rowToReveal : undefined}
           className={`block ${rowStyle}`}
-          aria-pressed={row.id === selectedRow?.id}
-          disabled={!row.faceIds.length}
+          aria-pressed={selected}
+          disabled={tab === 'features' && !row.faceIds.length}
           onClick={() => {
-            if (tab === 'features' && row.id === selectedRow?.id) {
+            if (selected) {
               clearFocus()
               return
             }
             setLocated(undefined)
-            focusFaces({ row }, row.faceIds)
+            focusReport({ row })
           }}
         >
           <span className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
             <Swatch color={row.color} />
-            <strong className="text-sm">{row.title}</strong>
+            <strong className="text-sm">
+              {tab === 'dfm' ? dfmLabels.get(row) : row.title}
+            </strong>
             {tab === 'dfm' && <span className="text-2">{row.category}</span>}
           </span>
-          {row.detail && (
+          {tab === 'features' && row.detail && (
             <span className="mt-0.5 block text-2">{row.detail}</span>
           )}
-          {row.measurements.length > 0 && (
+          {tab === 'dfm' && row.detail && row.title !== groupLabel && (
+            <span className="mt-0.5 block text-2">{row.title}</span>
+          )}
+          {selected && row.dfm?.approach && row.detail && (
+            <span className="mt-0.5 block text-2">{row.detail}</span>
+          )}
+          {(tab === 'features' || selected) && row.measurements.length > 0 && (
             <span className="mt-1 block text-2">
               {row.measurements.join(' · ')}
             </span>
@@ -521,16 +616,15 @@ export function DfmReview({
     )
   }
 
-  function renderFeatureGroup(
-    [category, members]: [string, ReportRow[]],
-    index: number
+  function renderGroup(
+    group: ReportGroup,
+    groupId: string,
+    expanded: boolean,
+    toggleDisclosure: () => void
   ) {
-    const label = featureGroupLabels[category] ?? category
-    const expanded =
-      category === (disclosure === undefined ? defaultGroup : disclosure)
-    const groupId = `${id}-feature-group-${index}`
+    const { id: groupKey, label, rows: members } = group
     return (
-      <li key={category} className="border-t b-4">
+      <li key={groupKey} className="border-t b-4">
         <div className="flex items-stretch gap-1">
           <button
             type="button"
@@ -538,7 +632,7 @@ export function DfmReview({
             aria-label={`${expanded ? 'Collapse' : 'Expand'} ${label}`}
             aria-expanded={expanded}
             aria-controls={groupId}
-            onClick={() => setDisclosure(expanded ? null : category)}
+            onClick={toggleDisclosure}
           >
             <CustomIcon
               name="caretDown"
@@ -549,18 +643,17 @@ export function DfmReview({
           <button
             type="button"
             className={`${rowStyle} flex items-center gap-1.5`}
-            aria-pressed={category === selectedGroup}
-            disabled={!members.some((row) => row.faceIds.length)}
+            aria-pressed={groupKey === selectedGroup?.id}
+            disabled={
+              tab === 'features' && !members.some((row) => row.faceIds.length)
+            }
             onClick={() => {
-              if (category === selectedGroup) {
+              if (groupKey === selectedGroup?.id) {
                 clearFocus()
                 return
               }
               setLocated(undefined)
-              const faceIds = [
-                ...new Set(members.flatMap((row) => row.faceIds)),
-              ]
-              focusFaces({ group: category }, faceIds)
+              focusReport({ group })
             }}
           >
             <Swatch color={members[0].color} />
@@ -569,7 +662,72 @@ export function DfmReview({
           </button>
         </div>
         <ul id={groupId} hidden={!expanded} className="ml-3">
-          {members.map(renderRow)}
+          {members.map((row) => renderRow(row, label))}
+        </ul>
+      </li>
+    )
+  }
+
+  function renderFeatureGroup(
+    [category, members]: [string, ReportRow[]],
+    index: number
+  ) {
+    const expanded =
+      category === (disclosure === undefined ? defaultGroup : disclosure)
+    return renderGroup(
+      {
+        id: category,
+        label: featureGroupLabels[category] ?? category,
+        rows: members,
+      },
+      `${id}-feature-group-${index}`,
+      expanded,
+      () => setDisclosure(expanded ? null : category)
+    )
+  }
+
+  function renderDfmSection({
+    id: bucket,
+    label,
+    groups,
+  }: (typeof sections)[number]) {
+    const expanded = sectionDisclosure[bucket] ?? bucket === 'review'
+    const sectionId = `${id}-dfm-section-${bucket}`
+    const count = groups.reduce((total, group) => total + group.rows.length, 0)
+    return (
+      <li key={bucket} className="border-t b-4">
+        <button
+          type="button"
+          className={`${rowStyle} flex items-center gap-1.5`}
+          aria-expanded={expanded}
+          aria-controls={sectionId}
+          onClick={() =>
+            setSectionDisclosure((open) => ({ ...open, [bucket]: !expanded }))
+          }
+        >
+          <CustomIcon
+            name="caretDown"
+            className={`size-4 shrink-0 ${expanded ? '' : '-rotate-90'}`}
+            aria-hidden="true"
+          />
+          <strong className="text-sm">{label}</strong>
+          <span className="text-2">{count}</span>
+        </button>
+        <ul id={sectionId} hidden={!expanded} className="ml-3">
+          {groups.map((group, index) => {
+            const groupExpanded =
+              ruleDisclosure[group.id] ?? (bucket === 'review' && index === 0)
+            return renderGroup(
+              group,
+              `${sectionId}-rule-${index}`,
+              groupExpanded,
+              () =>
+                setRuleDisclosure((open) => ({
+                  ...open,
+                  [group.id]: !groupExpanded,
+                }))
+            )
+          })}
         </ul>
       </li>
     )
@@ -588,6 +746,7 @@ export function DfmReview({
         onClick={() => {
           setOpen(true)
           setTab('features')
+          setShowAllColors(false)
           runReports().catch(reportRejection)
         }}
       >
@@ -694,32 +853,48 @@ export function DfmReview({
             {reports && rows && (
               <>
                 <div className="px-3 py-2">
-                  <div
-                    className={
-                      tab === 'features'
-                        ? 'flex items-center justify-between gap-2'
-                        : undefined
-                    }
-                  >
+                  <div className="flex items-center justify-between gap-2">
                     <p role="status" className="text-sm">
                       {reports.summary[tab]}
                     </p>
-                    {tab === 'features' && (
-                      <button
-                        type="button"
-                        className={`${buttonStyle} shrink-0 aria-disabled:opacity-50`}
-                        aria-disabled={!focus}
-                        onClick={() => {
-                          if (focus) clearFocus()
-                        }}
-                      >
-                        Show all
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      className={`${buttonStyle} shrink-0 aria-disabled:opacity-50`}
+                      aria-disabled={!focus}
+                      onClick={() => {
+                        if (focus) clearFocus()
+                      }}
+                    >
+                      {tab === 'features' ? 'Show all' : 'Clear focus'}
+                    </button>
                   </div>
                   <p className="text-xs text-2">
                     Part coverage: {reports.partCoverage}
                   </p>
+                  {tab === 'dfm' && (
+                    <div
+                      role="group"
+                      aria-label="DfM colors"
+                      className="mt-2 flex flex-wrap gap-1"
+                    >
+                      <button
+                        type="button"
+                        className={`${buttonStyle} aria-pressed:bg-3`}
+                        aria-pressed={!showAllColors}
+                        onClick={() => setShowAllColors(false)}
+                      >
+                        Focused review
+                      </button>
+                      <button
+                        type="button"
+                        className={`${buttonStyle} aria-pressed:bg-3`}
+                        aria-pressed={showAllColors}
+                        onClick={() => setShowAllColors(true)}
+                      >
+                        All colors
+                      </button>
+                    </div>
+                  )}
                   <ul
                     aria-label="Report legend"
                     className="mt-2 flex flex-wrap gap-x-3 gap-y-1"
@@ -746,16 +921,15 @@ export function DfmReview({
                           ({ id }) => id === event.target.value
                         )
                         if (!row || !located) return
-                        focusFaces({ row }, row.faceIds)
-                        if (tab === 'features') {
-                          setDisclosure(row.category)
-                        }
+                        focusReport({ row })
+                        revealRow(row)
                         setLocated({ id: row.id, face: located.face })
                       }}
                     >
                       {alternatives.map((row) => (
                         <option key={row.id} value={row.id}>
                           {row.title} — {row.category}
+                          {tab === 'dfm' && ` · ${dfmLabels.get(row)}`}
                         </option>
                       ))}
                     </select>
@@ -768,8 +942,8 @@ export function DfmReview({
                   className="min-h-0 overflow-y-auto px-1.5 pb-2"
                 >
                   {tab === 'features'
-                    ? [...groups].map(renderFeatureGroup)
-                    : rows.map(renderRow)}
+                    ? [...featureGroups].map(renderFeatureGroup)
+                    : sections.map(renderDfmSection)}
                 </ul>
               </>
             )}

@@ -4,7 +4,15 @@ import type { DfmFaceProvenance, DfmRunResult } from './ipc'
 export type ReportTab = 'features' | 'dfm'
 type Details = readonly [field: string, label: string, unit?: string]
 
-const selected = { label: 'Selected row', color: '#F0E442' }
+const findingBuckets = [
+  { id: 'review', label: 'Needs review' },
+  { id: 'advisory', label: 'Advisory' },
+  { id: 'not-evaluated', label: 'Not evaluated' },
+  { id: 'passed', label: 'Passed' },
+] as const
+
+export type DfmBucket = (typeof findingBuckets)[number]['id']
+
 const unclassified = { label: 'Unclassified region', color: '#7955BC' }
 const pocket = { label: 'Pocket', color: '#009E73', priority: 2 }
 const boss = { label: 'Boss', color: '#CC79A7', priority: 3 }
@@ -19,7 +27,7 @@ const notEvaluated = { label: 'Not evaluated', color: '#858585', priority: 3 }
 
 export const reportLegends = {
   features: [pocket, boss, blindHole, throughHole, opening, wall, unclassified],
-  dfm: [error, warning, ok, notEvaluated, unclassified, selected],
+  dfm: [error, warning, ok, notEvaluated, unclassified],
 }
 
 const featureDetails: readonly Details[] = [
@@ -75,6 +83,7 @@ const findingTitles = new Map([
   ['46', 'Available drill sizes'],
   ['48', 'Machine work envelope'],
   ['window_radius', 'Window corner radius'],
+  ['unclassified', 'Unclassified regions'],
 ])
 
 export interface ReportRow {
@@ -86,6 +95,12 @@ export interface ReportRow {
   detail: string
   measurements: string[]
   faceIds: string[]
+  dfm?: {
+    rule: string
+    bucket: DfmBucket
+    summaryOnly: boolean
+    approach?: string
+  }
 }
 
 export interface ReviewReports {
@@ -147,6 +162,34 @@ function measurements(
 
 function formatLabel(value: string) {
   return value.replaceAll('_', ' ').replace(/^./, (char) => char.toUpperCase())
+}
+
+function findingTitle(rule: string, subtitle = findingTitles.get(rule)) {
+  if (/^\d+$/.test(rule))
+    return subtitle ? `Rule ${rule} · ${subtitle}` : `Rule ${rule}`
+  return subtitle ?? formatLabel(rule)
+}
+
+function approachLabel(value: unknown) {
+  if (
+    !isArray(value) ||
+    value.length !== 3 ||
+    !value.every(
+      (component) => typeof component === 'number' && Number.isFinite(component)
+    )
+  )
+    return undefined
+
+  const axis = value.findIndex(
+    (component, index) =>
+      Math.abs(Math.abs(component) - 1) < 0.0001 &&
+      value.every(
+        (other, otherIndex) => otherIndex === index || Math.abs(other) < 0.0001
+      )
+  )
+  return axis >= 0
+    ? `Approach ${value[axis] < 0 ? '−' : '+'}${'XYZ'[axis]}`
+    : `Approach (${value.map((component) => Number(component.toPrecision(3))).join(', ')})`
 }
 
 export function parseReviewReports(
@@ -269,6 +312,14 @@ export function parseReviewReports(
     if (!style) return invalid
     const partWide =
       finding.rule === '41' || finding.rule === 'manufacturing_context'
+    const bucket: DfmBucket =
+      style === notEvaluated
+        ? 'not-evaluated'
+        : style === ok
+          ? 'passed'
+          : style === warning && finding.status === 'conditional'
+            ? 'advisory'
+            : 'review'
     const subtitle =
       finding.rule === '36' && finding.check === 'drill_working_depth'
         ? 'Drill working depth'
@@ -290,15 +341,22 @@ export function parseReviewReports(
     }
     findingRows.push({
       id: finding.id,
-      title: /^\d+$/.test(finding.rule)
-        ? `Rule ${finding.rule}${subtitle ? ` · ${subtitle}` : ''}`
-        : (subtitle ?? formatLabel(finding.rule)),
+      title: findingTitle(finding.rule, subtitle),
       category: style.label,
       color: style.color,
       priority: partWide ? style.priority - 6 : style.priority,
       detail: finding.message,
       measurements: values,
       faceIds: faces,
+      dfm: {
+        rule: finding.rule,
+        bucket,
+        summaryOnly: partWide,
+        approach:
+          finding.rule === '30'
+            ? approachLabel(finding.approach_direction)
+            : undefined,
+      },
     })
   }
 
@@ -322,6 +380,11 @@ export function parseReviewReports(
       detail: region.reason,
       measurements: [],
       faceIds: faces,
+      dfm: {
+        rule: 'unclassified',
+        bucket: 'not-evaluated',
+        summaryOnly: false,
+      },
     })
   }
 
@@ -334,10 +397,39 @@ export function parseReviewReports(
     },
     summary: {
       features: `${featureRows.length} recognized · ${coverageRows.length} unclassified regions`,
-      dfm: `${reported.length} to review · ${passed.length} passed`,
+      dfm: `${findingRows.length} findings${coverageRows.length ? ` · ${coverageRows.length} unclassified regions` : ''}`,
     },
     partCoverage: formatLabel(featureReport.coverage.part_coverage),
   }
+}
+
+export function dfmGroupId(bucket: DfmBucket, rule: string) {
+  return `${bucket}:${rule}`
+}
+
+export function dfmSections(rows: readonly ReportRow[]) {
+  return findingBuckets.flatMap((bucket) => {
+    const groups = new Map<string, ReportRow[]>()
+    for (const row of rows) {
+      if (row.dfm?.bucket !== bucket.id) continue
+      const members = groups.get(row.dfm.rule)
+      if (members) members.push(row)
+      else groups.set(row.dfm.rule, [row])
+    }
+    if (!groups.size) return []
+    return [
+      {
+        ...bucket,
+        groups: [...groups]
+          .sort(([a], [b]) => a.localeCompare(b, undefined, { numeric: true }))
+          .map(([rule, rows]) => ({
+            id: dfmGroupId(bucket.id, rule),
+            label: findingTitle(rule, rule === '36' ? 'Bore depth' : undefined),
+            rows,
+          })),
+      },
+    ]
+  })
 }
 
 export function reportFaceIndex(rows: readonly ReportRow[]) {
@@ -352,21 +444,33 @@ export function reportFaceIndex(rows: readonly ReportRow[]) {
   return index
 }
 
-export function reportFaceColors(
-  rows: readonly ReportRow[],
-  selectedRowId: string | undefined
-) {
+function reportFaceColors(rows: readonly ReportRow[]) {
   const colors = new Map<string, string>()
   const priorities = new Map<string, number>()
   for (const row of rows) {
-    const priority = row.id === selectedRowId ? Infinity : row.priority
     for (const face of row.faceIds) {
-      if (priority <= (priorities.get(face) ?? -Infinity)) continue
-      priorities.set(face, priority)
-      colors.set(face, row.id === selectedRowId ? selected.color : row.color)
+      if (row.priority <= (priorities.get(face) ?? -Infinity)) continue
+      priorities.set(face, row.priority)
+      colors.set(face, row.color)
     }
   }
   return colors
+}
+
+export function dfmGeometryRows(rows: readonly ReportRow[]) {
+  return rows.filter((row) => !row.dfm?.summaryOnly)
+}
+
+export function dfmFocusFaces(rows: readonly ReportRow[]) {
+  return [...new Set(dfmGeometryRows(rows).flatMap(({ faceIds }) => faceIds))]
+}
+
+export function dfmFaceColors(
+  rows: readonly ReportRow[],
+  focusedRows: readonly ReportRow[],
+  showAllColors: boolean
+) {
+  return reportFaceColors(showAllColors ? rows : dfmGeometryRows(focusedRows))
 }
 
 function mutedFeatureColor(color: string) {
@@ -392,10 +496,10 @@ export function featureFaceColors(
   rows: readonly ReportRow[],
   focusedRows: readonly ReportRow[]
 ) {
-  const colors = reportFaceColors(rows, undefined)
+  const colors = reportFaceColors(rows)
   if (!focusedRows.length) return colors
 
-  const focusedColors = reportFaceColors(focusedRows, undefined)
+  const focusedColors = reportFaceColors(focusedRows)
   for (const [face, color] of colors) {
     colors.set(face, focusedColors.get(face) ?? mutedFeatureColor(color))
   }

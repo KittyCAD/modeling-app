@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type {
@@ -20,7 +21,7 @@ import type { EngineSceneViewExtensionProps } from '@src/registry/contracts/engi
 import { afterEach, expect, test, vi } from 'vitest'
 import { DfmReview } from './DfmReview'
 import { DFM_CANCEL_CHANNEL, DFM_RUN_CHANNEL, type DfmRunResult } from './ipc'
-import { parseReviewReports, reportFaceColors } from './reports'
+import { dfmFaceColors, parseReviewReports } from './reports'
 
 const [floor, wall, neighboringFace] = [
   'a65c827b-5efb-4887-863c-bf396ed20d66',
@@ -58,6 +59,14 @@ const report: Extract<DfmRunResult, { ok: true }> = {
         rule: '35',
         status: 'not_evaluated',
         message: 'Tool context is missing.',
+        face_ids: [1],
+      },
+      {
+        id: 'finding:3',
+        rule: '35',
+        status: 'not_evaluated',
+        message: 'Tool context is missing.',
+        thickness_mm: 2,
         face_ids: [1],
       },
     ],
@@ -254,18 +263,24 @@ test('exports the selected face parent and links report rows to live faces', asy
   expect(responseMap).toEqual({ 'another-request': {} })
 
   fireEvent.click(screen.getByRole('tab', { name: 'DfM' }))
-  const rule = screen.getByRole('button', {
-    name: /Rule 32 · Pocket depth-to-cutter ratio/,
+  expect(setFaceColors).toHaveBeenLastCalledWith(new Map())
+  const finding = screen.getByRole('button', {
+    name: /^Pocket exceeds tool reach\./,
   })
-  expect(rule).toHaveTextContent('Local depth 12 mm')
-  expect(rule).toHaveTextContent('Cutter diameter 2 mm')
-  expect(rule).toHaveTextContent('Measured ratio 6×')
-  expect(rule).toHaveTextContent('Diameter for ≤4:1 3 mm')
-  fireEvent.click(rule)
+  expect(finding).not.toHaveTextContent('Local depth')
+  fireEvent.click(screen.getByRole('button', { name: 'All colors' }))
+  fireEvent.click(finding)
+  expect(
+    screen.getByRole('button', { name: 'Focused review', pressed: true })
+  ).toBeVisible()
+  expect(finding).toHaveTextContent('Local depth 12 mm')
+  expect(finding).toHaveTextContent('Cutter diameter 2 mm')
+  expect(finding).toHaveTextContent('Measured ratio 6×')
+  expect(finding).toHaveTextContent('Diameter for ≤4:1 3 mm')
   expect(setFaceColors).toHaveBeenLastCalledWith(
     new Map([
-      [floor, '#F0E442'],
-      [wall, '#F0E442'],
+      [floor, '#D55E00'],
+      [wall, '#D55E00'],
     ])
   )
   expect(modelingSend).toHaveBeenLastCalledWith({
@@ -283,7 +298,9 @@ test('exports the selected face parent and links report rows to live faces', asy
   const modelContext = kclManager.modelingState.context
   const paneSelection = modelContext.selectionRanges
   pick(neighboringFace)
-  expect(rule).toHaveAttribute('aria-pressed', 'false')
+  expect(finding).toHaveAttribute('aria-pressed', 'false')
+  expect(finding).not.toHaveTextContent('Local depth')
+  expect(setFaceColors).toHaveBeenLastCalledWith(new Map())
   expect(modelContext.selectionRanges).toBe(paneSelection)
   expect(modelingSend).toHaveBeenCalledTimes(1)
 
@@ -296,12 +313,26 @@ test('exports the selected face parent and links report rows to live faces', asy
   }
   modelContext.selectionRanges = shiftSelection
   pick(floor)
-  expect(rule).toHaveAttribute('aria-pressed', 'true')
+  expect(finding).toHaveAttribute('aria-pressed', 'true')
   expect(modelContext.selectionRanges).toBe(shiftSelection)
   expect(modelingSend).toHaveBeenCalledTimes(1)
+  const faceReports = screen.getByRole('combobox', {
+    name: 'Reports for this face',
+  })
+  const options = within(faceReports).getAllByRole('option')
+  expect(options).toHaveLength(3)
+  expect(options[0]).toHaveTextContent('Pocket exceeds tool reach.')
+  expect(options[1]).toHaveTextContent('Finding 1 · Tool context is missing.')
+  expect(options[2]).toHaveTextContent('Finding 2 · Tool context is missing.')
+  fireEvent.change(faceReports, {
+    target: { value: options[2].getAttribute('value') },
+  })
   expect(
-    screen.getByRole('combobox', { name: 'Reports for this face' })
-  ).toBeVisible()
+    screen.getByRole('button', {
+      name: /^Finding 2 · Tool context is missing\./,
+      pressed: true,
+    })
+  ).toHaveTextContent('Thickness 2 mm')
   expect(kclManager.selectionFilter.value).toEqual(['face'])
   const otherFilter: EntityType[] = ['edge']
   act(() => {
@@ -315,6 +346,187 @@ test('exports the selected face parent and links report rows to live faces', asy
 
   fireEvent.click(screen.getByRole('button', { name: 'Close DfM Review' }))
   expect(kclManager.selectionFilter.value).toBe(otherFilter)
+})
+
+test('groups DfM findings by rule and colors the focused geometry until all colors is enabled', async () => {
+  const groupedDfmReport = {
+    ...report,
+    dfmReport: {
+      schema: 'fruit-loops.dfm-report',
+      schema_version: 1,
+      findings: [
+        {
+          id: 'finding:corners',
+          rule: '30',
+          status: 'conditional',
+          severity: 'warning',
+          message: 'The pockets need different cutter sizes.',
+          approach_direction: [0, -1, 0],
+          radius_groups: [{ radius_mm: 2 }],
+          face_ids: [1],
+        },
+        {
+          id: 'finding:wall',
+          rule: '33',
+          status: 'flagged',
+          severity: 'error',
+          message: 'Wall is too thin.',
+          face_ids: [3],
+        },
+        {
+          id: 'finding:pocket-1',
+          rule: '32',
+          status: 'flagged',
+          severity: 'error',
+          message: 'First pocket exceeds tool reach.',
+          face_ids: [1],
+        },
+        {
+          id: 'finding:pocket-2',
+          rule: '32',
+          status: 'flagged',
+          severity: 'error',
+          message: 'Second pocket exceeds tool reach.',
+          face_ids: [2],
+        },
+        {
+          id: 'finding:setups',
+          rule: '41',
+          status: 'conditional',
+          severity: 'warning',
+          message: 'The part needs two setups.',
+          verified_pocket_recess_direction_count: 2,
+          face_ids: [1, 2, 3],
+        },
+        {
+          id: 'finding:context',
+          rule: '35',
+          status: 'not_evaluated',
+          message: 'Tool context is missing.',
+          face_ids: [1],
+        },
+        {
+          id: 'finding:bore',
+          rule: '36',
+          status: 'pass',
+          message: 'Bore depth is within reach.',
+          face_ids: [2],
+        },
+      ],
+    },
+  } satisfies typeof report
+  const { kclManager, modelingSend, pick } = renderReview(
+    vi.fn().mockResolvedValue(groupedDfmReport)
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
+  await screen.findByRole('button', { name: 'Pocket on face 1' })
+  fireEvent.click(screen.getByRole('tab', { name: 'DfM' }))
+  const focusedReview = screen.getByRole('button', { name: 'Focused review' })
+  const allColors = screen.getByRole('button', { name: 'All colors' })
+  const findings = within(screen.getByRole('list', { name: 'DfM findings' }))
+  const setFaceColors = kclManager.sceneInfra.localRenderer.setFaceColors
+  const pocketRule = findings.getByRole('button', {
+    name: 'Rule 32 · Pocket depth-to-cutter ratio 2',
+  })
+  const wallRule = findings.getByRole('button', {
+    name: 'Rule 33 · Minimum wall thickness 1',
+  })
+  const pocketDisclosure = findings.getByRole('button', {
+    name: 'Collapse Rule 32 · Pocket depth-to-cutter ratio',
+  })
+  expect(findings.getAllByRole('button', { name: /^Rule (32|33) ·/ })).toEqual([
+    pocketRule,
+    wallRule,
+  ])
+  expect(
+    findings.getByRole('button', { name: 'Needs review 3' })
+  ).toHaveAttribute('aria-expanded', 'true')
+  const advisory = findings.getByRole('button', { name: 'Advisory 2' })
+  const passed = findings.getByRole('button', { name: 'Passed 1' })
+  for (const disclosure of [
+    advisory,
+    findings.getByRole('button', { name: 'Not evaluated 1' }),
+    passed,
+  ]) {
+    expect(disclosure).toHaveAttribute('aria-expanded', 'false')
+  }
+  expect(focusedReview).toHaveAttribute('aria-pressed', 'true')
+  expect(setFaceColors).toHaveBeenLastCalledWith(new Map())
+  pick(floor)
+  expect(
+    findings.getByRole('button', {
+      name: /^First pocket exceeds tool reach\./,
+      pressed: true,
+    })
+  ).toBeVisible()
+  expect(advisory).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(passed)
+  expect(
+    findings.getByRole('button', { name: 'Rule 36 · Bore depth 1' })
+  ).toBeVisible()
+
+  fireEvent.click(advisory)
+  fireEvent.click(
+    findings.getByRole('button', { name: 'Expand Rule 41 · Setup directions' })
+  )
+  const setups = findings.getByRole('button', {
+    name: /^The part needs two setups\./,
+  })
+  const nativeSelection = kclManager.modelingState.context.selectionRanges
+  fireEvent.click(setups)
+  expect(setups).toHaveAttribute('aria-pressed', 'true')
+  expect(setups).toHaveTextContent('Pocket directions 2')
+  expect(setFaceColors).toHaveBeenLastCalledWith(new Map())
+  expect(modelingSend).not.toHaveBeenCalled()
+  expect(kclManager.modelingState.context.selectionRanges).toBe(nativeSelection)
+
+  fireEvent.click(
+    findings.getByRole('button', {
+      name: 'Expand Rule 30 · Corner radius consistency',
+    })
+  )
+  const corners = findings.getByRole('button', { name: /^Approach −Y/ })
+  expect(corners).not.toHaveTextContent('Radius 2 mm')
+  fireEvent.click(corners)
+  expect(corners).toHaveTextContent('The pockets need different cutter sizes.')
+  expect(corners).toHaveTextContent('Radius 2 mm')
+
+  const pocketFindings = { name: /pocket exceeds tool reach\./ }
+  expect(findings.getAllByRole('button', pocketFindings)).toHaveLength(2)
+  fireEvent.click(pocketDisclosure)
+  expect(findings.queryAllByRole('button', pocketFindings)).toHaveLength(0)
+  fireEvent.click(allColors)
+  fireEvent.click(pocketRule)
+  expect(focusedReview).toHaveAttribute('aria-pressed', 'true')
+  expect(pocketRule).toHaveAttribute('aria-pressed', 'true')
+  expect(pocketDisclosure).toHaveAttribute('aria-expanded', 'false')
+  expect(
+    modelingSend.mock.lastCall?.[0].data.selection.graphSelections
+  ).toEqual(
+    [floor, wall].map((face_id) => ({ entityRef: { type: 'face', face_id } }))
+  )
+  expect(setFaceColors).toHaveBeenLastCalledWith(
+    new Map([
+      [floor, '#D55E00'],
+      [wall, '#D55E00'],
+    ])
+  )
+
+  fireEvent.click(allColors)
+  expect(allColors).toHaveAttribute('aria-pressed', 'true')
+  expect(pocketRule).toHaveAttribute('aria-pressed', 'true')
+  expect(setFaceColors).toHaveBeenLastCalledWith(
+    new Map([
+      [floor, '#D55E00'],
+      [wall, '#D55E00'],
+      [neighboringFace, '#D55E00'],
+    ])
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Clear focus' }))
+  expect(pocketRule).toHaveAttribute('aria-pressed', 'false')
+  expect(allColors).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(focusedReview)
+  expect(setFaceColors).toHaveBeenLastCalledWith(new Map())
 })
 
 const groupedReport = {
@@ -489,13 +701,18 @@ test('automatically reviews the only solid body when a sheet is present', async 
 
 test('reopens both reports for the only solid and keeps report faces selectable', async () => {
   const invoke = vi.fn().mockResolvedValue(report)
-  const { modelingSend, pick, sendSceneCommand } = renderReview(invoke, {
-    graphSelections: [],
-    bodies: { 'body-b': 'solid' },
-  })
+  const { kclManager, modelingSend, pick, sendSceneCommand } = renderReview(
+    invoke,
+    { graphSelections: [], bodies: { 'body-b': 'solid' } }
+  )
   fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
   await screen.findByRole('button', { name: /Pocket on face 1/ })
   const sceneCommandCount = sendSceneCommand.mock.calls.length
+  const setFaceColors = kclManager.sceneInfra.localRenderer.setFaceColors
+  fireEvent.click(screen.getByRole('tab', { name: 'DfM' }))
+  const allColors = screen.getByRole('button', { name: 'All colors' })
+  fireEvent.click(allColors)
+  expect(allColors).toHaveAttribute('aria-pressed', 'true')
 
   fireEvent.click(screen.getByRole('button', { name: 'Close DfM Review' }))
   fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
@@ -514,9 +731,37 @@ test('reopens both reports for the only solid and keeps report faces selectable'
     },
   })
   fireEvent.click(screen.getByRole('tab', { name: 'DfM' }))
-  const rule = screen.getByRole('button', { name: /Rule 32/ })
+  expect(
+    screen.getByRole('button', { name: 'Focused review', pressed: true })
+  ).toBeVisible()
+  expect(setFaceColors).toHaveBeenLastCalledWith(new Map())
+  const disclosure = screen.getByRole('button', {
+    name: 'Collapse Rule 32 · Pocket depth-to-cutter ratio',
+  })
+  const needsReview = screen.getByRole('button', { name: 'Needs review 1' })
+  fireEvent.click(disclosure)
+  fireEvent.click(needsReview)
+  const finding = screen
+    .getByText('Pocket exceeds tool reach.')
+    .closest('button')
+  if (!finding) {
+    throw new Error('Expected a DfM finding')
+  }
+  const scrollIntoView = vi.fn()
+  finding.scrollIntoView = scrollIntoView
+  expect(finding).not.toBeVisible()
+  const selectionCallCount = modelingSend.mock.calls.length
+  fireEvent.click(screen.getByRole('button', { name: 'All colors' }))
   pick(floor)
-  expect(rule).toHaveAttribute('aria-pressed', 'true')
+  expect(
+    screen.getByRole('button', { name: 'Focused review', pressed: true })
+  ).toBeVisible()
+  expect(needsReview).toHaveAttribute('aria-expanded', 'true')
+  expect(disclosure).toHaveAttribute('aria-expanded', 'true')
+  expect(finding).toBeVisible()
+  expect(finding).toHaveAttribute('aria-pressed', 'true')
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+  expect(modelingSend).toHaveBeenCalledTimes(selectionCallCount)
   expect(sendSceneCommand).toHaveBeenCalledTimes(sceneCommandCount)
   expect(invoke).toHaveBeenCalledTimes(1)
 })
@@ -724,13 +969,10 @@ test('rejects an incorrect source index and colors a shared face by its highest 
   ).toBeInstanceOf(Error)
   const parsed = parseReviewReports(report, children)
   if (parsed instanceof Error) throw parsed
-  expect(reportFaceColors(parsed.rows.dfm, undefined)).toEqual(
+  expect(dfmFaceColors(parsed.rows.dfm, [], true)).toEqual(
     new Map([
       [floor, '#D55E00'],
       [wall, '#D55E00'],
     ])
-  )
-  expect(reportFaceColors(parsed.rows.dfm, 'finding:2').get(floor)).toBe(
-    '#F0E442'
   )
 })
