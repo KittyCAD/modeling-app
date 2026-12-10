@@ -1,0 +1,321 @@
+import { isArray, isRecord } from '@src/lib/utils'
+import type { DfmFaceProvenance, DfmRunResult } from './ipc'
+
+export type ReportTab = 'features' | 'dfm'
+type Details = readonly [field: string, label: string, unit?: string]
+
+const selected = { label: 'Selected row', color: '#F0E442' }
+const unclassified = { label: 'Unclassified region', color: '#7955BC' }
+const pocket = { label: 'Pocket', color: '#009E73', priority: 2 }
+const boss = { label: 'Boss', color: '#CC79A7', priority: 3 }
+const blindHole = { label: 'Blind hole', color: '#56B4E9', priority: 5 }
+const throughHole = { label: 'Through hole', color: '#0072B2', priority: 5 }
+const opening = { label: 'Opening', color: '#D55E00', priority: 4 }
+const wall = { label: 'Wall', color: '#858585', priority: 0 }
+const error = { label: 'Error', color: '#D55E00', priority: 5 }
+const warning = { label: 'Warning', color: '#E69F00', priority: 4 }
+const ok = { label: 'OK', color: '#0072B2', priority: 2 }
+const notEvaluated = { label: 'Not evaluated', color: '#858585', priority: 3 }
+
+export const reportLegends = {
+  features: [
+    pocket,
+    boss,
+    blindHole,
+    throughHole,
+    opening,
+    wall,
+    unclassified,
+    selected,
+  ],
+  dfm: [error, warning, ok, notEvaluated, unclassified, selected],
+}
+
+const featureDetails: readonly Details[] = [
+  ['local_depth_mm', 'Depth', 'mm'],
+  ['web_depth_mm', 'Web depth', 'mm'],
+  ['full_diameter_depth_mm', 'Full-diameter depth', 'mm'],
+  ['diameter_mm', 'Diameter', 'mm'],
+  ['height_mm', 'Height', 'mm'],
+  ['thickness_mm', 'Thickness', 'mm'],
+  ['nesting_depth', 'Nesting depth'],
+]
+
+const findingDetails: readonly Details[] = [
+  ['local_depth_mm', 'Local depth', 'mm'],
+  ['corner_radius_mm', 'Corner radius', 'mm'],
+  ['required_radius_mm', 'Required radius', 'mm'],
+  ['diameter_mm', 'Diameter', 'mm'],
+  ['thickness_mm', 'Thickness', 'mm'],
+  ['margin_mm', 'Margin', 'mm'],
+]
+
+export interface ReportRow {
+  id: string
+  title: string
+  category: string
+  color: string
+  priority: number
+  detail: string
+  measurements: string[]
+  faceIds: string[]
+}
+
+export interface ReviewReports {
+  rows: Record<ReportTab, ReportRow[]>
+  summary: Record<ReportTab, string>
+  partCoverage: string
+}
+
+function positiveId(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+}
+
+function faceIds(value: unknown): number[] | undefined {
+  return isArray(value) && value.every(positiveId) ? [...value] : undefined
+}
+
+export function verifyLiveFaceMap(
+  provenance: DfmFaceProvenance,
+  liveChildren: readonly string[]
+): Map<number, string> | Error {
+  const indices = new Set<number>()
+  const map = new Map<number, string>()
+  for (const face of provenance.faces) {
+    const { occt_face_id, source_face_index, uuid } = face
+    if (
+      !positiveId(occt_face_id) ||
+      map.has(occt_face_id) ||
+      !Number.isSafeInteger(source_face_index) ||
+      source_face_index < 0 ||
+      source_face_index >= provenance.faces.length ||
+      indices.has(source_face_index) ||
+      typeof uuid !== 'string' ||
+      liveChildren[source_face_index]?.toLowerCase() !== uuid.toLowerCase()
+    ) {
+      return new Error('The report faces do not match the live body.')
+    }
+    indices.add(source_face_index)
+    map.set(occt_face_id, uuid.toLowerCase())
+  }
+  if (!map.size || new Set(map.values()).size !== map.size) {
+    return new Error('The report faces do not match the live body.')
+  }
+  return map
+}
+
+function measurements(
+  record: Record<string, unknown>,
+  fields: readonly Details[]
+) {
+  return fields.flatMap(([field, label, unit]) => {
+    const value = record[field]
+    return typeof value === 'number' && Number.isFinite(value)
+      ? [`${label} ${Number(value.toPrecision(5))}${unit ? ` ${unit}` : ''}`]
+      : []
+  })
+}
+
+function formatLabel(value: string) {
+  return value.replaceAll('_', ' ').replace(/^./, (char) => char.toUpperCase())
+}
+
+export function parseReviewReports(
+  result: Extract<DfmRunResult, { ok: true }>,
+  liveChildren: readonly string[]
+): ReviewReports | Error {
+  const faceMap = verifyLiveFaceMap(result.faceProvenance, liveChildren)
+  if (faceMap instanceof Error) return faceMap
+  const { featureReport, dfmReport } = result
+  const invalid = new Error('Analysis Situs returned an invalid report.')
+  if (
+    !isRecord(featureReport) ||
+    featureReport.schema !== 'fruit-loops.feature-report' ||
+    featureReport.schema_version !== 1 ||
+    !isRecord(featureReport.features) ||
+    !isArray(featureReport.faces) ||
+    !isRecord(featureReport.coverage) ||
+    typeof featureReport.coverage.part_coverage !== 'string' ||
+    !isArray(featureReport.coverage.unclassified_regions) ||
+    !isRecord(dfmReport) ||
+    dfmReport.schema !== 'fruit-loops.dfm-report' ||
+    dfmReport.schema_version !== 1 ||
+    !isArray(dfmReport.findings)
+  )
+    return invalid
+
+  const reportedFaces = new Set(
+    featureReport.faces.map((face) => (isRecord(face) ? face.id : undefined))
+  )
+  if (
+    featureReport.faces.length !== faceMap.size ||
+    [...faceMap.keys()].some((id) => !reportedFaces.has(id))
+  )
+    return invalid
+
+  const mappedFaces = (ids: number[]) => {
+    const mapped = ids.map((id) => faceMap.get(id))
+    return mapped.every((uuid): uuid is string => uuid !== undefined)
+      ? [...new Set(mapped)]
+      : undefined
+  }
+
+  const featureRows: ReportRow[] = []
+  for (const [family, category, faceKey] of [
+    ['pockets', pocket, 'face_ids'],
+    ['recesses', pocket, 'face_ids'],
+    ['bosses', boss, 'wall_face_ids'],
+    ['holes', throughHole, 'wall_face_ids'],
+    ['openings', opening, 'face_ids'],
+    ['walls', wall, 'face_ids'],
+  ] as const) {
+    const records = featureReport.features[family]
+    if (records === undefined) continue
+    if (!isRecord(records)) return invalid
+    for (const [id, record] of Object.entries(records)) {
+      if (!isRecord(record)) return invalid
+      const ids = faceIds(record[faceKey])
+      if (!ids) return invalid
+      const blind =
+        family === 'holes' &&
+        typeof record.kind === 'string' &&
+        record.kind.startsWith('blind_')
+      const extra =
+        family === 'bosses'
+          ? record.cap_face
+          : blind
+            ? record.end_face
+            : undefined
+      if (positiveId(extra)) ids.push(extra)
+      const faces = mappedFaces(ids)
+      if (!faces) return invalid
+      const style = blind ? blindHole : category
+      featureRows.push({
+        id,
+        title:
+          category === pocket &&
+          positiveId(record.floor_face ?? record.back_face)
+            ? `Pocket on face ${String(record.floor_face ?? record.back_face)}`
+            : `${style.label} · ${id}`,
+        category: style.label,
+        priority: style.priority,
+        color: style.color,
+        detail: typeof record.kind === 'string' ? formatLabel(record.kind) : '',
+        measurements: measurements(record, featureDetails),
+        faceIds: faces,
+      })
+    }
+  }
+
+  const findingRows: ReportRow[] = []
+  const findingKeys = new Set<string>()
+  for (const finding of dfmReport.findings) {
+    if (
+      !isRecord(finding) ||
+      typeof finding.id !== 'string' ||
+      findingKeys.has(finding.id) ||
+      typeof finding.rule !== 'string' ||
+      typeof finding.message !== 'string' ||
+      typeof finding.status !== 'string'
+    )
+      return invalid
+    findingKeys.add(finding.id)
+    const ids = faceIds(finding.face_ids)
+    const faces = ids && mappedFaces(ids)
+    if (!faces) return invalid
+    const style =
+      finding.status === 'not_evaluated'
+        ? notEvaluated
+        : finding.severity === 'error' ||
+            (finding.status === 'flagged' && !finding.severity)
+          ? error
+          : finding.severity === 'warning' ||
+              finding.status === 'borderline' ||
+              finding.status === 'conditional'
+            ? warning
+            : finding.status === 'pass'
+              ? ok
+              : undefined
+    if (!style) return invalid
+    const partWide =
+      finding.rule === '41' || finding.rule === 'manufacturing_context'
+    findingRows.push({
+      id: finding.id,
+      title: /^\d+$/.test(finding.rule)
+        ? `Rule ${finding.rule}`
+        : formatLabel(finding.rule),
+      category: style.label,
+      color: style.color,
+      priority: partWide ? style.priority - 6 : style.priority,
+      detail: finding.message,
+      measurements: measurements(finding, findingDetails),
+      faceIds: faces,
+    })
+  }
+
+  const coverageRows: ReportRow[] = []
+  for (const [
+    index,
+    region,
+  ] of featureReport.coverage.unclassified_regions.entries()) {
+    if (!isRecord(region) || typeof region.reason !== 'string') return invalid
+    const ids = faceIds(region.face_ids)
+    const faces = ids && mappedFaces(ids)
+    if (!faces) return invalid
+    coverageRows.push({
+      id: `unclassified:${index}`,
+      title: ids.length
+        ? `Unclassified region on face ${ids[0]}`
+        : unclassified.label,
+      category: unclassified.label,
+      priority: -0.5,
+      color: unclassified.color,
+      detail: region.reason,
+      measurements: [],
+      faceIds: faces,
+    })
+  }
+
+  const reported = findingRows.filter((row) => row.category !== ok.label)
+  const passed = findingRows.filter((row) => row.category === ok.label)
+  return {
+    rows: {
+      features: [...featureRows, ...coverageRows],
+      dfm: [...reported, ...passed, ...coverageRows],
+    },
+    summary: {
+      features: `${featureRows.length} recognized · ${coverageRows.length} unclassified regions`,
+      dfm: `${reported.length} to review · ${passed.length} passed`,
+    },
+    partCoverage: formatLabel(featureReport.coverage.part_coverage),
+  }
+}
+
+export function reportFaceIndex(rows: readonly ReportRow[]) {
+  const index = new Map<string, ReportRow[]>()
+  for (const row of rows) {
+    for (const face of row.faceIds) {
+      const matches = index.get(face)
+      if (matches) matches.push(row)
+      else index.set(face, [row])
+    }
+  }
+  return index
+}
+
+export function reportFaceColors(
+  rows: readonly ReportRow[],
+  selectedRowId: string | undefined
+) {
+  const colors = new Map<string, string>()
+  const priorities = new Map<string, number>()
+  for (const row of rows) {
+    const priority = row.id === selectedRowId ? Infinity : row.priority
+    for (const face of row.faceIds) {
+      if (priority <= (priorities.get(face) ?? -Infinity)) continue
+      priorities.set(face, priority)
+      colors.set(face, row.id === selectedRowId ? selected.color : row.color)
+    }
+  }
+  return colors
+}
