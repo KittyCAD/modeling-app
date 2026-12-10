@@ -2722,6 +2722,8 @@ export function getSelectionCountByType(
         case 'region':
           break
       }
+    } else if (inlineArtifact?.type === 'edgeCutEdge') {
+      incrementOrInitializeSelectionType('edgeCutEdge')
     } else if (inlineArtifact?.type === 'helix') {
       incrementOrInitializeSelectionType('helix')
     } else if (

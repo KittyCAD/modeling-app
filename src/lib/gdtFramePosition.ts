@@ -1,4 +1,9 @@
 import { queryModelingCommand } from '@src/lib/engineConnection/utils'
+import {
+  getCircularFrameGeometry,
+  getCircularFramePosition,
+  type CircularFrameGeometry,
+} from '@src/lib/gdtCircularFrame'
 import type { BoundingBox, FaceIsPlanar, Point3d } from '@kittycad/lib'
 
 import type { UnitLength } from '@rust/kcl-lib/bindings/ModelingCmd'
@@ -62,6 +67,7 @@ const AXIS_INFERENCE_TOLERANCE = 0.05
 const AXES: Axis[] = ['x', 'y', 'z']
 
 type GdtCommandData =
+  | ModelingCommandSchema['GDT Distance']
   | ModelingCommandSchema['GDT Flatness']
   | ModelingCommandSchema['GDT Datum']
   | ModelingCommandSchema['GDT Position']
@@ -541,6 +547,8 @@ export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
   sourceCode,
   outputUnit = DEFAULT_DEFAULT_LENGTH_UNIT,
   wasmInstance,
+  circularGeometry,
+  rustContext,
 }: {
   data: T
   engineCommandManager: ConnectionManager
@@ -548,6 +556,8 @@ export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
   sourceCode?: string
   outputUnit?: UnitLength
   wasmInstance: ModuleType
+  circularGeometry?: CircularFrameGeometry
+  rustContext?: RustContext
 }): Promise<T> {
   const selections = getSelectionsFromGdtData(data)
   const entityIds = getEngineEntityIdsForGdtSelections(selections)
@@ -561,10 +571,38 @@ export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
           ...data,
           fontSize: existingFontSize,
         }
+  if (circularGeometry && !nextData.framePlane)
+    nextData = { ...nextData, framePlane: circularGeometry.framePlane }
+  const withCircularPlacement = async (current: T): Promise<T> => {
+    if (
+      circularGeometry &&
+      !data.framePosition &&
+      typeof current.framePlane === 'string'
+    ) {
+      const position = getCircularFramePosition(
+        circularGeometry,
+        current.framePlane,
+        baseUnitToMm(outputUnit),
+        rustContext
+          ? await getGdtFontHeight(current.fontSize, outputUnit, rustContext)
+          : undefined
+      )
+      if (position)
+        current = {
+          ...current,
+          framePosition: createFramePositionCommandValue(
+            roundOff(position[0], 4),
+            roundOff(position[1], 4),
+            wasmInstance
+          ),
+        }
+    }
+    return current
+  }
   let hasResolvedFramePlane = Boolean(nextData.framePlane)
   let framePositionSigns: GdtFramePositionSigns | undefined
   const shouldQueryNormalDefaults =
-    !nextData.framePlane || !nextData.framePosition
+    !circularGeometry && (!nextData.framePlane || !nextData.framePosition)
 
   if (shouldQueryNormalDefaults) {
     const defaultsFromNormal =
@@ -589,7 +627,7 @@ export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
   }
 
   if (nextData.framePosition && hasResolvedFramePlane && nextData.fontSize) {
-    return nextData
+    return withCircularPlacement(nextData)
   }
 
   const needsSelectionBoundingBox =
@@ -648,7 +686,7 @@ export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
       : undefined
 
     if (modelAverageDimension === undefined) {
-      return nextData
+      return withCircularPlacement(nextData)
     }
 
     nextData = {
@@ -661,7 +699,7 @@ export async function withDefaultGdtFrameDefaults<T extends GdtCommandData>({
     }
   }
 
-  return nextData
+  return withCircularPlacement(nextData)
 }
 
 function getDistanceFramePlaneFromDirection(
@@ -853,7 +891,7 @@ function distanceSourcePlane(
   return plane
 }
 
-/** A closed circle's bounds may contain only its seam vertex. */
+/** Match the engine's centroid anchors for both arcs and full circles. */
 async function distanceCircleCenter(
   engine: ConnectionManager,
   id: string,
@@ -878,43 +916,7 @@ async function distanceCircleCenter(
     y: p.y / scale,
     z: p.z / scale,
   }))
-  if (
-    points.length < 4 ||
-    points.some((p) => AXES.some((axis) => !Number.isFinite(p[axis])))
-  )
-    return undefined
-  const midpoint = (axis: Axis) =>
-    (Math.min(...points.map((p) => p[axis])) +
-      Math.max(...points.map((p) => p[axis]))) /
-    2
-  const center = { x: midpoint('x'), y: midpoint('y'), z: midpoint('z') }
-  if (type.data.curve_type === 'nurbs') {
-    if (points.length !== 9) return undefined
-    const radii = [0, 2, 4, 6].map((i) => ({
-      x: points[i].x - center.x,
-      y: points[i].y - center.y,
-      z: points[i].z - center.z,
-    }))
-    const radius = Math.hypot(radii[0].x, radii[0].y, radii[0].z)
-    if (!radius) return undefined
-    const tolerance = radius * 1e-6
-    for (let i = 0; i < 4; i++) {
-      const a = radii[i],
-        b = radii[(i + 1) % 4]
-      if (
-        Math.abs(Math.hypot(a.x, a.y, a.z) - radius) > tolerance ||
-        Math.abs(a.x * b.x + a.y * b.y + a.z * b.z) > radius * tolerance ||
-        AXES.some(
-          (axis) =>
-            Math.abs(
-              points[2 * i + 1][axis] - center[axis] - a[axis] - b[axis]
-            ) > tolerance
-        )
-      )
-        return undefined
-    }
-  }
-  return center
+  return getCircularFrameGeometry(points)?.center
 }
 
 type DistanceEdge = {
@@ -965,9 +967,16 @@ async function getDistanceEdge(
 ): Promise<DistanceEdge> {
   if (!selection) return { sides: [], findIdByFaces: false }
   const primitive = isEnginePrimitiveSelection(selection)
-  const id = getDistanceEntityId(selection)
   const reference =
     selection.entityRef?.type === 'edge' ? selection.entityRef : undefined
+  const id =
+    !primitive && reference
+      ? (selection.engineEntityId ??
+        (selection.artifact?.type === 'sweepEdge' ||
+        selection.artifact?.type === 'edgeCutEdge'
+          ? selection.artifact.id
+          : undefined))
+      : getDistanceEntityId(selection)
   let sides =
     reference?.side_faces ??
     (!primitive &&
@@ -1054,9 +1063,8 @@ async function getDistanceEdgeGeometry(
     1e-6 / scale
   let center = geometry.center
   if (between) {
-    if (closed) {
-      center = (await distanceCircleCenter(engine, id, scale)) ?? center
-    } else if (!center) {
+    center = (await distanceCircleCenter(engine, id, scale)) ?? center
+    if (!center) {
       const curve = await queryModelingCommand(engine, {
         type: 'curve_get_type',
         curve_id: id,

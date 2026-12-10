@@ -1,0 +1,16 @@
+@settings(kclVersion = 3.0)
+first = sketch(on = XY) {
+  rim = arc(start = [20mm, 0mm], end = [0mm, 20mm], center = [0mm, 0mm])
+  a = line(start = [0mm, 20mm], end = [0mm, 0mm])
+  b = line(start = [0mm, 0mm], end = [20mm, 0mm])
+}
+upper = offsetPlane(XY, offset = 5mm)
+second = sketch(on = upper) {
+  rim = arc(start = [-20mm, 0mm], end = [0mm, -20mm], center = [0mm, 0mm])
+  a = line(start = [0mm, -20mm], end = [0mm, 0mm])
+  b = line(start = [0mm, 0mm], end = [-20mm, 0mm])
+}
+firstRegion = region(sketch = first, point = [3mm, 3mm])
+secondRegion = region(sketch = second, point = [-3mm, -3mm])
+low = extrude(firstRegion, length = 2mm, tagEnd = $capEnd002)
+high = extrude(secondRegion, length = 2mm, tagEnd = $capEnd001)

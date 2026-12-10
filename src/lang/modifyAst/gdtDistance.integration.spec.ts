@@ -27,6 +27,7 @@ import { baseUnitToMm } from '@src/lib/utils'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { expect, it, vi } from 'vitest'
+import offsetArcs from '@src/lang/modifyAst/fixtures/distance-offset-arcs.kcl?raw'
 
 type Sweep = Extract<Artifact, { type: 'sweep' }>
 
@@ -103,6 +104,138 @@ function variableZero(name: string, instance: ModuleType) {
     insertIndex: 0,
   }
 }
+
+it.each([
+  { plane: 'XY', expected: 'XZ', unit: 'mm' },
+  { plane: 'XZ', expected: 'XY', unit: 'mm' },
+  { plane: 'YZ', expected: 'XY', unit: 'mm' },
+  { plane: 'XY', expected: 'XZ', unit: 'in' },
+] as const)(
+  'uses arc centers for distance defaults across offset $plane planes in $unit',
+  async ({ plane, expected, unit }) => {
+    const { instance, rustContext, kclManager, engineCommandManager } =
+      await buildTheWorldAndNoEngineConnection()
+    const ast = assertParse(offsetArcs.replaceAll('XY', plane), instance)
+    const { artifactGraph } = await enginelessExecutor(ast, rustContext)
+    const sweeps = [...artifactGraph.values()].filter((a) => a.type === 'sweep')
+    const rims = [...artifactGraph.values()].filter(
+      (a) =>
+        a.type === 'segment' &&
+        getSketchSegmentName(ast, a.id, artifactGraph, instance) === 'rim'
+    )
+    expect(sweeps).toHaveLength(2)
+    const selections = sweeps.map((sweep, index) => {
+      const wallId = wall(artifactGraph, sweep, rims[index])
+      return {
+        engineEntityId: `rim-${index}`,
+        artifact: artifactGraph.get(wallId),
+        entityRef: {
+          type: 'edge' as const,
+          side_faces: [wallId, cap(artifactGraph, sweep, 'end')],
+        },
+      }
+    })
+    kclManager.artifactGraph = artifactGraph
+    kclManager.fileSettings = { defaultLengthUnit: unit }
+    const point = (x: number, y: number, z: number) =>
+      plane === 'XY'
+        ? { x, y, z }
+        : plane === 'XZ'
+          ? { x, y: -z, z: y }
+          : { x: z, y: x, z: y }
+    const controls = (id: string) => {
+      const sign = id === 'rim-0' ? 1 : -1
+      const z = id === 'rim-0' ? 2 : 7
+      return [
+        [20, 0],
+        [20, 20],
+        [0, 20],
+      ].map(([x, y]) => point(sign * x, sign * y, z))
+    }
+    const query = mockGeometry(engineCommandManager, (cmd) => {
+      if (cmd.type === 'curve_get_type' && cmd.curve_id.startsWith('rim-'))
+        return { type: cmd.type, data: { curve_type: 'nurbs' } }
+      if (cmd.type === 'curve_get_control_points')
+        return {
+          type: cmd.type,
+          data: { control_points: controls(cmd.curve_id) },
+        }
+      if (
+        cmd.type === 'curve_get_end_points' &&
+        cmd.curve_id.startsWith('rim-')
+      ) {
+        const points = controls(cmd.curve_id)
+        return { type: cmd.type, data: { start: points[0], end: points[2] } }
+      }
+      if (cmd.type === 'entity_get_parent_id')
+        return { type: cmd.type, data: { entity_id: 'body' } }
+      if (cmd.type === 'solid3d_get_common_edge') {
+        const index = selections.findIndex((s) =>
+          cmd.face_ids.includes(s.entityRef.side_faces[0])
+        )
+        return { type: cmd.type, data: { edge: `rim-${index}` } }
+      }
+      if (cmd.type === 'bounding_box') {
+        const scale = baseUnitToMm(cmd.output_unit ?? 'mm')
+        const id = cmd.entity_ids[0]
+        const isRim = id?.startsWith('rim-')
+        const sign = id === 'rim-0' ? 1 : -1
+        const center = isRim
+          ? point(sign * 10, sign * 10, id === 'rim-0' ? 2 : 7)
+          : point(0, 0, 3.5)
+        const dimensions = point(
+          isRim ? 20 : 40,
+          isRim ? 20 : 40,
+          isRim ? 0 : 7
+        )
+        return {
+          type: cmd.type,
+          data: {
+            center: {
+              x: center.x / scale,
+              y: center.y / scale,
+              z: center.z / scale,
+            },
+            dimensions: {
+              x: Math.abs(dimensions.x) / scale,
+              y: Math.abs(dimensions.y) / scale,
+              z: Math.abs(dimensions.z) / scale,
+            },
+          },
+        }
+      }
+    })
+    try {
+      for (const hasLiveId of [true, false]) {
+        const result = await modelingCommandCodemods['GDT Distance'].run({
+          ast,
+          kclManager,
+          wasmInstance: instance,
+          args: {
+            objects: {
+              graphSelections: selections.map((s) => ({
+                ...s,
+                engineEntityId: hasLiveId ? s.engineEntityId : undefined,
+              })),
+              otherSelections: [],
+            },
+          },
+        })
+        if (result instanceof Error) throw result
+        const code = recast(result.modifiedAst, instance)
+        if (code instanceof Error) throw code
+        expect(code).toContain('gdt::distance(')
+        expect(code).toContain(`framePlane = ${expected}`)
+        expect(code).toContain(`framePosition = [0${unit},`)
+        expect(code).toContain('firstRegion.tags.rim')
+        expect(code).toContain('secondRegion.tags.rim')
+        await enginelessExecutor(assertParse(code, instance), rustContext)
+      }
+    } finally {
+      query.mockRestore()
+    }
+  }
+)
 
 it('places YZ hole rims and skips curve queries for an explicit position', async () => {
   const { instance, rustContext, kclManager, engineCommandManager } =
@@ -254,11 +387,10 @@ plate = extrude(profileRegion, length = 5mm)`,
           },
         },
       })
-      expect(closedRim).toBeInstanceOf(Error)
-      expect(closedRim).toHaveProperty(
-        'message',
-        expect.stringContaining('closed edge')
-      )
+      if (closedRim instanceof Error) throw closedRim
+      const diameterCode = recast(closedRim.modifiedAst, instance)
+      expect(diameterCode).toContain('gdt::diameter(')
+      expect(diameterCode).not.toContain('gdt::distance(')
     }
 
     await enginelessExecutor(assertParse(code, instance), rustContext)
