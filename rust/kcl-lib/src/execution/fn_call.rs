@@ -1,6 +1,7 @@
 use indexmap::IndexMap;
 use kcl_api::Group;
 use kcl_api::OpArg;
+use kittycad_modeling_cmds::KclVersion;
 
 use crate::CompilationIssue;
 use crate::NodePath;
@@ -1048,7 +1049,11 @@ fn type_check_params_kw(
 
             if let Some(pipe) = args.pipe_value {
                 // But there is a pipeline
-                let pipe = coerce_input_arg(fn_name, fn_def, ty.as_ref(), pipe, exec_state)?;
+                let pipe = if exec_state.entry_point_version_at_least(KclVersion::V4Preview) {
+                    coerce_input_arg(fn_name, fn_def, ty.as_ref(), pipe, exec_state)?
+                } else {
+                    pipe
+                };
                 result.unlabeled = vec![(None, pipe)];
             } else if let Some(arg) = args.labeled.swap_remove(name) {
                 // Mistakenly labelled
@@ -1613,35 +1618,47 @@ msg2 = makeMessage(prefix = 1, suffix = 3)"#;
         )
     }
 
-    #[tokio::test(flavor = "multi_thread")]
-    async fn piped_input_is_coerced() {
-        let program = r#"@settings(kclVersion = 3.0)
-
-fn echoString(@value: string): any {
+    const ECHO_STRING: &str = r#"fn echoString(@value: string): any {
   return value
-}
+}"#;
 
-direct = echoString(["hello"])
+    const ARRAY_CALLS: &str = r#"direct = echoString(["hello"])
 piped = ["hello"] |> echoString()"#;
-        let result = parse_execute(program).await.unwrap();
-        for name in ["direct", "piped"] {
-            let KclValue::String { value, .. } = get_var(&result, name) else {
-                panic!("expected `{name}` to be a string");
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn piped_input_is_preserved_before_kcl_4() {
+        for version in ["1.0", "2.0", "3.0-preview", "3.0"] {
+            let decl = format!("@settings(kclVersion = \"{version}\")\n{ECHO_STRING}");
+            let program = format!("{decl}\n{ARRAY_CALLS}\npipedBool = true |> echoString()");
+            let result = parse_execute(&program).await.unwrap();
+            assert_eq!(get_var(&result, "direct").as_str(), Some("hello"), "KCL {version}");
+            let piped = get_var(&result, "piped");
+            let Some([item]) = piped.as_slice() else {
+                panic!("expected a single-element array in KCL {version}");
             };
-            assert_eq!(value, "hello", "`{name}`");
+            assert_eq!(item.as_str(), Some("hello"), "KCL {version}");
+            assert_eq!(get_var(&result, "pipedBool").as_bool(), Some(true), "KCL {version}");
+
+            let direct_err = parse_execute(&format!("{decl}\nx = echoString(true)"))
+                .await
+                .unwrap_err();
+            assert!(matches!(direct_err, KclError::Argument { .. }), "KCL {version}");
         }
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn piped_input_type_mismatch_errors_like_direct_call() {
-        let decl = r#"@settings(kclVersion = 3.0)
+    async fn piped_input_is_coerced_like_direct_input_in_kcl_4() {
+        let decl = format!("@settings(kclVersion = \"4.0-preview\")\n{ECHO_STRING}");
+        let result = parse_execute(&format!("{decl}\n{ARRAY_CALLS}")).await.unwrap();
+        for name in ["direct", "piped"] {
+            assert_eq!(get_var(&result, name).as_str(), Some("hello"), "{name}");
+        }
 
-fn echoString(@value: string): any {
-  return value
-}
-"#;
-        let direct_err = parse_execute(&format!("{decl}x = echoString(true)")).await.unwrap_err();
-        let piped_err = parse_execute(&format!("{decl}x = true |> echoString()"))
+        let direct_err = parse_execute(&format!("{decl}\nx = echoString(true)"))
+            .await
+            .unwrap_err();
+        assert!(matches!(direct_err, KclError::Argument { .. }));
+        let piped_err = parse_execute(&format!("{decl}\nx = true |> echoString()"))
             .await
             .unwrap_err();
         assert_eq!(piped_err.message(), direct_err.message());
