@@ -3,7 +3,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import type { KclManager } from '@src/lang/KclManager'
 import { EngineConnectionManagerEvents } from '@src/lib/engineConnection/utils'
-import { reportRejection } from '@src/lib/trap'
+import { reportRejection, trap } from '@src/lib/trap'
 import { uuidv4 } from '@src/lib/utils'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { EngineSceneViewExtensionProps } from '@src/registry/contracts/engineScene'
@@ -54,6 +54,8 @@ const tabs: ReadonlyArray<{ id: ReportTab; label: string }> = [
 ]
 const buttonStyle =
   'rounded border b-4 bg-2 px-2.5 py-1 text-sm text-1 hover:bg-3 disabled:opacity-50'
+// Text-to-CAD's default limit for a JSON attachment.
+const maxZookeeperReportBytes = 64 * 1024
 const featureGroupLabels: Record<string, string> = {
   Pocket: 'Pockets and recesses',
   Boss: 'Bosses',
@@ -93,7 +95,15 @@ type Status =
 export function DfmReview({
   modelingState,
   modelingSend,
-}: EngineSceneViewExtensionProps) {
+  prepareZookeeperDraft,
+}: EngineSceneViewExtensionProps & {
+  prepareZookeeperDraft?: (
+    editor: KclManager,
+    prompt: string,
+    files: File[],
+    isCurrent: () => boolean
+  ) => Error | undefined
+}) {
   useSignals()
   const {
     kclManager,
@@ -338,6 +348,45 @@ export function DfmReview({
 
   const reports = 'reports' in status ? status.reports : undefined
   const displayedRun = 'reports' in status ? status.run : undefined
+  function draftZookeeperReview() {
+    if (!reports || !displayedRun || !prepareZookeeperDraft) return
+    if (
+      activeRun.current !== displayedRun ||
+      !isReviewSceneCurrent(displayedRun.scene)
+    ) {
+      trap(
+        new Error('The model changed. Refresh the DfM report and try again.')
+      )
+      return
+    }
+
+    const file = new File(
+      [JSON.stringify(reports.dfmReport)],
+      `dfm-report-${uuidv4().slice(0, 8)}.json`,
+      { type: 'application/json' }
+    )
+    if (file.size > maxZookeeperReportBytes) {
+      trap(new Error('This DfM report is too large to attach to Zookeeper.'))
+      return
+    }
+
+    const prompt = [
+      `Read the attached DfM report (${file.name}) and review it without changing the model.`,
+      'Use the attached report as the source for findings about the analyzed snapshot.',
+      'List the actionable findings from highest to lowest severity and group related findings by rule or feature.',
+      'Explain each group using the reported evidence and ask specific design-intent questions where the answers would affect which changes make sense.',
+      'Group unevaluated checks separately and explain which inputs are missing. Keep passed checks out of the action list.',
+      'End with this exact question on its own line.',
+      '',
+      'Which of these would you like to address?',
+    ].join('\n')
+    trap(
+      prepareZookeeperDraft(kclManager, prompt, [file], () =>
+        isReviewSceneCurrent(displayedRun.scene)
+      )
+    )
+  }
+
   const rows = reports?.rows[tab]
   const localRenderer = kclManager.sceneInfra.localRenderer
   const featureRows = reports?.rows.features
@@ -801,16 +850,32 @@ export function DfmReview({
                 </select>
               </label>
             )}
-            <button
-              type="button"
-              className={buttonStyle}
-              disabled={!ready || 'loading' in status}
-              onClick={() => {
-                runReports(body, true).catch(reportRejection)
-              }}
-            >
-              {reports ? 'Refresh reports' : 'Run reports'}
-            </button>
+            <div className="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                className={buttonStyle}
+                disabled={!ready || 'loading' in status}
+                onClick={() => {
+                  runReports(body, true).catch(reportRejection)
+                }}
+              >
+                {reports ? 'Refresh reports' : 'Run reports'}
+              </button>
+              <button
+                type="button"
+                className={`${buttonStyle} inline-flex items-center gap-1.5`}
+                disabled={!ready || !reports || !prepareZookeeperDraft}
+                title="Prepare a draft in Zookeeper"
+                onClick={draftZookeeperReview}
+              >
+                <CustomIcon
+                  name="sparkles"
+                  aria-hidden="true"
+                  className="size-4"
+                />
+                Send to Zookeeper
+              </button>
+            </div>
           </div>
           <div
             role="tablist"

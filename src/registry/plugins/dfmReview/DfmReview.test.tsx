@@ -86,10 +86,14 @@ function renderReview(
     graphSelections = [{ entityRef: { type: 'face', face_id: floor } }],
     artifactGraph = new Map(),
     bodies = { 'body-a': 'solid', 'body-b': 'solid' },
+    prepareZookeeperDraft,
   }: {
     graphSelections?: Selections['graphSelections']
     artifactGraph?: ArtifactGraph
     bodies?: Record<string, BodyType>
+    prepareZookeeperDraft?: React.ComponentProps<
+      typeof DfmReview
+    >['prepareZookeeperDraft']
   } = {}
 ) {
   vi.stubGlobal('electron', { pluginIpc: { invoke } })
@@ -199,6 +203,7 @@ function renderReview(
         modelingSend,
         sketchSolveDimming: 0,
         setSketchSolveDimming: vi.fn(),
+        prepareZookeeperDraft,
       } as unknown as EngineSceneViewExtensionProps)}
     />
   )
@@ -225,6 +230,47 @@ function renderReview(
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+})
+
+test('uses the verified report to prepare a read-only Zookeeper draft', async () => {
+  const prepareZookeeperDraft =
+    vi.fn<
+      NonNullable<
+        React.ComponentProps<typeof DfmReview>['prepareZookeeperDraft']
+      >
+    >()
+  const { kclManager, isExecutingSignal } = renderReview(
+    vi.fn().mockResolvedValue(report),
+    { prepareZookeeperDraft }
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
+  const send = screen.getByRole('button', { name: 'Send to Zookeeper' })
+  expect(send).toBeDisabled()
+  await waitFor(() => expect(send).toBeEnabled())
+  fireEvent.click(send)
+
+  const [[editor, prompt, files, isCurrent]] = prepareZookeeperDraft.mock.calls
+  expect(editor).toBe(kclManager)
+  expect(send.querySelector('svg[aria-label="sparkles"]')).not.toBeNull()
+  expect(prompt).toContain('highest to lowest severity')
+  expect(prompt).toContain('design-intent questions')
+  expect(prompt).toContain('without changing the model')
+  expect(prompt.endsWith('Which of these would you like to address?')).toBe(
+    true
+  )
+  expect(files).toHaveLength(1)
+  expect(prompt).toContain(files[0].name)
+  expect(files[0].type).toBe('application/json')
+  expect(JSON.parse(await files[0].text())).toEqual(report.dfmReport)
+  expect(isCurrent()).toBe(true)
+
+  act(() => {
+    isExecutingSignal.value = true
+  })
+  expect(isCurrent()).toBe(false)
+  expect(send).toBeDisabled()
+  fireEvent.click(send)
+  expect(prepareZookeeperDraft).toHaveBeenCalledTimes(1)
 })
 
 test('exports the selected face parent and links report rows to live faces', async () => {

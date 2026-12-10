@@ -14,13 +14,14 @@ import { isImageMimetype } from '@src/lib/mimeTypes'
 import { fileNameHasExtension, getEXTWithPeriod } from '@src/lib/paths'
 import { dataUrlToFile } from '@src/lib/screenshot'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
-import { err, reportRejection } from '@src/lib/trap'
+import { err, reportRejection, trap } from '@src/lib/trap'
 import { isNonNullable } from '@src/lib/utils'
 import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { ZookeeperConnectionErrorBanner } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
 import { submitPromptOnEnter } from '@src/lib/zookeeper/components/promptKeyboard'
+import { zookeeperDraftService } from '@src/lib/zookeeper/registry/contract'
 import type { QueuedMessage } from '@src/lib/zookeeper/registry/controller'
 import {
   type Conversation,
@@ -322,6 +323,16 @@ interface ZookeeperConversationInputProps {
   modeScopeKey?: string
 }
 
+function deduplicateFileName(name: string, existingNames: string[]): string {
+  if (!existingNames.includes(name)) return name
+  const dotIndex = name.lastIndexOf('.')
+  const base = dotIndex !== -1 ? name.slice(0, dotIndex) : name
+  const ext = dotIndex !== -1 ? name.slice(dotIndex) : ''
+  let i = 1
+  while (existingNames.includes(`${base}-${i}${ext}`)) i++
+  return `${base}-${i}${ext}`
+}
+
 export const ZookeeperConversationInput = (
   props: ZookeeperConversationInputProps
 ) => {
@@ -335,7 +346,7 @@ export const ZookeeperConversationInput = (
   const userHasPickedMode = useRef(false)
   const lastModeScopeKey = useRef(props.modeScopeKey)
   const [attachments, setAttachments] = useState<
-    { file: File; isPastedText: boolean }[]
+    { file: File; isPastedText: boolean; isCurrent?: () => boolean }[]
   >([])
   const [isDraggingOver, setIsDraggingOver] = useState(false)
   const [isZoodleActive, setIsZoodleActive] = useState(false)
@@ -400,6 +411,18 @@ export const ZookeeperConversationInput = (
     if (!value && attachments.length === 0) return
     if (!refDiv.current) return
 
+    const obsolete = attachments.find(
+      ({ isCurrent }) => isCurrent && !isCurrent()
+    )
+    if (obsolete) {
+      trap(
+        new Error(
+          `${obsolete.file.name} is out of date. Remove it and run DfM Review again for an updated report.`
+        )
+      )
+      return
+    }
+
     props.onProcess(
       value,
       getSelectableModeOption(mode, modeOptions)?.id,
@@ -409,46 +432,49 @@ export const ZookeeperConversationInput = (
     setAttachments([])
   }
 
-  const deduplicateFileName = (
-    name: string,
-    existingNames: string[]
-  ): string => {
-    if (!existingNames.includes(name)) return name
-    const dotIndex = name.lastIndexOf('.')
-    const base = dotIndex !== -1 ? name.slice(0, dotIndex) : name
-    const ext = dotIndex !== -1 ? name.slice(dotIndex) : ''
-    let i = 1
-    while (existingNames.includes(`${base}-${i}${ext}`)) i++
-    return `${base}-${i}${ext}`
-  }
-
-  const appendAttachments = (
-    files: File[],
-    { isPastedText = false }: { isPastedText?: boolean } = {}
-  ) => {
-    if (!files.length) return
-    setAttachments((current) => {
-      const next = [...current]
-      for (const file of files) {
-        const newName = deduplicateFileName(
-          file.name,
-          next.map((f) => f.file.name)
-        )
-        if (newName !== file.name) {
-          next.push({
-            file: new File([file], newName, {
-              type: file.type,
-              lastModified: file.lastModified,
-            }),
-            isPastedText,
-          })
-        } else {
-          next.push({ file, isPastedText })
+  const appendAttachments = useCallback(
+    (
+      files: File[],
+      {
+        isPastedText = false,
+        isCurrent,
+      }: { isPastedText?: boolean; isCurrent?: () => boolean } = {}
+    ) => {
+      if (!files.length) return
+      setAttachments((current) => {
+        const next = [...current]
+        for (const file of files) {
+          const newName = deduplicateFileName(
+            file.name,
+            next.map((f) => f.file.name)
+          )
+          const namedFile =
+            newName === file.name
+              ? file
+              : new File([file], newName, {
+                  type: file.type,
+                  lastModified: file.lastModified,
+                })
+          next.push({ file: namedFile, isPastedText, isCurrent })
         }
+        return next
+      })
+    },
+    []
+  )
+  const draftService = registry.optional(zookeeperDraftService)
+  const projectPath = props.modeScopeKey
+  useEffect(() => {
+    if (!projectPath) return
+    return draftService?.subscribeToDraft(
+      projectPath,
+      ({ prompt, files, isCurrent }) => {
+        setValue((current) => (current ? `${current}\n\n${prompt}` : prompt))
+        appendAttachments(files, { isCurrent })
+        refDiv.current?.focus()
       }
-      return next
-    })
-  }
+    )
+  }, [appendAttachments, draftService, projectPath])
 
   const appendDataUrlAttachment = (dataUrl: string, fileName: string) => {
     const file = dataUrlToFile(dataUrl, fileName)

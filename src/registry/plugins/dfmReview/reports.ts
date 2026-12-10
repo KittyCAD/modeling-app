@@ -104,6 +104,7 @@ export interface ReportRow {
 }
 
 export interface ReviewReports {
+  dfmReport: Record<string, unknown>
   rows: Record<ReportTab, ReportRow[]>
   summary: Record<ReportTab, string>
   partCoverage: string
@@ -175,7 +176,8 @@ function approachLabel(value: unknown) {
     !isArray(value) ||
     value.length !== 3 ||
     !value.every(
-      (component) => typeof component === 'number' && Number.isFinite(component)
+      (component): component is number =>
+        typeof component === 'number' && Number.isFinite(component)
     )
   )
     return undefined
@@ -391,6 +393,7 @@ export function parseReviewReports(
   const reported = findingRows.filter((row) => row.category !== ok.label)
   const passed = findingRows.filter((row) => row.category === ok.label)
   return {
+    dfmReport,
     rows: {
       features: [...featureRows, ...coverageRows],
       dfm: [...reported, ...passed, ...coverageRows],

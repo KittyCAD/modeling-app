@@ -88,11 +88,13 @@ import {
 } from 'plankton'
 import {
   ZOOKEEPER_PROJECT_DRAWER,
+  zookeeperDraftService,
   zookeeperHomeService,
   zookeeperQuickPromptService,
   conversationKey,
   type PreparingQuickPrompt,
   type ConversationAction,
+  type ZookeeperComposerDraft,
   type ZookeeperHomeService,
 } from '@src/lib/zookeeper/registry/contract'
 import { lazy, type PropsWithChildren, Suspense } from 'react'
@@ -231,10 +233,54 @@ export function createZookeeperRuntime(
     const project = currentProject.value
     return project && isReadOnly(project.path) ? project : undefined
   })
+  const draftTarget = computed(() => {
+    const project = currentZdsProject.value
+    const projectPath = currentProject.value?.path
+    const editor = project?.executingEditor.value
+    const filePath = project?.executingFileEntry.value?.path
+    if (projectPath && editor && filePath && editor.path === filePath) {
+      return { projectPath, editor, filePath }
+    }
+  })
+  type DraftTarget = NonNullable<typeof draftTarget.value>
+  const pendingDraft = signal<{
+    target: DraftTarget
+    draft: ZookeeperComposerDraft
+  }>()
+  function canUseDrafts() {
+    const auth = services.auth.value
+    return (
+      !disposed &&
+      auth?.isLoggedIn.value === true &&
+      Boolean(auth.token.value?.trim())
+    )
+  }
+  function canWriteDraftProject(path: string) {
+    const storage = services.projectSession.value?.storageFor(path)
+    return (
+      !storage?.readOnly?.value &&
+      storage?.writeAvailability.value.writable === true
+    )
+  }
+  function isCurrentDraftTarget(target: DraftTarget) {
+    const activeTarget = draftTarget.value
+    return (
+      activeTarget?.projectPath === target.projectPath &&
+      activeTarget.editor === target.editor &&
+      activeTarget.filePath === target.filePath &&
+      canUseDrafts() &&
+      canWriteDraftProject(target.projectPath)
+    )
+  }
+  const currentDraft = computed(() => {
+    const pending = pendingDraft.value
+    return pending && isCurrentDraftTarget(pending.target) ? pending : undefined
+  })
   const activations = new Map<string, ZookeeperActivation>()
   let disposed = false
   let stopObserver: (() => void) | undefined
   let stopModificationObserver: (() => void) | undefined
+  let stopDraftObserver: (() => void) | undefined
   let previousEditor:
     | {
         projectPath: string
@@ -667,11 +713,57 @@ export function createZookeeperRuntime(
       if (isPreparing()) cancelPreparingQuickPrompt(key)
     }
   }
+
+  function stageDraft(
+    editor: ZookeeperSessionEditor,
+    draft: ZookeeperComposerDraft
+  ): Error | undefined {
+    if (!canUseDrafts()) {
+      return new Error('Sign in to use Zookeeper.')
+    }
+    const target = draftTarget.peek()
+    if (!target || target.editor !== editor) {
+      return new Error(
+        'The report is for a different model. Run reports again.'
+      )
+    }
+    if (!canWriteDraftProject(target.projectPath)) {
+      return new Error('Zookeeper needs edit access to the open project.')
+    }
+    if (!draft.isCurrent()) {
+      return new Error('The DfM report is out of date. Run reports again.')
+    }
+    pendingDraft.value = {
+      target,
+      draft: {
+        ...draft,
+        isCurrent: () => isCurrentDraftTarget(target) && draft.isCurrent(),
+      },
+    }
+  }
+
+  function subscribeToDraft(
+    projectPath: string,
+    apply: (draft: ZookeeperComposerDraft) => void
+  ) {
+    return effect(() => {
+      const pending = currentDraft.value
+      if (pending?.target.projectPath !== projectPath) return
+      pendingDraft.value = undefined
+      if (pending.draft.isCurrent()) apply(pending.draft)
+    })
+  }
+
   const observe = () => {
     if (disposed || stopObserver) {
       return
     }
     stopObserver = effect(reconcile)
+    stopDraftObserver = effect(() => {
+      if (pendingDraft.value && !currentDraft.value) {
+        pendingDraft.value = undefined
+      }
+    })
     stopModificationObserver = effect(() => {
       const project = currentZdsProject.value
       const projectPath = project?.projectIORefSignal?.value.path
@@ -707,6 +799,8 @@ export function createZookeeperRuntime(
     preparingQuickPrompts,
     cancelConversation,
     runConversationAction,
+    stageDraft,
+    subscribeToDraft,
     start: observe,
     dispose() {
       if (runtimeDisposal) {
@@ -714,7 +808,9 @@ export function createZookeeperRuntime(
       }
       disposed = true
       stopObserver?.()
+      stopDraftObserver?.()
       stopModificationObserver?.()
+      pendingDraft.value = undefined
       clearTimeout(controllerLoadRetry)
       deactivateAll()
       runtimeDisposal = waitForDisposals([
@@ -770,6 +866,7 @@ export function ZookeeperPaneOutlet({
   return (
     <Suspense fallback={fallback}>
       <ZookeeperConversationPaneWrapper
+        key={projectPath}
         layout={layout}
         onClose={onClose}
         {...pane}
@@ -1085,6 +1182,20 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       },
       items: [
         provide(zookeeperHomeService, home),
+        provide(zookeeperDraftService, {
+          prepareForCurrentEditor(editor, prompt, files, isCurrent) {
+            const layoutService = layout.peek()
+            if (!layoutService) return new Error('Zookeeper is unavailable.')
+            const error = runtime.stageDraft(editor, {
+              prompt,
+              files,
+              isCurrent,
+            })
+            if (error) return error
+            layoutService.openPane(DefaultLayoutPaneID.Zookeeper)
+          },
+          subscribeToDraft: runtime.subscribeToDraft,
+        }),
         contribute(layoutAreaLibraryFacet, () => areaLibrary.value),
         contribute(
           engineSceneStreamClassNamesFacet,

@@ -20,6 +20,7 @@ import {
   within,
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import toast from 'react-hot-toast'
 
 const bootMockState = vi.hoisted<{
   registry: Registry | undefined
@@ -62,6 +63,10 @@ import {
   ZookeeperConversation,
   type ZookeeperConversationProps,
 } from '@src/lib/zookeeper/components/ZookeeperConversation'
+import {
+  zookeeperDraftService,
+  type ZookeeperComposerDraft,
+} from '@src/lib/zookeeper/registry/contract'
 import type {
   Conversation,
   MlCopilotModeId,
@@ -74,11 +79,16 @@ import {
 } from '@src/registry/contracts/engineScene'
 import { viewportScreenshotService } from '@src/registry/contracts/viewportScreenshot'
 import { ZOODLE_BRUSH_SIZE_DEFAULT_PX } from '@src/registry/contracts/zoodle'
-import { factory as defineFactory, provide, Registry } from 'plankton'
+import {
+  factory as defineFactory,
+  provide,
+  Registry,
+  type Extension,
+} from 'plankton'
 
 const captureViewportScreenshot = vi.fn<() => string>()
 
-const configureTestRegistry = async () => {
+const configureTestRegistry = async (extensions: readonly Extension[] = []) => {
   const registry = new Registry()
   await registry.configure([
     provide(viewportScreenshotService, { capture: captureViewportScreenshot }),
@@ -88,6 +98,7 @@ const configureTestRegistry = async () => {
         items: [],
       }),
     }),
+    ...extensions,
   ])
   bootMockState.registry = registry
   return registry
@@ -169,6 +180,100 @@ describe('ZookeeperConversation', () => {
     fireEvent.keyDown(prompt, { key: 'Enter' })
     expect(onProcess.mock.calls).toEqual([['Make a bracket', undefined, []]])
   })
+
+  test.each(['current', 'obsolete'])(
+    'adds a prepared report to the draft and handles a %s report on Send',
+    async (reportStatus) => {
+      const release = vi.fn()
+      const subscribeToDraft = vi.fn(
+        (_path: string, _apply: (draft: ZookeeperComposerDraft) => void) =>
+          release
+      )
+      await configureTestRegistry([
+        provide(zookeeperDraftService, {
+          prepareForCurrentEditor: vi.fn(),
+          subscribeToDraft,
+        }),
+      ])
+      const onProcess = vi.fn()
+      const { unmount } = render(
+        <ZookeeperConversation
+          isLoading={false}
+          conversation={{ exchanges: [] }}
+          contexts={[]}
+          onProcess={onProcess}
+          onCancel={vi.fn()}
+          onReconnect={vi.fn()}
+          needsReconnect={false}
+          hasPromptCompleted={true}
+          isProcessing={false}
+          queue={[]}
+          onRemoveFromQueue={vi.fn()}
+          onSteer={vi.fn()}
+          modeScopeKey="/project"
+        />
+      )
+      const textarea = screen.getByTestId('ml-ephant-conversation-input')
+      const notes = new File(['Keep the mounting holes.'], 'notes.txt')
+      fireEvent.change(textarea, { target: { value: 'Review my bracket.' } })
+      fireEvent.drop(textarea, { dataTransfer: { files: [notes] } })
+
+      const report = new File(['Report findings'], 'dfm-report.json')
+      let reportIsCurrent = true
+      const [projectPath, applyDraft] = subscribeToDraft.mock.calls[0]
+      expect(projectPath).toBe('/project')
+      act(() =>
+        applyDraft({
+          prompt: 'Review the attached report.',
+          files: [report],
+          isCurrent: () => reportIsCurrent,
+        })
+      )
+
+      expect(textarea).toHaveFocus()
+      expect(textarea).toHaveValue(
+        'Review my bracket.\n\nReview the attached report.'
+      )
+      expect(
+        screen.getByRole('button', { name: 'Remove notes.txt' })
+      ).toBeVisible()
+      expect(
+        screen.getByRole('button', { name: 'Remove dfm-report.json' })
+      ).toBeVisible()
+      expect(onProcess).not.toHaveBeenCalled()
+
+      const editedDraft =
+        'Review my bracket.\n\nReview the report and preserve its hole pattern.'
+      fireEvent.change(textarea, { target: { value: editedDraft } })
+      const send = screen.getByTestId('ml-ephant-conversation-input-button')
+      if (reportStatus === 'obsolete') {
+        reportIsCurrent = false
+        const showError = vi.spyOn(toast, 'error').mockImplementation(() => '')
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        fireEvent.click(send)
+        expect(onProcess).not.toHaveBeenCalled()
+        expect(showError).toHaveBeenCalledWith(
+          expect.stringContaining('dfm-report.json is out of date'),
+          { id: 'error' }
+        )
+        expect(textarea).toHaveValue(editedDraft)
+        expect(
+          screen.getByRole('button', { name: 'Remove notes.txt' })
+        ).toBeVisible()
+        fireEvent.click(
+          screen.getByRole('button', { name: 'Remove dfm-report.json' })
+        )
+      }
+      fireEvent.click(send)
+      expect(onProcess).toHaveBeenCalledExactlyOnceWith(
+        editedDraft,
+        undefined,
+        reportStatus === 'current' ? [notes, report] : [notes]
+      )
+      unmount()
+      expect(release).toHaveBeenCalledOnce()
+    }
+  )
 
   test('loads older messages without moving the visible exchange or resetting its card while activity arrives', () => {
     const latest: Conversation['exchanges'][number] = {

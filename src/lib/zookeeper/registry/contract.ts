@@ -47,3 +47,22 @@ export const { zookeeperHomeService } = zookeeperHomeContract
 export const zookeeperQuickPromptService = service<{
   openWithPrompt: (file: string, prompt: string) => Promise<void>
 }>('zookeeper.quickPrompt')
+
+export interface ZookeeperComposerDraft {
+  prompt: string
+  files: File[]
+  isCurrent: () => boolean
+}
+
+export const zookeeperDraftService = service<{
+  prepareForCurrentEditor: (
+    editor: ZookeeperSessionEditor,
+    prompt: string,
+    files: File[],
+    isCurrent: () => boolean
+  ) => Error | undefined
+  subscribeToDraft(
+    projectPath: string,
+    apply: (draft: ZookeeperComposerDraft) => void
+  ): () => void
+}>('zookeeper.draft')

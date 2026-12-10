@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals-core'
+import { computed, signal } from '@preact/signals-core'
 import type { KclManager } from '@src/lang/KclManager'
 import type { BillingRegistryService } from '@src/lib/billing'
 import { billingService } from '@src/lib/billing/registry/contract'
@@ -13,6 +13,7 @@ import {
 } from '@src/lib/projectLibraries'
 import type { ZDSProject } from '@src/lib/projectSession'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
+import type { ZookeeperComposerDraft } from '@src/lib/zookeeper/registry/contract'
 import type {
   ZookeeperSessionController,
   ZookeeperSessionControllerDependencies,
@@ -94,9 +95,10 @@ function createServices({
   const readOnly = signal(false)
   const projectFixture = createProject(projectPath)
   const currentProject = signal<ZDSProject | undefined>(projectFixture.project)
+  const writeAvailability = computed(() => ({ writable: !readOnly.value }))
   const projectSession = {
     project: currentProject,
-    storageFor: () => ({ readOnly }),
+    storageFor: () => ({ readOnly, writeAvailability }),
   } as unknown as ProjectSessionService
   let settingsProjectPath = projectPath
   const currentSettings = signal({
@@ -197,6 +199,81 @@ async function startRuntime(
 }
 
 describe('Zookeeper runtime', () => {
+  it('delivers a draft once while the executing editor remains current', async () => {
+    const { currentProject, projectFixture, readOnly, services } =
+      createServices()
+    const { runtime } = await startRuntime(services)
+    const { kclManager } = projectFixture
+    const other = createProject('/other')
+    const draft = {
+      files: [new File(['report'], 'dfm-report.json')],
+      prompt: 'Review the DfM report.',
+      isCurrent: () => true,
+    }
+
+    try {
+      expect(runtime.stageDraft(other.kclManager, draft)).toBeInstanceOf(Error)
+      expect(runtime.stageDraft(kclManager, draft)).toBeUndefined()
+      const apply = vi.fn<(draft: ZookeeperComposerDraft) => void>()
+      runtime.subscribeToDraft('/other', apply)()
+      expect(apply).not.toHaveBeenCalled()
+      runtime.subscribeToDraft('/project', apply)()
+      runtime.subscribeToDraft('/project', apply)()
+      expect(apply).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ files: draft.files, prompt: draft.prompt })
+      )
+      const [draftInComposer] = apply.mock.calls[0]
+      expect(draftInComposer.isCurrent()).toBe(true)
+
+      apply.mockClear()
+      expect(runtime.stageDraft(kclManager, draft)).toBeUndefined()
+      currentProject.value = other.project
+      currentProject.value = projectFixture.project
+      runtime.subscribeToDraft('/project', apply)()
+      expect(apply).not.toHaveBeenCalled()
+
+      expect(runtime.stageDraft(kclManager, draft)).toBeUndefined()
+      projectFixture.executingEditor.value =
+        createProject('/project').kclManager
+      expect(draftInComposer.isCurrent()).toBe(false)
+      projectFixture.executingEditor.value = kclManager
+      runtime.subscribeToDraft('/project', apply)()
+      expect(apply).not.toHaveBeenCalled()
+
+      readOnly.value = true
+      expect(draftInComposer.isCurrent()).toBe(false)
+      expect(runtime.stageDraft(kclManager, draft)).toBeInstanceOf(Error)
+    } finally {
+      await runtime.dispose()
+    }
+  })
+
+  it('drops a report that became obsolete before the draft was opened', async () => {
+    const { projectFixture, services } = createServices()
+    const { runtime } = await startRuntime(services)
+    const { kclManager } = projectFixture
+    let reportIsCurrent = false
+    const draft = {
+      files: [new File(['report'], 'dfm-report.json')],
+      prompt: 'Review the DfM report.',
+      isCurrent: () => reportIsCurrent,
+    }
+
+    try {
+      expect(runtime.stageDraft(kclManager, draft)).toBeInstanceOf(Error)
+      reportIsCurrent = true
+      expect(runtime.stageDraft(kclManager, draft)).toBeUndefined()
+      reportIsCurrent = false
+      const apply = vi.fn()
+      runtime.subscribeToDraft('/project', apply)()
+      reportIsCurrent = true
+      runtime.subscribeToDraft('/project', apply)()
+      expect(apply).not.toHaveBeenCalled()
+    } finally {
+      await runtime.dispose()
+    }
+  })
+
   it('provides only live projects from configured directory libraries', async () => {
     const { services } = createServices({
       librarySettings: [
