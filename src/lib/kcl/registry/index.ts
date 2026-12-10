@@ -53,6 +53,7 @@ import {
   type KclViewExecution,
 } from '@src/lib/kcl/modeling/viewExecution'
 import { createKclExecution } from '@src/lib/kcl/execution/executor'
+import { createIfcExecutor } from '@src/lib/ifcSpike/registry'
 import { defineDrawingsView } from '@src/lib/kcl/drawings/registry'
 import { defineVariablesView } from '@src/lib/kcl/registry/variables'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
@@ -134,6 +135,17 @@ export const kclEditorsExtension = factory({
       })
       return Promise.all([captured, extensions]).then(([snapshot]) => snapshot)
     }, sources.revision)
+    const ifc = createIfcExecutor(
+      sources,
+      () => executorsInput.executorsService.required(),
+      {
+        source: execution.capability,
+        nativeSettings,
+        settings: () => settingsInput.settingsService.required(),
+        wasm: getWasm,
+        token: () => auth.authService.current.value?.token.peek(),
+      }
+    )
     const variablesView = defineVariablesView({
       capability: execution.capability,
       getExecutors: () => executorsInput.executorsService.required(),
@@ -353,6 +365,8 @@ export const kclEditorsExtension = factory({
         contribute(executorCapabilityFacet, () => execution.capability),
         contribute(editorViewsFacet, () => modelingView),
         contribute(editorViewsFacet, () => variablesView),
+        contribute(executorCapabilityFacet, () => ifc.capability),
+        contribute(editorViewsFacet, () => ifc.view),
         withUserFeature(
           contribute(editorViewsFacet, () => drawingsView),
           'drawings'
