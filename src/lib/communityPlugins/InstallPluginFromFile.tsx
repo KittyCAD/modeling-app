@@ -1,7 +1,10 @@
 import { useRef, useState } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { PluginInstallations } from '@src/lib/communityPlugins/installations'
-import { isPluginPermission } from '@src/lib/communityPlugins/persistence'
+import {
+  isPluginPermission,
+  pluginPermissionLabels,
+} from '@src/lib/communityPlugins/persistence'
 import {
   pluginButton,
   pluginPrimaryButton,
@@ -187,7 +190,9 @@ export function InstallPluginFromFile({
                   <li key={permission}>
                     {permission === 'ui.notify'
                       ? 'Show notifications in ZDS'
-                      : `Unsupported permission: ${permission}`}
+                      : isPluginPermission(permission)
+                        ? pluginPermissionLabels[permission].title
+                        : `Unsupported permission: ${permission}`}
                   </li>
                 ))}
               </ul>

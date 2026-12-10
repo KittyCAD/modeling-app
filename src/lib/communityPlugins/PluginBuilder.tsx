@@ -11,7 +11,10 @@ import {
   pluginButton,
   pluginPrimaryButton,
 } from '@src/lib/communityPlugins/presentation'
-import { isPluginPermission } from '@src/lib/communityPlugins/persistence'
+import {
+  isPluginPermission,
+  pluginPermissionLabels,
+} from '@src/lib/communityPlugins/persistence'
 import { reportRejection } from '@src/lib/trap'
 import styles from './PluginBuilder.module.css'
 
@@ -35,6 +38,11 @@ export function PluginBuilder({
   const builderId = useId()
   const [approvedPermissions, setApprovedPermissions] = useState<string>()
   const permissions = source?.manifest.permissions ?? []
+  const notificationsOnly =
+    permissions.length === 1 && permissions[0] === 'ui.notify'
+  const approvalLabel = notificationsOnly
+    ? 'Allow this plugin to show notifications'
+    : 'Approve the requested plugin permissions'
   const supported = permissions.every(isPluginPermission)
   const permissionKey = JSON.stringify([
     source?.manifest.id,
@@ -125,8 +133,8 @@ export function PluginBuilder({
             <label className="flex cursor-pointer items-start gap-3 rounded-lg bg-2/70 p-3">
               <input
                 type="checkbox"
-                aria-label="Allow this plugin to show notifications"
-                aria-describedby={`${builderId}-notification-description`}
+                aria-label={approvalLabel}
+                aria-describedby={`${builderId}-permission-description`}
                 className="mt-0.5 h-4 w-4 shrink-0 accent-primary"
                 checked={approved}
                 onChange={(event) =>
@@ -137,17 +145,21 @@ export function PluginBuilder({
               />
               <span className="min-w-0">
                 <span className="block text-sm font-medium">
-                  Allow this plugin to show notifications
+                  {approvalLabel}
                 </span>
                 <span
-                  id={`${builderId}-notification-description`}
+                  id={`${builderId}-permission-description`}
                   className="mt-1 block text-xs leading-5 text-2"
                 >
-                  Display messages in ZDS when you run a plugin command.
+                  {permissions.filter(isPluginPermission).map((permission) => (
+                    <span key={permission} className="block">
+                      {pluginPermissionLabels[permission].description}
+                    </span>
+                  ))}
                 </span>
               </span>
               <code className="ml-auto hidden shrink-0 text-xs text-2 sm:block">
-                ui.notify
+                {permissions.join(', ')}
               </code>
             </label>
           )}
