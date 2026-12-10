@@ -228,14 +228,13 @@ extrude001 = extrude(
       }
   })
 
-  for (const streamRenderer of [false, true]) {
-    test(`Verify user can double-click to edit a sketch${streamRenderer ? ' @streamRenderer' : ''}`, async ({
-      homePage,
-      editor,
-      toolbar,
-      scene,
-    }) => {
-      const initialCode = `closedSketch = sketch(on = XZ) {
+  test(`Verify user can double-click to edit a sketch`, async ({
+    homePage,
+    editor,
+    toolbar,
+    scene,
+  }) => {
+    const initialCode = `closedSketch = sketch(on = XZ) {
   circle1 = circle(start = [var 10mm, var 5mm], center = [var 8mm, var 5mm])
 }
 openSketch = sketch(on = XY) {
@@ -247,67 +246,66 @@ openSketch = sketch(on = XY) {
 }
 `
 
-      await homePage.goToModelingScene()
+    await homePage.goToModelingScene()
+    await scene.settled()
+    await scene.waitForExecutionDoneAfter(() =>
+      editor.replaceCode('', initialCode)
+    )
+    // Match the cursor position of an initially loaded file.
+    await editor.scrollToText('closedSketch = sketch(on = XZ) {')
+
+    await test.step(`Double-click on the closed sketch`, async () => {
       await scene.settled()
-      await scene.waitForExecutionDoneAfter(() =>
-        editor.replaceCode('', initialCode)
+      await editor.closePane()
+      // Selecting the closed region keeps the sketch header active on entry.
+      const [, moveToCircle, dblClickCircle] = await scene.makeSelectionHelpers(
+        {
+          kind: 'face',
+          index: 0,
+          stream: { x: 0.63, y: 0.5, format: 'ratio' },
+        }
       )
-      // Match the cursor position of an initially loaded file.
-      await editor.scrollToText('closedSketch = sketch(on = XZ) {')
-
-      await test.step(`Double-click on the closed sketch`, async () => {
-        await scene.settled()
-        await editor.closePane()
-        // Selecting the closed region keeps the sketch header active on entry.
-        const [, moveToCircle, dblClickCircle] =
-          await scene.makeSelectionHelpers({
-            kind: 'face',
-            index: 0,
-            stream: { x: 0.63, y: 0.5, format: 'ratio' },
-          })
-        await moveToCircle()
-        await dblClickCircle()
-        await expect(toolbar.exitSketchBtn).toBeVisible()
-        await expect(toolbar.exitSketchBtn).toBeEnabled()
-        await editor.openPane()
-        await editor.expectActiveLinesToBe(['closedSketch = sketch(on = XZ) {'])
-      })
-
-      await test.step(`Exit the closed sketch and wait for scene`, async () => {
-        await toolbar.exitSketch()
-        await scene.settled()
-        await editor.closePane()
-      })
-
-      await test.step(`Double-click on the open sketch`, async () => {
-        const [, moveToOpenPath, dblClickOpenPath] =
-          await scene.makeSelectionHelpers({
-            kind: 'edge',
-            index: 3,
-            stream: { x: 0.65, y: 0.5, format: 'ratio' },
-          })
-        await moveToOpenPath()
-        await dblClickOpenPath()
-        await expect(toolbar.exitSketchBtn).toBeVisible()
-        await expect(toolbar.exitSketchBtn).toBeEnabled()
-        await editor.openPane()
-        await editor.expectActiveLinesToBe([
-          'arc3 = arc(start = [var 10mm, var 0mm], end = [var 5mm, var 5mm], center = [var 5mm, var 0mm])',
-        ])
-      })
+      await moveToCircle()
+      await dblClickCircle()
+      await expect(toolbar.exitSketchBtn).toBeVisible()
+      await expect(toolbar.exitSketchBtn).toBeEnabled()
+      await editor.openPane()
+      await editor.expectActiveLinesToBe(['closedSketch = sketch(on = XZ) {'])
     })
-  }
 
-  for (const streamRenderer of [false, true]) {
-    test(`Shift-click to select and deselect faces${streamRenderer ? ' @streamRenderer' : ''}`, async ({
-      editor,
-      toolbar,
-      page,
-      homePage,
-      scene,
-    }) => {
-      // Code samples
-      const initialCode = `sketch002 = sketch(on = XY) {
+    await test.step(`Exit the closed sketch and wait for scene`, async () => {
+      await toolbar.exitSketch()
+      await scene.settled()
+      await editor.closePane()
+    })
+
+    await test.step(`Double-click on the open sketch`, async () => {
+      const [, moveToOpenPath, dblClickOpenPath] =
+        await scene.makeSelectionHelpers({
+          kind: 'edge',
+          index: 3,
+          stream: { x: 0.65, y: 0.5, format: 'ratio' },
+        })
+      await moveToOpenPath()
+      await dblClickOpenPath()
+      await expect(toolbar.exitSketchBtn).toBeVisible()
+      await expect(toolbar.exitSketchBtn).toBeEnabled()
+      await editor.openPane()
+      await editor.expectActiveLinesToBe([
+        'arc3 = arc(start = [var 10mm, var 0mm], end = [var 5mm, var 5mm], center = [var 5mm, var 0mm])',
+      ])
+    })
+  })
+
+  test(`Shift-click to select and deselect faces`, async ({
+    editor,
+    toolbar,
+    page,
+    homePage,
+    scene,
+  }) => {
+    // Code samples
+    const initialCode = `sketch002 = sketch(on = XY) {
   line1 = line(start = [var -12mm, var -6mm], end = [var -12mm, var 6mm])
   line2 = line(start = [var -12mm, var 6mm], end = [var 12mm, var 6mm])
   coincident([line1.end, line2.start])
@@ -320,46 +318,45 @@ hide(sketch002)
 region001 = region(segments = [sketch002.line1, sketch002.line2])
 sketch001 = extrude(region001, length = -12)`
 
-      // Locators
-      const faceLocation = { x: 630, y: 290 }
+    // Locators
+    const faceLocation = { x: 630, y: 290 }
 
-      // Setup
-      await test.step(`Initial test setup`, async () => {
-        await page.setBodyDimensions({ width: 1000, height: 500 })
-        await homePage.goToModelingScene()
-        await scene.settled()
-        await scene.waitForExecutionDoneAfter(() =>
-          editor.replaceCode('', initialCode)
-        )
-        await toolbar.closePane(DefaultLayoutPaneID.Code)
-      })
-
-      // Click helpers
-
-      await test.step('Select the face (Shift-click)', async () => {
-        await page.keyboard.down('Shift')
-        const [clickOnFace] = await scene.makeSelectionHelpers({
-          kind: 'face',
-          index: 1,
-          stream: { x: faceLocation.x, y: faceLocation.y, format: 'pixels' },
-        })
-        await clickOnFace()
-        await expect(toolbar.selectionStatus).toContainText('1 face')
-        await page.keyboard.up('Shift')
-      })
-      await test.step('Deselect the face (Shift-click)', async () => {
-        await page.keyboard.down('Shift')
-        const [clickOnFace] = await scene.makeSelectionHelpers({
-          kind: 'face',
-          index: 1,
-          stream: { x: faceLocation.x, y: faceLocation.y, format: 'pixels' },
-        })
-        await clickOnFace()
-        await expect(toolbar.selectionStatus).not.toContainText('1 face')
-        await page.keyboard.up('Shift')
-      })
+    // Setup
+    await test.step(`Initial test setup`, async () => {
+      await page.setBodyDimensions({ width: 1000, height: 500 })
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', initialCode)
+      )
+      await toolbar.closePane(DefaultLayoutPaneID.Code)
     })
-  }
+
+    // Click helpers
+
+    await test.step('Select the face (Shift-click)', async () => {
+      await page.keyboard.down('Shift')
+      const [clickOnFace] = await scene.makeSelectionHelpers({
+        kind: 'face',
+        index: 1,
+        stream: { x: faceLocation.x, y: faceLocation.y, format: 'pixels' },
+      })
+      await clickOnFace()
+      await expect(toolbar.selectionStatus).toContainText('1 face')
+      await page.keyboard.up('Shift')
+    })
+    await test.step('Deselect the face (Shift-click)', async () => {
+      await page.keyboard.down('Shift')
+      const [clickOnFace] = await scene.makeSelectionHelpers({
+        kind: 'face',
+        index: 1,
+        stream: { x: faceLocation.x, y: faceLocation.y, format: 'pixels' },
+      })
+      await clickOnFace()
+      await expect(toolbar.selectionStatus).not.toContainText('1 face')
+      await page.keyboard.up('Shift')
+    })
+  })
 
   test(`Offset plane point-and-click`, async ({
     homePage,
@@ -1280,17 +1277,16 @@ fillet(extrude001, radius = 5, edges = [{ sideFaces = [region001.tags.line2, cap
     })
   })
 
-  for (const streamRenderer of [false, true]) {
-    test(`Fillet with large radius should update code even if engine fails${streamRenderer ? ' @streamRenderer' : ''}`, async ({
-      page,
-      homePage,
-      scene,
-      editor,
-      toolbar,
-      modelingDialog,
-    }) => {
-      // Create a cube with small edges that will cause some fillets to fail
-      const initialCode = `sketch001 = sketch(on = XY) {
+  test(`Fillet with large radius should update code even if engine fails`, async ({
+    page,
+    homePage,
+    scene,
+    editor,
+    toolbar,
+    modelingDialog,
+  }) => {
+    // Create a cube with small edges that will cause some fillets to fail
+    const initialCode = `sketch001 = sketch(on = XY) {
   line1 = line(start = [var 0mm, var 0mm], end = [var 0mm, var -1mm])
   line2 = line(start = [var 0mm, var -1mm], end = [var -10mm, var -1mm])
   coincident([line1.end, line2.start])
@@ -1304,79 +1300,77 @@ fillet(extrude001, radius = 5, edges = [{ sideFaces = [region001.tags.line2, cap
 }
 region001 = region(segments = [sketch001.line1, sketch001.line2])
 extrude001 = extrude(region001, length = 5)`
-      // Locators
-      // TODO: find a way to select sweepEdges in a different way
-      const edgeLocation = { x: 617, y: 283 }
+    // Locators
+    // TODO: find a way to select sweepEdges in a different way
+    const edgeLocation = { x: 617, y: 283 }
 
-      // Setup
-      await test.step(`Initial test setup`, async () => {
-        await page.setBodyDimensions({ width: 1000, height: 500 })
-        await homePage.goToModelingScene()
-        await scene.settled()
-        await scene.waitForExecutionDoneAfter(() =>
-          editor.replaceCode('', initialCode)
-        )
-        await resetView(scene)
+    // Setup
+    await test.step(`Initial test setup`, async () => {
+      await page.setBodyDimensions({ width: 1000, height: 500 })
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', initialCode)
+      )
+      await resetView(scene)
+    })
+
+    // Test
+    await test.step('Select edges and apply oversized fillet', async () => {
+      await test.step(`Select the edge`, async () => {
+        await toolbar.closePane(DefaultLayoutPaneID.Code)
+
+        const [clickOnTheEdge] = await scene.makeSelectionHelpers({
+          kind: 'edge',
+          // The shared sweep edge of region001.tags.line1 and line3.
+          index: 2,
+          stream: {
+            x: edgeLocation.x,
+            y: edgeLocation.y,
+            format: 'pixels',
+          },
+        })
+        await clickOnTheEdge()
       })
 
-      // Test
-      await test.step('Select edges and apply oversized fillet', async () => {
-        await test.step(`Select the edge`, async () => {
-          await toolbar.closePane(DefaultLayoutPaneID.Code)
+      await test.step(`Apply fillet`, async () => {
+        await page.waitForTimeout(100)
+        await toolbar.filletButton.click()
+        await modelingDialog.selection('Selection').click()
 
-          const [clickOnTheEdge] = await scene.makeSelectionHelpers({
-            kind: 'edge',
-            // The shared sweep edge of region001.tags.line1 and line3.
-            index: 2,
-            stream: {
-              x: edgeLocation.x,
-              y: edgeLocation.y,
-              format: 'pixels',
-            },
-          })
-          await clickOnTheEdge()
-        })
+        await expect(modelingDialog.input('radius')).toHaveText('5')
+        // Set a large radius (1000)
+        await modelingDialog.fillInput('radius', '1000')
 
-        await test.step(`Apply fillet`, async () => {
-          await page.waitForTimeout(100)
-          await toolbar.filletButton.click()
-          await modelingDialog.selection('Selection').click()
-
-          await expect(modelingDialog.input('radius')).toHaveText('5')
-          // Set a large radius (1000)
-          await modelingDialog.fillInput('radius', '1000')
-
-          await expect(modelingDialog.submitButton).toBeEnabled()
-          // Apply fillet with large radius
-          await modelingDialog.submit()
-        })
-      })
-
-      await test.step('Verify code is updated regardless of execution errors', async () => {
-        const code = await editor.getCurrentCode()
-        const normalizedCode = code.replace(/\s+/g, '')
-
-        expect(normalizedCode).toContain('fillet001=fillet(extrude001,')
-        expect(normalizedCode).toContain(
-          'edges=[{sideFaces=[region001.tags.line1,region001.tags.line3]}]'
-        )
-        expect(normalizedCode).toContain('radius=1000,')
-        expect(normalizedCode).not.toContain('tags=[')
+        await expect(modelingDialog.submitButton).toBeEnabled()
+        // Apply fillet with large radius
+        await modelingDialog.submit()
       })
     })
-  }
 
-  for (const streamRenderer of [false, true]) {
-    test(`Chamfer point-and-click${streamRenderer ? ' @streamRenderer' : ''}`, async ({
-      page,
-      homePage,
-      scene,
-      editor,
-      toolbar,
-      modelingDialog,
-    }) => {
-      // Code samples
-      const initialCode = `@settings(defaultLengthUnit = in)
+    await test.step('Verify code is updated regardless of execution errors', async () => {
+      const code = await editor.getCurrentCode()
+      const normalizedCode = code.replace(/\s+/g, '')
+
+      expect(normalizedCode).toContain('fillet001=fillet(extrude001,')
+      expect(normalizedCode).toContain(
+        'edges=[{sideFaces=[region001.tags.line1,region001.tags.line3]}]'
+      )
+      expect(normalizedCode).toContain('radius=1000,')
+      expect(normalizedCode).not.toContain('tags=[')
+    })
+  })
+
+  test(`Chamfer point-and-click`, async ({
+    page,
+    homePage,
+    scene,
+    editor,
+    toolbar,
+    modelingDialog,
+  }) => {
+    // Code samples
+    const initialCode = `@settings(defaultLengthUnit = in)
 
 sketch001 = sketch(on = XY) {
   line1 = line(start = [var -12in, var -6in], end = [var -12in, var 6in])
@@ -1390,175 +1384,171 @@ sketch001 = sketch(on = XY) {
 hide(sketch001)
 region001 = region(segments = [sketch001.line1, sketch001.line2])
 extrude001 = extrude(region001, length = -12)`
-      const firstChamferDeclaration = `chamfer001 = chamfer(extrude001, edges=[{sideFaces=[region001.tags.line2,extrude001.faces.capEnd001]}], length=5,)`
-      const secondChamferDeclaration = `chamfer002 = chamfer(extrude001, edges=[{sideFaces=[region001.tags.line2,extrude001.faces.capStart001]}], length=5,)`
+    const firstChamferDeclaration = `chamfer001 = chamfer(extrude001, edges=[{sideFaces=[region001.tags.line2,extrude001.faces.capEnd001]}], length=5,)`
+    const secondChamferDeclaration = `chamfer002 = chamfer(extrude001, edges=[{sideFaces=[region001.tags.line2,extrude001.faces.capStart001]}], length=5,)`
 
-      // Locators
-      const firstEdgeLocation = { x: 600, y: 205 }
-      const secondEdgeLocation = { x: 600, y: 374 }
+    // Locators
+    const firstEdgeLocation = { x: 600, y: 205 }
+    const secondEdgeLocation = { x: 600, y: 374 }
 
-      // Setup
-      await test.step(`Initial test setup`, async () => {
-        await page.setBodyDimensions({ width: 1000, height: 500 })
-        await homePage.goToModelingScene()
-        await scene.settled()
-        await scene.waitForExecutionDoneAfter(() =>
-          editor.replaceCode('', initialCode)
-        )
-        await resetView(scene)
-        await editor.closePane()
+    // Setup
+    await test.step(`Initial test setup`, async () => {
+      await page.setBodyDimensions({ width: 1000, height: 500 })
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', initialCode)
+      )
+      await resetView(scene)
+      await editor.closePane()
+    })
+
+    // Test 1: Modeling dialog with preselected edges
+    await test.step(`Select first edge`, async () => {
+      const [clickOnFirstEdge] = await scene.makeSelectionHelpers({
+        kind: 'edge',
+        index: 4,
+        stream: {
+          x: firstEdgeLocation.x,
+          y: firstEdgeLocation.y,
+          format: 'pixels',
+        },
       })
+      await clickOnFirstEdge()
+      await editor.openPane()
+    })
 
-      // Test 1: Modeling dialog with preselected edges
-      await test.step(`Select first edge`, async () => {
-        const [clickOnFirstEdge] = await scene.makeSelectionHelpers({
-          kind: 'edge',
-          index: 4,
-          stream: {
-            x: firstEdgeLocation.x,
-            y: firstEdgeLocation.y,
-            format: 'pixels',
-          },
-        })
-        await clickOnFirstEdge()
-        await editor.openPane()
+    await test.step(`Apply chamfer to the preselected edge`, async () => {
+      await expect(toolbar.selectionStatus).not.toContainText('No selection')
+      await toolbar.chamferButton.click()
+      await modelingDialog.selection('Selection').click()
+
+      await expect(modelingDialog.input('length')).toHaveText('5')
+
+      await expect(modelingDialog.submitButton).toBeEnabled()
+      await modelingDialog.submit()
+    })
+
+    await test.step(`Confirm code is added to the editor`, async () => {
+      await editor.expectEditor.toContain(firstChamferDeclaration, {
+        shouldNormalise: true,
       })
+      await editor.closePane()
+    })
 
-      await test.step(`Apply chamfer to the preselected edge`, async () => {
-        await expect(toolbar.selectionStatus).not.toContainText('No selection')
-        await toolbar.chamferButton.click()
-        await modelingDialog.selection('Selection').click()
+    // Test 1.1: Edit sweep
+    async function editChamfer(
+      operationName: string,
+      oldValue: string,
+      newValue: string
+    ) {
+      await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
+      const operationButton = await toolbar.getFeatureTreeOperation(
+        operationName,
+        0
+      )
+      await operationButton.dblclick({ button: 'left' })
+      await expect(modelingDialog.input('length')).toHaveText(oldValue)
+      await modelingDialog.fillInput('length', newValue)
 
-        await expect(modelingDialog.input('length')).toHaveText('5')
+      await expect(modelingDialog.submitButton).toBeEnabled()
+      await modelingDialog.submit()
+      await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
+    }
 
-        await expect(modelingDialog.submitButton).toBeEnabled()
-        await modelingDialog.submit()
-      })
+    await test.step('Edit chamfer via feature tree selection works', async () => {
+      const editedLength = '1'
+      await editChamfer('chamfer001', '5', editedLength)
+      await editor.expectEditor.toContain(
+        firstChamferDeclaration.replace('length=5', 'length=' + editedLength),
+        { shouldNormalise: true }
+      )
 
-      await test.step(`Confirm code is added to the editor`, async () => {
-        await editor.expectEditor.toContain(firstChamferDeclaration, {
-          shouldNormalise: true,
-        })
-        await editor.closePane()
-      })
-
-      // Test 1.1: Edit sweep
-      async function editChamfer(
-        operationName: string,
-        oldValue: string,
-        newValue: string
-      ) {
-        await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
-        const operationButton = await toolbar.getFeatureTreeOperation(
-          operationName,
-          0
-        )
-        await operationButton.dblclick({ button: 'left' })
-        await expect(modelingDialog.input('length')).toHaveText(oldValue)
-        await modelingDialog.fillInput('length', newValue)
-
-        await expect(modelingDialog.submitButton).toBeEnabled()
-        await modelingDialog.submit()
-        await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
-      }
-
-      await test.step('Edit chamfer via feature tree selection works', async () => {
-        const editedLength = '1'
-        await editChamfer('chamfer001', '5', editedLength)
-        await editor.expectEditor.toContain(
-          firstChamferDeclaration.replace('length=5', 'length=' + editedLength),
-          { shouldNormalise: true }
-        )
-
-        // Edit back to original length
-        await editChamfer('chamfer001', editedLength, '5')
-        await editor.expectEditor.toContain(firstChamferDeclaration, {
-          shouldNormalise: true,
-        })
-      })
-
-      // Test 2: Modeling dialog without preselected edges
-      await test.step(`Open chamfer UI without selecting edges`, async () => {
-        // The preceding edit leaves its edge selected; clear it so this exercises
-        // opening Chamfer without a preselection.
-        const [clearSelection] = scene.makeMouseHelpers(0.5, 0.5, {
-          format: 'ratio',
-        })
-        await clearSelection()
-        await expect(toolbar.selectionStatus).not.toContainText('edge')
-        await toolbar.chamferButton.click()
-        await modelingDialog.selection('Selection').click()
-      })
-
-      await test.step(`Select second edge`, async () => {
-        await editor.closePane()
-        const [clickOnSecondEdge] = await scene.makeSelectionHelpers({
-          kind: 'edge',
-          index: 0,
-          stream: {
-            x: secondEdgeLocation.x,
-            y: secondEdgeLocation.y,
-            format: 'pixels',
-          },
-        })
-        await clickOnSecondEdge()
-      })
-
-      await test.step(`Apply chamfer to the second edge`, async () => {
-        await modelingDialog.selection('Selection').click()
-        await editor.openPane()
-
-        await expect(modelingDialog.input('length')).toHaveText('5')
-
-        await expect(modelingDialog.submitButton).toBeEnabled()
-        await modelingDialog.submit()
-      })
-
-      await test.step(`Confirm code is added to the editor`, async () => {
-        await editor.expectEditor.toContain(secondChamferDeclaration, {
-          shouldNormalise: true,
-        })
-        await editor.closePane()
-      })
-
-      // Test 2.1: Edit chamfer (edgeSweep type)
-      await test.step('Edit chamfer via feature tree selection works', async () => {
-        const editedLength = '2'
-        await editChamfer('chamfer002', '5', editedLength)
-        await editor.expectEditor.toContain(
-          secondChamferDeclaration.replace(
-            'length=5',
-            'length=' + editedLength
-          ),
-          { shouldNormalise: true }
-        )
-
-        // Edit back to original length
-        await editChamfer('chamfer002', editedLength, '5')
-        await editor.expectEditor.toContain(secondChamferDeclaration, {
-          shouldNormalise: true,
-        })
-        await editor.closePane()
-      })
-
-      // Test 3: Delete chamfer via feature tree selection
-      await test.step('Open Feature Tree Pane', async () => {
-        await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
-      })
-      await test.step('Delete chamfer via feature tree selection', async () => {
-        const operationButton = await toolbar.getFeatureTreeOperation(
-          'chamfer002',
-          0
-        )
-        await operationButton.click({ button: 'left' })
-        await page.keyboard.press('Delete')
-        await scene.settled()
-        await editor.expectEditor.not.toContain(secondChamferDeclaration, {
-          shouldNormalise: true,
-        })
+      // Edit back to original length
+      await editChamfer('chamfer001', editedLength, '5')
+      await editor.expectEditor.toContain(firstChamferDeclaration, {
+        shouldNormalise: true,
       })
     })
-  }
+
+    // Test 2: Modeling dialog without preselected edges
+    await test.step(`Open chamfer UI without selecting edges`, async () => {
+      // The preceding edit leaves its edge selected; clear it so this exercises
+      // opening Chamfer without a preselection.
+      const [clearSelection] = scene.makeMouseHelpers(0.5, 0.5, {
+        format: 'ratio',
+      })
+      await clearSelection()
+      await expect(toolbar.selectionStatus).not.toContainText('edge')
+      await toolbar.chamferButton.click()
+      await modelingDialog.selection('Selection').click()
+    })
+
+    await test.step(`Select second edge`, async () => {
+      await editor.closePane()
+      const [clickOnSecondEdge] = await scene.makeSelectionHelpers({
+        kind: 'edge',
+        index: 0,
+        stream: {
+          x: secondEdgeLocation.x,
+          y: secondEdgeLocation.y,
+          format: 'pixels',
+        },
+      })
+      await clickOnSecondEdge()
+    })
+
+    await test.step(`Apply chamfer to the second edge`, async () => {
+      await modelingDialog.selection('Selection').click()
+      await editor.openPane()
+
+      await expect(modelingDialog.input('length')).toHaveText('5')
+
+      await expect(modelingDialog.submitButton).toBeEnabled()
+      await modelingDialog.submit()
+    })
+
+    await test.step(`Confirm code is added to the editor`, async () => {
+      await editor.expectEditor.toContain(secondChamferDeclaration, {
+        shouldNormalise: true,
+      })
+      await editor.closePane()
+    })
+
+    // Test 2.1: Edit chamfer (edgeSweep type)
+    await test.step('Edit chamfer via feature tree selection works', async () => {
+      const editedLength = '2'
+      await editChamfer('chamfer002', '5', editedLength)
+      await editor.expectEditor.toContain(
+        secondChamferDeclaration.replace('length=5', 'length=' + editedLength),
+        { shouldNormalise: true }
+      )
+
+      // Edit back to original length
+      await editChamfer('chamfer002', editedLength, '5')
+      await editor.expectEditor.toContain(secondChamferDeclaration, {
+        shouldNormalise: true,
+      })
+      await editor.closePane()
+    })
+
+    // Test 3: Delete chamfer via feature tree selection
+    await test.step('Open Feature Tree Pane', async () => {
+      await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
+    })
+    await test.step('Delete chamfer via feature tree selection', async () => {
+      const operationButton = await toolbar.getFeatureTreeOperation(
+        'chamfer002',
+        0
+      )
+      await operationButton.click({ button: 'left' })
+      await page.keyboard.press('Delete')
+      await scene.settled()
+      await editor.expectEditor.not.toContain(secondChamferDeclaration, {
+        shouldNormalise: true,
+      })
+    })
+  })
 
   test(`Chamfer point-and-click delete`, async ({
     page,
@@ -1731,16 +1721,15 @@ chamfer(extrude001, length = 5, edges = [{ sideFaces = [region001.tags.line2, ca
     })
   })
 
-  for (const streamRenderer of [false, true]) {
-    test(`Shell point-and-click${streamRenderer ? ' @streamRenderer' : ''}`, async ({
-      page,
-      homePage,
-      scene,
-      editor,
-      toolbar,
-      modelingDialog,
-    }) => {
-      const initialCode = `@settings(defaultLengthUnit = in)
+  test(`Shell point-and-click`, async ({
+    page,
+    homePage,
+    scene,
+    editor,
+    toolbar,
+    modelingDialog,
+  }) => {
+    const initialCode = `@settings(defaultLengthUnit = in)
 
 sketch001 = sketch(on = XZ) {
   circle1 = circle(start = [var 30in, var 0in], center = [var 0in, var 0in])
@@ -1748,141 +1737,131 @@ sketch001 = sketch(on = XZ) {
 region001 = region(segments = [sketch001.circle1])
 extrude001 = extrude(region001, length = 30)`
 
-      await page.setBodyDimensions({ width: 1000, height: 500 })
-      await homePage.goToModelingScene()
+    await page.setBodyDimensions({ width: 1000, height: 500 })
+    await homePage.goToModelingScene()
+    await scene.settled()
+    await scene.waitForExecutionDoneAfter(() =>
+      editor.replaceCode('', initialCode)
+    )
+    await resetView(scene)
+
+    const shellDeclaration =
+      'shell001 = shell(extrude001, faces = capEnd001, thickness = 5)'
+    const editedShellDeclaration =
+      'shell001 = shell(extrude001, faces = capEnd001, thickness = 2)'
+
+    await test.step(`Fill the modeling dialog without preselected faces`, async () => {
+      await editor.closePane()
+      await toolbar.shellButton.click()
+      await modelingDialog.selection('Faces').click()
+      await clickEndCap(page, scene, false, { x: 575, y: 200 })
+      await toolbar.expectSelection('1 face')
+
+      await expect(modelingDialog.input('thickness')).toHaveText('5')
+      await editor.openPane()
+
+      await expect(modelingDialog.submitButton).toBeEnabled()
+      await modelingDialog.submit()
+    })
+
+    await test.step(`Confirm code is added to the editor`, async () => {
       await scene.settled()
-      await scene.waitForExecutionDoneAfter(() =>
-        editor.replaceCode('', initialCode)
-      )
-      await resetView(scene)
-
-      const shellDeclaration =
-        'shell001 = shell(extrude001, faces = capEnd001, thickness = 5)'
-      const editedShellDeclaration =
-        'shell001 = shell(extrude001, faces = capEnd001, thickness = 2)'
-
-      await test.step(`Fill the modeling dialog without preselected faces`, async () => {
-        await editor.closePane()
-        await toolbar.shellButton.click()
-        await modelingDialog.selection('Faces').click()
-        await clickEndCap(page, scene, streamRenderer, { x: 575, y: 200 })
-        await toolbar.expectSelection('1 face')
-
-        await expect(modelingDialog.input('thickness')).toHaveText('5')
-        await editor.openPane()
-
-        await expect(modelingDialog.submitButton).toBeEnabled()
-        await modelingDialog.submit()
-      })
-
-      await test.step(`Confirm code is added to the editor`, async () => {
-        await scene.settled()
-        await editor.expectEditor.toContain(shellDeclaration)
-        await editor.expectState({
-          diagnostics: [],
-          activeLines: [shellDeclaration],
-        })
-      })
-
-      await test.step('Edit shell via feature tree selection works', async () => {
-        await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
-        const operationButton = await toolbar.getFeatureTreeOperation(
-          'Shell',
-          0
-        )
-        await operationButton.dblclick()
-        await expect(modelingDialog.input('thickness')).toHaveText('5')
-        await modelingDialog.fillInput('thickness', '2')
-
-        await expect(modelingDialog.submitButton).toBeEnabled()
-        await modelingDialog.submit()
-        await scene.settled()
-        await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
-        await toolbar.openPane(DefaultLayoutPaneID.Code)
-        await editor.expectEditor.toContain(editedShellDeclaration)
-        await editor.expectState({
-          diagnostics: [],
-          activeLines: [editedShellDeclaration],
-        })
-      })
-
-      await test.step('Delete shell via feature tree selection', async () => {
-        await editor.closePane()
-        const operationButton = await toolbar.getFeatureTreeOperation(
-          'Shell',
-          0
-        )
-        await operationButton.click({ button: 'left' })
-        await page.keyboard.press('Delete')
-        await scene.settled()
-        await editor.expectEditor.not.toContain(shellDeclaration)
+      await editor.expectEditor.toContain(shellDeclaration)
+      await editor.expectState({
+        diagnostics: [],
+        activeLines: [shellDeclaration],
       })
     })
-  }
 
-  for (const streamRenderer of [false, true]) {
-    test(`Delete Face point-and-click${streamRenderer ? ' @streamRenderer' : ''}`, async ({
-      page,
-      homePage,
-      scene,
-      editor,
-      toolbar,
-      modelingDialog,
-    }) => {
-      const initialCode = `@settings(defaultLengthUnit = in, experimentalFeatures = allow)
+    await test.step('Edit shell via feature tree selection works', async () => {
+      await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
+      const operationButton = await toolbar.getFeatureTreeOperation('Shell', 0)
+      await operationButton.dblclick()
+      await expect(modelingDialog.input('thickness')).toHaveText('5')
+      await modelingDialog.fillInput('thickness', '2')
+
+      await expect(modelingDialog.submitButton).toBeEnabled()
+      await modelingDialog.submit()
+      await scene.settled()
+      await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
+      await toolbar.openPane(DefaultLayoutPaneID.Code)
+      await editor.expectEditor.toContain(editedShellDeclaration)
+      await editor.expectState({
+        diagnostics: [],
+        activeLines: [editedShellDeclaration],
+      })
+    })
+
+    await test.step('Delete shell via feature tree selection', async () => {
+      await editor.closePane()
+      const operationButton = await toolbar.getFeatureTreeOperation('Shell', 0)
+      await operationButton.click({ button: 'left' })
+      await page.keyboard.press('Delete')
+      await scene.settled()
+      await editor.expectEditor.not.toContain(shellDeclaration)
+    })
+  })
+
+  test(`Delete Face point-and-click`, async ({
+    page,
+    homePage,
+    scene,
+    editor,
+    toolbar,
+    modelingDialog,
+  }) => {
+    const initialCode = `@settings(defaultLengthUnit = in, experimentalFeatures = allow)
 
 sketch001 = sketch(on = XZ) {
   circle1 = circle(start = [var 30in, var 0in], center = [var 0in, var 0in])
 }
 region001 = region(segments = [sketch001.circle1])
 extrude001 = extrude(region001, length = 30)`
-      const deleteDeclaration = `surface001 = deleteFace(extrude001, faces = capEnd001)`
-      await homePage.goToModelingScene()
-      await scene.settled()
-      await scene.waitForExecutionDoneAfter(() =>
-        editor.replaceCode('', initialCode)
-      )
-      await resetView(scene)
+    const deleteDeclaration = `surface001 = deleteFace(extrude001, faces = capEnd001)`
+    await homePage.goToModelingScene()
+    await scene.settled()
+    await scene.waitForExecutionDoneAfter(() =>
+      editor.replaceCode('', initialCode)
+    )
+    await resetView(scene)
 
-      await test.step(`Fill the modeling dialog`, async () => {
-        await toolbar.selectSurface('delete-face')
-        await modelingDialog.selection('Faces').click()
-        await clickEndCap(page, scene, streamRenderer, { x: 575, y: 200 })
-        await toolbar.expectSelection('1 face')
+    await test.step(`Fill the modeling dialog`, async () => {
+      await toolbar.selectSurface('delete-face')
+      await modelingDialog.selection('Faces').click()
+      await clickEndCap(page, scene, false, { x: 575, y: 200 })
+      await toolbar.expectSelection('1 face')
 
-        await expect(modelingDialog.submitButton).toBeEnabled()
-        await modelingDialog.submit()
-      })
-
-      await test.step(`Confirm code is added to the editor`, async () => {
-        await scene.settled()
-        await editor.expectEditor.toContain(deleteDeclaration)
-      })
-
-      await test.step('Delete delete face via feature tree selection', async () => {
-        await editor.closePane()
-        const operationButton = await toolbar.getFeatureTreeOperation(
-          'surface001',
-          0
-        )
-        await operationButton.click({ button: 'left' })
-        await page.keyboard.press('Delete')
-        await scene.settled()
-        await editor.expectEditor.not.toContain(deleteDeclaration)
-      })
+      await expect(modelingDialog.submitButton).toBeEnabled()
+      await modelingDialog.submit()
     })
-  }
 
-  for (const streamRenderer of [false, true]) {
-    test(`Delete face on a face-API chamfer using its edge-cut tag${streamRenderer ? ' @streamRenderer' : ''}`, async ({
-      page,
-      homePage,
-      scene,
-      editor,
-      toolbar,
-      modelingDialog,
-    }) => {
-      const initialCode = `@settings(defaultLengthUnit = in, experimentalFeatures = allow, kclVersion = "3.0-preview")
+    await test.step(`Confirm code is added to the editor`, async () => {
+      await scene.settled()
+      await editor.expectEditor.toContain(deleteDeclaration)
+    })
+
+    await test.step('Delete delete face via feature tree selection', async () => {
+      await editor.closePane()
+      const operationButton = await toolbar.getFeatureTreeOperation(
+        'surface001',
+        0
+      )
+      await operationButton.click({ button: 'left' })
+      await page.keyboard.press('Delete')
+      await scene.settled()
+      await editor.expectEditor.not.toContain(deleteDeclaration)
+    })
+  })
+
+  test(`Delete face on a face-API chamfer using its edge-cut tag`, async ({
+    page,
+    homePage,
+    scene,
+    editor,
+    toolbar,
+    modelingDialog,
+  }) => {
+    const initialCode = `@settings(defaultLengthUnit = in, experimentalFeatures = allow, kclVersion = "3.0-preview")
 
 sketch001 = sketch(on = XY) {
   line1 = line(start = [-12in, -6in], end = [-12in, 6in])
@@ -1898,53 +1877,51 @@ chamfer001 = chamfer(
   length = 5in,
 )`
 
-      await page.setBodyDimensions({ width: 1000, height: 500 })
-      await homePage.goToModelingScene()
-      await scene.settled()
-      await scene.waitForExecutionDoneAfter(() =>
-        editor.replaceCode('', initialCode)
-      )
-      await editor.closePane()
-      await scene.moveCameraTo(
-        // View the bevel below the sketch plane so its region cannot intercept the pick.
-        {
-          x: 573.4,
-          y: -539.4,
-          z: !streamRenderer ? 0 : 453.32,
-        },
-        { x: 51.38, y: -17.36, z: -68.74 }
-      )
+    await page.setBodyDimensions({ width: 1000, height: 500 })
+    await homePage.goToModelingScene()
+    await scene.settled()
+    await scene.waitForExecutionDoneAfter(() =>
+      editor.replaceCode('', initialCode)
+    )
+    await editor.closePane()
+    await scene.moveCameraTo(
+      // View the bevel below the sketch plane so its region cannot intercept the pick.
+      {
+        x: 573.4,
+        y: -539.4,
+        z: 0,
+      },
+      { x: 51.38, y: -17.36, z: -68.74 }
+    )
 
-      await toolbar.selectSurface('delete-face')
-      const [clickChamferFace] = await scene.makeSelectionHelpers({
-        kind: 'face',
-        // The face generated by chamfer001's edge cut.
-        index: 2,
-        stream: { x: 0.4948, y: 0.6468, format: 'ratio' },
-      })
-      await clickChamferFace()
-      await toolbar.expectSelection('1 face')
-      await expect(modelingDialog.submitButton).toBeEnabled()
-      await modelingDialog.submit()
-      await scene.settled()
-
-      await editor.expectEditor.toContain('tag = $chamferFace01')
-      await editor.expectEditor.toContain(
-        'surface001 = deleteFace(chamfer001, faces = chamferFace01)'
-      )
+    await toolbar.selectSurface('delete-face')
+    const [clickChamferFace] = await scene.makeSelectionHelpers({
+      kind: 'face',
+      // The face generated by chamfer001's edge cut.
+      index: 2,
+      stream: { x: 0.4948, y: 0.6468, format: 'ratio' },
     })
-  }
+    await clickChamferFace()
+    await toolbar.expectSelection('1 face')
+    await expect(modelingDialog.submitButton).toBeEnabled()
+    await modelingDialog.submit()
+    await scene.settled()
 
-  for (const streamRenderer of [false, true]) {
-    test(`Delete face on an unmapped multi-selector chamfer face${streamRenderer ? ' @streamRenderer' : ''}`, async ({
-      page,
-      homePage,
-      scene,
-      editor,
-      toolbar,
-      modelingDialog,
-    }) => {
-      const initialCode = `@settings(defaultLengthUnit = mm, experimentalFeatures = allow, kclVersion = "3.0-preview")
+    await editor.expectEditor.toContain('tag = $chamferFace01')
+    await editor.expectEditor.toContain(
+      'surface001 = deleteFace(chamfer001, faces = chamferFace01)'
+    )
+  })
+
+  test(`Delete face on an unmapped multi-selector chamfer face`, async ({
+    page,
+    homePage,
+    scene,
+    editor,
+    toolbar,
+    modelingDialog,
+  }) => {
+    const initialCode = `@settings(defaultLengthUnit = mm, experimentalFeatures = allow, kclVersion = "3.0-preview")
 
 sketch001 = sketch(on = XY) {
   bottom = line(start = [0, 0], end = [24, 0])
@@ -1964,47 +1941,45 @@ chamfer001 = chamfer(
 )
 hide(sketch001)`
 
-      await page.setBodyDimensions({ width: 1000, height: 500 })
-      await homePage.goToModelingScene()
-      await scene.settled()
-      await scene.waitForExecutionDoneAfter(() =>
-        editor.replaceCode('', initialCode)
-      )
-      await editor.closePane()
-      await scene.moveCameraTo(
-        { x: 5.72, y: -14.38, z: 26.13 },
-        { x: 12, y: 8, z: 5 }
-      )
+    await page.setBodyDimensions({ width: 1000, height: 500 })
+    await homePage.goToModelingScene()
+    await scene.settled()
+    await scene.waitForExecutionDoneAfter(() =>
+      editor.replaceCode('', initialCode)
+    )
+    await editor.closePane()
+    await scene.moveCameraTo(
+      { x: 5.72, y: -14.38, z: 26.13 },
+      { x: 12, y: 8, z: 5 }
+    )
 
-      await toolbar.selectSurface('delete-face')
-      const [clickChamferFace] = await scene.makeSelectionHelpers({
-        kind: 'face',
-        index: 2,
-        stream: { x: 0.5631, y: 0.5459, format: 'ratio' },
-      })
-      await clickChamferFace()
-      await toolbar.expectSelection('1 face')
-      await expect(modelingDialog.submitButton).toBeEnabled()
-      await modelingDialog.submit()
-      await scene.settled()
-
-      await editor.expectEditor.toContain('tag = $chamferFace01')
-      await editor.expectEditor.toContain(
-        'surface001 = deleteFace(chamfer001, faces = chamferFace01)'
-      )
+    await toolbar.selectSurface('delete-face')
+    const [clickChamferFace] = await scene.makeSelectionHelpers({
+      kind: 'face',
+      index: 2,
+      stream: { x: 0.5631, y: 0.5459, format: 'ratio' },
     })
-  }
+    await clickChamferFace()
+    await toolbar.expectSelection('1 face')
+    await expect(modelingDialog.submitButton).toBeEnabled()
+    await modelingDialog.submit()
+    await scene.settled()
 
-  for (const streamRenderer of [false, true]) {
-    test(`Delete face on an unmapped chained fillet face${streamRenderer ? ' @streamRenderer' : ''}`, async ({
-      page,
-      homePage,
-      scene,
-      editor,
-      toolbar,
-      modelingDialog,
-    }) => {
-      const initialCode = `@settings(defaultLengthUnit = mm, experimentalFeatures = allow, kclVersion = "3.0-preview")
+    await editor.expectEditor.toContain('tag = $chamferFace01')
+    await editor.expectEditor.toContain(
+      'surface001 = deleteFace(chamfer001, faces = chamferFace01)'
+    )
+  })
+
+  test(`Delete face on an unmapped chained fillet face`, async ({
+    page,
+    homePage,
+    scene,
+    editor,
+    toolbar,
+    modelingDialog,
+  }) => {
+    const initialCode = `@settings(defaultLengthUnit = mm, experimentalFeatures = allow, kclVersion = "3.0-preview")
 
 sketch001 = sketch(on = XY) {
   bottom = line(start = [0, 0], end = [30, 0])
@@ -2026,36 +2001,35 @@ fillet001 = fillet(
 )
 hide(sketch001)`
 
-      await page.setBodyDimensions({ width: 1000, height: 500 })
-      await homePage.goToModelingScene()
-      await scene.settled()
-      await scene.waitForExecutionDoneAfter(() =>
-        editor.replaceCode('', initialCode)
-      )
-      await editor.closePane()
-      await scene.moveCameraTo(
-        { x: 39.68, y: -7.24, z: 19.4 },
-        { x: 15, y: 10, z: 6 }
-      )
+    await page.setBodyDimensions({ width: 1000, height: 500 })
+    await homePage.goToModelingScene()
+    await scene.settled()
+    await scene.waitForExecutionDoneAfter(() =>
+      editor.replaceCode('', initialCode)
+    )
+    await editor.closePane()
+    await scene.moveCameraTo(
+      { x: 39.68, y: -7.24, z: 19.4 },
+      { x: 15, y: 10, z: 6 }
+    )
 
-      await toolbar.selectSurface('delete-face')
-      const [clickFilletFace] = await scene.makeSelectionHelpers({
-        kind: 'face',
-        index: 4,
-        stream: { x: 0.6532, y: 0.4954, format: 'ratio' },
-      })
-      await clickFilletFace()
-      await toolbar.expectSelection('1 face')
-      await expect(modelingDialog.submitButton).toBeEnabled()
-      await modelingDialog.submit()
-      await scene.settled()
-
-      await editor.expectEditor.toContain('tag = $filletFace01')
-      await editor.expectEditor.toContain(
-        'surface001 = deleteFace(fillet001, faces = filletFace01)'
-      )
+    await toolbar.selectSurface('delete-face')
+    const [clickFilletFace] = await scene.makeSelectionHelpers({
+      kind: 'face',
+      index: 4,
+      stream: { x: 0.6532, y: 0.4954, format: 'ratio' },
     })
-  }
+    await clickFilletFace()
+    await toolbar.expectSelection('1 face')
+    await expect(modelingDialog.submitButton).toBeEnabled()
+    await modelingDialog.submit()
+    await scene.settled()
+
+    await editor.expectEditor.toContain('tag = $filletFace01')
+    await editor.expectEditor.toContain(
+      'surface001 = deleteFace(fillet001, faces = filletFace01)'
+    )
+  })
 
   test('Revolve point-and-click', async ({
     page,
@@ -2864,408 +2838,401 @@ solid001 = extrude(region001, length = 5)`
     })
   })
 
-  for (const streamRenderer of [false, true]) {
-    test(`GDT Flatness from modeling dialog${streamRenderer ? ' @streamRenderer' : ''}`, async ({
-      page,
-      homePage,
-      scene,
-      editor,
-      toolbar,
-      modelingDialog,
-    }) => {
-      const initialCode = `@settings(defaultLengthUnit = in)
+  test(`GDT Flatness from modeling dialog`, async ({
+    page,
+    homePage,
+    scene,
+    editor,
+    toolbar,
+    modelingDialog,
+  }) => {
+    const initialCode = `@settings(defaultLengthUnit = in)
 
 sketch001 = sketch(on = XZ) {
   circle1 = circle(start = [var 30in, var 0in], center = [var 0in, var 0in])
 }
 region001 = region(segments = [sketch001.circle1])
 extrude001 = extrude(region001, length = 30)`
-      await test.step('Settle the scene', async () => {
-        await page.setBodyDimensions({ width: 1000, height: 500 })
-        await homePage.goToModelingScene()
-        await scene.settled()
-        await scene.waitForExecutionDoneAfter(() =>
-          editor.replaceCode('', initialCode)
-        )
-        await resetView(scene)
+    await test.step('Settle the scene', async () => {
+      await page.setBodyDimensions({ width: 1000, height: 500 })
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', initialCode)
+      )
+      await resetView(scene)
 
-        // Close panes to ensure toolbar buttons are visible
-        await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
-        await toolbar.closePane(DefaultLayoutPaneID.Code)
+      // Close panes to ensure toolbar buttons are visible
+      await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
+      await toolbar.closePane(DefaultLayoutPaneID.Code)
+    })
+
+    await test.step('Add GDT Flatness to the scene', async () => {
+      await test.step('Open GDT Flatness command from toolbar', async () => {
+        await toolbar.selectGdtFlatness()
+        await modelingDialog.selection('Faces').click()
       })
 
-      await test.step('Add GDT Flatness to the scene', async () => {
-        await test.step('Open GDT Flatness command from toolbar', async () => {
-          await toolbar.selectGdtFlatness()
+      await test.step('Select face and configure basic parameters', async () => {
+        await test.step('Select face', async () => {
           await modelingDialog.selection('Faces').click()
+          await clickEndCap(page, scene, false, { x: 500, y: 200 })
+          await toolbar.expectSelection('1 face')
         })
 
-        await test.step('Select face and configure basic parameters', async () => {
-          await test.step('Select face', async () => {
-            await modelingDialog.selection('Faces').click()
-            await clickEndCap(page, scene, streamRenderer, { x: 500, y: 200 })
-            await toolbar.expectSelection('1 face')
-          })
-
-          await test.step('Configure tolerance', async () => {
-            await expect(modelingDialog.input('tolerance')).toHaveText('0.1in')
-            // Set tolerance to 0.1in
-            await modelingDialog.fillInput('tolerance', '0.1in')
-          })
-
-          await test.step('Review basic parameters', async () => {
-            await expect(modelingDialog.submitButton).toBeEnabled()
-          })
-        })
-
-        await test.step('Configure optional parameters', async () => {
-          await test.step('Configure precision', async () => {
-            await expect(modelingDialog.input('precision')).toHaveAttribute(
-              'aria-placeholder',
-              'Use defaults'
-            )
-            // Update precision from 3 to 5
-            await modelingDialog.fillInput('precision', '5')
-
-            // Review changes to precision
-            await expect(modelingDialog.submitButton).toBeEnabled()
-          })
-
-          await test.step('Configure frame position', async () => {
-            await expect(
-              modelingDialog.input('frame position')
-            ).toHaveAttribute('aria-placeholder', 'Use defaults')
-            // Update frame position from [0, 0] to [10, 10]
-            await modelingDialog.fillInput('frame position', '[10, 10]')
-
-            // Review changes to frame position
-            await expect(modelingDialog.submitButton).toBeEnabled()
-          })
-
-          await test.step('Configure frame plane', async () => {
-            await expect(modelingDialog.options('frame plane')).toBeVisible()
-            // Select XY plane
-            await modelingDialog
-              .options('frame plane')
-              .selectOption({ label: 'XY Plane' })
-            // Review changes to frame plane
-            await expect(modelingDialog.submitButton).toBeEnabled()
-          })
-
-          await test.step('Configure font size', async () => {
-            await expect(modelingDialog.input('font size')).toHaveAttribute(
-              'aria-placeholder',
-              'Use defaults'
-            )
-            // Update font size to 12mm
-            await modelingDialog.fillInput('font size', '12mm')
-
-            // Review changes to font size
-            await expect(modelingDialog.submitButton).toBeEnabled()
-          })
-        })
-
-        await test.step('Submit and verify all parameters', async () => {
-          await modelingDialog.submit()
-          await scene.settled()
-          await editor.expectEditor.not.toContain(
-            'experimentalFeatures = allow'
-          )
-          await editor.expectEditor.toContain('gdt::flatness(')
-          await editor.expectEditor.toContain('faces = [capEnd001]')
-          await editor.expectEditor.toContain('tolerance = 0.1in')
-          await editor.expectEditor.toContain('precision = 5')
-          await editor.expectEditor.toContain('framePosition = [10, 10]')
-          await editor.expectEditor.toContain('framePlane = XY')
-          await editor.expectEditor.toContain('fontSize = 12mm')
-        })
-      })
-
-      await test.step('Edit GDT Flatness', async () => {
-        await test.step('Open edit mode from feature tree', async () => {
-          await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
-          const gdtOperation = await toolbar.getFeatureTreeOperation(
-            'annotation001',
-            0
-          )
-          await gdtOperation.dblclick()
-          // Should open the modeling dialog in edit mode
+        await test.step('Configure tolerance', async () => {
           await expect(modelingDialog.input('tolerance')).toHaveText('0.1in')
+          // Set tolerance to 0.1in
+          await modelingDialog.fillInput('tolerance', '0.1in')
         })
 
-        await test.step('Edit parameters', async () => {
-          await test.step('Edit tolerance', async () => {
-            await expect(modelingDialog.input('tolerance')).toHaveText('0.1in')
-            // Update tolerance from 0.1in to 0.2in
-            await modelingDialog.fillInput('tolerance', '0.2in')
-
-            // Review changes to tolerance
-            await expect(modelingDialog.submitButton).toBeEnabled()
-          })
-
-          await test.step('Edit precision', async () => {
-            await expect(modelingDialog.input('precision')).toHaveText('5')
-            // Update precision from 5 to 3
-            await modelingDialog.fillInput('precision', '3')
-
-            // Review changes to precision
-            await expect(modelingDialog.submitButton).toBeEnabled()
-          })
-
-          await test.step('Edit frame position', async () => {
-            await expect(modelingDialog.input('frame position')).toHaveText(
-              '[10, 10]'
-            )
-            // Update frame position from [10, 10] to [20, 30]
-            await modelingDialog.fillInput('frame position', '[20, 30]')
-
-            // Review changes to frame position
-            await expect(modelingDialog.submitButton).toBeEnabled()
-          })
-
-          await test.step('Edit frame plane', async () => {
-            await expect(
-              modelingDialog.selectedOption('frame plane')
-            ).toHaveText('XY Plane')
-            // Update frame plane from XY to XZ
-            await modelingDialog
-              .options('frame plane')
-              .selectOption({ label: 'XZ Plane' })
-            // Review changes to frame plane
-            await expect(modelingDialog.submitButton).toBeEnabled()
-          })
-
-          await test.step('Edit font size', async () => {
-            await expect(modelingDialog.input('font size')).toHaveText('12mm')
-            // Update font size from 48 to 24
-            await modelingDialog.fillInput('font size', '24')
-
-            // Review changes to font size
-            await expect(modelingDialog.submitButton).toBeEnabled()
-          })
-        })
-
-        await test.step('Submit and verify all parameters', async () => {
-          await modelingDialog.submit()
-          await scene.settled()
-          await editor.expectEditor.toContain('gdt::flatness(')
-          await editor.expectEditor.toContain('faces = [capEnd001]')
-          await editor.expectEditor.toContain('tolerance = 0.2in')
-          await editor.expectEditor.toContain('precision = 3')
-          await editor.expectEditor.toContain('framePosition = [20, 30]')
-          await editor.expectEditor.toContain('framePlane = XZ')
-          await editor.expectEditor.toContain('fontSize = 24')
+        await test.step('Review basic parameters', async () => {
+          await expect(modelingDialog.submitButton).toBeEnabled()
         })
       })
 
-      await test.step('Delete GDT Flatness', async () => {
+      await test.step('Configure optional parameters', async () => {
+        await test.step('Configure precision', async () => {
+          await expect(modelingDialog.input('precision')).toHaveAttribute(
+            'aria-placeholder',
+            'Use defaults'
+          )
+          // Update precision from 3 to 5
+          await modelingDialog.fillInput('precision', '5')
+
+          // Review changes to precision
+          await expect(modelingDialog.submitButton).toBeEnabled()
+        })
+
+        await test.step('Configure frame position', async () => {
+          await expect(modelingDialog.input('frame position')).toHaveAttribute(
+            'aria-placeholder',
+            'Use defaults'
+          )
+          // Update frame position from [0, 0] to [10, 10]
+          await modelingDialog.fillInput('frame position', '[10, 10]')
+
+          // Review changes to frame position
+          await expect(modelingDialog.submitButton).toBeEnabled()
+        })
+
+        await test.step('Configure frame plane', async () => {
+          await expect(modelingDialog.options('frame plane')).toBeVisible()
+          // Select XY plane
+          await modelingDialog
+            .options('frame plane')
+            .selectOption({ label: 'XY Plane' })
+          // Review changes to frame plane
+          await expect(modelingDialog.submitButton).toBeEnabled()
+        })
+
+        await test.step('Configure font size', async () => {
+          await expect(modelingDialog.input('font size')).toHaveAttribute(
+            'aria-placeholder',
+            'Use defaults'
+          )
+          // Update font size to 12mm
+          await modelingDialog.fillInput('font size', '12mm')
+
+          // Review changes to font size
+          await expect(modelingDialog.submitButton).toBeEnabled()
+        })
+      })
+
+      await test.step('Submit and verify all parameters', async () => {
+        await modelingDialog.submit()
+        await scene.settled()
+        await editor.expectEditor.not.toContain('experimentalFeatures = allow')
+        await editor.expectEditor.toContain('gdt::flatness(')
+        await editor.expectEditor.toContain('faces = [capEnd001]')
+        await editor.expectEditor.toContain('tolerance = 0.1in')
+        await editor.expectEditor.toContain('precision = 5')
+        await editor.expectEditor.toContain('framePosition = [10, 10]')
+        await editor.expectEditor.toContain('framePlane = XY')
+        await editor.expectEditor.toContain('fontSize = 12mm')
+      })
+    })
+
+    await test.step('Edit GDT Flatness', async () => {
+      await test.step('Open edit mode from feature tree', async () => {
         await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
         const gdtOperation = await toolbar.getFeatureTreeOperation(
           'annotation001',
           0
         )
-        // Delete the GDT operation
-        await gdtOperation.click({ button: 'left' })
-        await page.keyboard.press('Delete')
+        await gdtOperation.dblclick()
+        // Should open the modeling dialog in edit mode
+        await expect(modelingDialog.input('tolerance')).toHaveText('0.1in')
+      })
+
+      await test.step('Edit parameters', async () => {
+        await test.step('Edit tolerance', async () => {
+          await expect(modelingDialog.input('tolerance')).toHaveText('0.1in')
+          // Update tolerance from 0.1in to 0.2in
+          await modelingDialog.fillInput('tolerance', '0.2in')
+
+          // Review changes to tolerance
+          await expect(modelingDialog.submitButton).toBeEnabled()
+        })
+
+        await test.step('Edit precision', async () => {
+          await expect(modelingDialog.input('precision')).toHaveText('5')
+          // Update precision from 5 to 3
+          await modelingDialog.fillInput('precision', '3')
+
+          // Review changes to precision
+          await expect(modelingDialog.submitButton).toBeEnabled()
+        })
+
+        await test.step('Edit frame position', async () => {
+          await expect(modelingDialog.input('frame position')).toHaveText(
+            '[10, 10]'
+          )
+          // Update frame position from [10, 10] to [20, 30]
+          await modelingDialog.fillInput('frame position', '[20, 30]')
+
+          // Review changes to frame position
+          await expect(modelingDialog.submitButton).toBeEnabled()
+        })
+
+        await test.step('Edit frame plane', async () => {
+          await expect(modelingDialog.selectedOption('frame plane')).toHaveText(
+            'XY Plane'
+          )
+          // Update frame plane from XY to XZ
+          await modelingDialog
+            .options('frame plane')
+            .selectOption({ label: 'XZ Plane' })
+          // Review changes to frame plane
+          await expect(modelingDialog.submitButton).toBeEnabled()
+        })
+
+        await test.step('Edit font size', async () => {
+          await expect(modelingDialog.input('font size')).toHaveText('12mm')
+          // Update font size from 48 to 24
+          await modelingDialog.fillInput('font size', '24')
+
+          // Review changes to font size
+          await expect(modelingDialog.submitButton).toBeEnabled()
+        })
+      })
+
+      await test.step('Submit and verify all parameters', async () => {
+        await modelingDialog.submit()
         await scene.settled()
-        await editor.expectEditor.not.toContain('gdt::flatness(')
+        await editor.expectEditor.toContain('gdt::flatness(')
+        await editor.expectEditor.toContain('faces = [capEnd001]')
+        await editor.expectEditor.toContain('tolerance = 0.2in')
+        await editor.expectEditor.toContain('precision = 3')
+        await editor.expectEditor.toContain('framePosition = [20, 30]')
+        await editor.expectEditor.toContain('framePlane = XZ')
+        await editor.expectEditor.toContain('fontSize = 24')
       })
     })
-  }
 
-  for (const streamRenderer of [false, true]) {
-    test(`GDT Datum from modeling dialog${streamRenderer ? ' @streamRenderer' : ''}`, async ({
-      page,
-      homePage,
-      scene,
-      editor,
-      toolbar,
-      modelingDialog,
-    }) => {
-      const initialCode = `@settings(defaultLengthUnit = in)
+    await test.step('Delete GDT Flatness', async () => {
+      await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
+      const gdtOperation = await toolbar.getFeatureTreeOperation(
+        'annotation001',
+        0
+      )
+      // Delete the GDT operation
+      await gdtOperation.click({ button: 'left' })
+      await page.keyboard.press('Delete')
+      await scene.settled()
+      await editor.expectEditor.not.toContain('gdt::flatness(')
+    })
+  })
+
+  test(`GDT Datum from modeling dialog`, async ({
+    page,
+    homePage,
+    scene,
+    editor,
+    toolbar,
+    modelingDialog,
+  }) => {
+    const initialCode = `@settings(defaultLengthUnit = in)
 
 sketch001 = sketch(on = XZ) {
   circle1 = circle(start = [var 30in, var 0in], center = [var 0in, var 0in])
 }
 region001 = region(segments = [sketch001.circle1])
 extrude001 = extrude(region001, length = 30)`
-      await test.step('Settle the scene', async () => {
-        await page.setBodyDimensions({ width: 1000, height: 500 })
-        await homePage.goToModelingScene()
-        await scene.settled()
-        await scene.waitForExecutionDoneAfter(() =>
-          editor.replaceCode('', initialCode)
-        )
-        await resetView(scene)
+    await test.step('Settle the scene', async () => {
+      await page.setBodyDimensions({ width: 1000, height: 500 })
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', initialCode)
+      )
+      await resetView(scene)
 
-        // Close panes to ensure toolbar buttons are visible
-        await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
-        await toolbar.closePane(DefaultLayoutPaneID.Code)
+      // Close panes to ensure toolbar buttons are visible
+      await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
+      await toolbar.closePane(DefaultLayoutPaneID.Code)
+    })
+
+    await test.step('Add GDT Datum to the scene', async () => {
+      await test.step('Open GDT Datum command from toolbar', async () => {
+        await page
+          .getByRole('button', { name: 'caret down gdt: open menu' })
+          .click()
+        await expect(page.getByTestId('dropdown-gdt-datum')).toBeVisible()
+        await page.getByTestId('dropdown-gdt-datum').click()
+        await modelingDialog.selection('Faces').click()
       })
 
-      await test.step('Add GDT Datum to the scene', async () => {
-        await test.step('Open GDT Datum command from toolbar', async () => {
-          await page
-            .getByRole('button', { name: 'caret down gdt: open menu' })
-            .click()
-          await expect(page.getByTestId('dropdown-gdt-datum')).toBeVisible()
-          await page.getByTestId('dropdown-gdt-datum').click()
+      await test.step('Select face and configure basic parameters', async () => {
+        await test.step('Select face', async () => {
           await modelingDialog.selection('Faces').click()
+          await clickEndCap(page, scene, false, { x: 500, y: 200 })
+          await toolbar.expectSelection('1 face')
         })
 
-        await test.step('Select face and configure basic parameters', async () => {
-          await test.step('Select face', async () => {
-            await modelingDialog.selection('Faces').click()
-            await clickEndCap(page, scene, streamRenderer, { x: 500, y: 200 })
-            await toolbar.expectSelection('1 face')
-          })
-
-          await test.step('Configure name', async () => {
-            await expect(modelingDialog.input('name')).toBeVisible()
-            // Keep default name 'A'
-          })
-
-          await test.step('Review basic parameters', async () => {
-            await expect(modelingDialog.submitButton).toBeEnabled()
-          })
+        await test.step('Configure name', async () => {
+          await expect(modelingDialog.input('name')).toBeVisible()
+          // Keep default name 'A'
         })
 
-        await test.step('Configure optional parameters', async () => {
-          await test.step('Configure frame position', async () => {
-            await expect(
-              modelingDialog.input('frame position')
-            ).toHaveAttribute('aria-placeholder', 'Use defaults')
-            // Update frame position from [0, 0] to [5, 0]
-            await modelingDialog.fillInput('frame position', '[5, 0]')
-
-            // Review changes to frame position
-            await expect(modelingDialog.submitButton).toBeEnabled()
-          })
-
-          await test.step('Configure frame plane', async () => {
-            await expect(modelingDialog.options('frame plane')).toBeVisible()
-            // Select XZ plane
-            await modelingDialog
-              .options('frame plane')
-              .selectOption({ label: 'XZ Plane' })
-            // Review changes to frame plane
-            await expect(modelingDialog.submitButton).toBeEnabled()
-          })
-
-          await test.step('Configure font size', async () => {
-            await expect(modelingDialog.input('font size')).toHaveAttribute(
-              'aria-placeholder',
-              'Use defaults'
-            )
-            // Update font size to 12mm
-            await modelingDialog.fillInput('font size', '12mm')
-
-            // Review changes to font size
-            await expect(modelingDialog.submitButton).toBeEnabled()
-          })
+        await test.step('Review basic parameters', async () => {
+          await expect(modelingDialog.submitButton).toBeEnabled()
         })
+      })
 
-        await test.step('Submit and verify all parameters', async () => {
-          await modelingDialog.submit()
-          await scene.settled()
-          await editor.expectEditor.not.toContain(
-            'experimentalFeatures = allow'
+      await test.step('Configure optional parameters', async () => {
+        await test.step('Configure frame position', async () => {
+          await expect(modelingDialog.input('frame position')).toHaveAttribute(
+            'aria-placeholder',
+            'Use defaults'
           )
-          await editor.expectEditor.toContain('gdt::datum(')
-          await editor.expectEditor.toContain('face = capEnd001')
-          await editor.expectEditor.toContain('name = "A"')
-          await editor.expectEditor.toContain('framePosition = [5, 0]')
-          await editor.expectEditor.toContain('framePlane = XZ')
-          await editor.expectEditor.toContain('fontSize = 12mm')
+          // Update frame position from [0, 0] to [5, 0]
+          await modelingDialog.fillInput('frame position', '[5, 0]')
+
+          // Review changes to frame position
+          await expect(modelingDialog.submitButton).toBeEnabled()
+        })
+
+        await test.step('Configure frame plane', async () => {
+          await expect(modelingDialog.options('frame plane')).toBeVisible()
+          // Select XZ plane
+          await modelingDialog
+            .options('frame plane')
+            .selectOption({ label: 'XZ Plane' })
+          // Review changes to frame plane
+          await expect(modelingDialog.submitButton).toBeEnabled()
+        })
+
+        await test.step('Configure font size', async () => {
+          await expect(modelingDialog.input('font size')).toHaveAttribute(
+            'aria-placeholder',
+            'Use defaults'
+          )
+          // Update font size to 12mm
+          await modelingDialog.fillInput('font size', '12mm')
+
+          // Review changes to font size
+          await expect(modelingDialog.submitButton).toBeEnabled()
         })
       })
 
-      await test.step('Edit GDT Datum', async () => {
-        await test.step('Open edit mode from feature tree', async () => {
-          await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
-          const gdtOperation = await toolbar.getFeatureTreeOperation('Datum', 0)
-          await gdtOperation.dblclick()
-          // Should open the modeling dialog in edit mode
-        })
-
-        await test.step('Edit parameters', async () => {
-          await test.step('Edit name from A to B', async () => {
-            await expect(modelingDialog.input('name')).toBeVisible()
-            // Update name from A to B
-            await expect(modelingDialog.input('name')).toBeVisible()
-            await modelingDialog.input('name').fill('B')
-
-            // Review changes to name
-            await expect(modelingDialog.submitButton).toBeEnabled()
-          })
-
-          await test.step('Edit frame position', async () => {
-            await expect(modelingDialog.input('frame position')).toHaveText(
-              '[5, 0]'
-            )
-            // Update frame position from [5, 0] to [10, 5]
-            await modelingDialog.fillInput('frame position', '[10, 5]')
-
-            // Review changes to frame position
-            await expect(modelingDialog.submitButton).toBeEnabled()
-          })
-
-          await test.step('Edit frame plane', async () => {
-            await expect(
-              modelingDialog.selectedOption('frame plane')
-            ).toHaveText('XZ Plane')
-            // Update frame plane from XZ to YZ
-            await modelingDialog
-              .options('frame plane')
-              .selectOption({ label: 'YZ Plane' })
-            // Review changes to frame plane
-            await expect(modelingDialog.submitButton).toBeEnabled()
-          })
-
-          await test.step('Edit font size', async () => {
-            await expect(modelingDialog.input('font size')).toHaveText('12mm')
-            // Update font size from 48 to 32
-            await modelingDialog.fillInput('font size', '32')
-
-            // Review changes to font size
-            await expect(modelingDialog.submitButton).toBeEnabled()
-          })
-        })
-
-        await test.step('Submit and verify all parameters', async () => {
-          await modelingDialog.submit()
-          await scene.settled()
-          await editor.expectEditor.toContain('gdt::datum(')
-          await editor.expectEditor.toContain('face = capEnd001')
-          await editor.expectEditor.toContain('name = "B"')
-          await editor.expectEditor.toContain('framePosition = [10, 5]')
-          await editor.expectEditor.toContain('framePlane = YZ')
-          await editor.expectEditor.toContain('fontSize = 32')
-        })
-      })
-
-      await test.step('Delete GDT Datum', async () => {
-        await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
-        const gdtOperation = await toolbar.getFeatureTreeOperation('Datum', 0)
-        // Delete the GDT operation
-        await gdtOperation.click({ button: 'left' })
-        await page.keyboard.press('Delete')
+      await test.step('Submit and verify all parameters', async () => {
+        await modelingDialog.submit()
         await scene.settled()
-        await editor.expectEditor.not.toContain('gdt::datum(')
+        await editor.expectEditor.not.toContain('experimentalFeatures = allow')
+        await editor.expectEditor.toContain('gdt::datum(')
+        await editor.expectEditor.toContain('face = capEnd001')
+        await editor.expectEditor.toContain('name = "A"')
+        await editor.expectEditor.toContain('framePosition = [5, 0]')
+        await editor.expectEditor.toContain('framePlane = XZ')
+        await editor.expectEditor.toContain('fontSize = 12mm')
       })
     })
-  }
 
-  for (const streamRenderer of [false, true]) {
-    test(`Hole point-and-click${streamRenderer ? ' @streamRenderer' : ''}`, async ({
-      page,
-      homePage,
-      scene,
-      editor,
-      toolbar,
-      modelingDialog,
-    }) => {
-      const initialCode = `sketch001 = sketch(on = XZ) {
+    await test.step('Edit GDT Datum', async () => {
+      await test.step('Open edit mode from feature tree', async () => {
+        await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
+        const gdtOperation = await toolbar.getFeatureTreeOperation('Datum', 0)
+        await gdtOperation.dblclick()
+        // Should open the modeling dialog in edit mode
+      })
+
+      await test.step('Edit parameters', async () => {
+        await test.step('Edit name from A to B', async () => {
+          await expect(modelingDialog.input('name')).toBeVisible()
+          // Update name from A to B
+          await expect(modelingDialog.input('name')).toBeVisible()
+          await modelingDialog.input('name').fill('B')
+
+          // Review changes to name
+          await expect(modelingDialog.submitButton).toBeEnabled()
+        })
+
+        await test.step('Edit frame position', async () => {
+          await expect(modelingDialog.input('frame position')).toHaveText(
+            '[5, 0]'
+          )
+          // Update frame position from [5, 0] to [10, 5]
+          await modelingDialog.fillInput('frame position', '[10, 5]')
+
+          // Review changes to frame position
+          await expect(modelingDialog.submitButton).toBeEnabled()
+        })
+
+        await test.step('Edit frame plane', async () => {
+          await expect(modelingDialog.selectedOption('frame plane')).toHaveText(
+            'XZ Plane'
+          )
+          // Update frame plane from XZ to YZ
+          await modelingDialog
+            .options('frame plane')
+            .selectOption({ label: 'YZ Plane' })
+          // Review changes to frame plane
+          await expect(modelingDialog.submitButton).toBeEnabled()
+        })
+
+        await test.step('Edit font size', async () => {
+          await expect(modelingDialog.input('font size')).toHaveText('12mm')
+          // Update font size from 48 to 32
+          await modelingDialog.fillInput('font size', '32')
+
+          // Review changes to font size
+          await expect(modelingDialog.submitButton).toBeEnabled()
+        })
+      })
+
+      await test.step('Submit and verify all parameters', async () => {
+        await modelingDialog.submit()
+        await scene.settled()
+        await editor.expectEditor.toContain('gdt::datum(')
+        await editor.expectEditor.toContain('face = capEnd001')
+        await editor.expectEditor.toContain('name = "B"')
+        await editor.expectEditor.toContain('framePosition = [10, 5]')
+        await editor.expectEditor.toContain('framePlane = YZ')
+        await editor.expectEditor.toContain('fontSize = 32')
+      })
+    })
+
+    await test.step('Delete GDT Datum', async () => {
+      await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
+      const gdtOperation = await toolbar.getFeatureTreeOperation('Datum', 0)
+      // Delete the GDT operation
+      await gdtOperation.click({ button: 'left' })
+      await page.keyboard.press('Delete')
+      await scene.settled()
+      await editor.expectEditor.not.toContain('gdt::datum(')
+    })
+  })
+
+  test(`Hole point-and-click`, async ({
+    page,
+    homePage,
+    scene,
+    editor,
+    toolbar,
+    modelingDialog,
+  }) => {
+    const initialCode = `sketch001 = sketch(on = XZ) {
   line1 = line(start = [var -5mm, var -5mm], end = [var 5mm, var -5mm])
   line2 = line(start = [var 5mm, var -5mm], end = [var 5mm, var 5mm])
   coincident([line1.end, line2.start])
@@ -3276,53 +3243,51 @@ extrude001 = extrude(region001, length = 30)`
 }
 region001 = region(segments = [sketch001.line1, sketch001.line2])
 extrude001 = extrude(region001, length = 10)`
-      await test.step('Settle the scene', async () => {
-        await page.setBodyDimensions({ width: 1200, height: 500 })
-        await homePage.goToModelingScene()
-        await scene.settled()
-        await scene.waitForExecutionDoneAfter(() =>
-          editor.replaceCode('', initialCode)
-        )
-        await resetView(scene)
+    await test.step('Settle the scene', async () => {
+      await page.setBodyDimensions({ width: 1200, height: 500 })
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', initialCode)
+      )
+      await resetView(scene)
 
-        // Close panes to ensure toolbar buttons are visible
-        await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
-        await toolbar.closePane(DefaultLayoutPaneID.Code)
-      })
+      // Close panes to ensure toolbar buttons are visible
+      await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
+      await toolbar.closePane(DefaultLayoutPaneID.Code)
+    })
 
-      await test.step('Add the hole through the command flow', async () => {
-        await toolbar.holeButton.click()
-        await modelingDialog.selection('Face').click()
-        await clickEndCap(page, scene, streamRenderer, { x: 600, y: 250 })
-        await toolbar.expectSelection('1 face')
+    await test.step('Add the hole through the command flow', async () => {
+      await toolbar.holeButton.click()
+      await modelingDialog.selection('Face').click()
+      await clickEndCap(page, scene, false, { x: 600, y: 250 })
+      await toolbar.expectSelection('1 face')
 
-        await expect(modelingDialog.input('cut at')).toHaveText('[0, 0]')
+      await expect(modelingDialog.input('cut at')).toHaveText('[0, 0]')
 
-        await expect(modelingDialog.options('hole body')).toBeVisible()
-        await modelingDialog
-          .options('hole body')
-          .selectOption({ label: 'Blind' })
-        await expect(modelingDialog.input('blind depth')).toHaveText('2')
+      await expect(modelingDialog.options('hole body')).toBeVisible()
+      await modelingDialog.options('hole body').selectOption({ label: 'Blind' })
+      await expect(modelingDialog.input('blind depth')).toHaveText('2')
 
-        await expect(modelingDialog.input('blind diameter')).toHaveText('1')
+      await expect(modelingDialog.input('blind diameter')).toHaveText('1')
 
-        await expect(modelingDialog.options('hole type')).toBeVisible()
-        await modelingDialog
-          .options('hole type')
-          .selectOption({ label: 'Simple' })
-        await expect(modelingDialog.options('hole bottom')).toBeVisible()
-        await modelingDialog
-          .options('hole bottom')
-          .selectOption({ label: 'Flat' })
-        await expect(modelingDialog.submitButton).toBeEnabled()
-        await modelingDialog.submit()
-      })
+      await expect(modelingDialog.options('hole type')).toBeVisible()
+      await modelingDialog
+        .options('hole type')
+        .selectOption({ label: 'Simple' })
+      await expect(modelingDialog.options('hole bottom')).toBeVisible()
+      await modelingDialog
+        .options('hole bottom')
+        .selectOption({ label: 'Flat' })
+      await expect(modelingDialog.submitButton).toBeEnabled()
+      await modelingDialog.submit()
+    })
 
-      await test.step('Expect hole call added to the editor', async () => {
-        await scene.settled()
-        await toolbar.openPane(DefaultLayoutPaneID.Code)
-        await editor.expectEditor.toContain(
-          `extrude001 = extrude(region001, length = 10, tagEnd = $capEnd001)
+    await test.step('Expect hole call added to the editor', async () => {
+      await scene.settled()
+      await toolbar.openPane(DefaultLayoutPaneID.Code)
+      await editor.expectEditor.toContain(
+        `extrude001 = extrude(region001, length = 10, tagEnd = $capEnd001)
 hole001 = hole::hole(
   extrude001,
   face = capEnd001,
@@ -3331,42 +3296,42 @@ hole001 = hole::hole(
   holeBody = hole::blind(depth = 2, diameter = 1),
   holeType = hole::simple(),
 )`,
-          { shouldNormalise: true }
-        )
-      })
+        { shouldNormalise: true }
+      )
+    })
 
-      await test.step('Edit the hole from the feature-tree', async () => {
-        await toolbar.closePane(DefaultLayoutPaneID.Code)
-        await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
-        const holeOperation = await toolbar.getFeatureTreeOperation('Hole', 0)
-        await holeOperation.dblclick()
-        await expect(modelingDialog.submitButton).toBeEnabled()
+    await test.step('Edit the hole from the feature-tree', async () => {
+      await toolbar.closePane(DefaultLayoutPaneID.Code)
+      await toolbar.openPane(DefaultLayoutPaneID.FeatureTree)
+      const holeOperation = await toolbar.getFeatureTreeOperation('Hole', 0)
+      await holeOperation.dblclick()
+      await expect(modelingDialog.submitButton).toBeEnabled()
 
-        await expect(modelingDialog.input('cut at')).toHaveText('[0, 0]')
-        // Update cut at from [0, 0] to [2, 2]
-        await modelingDialog.fillInput('cut at', '[2, 2]')
+      await expect(modelingDialog.input('cut at')).toHaveText('[0, 0]')
+      // Update cut at from [0, 0] to [2, 2]
+      await modelingDialog.fillInput('cut at', '[2, 2]')
 
-        await expect(modelingDialog.submitButton).toBeEnabled()
+      await expect(modelingDialog.submitButton).toBeEnabled()
 
-        await expect(modelingDialog.options('hole type')).toBeVisible()
-        await modelingDialog
-          .options('hole type')
-          .selectOption({ label: 'Countersink' })
-        await expect(modelingDialog.input('countersink angle')).toBeVisible()
-        await modelingDialog.fillInput('countersink angle', '80deg')
+      await expect(modelingDialog.options('hole type')).toBeVisible()
+      await modelingDialog
+        .options('hole type')
+        .selectOption({ label: 'Countersink' })
+      await expect(modelingDialog.input('countersink angle')).toBeVisible()
+      await modelingDialog.fillInput('countersink angle', '80deg')
 
-        await expect(modelingDialog.input('countersink diameter')).toBeVisible()
-        await modelingDialog.fillInput('countersink diameter', '3')
+      await expect(modelingDialog.input('countersink diameter')).toBeVisible()
+      await modelingDialog.fillInput('countersink diameter', '3')
 
-        await expect(modelingDialog.submitButton).toBeEnabled()
-        await modelingDialog.submit()
-      })
+      await expect(modelingDialog.submitButton).toBeEnabled()
+      await modelingDialog.submit()
+    })
 
-      await test.step('Expect hole call updated in the editor', async () => {
-        await scene.settled()
-        await toolbar.openPane(DefaultLayoutPaneID.Code)
-        await editor.expectEditor.toContain(
-          `hole001 = hole::hole(
+    await test.step('Expect hole call updated in the editor', async () => {
+      await scene.settled()
+      await toolbar.openPane(DefaultLayoutPaneID.Code)
+      await editor.expectEditor.toContain(
+        `hole001 = hole::hole(
   extrude001,
   face = capEnd001,
   cutAt = [2, 2],
@@ -3374,11 +3339,10 @@ hole001 = hole::hole(
   holeBody =   hole::blind(depth = 2, diameter = 1),
   holeType =   hole::countersink(angle = 80deg, diameter = 3),
 )`,
-          { shouldNormalise: true }
-        )
-      })
+        { shouldNormalise: true }
+      )
     })
-  }
+  })
 
   test('Helical gear point-and-click with edit and delete', async ({
     page,

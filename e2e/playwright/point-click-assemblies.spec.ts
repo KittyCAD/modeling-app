@@ -490,9 +490,20 @@ test.describe(
       })
     }
 
-    for (const streamRenderer of [false, true]) {
-      test(`Import the bracket part into an assembly and transform it (scene selection)${streamRenderer ? ' @streamRenderer' : ''}`, async ({
-        fs,
+    test(`Import the bracket part into an assembly and transform it (scene selection)`, async ({
+      fs,
+      context,
+      page,
+      homePage,
+      scene,
+      editor,
+      toolbar,
+      cmdBar,
+      modelingDialog,
+      folderSetupFn,
+    }) => {
+      test.slow()
+      await testBracketInsertionThenTransformsThenDeletion(
         context,
         page,
         homePage,
@@ -501,24 +512,11 @@ test.describe(
         toolbar,
         cmdBar,
         modelingDialog,
+        'scene',
         folderSetupFn,
-      }) => {
-        test.slow()
-        await testBracketInsertionThenTransformsThenDeletion(
-          context,
-          page,
-          homePage,
-          scene,
-          editor,
-          toolbar,
-          cmdBar,
-          modelingDialog,
-          'scene',
-          folderSetupFn,
-          fs
-        )
-      })
-    }
+        fs
+      )
+    })
 
     test(
       `Import foreign parts into assembly and delete them`,
