@@ -221,6 +221,16 @@ export function ZookeeperProjectDrawer({
             >
               {paneToggle}
             </div>
+            <button
+              type="button"
+              aria-label={projectChatsLabel}
+              aria-expanded={showProjectChats}
+              className="m-0 flex h-9 w-full shrink-0 items-center justify-center rounded-none border-0 border-b b-4 bg-transparent p-1 text-2 hover:bg-2 hover:text-default focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary aria-expanded:text-default"
+              onClick={toggleProjectChats}
+            >
+              <CustomIcon name="sidebarRight" aria-hidden className="size-5" />
+              <Tooltip position="left">{projectChatsLabel}</Tooltip>
+            </button>
             <ProjectConversationList
               rows={visibleRows}
               fileOperations={app.fileOperations}
@@ -281,22 +291,6 @@ export function ZookeeperProjectDrawer({
               onThumbnailEnter={() => setExpanded(true)}
               onNewConversation={startNew}
             />
-            <div className="absolute inset-x-0 bottom-0 z-10">
-              <button
-                type="button"
-                aria-label={projectChatsLabel}
-                aria-expanded={showProjectChats}
-                className="m-0 flex h-9 w-full items-center justify-center rounded-none border-0 border-t b-4 bg-1 p-1 text-1 hover:bg-2 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary"
-                onClick={toggleProjectChats}
-              >
-                <CustomIcon
-                  name="caretLeft"
-                  aria-hidden
-                  className={`size-4 ${showProjectChats ? 'rotate-180' : ''}`}
-                />
-                <Tooltip position="left">{projectChatsLabel}</Tooltip>
-              </button>
-            </div>
           </div>
           {question && preview?.anchor && (
             <ConversationQuestionPreview
