@@ -371,6 +371,65 @@ describe('GDT tolerance defaults', () => {
   })
 })
 
+describe('Extrude through-all arguments', () => {
+  it('hides incompatible inputs while keeping symmetric and extrusion choices available', () => {
+    const config = modelingMachineCommandConfig.Extrude
+    if (!config || isArray(config) || !config.args)
+      throw new Error('Expected Extrude config')
+    expect(config.args.throughAll).toMatchObject({
+      inputType: 'boolean',
+      displayName: 'Through all',
+    })
+    expect(config.args.symmetric).toMatchObject({ inputType: 'boolean' })
+    expect(config.args.method?.hidden).toBeUndefined()
+    expect(config.args.bodyType?.hidden).toBeUndefined()
+    for (const name of ['length', 'to', 'bidirectionalLength'] as const) {
+      const arg = config.args[name]
+      if (!arg || typeof arg.hidden !== 'function')
+        throw new Error(`Expected conditional ${name}`)
+      expect(arg.hidden({ argumentsToSubmit: { throughAll: true } })).toBe(true)
+      expect(arg.hidden({ argumentsToSubmit: { throughAll: false } })).toBe(
+        false
+      )
+    }
+    for (const name of [
+      'draftAngle',
+      'twistAngle',
+      'twistAngleStep',
+      'twistCenter',
+      'tagStart',
+      'tagEnd',
+    ] as const) {
+      expect(config.args[name]?.hidden).toBeUndefined()
+    }
+    const direction = config.args.direction
+    if (!direction || typeof direction.hidden !== 'function')
+      throw new Error('Expected conditional direction input')
+    expect(direction.hidden({ argumentsToSubmit: { throughAll: true } })).toBe(
+      false
+    )
+    const args = {
+      throughAll: true,
+      length: parsedLength(),
+      sketches: selectionsForArtifact({ type: 'segment' } as Artifact),
+    }
+    expect(extrudeSelectionRequiresBodyType({ argumentsToSubmit: args })).toBe(
+      true
+    )
+    expect(extrudeSelectionRequiresMethod({ argumentsToSubmit: args })).toBe(
+      false
+    )
+    expect(
+      extrudeSelectionRequiresMethod({
+        argumentsToSubmit: {
+          throughAll: true,
+          sketches: selectionsForArtifact({ type: 'sweepEdge' } as Artifact),
+        },
+      })
+    ).toBe(true)
+  })
+})
+
 describe('Extrude surface arguments', () => {
   it('allows extrude profiles to include body edge selections', () => {
     const commandConfig = modelingMachineCommandConfig.Extrude

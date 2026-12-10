@@ -517,13 +517,20 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
         : axisEdgeSelection.edge
   }
 
+  let throughAll: boolean | undefined
+  if (
+    'throughAll' in operation.labeledArgs &&
+    operation.labeledArgs.throughAll
+  ) {
+    const value = operation.labeledArgs.throughAll.value
+    if (value.type === 'Bool') throughAll = value.value
+  }
+
   // symmetric argument from a string to boolean
   let symmetric: boolean | undefined
   if ('symmetric' in operation.labeledArgs && operation.labeledArgs.symmetric) {
-    symmetric =
-      code.slice(
-        ...operation.labeledArgs.symmetric.sourceRange.map(boundToUtf16)
-      ) === 'true'
+    const value = operation.labeledArgs.symmetric.value
+    if (value.type === 'Bool') symmetric = value.value
   }
 
   // bidirectionalLength argument from a string to a KCL expression
@@ -667,6 +674,7 @@ const prepareToEditExtrude: PrepareToEditCallback = async ({
     sketches,
     length,
     to,
+    throughAll,
     direction,
     symmetric,
     bidirectionalLength,

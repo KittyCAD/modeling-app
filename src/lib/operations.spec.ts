@@ -3,6 +3,8 @@ import type { NodePath } from '@rust/kcl-lib/bindings/NodePath'
 import type { OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import { addDistanceGdt } from '@src/lang/modifyAst/gdt'
+import { createPathToNodeForLastVariable } from '@src/lang/modifyAst'
+import { addExtrude } from '@src/lang/modifyAst/sweeps'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import { topLevelRange } from '@src/lang/util'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
@@ -673,6 +675,156 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
   })
 
   describe('Extrude edit flow', () => {
+    it('creates a new through-all body without the prepopulated length', async () => {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      const code = 'profile001 = region(segments = [sketch001.circle1])'
+      const ast = assertParse(code, instance)
+      const length = await stringToKclExpression('10', rustContext)
+      if (isErr(length) || 'errors' in length) throw new Error('Invalid length')
+      const result = addExtrude({
+        ast,
+        artifactGraph: new Map(),
+        sketches: {
+          graphSelections: [
+            {
+              codeRef: {
+                range: rangeOfText(
+                  code,
+                  'region(segments = [sketch001.circle1])'
+                ),
+                pathToNode: createPathToNodeForLastVariable(ast),
+              },
+            },
+          ],
+          otherSelections: [],
+        },
+        length,
+        throughAll: true,
+        symmetric: true,
+        method: 'NEW',
+        wasmInstance: instance,
+      })
+      if (isErr(result)) throw result
+      expect(recast(result.modifiedAst, instance)).toContain(
+        `extrude001 = extrude(
+  profile001,
+  throughAll = true,
+  symmetric = true,
+  method = NEW,
+)`
+      )
+    })
+
+    it.each(['length = 10', 'to = cap'])(
+      'switches %s to through-all and clears incompatible arguments',
+      async (extent) => {
+        const { instance, rustContext } =
+          await buildTheWorldAndNoEngineConnection()
+        const code = `extrude001 = extrude(profile001, ${extent})`
+        const ast = assertParse(code, instance)
+        const length = await stringToKclExpression('10', rustContext)
+        if (isErr(length) || 'errors' in length)
+          throw new Error('Invalid length')
+        const result = addExtrude({
+          ast,
+          artifactGraph: new Map(),
+          sketches: EMPTY_SELECTIONS,
+          length,
+          to: EMPTY_SELECTIONS,
+          bidirectionalLength: length,
+          method: 'NEW',
+          bodyType: 'SURFACE',
+          tagStart: 'start',
+          tagEnd: 'end',
+          throughAll: true,
+          symmetric: true,
+          nodeToEdit: createPathToNodeForLastVariable(ast),
+          wasmInstance: instance,
+        })
+        if (isErr(result)) throw result
+        const updatedCode = recast(result.modifiedAst, instance)
+        if (isErr(updatedCode)) throw updatedCode
+        expect(updatedCode.trim()).toBe(
+          `extrude001 = extrude(
+  profile001,
+  throughAll = true,
+  symmetric = true,
+  tagStart = $start,
+  tagEnd = $end,
+  method = NEW,
+  bodyType = SURFACE,
+)`
+        )
+      }
+    )
+
+    it('round-trips evaluated through-all and symmetric values when editing', async () => {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      const code =
+        'both = true\nextrude001 = extrude(profile001, throughAll = both, symmetric = both, method = NEW)'
+      const operation = stdlib('extrude')
+      if (operation.type !== 'StdLibCall')
+        throw new Error('Expected stdlib call')
+      operation.nodePath = await buildNodePath(
+        code,
+        'extrude(profile001, throughAll = both, symmetric = both, method = NEW)',
+        instance
+      )
+      operation.unlabeledArg = {
+        value: { type: 'Sketch', value: { artifactId: 'path-id' } },
+        sourceRange: rangeOfText(code, 'profile001'),
+      }
+      operation.labeledArgs = {
+        throughAll: {
+          value: { type: 'Bool', value: true },
+          sourceRange: rangeOfText(code, 'both'),
+        },
+        symmetric: {
+          value: { type: 'Bool', value: true },
+          sourceRange: rangeOfText(code, 'both'),
+        },
+        method: {
+          value: { type: 'String', value: 'NEW' },
+          sourceRange: rangeOfText(code, 'NEW'),
+        },
+      }
+      const event = await enterEditFlow({
+        operation,
+        code,
+        artifactGraph: toArtifactGraph([pathArtifact('path-id')]),
+        rustContext,
+      })
+      if (isErr(event)) throw event
+      if (event.type !== 'Find and select command')
+        throw new Error('Expected edit flow')
+      const args = event.data
+        .argDefaultValues as ModelingCommandSchema['Extrude']
+      expect(args.throughAll).toBe(true)
+      expect(args.symmetric).toBe(true)
+      expect(args.method).toBe('NEW')
+      const ast = assertParse(code, instance)
+      const result = addExtrude({
+        ...args,
+        ast,
+        artifactGraph: new Map(),
+        sketches: EMPTY_SELECTIONS,
+        wasmInstance: instance,
+      })
+      if (isErr(result)) throw result
+      const updatedCode = recast(result.modifiedAst, instance)
+      expect(updatedCode).toContain('both = true')
+      expect(updatedCode).toContain(
+        `extrude001 = extrude(
+  profile001,
+  throughAll = true,
+  symmetric = true,
+  method = NEW,
+)`
+      )
+    })
+
     it('continues when selections cannot be retrieved', async () => {
       const { rustContext } = await buildTheWorldAndNoEngineConnection()
       const code =
