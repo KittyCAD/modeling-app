@@ -22,6 +22,9 @@ export default defineConfig(({ command, mode }) => {
     server: {
       open: true,
       port: 3000,
+      proxy: {
+        '/api/community-plugins/compile-rust': 'http://127.0.0.1:3011',
+      },
       watch: {
         ignored: [
           '**/target/**',

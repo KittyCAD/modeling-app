@@ -1,0 +1,12 @@
+**
+!packages/
+!packages/zds-plugin/
+!packages/zds-plugin/rust/
+!packages/zds-plugin/rust/Cargo.toml
+!packages/zds-plugin/rust/Cargo.lock
+!packages/zds-plugin/rust/src/
+!packages/zds-plugin/rust/src/lib.rs
+!scripts/
+!scripts/rust-plugin-compiler/
+!scripts/rust-plugin-compiler/guest.toml
+!scripts/rust-plugin-compiler/compile.sh
