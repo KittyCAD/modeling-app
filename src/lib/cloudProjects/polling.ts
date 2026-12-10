@@ -71,7 +71,7 @@ export function watchCloudProject({
           projectPath: project.path,
         })
       }
-    } else if (text && stillSelected()) {
+    } else if (text && text.status !== 'import' && stillSelected()) {
       await openActiveTextFile(fileOperations, text.path)
     }
   }
