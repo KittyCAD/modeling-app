@@ -82,10 +82,11 @@ rustc-wrapper = "sccache"
 
 This applies to all Cargo projects for your user, including `npm run build:wasm`.
 Cargo looks for `sccache` on your PATH, and builds will fail if it is not
-available. Run `sccache --show-stats` to see cache activity. Cache reuse depends
-on the build configuration and paths; incremental compilations and linking are
-not always cacheable. See the [sccache Rust documentation](https://github.com/mozilla/sccache/blob/main/docs/Rust.md)
-for details.
+available. Run `watch -n1 sccache --show-stats` to see cache activity. Cache
+reuse depends on the build configuration and paths; incremental compilations
+and linking are not always cacheable. See the [sccache Rust
+documentation](https://github.com/mozilla/sccache/blob/main/docs/Rust.md) for
+details.
 
 ## Shipping releases
 
