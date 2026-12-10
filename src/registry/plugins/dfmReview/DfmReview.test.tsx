@@ -83,7 +83,6 @@ function renderReview(
   } = {}
 ) {
   vi.stubGlobal('electron', { pluginIpc: { invoke } })
-  const engine = new EventTarget()
   let observePick:
     | ((event: { data: QueryEntityTypeWithPoint }) => void)
     | undefined
@@ -166,23 +165,24 @@ function renderReview(
         return null
     }
   })
+  const engine = Object.assign(new EventTarget(), {
+    connection: {},
+    isReady: true,
+    sendSceneCommand,
+    responseMap,
+    subscribeTo: ({ callback }: { callback: typeof observePick }) => {
+      observePick = callback
+      return () => {
+        observePick = undefined
+      }
+    },
+  })
   Object.assign(model.context, {
-    engineCommandManager: Object.assign(engine, {
-      connection: {},
-      isReady: true,
-      sendSceneCommand,
-      responseMap,
-      subscribeTo: ({ callback }: { callback: typeof observePick }) => {
-        observePick = callback
-        return () => {
-          observePick = undefined
-        }
-      },
-    }),
+    engineCommandManager: engine,
     kclManager,
     wasmInstance: {},
   })
-  render(
+  const pane = (
     <DfmReview
       {...({
         modelingState: model,
@@ -192,6 +192,7 @@ function renderReview(
       } as unknown as EngineSceneViewExtensionProps)}
     />
   )
+  const { rerender } = render(pane)
   return {
     engine,
     isExecutingSignal,
@@ -199,6 +200,8 @@ function renderReview(
     modelingSend,
     sendSceneCommand,
     responseMap,
+    unmountPane: () => rerender(null),
+    remountPane: () => rerender(pane),
     pick: (faceId: string) => {
       act(() =>
         observePick?.({
@@ -314,6 +317,158 @@ test('automatically reviews the only solid body when a sheet is present', async 
         entity_ids: ['body-b'],
       }),
     })
+  )
+})
+
+test('reopens both reports for the only solid and keeps report faces selectable', async () => {
+  const invoke = vi.fn().mockResolvedValue(report)
+  const { modelingSend, pick, sendSceneCommand } = renderReview(invoke, {
+    graphSelections: [],
+    bodies: { 'body-b': 'solid' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
+  await screen.findByRole('button', { name: /Pocket on face 1/ })
+  const sceneCommandCount = sendSceneCommand.mock.calls.length
+
+  fireEvent.click(screen.getByRole('button', { name: 'Close DfM Review' }))
+  fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
+  const pocket = await screen.findByRole('button', { name: /Pocket on face 1/ })
+  fireEvent.click(pocket)
+  expect(modelingSend).toHaveBeenLastCalledWith({
+    type: 'Set selection',
+    data: {
+      selectionType: 'completeSelection',
+      selection: {
+        otherSelections: [],
+        graphSelections: [floor, wall].map((face_id) => ({
+          entityRef: { type: 'face', face_id },
+        })),
+      },
+    },
+  })
+  fireEvent.click(screen.getByRole('tab', { name: 'DfM' }))
+  const rule = screen.getByRole('button', { name: /Rule 32/ })
+  pick(floor)
+  expect(rule).toHaveAttribute('aria-pressed', 'true')
+  expect(sendSceneCommand).toHaveBeenCalledTimes(sceneCommandCount)
+  expect(invoke).toHaveBeenCalledTimes(1)
+})
+
+test('reuses reports after remounting on the same engine connection', async () => {
+  const invoke = vi.fn().mockResolvedValue(report)
+  const { engine, remountPane, sendSceneCommand, unmountPane } = renderReview(
+    invoke,
+    { graphSelections: [], bodies: { 'body-b': 'solid' } }
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
+  await screen.findByRole('button', { name: /Pocket on face 1/ })
+  const sceneCommandCount = sendSceneCommand.mock.calls.length
+
+  unmountPane()
+  remountPane()
+  fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
+  await screen.findByRole('button', { name: /Pocket on face 1/ })
+  expect(sendSceneCommand).toHaveBeenCalledTimes(sceneCommandCount)
+  expect(invoke).toHaveBeenCalledTimes(1)
+
+  unmountPane()
+  engine.connection = {}
+  remountPane()
+  fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
+  await screen.findByRole('button', { name: /Pocket on face 1/ })
+  expect(invoke).toHaveBeenCalledTimes(2)
+  expect(invoke).toHaveBeenNthCalledWith(
+    2,
+    DFM_RUN_CHANNEL,
+    expect.objectContaining({ archive: 'AQID' })
+  )
+})
+
+test('requires a body choice when reopening with multiple bodies selected', async () => {
+  const invoke = vi.fn().mockResolvedValue(report)
+  const { modelingSend, sendSceneCommand } = renderReview(invoke)
+  fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
+  await screen.findByRole('button', { name: /Pocket on face 1/ })
+  expect(screen.getByRole('combobox', { name: 'Body' })).toHaveValue('body-b')
+  fireEvent.click(screen.getByRole('button', { name: 'Close DfM Review' }))
+
+  modelingSend({
+    data: { selection: { graphSelections: [], otherSelections: [] } },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
+  await screen.findByRole('button', { name: /Pocket on face 1/ })
+  expect(screen.getByRole('combobox', { name: 'Body' })).toHaveValue('body-b')
+  expect(invoke).toHaveBeenCalledTimes(1)
+  fireEvent.click(screen.getByRole('button', { name: 'Close DfM Review' }))
+
+  modelingSend({
+    data: {
+      selection: {
+        graphSelections: ['body-a', 'body-b'].map((solid3d_id) => ({
+          entityRef: { type: 'solid3d', solid3d_id },
+        })),
+        otherSelections: [],
+      },
+    },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
+  await screen.findByText('Select a body to run reports.')
+  expect(invoke).toHaveBeenCalledTimes(1)
+
+  fireEvent.change(screen.getByRole('combobox', { name: 'Body' }), {
+    target: { value: 'body-a' },
+  })
+  await screen.findByRole('button', { name: /Pocket on face 1/ })
+  expect(invoke).toHaveBeenCalledTimes(2)
+  expect(sendSceneCommand).toHaveBeenCalledWith(
+    expect.objectContaining({
+      cmd: expect.objectContaining({
+        type: 'export3d',
+        entity_ids: ['body-a'],
+      }),
+    })
+  )
+})
+
+test('refreshing displayed reports runs the worker again', async () => {
+  const invoke = vi.fn().mockResolvedValue(report)
+  renderReview(invoke, { graphSelections: [], bodies: { 'body-b': 'solid' } })
+  fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
+  await screen.findByRole('button', { name: /Pocket on face 1/ })
+
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh reports' }))
+  await screen.findByRole('button', { name: /Pocket on face 1/ })
+  expect(invoke).toHaveBeenCalledTimes(2)
+  expect(invoke).toHaveBeenNthCalledWith(
+    2,
+    DFM_RUN_CHANNEL,
+    expect.objectContaining({ archive: 'AQID' })
+  )
+})
+
+test('runs reports again after execution while the pane is closed', async () => {
+  const invoke = vi.fn().mockResolvedValue(report)
+  const { isExecutingSignal } = renderReview(invoke, {
+    graphSelections: [],
+    bodies: { 'body-b': 'solid' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
+  await screen.findByRole('button', { name: /Pocket on face 1/ })
+  fireEvent.click(screen.getByRole('button', { name: 'Close DfM Review' }))
+
+  act(() => {
+    isExecutingSignal.value = true
+  })
+  act(() => {
+    isExecutingSignal.value = false
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
+  await screen.findByRole('button', { name: /Pocket on face 1/ })
+  expect(invoke).toHaveBeenCalledTimes(2)
+  expect(invoke).toHaveBeenNthCalledWith(
+    2,
+    DFM_RUN_CHANNEL,
+    expect.objectContaining({ archive: 'AQID' })
   )
 })
 

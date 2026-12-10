@@ -1,5 +1,6 @@
 import { effect } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
+import type { KclManager } from '@src/lang/KclManager'
 import { EngineConnectionManagerEvents } from '@src/lib/engineConnection/utils'
 import { reportRejection } from '@src/lib/trap'
 import { uuidv4 } from '@src/lib/utils'
@@ -53,6 +54,15 @@ type ReviewRun = {
   scene: NonNullable<ReturnType<typeof captureReviewScene>>
   runningWorker: boolean
 }
+type CachedReview = {
+  scene: ReviewRun['scene']
+  bodyIds: string[]
+  bodyId: string
+  reports: ReviewReports
+}
+// The modeling overlay can unmount the pane while the editor stays open.
+const cachedReviews = new WeakMap<KclManager, CachedReview>()
+
 type Status =
   | { loading: true }
   | { message: string }
@@ -134,18 +144,20 @@ export function DfmReview({
       const revision = kclManager.execStateSignal.value
       const generation = kclManager.engineSceneGenerationSignal.value
       const path = kclManager.path
+      const changed = (scene: ReviewRun['scene']) =>
+        executing ||
+        edited ||
+        revision !== scene.revision ||
+        generation !== scene.generation ||
+        path !== scene.path
+      const cached = cachedReviews.get(kclManager)
+      if (cached && changed(cached.scene)) cachedReviews.delete(kclManager)
       const run = activeRun.current
-      if (
-        run &&
-        (executing ||
-          edited ||
-          revision !== run.scene.revision ||
-          generation !== run.scene.generation ||
-          path !== run.scene.path)
-      )
+      if (run && changed(run.scene))
         invalidate('Model changed. Run reports again.')
     })
     const offline = () => {
+      cachedReviews.delete(kclManager)
       setEngineReady(false)
       invalidate('Engine disconnected. Run reports again after it reconnects.')
     }
@@ -171,7 +183,7 @@ export function DfmReview({
     }
   }, [clearRun, engine, kclManager])
 
-  async function runReports(requestedBody?: string) {
+  async function runReports(requestedBody?: string, refresh = false) {
     const scene = captureReviewScene(kclManager, engine)
     const ipc = window.electron?.pluginIpc
     const priorSelection = modelingState.context.selectionRanges
@@ -195,22 +207,37 @@ export function DfmReview({
       setStatus({ message })
     }
     try {
-      const bodyIds = await listBodyIds(engine, ownsRun)
+      const saved = cachedReviews.get(kclManager)
+      const cached =
+        saved &&
+        saved.scene.engine === engine &&
+        isReviewSceneCurrent(saved.scene)
+          ? saved
+          : undefined
+      if (!cached) cachedReviews.delete(kclManager)
+      const bodyIds = cached?.bodyIds ?? (await listBodyIds(engine, ownsRun))
       if (!ownsRun()) return
       if (!bodyIds) {
         showError('Could not read the solid bodies in this model.')
         return
       }
       setBodies(bodyIds)
-      const target =
-        requestedBody && bodyIds.includes(requestedBody)
-          ? requestedBody
-          : await selectedBodyId(
-              engine,
-              bodyIds,
-              priorSelection,
-              scene.revision.artifactGraph
-            )
+      let target = requestedBody
+      if (!target || !bodyIds.includes(target)) {
+        target = await selectedBodyId(
+          engine,
+          bodyIds,
+          priorSelection,
+          scene.revision.artifactGraph
+        )
+        if (
+          !target &&
+          !priorSelection.graphSelections.length &&
+          !priorSelection.otherSelections.length
+        ) {
+          target = cached?.bodyId
+        }
+      }
       if (!ownsRun()) return
       setBody(target)
       if (!target) {
@@ -219,6 +246,10 @@ export function DfmReview({
             ? 'Select a body to run reports.'
             : 'This model has no solid body to review.'
         )
+        return
+      }
+      if (!refresh && cached?.bodyId === target) {
+        setStatus({ reports: cached.reports, run })
         return
       }
       const archive = await exportReviewBody(engine, target)
@@ -249,6 +280,7 @@ export function DfmReview({
         showError(reports.message)
         return
       }
+      cachedReviews.set(kclManager, { scene, bodyIds, bodyId: target, reports })
       setStatus({ reports, run })
     } catch (failure) {
       if (ownsRun()) {
@@ -426,6 +458,7 @@ export function DfmReview({
               aria-label="Close DfM Review"
               onClick={() => {
                 clearRun()
+                setStatus({ message: '' })
                 setBody(undefined)
                 setBodies([])
                 setOpen(false)
@@ -462,10 +495,10 @@ export function DfmReview({
               className={buttonStyle}
               disabled={!ready || 'loading' in status}
               onClick={() => {
-                runReports(body).catch(reportRejection)
+                runReports(body, true).catch(reportRejection)
               }}
             >
-              Run reports
+              {reports ? 'Refresh reports' : 'Run reports'}
             </button>
           </div>
           <div
