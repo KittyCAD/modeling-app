@@ -244,6 +244,30 @@ function pendingWasmCommand(manager: ConnectionManager, requestId: string) {
 }
 
 describe('ConnectionManager', () => {
+  it.each([
+    { state: 'connected', expectedCloseCalls: 1 },
+    { state: 'disconnected', expectedCloseCalls: 1 },
+    { state: 'closed', expectedCloseCalls: 0 },
+  ])(
+    'closes a $state peer only if needed on idle teardown',
+    ({ state, expectedCloseCalls }) => {
+      const manager = createConnectionManager()
+      const connection = createTransport(manager)
+      const close = vi.fn()
+      connection.peerConnection = {
+        connectionState: state,
+        close,
+      } as unknown as RTCPeerConnection
+      manager.connection = connection
+      manager.started = true
+
+      manager.tearDown({ route: 'idle-timeout', initiatedBy: 'client' })
+
+      expect(close).toHaveBeenCalledTimes(expectedCloseCalls)
+      expect(manager.connection).toBeUndefined()
+    }
+  )
+
   it('does not open a transport when its owner cancels during creation', async () => {
     const manager = createConnectionManager()
     const connect = vi
