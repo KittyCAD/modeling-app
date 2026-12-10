@@ -13,8 +13,8 @@ const bracket = fs.readFileSync(
 test.use({ useTestSettings: true })
 
 test.describe('Testing selections', { tag: '@web' }, () => {
-  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-    test(`Testing selections (and hovers) work on sketches when NOT in sketch mode ${rendererTag}`, async ({
+  for (const streamRenderer of [false, true]) {
+    test(`Testing selections (and hovers) work on sketches when NOT in sketch mode${streamRenderer ? ' @streamRenderer' : ''}`, async ({
       page,
       homePage,
       scene,
@@ -81,8 +81,8 @@ part001 = startSketchOn(XZ)
     })
   }
 
-  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-    test(`"View KCL source code" right click menu in scene ${rendererTag}`, async ({
+  for (const streamRenderer of [false, true]) {
+    test(`"View KCL source code" right click menu in scene${streamRenderer ? ' @streamRenderer' : ''}`, async ({
       editor,
       page,
       homePage,
@@ -155,8 +155,8 @@ extrude001 = extrude(profile001, length = 5, tagEnd = $endCap001)
 sketch002 = startSketchOn(extrude001, face = endCap001)
 shell001 = shell(extrude001, faces = endCap001, thickness = 0.2)`
 
-  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-    test(`Engine primitive selection works on shell inner face ${rendererTag}`, async ({
+  for (const streamRenderer of [false, true]) {
+    test(`Engine primitive selection works on shell inner face${streamRenderer ? ' @streamRenderer' : ''}`, async ({
       editor,
       page,
       homePage,
@@ -180,7 +180,7 @@ shell001 = shell(extrude001, faces = endCap001, thickness = 0.2)`
 
       await test.step(`Click a primitive face and expect the selection to be set to it`, async () => {
         let innerFaceId: string | undefined
-        if (rendererTag === '@localRenderer') {
+        if (!streamRenderer) {
           const faces = await scene.getProjectedEntities()
           innerFaceId = await page.evaluate((faces) => {
             const { artifactGraph } = window.app.singletons.kclManager
@@ -209,8 +209,8 @@ shell001 = shell(extrude001, faces = endCap001, thickness = 0.2)`
     })
   }
 
-  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-    test(`Can start a sketch on a shell inner face ${rendererTag}`, async ({
+  for (const streamRenderer of [false, true]) {
+    test(`Can start a sketch on a shell inner face${streamRenderer ? ' @streamRenderer' : ''}`, async ({
       page,
       homePage,
       scene,
@@ -319,8 +319,8 @@ sketch001 = sketch(on = face001) {
     })
   }
 
-  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-    test(`Shell inner edge: selection uses engine topology_fallback (primitive index); fillet codegen uses edgeId(solid, index) when the artifact graph lacks wall/cap. ${rendererTag}`, async ({
+  for (const streamRenderer of [false, true]) {
+    test(`Shell inner edge: selection uses engine topology_fallback (primitive index); fillet codegen uses edgeId(solid, index) when the artifact graph lacks wall/cap.${streamRenderer ? ' @streamRenderer' : ''}`, async ({
       page,
       homePage,
       scene,
@@ -336,7 +336,7 @@ sketch001 = sketch(on = face001) {
       )
       await resetView(scene)
 
-      if (rendererTag === '@localRenderer') {
+      if (!streamRenderer) {
         // Expose the original inner edge, whose midpoint is otherwise occluded.
         await scene.moveCameraTo(
           { x: 6.2, y: -18.83, z: 7.77 },

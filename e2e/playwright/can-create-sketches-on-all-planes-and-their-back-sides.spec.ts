@@ -97,9 +97,9 @@ test.describe(
       },
     ]
 
-    for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
+    for (const streamRenderer of [false, true]) {
       for (const config of planeConfigs) {
-        test(`${config.plane} ${rendererTag}`, async ({
+        test(`${config.plane}${streamRenderer ? ' @streamRenderer' : ''}`, async ({
           page,
           homePage,
           scene,
@@ -248,9 +248,9 @@ yzPlane = offsetPlane(YZ, offset = 0.05)
       // },
     ]
 
-    for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
+    for (const streamRenderer of [false, true]) {
       for (const config of planeConfigs) {
-        test(`${config.plane} ${rendererTag}`, async ({
+        test(`${config.plane}${streamRenderer ? ' @streamRenderer' : ''}`, async ({
           page,
           homePage,
           scene,

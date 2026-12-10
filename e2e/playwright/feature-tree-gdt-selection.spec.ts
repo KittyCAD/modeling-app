@@ -3,7 +3,7 @@ import { expect, test } from '@e2e/playwright/zoo-test'
 for (const treatment of ['fillet', 'chamfer'] as const) {
   test(
     `annotates a ${treatment} face selected in the feature tree`,
-    { tag: ['@web', '@localRenderer'] },
+    { tag: '@web' },
     async ({
       page,
       homePage,
@@ -61,7 +61,7 @@ ${treatment}001 = ${treatment}(
 
 test(
   'selecting a gdt call selects every annotation it made',
-  { tag: ['@web', '@localRenderer'] },
+  { tag: '@web' },
   async ({ page, homePage, scene, editor, toolbar }) => {
     // gdt::flatness makes one frame per face.
     const code = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)

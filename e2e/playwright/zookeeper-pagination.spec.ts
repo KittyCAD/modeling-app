@@ -253,7 +253,7 @@ const test = baseTest.extend<{
   },
 })
 
-const tags = ['@web', '@zookeeper', '@localRenderer']
+const tags = ['@web', '@zookeeper']
 
 test(
   'loads older Zookeeper history and reconnects without changing project files',

@@ -36,8 +36,8 @@ test.describe(
       const commandName = `Boolean ${
         operationName.charAt(0).toUpperCase() + operationName.slice(1)
       }`
-      for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-        test(`Create boolean operation -- ${operationName} ${rendererTag}`, async ({
+      for (const streamRenderer of [false, true]) {
+        test(`Create boolean operation -- ${operationName}${streamRenderer ? ' @streamRenderer' : ''}`, async ({
           homePage,
           modelingDialog,
           editor,
@@ -80,10 +80,9 @@ test.describe(
             // Select first object in the scene, expect there to be a pixel diff from the selection color change
             const [clickFirstObject] = await scene.makeSelectionHelpers({
               kind: 'bodyFace',
-              id:
-                rendererTag === '@localRenderer'
-                  ? await getEndCapId(page, 'extrude001')
-                  : undefined,
+              id: !streamRenderer
+                ? await getEndCapId(page, 'extrude001')
+                : undefined,
               stream: { x: 592, y: 174, format: 'pixels' },
             })
             await clickFirstObject({ pixelDiff: 50 })
@@ -107,10 +106,9 @@ test.describe(
               // extrude002's cap is visible on the solid later modified by extrude006.
               const [clickSecondObject] = await scene.makeSelectionHelpers({
                 kind: 'bodyFace',
-                id:
-                  rendererTag === '@localRenderer'
-                    ? await getEndCapId(page, 'extrude002')
-                    : undefined,
+                id: !streamRenderer
+                  ? await getEndCapId(page, 'extrude002')
+                  : undefined,
                 stream: { x: 500, y: 300, format: 'pixels' },
               })
               await clickSecondObject({ pixelDiff: 50 })
