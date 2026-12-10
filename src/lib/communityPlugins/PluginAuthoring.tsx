@@ -8,7 +8,7 @@ import {
 } from '@src/lib/communityPlugins/builderSource'
 import {
   supportedPluginPermissions,
-  type PluginPermission,
+  pluginPermissionLabels as permissionLabels,
 } from '@src/lib/communityPlugins/persistence'
 import {
   pluginButton,
@@ -24,16 +24,6 @@ import { isErr } from '@src/lib/trap'
 
 const panel = 'rounded-xl border b-4 bg-default p-5'
 const field = 'w-full rounded-md border b-4 bg-default px-2 py-1.5 text-sm'
-const permissionLabels: Record<
-  PluginPermission,
-  { title: string; description: string }
-> = {
-  'ui.notify': {
-    title: 'Show notifications',
-    description: 'Display a message in ZDS when a user runs a plugin command.',
-  },
-}
-
 export function PluginAuthoring({ editor }: { editor: Editor }) {
   useSignals()
   const source = editor.contents.value

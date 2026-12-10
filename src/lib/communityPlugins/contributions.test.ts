@@ -5,6 +5,7 @@ import {
 } from '@src/lib/communityPlugins/contributions'
 import { createPluginRuntime } from '@src/lib/communityPlugins/runtime'
 import { compilePlugin } from '@src/lib/communityPlugins/source'
+import { createCommunityDocumentAdapters } from '@src/lib/communityPlugins/documentContributions'
 import { contribute, Facet, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -81,6 +82,7 @@ export default zds => zds.contribute('example', { label: 'Custom feature', onSel
       hasCallback: () => false,
       observedPermissions: signal(new Map()),
       invoke: () => undefined,
+      invokeData: () => ({ value: null }),
       dispose: () => {},
     }
     const manifest = {
@@ -102,5 +104,104 @@ export default zds => zds.contribute('example', { label: 'Custom feature', onSel
       prepareContributions(runtime, manifest, 'test', new Set(), [adapter])
     ).toBeInstanceOf(Error)
     expect(prepare).not.toHaveBeenCalled()
+  })
+
+  it('requires separate grants to run a document view automatically or edit its buffer', async () => {
+    const plugin = `/* @zds-plugin
+id = "viewer"
+name = "Viewer"
+api_version = 1
+permissions = ["document.read", "document.runAutomatically", "document.write"]
+*/
+export default zds => zds.contribute('editorView', {
+  id: 'view',
+  title: 'View',
+  matches: '.md',
+  render: () => ({ pages: [] }),
+  edit: { title: 'Replace text', run: () => ({ revision: '', changes: [] }) },
+})`
+    const readOnly = await compilePlugin(plugin.replace(/^  edit:.*\n/m, ''))
+    const editable = await compilePlugin(plugin)
+    const automatic = await compilePlugin(
+      plugin.replace(/^  edit:.*$/m, '  runAutomatically: true,')
+    )
+    const inline = await compilePlugin(
+      plugin.replace(/^  edit:.*$/m, '  inlineEditing: true,')
+    )
+    if (readOnly instanceof Error) throw readOnly
+    if (editable instanceof Error) throw editable
+    if (automatic instanceof Error) throw automatic
+    if (inline instanceof Error) throw inline
+    const read = new Set(['document.read'])
+    const adapters = createCommunityDocumentAdapters({
+      capabilities: () => [],
+      executors: vi.fn(),
+      projects: () => undefined,
+      markdownFiles: {
+        projects: { current: signal(undefined) },
+        operations: { current: signal(undefined) },
+      },
+    })
+    const readRuntime = await createPluginRuntime(readOnly, read, vi.fn())
+    const writeRuntime = await createPluginRuntime(editable, read, vi.fn())
+    const automaticRuntime = await createPluginRuntime(automatic, read, vi.fn())
+    const inlineRuntime = await createPluginRuntime(inline, read, vi.fn())
+    if (readRuntime instanceof Error) throw readRuntime
+    if (writeRuntime instanceof Error) throw writeRuntime
+    if (automaticRuntime instanceof Error) throw automaticRuntime
+    if (inlineRuntime instanceof Error) throw inlineRuntime
+    try {
+      expect(
+        prepareContributions(
+          readRuntime,
+          readOnly.manifest,
+          'test',
+          read,
+          adapters
+        )
+      ).toHaveLength(1)
+      expect(
+        prepareContributions(
+          writeRuntime,
+          editable.manifest,
+          'test',
+          read,
+          adapters
+        )
+      ).toEqual(
+        new Error('Permission denied for editor view edits: document.write')
+      )
+      expect(
+        prepareContributions(
+          automaticRuntime,
+          automatic.manifest,
+          'test',
+          read,
+          adapters
+        )
+      ).toEqual(
+        new Error(
+          'Permission denied for automatic editor view runs: document.runAutomatically'
+        )
+      )
+      expect(
+        prepareContributions(
+          inlineRuntime,
+          inline.manifest,
+          'test',
+          read,
+          adapters
+        )
+      ).toEqual(
+        new Error(
+          'Permission denied for inline editor view edits: document.write'
+        )
+      )
+    } finally {
+      readRuntime.dispose()
+      writeRuntime.dispose()
+      automaticRuntime.dispose()
+      inlineRuntime.dispose()
+    }
   })
 })

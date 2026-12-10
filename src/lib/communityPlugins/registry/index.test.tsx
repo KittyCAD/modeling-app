@@ -1,20 +1,35 @@
 import '@src/lib/projectSession/next/testFeature'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { resolve } from 'node:path'
 import { vi, afterEach, beforeAll, describe, expect, it } from 'vitest'
 vi.mock('react-hot-toast', () => ({ default: vi.fn(), toast: vi.fn() }))
 import toast from 'react-hot-toast'
 import helloSource from '@root/examples/community-plugins/hello.zds.ts?raw'
+import slidesSource from '@root/examples/community-plugins/markdown-slides.zds.ts?raw'
 import {
+  act,
   cleanup,
   fireEvent,
   render,
   screen,
   within,
 } from '@testing-library/react'
-import { Registry } from 'plankton'
+import { provide, Registry } from 'plankton'
+import { batch } from '@preact/signals-core'
+import { EditorView as CodeMirror } from '@codemirror/view'
+import { EditorView } from '@src/lib/editors/EditorView'
 import editorsExtension from '@src/lib/editors/registry'
-import { editorsService } from '@src/lib/editors/registry/contract'
+import {
+  editorsService,
+  editorViewsFacet,
+} from '@src/lib/editors/registry/contract'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import executorsExtension from '@src/lib/executors/registry'
+import {
+  executorsService,
+  executorCapabilityFacet,
+} from '@src/lib/executors/registry/contract'
 import communityPlugins, {
   createCommunityPluginsExtension,
 } from '@src/lib/communityPlugins/registry'
@@ -24,6 +39,19 @@ import { pluginStorageFixture } from '@src/lib/communityPlugins/testSupport'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { parsePluginManifest } from '@src/lib/communityPlugins/source'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import { commandsExtension } from '@src/registry/extensions/commands'
+import keymapExtension from '@src/registry/extensions/keymap'
+import { createEmptyPersistedKeymap } from '@src/registry/contracts/keymap'
+import { provideWasmPromise } from '@src/registry/contracts/wasm'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
+
+vi.mock('@src/registry/extensions/keymap/persistence', () => ({
+  readUserKeymapFile: async () => createEmptyPersistedKeymap(),
+}))
 
 const hello = `/* @zds-plugin
 id = "hello"
@@ -38,13 +66,278 @@ export default activate`
 
 describe('Plugin Builder', () => {
   let registry: Registry | undefined
+  let projectPath: string | undefined
   beforeAll(async () => {
     await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   })
   afterEach(async () => {
     cleanup()
     await registry?.dispose()
+    if (projectPath) {
+      await rm(projectPath, { recursive: true, force: true })
+      projectPath = undefined
+    }
     vi.clearAllMocks()
+  })
+
+  it('opens Plugin Builder after an unnamed buffer gets a plugin filename', async () => {
+    registry = new Registry()
+    await registry.configure([
+      editorsExtension,
+      executorsExtension,
+      createCommunityPluginsExtension(pluginStorageFixture().storage),
+    ])
+    const editors = registry.required(editorsService)
+    const plugin = requireSuccess(editors.createEditor(slidesSource))
+    const view = requireSuccess(editors.createView(plugin))
+
+    batch(() => {
+      requireSuccess(
+        editors.setSource(plugin.id, '/project/markdown-slides.zds.ts')
+      )
+    })
+    render(<EditorView editors={editors} instance={view} />)
+
+    expect(
+      await screen.findByRole('region', { name: 'Approve access to run' })
+    ).toBeVisible()
+  })
+
+  it('presents with guest-defined controls and project media, and applies undoable edits', async () => {
+    registry = new Registry()
+    const fixture = pluginStorageFixture()
+    const projects = createProjectSessionService(testFileOperations)
+    projectPath = await mkdtemp(resolve(tmpdir(), 'zds-plugin-slides-'))
+    await writeFile(
+      resolve(projectPath, 'cover.svg'),
+      '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12"/>'
+    )
+    await writeFile(
+      resolve(projectPath, 'plankton-slides.css'),
+      '.slides-container:has(.plankton-slides-marker) h1 { color: tomato; }'
+    )
+    await registry.configure([
+      commandsExtension,
+      keymapExtension,
+      provideWasmPromise(() => Promise.resolve({} as ModuleType)),
+      provide(projectSessionService, projects),
+      provide(fileOperationsService, testFileOperations),
+      editorsExtension,
+      executorsExtension,
+      createCommunityPluginsExtension(fixture.storage),
+    ])
+    projects.openProject({
+      contents: { name: 'docs', path: projectPath, children: [] },
+      metadata: { title: 'Project', readWriteAccess: true },
+    })
+    const editors = registry.required(editorsService)
+    const plugin = requireSuccess(
+      editors.openEditor(
+        '/project/slides.zds.ts',
+        slidesSource.replace("text: 'Present'", "text: 'Start demo'")
+      )
+    )
+    const builder = requireSuccess(
+      editors.createView(plugin, 'communityPlugins.builder')
+    )
+    render(<EditorView editors={editors} instance={builder} />)
+    const access = within(
+      screen.getByRole('region', { name: 'Approve access to run' })
+    )
+    expect(
+      await access.findByText(/Read a snapshot of that open document/)
+    ).toBeVisible()
+    expect(access.getByText(/Apply a proposed text edit/)).toBeVisible()
+    expect(
+      access.getByText(/Read and process matching documents/)
+    ).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Start preview' })).toBeDisabled()
+    fireEvent.click(
+      screen.getByLabelText('Approve the requested plugin permissions')
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Start preview' }))
+    await vi.waitFor(() =>
+      expect(
+        registry
+          ?.get(editorViewsFacet)
+          .some(({ label }) => label === 'Plugin slides')
+      ).toBe(true)
+    )
+    const mode = registry
+      .get(editorViewsFacet)
+      .find(({ label }) => label === 'Plugin slides')!
+    const capability = registry
+      .get(executorCapabilityFacet)
+      .find(({ id }) => id.endsWith('.executor.split'))!
+    const cover = [
+      '<span class="plankton-slides-marker" aria-hidden="true"></span>',
+      '',
+      '![Copepod](cover.svg)',
+      '![Remote](https://example.com/cover.png)',
+      '',
+      '---',
+      '',
+      '# Closing',
+      '',
+      '![[cover.svg]]',
+    ].join('\n')
+    const first = requireSuccess(
+      editors.openEditor(
+        resolve(projectPath, 'plankton-slides.md'),
+        '# Opening ' + cover
+      )
+    )
+    const second = requireSuccess(
+      editors.openEditor(resolve(projectPath, 'other.md'), '# Other')
+    )
+    const firstView = requireSuccess(editors.createView(first, mode.id))
+    const secondView = requireSuccess(editors.createView(second))
+    expect(editors.viewState(secondView).value.selected?.id).toBe(
+      'editors.code'
+    )
+    const lease = requireSuccess(
+      registry.required(executorsService).acquireExecutor(second)
+    )
+    try {
+      await lease.executor.run(capability)
+      expect(lease.executor.result(capability).value.error?.message).toMatch(
+        /authorized document view/
+      )
+    } finally {
+      lease.release()
+    }
+    render(
+      <>
+        <section aria-label="First document">
+          <EditorView editors={editors} instance={firstView} />
+        </section>
+        <section aria-label="Second document">
+          <EditorView editors={editors} instance={secondView} />
+        </section>
+      </>
+    )
+    const view = within(screen.getByRole('region', { name: 'First document' }))
+    const other = within(
+      screen.getByRole('region', { name: 'Second document' })
+    )
+    expect(await view.findByRole('heading', { name: 'Opening' })).toBeVisible()
+    await vi.waitFor(() =>
+      expect(view.getByRole('img', { name: 'Copepod' })).toHaveAttribute(
+        'src',
+        expect.stringMatching(/^blob:/)
+      )
+    )
+    expect(view.queryByRole('img', { name: 'Remote' })).toBeNull()
+    act(() =>
+      first.dispatch({ changes: { from: 2, to: 9, insert: 'Unsaved opening' } })
+    )
+    expect(
+      await view.findByRole('heading', { name: 'Unsaved opening' })
+    ).toBeVisible()
+    expect(other.queryByRole('heading')).toBeNull()
+    const requestFullscreen = vi.fn(async () => {})
+    const fullscreen = Object.getOwnPropertyDescriptor(
+      HTMLElement.prototype,
+      'requestFullscreen'
+    )
+    Object.defineProperty(HTMLElement.prototype, 'requestFullscreen', {
+      value: requestFullscreen,
+      configurable: true,
+    })
+    try {
+      fireEvent.click(view.getByRole('button', { name: 'Start demo' }))
+      const dialog = await screen.findByRole('dialog', {
+        name: 'Slide presentation',
+      })
+      const slides = within(dialog)
+      expect(requestFullscreen).toHaveBeenCalled()
+      expect(dialog.querySelector('style')).toHaveTextContent(/@scope.*tomato/s)
+      expect(
+        slides.getByRole('heading', { name: 'Unsaved opening' })
+      ).toBeVisible()
+      expect(slides.queryByRole('button', { name: 'Previous' })).toBeNull()
+      expect(
+        slides.getByRole('button', { name: 'Next' })
+      ).not.toHaveTextContent('Next')
+      const deck = slides.getByRole('region', { name: 'Plugin slides' })
+      act(() => deck.focus())
+      fireEvent.keyDown(deck, { key: 'ArrowRight' })
+      expect(slides.getByRole('heading', { name: 'Closing' })).toBeVisible()
+      fireEvent.click(slides.getByRole('heading', { name: 'Closing' }))
+      expect(
+        slides.queryByRole('textbox', { name: 'Edit slide Markdown' })
+      ).toBeNull()
+      expect(slides.getByRole('button', { name: 'Previous' })).toBeEnabled()
+      expect(slides.queryByRole('button', { name: 'Next' })).toBeNull()
+      expect(slides.getByRole('img', { name: 'cover.svg' })).toBeVisible()
+      fireEvent.click(slides.getByRole('button', { name: 'Exit presentation' }))
+      expect(
+        screen.queryByRole('dialog', { name: 'Slide presentation' })
+      ).toBeNull()
+    } finally {
+      if (fullscreen)
+        Object.defineProperty(
+          HTMLElement.prototype,
+          'requestFullscreen',
+          fullscreen
+        )
+      else Reflect.deleteProperty(HTMLElement.prototype, 'requestFullscreen')
+    }
+    await vi.waitFor(() =>
+      expect(view.getByRole('button', { name: 'Start demo' })).toHaveFocus()
+    )
+    expect(view.getByRole('heading', { name: 'Closing' })).toBeVisible()
+
+    const apply = view.getByRole('button', { name: 'Add slide' })
+    fireEvent.click(view.getByRole('heading', { name: 'Closing' }))
+    const textbox = view.getByRole('textbox', { name: 'Edit slide Markdown' })
+    expect(textbox).toHaveFocus()
+    const inline = requireSuccess(
+      CodeMirror.findFromDOM(textbox) ?? new Error('Missing inline editor')
+    )
+    expect(inline.state.doc.toString()).toBe('# Closing')
+    fireEvent.keyDown(textbox, { key: 'ArrowLeft' })
+    expect(view.getByRole('status')).toHaveTextContent('Slide 2 of 2')
+    await act(async () => {
+      inline.dispatch({ changes: { from: 2, to: 9, insert: 'Edited' } })
+    })
+    await vi.waitFor(() => {
+      expect(apply).toBeEnabled()
+      expect(textbox).toHaveFocus()
+    })
+    expect(first.state.doc.toString()).toBe(
+      '# Unsaved opening ' + cover.replace('# Closing', '# Edited')
+    )
+    await act(async () => {
+      first.undo()
+    })
+    expect(inline.state.doc.toString()).toBe('# Closing')
+    fireEvent.keyDown(textbox, { key: 'Escape' })
+    expect(await view.findByRole('heading', { name: 'Closing' })).toBeVisible()
+    await vi.waitFor(() => expect(apply).toBeEnabled())
+    fireEvent.click(apply)
+    expect(first.state.doc.toString()).toBe(
+      '# Unsaved opening ' + cover + '\n\n---\n\n## Draft slide\n'
+    )
+    expect(second.state.doc.toString()).toBe('# Other')
+    await vi.waitFor(() => expect(apply).toBeEnabled())
+    act(() => {
+      first.undo()
+    })
+    expect(first.state.doc.toString()).toBe('# Unsaved opening ' + cover)
+    act(() => {
+      editors.setView(secondView.id, mode.id)
+    })
+    expect(await other.findByRole('heading', { name: 'Other' })).toBeVisible()
+    fireEvent.click(other.getByRole('button', { name: 'Add slide' }))
+    expect(second.state.doc.toString()).toBe(
+      '# Other\n\n---\n\n## Draft slide\n'
+    )
+    await act(async () => {
+      projects.closeProject()
+    })
+    expect(first.signal.aborted).toBe(true)
+    expect(second.signal.aborted).toBe(true)
   })
   it('starts only after approval, reloads an edited buffer, and withdraws commands when the document closes', async () => {
     registry = new Registry()

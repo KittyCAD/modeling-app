@@ -90,7 +90,7 @@ extensions. Command IDs are namespaced by installation, independently of the
 self-declared manifest ID. Adapters must not perform effects while preparing
 contributions; acquisition failures must retain the previous installation.
 
-The `command` and `settings` adapters are implemented. The intended additional adapters are:
+The `command`, `settings`, `executor`, and `editorView` adapters are implemented. Executors and view callbacks take and return synchronous JSON values. The intended host responsibilities for contributions are:
 
 | Contribution point | Trusted host responsibility |
 | --- | --- |
@@ -102,9 +102,39 @@ The `command` and `settings` adapters are implemented. The intended additional a
 Core features should contribute these adapters themselves. The community loader
 should not grow a switch over every application feature. SDK contribution maps
 can grow alongside their checked adapters. TypeScript declaration merging helps
-authoring but grants no runtime authority. Async callbacks, callback arguments and
-results, declarative UI, and protocol versions for additional contribution points
-still need implementation before these adapters can be delivered.
+authoring but grants no runtime authority. Additional contribution points can extend
+the declarative UI and callback protocol as their contracts require.
+
+### Document executors and editor views
+
+Open `examples/community-plugins/markdown-slides.zds.ts` in Plugin Builder.
+Approve its permissions and start a preview. Open any Markdown file in the
+same project and choose **Plugin slides** in the editor's mode selector. The
+executor splits the live buffer at `---` lines, and ZDS renders each range as
+Markdown with project-relative images. Click a rendered text block to edit its
+Markdown in place. Press Escape to return to the rendered slide, or choose
+**Add slide** to append a draft.
+
+The example's `customView.render` builds the toolbar, slide layout, navigation,
+and progress indicator. Its `onAction` callback handles buttons and presentation
+keys. Both callbacks run in the plugin sandbox. ZDS draws the declared elements,
+resolves project media, and handles fullscreen and document edits.
+
+With `customView.documentTheme` enabled, put the theme CSS next to the Markdown
+file with the same base name, such as `plankton-slides.css` beside
+`plankton-slides.md`. Choose **Present** for fullscreen. Use the arrow keys to
+advance or go back, and Escape to exit.
+
+- `document.read` authorizes a snapshot of the open document, including unsaved
+  text, when the user chooses **Run on this document**. An editor view can call
+  an executor contributed by the same installation.
+- `document.runAutomatically` lets a view declare `runAutomatically: true`. ZDS
+  runs it when the view becomes active on a matching file and refreshes it as
+  the buffer changes.
+- `document.write` enables edit actions and the optional `inlineEditing` flag.
+  Edit actions propose ordered UTF-16 changes for the authorized revision.
+  ZDS applies inline typing directly to the open buffer. Both use the same undo
+  history as Code and respect read-only buffers.
 
 ## Namespaced user settings
 
@@ -162,9 +192,11 @@ has no browser, network, filesystem, Electron, or Node APIs. Module loading does
 not expose the application's preload bridge. Compiler and runtime assets ship
 with ZDS; they are not fetched from a plugin-specified URL.
 
-The sole implemented privileged operation is `ui.notify`. Both declaration and
-explicit installation grant are checked at the host call. Activation cannot show
-notifications. Changed source can inherit the same grants during development;
+The implemented permissions are `ui.notify`, `document.read`,
+`document.runAutomatically`, and `document.write`.
+The host checks declaration and approval before granting access. Activation
+cannot show notifications or read open documents. Changed source can inherit
+the same grants during development;
 new permissions pause reload for approval. Changing the manifest ID requires
 starting a new preview with its own approval. Stop revokes access immediately,
 including commands retained by an old caller. Preview grants are in-memory only;
@@ -172,7 +204,8 @@ installed-plugin grants persist by installation identity. Disabling retains thes
 grants. Revocation stops the instance immediately and removes its persistent grant;
 uninstall removes both the installation and its grants.
 
-The string permission set is deliberately limited to this operation. Before
+The document permissions allow the plugin to receive an explicitly scoped
+snapshot or propose edits to that snapshot. Before
 adding project or network access, introduce capability-specific parsed requests
 and grants with host-resolved project/path/origin scopes. A bare `project.read`
 boolean is insufficient. Keep contributions and authority separate: registering a

@@ -23,6 +23,8 @@ import {
   type CommunityContributionOwner,
 } from '@src/lib/communityPlugins/contributions'
 import { readCommandContribution } from '@src/lib/communityPlugins/commandContribution'
+import { createCommunityDocumentAdapters } from '@src/lib/communityPlugins/documentContributions'
+import { observations as projectObservations } from '@src/lib/projectSession/next/contract'
 import { pluginCompiler } from '@src/lib/communityPlugins/executor'
 import { PluginBuilder } from '@src/lib/communityPlugins/PluginBuilder'
 import {
@@ -42,9 +44,11 @@ import {
   executorCapabilityFacet,
 } from '@src/lib/executors/registry/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
+import { createSlideShortcuts } from '@src/lib/markdownSlides/shortcuts'
 import { isErr, reportRejection, trap } from '@src/lib/trap'
 import {
   GLOBAL_COMMAND_SCOPES,
+  observations as commandObservations,
   provideCommand,
 } from '@src/registry/contracts/commands'
 import { factory, contribute, slot, provide, type Extension } from 'plankton'
@@ -79,11 +83,18 @@ export const createCommunityPluginsExtension = (storage?: PluginStorage) =>
     dependencies: {
       executors: executorsObservations,
       files: filesObservations,
+      projects: projectObservations,
+      commands: commandObservations,
     },
-    create: ({ executors, files }, scope) => {
+    create: ({ executors, files, projects, commands }, scope) => {
+      const slideShortcuts = createSlideShortcuts(
+        commands.commandScopeService.current,
+        'communityPlugins.slides'
+      )
       const content = slot([])
       const adapters = scope.observe(communityContributionAdaptersFacet)
       const settingsPages = scope.observe(settingsPagesFacet)
+      const capabilities = scope.observe(executorCapabilityFacet)
       const sessions = new Map<Editor, PluginSession>()
       const retiring = new Set<Promise<void>>()
       const installed = new Map<string, readonly Extension[]>()
@@ -252,7 +263,8 @@ export const createCommunityPluginsExtension = (storage?: PluginStorage) =>
       return {
         start: () => {
           let started = false
-          return effect(() => {
+          const stopShortcuts = slideShortcuts.start()
+          const stopRestore = effect(() => {
             if (
               started ||
               (!storage && !files.fileOperationsService.current.value)
@@ -261,6 +273,10 @@ export const createCommunityPluginsExtension = (storage?: PluginStorage) =>
             started = true
             void installations.restore().catch(reportRejection)
           })
+          return () => {
+            stopRestore()
+            stopShortcuts()
+          }
         },
         items: [
           content,
@@ -284,11 +300,24 @@ export const createCommunityPluginsExtension = (storage?: PluginStorage) =>
             communityContributionAdaptersFacet,
             () => settingsContributionAdapter
           ),
+          ...createCommunityDocumentAdapters({
+            capabilities: () => capabilities.peek(),
+            executors: () => executors.executorsService.required(),
+            projects: () => projects.projectSessionService.current.peek(),
+            slideShortcuts: slideShortcuts.focus,
+            markdownFiles: {
+              projects: projects.projectSessionService,
+              operations: files.fileOperationsService,
+            },
+          }).map((adapter) =>
+            contribute(communityContributionAdaptersFacet, () => adapter)
+          ),
           withProjectShellFeature(
             [
               contribute(executorCapabilityFacet, () => pluginCompiler),
               contribute(editorCapabilityFacet, () => capability),
               contribute(editorViewsFacet, () => builder),
+              ...slideShortcuts.items,
             ],
             'communityPlugins.builder'
           ),
