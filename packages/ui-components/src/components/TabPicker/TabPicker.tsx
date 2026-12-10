@@ -1,63 +1,12 @@
 import { Popover, Portal } from '@headlessui/react'
-import {
-  autoUpdate,
-  computePosition,
-  flip,
-  offset,
-  shift,
-} from '@floating-ui/dom'
-import { useEffect, useRef, type ReactNode, type RefObject } from 'react'
+import { useRef, type ReactNode } from 'react'
+import { FloatingPopoverPanel } from '../FloatingPopoverPanel/FloatingPopoverPanel'
 import styles from './TabPicker.module.css'
 
 /** Presentation-only choices: callers retain the selected ID and its domain meaning. */
 export interface TabPickerOption {
   id: string
   label: string
-}
-
-/** A portaled panel keeps choices outside the tab strip's horizontal scroll clipping. */
-function PickerPanel({
-  buttonRef,
-  children,
-}: {
-  buttonRef: RefObject<HTMLButtonElement | null>
-  children: ReactNode
-}) {
-  const panelRef = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    const button = buttonRef.current
-    const panel = panelRef.current
-    if (!button || !panel) return
-    let disposed = false
-    const update = () => {
-      void computePosition(button, panel, {
-        strategy: 'fixed',
-        placement: 'bottom-start',
-        middleware: [offset(6), flip({ padding: 8 }), shift({ padding: 8 })],
-      }).then(({ x, y }) => {
-        if (!disposed)
-          Object.assign(panel.style, {
-            left: `${x}px`,
-            top: `${y}px`,
-            visibility: 'visible',
-          })
-      })
-    }
-    const stop = autoUpdate(button, panel, update)
-    return () => {
-      disposed = true
-      stop()
-    }
-  }, [buttonRef])
-  return (
-    <Popover.Panel
-      ref={panelRef}
-      className={styles.panel}
-      style={{ visibility: 'hidden' }}
-    >
-      <ul className={styles.options}>{children}</ul>
-    </Popover.Panel>
-  )
 }
 
 /** Compact choice control beside a tab label; a single choice renders as a passive label. */
@@ -121,38 +70,44 @@ export function TabPicker({
           </Popover.Button>
           {open && (
             <Portal>
-              <PickerPanel buttonRef={buttonRef}>
-                {options.map((option) => (
-                  <li key={option.id}>
-                    <Popover.Button
-                      as="button"
-                      type="button"
-                      className={styles.option}
-                      aria-pressed={option.id === value}
-                      onClick={() => onChange(option.id)}
-                    >
-                      <span className={styles.check}>
-                        {option.id === value &&
-                          (selectedIcon ?? (
-                            <svg
-                              width="12"
-                              height="12"
-                              viewBox="0 0 12 12"
-                              aria-hidden="true"
-                            >
-                              <path
-                                d="m2 6 2.5 2.5L10 3"
-                                fill="none"
-                                stroke="currentColor"
-                              />
-                            </svg>
-                          ))}
-                      </span>
-                      {option.label}
-                    </Popover.Button>
-                  </li>
-                ))}
-              </PickerPanel>
+              <FloatingPopoverPanel
+                buttonRef={buttonRef}
+                placement="bottom-start"
+                className={styles.panel}
+              >
+                <ul className={styles.options}>
+                  {options.map((option) => (
+                    <li key={option.id}>
+                      <Popover.Button
+                        as="button"
+                        type="button"
+                        className={styles.option}
+                        aria-pressed={option.id === value}
+                        onClick={() => onChange(option.id)}
+                      >
+                        <span className={styles.check}>
+                          {option.id === value &&
+                            (selectedIcon ?? (
+                              <svg
+                                width="12"
+                                height="12"
+                                viewBox="0 0 12 12"
+                                aria-hidden="true"
+                              >
+                                <path
+                                  d="m2 6 2.5 2.5L10 3"
+                                  fill="none"
+                                  stroke="currentColor"
+                                />
+                              </svg>
+                            ))}
+                        </span>
+                        {option.label}
+                      </Popover.Button>
+                    </li>
+                  ))}
+                </ul>
+              </FloatingPopoverPanel>
             </Portal>
           )}
         </>

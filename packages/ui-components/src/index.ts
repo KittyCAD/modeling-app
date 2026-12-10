@@ -50,3 +50,4 @@ export {
   type TabPickerOption,
 } from './components/TabPicker/TabPicker'
 export { EmptyState } from './components/EmptyState/EmptyState'
+export { FloatingPopoverPanel } from './components/FloatingPopoverPanel/FloatingPopoverPanel'
