@@ -568,6 +568,7 @@ describe('ProjectExplorer', () => {
       expect(rows[0].innerText).toBe('parts')
       expect(rows[0]).toHaveAttribute('aria-expanded', 'true')
       expect(rows[1].innerText).toBe('main.kcl')
+      expect(rows[1]).not.toHaveAttribute('aria-expanded')
     })
   })
   it('should render main.kcl on initialization within 3 nested folders', () => {

@@ -362,14 +362,28 @@ export const FileExplorerRowElement = ({
   }, [dragPreviewId])
 
   const openingRowRef = useRef<string | null>(null)
+  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cancelOpening = useCallback(() => {
+    if (openTimerRef.current !== null) {
+      clearTimeout(openTimerRef.current)
+      openTimerRef.current = null
+    }
+    openingRowRef.current = null
+  }, [])
 
   // Clean up any missed drag preview elements
   useEffect(() => {
     return () => {
       removeDragPreviewElem()
-      openingRowRef.current = null
+      cancelOpening()
     }
-  }, [removeDragPreviewElem])
+  }, [cancelOpening, removeDragPreviewElem])
+
+  useEffect(() => {
+    if (row.isOpen || isInteractionDisabled) {
+      cancelOpening()
+    }
+  }, [cancelOpening, isInteractionDisabled, row.isOpen])
 
   const rowElementRef = useRef(null)
   const isSelected =
@@ -413,7 +427,7 @@ export const FileExplorerRowElement = ({
       aria-label={row.name}
       aria-selected={isSelected}
       aria-level={row.level + 1}
-      aria-expanded={row.isFolder && row.isOpen}
+      aria-expanded={row.isFolder ? row.isOpen : undefined}
       onClick={() => {
         if (isInteractionDisabled) {
           return
@@ -452,10 +466,11 @@ export const FileExplorerRowElement = ({
             row.isFolder &&
             openingRowRef.current !== row.key
           ) {
-            // Native dragover repeats before React publishes the opened row.
-            // Opening is a toggle, so the current gesture must issue it once.
             openingRowRef.current = row.key
-            row.onOpen()
+            openTimerRef.current = setTimeout(() => {
+              openTimerRef.current = null
+              row.onOpen()
+            }, 700)
           }
           event.dataTransfer.dropEffect = 'move'
           event.currentTarget.classList.add('bg-primary/10')
@@ -480,7 +495,7 @@ export const FileExplorerRowElement = ({
 
         // Handle internal drag (existing behavior)
         event.currentTarget.classList.remove('bg-primary/10')
-        openingRowRef.current = null
+        cancelOpening()
       }}
       onDragStart={(event) => {
         if (isInteractionDisabled) {
@@ -503,11 +518,11 @@ export const FileExplorerRowElement = ({
         })
       }}
       onDragEnd={() => {
-        openingRowRef.current = null
+        cancelOpening()
         removeDragPreviewElem()
       }}
       onDrop={(event) => {
-        openingRowRef.current = null
+        cancelOpening()
         if (isInteractionDisabled) {
           return
         }
