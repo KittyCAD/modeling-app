@@ -313,13 +313,10 @@ function TextFileEditor({
       ])
     return (
       <div className="h-full p-3 text-sm">
-        <p className="text-destroy-80">
-          Failed to open {activeTextFile.name}: {activeTextFile.error}
-        </p>
-        {canImport && (
+        {canImport ? (
           <ActionButton
             Element="button"
-            className="mt-3 py-2"
+            className="py-2"
             tabIndex={0}
             onClick={() => {
               commands.send({
@@ -339,6 +336,10 @@ function TextFileEditor({
           >
             Import in current file
           </ActionButton>
+        ) : (
+          <p className="text-destroy-80">
+            Failed to open {activeTextFile.name}: {activeTextFile.error}
+          </p>
         )}
       </div>
     )
