@@ -445,6 +445,7 @@ impl Context {
         drag_anchors_json: &str,
         commit_solver_results: bool,
         constraint_label_edits_json: &str,
+        commit_drag_pose: bool,
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
@@ -471,21 +472,20 @@ impl Context {
             .await
             .map_err(|error| js_value_from_serde(&error))?;
 
-        let (source_delta, scene_graph_delta) = guard
-            .edit_segments_with_options(
-                &ctx,
-                version,
-                sketch,
-                segments,
-                EditSegmentsOptions {
-                    anchor_segment_ids,
-                    drag_anchors,
-                    constraint_label_edits,
-                    commit_solved_initial_guesses: commit_solver_results,
-                },
-            )
-            .await
-            .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
+        let options = EditSegmentsOptions {
+            anchor_segment_ids,
+            drag_anchors,
+            constraint_label_edits,
+            commit_solved_initial_guesses: commit_solver_results,
+        };
+        let (source_delta, scene_graph_delta) = if commit_drag_pose {
+            guard.commit_point_drag(&ctx, sketch, segments, options).await
+        } else {
+            guard
+                .edit_segments_with_options(&ctx, version, sketch, segments, options)
+                .await
+        }
+        .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
         let checkpoint_id = if create_checkpoint {
             Some(
                 guard

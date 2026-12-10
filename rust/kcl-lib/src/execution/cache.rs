@@ -163,6 +163,24 @@ impl Cache {
         inner.old_ast = Some(old_state);
     }
 
+    pub(crate) async fn prepared_drag(&self) -> Option<Arc<crate::frontend::PreparedPointDrag>> {
+        let inner = self.storage.inner().read().await;
+        if self.owns(&inner) {
+            inner.prev_memory.as_ref()?.prepared_drag.clone()
+        } else {
+            None
+        }
+    }
+
+    pub(crate) async fn write_prepared_drag(&self, prepared: Option<Arc<crate::frontend::PreparedPointDrag>>) {
+        let mut inner = self.storage.inner().write().await;
+        if self.owns(&inner)
+            && let Some(memory) = inner.prev_memory.as_mut()
+        {
+            memory.prepared_drag = prepared;
+        }
+    }
+
     pub(crate) async fn read_old_memory(&self) -> Option<SketchModeState> {
         let inner = self.storage.inner().read().await;
         if self.owns(&inner) {
@@ -326,6 +344,7 @@ impl GlobalState {
         stack.restore_env(self.main.result_env)?;
 
         Ok(SketchModeState {
+            prepared_drag: None,
             stack,
             module_infos: self.exec_state.module_infos.clone(),
             path_to_source_id: self.exec_state.path_to_source_id.clone(),
@@ -353,6 +372,7 @@ pub(super) struct ModuleState {
 /// Cached state for sketch mode.
 #[derive(Debug, Clone)]
 pub(crate) struct SketchModeState {
+    pub(super) prepared_drag: Option<Arc<crate::frontend::PreparedPointDrag>>,
     /// The stack of the main module.
     pub stack: Stack,
     /// The module info map.
@@ -391,6 +411,7 @@ impl SketchModeState {
 impl SketchModeState {
     pub(crate) fn new_for_tests() -> Self {
         Self {
+            prepared_drag: None,
             stack: Stack::new_for_tests(),
             module_infos: ModuleInfoMap::default(),
             path_to_source_id: Default::default(),

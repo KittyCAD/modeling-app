@@ -189,7 +189,7 @@ mod modeling;
 mod named_view_tests;
 #[cfg(not(target_arch = "wasm32"))]
 mod remote;
-mod sketch_solve;
+pub(crate) mod sketch_solve;
 mod solver_arc;
 mod state;
 pub use kcl_api::typed_path;
@@ -1727,7 +1727,7 @@ impl ExecutorContext {
         program: &crate::Program,
         mock_config: &MockConfig,
     ) -> Result<ExecOutcome, KclErrorWithOutputs> {
-        let (exec_state, main_ref) = self.run_mock_returning_state(program, mock_config).await?;
+        let (mut exec_state, main_ref) = self.run_mock_returning_state(program, mock_config).await?;
 
         // Restore any temporary variables, then save any newly created variables back to
         // memory in case another run wants to use them. Note this is just saved to the preserved
@@ -1742,13 +1742,19 @@ impl ExecutorContext {
         let scene_objects = exec_state.global.root_module_artifacts.scene_objects.clone();
         let std_not_yet_added = exec_state.global.std_not_yet_added.clone();
         let kcl_version = exec_state.entry_point_kcl_version();
+        let prepared = exec_state.global.prepared_sketch_input.take();
         let outcome = exec_state
             .into_exec_outcome(main_ref, self)
             .await
             .map_err(KclErrorWithOutputs::no_outputs)?;
 
         stack.squash_env(main_ref).map_err(KclErrorWithOutputs::no_outputs)?;
+        let prepared_drag = mock_config.sketch_block_id.zip(prepared).and_then(|(sketch, input)| {
+            (!outcome.issues.iter().any(|issue| issue.is_err()))
+                .then(|| Arc::new(crate::frontend::PreparedPointDrag::new(sketch, input, outcome.clone())))
+        });
         let state = cache::SketchModeState {
+            prepared_drag,
             stack,
             module_infos,
             path_to_source_id,
@@ -1762,6 +1768,39 @@ impl ExecutorContext {
         self.cache.write_old_memory(state).await;
 
         Ok(outcome)
+    }
+
+    /// Evaluate an expression using the cached model without replacing sketch state.
+    pub(crate) async fn evaluate_mock(&self, program: &crate::Program) -> Result<ExecOutcome, KclErrorWithOutputs> {
+        let (state, main_ref) = self.run_mock_returning_state(program, &MockConfig::default()).await?;
+        state
+            .into_exec_outcome(main_ref, self)
+            .await
+            .map_err(KclErrorWithOutputs::no_outputs)
+    }
+
+    /// Rebuild the active sketch's preview after a full program execution.
+    pub(crate) async fn refresh_prepared_drag(
+        &self,
+        program: &crate::Program,
+        sketch: ObjectId,
+    ) -> Result<(), KclErrorWithOutputs> {
+        let mut mock = self.clone_with_fresh_execution_batch();
+        mock.engine = Arc::new(EngineManager::new_mock());
+        mock.context_type = ContextType::Mock;
+        let (mut state, main_ref) = mock
+            .run_mock_returning_state(program, &MockConfig::new_sketch_mode(sketch))
+            .await?;
+        let input = state.global.prepared_sketch_input.take();
+        let outcome = state
+            .into_exec_outcome(main_ref, &mock)
+            .await
+            .map_err(KclErrorWithOutputs::no_outputs)?;
+        let prepared = input
+            .filter(|_| !outcome.issues.iter().any(|issue| issue.is_err()))
+            .map(|input| Arc::new(crate::frontend::PreparedPointDrag::new(sketch, input, outcome)));
+        self.cache.write_prepared_drag(prepared).await;
+        Ok(())
     }
 
     /// The mock-execution pipeline through interpretation: set up mock state,
@@ -1780,6 +1819,7 @@ impl ExecutorContext {
 
         let use_prev_memory = mock_config.use_prev_memory;
         let mut exec_state = ExecState::new_mock(self, mock_config);
+        exec_state.global.preview_sketch = mock_config.sketch_block_id;
         // Before the prelude runs below, so that `added_in` gating in std sees
         // the program's version rather than the default.
         exec_state
@@ -2686,6 +2726,7 @@ impl ExecutorContext {
             let mut stack = exec_state.stack().deep_clone()?;
             stack.restore_env(env_ref)?;
             let state = cache::SketchModeState {
+                prepared_drag: None,
                 stack,
                 module_infos: exec_state.global.module_infos.clone(),
                 path_to_source_id: exec_state.global.path_to_source_id.clone(),

@@ -239,6 +239,58 @@ impl Context {
         guard.engine_execute(&ctx, program).await
     }
 
+    /// Preview a geometry drag from the last evaluated sketch.
+    #[wasm_bindgen(js_name = previewSketchDrag)]
+    pub async fn preview_sketch_drag(
+        &self,
+        sketch_id: usize,
+        segments_json: &str,
+        anchors_json: &str,
+        body_anchors_json: &str,
+    ) -> Result<JsValue, JsValue> {
+        let segments = serde_json::from_str(segments_json).map_err(|error| error.to_string())?;
+        let anchors: Vec<kcl_api::ObjectId> = serde_json::from_str(anchors_json).map_err(|error| error.to_string())?;
+        let body_anchors: Vec<kcl_lib::SegmentDragAnchor> =
+            serde_json::from_str(body_anchors_json).map_err(|error| error.to_string())?;
+        let preview = self
+            .frontend
+            .read()
+            .await
+            .preview_point_drag(
+                &self.cache,
+                kcl_api::ObjectId(sketch_id),
+                segments,
+                &anchors,
+                &body_anchors,
+            )
+            .await
+            .map_err(|error| error.error.message().to_owned())?;
+        JsValue::from_serde(&preview).map_err(|error| error.to_string().into())
+    }
+
+    #[wasm_bindgen(js_name = previewConstraintLabelDrag)]
+    pub async fn preview_constraint_label_drag(
+        &self,
+        sketch_id: usize,
+        constraint_id: usize,
+        position_json: &str,
+    ) -> Result<JsValue, JsValue> {
+        let position = serde_json::from_str(position_json).map_err(|error| error.to_string())?;
+        let preview = self
+            .frontend
+            .read()
+            .await
+            .preview_constraint_label_drag(
+                &self.cache,
+                kcl_api::ObjectId(sketch_id),
+                kcl_api::ObjectId(constraint_id),
+                position,
+            )
+            .await
+            .map_err(|error| error.error.message().to_owned())?;
+        JsValue::from_serde(&preview).map_err(|error| error.to_string().into())
+    }
+
     /// Send a response to kcl lib's engine.
     #[wasm_bindgen(js_name = sendResponse)]
     pub async fn send_response(&self, data: js_sys::Uint8Array) {
