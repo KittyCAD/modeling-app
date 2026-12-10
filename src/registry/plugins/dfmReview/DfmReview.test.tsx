@@ -307,12 +307,12 @@ test('uses the verified report to prepare a read-only Zookeeper draft', async ()
   const [[editor, prompt, files, isCurrent]] = prepareZookeeperDraft.mock.calls
   expect(editor).toBe(kclManager)
   expect(send.querySelector('svg[aria-label="sparkles"]')).not.toBeNull()
-  expect(prompt).toContain('highest to lowest severity')
-  expect(prompt).toContain('design-intent questions')
-  expect(prompt).toContain('without changing the model')
-  expect(prompt.endsWith('Which of these would you like to address?')).toBe(
-    true
-  )
+  expect(prompt).toContain('highest-priority decisions')
+  expect(prompt).toContain('ask about design intent')
+  expect(prompt).toContain('Keep the model unchanged.')
+  expect(prompt).not.toContain('End with this exact question')
+  expect(prompt).not.toContain('Which of these would you like to address?')
+  expect(prompt).not.toContain('unevaluated checks')
   expect(files).toHaveLength(1)
   expect(prompt).toContain(files[0].name)
   expect(files[0].type).toBe('application/json')

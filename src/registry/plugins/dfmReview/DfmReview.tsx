@@ -382,16 +382,7 @@ export function DfmReview({
       return
     }
 
-    const prompt = [
-      `Read the attached DfM report (${file.name}) and review it without changing the model.`,
-      'Use the attached report as the source for findings about the analyzed snapshot.',
-      'List the actionable findings from highest to lowest severity and group related findings by rule or feature.',
-      'Explain each group using the reported evidence and ask specific design-intent questions where the answers would affect which changes make sense.',
-      'Group unevaluated checks separately and explain which inputs are missing. Keep passed checks out of the action list.',
-      'End with this exact question on its own line.',
-      '',
-      'Which of these would you like to address?',
-    ].join('\n')
+    const prompt = `Review the attached DfM report (${file.name}). Show the highest-priority decisions and ask about design intent where it affects a recommendation. Keep the model unchanged.`
     trap(
       prepareZookeeperDraft(kclManager, prompt, [file], () =>
         isReviewSceneCurrent(displayedRun.scene)
