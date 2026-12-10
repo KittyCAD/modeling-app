@@ -4212,7 +4212,9 @@ impl Node<BinaryExpression> {
                     args,
                 )
                 .await?;
-                return Ok(result.into());
+                let result = result.into();
+                exec_state.register_live_solids(&result);
+                return Ok(result);
             }
         } else if self.operator == BinaryOperator::Sub {
             // Check if we have solids.
@@ -4232,7 +4234,9 @@ impl Node<BinaryExpression> {
                     args,
                 )
                 .await?;
-                return Ok(result.into());
+                let result = result.into();
+                exec_state.register_live_solids(&result);
+                return Ok(result);
             }
         } else if self.operator == BinaryOperator::And
             && let (KclValue::Solid { value: left }, KclValue::Solid { value: right }) = (&left_value, &right_value)
@@ -4252,7 +4256,9 @@ impl Node<BinaryExpression> {
                 args,
             )
             .await?;
-            return Ok(result.into());
+            let result = result.into();
+            exec_state.register_live_solids(&result);
+            return Ok(result);
         }
 
         // Check if we are doing logical operations on booleans.

@@ -3,6 +3,7 @@ use std::str::FromStr;
 use std::sync::Arc;
 
 use ahash::AHashMap;
+use ahash::AHashSet;
 use anyhow::Result;
 use indexmap::IndexMap;
 use kcl_api::Number;
@@ -43,6 +44,7 @@ use crate::execution::OperationCallbackArgs;
 use crate::execution::OperationsByModule;
 use crate::execution::ProgramLookup;
 use crate::execution::SketchVarId;
+use crate::execution::Solid;
 use crate::execution::UnsolvedSegment;
 use crate::execution::annotations;
 use crate::execution::cad_op::Operation;
@@ -115,6 +117,10 @@ pub(super) struct GlobalState {
     pub entry_point_kcl_version: Option<KclVersion>,
     /// Global artifacts that represent the entire program.
     pub artifacts: ArtifactState,
+    /// Current native bodies, independent of variable names and lexical scope.
+    pub(super) live_solids: IndexMap<Uuid, Arc<Solid>>,
+    pub(super) deleted_live_solid_ids: AhashIndexSet<Uuid>,
+    pub(super) consumed_live_solid_keys: AHashSet<ConsumedSolidKey>,
     /// Resolved views from successful execution.
     pub(super) named_views: Option<ResolvedViewBatch>,
     /// Artifacts for only the root module.
@@ -194,6 +200,56 @@ impl GlobalState {
 
         operations
     }
+}
+
+#[derive(Debug, Clone, Default)]
+pub(super) struct LiveSolidChanges {
+    upserts: IndexMap<Uuid, Arc<Solid>>,
+    removed: Vec<Uuid>,
+    deleted: AhashIndexSet<Uuid>,
+    consumed: AHashSet<ConsumedSolidKey>,
+}
+
+impl LiveSolidChanges {
+    pub(super) fn between(
+        before: &IndexMap<Uuid, Arc<Solid>>,
+        after: &IndexMap<Uuid, Arc<Solid>>,
+        deleted: &AhashIndexSet<Uuid>,
+        consumed: &AHashSet<ConsumedSolidKey>,
+    ) -> Self {
+        Self {
+            upserts: after
+                .iter()
+                .filter(|(id, value)| !before.get(*id).is_some_and(|old| Arc::ptr_eq(old, value)))
+                .map(|(id, value)| (*id, value.clone()))
+                .collect(),
+            removed: before.keys().filter(|id| !after.contains_key(*id)).copied().collect(),
+            deleted: deleted.clone(),
+            consumed: consumed.clone(),
+        }
+    }
+}
+
+pub(crate) fn solids_in_value(value: &KclValue) -> Vec<Solid> {
+    fn collect(value: &KclValue, solids: &mut Vec<Solid>) {
+        match value {
+            KclValue::Solid { value } => solids.push(value.as_ref().clone()),
+            KclValue::HomArray { value, .. } | KclValue::Tuple { value, .. } => {
+                for value in value {
+                    collect(value, solids);
+                }
+            }
+            KclValue::Object { value, .. } => {
+                for value in value.values() {
+                    collect(value, solids);
+                }
+            }
+            _ => {}
+        }
+    }
+    let mut solids = Vec::new();
+    collect(value, &mut solids);
+    solids
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -551,6 +607,67 @@ pub(crate) struct SketchBlockState {
 }
 
 impl ExecState {
+    pub(crate) fn live_solids(&self) -> Vec<Solid> {
+        self.global
+            .live_solids
+            .values()
+            .map(|solid| solid.as_ref().clone())
+            .collect()
+    }
+
+    pub(crate) fn register_live_solids(&mut self, value: &KclValue) {
+        self.register_call_result_solids(value, &[], false);
+    }
+
+    pub(super) fn register_call_result_solids(&mut self, value: &KclValue, inputs: &[Solid], update_existing: bool) {
+        for mut solid in solids_in_value(value) {
+            let is_input_alias = inputs.iter().any(|input| input == &solid);
+            let original_key = ConsumedSolidKey::new(solid.id, solid.value_id);
+            let mut is_live_merge = false;
+            // Face merges can return the creator-sketch alias even though the
+            // engine continues to own the parent body under its physical ID.
+            if let Some(sketch) = solid.sketch()
+                && let crate::execution::SketchSurface::Face(face) = &sketch.on
+                && solid.id == face.parent_solid.sketch_or_solid_id()
+            {
+                solid.id = face.parent_solid.solid_id;
+                is_live_merge = update_existing && !is_input_alias && self.global.live_solids.contains_key(&solid.id);
+            }
+            let key = ConsumedSolidKey::new(solid.id, solid.value_id);
+            if self.global.deleted_live_solid_ids.contains(&solid.id)
+                || self.global.consumed_live_solid_keys.contains(&original_key)
+                || self.global.consumed_live_solid_keys.contains(&key)
+                || (!is_live_merge
+                    && (self.check_solid_consumed(&key).is_some()
+                        || self
+                            .check_solid_id_consumed(&solid.id)
+                            .is_some_and(|info| info.should_report_reused_engine_id_as_consumed(key))))
+            {
+                continue;
+            }
+            if !self.global.live_solids.contains_key(&solid.id) || (update_existing && !is_input_alias) {
+                self.global.live_solids.insert(solid.id, Arc::new(solid));
+            }
+        }
+    }
+
+    pub(super) fn merge_live_solid_changes(&mut self, changes: LiveSolidChanges) {
+        self.global.deleted_live_solid_ids.extend(changes.deleted);
+        self.global.consumed_live_solid_keys.extend(changes.consumed);
+        for id in changes.removed {
+            self.global.live_solids.shift_remove(&id);
+        }
+        self.global
+            .live_solids
+            .extend(changes.upserts.into_iter().filter(|(id, solid)| {
+                !self.global.deleted_live_solid_ids.contains(id)
+                    && !self
+                        .global
+                        .consumed_live_solid_keys
+                        .contains(&ConsumedSolidKey::new(solid.id, solid.value_id))
+            }));
+    }
+
     /// Returns calculated views from the latest successful actual execution.
     pub fn named_views(&self) -> Option<&ResolvedViewBatch> {
         self.global.named_views.as_ref()
@@ -1044,6 +1161,7 @@ impl ExecState {
 
     /// Record that a solid value has been consumed by a CSG boolean operation.
     pub(crate) fn mark_solid_consumed(&mut self, consumed_key: ConsumedSolidKey, info: ConsumedSolidInfo) {
+        self.global.consumed_live_solid_keys.insert(consumed_key);
         self.mod_local.consumed_solids.insert(consumed_key, info);
     }
 
@@ -1051,6 +1169,7 @@ impl ExecState {
     /// operation.
     pub(crate) fn mark_solid_id_consumed(&mut self, consumed_id: Uuid, info: ConsumedSolidInfo) {
         self.mod_local.consumed_solid_ids.insert(consumed_id, info);
+        self.global.live_solids.shift_remove(&consumed_id);
     }
 
     /// Look up whether a solid value was consumed by a previous CSG boolean
@@ -1202,6 +1321,12 @@ impl ExecState {
     }
 
     pub(crate) fn push_command(&mut self, command: ArtifactCommand) {
+        if let kittycad_modeling_cmds::ModelingCmd::RemoveSceneObjects(remove) = &command.command {
+            for id in &remove.object_ids {
+                self.global.live_solids.shift_remove(id);
+                self.global.deleted_live_solid_ids.insert(*id);
+            }
+        }
         self.mod_local.artifacts.unprocessed_commands.push(command);
     }
 
@@ -1744,6 +1869,9 @@ impl GlobalState {
             module_infos: Default::default(),
             never_type_ranges: Default::default(),
             artifacts: Default::default(),
+            live_solids: Default::default(),
+            deleted_live_solid_ids: Default::default(),
+            consumed_live_solid_keys: Default::default(),
             named_views: None,
             root_module_artifacts: Default::default(),
             mod_loader: Default::default(),
@@ -2086,6 +2214,7 @@ impl MetaSettings {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
 
     use kcl_api::Object;
     use kcl_api::ObjectId;
@@ -2100,6 +2229,216 @@ mod tests {
     use crate::NodePathExt;
     use crate::SourceRange;
     use crate::execution::ArtifactId;
+
+    fn registry_solid(id: u128) -> super::Solid {
+        super::Solid {
+            id: Uuid::from_u128(id),
+            value_id: Uuid::from_u128(id),
+            topology_id: Uuid::from_u128(id),
+            tag_update_source_artifact_id: None,
+            pattern_source_artifact_id: None,
+            best_guess_body_type: None,
+            artifact_id: ArtifactId::new(Uuid::from_u128(id)),
+            value: Vec::new(),
+            faces: Default::default(),
+            creator: crate::execution::SolidCreator::Procedural,
+            start_cap_id: None,
+            end_cap_id: None,
+            edge_cuts: Vec::new(),
+            pending_edge_cut_ids: Vec::new(),
+            units: kcl_api::UnitLength::Millimeters,
+            sectional: false,
+            meta: Vec::new(),
+        }
+    }
+
+    fn registry_value(solid: super::Solid) -> super::KclValue {
+        super::KclValue::Solid { value: Box::new(solid) }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn live_solid_registry_preserves_newer_geometry_when_old_aliases_return() {
+        let ctx = crate::ExecutorContext::new_mock(None).await;
+        let mut state = super::ExecState::new(&ctx);
+        let original = registry_solid(1);
+        state.register_live_solids(&registry_value(original.clone()));
+        let mut updated = original.clone();
+        updated.pending_edge_cut_ids.push(Uuid::from_u128(2));
+        state.register_call_result_solids(&registry_value(updated.clone()), std::slice::from_ref(&original), true);
+        state.register_call_result_solids(&registry_value(original.clone()), std::slice::from_ref(&original), true);
+        state.register_live_solids(&registry_value(original));
+        assert_eq!(state.live_solids(), vec![updated]);
+        state.reset(&ctx);
+        assert!(state.live_solids().is_empty());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn live_solid_registry_removes_consumed_bodies_without_resurrecting_aliases() {
+        let ctx = crate::ExecutorContext::new_mock(None).await;
+        let mut state = super::ExecState::new(&ctx);
+        let original = registry_solid(1);
+        let mut replacement = original.clone();
+        replacement.value_id = Uuid::from_u128(2);
+        state.register_live_solids(&registry_value(original.clone()));
+        let old_key = super::ConsumedSolidKey::new(original.id, original.value_id);
+        let new_key = super::ConsumedSolidKey::new(replacement.id, replacement.value_id);
+        let info = super::ConsumedSolidInfo::new(super::ConsumedSolidOperation::Subtract, vec![new_key]);
+        state.mark_solid_consumed(old_key, info.clone());
+        state.mark_solid_id_consumed(original.id, info);
+        assert!(state.live_solids().is_empty());
+        state.register_live_solids(&registry_value(replacement.clone()));
+        state.register_live_solids(&registry_value(original));
+        assert_eq!(state.live_solids(), vec![replacement]);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn live_solid_registry_merges_parallel_module_deltas_without_restoring_removed_bodies() {
+        let ctx = crate::ExecutorContext::new_mock(None).await;
+        let mut state = super::ExecState::new(&ctx);
+        state.register_live_solids(&registry_value(registry_solid(1)));
+        let before = state.global.live_solids.clone();
+        let mut first = before.clone();
+        first.shift_remove(&Uuid::from_u128(1));
+        first.insert(Uuid::from_u128(2), Arc::new(registry_solid(2)));
+        let mut sibling = before.clone();
+        sibling.insert(Uuid::from_u128(3), Arc::new(registry_solid(3)));
+        state.merge_live_solid_changes(super::LiveSolidChanges::between(
+            &before,
+            &first,
+            &Default::default(),
+            &Default::default(),
+        ));
+        state.merge_live_solid_changes(super::LiveSolidChanges::between(
+            &before,
+            &sibling,
+            &Default::default(),
+            &Default::default(),
+        ));
+        assert_eq!(state.live_solids(), vec![registry_solid(2), registry_solid(3)]);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn live_solid_registry_includes_anonymous_and_function_local_bodies() {
+        let code = r#"
+@settings(kclVersion = 3.0)
+fn createBody() {
+  profile = sketch(on = XY) {
+    perimeter = circle(start = [2mm, 0mm], center = [0mm, 0mm])
+  }
+  extrude(region(segments = [profile.perimeter]), length = 5mm)
+  return 0
+}
+createBody()
+"#;
+        let result = crate::execution::parse_execute(code).await.unwrap();
+        assert_eq!(result.exec_state.live_solids().len(), 1);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn live_solid_registry_tracks_csg_and_pattern_results() {
+        let code = r#"
+@settings(kclVersion = 3.0)
+outer = sketch(on = XY) {
+  perimeter = circle(start = [10mm, 0mm], center = [0mm, 0mm])
+}
+inner = sketch(on = XY) {
+  perimeter = circle(start = [1mm, 0mm], center = [0mm, 0mm])
+}
+body = extrude(region(segments = [outer.perimeter]), length = 5mm)
+tool = extrude(region(segments = [inner.perimeter]), length = 10mm)
+cut = subtract(body, tools = tool)
+copies = patternLinear3d(cut, instances = 3, distance = 30mm, axis = X)
+"#;
+        let result = crate::execution::parse_execute(code).await.unwrap();
+        assert_eq!(result.exec_state.live_solids().len(), 3);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn live_solid_registry_tracks_solid_operator_results() {
+        for operator in ["+", "-", "&", "|"] {
+            let code = format!(
+                r#"
+@settings(kclVersion = 3.0)
+outer = sketch(on = XY) {{
+  perimeter = circle(start = [10mm, 0mm], center = [0mm, 0mm])
+}}
+inner = sketch(on = XY) {{
+  perimeter = circle(start = [1mm, 0mm], center = [0mm, 0mm])
+}}
+left = extrude(region(segments = [outer.perimeter]), length = 5mm)
+right = extrude(region(segments = [inner.perimeter]), length = 10mm)
+combined = left {operator} right
+"#
+            );
+            let result = crate::execution::parse_execute(&code).await.unwrap();
+            assert_eq!(result.exec_state.live_solids().len(), 1, "operator {operator}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn live_solid_registry_does_not_restore_deleted_function_results() {
+        let code = r#"
+@settings(kclVersion = 3.0)
+fn createAndDeleteBody() {
+  profile = sketch(on = XY) {
+    perimeter = circle(start = [2mm, 0mm], center = [0mm, 0mm])
+  }
+  body = extrude(region(segments = [profile.perimeter]), length = 5mm)
+  delete(body)
+  return body
+}
+createAndDeleteBody()
+"#;
+        let result = crate::execution::parse_execute(code).await.unwrap();
+        assert!(result.exec_state.live_solids().is_empty());
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn live_solid_registry_tracks_one_body_after_face_merge() {
+        let code = r#"
+@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  perimeter = circle(start = [10mm, 0mm], center = [0mm, 0mm])
+}
+body = extrude(region(segments = [profile.perimeter]), length = 5mm, tagEnd = $topFace)
+faceProfile = sketch(on = faceOf(body, face = topFace)) {
+  perimeter = circle(start = [1mm, 0mm], center = [0mm, 0mm])
+}
+merged = extrude(region(segments = [faceProfile.perimeter]), length = 2mm, method = MERGE)
+"#;
+        let result = crate::execution::parse_execute(code).await.unwrap();
+        assert_eq!(result.exec_state.live_solids().len(), 1);
+        let mut alias = result.exec_state.live_solids().pop().unwrap();
+        let physical_parent = registry_solid(123);
+        let crate::execution::SketchSurface::Face(face) = &mut alias.sketch_mut().unwrap().on else {
+            panic!("expected a face-backed merge");
+        };
+        face.parent_solid.solid_id = physical_parent.id;
+        let ctx = crate::ExecutorContext::new_mock(None).await;
+        let mut state = super::ExecState::new(&ctx);
+        state.mark_solid_id_consumed(
+            physical_parent.id,
+            super::ConsumedSolidInfo::new(
+                super::ConsumedSolidOperation::Subtract,
+                vec![super::ConsumedSolidKey::new(
+                    physical_parent.id,
+                    physical_parent.value_id,
+                )],
+            ),
+        );
+        state.register_live_solids(&registry_value(physical_parent));
+        let stale_alias = alias.clone();
+        alias.pending_edge_cut_ids.push(Uuid::from_u128(456));
+        state.register_call_result_solids(&registry_value(alias), &[], true);
+        state.register_call_result_solids(
+            &registry_value(stale_alias.clone()),
+            std::slice::from_ref(&stale_alias),
+            true,
+        );
+        assert_eq!(state.live_solids().len(), 1);
+        assert_eq!(state.live_solids()[0].id, Uuid::from_u128(123));
+        assert_eq!(state.live_solids()[0].pending_edge_cut_ids, vec![Uuid::from_u128(456)]);
+    }
 
     #[test]
     fn declared_kcl_version_finds_the_setting_and_its_range() {

@@ -329,6 +329,18 @@ impl FunctionSource {
         }
 
         // Don't early return until the stack frame is popped!
+        let solid_inputs = if matches!(self.body, FunctionBody::Rust(_))
+            && self.std_props.as_ref().is_none_or(|props| props.resumable.is_none())
+        {
+            args.unlabeled
+                .iter()
+                .map(|(_, arg)| &arg.value)
+                .chain(args.labeled.values().map(|arg| &arg.value))
+                .flat_map(super::state::solids_in_value)
+                .collect()
+        } else {
+            Vec::new()
+        };
         self.body.prep_mem(exec_state)?;
 
         // Some function calls might get added to the feature tree.
@@ -423,6 +435,7 @@ impl FunctionSource {
                 is_calling_into_stdlib,
                 face_tag_names,
                 pending_region_consumption,
+                solid_inputs,
             },
             args,
         ))
@@ -500,6 +513,7 @@ impl FunctionSource {
             is_calling_into_stdlib,
             face_tag_names,
             pending_region_consumption,
+            solid_inputs,
         } = state;
         exec_state.mod_local.inside_stdlib = prev_inside_stdlib;
         exec_state.mod_local.stdlib_entry_source_range = prev_stdlib_entry_source_range;
@@ -551,7 +565,17 @@ impl FunctionSource {
             }
         }
 
-        coerce_result_type(result, self, exec_state).map(|r| r.map(KclValue::normal))
+        let result = coerce_result_type(result, self, exec_state)?;
+        if let Some(value) = &result {
+            let update_existing = matches!(self.body, FunctionBody::Rust(_))
+                && self.std_props.as_ref().is_none_or(|props| props.resumable.is_none());
+            if update_existing {
+                exec_state.register_call_result_solids(value, &solid_inputs, true);
+            } else {
+                exec_state.register_live_solids(value);
+            }
+        }
+        Ok(result.map(KclValue::normal))
     }
 }
 
@@ -568,6 +592,7 @@ pub(super) struct CallState {
     is_calling_into_stdlib: bool,
     face_tag_names: Vec<String>,
     pending_region_consumption: Option<PendingRegionConsumption>,
+    solid_inputs: Vec<Solid>,
 }
 
 impl FunctionBody {

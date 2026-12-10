@@ -56,6 +56,8 @@ use crate::execution::TagEngineInfo;
 use crate::execution::TagIdentifier;
 use crate::execution::annotations;
 use crate::execution::types::ArrayLen;
+use crate::execution::types::NumericType;
+use crate::execution::types::NumericTypeExt;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
 use crate::parsing::ast::types::TagDeclarator;
@@ -104,6 +106,7 @@ pub async fn extrude(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
     }
 
     let length: Option<TyF64> = args.get_kw_arg_opt("length", &RuntimeType::length(), exec_state)?;
+    let through_all: Option<bool> = args.get_kw_arg_opt("throughAll", &RuntimeType::bool(), exec_state)?;
     let to_raw = args.get_kw_arg_opt(
         "to",
         &RuntimeType::Union(vec![
@@ -209,6 +212,7 @@ pub async fn extrude(exec_state: &mut ExecState, args: Args) -> Result<KclValue,
         sketches,
         length,
         to,
+        through_all.unwrap_or(false),
         symmetric,
         direction,
         bidirectional_length,
@@ -433,6 +437,7 @@ async fn inner_extrude(
     extrudables: Vec<Extrudable>,
     length: Option<TyF64>,
     to: Option<Point3dAxis3dOrGeometryReference>,
+    through_all: bool,
     symmetric: Option<bool>,
     direction: Option<Point3dOrEdgeReference>,
     bidirectional_length: Option<TyF64>,
@@ -451,6 +456,29 @@ async fn inner_extrude(
     args: Args,
 ) -> Result<Vec<Solid>, KclError> {
     let body_type = body_type.unwrap_or_default();
+
+    if through_all {
+        let incompatible = [
+            ("length", length.is_some()),
+            ("to", to.is_some()),
+            ("bidirectionalLength", bidirectional_length.is_some()),
+        ];
+        if let Some((name, _)) = incompatible.iter().find(|(_, present)| *present) {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                format!("`throughAll = true` cannot be combined with `{name}`."),
+                vec![args.source_range],
+            )));
+        }
+        if extrudables
+            .iter()
+            .any(|extrudable| !matches!(extrudable, Extrudable::Sketch(_)))
+        {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                "`throughAll = true` requires a sketch profile.".to_owned(),
+                vec![args.source_range],
+            )));
+        }
+    }
 
     if matches!(body_type, BodyType::Solid) && extrudables.iter().any(|sk| matches!(sk.is_closed(), ProfileClosed::No))
     {
@@ -554,6 +582,34 @@ async fn inner_extrude(
         (None, Some(length)) => Opposite::Other(length),
         (Some(false), Some(length)) => Opposite::Other(length),
     };
+    let mut through_all_targets = Vec::new();
+    if through_all {
+        let mock = args.ctx.no_engine_commands().await;
+        for solid in exec_state.live_solids() {
+            let body_type = if mock {
+                solid.best_guess_body_type.unwrap_or_default()
+            } else {
+                super::surfaces::query_body_type(&solid, exec_state, &args).await?
+            };
+            if matches!(body_type, BodyType::Solid) {
+                through_all_targets.push(solid);
+            }
+        }
+        if through_all_targets.is_empty() {
+            return Err(KclError::new_semantic(KclErrorDetails::new(
+                "`throughAll = true` requires at least one existing solid body in the model.".to_owned(),
+                vec![args.source_range],
+            )));
+        }
+        exec_state
+            .flush_batch_for_solids(ModelingCmdMeta::from_args(exec_state, &args), &through_all_targets)
+            .await?;
+    }
+    let scene_bounds = if through_all {
+        through_all_bounds(&through_all_targets, exec_state, &args).await?
+    } else {
+        None
+    };
 
     if let Some(Point3dOrEdgeReference::Edge(direction_edge)) = &direction {
         let edge_id = direction_edge.get_engine_id(exec_state, &args)?;
@@ -566,6 +622,22 @@ async fn inner_extrude(
     }
 
     for extrudable in &extrudables {
+        let length = if through_all {
+            Some(TyF64::new(
+                through_all_length(
+                    extrudable,
+                    symmetric.unwrap_or(false),
+                    direction.as_ref(),
+                    scene_bounds.as_ref(),
+                    exec_state,
+                    &args,
+                )
+                .await?,
+                NumericType::mm(),
+            ))
+        } else {
+            length.clone()
+        };
         let is_edge = match extrudable {
             Extrudable::Sketch(..) => false,
             Extrudable::FaceTag(_) => false,
@@ -919,25 +991,24 @@ async fn inner_extrude(
             exec_state
                 .batch_modeling_cmds(ModelingCmdMeta::from_args_id(exec_state, &args, extrude_cmd_id), &cmds)
                 .await?;
-            solids.push(
-                do_post_extrude(
-                    &post_extr_sketch,
-                    extrude_cmd_id.into(),
-                    false,
-                    &NamedCapTags {
-                        start: tag_start.as_ref(),
-                        end: tag_end.as_ref(),
-                    },
-                    extrude_method,
-                    exec_state,
-                    &args,
-                    None,
-                    None,
-                    body_type,
-                    being_extruded,
-                )
-                .await?,
-            );
+            let solid = do_post_extrude(
+                &post_extr_sketch,
+                extrude_cmd_id.into(),
+                false,
+                &NamedCapTags {
+                    start: tag_start.as_ref(),
+                    end: tag_end.as_ref(),
+                },
+                extrude_method,
+                exec_state,
+                &args,
+                None,
+                None,
+                body_type,
+                being_extruded,
+            )
+            .await?;
+            solids.push(solid);
         } else if is_edge {
             // Ensure that edges do not use the MERGE method.
             match extrude_method {
@@ -981,6 +1052,176 @@ async fn inner_extrude(
     }
 
     Ok(solids)
+}
+
+#[derive(Debug, Clone, Copy)]
+struct ThroughAllBounds {
+    center: [f64; 3],
+    dimensions: [f64; 3],
+}
+
+async fn through_all_bounds(
+    solids: &[Solid],
+    exec_state: &mut ExecState,
+    args: &Args,
+) -> Result<Option<ThroughAllBounds>, KclError> {
+    if args.ctx.no_engine_commands().await {
+        return Ok(None);
+    }
+    let response = exec_state
+        .send_untracked_modeling_cmd(
+            ModelingCmdMeta::from_args(exec_state, args),
+            mcmd::BoundingBox::builder()
+                .entity_ids(solids.iter().map(|solid| solid.id).collect())
+                .output_unit(kcmc::units::UnitLength::Millimeters)
+                .build()
+                .into(),
+        )
+        .await?;
+    let OkWebSocketResponseData::Modeling {
+        modeling_response: OkModelingCmdResponse::BoundingBox(bounds),
+    } = response
+    else {
+        return Err(KclError::new_engine(KclErrorDetails::new(
+            format!("Expected a BoundingBox response for through-all bodies: {response:?}"),
+            vec![args.source_range],
+        )));
+    };
+    Ok(Some(ThroughAllBounds {
+        center: [bounds.center.x, bounds.center.y, bounds.center.z],
+        dimensions: [bounds.dimensions.x, bounds.dimensions.y, bounds.dimensions.z],
+    }))
+}
+
+async fn through_all_length(
+    extrudable: &Extrudable,
+    symmetric: bool,
+    direction: Option<&Point3dOrEdgeReference>,
+    bounds: Option<&ThroughAllBounds>,
+    exec_state: &mut ExecState,
+    args: &Args,
+) -> Result<f64, KclError> {
+    let Extrudable::Sketch(sketch) = extrudable else {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "Through-all extrusion requires a sketch profile.".to_owned(),
+            vec![args.source_range],
+        )));
+    };
+    // Mock execution validates the call without geometry to measure.
+    let Some(bounds) = bounds else {
+        return Ok(if symmetric { 2.0 } else { 1.0 });
+    };
+    let (origin, normal) = match &sketch.on {
+        SketchSurface::Plane(plane) => {
+            let origin: KPoint3d<LengthUnit> = plane.info.origin.clone().into();
+            (
+                [origin.x.0, origin.y.0, origin.z.0],
+                [plane.info.z_axis.x, plane.info.z_axis.y, plane.info.z_axis.z],
+            )
+        }
+        SketchSurface::Face(face) => {
+            let response = exec_state
+                .send_untracked_modeling_cmd(
+                    ModelingCmdMeta::from_args(exec_state, args),
+                    mcmd::FaceIsPlanar::builder().object_id(face.id).build().into(),
+                )
+                .await?;
+            let OkWebSocketResponseData::Modeling {
+                modeling_response: OkModelingCmdResponse::FaceIsPlanar(plane),
+            } = response
+            else {
+                return Err(KclError::new_engine(KclErrorDetails::new(
+                    format!("Expected a FaceIsPlanar response for the through-all sketch: {response:?}"),
+                    vec![args.source_range],
+                )));
+            };
+            let (Some(origin), Some(normal)) = (plane.origin, plane.z_axis) else {
+                return Err(KclError::new_semantic(KclErrorDetails::new(
+                    "Through-all extrusion requires a planar sketch face.".to_owned(),
+                    vec![args.source_range],
+                )));
+            };
+            ([origin.x.0, origin.y.0, origin.z.0], [normal.x, normal.y, normal.z])
+        }
+    };
+    let direction = match direction {
+        None => Some(normal),
+        Some(Point3dOrEdgeReference::Point(point)) => Some([
+            point[0].unwrap_to_mm(),
+            point[1].unwrap_to_mm(),
+            point[2].unwrap_to_mm(),
+        ]),
+        // The engine resolves edge directions. The farthest box corner provides
+        // a conservative upper bound for a projection onto any unit direction.
+        Some(Point3dOrEdgeReference::Edge(_) | Point3dOrEdgeReference::EdgeSpecifier(_)) => None,
+    };
+    through_all_distance(
+        bounds.center,
+        bounds.dimensions,
+        origin,
+        direction,
+        symmetric,
+        args.source_range,
+    )
+}
+
+fn through_all_distance(
+    center: [f64; 3],
+    dimensions: [f64; 3],
+    origin: [f64; 3],
+    direction: Option<[f64; 3]>,
+    symmetric: bool,
+    source_range: crate::SourceRange,
+) -> Result<f64, KclError> {
+    let invalid_geometry = || {
+        KclError::new_semantic(KclErrorDetails::new(
+            "Cannot calculate a through-all extrusion from invalid or empty model bounds.".to_owned(),
+            vec![source_range],
+        ))
+    };
+    if !center.iter().chain(&dimensions).chain(&origin).all(|v| v.is_finite()) || dimensions.iter().any(|v| *v < 0.0) {
+        return Err(invalid_geometry());
+    }
+    let extent = if let Some(direction) = direction {
+        let magnitude = direction.iter().map(|v| v * v).sum::<f64>().sqrt();
+        if !magnitude.is_finite() || magnitude <= f64::EPSILON {
+            return Err(invalid_geometry());
+        }
+        let direction = direction.map(|v| v / magnitude);
+        let projected_center = (0..3).map(|i| (center[i] - origin[i]) * direction[i]).sum::<f64>();
+        let projected_radius = (0..3).map(|i| dimensions[i] * direction[i].abs() / 2.0).sum::<f64>();
+        if projected_radius <= 0.0 {
+            return Err(invalid_geometry());
+        }
+        if symmetric {
+            projected_center.abs() + projected_radius
+        } else {
+            projected_center + projected_radius
+        }
+    } else {
+        (0..3)
+            .map(|i| ((center[i] - origin[i]).abs() + dimensions[i] / 2.0).powi(2))
+            .sum::<f64>()
+            .sqrt()
+    };
+    if !extent.is_finite() {
+        return Err(invalid_geometry());
+    }
+    if extent <= 0.0 {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "No existing solid body extends in the extrusion direction. Use `symmetric = true` or reverse `direction`."
+                .to_owned(),
+            vec![source_range],
+        )));
+    }
+    let scale = dimensions.into_iter().fold(extent, f64::max);
+    let margin = (DEFAULT_TOLERANCE_MM * 10.0).max(scale * 1e-6);
+    // Symmetric distance is the total length, split equally around the sketch.
+    let distance = (extent + margin) * if symmetric { 2.0 } else { 1.0 };
+    if !distance.is_finite() {
+        return Err(invalid_geometry());
+    }
+    Ok(distance)
 }
 
 #[derive(Debug, Default)]
@@ -1643,6 +1884,250 @@ mod tests {
             x: Expr::Var(Number::from((x, UnitLength::Millimeters))),
             y: Expr::Var(Number::from((y, UnitLength::Millimeters))),
         }
+    }
+
+    const THROUGH_ALL_PROFILE: &str = r#"
+@settings(kclVersion = 3.0)
+baseSketch = sketch(on = XY) {
+  circle1 = circle(start = [10mm, 0mm], center = [0mm, 0mm])
+}
+baseRegion = region(segments = [baseSketch.circle1])
+body = extrude(baseRegion, length = 10mm, tagEnd = $topFace)
+cutSketch = sketch(on = faceOf(body, face = topFace)) {
+  circle1 = circle(start = [1mm, 0mm], center = [0mm, 0mm])
+}
+cutRegion = region(segments = [cutSketch.circle1])
+"#;
+
+    #[test]
+    fn through_all_distance_respects_direction_and_symmetric_extent() {
+        for (center, dimensions, origin, direction, symmetric, minimum) in [
+            (
+                [0.0, 0.0, 8.0],
+                [20.0, 20.0, 16.0],
+                [0.0; 3],
+                [0.0, 0.0, 2.0],
+                false,
+                16.0,
+            ),
+            (
+                [0.0, 0.0, -8.0],
+                [20.0, 20.0, 4.0],
+                [0.0; 3],
+                [0.0, 0.0, -1.0],
+                false,
+                10.0,
+            ),
+            (
+                [0.0, 0.0, 8.0],
+                [20.0, 20.0, 20.0],
+                [0.0; 3],
+                [0.0, 0.0, 1.0],
+                true,
+                36.0,
+            ),
+            (
+                [10.0, 20.0, 30.0],
+                [10.0, 20.0, 8.0],
+                [10.0, 20.0, 30.0],
+                [1.0, 1.0, 0.0],
+                false,
+                15.0 / 2.0_f64.sqrt(),
+            ),
+        ] {
+            let distance = through_all_distance(
+                center,
+                dimensions,
+                origin,
+                Some(direction),
+                symmetric,
+                Default::default(),
+            )
+            .unwrap();
+            assert!(
+                distance > minimum && distance - minimum < 0.001,
+                "distance {distance}, minimum {minimum}"
+            );
+        }
+        let error = through_all_distance(
+            [0.0, 0.0, -8.0],
+            [20.0, 20.0, 4.0],
+            [0.0; 3],
+            Some([0.0, 0.0, 1.0]),
+            false,
+            Default::default(),
+        )
+        .unwrap_err();
+        assert!(error.message().contains("extrusion direction"));
+    }
+
+    #[test]
+    fn through_all_edge_direction_bound_covers_every_box_corner() {
+        let center = [10.0, -20.0, 30.0];
+        let dimensions = [20.0, 10.0, 8.0];
+        let origin = [-10.0, 5.0, 2.0];
+        let distance = through_all_distance(center, dimensions, origin, None, false, Default::default()).unwrap();
+        for signs in 0..8 {
+            let corner_distance = (0..3)
+                .map(|i| {
+                    let sign = if signs & (1 << i) == 0 { -1.0 } else { 1.0 };
+                    (center[i] + sign * dimensions[i] / 2.0 - origin[i]).powi(2)
+                })
+                .sum::<f64>()
+                .sqrt();
+            assert!(distance > corner_distance);
+        }
+    }
+
+    #[test]
+    fn through_all_distance_rejects_invalid_or_empty_geometry() {
+        for (dimensions, direction) in [
+            ([10.0; 3], [0.0; 3]),
+            ([10.0, 10.0, 0.0], [0.0, 0.0, 1.0]),
+            ([10.0, -10.0, 10.0], [0.0, 0.0, 1.0]),
+            ([10.0, f64::NAN, 10.0], [0.0, 0.0, 1.0]),
+        ] {
+            assert!(
+                through_all_distance(
+                    [0.0; 3],
+                    dimensions,
+                    [0.0; 3],
+                    Some(direction),
+                    false,
+                    Default::default()
+                )
+                .is_err()
+            );
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn through_all_preserves_normal_method_direction_and_symmetry() {
+        for (method_arg, expected_method) in [
+            ("", ExtrudeMethod::Merge),
+            (", method = MERGE", ExtrudeMethod::Merge),
+            (", method = NEW", ExtrudeMethod::New),
+        ] {
+            for symmetric in [false, true] {
+                let code = format!(
+                    "{THROUGH_ALL_PROFILE}\ntool = extrude(cutRegion, throughAll = true, symmetric = {symmetric}{method_arg})"
+                );
+                let result = parse_execute(&code).await.unwrap();
+                let command = result
+                    .root_module_artifact_commands()
+                    .iter()
+                    .rev()
+                    .find_map(|command| match &command.command {
+                        ModelingCmd::Extrude(extrude) => Some(extrude),
+                        _ => None,
+                    })
+                    .unwrap();
+                assert!(command.distance.0 > 0.0);
+                assert_eq!(command.extrude_method, expected_method);
+                assert_eq!(
+                    command.opposite,
+                    if symmetric { Opposite::Symmetric } else { Opposite::None }
+                );
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn through_all_new_returns_a_tool_and_leaves_original_bodies_usable() {
+        let code = format!(
+            r#"{THROUGH_ALL_PROFILE}
+second = extrude(region(segments = [baseSketch.circle1]), length = 20mm)
+tool = extrude(cutRegion, throughAll = true, symmetric = true, method = NEW, tagStart = $toolStart, tagEnd = $toolEnd)
+assertIs(count(tool) == 1)
+originalFace = faceOf(body, face = topFace)
+otherFace = faceOf(second, face = END)
+toolFace = tool.faces.toolEnd
+"#
+        );
+        let result = parse_execute(&code).await.unwrap();
+        let tool_id = result.variable("tool").as_solid().unwrap().id;
+        for name in ["body", "second"] {
+            assert_ne!(tool_id, result.variable(name).as_solid().unwrap().id);
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn through_all_multiple_profiles_create_separate_tools() {
+        let code = THROUGH_ALL_PROFILE.replace(
+            "circle1 = circle(start = [1mm, 0mm], center = [0mm, 0mm])",
+            "circle1 = circle(start = [1mm, 0mm], center = [0mm, 0mm])\n  circle2 = circle(start = [4mm, 0mm], center = [3mm, 0mm])",
+        );
+        parse_execute(&format!("{code}\notherRegion = region(segments = [cutSketch.circle2])\ntools = extrude([cutRegion, otherRegion], throughAll = true, symmetric = true, method = NEW)\nassertIs(count(tools) == 2)\nfaceOf(body, face = topFace)")).await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn through_all_preserves_normal_shape_options() {
+        for options in [
+            "draftAngle = 1deg",
+            "direction = [0, 0, -1]",
+            "twistAngle = 10deg, twistAngleStep = 5deg, twistCenter = [0mm, 0mm]",
+            "bodyType = SURFACE",
+        ] {
+            parse_execute(&format!(
+                "{THROUGH_ALL_PROFILE}\nextrude(cutRegion, throughAll = true, method = NEW, {options})"
+            ))
+            .await
+            .unwrap();
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn through_all_rejects_other_extent_arguments() {
+        for (parameter, expected) in [
+            ("length = 5mm", "length"),
+            ("to = [0mm, 0mm, 20mm]", "to"),
+            ("bidirectionalLength = 5mm", "bidirectionalLength"),
+        ] {
+            let error = parse_execute(&format!(
+                "{THROUGH_ALL_PROFILE}\nextrude(cutRegion, throughAll = true, {parameter})"
+            ))
+            .await
+            .unwrap_err();
+            assert!(error.message().contains(expected), "{parameter}: {error:?}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn through_all_false_preserves_explicit_extents_and_plane_merge_warning() {
+        let profile = format!("{THROUGH_ALL_PROFILE}\nplaneRegion = region(segments = [baseSketch.circle1])");
+        let merged = parse_execute(&format!(
+            "{profile}\nextrude(planeRegion, throughAll = true, method = MERGE)"
+        ))
+        .await
+        .unwrap();
+        assert!(
+            merged
+                .issues()
+                .iter()
+                .any(|issue| issue.message.contains("no parent body"))
+        );
+        for extent in ["length = 5mm", "to = [0mm, 0mm, 20mm]"] {
+            parse_execute(&format!(
+                "{profile}\nextrude(planeRegion, throughAll = false, {extent})"
+            ))
+            .await
+            .unwrap();
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn through_all_reports_an_empty_model_clearly() {
+        let code = r#"@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  hole = circle(start = [1mm, 0mm], center = [0mm, 0mm])
+}
+extrude(region(segments = [profile.hole]), throughAll = true, method = NEW)
+"#;
+        let error = parse_execute(code).await.unwrap_err();
+        assert!(
+            error.message().contains("at least one existing solid body"),
+            "{error:?}"
+        );
     }
 
     fn segment_value(exec_state: &mut ExecState) -> KclValue {

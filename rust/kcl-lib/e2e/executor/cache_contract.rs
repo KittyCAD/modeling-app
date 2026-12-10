@@ -8,6 +8,7 @@ use kcl_lib::ExecOutcome;
 use kcl_lib::ExecutorContext;
 use kcl_lib::ExecutorSettings;
 use kcl_lib::KclError;
+use kcl_lib::KclValueView;
 use kcl_lib::KclVersion;
 use kcl_lib::Program;
 use kcl_lib::TypedPath;
@@ -41,6 +42,92 @@ profile = sketch(on = XY) {
 }
 body = extrude(region(segments = [profile.perimeter]), length = height)
 "#;
+
+const THROUGH_ALL_SCENE: &str = r#"@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+fn makePlate(z, x) {
+  profile = sketch(on = offsetPlane(XY, offset = z)) {
+    bottom = line(start = [x - 10mm, -10mm], end = [x + 10mm, -10mm])
+    right = line(start = [x + 10mm, -10mm], end = [x + 10mm, 10mm])
+    top = line(start = [x + 10mm, 10mm], end = [x - 10mm, 10mm])
+    left = line(start = [x - 10mm, 10mm], end = [x - 10mm, -10mm])
+  }
+  body = extrude(region(point = [x, 0mm], sketch = profile), length = 4mm)
+  return body[0]
+}
+farZ = 12mm
+near = makePlate(z = 4mm, x = 0mm)
+far = makePlate(z = farZ, x = 0mm)
+behind = makePlate(z = -12mm, x = 0mm)
+offset = makePlate(z = 4mm, x = 40mm)
+toolProfile = sketch(on = XY) {
+  bottom = line(start = [-1mm, -1mm], end = [1mm, -1mm])
+  right = line(start = [1mm, -1mm], end = [1mm, 1mm])
+  top = line(start = [1mm, 1mm], end = [-1mm, 1mm])
+  left = line(start = [-1mm, 1mm], end = [-1mm, -1mm])
+}
+"#;
+
+fn through_all_tool_scene(symmetric: bool) -> String {
+    format!(
+        r#"{THROUGH_ALL_SCENE}
+tool = extrude(region(point = [0mm, 0mm], sketch = toolProfile), throughAll = true, symmetric = {symmetric}, method = NEW)
+toolBody = tool[0]
+assertIs(count(tool) == 1)
+"#
+    )
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn kcl_test_through_all_new_keeps_original_bodies_and_recomputes_extent() {
+    for (symmetric, expected, expected_moved) in [(false, 6464.0, 6616.0), (true, 6528.0, 6832.0)] {
+        let code = through_all_tool_scene(symmetric);
+        let assert_bodies = |outcome: &ExecOutcome, ids: &[uuid::Uuid]| {
+            let named_ids = ["near", "far", "behind", "offset", "toolBody"].map(|name| {
+                let Some(KclValueView::Solid { value }) = outcome.variables.get(name) else {
+                    panic!("{name} must remain a solid body");
+                };
+                assert!(ids.contains(&value.id), "{name} was removed from the engine scene");
+                value.id
+            });
+            assert_eq!(ids.len(), 5);
+            assert_eq!(named_ids.into_iter().collect::<std::collections::HashSet<_>>().len(), 5);
+        };
+        with_context(new_context(None, &code).await, async |ctx| {
+            let original = execute(ctx, &code).await;
+            assert_bodies(&original, &solid_ids(ctx).await);
+            assert!((volume(ctx).await - expected).abs() < 0.01);
+
+            let unchanged = execute(ctx, &code).await;
+            assert_eq!(unchanged.engine_scene_generation, original.engine_scene_generation);
+            assert_bodies(&unchanged, &solid_ids(ctx).await);
+            assert!((volume(ctx).await - expected).abs() < 0.01);
+
+            let changed = code.replace("farZ = 12mm", "farZ = 50mm");
+            let rebuilt = execute(ctx, &changed).await;
+            assert!(rebuilt.engine_scene_generation > original.engine_scene_generation);
+            assert_bodies(&rebuilt, &solid_ids(ctx).await);
+            assert!((volume(ctx).await - expected_moved).abs() < 0.01);
+        })
+        .await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn kcl_test_through_all_new_tool_can_be_subtracted_explicitly() {
+    let code = format!(
+        "{}\nfinished = subtract([near, far, behind], tools = tool)\n",
+        through_all_tool_scene(true)
+    );
+    with_context(new_context(None, &code).await, async |ctx| {
+        let result = execute(ctx, &code).await;
+        assert!((volume(ctx).await - 6352.0).abs() < 0.01);
+        let Some(KclValueView::Solid { value: offset }) = result.variables.get("offset") else {
+            panic!("the unrelated offset body must remain a solid");
+        };
+        assert!(solid_ids(ctx).await.contains(&offset.id));
+    })
+    .await;
+}
 
 #[tokio::test(flavor = "multi_thread")]
 async fn kcl_test_cache_contract_parse_reports_the_owned_plane_scene() {

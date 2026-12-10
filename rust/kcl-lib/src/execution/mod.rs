@@ -1221,7 +1221,7 @@ enum SceneSettingsApplication {
     AlreadyApplied,
 }
 
-type ImportedModuleResult = (ModuleId, Result<ModuleRepr, KclError>);
+type ImportedModuleResult = (ModuleId, Result<ModuleRepr, KclError>, state::LiveSolidChanges);
 
 #[cfg_attr(not(target_arch = "wasm32"), bon::bon)]
 impl ExecutorContext {
@@ -2402,6 +2402,7 @@ impl ExecutorContext {
                 let source_range = SourceRange::from(import_stmt);
                 // Clone before mutating.
                 let module_exec_state = exec_state.clone();
+                let initial_live_solids = module_exec_state.global.live_solids.clone();
 
                 let repr = repr.clone();
                 let exec_ctxt = self.clone_with_fresh_execution_batch();
@@ -2469,7 +2470,13 @@ impl ExecutorContext {
                         )
                         .await;
 
-                        results_tx.send((module_id, result)).await.unwrap_or_default();
+                        let changes = state::LiveSolidChanges::between(
+                            &initial_live_solids,
+                            &exec_state.global.live_solids,
+                            &exec_state.global.deleted_live_solid_ids,
+                            &exec_state.global.consumed_live_solid_keys,
+                        );
+                        results_tx.send((module_id, result, changes)).await.unwrap_or_default();
                     });
                 }
                 #[cfg(not(target_arch = "wasm32"))]
@@ -2488,7 +2495,13 @@ impl ExecutorContext {
                         )
                         .await;
 
-                        results_tx.send((module_id, result)).await.unwrap_or_default();
+                        let changes = state::LiveSolidChanges::between(
+                            &initial_live_solids,
+                            &exec_state.global.live_solids,
+                            &exec_state.global.deleted_live_solid_ids,
+                            &exec_state.global.consumed_live_solid_keys,
+                        );
+                        results_tx.send((module_id, result, changes)).await.unwrap_or_default();
                     });
                 }
             }
@@ -2543,7 +2556,8 @@ impl ExecutorContext {
         default_planes: &Option<DefaultPlanes>,
     ) -> Result<(), KclErrorWithOutputs> {
         let mut first_error = None;
-        while let Some((module_id, result)) = results_rx.recv().await {
+        while let Some((module_id, result, live_solid_changes)) = results_rx.recv().await {
+            exec_state.merge_live_solid_changes(live_solid_changes);
             match result {
                 Ok(new_repr) => {
                     let mut repr = exec_state.global.module_infos[&module_id].take_repr();
@@ -6049,7 +6063,7 @@ solid7 = extrude(r7, length = width)
         .add_import_location("bad.kcl", root_range);
         let (sender, receiver) = tokio::sync::mpsc::channel(1);
         sender
-            .send((ModuleId::from_usize(1), Err(first_error.clone())))
+            .send((ModuleId::from_usize(1), Err(first_error.clone()), Default::default()))
             .await
             .unwrap();
         let universe = Universe::default();
@@ -6068,6 +6082,7 @@ solid7 = extrude(r7, length = width)
                     "later sibling failed".to_owned(),
                     vec![SourceRange::new(40, 50, ModuleId::from_usize(2))],
                 ))),
+                Default::default(),
             ))
             .await
             .unwrap();
@@ -8997,6 +9012,47 @@ type Color { | Red | Green | Red }
         }
 
         parse_execute_with_project_dir(main, Some(crate::TypedPath(tmpdir.path().into()))).await
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn live_solid_registry_includes_private_imported_module_bodies() {
+        let main = "@settings(kclVersion = 3.0)\nimport marker from \"body.kcl\"\nmarker\n";
+        let body = r#"
+@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  perimeter = circle(start = [2mm, 0mm], center = [0mm, 0mm])
+}
+privateBody = extrude(region(segments = [profile.perimeter]), length = 5mm)
+export marker = 1
+"#;
+        let result = execute_with_modules(main, &[("body.kcl", body)]).await.unwrap();
+        assert_eq!(result.exec_state.live_solids().len(), 1);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn live_solid_registry_does_not_restore_consumed_imported_aliases() {
+        let main = r#"
+@settings(kclVersion = 3.0)
+import consumedBody from "body.kcl"
+fn oldBody() {
+  return consumedBody
+}
+oldBody()
+"#;
+        let body = r#"
+@settings(kclVersion = 3.0)
+outer = sketch(on = XY) {
+  perimeter = circle(start = [10mm, 0mm], center = [0mm, 0mm])
+}
+inner = sketch(on = XY) {
+  perimeter = circle(start = [1mm, 0mm], center = [0mm, 0mm])
+}
+export consumedBody = extrude(region(segments = [outer.perimeter]), length = 5mm)
+tool = extrude(region(segments = [inner.perimeter]), length = 10mm)
+cut = subtract(consumedBody, tools = tool)
+"#;
+        let result = execute_with_modules(main, &[("body.kcl", body)]).await.unwrap();
+        assert_eq!(result.exec_state.live_solids().len(), 1);
     }
 
     /// Like [`execute_with_modules`], with hints enabled for user declarations;

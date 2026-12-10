@@ -1988,7 +1988,7 @@ export default {
       {
         "name": "length",
         "ty": "number(Length)",
-        "docs": "How far to extrude the given sketches. Incompatible with `to`.",
+        "docs": "How far to extrude the given sketches. Incompatible with `to` and `throughAll = true`.",
         "required": false,
         "special": false,
         "experimental": false,
@@ -2000,7 +2000,19 @@ export default {
       {
         "name": "to",
         "ty": "Point3d | Axis3d | Plane | Edge | Face | Sketch | Solid | TaggedEdge | TaggedFace | any",
-        "docs": "Reference to extrude to. Incompatible with `length` and `twistAngle`. Experimental face API: edge specifier objects (`{ sideFaces = [faceTag1, faceTag2], endFaces? = [...], index? }`) are not ready for generated or user-facing KCL yet; prefer existing point, axis, plane, edge, face, sketch, solid, or tag forms until point-and-click and migration support ships.",
+        "docs": "Reference to extrude to. Incompatible with `length`, `throughAll = true`, and `twistAngle`. Experimental face API: edge specifier objects (`{ sideFaces = [faceTag1, faceTag2], endFaces? = [...], index? }`) are not ready for generated or user-facing KCL yet; prefer existing point, axis, plane, edge, face, sketch, solid, or tag forms until point-and-click and migration support ships.",
+        "required": false,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "throughAll",
+        "ty": "bool",
+        "docs": "Extend beyond the bounds of the existing solid bodies in the extrusion direction, adapting to changes in their size and position. This only sets the extrusion extent: `NEW` and `MERGE` retain their normal behavior. Use `NEW` to create a tool body for a separate Boolean operation. Use `symmetric = true` to extend through all in both directions. Incompatible with `length`, `to`, and `bidirectionalLength`.",
         "required": false,
         "special": false,
         "experimental": false,
@@ -2012,7 +2024,7 @@ export default {
       {
         "name": "symmetric",
         "ty": "bool",
-        "docs": "If true, the extrusion will happen symmetrically around the sketch. Otherwise, the extrusion will happen on only one side of the sketch.",
+        "docs": "If true, the extrusion will happen symmetrically around the sketch. With `throughAll = true`, extend through the model bounds in both directions. Otherwise, the extrusion will happen on only one side of the sketch.",
         "required": false,
         "special": false,
         "experimental": false,
