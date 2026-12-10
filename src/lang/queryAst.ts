@@ -44,6 +44,7 @@ import type {
   Expr,
   ExpressionStatement,
   Identifier,
+  KclValueView,
   Literal,
   Name,
   PathToNode,
@@ -61,7 +62,7 @@ import type {
 import { kclSettings, recast, sketchFromKclValue } from '@src/lang/wasm'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 import { err } from '@src/lib/trap'
-import { isArray } from '@src/lib/utils'
+import { isArray, isRecord } from '@src/lib/utils'
 import {
   isParallel as areVectorsParallel,
   deg2Rad,
@@ -2897,6 +2898,86 @@ export function getSketchSegmentName(
   }
 
   return null
+}
+
+function getSegmentArrayIndexPath(
+  value: KclValueView | undefined,
+  segmentId: string
+): number[] | null {
+  if (value?.type === 'Segment' && isRecord(value.value)) {
+    const repr = value.value.repr
+    const solved = isRecord(repr) && repr.Solved
+    const segment = isRecord(solved) && solved.segment
+    return isRecord(segment) && segment.id === segmentId ? [] : null
+  }
+  if (value?.type === 'HomArray' || value?.type === 'Tuple') {
+    for (const [index, element] of value.value.entries()) {
+      const path = getSegmentArrayIndexPath(element, segmentId)
+      if (path) {
+        return [index, ...path]
+      }
+    }
+  }
+  return null
+}
+
+/** Resolve a sketch segment by its runtime ID, including generated array members. */
+export function getSketchSegmentReferenceExpr(
+  ast: Node<Program>,
+  segmentId: string,
+  artifactGraph: ArtifactGraph,
+  wasmInstance: ModuleType,
+  variables?: VariableMap
+): Expr | null {
+  const sketchName = getSketchVariableNameForSegment(
+    ast,
+    segmentId,
+    artifactGraph,
+    wasmInstance
+  )
+  if (!sketchName) {
+    return null
+  }
+
+  const directName = getSketchSegmentName(
+    ast,
+    segmentId,
+    artifactGraph,
+    wasmInstance
+  )
+  if (!variables) {
+    return directName ? createMemberExpression(sketchName, directName) : null
+  }
+  const sketch = variables[sketchName]
+  const segment = artifactGraph.get(segmentId)
+  if (sketch?.type !== 'Object' || segment?.type !== 'segment') {
+    return null
+  }
+
+  // The constructor's enclosing binding is canonical; aliases can hold the same IDs.
+  const declaration = getNodeFromPath<VariableDeclaration>(
+    ast,
+    segment.codeRef.pathToNode,
+    wasmInstance,
+    'VariableDeclaration'
+  )
+  if (err(declaration) || declaration.node.type !== 'VariableDeclaration') {
+    return null
+  }
+  const name = directName ?? declaration.node.declaration.id.name
+  const indexes = getSegmentArrayIndexPath(sketch.value[name], segmentId)
+  if (!indexes) {
+    return null
+  }
+  return indexes.reduce<Expr>(
+    (expression, index) =>
+      createMemberExpression(
+        expression,
+        createLiteral(index, wasmInstance),
+        true
+      ),
+    createMemberExpression(sketchName, name)
+  )
 }
 
 export function getSketchSegmentNameFromSourceSurface(

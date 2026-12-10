@@ -49,6 +49,7 @@ import type {
   LabeledArg,
   PathToNode,
   Program,
+  VariableMap,
 } from '@src/lang/wasm'
 import {
   modelingStdLibCommandName,
@@ -73,6 +74,7 @@ import type {
 export function addExtrude({
   ast,
   artifactGraph,
+  variables,
   sketches,
   wasmInstance,
   length,
@@ -93,6 +95,7 @@ export function addExtrude({
 }: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
+  variables?: VariableMap
   sketches: Selections
   wasmInstance: ModuleType
   length?: KclCommandValue
@@ -238,6 +241,7 @@ export function addExtrude({
         modifiedAst,
         artifactGraph,
         wasmInstance,
+        variables,
       })
       if (err(regionExprs)) return regionExprs
       vars.exprs.push(...regionExprs)
@@ -415,6 +419,7 @@ export const SWEEP_MODULE = 'sweep'
 export function addSweep({
   ast,
   artifactGraph,
+  variables,
   sketches,
   path,
   wasmInstance,
@@ -431,6 +436,7 @@ export function addSweep({
 }: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
+  variables?: VariableMap
   sketches: Selections
   path: Selections
   wasmInstance: ModuleType
@@ -519,6 +525,7 @@ export function addSweep({
         modifiedAst,
         artifactGraph,
         wasmInstance,
+        variables,
       })
       if (err(regionExprs)) return regionExprs
       vars.exprs.push(...regionExprs)
@@ -662,6 +669,7 @@ export function addSweep({
 export function addLoft({
   ast,
   artifactGraph,
+  variables,
   sketches,
   wasmInstance,
   vDegree,
@@ -675,6 +683,7 @@ export function addLoft({
 }: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
+  variables?: VariableMap
   sketches: Selections
   wasmInstance: ModuleType
   vDegree?: KclCommandValue
@@ -729,6 +738,7 @@ export function addLoft({
         modifiedAst,
         artifactGraph,
         wasmInstance,
+        variables,
       })
       if (err(regionExprs)) return regionExprs
       vars.exprs.push(...regionExprs)
@@ -817,6 +827,7 @@ export function addLoft({
 export function addRevolve({
   ast,
   artifactGraph,
+  variables,
   sketches,
   angle,
   wasmInstance,
@@ -832,6 +843,7 @@ export function addRevolve({
 }: {
   ast: Node<Program>
   artifactGraph: ArtifactGraph
+  variables?: VariableMap
   sketches: Selections
   angle: KclCommandValue
   wasmInstance: ModuleType
@@ -889,6 +901,7 @@ export function addRevolve({
         modifiedAst,
         artifactGraph,
         wasmInstance,
+        variables,
       })
       if (err(regionExprs)) return regionExprs
       vars.exprs.push(...regionExprs)

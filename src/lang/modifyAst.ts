@@ -12,7 +12,6 @@ import {
   createLabeledArg,
   createLiteral,
   createLocalName,
-  createMemberExpression,
   createPipeExpression,
   createUnaryExpression,
   createVariableDeclaration,
@@ -23,7 +22,7 @@ import {
   getBodyIndex,
   getNodeFromPath,
   getSettingsAnnotation,
-  getSketchSegmentName,
+  getSketchSegmentReferenceExpr,
   getVariableExprsFromSelection,
   getVariableNameFromNodePath,
   isCallExprWithName,
@@ -1099,17 +1098,17 @@ export function insertVariableAndOffsetPathToNode(
 function getSegmentExprForEngineRegion({
   segmentId,
   sketchId,
-  sketchVarName,
   modifiedAst,
   artifactGraph,
   wasmInstance,
+  variables,
 }: {
   segmentId: string
   sketchId: string
-  sketchVarName: string
   modifiedAst: Node<Program>
   artifactGraph: ArtifactGraph
   wasmInstance: ModuleType
+  variables?: VariableMap
 }): Error | Expr {
   const segmentArtifact = getOriginalSegmentArtifact(segmentId, artifactGraph)
   if (!segmentArtifact) {
@@ -1124,17 +1123,18 @@ function getSegmentExprForEngineRegion({
     return new Error('Region segment is not part of the selected sketch')
   }
 
-  const segmentVarName = getSketchSegmentName(
+  const segmentExpr = getSketchSegmentReferenceExpr(
     modifiedAst,
     segmentArtifact.id,
     artifactGraph,
-    wasmInstance
+    wasmInstance,
+    variables
   )
-  if (!segmentVarName) {
+  if (!segmentExpr) {
     return new Error("Couldn't retrieve region segment variable")
   }
 
-  return createMemberExpression(sketchVarName, segmentVarName)
+  return segmentExpr
 }
 
 export function insertRegionVariablesAndOffsetPathToNode({
@@ -1142,11 +1142,13 @@ export function insertRegionVariablesAndOffsetPathToNode({
   modifiedAst,
   artifactGraph,
   wasmInstance,
+  variables,
 }: {
   engineRegions: EngineRegionSelection[]
   modifiedAst: Node<Program>
   artifactGraph: ArtifactGraph
   wasmInstance: ModuleType
+  variables?: VariableMap
 }): Error | Expr[] {
   if (engineRegions.length === 0) {
     return []
@@ -1200,10 +1202,10 @@ export function insertRegionVariablesAndOffsetPathToNode({
         const segmentExpr = getSegmentExprForEngineRegion({
           segmentId,
           sketchId: regionSelection.sketchId,
-          sketchVarName,
           modifiedAst,
           artifactGraph,
           wasmInstance,
+          variables,
         })
         if (err(segmentExpr)) {
           return segmentExpr
