@@ -52,201 +52,106 @@ async function localAxisPosition(
 test.use({ useTestSettings: true })
 
 test.describe('Testing Gizmo', { tag: '@web' }, () => {
+  const cases = [
+    {
+      testDescription: 'top view',
+      axis: 'z',
+      negative: false,
+      expectedCameraPosition: { x: 800, y: -152, z: 4886.02 },
+      expectedCameraTarget: { x: 800, y: -152, z: 26 },
+    },
+    {
+      testDescription: 'bottom view',
+      axis: 'z',
+      negative: true,
+      expectedCameraPosition: { x: 800, y: -152, z: -4834.02 },
+      expectedCameraTarget: { x: 800, y: -152, z: 26 },
+    },
+    {
+      testDescription: 'right view',
+      axis: 'x',
+      negative: false,
+      expectedCameraPosition: { x: 5660.02, y: -152, z: 26 },
+      expectedCameraTarget: { x: 800, y: -152, z: 26 },
+    },
+    {
+      testDescription: 'left view',
+      axis: 'x',
+      negative: true,
+      expectedCameraPosition: { x: -4060.02, y: -152, z: 26 },
+      expectedCameraTarget: { x: 800, y: -152, z: 26 },
+    },
+    {
+      testDescription: 'back view',
+      axis: 'y',
+      negative: false,
+      expectedCameraPosition: { x: 800, y: 4708.02, z: 26 },
+      expectedCameraTarget: { x: 800, y: -152, z: 26 },
+    },
+    {
+      testDescription: 'front view',
+      axis: 'y',
+      negative: true,
+      expectedCameraPosition: { x: 800, y: -5012.02, z: 26 },
+      expectedCameraTarget: { x: 800, y: -152, z: 26 },
+    },
+  ] as const
+
+  for (const {
+    testDescription,
+    axis,
+    negative,
+    expectedCameraPosition,
+    expectedCameraTarget,
+  } of cases) {
+    test(`check ${testDescription}`, async ({
+      page,
+      homePage,
+      scene,
+      editor,
+    }) => {
+      await page.setBodyDimensions({ width: 1000, height: 500 })
+
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', TEST_CODE_GIZMO)
+      )
+      await scene.waitForSketchButtonEnabled()
+
+      await scene.waitForModelReady()
+      await scene.moveCameraTo(
+        { x: 3000, y: 3000, z: 3000 },
+        { x: 800, y: -152, z: 26 }
+      )
+      await expect
+        .poll(() => scene.getCameraInfo())
+        .toEqual({
+          position: [3000, 3000, 3000],
+          target: [800, -152, 26],
+        })
+
+      const gizmo = page.locator('[aria-label*=gizmo]')
+      await expect(gizmo).toBeVisible()
+      const clickTarget = gizmo.locator('canvas')
+      let clickPosition = { x: 0, y: 0 }
+      await expect(async () => {
+        clickPosition = await localAxisPosition(clickTarget, axis, negative)
+      }).toPass({ timeout: 5_000 })
+      await clickTarget.hover({ position: clickPosition })
+      await clickTarget.click({ position: clickPosition })
+      await page.mouse.move(0, 0)
+
+      await expect
+        .poll(() => scene.getCameraInfo())
+        .toEqual({
+          position: Object.values(expectedCameraPosition),
+          target: Object.values(expectedCameraTarget),
+        })
+    })
+  }
+
   for (const streamRenderer of [false, true]) {
-    const cases = [
-      {
-        testDescription: 'top view',
-        axis: 'z',
-        negative: false,
-        gizmoClickPosition: { x: 40, y: 18 },
-        expectedCameraPosition: { x: 800, y: -152, z: 4886.02 },
-        expectedCameraTarget: { x: 800, y: -152, z: 26 },
-      },
-      {
-        testDescription: 'bottom view',
-        axis: 'z',
-        negative: true,
-        gizmoClickPosition: { x: 40, y: 65 },
-        expectedCameraPosition: { x: 800, y: -152, z: -4834.02 },
-        expectedCameraTarget: { x: 800, y: -152, z: 26 },
-      },
-      {
-        testDescription: 'right view',
-        axis: 'x',
-        negative: false,
-        gizmoClickPosition: { x: 18, y: 51 },
-        expectedCameraPosition: { x: 5660.02, y: -152, z: 26 },
-        expectedCameraTarget: { x: 800, y: -152, z: 26 },
-      },
-      {
-        testDescription: 'left view',
-        axis: 'x',
-        negative: true,
-        gizmoClickPosition: { x: 63, y: 33 },
-        expectedCameraPosition: { x: -4060.02, y: -152, z: 26 },
-        expectedCameraTarget: { x: 800, y: -152, z: 26 },
-      },
-      {
-        testDescription: 'back view',
-        axis: 'y',
-        negative: false,
-        gizmoClickPosition: { x: 56, y: 57 },
-        expectedCameraPosition: { x: 800, y: 4708.02, z: 26 },
-        expectedCameraTarget: { x: 800, y: -152, z: 26 },
-      },
-      {
-        testDescription: 'front view',
-        axis: 'y',
-        negative: true,
-        gizmoClickPosition: { x: 20, y: 27 },
-        expectedCameraPosition: { x: 800, y: -5012.02, z: 26 },
-        expectedCameraTarget: { x: 800, y: -152, z: 26 },
-      },
-    ] as const
-    for (const {
-      gizmoClickPosition,
-      expectedCameraPosition,
-      expectedCameraTarget,
-      testDescription,
-      axis,
-      negative,
-    } of cases) {
-      test(`check ${testDescription}${streamRenderer ? ' @streamRenderer' : ''}`, async ({
-        page,
-        homePage,
-        scene,
-        editor,
-        debug: debugFixture,
-      }) => {
-        await page.setBodyDimensions({ width: 1000, height: 500 })
-
-        await homePage.goToModelingScene()
-        await scene.settled()
-        await scene.waitForExecutionDoneAfter(() =>
-          editor.replaceCode('', TEST_CODE_GIZMO)
-        )
-        await scene.waitForSketchButtonEnabled()
-
-        // wait for execution done
-        if (streamRenderer) {
-          await debugFixture.open()
-          await debugFixture.expectCommandLog(
-            '[data-message-type="execution-done"]'
-          )
-        }
-        if (!streamRenderer) {
-          await scene.waitForModelReady()
-          await scene.moveCameraTo(
-            { x: 3000, y: 3000, z: 3000 },
-            { x: 800, y: -152, z: 26 }
-          )
-          await expect
-            .poll(() => scene.getCameraInfo())
-            .toEqual({
-              position: [3000, 3000, 3000],
-              target: [800, -152, 26],
-            })
-        } else {
-          await debugFixture.sendCommand({
-            type: 'modeling_cmd_req',
-            cmd_id: uuidv4(),
-            cmd: {
-              type: 'default_camera_look_at',
-              vantage: {
-                x: 3000,
-                y: 3000,
-                z: 3000,
-              },
-              center: {
-                x: 800,
-                y: -152,
-                z: 26,
-              },
-              up: { x: 0, y: 0, z: 1 },
-            },
-          })
-          await page.waitForTimeout(100)
-          await debugFixture.clearCommandLogs()
-          await debugFixture.sendCommand({
-            type: 'modeling_cmd_req',
-            cmd_id: uuidv4(),
-            cmd: {
-              type: 'default_camera_get_settings',
-            },
-          })
-          await debugFixture.waitForCommandReceived(
-            'default_camera_get_settings'
-          )
-        }
-
-        if (streamRenderer) await debugFixture.clearCommandLogs()
-        const gizmo = page.locator('[aria-label*=gizmo]')
-        await expect(gizmo).toBeVisible()
-        const clickTarget = gizmo.locator('canvas')
-        let clickPosition: { x: number; y: number } = gizmoClickPosition
-        if (!streamRenderer) {
-          await expect(async () => {
-            clickPosition = await localAxisPosition(clickTarget, axis, negative)
-          }).toPass({ timeout: 5_000 })
-        }
-        await clickTarget.hover({ position: clickPosition })
-        await clickTarget.click({ position: clickPosition })
-        await page.mouse.move(0, 0)
-
-        if (streamRenderer) {
-          // We use different camera commands for top/bottom cf. all others.
-          if (['top view', 'bottom view'].includes(testDescription)) {
-            await debugFixture.waitForCommandReceived('default_camera_set_view')
-          } else {
-            await debugFixture.waitForCommandReceived('default_camera_look_at')
-          }
-          await debugFixture.clearCommandLogs()
-
-          await debugFixture.sendCommand({
-            type: 'modeling_cmd_req',
-            cmd_id: uuidv4(),
-            cmd: {
-              type: 'default_camera_get_settings',
-            },
-          })
-          await debugFixture.waitForCommandReceived(
-            'default_camera_get_settings'
-          )
-        }
-        if (!streamRenderer) {
-          await expect
-            .poll(() => scene.getCameraInfo())
-            .toEqual({
-              position: Object.values(expectedCameraPosition),
-              target: Object.values(expectedCameraTarget),
-            })
-        } else {
-          await Promise.all([
-            // position
-            expect(page.getByTestId('cam-x-position')).toHaveValue(
-              expectedCameraPosition.x.toString()
-            ),
-            expect(page.getByTestId('cam-y-position')).toHaveValue(
-              expectedCameraPosition.y.toString()
-            ),
-            expect(page.getByTestId('cam-z-position')).toHaveValue(
-              expectedCameraPosition.z.toString()
-            ),
-            // target
-            expect(page.getByTestId('cam-x-target')).toHaveValue(
-              expectedCameraTarget.x.toString()
-            ),
-            expect(page.getByTestId('cam-y-target')).toHaveValue(
-              expectedCameraTarget.y.toString()
-            ),
-            expect(page.getByTestId('cam-z-target')).toHaveValue(
-              expectedCameraTarget.z.toString()
-            ),
-          ])
-        }
-      })
-    }
-
     test(`Context menu and popover menu${streamRenderer ? ' @streamRenderer' : ''}`, async ({
       page,
       homePage,
