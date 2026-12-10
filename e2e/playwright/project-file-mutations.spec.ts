@@ -20,6 +20,53 @@ const test = web ? storageBrowserTest : appTest
 
 const code = '@settings(kclVersion = 3.0)\nvalue = 100\n'
 
+appTest(
+  'moves the only visible root file into a new folder and back to the root',
+  { tag: '@desktop' },
+  async ({ context, page, fileTree }, testInfo) => {
+    const storage = await prepareStorage('local', page, context, testInfo)
+    const root = await storage.seedAndOpen('Root drop test', code)
+    await fileTree.openPane()
+    const tree = page.getByRole('tree', { name: 'Files Explorer' })
+    const main = tree.getByRole('treeitem', { name: 'main.kcl' })
+    const folder = tree.getByRole('treeitem', { name: 'parts' })
+    const rootUrl = page.url()
+    await expect(main).toHaveAttribute('aria-level', '1')
+
+    await fileTree.createFolder('parts')
+    await expect(folder).toHaveAttribute('aria-disabled', 'false')
+
+    const rootFile = await storage.fs.join(root, 'main.kcl')
+    const nestedFile = await storage.fs.join(root, 'parts', 'main.kcl')
+    await main.dragTo(folder)
+    await expect(page).toHaveURL(new RegExp(encodeURIComponent(nestedFile)))
+    await expect(main).toHaveAttribute('aria-level', '2')
+    await expect(main).toHaveAttribute('aria-disabled', 'false')
+    await expect(tree.locator('[role="treeitem"][aria-level="1"]')).toHaveCount(
+      1
+    )
+    await expect(storage.read(root, 'parts/main.kcl')).resolves.toBe(code)
+    await expect(storage.fs.stat(rootFile)).rejects.toBeDefined()
+    await expect(storage.read(root, 'project.toml')).resolves.toContain(
+      'default_file = "parts/main.kcl"'
+    )
+
+    await main.dragTo(page.getByTestId('file-explorer'))
+    await expect(page).toHaveURL(rootUrl)
+    await expect(main).toHaveAttribute('aria-level', '1')
+    await expect(main).toHaveAttribute('aria-disabled', 'false')
+    await expect(storage.read(root)).resolves.toBe(code)
+    await expect(storage.fs.stat(nestedFile)).rejects.toBeDefined()
+    await expect(storage.read(root, 'project.toml')).resolves.toContain(
+      'default_file = "main.kcl"'
+    )
+    await page.reload()
+    await expect(page).toHaveURL(rootUrl)
+    await fileTree.openPane()
+    await expect(main).toHaveAttribute('aria-level', '1')
+  }
+)
+
 const storageKinds = web ? (['cloud'] as const) : (['local', 'cloud'] as const)
 
 for (const backing of storageKinds) {

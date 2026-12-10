@@ -1,6 +1,7 @@
 import { ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
 import { CustomIcon } from '@src/components/CustomIcon'
 import {
+  FILE_EXPLORER_DRAG_TYPE,
   type FileExplorerDropData,
   type FileExplorerEntry,
   type FileExplorerRender,
@@ -8,6 +9,7 @@ import {
   type FileExplorerRowContextMenuProps,
   isExternalFileDrag,
   isRowFake,
+  readFileExplorerDropData,
   shouldDroppedEntryBeMoved,
 } from '@src/components/Explorer/utils'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
@@ -487,7 +489,7 @@ export const FileExplorerRowElement = ({
         }
         event.dataTransfer.effectAllowed = 'move'
         event.dataTransfer.setData(
-          'json',
+          FILE_EXPLORER_DRAG_TYPE,
           JSON.stringify({
             name: row.name,
             path: row.path,
@@ -516,21 +518,11 @@ export const FileExplorerRowElement = ({
           return
         }
 
-        // Handle internal drag (existing behavior)
-        let droppedData: FileExplorerDropData
-        try {
-          droppedData = JSON.parse(event.dataTransfer.getData('json'))
-          if (!('name' in droppedData) || !('path' in droppedData)) {
-            console.error('malformed drop data: ' + JSON.stringify(droppedData))
-            return
-          }
-        } catch (e) {
-          console.error('invalid JSON in drop event', e)
-          return
-        }
-
-        // Now move the thing!
-        if (shouldDroppedEntryBeMoved(droppedData, row, fsZds.sep)) {
+        const droppedData = readFileExplorerDropData(event.dataTransfer)
+        if (
+          droppedData &&
+          shouldDroppedEntryBeMoved(droppedData, row, fsZds.sep)
+        ) {
           row.onDrop({ src: droppedData })
         }
 
