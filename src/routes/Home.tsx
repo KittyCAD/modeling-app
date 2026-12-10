@@ -38,6 +38,7 @@ import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { PATHS } from '@src/lib/paths'
 import { markOnce } from '@src/lib/performance'
 import {
+  CLOUD_PROJECT_LIBRARY_TYPE,
   DIRECTORY_PROJECT_LIBRARY_TYPE,
   type ProjectLibrary,
   projectLibrariesFromSettings,
@@ -150,7 +151,7 @@ interface UseProjectLibraryDragOptions {
   projects: HomeProjectEntry[]
   projectActions: HomeProjectActionsService
   onDuplicateToLibrary: (project: HomeProjectEntry, libraryId: string) => void
-  onImportToLibrary: (transfer: DataTransfer, libraryId: string) => void
+  onImportToLibrary: (transfer: DataTransfer, library: ProjectLibrary) => void
   canImportToLibrary: (library: ProjectLibrary) => boolean
 }
 function useProjectLibraryDrag({
@@ -251,7 +252,7 @@ function useProjectLibraryDrag({
           event.preventDefault()
           event.stopPropagation()
           setDragOverLibraryId(undefined)
-          onImportToLibrary(event.dataTransfer, library.id)
+          onImportToLibrary(event.dataTransfer, library)
           return
         }
         if (!canDropOnLibrary(library)) {
@@ -502,15 +503,22 @@ const Home = () => {
     [projectLibraryTypes]
   )
   const importDroppedProject = useCallback(
-    (transfer: DataTransfer, libraryId: string) => {
+    (transfer: DataTransfer, library: ProjectLibrary) => {
       const source = projectImportSourceFromDrop(transfer)
       if (trap(source)) return
+      const isPrivateLibrary =
+        library.type === DIRECTORY_PROJECT_LIBRARY_TYPE ||
+        (library.type === CLOUD_PROJECT_LIBRARY_TYPE && !library.organizationId)
+      if (isPrivateLibrary) {
+        void app.importProject(source, library).catch(reportRejection)
+        return
+      }
       selectCommand(commands, {
         ...IMPORT_PROJECT_COMMAND,
-        argDefaultValues: { source, libraryId },
+        argDefaultValues: { source, libraryId: library.id },
       })
     },
-    [commands]
+    [app, commands]
   )
   const projectLibraryDrag = useProjectLibraryDrag({
     projects: homeProjectEntries,

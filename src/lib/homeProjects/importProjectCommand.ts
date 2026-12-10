@@ -6,7 +6,10 @@ import {
   type ProjectImportSource,
   readProjectImport,
 } from '@src/lib/homeProjects/importProject'
-import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
+import {
+  CLOUD_PROJECT_LIBRARY_TYPE,
+  type ProjectLibrary,
+} from '@src/lib/projectLibraries'
 import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
 import { reportRejection } from '@src/lib/trap'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
@@ -15,11 +18,11 @@ import type { AnyStateMachine } from 'xstate'
 
 export function createImportProjectCommand({
   getTargets,
-  cloudAccount,
+  importProject,
   currentLibraryId,
 }: {
   getTargets: () => readonly CreateProjectLibraryTarget[]
-  cloudAccount: () => string | undefined
+  importProject: ReturnType<typeof createProjectImporter>
   currentLibraryId?: () => string | undefined
 }): Command<
   AnyStateMachine,
@@ -79,64 +82,77 @@ export function createImportProjectCommand({
           : undefined
       return `Import "${source?.name ?? 'project'}" into "${libraryLabel(libraryId)}"?`
     },
-    onSubmit: async (data) => {
+    onSubmit: (data) => {
       if (!data?.source) return new Error('Choose a project folder or ZIP.')
       const destination = getTargets().find(
         ({ library }) => library.id === data.libraryId
       )?.library
       if (!destination) return new Error('Choose an available project library.')
-      const account =
-        destination.type === CLOUD_PROJECT_LIBRARY_TYPE
-          ? cloudAccount()
-          : undefined
-      const toastId = toast.loading('Importing project...')
-      try {
-        const imported = await readProjectImport(data.source)
-        if (imported instanceof Error) {
-          toast.error(imported.message, { id: toastId })
-          return
-        }
-        const target = getTargets().find(
-          ({ library }) =>
-            library.id === destination.id &&
-            library.path === destination.path &&
-            library.type === destination.type
-        )
-        if (
-          !target ||
-          (destination.type === CLOUD_PROJECT_LIBRARY_TYPE &&
-            account !== cloudAccount())
-        ) {
-          toast.error('The selected project library is no longer available.', {
-            id: toastId,
-          })
-          return
-        }
-        const project = await target.createProject.run({
-          library: target.library,
-          requestedProjectName: getProjectDirectoryNameFromTitle(
-            imported.title,
-            'project'
-          ).slice(0, MAX_PROJECT_NAME_LENGTH),
-          requestedProjectTitle: imported.title,
-          initialProject: {
-            entrypointFilePath: imported.entrypointFilePath,
-            files: imported.files.map(({ relativePath, data }) => ({
-              requestedFileName: relativePath,
-              requestedData: data,
-            })),
-          },
-        })
-        toast.success(`Imported "${project?.title ?? imported.title}".`, {
+      return importProject(data.source, destination)
+    },
+  }
+}
+
+export function createProjectImporter({
+  getTargets,
+  cloudAccount,
+}: {
+  getTargets: () => readonly CreateProjectLibraryTarget[]
+  cloudAccount: () => string | undefined
+}) {
+  return async (source: ProjectImportSource, destination: ProjectLibrary) => {
+    const account =
+      destination.type === CLOUD_PROJECT_LIBRARY_TYPE
+        ? cloudAccount()
+        : undefined
+    const toastId = toast.loading('Importing project...')
+    try {
+      const imported = await readProjectImport(source)
+      if (imported instanceof Error) {
+        toast.error(imported.message, { id: toastId })
+        return
+      }
+      const target = getTargets().find(
+        ({ library }) =>
+          library.id === destination.id &&
+          library.path === destination.path &&
+          library.type === destination.type &&
+          library.organizationId === destination.organizationId
+      )
+      if (
+        !target ||
+        (destination.type === CLOUD_PROJECT_LIBRARY_TYPE &&
+          account !== cloudAccount())
+      ) {
+        toast.error('The selected project library is no longer available.', {
           id: toastId,
         })
-      } catch (error) {
-        reportRejection(error)
-        toast.error(
-          error instanceof Error ? error.message : 'Could not import project.',
-          { id: toastId }
-        )
+        return
       }
-    },
+      const project = await target.createProject.run({
+        library: target.library,
+        requestedProjectName: getProjectDirectoryNameFromTitle(
+          imported.title,
+          'project'
+        ).slice(0, MAX_PROJECT_NAME_LENGTH),
+        requestedProjectTitle: imported.title,
+        initialProject: {
+          entrypointFilePath: imported.entrypointFilePath,
+          files: imported.files.map(({ relativePath, data }) => ({
+            requestedFileName: relativePath,
+            requestedData: data,
+          })),
+        },
+      })
+      toast.success(`Imported "${project?.title ?? imported.title}".`, {
+        id: toastId,
+      })
+    } catch (error) {
+      reportRejection(error)
+      toast.error(
+        error instanceof Error ? error.message : 'Could not import project.',
+        { id: toastId }
+      )
+    }
   }
 }
