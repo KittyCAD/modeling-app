@@ -1,4 +1,4 @@
-import { isArray, isRecord } from '@src/lib/utils'
+import { hexToRgba, isArray, isRecord } from '@src/lib/utils'
 import type { DfmFaceProvenance, DfmRunResult } from './ipc'
 
 export type ReportTab = 'features' | 'dfm'
@@ -18,16 +18,7 @@ const ok = { label: 'OK', color: '#0072B2', priority: 2 }
 const notEvaluated = { label: 'Not evaluated', color: '#858585', priority: 3 }
 
 export const reportLegends = {
-  features: [
-    pocket,
-    boss,
-    blindHole,
-    throughHole,
-    opening,
-    wall,
-    unclassified,
-    selected,
-  ],
+  features: [pocket, boss, blindHole, throughHole, opening, wall, unclassified],
   dfm: [error, warning, ok, notEvaluated, unclassified, selected],
 }
 
@@ -374,6 +365,39 @@ export function reportFaceColors(
       priorities.set(face, priority)
       colors.set(face, row.id === selectedRowId ? selected.color : row.color)
     }
+  }
+  return colors
+}
+
+function mutedFeatureColor(color: string) {
+  const rgba = hexToRgba(color)
+  if (!rgba) return color
+
+  const featureWeight = 0.34
+  const channels = [
+    [rgba.r, 173],
+    [rgba.g, 184],
+    [rgba.b, 191],
+  ] as const
+  return `#${channels
+    .map(([channel, neutral]) =>
+      Math.round(channel * 255 * featureWeight + neutral * (1 - featureWeight))
+        .toString(16)
+        .padStart(2, '0')
+    )
+    .join('')}`
+}
+
+export function featureFaceColors(
+  rows: readonly ReportRow[],
+  focusedRows: readonly ReportRow[]
+) {
+  const colors = reportFaceColors(rows, undefined)
+  if (!focusedRows.length) return colors
+
+  const focusedColors = reportFaceColors(focusedRows, undefined)
+  for (const [face, color] of colors) {
+    colors.set(face, focusedColors.get(face) ?? mutedFeatureColor(color))
   }
   return colors
 }

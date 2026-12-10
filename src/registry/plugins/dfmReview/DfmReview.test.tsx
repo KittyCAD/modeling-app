@@ -7,6 +7,7 @@ import {
   screen,
   waitFor,
 } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import type {
   BodyType,
   EntityType,
@@ -279,10 +280,25 @@ test('exports the selected face parent and links report rows to live faces', asy
       },
     },
   })
+  const modelContext = kclManager.modelingState.context
+  const paneSelection = modelContext.selectionRanges
   pick(neighboringFace)
-  expect(rule.getAttribute('aria-pressed')).toBe('false')
+  expect(rule).toHaveAttribute('aria-pressed', 'false')
+  expect(modelContext.selectionRanges).toBe(paneSelection)
+  expect(modelingSend).toHaveBeenCalledTimes(1)
+
+  const shiftSelection: Selections = {
+    ...paneSelection,
+    graphSelections: [
+      ...paneSelection.graphSelections,
+      { entityRef: { type: 'face', face_id: neighboringFace } },
+    ],
+  }
+  modelContext.selectionRanges = shiftSelection
   pick(floor)
-  expect(rule.getAttribute('aria-pressed')).toBe('true')
+  expect(rule).toHaveAttribute('aria-pressed', 'true')
+  expect(modelContext.selectionRanges).toBe(shiftSelection)
+  expect(modelingSend).toHaveBeenCalledTimes(1)
   expect(
     screen.getByRole('combobox', { name: 'Reports for this face' })
   ).toBeVisible()
@@ -299,6 +315,157 @@ test('exports the selected face parent and links report rows to live faces', asy
 
   fireEvent.click(screen.getByRole('button', { name: 'Close DfM Review' }))
   expect(kclManager.selectionFilter.value).toBe(otherFilter)
+})
+
+const groupedReport = {
+  ...report,
+  featureReport: {
+    schema: 'fruit-loops.feature-report',
+    schema_version: 1,
+    faces: [{ id: 1 }, { id: 2 }, { id: 3 }],
+    features: {
+      pockets: { 'pocket:1': { floor_face: 1, face_ids: [1] } },
+      recesses: { 'recess:1': { back_face: 2, face_ids: [1, 2] } },
+      holes: { 'hole:1': { kind: 'blind_cylindrical', wall_face_ids: [3] } },
+    },
+    coverage: { part_coverage: 'not_evaluated', unclassified_regions: [] },
+  },
+} satisfies typeof report
+
+test('focuses a feature group independently from its disclosure and restores the full palette', async () => {
+  const user = userEvent.setup()
+  const invoke = vi.fn().mockResolvedValue(groupedReport)
+  const { kclManager, modelingSend } = renderReview(invoke)
+  fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
+  const group = await screen.findByRole('button', {
+    name: 'Pockets and recesses 2',
+  })
+  const disclosure = screen.getByRole('button', {
+    name: 'Collapse Pockets and recesses',
+  })
+  const showAll = screen.getByRole('button', { name: 'Show all' })
+  const setFaceColors = kclManager.sceneInfra.localRenderer.setFaceColors
+  const fullPalette = new Map([
+    [floor, '#009E73'],
+    [wall, '#009E73'],
+    [neighboringFace, '#56B4E9'],
+  ])
+  expect(group).toHaveAttribute('aria-pressed', 'false')
+  expect(disclosure).toHaveAttribute('aria-expanded', 'true')
+  expect(setFaceColors).toHaveBeenLastCalledWith(fullPalette)
+
+  fireEvent.click(group)
+  expect(group).toHaveAttribute('aria-pressed', 'true')
+  expect(disclosure).toHaveAttribute('aria-expanded', 'true')
+  expect(
+    modelingSend.mock.lastCall?.[0].data.selection.graphSelections
+  ).toEqual(
+    [floor, wall].map((face_id) => ({
+      entityRef: { type: 'face', face_id },
+    }))
+  )
+  expect(setFaceColors).toHaveBeenLastCalledWith(
+    new Map([
+      [floor, '#009E73'],
+      [wall, '#009E73'],
+      [neighboringFace, '#8fb7cd'],
+    ])
+  )
+
+  fireEvent.click(disclosure)
+  expect(disclosure).toHaveAttribute('aria-expanded', 'false')
+  expect(group).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.queryByRole('button', { name: /Pocket on face/ })).toBeNull()
+  showAll.focus()
+  await user.keyboard('{Enter}')
+  expect(showAll).toHaveFocus()
+  expect(showAll).toHaveAttribute('aria-disabled', 'true')
+  expect(group).toHaveAttribute('aria-pressed', 'false')
+  expect(disclosure).toHaveAttribute('aria-expanded', 'false')
+  expect(setFaceColors).toHaveBeenLastCalledWith(fullPalette)
+  expect(modelingSend.mock.lastCall?.[0].data.selection).toEqual({
+    graphSelections: [],
+    otherSelections: [],
+  })
+
+  fireEvent.click(group)
+  expect(disclosure).toHaveAttribute('aria-expanded', 'false')
+  fireEvent.click(group)
+  expect(group).toHaveAttribute('aria-pressed', 'false')
+  expect(setFaceColors).toHaveBeenLastCalledWith(fullPalette)
+
+  fireEvent.click(group)
+  fireEvent.click(disclosure)
+  const pocket = screen.getByRole('button', { name: 'Pocket on face 1' })
+  fireEvent.click(pocket)
+  expect(pocket).toHaveAttribute('aria-pressed', 'true')
+  expect(group).toHaveAttribute('aria-pressed', 'false')
+  expect(setFaceColors).toHaveBeenLastCalledWith(
+    new Map([
+      [floor, '#009E73'],
+      [wall, '#72afa5'],
+      [neighboringFace, '#8fb7cd'],
+    ])
+  )
+  fireEvent.click(pocket)
+  expect(pocket).toHaveAttribute('aria-pressed', 'false')
+  expect(setFaceColors).toHaveBeenLastCalledWith(fullPalette)
+  expect(disclosure).toHaveAttribute('aria-expanded', 'true')
+  expect(invoke).toHaveBeenCalledTimes(1)
+})
+
+test('reveals viewport picks and restores the report palette without clearing native selection', async () => {
+  const { kclManager, pick, modelingSend } = renderReview(
+    vi.fn().mockResolvedValue(groupedReport)
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
+  const group = await screen.findByRole('button', {
+    name: 'Pockets and recesses 2',
+  })
+  const pocketDisclosure = screen.getByRole('button', {
+    name: 'Collapse Pockets and recesses',
+  })
+  const holeDisclosure = screen.getByRole('button', {
+    name: 'Expand Blind holes',
+  })
+  const showAll = screen.getByRole('button', { name: 'Show all' })
+  const row = screen.getByText('Blind hole · hole:1').closest('button')
+  if (!row) throw new Error('Expected a blind hole row')
+  const scrollIntoView = vi.fn()
+  row.scrollIntoView = scrollIntoView
+  expect(row).not.toBeVisible()
+
+  fireEvent.click(group)
+  pick(neighboringFace)
+  expect(group).toHaveAttribute('aria-pressed', 'false')
+  expect(pocketDisclosure).toHaveAttribute('aria-expanded', 'false')
+  expect(holeDisclosure).toHaveAttribute('aria-expanded', 'true')
+  expect(row).toBeVisible()
+  expect(row).toHaveAttribute('aria-pressed', 'true')
+  expect(scrollIntoView).toHaveBeenCalledWith({ block: 'nearest' })
+  expect(modelingSend).toHaveBeenCalledTimes(1)
+
+  const nativeSelection: Selections = {
+    graphSelections: [
+      { entityRef: { type: 'face', face_id: neighboringFace } },
+    ],
+    otherSelections: [],
+  }
+  const modelContext = kclManager.modelingState.context
+  modelContext.selectionRanges = nativeSelection
+  fireEvent.click(showAll)
+  expect(row).toHaveAttribute('aria-pressed', 'false')
+  expect(modelContext.selectionRanges).toBe(nativeSelection)
+  expect(modelingSend).toHaveBeenCalledTimes(1)
+
+  fireEvent.click(row)
+  const paneSelection = modelContext.selectionRanges
+  pick('995a401c-e031-431c-92eb-51399168246b')
+  expect(row).toHaveAttribute('aria-pressed', 'false')
+  expect(holeDisclosure).toHaveAttribute('aria-expanded', 'true')
+  expect(showAll).toHaveAttribute('aria-disabled', 'true')
+  expect(modelContext.selectionRanges).toBe(paneSelection)
+  expect(modelingSend).toHaveBeenCalledTimes(2)
 })
 
 test('automatically reviews the only solid body when a sheet is present', async () => {
