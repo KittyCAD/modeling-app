@@ -1,77 +1,10 @@
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
-import { LEGACY_SKETCH_MODE_FEATURE_FLAG } from '@src/lib/constants'
 
 const waitForSettingsIdle = (page: Page) =>
   page.waitForFunction(() =>
     window.app.settings.actor.getSnapshot().matches('idle')
   )
-
-test.describe('Snap to Grid', { tag: '@desktop' }, () => {
-  // These sketches are KCL 1.0, so editing them needs the legacy sketch flag.
-  test.use({ userFeatures: [LEGACY_SKETCH_MODE_FEATURE_FLAG] })
-
-  test('draws a line with snap to grid turned on', async ({
-    page,
-    homePage,
-    toolbar,
-    scene,
-    editor,
-    context,
-  }) => {
-    await context.addInitScript((initialCode) => {
-      localStorage.setItem('persistCode', initialCode)
-    }, 'sketch001 = startSketchOn(XZ)')
-
-    await page.setBodyDimensions({ width: 1200, height: 500 })
-    await homePage.goToModelingScene()
-
-    await page.waitForTimeout(1000)
-
-    // Ensure Fixed size grid is ON via Command Bar
-    const commands = page.getByRole('button', { name: 'Commands' })
-    await commands.click()
-    await page
-      .getByRole('option', {
-        name: 'Settings · modeling · fixed size grid',
-      })
-      .click()
-    await page.getByRole('option', { name: 'On', exact: true }).click()
-
-    // Enter the seeded sketch from the Feature Tree
-    const op = await toolbar.getFeatureTreeOperation('sketch001', 0)
-    await op.dblclick()
-    await toolbar.waitUntilSketchingReady()
-    await toolbar.closeFeatureTreePane()
-
-    // Ensure the line tool is equipped
-    const lineTool = page.getByRole('button', {
-      name: 'line Line',
-      exact: true,
-    })
-    if ((await lineTool.getAttribute('aria-pressed')) !== 'true') {
-      await page.keyboard.press('l')
-    }
-    await expect(lineTool).toHaveAttribute('aria-pressed', 'true')
-
-    // Toggle Snap to Grid via hotkey (mod+g)
-    await page.keyboard.down('ControlOrMeta')
-    await page.keyboard.press('g')
-    await page.keyboard.up('ControlOrMeta')
-
-    // Draw a line
-    const [clickA] = scene.makeMouseHelpers(0.5, 0.5, { format: 'ratio' })
-    const [clickB] = scene.makeMouseHelpers(0.7, 0.3, { format: 'ratio' })
-
-    await page.waitForTimeout(100)
-    await clickA()
-    await page.waitForTimeout(100)
-    await clickB()
-
-    // Check if snapping is working
-    await editor.expectEditor.toContain('line(end = [5.25, 3.5])')
-  })
-})
 
 test.describe(
   'Modern sketch snap to grid',
@@ -162,10 +95,9 @@ test.describe(
       await enableSketchMenuItem('Show Sketch Grid', 'showSketchGrid')
       await enableSketchMenuItem('Snap to Grid', 'snapToGrid')
 
-      const lineTool = page.getByRole('button', {
-        name: 'line Line',
-        exact: true,
-      })
+      const lineTool = page
+        .getByRole('toolbar', { name: 'Modeling tools' })
+        .getByRole('button', { name: 'Line', exact: true })
       if ((await lineTool.getAttribute('aria-pressed')) !== 'true') {
         await page.keyboard.press('l')
       }
@@ -228,8 +160,8 @@ test.describe('Sketch grid settings', { tag: ['@desktop', '@web'] }, () => {
   }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.goToModelingScene()
-    await expect(toolbar.startSketchBtn).toBeEnabled({ timeout: 15_000 })
     await scene.settled()
+    await expect(toolbar.startSketchBtn).toBeEnabled({ timeout: 15_000 })
     await editor.replaceCode(
       '',
       '@settings(kclVersion = 2.0)\n\nsketch001 = sketch(on = XY) {}'
@@ -326,6 +258,33 @@ test.describe('Sketch grid settings', { tag: ['@desktop', '@web'] }, () => {
       )
     await expect.poll(sketchGridVisible).toBe(false)
 
+    // A fixed grid intentionally hides when its major lines are under 10px
+    // apart. Start at a readable density before testing visibility toggles.
+    const majorGridSpacingPixels = () =>
+      page.evaluate(() => {
+        const editor = window.app.project?.executingEditor.value
+        if (!editor) throw new Error('No executing editor')
+        const camera = editor.sceneInfra.camControls.camera
+        if (!('isOrthographicCamera' in camera)) {
+          throw new Error('Expected an orthographic sketch camera')
+        }
+        return (
+          editor.sceneInfra.getPixelsPerBaseUnit(camera) *
+          window.app.settings.get().modeling.majorGridSpacing.current
+        )
+      })
+    const [, moveToSketch] = scene.makeMouseHelpers(0.5, 0.5, {
+      format: 'ratio',
+    })
+    await moveToSketch()
+    for (let zooms = 0; zooms < 80; zooms++) {
+      const before = await majorGridSpacingPixels()
+      if (before >= 16) break
+      await page.mouse.wheel(0, -100)
+      await expect.poll(majorGridSpacingPixels).toBeGreaterThan(before)
+    }
+    expect(await majorGridSpacingPixels()).toBeGreaterThanOrEqual(16)
+
     const [openSketchMenu] = scene.makeMouseHelpers(0.8, 0.2, {
       format: 'ratio',
     })
@@ -383,8 +342,8 @@ test.describe('Sketch grid settings', { tag: ['@desktop', '@web'] }, () => {
     await toolbar.exitSketchBtn.click()
     await expect(toolbar.startSketchBtn).toBeEnabled()
     await page.reload()
-    await expect(toolbar.startSketchBtn).toBeEnabled({ timeout: 30_000 })
     await scene.settled()
+    await expect(toolbar.startSketchBtn).toBeEnabled({ timeout: 30_000 })
     await expect.poll(sketchGridEnabled).toBe(true)
     await expect.poll(fixedSizeGridEnabled).toBe(false)
 

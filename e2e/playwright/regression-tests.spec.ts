@@ -1,28 +1,65 @@
-import path from 'path'
 import type { CmdBarFixture } from '@e2e/playwright/fixtures/cmdBarFixture'
+import { TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR } from '@e2e/playwright/storageStates'
+import type { TestColor } from '@e2e/playwright/lib/imageAssertions'
+import { executorInputPath } from '@e2e/playwright/lib/testPaths'
+import { TEST_COLORS } from '@e2e/playwright/lib/imageAssertions'
+import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
+import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import fs from 'fs'
 import * as fsp from 'fs/promises'
-
-import { TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR } from '@e2e/playwright/storageStates'
-import type { TestColor } from '@e2e/playwright/test-utils'
-import {
-  NUMBER_REGEXP,
-  TEST_COLORS,
-  executorInputPath,
-  getUtils,
-} from '@e2e/playwright/test-utils'
-import { expect, test } from '@e2e/playwright/zoo-test'
-import { LEGACY_SKETCH_MODE_FEATURE_FLAG } from '@src/lib/constants'
-import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
-
-// Some of these sketches are KCL 1.0, so editing them needs the legacy sketch flag.
-test.use({ userFeatures: [LEGACY_SKETCH_MODE_FEATURE_FLAG] })
+import path from 'path'
 
 const bracket = fs.readFileSync(
   path.resolve('public', 'kcl-samples', 'bracket', 'main.kcl'),
   'utf8'
 )
+
+test.describe('Regression tests', { tag: '@web' }, () => {
+  test('can start sketches after creating and switching KCL files', async ({
+    page,
+    homePage,
+    toolbar,
+    scene,
+    editor,
+    fileTree,
+  }) => {
+    await homePage.createAndGoToProject('sketch-file-switching')
+    await toolbar.openPane(DefaultLayoutPaneID.Code)
+    await toolbar.openPane(DefaultLayoutPaneID.Files)
+
+    for (const [index, fileName] of [
+      'main.kcl',
+      'foo.kcl',
+      'main.kcl',
+    ].entries()) {
+      await test.step(`Sketch in ${fileName}`, async () => {
+        if (fileName === 'foo.kcl') {
+          await fileTree.createFile({
+            fileName,
+            waitForToastToDisappear: false,
+          })
+        } else if (index > 0) {
+          await fileTree.openFile(fileName)
+        }
+        await expect(page).toHaveURL(new RegExp(`${fileName}$`))
+        await scene.settled()
+        await toolbar.startSketchPlaneSelection()
+        const [clickPlane] = scene.makeMouseHelpers(0.5, 0.6, {
+          format: 'ratio',
+        })
+        await clickPlane()
+        await expect
+          .poll(async () => {
+            const code = await editor.getCurrentCode()
+            return code.match(/sketch\(on = XY\)/g)?.length ?? 0
+          })
+          .toBe(index === 2 ? 2 : 1)
+        await toolbar.exitSketch()
+      })
+    }
+  })
+})
 
 test.describe('Regression tests', { tag: '@desktop' }, () => {
   // bugs we found that don't fit neatly into other categories
@@ -30,11 +67,12 @@ test.describe('Regression tests', { tag: '@desktop' }, () => {
     page,
     homePage,
     cmdBar,
+    scene: sceneFixture,
   }) => {
     // because the model has `line([0,0]..` it is valid code, but the model is invalid
     // regression test for https://github.com/KittyCAD/modeling-app/issues/3251
     // Since the bad model also found as issue with the artifact graph, which in tern blocked the editor diognostics
-    const u = await getUtils(page)
+
     await page.addInitScript(async () => {
       localStorage.setItem(
         'persistCode',
@@ -51,11 +89,13 @@ extrude001 = extrude(sketch001, length = 50)
     })
 
     await homePage.goToModelingScene()
-    await u.waitForPageLoad()
+    await sceneFixture.waitForSketchButtonEnabled()
 
     await test.step('Check arrow down works', async () => {
       await cmdBar.cmdBarOpenBtn.click()
-      await cmdBar.selectOption({ name: 'floppy disk arrow Export' }).click()
+      await cmdBar.cmdOptions
+        .getByText('Export 3D model', { exact: true })
+        .click()
 
       // press arrow down key twice
       await page.keyboard.press('ArrowDown')
@@ -86,8 +126,7 @@ extrude001 = extrude(sketch001, length = 50)
       )
     })
   })
-  test('executes on load', async ({ page, homePage }) => {
-    const u = await getUtils(page)
+  test('executes on load', async ({ page, homePage, scene: sceneFixture }) => {
     await page.addInitScript(async () => {
       localStorage.setItem(
         'persistCode',
@@ -101,7 +140,7 @@ extrude001 = extrude(sketch001, length = 50)
     await page.setBodyDimensions({ width: 1000, height: 500 })
 
     await homePage.goToModelingScene()
-    await u.waitForPageLoad()
+    await sceneFixture.waitForSketchButtonEnabled()
 
     // expand variables section
     const variablesTabButton = page.getByTestId('variables-pane-button')
@@ -120,15 +159,14 @@ extrude001 = extrude(sketch001, length = 50)
     ).toBeVisible()
   })
 
-  test('re-executes', async ({ page, homePage }) => {
-    const u = await getUtils(page)
+  test('re-executes', async ({ page, homePage, scene: sceneFixture }) => {
     await page.addInitScript(async () => {
       localStorage.setItem('persistCode', `myVar = 5`)
     })
     await page.setBodyDimensions({ width: 1000, height: 500 })
 
     await homePage.goToModelingScene()
-    await u.waitForPageLoad()
+    await sceneFixture.waitForSketchButtonEnabled()
 
     const variablesTabButton = page.getByTestId('variables-pane-button')
     await variablesTabButton.click()
@@ -190,8 +228,8 @@ extrude001 = extrude(sketch001, length = 50)
     page,
     homePage,
     scene,
+    editor: editorFixture,
   }) => {
-    const u = await getUtils(page)
     // const PUR = 400 / 37.5 //pixeltoUnitRatio
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await context.addInitScript(async () => {
@@ -228,7 +266,7 @@ extrude001 = extrude(sketch001, length = 50)
     await expect(page.getByText('Unexpected token: |').first()).toBeVisible()
 
     // Okay execution finished, let's start editing text below the error.
-    await u.codeLocator.click()
+    await editorFixture.codeContent.click()
     // Go to the end of the editor
     // This bug happens when there is a diagnostic in the editor and you try to
     // edit text below it.
@@ -266,7 +304,7 @@ extrude001 = extrude(sketch001, length = 50)
 
   test(
     'window resize updates should reconfigure the stream',
-    { tag: '@skipLocalEngine' },
+    { tag: ['@skipLocalEngine', '@streamRenderer'] },
     async ({ scene, page, homePage, cmdBar, toolbar }) => {
       await page.addInitScript(async () => {
         localStorage.setItem(
@@ -381,17 +419,16 @@ extrude002 = extrude(profile002, length = 150)`
       // Click the code editor
       await page.locator('.cm-content').click()
 
-      await page.waitForTimeout(2000)
-
       // Expect the toast to be gone
-      await expect(engineErrorToastMessage).not.toBeVisible()
+      await expect(engineErrorToastMessage).not.toBeVisible({ timeout: 7_000 })
 
       // Now add in code that works.
-      await page.locator('.cm-content').fill(bracket)
-      await page.keyboard.press('End')
-      await page.keyboard.press('Enter')
+      await scene.waitForExecutionDoneAfter(async () => {
+        await page.locator('.cm-content').fill(bracket)
+        await page.keyboard.press('End')
+        await page.keyboard.press('Enter')
+      })
       await scene.settled()
-      await page.waitForTimeout(5_000) // delay for re-execution
 
       // Click the export button
       await expect(exportButton).toBeEnabled()
@@ -415,8 +452,13 @@ extrude002 = extrude(profile002, length = 150)`
   test(
     'ensure you CAN export while an export is already going',
     { tag: '@skipLocalEngine' },
-    async ({ page, homePage, cmdBar }) => {
-      const u = await getUtils(page)
+    async ({
+      page,
+      homePage,
+      cmdBar,
+      scene: sceneFixture,
+      debug: debugFixture,
+    }) => {
       await test.step('Set up the code and durations', async () => {
         await page.addInitScript(
           async ({ code }) => {
@@ -431,12 +473,14 @@ extrude002 = extrude(profile002, length = 150)`
         await page.setBodyDimensions({ width: 1000, height: 500 })
 
         await homePage.goToModelingScene()
-        await u.waitForPageLoad()
+        await sceneFixture.waitForSketchButtonEnabled()
 
         // wait for execution done
-        await u.openDebugPanel()
-        await u.expectCmdLog('[data-message-type="execution-done"]')
-        await u.closeDebugPanel()
+        await debugFixture.open()
+        await debugFixture.expectCommandLog(
+          '[data-message-type="execution-done"]'
+        )
+        await debugFixture.close()
 
         // expect zero errors in guter
         await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
@@ -507,9 +551,7 @@ extrude002 = extrude(profile002, length = 150)`
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     // Locators
-    const projectsHeading = page.getByRole('heading', {
-      name: 'Projects',
-    })
+    const projectsHeading = page.getByRole('heading', { level: 1 })
     const projectLink = page.getByRole('link', { name: 'bracket' })
     const networkHealthIndicator = page.getByTestId(/network-toggle/)
 
@@ -533,14 +575,13 @@ extrude002 = extrude(profile002, length = 150)`
     page,
     homePage,
     scene,
+    editor: editorFixture,
   }) => {
-    const u = await getUtils(page)
-
     // Constants and locators
     const planeColor: [number, number, number] = [50, 44, 45]
     const bgColor: [number, number, number] = [30, 30, 30]
     const middlePixelIsColor = async (color: [number, number, number]) => {
-      return u.getGreatestPixDiff({ x: 600, y: 250 }, color)
+      return scene.getGreatestPixDiff({ x: 600, y: 250 }, color)
     }
     const gizmo = page.locator('[aria-label*=gizmo]')
 
@@ -550,8 +591,8 @@ extrude002 = extrude(profile002, length = 150)`
       })
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
-      await u.waitForPageLoad()
-      await u.closeKclCodePanel()
+      await scene.waitForSketchButtonEnabled()
+      await editorFixture.closePane()
     })
 
     await test.step(`Zoom out until you can't see the default planes`, async () => {
@@ -596,7 +637,7 @@ extrude002 = extrude(profile002, length = 150)`
     })
   })
 
-  test(`Refreshing the app doesn't cause the stream to pause on long-executing files`, async ({
+  test(`Refreshing the app doesn't cause the stream to pause on long-executing files @streamRenderer`, async ({
     homePage,
     scene,
     toolbar,
@@ -625,35 +666,35 @@ extrude002 = extrude(profile002, length = 150)`
     })
   })
 
-  test(`Toolbar doesn't show modeling tools during sketch plane selection animation`, async ({
-    page,
-    homePage,
-    toolbar,
-  }) => {
-    await test.step('Load an empty file', async () => {
-      await page.addInitScript(async () => {
-        localStorage.setItem('persistCode', '')
+  test(
+    `Toolbar doesn't show modeling tools during sketch plane selection animation`,
+    { tag: '@streamRenderer' },
+    async ({ page, homePage, toolbar }) => {
+      await test.step('Load an empty file', async () => {
+        await page.addInitScript(async () => {
+          localStorage.setItem('persistCode', '')
+        })
+        await page.setBodyDimensions({ width: 1200, height: 500 })
+        await homePage.goToModelingScene()
       })
-      await page.setBodyDimensions({ width: 1200, height: 500 })
-      await homePage.goToModelingScene()
-    })
 
-    await test.step('Start sketch and select a plane', async () => {
-      await toolbar.expectToolbarMode.toBe('modeling')
-      // Click the start sketch button
-      await toolbar.startSketchPlaneSelection()
+      await test.step('Start sketch and select a plane', async () => {
+        await toolbar.expectToolbarMode.toBe('modeling')
+        // Click the start sketch button
+        await toolbar.startSketchPlaneSelection()
 
-      // Click on a default plane at position [700, 200]
-      await page.mouse.click(700, 200)
+        // Click on a default plane at position [700, 200]
+        await page.mouse.click(700, 200)
 
-      // Check that the modeling toolbar doesn't appear during the animation
-      // The animation typically takes around 500ms, so we'll check for a second
-      await toolbar.expectToolbarMode.not.toBe('modeling')
+        // Check that the modeling toolbar doesn't appear during the animation
+        // The animation typically takes around 500ms, so we'll check for a second
+        await toolbar.expectToolbarMode.not.toBe('modeling')
 
-      // After animation completes, we should see the sketching toolbar.
-      await toolbar.expectToolbarMode.toBe('sketchSolve')
-    })
-  })
+        // After animation completes, we should see the sketching toolbar.
+        await toolbar.expectToolbarMode.toBe('sketchSolve')
+      })
+    }
+  )
 
   test(`Delete via feature tree then open code pane, never crash`, async ({
     homePage,
@@ -698,10 +739,9 @@ plane002 = offsetPlane(XZ, offset = -2 * x)`
 
   test.fail(
     'Console errors cause tests to fail',
-    async ({ page, homePage }) => {
-      const u = await getUtils(page)
+    async ({ page, homePage, debug: debugFixture }) => {
       await homePage.goToModelingScene()
-      await u.openAndClearDebugPanel()
+      await debugFixture.openAndClear()
 
       await page.getByTestId('custom-cmd-input').fill('foobar')
       await page.getByTestId('custom-cmd-send-button').scrollIntoViewIfNeeded()
@@ -709,136 +749,14 @@ plane002 = offsetPlane(XZ, offset = -2 * x)`
     }
   )
 
-  test('scale other than default works with sketch mode', async ({
-    page,
-    homePage,
-    toolbar,
-    editor,
-    scene,
-  }) => {
-    await test.step('Load the washer code', async () => {
-      await page.addInitScript(async () => {
-        localStorage.setItem(
-          'persistCode',
-          `@settings(defaultLengthUnit = in)
-
-innerDiameter = 0.203
-outerDiameter = 0.438
-thicknessMax = 0.038
-thicknessMin = 0.024
-washerSketch = startSketchOn(XY)
-  |> circle(center = [0, 0], radius = outerDiameter / 2)
-
-washer = extrude(washerSketch, length = thicknessMax)
-faceSketch = startSketchOn(washer, face = END)
-faceProfile001 = circle(faceSketch, center = [0, 0], radius = 0.01)`
-        )
-      })
-      await page.setBodyDimensions({ width: 1200, height: 500 })
-      await scene.waitForExecutionDoneAfter(() => homePage.goToModelingScene())
-    })
-    const [circleCenterClick] = scene.makeMouseHelpers(650, 300)
-    const [circleRadiusClick] = scene.makeMouseHelpers(800, 320)
-
-    await scene.settled()
-    await test.step('Enter the seeded washer-face sketch', async () => {
-      // Helper to verify that use of legacy sketch mode is logged
-      const legacySketchClientError = page.waitForRequest(
-        (request) => {
-          if (request.method() !== 'POST') return false
-          if (!request.url().includes('/user/client-errors')) return false
-          try {
-            return request.postDataJSON()?.code === 'legacy_sketch_mode'
-          } catch {
-            return false
-          }
-        },
-        { timeout: 15_000 }
-      )
-      // Handle the request wait even if entering sketch mode fails.
-      await Promise.all([
-        legacySketchClientError,
-        (async () => {
-          await toolbar.editSketch(1)
-          await toolbar.expectToolbarMode.toBe('sketching')
-        })(),
-      ])
-    })
-
-    await test.step('Draw a circle and verify code', async () => {
-      // select circle tool
-      await expect
-        .poll(async () => {
-          await toolbar.circleBtn.click()
-          return toolbar.circleBtn.getAttribute('aria-pressed')
-        })
-        .toBe('true')
-      await page.waitForTimeout(100)
-      await circleCenterClick()
-      // Just verify that the radius is the correct order of magnitude
-      // this number will be very different if the scale is not set correctly for inches
-      await editor.expectEditor.toContain(
-        /circle\(faceSketch, center = \[0\.0\d+, -0\.0\d+\]/
-      )
-      await circleRadiusClick()
-
-      // Just verify that the radius is the correct order of magnitude
-      await editor.expectEditor.toContain(
-        new RegExp(
-          `circle\\(faceSketch, center = \\[${NUMBER_REGEXP}, ${NUMBER_REGEXP}\\], radius = 0\\.\\d+`
-        )
-      )
-    })
-
-    await test.step('Exit sketch mode', async () => {
-      await toolbar.exitSketch()
-      await toolbar.expectToolbarMode.toBe('modeling')
-
-      await toolbar.selectUnit('Yards')
-      await editor.expectEditor.toContain('@settings(defaultLengthUnit = yd)')
-    })
-  })
-
-  test('Exiting existing sketch without editing should not delete it', async ({
-    page,
-    editor,
-    homePage,
-    toolbar,
-    scene,
-    cmdBar,
-    folderSetupFn,
-  }) => {
-    await folderSetupFn(async (dir) => {
-      const testDir = path.join(dir, 'test')
-      await fsp.mkdir(testDir, { recursive: true })
-      await fsp.writeFile(
-        path.join(testDir, 'main.kcl'),
-        `s1 = startSketchOn(XY)
-  |> startProfile(at = [0, 25])
-  |> xLine(endAbsolute = -15 + 1.5)
-s2 = startSketchOn(XY)
-  |> startProfile(at = [25, 0])
-  |> yLine(endAbsolute = -15 + 1.5)`,
-        'utf-8'
-      )
-    })
-
-    await homePage.openProject('test')
-    await scene.settled()
-    await toolbar.waitForFeatureTreeToBeBuilt()
-    await toolbar.editSketch(1)
-    await page.waitForTimeout(1000) // Just hang out for a second
-    await toolbar.exitSketch()
-
-    await editor.expectEditor.toContain('s2 = startSketchOn(XY)')
-  })
-
   test('Interrupting a long-executing file with navigation executes the new file', async ({
     page,
     homePage,
     scene,
     toolbar,
     folderSetupFn,
+    debug: debugFixture,
+    fileTree,
   }) => {
     await folderSetupFn(async (dir) => {
       const testDir = path.join(dir, 'test')
@@ -881,16 +799,15 @@ extrude001 = extrude(profile001, length = 5)
       )
     })
 
-    const u = await getUtils(page)
     await homePage.openProject('test')
     await toolbar.openPane(DefaultLayoutPaneID.Debug)
     await toolbar.openPane(DefaultLayoutPaneID.Files)
 
     await scene.connectionEstablished()
-    await toolbar.openFile('target.kcl')
+    await fileTree.openFile('target.kcl')
     // Extrude is only present in the target file, not main.kcl, so we know the new file has executed
     // just by navigating
-    await u.waitForCmdReceive('extrude')
+    await debugFixture.waitForCommandReceived('extrude')
   })
 })
 

@@ -2,10 +2,23 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { useReliesOnEngine } from '@src/hooks/useReliesOnEngine'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { sendAddFileToProjectCommandForCurrentProject } from '@src/lib/commandBarConfigs/applicationCommandConfig'
+import { commandKey, selectCommand } from '@src/lib/commandUtils'
+import {
+  EXPORT_MODEL_ICON,
+  EXPORT_MODEL_LABEL,
+  EXPORT_PROJECT_ARCHIVE_COMMAND,
+  EXPORT_PROJECT_ARCHIVE_ICON,
+  EXPORT_PROJECT_ARCHIVE_LABEL,
+} from '@src/lib/constants'
 import { isDesktop } from '@src/lib/isDesktop'
 import { isMobile } from '@src/lib/isMobile'
-import { layoutActionLibraryValueSpec } from '@src/lib/layout/registry/contract'
-import type { ActionLibrary } from '@src/lib/layout/types'
+import { layoutActionLibraryFacet } from '@src/lib/layout/registry/contract'
+import { ActionType, type ActionLibrary } from '@src/lib/layout/types'
+import {
+  findKeymapItemForCommand,
+  keymapScopesFacet,
+  keymapService,
+} from '@src/registry/contracts/keymap'
 import { useMemo } from 'react'
 
 export const useDefaultActionLibrary = () => {
@@ -13,14 +26,16 @@ export const useDefaultActionLibrary = () => {
   const { commands, settings, registry } = useApp()
   const { kclManager } = useSingletons()
   const machineApiEnabled = settings.useSettings().app.machineApi.current
-  const registeredActionLibrary = registry.signal(
-    layoutActionLibraryValueSpec
+  const registeredActionLibrary = registry.observe(
+    layoutActionLibraryFacet
   ).value
 
   return useMemo(
     () =>
       Object.freeze({
         export: {
+          label: EXPORT_MODEL_LABEL,
+          icon: EXPORT_MODEL_ICON,
           useHidden: () => false,
           useDisabled: () => {
             const engineIsReady = useReliesOnEngine(
@@ -32,10 +47,25 @@ export const useDefaultActionLibrary = () => {
           },
           shortcut: 'Ctrl + Shift + E',
           execute: () =>
-            commands.send({
-              type: 'Find and select command',
-              data: { name: 'Export', groupId: 'modeling' },
-            }),
+            selectCommand(commands, { name: 'Export', groupId: 'modeling' }),
+        },
+        [ActionType.ExportProjectArchive]: {
+          label: EXPORT_PROJECT_ARCHIVE_LABEL,
+          icon: EXPORT_PROJECT_ARCHIVE_ICON,
+          get shortcutKeystrokes() {
+            const keymap = registry.optional(keymapService)
+            return (
+              keymap &&
+              findKeymapItemForCommand(
+                keymap.keymap.value,
+                commandKey(EXPORT_PROJECT_ARCHIVE_COMMAND),
+                keymap.getCurrentScopes(),
+                registry.observe(keymapScopesFacet).value
+              )?.keystrokes
+            )
+          },
+          execute: () =>
+            selectCommand(commands, EXPORT_PROJECT_ARCHIVE_COMMAND),
         },
         addFileToProject: {
           useHidden: () => false,
@@ -60,10 +90,7 @@ export const useDefaultActionLibrary = () => {
           },
           shortcut: 'Ctrl + Shift + M',
           execute: () =>
-            commands.send({
-              type: 'Find and select command',
-              data: { name: 'Make', groupId: 'modeling' },
-            }),
+            selectCommand(commands, { name: 'Make', groupId: 'modeling' }),
           useHidden: () => !isDesktop() || !machineApiEnabled,
         },
         ...registeredActionLibrary,
@@ -73,6 +100,7 @@ export const useDefaultActionLibrary = () => {
       kclManager,
       machineApiEnabled,
       registeredActionLibrary,
+      registry,
       settings.actor,
     ]
   )

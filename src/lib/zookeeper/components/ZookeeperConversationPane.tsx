@@ -1,5 +1,4 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import {
   LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
   SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
@@ -18,25 +17,21 @@ import type { ModelingMachineContext } from '@src/machines/modelingSharedTypes'
 import { S } from '@src/machines/utils'
 import { useSelector } from '@xstate/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: query-driven prompt initialization (useSearchParams).
 import { useSearchParams } from 'react-router-dom'
 
 export const ZookeeperConversationPane = (props: {
   controller: ZookeeperSessionController
-  selectionRanges: ModelingMachineContext['selectionRanges']
+  selectionRanges: ModelingMachineContext['selectionRanges'] | null
   zookeeperMode: SettingsType['app']['zookeeperMode']
   userAvatarSrc?: string
   onMlCopilotModeChange?: (mode: MlCopilotModeId | undefined) => void
 }) => {
   useSignals()
   const [defaultPrompt, setDefaultPrompt] = useState('')
-  const [isConfirmingClearChat, setIsConfirmingClearChat] = useState(false)
   const [searchParams, setSearchParams] = useSearchParams()
   const controller = props.controller
   const actor = controller.actor
-
-  useEffect(() => {
-    setIsConfirmingClearChat(false)
-  }, [controller])
 
   let conversation = useSelector(actor, (snapshot) => {
     return snapshot.context.conversation
@@ -81,6 +76,18 @@ export const ZookeeperConversationPane = (props: {
   const attachmentFetches = useSelector(actor, (snapshot) => {
     return snapshot.context.attachmentFetches
   })
+  const replayNextCursor = useSelector(
+    actor,
+    (snapshot) => snapshot.context.replayNextCursor
+  )
+  const replayPageRequestId = useSelector(
+    actor,
+    (snapshot) => snapshot.context.replayPageRequestId
+  )
+  const replayPageError = useSelector(
+    actor,
+    (snapshot) => snapshot.context.replayPageError
+  )
   const defaultMode = useSelector(actor, (snapshot) => {
     return snapshot.context.defaultMode
   })
@@ -149,89 +156,80 @@ export const ZookeeperConversationPane = (props: {
     props.zookeeperMode.project ?? props.zookeeperMode.user ?? defaultMode
 
   return (
-    <>
-      {isConfirmingClearChat && (
-        <DeleteConfirmationDialog
-          title="Start a new chat?"
-          confirmButtonText="Start new chat"
-          dismissButtonText="Keep current chat"
-          onConfirm={() => {
-            setIsConfirmingClearChat(false)
-            void controller.clearConversation()
-          }}
-          onDismiss={() => setIsConfirmingClearChat(false)}
-        >
-          <p className="my-4">
-            {isPromptRunning
-              ? 'This will stop the current Zookeeper response and start a new conversation.'
-              : 'This will start a new conversation.'}
-          </p>
-          <p className="my-4">
-            Your current chat will no longer be accessible from this project.
-            Changes already made to project files will not be undone.
-          </p>
-        </DeleteConfirmationDialog>
-      )}
-      <ZookeeperConversation
-        isLoading={conversation === undefined}
-        isLoadingAttachments={isLoadingAttachments}
-        contexts={[{ type: 'selections', data: props.selectionRanges }]}
-        conversation={conversation}
-        attachmentFetches={attachmentFetches}
-        onFetchAttachment={(attachmentRef) => {
-          actor.send({
-            type: ZookeeperManagerTransitions.AttachmentFetch,
-            attachmentRef,
-          })
-        }}
-        welcomeMessage={<ZookeeperConversationWelcome />}
-        onProcess={(prompt, mode, attachments) => {
-          controller.sendOrQueue(prompt, mode, attachments)
-        }}
-        onClickClearChat={() => {
-          setIsConfirmingClearChat(true)
-        }}
-        onReconnect={() => controller.reconnect()}
-        onCheckBilling={checkBillingAccess}
-        onOpenBilling={onOpenBilling}
-        connectionError={
-          showManualConnect ? 'No internet connection.' : closeReason
+    <ZookeeperConversation
+      isLoading={conversation === undefined}
+      isLoadingAttachments={isLoadingAttachments}
+      contexts={
+        props.selectionRanges
+          ? [{ type: 'selections', data: props.selectionRanges }]
+          : []
+      }
+      conversation={conversation}
+      canLoadOlderMessages={replayNextCursor !== undefined}
+      isLoadingOlderMessages={replayPageRequestId !== undefined}
+      olderMessagesError={replayPageError}
+      onLoadOlderMessages={() =>
+        actor.send({ type: ZookeeperManagerTransitions.ReplayPageFetch })
+      }
+      attachmentFetches={attachmentFetches}
+      onFetchAttachment={(attachmentRef) => {
+        actor.send({
+          type: ZookeeperManagerTransitions.AttachmentFetch,
+          attachmentRef,
+        })
+      }}
+      welcomeMessage={<ZookeeperConversationWelcome />}
+      onProcess={(prompt, mode, attachments) => {
+        controller.sendOrQueue(prompt, mode, attachments)
+      }}
+      onReconnect={() => {
+        if (
+          actor.getSnapshot().context.replayPageError &&
+          !actor.getSnapshot().context.abruptlyClosed
+        ) {
+          actor.send({ type: ZookeeperManagerTransitions.AbruptClose })
         }
-        connectionFailed={setupFailed}
-        accessDeniedCode={accessDeniedCode}
-        showManualConnect={showManualConnect}
-        canClearChat={setupFailed && conversationId !== undefined}
-        isClearingChat={isClearingChat}
-        loadingMessage={
-          isSettingUp
-            ? 'Connecting to Zookeeper...'
-            : needsReconnect
-              ? 'Reconnecting...'
-              : undefined
-        }
-        onCancel={() => controller.cancel()}
-        disabled={
-          needsReconnect ||
-          isClearingChat ||
-          interruptedTurnAwaitingResume ||
-          isResumingInterruptedTurn
-        }
-        needsReconnect={needsReconnect}
-        hasPromptCompleted={!isPromptRunning && !interruptedTurnAwaitingResume}
-        isProcessing={isPromptRunning}
-        interruptedTurnAwaitingResume={interruptedTurnAwaitingResume}
-        isResumingInterruptedTurn={isResumingInterruptedTurn}
-        onResumeInterruptedTurn={() => controller.resumeInterruptedTurn()}
-        queue={[...controller.queue.value]}
-        onRemoveFromQueue={(id) => controller.removeQueued(id)}
-        onSteer={(id) => controller.steer(id)}
-        userAvatarSrc={props.userAvatarSrc}
-        defaultPrompt={defaultPrompt}
-        initialMlCopilotMode={initialMlCopilotMode}
-        onMlCopilotModeChange={props.onMlCopilotModeChange}
-        modeOptions={modeOptions}
-        modeScopeKey={controller.projectPath}
-      />
-    </>
+        controller.reconnect()
+      }}
+      onCheckBilling={checkBillingAccess}
+      onOpenBilling={onOpenBilling}
+      connectionError={
+        showManualConnect ? 'No internet connection.' : closeReason
+      }
+      connectionFailed={setupFailed}
+      accessDeniedCode={accessDeniedCode}
+      showManualConnect={showManualConnect}
+      canClearChat={setupFailed && conversationId !== undefined}
+      isClearingChat={isClearingChat}
+      loadingMessage={
+        isSettingUp
+          ? 'Connecting to Zookeeper...'
+          : needsReconnect
+            ? 'Reconnecting...'
+            : undefined
+      }
+      onCancel={() => controller.cancel()}
+      disabled={
+        needsReconnect ||
+        isClearingChat ||
+        interruptedTurnAwaitingResume ||
+        isResumingInterruptedTurn
+      }
+      needsReconnect={needsReconnect}
+      hasPromptCompleted={!isPromptRunning && !interruptedTurnAwaitingResume}
+      isProcessing={isPromptRunning}
+      interruptedTurnAwaitingResume={interruptedTurnAwaitingResume}
+      isResumingInterruptedTurn={isResumingInterruptedTurn}
+      onResumeInterruptedTurn={() => controller.resumeInterruptedTurn()}
+      queue={[...controller.queue.value]}
+      onRemoveFromQueue={(id) => controller.removeQueued(id)}
+      onSteer={(id) => controller.steer(id)}
+      userAvatarSrc={props.userAvatarSrc}
+      defaultPrompt={defaultPrompt}
+      initialMlCopilotMode={initialMlCopilotMode}
+      onMlCopilotModeChange={props.onMlCopilotModeChange}
+      modeOptions={modeOptions}
+      modeScopeKey={controller.projectPath}
+    />
   )
 }

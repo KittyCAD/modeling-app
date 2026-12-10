@@ -21,18 +21,22 @@ describe('LayoutRootNode', () => {
       sizes: [],
       splitOrientation: 'block',
       children: [],
-      actions: [
-        {
-          id: 'plugin-action',
-          label: 'Plugin action',
-          icon: 'printer3d',
-          actionType: 'plugin.action',
-        },
-      ],
+      controlBar: {
+        type: 'standard',
+        actions: [
+          {
+            id: 'plugin-action',
+            label: 'Plugin action',
+            icon: 'printer3d',
+            actionType: 'plugin.action',
+          },
+        ],
+      },
     }
     const activeActionLibrary: ActionLibrary = {
       'plugin.action': {
         execute: vi.fn(),
+        shortcutKeystrokes: ['mod+shift+s'],
         useDisabled: usePluginActionDisabled,
         useHidden: () => false,
       },
@@ -54,6 +58,9 @@ describe('LayoutRootNode', () => {
     )
 
     expect(screen.getByTestId('plugin-action-pane-button')).toBeVisible()
+    expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent(
+      /Ctrl\+Shift\+S|⌘⬆S/
+    )
 
     rerender(
       <LayoutRootNode

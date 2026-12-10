@@ -1,42 +1,37 @@
-import {
-  defineRegistryItemFactory,
-  defineRuntimeRegistryItem,
-  provideService,
-} from '@kittycad/registry'
 import { interactionOutcomes } from '@src/lib/interactionPerformance/outcomes'
 import type * as RecorderModule from '@src/lib/interactionPerformance/recorder'
 import type { InteractionSnapshot } from '@src/lib/interactionPerformance/types'
 import { interactionPerformanceService } from '@src/registry/contracts/interactionPerformance'
-
+import { factory as defineFactory, provide, type Factory } from 'plankton'
 export default import.meta.env.VITE_INTERACTION_PERFORMANCE === '1'
-  ? defineRegistryItemFactory(() => {
-      const interactionDefinitions = Object.values(interactionOutcomes)
-      let recorder: RecorderModule.InteractionRecorder | undefined
-      let loading: Promise<typeof RecorderModule> | undefined
-      let generation = 0
-      let disposed = false
+  ? (defineFactory({
+      key: 'interaction-performance',
+      create: () => {
+        const interactionDefinitions = Object.values(interactionOutcomes)
+        let recorder: RecorderModule.InteractionRecorder | undefined
+        let loading: Promise<typeof RecorderModule> | undefined
+        let generation = 0
+        let disposed = false
 
-      const snapshot = (): InteractionSnapshot =>
-        recorder?.snapshot() ?? {
-          samples: [],
-          registered: interactionDefinitions.map(
-            ({ id, testId, budgetMs, outcome }) => ({
-              id,
-              testId,
-              budgetMs,
-              outcome,
-            })
-          ),
-          droppedSamples: 0,
-          droppedPointerEvents: 0,
-          visibilityInterrupted: false,
-        }
+        const snapshot = (): InteractionSnapshot =>
+          recorder?.snapshot() ?? {
+            samples: [],
+            registered: interactionDefinitions.map(
+              ({ id, testId, budgetMs, outcome }) => ({
+                id,
+                testId,
+                budgetMs,
+                outcome,
+              })
+            ),
+            droppedSamples: 0,
+            droppedPointerEvents: 0,
+            visibilityInterrupted: false,
+          }
 
-      return {
-        item: defineRuntimeRegistryItem({
-          id: 'interaction-performance',
-          providesServices: [
-            provideService(interactionPerformanceService, {
+        return {
+          items: [
+            provide(interactionPerformanceService, {
               async start() {
                 if (disposed) {
                   return Promise.reject(
@@ -70,7 +65,7 @@ export default import.meta.env.VITE_INTERACTION_PERFORMANCE === '1'
             generation++
             recorder?.stop()
           },
-        }),
-      }
-    }, 'interaction-performance')
+        }
+      },
+    }) satisfies Factory)
   : undefined

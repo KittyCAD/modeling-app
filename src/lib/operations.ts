@@ -14,9 +14,9 @@ import {
   deleteTopLevelStatement,
 } from '@src/lang/modifyAst'
 import {
-  retrieveEdgeSelectionsFromEdgeRefs,
-  retrieveEdgeSelectionsFromOpArgs,
-  retrieveEdgeSelectionsFromSingleEdgeRef,
+  retrieveEdgeSelectionsFromOpArg,
+  retrieveEdgeSelectionsFromLegacyOpArgs,
+  retrieveEdgeSelectionFromOpValue,
 } from '@src/lang/modifyAst/edges'
 import {
   retrieveFaceSelectionsFromOpArgs,
@@ -35,8 +35,8 @@ import {
 } from '@src/lang/modifyAst/sweeps'
 import {
   artifactToEntityRef,
-  findOperationArtifact,
   getNodeFromPath,
+  getSketchVariableNameFromNodePath,
   getVariableNameFromNodePath,
   retrieveSelectionsFromOpArg,
 } from '@src/lang/queryAst'
@@ -49,6 +49,7 @@ import {
 import {
   type ArtifactGraph,
   type CallExpressionKw,
+  type OperationsByModule,
   type Program,
   pathToNodeFromRustNodePath,
 } from '@src/lang/wasm'
@@ -64,7 +65,6 @@ import {
   KCL_PRELUDE_EXTRUDE_METHOD_NEW,
   type KclPreludeBodyType,
   type KclPreludeExtrudeMethod,
-  LEGACY_SKETCH_MODE_FEATURE_FLAG,
   LEGACY_SKETCH_MODE_REMOVED_MESSAGE,
 } from '@src/lib/constants'
 import { getStringValue, stringToKclExpression } from '@src/lib/kclHelpers'
@@ -105,13 +105,6 @@ interface StdLibCallInfo {
   supportsTranslate?: boolean
   supportsRotate?: boolean
   supportsScale?: boolean
-}
-
-function hasLegacySketchMode(): boolean {
-  return (
-    window.app?.userFeatures.has(LEGACY_SKETCH_MODE_FEATURE_FLAG, false) ??
-    false
-  )
 }
 
 function retrieveUnlabeledSelectionsForEdit(
@@ -248,14 +241,16 @@ function extractDistanceTargetSelections(
   const value = targetArg.value
 
   if (value.type === 'Object') {
-    return selectionResultOrEmpty(
-      retrieveEdgeSelectionsFromSingleEdgeRef(targetArg, artifactGraph)
-    ).graphSelections
+    const selection = retrieveEdgeSelectionFromOpValue(value, artifactGraph)
+    return isErr(selection) ? [] : [selection]
   }
 
   if (value.type === 'Uuid') {
-    return retrieveEdgeSelectionsFromOpArgs(null, targetArg, artifactGraph)
-      .graphSelections
+    return retrieveEdgeSelectionsFromLegacyOpArgs(
+      null,
+      targetArg,
+      artifactGraph
+    ).graphSelections
   }
 
   if (value.type === 'Face') {
@@ -272,7 +267,7 @@ function extractDistanceTargetSelections(
     return faceSelections
   }
 
-  const edgeSelections = retrieveEdgeSelectionsFromOpArgs(
+  const edgeSelections = retrieveEdgeSelectionsFromLegacyOpArgs(
     null,
     targetArg,
     artifactGraph
@@ -305,13 +300,17 @@ function retrieveFaceAndEdgeSelectionsForEdit(
       edgesArg.value.type === 'Array' ? edgesArg.value.value : [edgesArg.value]
     for (const value of edgeValues) {
       const edgeArg = { ...edgesArg, value }
-      const edges =
-        value.type === 'Object'
-          ? selectionResultOrEmpty(
-              retrieveEdgeSelectionsFromSingleEdgeRef(edgeArg, artifactGraph)
-            )
-          : retrieveEdgeSelectionsFromOpArgs(null, edgeArg, artifactGraph)
-      graphSelections.push(...edges.graphSelections)
+      if (value.type === 'Object') {
+        const selection = retrieveEdgeSelectionFromOpValue(value, artifactGraph)
+        if (!isErr(selection)) graphSelections.push(selection)
+      } else {
+        const edges = retrieveEdgeSelectionsFromLegacyOpArgs(
+          null,
+          edgeArg,
+          artifactGraph
+        )
+        graphSelections.push(...edges.graphSelections)
+      }
     }
   }
 
@@ -838,10 +837,10 @@ const prepareToEditFillet: PrepareToEditCallback = async ({
   let selection: Selections
   if (edgesArg) {
     selection = selectionResultOrEmpty(
-      retrieveEdgeSelectionsFromEdgeRefs(edgesArg, artifactGraph)
+      retrieveEdgeSelectionsFromOpArg(edgesArg, artifactGraph)
     )
   } else if (operation.labeledArgs?.tags) {
-    selection = retrieveEdgeSelectionsFromOpArgs(
+    selection = retrieveEdgeSelectionsFromLegacyOpArgs(
       operation.unlabeledArg,
       operation.labeledArgs.tags,
       artifactGraph,
@@ -862,7 +861,8 @@ const prepareToEditFillet: PrepareToEditCallback = async ({
     return { reason: radius.error }
   }
 
-  const tag = extractStringArgument(code, operation, 'tag')
+  const tagValue = operation.labeledArgs.tag?.value
+  const tag = tagValue?.type === 'TagDeclarator' ? tagValue.name : undefined
   const toleranceResult = await extractOptionalKclArgument(
     code,
     operation,
@@ -924,10 +924,10 @@ const prepareToEditChamfer: PrepareToEditCallback = async ({
   let selection: Selections
   if (edgesArg) {
     selection = selectionResultOrEmpty(
-      retrieveEdgeSelectionsFromEdgeRefs(edgesArg, artifactGraph)
+      retrieveEdgeSelectionsFromOpArg(edgesArg, artifactGraph)
     )
   } else if (operation.labeledArgs?.tags) {
-    selection = retrieveEdgeSelectionsFromOpArgs(
+    selection = retrieveEdgeSelectionsFromLegacyOpArgs(
       operation.unlabeledArg,
       operation.labeledArgs.tags,
       artifactGraph,
@@ -956,7 +956,8 @@ const prepareToEditChamfer: PrepareToEditCallback = async ({
     'error' in arg ? undefined : arg
   )
 
-  const tag = extractStringArgument(code, operation, 'tag')
+  const tagValue = operation.labeledArgs.tag?.value
+  const tag = tagValue?.type === 'TagDeclarator' ? tagValue.name : undefined
 
   // 3. Assemble the default argument values for the command,
   // with `nodeToEdit` set, which will let the actor know
@@ -1590,19 +1591,20 @@ const prepareToEditHelix: PrepareToEditCallback = async ({
       ? operation.labeledArgs.edgeRef
       : undefined
   const axisIsEdgeRefPayload =
-    axisArg?.value?.type === 'Object' &&
-    (axisArg.value.value?.sideFaces ?? axisArg.value.value?.side_faces)
+    axisArg?.value?.type === 'Object' && axisArg.value.value.sideFaces
   const edgeRefPayload = axisIsEdgeRefPayload ? axisArg : edgeRefArg
   if (edgeRefPayload) {
-    const { retrieveEdgeSelectionsFromSingleEdgeRef } = await import(
+    const { retrieveEdgeSelectionFromOpValue } = await import(
       '@src/lang/modifyAst/edges'
     )
-    const edgeSelections = retrieveEdgeSelectionsFromSingleEdgeRef(
-      edgeRefPayload,
+    const edgeSelection = retrieveEdgeSelectionFromOpValue(
+      edgeRefPayload.value,
       artifactGraph
     )
     mode = 'Edge'
-    edge = selectionResultOrEmpty(edgeSelections)
+    edge = isErr(edgeSelection)
+      ? emptySelections()
+      : { graphSelections: [edgeSelection], otherSelections: [] }
   } else if (axisArg) {
     const axisEdgeSelection = retrieveAxisOrEdgeSelectionsFromOpArg(
       axisArg,
@@ -1750,19 +1752,20 @@ const prepareToEditRevolve: PrepareToEditCallback = async ({
       ? operation.labeledArgs.edgeRef
       : undefined
   const axisIsEdgeRefPayload =
-    axisArg?.value?.type === 'Object' &&
-    (axisArg.value.value?.sideFaces ?? axisArg.value.value?.side_faces)
+    axisArg?.value?.type === 'Object' && axisArg.value.value.sideFaces
   const edgeRefPayload = axisIsEdgeRefPayload ? axisArg : edgeRefArg
   if (edgeRefPayload) {
-    const { retrieveEdgeSelectionsFromSingleEdgeRef } = await import(
+    const { retrieveEdgeSelectionFromOpValue } = await import(
       '@src/lang/modifyAst/edges'
     )
-    const edgeSelections = retrieveEdgeSelectionsFromSingleEdgeRef(
-      edgeRefPayload,
+    const edgeSelection = retrieveEdgeSelectionFromOpValue(
+      edgeRefPayload.value,
       artifactGraph
     )
     axisOrEdge = 'Edge'
-    edge = selectionResultOrEmpty(edgeSelections)
+    edge = isErr(edgeSelection)
+      ? emptySelections()
+      : { graphSelections: [edgeSelection], otherSelections: [] }
   } else if (axisArg) {
     const axisEdgeSelection = retrieveAxisOrEdgeSelectionsFromOpArg(
       axisArg,
@@ -2568,13 +2571,10 @@ const prepareToEditGdtDistance: PrepareToEditCallback = async ({
 
   const objects = { graphSelections, otherSelections: [] }
 
-  const tolerance = await extractKclArgument(
-    code,
-    operation,
-    'tolerance',
-    rustContext
-  )
-  if ('error' in tolerance) {
+  const tolerance = operation.labeledArgs?.tolerance
+    ? await extractKclArgument(code, operation, 'tolerance', rustContext)
+    : undefined
+  if (tolerance && 'error' in tolerance) {
     return { reason: tolerance.error }
   }
 
@@ -3599,25 +3599,8 @@ export const stdLibMap: Record<string, StdLibCallInfo> = {
   startSketchOn: {
     label: 'Sketch',
     icon: 'sketch',
-    async prepareToEdit({ operation, artifact, artifactGraph }) {
-      if (!hasLegacySketchMode()) {
-        return { reason: LEGACY_SKETCH_MODE_REMOVED_MESSAGE }
-      }
-      const resolvedArtifact =
-        artifact ??
-        (operation.type === 'StdLibCall'
-          ? (findOperationArtifact(operation, artifactGraph) ?? undefined)
-          : undefined)
-      if (resolvedArtifact) {
-        return {
-          name: 'Enter sketch',
-          groupId: 'modeling',
-        }
-      }
-      return {
-        reason:
-          'Editing sketches on faces or offset planes through the feature tree is not yet supported. Please double-click the path in the scene for now.',
-      }
+    async prepareToEdit() {
+      return { reason: LEGACY_SKETCH_MODE_REMOVED_MESSAGE }
     },
   },
   subtract: {
@@ -3663,10 +3646,12 @@ export function getOperationLabel(op: Operation): string {
     case 'VariableDeclaration':
       return 'Parameter'
     case 'GroupBegin':
-      if (op.group.type === 'FunctionCall') {
-        return op.group.name ?? 'anonymous'
+      switch (op.group.type) {
+        case 'FunctionCall':
+          return op.group.name ?? 'anonymous'
+        case 'SketchBlock':
+          return 'Sketch'
       }
-      return 'Solve Sketch'
     case 'ModuleInstance':
       return op.name
     case 'GroupEnd':
@@ -3781,11 +3766,6 @@ export function getOperationVariableName(
     return op.name
   }
 
-  // Handle GDT operations - they don't have variable names as they're standalone statements
-  if (op.type === 'StdLibCall' && op.name.startsWith('gdt::')) {
-    return undefined
-  }
-
   if (
     op.type !== 'StdLibCall' &&
     !(op.type === 'GroupBegin' && op.group.type === 'SketchBlock') &&
@@ -3822,7 +3802,9 @@ export function getOperationVariableName(
     return statement.node.selector.alias.name
   }
 
-  // Otherwise, this is a StdLibCall or a function call and we need to find the node then the variable
+  if (op.type === 'GroupBegin' && op.group.type === 'SketchBlock') {
+    return getSketchVariableNameFromNodePath(pathToNode, program, wasmInstance)
+  }
   return getVariableNameFromNodePath(pathToNode, program, wasmInstance)
 }
 
@@ -4208,6 +4190,13 @@ async function prepareToEditAppearance({
   }
 
   const color = getStringValue(code, operation.labeledArgs.color.sourceRange)
+  let backfaceColor: string | undefined
+  if (operation.labeledArgs.backfaceColor) {
+    backfaceColor = getStringValue(
+      code,
+      operation.labeledArgs.backfaceColor.sourceRange
+    )
+  }
 
   let metalness: KclCommandValue | undefined
   if (operation.labeledArgs.metalness) {
@@ -4257,6 +4246,7 @@ async function prepareToEditAppearance({
   const argDefaultValues: ModelingCommandSchema['Appearance'] = {
     objects,
     color,
+    backfaceColor,
     metalness,
     roughness,
     opacity,
@@ -4328,8 +4318,12 @@ function artifactIdsInOpValue(value: OpKclValue): string[] {
   }
 }
 
+function isHideOperation(op: Operation): op is HideOperation {
+  return op.type === 'StdLibCall' && op.name === 'hide'
+}
+
 function getHideOperationArtifactIds(op: Operation): string[] {
-  if (!(op.type === 'StdLibCall' && op.name === 'hide')) {
+  if (!isHideOperation(op)) {
     return []
   }
 
@@ -4341,13 +4335,6 @@ function getHideOperationArtifactIds(op: Operation): string[] {
   return artifactIdsInOpValue(value)
 }
 
-/** Returns every artifact id the used in the program as an argument to `hide()`*/
-export function hiddenArtifactIdsFromOperations(
-  operations: Operation[]
-): Set<string> {
-  return new Set(operations.flatMap(getHideOperationArtifactIds))
-}
-
 export function getHideOpByArtifactId(
   ops: Operation[],
   searchId: string
@@ -4357,6 +4344,19 @@ export function getHideOpByArtifactId(
   )
 
   return found as HideOperation | undefined
+}
+
+export function indexHideOperations(operations: OperationsByModule) {
+  const byArtifactId = new Map<string, HideOperation>()
+  for (const rows of Object.values(operations.map)) {
+    for (const op of rows) {
+      if (!isHideOperation(op) || !op.unlabeledArg) continue
+      for (const id of artifactIdsInOpValue(op.unlabeledArg.value)) {
+        if (!byArtifactId.has(id)) byArtifactId.set(id, op)
+      }
+    }
+  }
+  return byArtifactId
 }
 
 type ArtifactCodeRef = Extract<Artifact, { codeRef: unknown }>['codeRef']

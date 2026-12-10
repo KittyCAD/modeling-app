@@ -1,3 +1,4 @@
+import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import fsZds from '@src/lib/fs-zds'
 
 import { webSafePathSplit } from '@src/lib/pathUtils'
@@ -14,6 +15,7 @@ export type GitignoreFs = {
   join: (...strs: string[]) => string
   relative: (...strs: string[]) => string
   readFile: (src: string, options: { encoding: 'utf-8' }) => Promise<string>
+  ignoreReadError?: (error: unknown) => boolean
 }
 
 export type GitignoreFileEntry = {
@@ -23,13 +25,12 @@ export type GitignoreFileEntry = {
 
 /** Adapts coordinated file operations to the narrow gitignore reader API. */
 export function fileOperationsGitignoreFs(
-  fileOperations: FileOperationsRegistryService
+  fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
 ): GitignoreFs {
   return {
     join: fsZds.join,
     relative: fsZds.relative,
-    readFile: async (path) =>
-      new TextDecoder().decode(await fileOperations.readFile(path)),
+    readFile: async (path) => await readTextFile(fileOperations, path),
   }
 }
 
@@ -57,16 +58,11 @@ export function isPathIgnoredByGitignore(
   isDirectory: boolean
 ): boolean {
   const normalizedPath = toPosixPath(pathRelativeToProjectRoot)
+  let ignored = false
 
   for (const { directory, matcher } of stack) {
     if (directory) {
       if (normalizedPath === directory) {
-        if (matcher.ignores('') || matcher.ignores('.')) {
-          return true
-        }
-        if (isDirectory && matcher.ignores(`${directory}/`)) {
-          return true
-        }
         continue
       }
       if (!normalizedPath.startsWith(`${directory}/`)) {
@@ -82,15 +78,14 @@ export function isPathIgnoredByGitignore(
       continue
     }
 
-    if (matcher.ignores(pathFromGitignoreDir)) {
-      return true
-    }
-    if (isDirectory && matcher.ignores(`${pathFromGitignoreDir}/`)) {
-      return true
-    }
+    const result = matcher.test(
+      isDirectory ? `${pathFromGitignoreDir}/` : pathFromGitignoreDir
+    )
+    if (result.ignored) ignored = true
+    else if (result.unignored) ignored = false
   }
 
-  return false
+  return ignored
 }
 
 export function createGitignoreStackFromFiles(
@@ -132,7 +127,8 @@ export async function readGitignoreStackEntryWithFs(
       directory: directory === '.' ? '' : directory,
       matcher: ignore().add(content),
     }
-  } catch {
+  } catch (error) {
+    if (fs.ignoreReadError?.(error) === false) return Promise.reject(error)
     return null
   }
 }

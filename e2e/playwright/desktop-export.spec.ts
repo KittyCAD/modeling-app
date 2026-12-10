@@ -2,18 +2,25 @@ import path from 'path'
 import fsp from 'fs/promises'
 
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
-import {
-  executorInputPath,
-  getPlaywrightDownloadDir,
-  getUtils,
-} from '@e2e/playwright/test-utils'
+import { executorInputPath } from '@e2e/playwright/lib/testPaths'
+import { getPlaywrightDownloadDir } from '@e2e/playwright/lib/exportSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 test(
   'export works on the first try',
-  { tag: ['@desktop', '@macos', '@windows', '@skipLocalEngine'] },
+  {
+    tag: ['@desktop', '@macos', '@windows', '@skipLocalEngine'],
+  },
   async (
-    { page, scene, tronApp, cmdBar, toolbar, folderSetupFn },
+    {
+      page,
+      scene,
+      tronApp,
+      cmdBar,
+      toolbar,
+      folderSetupFn,
+      fileTree: fileTreeFixture,
+    },
     testInfo
   ) => {
     if (!tronApp) throwTronAppMissing()
@@ -96,16 +103,16 @@ test(
     })
 
     await test.step('on open of file in file pane', async () => {
-      const u = await getUtils(page)
-      await u.openFilePanel()
+      await fileTreeFixture.openPane()
 
       // Click on the other file
-      await toolbar.openFile('other.kcl')
+      await scene.waitForExecutionDoneAfter(() =>
+        fileTreeFixture.openFile('other.kcl')
+      )
 
       // Close the file pane
-      await u.closeFilePanel()
+      await fileTreeFixture.closePane()
       await scene.settled()
-      await page.waitForTimeout(5_000) // delay for re-execution
 
       // Expect zero errors in gutter
       await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
@@ -172,9 +179,21 @@ test(
 
 test(
   'DXF export works from feature tree sketch context menu',
-  { tag: ['@desktop', '@macos', '@windows', '@skipLocalEngine'] },
+  {
+    tag: ['@desktop', '@macos', '@windows', '@skipLocalEngine'],
+  },
   async (
-    { page, scene, tronApp, cmdBar, toolbar, folderSetupFn },
+    {
+      page,
+      scene,
+      tronApp,
+      cmdBar,
+      toolbar,
+      folderSetupFn,
+      fileTree: fileTreeFixture,
+      debug: debugFixture,
+      editor: editorFixture,
+    },
     testInfo
   ) => {
     if (!tronApp) throwTronAppMissing()
@@ -206,10 +225,10 @@ extrude001 = extrude(profile001, length = 5)`
     await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
 
     // Close other panes and ensure only feature tree is open
-    const u = await getUtils(page)
-    await u.closeFilePanel()
-    await u.closeDebugPanel()
-    await u.closeKclCodePanel()
+
+    await fileTreeFixture.closePane()
+    await debugFixture.close()
+    await editorFixture.closePane()
 
     // Open the feature tree pane
     await toolbar.openFeatureTreePane()
@@ -235,9 +254,7 @@ extrude001 = extrude(profile001, length = 5)`
     await expect(engineErrorToastMessage).not.toBeVisible()
 
     const successToastMessage = page.getByText('DXF export completed [TEST].')
-    await page.waitForTimeout(1_000)
-    const count = await successToastMessage.count()
-    expect(count).toBeGreaterThanOrEqual(1)
+    await expect(successToastMessage.first()).toBeVisible()
 
     // Check for the exported DXF file
     const exportFileName = 'sketch001.dxf'
@@ -267,9 +284,21 @@ extrude001 = extrude(profile001, length = 5)`
 
 test(
   'DXF export works for second sketch in feature tree',
-  { tag: ['@desktop', '@macos', '@windows', '@skipLocalEngine'] },
+  {
+    tag: ['@desktop', '@macos', '@windows', '@skipLocalEngine'],
+  },
   async (
-    { page, scene, tronApp, cmdBar, toolbar, folderSetupFn },
+    {
+      page,
+      scene,
+      tronApp,
+      cmdBar,
+      toolbar,
+      folderSetupFn,
+      fileTree: fileTreeFixture,
+      debug: debugFixture,
+      editor: editorFixture,
+    },
     testInfo
   ) => {
     if (!tronApp) throwTronAppMissing()
@@ -303,10 +332,10 @@ profile002 = circle(sketch002, center = [2.5, 2.5], radius = 2)`
     await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
 
     // Close other panes and ensure only feature tree is open
-    const u = await getUtils(page)
-    await u.closeFilePanel()
-    await u.closeDebugPanel()
-    await u.closeKclCodePanel()
+
+    await fileTreeFixture.closePane()
+    await debugFixture.close()
+    await editorFixture.closePane()
 
     // Open the feature tree pane
     await toolbar.openFeatureTreePane()
@@ -324,9 +353,7 @@ profile002 = circle(sketch002, center = [2.5, 2.5], radius = 2)`
     await dxfExportOption.click()
 
     const successToastMessage = page.getByText('DXF export completed [TEST].')
-    await page.waitForTimeout(1_000)
-    const count = await successToastMessage.count()
-    expect(count).toBeGreaterThanOrEqual(1)
+    await expect(successToastMessage.first()).toBeVisible()
 
     // Check for the exported DXF file
     const exportFileName = 'sketch002.dxf'

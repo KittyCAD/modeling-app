@@ -173,3 +173,8 @@ sketch001 = startSketchOn(XZ)
 `
 
 export const TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR = `thing = 1`
+
+/** Explicit renderer coverage must not follow the rollout setting's default. */
+export function geometryOnlyForTestTags(tags: readonly string[] = []) {
+  return tags.includes('@streamRenderer') ? false : undefined
+}

@@ -1,3 +1,4 @@
+import { selectCommand } from '@src/lib/commandUtils'
 import type { NormalBufferAttributes } from 'three'
 import {
   BoxGeometry,
@@ -21,7 +22,7 @@ import {
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
-import { calculate_circle_from_3_points } from '@rust/kcl-wasm-lib/pkg/kcl_wasm_lib'
+import { calculate_circle_from_3_points } from '@src/lib/wasm_lib_wrapper'
 
 import type { SketchView as Sketch } from '@rust/kcl-lib/bindings/SketchView'
 import {
@@ -1860,14 +1861,11 @@ function createLengthIndicator({
     }
 
     // Command Bar
-    commandBarActor.send({
-      type: 'Find and select command',
-      data: {
-        name: 'Constrain length',
-        groupId: 'modeling',
-        argDefaultValues: {
-          selection,
-        },
+    selectCommand(commandBarActor, {
+      name: 'Constrain length',
+      groupId: 'modeling',
+      argDefaultValues: {
+        selection,
       },
     })
   }

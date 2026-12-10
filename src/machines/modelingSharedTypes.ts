@@ -12,7 +12,7 @@ import type { Coords2d } from '@src/lang/util'
 import type { PathToNode } from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { DefaultPlaneStr } from '@src/lib/planes'
-import type { Project } from '@src/lib/project'
+import type { LegacyProjectMetadata } from '@src/lib/project'
 import type RustContext from '@src/lib/rustContext'
 import type { Setting } from '@src/lib/settings/Setting'
 import type { BaseUnit } from '@src/lib/settings/settingsTypes'
@@ -23,10 +23,7 @@ import type { ConnectionManager } from '@src/lib/engineConnection/connectionMana
 
 export type Axis = 'y-axis' | 'x-axis' | 'z-axis'
 
-// Remove this extension once @kittycad/lib includes the Helix schema variant.
-export type EntityReference =
-  | SdkEntityReference
-  | { type: 'helix'; helix_id: string }
+export type EntityReference = SdkEntityReference
 
 export type DefaultPlaneSelection = {
   name: DefaultPlaneStr
@@ -122,6 +119,7 @@ export type SetSelections =
   | {
       selectionType: 'completeSelection'
       selection: Selections
+      scrollIntoView?: boolean
       updatedSketchEntryNodePath?: PathToNode
       updatedSketchNodePaths?: PathToNode[]
       updatedPlaneNodePath?: PathToNode
@@ -159,6 +157,7 @@ export interface SketchDetails {
   origin: [number, number, number]
   // face id or plane id, both are strings
   animateTargetId?: string
+  animateTargetIsFace?: boolean
   // this is the expression that was added when as sketch tool was used but not completed
   // i.e first click for the center of the circle, but not the second click for the radius
   // we added a circle to editor, but they bailed out early so we should remove it, set to -1 to ignore
@@ -254,7 +253,6 @@ export type SegmentOverlayPayload =
 export interface Store {
   videoElement?: HTMLVideoElement
   cameraProjection?: Setting<CameraProjectionType>
-  useSketchSolveMode?: Setting<boolean>
   defaultUnit?: Setting<BaseUnit>
 }
 
@@ -280,7 +278,8 @@ export type ModelingMachineInput = {
   wasmInstance: ModuleType
   commandBarActor: CommandBarActorType
   fileName?: string
-  projectRef?: { current: Project | undefined }
+  projectRef?: { current: LegacyProjectMetadata | undefined }
+  canExportSolidWorks?: () => boolean
   store?: Store
 }
 export type ModelingMachineInternalContext = {

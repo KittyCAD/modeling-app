@@ -7,17 +7,24 @@ import { MachineApiController } from '@src/components/MachineApiController'
 import ModelingMachineProvider from '@src/components/ModelingMachineProvider'
 import ModelingPageProvider from '@src/components/ModelingPageProvider'
 import { OpenedProject } from '@src/components/OpenedProject'
-import { NetworkContext } from '@src/hooks/useNetworkContext'
-import { useNetworkStatus } from '@src/hooks/useNetworkStatus'
+import { NetworkStatusProvider } from '@src/hooks/useNetworkContext'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
+import { createFileRouteRevalidation } from '@src/lib/fileRouteRevalidation'
 import { TestLayout } from '@src/lib/layout/TestLayout'
 import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
 import { PATHS } from '@src/lib/paths'
-import { baseLoader, fileLoader, homeLoader } from '@src/lib/routeLoaders'
+import {
+  baseLoader,
+  fileLoader,
+  homeLoader,
+  localLoader,
+  projectLoader,
+} from '@src/lib/routeLoaders'
 import Home from '@src/routes/Home'
 import { OnboardingRootRoute, onboardingRoutes } from '@src/routes/Onboarding'
 import { Settings } from '@src/routes/Settings'
+import { ProjectRoute } from '@src/lib/projectSession/next/ProjectRoute'
 import SignIn from '@src/routes/SignIn'
 import { Telemetry } from '@src/routes/Telemetry'
 import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
@@ -39,7 +46,6 @@ export const Router = () => {
   useSignals()
   const app = useApp()
   const { kclManager } = useSingletons()
-  const networkStatus = useNetworkStatus(kclManager.engineCommandManager)
   const router = useMemo(
     () =>
       createRouter([
@@ -55,9 +61,37 @@ export const Router = () => {
               loader: baseLoader({ app }),
             },
             {
+              id: PATHS.PROJECT,
+              path: PATHS.PROJECT.concat('/:id'),
+              errorElement: <ErrorPage />,
+              loader: projectLoader({ app }),
+              element: (
+                <>
+                  <ProjectRoute />
+                  <CommandBar />
+                </>
+              ),
+            },
+            {
+              id: PATHS.LOCAL,
+              path: PATHS.LOCAL.concat('/:path'),
+              errorElement: <ErrorPage />,
+              loader: localLoader({ app }),
+              element: (
+                <>
+                  <ProjectRoute />
+                  <CommandBar />
+                </>
+              ),
+            },
+            {
               loader: fileLoader({
                 app,
               }),
+              shouldRevalidate: createFileRouteRevalidation(
+                PATHS.FILE + '/:id',
+                PATHS.SETTINGS
+              ),
               id: PATHS.FILE,
               path: PATHS.FILE + '/:id',
               errorElement: <ErrorPage />,
@@ -200,9 +234,11 @@ export const Router = () => {
   )
 
   return (
-    <NetworkContext.Provider value={networkStatus}>
+    <NetworkStatusProvider
+      engineCommandManager={kclManager.engineCommandManager}
+    >
       <MachineApiController />
       <RouterProvider router={router} />
-    </NetworkContext.Provider>
+    </NetworkStatusProvider>
   )
 }

@@ -1,8 +1,6 @@
 import type { Fixtures } from '@e2e/playwright/fixtures/fixtureSetup'
-import {
-  PLAYWRIGHT_LAYOUT_SETTINGS,
-  settingsToToml,
-} from '@e2e/playwright/test-utils'
+import { PLAYWRIGHT_LAYOUT_SETTINGS } from '@e2e/playwright/lib/appSetup'
+import { settingsToToml } from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
 import { Themes } from '@src/lib/theme'
@@ -19,7 +17,7 @@ const screenshotMasks = (page: Page) => [
 ]
 
 const screenshotOptions = (page: Page) => ({
-  maxDiffPixelRatio: 0.001,
+  maxDiffPixels: 100,
   mask: screenshotMasks(page),
 })
 
@@ -77,7 +75,7 @@ function runTestForTheme(mode: Themes) {
       },
     })
 
-    await folderSetupFn(async (dir: string) => {
+    await folderSetupFn(async () => {
       const userDir = await fs.join(
         await fs.getPath('appData'),
         'dev.zoo.modeling-app-local'
@@ -85,9 +83,6 @@ function runTestForTheme(mode: Themes) {
       await fs.mkdir(userDir, { recursive: true })
       const userSettingsPath = await fs.resolve(userDir, 'settings.toml')
       await fs.writeFile(userSettingsPath, new TextEncoder().encode(tomlStr))
-
-      const projectDir = await fs.join(dir, 'demo-project')
-      await fs.mkdir(projectDir, { recursive: true })
     })
 
     const [rectCorner1] = scene.makeMouseHelpers(0.24, 0.28, {
@@ -98,7 +93,7 @@ function runTestForTheme(mode: Themes) {
     })
 
     await page.setViewportSize(SCREENSHOT_SIZE)
-    await homePage.openProject('demo-project')
+    await homePage.createAndGoToProject('demo-project')
     await scene.settled()
     await waitForThemeApplied(page, mode)
     let step = 1
@@ -126,6 +121,12 @@ function runTestForTheme(mode: Themes) {
       await toolbar.rectangleBtn.click()
       await rectCorner1()
       await rectCorner2()
+      await expect
+        .poll(async () => {
+          const code = await editor.getCurrentCode()
+          return (code.match(/\bline\(/g) ?? []).length
+        })
+        .toBe(4)
 
       await expect(page).toHaveScreenshot(
         screenshotName(step++, 'sketch-drawn', mode),
@@ -137,10 +138,12 @@ function runTestForTheme(mode: Themes) {
       await toolbar.exitSketchBtn.click()
       await expect(toolbar.startSketchBtn).not.toBeDisabled()
       await scene.settled()
+      await toolbar.extrudeButton.hover()
       await expect(
-        page.getByRole('tooltip').filter({
-          hasText: 'Extrude',
-        })
+        page
+          .getByRole('tooltip')
+          .filter({ hasText: 'Extrude' })
+          .getByRole('link', { name: 'Open KCL docs' })
       ).toBeVisible()
 
       await expect(page).toHaveScreenshot(

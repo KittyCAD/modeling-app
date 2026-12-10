@@ -11,7 +11,6 @@ import {
   getDefaultRecentToolbarItemIds,
   getSketchSolveToolIconMap,
   getToolbarItemDescription,
-  isLegacySketchEditRequest,
   isSketchSolveConstraintToolActive,
   isSketchToolbarTransitioning,
   modelingMachineStateToToolbarModeName,
@@ -20,8 +19,10 @@ import {
   resolveRecentToolbarItems,
   type ToolbarDropdown,
   type ToolbarItem,
+  type ToolbarItemCallbackProps,
 } from '@src/lib/toolbar'
 import type { Command } from '@src/lib/commandTypes'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { modelingMachine } from '@src/machines/modelingMachine'
 import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
 import { defaultKeymap } from '@src/registry/extensions/keymap/defaultKeymap'
@@ -316,6 +317,29 @@ describe('toolbar state helpers', () => {
     expect(titles, 'GDT dropdown names are not sorted').toEqual(sortedTitles)
   })
 
+  test('disables legacy sketch editing and ignores its toolbar action', () => {
+    const props: ToolbarItemCallbackProps = {
+      modelingState: {
+        context: {
+          selectionRanges: { graphSelections: [], otherSelections: [] },
+          kclManager: { artifactGraph: new Map() },
+        },
+      } as unknown as StateFrom<typeof modelingMachine>,
+      modelingSend: vi.fn(),
+      sketchPathId: 'legacy-sketch',
+      editorHasFocus: true,
+      isActive: false,
+      keepSelection: false,
+    }
+    const sketchItem = findModelingToolbarItem('sketch')
+
+    expect(
+      sketchItem.disabled?.(props.modelingState, {} as ModuleType, props)
+    ).toBe(true)
+    sketchItem.onClick(props)
+    expect(props.modelingSend).not.toHaveBeenCalled()
+  })
+
   test('starts sketch solve on an already-selected plane', () => {
     const modelingSend = vi.fn()
     const sketchItem = findModelingToolbarItem('sketch')
@@ -333,9 +357,7 @@ describe('toolbar state helpers', () => {
           ],
           otherSelections: [],
         },
-        store: {
-          useSketchSolveMode: { current: true },
-        },
+        store: {},
       },
     } as unknown as StateFrom<typeof modelingMachine>
 
@@ -371,9 +393,7 @@ describe('toolbar state helpers', () => {
           graphSelections: [],
           otherSelections: [{ id: 'default-plane-xy', name: 'XY' }],
         },
-        store: {
-          useSketchSolveMode: { current: true },
-        },
+        store: {},
       },
     } as unknown as StateFrom<typeof modelingMachine>
 
@@ -397,106 +417,6 @@ describe('toolbar state helpers', () => {
       type: 'Select sketch solve plane',
       data: 'default-plane-xy',
     })
-  })
-
-  test('does not enter legacy sketch edit without the feature flag', () => {
-    const modelingSend = vi.fn()
-    const sketchItem = findModelingToolbarItem('sketch')
-    const modelingState = {
-      context: {
-        kclManager: { artifactGraph: new Map() },
-        selectionRanges: {
-          graphSelections: [],
-          otherSelections: [],
-        },
-      },
-    } as unknown as StateFrom<typeof modelingMachine>
-    const props = {
-      modelingSend,
-      modelingState,
-      sketchPathId: 'path-001',
-      editorHasFocus: true,
-      isActive: false,
-      keepSelection: false,
-    }
-
-    expect(isLegacySketchEditRequest(props)).toBe(true)
-    expect(sketchItem.disabled?.(modelingState, {} as never, props)).toBe(true)
-    sketchItem.onClick(props)
-    expect(modelingSend).not.toHaveBeenCalled()
-  })
-
-  test('enters legacy sketch edit when the feature flag is present', () => {
-    const modelingSend = vi.fn()
-    const sketchItem = findModelingToolbarItem('sketch', {
-      hasLegacySketchMode: true,
-    })
-    const modelingState = {
-      context: {
-        kclManager: { artifactGraph: new Map() },
-        selectionRanges: {
-          graphSelections: [],
-          otherSelections: [],
-        },
-      },
-    } as unknown as StateFrom<typeof modelingMachine>
-    const props = {
-      modelingSend,
-      modelingState,
-      sketchPathId: 'path-001',
-      editorHasFocus: true,
-      isActive: false,
-      keepSelection: false,
-    }
-
-    expect(sketchItem.disabled?.(modelingState, {} as never, props)).toBe(false)
-    sketchItem.onClick(props)
-    expect(modelingSend).toHaveBeenCalledWith({ type: 'Enter sketch' })
-  })
-
-  test('still edits sketch blocks without the legacy sketch mode flag', () => {
-    const modelingSend = vi.fn()
-    const sketchItem = findModelingToolbarItem('sketch')
-    const sketchBlock = {
-      type: 'sketchBlock' as const,
-      id: 'sketch-block-1',
-      codeRef: {
-        range: [0, 0, 0] as [number, number, number],
-        pathToNode: [['body', 'Program']] as [string, string][],
-        nodePath: { steps: [] },
-      },
-      planeId: 'plane-1',
-      sketchId: 1,
-    }
-    const modelingState = {
-      context: {
-        kclManager: {
-          artifactGraph: new Map([[sketchBlock.id, sketchBlock]]),
-        },
-        selectionRanges: {
-          graphSelections: [
-            {
-              artifact: sketchBlock,
-              codeRef: sketchBlock.codeRef,
-            },
-          ],
-          otherSelections: [],
-        },
-      },
-    } as unknown as StateFrom<typeof modelingMachine>
-    const props = {
-      modelingSend,
-      modelingState,
-      sketchPathId: false as const,
-      editorHasFocus: false,
-      isActive: false,
-      keepSelection: false,
-    }
-
-    expect(isLegacySketchEditRequest(props)).toBe(false)
-    expect(sketchItem.disabled?.(modelingState, {} as never, props)).toBe(false)
-    sketchItem.onClick(props)
-    expect(modelingSend).toHaveBeenCalledWith({ type: 'Enter sketch' })
   })
 
   test('keeps the sketch-solve constraints dropdown on its default visible items before use', () => {

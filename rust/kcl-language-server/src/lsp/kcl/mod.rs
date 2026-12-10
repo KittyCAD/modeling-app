@@ -108,9 +108,9 @@ use crate::ModuleId;
 use crate::Program;
 use crate::SourceRange;
 use crate::docs::kcl_doc::ArgData;
+use crate::docs::kcl_doc::DocData;
 use crate::docs::kcl_doc::ModData;
 use crate::exec::KclValue;
-use crate::execution::cache;
 use crate::lsp::LspSuggestion;
 use crate::lsp::ToLspRange;
 use crate::lsp::backend::Backend as _;
@@ -280,8 +280,9 @@ impl Backend {
     fn is_in_sketch_block(ast: &crate::Program, position: usize) -> bool {
         let in_sketch_block = Cell::new(false);
         let _ = crate::walk::walk(&ast.ast, |node| {
-            if let crate::walk::Node::SketchBlock(sketch_block) = node
-                && SourceRange::from(&sketch_block.body).contains(position)
+            if let crate::walk::Node::CallExpressionKw(call) = node
+                && let Some(block) = call.sketch_block()
+                && SourceRange::from(block).contains(position)
             {
                 in_sketch_block.set(true);
                 return Ok::<bool, anyhow::Error>(false);
@@ -468,7 +469,10 @@ impl crate::lsp::backend::Backend for Backend {
 
     async fn inner_on_change(&self, params: TextDocumentItem, force: bool) {
         if force {
-            crate::bust_cache().await;
+            let cache = self.executor_ctx().await.as_ref().map(|ctx| ctx.cache.clone());
+            if let Some(cache) = cache {
+                cache.bust_cache().await;
+            }
         }
 
         let filename = params.uri.to_string();
@@ -768,7 +772,7 @@ impl Backend {
                                 }
                                 return get_modifier(vec![SemanticTokenModifier::DECLARATION]);
                             }
-                            crate::walk::Node::CallExpressionKw(call_expr) => {
+                            crate::walk::Node::CallExpressionKw(call_expr) if call_expr.sketch_block().is_none() => {
                                 let sr: SourceRange = (&call_expr.callee).into();
                                 if sr.contains(source_range.start()) {
                                     let mut ti = token_index.lock().map_err(|_| anyhow::anyhow!("mutex"))?;
@@ -934,7 +938,13 @@ impl Backend {
         // Use run_mock for mock contexts, run_with_caching for live contexts
         let result = if executor_ctx.is_mock() {
             executor_ctx
-                .run_mock(ast, &crate::execution::MockConfig::default())
+                .run_mock(
+                    ast,
+                    &crate::execution::MockConfig {
+                        use_prev_memory: false,
+                        ..Default::default()
+                    },
+                )
                 .await
         } else {
             executor_ctx.run_with_caching(ast.clone()).await
@@ -1174,7 +1184,7 @@ impl LanguageServer for Backend {
 
         match hover {
             Hover::Function { name, range } => {
-                let (sig, docs) = if let Some(Some(result)) = with_cached_var(&name, |value| {
+                let (sig, docs) = if let Some(Some(result)) = with_cached_var(self, &name, |value| {
                     match value {
                         // User-defined function
                         KclValue::Function { value, .. } if !value.is_std() => {
@@ -1291,7 +1301,7 @@ impl LanguageServer for Backend {
                 }),
                 range: Some(range),
             })),
-            Hover::Variable { name, ty: None, range } => Ok(with_cached_var(&name, |value| {
+            Hover::Variable { name, ty: None, range } => Ok(with_cached_var(self, &name, |value| {
                 let mut text: String = format!("```\n{name}");
                 if let Some(ty) = value.principal_type() {
                     text.push_str(&format!(": {}", ty.human_friendly_type()));
@@ -1863,13 +1873,25 @@ fn get_completions_from_stdlib_in_context(
             if should_skip_stdlib_doc(d, completions.contains_key(preferred), context) {
                 continue;
             }
-            let key = if context == StdlibCompletionContext::SketchBlock && is_sketch2_doc(d) {
+            let unqualify = context == StdlibCompletionContext::SketchBlock && is_sketch2_doc(d);
+            let key = if unqualify {
                 ci = rewrite_completion_for_sketch_block(ci);
                 strip_sketch2_prefix(preferred)
             } else {
                 preferred.to_owned()
             };
             completions.insert(key, ci);
+
+            if let DocData::Ty(ty) = d {
+                for variant in ty.variant_completion_items() {
+                    let variant = if unqualify {
+                        rewrite_completion_for_sketch_block(variant)
+                    } else {
+                        variant
+                    };
+                    completions.insert(variant.label.clone(), variant);
+                }
+            }
         }
     }
 
@@ -2022,16 +2044,187 @@ fn position_to_char_index(position: Position, code: &str) -> usize {
     std::cmp::min(char_position, end_of_file)
 }
 
-async fn with_cached_var<T>(name: &str, f: impl Fn(&KclValue) -> T) -> Option<T> {
-    let value = cache::read_old_memory_var(name).await?;
+async fn with_cached_var<T>(backend: &Backend, name: &str, f: impl Fn(&KclValue) -> T) -> Option<T> {
+    let cache = backend.executor_ctx().await.as_ref()?.cache.clone();
+    let value = cache.read_old_memory_var(name).await?;
     Some(f(&value))
 }
 
 #[cfg(test)]
 mod tests {
+    use std::panic::AssertUnwindSafe;
+
+    use futures::FutureExt;
     use pretty_assertions::assert_eq;
 
     use super::*;
+
+    // Close the connection before resuming an assertion failure or other panic.
+    async fn with_context<T>(
+        mut ctx: crate::execution::ExecutorContext,
+        test: impl AsyncFnOnce(&mut crate::execution::ExecutorContext) -> T,
+    ) -> T {
+        let result = AssertUnwindSafe(test(&mut ctx)).catch_unwind().await;
+        ctx.close().await;
+        match result {
+            Ok(value) => value,
+            Err(panic) => std::panic::resume_unwind(panic),
+        }
+    }
+
+    #[tokio::test]
+    async fn document_edits_release_previous_execution_memory() {
+        let server = crate::lsp::test_util::kcl_lsp_server_mock_execution().await.unwrap();
+        let ctx = server.executor_ctx().await.as_ref().unwrap().clone();
+        with_context(ctx, async |ctx| {
+            let mut baseline = None;
+            for position in 0..12 {
+                let text = format!(
+                    "@settings(kclVersion = 3.0)\nsketch001 = sketch(on = XY) {{\n\
+                     point1 = point(at = [var 1mm, var 2mm])\n\
+                     point2 = point(at = [var 3mm, var 2mm])\n\
+                     distance([point1, point2], labelPosition = [{position}mm, 11mm]) == 2mm\n}}\n"
+                );
+                server
+                    .inner_on_change(
+                        TextDocumentItem {
+                            uri: "file:///drag.kcl".parse().unwrap(),
+                            language_id: "kcl".to_owned(),
+                            version: position,
+                            text,
+                        },
+                        false,
+                    )
+                    .await;
+                let diagnostics = server.diagnostics_map.get("file:///drag.kcl");
+                assert!(
+                    diagnostics.as_ref().is_none_or(|items| items
+                        .iter()
+                        .all(|item| item.severity != Some(DiagnosticSeverity::ERROR))),
+                    "{diagnostics:?}"
+                );
+                let retained = crate::execution::cache::retained_environment_count(&ctx.cache)
+                    .await
+                    .unwrap();
+                let baseline = *baseline.get_or_insert(retained);
+                assert_eq!(
+                    retained, baseline,
+                    "previous label positions remain in memory after edit {position}"
+                );
+            }
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn document_edits_replace_cached_values_and_recover_after_errors() {
+        let server = crate::lsp::test_util::kcl_lsp_server_mock_execution().await.unwrap();
+        let ctx = server.executor_ctx().await.as_ref().unwrap().clone();
+        with_context(ctx, async |_| {
+            let initial =
+                Program::parse_no_errs("@settings(kclVersion = 3.0)\nremoved = 2\nanswer = removed\n").unwrap();
+            server.execute(&initial).await.unwrap();
+            assert_eq!(
+                with_cached_var(&server, "answer", KclValue::value_str).await,
+                Some(Some("2".to_owned()))
+            );
+
+            let invalid = Program::parse_no_errs("@settings(kclVersion = 3.0)\nanswer = removed\n").unwrap();
+            let error = server.execute(&invalid).await.unwrap_err();
+            assert!(error.error.message().contains("not defined"), "{error:?}");
+
+            let recovered =
+                Program::parse_no_errs("@settings(kclVersion = 3.0)\nfn value() { return 7 }\nanswer = value()\n")
+                    .unwrap();
+            server.execute(&recovered).await.unwrap();
+            assert_eq!(
+                with_cached_var(&server, "answer", KclValue::value_str).await,
+                Some(Some("7".to_owned()))
+            );
+            assert!(with_cached_var(&server, "removed", |_| ()).await.is_none());
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn document_edits_keep_imports_functions_and_hover_values_current() {
+        let server = crate::lsp::test_util::kcl_lsp_server_mock_execution().await.unwrap();
+        let project_directory =
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../kcl-lib/tests/import_constant");
+        let path = project_directory.join("hover.kcl");
+        let uri = url::Url::from_file_path(&path).unwrap();
+        let ctx = crate::execution::ExecutorContext::new_mock(Some(kcl_lib::ExecutorSettings {
+            project_directory: Some(kcl_lib::TypedPath(project_directory)),
+            current_file: Some(kcl_lib::TypedPath(path)),
+            ..Default::default()
+        }))
+        .await;
+        with_context(ctx, async |ctx| {
+            *server.executor_ctx.write().await = Some(ctx.clone());
+            for (version, offset) in [4, 8].into_iter().enumerate() {
+                let text = format!(
+                    "@settings(kclVersion = 3.0)\nimport three from \"export_constant.kcl\"\nfn value() {{ return three + {offset} }}\nanswer = value()\nanswer\n"
+                );
+                server
+                    .did_open(DidOpenTextDocumentParams {
+                        text_document: TextDocumentItem {
+                            uri: uri.clone(),
+                            language_id: "kcl".to_owned(),
+                            version: version as i32,
+                            text,
+                        },
+                    })
+                    .await;
+                let hover = server
+                    .hover(HoverParams {
+                        text_document_position_params: tower_lsp::lsp_types::TextDocumentPositionParams {
+                            text_document: tower_lsp::lsp_types::TextDocumentIdentifier { uri: uri.clone() },
+                            position: Position::new(4, 1),
+                        },
+                        work_done_progress_params: Default::default(),
+                    })
+                    .await
+                    .unwrap()
+                    .unwrap();
+                let HoverContents::Markup(contents) = hover.contents else {
+                    panic!("expected a value hover")
+                };
+                assert!(
+                    contents.value.contains(&format!("answer: number = {}", offset + 3)),
+                    "{contents:?}"
+                );
+            }
+        })
+        .await;
+    }
+
+    #[tokio::test]
+    async fn cached_variables_are_scoped_to_the_backend_session() {
+        let a = crate::lsp::test_util::kcl_lsp_server_mock_execution().await.unwrap();
+        let b = crate::lsp::test_util::kcl_lsp_server_mock_execution().await.unwrap();
+        let ctx_a = a.executor_ctx().await.as_ref().unwrap().clone();
+        let ctx_b = b.executor_ctx().await.as_ref().unwrap().clone();
+        for (ctx, source) in [
+            (&ctx_a, "@settings(kclVersion = 3.0)\nx = 2"),
+            (&ctx_b, "@settings(kclVersion = 3.0)\nx = 7"),
+        ] {
+            ctx.run_mock(
+                &Program::parse_no_errs(source).unwrap(),
+                &kcl_lib::MockConfig::default(),
+            )
+            .await
+            .unwrap();
+        }
+        assert_ne!(
+            with_cached_var(&a, "x", KclValue::value_str).await,
+            with_cached_var(&b, "x", KclValue::value_str).await,
+        );
+        ctx_a.cache.clear_mem_cache().await;
+        assert!(with_cached_var(&a, "x", |_| ()).await.is_none());
+        assert!(with_cached_var(&b, "x", |_| ()).await.is_some());
+        ctx_a.close().await;
+        ctx_b.close().await;
+    }
 
     #[test]
     fn test_position_to_char_index_first_line() {
@@ -2096,6 +2289,40 @@ return 42"#;
             !completions.contains_key("toRadians"),
             "module fn should NOT be keyed by bare short name"
         );
+    }
+
+    #[test]
+    fn stdlib_function_completion_labels_use_preferred_names() {
+        let stdlib = crate::docs::kcl_doc::walk_stdlib();
+        let completions = get_completions_from_stdlib(&stdlib).unwrap();
+
+        assert_eq!(completions["view::named"].label, "view::named");
+        assert_eq!(completions["units::toRadians"].label, "units::toRadians");
+        assert_eq!(completions["clone"].label, "clone");
+    }
+
+    #[test]
+    fn stdlib_enum_variant_completions_use_qualified_names() {
+        let stdlib = crate::docs::kcl_doc::walk_stdlib();
+        let completions = get_completions_from_stdlib(&stdlib).unwrap();
+
+        for label in [
+            "view::Orientation::Top",
+            "view::Visibility::Hide",
+            "view::Projection::Perspective",
+            "drawing::SheetSize::AnsiA",
+        ] {
+            let item = completions
+                .get(label)
+                .unwrap_or_else(|| panic!("missing completion for {label}"));
+            assert_eq!(item.label, label);
+            assert_eq!(item.kind, Some(CompletionItemKind::ENUM_MEMBER));
+            assert_eq!(item.insert_text.as_deref(), Some(label));
+            assert_eq!(item.insert_text_format, Some(InsertTextFormat::PLAIN_TEXT));
+        }
+
+        assert!(completions.contains_key("view::Orientation"));
+        assert!(!completions.contains_key("Top"));
     }
 
     #[test]

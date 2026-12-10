@@ -1,14 +1,43 @@
 name: E2E Tests
 
+# Due to test infrastructure scaling limitations, we do not automatically run
+# E2E tests on every push. Instead, PRs opt-in by applying the `run-e2e` label
+# once local development is complete. Remove the label to save CI costs if a PR
+# needs to undergo further changes. Consider only applying the label to the top
+# of large PR stacks.
+
 on:
   push:
     branches:
       - main
   pull_request:
+    types: [opened, synchronize, reopened, labeled]
   schedule:
     - cron: 0 * * * * # hourly
   workflow_call:
+    inputs:
+      url:
+        description: Base URL of the deployed web app to test against.
+        type: string
+        required: false
+        default: https://app.dev.zoo.dev
+      grep:
+        description: Custom Playwright filter (--grep=<regex>) to run just a subset of tests.
+        type: string
+        required: false
+        default: ""
   workflow_dispatch:
+    inputs:
+      url:
+        description: Base URL of the deployed web app to test against.
+        type: string
+        required: false
+        default: https://app.dev.zoo.dev
+      grep:
+        description: Custom Playwright filter (--grep=<regex>) to run just a subset of tests.
+        type: string
+        required: false
+        default: ""
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.head_ref || github.run_id }}
@@ -20,7 +49,18 @@ permissions:
   actions: read
 
 jobs:
+  e2e-enabled:
+    if: >-
+      github.event_name != 'pull_request' ||
+      contains(github.event.pull_request.labels.*.name, 'run-e2e') ||
+      contains(github.event.pull_request.labels.*.name, 'run-live-engine')
+    runs-on: namespace-profile-ubuntu-2-cores
+    steps:
+      - run: echo "E2E is enabled for this event"
+
   track-setup:
+    needs: [e2e-enabled]
+    if: ${{ !inputs.grep }}
     runs-on: namespace-profile-ubuntu-2-cores
     steps:
       - uses: actions/checkout@v7.0.1
@@ -63,12 +103,10 @@ jobs:
     secrets:
       TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
 
-  snapshots:
+  build-web:
     needs: [build-wasm]
-    name: e2e:snapshots
-    runs-on: namespace-profile-macos-8-cores
-    if: github.repository == 'kittycad/modeling-app'
-
+    if: ${{ !cancelled() && needs.build-wasm.result == 'success' && !inputs.grep }}
+    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
     steps:
       - uses: actions/create-github-app-token@v3
         id: app-token
@@ -107,7 +145,78 @@ jobs:
           mkdir rust/kcl-lib/bindings
           cp -r prepared-ts-rs-bindings/* rust/kcl-lib/bindings/
 
-      - uses: actions/setup-node@v7.0.0
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web app
+        run: npm run build:e2e:web
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: prepared-web-app
+          path: build/
+          if-no-files-found: error
+          retention-days: 7
+          overwrite: true
+
+  snapshots:
+    name: e2e:snapshots
+    needs: [build-web]
+    if: github.repository == 'kittycad/modeling-app'
+    runs-on: namespace-profile-macos-8-cores
+
+    env:
+      E2E_USE_PREBUILT_APP: '1'
+
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          app-id: ${{ secrets.MODELING_APP_GH_APP_ID }}
+          private-key: ${{ secrets.MODELING_APP_GH_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: kittycad/modeling-app # required for 'workflow_call'
+          token: ${{ steps.app-token.outputs.token }}
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: prepared-wasm
+          path: prepared-wasm
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: prepared-ts-rs-bindings
+          path: prepared-ts-rs-bindings
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: prepared-web-app
+          path: build
+
+      - name: Copy prepared Wasm
+        run: |
+          ls -R prepared-wasm
+          cp prepared-wasm/kcl_wasm_lib_bg.wasm public
+          mkdir rust/kcl-wasm-lib/pkg
+          cp prepared-wasm/kcl_wasm_lib* rust/kcl-wasm-lib/pkg
+
+      # build:wasm generates these ignored ts-rs files in rust/kcl-lib/bindings.
+      # Restore them here because StdLibCommands is imported as a runtime value.
+      - name: Copy prepared ts-rs bindings
+        run: |
+          ls -R prepared-ts-rs-bindings
+          mkdir rust/kcl-lib/bindings
+          cp -r prepared-ts-rs-bindings/* rust/kcl-lib/bindings/
+
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -118,7 +227,7 @@ jobs:
       - name: Download browser cache
         uses: actions/cache@v6.1.0
         with:
-          path: ~/.cache/ms-playwright/
+          path: ~/Library/Caches/ms-playwright
           key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
 
       - name: Install browsers
@@ -181,20 +290,13 @@ jobs:
         if: ${{ always() && steps.git-check.outputs.modified == 'true' }}
         shell: bash
         env:
-          GITHUB_ACTOR: ${{ github.actor }}
           GITHUB_HEAD_REF: ${{ github.head_ref }}
-          GITHUB_REPOSITORY: ${{ github.repository }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          git add e2e/playwright/snapshot-tests.spec.ts-snapshots
           git config --local user.email "github-actions[bot]@users.noreply.github.com"
           git config --local user.name "github-actions[bot]"
-          git remote set-url origin https://${GITHUB_ACTOR}:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git
-          git fetch origin
-          echo "${GITHUB_HEAD_REF}"
+          git fetch --no-tags --depth=1 origin "${GITHUB_HEAD_REF}:refs/remotes/origin/${GITHUB_HEAD_REF}"
           git checkout "${GITHUB_HEAD_REF}"
-          git commit --message "Update snapshots" || true
-          git push
+          git commit --no-verify --message "Update snapshots" || true
           git push origin "${GITHUB_HEAD_REF}"
 
       - name: Track teardown (snapshots)
@@ -209,29 +311,40 @@ jobs:
           CI_STEP: teardown
 
   web:
-    needs: [build-wasm]
+    name: e2e:web (${{ matrix.config.label }}, shard ${{ matrix.shardIndex }})
+    needs: [build-web]
+    if: ${{ !cancelled() && needs.build-web.result == 'success' && !inputs.grep }}
+    runs-on: ${{ matrix.config.os }}
+    continue-on-error: ${{ matrix.config.optional == true && github.repository != 'kittycad/modeling-app' }}
+    env:
+      E2E_USE_PREBUILT_APP: '1'
+      OS_NAME: ${{ contains(matrix.config.os, 'ubuntu') && 'ubuntu' || (contains(matrix.config.os, 'windows') && 'windows' || 'macos') }}
     strategy:
       fail-fast: false
       matrix:
-        shardIndex: [1, 2]
-        shardTotal: [2]
+        shardIndex: [1, 2, 3, 4, 5]
+        shardTotal: [5]
         config:
           - os: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
-            label: ubuntu
-            test_script: test:e2e:web
+            label: chrome
+            test_command: npm run test:e2e:web
             playwright_cache_path: ~/.cache/ms-playwright
-          - os: namespace-profile-macos-8-cores
-            label: macos
-            test_script: test:e2e:web:webkit
-            playwright_cache_path: ~/Library/Caches/ms-playwright
-          - os: namespace-profile-windows-8-cores
-            label: windows
-            test_script: test:e2e:web
-            playwright_cache_path: ~/AppData/Local/ms-playwright
-    runs-on: ${{ matrix.config.os }}
-    name: e2e:web (${{ matrix.config.label }}, shard ${{ matrix.shardIndex }})
-    env:
-      OS_NAME: ${{ contains(matrix.config.os, 'ubuntu') && 'ubuntu' || (contains(matrix.config.os, 'windows') && 'windows' || 'macos') }}
+        include:
+          - shardIndex: 1
+            shardTotal: 1
+            config:
+              os: namespace-profile-ubuntu-8-cores
+              label: firefox
+              test_command: xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" -- npm run test:e2e:web:firefox
+              playwright_cache_path: ~/.cache/ms-playwright
+          - shardIndex: 1
+            shardTotal: 1
+            config:
+              os: namespace-profile-macos-8-cores
+              label: webkit
+              test_command: npm run test:e2e:web:webkit
+              playwright_cache_path: ~/Library/Caches/ms-playwright
+              optional: true # WebKit coverage is non-blocking for external callers
 
     steps:
       - uses: actions/create-github-app-token@v3
@@ -256,6 +369,11 @@ jobs:
           name: prepared-ts-rs-bindings
           path: prepared-ts-rs-bindings
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: prepared-web-app
+          path: build
+
       - name: Copy prepared Wasm
         run: |
           ls -R prepared-wasm
@@ -271,7 +389,7 @@ jobs:
           mkdir rust/kcl-lib/bindings
           cp -r prepared-ts-rs-bindings/* rust/kcl-lib/bindings/
 
-      - uses: actions/setup-node@v7.0.0
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -295,8 +413,28 @@ jobs:
           GH_ACTIONS_AXIOM_TOKEN: ${{ secrets.GH_ACTIONS_AXIOM_TOKEN }}
           OS_NAME: ${{ env.OS_NAME }}
 
-      - run: npm run ${{ matrix.config.test_script }} -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
+      - name: Prepare engine cassettes
+        id: engine-cassettes
+        if: >-
+          matrix.config.label == 'chrome' &&
+          github.repository == 'KittyCAD/modeling-app' &&
+          (github.event_name == 'schedule' || github.event_name == 'push' ||
+          (github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository))
         env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          SHARD_INDEX: ${{ matrix.shardIndex }}
+          SHARD_TOTAL: ${{ matrix.shardTotal }}
+          FORCE_LIVE: ${{ github.event_name == 'schedule' || contains(github.event.pull_request.labels.*.name, 'run-live-engine') }}
+        run: bash .github/ci-cd-scripts/prepare-engine-cassettes.sh
+
+      - run: ${{ matrix.config.test_command }} -- --shard=${{ matrix.shardIndex }}/${{ matrix.shardTotal }}
+        env:
+          ZDS_VCR_DIR: ${{ steps.engine-cassettes.outputs.directory }}
+          ZDS_VCR_RECORDINGS: ${{ steps.engine-cassettes.outputs.recordings }}
+          ZDS_VCR_LIVE: ${{ steps.engine-cassettes.outputs.live }}
           VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
           TAB_API_URL: ${{ vars.TAB_API_URL }}
           TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
@@ -315,6 +453,90 @@ jobs:
           retention-days: 30
           overwrite: true
 
+      - name: Verify fresh engine cassette
+        id: verify-engine-cassette
+        if: ${{ !cancelled() && steps.engine-cassettes.outputs.recordings != '' }}
+        env:
+          ZDS_VCR_DIR: ${{ steps.engine-cassettes.outputs.recordings }}
+          ZDS_VCR_VERIFY: 'true'
+          VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
+          TAB_API_URL: ${{ vars.TAB_API_URL }}
+          TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
+          CI_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CI_PR_NUMBER: ${{ github.event.pull_request.number }}
+          CI_SUITE: e2e:web
+          TARGET: web
+        run: |
+          if compgen -G "$ZDS_VCR_DIR/*.json" > /dev/null; then
+            npm run test:e2e:web -- --grep=@vcr --retries=0 --output=test-results/vcr-verification
+            for recording in "$ZDS_VCR_DIR"/*.json; do
+              if [[ ! -f "$recording.verified" ]]; then
+                echo "::error::Replay verification did not run for $(basename "$recording")"
+                exit 1
+              fi
+            done
+            echo "verified=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload failed cassette verification diagnostics
+        if: ${{ !cancelled() && steps.verify-engine-cassette.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: engine-cassette-verification-shard-${{ matrix.shardIndex }}
+          path: test-results/vcr-verification/
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+
+      - name: Upload fresh engine cassettes
+        if: ${{ !cancelled() && steps.verify-engine-cassette.outputs.verified == 'true' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.engine-cassettes.outputs.name }}
+          path: ${{ steps.engine-cassettes.outputs.recordings }}/*.json
+          if-no-files-found: ignore
+          retention-days: 7
+          overwrite: true
+
+      # Run once against an isolated fault build, never the prepared shipping Wasm.
+
+      - name: Use Rust toolchain for Wasm recovery
+        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
+        run: cp rust/rust-toolchain.toml rust-toolchain.toml
+
+      - name: Install Rust for Wasm recovery
+        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        with:
+          cache: false
+          rustflags: ''
+
+      - name: Install Wasm pack for recovery
+        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
+        uses: taiki-e/install-action@c30ba1cbe2face7f695d394a2c95af204d417b29
+        with:
+          tool: wasm-pack
+
+      - name: Build isolated Wasm recovery app
+        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
+        run: bash scripts/build-wasm-fault-injection.sh
+
+      - name: Test genuine Wasm panic recovery
+        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
+        run: npx playwright test --config=playwright.wasm-recovery.config.ts
+        env:
+          NODE_ENV: development
+          VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
+
+      - name: Upload Wasm recovery evidence
+        if: ${{ !cancelled() && matrix.config.label == 'chrome' && matrix.shardIndex == 1 }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-wasm-recovery-${{ github.sha }}
+          path: test-results/wasm-recovery/
+          include-hidden-files: true
+          retention-days: 30
+
       - name: Track teardown (web)
         if: always()
         shell: bash
@@ -328,25 +550,30 @@ jobs:
           CI_STEP: teardown
 
   desktop:
+    name: e2e:desktop (${{ contains(matrix.os, 'ubuntu') && 'ubuntu' || (contains(matrix.os, 'windows') && 'windows' || 'macos') }}, shard ${{ matrix.shardIndex }})
     needs: [build-wasm]
+    if: ${{ !cancelled() && needs.build-wasm.result == 'success' && !inputs.grep }}
+    runs-on: ${{ matrix.os }}
+    env:
+      OS_NAME: ${{ contains(matrix.os, 'ubuntu') && 'ubuntu' || (contains(matrix.os, 'windows') && 'windows' || 'macos') }}
     strategy:
       fail-fast: false
       matrix:
         os:
           - namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
-        shardIndex: [1, 2, 3, 4, 5, 6, 7, 8]
-        shardTotal: [8]
+        shardIndex: [1, 2, 3, 4, 5, 6]
+        shardTotal: [6]
+        playwright_cache_path:
+          - ~/.cache/ms-playwright
         include:
           - os: namespace-profile-macos-8-cores
             shardIndex: 1
             shardTotal: 1
+            playwright_cache_path: ~/Library/Caches/ms-playwright
           - os: namespace-profile-windows-8-cores
             shardIndex: 1
             shardTotal: 1
-    runs-on: ${{ matrix.os }}
-    name: e2e:desktop (${{ contains(matrix.os, 'ubuntu') && 'ubuntu' || (contains(matrix.os, 'windows') && 'windows' || 'macos') }}, shard ${{ matrix.shardIndex }})
-    env:
-      OS_NAME: ${{ contains(matrix.os, 'ubuntu') && 'ubuntu' || (contains(matrix.os, 'windows') && 'windows' || 'macos') }}
+            playwright_cache_path: ~/AppData/Local/ms-playwright
 
     steps:
       - uses: actions/checkout@v7.0.1
@@ -378,7 +605,7 @@ jobs:
           mkdir rust/kcl-lib/bindings
           cp -r prepared-ts-rs-bindings/* rust/kcl-lib/bindings/
 
-      - uses: actions/setup-node@v7.0.0
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -386,10 +613,13 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
+      - name: Install Electron binary
+        run: npx --no-install install-electron
+
       - name: Download browser cache
         uses: actions/cache@v6.1.0
         with:
-          path: ~/.cache/ms-playwright/
+          path: ${{ matrix.playwright_cache_path }}
           key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
 
       - name: Install browsers
@@ -424,7 +654,7 @@ jobs:
           shell: bash
           command: .github/ci-cd-scripts/playwright-electron.sh ${{matrix.shardIndex}} ${{matrix.shardTotal}} ${{ env.OS_NAME }}
           timeout_minutes: 15
-          max_attempts: 5
+          max_attempts: 3
         env:
           FAIL_ON_CONSOLE_ERRORS: true
           VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
@@ -469,13 +699,14 @@ jobs:
 
   vercel:
     name: e2e:web (vercel)
-    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
+    needs: [e2e-enabled]
     if: github.repository == 'kittycad/modeling-app' && (github.event_name == 'pull_request' || (github.event_name == 'push' && github.ref_name == 'main'))
+    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
 
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - uses: actions/setup-node@v7.0.0
+      - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -486,7 +717,7 @@ jobs:
       - name: Download browser cache
         uses: actions/cache@v6.1.0
         with:
-          path: ~/.cache/ms-playwright/
+          path: ~/.cache/ms-playwright
           key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
 
       - name: Install browsers
@@ -539,6 +770,69 @@ jobs:
         if: ${{ !cancelled() && (success() || failure()) }}
         with:
           name: playwright-report-vercel-${{ github.sha }}
+          path: playwright-report/
+          include-hidden-files: true
+          retention-days: 30
+          overwrite: true
+
+  custom:
+    name: e2e:web (custom)
+    if: ${{ inputs.grep }}
+    runs-on: namespace-profile-ubuntu-8-cores
+    env:
+      VERCEL_BASE_URL: ${{ inputs.url }}
+
+    steps:
+      - uses: actions/create-github-app-token@v3
+        id: app-token
+        with:
+          app-id: ${{ secrets.MODELING_APP_GH_APP_ID }}
+          private-key: ${{ secrets.MODELING_APP_GH_APP_PRIVATE_KEY }}
+          owner: ${{ github.repository_owner }}
+
+      - uses: actions/checkout@v7.0.1
+        with:
+          repository: kittycad/modeling-app # required for 'workflow_call'
+          token: ${{ steps.app-token.outputs.token }}
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download browser cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+
+      - name: Install browsers
+        run: npm run playwright install --with-deps
+
+      - name: Check Vercel
+        run: .github/ci-cd-scripts/check-vercel.sh
+        env:
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+
+      - run: npm run test:e2e:web -- --grep="${{ inputs.grep }}"
+        env:
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
+          VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
+          TAB_API_URL: ${{ vars.TAB_API_URL }}
+          TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
+          CI_COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+          CI_PR_NUMBER: ${{ github.event.pull_request.number }}
+          CI_SUITE: e2e:web
+          TARGET: web
+
+      - name: Upload Playwright report
+        uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() && (success() || failure()) }}
+        with:
+          name: playwright-report-custom-${{ github.sha }}
           path: playwright-report/
           include-hidden-files: true
           retention-days: 30

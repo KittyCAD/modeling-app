@@ -53,12 +53,18 @@ import type { SettingsActorType } from '@src/machines/settingsMachine'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { ProjectLibrarySettingDefaultPolicy } from '@src/registry/contracts/projectLibraries'
 import { resolveProjectLibrarySettingDefaults } from '@src/registry/contracts/projectLibraries'
+import {
+  getViewportPostEffect,
+  isViewportRendering,
+  viewportRenderingFromStoredValue,
+} from '@src/lib/settings/viewportRendering'
 import decamelize from 'decamelize'
 import { NIL as uuidNIL, v4 } from 'uuid'
 
 const INITIALISM_MAPPING: Record<string, string> = {
   api: 'API',
   id: 'ID',
+  ssao: 'SSAO',
   ui: 'UI',
   url: 'URL',
 }
@@ -485,6 +491,14 @@ const USER_APP_ONLY_SETTINGS_SECTIONS = [
   ]),
   defineAppOnlySection('modeling', [
     defineMappedAppOnlyField(
+      { category: 'modeling', field: 'viewportRendering' },
+      'viewport_rendering',
+      {
+        fromToml: viewportRenderingFromStoredValue,
+        toToml: (value) => (isViewportRendering(value) ? value : 'default'),
+      }
+    ),
+    defineMappedAppOnlyField(
       { category: 'modeling', field: 'mouseControls' },
       'mouse_controls',
       {
@@ -507,8 +521,8 @@ const USER_APP_ONLY_SETTINGS_SECTIONS = [
       'enable_touch_controls'
     ),
     defineBooleanAppOnlyField(
-      { category: 'modeling', field: 'useSketchSolveMode' },
-      'use_sketch_solve_mode'
+      { category: 'modeling', field: 'useLocalRenderer' },
+      'use_local_renderer'
     ),
     defineBooleanAppOnlyField(
       { category: 'modeling', field: 'showSketchGrid' },
@@ -558,6 +572,16 @@ const USER_APP_ONLY_SETTINGS_SECTIONS = [
     ),
   ]),
   defineAppOnlySection('layout', [
+    defineMappedAppOnlyField(
+      { category: 'layout', field: 'paneOpenBehavior' },
+      'tab_open_behavior',
+      {
+        fromToml: (value) =>
+          value === 'multiple' || value === 'single' ? value : undefined,
+        toToml: (value) =>
+          value === 'multiple' || value === 'single' ? value : undefined,
+      }
+    ),
     defineLayoutsAppOnlyField(
       { category: 'layout', field: 'configs' },
       'configs'
@@ -635,6 +659,16 @@ export function configurationToSettingsPayload(
   configuration: DeepPartial<Configuration>,
   extensionSettings: ResolvedExtensionSettings = {}
 ): DeepPartial<SaveSettingsPayload> {
+  const storedStyle = getTomlSettingsSection(
+    configuration?.settings,
+    'modeling'
+  )?.viewport_rendering
+  const enableSSAO =
+    storedStyle === 'ssao'
+      ? true
+      : storedStyle === 'noeffect'
+        ? false
+        : toUndefinedIfNull(configuration?.settings?.modeling?.enable_ssao)
   const payload = mergeSettingsPayloads(
     {
       app: {
@@ -658,9 +692,7 @@ export function configurationToSettingsPayload(
         highlightEdges: toUndefinedIfNull(
           configuration?.settings?.modeling?.highlight_edges
         ),
-        enableSSAO: toUndefinedIfNull(
-          configuration?.settings?.modeling?.enable_ssao
-        ),
+        enableSSAO,
         backfaceColor: toUndefinedIfNull(
           configuration?.settings?.modeling?.backface_color
         ),
@@ -818,7 +850,6 @@ export function projectConfigurationToSettingsPayload(
       modeling: {
         defaultUnit: configuration?.settings?.modeling?.base_unit ?? undefined,
         highlightEdges: configuration?.settings?.modeling?.highlight_edges,
-        enableSSAO: configuration?.settings?.modeling?.enable_ssao,
         fixedSizeGrid: toUndefinedIfNull(
           configuration?.settings?.modeling?.fixed_size_grid
         ),
@@ -856,7 +887,6 @@ export function settingsPayloadToProjectConfiguration(
   const typedModelingSection = compactRecord({
     base_unit: configuration?.modeling?.defaultUnit,
     highlight_edges: configuration?.modeling?.highlightEdges,
-    enable_ssao: configuration?.modeling?.enableSSAO,
     fixed_size_grid: configuration?.modeling?.fixedSizeGrid,
   })
 
@@ -955,25 +985,20 @@ export interface AppSettings {
   configuration: DeepPartial<Configuration>
 }
 
-/**
- * Finds the TOML settings files for user-level (and project-level if projectPath is provided)
- * settings, deserialize them and validate them, serialize and write the validated TOML back to the locations,
- * and return the settings object and the raw "configuration" object returned from WASM.
- *
- * Relies on WASM for TOML de/serialization.
- */
-export async function loadAndValidateSettings(
+export interface SettingsLoadOptions {
+  defaultProjectLibraries?: readonly ProjectLibrarySetting[]
+  projectLibrarySettingDefaultPolicies?: readonly ProjectLibrarySettingDefaultPolicy[]
+  extensionSettings?: ResolvedExtensionSettings
+  projectPath?: string
+  projectReadOnly?: boolean
+  projectSignal?: AbortSignal
+}
+
+/** Read and validate settings without creating or rewriting a project's identity. */
+export async function readAndValidateSettings(
   fileOperations: FileOperationsRegistryService,
   initPromise: Promise<ModuleType> | ModuleType,
-  projectPathOrOptions:
-    | string
-    | {
-        defaultProjectLibraries?: readonly ProjectLibrarySetting[]
-        projectLibrarySettingDefaultPolicies?: readonly ProjectLibrarySettingDefaultPolicy[]
-        extensionSettings?: ResolvedExtensionSettings
-        projectPath?: string
-      }
-    | undefined = {}
+  projectPathOrOptions: string | SettingsLoadOptions | undefined = {}
 ): Promise<AppSettings> {
   const options =
     typeof projectPathOrOptions === 'string'
@@ -984,6 +1009,7 @@ export async function loadAndValidateSettings(
     projectLibrarySettingDefaultPolicies = [],
     extensionSettings = {},
     projectPath,
+    projectSignal,
   } = options
   // Make sure we have wasm initialized.
   const wasmInstance = await initPromise
@@ -1030,36 +1056,16 @@ export async function loadAndValidateSettings(
 
   // Load the project settings if they exist
   if (projectPath) {
-    let projectSettings = await readProjectSettingsFile(
+    projectSignal?.throwIfAborted()
+    const projectSettings = await readProjectSettingsFile(
       fileOperations,
       projectPath,
       wasmInstance
     )
 
+    projectSignal?.throwIfAborted()
     if (err(projectSettings)) {
       return Promise.reject(new Error('Invalid project settings'))
-    }
-
-    if (
-      !projectSettings.settings?.meta?.id ||
-      projectSettings.settings.meta.id === uuidNIL
-    ) {
-      projectSettings = setProjectConfigurationId(projectSettings, v4())
-      const projectTomlString = serializeProjectConfiguration(
-        projectSettings,
-        wasmInstance
-      )
-      if (err(projectTomlString)) {
-        return Promise.reject(
-          new Error('Could not serialize project configuration')
-        )
-      }
-
-      await overwriteProjectTomlWithNewSettings(
-        fileOperations,
-        projectPath,
-        projectTomlString
-      )
     }
 
     const projectSettingsPayload = projectSettings
@@ -1082,6 +1088,58 @@ export async function loadAndValidateSettings(
     settings: settingsNext,
     configuration: appSettingsPayload,
   }
+}
+
+/**
+ * Legacy route adapter: keep its existing local-ID initialization while callers
+ * migrate to the reader above. Zookeeper's conversation store currently relies
+ * on that ID being present before it connects.
+ * TODO: initialize identity at explicit remote use in the cloud/Zookeeper concern,
+ * then remove this adapter. Merely reading a local project's settings needs no ID.
+ */
+export async function loadAndValidateSettings(
+  fileOperations: FileOperationsRegistryService,
+  initPromise: Promise<ModuleType> | ModuleType,
+  projectPathOrOptions: string | SettingsLoadOptions | undefined = {}
+): Promise<AppSettings> {
+  const result = await readAndValidateSettings(
+    fileOperations,
+    initPromise,
+    projectPathOrOptions
+  )
+  const options =
+    typeof projectPathOrOptions === 'string'
+      ? { projectPath: projectPathOrOptions }
+      : projectPathOrOptions
+  const { projectPath, projectReadOnly, projectSignal } = options
+  const existingId = result.settings.meta.id.project
+  if (!projectPath || projectReadOnly || (existingId && existingId !== uuidNIL))
+    return result
+  projectSignal?.throwIfAborted()
+  const wasm = await initPromise
+  const configuration = await readProjectSettingsFile(
+    fileOperations,
+    projectPath,
+    wasm
+  )
+  projectSignal?.throwIfAborted()
+  const id = configuration.settings?.meta?.id
+  if (id && id !== uuidNIL) return result
+  const nextId = v4()
+  const contents = serializeProjectConfiguration(
+    setProjectConfigurationId(configuration, nextId),
+    wasm
+  )
+  if (contents instanceof Error) return Promise.reject(contents)
+  projectSignal?.throwIfAborted()
+  await overwriteProjectTomlWithNewSettings(
+    fileOperations,
+    projectPath,
+    contents,
+    projectSignal
+  )
+  result.settings.meta.id.project = nextId
+  return result
 }
 
 /**
@@ -1140,7 +1198,8 @@ export async function saveSettings(
   initPromise: Promise<ModuleType>,
   allSettings: SettingsType,
   extensionSettings: ResolvedExtensionSettings = {},
-  projectPath?: string
+  projectPath?: string,
+  projectSignal?: AbortSignal
 ) {
   // Make sure we have wasm initialized.
   const wasmInstance = await initPromise
@@ -1173,6 +1232,7 @@ export async function saveSettings(
     return
   }
 
+  projectSignal?.throwIfAborted()
   // Get the project settings.
   const jsProjectSettings = getChangedSettingsAtLevel(allSettings, 'project')
   const existingProjectSettings = await readProjectSettingsFile(
@@ -1196,11 +1256,13 @@ export async function saveSettings(
     return
   }
 
+  projectSignal?.throwIfAborted()
   // Write the project settings.
   await overwriteProjectTomlWithNewSettings(
     fileOperations,
     projectPath,
-    projectTomlString
+    projectTomlString,
+    projectSignal
   )
 }
 
@@ -1236,7 +1298,8 @@ export function getChangedSettingsAtLevel(
 }
 
 export function getAllCurrentSettings(
-  allSettings: SettingsType
+  allSettings: SettingsType,
+  { reactive = false }: { reactive?: boolean } = {}
 ): SaveSettingsPayload {
   const currentSettings = {} as SaveSettingsPayload
   const currentSettingsRecord = currentSettings as Record<
@@ -1250,7 +1313,9 @@ export function getAllCurrentSettings(
       }
       currentSettingsRecord[category] = {
         ...currentSettingsRecord[category],
-        [setting]: settingValue.current,
+        [setting]: reactive
+          ? settingValue.currentSignal.value
+          : settingValue.current,
       }
     }
   }
@@ -1303,8 +1368,10 @@ export function setSettingsAtLevel(
 export function shouldHideSetting(
   setting: Setting<unknown>,
   settingsLevel: SettingsLevel,
+  settings: SettingsType,
   hasFeature?: (feature: Feature) => boolean
 ): boolean {
+  if (setting.hideWhenDisabled && !setting.isEnabled(settings)) return true
   // Async functions should have been resolved in loadAndValidateSettings,
   // but if we encounter one (shouldn't happen), default to hidden
   const hideOnPlatform = setting.hideOnPlatform
@@ -1333,9 +1400,15 @@ export function shouldHideSetting(
 export function shouldShowSettingInput(
   setting: Setting<unknown>,
   settingsLevel: SettingsLevel,
+  settings: SettingsType,
   hasFeature?: (feature: Feature) => boolean
 ): boolean {
-  const isHidden = shouldHideSetting(setting, settingsLevel, hasFeature)
+  const isHidden = shouldHideSetting(
+    setting,
+    settingsLevel,
+    settings,
+    hasFeature
+  )
   if (isHidden) {
     return false
   }
@@ -1383,9 +1456,22 @@ export function getSettingsFromActorContext(
   return settings
 }
 
-export function jsAppSettings(s: SettingsType | SettingsActorType) {
+export function jsAppSettings(
+  s: SettingsType | SettingsActorType,
+  options: { reactive?: boolean } = {}
+) {
   const settings = 'send' in s ? getSettingsFromActorContext(s) : s
-  return settingsPayloadToConfiguration(getAllCurrentSettings(settings))
+  const payload = getAllCurrentSettings(settings, options)
+  // Rust uses SSAO for streaming only. The local renderer reads the saved
+  // preference directly, including while a renderer restart is pending.
+  const read = <T>(setting: Setting<T>): T =>
+    options.reactive ? setting.currentSignal.value : setting.current
+  payload.modeling.enableSSAO =
+    getViewportPostEffect(
+      read(settings.modeling.viewportRendering),
+      read(settings.modeling.enableSSAO)
+    ) === 'ssao'
+  return settingsPayloadToConfiguration(payload)
 }
 
 /**

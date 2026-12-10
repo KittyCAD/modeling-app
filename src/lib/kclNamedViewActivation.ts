@@ -1,36 +1,23 @@
-import type { CameraViewState } from '@kittycad/lib'
 import type { ModulePath } from '@rust/kcl-lib/bindings/ModulePath'
 import { effect, signal } from '@preact/signals-core'
 import toast from 'react-hot-toast'
 
 import type { KclManager } from '@src/lang/KclManager'
-import type { KclNamedView } from '@src/lang/std/kclNamedViews'
-import {
-  KCL_DEFAULT_VIEW_NAME,
-  engineIdsForVisibility,
-  getViewUniverse,
-  listNamedViews,
-  visibilityForKclDefault,
-  visibilityForView,
-} from '@src/lang/std/kclNamedViews'
+import type { ResolvedNamedView } from '@rust/kcl-lib/bindings/ResolvedNamedView'
 import type { ExecState } from '@src/lang/wasm'
-import { getAllOperations } from '@src/lang/wasm'
-import { NAMED_VIEWS_UI_FEATURE_FLAG } from '@src/lib/constants'
-import { applyNamedViewCamera } from '@src/lib/kclNamedViewCamera'
-import { hiddenArtifactIdsFromOperations } from '@src/lib/operations'
-import { err, reportRejection } from '@src/lib/trap'
+import {
+  applyNamedViewCamera,
+  onCameraMoved,
+} from '@src/lib/kclNamedViewCamera'
+import { resetCameraPosition } from '@src/lib/resetCameraPosition'
+import { reportRejection } from '@src/lib/trap'
+import { getKclDefaultViewName } from '@src/lib/wasm_lib_wrapper'
 import type { modelingMachine } from '@src/machines/modelingMachine'
 import type { StateFrom } from 'xstate'
 
 export type ActivationTarget =
   | { kind: 'kclDefault' } // `kclDefault` is computed, so it carries no artifact.
-  | { kind: 'declared'; view: KclNamedView }
-
-export function hasNamedViewsUi(): boolean {
-  return (
-    window.app?.userFeatures.has(NAMED_VIEWS_UI_FEATURE_FLAG, false) ?? false
-  )
-}
+  | { kind: 'declared'; view: ResolvedNamedView }
 
 export function isSketchSessionOpen(
   state: StateFrom<typeof modelingMachine> | null | undefined
@@ -41,30 +28,25 @@ export function isSketchSessionOpen(
   )
 }
 
-export type ActiveView = {
+type DeclaredViewIdentity = {
   name: string
   moduleKey: string | undefined
 }
 
-/**
- * The active view, or null for `Default View`.
- */
-export const activeViewSignal = signal<ActiveView | null>(null)
+export type ActiveView = DeclaredViewIdentity | 'kclDefault'
 
 /**
- * The camera as it was before the active view moved it.
- *
- * Null while `Default View` is active. Held here rather than in
- * `CameraControls.oldCameraState`, which is owned by the idle-reconnect.
+ * The active view, or null when no view is selected.
  */
-let preActivationCamera: CameraViewState | null = null
+export const activeViewSignal = signal<ActiveView | null>('kclDefault')
 
 let stopReapplyEffect: (() => void) | null = null
+let stopCameraChangeListener: (() => void) | null = null
 
 export function resetNamedViewSession(): void {
   stopReapplyEffect?.()
   stopReapplyEffect = null
-  preActivationCamera = null
+  stopTrackingActiveViewCamera()
   activeViewSignal.value = null
 }
 
@@ -80,7 +62,12 @@ export function isSameView(
   left: ActiveView | null,
   right: ActiveView | null
 ): boolean {
-  if (left === null || right === null) {
+  if (
+    left === null ||
+    right === null ||
+    left === 'kclDefault' ||
+    right === 'kclDefault'
+  ) {
     return left === right
   }
 
@@ -94,91 +81,88 @@ export async function activateNamedView({
   target: ActivationTarget
   kclManager: KclManager
 }): Promise<void> {
-  if (!hasNamedViewsUi() || !kclManager.engineCommandManager.isReady) {
+  if (!kclManager.engineCommandManager.isReady) {
     return
   }
 
-  if (target.kind === 'declared') {
-    await savePreActivationCamera(kclManager)
+  const batch = kclManager.execState.namedViews?.batch
+  if (target.kind === 'declared' && !batch?.namedViews.includes(target.view)) {
+    return
   }
 
-  await applyVisibility({
-    target,
-    execState: kclManager.execState,
-    kclManager,
-  })
+  await applyVisibility(
+    target.kind === 'declared' ? target.view.visibility : batch?.defaultView,
+    kclManager
+  )
 
+  await applyAndTrackCamera(target, kclManager)
   if (target.kind === 'declared') {
-    await applyNamedViewCamera({
-      camera: target.view.artifact.camera,
-      sceneInfra: kclManager.sceneInfra,
-      engineCommandManager: kclManager.engineCommandManager,
-    })
     installReapplyEffect(kclManager)
-  } else {
-    await restorePreActivationCamera(kclManager)
   }
 
   activeViewSignal.value =
     target.kind === 'kclDefault'
-      ? null
+      ? 'kclDefault'
       : {
-          name: target.view.artifact.name,
-          moduleKey: moduleKeyOf(target.view.modulePath),
+          name: target.view.info.name,
+          moduleKey: moduleKeyOf(target.view.info.modulePath),
         }
 }
 
-async function applyVisibility({
-  target,
-  execState,
-  kclManager,
-}: {
-  target: ActivationTarget
-  execState: ExecState
+async function applyAndTrackCamera(
+  target: ActivationTarget,
   kclManager: KclManager
-}): Promise<void> {
-  const artifactGraph = execState.artifactGraph
-  const universe = getViewUniverse(artifactGraph)
+): Promise<void> {
+  // Applying or restoring a named view must not count as navigating away.
+  stopTrackingActiveViewCamera()
+  try {
+    if (target.kind === 'declared') {
+      await applyNamedViewCamera({
+        camera: target.view.cameraIntent,
+        sceneInfra: kclManager.sceneInfra,
+      })
+    } else {
+      await resetCameraPosition({
+        sceneInfra: kclManager.sceneInfra,
+        settingsActor: kclManager.systemDeps.settings,
+      })
+    }
+  } finally {
+    startTrackingActiveViewCamera(kclManager)
+  }
+}
 
-  const visibility =
-    target.kind === 'kclDefault'
-      ? visibilityForKclDefault({
-          universe,
-          hiddenIds: hiddenArtifactIdsFromOperations(
-            getAllOperations(execState.operations)
-          ),
-        })
-      : visibilityForView({ universe, view: target.view.artifact })
+export function stopTrackingActiveViewCamera(): void {
+  stopCameraChangeListener?.()
+  stopCameraChangeListener = null
+}
 
-  await kclManager.engineCommandManager.setObjectsHidden(
-    engineIdsForVisibility({ visibility, universe, artifactGraph })
+export function startTrackingActiveViewCamera(kclManager: KclManager): void {
+  stopTrackingActiveViewCamera()
+  stopCameraChangeListener = onCameraMoved(
+    kclManager.sceneInfra.camControls,
+    () => {
+      const hadActiveView = activeViewSignal.peek() !== null
+      resetNamedViewSession()
+      if (!hadActiveView || !kclManager.engineCommandManager.isReady) return
+
+      applyVisibility(
+        kclManager.execState.namedViews?.batch.defaultView,
+        kclManager
+      ).catch(reportRejection)
+    }
   )
 }
 
-async function savePreActivationCamera(kclManager: KclManager): Promise<void> {
-  if (preActivationCamera !== null) {
-    return
-  }
-
-  const view = await kclManager.sceneInfra.camControls.getCameraView()
-  if (err(view)) {
-    return
-  }
-
-  preActivationCamera = view
-}
-
-async function restorePreActivationCamera(
+async function applyVisibility(
+  visibility: ResolvedNamedView['visibility'] | undefined,
   kclManager: KclManager
-): Promise<boolean> {
-  const view = preActivationCamera
-  if (view === null) {
-    return false
-  }
+): Promise<void> {
+  if (visibility === undefined) return
 
-  preActivationCamera = null
-  await kclManager.sceneInfra.camControls.setCameraView(view)
-  return true
+  await kclManager.engineCommandManager.setObjectsHidden(
+    new Map(Object.entries(visibility))
+  )
 }
 
 /** Installs the effect that reapplies the active view after each execution. */
@@ -187,15 +171,17 @@ function installReapplyEffect(kclManager: KclManager): void {
     return
   }
 
-  let lastSeenGeneration = kclManager.engineSceneGenerationSignal.peek()
+  let lastAppliedGeneration = kclManager.engineSceneGenerationSignal.peek()
 
   stopReapplyEffect = effect(() => {
     const generation = kclManager.engineSceneGenerationSignal.value
-    if (generation === lastSeenGeneration) {
+    // reapplyActiveView does nothing while a sketch is open, so wait for it to close.
+    const sketchOpen = isSketchSessionOpen(kclManager.modelingStateSignal.value)
+    if (generation === lastAppliedGeneration || sketchOpen) {
       return
     }
 
-    lastSeenGeneration = generation
+    lastAppliedGeneration = generation
     reapplyActiveView(kclManager).catch(reportRejection)
   })
 }
@@ -206,18 +192,18 @@ async function reapplyActiveView(kclManager: KclManager): Promise<void> {
     return
   }
 
-  const { active, execState, view } = context
+  const { active, batch, view } = context
 
   if (view === undefined) {
-    await fallBackToKclDefault({ active, execState, kclManager })
+    await fallBackToKclDefault({
+      active,
+      visibility: batch.defaultView,
+      kclManager,
+    })
     return
   }
 
-  await applyVisibility({
-    target: { kind: 'declared', view },
-    execState,
-    kclManager,
-  })
+  await applyVisibility(view.visibility, kclManager)
 }
 
 export async function reapplyActiveViewAfterReconnect(
@@ -229,44 +215,36 @@ export async function reapplyActiveViewAfterReconnect(
     return false
   }
 
-  const { active, execState, view } = context
+  const { active, batch, view } = context
 
   if (view === undefined) {
     return fallBackToKclDefault({
       active,
-      execState,
+      visibility: batch.defaultView,
       kclManager,
       restoreCamera,
     })
   }
 
-  await applyVisibility({
-    target: { kind: 'declared', view },
-    execState,
-    kclManager,
-  })
+  await applyVisibility(view.visibility, kclManager)
   if (!restoreCamera) {
     return false
   }
-  await applyNamedViewCamera({
-    camera: view.artifact.camera,
-    sceneInfra: kclManager.sceneInfra,
-    engineCommandManager: kclManager.engineCommandManager,
-  })
+  await applyAndTrackCamera({ kind: 'declared', view }, kclManager)
 
   return true
 }
 
 function reapplyContext(kclManager: KclManager): {
-  active: ActiveView
-  execState: ExecState
-  view: KclNamedView | undefined
+  active: DeclaredViewIdentity
+  batch: NonNullable<ExecState['namedViews']>['batch']
+  view: ResolvedNamedView | undefined
 } | null {
   const active = activeViewSignal.peek()
 
   if (
     active === null ||
-    !hasNamedViewsUi() ||
+    active === 'kclDefault' ||
     !kclManager.engineCommandManager.isReady ||
     kclManager.errors.length > 0 ||
     isSketchSessionOpen(kclManager.modelingState)
@@ -274,54 +252,57 @@ function reapplyContext(kclManager: KclManager): {
     return null
   }
 
-  const execState = kclManager.execState
+  const execution = kclManager.execState.namedViews
+  if (execution === null) return null
 
-  return { active, execState, view: findDeclaredView({ active, execState }) }
-}
-
-/** Returns the view an ActiveView names, or undefined once it is gone. */
-function findDeclaredView({
-  active,
-  execState,
-}: {
-  active: ActiveView
-  execState: ExecState
-}): KclNamedView | undefined {
-  return listNamedViews({
-    artifactGraph: execState.artifactGraph,
-    filenames: execState.filenames,
-  }).find((view) =>
-    isSameView(
-      { name: view.artifact.name, moduleKey: moduleKeyOf(view.modulePath) },
-      active
-    )
+  const { batch, filenames } = execution
+  const view = batch.namedViews.find(
+    ({ info }) =>
+      info.name === active.name &&
+      moduleKeyOf(info.modulePath) === active.moduleKey
   )
+  // A resolution failure can leave the active view present without a usable result.
+  if (
+    view === undefined &&
+    batch.failures.some((failure) => {
+      const path = filenames[failure.moduleId]
+      return (
+        failure.name === active.name &&
+        (path === undefined || moduleKeyOf(path) === active.moduleKey)
+      )
+    })
+  ) {
+    return null
+  }
+
+  return { active, batch, view }
 }
 
 async function fallBackToKclDefault({
   active,
-  execState,
+  visibility,
   kclManager,
   restoreCamera = true,
 }: {
-  active: ActiveView
-  execState: ExecState
+  active: DeclaredViewIdentity
+  visibility: ResolvedNamedView['visibility']
   kclManager: KclManager
   restoreCamera?: boolean
 }): Promise<boolean> {
-  await applyVisibility({
-    target: { kind: 'kclDefault' },
-    execState,
-    kclManager,
-  })
-  const restored = restoreCamera
-    ? await restorePreActivationCamera(kclManager)
-    : false
-  activeViewSignal.value = null
+  await applyVisibility(visibility, kclManager)
+  if (restoreCamera) {
+    await applyAndTrackCamera({ kind: 'kclDefault' }, kclManager)
+    activeViewSignal.value = 'kclDefault'
+  } else {
+    resetNamedViewSession()
+  }
 
+  const fallback = restoreCamera
+    ? `Showing ${getKclDefaultViewName()}.`
+    : 'Keeping the current camera.'
   toast.error(
-    `The view "${active.name}" is no longer in this program. Showing ${KCL_DEFAULT_VIEW_NAME}.`
+    `The view "${active.name}" is no longer in this program. ${fallback}`
   )
 
-  return restored
+  return restoreCamera
 }

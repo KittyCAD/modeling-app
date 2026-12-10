@@ -1,5 +1,5 @@
+import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import { PROJECT_SETTINGS_FILE_NAME, REGEXP_UUIDV4 } from '@src/lib/constants'
-import { getAppSettingsFilePath } from '@src/lib/desktop'
 import fsZds from '@src/lib/fs-zds'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import {
@@ -14,12 +14,11 @@ const ZOOKEEPER_CONVERSATIONS_FILE_NAME = 'ml-conversations.json'
 export type ZookeeperConversations = Map<string, string>
 
 export interface ZookeeperConversationStore {
-  getProjectConversationId: (projectId: string) => Promise<string | undefined>
+  readHistory: (projectId: string) => Promise<readonly string[]>
   saveProjectConversationId: (args: {
     projectId: string
     conversationId: string
   }) => Promise<void>
-  deleteProjectConversationId: (projectId: string) => Promise<void>
 }
 
 export const jsonToZookeeperConversations = (
@@ -46,24 +45,63 @@ export const jsonToZookeeperConversations = (
   return conversations
 }
 
-const getZookeeperConversationsFilePath = async () =>
-  fsZds.join(
+const getZookeeperConversationsFilePath = async () => {
+  const { getAppSettingsFilePath } = await import('@src/lib/desktop')
+  return fsZds.join(
     fsZds.dirname(await getAppSettingsFilePath()),
     ZOOKEEPER_CONVERSATIONS_FILE_NAME
   )
+}
 
 const readZookeeperConversations = async (
-  fileOperations: FileOperationsRegistryService
+  fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
 ): Promise<ZookeeperConversations> => {
   try {
-    const json = new TextDecoder().decode(
-      await fileOperations.readFile(await getZookeeperConversationsFilePath())
+    const json = await readTextFile(
+      fileOperations,
+      await getZookeeperConversationsFilePath()
     )
     return jsonToZookeeperConversations(json ?? '')
-  } catch (error) {
-    console.warn('Cannot get Zookeeper conversations', error)
+  } catch {
     return new Map()
   }
+}
+
+async function readConversationData(
+  fileOperations: Pick<FileOperationsRegistryService, 'readFile'>,
+  contents: string,
+  environment: string,
+  projectId?: string
+) {
+  const details = getZookeeperConversationMetadataFromProjectTomlContents(
+    contents,
+    environment
+  )
+  if (isErr(details)) return Promise.reject(details)
+  let legacy: string | undefined
+  if (environment && details.canMigrateLegacyConversation) {
+    const id = projectId ?? getProjectIdFromProjectTomlContents(contents)
+    if (id) legacy = (await readZookeeperConversations(fileOperations)).get(id)
+  }
+  return {
+    ids: legacy ? [legacy] : details.conversationIds,
+    legacy,
+  }
+}
+
+export async function readProjectConversationIds(
+  fileOperations: Pick<FileOperationsRegistryService, 'readFile'>,
+  projectPath: string,
+  environment: string,
+  readProjectSettings?: () => Promise<string>
+): Promise<readonly string[]> {
+  const contents = await (readProjectSettings
+    ? readProjectSettings()
+    : readTextFile(
+        fileOperations,
+        fsZds.join(projectPath, PROJECT_SETTINGS_FILE_NAME)
+      ))
+  return (await readConversationData(fileOperations, contents, environment)).ids
 }
 
 let pendingOperation = Promise.resolve<unknown>(undefined)
@@ -79,18 +117,16 @@ const serialize = <T>(operation: () => Promise<T>): Promise<T> => {
 export const makeProjectZookeeperConversationStore = (
   fileOperations: FileOperationsRegistryService,
   projectPath: string,
-  environmentName: string | undefined
+  environmentName: string | undefined,
+  projectTomlPath = fsZds.join(projectPath, PROJECT_SETTINGS_FILE_NAME)
 ): ZookeeperConversationStore => {
-  const projectTomlPath = fsZds.join(projectPath, PROJECT_SETTINGS_FILE_NAME)
   const environment = environmentName ?? ''
 
   const readProjectToml = async (projectId: string) => {
     if (!environment) {
       return Promise.reject(new Error('Missing Zookeeper environment'))
     }
-    const contents = new TextDecoder().decode(
-      await fileOperations.readFile(projectTomlPath)
-    )
+    const contents = await readTextFile(fileOperations, projectTomlPath)
     if (getProjectIdFromProjectTomlContents(contents) !== projectId) {
       return Promise.reject(
         new Error('Project identity changed or project.toml is invalid')
@@ -99,10 +135,7 @@ export const makeProjectZookeeperConversationStore = (
     return contents
   }
 
-  const saveConversation = async (
-    contents: string,
-    conversationId: string | undefined
-  ) => {
+  const saveConversation = async (contents: string, conversationId: string) => {
     const next = setZookeeperConversationInProjectTomlContents(
       contents,
       environment,
@@ -117,37 +150,23 @@ export const makeProjectZookeeperConversationStore = (
   }
 
   return {
-    getProjectConversationId(projectId) {
+    readHistory(projectId) {
       return serialize(async () => {
         const contents = await readProjectToml(projectId)
-        const saved = getZookeeperConversationMetadataFromProjectTomlContents(
+        const { ids, legacy } = await readConversationData(
+          fileOperations,
           contents,
-          environment
-        )
-        if (isErr(saved)) {
-          return Promise.reject(saved)
-        }
-        const conversationId = saved.conversationIds.at(-1)
-        if (!saved.canMigrateLegacyConversation) {
-          return conversationId
-        }
-        const legacy = (await readZookeeperConversations(fileOperations)).get(
+          environment,
           projectId
         )
-        if (legacy !== undefined) {
+        if (legacy)
           await saveConversation(contents, legacy).catch(reportRejection)
-        }
-        return legacy
+        return ids
       })
     },
     saveProjectConversationId({ projectId, conversationId }) {
       return serialize(async () => {
         await saveConversation(await readProjectToml(projectId), conversationId)
-      })
-    },
-    deleteProjectConversationId(projectId) {
-      return serialize(async () => {
-        await saveConversation(await readProjectToml(projectId), undefined)
       })
     },
   }

@@ -1,61 +1,48 @@
-import {
-  Registry,
-  Slot,
-  defineRegistryItem,
-  provideService,
-} from '@kittycad/registry'
 import { signal } from '@preact/signals-core'
 import type { KclManager } from '@src/lang/KclManager'
-import { MachineManager } from '@src/lib/MachineManager'
 import type { Command } from '@src/lib/commandTypes'
+import { MachineManager } from '@src/lib/MachineManager'
+import type { ZDSProject } from '@src/lib/projectSession'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { CommandBarContext } from '@src/machines/commandBarMachine'
+import type { UserFeaturesService } from '@src/machines/userFeaturesMachine'
 import {
   COMMAND_PALETTE_OPEN_COMMAND_SCOPE,
+  commandScopeService,
+  contextualCommandsService,
+  commandSystemService,
+  commandsFacet,
   FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
   FILE_COMMAND_SCOPES,
   GLOBAL_COMMAND_SCOPES,
   HOME_COMMAND_SCOPE,
   MODE_MODELING_COMMAND_SCOPE,
-  MODE_SKETCHING_COMMAND_SCOPE,
-  MODE_SKETCH_NO_FACE_COMMAND_SCOPE,
   MODE_SKETCH_SOLVE_COMMAND_SCOPE,
+  provideCommand,
   SETTINGS_COMMAND_SCOPE,
   SKETCH_COMMAND_SCOPES,
-  commandScopeService,
-  commandSystemService,
-  provideCommand,
 } from '@src/registry/contracts/commands'
 import { getKeymapItemWhen } from '@src/registry/contracts/keymap'
 import { machineManagerService } from '@src/registry/contracts/machineManager'
+import { projectSession } from '@src/registry/contracts/projectSession'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import { defaultKeymap } from '@src/registry/extensions/keymap/defaultKeymap'
+import projectSessionRegistryItem from '@src/registry/extensions/projectSession'
+import { factory as defineFactory, provide, Registry, slot } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
-import { commandsExtension } from '.'
-import { APP_COMMAND_IDS, appCommands } from './appCommands'
-import { TOOLBAR_COMMAND_IDS, toolbarCommands } from './toolbarCommands'
+import { createCommandsExtension, toolbarCommandsItem } from '.'
+import { APP_COMMAND_IDS, createAppCommands } from './appCommands'
+import { createToolbarCommands, TOOLBAR_COMMAND_IDS } from './toolbarCommands'
 
-function createCommandBarContext({
-  kclManager,
-  userFeatures,
-}: {
-  kclManager: KclManager
-  userFeatures?: NonNullable<CommandBarContext['userFeatures']>
-}): CommandBarContext {
-  const context: CommandBarContext = {
-    commands: [],
-    wasmInstancePromise: Promise.resolve({} as ModuleType),
-    machineManager: new MachineManager(),
-    argumentsToSubmit: {},
-    kclManager,
-  }
-
-  if (userFeatures) {
-    context.userFeatures = userFeatures
-  }
-
-  return context
+function commandsForTest(manager = new MachineManager()) {
+  return createCommandsExtension(
+    defineFactory({
+      create: () => ({ exports: { manager } }),
+    })
+  )
 }
+
+const appCommands = createAppCommands(() => undefined)
+const toolbarCommands = createToolbarCommands(() => undefined)
 
 function commandIds(
   groups: Readonly<Record<string, Readonly<Record<string, string>>>>
@@ -64,8 +51,57 @@ function commandIds(
 }
 
 describe('commands extension', () => {
-  it('syncs registry command contributions into the command system service', () => {
-    const commandsSlot = new Slot()
+  it('resolves the executing editor at invocation and releases it when the project closes', async () => {
+    const registry = new Registry()
+    await registry.configure([projectSessionRegistryItem, toolbarCommandsItem])
+    const undoFirst = vi.fn()
+    const undoSecond = vi.fn()
+    const first = { undo: undoFirst } as unknown as KclManager
+    const second = { undo: undoSecond } as unknown as KclManager
+    const executingEditor = signal<KclManager | null>(first)
+    const project = { executingEditor } as unknown as ZDSProject
+    try {
+      const undo = registry
+        .get(commandsFacet)
+        .find((command) => command.id === APP_COMMAND_IDS.editor.undo)
+      expect(undo).toBeDefined()
+      undo?.onSubmit({})
+      expect(undoFirst).not.toHaveBeenCalled()
+      registry.required(projectSession).setProject(project)
+      undo?.onSubmit({})
+      expect(undoFirst).toHaveBeenCalledTimes(1)
+      executingEditor.value = second
+      undo?.onSubmit({})
+      expect(undoSecond).toHaveBeenCalledTimes(1)
+      registry.required(projectSession).clearProject()
+      undo?.onSubmit({})
+      expect(undoFirst).toHaveBeenCalledTimes(1)
+      expect(undoSecond).toHaveBeenCalledTimes(1)
+    } finally {
+      await registry.dispose()
+    }
+  })
+  it('constructs its actor with the injected machine manager', async () => {
+    const registry = new Registry()
+    const injected = new MachineManager()
+    const published = new MachineManager()
+    await registry.configure([
+      provideWasmPromise(() => Promise.resolve({} as ModuleType)),
+      provide(machineManagerService, { manager: published }),
+      commandsForTest(injected),
+    ])
+    try {
+      expect(
+        registry.required(commandSystemService).actor.getSnapshot().context
+          .machineManager
+      ).toBe(injected)
+      expect(registry.required(machineManagerService).manager).toBe(published)
+    } finally {
+      await registry.dispose()
+    }
+  })
+  it('syncs registry command contributions into the command system service', async () => {
+    const commandsSlot = slot([], Symbol())
     const command: Command = {
       scopes: GLOBAL_COMMAND_SCOPES,
       groupId: 'test',
@@ -73,43 +109,28 @@ describe('commands extension', () => {
       needsReview: false,
       onSubmit: vi.fn(),
     }
-    const commandItem = defineRegistryItem({
-      id: 'test-command-item',
-      provides: [provideCommand(command)],
-    })
-
+    const commandItem = [provideCommand(command)]
     const registry = new Registry()
-    registry.configure([
-      defineRegistryItem({
-        id: 'test-wasm-promise',
-        provides: [provideWasmPromise(Promise.resolve({} as ModuleType))],
+    await registry.configure([
+      [provideWasmPromise(() => Promise.resolve({} as ModuleType))],
+      commandsForTest(),
+      defineFactory({
+        ...commandsSlot,
+        create: () => ({
+          items: [commandItem],
+        }),
       }),
-      defineRegistryItem({
-        id: 'test-machine-manager',
-        providesServices: [
-          provideService(machineManagerService, {
-            manager: new MachineManager(),
-          }),
-        ],
-      }),
-      commandsExtension,
-      commandsSlot.of(commandItem),
     ])
-
-    const commandSystem = registry.get(commandSystemService)
+    const commandSystem = registry.required(commandSystemService)
     expect(commandSystem.actor.getSnapshot().context.commands).toEqual([
       command,
     ])
-
-    registry.reconfigure(commandsSlot, [])
-
+    await registry.replace(commandsSlot, [])
     expect(commandSystem.actor.getSnapshot().context.commands).toEqual([])
-
-    registry[Symbol.dispose]()
+    await registry.dispose()
   })
-
-  it('runs a command selection sent before that command is registered', () => {
-    const commandsSlot = new Slot()
+  it('runs a command selection sent before that command is registered', async () => {
+    const commandsSlot = slot([], Symbol())
     const onSubmit = vi.fn()
     const command: Command = {
       groupId: 'test',
@@ -118,30 +139,19 @@ describe('commands extension', () => {
       needsReview: false,
       onSubmit,
     }
-    const commandItem = defineRegistryItem({
-      id: 'late-command-item',
-      provides: [provideCommand(command)],
-    })
-
+    const commandItem = [provideCommand(command)]
     const registry = new Registry()
-    registry.configure([
-      defineRegistryItem({
-        id: 'test-wasm-promise',
-        provides: [provideWasmPromise(Promise.resolve({} as ModuleType))],
+    await registry.configure([
+      [provideWasmPromise(() => Promise.resolve({} as ModuleType))],
+      commandsForTest(),
+      defineFactory({
+        ...commandsSlot,
+        create: () => ({
+          items: [],
+        }),
       }),
-      defineRegistryItem({
-        id: 'test-machine-manager',
-        providesServices: [
-          provideService(machineManagerService, {
-            manager: new MachineManager(),
-          }),
-        ],
-      }),
-      commandsExtension,
-      commandsSlot.of(),
     ])
-
-    const commandSystem = registry.get(commandSystemService)
+    const commandSystem = registry.required(commandSystemService)
     commandSystem.send({
       type: 'Find and select command',
       data: {
@@ -158,15 +168,90 @@ describe('commands extension', () => {
     })
 
     expect(onSubmit).not.toHaveBeenCalled()
-
-    registry.reconfigure(commandsSlot, [commandItem])
-
+    await registry.replace(commandsSlot, [commandItem])
     expect(onSubmit).toHaveBeenCalledOnce()
-
-    registry[Symbol.dispose]()
+    await registry.dispose()
+  })
+  it('routes shared commands to the active view and restores registry defaults when that view retires', async () => {
+    const registry = new Registry()
+    const submitted: string[] = []
+    const command = (target: string): Command => ({
+      groupId: 'test',
+      name: 'Run',
+      scopes: GLOBAL_COMMAND_SCOPES,
+      needsReview: false,
+      onSubmit: () => {
+        submitted.push(target)
+      },
+    })
+    const activeScopes = signal<readonly string[]>([])
+    await registry.configure([
+      createCommandsExtension(
+        defineFactory({
+          create: () => ({ exports: { manager: new MachineManager() } }),
+        })
+      ),
+      provideWasmPromise(() => Promise.resolve({} as ModuleType)),
+      provideCommand(command('default')),
+      provide(commandScopeService, {
+        activeScopes,
+        applyScope: (scope) => {
+          activeScopes.value = [...activeScopes.value, scope]
+        },
+        removeScope: (scope) => {
+          activeScopes.value = activeScopes.value.filter(
+            (value) => value !== scope
+          )
+        },
+        getCurrentScopes: () => activeScopes.value,
+        focusScope: () => ({ onFocus: () => {}, onBlur: () => {} }),
+      }),
+    ])
+    const service = registry.required(commandSystemService)
+    const contextual = registry.required(contextualCommandsService)
+    const firstCommands = signal([command('first')])
+    const firstScopes = signal(['mode-modeling'])
+    const first = contextual.register({
+      commands: firstCommands,
+      scopes: firstScopes,
+    })
+    const second = contextual.register({
+      commands: signal([command('second')]),
+      scopes: signal(['mode-sketchSolve']),
+    })
+    const invoke = () =>
+      service.send({
+        type: 'Find and select command',
+        data: { name: 'Run', groupId: 'test' },
+      })
+    try {
+      invoke()
+      first.activate()
+      invoke()
+      activeScopes.value = [...activeScopes.peek(), 'unrelated']
+      firstCommands.value = [command('updated first')]
+      invoke()
+      second.activate()
+      first.dispose()
+      invoke()
+      expect(activeScopes.peek()).toEqual(['unrelated', 'mode-sketchSolve'])
+      second.dispose()
+      invoke()
+      expect(activeScopes.peek()).toEqual(['unrelated'])
+      expect(submitted).toEqual([
+        'default',
+        'first',
+        'updated first',
+        'second',
+        'default',
+      ])
+      expect(service.actor.getSnapshot().status).toBe('active')
+    } finally {
+      await registry.dispose()
+    }
   })
 
-  it('syncs the command palette scope with command machine state', () => {
+  it('syncs the command palette scope with command machine state', async () => {
     const activeScopes = signal<readonly string[]>([])
     const applyScope = (scope: string) => {
       if (!activeScopes.value.includes(scope)) {
@@ -179,50 +264,32 @@ describe('commands extension', () => {
       )
     }
     const registry = new Registry()
-    registry.configure([
-      defineRegistryItem({
-        id: 'test-wasm-promise',
-        provides: [provideWasmPromise(Promise.resolve({} as ModuleType))],
-      }),
-      defineRegistryItem({
-        id: 'test-machine-manager',
-        providesServices: [
-          provideService(machineManagerService, {
-            manager: new MachineManager(),
+    await registry.configure([
+      [provideWasmPromise(() => Promise.resolve({} as ModuleType))],
+      [
+        provide(commandScopeService, {
+          activeScopes,
+          applyScope,
+          removeScope,
+          getCurrentScopes: () => activeScopes.value,
+          focusScope: (scope) => ({
+            onFocus: () => applyScope(scope),
+            onBlur: () => removeScope(scope),
           }),
-        ],
-      }),
-      defineRegistryItem({
-        id: 'test-command-scopes',
-        providesServices: [
-          provideService(commandScopeService, {
-            activeScopes,
-            applyScope,
-            removeScope,
-            getCurrentScopes: () => activeScopes.value,
-            focusScope: (scope) => ({
-              onFocus: () => applyScope(scope),
-              onBlur: () => removeScope(scope),
-            }),
-          }),
-        ],
-      }),
-      commandsExtension,
-      defineRegistryItem({
-        id: 'test-command',
-        provides: [
-          provideCommand({
-            scopes: GLOBAL_COMMAND_SCOPES,
-            groupId: 'test',
-            name: 'test-command',
-            needsReview: false,
-            onSubmit: vi.fn(),
-          }),
-        ],
-      }),
+        }),
+      ],
+      commandsForTest(),
+      [
+        provideCommand({
+          scopes: GLOBAL_COMMAND_SCOPES,
+          groupId: 'test',
+          name: 'test-command',
+          needsReview: false,
+          onSubmit: vi.fn(),
+        }),
+      ],
     ])
-
-    const commandSystem = registry.get(commandSystemService)
+    const commandSystem = registry.required(commandSystemService)
     expect(activeScopes.value).not.toContain(COMMAND_PALETTE_OPEN_COMMAND_SCOPE)
 
     commandSystem.send({ type: 'Open' })
@@ -232,7 +299,7 @@ describe('commands extension', () => {
     expect(activeScopes.value).not.toContain(COMMAND_PALETTE_OPEN_COMMAND_SCOPE)
 
     commandSystem.send({ type: 'Open' })
-    registry[Symbol.dispose]()
+    await registry.dispose()
     expect(activeScopes.value).not.toContain(COMMAND_PALETTE_OPEN_COMMAND_SCOPE)
   })
 
@@ -280,24 +347,6 @@ describe('commands extension', () => {
         (command) => command.id === TOOLBAR_COMMAND_IDS.modeling.sketch
       )?.scopes
     ).toEqual([MODE_MODELING_COMMAND_SCOPE])
-    expect(
-      toolbarCommands.find(
-        (command) => command.id === TOOLBAR_COMMAND_IDS.sketching.exit
-      )?.scopes
-    ).toEqual([MODE_SKETCHING_COMMAND_SCOPE, MODE_SKETCH_NO_FACE_COMMAND_SCOPE])
-    expect(
-      toolbarCommands
-        .filter(
-          (command) =>
-            command.id?.startsWith('zds.toolbar.sketchLegacy.') &&
-            command.id !== TOOLBAR_COMMAND_IDS.sketching.exit
-        )
-        .every(
-          (command) =>
-            command.scopes.length === 1 &&
-            command.scopes[0] === MODE_SKETCHING_COMMAND_SCOPE
-        )
-    ).toBe(true)
     expect(
       toolbarCommands
         .filter((command) => command.id?.startsWith('zds.toolbar.sketch.'))
@@ -354,7 +403,7 @@ describe('commands extension', () => {
     )
   })
 
-  it('runs toolbar commands against the KclManager from command input', () => {
+  it('runs toolbar commands against the resolved executing editor', () => {
     const sentEvents: unknown[] = []
     const kclManager = {
       modelingState: {
@@ -367,15 +416,11 @@ describe('commands extension', () => {
       },
     } as unknown as KclManager
 
-    const command = toolbarCommands.find(
+    const command = createToolbarCommands(() => kclManager).find(
       (candidate) => candidate.id === TOOLBAR_COMMAND_IDS.sketchSolve.line
     )
 
-    expect(
-      command?.onSubmit({
-        context: { kclManager } as CommandBarContext,
-      })
-    ).toBe(true)
+    expect(command?.onSubmit({})).toBe(true)
     expect(sentEvents).toEqual([
       { type: 'equip tool', data: { tool: 'lineTool' } },
     ])
@@ -394,15 +439,11 @@ describe('commands extension', () => {
       },
     } as unknown as KclManager
 
-    const command = toolbarCommands.find(
+    const command = createToolbarCommands(() => kclManager).find(
       (candidate) => candidate.id === TOOLBAR_COMMAND_IDS.sketchSolve.toolPicker
     )
 
-    expect(
-      command?.onSubmit({
-        context: { kclManager } as CommandBarContext,
-      })
-    ).toBe(true)
+    expect(command?.onSubmit({})).toBe(true)
     expect(sentEvents).toEqual([{ type: 'pick hovered tool' }])
   })
 
@@ -419,16 +460,12 @@ describe('commands extension', () => {
       },
     } as unknown as KclManager
 
-    const command = toolbarCommands.find(
+    const command = createToolbarCommands(() => kclManager).find(
       (candidate) => candidate.id === TOOLBAR_COMMAND_IDS.sketchSolve.spline
     )
 
     expect(command).toBeDefined()
-    expect(
-      command?.onSubmit({
-        context: createCommandBarContext({ kclManager }),
-      })
-    ).toBeUndefined()
+    expect(command?.onSubmit({})).toBeUndefined()
     expect(sentEvents).toEqual([])
   })
 
@@ -446,18 +483,17 @@ describe('commands extension', () => {
     } as unknown as KclManager
     const userFeatures = {
       has: vi.fn(() => true),
-    } satisfies NonNullable<CommandBarContext['userFeatures']>
+    } satisfies UserFeaturesService
 
-    const command = toolbarCommands.find(
+    const command = createToolbarCommands(
+      () => kclManager,
+      () => userFeatures
+    ).find(
       (candidate) => candidate.id === TOOLBAR_COMMAND_IDS.sketchSolve.spline
     )
 
     expect(command).toBeDefined()
-    expect(
-      command?.onSubmit({
-        context: createCommandBarContext({ kclManager, userFeatures }),
-      })
-    ).toBe(true)
+    expect(command?.onSubmit({})).toBe(true)
     expect(sentEvents).toEqual([
       { type: 'equip tool', data: { tool: 'splineTool' } },
     ])
@@ -476,19 +512,14 @@ describe('commands extension', () => {
       },
     } as unknown as KclManager
 
-    const command = toolbarCommands.find(
+    const command = createToolbarCommands(() => kclManager).find(
       (candidate) => candidate.id === TOOLBAR_COMMAND_IDS.sketchSolve.exit
     )
 
-    expect(
-      command?.onSubmit({
-        context: { kclManager } as CommandBarContext,
-      })
-    ).toBe(true)
+    expect(command?.onSubmit({})).toBe(true)
     expect(sentEvents).toEqual([{ type: 'Exit sketch' }])
   })
-
-  it('runs toolbar commands selected by keymaps against the command bar KclManager', () => {
+  it('runs toolbar commands selected by keymaps against the resolved editor', async () => {
     const sentEvents: unknown[] = []
     const kclManager = {
       modelingState: {
@@ -500,7 +531,7 @@ describe('commands extension', () => {
         return true
       },
     } as unknown as KclManager
-    const command = toolbarCommands.find(
+    const command = createToolbarCommands(() => kclManager).find(
       (candidate) => candidate.id === TOOLBAR_COMMAND_IDS.sketchSolve.line
     )
     if (!command) {
@@ -508,31 +539,12 @@ describe('commands extension', () => {
     }
 
     const registry = new Registry()
-    registry.configure([
-      defineRegistryItem({
-        id: 'test-wasm-promise',
-        provides: [provideWasmPromise(Promise.resolve({} as ModuleType))],
-      }),
-      defineRegistryItem({
-        id: 'test-machine-manager',
-        providesServices: [
-          provideService(machineManagerService, {
-            manager: new MachineManager(),
-          }),
-        ],
-      }),
-      commandsExtension,
-      defineRegistryItem({
-        id: 'test-toolbar-command',
-        provides: [provideCommand(command)],
-      }),
+    await registry.configure([
+      [provideWasmPromise(() => Promise.resolve({} as ModuleType))],
+      commandsForTest(),
+      [provideCommand(command)],
     ])
-
-    const commandSystem = registry.get(commandSystemService)
-    commandSystem.actor.send({ type: 'Set kclManager', data: kclManager })
-    expect(commandSystem.actor.getSnapshot().context.kclManager).toBe(
-      kclManager
-    )
+    const commandSystem = registry.required(commandSystemService)
     commandSystem.send({
       type: 'Find and select command',
       data: {
@@ -544,8 +556,7 @@ describe('commands extension', () => {
     expect(sentEvents).toEqual([
       { type: 'equip tool', data: { tool: 'lineTool' } },
     ])
-
-    registry[Symbol.dispose]()
+    await registry.dispose()
   })
 
   it('runs select all in current sketch from keymaps outside legacy sketch state', () => {
@@ -563,15 +574,13 @@ describe('commands extension', () => {
         return true
       },
     } as unknown as KclManager
-    const command = appCommands.find(
+    const command = createAppCommands(() => kclManager).find(
       (candidate) =>
         candidate.id === APP_COMMAND_IDS.modeling.selectAllInCurrentSketch
     )
 
     expect(command).toBeDefined()
-    command?.onSubmit({
-      context: { kclManager } as CommandBarContext,
-    })
+    command?.onSubmit({})
 
     expect(sentEvents).toEqual([
       {
@@ -594,15 +603,56 @@ describe('commands extension', () => {
       format,
       editorView: { focus },
     } as unknown as KclManager
-    const command = appCommands.find(
+    const command = createAppCommands(() => kclManager).find(
       (candidate) => candidate.id === APP_COMMAND_IDS.editor.format
     )
 
-    await command?.onSubmit({
-      context: { kclManager } as CommandBarContext,
-    })
+    await command?.onSubmit({})
 
     expect(format).toHaveBeenCalledOnce()
     expect(focus).toHaveBeenCalledOnce()
+  })
+
+  it('does not refocus an old editor when formatting finishes after a switch', async () => {
+    let finish = () => {}
+    const formatted = new Promise<void>((resolve) => {
+      finish = resolve
+    })
+    const focus = vi.fn()
+    const first = {
+      format: () => formatted,
+      editorView: { focus },
+    } as unknown as KclManager
+    let current: KclManager | undefined = first
+    const command = createAppCommands(() => current).find(
+      (command) => command.id === APP_COMMAND_IDS.editor.format
+    )
+    const pending = command?.onSubmit({})
+    current = undefined
+    finish()
+    await pending
+    expect(focus).not.toHaveBeenCalled()
+  })
+
+  it('does not enter sketch after the executing editor changes files during startup', async () => {
+    let finish = (_wasm: ModuleType) => {}
+    const wasm = new Promise<ModuleType>((resolve) => {
+      finish = resolve
+    })
+    const sendModelingEvent = vi.fn()
+    const editor = {
+      path: '/project/first.kcl',
+      modelingState: {},
+      wasmInstancePromise: wasm,
+      sendModelingEvent,
+    } as unknown as KclManager
+    const command = createToolbarCommands(() => editor).find(
+      (command) => command.id === TOOLBAR_COMMAND_IDS.modeling.sketch
+    )
+    const pending = command?.onSubmit({})
+    editor.path = '/project/second.kcl'
+    finish({} as ModuleType)
+    await pending
+    expect(sendModelingEvent).not.toHaveBeenCalled()
   })
 })

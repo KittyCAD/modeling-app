@@ -11,7 +11,7 @@ import {
   zookeeperEditPatchHistoryEvent,
 } from '@src/lib/zookeeper/editorPlugin'
 import { createTestWasmRegistryItem } from '@src/unitTestUtils'
-import { testFileOperations } from '@src/lib/fileSystem/testRuntime'
+import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { applyPatch, createTwoFilesPatch, parsePatch } from 'diff'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
@@ -38,13 +38,13 @@ beforeAll(async () => {
 })
 
 afterEach(async () => {
-  vi.restoreAllMocks()
   for (const disposeHistory of historyDisposers.splice(0)) {
     disposeHistory()
   }
   for (const app of apps.splice(0)) {
-    app.dispose()
+    await app.dispose()
   }
+  vi.restoreAllMocks()
 })
 
 describe('Zookeeper project history integration', () => {
@@ -667,7 +667,7 @@ describe('Zookeeper project history integration', () => {
     await expect(fsZds.readFile(thirdPath, 'utf8')).resolves.toBe('third = 1\n')
 
     await KclManager.fromFile(
-      new File(thirdPath),
+      new File(thirdPath, harness.kclManager.textFileIO),
       harness.kclManager.systemDeps,
       harness.kclManager
     )
@@ -692,7 +692,7 @@ describe('Zookeeper project history integration', () => {
     const mediumPath = fsZds.join(harness.projectPath, 'mediumBox.kcl')
     const switchToFile = async (path: string) => {
       await KclManager.fromFile(
-        new File(path),
+        new File(path, harness.kclManager.textFileIO),
         harness.kclManager.systemDeps,
         harness.kclManager
       )
@@ -758,7 +758,7 @@ describe('Zookeeper project history integration', () => {
     const mediumPath = fsZds.join(harness.projectPath, 'mediumBox.kcl')
     const switchToFile = async (path: string) => {
       await KclManager.fromFile(
-        new File(path),
+        new File(path, harness.kclManager.textFileIO),
         harness.kclManager.systemDeps,
         harness.kclManager
       )
@@ -883,7 +883,7 @@ describe('Zookeeper project history integration', () => {
     const createdPath = fsZds.join(harness.projectPath, 'created.kcl')
     const switchToFile = async (path: string) => {
       await KclManager.fromFile(
-        new File(path),
+        new File(path, harness.kclManager.textFileIO),
         harness.kclManager.systemDeps,
         harness.kclManager
       )
@@ -959,7 +959,7 @@ describe('Zookeeper project history integration', () => {
     const partPath = fsZds.join(harness.projectPath, 'part.kcl')
     const switchToFile = async (path: string) => {
       await KclManager.fromFile(
-        new File(path),
+        new File(path, harness.kclManager.textFileIO),
         harness.kclManager.systemDeps,
         harness.kclManager
       )
@@ -1034,15 +1034,17 @@ describe('Zookeeper project history integration', () => {
     const executeCode = vi
       .spyOn(harness.kclManager, 'executeCode')
       .mockRejectedValue({ msg: 'No open project' })
-    const read = File.ioImplementations.read
-    vi.spyOn(File.ioImplementations, 'read').mockImplementation((path) => {
-      if (path === partPath) {
-        return Promise.reject(
-          Object.assign(new Error('ENOENT'), { cause: 'ENOENT' })
-        )
+    const read = harness.kclManager.textFileIO.read
+    vi.spyOn(harness.kclManager.textFileIO, 'read').mockImplementation(
+      (path) => {
+        if (path === partPath) {
+          return Promise.reject(
+            Object.assign(new Error('ENOENT'), { cause: 'ENOENT' })
+          )
+        }
+        return read(path)
       }
-      return read(path)
-    })
+    )
 
     await fsZds.rm(partPath)
     if (harness.app.project) {
@@ -1147,7 +1149,7 @@ describe('Zookeeper project history integration', () => {
     const smallBoxPath = fsZds.join(harness.projectPath, 'smallBox.kcl')
     const switchToFile = async (path: string) => {
       await KclManager.fromFile(
-        new File(path),
+        new File(path, harness.kclManager.textFileIO),
         harness.kclManager.systemDeps,
         harness.kclManager
       )

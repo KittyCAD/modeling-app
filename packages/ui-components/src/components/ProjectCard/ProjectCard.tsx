@@ -49,8 +49,10 @@ export interface ProjectCardProps
   thumbnailUrl?: string
   thumbnailAlt?: string
   thumbnailFallback?: ReactNode
+  thumbnailOverlay?: ReactNode
   badges?: ReactNode
   details?: ReactNode
+  footer?: ReactNode
   renderContextMenu?: (props: ProjectCardContextMenuRenderProps) => ReactNode
   renameForm?: ReactNode
   dialogs?: ReactNode
@@ -71,8 +73,7 @@ export const defaultProjectCardClassNames: Record<
   openLinkDisabled: 'cursor-not-allowed',
   thumbnailFrame:
     'h-36 relative overflow-hidden bg-gradient-to-b from-transparent to-primary/10 rounded-t-sm',
-  thumbnail:
-    'h-full w-full transition-transform group-hover:scale-105 object-cover',
+  thumbnail: 'h-full w-full group-hover:scale-105 object-cover',
   badges:
     'absolute top-2 right-2 z-10 flex flex-col items-end gap-1 pointer-events-none',
   body: 'pb-2 flex flex-col flex-grow flex-auto gap-2 rounded-b-sm',
@@ -108,8 +109,10 @@ export function ProjectCard({
   thumbnailUrl,
   thumbnailAlt = '',
   thumbnailFallback,
+  thumbnailOverlay,
   badges,
   details,
+  footer,
   renderContextMenu,
   renameForm,
   dialogs,
@@ -151,6 +154,7 @@ export function ProjectCard({
           ) : (
             thumbnailFallback
           )}
+          {thumbnailOverlay}
         </div>
         <div className={classes.body}>
           {isEditing ? (
@@ -177,6 +181,7 @@ export function ProjectCard({
       className={joinClassNames(classes.root, className)}
     >
       {openLink}
+      {!isEditing && footer}
       {!isEditing && renderContextMenu?.({ menuTargetElement: rootRef })}
       {dialogs}
     </li>

@@ -4,6 +4,7 @@ import type { UnitLength } from '@rust/kcl-lib/bindings/ModelingCmd'
 import type { WarningLevel } from '@rust/kcl-lib/bindings/WarningLevel'
 
 export const APP_NAME = 'Design Studio'
+export const KCL_STDLIB_FUNCTIONS_PATH = '/docs/kcl-std/functions'
 /** Search string in new project names to increment as an index */
 export const INDEX_IDENTIFIER = '$n'
 /** The maximum number of 0's to pad a default project name's index with */
@@ -24,21 +25,15 @@ export const PROJECT_FOLDER = 'zoo-design-studio-projects'
  * @link - https://zoo.dev/docs/kcl
  * */
 export const FILE_EXT = '.kcl'
-/**
- * Non-KCL text files that can be opened and edited directly in the code pane.
- * Lowercased, with leading dot. Add extensions here to broaden support.
- */
-export const EDITABLE_TEXT_FILE_EXTENSIONS = ['.md', '.txt'] as const
+export const MAX_TEXT_FILE_BYTES = 1024 * 1024
 export const EXPERIMENTAL_POINT_AND_CLICK_FLAG: Feature =
   'sketch_experimental_features'
-/** Gates named view changes to ZDS UI */
-export const NAMED_VIEWS_UI_FEATURE_FLAG: Feature = 'named_views_ui'
-/** Allows legacy sketches to be edited using point-and-click */
-export const LEGACY_SKETCH_MODE_FEATURE_FLAG: Feature = 'legacy_sketch_mode'
 export const LEGACY_SKETCH_MODE_REMOVED_MESSAGE =
   'Editing of KCL 1.0 sketches is no longer supported.'
 /** Default file to open when a project is opened */
 export const PROJECT_ENTRYPOINT = `main${FILE_EXT}` as const
+/** Save editor buffers after this much uninterrupted inactivity. */
+export const EDITOR_SAVE_DEBOUNCE_MS = 1_500
 /** Thumbnail file name */
 export const PROJECT_IMAGE_NAME = `thumbnail.png`
 /** The default name given to new kcl files in a project */
@@ -208,6 +203,15 @@ export const EXECUTE_AST_INTERRUPT_ERROR_MESSAGE = JSON.stringify(
   EXECUTE_AST_INTERRUPT_ERROR
 )
 
+export const EXPORT_MODEL_LABEL = 'Export 3D model'
+export const EXPORT_MODEL_ICON = 'exportModel'
+export const EXPORT_PROJECT_ARCHIVE_LABEL = 'Export KCL project'
+export const EXPORT_PROJECT_ARCHIVE_ICON = 'exportFolder'
+export const EXPORT_PROJECT_ARCHIVE_COMMAND = {
+  name: 'export-project-zip',
+  groupId: 'application',
+}
+
 /** The messages that appear for exporting toasts */
 export const EXPORT_TOAST_MESSAGES = {
   START: 'Exporting...',
@@ -260,6 +264,8 @@ export const VIEW_NAMES_SEMANTIC = {
   [AxisNames.NEG_Y]: 'Front',
   [AxisNames.NEG_Z]: 'Bottom',
 } as const
+
+export const ZOOM_TO_FIT_PADDING = 0.1
 
 /** Plane names in KCL for operations */
 export const KCL_PLANE_XY = 'XY'

@@ -1,6 +1,7 @@
 import type { MachinesListing } from 'components/MachineManagerProvider'
 import 'electron'
 import type { Stats } from 'fs'
+import type { StatOptions } from '@src/lib/fs-zds/interface'
 import type fs from 'node:fs/promises'
 import type path from 'path'
 import type { AutoUpdateDownloadProgress } from '@src/lib/autoUpdate'
@@ -52,6 +53,7 @@ export interface IElectronAPI {
     options?: { depth?: number }
   ) => void
   readFile: typeof fs.readFile
+  readFileBounded: (path: string, maxBytes: number) => Promise<Uint8Array>
   watchFileOff: (path: string, key: string) => void
   writeFile: (path: string, data: string | Uint8Array) => Promise<undefined>
   readdir: (path: string) => Promise<string[]>
@@ -60,7 +62,7 @@ export interface IElectronAPI {
   ) => Promise<string>
   rm: typeof fs.rm
   access: typeof fs.access
-  stat: (path: string) => Promise<Stats>
+  stat: (path: string, options?: StatOptions) => Promise<Stats>
   statIsDirectory: (path: string) => Promise<boolean>
   canReadWriteDirectory: (
     path: string
@@ -116,6 +118,7 @@ export interface IElectronAPI {
   getAppTestProperty: (propertyName: string) => any
 
   // Helper functions to create application Menus
+  createEditorPageMenu: () => Promise<void>
   createHomePageMenu: () => Promise<any>
   createModelingPageMenu: () => Promise<any>
   createFallbackMenu: () => Promise<any>

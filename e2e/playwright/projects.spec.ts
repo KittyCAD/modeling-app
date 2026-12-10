@@ -1,36 +1,117 @@
-import nodeFsSync from 'fs'
-import path from 'path'
+import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
+import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
+import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
+import { closeOnboardingModalIfPresent } from '@e2e/playwright/lib/appSetup'
+import { createProject } from '@e2e/playwright/lib/projectSupport'
+import {
+  executorInputPath,
+  runningOnWindows,
+} from '@e2e/playwright/lib/testPaths'
+import {
+  expectRenderedDiagnosticText,
+  isOutOfViewInScrollContainer,
+} from '@e2e/playwright/lib/textAssertions'
+import {
+  expectKeybindingsSettingsVisible,
+  tomlToPerProjectSettings,
+} from '@e2e/playwright/lib/settingsSupport'
+import { expect, test } from '@e2e/playwright/zoo-test'
+import type { Page } from '@playwright/test'
 import {
   DEFAULT_PROJECT_KCL_FILE,
-  LEGACY_SKETCH_MODE_FEATURE_FLAG,
   PROJECT_IMAGE_NAME,
   REGEXP_UUIDV4,
 } from '@src/lib/constants'
+import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
+import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
+import nodeFsSync from 'fs'
 import nodeFs from 'fs/promises'
-import type { Page } from '@playwright/test'
+import path from 'path'
 import { PNG } from 'pngjs'
 import { NIL as uuidNIL } from 'uuid'
 
-import {
-  closeOnboardingModalIfPresent,
-  createProject,
-  executorInputPath,
-  expectRenderedDiagnosticText,
-  expectKeybindingsSettingsVisible,
-  getUtils,
-  isOutOfViewInScrollContainer,
-  runningOnWindows,
-  tomlToPerProjectSettings,
-} from '@e2e/playwright/test-utils'
-import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
-import { expect, test } from '@e2e/playwright/zoo-test'
-import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
-import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
-
-// Some of these sketches are KCL 1.0, so editing them needs the legacy sketch flag.
-test.use({ userFeatures: [LEGACY_SKETCH_MODE_FEATURE_FLAG] })
-
 type ProjectCardContextMenuAction = 'rename' | 'delete'
+
+test(
+  'Create project units default to user settings and can be overridden',
+  { tag: '@web' },
+  async ({ page, homePage, cmdBar, editor, fs, folderSetupFn }) => {
+    let otherLibraryPath = ''
+    const { dir } = await folderSetupFn(async (dir) => {
+      otherLibraryPath = await fs.join(await fs.dirname(dir), 'other-projects')
+      await fs.mkdir(otherLibraryPath, { recursive: true })
+    })
+    await homePage.projectsLoaded()
+    await page.evaluate(() => {
+      window.app.settings.actor.send({
+        type: 'set.modeling.defaultUnit',
+        data: { level: 'user', value: 'in' },
+      })
+    })
+    await page.waitForFunction(() =>
+      window.app.settings.actor.getSnapshot().matches('idle')
+    )
+    await page.evaluate(
+      (libraries) => {
+        window.app.settings.actor.send({
+          type: 'set.app.libraries',
+          data: { level: 'user', value: libraries },
+        })
+      },
+      [
+        { title: 'Local Projects', path: dir, type: 'directory' },
+        { title: 'Other Projects', path: otherLibraryPath, type: 'directory' },
+      ]
+    )
+    await page.waitForFunction(() =>
+      window.app.settings.actor.getSnapshot().matches('idle')
+    )
+
+    await homePage.createAndGoToProject('user-units')
+    await editor.expectEditor.toContain('defaultLengthUnit = in')
+
+    await page.evaluate(() => {
+      window.app.settings.actor.send({
+        type: 'set.modeling.defaultUnit',
+        data: { level: 'project', value: 'ft' },
+        doNotPersist: true,
+      })
+    })
+    await page.waitForFunction(() =>
+      window.app.settings.actor.getSnapshot().matches('idle')
+    )
+    await cmdBar.openCmdBar()
+    await cmdBar.cmdSearchInput.fill('Create project')
+    await cmdBar.chooseCommand('Create project')
+    await expect
+      .poll(() => cmdBar.getState())
+      .toMatchObject({
+        headerArguments: { Units: 'Inches' },
+      })
+    await cmdBar.currentArgumentInput.fill('explicit-units')
+    await cmdBar.clickHeaderArgument('units')
+    await expect
+      .poll(() => cmdBar.getState())
+      .toMatchObject({
+        headerArguments: { Title: 'explicit-units' },
+      })
+    await cmdBar.selectOption({ name: /^Millimeters/ }).click()
+    await expect(cmdBar.currentArgumentInput).toHaveValue('explicit-units')
+    await cmdBar.clickHeaderArgument('libraryid')
+    await cmdBar.selectOption({ name: 'Other Projects', exact: true }).click()
+    await expect(cmdBar.currentArgumentInput).toHaveValue('explicit-units')
+    await cmdBar.progressCmdBar()
+    await editor.expectEditor.toContain('defaultLengthUnit = mm')
+    const explicitFile = await fs.join(
+      otherLibraryPath,
+      'explicit-units',
+      'main.kcl'
+    )
+    expect(new TextDecoder().decode(await fs.readFile(explicitFile))).toBe(
+      '@settings(defaultLengthUnit = mm, kclVersion = 3.0)\n'
+    )
+  }
+)
 
 async function clickProjectCardContextMenuItem(
   page: Page,
@@ -51,7 +132,7 @@ async function clickProjectCardContextMenuItem(
 }
 
 test(
-  'projects reload if a new one is created, deleted, or renamed externally',
+  'refreshes external project changes when requested',
   { tag: ['@desktop', '@macos', '@windows'] },
   async ({ context, page, fs, folderSetupFn }, testInfo) => {
     const appLogo = page.getByTestId('app-logo')
@@ -75,13 +156,21 @@ test(
     const projectLinks = page.getByTestId('project-link')
     await projectLinks.first().waitFor()
     await expect(projectLinks).toContainText(externalCreatedProjectName)
+    const refresh = page.getByRole('button', { name: 'Refresh projects' })
+    await expect(refresh).toHaveAttribute('aria-busy', 'false')
+    await page.clock.install()
 
     await fs.rename(
       path.join(targetDir, externalCreatedProjectName),
       path.join(targetDir, externalCreatedProjectName + '1')
     )
 
+    await page.clock.runFor(7_000)
+    await expect(page.getByTestId('project-title')).toHaveText(
+      externalCreatedProjectName
+    )
     externalCreatedProjectName += '1'
+    await refresh.click()
     await expect(projectLinks).toContainText(externalCreatedProjectName)
 
     await fs.rm(path.join(targetDir, externalCreatedProjectName), {
@@ -89,13 +178,18 @@ test(
       force: true,
     })
 
+    await page.clock.runFor(5_000)
+    await expect(projectLinks).toContainText(externalCreatedProjectName)
+    await expect(refresh).toBeEnabled()
+    await refresh.click()
     await expect(projectLinks).toHaveCount(0)
+    await page.clock.resume()
   }
 )
 
 test(
   'click help/keybindings from home page',
-  { tag: ['@desktop'] },
+  { tag: '@desktop' },
   async ({ page }, testInfo) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
@@ -112,19 +206,11 @@ test(
 
 test(
   'click help/keybindings from project page',
-  { tag: ['@desktop'] },
+  { tag: '@desktop' },
   async ({ scene, cmdBar, context, page, fs, folderSetupFn }, testInfo) => {
     await folderSetupFn(async (dir) => {
       const bracketDir = path.join(dir, 'bracket')
-      await fs.mkdir(bracketDir, { recursive: true })
-      const testFileData = await nodeFs.readFile(
-        executorInputPath('cylinder-inches.kcl')
-      )
-
-      await fs.writeFile(
-        path.join(bracketDir, 'main.kcl'),
-        new Uint8Array(testFileData)
-      )
+      await seedProjectFromFixture(fs, bracketDir, 'cylinder-inches.kcl')
     })
 
     await page.setBodyDimensions({ width: 1200, height: 500 })
@@ -146,7 +232,7 @@ test(
 
 test(
   'open a file in a project works and renders, open another file in different project with errors, it should clear the scene',
-  { tag: ['@desktop'] },
+  { tag: '@desktop' },
   async ({
     homePage,
     toolbar,
@@ -180,8 +266,6 @@ test(
       )
     })
 
-    const u = await getUtils(page)
-
     await test.step('Opening the bracket project should load the stream', async () => {
       await homePage.openProject('bracket')
       await scene.settled()
@@ -200,7 +284,7 @@ test(
       }).toPass()
     })
 
-    await u.doAndWaitForImageDiff(
+    await scene.doAndWaitForImageDiff(
       async () => {
         await toolbar.logoLink.click()
         await homePage.openProject('broken-code')
@@ -233,7 +317,7 @@ test(
 
 test(
   'open a file in a project works and renders, open another file in different project that is empty, it should clear the scene',
-  { tag: ['@desktop'] },
+  { tag: '@desktop' },
   async ({
     toolbar,
     editor,
@@ -247,27 +331,18 @@ test(
   }) => {
     await folderSetupFn(async (dir) => {
       const bracketDir = path.join(dir, 'bracket')
-      await fs.mkdir(bracketDir, { recursive: true })
-      const testFileData = await nodeFs.readFile(
-        executorInputPath('cylinder-inches.kcl')
-      )
-      await fs.writeFile(
-        path.join(bracketDir, 'main.kcl'),
-        new Uint8Array(testFileData)
-      )
+      await seedProjectFromFixture(fs, bracketDir, 'cylinder-inches.kcl')
       const emptyDir = path.join(dir, 'empty')
       await fs.mkdir(emptyDir, { recursive: true })
       await fs.writeFile(path.join(emptyDir, 'main.kcl'), new Uint8Array())
     })
-
-    const u = await getUtils(page)
 
     await test.step('Opening the bracket project should load the stream', async () => {
       await homePage.openProject('bracket')
       await scene.settled()
     })
 
-    await u.doAndWaitForImageDiff(
+    await scene.doAndWaitForImageDiff(
       async () => {
         await toolbar.logoLink.click()
         await homePage.openProject('empty')
@@ -281,7 +356,7 @@ test(
 
 test(
   'open a file in a project works and renders, open empty file, it should clear the scene',
-  { tag: ['@desktop'] },
+  { tag: '@desktop' },
   async ({
     scene,
     cmdBar,
@@ -292,31 +367,23 @@ test(
     homePage,
     fs,
     folderSetupFn,
+    fileTree,
   }) => {
     await folderSetupFn(async (dir) => {
       const bracketDir = path.join(dir, 'bracket')
-      await fs.mkdir(bracketDir, { recursive: true })
-      const testFileData = await nodeFs.readFile(
-        executorInputPath('cylinder-inches.kcl')
-      )
-      await fs.writeFile(
-        path.join(bracketDir, 'main.kcl'),
-        new Uint8Array(testFileData)
-      )
+      await seedProjectFromFixture(fs, bracketDir, 'cylinder-inches.kcl')
       await fs.writeFile(path.join(bracketDir, 'empty.kcl'), new Uint8Array())
     })
-
-    const u = await getUtils(page)
 
     await test.step('Opening the bracket project should load the stream', async () => {
       await homePage.openProject('bracket')
       await scene.settled()
     })
 
-    await u.doAndWaitForImageDiff(
+    await scene.doAndWaitForImageDiff(
       async () => {
         await toolbar.openPane(DefaultLayoutPaneID.Files)
-        await toolbar.openFile('empty.kcl')
+        await fileTree.openFile('empty.kcl')
         await toolbar.closePane(DefaultLayoutPaneID.Files)
         await scene.settled()
       },
@@ -343,17 +410,11 @@ test(
     editor,
     fs,
     folderSetupFn,
+    fileTree,
   }) => {
     await folderSetupFn(async (dir) => {
       const bracketDir = path.join(dir, 'bracket')
-      await fs.mkdir(bracketDir, { recursive: true })
-      const testFileData = await nodeFs.readFile(
-        executorInputPath('cylinder-inches.kcl')
-      )
-      await fs.writeFile(
-        path.join(bracketDir, 'main.kcl'),
-        new Uint8Array(testFileData)
-      )
+      await seedProjectFromFixture(fs, bracketDir, 'cylinder-inches.kcl')
 
       const brokenFileData = await nodeFs.readFile(
         executorInputPath('broken-code-test.kcl')
@@ -364,17 +425,15 @@ test(
       )
     })
 
-    const u = await getUtils(page)
-
     await test.step('Opening the bracket project should load the stream', async () => {
       await homePage.openProject('bracket')
       await scene.settled()
     })
 
-    await u.doAndWaitForImageDiff(
+    await scene.doAndWaitForImageDiff(
       async () => {
         await toolbar.openPane(DefaultLayoutPaneID.Files)
-        await toolbar.openFile('broken-code-test.kcl')
+        await fileTree.openFile('broken-code-test.kcl')
         await toolbar.closePane(DefaultLayoutPaneID.Files)
         await scene.settled({ expectError: true })
 
@@ -406,7 +465,7 @@ test(
 test(
   'when code with error first loads you get errors in console',
   {
-    tag: ['@desktop'],
+    tag: '@desktop',
   },
   async (
     { context, page, editor, fs, folderSetupFn, homePage, scene, cmdBar },
@@ -454,7 +513,7 @@ test(
 test(
   'Rename and delete projects, also spam arrow keys when renaming',
   {
-    tag: ['@desktop'],
+    tag: '@desktop',
   },
   async ({ context, page, fs, folderSetupFn }, testInfo) => {
     await folderSetupFn(async (dir) => {
@@ -626,6 +685,11 @@ test(
       await inputField.fill('lego')
       await page.keyboard.press('Enter')
       await expect(page.getByText('already exists')).toBeVisible()
+      await expect(
+        page.getByRole('status').filter({ hasText: 'already exists' })
+      ).toHaveCount(1)
+      await expect(page.getByText('bracket', { exact: true })).toBeVisible()
+      await expect(page.getByText('lego', { exact: true })).toBeVisible()
     })
   }
 )
@@ -633,7 +697,7 @@ test(
 test(
   'pressing "delete" on home screen should do nothing',
   {
-    tag: ['@desktop'],
+    tag: '@desktop',
   },
   async ({ context, page, homePage, fs, folderSetupFn }, testInfo) => {
     await folderSetupFn(async (dir) => {
@@ -664,7 +728,7 @@ test(
   }
 )
 
-test.describe(`Project management commands`, { tag: ['@desktop'] }, () => {
+test.describe(`Project management commands`, { tag: '@desktop' }, () => {
   test(`Rename from project page`, async ({
     context,
     page,
@@ -674,7 +738,7 @@ test.describe(`Project management commands`, { tag: ['@desktop'] }, () => {
     folderSetupFn,
   }, testInfo) => {
     const projectName = `my_project_to_rename`
-    await folderSetupFn(async (dir) => {
+    const { dir } = await folderSetupFn(async (dir) => {
       await fs.mkdir(`${dir}/${projectName}`, { recursive: true })
       const testFileData = await nodeFs.readFile(
         'rust/kcl-lib/e2e/executor/inputs/router-template-slate.kcl'
@@ -728,6 +792,11 @@ test.describe(`Project management commands`, { tag: ['@desktop'] }, () => {
     const projectSidebarToggle = page.getByTestId('project-sidebar-toggle')
     await test.step(`Check the project was renamed (check breadcrumb)`, async () => {
       await expect(projectSidebarToggle).toBeVisible()
+      await expect(projectSidebarToggle).toContainText(projectRenamedName)
+      const directories = await fs.readdir(dir)
+      expect(directories).toContain(projectName)
+      expect(directories).not.toContain(projectRenamedName)
+      await page.reload()
       await expect(projectSidebarToggle).toContainText(projectRenamedName)
     })
   })
@@ -783,6 +852,7 @@ test.describe(`Project management commands`, { tag: ['@desktop'] }, () => {
     })
 
     await test.step(`Check the project was deleted and we navigated home`, async () => {
+      await new HomePageFixture(page).projectsLoaded()
       await expect(noProjectsMessage).toBeVisible()
     })
   })
@@ -821,7 +891,9 @@ test.describe(`Project management commands`, { tag: ['@desktop'] }, () => {
       const commandOption = page.getByRole('option', {
         name: 'rename project',
       })
-      const projectNameOption = page.getByRole('option', { name: projectName })
+      const projectNameOption = page.getByRole('option', {
+        name: projectName,
+      })
       const projectRenamedName = `my_project_after_rename_from_home`
       const commandContinueButton = page.getByRole('button', {
         name: 'Continue',
@@ -915,6 +987,10 @@ test.describe(`Project management commands`, { tag: ['@desktop'] }, () => {
           data: { level: 'user', value: libraries },
         })
       }, libraries)
+      await page.getByTestId('app-logo').click()
+      await expect(
+        page.getByRole('heading', { name: 'Project Libraries', exact: true })
+      ).toBeVisible()
       await expect(
         homePage.projectCardTitle.filter({ hasText: 'Bracket' })
       ).toHaveCount(2)
@@ -1006,6 +1082,7 @@ test.describe(`Project management commands`, { tag: ['@desktop'] }, () => {
 
     await test.step(`Check the project was deleted`, async () => {
       await expect(projectHomeLink).not.toBeVisible()
+      await new HomePageFixture(page).projectsLoaded()
       await expect(noProjectsMessage).toBeVisible()
     })
   })
@@ -1090,7 +1167,7 @@ test.describe(`Project management commands`, { tag: ['@desktop'] }, () => {
 
 test(
   `Create a few projects using the default project name`,
-  { tag: ['@desktop'] },
+  { tag: '@desktop' },
   async ({ homePage, toolbar }) => {
     for (let i = 0; i < 12; i++) {
       await test.step(`Create project ${i}`, async () => {
@@ -1110,7 +1187,7 @@ test(
 
 test(
   'project title case sensitive duplication',
-  { tag: ['@desktop'] },
+  { tag: '@desktop' },
   async ({ homePage, page, scene, cmdBar, toolbar, folderSetupFn }) => {
     await test.step('Create project "test" and add KCL', async () => {
       await homePage.createAndGoToProject('test')
@@ -1141,9 +1218,19 @@ test(
 
 test(
   'File in the file pane should open with a single click',
-  { tag: ['@desktop'] },
+  { tag: '@desktop' },
   async (
-    { context, homePage, page, scene, toolbar, fs, folderSetupFn },
+    {
+      context,
+      homePage,
+      page,
+      scene,
+      toolbar,
+      fs,
+      folderSetupFn,
+      editor: editorFixture,
+      fileTree,
+    },
     testInfo
   ) => {
     const projectName = 'router-template-slate'
@@ -1165,22 +1252,21 @@ test(
       )
     })
 
-    const u = await getUtils(page)
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     page.on('console', console.log)
 
     await page.getByText(projectName).click()
-    await u.waitForPageLoad()
+    await scene.waitForSketchButtonEnabled()
 
-    await expect(u.codeLocator).toContainText('routerDiameter')
-    await expect(u.codeLocator).toContainText('templateGap')
-    await expect(u.codeLocator).toContainText('minClampingDistance')
+    await expect(editorFixture.codeContent).toContainText('routerDiameter')
+    await expect(editorFixture.codeContent).toContainText('templateGap')
+    await expect(editorFixture.codeContent).toContainText('minClampingDistance')
 
     await page.getByRole('switch', { name: 'Project Files' }).click()
-    await toolbar.openFile('otherThingToClickOn.kcl')
+    await fileTree.openFile('otherThingToClickOn.kcl')
 
-    await expect(u.codeLocator).toContainText(
+    await expect(editorFixture.codeContent).toContainText(
       'A mounting bracket for the Focusrite Scarlett Solo audio interface'
     )
   }
@@ -1189,9 +1275,20 @@ test(
 test(
   'Nested directories in project without main.kcl do not create main.kcl',
   {
-    tag: ['@desktop'],
+    tag: '@desktop',
   },
-  async ({ scene, cmdBar, context, page, fs, folderSetupFn }, testInfo) => {
+  async (
+    {
+      scene,
+      cmdBar,
+      context,
+      page,
+      fs,
+      folderSetupFn,
+      fileTree: fileTreeFixture,
+    },
+    testInfo
+  ) => {
     let testDir: string | undefined
     await folderSetupFn(async (dir) => {
       await fs.mkdir(path.join(dir, 'router-template-slate', 'nested'), {
@@ -1215,7 +1312,7 @@ test(
 
       testDir = dir
     })
-    const u = await getUtils(page)
+
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     page.on('console', console.log)
@@ -1225,7 +1322,7 @@ test(
       await scene.settled()
     })
 
-    await u.openFilePanel()
+    await fileTreeFixture.openPane()
 
     // Find the current file
     const filesPane = page.locator('#files-pane')
@@ -1254,7 +1351,7 @@ test(
 test(
   'Deleting projects, can delete individual project, can still create projects after deleting all',
   {
-    tag: ['@desktop'],
+    tag: '@desktop',
   },
   async ({ context, page, fs, folderSetupFn }, testInfo) => {
     const projectData = [
@@ -1325,7 +1422,7 @@ test(
 test(
   'Can load a file with CRLF line endings',
   {
-    tag: ['@desktop'],
+    tag: '@desktop',
   },
   async (
     { context, page, scene, cmdBar, editor, fs, folderSetupFn },
@@ -1359,7 +1456,7 @@ test(
 test(
   'Can sort projects on home page',
   {
-    tag: ['@desktop'],
+    tag: '@desktop',
   },
   async ({ context, page, fs, folderSetupFn }, testInfo) => {
     const projectData = [
@@ -1506,12 +1603,11 @@ test(
     await homePage.projectsLoaded()
 
     await test.step('We can change the root project directory', async () => {
-      // expect to see the project directory settings link
-      await expect(
-        page.getByTestId('project-directory-settings-link')
-      ).toBeVisible()
-
-      await page.getByTestId('project-directory-settings-link').click()
+      await page.getByTestId('app-logo').click()
+      await page
+        .getByRole('region', { name: 'Local Libraries' })
+        .getByRole('link', { name: 'Manage in Settings' })
+        .click()
 
       await expect(page.getByTestId('project-directory-button')).toBeVisible()
       originalProjectDirName = await page
@@ -1544,6 +1640,7 @@ test(
     })
 
     await test.step('We can change back to the original root project directory', async () => {
+      await homePage.projectsLoaded()
       await expect(
         page.getByTestId('project-directory-settings-link')
       ).toBeVisible()
@@ -1578,7 +1675,7 @@ test(
 test(
   'Search projects on desktop home',
   {
-    tag: ['@desktop'],
+    tag: '@desktop',
   },
   async ({ context, page, fs, folderSetupFn }, testInfo) => {
     const projectData = [
@@ -1637,9 +1734,20 @@ test(
 test(
   'file pane is scrollable when there are many files',
   {
-    tag: ['@desktop'],
+    tag: '@desktop',
   },
-  async ({ scene, cmdBar, context, page, fs, folderSetupFn }, testInfo) => {
+  async (
+    {
+      scene,
+      cmdBar,
+      context,
+      page,
+      fs,
+      folderSetupFn,
+      fileTree: fileTreeFixture,
+    },
+    testInfo
+  ) => {
     await folderSetupFn(async (dir) => {
       const testDir = path.join(dir, 'testProject')
       await fs.mkdir(testDir, { recursive: true })
@@ -1744,8 +1852,7 @@ test(
     })
 
     await test.step('check the last file is out of view initially, and can be scrolled to', async () => {
-      const u = await getUtils(page)
-      const element = u.locatorFile('tangential_arc.kcl')
+      const element = fileTreeFixture.file('tangential_arc.kcl')
       const container = page.getByTestId('file-pane-scroll-container')
 
       expect(await isOutOfViewInScrollContainer(element, container)).toBe(true)
@@ -1758,9 +1865,12 @@ test(
 test(
   'select all in code editor does not actually select all, just what is visible (regression)',
   {
-    tag: ['@desktop'],
+    tag: '@desktop',
   },
-  async ({ context, page, fs, folderSetupFn, cmdBar, scene }, testInfo) => {
+  async (
+    { context, page, fs, folderSetupFn, cmdBar, scene, editor: editorFixture },
+    testInfo
+  ) => {
     await folderSetupFn(async (dir) => {
       // rust/kcl-lib/e2e/executor/inputs/mike_stress_test.kcl
       const name = 'mike_stress_test'
@@ -1774,7 +1884,7 @@ test(
         new Uint8Array(testFileData)
       )
     })
-    const u = await getUtils(page)
+
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     page.on('console', console.log)
@@ -1783,9 +1893,9 @@ test(
     await closeOnboardingModalIfPresent(page)
 
     await test.step('select all in code editor, check its length', async () => {
-      await u.codeLocator.click()
+      await editorFixture.codeContent.click()
       // expect u.codeLocator to have some text
-      await expect(u.codeLocator).toContainText('line(')
+      await expect(editorFixture.codeContent).toContainText('line(')
       await page.keyboard.down('ControlOrMeta')
       await page.keyboard.press('KeyA')
       await page.keyboard.up('ControlOrMeta')
@@ -1814,7 +1924,7 @@ test(
         return selection ? selection.toString() : ''
       })
       expect(selectedText.length).toBe(0)
-      await expect(u.codeLocator).toHaveText('')
+      await expect(editorFixture.codeContent).toHaveText('')
     })
   }
 )
@@ -1822,7 +1932,7 @@ test(
 test(
   'Settings persist across restarts',
   {
-    tag: ['@desktop'],
+    tag: '@desktop',
   },
   async ({ page, toolbar }, testInfo) => {
     await test.step('We can change a user setting like theme', async () => {
@@ -1855,7 +1965,7 @@ test(
 // fucked when trying to mix them. I (lee) mainly care it works on desktop.
 test(
   'project name with foreign characters should open',
-  { tag: ['@desktop'] },
+  { tag: '@desktop' },
   async ({ context, page, cmdBar, scene, homePage, fs, folderSetupFn }) => {
     const projectName = 'にゅにゅ'
     await folderSetupFn(async (dir) => {
@@ -1924,80 +2034,7 @@ test(
   }
 )
 
-test(
-  'segment position changes persist after dragging and reopening project',
-  { tag: ['@desktop'] },
-  async ({
-    scene,
-    cmdBar,
-    context,
-    page,
-    editor,
-    toolbar,
-    fs,
-    folderSetupFn,
-  }) => {
-    const projectName = 'segment-drag-test'
-
-    await folderSetupFn(async (dir) => {
-      const projectDir = path.join(dir, projectName)
-      await fs.mkdir(projectDir, { recursive: true })
-      await fs.writeFile(
-        path.join(projectDir, 'main.kcl'),
-        new TextEncoder().encode(`sketch001 = startSketchOn(XZ)
-profile001 = startProfile(sketch001, at = [0, 0])
-  |> line(end = [0, 6])
-  |> line(end = [10, 0])
-  |> line(end = [-8, -5])
-`)
-      )
-    })
-    const u = await getUtils(page)
-
-    await test.step('Opening the project and entering sketch mode', async () => {
-      await expect(page.getByText(projectName)).toBeVisible()
-      await page.getByText(projectName).click()
-      await scene.settled()
-
-      // go to sketch mode
-      await (await toolbar.getFeatureTreeOperation('Sketch', 0)).dblclick()
-    })
-
-    const lineToChange = 'line(end = [-8, -5])'
-    const lineToStay = 'line(end = [10, 0])'
-
-    await test.step('Dragging the line endpoint to modify it', async () => {
-      // Get the last line's endpoint position
-      const lineEnd = await u.getBoundingBox('[data-overlay-index="3"]')
-
-      await page.mouse.move(lineEnd.x, lineEnd.y - 5)
-      await page.mouse.down()
-      await page.mouse.move(lineEnd.x + 80, lineEnd.y)
-      await page.mouse.up()
-
-      await editor.expectEditor.not.toContain(lineToChange)
-      await editor.expectEditor.toContain(lineToStay)
-
-      // Exit sketch mode
-      await page.keyboard.press('Shift+Escape')
-      await scene.settled()
-    })
-
-    await test.step('Going back to dashboard', async () => {
-      await page.getByTestId('app-logo').click()
-    })
-
-    await test.step('Reopening the project and verifying changes are saved', async () => {
-      await page.getByText(projectName).click()
-
-      // Check if new line coordinates were saved
-      await editor.expectEditor.not.toContain(lineToChange)
-      await editor.expectEditor.toContain(lineToStay)
-    })
-  }
-)
-
-test.describe('Project id', { tag: ['@desktop'] }, () => {
+test.describe('Project id', { tag: '@desktop' }, () => {
   // Should work on both web and desktop.
   test('is created on new project', async ({
     page,
@@ -2005,13 +2042,13 @@ test.describe('Project id', { tag: ['@desktop'] }, () => {
     context,
     homePage,
     folderSetupFn,
+    scene: sceneFixture,
   }, testInfo) => {
-    const u = await getUtils(page)
     const { dir } = await folderSetupFn(async () => {})
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await createProject({ name: 'new-project', page, returnHome: true })
     await homePage.goToModelingScene()
-    await u.waitForPageLoad()
+    await sceneFixture.waitForSketchButtonEnabled()
 
     await test.step('Open the project settings modal', async () => {
       await toolbar.projectSidebarToggle.click()
@@ -2040,15 +2077,15 @@ test.describe('Project id', { tag: ['@desktop'] }, () => {
     homePage,
     fs,
     folderSetupFn,
+    scene: sceneFixture,
   }, testInfo) => {
-    const u = await getUtils(page)
     const { dir } = await folderSetupFn(async () => {})
     await page.setBodyDimensions({ width: 1200, height: 500 })
 
     await createProject({ name: 'new-project', page, returnHome: true })
     await homePage.goToModelingScene()
 
-    await u.waitForPageLoad()
+    await sceneFixture.waitForSketchButtonEnabled()
 
     await test.step('Open the project settings modal', async () => {
       await toolbar.projectSidebarToggle.click()
@@ -2071,3 +2108,13 @@ test.describe('Project id', { tag: ['@desktop'] }, () => {
     })
   })
 })
+
+async function seedProjectFromFixture(
+  fs: PromisifiedZooDesignStudioFS,
+  projectPath: string,
+  fixtureName: string
+) {
+  await fs.mkdir(projectPath, { recursive: true })
+  const data = await nodeFs.readFile(executorInputPath(fixtureName))
+  await fs.writeFile(path.join(projectPath, 'main.kcl'), new Uint8Array(data))
+}

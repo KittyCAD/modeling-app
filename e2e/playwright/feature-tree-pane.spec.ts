@@ -1,12 +1,6 @@
-import { join } from 'path'
-import * as fsp from 'fs/promises'
-
+import { getPixelRGBs } from '@e2e/playwright/lib/imageAssertions'
 import { expect, test } from '@e2e/playwright/zoo-test'
-import { LEGACY_SKETCH_MODE_FEATURE_FLAG } from '@src/lib/constants'
 import { DefaultLayoutPaneID } from '@src/lib/layout'
-
-// These sketches are KCL 1.0, so editing them needs the legacy sketch flag.
-test.use({ userFeatures: [LEGACY_SKETCH_MODE_FEATURE_FLAG] })
 
 const FEATURE_TREE_EXAMPLE_CODE = `export fn timesFive(@x) {
   return 5 * x
@@ -41,24 +35,6 @@ sketch002 = startSketchOn(plane001)
 extrude001 = extrude(sketch002, length = 10)
 `
 
-const FEATURE_TREE_SKETCH_CODE = `sketch001 = startSketchOn(XZ)
-  |> startProfile(at = [0, 0])
-  |> angledLine(angle = 0, length = 4, tag = $rectangleSegmentA001)
-  |> angledLine(angle = segAng(rectangleSegmentA001) - 90, length = 2, tag = $rectangleSegmentB001)
-  |> angledLine(angle = segAng(rectangleSegmentA001), length = -segLen(rectangleSegmentA001), tag = $rectangleSegmentC001)
-  |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
-  |> close(%)
-extrude001 = extrude(sketch001, length = 10)
-sketch002 = startSketchOn(extrude001, face = rectangleSegmentB001)
-  |> circle(
-       center = [-1, 2],
-       radius = .5
-     )
-plane001 = offsetPlane(XZ, offset = -5)
-sketch003 = startSketchOn(plane001)
-  |> circle(center = [0, 0], radius = 5)
-`
-
 const FEATURE_TREE_FUNCTION_BODY_APPEARANCE_CODE = `export fn cylinder(d, l) {
   sketch001 = startSketchOn(XY)
   profile001 = circle(sketch001, center = [0, 0], diameter = d)
@@ -87,8 +63,11 @@ extrude001 = extrude(profile001, length = 5)
 hidden001 = hide([cylinder, extrude001])
 `
 
-test.describe('Feature Tree pane', { tag: '@desktop' }, () => {
+test.use({ useTestSettings: true })
+
+test.describe('Feature Tree pane', { tag: '@web' }, () => {
   test('User can go to definition and go to function definition', async ({
+    fs,
     homePage,
     scene,
     editor,
@@ -98,12 +77,11 @@ test.describe('Feature Tree pane', { tag: '@desktop' }, () => {
     folderSetupFn,
   }) => {
     await folderSetupFn(async (dir) => {
-      const bracketDir = join(dir, 'test-sample')
-      await fsp.mkdir(bracketDir, { recursive: true })
-      await fsp.writeFile(
-        join(bracketDir, 'main.kcl'),
-        FEATURE_TREE_EXAMPLE_CODE,
-        'utf-8'
+      const bracketDir = await fs.join(dir, 'test-sample')
+      await fs.mkdir(bracketDir, { recursive: true })
+      await fs.writeFile(
+        await fs.join(bracketDir, 'main.kcl'),
+        new TextEncoder().encode(FEATURE_TREE_EXAMPLE_CODE)
       )
     })
 
@@ -186,21 +164,21 @@ test.describe('Feature Tree pane', { tag: '@desktop' }, () => {
   })
 
   test('Set appearance menu works on function-created bodies', async ({
+    fs,
     homePage,
     scene,
     toolbar,
-    cmdBar,
+    modelingDialog,
     page,
     editor,
     folderSetupFn,
   }) => {
     await folderSetupFn(async (dir) => {
-      const sampleDir = join(dir, 'test-sample')
-      await fsp.mkdir(sampleDir, { recursive: true })
-      await fsp.writeFile(
-        join(sampleDir, 'main.kcl'),
-        FEATURE_TREE_FUNCTION_BODY_APPEARANCE_CODE,
-        'utf-8'
+      const sampleDir = await fs.join(dir, 'test-sample')
+      await fs.mkdir(sampleDir, { recursive: true })
+      await fs.writeFile(
+        await fs.join(sampleDir, 'main.kcl'),
+        new TextEncoder().encode(FEATURE_TREE_FUNCTION_BODY_APPEARANCE_CODE)
       )
     })
 
@@ -230,43 +208,15 @@ test.describe('Feature Tree pane', { tag: '@desktop' }, () => {
     await expect(setAppearanceMenuItem).toBeEnabled()
     await setAppearanceMenuItem.click()
 
-    await cmdBar.expectState({
-      commandName: 'Appearance',
-      currentArgKey: 'objects',
-      currentArgValue: '',
-      headerArguments: {
-        Objects: '',
-        Color: '',
-      },
-      highlightedHeaderArg: 'objects',
-      stage: 'arguments',
-    })
+    await modelingDialog.selection('Objects').click()
 
-    await cmdBar.progressCmdBar()
-    await cmdBar.expectState({
-      commandName: 'Appearance',
-      currentArgKey: 'color',
-      currentArgValue: '',
-      headerArguments: {
-        Objects: '1 other',
-        Color: '',
-      },
-      highlightedHeaderArg: 'color',
-      stage: 'arguments',
-    })
+    await expect(modelingDialog.input('color')).toBeVisible()
 
     // Fill color, submit, and verify code updated
-    await cmdBar.currentArgumentInput.fill('#00ff00')
-    await cmdBar.progressCmdBar()
-    await cmdBar.expectState({
-      commandName: 'Appearance',
-      headerArguments: {
-        Objects: '1 other',
-        Color: '#00ff00',
-      },
-      stage: 'review',
-    })
-    await cmdBar.submit()
+    await modelingDialog.input('color').fill('#00ff00')
+
+    await expect(modelingDialog.submitButton).toBeEnabled()
+    await modelingDialog.submit()
     await scene.settled()
     await editor.expectEditor.toContain('appearance(test, color = "#00ff00")')
   })
@@ -283,10 +233,10 @@ test.describe('Feature Tree pane', { tag: '@desktop' }, () => {
     folderSetupFn,
   }) => {
     await folderSetupFn(async (dir) => {
-      const sampleDir = join(dir, 'test-sample')
+      const sampleDir = await fs.join(dir, 'test-sample')
       await fs.mkdir(sampleDir, { recursive: true })
       await fs.writeFile(
-        join(sampleDir, 'main.kcl'),
+        await fs.join(sampleDir, 'main.kcl'),
         new TextEncoder().encode(FEATURE_TREE_VISIBILITY_CODE)
       )
     })
@@ -364,85 +314,14 @@ test.describe('Feature Tree pane', { tag: '@desktop' }, () => {
     })
   })
 
-  test(`User can edit sketch (but not on offset plane yet) from the feature tree`, async ({
-    context,
-    homePage,
-    scene,
-    editor,
-    toolbar,
-    page,
-  }) => {
-    await context.addInitScript((initialCode) => {
-      localStorage.setItem('persistCode', initialCode)
-    }, FEATURE_TREE_SKETCH_CODE)
-    await page.setBodyDimensions({ width: 1000, height: 500 })
-    await homePage.goToModelingScene()
-
-    await test.step('force re-exe', async () => {
-      await page.waitForTimeout(1000)
-      await editor.replaceCode('90', '91')
-      await page.waitForTimeout(1500)
-    })
-
-    await test.step('On a default plane should work', async () => {
-      await (await toolbar.getFeatureTreeOperation('Sketch', 0)).dblclick()
-      await expect(
-        toolbar.exitSketchBtn,
-        'We should be in sketch mode now'
-      ).toBeVisible()
-      await editor.expectState({
-        highlightedCode: '',
-        diagnostics: [],
-        activeLines: ['sketch001 = startSketchOn(XZ)'],
-      })
-      await toolbar.exitSketchBtn.click()
-    })
-
-    await test.step('On an extrude face should *not* work', async () => {
-      await toolbar.closeFeatureTreePane()
-      await page.waitForTimeout(1000)
-      await editor.replaceCode('91', '90')
-      await page.waitForTimeout(2000)
-      await toolbar.waitForFeatureTreeToBeBuilt()
-      const sketchOnFaceBtn = await toolbar.getFeatureTreeOperation('Sketch', 1)
-      await sketchOnFaceBtn.scrollIntoViewIfNeeded()
-      await sketchOnFaceBtn.dblclick()
-
-      await expect(
-        toolbar.exitSketchBtn,
-        'We should be in sketch mode now'
-      ).toBeVisible()
-      await editor.expectState({
-        highlightedCode: '',
-        diagnostics: [],
-        activeLines: [
-          'sketch002=startSketchOn(extrude001,face=rectangleSegmentB001)',
-        ],
-      })
-      await toolbar.exitSketchBtn.click()
-    })
-
-    await test.step('On an offset plane should work', async () => {
-      // Tooltip is getting in the way of clicking, so I'm first closing the pane
-      await toolbar.closeFeatureTreePane()
-      await (await toolbar.getFeatureTreeOperation('Sketch', 2)).dblclick()
-      await editor.expectState({
-        highlightedCode: '',
-        diagnostics: [],
-        activeLines: ['sketch003=startSketchOn(plane001)'],
-      })
-      await expect(
-        toolbar.exitSketchBtn,
-        'We should be in sketch mode now'
-      ).toBeVisible()
-    })
-  })
   test(`User can edit an extrude operation from the feature tree`, async ({
+    fs,
     homePage,
     scene,
     editor,
     toolbar,
     cmdBar,
+    modelingDialog,
     page,
     folderSetupFn,
   }) => {
@@ -458,9 +337,12 @@ test.describe('Feature Tree pane', { tag: '@desktop' }, () => {
     const editedParameterValue = '23 * 2'
 
     await folderSetupFn(async (dir) => {
-      const testDir = join(dir, 'test-sample')
-      await fsp.mkdir(testDir, { recursive: true })
-      await fsp.writeFile(join(testDir, 'main.kcl'), initialCode, 'utf-8')
+      const testDir = await fs.join(dir, 'test-sample')
+      await fs.mkdir(testDir, { recursive: true })
+      await fs.writeFile(
+        await fs.join(testDir, 'main.kcl'),
+        new TextEncoder().encode(initialCode)
+      )
     })
 
     await test.step('setup test', async () => {
@@ -489,32 +371,16 @@ test.describe('Feature Tree pane', { tag: '@desktop' }, () => {
           `renamedExtrude = extrude(sketch001, length = ${initialInput})`,
         ],
       })
-      await cmdBar.clickHeaderArgument('length')
-      await cmdBar.expectState({
-        commandName: 'Extrude',
-        stage: 'arguments',
-        currentArgKey: 'length',
-        currentArgValue: initialInput,
-        headerArguments: {
-          Length: initialInput,
-        },
-        highlightedHeaderArg: 'length',
-      })
+
+      await expect(modelingDialog.input('length')).toHaveText(initialInput)
     })
 
     await test.step('Add a parameter for distance argument and submit', async () => {
-      await expect(cmdBar.currentArgumentInput).toBeVisible()
-      await cmdBar.variableCheckbox.click()
-      await cmdBar.progressCmdBar()
-      await cmdBar.expectState({
-        stage: 'review',
-        headerArguments: {
-          // The calculated value is shown in the argument summary
-          Length: initialInput,
-        },
-        commandName: 'Extrude',
-      })
-      await scene.waitForExecutionDoneAfter(() => cmdBar.progressCmdBar())
+      await expect(modelingDialog.input('length')).toBeVisible()
+      await modelingDialog.variableCheckbox('length').click()
+
+      await expect(modelingDialog.submitButton).toBeEnabled()
+      await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
       await editor.expectState({
         highlightedCode: '',
         diagnostics: [],
@@ -574,11 +440,12 @@ test.describe('Feature Tree pane', { tag: '@desktop' }, () => {
     })
   })
   test(`User can edit an offset plane operation from the feature tree`, async ({
+    fs,
     homePage,
     scene,
     editor,
     toolbar,
-    cmdBar,
+    modelingDialog,
     folderSetupFn,
   }) => {
     const testCode = (value: string) =>
@@ -588,9 +455,12 @@ test.describe('Feature Tree pane', { tag: '@desktop' }, () => {
     const newInput = '5 + 10'
     const expectedCode = testCode(newInput)
     await folderSetupFn(async (dir) => {
-      const testDir = join(dir, 'test-sample')
-      await fsp.mkdir(testDir, { recursive: true })
-      await fsp.writeFile(join(testDir, 'main.kcl'), initialCode, 'utf-8')
+      const testDir = await fs.join(dir, 'test-sample')
+      await fs.mkdir(testDir, { recursive: true })
+      await fs.writeFile(
+        await fs.join(testDir, 'main.kcl'),
+        new TextEncoder().encode(initialCode)
+      )
     })
 
     await test.step('setup test', async () => {
@@ -616,30 +486,15 @@ test.describe('Feature Tree pane', { tag: '@desktop' }, () => {
         diagnostics: [],
         activeLines: [initialCode],
       })
-      await cmdBar.expectState({
-        commandName: 'Offset Plane',
-        stage: 'arguments',
-        currentArgKey: 'offset',
-        currentArgValue: initialInput,
-        headerArguments: {
-          Offset: initialInput,
-        },
-        highlightedHeaderArg: 'offset',
-      })
+      await expect(modelingDialog.input('offset')).toHaveText(initialInput)
     })
 
     await test.step('Edit the offset argument and submit', async () => {
-      await expect(cmdBar.currentArgumentInput).toBeVisible()
-      await cmdBar.currentArgumentInput.locator('.cm-content').fill(newInput)
-      await cmdBar.progressCmdBar()
-      await cmdBar.expectState({
-        stage: 'review',
-        headerArguments: {
-          Offset: '15',
-        },
-        commandName: 'Offset Plane',
-      })
-      await cmdBar.progressCmdBar()
+      await expect(modelingDialog.input('offset')).toBeVisible()
+      await modelingDialog.input('offset').fill(newInput)
+
+      await expect(modelingDialog.submitButton).toBeEnabled()
+      await modelingDialog.submit()
       await editor.expectState({
         highlightedCode: '',
         diagnostics: [],
@@ -648,190 +503,117 @@ test.describe('Feature Tree pane', { tag: '@desktop' }, () => {
     })
   })
 
-  test(`Delete sketch on offset plane and all profiles from feature tree`, async ({
-    page,
-    homePage,
-    scene,
-    editor,
-    toolbar,
-    cmdBar,
-    folderSetupFn,
-  }) => {
-    const beforeKclCode = `plane001 = offsetPlane(XY, offset = 5)
+  for (const streamRenderer of [false, true]) {
+    test(`Delete sketch on offset plane and all profiles from feature tree${streamRenderer ? ' @streamRenderer' : ''}`, async ({
+      fs,
+      page,
+      homePage,
+      scene,
+      editor,
+      toolbar,
+      cmdBar,
+      folderSetupFn,
+    }) => {
+      const beforeKclCode = `plane001 = offsetPlane(XY, offset = 5)
 sketch001 = startSketchOn(plane001)
 profile001 = circle(sketch001, center = [0, 20], radius = 12)
 profile002 = startProfile(sketch001, at = [0, 7.25])
   |> xLine(length = 13.3)
 profile003 = startProfile(sketch001, at = [0, -4.93])
   |> line(endAbsolute = [-5.56, 0])`
-    await folderSetupFn(async (dir) => {
-      const testProject = join(dir, 'test-sample')
-      await fsp.mkdir(testProject, { recursive: true })
-      await fsp.writeFile(join(testProject, 'main.kcl'), beforeKclCode, 'utf-8')
-    })
-    // One dumb hardcoded screen pixel value
-    const pointOnSketch = { x: 650, y: 250 }
-    const pointOnPlane = { x: 650, y: 350 }
-    const sketchColor: [number, number, number] = [149, 149, 149]
-    const planeColor: [number, number, number] = [74, 74, 74]
+      await folderSetupFn(async (dir) => {
+        const testProject = await fs.join(dir, 'test-sample')
+        await fs.mkdir(testProject, { recursive: true })
+        await fs.writeFile(
+          await fs.join(testProject, 'main.kcl'),
+          new TextEncoder().encode(beforeKclCode)
+        )
+      })
+      // One dumb hardcoded screen pixel value
+      const pointOnSketch = { x: 650, y: 250 }
+      const pointOnPlane = { x: 650, y: 350 }
+      const sketchColor: [number, number, number] = [149, 149, 149]
+      const planeColor: [number, number, number] = [74, 74, 74]
 
-    await homePage.openProject('test-sample')
-    await scene.settled()
-
-    await test.step(`Verify we see the sketch`, async () => {
-      await scene.expectPixelColor(sketchColor, pointOnSketch, 10)
-    })
-
-    await test.step('Delete sketch via feature tree selection', async () => {
-      const operationButton = await toolbar.getFeatureTreeOperation('Sketch', 0)
-      await operationButton.click({ button: 'left' })
-      await page.keyboard.press('Delete')
-      await scene.expectPixelColor(planeColor, pointOnPlane, 10)
-    })
-
-    await test.step(`Verify the code changed`, async () => {
-      await editor.expectEditor.toContain('plane001 =')
-      await editor.expectEditor.not.toContain('sketch001 =')
-      await editor.expectEditor.not.toContain('profile002 = ')
-    })
-
-    await test.step(`Delete the remaining plane via feature tree`, async () => {
-      const operationButton = await toolbar.getFeatureTreeOperation(
-        'plane001',
-        0
+      await homePage.openProject('test-sample')
+      await scene.settled()
+      const local = await page.evaluate(
+        () => window.engineCommandManager.geometryOnly
       )
-      await operationButton.click({ button: 'left' })
-      await page.keyboard.press('Delete')
 
-      // Verify the plane code is gone, and https://github.com/KittyCAD/modeling-app/issues/5988 is fixed.
-      await editor.expectEditor.not.toContain('plane001 =')
+      await test.step(`Verify we see the sketch`, async () => {
+        if (local) {
+          // Local regions are picking-only; verify the rendered sketch outline.
+          await expect
+            .poll(
+              async () => {
+                const point = (await scene.getProjectedEntities()).filter(
+                  (e) => e.kind === 'edge' && e.visible
+                )[0]
+                if (!point) return false
+                const pixels = await getPixelRGBs(page)(point, 3)
+                // Sketch-line output differs between the WebGPU and WebGL backends.
+                const colors = [
+                  [205, 206, 208],
+                  [242, 243, 245],
+                ]
+                return pixels.some((pixel) =>
+                  colors.some((color) =>
+                    pixel.every(
+                      (channel, index) => Math.abs(channel - color[index]) < 10
+                    )
+                  )
+                )
+              },
+              { timeout: 10000 }
+            )
+            .toBe(true)
+        } else {
+          await scene.expectPixelColor(sketchColor, pointOnSketch, 10)
+        }
+      })
+
+      await test.step('Delete sketch via feature tree selection', async () => {
+        const operationButton = await toolbar.getFeatureTreeOperation(
+          'Sketch',
+          0
+        )
+        await operationButton.click({ button: 'left' })
+        await page.keyboard.press('Delete')
+        if (local) {
+          await expect
+            .poll(
+              async () =>
+                (await scene.getProjectedEntities()).filter(
+                  (e) => e.kind === 'edge'
+                ).length
+            )
+            .toBe(0)
+        }
+        await scene.expectPixelColor(
+          local ? [86, 86, 86] : planeColor,
+          pointOnPlane,
+          10
+        )
+      })
+
+      await test.step(`Verify the code changed`, async () => {
+        await editor.expectEditor.toContain('plane001 =')
+        await editor.expectEditor.not.toContain('sketch001 =')
+        await editor.expectEditor.not.toContain('profile002 = ')
+      })
+
+      await test.step(`Delete the remaining plane via feature tree`, async () => {
+        const operationButton = await toolbar.getFeatureTreeOperation(
+          'plane001',
+          0
+        )
+        await operationButton.click({ button: 'left' })
+        await page.keyboard.press('Delete')
+
+        // Verify the plane code is gone, and https://github.com/KittyCAD/modeling-app/issues/5988 is fixed.
+        await editor.expectEditor.not.toContain('plane001 =')
+      })
     })
-  })
-
-  test('User can edit sketch via right-click context menu when sketch is on face', async ({
-    homePage,
-    scene,
-    toolbar,
-    cmdBar,
-    page,
-  }) => {
-    await page.addInitScript(async () => {
-      localStorage.setItem(
-        'persistCode',
-        `@settings(defaultLengthUnit = mm)
-
-// Define dimensions
-controllerWidth = 102
-controllerHeight = 173
-controllerDepth = 14
-
-dpadSize = 20
-
-controllerBody = startSketchOn(XY)
-  |> startProfile(at = [
-       -controllerWidth / 2,
-       -controllerHeight / 2
-     ])
-  |> xLine(length = controllerWidth)
-  |> yLine(length = controllerHeight)
-  |> xLine(length = -controllerWidth)
-  |> close()
-  |> extrude(length = controllerDepth)
-
-// Simplified D-pad as a single rectangle
-test = startSketchOn(controllerBody, face = END)
-  |> startProfile(at = [-dpadSize / 2, -dpadSize / 2])
-  |> xLine(length = dpadSize)
-  |> yLine(length = dpadSize)
-  |> xLine(length = -dpadSize)
-  |> close()
-  |> extrude(length = 2)
-`
-      )
-    })
-
-    await homePage.goToModelingScene()
-    await scene.settled()
-    await toolbar.openFeatureTreePane()
-
-    await test.step('right-click on second sketch and select Edit', async () => {
-      // Get the second sketch (index 1) - the "test" sketch on controllerBody
-      const sketchOperation = await toolbar.getFeatureTreeOperation('Sketch', 1)
-      await sketchOperation.click({ button: 'right' })
-
-      // Click the Edit menu item from the context menu
-      const editMenuItem = page.getByRole('button', { name: 'Edit' })
-      await expect(editMenuItem).toBeVisible()
-      await editMenuItem.click()
-
-      // Wait for animation to complete
-      await page.waitForTimeout(600)
-    })
-
-    await test.step('verify we entered sketch mode', async () => {
-      await expect(
-        toolbar.exitSketchBtn,
-        'We should be in sketch mode now'
-      ).toBeVisible()
-      await expect(toolbar.exitSketchBtn).not.toBeDisabled()
-    })
-
-    await test.step('exit sketch mode', async () => {
-      await toolbar.exitSketchBtn.click()
-      await expect(toolbar.startSketchBtn).toBeVisible()
-    })
-  })
-
-  test('User can edit sketch via feature tree when sketch is used in patternLinear2d', async ({
-    homePage,
-    scene,
-    toolbar,
-    cmdBar,
-    page,
-  }) => {
-    await page.addInitScript(async () => {
-      localStorage.setItem(
-        'persistCode',
-        `sketch001 = startSketchOn(XZ)
-profile001 = startProfile(sketch001, at = [-3.75, 3.75])
-  |> line(end = [-4.98, -8.91])
-  |> line(end = [5.5, 1.5])
-  |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
-  |> close()
-  |> patternLinear2d(instances = 3, distance = 10, axis = [1, 0])
-`
-      )
-    })
-
-    await homePage.goToModelingScene()
-    await scene.settled()
-    await toolbar.openFeatureTreePane()
-
-    await test.step('double-click on sketch to enter edit mode', async () => {
-      const sketchOperation = await toolbar.getFeatureTreeOperation('Sketch', 0)
-      await sketchOperation.dblclick()
-
-      // Wait for animation to complete
-      await page.waitForTimeout(600)
-    })
-
-    await test.step('verify we entered sketch mode', async () => {
-      await expect(
-        toolbar.exitSketchBtn,
-        'We should be in sketch mode now'
-      ).toBeVisible()
-      await expect(toolbar.exitSketchBtn).not.toBeDisabled()
-    })
-
-    await test.step('verify segment overlays are visible', async () => {
-      // The sketch has 3 line segments plus close, so we expect 4 segment overlays
-      const segmentOverlays = page.getByTestId('segment-overlay')
-      await expect(segmentOverlays).toHaveCount(4, { timeout: 5000 })
-    })
-
-    await test.step('exit sketch mode', async () => {
-      await toolbar.exitSketchBtn.click()
-      await expect(toolbar.startSketchBtn).toBeVisible()
-    })
-  })
+  }
 })

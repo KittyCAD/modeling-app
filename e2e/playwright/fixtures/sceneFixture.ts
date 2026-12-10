@@ -1,16 +1,27 @@
 import type { Locator, Page } from '@playwright/test'
+import type {
+  LocalRenderer,
+  ProjectedEntity,
+} from '@src/clientSideScene/localRenderer/LocalRenderer'
 import { isArray, uuidv4 } from '@src/lib/utils'
-
 import {
   closeDebugPanel,
-  closeOnboardingModalIfPresent,
-  doAndWaitForImageDiff,
-  getPixelRGBs,
   openAndClearDebugPanel,
   sendCustomCmd,
-  sendSceneCommand,
-} from '@e2e/playwright/test-utils'
-import { expect } from '@e2e/playwright/zoo-test'
+} from '@e2e/playwright/lib/debugSupport'
+import { closeOnboardingModalIfPresent } from '@e2e/playwright/lib/appSetup'
+import {
+  doAndWaitForImageDiff,
+  getPixelRGBs,
+} from '@e2e/playwright/lib/imageAssertions'
+import { sendSceneCommand } from '@e2e/playwright/lib/sceneSupport'
+import { expect } from '@playwright/test'
+import { convertPagePositionToStream } from '@e2e/playwright/lib/imageAssertions'
+import { waitForPageLoad } from '@e2e/playwright/lib/sceneSupport'
+import type { Protocol } from 'playwright-core/types/protocol'
+import { PNG } from 'pngjs'
+
+type EntityQueryKind = ProjectedEntity['kind'] | 'face'
 
 type MouseParams = {
   pixelDiff?: number
@@ -18,6 +29,7 @@ type MouseParams = {
   shouldRightClick?: boolean
   delay?: number
 }
+type ProjectionOptions = Parameters<LocalRenderer['getProjectedEntities']>[0]
 type MouseDragToParams = MouseParams & {
   fromPoint: { x: number; y: number }
 }
@@ -121,7 +133,10 @@ export class SceneFixture {
   public startEditSketchBtn!: Locator
   public appHeader!: Locator
 
-  constructor(page: Page) {
+  constructor(
+    page: Page,
+    private readonly expectedLocalRenderer?: boolean
+  ) {
     this.page = page
     this.streamWrapper = page.getByTestId('stream')
     this.networkToggleConnected = page
@@ -133,6 +148,111 @@ export class SceneFixture {
       .or(page.getByRole('button', { name: 'Edit Sketch' }))
     this.appHeader = this.page.getByTestId('app-header')
   }
+  /** Read current CSS viewport coordinates; refresh after camera or model changes. */
+  getProjectedEntities = async (options?: ProjectionOptions) =>
+    this.page.evaluate(async (options) => {
+      const view = window.app.singletons.kclManager.sceneInfra.localRenderer
+      if (!view)
+        throw new Error('Projected entities require the local renderer')
+      return view.getProjectedEntities(options)
+    }, options)
+
+  /**
+   * Both modes share the same mouse actions; only the selection point differs.
+   * Keep the legacy stream coordinate beside its equivalent local entity index
+   * so the stream branch can be removed when streaming is retired.
+   */
+  makeSelectionHelpers = async ({
+    kind,
+    index,
+    id,
+    stream,
+    timeout,
+    visible,
+  }: {
+    kind: EntityQueryKind
+    index?: number
+    id?: string
+    stream: { x: number; y: number; format: 'pixels' | 'ratio'; steps?: number }
+    timeout?: number
+    visible?: boolean
+  }) => {
+    if (await this.usesLocalRenderer()) {
+      const target = id ?? index
+      if (target === undefined) {
+        throw new Error('A local entity ID or index is required')
+      }
+      return this.findEntity(kind, target, { timeout, visible })
+    }
+    return this.makeMouseHelpers(stream.x, stream.y, {
+      format: stream.format,
+      steps: stream.steps,
+    })
+  }
+
+  private usesLocalRenderer = async () =>
+    this.expectedLocalRenderer ??
+    this.page.evaluate(() => window.engineCommandManager.geometryOnly)
+
+  /** Index is zero-based within entities filtered by kind and visibility. */
+  findEntity = async (
+    kind: EntityQueryKind,
+    indexOrId: number | string,
+    {
+      timeout = 30_000,
+      visible = true,
+    }: { timeout?: number; visible?: boolean } = {}
+  ) => {
+    if (
+      typeof indexOrId === 'number' &&
+      (!Number.isInteger(indexOrId) || indexOrId < 0)
+    ) {
+      throw new Error('Entity index must be a non-negative integer')
+    }
+    const lookup = async () => {
+      const entities = await this.getProjectedEntities({
+        kind,
+        visible,
+        ...(typeof indexOrId === 'number'
+          ? { limit: indexOrId + 1 }
+          : { id: indexOrId, limit: 1 }),
+      })
+      return entities[typeof indexOrId === 'number' ? indexOrId : 0]
+    }
+    // Pane resizing and camera updates can settle after the UI action completes.
+    let entity: Awaited<ReturnType<typeof lookup>> | undefined
+    await expect
+      .poll(
+        async () => {
+          const next = await lookup()
+          const stable =
+            next !== undefined &&
+            entity?.id === next.id &&
+            entity.x === next.x &&
+            entity.y === next.y
+          entity = next
+          return stable
+        },
+        { timeout }
+      )
+      .toBe(true)
+    if (!entity) {
+      throw new Error(
+        `Missing projected ${kind} at ${typeof indexOrId === 'number' ? `index ${indexOrId}` : `ID ${indexOrId}`} (visible: ${visible})`
+      )
+    }
+    const bounds = await this.streamWrapper.boundingBox()
+    if (!bounds || bounds.width <= 0 || bounds.height <= 0) {
+      throw new Error('No stream to click')
+    }
+    // Projected coordinates are viewport pixels; mouse helpers use stream ratios.
+    return this.makeMouseHelpers(
+      (entity.x - bounds.x) / bounds.width,
+      (entity.y - bounds.y) / bounds.height,
+      { format: 'ratio' }
+    )
+  }
+
   private _serialiseScene = async (): Promise<SceneSerialised> => {
     const camera = await this.getCameraInfo()
 
@@ -435,13 +555,16 @@ export class SceneFixture {
     await this.page.mouse.click(pointOnYAxis.x, pointOnYAxis.y)
   }
 
+  /** Camera poses use the shared camera's engine-world coordinates (millimeters). */
   moveCameraTo = async (
     pos: { x: number; y: number; z: number },
-    target: { x: number; y: number; z: number } = { x: 0, y: 0, z: 0 }
+    target: { x: number; y: number; z: number } = { x: 0, y: 0, z: 0 },
+    { waitForImageChange = true }: { waitForImageChange?: boolean } = {}
   ) => {
-    await doAndWaitForImageDiff(
-      this.page,
-      () =>
+    // Streaming still owns its camera on the engine and needs the rendered
+    // frame to arrive. Local rendering updates the frontend camera directly.
+    if (!(await this.usesLocalRenderer())) {
+      const moveCamera = () =>
         sendSceneCommand(this.page, {
           type: 'modeling_cmd_req',
           cmd_id: uuidv4(),
@@ -451,14 +574,68 @@ export class SceneFixture {
             center: target,
             up: { x: 0, y: 0, z: 1 },
           },
-        }),
-      300
+        })
+      if (waitForImageChange) {
+        await doAndWaitForImageDiff(this.page, moveCamera, 300)
+      } else {
+        await moveCamera()
+      }
+      // Plane picking also uses the frontend camera in stream mode. Read back
+      // the engine pose so picking and front/back orientation match the image.
+      await sendSceneCommand(this.page, {
+        type: 'modeling_cmd_req',
+        cmd_id: uuidv4(),
+        cmd: { type: 'default_camera_get_settings' },
+      })
+      return
+    }
+    // Initial model loading fits the local camera; let it finish before
+    // applying an explicit pose so that fit cannot overwrite the test's view.
+    await expect(
+      this.page.getByTestId('local-renderer-loading')
+    ).not.toBeVisible({
+      timeout: 30_000,
+    })
+    await this.page.evaluate(
+      ({ pos, target }) => {
+        const controls = window.app.singletons.kclManager.sceneInfra.camControls
+        const camera = controls.camera
+        camera.position.set(pos.x, pos.y, pos.z)
+        controls.target.set(target.x, target.y, target.z)
+        camera.up.set(0, 0, 1)
+        camera.lookAt(controls.target)
+        // Preserve the framing implied by the legacy vantage/center distance.
+        if ('top' in camera) {
+          const distance = camera.position.distanceTo(controls.target)
+          const fov = controls.perspectiveFovBeforeOrtho
+          const halfHeight = distance * Math.tan((fov * Math.PI) / 360)
+          camera.zoom = (camera.top - camera.bottom) / (2 * halfHeight)
+        }
+        camera.updateProjectionMatrix()
+        camera.updateMatrixWorld(true)
+        // Recomputes clip planes for the new distance and notifies listeners.
+        controls.onCameraChange()
+      },
+      { pos, target }
     )
   }
-  /** Forces a refresh of the camera position and target displayed
-   *  in the debug panel and then returns the values of the fields
+
+  /** Read the active renderer camera, using the debug panel
+   *  precision of two decimal places in both modes.
    */
   async getCameraInfo() {
+    if (await this.usesLocalRenderer()) {
+      return this.page.evaluate(async () => {
+        // Drag/scroll deltas are applied by the camera's next animation frame.
+        await new Promise<void>((resolve) =>
+          requestAnimationFrame(() => resolve())
+        )
+        const { position, target } =
+          window.app.singletons.kclManager.sceneInfra.camControls
+            .reactCameraProperties
+        return { position, target }
+      })
+    }
     await openAndClearDebugPanel(this.page)
     await sendCustomCmd(this.page, {
       type: 'modeling_cmd_req',
@@ -488,6 +665,27 @@ export class SceneFixture {
     }
   }
 
+  waitForCameraDrag = async (phase: 'start' | 'end') => {
+    if (await this.usesLocalRenderer()) {
+      await expect
+        .poll(() =>
+          this.page.evaluate(
+            () =>
+              window.app.singletons.kclManager.sceneInfra.camControls.isDragging
+          )
+        )
+        .toBe(phase === 'start')
+      return
+    }
+    await this.page.waitForFunction(
+      (type) =>
+        window.engineCommandManager.commandLogs.some(
+          (log) => log.type === 'receive-reliable' && log.cmd_type === type
+        ),
+      `camera_drag_${phase}`
+    )
+  }
+
   connectionEstablished = async () => {
     const timeout = 30_000
     await Promise.all([
@@ -510,6 +708,68 @@ export class SceneFixture {
       })
     }
     await expect(this.startEditSketchBtn).toBeVisible()
+    // Renderer-tagged suites must exercise different renderers, even if the
+    // rollout default changes or a setting fails to apply. Once the scene is
+    // loaded, verify both the mounted frontend renderer and the engine's
+    // geometry-only mode; otherwise both suites could pass using one renderer.
+    if (this.expectedLocalRenderer !== undefined) {
+      await expect
+        .poll(() =>
+          this.page.evaluate(
+            () =>
+              window.app.singletons.kclManager.sceneInfra.localRenderer !== null
+          )
+        )
+        .toBe(this.expectedLocalRenderer)
+      await expect
+        .poll(() =>
+          this.page.evaluate(() => window.engineCommandManager.geometryOnly)
+        )
+        .toBe(this.expectedLocalRenderer)
+    }
+    await this.waitForLocalModelSettled()
+  }
+
+  /**
+   * Waits until the local renderer has loaded the last execution's model and
+   * its faces can be picked. Without the local renderer, there's nothing to
+   * wait for.
+   */
+  private waitForLocalModelSettled = async () => {
+    await expect
+      .poll(
+        () =>
+          this.page.evaluate(
+            () =>
+              window.app.singletons.kclManager.sceneInfra.localRenderer
+                ?.isModelSettled ?? true
+          ),
+        { timeout: 30_000 }
+      )
+      .toBe(true)
+  }
+
+  /** Wait for a non-empty model to finish execution and initial camera fitting. */
+  waitForModelReady = async () => {
+    await this.settled()
+    await this.page.waitForFunction(
+      () => {
+        const editor = window.app.project?.executingEditor.value
+        return (
+          editor &&
+          !editor.isExecutingSignal.value &&
+          editor.artifactGraph.size > 0
+        )
+      },
+      undefined,
+      { timeout: 30_000 }
+    )
+    if (await this.usesLocalRenderer()) {
+      await expect(this.page.getByTestId('local-renderer-loading')).toBeHidden({
+        timeout: 30_000,
+      })
+    }
+    await this.waitForLocalModelSettled()
   }
 
   waitForExecutionDoneAfter = async (
@@ -531,6 +791,7 @@ export class SceneFixture {
         { timeout }
       )
       .toBe(true)
+    await this.waitForLocalModelSettled()
   }
 
   expectPixelColor = async (
@@ -630,6 +891,57 @@ export class SceneFixture {
       'data-native-file-menu',
       'true'
     )
+  }
+
+  waitForSketchButtonEnabled = () => waitForPageLoad(this.page)
+
+  getGreatestPixDiff = async (
+    coords: { x: number; y: number },
+    expected: [number, number, number]
+  ): Promise<number> => {
+    const transformedCoords = await convertPagePositionToStream(
+      coords.x,
+      coords.y,
+      this.page
+    )
+    const buffer = await this.page.screenshot({
+      fullPage: true,
+    })
+    const screenshot = PNG.sync.read(buffer)
+    const pixMultiplier: number = await this.page.evaluate(
+      'window.devicePixelRatio'
+    )
+    const index =
+      (screenshot.width * transformedCoords.y * pixMultiplier +
+        transformedCoords.x * pixMultiplier) *
+      4 // rbga is 4 channels
+    const maxDiff = Math.max(
+      Math.abs(screenshot.data[index] - expected[0]),
+      Math.abs(screenshot.data[index + 1] - expected[1]),
+      Math.abs(screenshot.data[index + 2] - expected[2])
+    )
+    if (maxDiff > 4) {
+      console.log(
+        `Expected: ${expected} Actual: [${screenshot.data[index]}, ${
+          screenshot.data[index + 1]
+        }, ${screenshot.data[index + 2]}]`
+      )
+    }
+    return maxDiff
+  }
+
+  doAndWaitForImageDiff = (
+    fn: () => Promise<unknown>,
+    diffCount = 200,
+    locator?: Locator
+  ) => doAndWaitForImageDiff(locator || this.page, fn, diffCount)
+
+  emulateNetworkConditions = async (
+    networkOptions: Protocol.Network.emulateNetworkConditionsParameters
+  ) => {
+    return networkOptions.offline
+      ? this.page.evaluate('window.engineCommandManager.offline()')
+      : this.page.evaluate('window.engineCommandManager.online()')
   }
 }
 

@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+if [ "${VERCEL_ENV:-}" = preview ]; then
+  SKIP_WASM_OPT=1
+fi
+
 rm -rf rust/kcl-wasm-lib/pkg
 mkdir -p rust/kcl-wasm-lib/pkg
 rm -rf rust/kcl-lib/bindings
@@ -12,7 +16,7 @@ if [ "${KCL_WASM_PUBLISH:-}" = "1" ]; then
   commit_hash=$(git rev-parse --short HEAD)
   wasm_pack_args+=(--out-name="kcl_wasm_lib_$commit_hash")
 fi
-if [ "${VERCEL_ENV:-}" = "preview" ]; then
+if [ -n "${SKIP_WASM_OPT-}" ]; then
   wasm_pack_args+=(--no-opt)
 fi
 wasm-pack "${wasm_pack_args[@]}"

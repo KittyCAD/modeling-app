@@ -1,21 +1,11 @@
-import {
-  PLAYWRIGHT_TEST_SCOPE_KEY,
-  createProject,
-  executorInputPath,
-  getUtils,
-} from '@e2e/playwright/test-utils'
+import { createProject } from '@e2e/playwright/lib/projectSupport'
+import { executorInputPath } from '@e2e/playwright/lib/testPaths'
+import { PLAYWRIGHT_TEST_SCOPE_KEY } from '@e2e/playwright/lib/appSetup'
 import { expect, test } from '@e2e/playwright/zoo-test'
-import {
-  FILE_EXT,
-  LEGACY_SKETCH_MODE_FEATURE_FLAG,
-  PROJECT_SETTINGS_FILE_NAME,
-} from '@src/lib/constants'
+import { FILE_EXT, PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import * as nodeFsP from 'fs/promises'
-
-// Some of these sketches are KCL 1.0, so editing them needs the legacy sketch flag.
-test.use({ userFeatures: [LEGACY_SKETCH_MODE_FEATURE_FLAG] })
 
 const exists = async (
   fs: PromisifiedZooDesignStudioFS,
@@ -29,7 +19,162 @@ const exists = async (
   }
 }
 
-test.describe('desktop fixture isolation', { tag: ['@desktop'] }, () => {
+test(
+  'opens and saves text files from the project explorer',
+  { tag: ['@desktop', '@windows'] },
+  async ({ folderSetupFn, fs, homePage, toolbar, page, fileTree }) => {
+    const projectName = 'text-files'
+    const encoder = new TextEncoder()
+    const { dir } = await folderSetupFn(async (dir) => {
+      const projectPath = await fs.join(dir, projectName)
+      await fs.mkdir(projectPath, { recursive: true })
+      await fs.writeFile(
+        await fs.join(projectPath, 'main.kcl'),
+        encoder.encode('@settings(kclVersion = 3.0)\n')
+      )
+      await fs.writeFile(
+        await fs.join(projectPath, 'config.toml'),
+        encoder.encode('\ufefftitle = "Example"\r\n')
+      )
+      await fs.writeFile(
+        await fs.join(projectPath, 'config'),
+        encoder.encode('No extension')
+      )
+      await fs.writeFile(
+        await fs.join(projectPath, 'unsupported.bin'),
+        new Uint8Array([0])
+      )
+    })
+    await homePage.openProject(projectName)
+    await toolbar.openPane(DefaultLayoutPaneID.Files)
+    await toolbar.closePane(DefaultLayoutPaneID.Code)
+
+    const textEditor = page.locator('#code-pane').getByRole('textbox')
+    await fileTree.openFile('config.toml')
+    await expect(textEditor).toContainText('title = "Example"')
+    await textEditor.press('ControlOrMeta+End')
+    await textEditor.pressSequentially('enabled = true')
+    await textEditor.press('Enter')
+    await page.evaluate(() => navigator.clipboard.writeText('count = 2\n'))
+    await textEditor.press('ControlOrMeta+KeyV')
+    const textFilePath = await fs.join(dir, projectName, 'config.toml')
+    await expect
+      .poll(async () => Array.from(await fs.readFile(textFilePath)))
+      .toEqual(
+        Array.from(
+          encoder.encode(
+            '\ufefftitle = "Example"\r\nenabled = true\r\ncount = 2\r\n'
+          )
+        )
+      )
+
+    await fileTree.openFile('unsupported.bin')
+    await expect(
+      page.getByText('This file is binary or is not UTF-8 text.', {
+        exact: false,
+      })
+    ).toBeVisible()
+    await expect(
+      page
+        .locator('#code-pane')
+        .getByRole('button', { name: 'Import in current file', exact: true })
+    ).not.toBeVisible()
+
+    await fileTree.openFile('config')
+    await expect(textEditor).toHaveText('No extension')
+    await toolbar.closePane(DefaultLayoutPaneID.Code)
+    const tree = page.getByRole('tree', { name: 'Files Explorer' })
+    await tree.press('ArrowDown')
+    await expect(
+      page.getByRole('treeitem', { name: 'config', exact: true })
+    ).toHaveAttribute('aria-selected', 'true')
+    await tree.press('Enter')
+    await expect(textEditor).toHaveText('No extension')
+
+    await fileTree.openFile('main.kcl')
+    await expect(page.locator('.cm-content[data-language="kcl"]')).toBeVisible()
+  }
+)
+
+test(
+  'finishes importing dropped files before enabling the explorer again',
+  { tag: ['@web', '@browsers', '@desktop'] },
+  async ({ page, folderSetupFn, fs, homePage, toolbar }) => {
+    const projectName = 'external-file-drop'
+    const contents = 'Contents imported from a dropped file.'
+    const { dir } = await folderSetupFn(async (dir) => {
+      const projectPath = await fs.join(dir, projectName)
+      await fs.mkdir(projectPath, { recursive: true })
+      await fs.writeFile(
+        await fs.join(projectPath, 'main.kcl'),
+        new TextEncoder().encode('@settings(kclVersion = 3.0)\n')
+      )
+    })
+    await homePage.openProject(projectName)
+    await toolbar.openPane(DefaultLayoutPaneID.Files)
+    const mainFile = page.getByRole('treeitem', {
+      name: 'main.kcl',
+      exact: true,
+    })
+    await expect(mainFile).toBeEnabled()
+
+    // Hold the browser file read so the busy state is observable before the
+    // real import and project refresh finish.
+    const fileRead = await page.evaluateHandle(() => {
+      // eslint-disable-next-line @typescript-eslint/unbound-method -- Called with the original File receiver below.
+      const original = File.prototype.arrayBuffer
+      let release = () => {}
+      const pending = new Promise<void>((resolve) => {
+        release = resolve
+      })
+      File.prototype.arrayBuffer = async function () {
+        if (this.name === 'notes.txt') await pending
+        return original.call(this)
+      }
+      return {
+        release: () => {
+          File.prototype.arrayBuffer = original
+          release()
+        },
+      }
+    })
+    const dataTransfer = await page.evaluateHandle((contents) => {
+      const data = new DataTransfer()
+      data.items.add(new File([contents], 'notes.txt', { type: 'text/plain' }))
+      // Synthetic files have no backing filesystem entry in WebKit.
+      Object.defineProperty(data.items[0], 'webkitGetAsEntry', {
+        value: () => null,
+      })
+      return data
+    }, contents)
+
+    try {
+      await mainFile.dispatchEvent('drop', { dataTransfer })
+      const importedFile = page.getByRole('treeitem', {
+        name: 'notes.txt',
+        exact: true,
+      })
+      await expect(mainFile).toBeDisabled()
+      await fileRead.evaluate(({ release }) => release())
+      await expect(importedFile).toBeVisible()
+      expect(
+        await fs.readFile(await fs.join(dir, projectName, 'notes.txt'), 'utf8')
+      ).toBe(contents)
+
+      await expect(importedFile).toBeEnabled()
+      await importedFile.click()
+      await expect(page.locator('#code-pane').getByRole('textbox')).toHaveText(
+        contents
+      )
+    } finally {
+      await fileRead.evaluate(({ release }) => release())
+      await fileRead.dispose()
+      await dataTransfer.dispose()
+    }
+  }
+)
+
+test.describe('desktop fixture isolation', { tag: '@desktop' }, () => {
   test('does not run init scripts outside the test that registered them', async ({
     page,
   }) => {
@@ -52,72 +197,9 @@ test.describe('desktop fixture isolation', { tag: ['@desktop'] }, () => {
   })
 })
 
-test.describe('integrations tests', { tag: ['@desktop'] }, () => {
-  test('Creating a new file or switching file while in sketchMode should exit sketchMode', async ({
-    page,
-    folderSetupFn,
-    homePage,
-    scene,
-    toolbar,
-    cmdBar,
-    fs,
-  }) => {
-    await folderSetupFn(async (dir) => {
-      const bracketDir = await fs.join(dir, 'test-sample')
-      await fs.mkdir(bracketDir, { recursive: true })
-      const testData = await nodeFsP.readFile(
-        executorInputPath('e2e-can-sketch-on-chamfer.kcl')
-      )
-      await fs.writeFile(await fs.join(bracketDir, 'main.kcl'), testData)
-    })
-
-    await test.step('setup test', async () => {
-      await homePage.expectState({
-        projectCards: [
-          {
-            title: 'test-sample',
-            fileCount: 1,
-          },
-        ],
-        sortBy: 'last-modified-desc',
-      })
-      await homePage.openProject('test-sample')
-      await scene.connectionEstablished()
-      await scene.settled()
-    })
-
-    await toolbar.editSketch()
-
-    const fileName = 'Untitled.kcl'
-    await test.step('check sketch mode is exited when creating new file', async () => {
-      await toolbar.openPane(DefaultLayoutPaneID.Files)
-      await toolbar.expectFileTreeState(['main.kcl'])
-
-      await toolbar.createFile({ fileName, waitForToastToDisappear: true })
-
-      // check we're out of sketch mode
-      await expect(toolbar.exitSketchBtn).not.toBeVisible()
-      await expect(toolbar.startSketchBtn).toBeVisible()
-    })
-    await test.step('setup for next assertion', async () => {
-      await scene.waitForExecutionDoneAfter(() => toolbar.openFile('main.kcl'))
-      await scene.settled()
-      await toolbar.editSketch()
-      await toolbar.expectFileTreeState(['main.kcl', fileName])
-    })
-    await test.step('check sketch mode is exited when opening a different file', async () => {
-      await toolbar.openFile(fileName)
-
-      // check we're out of sketch mode
-      await expect(toolbar.exitSketchBtn).not.toBeVisible()
-      await expect(toolbar.startSketchBtn).toBeVisible()
-    })
-  })
-})
-
 test.describe(
   'when file tree creation navigates within the same project',
-  { tag: ['@web'] },
+  { tag: ['@web', '@browsers'] },
   () => {
     test('creates a KCL file inside a folder without leaving the explorer disabled', async ({
       page,
@@ -125,6 +207,7 @@ test.describe(
       fs,
       homePage,
       scene,
+      fileTree: fileTreeFixture,
     }) => {
       const { dir } = await folderSetupFn(async (dir) => {
         const testDir = await fs.join(dir, 'browser-file-tree-project')
@@ -138,38 +221,31 @@ test.describe(
           testData
         )
       })
-      const u = await getUtils(page)
+
       await page.setViewportSize({ width: 1200, height: 500 })
 
-      // Let the reload from folderSetupFn finish initializing before replacing
-      // the document; WebKit otherwise interrupts in-flight OPFS reads.
+      // Use app navigation so WebKit doesn't interrupt startup filesystem and
+      // API requests by replacing the document while they are still in flight.
       await homePage.projectsLoaded()
-
-      const startingFilePath = await fs.join(
-        dir,
-        'browser-file-tree-project',
-        'parts',
-        'existing.kcl'
-      )
-      await page.goto(`/file/${encodeURIComponent(startingFilePath)}`)
+      await homePage.openProject('browser-file-tree-project')
       await scene.settled()
-      await u.openFilePanel()
+      await fileTreeFixture.openPane()
       await expect
         .poll(
           async () =>
             await page.evaluate(() => {
-              const snapshot = window.app.systemIOActor.getSnapshot()
               return {
-                hasFolders: snapshot.context.folders !== undefined,
-                state: snapshot.value,
+                hasFolders:
+                  window.app.projectOperations.projects.value.length > 0,
+                pending: window.app.projectOperations.pending.value,
               }
             }),
           {
             timeout: 30_000,
-            message: 'SystemIO should finish initial browser folder load',
+            message: 'The initial project listing should complete',
           }
         )
-        .toMatchObject({ hasFolders: true, state: 'idle' })
+        .toMatchObject({ hasFolders: true, pending: 0 })
 
       const filePaneScroll = page.getByTestId('file-pane-scroll-container')
       const partsFolder = filePaneScroll.getByRole('treeitem', {
@@ -178,23 +254,41 @@ test.describe(
       })
       await expect(partsFolder).toBeVisible()
       await partsFolder.click()
-      await page.evaluate(() => {
-        const appWindow = window as any
-        const systemIOActor = window.app.systemIOActor as any
-        const originalSend = systemIOActor.send.bind(systemIOActor)
-        appWindow.__setProjectDirectoryPathEvents = []
-        systemIOActor.send = (event: any) => {
-          if (event?.type === 'set project directory path') {
-            appWindow.__setProjectDirectoryPathEvents.push(event)
-          }
-          return originalSend(event)
-        }
-      })
-      await page.evaluate(() => {
-        window.app.systemIOActor.send({
-          type: 'read folders from project directory' as any,
+      const startingFilePath = await fs.join(
+        dir,
+        'browser-file-tree-project',
+        'parts',
+        'existing.kcl'
+      )
+      await Promise.all([
+        page.waitForURL(
+          new RegExp(`/file/${encodeURIComponent(startingFilePath)}$`)
+        ),
+        filePaneScroll
+          .getByRole('treeitem', { name: 'existing.kcl', exact: true })
+          .click(),
+      ])
+      await page.evaluate(() => window.app.projectLibraries.refreshProjects())
+
+      // Reusing a name allocates a sibling and leaves the original bytes intact.
+      const existingContents = await fs.readFile(startingFilePath, 'utf8')
+      await page.getByTestId('create-file-button').click()
+      await page.getByTestId('file-rename-field').fill('existing')
+      await page.keyboard.press('Enter')
+      await expect(
+        filePaneScroll.getByRole('treeitem', {
+          name: 'existing-1.kcl',
+          exact: true,
         })
-      })
+      ).toBeEnabled({ timeout: 30_000 })
+      await expect(page).toHaveURL(/existing-1\.kcl$/)
+      expect(await fs.readFile(startingFilePath, 'utf8')).toBe(existingContents)
+      await expect(
+        filePaneScroll.getByRole('treeitem', {
+          name: 'existing.kcl',
+          exact: true,
+        })
+      ).toBeVisible()
 
       await page.getByTestId('create-file-button').click()
       await page.getByTestId('file-rename-field').fill('nested-file')
@@ -226,23 +320,10 @@ test.describe(
           }
         )
         .toBeTruthy()
-      await expect
-        .poll(
-          async () =>
-            await page.evaluate(
-              () => (window as any).__setProjectDirectoryPathEvents.length
-            ),
-          {
-            timeout: 5_000,
-            message:
-              'Same-project file navigation should not restart project directory reads',
-          }
-        )
-        .toBe(0)
     })
   }
 )
-test.describe('when using the file tree to', { tag: ['@desktop'] }, () => {
+test.describe('when using the file tree to', { tag: '@desktop' }, () => {
   const fromFile = 'main.kcl'
   const toFile = 'hello.kcl'
 
@@ -251,35 +332,30 @@ test.describe('when using the file tree to', { tag: ['@desktop'] }, () => {
     page,
     scene,
     cmdBar,
+    toolbar: toolbarFixture,
+    editor: editorFixture,
+    fileTree: fileTreeFixture,
   }, testInfo) => {
-    const {
-      panesOpen,
-      pasteCodeInEditor,
-      renameFile,
-      editorTextMatches,
-      goToHomePageFromModeling,
-    } = await getUtils(page, test)
-
     await page.setBodyDimensions({ width: 1200, height: 500 })
     page.on('console', console.log)
 
     const projectName = 'project-000'
     await homePage.createAndGoToProject(projectName)
-    await panesOpen(['files', 'code'])
+    await toolbarFixture.openPanes(['files', 'code'])
 
     // File the main.kcl with contents
     const kclCube = await nodeFsP.readFile(
       executorInputPath('cube.kcl'),
       'utf-8'
     )
-    await pasteCodeInEditor(kclCube)
+    await editorFixture.pasteCode(kclCube)
     await scene.settled()
-    await renameFile(fromFile, toFile)
-    await goToHomePageFromModeling()
+    await fileTreeFixture.renameFile(fromFile, toFile)
+    await homePage.goToHomePageFromModeling()
     await homePage.openProject(projectName)
 
     await test.step('Postcondition: editor has same content as before the rename', async () => {
-      await editorTextMatches(kclCube)
+      await editorFixture.expectNormalizedCode(kclCube)
     })
 
     await test.step('Postcondition: opening and closing settings works', async () => {
@@ -298,6 +374,8 @@ test.describe('when using the file tree to', { tag: ['@desktop'] }, () => {
     page,
     homePage,
     scene,
+    editor,
+    fileTree,
   }) => {
     const projectName = 'cube'
     const mainFile = 'main.kcl'
@@ -329,9 +407,6 @@ test.describe('when using the file tree to', { tag: ['@desktop'] }, () => {
       )
     })
 
-    const utils = await getUtils(page, test)
-    const { editorTextMatches, locatorFile, openFilePanel, selectFile } = utils
-
     await test.step(`Setup: Open project and navigate to ${secondFile}`, async () => {
       await homePage.expectState({
         projectCards: [
@@ -346,12 +421,12 @@ test.describe('when using the file tree to', { tag: ['@desktop'] }, () => {
       await homePage.openProject(projectName)
       await scene.settled()
 
-      await openFilePanel()
-      await selectFile(secondFile)
+      await fileTree.openPane()
+      await fileTree.selectFile(secondFile)
     })
 
     await test.step(`Attempt to rename ${secondFile} to ${mainFile}`, async () => {
-      await locatorFile(secondFile).click({ button: 'right' })
+      await fileTree.file(secondFile).click({ button: 'right' })
       await page.getByTestId('context-menu-rename').click()
       await page.getByTestId('file-rename-field').fill(mainFile)
       await page.keyboard.press('Enter')
@@ -363,9 +438,9 @@ test.describe('when using the file tree to', { tag: ['@desktop'] }, () => {
       await expect(page.getByTestId('project-sidebar-toggle')).toContainText(
         secondFile
       )
-      await expect(locatorFile(secondFile)).toBeVisible()
-      await expect(locatorFile(mainFile)).toBeVisible()
-      await editorTextMatches(kclCylinder)
+      await expect(fileTree.file(secondFile)).toBeVisible()
+      await expect(fileTree.file(mainFile)).toBeVisible()
+      await editor.expectNormalizedCode(kclCylinder)
     })
 
     await test.step(`Postcondition: ${mainFile} is byte-for-byte unchanged`, async () => {
@@ -388,17 +463,27 @@ test.describe('when using the file tree to', { tag: ['@desktop'] }, () => {
   test(
     `create new folders and that doesn't trigger a navigation`,
     { tag: ['@macos', '@windows'] },
-    async ({ page, homePage, scene, toolbar, cmdBar }) => {
+    async ({
+      page,
+      homePage,
+      scene,
+      toolbar,
+      cmdBar,
+      fileTree: fileTreeFixture,
+    }) => {
       await homePage.createAndGoToProject('project-000')
       await scene.settled()
       await toolbar.openPane(DefaultLayoutPaneID.Files)
-      const { createNewFolder } = await getUtils(page, test)
 
-      await createNewFolder('folder')
-      await toolbar.expectFileTreeState(['folder', 'main.kcl'])
+      await fileTreeFixture.createFolder('folder')
+      await fileTreeFixture.expectFileTreeState(['folder', 'main.kcl'])
 
-      await createNewFolder('folder.kcl')
-      await toolbar.expectFileTreeState(['folder', 'folder.kcl', 'main.kcl'])
+      await fileTreeFixture.createFolder('folder.kcl')
+      await fileTreeFixture.expectFileTreeState([
+        'folder',
+        'folder.kcl',
+        'main.kcl',
+      ])
 
       await expect(toolbar.fileName).toHaveText('main.kcl')
     }
@@ -412,6 +497,7 @@ test.describe('when using the file tree to', { tag: ['@desktop'] }, () => {
     scene,
     toolbar,
     cmdBar,
+    fileTree,
   }, testInfo) => {
     const projectName = 'nested-file-navigation'
     const folderName = 'parts'
@@ -441,10 +527,7 @@ test.describe('when using the file tree to', { tag: ['@desktop'] }, () => {
     const treeItem = (name: string) =>
       filePaneScroll.getByRole('treeitem', { name, exact: true })
     const projectDirectoryPath = () =>
-      page.evaluate(
-        () =>
-          window.app.systemIOActor.getSnapshot().context.projectDirectoryPath
-      )
+      page.evaluate(() => window.app.projectLibraries.projectDirectoryPath)
     const nestedProjectSettingsFile = async () =>
       fs.join(nestedDir, PROJECT_SETTINGS_FILE_NAME)
 
@@ -453,7 +536,7 @@ test.describe('when using the file tree to', { tag: ['@desktop'] }, () => {
       await scene.settled()
       await toolbar.openPane(DefaultLayoutPaneID.Files)
 
-      await toolbar.ensureFolderOpen(treeItem(folderName), true)
+      await fileTree.ensureFolderOpen(treeItem(folderName), true)
       await expect(treeItem(nestedFileName)).toBeVisible()
       await expect.poll(projectDirectoryPath).toBe(dir)
       expect(await exists(fs, await nestedProjectSettingsFile())).toBeFalsy()
@@ -465,7 +548,7 @@ test.describe('when using the file tree to', { tag: ['@desktop'] }, () => {
 
       await expect(toolbar.fileName).toContainText(nestedFileName)
       await expect.poll(projectDirectoryPath).toBe(dir)
-      await toolbar.expectFileTreeState([
+      await fileTree.expectFileTreeState([
         folderName,
         nestedFileName,
         'main.kcl',
@@ -476,28 +559,28 @@ test.describe('when using the file tree to', { tag: ['@desktop'] }, () => {
 
   test('deleting all files recreates a default main.kcl with no code', async ({
     page,
+    toolbar: toolbarFixture,
+    editor: editorFixture,
+    fileTree: fileTreeFixture,
   }, testInfo) => {
-    const { panesOpen, pasteCodeInEditor, deleteFile, editorTextMatches } =
-      await getUtils(page, test)
-
     await page.setBodyDimensions({ width: 1200, height: 500 })
     page.on('console', console.log)
 
     await createProject({ name: 'project-000', page })
-    await panesOpen(['files', 'code'])
+    await toolbarFixture.openPanes(['files', 'code'])
     // File the main.kcl with contents
     const kclCube = await nodeFsP.readFile(
       'rust/kcl-lib/e2e/executor/inputs/cube.kcl',
       'utf-8'
     )
-    await pasteCodeInEditor(kclCube)
+    await editorFixture.pasteCode(kclCube)
 
     const mainFile = 'main.kcl'
 
-    await deleteFile(mainFile)
+    await fileTreeFixture.deleteFile(mainFile)
 
     await test.step(`Postcondition: ${mainFile} is recreated but has no content`, async () => {
-      await editorTextMatches('')
+      await editorFixture.expectNormalizedCode('')
     })
   })
 
@@ -507,22 +590,16 @@ test.describe('when using the file tree to', { tag: ['@desktop'] }, () => {
     toolbar,
     scene,
     cmdBar,
+    editor: editorFixture,
+    fileTree: fileTreeFixture,
+    debug: debugFixture,
   }, testInfo) => {
-    const {
-      panesOpen,
-      pasteCodeInEditor,
-      createNewFile,
-      openDebugPanel,
-      closeDebugPanel,
-      expectCmdLog,
-    } = await getUtils(page, test)
-
     await page.setViewportSize({ width: 1200, height: 500 })
     page.on('console', console.log)
 
     await homePage.createAndGoToProject('project-000')
     await scene.settled()
-    await panesOpen(['files', 'code'])
+    await toolbar.openPanes(['files', 'code'])
 
     // Create a small file
     const kclCube = await nodeFsP.readFile(
@@ -530,38 +607,46 @@ test.describe('when using the file tree to', { tag: ['@desktop'] }, () => {
       'utf-8'
     )
     // pasted into main.kcl
-    await pasteCodeInEditor(kclCube)
+    await editorFixture.pasteCode(kclCube)
 
     // Create a large lego file
-    await createNewFile('lego')
+    await fileTreeFixture.createFileAndWaitForNavigation('lego')
     const kclLego = await nodeFsP.readFile(
       executorInputPath('lego.kcl'),
       'utf-8'
     )
-    await pasteCodeInEditor(kclLego)
+    await editorFixture.pasteCode(kclLego)
 
     await test.step('swap between small and large files', async () => {
-      await openDebugPanel()
+      await debugFixture.open()
       // Previously created a file so we need to start back at main.kcl
-      await toolbar.openFile('main.kcl')
-      await expectCmdLog('[data-message-type="execution-done"]', 60_000)
+      await fileTreeFixture.openFile('main.kcl')
+      await debugFixture.expectCommandLog(
+        '[data-message-type="execution-done"]',
+        60_000
+      )
       // Click the large file
-      await toolbar.openFile('lego.kcl')
+      await fileTreeFixture.openFile('lego.kcl')
       // Once it is building, click back to the smaller file
-      await toolbar.openFile('main.kcl')
-      await expectCmdLog('[data-message-type="execution-done"]', 60_000)
-      await closeDebugPanel()
+      await fileTreeFixture.openFile('main.kcl')
+      await debugFixture.expectCommandLog(
+        '[data-message-type="execution-done"]',
+        60_000
+      )
+      await debugFixture.close()
     })
   })
 })
 
-test.describe('Renaming in the file tree', { tag: ['@desktop'] }, () => {
+test.describe('Renaming in the file tree', { tag: '@desktop' }, () => {
   test('A file you have open', async ({
     folderSetupFn,
     page,
     fs,
     scene,
     cmdBar,
+    fileTree: fileTreeFixture,
+    editor: editorFixture,
   }, testInfo) => {
     const { dir } = await folderSetupFn(async (dir) => {
       await fs.mkdir(await fs.join(dir, 'Test Project'), { recursive: true })
@@ -581,7 +666,7 @@ test.describe('Renaming in the file tree', { tag: ['@desktop'] }, () => {
         new Uint8Array(testData2)
       )
     })
-    const u = await getUtils(page)
+
     await page.setViewportSize({ width: 1200, height: 500 })
     page.on('console', console.log)
 
@@ -614,15 +699,15 @@ test.describe('Renaming in the file tree', { tag: ['@desktop'] }, () => {
       await expect(projectMenuButton).toBeVisible()
       await expect(projectMenuButton).toContainText('main.kcl')
 
-      await u.openFilePanel()
+      await fileTreeFixture.openPane()
       await expect(fileToRename).toBeVisible()
       expect(await checkUnRenamedFS()).toBeTruthy()
       expect(await checkRenamedFS()).toBeFalsy()
       await fileToRename.click()
       await expect(projectMenuButton).toContainText('fileToRename.kcl')
-      await u.openKclCodePanel()
+      await editorFixture.openPaneAndRevealCode()
       await expect(codeLocator).toContainText('circle(')
-      await u.closeKclCodePanel()
+      await editorFixture.closePane()
     })
 
     await test.step('Rename the file', async () => {
@@ -631,8 +716,6 @@ test.describe('Renaming in the file tree', { tag: ['@desktop'] }, () => {
       await expect(renameInput).toBeVisible()
       await renameInput.fill(newFileName)
       await page.keyboard.press('Enter')
-      // Inline rename uses async systemIO + readingFolders; wait until the row
-      // exits rename mode before asserting on tree contents.
       await expect(page.getByTestId('file-rename-field')).not.toBeAttached()
     })
 
@@ -649,7 +732,6 @@ test.describe('Renaming in the file tree', { tag: ['@desktop'] }, () => {
           message: 'Old path should disappear from disk after rename',
         })
         .toBeTruthy()
-      // Prefer the new row appearing first: tree can lag briefly after disk rename.
       await expect(
         renamedFile,
         'File tree should list the new filename after reading folders'
@@ -693,7 +775,7 @@ test.describe('Renaming in the file tree', { tag: ['@desktop'] }, () => {
         })
         .not.toContain('main.kcl')
 
-      await u.openKclCodePanel()
+      await editorFixture.openPaneAndRevealCode()
       await expect(codeLocator).toContainText('circle(')
     })
   })
@@ -704,6 +786,8 @@ test.describe('Renaming in the file tree', { tag: ['@desktop'] }, () => {
     fs,
     scene,
     cmdBar,
+    fileTree: fileTreeFixture,
+    editor: editorFixture,
   }, testInfo) => {
     const { dir } = await folderSetupFn(async (dir) => {
       await fs.mkdir(await fs.join(dir, 'Test Project'), { recursive: true })
@@ -722,7 +806,7 @@ test.describe('Renaming in the file tree', { tag: ['@desktop'] }, () => {
         testData2
       )
     })
-    const u = await getUtils(page)
+
     await page.setViewportSize({ width: 1200, height: 500 })
     page.on('console', console.log)
 
@@ -755,7 +839,7 @@ test.describe('Renaming in the file tree', { tag: ['@desktop'] }, () => {
       await expect(projectMenuButton).toBeVisible()
       await expect(projectMenuButton).toContainText('main.kcl')
 
-      await u.openFilePanel()
+      await fileTreeFixture.openPane()
       await expect(fileToRename).toBeVisible()
       expect(await checkUnRenamedFS()).toBeTruthy()
       expect(await checkRenamedFS()).toBeFalsy()
@@ -798,7 +882,7 @@ test.describe('Renaming in the file tree', { tag: ['@desktop'] }, () => {
       await expect(projectMenuButton).not.toContainText(newFileName + FILE_EXT)
       await expect(projectMenuButton).not.toContainText('fileToRename.kcl')
 
-      await u.openKclCodePanel()
+      await editorFixture.openPaneAndRevealCode()
       await expect(codeLocator).toContainText('fillet(')
     })
   })
@@ -809,42 +893,20 @@ test.describe('Renaming in the file tree', { tag: ['@desktop'] }, () => {
     fs,
     scene,
     cmdBar,
+    fileTree: fileTreeFixture,
   }, testInfo) => {
-    const { dir } = await folderSetupFn(async (dir) => {
-      await fs.mkdir(await fs.join(dir, 'Test Project'), { recursive: true })
-      await fs.mkdir(await fs.join(dir, 'Test Project', 'folderToRename'), {
-        recursive: true,
-      })
-      const testData = await nodeFsP.readFile(
-        executorInputPath('basic_fillet_cube_end.kcl')
-      )
-      await fs.writeFile(
-        await fs.join(dir, 'Test Project', 'main.kcl'),
-        testData
-      )
-      const testData2 = await nodeFsP.readFile(
-        executorInputPath('cylinder.kcl')
-      )
-      await fs.writeFile(
-        await fs.join(
-          dir,
-          'Test Project',
-          'folderToRename',
-          'someFileWithin.kcl'
-        ),
-        testData2
-      )
-    })
+    const { dir } = await folderSetupFn((dir) =>
+      seedProjectWithNestedFile(fs, dir, 'Test Project', 'folderToRename')
+    )
 
-    const u = await getUtils(page)
     await page.setViewportSize({ width: 1200, height: 500 })
     page.on('console', console.log)
 
     // Constants and locators
     const projectLink = page.getByText('Test Project')
     const projectMenuButton = page.getByTestId('project-sidebar-toggle')
-    const folderToRename = u.locatorFolder('folderToRename')
-    const renamedFolder = u.locatorFolder('newFolderName')
+    const folderToRename = fileTreeFixture.folder('folderToRename')
+    const renamedFolder = fileTreeFixture.folder('newFolderName')
     const renameMenuItem = page.getByRole('button', { name: 'Rename' })
     const originalFolderName = 'folderToRename'
     const renameInput = page.getByPlaceholder(originalFolderName)
@@ -869,7 +931,7 @@ test.describe('Renaming in the file tree', { tag: ['@desktop'] }, () => {
       await expect(page).toHaveURL(/main\.kcl/)
       await expect(page).not.toHaveURL(/folderToRename/)
 
-      await u.openFilePanel()
+      await fileTreeFixture.openPane()
       await expect(folderToRename).toBeVisible()
       expect(await checkUnRenamedFolderFS()).toBeTruthy()
       expect(await checkRenamedFolderFS()).toBeFalsy()
@@ -902,43 +964,21 @@ test.describe('Renaming in the file tree', { tag: ['@desktop'] }, () => {
     fs,
     scene,
     cmdBar,
+    fileTree: fileTreeFixture,
   }, testInfo) => {
-    const { dir } = await folderSetupFn(async (dir) => {
-      await fs.mkdir(await fs.join(dir, 'Test Project'), { recursive: true })
-      await fs.mkdir(await fs.join(dir, 'Test Project', 'folderToRename'), {
-        recursive: true,
-      })
-      const testData = await nodeFsP.readFile(
-        executorInputPath('basic_fillet_cube_end.kcl')
-      )
-      await fs.writeFile(
-        await fs.join(dir, 'Test Project', 'main.kcl'),
-        testData
-      )
-      const testData2 = await nodeFsP.readFile(
-        executorInputPath('cylinder.kcl')
-      )
-      await fs.writeFile(
-        await fs.join(
-          dir,
-          'Test Project',
-          'folderToRename',
-          'someFileWithin.kcl'
-        ),
-        testData2
-      )
-    })
+    const { dir } = await folderSetupFn((dir) =>
+      seedProjectWithNestedFile(fs, dir, 'Test Project', 'folderToRename')
+    )
 
-    const u = await getUtils(page)
     await page.setViewportSize({ width: 1200, height: 500 })
     page.on('console', console.log)
 
     // Constants and locators
     const projectLink = page.getByText('Test Project')
     const projectMenuButton = page.getByTestId('project-sidebar-toggle')
-    const folderToRename = u.locatorFolder('folderToRename')
-    const renamedFolder = u.locatorFolder('newFolderName')
-    const fileWithinFolder = u.locatorFile('someFileWithin.kcl')
+    const folderToRename = fileTreeFixture.folder('folderToRename')
+    const renamedFolder = fileTreeFixture.folder('newFolderName')
+    const fileWithinFolder = fileTreeFixture.file('someFileWithin.kcl')
     const renameMenuItem = page.getByRole('button', { name: 'Rename' })
     const originalFolderName = 'folderToRename'
     const renameInput = page.getByPlaceholder(originalFolderName)
@@ -963,7 +1003,7 @@ test.describe('Renaming in the file tree', { tag: ['@desktop'] }, () => {
       await expect(page).toHaveURL(/main\.kcl/)
       await expect(page).not.toHaveURL(/folderToRename/)
 
-      await u.openFilePanel()
+      await fileTreeFixture.openPane()
       await expect(folderToRename).toBeVisible()
       await folderToRename.click()
       await expect(fileWithinFolder).toBeVisible()
@@ -978,7 +1018,6 @@ test.describe('Renaming in the file tree', { tag: ['@desktop'] }, () => {
     })
 
     await test.step('Rename the folder', async () => {
-      await page.waitForTimeout(1000)
       await folderToRename.click({ button: 'right' })
       await expect(renameMenuItem).toBeVisible()
       await renameMenuItem.click()
@@ -998,314 +1037,260 @@ test.describe('Renaming in the file tree', { tag: ['@desktop'] }, () => {
   })
 })
 
-test.describe(
-  'Deleting items from the file pane',
-  { tag: ['@desktop'] },
-  () => {
-    test(
-      `delete file when main.kcl exists, navigate to main.kcl`,
-      { tag: '@windows' },
-      async ({ page, folderSetupFn, scene, cmdBar, fs }, testInfo) => {
-        let mainPath = ''
-        let originalMainBytes = new Uint8Array()
-        await folderSetupFn(async (dir) => {
-          const testDir = await fs.join(dir, 'testProject')
-          await fs.mkdir(testDir, { recursive: true })
-          const testData = await nodeFsP.readFile(
-            executorInputPath('cylinder.kcl')
-          )
-          mainPath = await fs.join(testDir, 'main.kcl')
-          originalMainBytes = Uint8Array.from(testData)
-          await fs.writeFile(mainPath, originalMainBytes)
+test.describe('Deleting items from the file pane', { tag: '@desktop' }, () => {
+  test(
+    `delete file when main.kcl exists, navigate to main.kcl`,
+    { tag: '@windows' },
+    async (
+      {
+        page,
+        folderSetupFn,
+        scene,
+        cmdBar,
+        fs,
+        fileTree: fileTreeFixture,
+        editor: editorFixture,
+      },
+      testInfo
+    ) => {
+      let mainPath = ''
+      let originalMainBytes = new Uint8Array()
+      await folderSetupFn(async (dir) => {
+        const testDir = await fs.join(dir, 'testProject')
+        await fs.mkdir(testDir, { recursive: true })
+        const testData = await nodeFsP.readFile(
+          executorInputPath('cylinder.kcl')
+        )
+        mainPath = await fs.join(testDir, 'main.kcl')
+        originalMainBytes = Uint8Array.from(testData)
+        await fs.writeFile(mainPath, originalMainBytes)
 
-          const testData2 = await nodeFsP.readFile(
-            executorInputPath('basic_fillet_cube_end.kcl')
-          )
-          await fs.writeFile(
-            await fs.join(testDir, 'fileToDelete.kcl'),
-            testData2
-          )
-        })
-        const u = await getUtils(page)
-        await page.setViewportSize({ width: 1200, height: 500 })
-        page.on('console', console.log)
+        const testData2 = await nodeFsP.readFile(
+          executorInputPath('basic_fillet_cube_end.kcl')
+        )
+        await fs.writeFile(
+          await fs.join(testDir, 'fileToDelete.kcl'),
+          testData2
+        )
+      })
 
-        // Constants and locators
-        const projectCard = page.getByText('testProject')
-        const projectMenuButton = page.getByTestId('project-sidebar-toggle')
-        const fileToDelete = u.locatorFile('fileToDelete.kcl')
-        const deleteMenuItem = page.getByRole('button', { name: 'Delete' })
-        const deleteConfirmation = page.getByTestId('delete-confirmation')
+      await page.setViewportSize({ width: 1200, height: 500 })
+      page.on('console', console.log)
 
-        await test.step('Open project and navigate to fileToDelete.kcl', async () => {
-          await projectCard.click()
-          await scene.settled()
+      // Constants and locators
+      const projectCard = page.getByText('testProject')
+      const projectMenuButton = page.getByTestId('project-sidebar-toggle')
+      const fileToDelete = fileTreeFixture.file('fileToDelete.kcl')
+      const deleteMenuItem = page.getByRole('button', { name: 'Delete' })
+      const deleteConfirmation = page.getByTestId('delete-confirmation')
 
-          await u.openFilePanel()
+      await test.step('Open project and navigate to fileToDelete.kcl', async () => {
+        await projectCard.click()
+        await scene.settled()
 
-          await fileToDelete.click()
+        await fileTreeFixture.openPane()
 
-          await u.openKclCodePanel()
-          await expect(u.codeLocator).toContainText('getOppositeEdge(thing)')
-          await u.closeKclCodePanel()
-        })
+        await fileToDelete.click()
 
-        await test.step('Delete fileToDelete.kcl', async () => {
-          await fileToDelete.click({ button: 'right' })
-          await expect(deleteMenuItem).toBeVisible()
-          await deleteMenuItem.click()
-          await expect(deleteConfirmation).toBeVisible()
-          await deleteConfirmation.click()
-        })
+        await editorFixture.openPaneAndRevealCode()
+        await expect(editorFixture.codeContent).toContainText(
+          'getOppositeEdge(thing)'
+        )
+        await editorFixture.closePane()
+      })
 
-        await test.step('Check deletion and navigation', async () => {
-          const normalizeFilePath = (value: string) =>
-            value.replaceAll('\\', '/')
-          const expectedPath = normalizeFilePath(mainPath)
-          // CodeMirror uses LF internally even when the disk file uses CRLF.
-          const expectedEditorCode = new TextDecoder()
-            .decode(originalMainBytes)
-            .replace(/\r\n?/g, '\n')
-          await expect(fileToDelete).not.toBeVisible()
-          await expect
-            .poll(async () => {
-              const state = await page.evaluate(() => ({
-                executingPath: window.app.project?.executingPath,
-                editorPath: window.app.singletons.kclManager.path,
-                editorCode: window.app.singletons.kclManager.code,
-              }))
-              return {
-                ...state,
-                executingPath: state.executingPath
-                  ? normalizeFilePath(state.executingPath)
-                  : undefined,
-                editorPath: normalizeFilePath(state.editorPath),
-              }
-            })
-            .toEqual({
-              executingPath: expectedPath,
-              editorPath: expectedPath,
-              editorCode: expectedEditorCode,
-            })
-          await expect(page).toHaveURL((url) => {
-            const route =
-              url.protocol === 'file:' ? url.hash.slice(1) : url.pathname
-            if (!route.startsWith('/file/')) return false
-            return (
-              normalizeFilePath(
-                decodeURIComponent(route.split('?')[0].slice('/file/'.length))
-              ) === expectedPath
-            )
+      await test.step('Delete fileToDelete.kcl', async () => {
+        await fileToDelete.click({ button: 'right' })
+        await expect(deleteMenuItem).toBeVisible()
+        await deleteMenuItem.click()
+        await expect(deleteConfirmation).toBeVisible()
+        await deleteConfirmation.click()
+      })
+
+      await test.step('Check deletion and navigation', async () => {
+        const normalizeFilePath = (value: string) => value.replaceAll('\\', '/')
+        const expectedPath = normalizeFilePath(mainPath)
+        // CodeMirror uses LF internally even when the disk file uses CRLF.
+        const expectedEditorCode = new TextDecoder()
+          .decode(originalMainBytes)
+          .replace(/\r\n?/g, '\n')
+        await expect(fileToDelete).not.toBeVisible()
+        await expect
+          .poll(async () => {
+            const state = await page.evaluate(() => ({
+              executingPath: window.app.project?.executingPath,
+              editorPath: window.app.singletons.kclManager.path,
+              editorCode: window.app.singletons.kclManager.code,
+            }))
+            return {
+              ...state,
+              executingPath: state.executingPath
+                ? normalizeFilePath(state.executingPath)
+                : undefined,
+              editorPath: normalizeFilePath(state.editorPath),
+            }
           })
-          expect(Array.from(await fs.readFile(mainPath))).toEqual(
-            Array.from(originalMainBytes)
+          .toEqual({
+            executingPath: expectedPath,
+            editorPath: expectedPath,
+            editorCode: expectedEditorCode,
+          })
+        await expect(page).toHaveURL((url) => {
+          const route =
+            url.protocol === 'file:' ? url.hash.slice(1) : url.pathname
+          if (!route.startsWith('/file/')) return false
+          return (
+            normalizeFilePath(
+              decodeURIComponent(route.split('?')[0].slice('/file/'.length))
+            ) === expectedPath
           )
-          await u.closeFilePanel()
-          await u.openKclCodePanel()
-          await expect(u.codeLocator).toHaveText(expectedEditorCode)
-          await expect(projectMenuButton).toContainText('main.kcl')
         })
-      }
+        expect(Array.from(await fs.readFile(mainPath))).toEqual(
+          Array.from(originalMainBytes)
+        )
+        await fileTreeFixture.closePane()
+        await editorFixture.openPaneAndRevealCode()
+        await expect(editorFixture.codeContent).toHaveText(expectedEditorCode)
+        await expect(projectMenuButton).toContainText('main.kcl')
+      })
+    }
+  )
+
+  test(`Delete folder we are not in, don't navigate`, async ({
+    folderSetupFn,
+    page,
+    fs,
+    scene,
+    cmdBar,
+    fileTree: fileTreeFixture,
+    editor: editorFixture,
+  }, testInfo) => {
+    await folderSetupFn((dir) =>
+      seedProjectWithNestedFile(fs, dir, 'Test Project', 'folderToDelete')
     )
 
-    test(`Delete folder we are not in, don't navigate`, async ({
-      folderSetupFn,
-      page,
-      fs,
-      scene,
-      cmdBar,
-    }, testInfo) => {
-      await folderSetupFn(async (dir) => {
-        await fs.mkdir(await fs.join(dir, 'Test Project'), { recursive: true })
-        await fs.mkdir(await fs.join(dir, 'Test Project', 'folderToDelete'), {
-          recursive: true,
-        })
-        const testData = await nodeFsP.readFile(
-          executorInputPath('basic_fillet_cube_end.kcl')
-        )
-        await fs.writeFile(
-          await fs.join(dir, 'Test Project', 'main.kcl'),
-          testData
-        )
-
-        const testData2 = await nodeFsP.readFile(
-          executorInputPath('cylinder.kcl')
-        )
-        await fs.writeFile(
-          await fs.join(
-            dir,
-            'Test Project',
-            'folderToDelete',
-            'someFileWithin.kcl'
-          ),
-          testData2
-        )
-      })
-      const u = await getUtils(page)
-      await page.setViewportSize({ width: 1200, height: 500 })
-      page.on('console', console.log)
-
-      // Constants and locators
-      const projectCard = page.getByText('Test Project')
-      const projectMenuButton = page.getByTestId('project-sidebar-toggle')
-      const folderToDelete = u.locatorFolder('folderToDelete')
-      const deleteMenuItem = page.getByRole('button', { name: 'Delete' })
-      const deleteConfirmation = page.getByTestId('delete-confirmation')
-
-      await test.step('Open project and open project pane', async () => {
-        await projectCard.click()
-        await scene.settled()
-        await expect(projectMenuButton).toContainText('main.kcl')
-        await u.closeKclCodePanel()
-        await u.openFilePanel()
-      })
-
-      await test.step('Delete folderToDelete', async () => {
-        await folderToDelete.click({ button: 'right' })
-        await page.waitForTimeout(1000)
-
-        await expect(deleteMenuItem).toBeVisible()
-        await deleteMenuItem.click()
-        await page.waitForTimeout(1000)
-
-        await expect(deleteConfirmation).toBeVisible()
-        await deleteConfirmation.click()
-        await page.waitForTimeout(1000)
-      })
-
-      await test.step('Check deletion and no navigation', async () => {
-        await expect(folderToDelete).not.toBeVisible()
-        await expect(projectMenuButton).toContainText('main.kcl')
-      })
-    })
-
-    test(`Delete folder we are in, navigate to main.kcl`, async ({
-      folderSetupFn,
-      page,
-      fs,
-      scene,
-      cmdBar,
-    }, testInfo) => {
-      await folderSetupFn(async (dir) => {
-        await fs.mkdir(await fs.join(dir, 'Test Project'), { recursive: true })
-        await fs.mkdir(await fs.join(dir, 'Test Project', 'folderToDelete'), {
-          recursive: true,
-        })
-        const testData = await nodeFsP.readFile(
-          executorInputPath('basic_fillet_cube_end.kcl')
-        )
-        await fs.writeFile(
-          await fs.join(dir, 'Test Project', 'main.kcl'),
-          testData
-        )
-
-        const testData2 = await nodeFsP.readFile(
-          executorInputPath('cylinder.kcl')
-        )
-        await fs.writeFile(
-          await fs.join(
-            dir,
-            'Test Project',
-            'folderToDelete',
-            'someFileWithin.kcl'
-          ),
-          testData2
-        )
-      })
-      const u = await getUtils(page)
-      await page.setViewportSize({ width: 1200, height: 500 })
-      page.on('console', console.log)
-
-      // Constants and locators
-      const projectCard = page.getByText('Test Project')
-      const projectMenuButton = page.getByTestId('project-sidebar-toggle')
-      const folderToDelete = u.locatorFolder('folderToDelete')
-      const fileWithinFolder = u.locatorFile('someFileWithin.kcl')
-      const deleteMenuItem = page.getByRole('button', { name: 'Delete' })
-      const deleteConfirmation = page.getByTestId('delete-confirmation')
-
-      await test.step('Open project and navigate into folderToDelete', async () => {
-        await projectCard.click()
-        await scene.settled()
-        await expect(projectMenuButton).toContainText('main.kcl')
-        await u.closeKclCodePanel()
-        await u.openFilePanel()
-
-        await folderToDelete.click()
-        await expect(fileWithinFolder).toBeVisible()
-        await fileWithinFolder.click()
-        await expect(projectMenuButton).toContainText('someFileWithin.kcl')
-      })
-
-      await test.step('Delete folderToDelete', async () => {
-        await folderToDelete.click({ button: 'right' })
-        await expect(deleteMenuItem).toBeVisible()
-        await deleteMenuItem.click()
-        await page.waitForTimeout(1000)
-
-        await expect(deleteConfirmation).toBeVisible()
-        await deleteConfirmation.click()
-        await page.waitForTimeout(1000)
-      })
-
-      await test.step('Check deletion and navigation to main.kcl', async () => {
-        await expect(folderToDelete).not.toBeVisible()
-        await expect(fileWithinFolder).not.toBeVisible()
-        await expect(projectMenuButton).toContainText('main.kcl')
-      })
-    })
-  }
-)
-
-// Copied from tests above.
-test(
-  `external deletion of project navigates back home`,
-  { tag: '@desktop' },
-  async ({ folderSetupFn, page, fs, scene, cmdBar }, testInfo) => {
-    const TEST_PROJECT_NAME = 'Test Project'
-    const { dir: projectsDirName } = await folderSetupFn(async (dir) => {
-      await fs.mkdir(await fs.join(dir, TEST_PROJECT_NAME), {
-        recursive: true,
-      })
-      await fs.mkdir(await fs.join(dir, TEST_PROJECT_NAME, 'folderToDelete'), {
-        recursive: true,
-      })
-      const testData = await nodeFsP.readFile(
-        executorInputPath('basic_fillet_cube_end.kcl')
-      )
-      await fs.writeFile(
-        await fs.join(dir, TEST_PROJECT_NAME, 'main.kcl'),
-        testData
-      )
-
-      const testData2 = await nodeFsP.readFile(
-        executorInputPath('cylinder.kcl')
-      )
-      await fs.writeFile(
-        await fs.join(
-          dir,
-          TEST_PROJECT_NAME,
-          'folderToDelete',
-          'someFileWithin.kcl'
-        ),
-        testData2
-      )
-    })
-    const u = await getUtils(page)
     await page.setViewportSize({ width: 1200, height: 500 })
+    page.on('console', console.log)
 
     // Constants and locators
-    const projectCard = page.getByText(TEST_PROJECT_NAME)
+    const projectCard = page.getByText('Test Project')
     const projectMenuButton = page.getByTestId('project-sidebar-toggle')
-    const folderToDelete = u.locatorFolder('folderToDelete')
-    const fileWithinFolder = u.locatorFile('someFileWithin.kcl')
+    const folderToDelete = fileTreeFixture.folder('folderToDelete')
+    const deleteMenuItem = page.getByRole('button', { name: 'Delete' })
+    const deleteConfirmation = page.getByTestId('delete-confirmation')
+
+    await test.step('Open project and open project pane', async () => {
+      await projectCard.click()
+      await scene.settled()
+      await expect(projectMenuButton).toContainText('main.kcl')
+      await editorFixture.closePane()
+      await fileTreeFixture.openPane()
+    })
+
+    await test.step('Delete folderToDelete', async () => {
+      await folderToDelete.click({ button: 'right' })
+      await expect(deleteMenuItem).toBeVisible()
+      await deleteMenuItem.click()
+
+      await expect(deleteConfirmation).toBeVisible()
+      await deleteConfirmation.click()
+    })
+
+    await test.step('Check deletion and no navigation', async () => {
+      await expect(folderToDelete).not.toBeVisible()
+      await expect(projectMenuButton).toContainText('main.kcl')
+    })
+  })
+
+  test(`Delete folder we are in, navigate to main.kcl`, async ({
+    folderSetupFn,
+    page,
+    fs,
+    scene,
+    cmdBar,
+    fileTree: fileTreeFixture,
+    editor: editorFixture,
+  }, testInfo) => {
+    await folderSetupFn((dir) =>
+      seedProjectWithNestedFile(fs, dir, 'Test Project', 'folderToDelete')
+    )
+
+    await page.setViewportSize({ width: 1200, height: 500 })
+    page.on('console', console.log)
+
+    // Constants and locators
+    const projectCard = page.getByText('Test Project')
+    const projectMenuButton = page.getByTestId('project-sidebar-toggle')
+    const folderToDelete = fileTreeFixture.folder('folderToDelete')
+    const fileWithinFolder = fileTreeFixture.file('someFileWithin.kcl')
+    const deleteMenuItem = page.getByRole('button', { name: 'Delete' })
+    const deleteConfirmation = page.getByTestId('delete-confirmation')
 
     await test.step('Open project and navigate into folderToDelete', async () => {
       await projectCard.click()
       await scene.settled()
       await expect(projectMenuButton).toContainText('main.kcl')
-      await u.closeKclCodePanel()
-      await u.openFilePanel()
+      await editorFixture.closePane()
+      await fileTreeFixture.openPane()
+
+      await folderToDelete.click()
+      await expect(fileWithinFolder).toBeVisible()
+      await fileWithinFolder.click()
+      await expect(projectMenuButton).toContainText('someFileWithin.kcl')
+    })
+
+    await test.step('Delete folderToDelete', async () => {
+      await folderToDelete.click({ button: 'right' })
+      await expect(deleteMenuItem).toBeVisible()
+      await deleteMenuItem.click()
+
+      await expect(deleteConfirmation).toBeVisible()
+      await deleteConfirmation.click()
+    })
+
+    await test.step('Check deletion and navigation to main.kcl', async () => {
+      await expect(folderToDelete).not.toBeVisible()
+      await expect(fileWithinFolder).not.toBeVisible()
+      await expect(projectMenuButton).toContainText('main.kcl')
+    })
+  })
+})
+
+// Copied from tests above.
+test(
+  `external deletion of project navigates back home`,
+  { tag: '@desktop' },
+  async (
+    {
+      folderSetupFn,
+      page,
+      fs,
+      scene,
+      cmdBar,
+      fileTree: fileTreeFixture,
+      editor: editorFixture,
+    },
+    testInfo
+  ) => {
+    const TEST_PROJECT_NAME = 'Test Project'
+    const { dir: projectsDirName } = await folderSetupFn((dir) =>
+      seedProjectWithNestedFile(fs, dir, TEST_PROJECT_NAME, 'folderToDelete')
+    )
+
+    await page.setViewportSize({ width: 1200, height: 500 })
+
+    // Constants and locators
+    const projectCard = page.getByText(TEST_PROJECT_NAME)
+    const projectMenuButton = page.getByTestId('project-sidebar-toggle')
+    const folderToDelete = fileTreeFixture.folder('folderToDelete')
+    const fileWithinFolder = fileTreeFixture.file('someFileWithin.kcl')
+
+    await test.step('Open project and navigate into folderToDelete', async () => {
+      await projectCard.click()
+      await scene.settled()
+      await expect(projectMenuButton).toContainText('main.kcl')
+      await editorFixture.closePane()
+      await fileTreeFixture.openPane()
 
       await folderToDelete.click()
       await expect(fileWithinFolder).toBeVisible()
@@ -1323,16 +1308,18 @@ test(
     })
 
     await test.step('Check the app is back on the home view', async () => {
-      const projectsDirLink = page.getByTestId(
-        'project-directory-settings-link'
-      )
-      await expect(projectsDirLink).toBeVisible()
+      await expect(
+        page.getByRole('heading', { name: 'Project Libraries' })
+      ).toBeVisible()
+      await expect(
+        page.getByRole('region', { name: 'Projects library', exact: true })
+      ).toContainText('No projects')
     })
   }
 )
 test.describe(
   'Undo and redo do not keep history when navigating between files',
-  { tag: ['@desktop'] },
+  { tag: '@desktop' },
   () => {
     test(`open a file, change something, open a different file, hitting undo should do nothing`, async ({
       folderSetupFn,
@@ -1340,6 +1327,8 @@ test.describe(
       fs,
       scene,
       cmdBar,
+      fileTree: fileTreeFixture,
+      editor: editorFixture,
     }, testInfo) => {
       await folderSetupFn(async (dir) => {
         const testDir = await fs.join(dir, 'testProject')
@@ -1354,52 +1343,54 @@ test.describe(
         )
         await fs.writeFile(await fs.join(testDir, 'other.kcl'), testData2)
       })
-      const u = await getUtils(page)
+
       await page.setViewportSize({ width: 1200, height: 500 })
       page.on('console', console.log)
 
       // Constants and locators
       const projectCard = page.getByText('testProject')
-      const otherFile = u.locatorFile('other.kcl')
+      const otherFile = fileTreeFixture.file('other.kcl')
 
       await test.step('Open project and make a change to the file', async () => {
         await projectCard.click()
         await scene.settled()
 
         // Get the text in the code locator.
-        const originalText = await u.codeLocator.innerText()
+        const originalText = await editorFixture.codeContent.innerText()
         // Click in the editor and add some new lines.
-        await u.codeLocator.click()
+        await editorFixture.codeContent.click()
 
         await page.keyboard.type(`sketch001 = startSketchOn(XY)
     some other shit`)
 
         // Ensure the content in the editor changed.
-        const newContent = await u.codeLocator.innerText()
+        const newContent = await editorFixture.codeContent.innerText()
 
         expect(originalText !== newContent)
       })
 
       await test.step('navigate to other.kcl', async () => {
-        await u.openFilePanel()
+        await fileTreeFixture.openPane()
 
         await otherFile.click()
         await scene.settled()
 
-        await u.openKclCodePanel()
-        await expect(u.codeLocator).toContainText('getOppositeEdge(thing)')
+        await editorFixture.openPaneAndRevealCode()
+        await expect(editorFixture.codeContent).toContainText(
+          'getOppositeEdge(thing)'
+        )
       })
 
       await test.step('hit undo', async () => {
         // Get the original content of the file.
-        const originalText = await u.codeLocator.innerText()
+        const originalText = await editorFixture.codeContent.innerText()
         // Now hit undo
         await page.keyboard.down('ControlOrMeta')
         await page.keyboard.press('KeyZ')
         await page.keyboard.up('ControlOrMeta')
 
         await page.waitForTimeout(100)
-        await expect(u.codeLocator).toContainText(originalText)
+        await expect(editorFixture.codeContent).toContainText(originalText)
       })
     })
 
@@ -1409,6 +1400,8 @@ test.describe(
       fs,
       scene,
       cmdBar,
+      fileTree: fileTreeFixture,
+      editor: editorFixture,
     }, testInfo) => {
       await folderSetupFn(async (dir) => {
         const testDir = await fs.join(dir, 'testProject')
@@ -1423,13 +1416,13 @@ test.describe(
         )
         await fs.writeFile(await fs.join(testDir, 'other.kcl'), testData2)
       })
-      const u = await getUtils(page)
+
       await page.setViewportSize({ width: 1200, height: 500 })
       page.on('console', console.log)
 
       // Constants and locators
       const projectCard = page.getByText('testProject')
-      const otherFile = u.locatorFile('other.kcl')
+      const otherFile = fileTreeFixture.file('other.kcl')
 
       const badContent = 'this shit'
       await test.step('Open project and make a change to the file', async () => {
@@ -1437,14 +1430,14 @@ test.describe(
         await scene.settled()
 
         // Get the text in the code locator.
-        const originalText = await u.codeLocator.innerText()
+        const originalText = await editorFixture.codeContent.innerText()
         // Click in the editor and add some new lines.
-        await u.codeLocator.click()
+        await editorFixture.codeContent.click()
 
         await page.keyboard.type(badContent)
 
         // Ensure the content in the editor changed.
-        const newContent = await u.codeLocator.innerText()
+        const newContent = await editorFixture.codeContent.innerText()
 
         expect(originalText !== newContent)
 
@@ -1454,8 +1447,8 @@ test.describe(
         await page.keyboard.up('ControlOrMeta')
 
         await page.waitForTimeout(100)
-        await expect(u.codeLocator).toContainText(originalText)
-        await expect(u.codeLocator).not.toContainText(badContent)
+        await expect(editorFixture.codeContent).toContainText(originalText)
+        await expect(editorFixture.codeContent).not.toContainText(badContent)
 
         // Hit redo.
         await page.keyboard.down('Shift')
@@ -1465,8 +1458,8 @@ test.describe(
         await page.keyboard.up('Shift')
 
         await page.waitForTimeout(100)
-        await expect(u.codeLocator).toContainText(originalText)
-        await expect(u.codeLocator).toContainText(badContent)
+        await expect(editorFixture.codeContent).toContainText(originalText)
+        await expect(editorFixture.codeContent).toContainText(badContent)
 
         // Now hit undo
         await page.keyboard.down('ControlOrMeta')
@@ -1474,23 +1467,25 @@ test.describe(
         await page.keyboard.up('ControlOrMeta')
 
         await page.waitForTimeout(100)
-        await expect(u.codeLocator).toContainText(originalText)
-        await expect(u.codeLocator).not.toContainText(badContent)
+        await expect(editorFixture.codeContent).toContainText(originalText)
+        await expect(editorFixture.codeContent).not.toContainText(badContent)
       })
 
       await test.step('navigate to other.kcl', async () => {
-        await u.openFilePanel()
+        await fileTreeFixture.openPane()
 
         await otherFile.click()
         await scene.settled()
-        await u.openKclCodePanel()
-        await expect(u.codeLocator).toContainText('getOppositeEdge(thing)')
-        await expect(u.codeLocator).not.toContainText(badContent)
+        await editorFixture.openPaneAndRevealCode()
+        await expect(editorFixture.codeContent).toContainText(
+          'getOppositeEdge(thing)'
+        )
+        await expect(editorFixture.codeContent).not.toContainText(badContent)
       })
 
       await test.step('hit redo', async () => {
         // Get the original content of the file.
-        const originalText = await u.codeLocator.innerText()
+        const originalText = await editorFixture.codeContent.innerText()
         // Now hit redo
         await page.keyboard.down('Shift')
         await page.keyboard.down('ControlOrMeta')
@@ -1499,9 +1494,30 @@ test.describe(
         await page.keyboard.up('Shift')
 
         await page.waitForTimeout(100)
-        await expect(u.codeLocator).toContainText(originalText)
-        await expect(u.codeLocator).not.toContainText(badContent)
+        await expect(editorFixture.codeContent).toContainText(originalText)
+        await expect(editorFixture.codeContent).not.toContainText(badContent)
       })
     })
   }
 )
+
+async function seedProjectWithNestedFile(
+  fs: PromisifiedZooDesignStudioFS,
+  dir: string,
+  projectName: string,
+  folderName: string
+) {
+  await fs.mkdir(await fs.join(dir, projectName), { recursive: true })
+  await fs.mkdir(await fs.join(dir, projectName, folderName), {
+    recursive: true,
+  })
+  const main = await nodeFsP.readFile(
+    executorInputPath('basic_fillet_cube_end.kcl')
+  )
+  await fs.writeFile(await fs.join(dir, projectName, 'main.kcl'), main)
+  const nested = await nodeFsP.readFile(executorInputPath('cylinder.kcl'))
+  await fs.writeFile(
+    await fs.join(dir, projectName, folderName, 'someFileWithin.kcl'),
+    nested
+  )
+}

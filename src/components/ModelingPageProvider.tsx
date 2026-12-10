@@ -1,6 +1,7 @@
 import { EditorSelection } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import React, { use, useEffect, useMemo } from 'react'
+// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: route-command setup (useLocation, useNavigate).
 import { useLocation, useNavigate } from 'react-router-dom'
 
 import { useSignals } from '@preact/signals-react/runtime'
@@ -22,6 +23,7 @@ import { markOnce } from '@src/lib/performance'
 import { isArray } from '@src/lib/utils'
 import { modelingMenuCallbackMostActions } from '@src/menu/register'
 import { FILE_AND_CODE_EDITOR_COMMAND_SCOPES } from '@src/registry/contracts/commands'
+import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
 
 function isNumberArray(value: unknown): value is number[] {
   return isArray(value) && value.every((item) => typeof item === 'number')
@@ -61,7 +63,7 @@ export const ModelingPageProvider = ({
   children: React.ReactNode
 }) => {
   useSignals()
-  const { auth, commands, settings, project, systemIOActor } = useApp()
+  const { auth, commands, settings, project, registry } = useApp()
   const { kclManager } = useSingletons()
   const wasmInstance = use(kclManager.wasmInstancePromise)
   const navigate = useNavigate()
@@ -77,29 +79,16 @@ export const ModelingPageProvider = ({
       createNamedViewCommand,
       deleteNamedViewCommand,
       loadNamedViewCommand,
-    } = createNamedViewsCommand(kclManager.engineCommandManager, settingsActor)
-
-    const {
-      topViewCommand,
-      frontViewCommand,
-      rightViewCommand,
-      backViewCommand,
-      bottomViewCommand,
-      leftViewCommand,
-      zoomToFitCommand,
-    } = createStandardViewsCommands(kclManager)
+    } = createNamedViewsCommand(
+      kclManager.sceneInfra.camControls,
+      settingsActor
+    )
 
     const namedViewCommands = [
       createNamedViewCommand,
       deleteNamedViewCommand,
       loadNamedViewCommand,
-      topViewCommand,
-      frontViewCommand,
-      rightViewCommand,
-      backViewCommand,
-      bottomViewCommand,
-      leftViewCommand,
-      zoomToFitCommand,
+      ...createStandardViewsCommands(kclManager.sceneInfra.camControls),
     ]
     commands.send({
       type: 'Add commands',
@@ -206,7 +195,8 @@ export const ModelingPageProvider = ({
     navigate,
     settings: settingsValues,
     settingsActor,
-    systemIOActor,
+    getHomeProjectEntries: () =>
+      registry.observe(homeProjectEntriesFacet).value,
   })
   useMenuListener(cb)
 
@@ -250,8 +240,7 @@ export const ModelingPageProvider = ({
           DEFAULT_DEFAULT_LENGTH_UNIT,
       },
       specialPropsForInsertCommand: { providedOptions },
-      project: projectIORef?.value,
-      systemIOActor,
+      getProject: () => project?.projectIORefSignal.peek(),
       wasmInstance,
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!

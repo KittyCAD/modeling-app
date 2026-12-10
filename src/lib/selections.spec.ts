@@ -4,10 +4,8 @@ import type { Plane } from '@rust/kcl-lib/bindings/Plane'
 import type { PlaneInfo } from '@rust/kcl-lib/bindings/PlaneInfo'
 import type { Point3d } from '@rust/kcl-lib/bindings/Point3d'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
-import { selectSketchPlane } from '@src/hooks/useEngineConnectionSubscriptions'
 import { createEdgeRefObjectExpression } from '@src/lang/modifyAst/edges'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
-import type { KclManager } from '@src/lang/KclManager'
 import type {
   ArtifactGraph,
   Artifact,
@@ -19,6 +17,7 @@ import type { ArtifactIndex } from '@src/lib/artifactIndex'
 import { buildArtifactIndex } from '@src/lib/artifactIndex'
 import {
   canSubmitSelectionArg,
+  type ResolvedSelectionType,
   codeToIdSelections,
   findLastRangeStartingBefore,
   getEventForQueryEntityTypeWithPoint,
@@ -1512,7 +1511,7 @@ profile004 = circle(sketch003, center = [-88.54, 209.41], radius = 42.72)
       }) as any,
       kclManager: {
         ast,
-      } as any,
+      },
       wasmInstance: instance,
     })
 
@@ -1565,7 +1564,7 @@ profile004 = circle(sketch003, center = [-88.54, 209.41], radius = 42.72)
       }) as any,
       kclManager: {
         ast,
-      } as any,
+      },
       wasmInstance: instance,
     })
 
@@ -1646,7 +1645,7 @@ cube = extrude(cubeRegion, length = 10)
       }) as any,
       kclManager: {
         ast,
-      } as any,
+      },
       wasmInstance: instance,
     })
 
@@ -1698,7 +1697,7 @@ cube = extrude(cubeRegion, length = 10)
       }) as any,
       kclManager: {
         ast,
-      } as any,
+      },
       wasmInstance: instance,
     })
 
@@ -1953,7 +1952,7 @@ ${extrude}
       enginePrimitives: [],
       artifactGraph: setupResult.artifactGraph,
       engineCommandManager: null as never,
-      kclManager: { ast: setupResult.ast } as KclManager,
+      kclManager: { ast: setupResult.ast },
       wasmInstance: setupResult.instance,
     })
     const after = recast(setupResult.ast, setupResult.instance)
@@ -3071,7 +3070,7 @@ lowerPlane = offsetPlane(XY, offset = -15)
       enginePrimitives: [],
       artifactGraph: world.artifactGraph,
       engineCommandManager: null as never,
-      kclManager: { ast: world.ast } as KclManager,
+      kclManager: { ast: world.ast },
       wasmInstance: world.instance,
     })
 
@@ -3981,6 +3980,27 @@ describe('canSubmitSelectionArg', () => {
       false
     )
   })
+
+  test('preserves legacy acceptance of non-empty code selections', () => {
+    const source: Selection = {
+      codeRef: { range: [1, 2, 0], pathToNode: [] },
+    }
+    const counts = new Map<ResolvedSelectionType, number>([['other', 2]])
+    const arg = { ...bodyArgument, allowCodeReferences: true }
+
+    expect(
+      canSubmitSelectionArg(counts, arg, {
+        graphSelections: [source, source],
+        otherSelections: [],
+      })
+    ).toBe(true)
+    expect(
+      canSubmitSelectionArg(counts, arg, {
+        graphSelections: [{ codeRef: { range: [1, 1, 0], pathToNode: [] } }],
+        otherSelections: [],
+      })
+    ).toBe(false)
+  })
 })
 
 describe('getStableOffsetPlaneData', () => {
@@ -4113,25 +4133,5 @@ sketch001 = sketch(on = ${on}) {
     }
     expect(result.negated).toBe(false)
     expect(normalizeAxis(result.zAxis)).toEqual([0, 1, 0])
-  })
-})
-
-describe('selectSketchPlane', () => {
-  test('routes offset plane ids into sketch solve when sketch solve mode is enabled', async () => {
-    const modelingSend = vi.fn()
-    const getFaceDetails = vi.fn()
-
-    await selectSketchPlane('plane001', true, {
-      artifactGraph: new Map(),
-      rustContext: { defaultPlanes: null },
-      sceneEntitiesManager: { getFaceDetails },
-      sceneInfra: { modelingSend },
-    } as any)
-
-    expect(modelingSend).toHaveBeenCalledWith({
-      type: 'Select sketch solve plane',
-      data: 'plane001',
-    })
-    expect(getFaceDetails).not.toHaveBeenCalled()
   })
 })

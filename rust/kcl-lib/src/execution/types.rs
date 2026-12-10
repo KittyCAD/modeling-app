@@ -3,6 +3,7 @@ use std::str::FromStr;
 
 use anyhow::Result;
 use async_recursion::async_recursion;
+use kcl_api::NumericSuffix;
 pub use kcl_api::NumericType;
 use kcl_api::UnitAngle;
 use kcl_api::UnitLength;
@@ -17,6 +18,7 @@ use crate::errors::KclErrorDetails;
 use crate::exec::PlaneKind;
 use crate::execution::ExecState;
 use crate::execution::ExecutorContext;
+use crate::execution::KclVersion;
 use crate::execution::Plane;
 use crate::execution::PlaneInfo;
 use crate::execution::Point3d;
@@ -36,7 +38,6 @@ use crate::parsing::ast::types::Name;
 use crate::parsing::ast::types::Node;
 use crate::parsing::ast::types::PrimitiveType as AstPrimitiveType;
 use crate::parsing::ast::types::Type;
-use crate::parsing::token::NumericSuffix;
 use crate::std::args::FromKclValue;
 use crate::std::args::TyF64;
 
@@ -354,7 +355,7 @@ impl RuntimeType {
             Type::Primitive(pt) => {
                 if matches!(pt, AstPrimitiveType::Never)
                     && !matches!(exec_state.mod_local.path, ModulePath::Std { .. })
-                    && !exec_state.entry_point_version_is_v3_or_higher()
+                    && !exec_state.entry_point_version_at_least(KclVersion::V3Preview)
                 {
                     return Err(crate::parsing::never_type_error(
                         source_range,
@@ -643,6 +644,7 @@ pub enum PrimitiveType {
     Function,
     CameraView,
     NamedView,
+    Sheet,
 }
 
 impl PrimitiveType {
@@ -674,6 +676,7 @@ impl PrimitiveType {
             PrimitiveType::TaggedFace => "tagged faces".to_owned(),
             PrimitiveType::CameraView => "camera views".to_owned(),
             PrimitiveType::NamedView => "named views".to_owned(),
+            PrimitiveType::Sheet => "drawing sheets".to_owned(),
         }
     }
 
@@ -720,6 +723,7 @@ impl std::fmt::Display for PrimitiveType {
             PrimitiveType::Function => write!(f, "fn"),
             PrimitiveType::CameraView => write!(f, "CameraView"),
             PrimitiveType::NamedView => write!(f, "NamedView"),
+            PrimitiveType::Sheet => write!(f, "Sheet"),
         }
     }
 }
@@ -1303,40 +1307,6 @@ impl From<NumericType> for RuntimeType {
     }
 }
 
-impl From<UnitLength> for NumericSuffix {
-    fn from(value: UnitLength) -> Self {
-        match value {
-            UnitLength::Millimeters => NumericSuffix::Mm,
-            UnitLength::Centimeters => NumericSuffix::Cm,
-            UnitLength::Meters => NumericSuffix::M,
-            UnitLength::Inches => NumericSuffix::Inch,
-            UnitLength::Feet => NumericSuffix::Ft,
-            UnitLength::Yards => NumericSuffix::Yd,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, ts_rs::TS)]
-pub struct NumericSuffixTypeConvertError;
-
-impl TryFrom<NumericType> for NumericSuffix {
-    type Error = NumericSuffixTypeConvertError;
-
-    fn try_from(value: NumericType) -> Result<Self, Self::Error> {
-        match value {
-            NumericType::Known(UnitType::Count) => Ok(NumericSuffix::Count),
-            NumericType::Known(UnitType::Length(unit_length)) => Ok(NumericSuffix::from(unit_length)),
-            NumericType::Known(UnitType::GenericLength) => Ok(NumericSuffix::Length),
-            NumericType::Known(UnitType::Angle(UnitAngle::Degrees)) => Ok(NumericSuffix::Deg),
-            NumericType::Known(UnitType::Angle(UnitAngle::Radians)) => Ok(NumericSuffix::Rad),
-            NumericType::Known(UnitType::GenericAngle) => Ok(NumericSuffix::Angle),
-            NumericType::Default { .. } => Ok(NumericSuffix::None),
-            NumericType::Unknown => Ok(NumericSuffix::Unknown),
-            NumericType::Any => Err(NumericSuffixTypeConvertError),
-        }
-    }
-}
-
 pub fn adjust_length(from: UnitLength, value: f64, to: UnitLength) -> (f64, UnitLength) {
     use UnitLength::*;
 
@@ -1631,6 +1601,10 @@ impl KclValue {
             },
             PrimitiveType::NamedView => match self {
                 KclValue::NamedView { .. } => Ok(self.clone()),
+                _ => Err(self.into()),
+            },
+            PrimitiveType::Sheet => match self {
+                KclValue::Sheet { .. } => Ok(self.clone()),
                 _ => Err(self.into()),
             },
             PrimitiveType::Segment => match self {
@@ -2031,6 +2005,7 @@ impl KclValue {
             KclValue::GdtAnnotation { .. } => Some(RuntimeType::Primitive(PrimitiveType::GdtAnnotation)),
             KclValue::CameraView { .. } => Some(RuntimeType::Primitive(PrimitiveType::CameraView)),
             KclValue::NamedView { .. } => Some(RuntimeType::Primitive(PrimitiveType::NamedView)),
+            KclValue::Sheet { .. } => Some(RuntimeType::Primitive(PrimitiveType::Sheet)),
             KclValue::Plane { .. } => Some(RuntimeType::Primitive(PrimitiveType::Plane)),
             KclValue::Sketch { .. } => Some(RuntimeType::Primitive(PrimitiveType::Sketch)),
             KclValue::Solid { .. } => Some(RuntimeType::Primitive(PrimitiveType::Solid)),

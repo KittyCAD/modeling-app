@@ -1,9 +1,11 @@
 import type { CameraOrbitType } from '@rust/kcl-lib/bindings/CameraOrbitType'
 import type { CameraProjectionType } from '@rust/kcl-lib/bindings/CameraProjectionType'
 import type { NamedView } from '@rust/kcl-lib/bindings/NamedView'
-import type { LayoutsWithMetadata } from '@src/lib/layout/types'
+import type {
+  LayoutsWithMetadata,
+  PaneOpenBehavior,
+} from '@src/lib/layout/types'
 import type { OnboardingStatus } from '@src/lib/onboardingPaths'
-import { useRef } from 'react'
 
 import { NIL as uuidNIL } from 'uuid'
 
@@ -21,16 +23,47 @@ import type {
   DynamicSettingsCategories,
   ResolvedExtensionSettings,
 } from '@src/lib/settings/extensionSettings'
-import type { BaseUnit, SettingsLevel } from '@src/lib/settings/settingsTypes'
+import type {
+  BaseUnit,
+  SettingComponentProps,
+  SettingsLevel,
+} from '@src/lib/settings/settingsTypes'
 import { baseUnitsUnion } from '@src/lib/settings/settingsTypes'
 import { Themes } from '@src/lib/theme'
 import { isEnumMember } from '@src/lib/types'
 import { capitaliseFC, isArray } from '@src/lib/utils'
 import { hexToRgba } from '@src/lib/utils'
 import { Setting } from '@src/lib/settings/Setting'
+import {
+  isViewportRendering,
+  viewportRenderingOptions,
+  type ViewportRendering,
+} from '@src/lib/settings/viewportRendering'
 
 const MS_IN_MINUTE = 1000 * 60
-const COLOR_INPUT_DEBOUNCE_MS = 500
+
+// Settings reloads must reuse this component so the native picker stays open.
+function BackfaceColorInput({
+  value,
+  updateValue,
+}: SettingComponentProps<string>) {
+  return (
+    <div className="flex items-center gap-3">
+      <input
+        type="color"
+        value={value.toLowerCase()}
+        onChange={(event) => {
+          const nextValue = event.target.value.toUpperCase()
+          updateValue(nextValue)
+        }}
+        className="h-9 w-14 cursor-pointer rounded-sm border border-chalkboard-30 bg-transparent p-0"
+      />
+      <span className="text-xs font-mono text-chalkboard-70 dark:text-chalkboard-30">
+        {value.toUpperCase()}
+      </span>
+    </div>
+  )
+}
 
 function createCoreSettings() {
   const settings = {
@@ -221,10 +254,55 @@ function createCoreSettings() {
       }),
       enableSSAO: new Setting<boolean>({
         defaultValue: true,
+        hideOnLevel: 'project',
         description:
-          'Whether or not Screen Space Ambient Occlusion (SSAO) is enabled.',
+          'Add ambient occlusion. Unavailable with Retro CAD and Phosphor in cloud rendering.',
         validate: (v) => typeof v === 'boolean',
-        hideOnPlatform: 'both', //for now
+        isEnabled: (context) =>
+          context.modeling.useLocalRenderer.current ||
+          context.modeling.viewportRendering.current === 'default',
+      }),
+      /**
+       * Whether the 3D scene is rendered on this device or streamed as video
+       * from the engine. Read once when the scene mounts, because each renderer
+       * needs its own kind of engine session.
+       */
+      useLocalRenderer: new Setting<boolean>({
+        defaultValue: true,
+        hideOnLevel: 'project',
+        description:
+          'Render the 3D scene on this device instead of streaming it as video from the engine.',
+        validate: (v) => typeof v === 'boolean',
+        commandConfig: {
+          inputType: 'boolean',
+        },
+        // geometryOnly reads as false without a session, so check for one first.
+        restartRequired: (value, engineCommandManager) =>
+          engineCommandManager.connection !== undefined &&
+          engineCommandManager.geometryOnly !== value,
+      }),
+      viewportRendering: new Setting<ViewportRendering>({
+        title: 'Rendering style',
+        hideOnLevel: 'project',
+        defaultValue: 'default',
+        description: 'Choose how streamed models look in the viewport.',
+        validate: isViewportRendering,
+        isEnabled: (context) => !context.modeling.useLocalRenderer.current,
+        hideWhenDisabled: true,
+        commandConfig: {
+          inputType: 'options',
+          defaultValueFromContext: (context) =>
+            context.modeling.viewportRendering.current,
+          options: (_cmdContext, settingsContext) =>
+            viewportRenderingOptions.map((option) => ({
+              ...option,
+              isCurrent:
+                settingsContext.modeling.viewportRendering.shouldShowCurrentLabel(
+                  'user',
+                  option.value
+                ),
+            })),
+        },
       }),
       backfaceColor: new Setting<string>({
         defaultValue: DEFAULT_BACKFACE_COLOR,
@@ -236,32 +314,7 @@ function createCoreSettings() {
           defaultValueFromContext: (context) =>
             context.modeling.backfaceColor.current,
         },
-        Component: ({ value, updateValue }) => {
-          const colorInputDebounceRef = useRef<
-            ReturnType<typeof setTimeout> | undefined
-          >(undefined)
-
-          return (
-            <div className="flex items-center gap-3">
-              <input
-                type="color"
-                value={value.toLowerCase()}
-                onChange={(event) => {
-                  const nextValue = event.target.value.toUpperCase()
-                  clearTimeout(colorInputDebounceRef.current)
-                  colorInputDebounceRef.current = setTimeout(
-                    () => updateValue(nextValue),
-                    COLOR_INPUT_DEBOUNCE_MS
-                  )
-                }}
-                className="h-9 w-14 cursor-pointer rounded-sm border border-chalkboard-30 bg-transparent p-0"
-              />
-              <span className="text-xs font-mono text-chalkboard-70 dark:text-chalkboard-30">
-                {value.toUpperCase()}
-              </span>
-            </div>
-          )
-        },
+        Component: BackfaceColorInput,
       }),
       /**
        * The controls for how to navigate the 3D view
@@ -331,22 +384,6 @@ function createCoreSettings() {
         hideOnLevel: 'project',
         description:
           'Enable touch events to navigate the 3D scene. When enabled, orbit with one-finger drag, pan with two-finger drag, and zoom with pinch.',
-        validate: (v) => typeof v === 'boolean',
-        commandConfig: {
-          inputType: 'boolean',
-        },
-      }),
-      /**
-       * Determines if new sketches should use the solver-based sketch mode.
-       * This setting is hidden and defaults to true. It now exists only so
-       * Playwright can set it to false for regression testing.
-       */
-      useSketchSolveMode: new Setting<boolean>({
-        hideOnLevel: 'project',
-        hideOnPlatform: 'both',
-        defaultValue: true,
-        description:
-          'Default to the solver-based sketch mode for all new projects.',
         validate: (v) => typeof v === 'boolean',
         commandConfig: {
           inputType: 'boolean',
@@ -638,11 +675,26 @@ function createCoreSettings() {
     /**
      * App-owned layout settings.
      *
-     * These settings are intentionally hidden from the generic settings UI and
-     * command bar. They persist layout state that should travel through the same
-     * user settings file as plugin and other TypeScript-only settings.
+     * Layout preferences and hidden saved arrangements share the user settings
+     * file with other TypeScript-only settings.
      */
     layout: {
+      paneOpenBehavior: new Setting<PaneOpenBehavior>({
+        defaultValue: 'multiple',
+        description:
+          'Open multiple tabs together or a single tab at a time in each panel group.',
+        hideOnLevel: 'project',
+        validate: (v) => v === 'multiple' || v === 'single',
+        commandConfig: {
+          inputType: 'options',
+          defaultValueFromContext: (context) =>
+            context.layout.paneOpenBehavior.current,
+          options: [
+            { name: 'Multiple', value: 'multiple' },
+            { name: 'Single', value: 'single' },
+          ],
+        },
+      }),
       configs: new Setting<LayoutsWithMetadata>({
         defaultValue: {},
         hideOnLevel: 'project',
@@ -714,6 +766,7 @@ function instantiateExtensionSettings(
 type CoreSettingsType = ReturnType<typeof createCoreSettings>
 
 export type SettingsType = CoreSettingsType & {
+  textEditor: CoreSettingsType['textEditor'] & { autosave: Setting<boolean> }
   app: CoreSettingsType['app'] & {
     libraries: Setting<ProjectLibrarySetting[]>
   }

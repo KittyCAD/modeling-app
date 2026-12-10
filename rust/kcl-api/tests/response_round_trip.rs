@@ -1,5 +1,6 @@
 use indexmap::IndexMap;
 use kcl_api::KclValueView;
+use kcl_api::NodePath;
 use kcl_api::Operation;
 use kcl_api::OperationsByModule;
 use kcl_api::TagIdentifierView;
@@ -42,6 +43,67 @@ fn operations_by_module_round_trips_inside_untagged_response() {
     let json = serde_json::to_string(&response).unwrap();
     let decoded: Response<OperationsByModule> = serde_json::from_str(&json).unwrap();
     assert_eq!(decoded, response);
+}
+
+#[test]
+fn older_engine_sketch_paths_decode_as_call_paths() {
+    // The Python bindings decode the entire execution response before rendering
+    // warnings. An unknown step in an operation's node path makes that decode
+    // fail.
+    let response = serde_json::json!({ "result": { "Ok": [
+        { "steps": [{ "type": "SketchBlockArgs" }] },
+        { "steps": [{ "type": "SketchBlockBody" }, { "type": "SketchBlockBodyItem", "index": 3 }] },
+    ] } });
+    let decoded: Response<Vec<NodePath>> = serde_json::from_value(response).unwrap();
+    assert_eq!(
+        serde_json::to_value(decoded).unwrap(),
+        serde_json::json!({ "result": { "Ok": [
+            { "steps": [{ "type": "CallKwArgs" }] },
+            { "steps": [{ "type": "CallKwBlock" }, { "type": "BlockItem", "index": 3 }] },
+        ] } }),
+    );
+}
+
+#[test]
+fn hide_operation_payloads_are_readable_after_round_trip() {
+    use kcl_api::ArtifactId;
+    use kcl_api::OpKclValue;
+    use uuid::Uuid;
+
+    for (kind, id) in [
+        ("Sketch", Uuid::from_u128(1)),
+        ("Solid", Uuid::from_u128(2)),
+        ("Helix", Uuid::from_u128(3)),
+    ] {
+        let json = serde_json::json!({
+            "type": "StdLibCall",
+            "name": "hide",
+            "unlabeledArg": {
+                "value": { "type": kind, "value": { "artifactId": id } },
+                "sourceRange": [0, 8, 0],
+            },
+            "labeledArgs": {},
+            "nodePath": { "steps": [] },
+            "sourceRange": [0, 8, 0],
+        });
+        let operation: Operation = serde_json::from_value(json.clone()).unwrap();
+        let Operation::StdLibCall {
+            unlabeled_arg: Some(argument),
+            ..
+        } = &operation
+        else {
+            panic!("expected a standard library call with an unlabeled argument");
+        };
+
+        let artifact_id = match argument.value() {
+            OpKclValue::Sketch { value } => value.artifact_id(),
+            OpKclValue::Solid { value } => value.artifact_id(),
+            OpKclValue::Helix { value } => value.artifact_id(),
+            value => panic!("unexpected operation argument: {value:?}"),
+        };
+        assert_eq!(artifact_id, ArtifactId::new(id));
+        assert_eq!(serde_json::to_value(&operation).unwrap(), json);
+    }
 }
 
 #[test]

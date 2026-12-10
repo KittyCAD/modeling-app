@@ -111,11 +111,6 @@ fn find_defined_names_expr(expr: &Expr, defined_names: &mut HashSet<String>) {
         Expr::AscribedExpression(expr) => {
             find_defined_names_expr(&expr.expr, defined_names);
         }
-        Expr::SketchBlock(sketch_block) => {
-            for labeled_arg in &sketch_block.arguments {
-                find_defined_names_expr(&labeled_arg.arg, defined_names);
-            }
-        }
         Expr::SketchVar(_) => {}
         Expr::None(_) => {}
     }
@@ -240,7 +235,7 @@ mod tests {
         assert_eq!(next_free_name_using_padding("line", &taken, 2).unwrap(), "line01");
 
         for i in 2..10 {
-            taken.insert(format!("sketch00{i}").to_owned());
+            taken.insert(format!("sketch00{i}"));
         }
         taken.insert("line01".to_owned());
 
@@ -248,7 +243,7 @@ mod tests {
         assert_eq!(next_free_name_using_padding("line", &taken, 2).unwrap(), "line02");
 
         for i in 2..10 {
-            taken.insert(format!("line0{i}").to_owned());
+            taken.insert(format!("line0{i}"));
         }
 
         assert_eq!(next_free_name_using_padding("line", &taken, 2).unwrap(), "line10");

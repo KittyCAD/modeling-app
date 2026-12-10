@@ -1,3 +1,6 @@
+import { markProjectThumbnailWritten } from '@src/lib/projectThumbnailRevision'
+import { readTextFile } from '@src/lib/fileSystem/readTextFile'
+import { writeFileWithParents } from '@src/lib/fileSystem/writeFile'
 import type { UserResponse } from '@kittycad/lib'
 import { users } from '@kittycad/lib'
 import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
@@ -41,6 +44,7 @@ import {
 import { isDesktop } from '@src/lib/isDesktop'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { createKCClient, kcCall } from '@src/lib/kcClient'
+import { getRelativePathIfContained } from '@src/lib/paths'
 import type { FileEntry, FileMetadata, Project } from '@src/lib/project'
 import {
   getDefaultDirectoryProjectLibraryPath,
@@ -48,6 +52,7 @@ import {
 } from '@src/lib/projectLibraries'
 import {
   getCloudProjectIdFromProjectTomlContents,
+  getProjectDefaultFileFromProjectTomlContents,
   getProjectIdFromProjectTomlContents,
   getProjectTitleFromProjectTomlContents,
   preserveProjectTomlMetadataInProjectSettingsContents,
@@ -59,8 +64,6 @@ import { getInVariableCase, isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { IS_STAGING, IS_STAGING_OR_DEBUG } from '@src/routes/utils'
-
-const textDecoder = new TextDecoder()
 
 function getProjectSettingsSection(
   config: DeepPartial<Configuration> | Configuration
@@ -131,11 +134,10 @@ async function readProjectTomlMetadata(
 ) {
   const projectTomlPath = fsZds.join(projectPath, PROJECT_SETTINGS_FILE_NAME)
   try {
-    const projectToml = textDecoder.decode(
-      await fileOperations.readFile(projectTomlPath)
-    )
+    const projectToml = await readTextFile(fileOperations, projectTomlPath)
     const environmentName = getEnvironmentNameFromEnv(env())
     return {
+      defaultFile: getProjectDefaultFileFromProjectTomlContents(projectToml),
       title: getProjectTitleFromProjectTomlContents(projectToml),
       projectId: getProjectIdFromProjectTomlContents(projectToml),
       cloudProjectId: getCloudProjectIdFromProjectTomlContents(
@@ -145,6 +147,7 @@ async function readProjectTomlMetadata(
     }
   } catch {
     return {
+      defaultFile: undefined,
       title: undefined,
       projectId: undefined,
       cloudProjectId: undefined,
@@ -152,7 +155,7 @@ async function readProjectTomlMetadata(
   }
 }
 
-async function ensureProjectTomlTitle({
+export async function ensureProjectTomlTitle({
   fileOperations,
   projectPath,
   title,
@@ -169,9 +172,7 @@ async function ensureProjectTomlTitle({
   let projectToml = ''
   if (readExistingProjectToml) {
     try {
-      projectToml = textDecoder.decode(
-        await fileOperations.readFile(projectTomlPath)
-      )
+      projectToml = await readTextFile(fileOperations, projectTomlPath)
     } catch (error) {
       if (!isPathNotFoundError(error)) {
         return Promise.reject(error)
@@ -585,7 +586,8 @@ export async function getDefaultKclFileForDir(
   fileOperations: FileOperationsRegistryService,
   projectDir: string,
   file: FileEntry,
-  wasmInstance: ModuleType
+  wasmInstance: ModuleType,
+  createMissingEntrypoint = true
 ) {
   // Make sure the dir is a directory.
   const isFileEntryDir = await statIsDirectory(fileOperations, projectDir)
@@ -601,7 +603,7 @@ export async function getDefaultKclFileForDir(
       // Find a kcl file in the directory.
       if (file.children) {
         for (const entry of file.children) {
-          if (entry.name.endsWith('.kcl')) {
+          if (entry.children === null && entry.name.endsWith('.kcl')) {
             return fsZds.join(projectDir, entry.name)
           } else if ((entry.children?.length ?? 0) > 0) {
             // Recursively find a kcl file in the directory.
@@ -609,10 +611,12 @@ export async function getDefaultKclFileForDir(
               fileOperations,
               entry.path,
               entry,
-              wasmInstance
+              wasmInstance,
+              createMissingEntrypoint
             )
           }
         }
+        if (!createMissingEntrypoint) return defaultFilePath
         // If we didn't find a kcl file, create one.
         const configuration = await readAppSettingsFile(
           fileOperations,
@@ -655,7 +659,7 @@ const kclFileCount = (file: FileEntry) => {
   let count = 0
   if (file.children) {
     for (const entry of file.children) {
-      if (entry.name.endsWith('.kcl')) {
+      if (entry.children === null && entry.name.endsWith('.kcl')) {
         count += 1
       } else {
         count += kclFileCount(entry)
@@ -685,7 +689,8 @@ const directoryCount = (file: FileEntry) => {
 export async function getProjectInfo(
   fileOperations: FileOperationsRegistryService,
   projectPath: string,
-  wasmInstance: ModuleType
+  wasmInstance: ModuleType,
+  options: { createMissingEntrypoint?: boolean; readOnly?: boolean } = {}
 ): Promise<Project> {
   // Check the directory.
   let stats: FileStat | undefined
@@ -693,9 +698,7 @@ export async function getProjectInfo(
     stats = await fileOperations.stat(projectPath)
   } catch (e) {
     if (isPathNotFoundError(e)) {
-      return Promise.reject(
-        new Error(`Project directory does not exist: ${projectPath}`)
-      )
+      return Promise.reject(e)
     }
   }
 
@@ -732,20 +735,33 @@ export async function getProjectInfo(
     gitignoreStack
   )
 
+  const { defaultFile: configuredDefault, ...projectTomlMetadata } =
+    canReadWriteProjectPath
+      ? await readProjectTomlMetadata(fileOperations, projectPath)
+      : {}
+
   // If the projectPath does not have read write permissions, the default_file is empty string
   let default_file = ''
   if (canReadWriteProjectPath) {
-    // Create the default main.kcl file only if the project path has read write permissions
-    default_file = await getDefaultKclFileForDir(
-      fileOperations,
-      projectPath,
-      walked,
-      wasmInstance
-    )
+    if (configuredDefault) {
+      const configuredPath = fsZds.resolve(projectPath, configuredDefault)
+      if (getRelativePathIfContained(projectPath, configuredPath)) {
+        const configuredStat = await fileOperations
+          .stat(configuredPath)
+          .catch(() => undefined)
+        if (configuredStat?.kind === 'file') default_file = configuredPath
+      }
+    }
+    if (!default_file) {
+      default_file = await getDefaultKclFileForDir(
+        fileOperations,
+        projectPath,
+        walked,
+        wasmInstance,
+        !options.readOnly && options.createMissingEntrypoint
+      )
+    }
   }
-  const projectTomlMetadata = canReadWriteProjectPath
-    ? await readProjectTomlMetadata(fileOperations, projectPath)
-    : { title: undefined, projectId: undefined, cloudProjectId: undefined }
 
   const project = {
     ...walked,
@@ -754,7 +770,7 @@ export async function getProjectInfo(
     kcl_file_count: 0,
     directory_count: 0,
     default_file,
-    readWriteAccess: canReadWriteProjectPath,
+    readWriteAccess: canReadWriteProjectPath && !options.readOnly,
   }
 
   // Populate the number of KCL files in the project.
@@ -770,27 +786,37 @@ export async function getProjectInfo(
 export async function overwriteProjectTomlWithNewSettings(
   fileOperations: FileOperationsRegistryService,
   projectPath: string,
-  tomlStr: string
+  tomlStr: string,
+  signal?: AbortSignal
 ): Promise<void> {
+  signal?.throwIfAborted()
   const projectSettingsFilePath = await getProjectSettingsFilePath(projectPath)
-  await ensureDirectory(fileOperations, projectPath)
   if (err(tomlStr)) {
     return Promise.reject(tomlStr)
   }
   let projectToml = tomlStr
   try {
-    const existingProjectToml = textDecoder.decode(
-      await fileOperations.readFile(projectSettingsFilePath)
+    const existingProjectToml = await readTextFile(
+      fileOperations,
+      projectSettingsFilePath
     )
     projectToml = preserveProjectTomlMetadataInProjectSettingsContents(
       existingProjectToml,
       tomlStr
     )
+    if (projectToml === existingProjectToml) {
+      return
+    }
   } catch (error) {
     if (!isPathNotFoundError(error)) {
       return Promise.reject(error)
     }
   }
+  signal?.throwIfAborted()
+  await ensureDirectory(fileOperations, projectPath)
+  // No await between this check and submitting the write. Already submitted
+  // filesystem writes can finish, but a closed session cannot start a new one.
+  signal?.throwIfAborted()
   return fileOperations.writeFile(projectSettingsFilePath, projectToml)
 }
 
@@ -803,9 +829,7 @@ export async function writeProjectTitleToProjectToml(
   await ensureDirectory(fileOperations, projectPath)
   let projectToml = ''
   try {
-    projectToml = textDecoder.decode(
-      await fileOperations.readFile(projectSettingsFilePath)
-    )
+    projectToml = await readTextFile(fileOperations, projectSettingsFilePath)
   } catch (error) {
     if (!isPathNotFoundError(error)) {
       return Promise.reject(error)
@@ -884,7 +908,7 @@ export const getEnvironmentConfigurationPath = async (
   return fsZds.join(fullPath, `${environmentName}.json`)
 }
 
-export const getEnvironmentFilePath = async () => {
+async function getAppDataFilePath(fileName: string) {
   const isTestEnv = env().NODE_ENV === 'test'
   const appConfig = await fsZds.getPath('appData')
 
@@ -899,44 +923,16 @@ export const getEnvironmentFilePath = async () => {
     }
   }
 
-  return fsZds.join(fullPath, ENVIRONMENT_FILE_NAME)
+  return fsZds.join(fullPath, fileName)
 }
 
-const getTelemetryFilePath = async () => {
-  const isTestEnv = env().NODE_ENV === 'test'
+export const getEnvironmentFilePath = () =>
+  getAppDataFilePath(ENVIRONMENT_FILE_NAME)
 
-  const appConfig = await fsZds.getPath('appData')
-  let fullPath = fsZds.join(appConfig, getAppFolderName())
+const getTelemetryFilePath = () => getAppDataFilePath(TELEMETRY_FILE_NAME)
 
-  if (isTestEnv && window.electron) {
-    const testSettingsPath = await window.electron.getAppTestProperty(
-      'TEST_SETTINGS_FILE_KEY'
-    )
-    if (testSettingsPath) {
-      fullPath = fsZds.resolve(testSettingsPath, '..')
-    }
-  }
-
-  return fsZds.join(fullPath, TELEMETRY_FILE_NAME)
-}
-
-const getRawTelemetryFilePath = async () => {
-  const isTestEnv = env().NODE_ENV === 'test'
-
-  const appConfig = await fsZds.getPath('appData')
-  let fullPath = fsZds.join(appConfig, getAppFolderName())
-
-  if (isTestEnv && window.electron) {
-    const testSettingsPath = await window.electron.getAppTestProperty(
-      'TEST_SETTINGS_FILE_KEY'
-    )
-    if (testSettingsPath) {
-      fullPath = fsZds.resolve(testSettingsPath, '..')
-    }
-  }
-
-  return fsZds.join(fullPath, TELEMETRY_RAW_FILE_NAME)
-}
+const getRawTelemetryFilePath = () =>
+  getAppDataFilePath(TELEMETRY_RAW_FILE_NAME)
 
 const getProjectSettingsFilePath = async (projectPath: string) => {
   return fsZds.join(projectPath, PROJECT_SETTINGS_FILE_NAME)
@@ -974,9 +970,7 @@ export const readProjectSettingsFile = async (
     }
   }
 
-  const configToml = textDecoder.decode(
-    await fileOperations.readFile(settingsPath)
-  )
+  const configToml = await readTextFile(fileOperations, settingsPath)
   const configObj = parseProjectSettings(configToml, wasmInstance)
   if (err(configObj)) {
     return Promise.reject(configObj)
@@ -1048,9 +1042,7 @@ const readPersistedAppSettingsFile = async (
   // The file exists, read it and parse it.
   try {
     await fileOperations.stat(settingsPath)
-    const configToml = textDecoder.decode(
-      await fileOperations.readFile(settingsPath)
-    )
+    const configToml = await readTextFile(fileOperations, settingsPath)
     const parsedAppConfig = parseAppSettings(configToml, wasmInstance)
     if (err(parsedAppConfig)) {
       return Promise.reject(parsedAppConfig)
@@ -1110,8 +1102,8 @@ export const writeAppSettingsFile = async (
   if (err(tomlStr)) {
     return Promise.reject(tomlStr)
   }
-  await ensureDirectory(fileOperations, fsZds.dirname(appSettingsFilePath))
-  return fileOperations.writeFile(appSettingsFilePath, tomlStr)
+
+  return writeFileWithParents(fileOperations, appSettingsFilePath, tomlStr)
 }
 
 export const readEnvironmentConfigurationFile = async (
@@ -1121,9 +1113,7 @@ export const readEnvironmentConfigurationFile = async (
   const path = await getEnvironmentConfigurationPath(environmentName)
   try {
     await fileOperations.stat(path)
-    const configurationJSON = textDecoder.decode(
-      await fileOperations.readFile(path)
-    )
+    const configurationJSON = await readTextFile(fileOperations, path)
     if (!configurationJSON) {
       return null
     }
@@ -1134,23 +1124,36 @@ export const readEnvironmentConfigurationFile = async (
   }
 }
 
+async function updateEnvironmentConfiguration(
+  fileOperations: FileOperationsRegistryService,
+  environmentName: string,
+  update: Partial<EnvironmentConfiguration>
+) {
+  const path = await getEnvironmentConfigurationPath(environmentName)
+  const environmentConfiguration = await getEnvironmentConfigurationObject(
+    fileOperations,
+    environmentName
+  )
+  Object.assign(environmentConfiguration, update)
+  const requestedConfiguration = JSON.stringify(environmentConfiguration)
+  const result = await writeFileWithParents(
+    fileOperations,
+    path,
+    requestedConfiguration
+  )
+  console.log(`wrote ${environmentName}.json to disk`)
+  return result
+}
+
 export const writeEnvironmentConfigurationToken = async (
   fileOperations: FileOperationsRegistryService,
   environmentName: string,
   token: string
 ) => {
   environmentName = environmentName.trim()
-  const path = await getEnvironmentConfigurationPath(environmentName)
-  const environmentConfiguration = await getEnvironmentConfigurationObject(
-    fileOperations,
-    environmentName
-  )
-  environmentConfiguration.token = token
-  const requestedConfiguration = JSON.stringify(environmentConfiguration)
-  await ensureDirectory(fileOperations, fsZds.dirname(path))
-  const result = await fileOperations.writeFile(path, requestedConfiguration)
-  console.log(`wrote ${environmentName}.json to disk`)
-  return result
+  return updateEnvironmentConfiguration(fileOperations, environmentName, {
+    token,
+  })
 }
 
 export const writeEnvironmentConfigurationKittycadWebSocketUrl = async (
@@ -1159,17 +1162,9 @@ export const writeEnvironmentConfigurationKittycadWebSocketUrl = async (
   kittycadWebSocketUrl: string
 ) => {
   kittycadWebSocketUrl = kittycadWebSocketUrl.trim()
-  const path = await getEnvironmentConfigurationPath(environmentName)
-  const environmentConfiguration = await getEnvironmentConfigurationObject(
-    fileOperations,
-    environmentName
-  )
-  environmentConfiguration.kittycadWebSocketUrl = kittycadWebSocketUrl
-  const requestedConfiguration = JSON.stringify(environmentConfiguration)
-  await ensureDirectory(fileOperations, fsZds.dirname(path))
-  const result = await fileOperations.writeFile(path, requestedConfiguration)
-  console.log(`wrote ${environmentName}.json to disk`)
-  return result
+  return updateEnvironmentConfiguration(fileOperations, environmentName, {
+    kittycadWebSocketUrl,
+  })
 }
 
 export const getEnvironmentConfigurationObject = async (
@@ -1224,17 +1219,9 @@ export const writeEnvironmentConfigurationZookeeperWebSocketUrl = async (
   zookeeperWebSocketUrl: string
 ) => {
   zookeeperWebSocketUrl = zookeeperWebSocketUrl.trim()
-  const path = await getEnvironmentConfigurationPath(environmentName)
-  const environmentConfiguration = await getEnvironmentConfigurationObject(
-    fileOperations,
-    environmentName
-  )
-  environmentConfiguration.zookeeperWebSocketUrl = zookeeperWebSocketUrl
-  const requestedConfiguration = JSON.stringify(environmentConfiguration)
-  await ensureDirectory(fileOperations, fsZds.dirname(path))
-  const result = await fileOperations.writeFile(path, requestedConfiguration)
-  console.log(`wrote ${environmentName}.json to disk`)
-  return result
+  return updateEnvironmentConfiguration(fileOperations, environmentName, {
+    zookeeperWebSocketUrl,
+  })
 }
 
 export const readEnvironmentConfigurationZookeeperWebSocketUrl = async (
@@ -1262,9 +1249,7 @@ export const readEnvironmentFile = async (
 
   try {
     await fileOperations.stat(environmentFilePath)
-    const environment = textDecoder.decode(
-      await fileOperations.readFile(environmentFilePath)
-    )
+    const environment = await readTextFile(fileOperations, environmentFilePath)
     if (!environment) {
       return ''
     }
@@ -1288,8 +1273,9 @@ export const writeEnvironmentFile = async (
   if (err(environment)) {
     return Promise.reject(environment)
   }
-  await ensureDirectory(fileOperations, fsZds.dirname(environmentFilePath))
-  const result = await fileOperations.writeFile(
+
+  const result = await writeFileWithParents(
+    fileOperations,
     environmentFilePath,
     environment
   )
@@ -1338,8 +1324,8 @@ export const writeTelemetryFile = async (
   if (err(content)) {
     return Promise.reject(content)
   }
-  await ensureDirectory(fileOperations, fsZds.dirname(telemetryFilePath))
-  return fileOperations.writeFile(telemetryFilePath, content)
+
+  return writeFileWithParents(fileOperations, telemetryFilePath, content)
 }
 
 export const writeRawTelemetryFile = async (
@@ -1350,8 +1336,8 @@ export const writeRawTelemetryFile = async (
   if (err(content)) {
     return Promise.reject(content)
   }
-  await ensureDirectory(fileOperations, fsZds.dirname(rawTelemetryFilePath))
-  return fileOperations.writeFile(rawTelemetryFilePath, content)
+
+  return writeFileWithParents(fileOperations, rawTelemetryFilePath, content)
 }
 
 let appStateStore: Project | undefined
@@ -1388,7 +1374,8 @@ export const writeProjectThumbnailFile = async (
     await fileOperations.writeFile(gitignorePath, `${PROJECT_IMAGE_NAME}\n`)
   }
 
-  return fileOperations.writeFile(filePath, pngBytes)
+  await fileOperations.writeFile(filePath, pngBytes)
+  markProjectThumbnailWritten(projectDirectoryPath)
 }
 
 export function getPathFilenameInVariableCase(targetPath: string) {

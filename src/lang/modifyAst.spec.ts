@@ -1,3 +1,4 @@
+import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 
 import {
@@ -58,38 +59,18 @@ import type { Selections } from '@src/machines/modelingSharedTypes'
 
 import type RustContext from '@src/lib/rustContext'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-import { buildTheWorldAndConnectToEngine } from '@src/unitTestUtils'
-import { afterAll, beforeEach, describe, expect, it, test } from 'vitest'
+import { describe, expect, it, test } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
-let engineCommandManagerInThisFile: ConnectionManager = null!
 let rustContextInThisFile: RustContext = null!
 
-/**
- * Every it test could build the world and connect to the engine but this is too resource intensive and will
- * spam engine connections.
- *
- * Reuse the world for this file. This is not the same as global singleton imports!
- */
-beforeEach(async () => {
-  if (instanceInThisFile) {
-    return
-  }
-
-  const { instance, engineCommandManager, rustContext } =
-    await buildTheWorldAndConnectToEngine({ webrtc: false, pool: 'cpu' })
-  instanceInThisFile = instance
-  engineCommandManagerInThisFile = engineCommandManager
-  rustContextInThisFile = rustContext
-})
-
-afterAll(() => {
-  engineCommandManagerInThisFile.tearDown({
-    route: 'user-requested',
-    initiatedBy: 'client',
-  })
-})
+setupEngineTestWorld(
+  ({ instance, rustContext }) => {
+    instanceInThisFile = instance
+    rustContextInThisFile = rustContext
+  },
+  { webrtc: false, geometryOnly: true }
+)
 
 describe('Testing createLiteral', () => {
   it('should create a literal number without units', () => {
@@ -899,7 +880,7 @@ extrude001 = extrude(sketch001.line1, length = 5, bodyType = SURFACE)`
     expect(newCode).not.toContain('extrude001 = extrude')
   })
 
-  it('deletes an unused planeOf helper when deleting a face-derived offset plane', async () => {
+  it('deletes an unused planeOf helper named sketch when deleting a face-derived offset plane', async () => {
     const codeBefore = `@settings(kclVersion = 2.0)
 
 sketch001 = sketch(on = XY) {
@@ -919,8 +900,8 @@ sketch001 = sketch(on = XY) {
 hidden001 = hide(sketch001)
 region001 = region(segments = [sketch001.line1, sketch001.line2], direction = CW)
 extrude001 = extrude(region001, length = 5mm, tagEnd = $capEnd001)
-plane001 = planeOf(extrude001, face = capEnd001)
-plane002 = offsetPlane(plane001, offset = 5)`
+sketch = planeOf(extrude001, face = capEnd001)
+plane002 = offsetPlane(sketch, offset = 5)`
     const ast = assertParse(codeBefore, instanceInThisFile)
     const execState = await enginelessExecutor(ast, rustContextInThisFile)
     const offsetPlaneOperation = getAllOperations(execState.operations).find(
@@ -949,12 +930,12 @@ plane002 = offsetPlane(plane001, offset = 5)`
     if (err(result)) throw result
     const newCode = recast(result, instanceInThisFile)
     expect(newCode).toContain('extrude001 = extrude(')
-    expect(newCode).not.toContain('plane001 = planeOf(')
+    expect(newCode).not.toContain('sketch = planeOf(')
     expect(newCode).not.toContain('plane002 = offsetPlane(')
     await enginelessExecutor(result, rustContextInThisFile)
   })
 
-  it('preserves a planeOf helper when another offset plane still references it', async () => {
+  it('preserves a planeOf helper named sketch when another offset plane still references it', async () => {
     const codeBefore = `@settings(kclVersion = 2.0)
 
 sketch001 = sketch(on = XY) {
@@ -974,9 +955,9 @@ sketch001 = sketch(on = XY) {
 hidden001 = hide(sketch001)
 region001 = region(segments = [sketch001.line1, sketch001.line2], direction = CW)
 extrude001 = extrude(region001, length = 5mm, tagEnd = $capEnd001)
-plane001 = planeOf(extrude001, face = capEnd001)
-plane002 = offsetPlane(plane001, offset = 5)
-plane003 = offsetPlane(plane001, offset = 10)`
+sketch = planeOf(extrude001, face = capEnd001)
+plane002 = offsetPlane(sketch, offset = 5)
+plane003 = offsetPlane(sketch, offset = 10)`
     const ast = assertParse(codeBefore, instanceInThisFile)
     const execState = await enginelessExecutor(ast, rustContextInThisFile)
     const offsetPlaneOperation = getAllOperations(execState.operations).find(
@@ -1004,13 +985,13 @@ plane003 = offsetPlane(plane001, offset = 10)`
     )
     if (err(result)) throw result
     const newCode = recast(result, instanceInThisFile)
-    expect(newCode).toContain('plane001 = planeOf(')
+    expect(newCode).toContain('sketch = planeOf(')
     expect(newCode).not.toContain('plane002 = offsetPlane(')
-    expect(newCode).toContain('plane003 = offsetPlane(plane001, offset = 10)')
+    expect(newCode).toContain('plane003 = offsetPlane(sketch, offset = 10)')
     await enginelessExecutor(result, rustContextInThisFile)
   })
 
-  it('deletes a KCL named view selected from the feature tree operation range', async () => {
+  it('deletes a KCL named view selected from the named views pane', async () => {
     const codeBefore = `@settings(kclVersion = "3.0-preview")
 
 sketch001 = sketch(on = XY) {
@@ -1025,23 +1006,17 @@ generatedTopView = view::named(
 )`
     const ast = assertParse(codeBefore, instanceInThisFile)
     const execState = await enginelessExecutor(ast, rustContextInThisFile)
-    const namedViewOperation = getAllOperations(execState.operations).find(
-      (op) => op.type === 'StdLibCall' && op.name === 'view::named'
+    const artifact = [...execState.artifactGraph.values()].find(
+      (candidate) => candidate.type === 'namedView'
     )
-    if (!namedViewOperation || namedViewOperation.type !== 'StdLibCall') {
-      throw new Error('Could not find named view operation')
+    if (!artifact || artifact.type !== 'namedView') {
+      throw new Error('Could not find named view artifact')
     }
-    const artifact =
-      getArtifactFromRange(
-        namedViewOperation.sourceRange,
-        execState.artifactGraph
-      ) ?? undefined
-    expect(artifact?.type).toBe('namedView')
 
     const result = await deleteFromSelection(
       ast,
       {
-        codeRef: codeRefFromRange(namedViewOperation.sourceRange, ast),
+        codeRef: artifact.codeRef,
         artifact,
       },
       execState.variables,
@@ -1755,7 +1730,11 @@ sketch002 = sketch(on = faceOf(extrude001, face = seg01)) {
         instanceInThisFile
       )
       if (err(insertedSketchBlock)) throw insertedSketchBlock
-      expect(insertedSketchBlock.node.type).toBe('SketchBlock')
+      expect(insertedSketchBlock.node).toMatchObject({
+        type: 'CallExpressionKw',
+        callee: { name: { name: 'sketch' } },
+        block: { type: 'Block' },
+      })
     })
   })
 })

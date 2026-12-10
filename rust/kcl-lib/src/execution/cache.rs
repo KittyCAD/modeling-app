@@ -5,13 +5,19 @@ use std::sync::Arc;
 use indexmap::IndexMap;
 use itertools::EitherOrBoth;
 use itertools::Itertools;
+use kcl_api::Object;
+use kcl_api::ObjectId;
+use kittycad_modeling_cmds::KclVersion;
 use tokio::sync::RwLock;
 
 use crate::ExecOutcome;
 use crate::ExecutorContext;
-use crate::KclVersion;
 use crate::SourceRange;
+use crate::engine::EngineBatchContext;
+use crate::engine::engine_manager::EngineManager;
+use crate::engine::engine_manager::EngineSessionId;
 use crate::errors::KclError;
+use crate::errors::KclErrorDetails;
 use crate::execution::ConstraintKey;
 use crate::execution::ConstraintState;
 use crate::execution::EnvironmentRef;
@@ -25,8 +31,6 @@ use crate::execution::memory::Stack;
 use crate::execution::state::ModuleInfoMap;
 use crate::execution::state::NotYetAdded;
 use crate::execution::state::{self as exec_state};
-use crate::front::Object;
-use crate::front::ObjectId;
 use crate::modules::ModuleId;
 use crate::modules::ModulePath;
 use crate::modules::ModuleSource;
@@ -35,42 +39,184 @@ use crate::parsing::ast::types::Node;
 use crate::parsing::ast::types::Program;
 use crate::walk::Node as WalkNode;
 
-lazy_static::lazy_static! {
-    /// A static mutable lock for updating the last successful execution state for the cache.
-    static ref OLD_AST: Arc<RwLock<Option<GlobalState>>> = Default::default();
+#[derive(Debug, Default)]
+struct CacheInner {
+    owner: Option<ExecutionOwner>,
+    /// Last successful execution state for the cache.
+    pub old_ast: Option<GlobalState>,
     // The last successful run's memory. Not cleared after an unsuccessful run.
-    static ref PREV_MEMORY: Arc<RwLock<Option<SketchModeState>>> = Default::default();
+    pub prev_memory: Option<SketchModeState>,
+    /// Counts the runs that changed the engine scene. Never reset, so callers
+    /// can tell whether the scene changed since they last looked.
+    /// If the counter hasn't moved, the scene hasn't changed. If it has moved,
+    /// the scene may have changed.
+    pub engine_scene_generation: usize,
 }
 
-/// Read the old ast memory from the lock.
-pub(super) async fn read_old_ast() -> Option<GlobalState> {
-    let old_ast = OLD_AST.read().await;
-    old_ast.clone()
+#[derive(Debug, Clone, PartialEq)]
+struct ExecutionOwner {
+    engine_session: EngineSessionId,
+    current_file: Option<crate::TypedPath>,
+    project_directory: Option<crate::TypedPath>,
 }
 
-pub(super) async fn write_old_ast(old_state: GlobalState) {
-    let mut old_ast = OLD_AST.write().await;
-    *old_ast = Some(old_state);
+/// Cached execution state for one engine session and its associated mock execution.
+///
+/// Clones share the same state. A default cache is empty and independent of all
+/// other caches. Callers must serialize executions that share an engine session;
+/// this cache only locks individual state accesses.
+#[derive(Debug, Clone)]
+pub struct Cache {
+    storage: Arc<dyn CacheStorage>,
+    // Executions hold a session-bound handle so a retired future cannot publish
+    // its old IDs or clear a replacement engine's cache during error cleanup.
+    owner: Option<ExecutionOwner>,
 }
 
-pub(crate) async fn read_old_memory() -> Option<SketchModeState> {
-    let old_mem = PREV_MEMORY.read().await;
-    old_mem.clone()
+// Hide the cache's concrete state graph from Send/Sync proofs in callers.
+trait CacheStorage: std::fmt::Debug + Send + Sync {
+    fn inner(&self) -> &RwLock<CacheInner>;
 }
 
-pub(crate) async fn write_old_memory(mem: SketchModeState) {
-    let mut old_mem = PREV_MEMORY.write().await;
-    *old_mem = Some(mem);
+impl CacheStorage for RwLock<CacheInner> {
+    fn inner(&self) -> &RwLock<CacheInner> {
+        self
+    }
 }
 
-pub async fn bust_cache() {
-    let mut old_ast = OLD_AST.write().await;
-    *old_ast = None;
+impl Default for Cache {
+    fn default() -> Self {
+        Self {
+            storage: Arc::new(RwLock::new(CacheInner::default())),
+            owner: None,
+        }
+    }
 }
 
-pub async fn clear_mem_cache() {
-    let mut old_mem = PREV_MEMORY.write().await;
-    *old_mem = None;
+impl Cache {
+    pub(super) async fn for_execution(
+        &self,
+        engine: &EngineManager,
+        batch: &EngineBatchContext,
+        settings: &ExecutorSettings,
+    ) -> Result<(Self, bool), KclError> {
+        let mut inner = self.storage.inner().write().await;
+        // Check after acquiring the lock: reconnect may have happened while
+        // this future was waiting. A stale scoped handle cannot reclaim state.
+        engine.validate_session(batch, SourceRange::default())?;
+        if !self.owns(&inner) {
+            return Err(KclError::new_engine(KclErrorDetails::new(
+                "Execution cache owner was superseded.".to_owned(),
+                vec![SourceRange::default()],
+            )));
+        }
+        let owner = ExecutionOwner {
+            engine_session: batch
+                .expected_session()
+                .cloned()
+                .unwrap_or_else(|| engine.session_identity()),
+            current_file: settings.current_file.clone(),
+            project_directory: settings.project_directory.clone(),
+        };
+        if owner.current_file.is_none()
+            && inner.owner.as_ref().is_some_and(|registered| {
+                registered.engine_session == owner.engine_session && registered.current_file.is_some()
+            })
+        {
+            // Missing file information is not a file switch. Reject before
+            // discarding the registered file's cache or changing its scene.
+            return Err(KclError::new_engine(KclErrorDetails::new(
+                "Anonymous execution cannot replace a file-backed execution in the same engine session.".to_owned(),
+                vec![SourceRange::default()],
+            )));
+        }
+        let changed = inner.owner.as_ref() != Some(&owner);
+        if changed {
+            inner.old_ast = None;
+            inner.prev_memory = None;
+            inner.owner = Some(owner.clone());
+        }
+        Ok((
+            Self {
+                storage: self.storage.clone(),
+                owner: Some(owner),
+            },
+            changed,
+        ))
+    }
+
+    fn owns(&self, inner: &CacheInner) -> bool {
+        self.owner.is_none() || self.owner == inner.owner
+    }
+
+    /// Read the old AST state from the cache.
+    pub(super) async fn read_old_ast(&self) -> Option<GlobalState> {
+        let inner = self.storage.inner().read().await;
+        if self.owns(&inner) { inner.old_ast.clone() } else { None }
+    }
+
+    pub(super) async fn write_old_ast(&self, old_state: GlobalState) {
+        let mut inner = self.storage.inner().write().await;
+        if !self.owns(&inner) {
+            return;
+        }
+        inner.old_ast = Some(old_state);
+    }
+
+    pub(crate) async fn read_old_memory(&self) -> Option<SketchModeState> {
+        let inner = self.storage.inner().read().await;
+        if self.owns(&inner) {
+            inner.prev_memory.clone()
+        } else {
+            None
+        }
+    }
+
+    pub(crate) async fn write_old_memory(&self, mem: SketchModeState) {
+        let mut inner = self.storage.inner().write().await;
+        if !self.owns(&inner) {
+            return;
+        }
+        inner.prev_memory = Some(mem);
+    }
+
+    /// The number of runs that have changed the engine scene.
+    pub(crate) async fn engine_scene_generation(&self) -> usize {
+        self.storage.inner().read().await.engine_scene_generation
+    }
+
+    pub(super) async fn bump_engine_scene_generation(&self) {
+        let mut inner = self.storage.inner().write().await;
+        if !self.owns(&inner) {
+            return;
+        }
+        inner.engine_scene_generation = inner.engine_scene_generation.wrapping_add(1);
+    }
+
+    /// Invalidate live execution state while preserving usable sketch-mode memory.
+    pub async fn bust_cache(&self) {
+        let mut inner = self.storage.inner().write().await;
+        if !self.owns(&inner) {
+            return;
+        }
+        inner.old_ast = None;
+    }
+
+    /// Clear the memory reused by mock execution.
+    pub async fn clear_mem_cache(&self) {
+        let mut inner = self.storage.inner().write().await;
+        if !self.owns(&inner) {
+            return;
+        }
+        inner.prev_memory = None;
+    }
+
+    /// Read a named value from the previous sketch-mode execution.
+    pub async fn read_old_memory_var(&self, name: &str) -> Option<KclValue> {
+        self.read_old_memory()
+            .await
+            .and_then(|memory| memory.stack.get(name, SourceRange::default()).ok())
+    }
 }
 
 /// Information for the caching an AST and smartly re-executing it if we can.
@@ -150,16 +296,24 @@ impl GlobalState {
             .into_iter()
             .map(|(key, value)| (key, KclValueView::from(value)))
             .collect();
+        let filenames = self.exec_state.filenames();
+        let operations = self.exec_state.operations_by_module();
+        let issues = exec_state::collect_execution_issues(self.exec_state.issues, self.exec_state.named_views.as_ref());
         Ok(ExecOutcome {
             variables,
-            filenames: self.exec_state.filenames(),
-            operations: self.exec_state.operations_by_module(),
-            artifact_graph: self.exec_state.artifacts.graph,
+            filenames,
+            engine_scene_generation: ctx.cache.engine_scene_generation().await,
+            operations,
+            artifact_graph: self
+                .exec_state
+                .gdt_transforms
+                .apply_to_graph(self.exec_state.artifacts.graph),
+            named_views: self.exec_state.named_views,
             scene_objects: self.exec_state.root_module_artifacts.scene_objects,
             source_range_to_object: self.exec_state.root_module_artifacts.source_range_to_object,
             var_solutions: self.exec_state.root_module_artifacts.var_solutions,
             refactor_metadata: self.exec_state.root_module_artifacts.refactor_metadata.clone(),
-            issues: self.exec_state.issues,
+            issues,
             source_files: self.exec_state.id_to_source,
             default_planes: ctx.engine.get_default_planes().read().await.clone(),
             #[cfg(test)]
@@ -233,13 +387,6 @@ impl SketchModeState {
     }
 }
 
-/// Read a named value from the previous sketch-mode execution.
-#[doc(hidden)]
-pub async fn read_old_memory_var(name: &str) -> Option<KclValue> {
-    let memory = read_old_memory().await?;
-    memory.stack.get(name, SourceRange::default()).ok()
-}
-
 #[cfg(test)]
 impl SketchModeState {
     pub(crate) fn new_for_tests() -> Self {
@@ -288,6 +435,18 @@ pub(super) enum CacheResult {
 /// the cache.
 pub(super) async fn get_changed_program(old: CacheInformation<'_>, new: CacheInformation<'_>) -> CacheResult {
     let mut reapply_settings = false;
+
+    if old.settings.current_file != new.settings.current_file
+        || old.settings.project_directory != new.settings.project_directory
+    {
+        // The same source bytes in another file are a different root module,
+        // with different import resolution and source/selection ownership.
+        return CacheResult::ReExecute {
+            clear_scene: true,
+            reapply_settings: true,
+            program: new.ast.clone(),
+        };
+    }
 
     if old.kcl_version != new.kcl_version {
         // If the KCL version differs, we need to send the version and
