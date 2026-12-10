@@ -6,8 +6,11 @@ import {
 } from '@src/lib/constants'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { ZookeeperConversation } from '@src/lib/zookeeper/components/ZookeeperConversation'
-import { getRestorableMigrationOriginal } from '@src/lib/zookeeper/kclMigrationRestore'
 import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
+import {
+  getMigrationOriginal,
+  getRestorableMigrationOriginal,
+} from '@src/lib/zookeeper/kclMigrationRestore'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import type { MlCopilotModeId } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import {
@@ -172,16 +175,23 @@ export const ZookeeperConversationPane = (props: {
     props.zookeeperMode.project ?? props.zookeeperMode.user ?? defaultMode
   const queue = controller.queue.value
   const hasPromptCompleted = !isPromptRunning && !interruptedTurnAwaitingResume
+  const exchanges = conversation?.exchanges ?? []
+  const lastExchange = exchanges.at(-1)
   const migrationPending =
     isSendingMigration ||
     queue.some((message) => message.migration !== undefined) ||
-    (!hasPromptCompleted &&
-      conversation?.exchanges.at(-1)?.migrationRequestId !== undefined)
+    ((isPromptRunning || hasBeenInterruptedOnLast(exchanges)) &&
+      (lastExchange?.migrationRequestId !== undefined ||
+        getMigrationOriginal(
+          controller.projectPath,
+          lastExchange,
+          migrationOriginals
+        ) !== undefined))
   const restorableOriginal =
     !migrationPending && hasPromptCompleted
       ? getRestorableMigrationOriginal(
           controller.projectPath,
-          conversation?.exchanges.at(-1),
+          lastExchange,
           migrationOriginals
         )
       : undefined

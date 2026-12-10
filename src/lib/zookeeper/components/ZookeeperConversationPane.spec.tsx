@@ -22,6 +22,10 @@ import type {
   ZookeeperConversationProps,
 } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
+import {
+  KCL_MIGRATION_PROMPT,
+  recordMigrationRestoreCandidate,
+} from '@src/lib/zookeeper/kclMigrationRestore'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import type {
   Conversation,
@@ -462,6 +466,14 @@ describe('ZookeeperConversationPane', () => {
       ...completedConversation.exchanges[0],
       migrationRequestId: original.requestId,
     }
+    const replayed = {
+      ...interruptedConversation.exchanges[0],
+      request: {
+        type: 'user' as const,
+        content: KCL_MIGRATION_PROMPT,
+        project_name: original.projectId,
+      },
+    }
     const fake = createFakeController({
       actorContext: { conversation: completedConversation },
     })
@@ -515,6 +527,35 @@ describe('ZookeeperConversationPane', () => {
     })
     expect(latestConversationProps().onMigrateKcl).toBeUndefined()
     expect(latestConversationProps().onRestoreMigration).toBeUndefined()
+
+    recordMigrationRestoreCandidate(
+      fake.controller.projectPath,
+      original.requestId
+    )
+    try {
+      act(() => {
+        fake.setSnapshot(
+          {
+            awaitingResponse: false,
+            conversation: { exchanges: [replayed] },
+          },
+          ZookeeperManagerStates.ContinueCheck
+        )
+      })
+      expect(latestConversationProps().onMigrateKcl).toBeUndefined()
+
+      act(() => {
+        fake.setSnapshot(
+          { awaitingResponse: true },
+          ZookeeperManagerStates.Ready
+        )
+      })
+      expect(latestConversationProps().onMigrateKcl).toBeUndefined()
+    } finally {
+      localStorage.removeItem(
+        `zookeeper.migrationRestoreCandidate.${fake.controller.projectPath}`
+      )
+    }
 
     act(() => {
       fake.setSnapshot({

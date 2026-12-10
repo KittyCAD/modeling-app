@@ -34,7 +34,7 @@ export function recordMigrationRestoreCandidate(
   }
 }
 
-export function getRestorableMigrationOriginal(
+export function getMigrationOriginal(
   projectPath: string,
   exchange: Exchange | undefined,
   originals: readonly MigrationOriginal[] | undefined
@@ -43,8 +43,7 @@ export function getRestorableMigrationOriginal(
   const response = exchange.responses.findLast(
     (item) => 'end_of_stream' in item
   )
-  if (!response) return
-  const id = response.end_of_stream.id
+  const id = response?.end_of_stream.id
   const { migrationRequestId, request } = exchange
   try {
     const candidate = localStorage.getItem(projectRestoreKey(projectPath))
@@ -62,7 +61,7 @@ export function getRestorableMigrationOriginal(
       // A resumed migration replays as an ordinary user message without its ID.
       return (
         candidate === original.requestId &&
-        !!promptId &&
+        (!response || !!promptId) &&
         request?.type === 'user' &&
         request.correlation_id === undefined &&
         request.content === KCL_MIGRATION_PROMPT &&
@@ -72,6 +71,15 @@ export function getRestorableMigrationOriginal(
   } catch {
     return
   }
+}
+
+export function getRestorableMigrationOriginal(
+  projectPath: string,
+  exchange: Exchange | undefined,
+  originals: readonly MigrationOriginal[] | undefined
+) {
+  if (!exchange?.responses.some((item) => 'end_of_stream' in item)) return
+  return getMigrationOriginal(projectPath, exchange, originals)
 }
 
 export function readMigrationOriginals(
