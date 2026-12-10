@@ -134,11 +134,18 @@ export function DfmReview({
   const close = useRef<HTMLButtonElement>(null)
   const restoreLauncherFocus = useRef(false)
   const id = useId()
-  const editing =
-    kclManager.isExecutingSignal.value ||
-    kclManager.hasEditsSinceLastExecutionSignal.value ||
-    kclManager.hasErrors()
-  const ready = engineReady && !editing
+  const blockedReason = !engineReady
+    ? 'Waiting for the modeling engine.'
+    : kclManager.isExecutingSignal.value
+      ? 'Wait for the model to finish rendering.'
+      : kclManager.hasErrors()
+        ? 'Fix any KCL errors, then render the model to run reports.'
+        : kclManager.hasEditsSinceLastExecutionSignal.value
+          ? 'Render your changes to run reports.'
+          : undefined
+  const ready = !blockedReason
+  const statusMessage =
+    blockedReason ?? ('message' in status ? status.message : undefined)
 
   const releaseSelection = useCallback(() => {
     const ownedSelection = selection.current
@@ -209,15 +216,20 @@ export function DfmReview({
     const offline = () => {
       cachedReviews.delete(kclManager)
       setEngineReady(false)
-      invalidate('Engine disconnected. Run reports again after it reconnects.')
+      invalidate('Engine connection changed. Run reports again.')
     }
-    const connected = () => setEngineReady(true)
+    const connected = (event: Event) => {
+      if (event instanceof CustomEvent && event.detail === engine.connection) {
+        setEngineReady(engine.isReady)
+      }
+    }
     engine.addEventListener(EngineConnectionManagerEvents.Offline, offline)
     engine.addEventListener(
       EngineConnectionManagerEvents.WebsocketClosed,
       offline
     )
-    engine.addEventListener(EngineConnectionManagerEvents.SceneReady, connected)
+    window.addEventListener(EngineConnectionManagerEvents.SceneReady, connected)
+    setEngineReady(engine.isReady)
     return () => {
       stopObserving()
       engine.removeEventListener(EngineConnectionManagerEvents.Offline, offline)
@@ -225,7 +237,7 @@ export function DfmReview({
         EngineConnectionManagerEvents.WebsocketClosed,
         offline
       )
-      engine.removeEventListener(
+      window.removeEventListener(
         EngineConnectionManagerEvents.SceneReady,
         connected
       )
@@ -905,14 +917,14 @@ export function DfmReview({
             aria-labelledby={`${id}-tab-${tab}`}
             className="flex min-h-0 flex-col"
           >
-            {'loading' in status && (
+            {'loading' in status && !blockedReason && (
               <p role="status" className="px-3 py-2 text-sm">
                 Running reports…
               </p>
             )}
-            {'message' in status && (
+            {statusMessage && (
               <p role="status" className="px-3 py-2 text-sm">
-                {status.message}
+                {statusMessage}
               </p>
             )}
             {reports && rows && (

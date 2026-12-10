@@ -16,6 +16,7 @@ import type {
   WebSocketRequest,
 } from '@kittycad/lib'
 import type { Artifact, ArtifactGraph } from '@src/lang/wasm'
+import { EngineConnectionManagerEvents } from '@src/lib/engineConnection/utils'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { EngineSceneViewExtensionProps } from '@src/registry/contracts/engineScene'
 import { afterEach, expect, test, vi } from 'vitest'
@@ -86,11 +87,13 @@ function renderReview(
     graphSelections = [{ entityRef: { type: 'face', face_id: floor } }],
     artifactGraph = new Map(),
     bodies = { 'body-a': 'solid', 'body-b': 'solid' },
+    engineInitiallyReady = true,
     prepareZookeeperDraft,
   }: {
     graphSelections?: Selections['graphSelections']
     artifactGraph?: ArtifactGraph
     bodies?: Record<string, BodyType>
+    engineInitiallyReady?: boolean
     prepareZookeeperDraft?: React.ComponentProps<
       typeof DfmReview
     >['prepareZookeeperDraft']
@@ -181,7 +184,7 @@ function renderReview(
   })
   const engine = Object.assign(new EventTarget(), {
     connection: {},
-    isReady: true,
+    isReady: engineInitiallyReady,
     sendSceneCommand,
     responseMap,
     subscribeTo: ({ callback }: { callback: typeof observePick }) => {
@@ -232,6 +235,58 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+test('enables report controls when this scene starts and recovers after reconnect', async () => {
+  const { engine } = renderReview(vi.fn().mockResolvedValue(report), {
+    engineInitiallyReady: false,
+    prepareZookeeperDraft: vi.fn(),
+  })
+  function announceSceneReady(connection: object) {
+    act(() => {
+      window.dispatchEvent(
+        new CustomEvent(EngineConnectionManagerEvents.SceneReady, {
+          detail: connection,
+        })
+      )
+    })
+  }
+
+  engine.isReady = true
+  fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
+  const refresh = await screen.findByRole('button', { name: 'Refresh reports' })
+  const send = screen.getByRole('button', { name: 'Send to Zookeeper' })
+  const body = screen.getByRole('combobox', { name: 'Body' })
+  announceSceneReady({})
+  expect(refresh).toBeDisabled()
+  expect(send).toBeDisabled()
+  expect(body).toBeDisabled()
+  expect(screen.getByText('Waiting for the modeling engine.')).toBeVisible()
+
+  const firstConnection = engine.connection
+  announceSceneReady(firstConnection)
+  expect(refresh).toBeEnabled()
+  expect(send).toBeEnabled()
+  expect(body).toBeEnabled()
+  expect(screen.queryByText('Waiting for the modeling engine.')).toBeNull()
+
+  act(() => {
+    engine.isReady = false
+    engine.dispatchEvent(new Event(EngineConnectionManagerEvents.Offline))
+  })
+  const run = screen.getByRole('button', { name: 'Run reports' })
+  expect(run).toBeDisabled()
+  expect(send).toBeDisabled()
+
+  engine.connection = {}
+  engine.isReady = true
+  announceSceneReady(firstConnection)
+  expect(run).toBeDisabled()
+  announceSceneReady(engine.connection)
+  expect(run).toBeEnabled()
+  expect(send).toBeDisabled()
+  fireEvent.click(run)
+  await waitFor(() => expect(send).toBeEnabled())
+})
+
 test('uses the verified report to prepare a read-only Zookeeper draft', async () => {
   const prepareZookeeperDraft =
     vi.fn<
@@ -269,6 +324,9 @@ test('uses the verified report to prepare a read-only Zookeeper draft', async ()
   })
   expect(isCurrent()).toBe(false)
   expect(send).toBeDisabled()
+  expect(
+    screen.getByText('Wait for the model to finish rendering.')
+  ).toBeVisible()
   fireEvent.click(send)
   expect(prepareZookeeperDraft).toHaveBeenCalledTimes(1)
 })
@@ -992,7 +1050,7 @@ test('cancels and discards a late response when execution begins', async () => {
     isExecutingSignal.value = true
   })
   expect(screen.getByRole('status')).toHaveTextContent(
-    'Model changed. Run reports again.'
+    'Wait for the model to finish rendering.'
   )
   const request = invoke.mock.calls[0] as unknown as [
     string,
@@ -1004,6 +1062,9 @@ test('cancels and discards a late response when execution begins', async () => {
 
   await act(async () => pending.resolve(report))
   expect(screen.queryByRole('button', { name: /Pocket on face 1/ })).toBeNull()
+  act(() => {
+    isExecutingSignal.value = false
+  })
   expect(screen.getByRole('status')).toHaveTextContent(
     'Model changed. Run reports again.'
   )
