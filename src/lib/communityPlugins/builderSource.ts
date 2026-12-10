@@ -1,6 +1,7 @@
 import { findPluginMetadata } from '@src/lib/communityPlugins/metadata'
 import {
   MAX_PLUGIN_SOURCE_LENGTH,
+  isRustPluginPath,
   parsePluginManifest,
   type PluginManifest,
 } from '@src/lib/communityPlugins/source'
@@ -21,10 +22,13 @@ function manifestText(manifest: PluginManifest): string {
 /** Replace the literal while retaining its export, type annotation, and activation source. */
 export function editBuilderManifest(
   source: string,
-  manifest: PluginManifest
+  manifest: PluginManifest,
+  path?: string
 ): SourceEdit | Error {
   if (source.length > MAX_PLUGIN_SOURCE_LENGTH)
     return new Error('Plugin source exceeds 128 KB.')
+  if (isRustPluginPath(path))
+    return new Error('Edit Rust plugin metadata in Code.')
   const object = findPluginMetadata(source)
   if (isErr(object)) return object
   const insert = manifestText(manifest)
@@ -42,6 +46,22 @@ export function createBuilderSource(path: string | undefined): string {
     name: 'My plugin',
     apiVersion: 1,
     permissions: [],
+  }
+  if (isRustPluginPath(path)) {
+    return `use zds_plugin::{Plugin, PluginMetadata, export_plugin};
+
+const METADATA: PluginMetadata = PluginMetadata {
+    id: "my-plugin",
+    name: "My plugin",
+    description: "",
+    api_version: 1,
+    permissions: &[],
+};
+
+fn activate(_plugin: &mut Plugin) {}
+
+export_plugin!(METADATA, activate);
+`
   }
   const metadata = manifestText(manifest)
   return `${ts ? "import type { Plugin } from '@zoo/zds-plugin'\n\n" : ''}export default {

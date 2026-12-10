@@ -11,7 +11,7 @@ import {
 } from '@src/lib/communityPlugins/presentation'
 import {
   compilePlugin,
-  matchesPluginSource,
+  matchesJavaScriptPluginSource,
   type PluginSource,
 } from '@src/lib/communityPlugins/source'
 import { isErr } from '@src/lib/trap'
@@ -57,7 +57,7 @@ export function InstallPluginFromFile({
     read: () => Promise<string>,
     origin?: PluginProjectFiles
   ) {
-    if (!matchesPluginSource({ src: filename })) {
+    if (!matchesJavaScriptPluginSource({ src: filename })) {
       showError('Choose a .zds.ts or .zds.js file.')
       return
     }

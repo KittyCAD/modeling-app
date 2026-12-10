@@ -178,7 +178,10 @@ export function createCommunityDocumentAdapters({
     {
       kind: 'executor',
       requiredPermissions: ['document.read'],
-      prepare(value, { namespace, invokeData, hasCallback, contributions }) {
+      prepare(
+        value,
+        { namespace, invokeData, invokeDataAsync, hasCallback, contributions }
+      ) {
         const item = definition(value)
         if (isErr(item)) return item
         if (declarations(contributions, 'executor', item.id).length !== 1)
@@ -194,7 +197,7 @@ export function createCommunityDocumentAdapters({
         const capability = defineExecutorCapability({
           id: `${namespace}.executor.${item.id}`,
           matches: item.matches,
-          execute: (contents, context) => {
+          execute: async (contents, context) => {
             const request = requests.get(context.executor)
             requests.delete(context.executor)
             if (
@@ -207,7 +210,9 @@ export function createCommunityDocumentAdapters({
               return new Error(
                 'Run this executor from its authorized document view'
               )
-            const reply = invokeData(run, { ...request.run.document })
+            const reply = await (invokeDataAsync ?? invokeData)(run, {
+              ...request.run.document,
+            })
             return isErr(reply)
               ? reply
               : { value: reply.value, ticket: request.ticket }
@@ -241,7 +246,14 @@ export function createCommunityDocumentAdapters({
       requiredPermissions: ['document.read'],
       prepare(
         value,
-        { namespace, invokeData, hasCallback, granted, contributions }
+        {
+          namespace,
+          invokeData,
+          invokeDataAsync,
+          hasCallback,
+          granted,
+          contributions,
+        }
       ) {
         const item = definition(value)
         if (isErr(item)) return item
@@ -252,6 +264,13 @@ export function createCommunityDocumentAdapters({
           return new Error('Editor views require a short title')
         const render = callback(item.render, hasCallback)
         if (isErr(render)) return render
+        if (
+          invokeDataAsync &&
+          (item.customView !== undefined || item.edit !== undefined)
+        )
+          return new Error(
+            'Rust views support rendered pages and direct inline editing.'
+          )
         if (
           item.runAutomatically !== undefined &&
           typeof item.runAutomatically !== 'boolean'
@@ -416,7 +435,13 @@ export function createCommunityDocumentAdapters({
               }
               if (!valid())
                 return new Error('The document changed. Run the view again.')
-              const reply = invokeData(render, { document, result, page })
+              const reply = await (invokeDataAsync ?? invokeData)(render, {
+                document,
+                result,
+                page,
+              })
+              if (!valid())
+                return new Error('The document changed. Run the view again.')
               if (isErr(reply)) return reply
               const content = viewContent(reply.value, document)
               if (isErr(content)) return content

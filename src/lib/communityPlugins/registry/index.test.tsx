@@ -1,5 +1,5 @@
 import '@src/lib/projectSession/next/testFeature'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { resolve } from 'node:path'
 import { vi, afterEach, beforeAll, describe, expect, it } from 'vitest'
@@ -7,6 +7,7 @@ vi.mock('react-hot-toast', () => ({ default: vi.fn(), toast: vi.fn() }))
 import toast from 'react-hot-toast'
 import helloSource from '@root/examples/community-plugins/hello.zds.ts?raw'
 import slidesSource from '@root/examples/community-plugins/markdown-slides.zds.ts?raw'
+import rustSource from '@root/examples/community-plugins/count-lines.zds.rs?raw'
 import {
   act,
   cleanup,
@@ -48,6 +49,11 @@ import { createEmptyPersistedKeymap } from '@src/registry/contracts/keymap'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
+import {
+  createRustWorkerHandler,
+  type RustWorkerReply,
+  type RustWorkerRequest,
+} from '@src/lib/communityPlugins/rustGuest'
 
 vi.mock('@src/registry/extensions/keymap/persistence', () => ({
   readUserKeymapFile: async () => createEmptyPersistedKeymap(),
@@ -80,6 +86,108 @@ describe('Plugin Builder', () => {
       projectPath = undefined
     }
     vi.clearAllMocks()
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps the original compiled Rust plugin working after a failed update and restart', async () => {
+    vi.stubGlobal(
+      'Worker',
+      class {
+        private readonly handle = createRustWorkerHandler()
+        onmessage?: (event: { data: RustWorkerReply }) => void
+        postMessage(request: RustWorkerRequest) {
+          void this.handle(request).then((data) => this.onmessage?.({ data }))
+        }
+        terminate() {}
+      }
+    )
+    const originalBuild = await readFile(
+      resolve(import.meta.dirname, '../fixtures/count-lines-original.wasm')
+    )
+    const server = vi
+      .fn()
+      .mockImplementationOnce(
+        () =>
+          new Response(new Uint8Array(originalBuild), {
+            headers: { 'Content-Type': 'application/wasm' },
+          })
+      )
+      .mockImplementationOnce(
+        () =>
+          new Response('error: expected expression\n --> plugin.rs:9:5', {
+            status: 422,
+            headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+          })
+      )
+    vi.stubGlobal('fetch', server)
+    registry = new Registry()
+    const storage = pluginStorageFixture()
+    const projects = createProjectSessionService(testFileOperations)
+    projectPath = await mkdtemp(resolve(tmpdir(), 'zds-rust-plugin-'))
+    await registry.configure([
+      editorsExtension,
+      executorsExtension,
+      provide(projectSessionService, projects),
+      provide(fileOperationsService, testFileOperations),
+      createCommunityPluginsExtension(storage.storage),
+    ])
+    projects.openProject({
+      contents: { name: 'plugins', path: projectPath, children: [] },
+      metadata: { title: 'Plugins', readWriteAccess: true },
+    })
+    const manager = registry.required(communityPluginsService)
+    await manager.settled()
+    const editors = registry.required(editorsService)
+    const plugin = requireSuccess(
+      editors.openEditor(resolve(projectPath, 'count-lines.zds.rs'), rustSource)
+    )
+    const view = requireSuccess(editors.createView(plugin))
+    render(<EditorView editors={editors} instance={view} />)
+
+    const install = () => screen.getByRole('button', { name: 'Install plugin' })
+    const build = () =>
+      screen.getByRole('button', { name: 'Build for installation' })
+    expect(install()).toBeDisabled()
+    expect(server).not.toHaveBeenCalled()
+    fireEvent.click(build())
+    const approve = await screen.findByRole('checkbox', {
+      name: 'Approve the requested plugin permissions',
+    })
+    expect(install()).toBeDisabled()
+    expect(new TextDecoder().decode(server.mock.calls[0][1].body)).toBe(
+      rustSource
+    )
+    fireEvent.click(approve)
+    fireEvent.click(install())
+    const installed = screen.getByRole('region', { name: 'Keep it installed' })
+    await vi.waitFor(() =>
+      expect(within(installed).getByRole('status')).toHaveTextContent('Running')
+    )
+
+    fireEvent.click(build())
+    expect(await screen.findByRole('alert')).toHaveTextContent('plugin.rs:9:5')
+    expect(
+      screen.queryByRole('button', { name: 'Update plugin' }) ?? install()
+    ).toBeDisabled()
+    await act(async () => {
+      await manager.restore()
+    })
+    expect(manager.entries.value[0].installation.name).toBe('Count lines')
+    const mode = registry
+      .get(editorViewsFacet)
+      .find(({ label }) => label === 'Line count')
+    if (!mode)
+      throw new Error('Expected the restored plugin to publish Line count')
+    const markdown = requireSuccess(
+      editors.openEditor(resolve(projectPath, 'lines.md'), 'First\n\nThird\n')
+    )
+    const markdownView = requireSuccess(editors.createView(markdown, mode.id))
+    cleanup()
+    render(<EditorView editors={editors} instance={markdownView} />)
+    expect(
+      await screen.findByRole('heading', { name: '3 lines' })
+    ).toBeVisible()
+    expect(server).toHaveBeenCalledTimes(2)
   })
 
   it('opens Plugin Builder after an unnamed buffer gets a plugin filename', async () => {

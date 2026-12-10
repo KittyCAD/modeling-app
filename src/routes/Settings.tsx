@@ -8,7 +8,7 @@ import { SettingsSearchBar } from '@src/components/Settings/SettingsSearchBar'
 import { SettingsSectionsList } from '@src/components/Settings/SettingsSectionsList'
 import { SettingsTabs } from '@src/components/Settings/SettingsTabs'
 import { useApp } from '@src/lib/boot'
-import { matchesPluginSource } from '@src/lib/communityPlugins/source'
+import { matchesJavaScriptPluginSource } from '@src/lib/communityPlugins/source'
 import { communityPluginsService } from '@src/lib/communityPlugins/registry/contract'
 import { PluginSettings } from '@src/lib/communityPlugins/settings/PluginSettings'
 import fsZds from '@src/lib/fs-zds'
@@ -102,7 +102,7 @@ export const Settings = () => {
     project && projectTree
       ? {
           paths: listImportableProjectFiles(projectTree, ['ts', 'js'])
-            .filter((src) => matchesPluginSource({ src }))
+            .filter((src) => matchesJavaScriptPluginSource({ src }))
             .sort((a, b) => a.localeCompare(b)),
           read: (path: string) =>
             project.textFileIO.read(fsZds.join(projectTree.path, path)),

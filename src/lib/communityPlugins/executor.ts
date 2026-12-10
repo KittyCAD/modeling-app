@@ -1,16 +1,26 @@
 import {
   compilePlugin,
-  matchesPluginSource,
+  isRustPluginPath,
+  matchesJavaScriptPluginSource,
 } from '@src/lib/communityPlugins/source'
+import { compileRustPlugin } from '@src/lib/communityPlugins/rustCompiler'
 import { defineExecutorCapability } from '@src/lib/executors/registry/contract'
 import { isErr } from '@src/lib/trap'
 
-/** Inspecting a plugin never activates it; the explicit development session consumes successful builds. */
 export const pluginCompiler = defineExecutorCapability({
   id: 'communityPlugins.compile',
-  matches: matchesPluginSource,
-  execute: async (contents: string) => {
+  matches: matchesJavaScriptPluginSource,
+  async execute(contents) {
     const source = await compilePlugin(contents)
+    return isErr(source) ? source : { source }
+  },
+})
+
+export const rustPluginCompiler = defineExecutorCapability({
+  id: 'communityPlugins.compileRust',
+  matches: ({ src }) => isRustPluginPath(src),
+  async execute(contents, { signal }) {
+    const source = await compileRustPlugin(contents, signal)
     return isErr(source) ? source : { source }
   },
 })
