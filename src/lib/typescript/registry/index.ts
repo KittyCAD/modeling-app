@@ -1,5 +1,5 @@
 import { javascript } from '@codemirror/lang-javascript'
-import { editorTypeScriptHighlight } from '@src/editor/plugins/theme'
+import { editorSourceHighlight } from '@src/editor/plugins/theme'
 import {
   codeEditorsExtensionFacet,
   editorLanguagesFacet,
@@ -52,7 +52,7 @@ const extension = definitions.flatMap((definition) => {
     matches: ({ languageId }) => languageId === language.id,
     extensions: [
       javascript({ typescript: definition.typescript, jsx: definition.jsx }),
-      editorTypeScriptHighlight,
+      editorSourceHighlight,
     ],
   }
   return [
