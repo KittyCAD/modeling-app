@@ -612,6 +612,9 @@ function shouldIgnoreKeyboardEvent(
   if (event.metaKey || event.ctrlKey || event.altKey || hasPendingKeystrokes) {
     return false
   }
+  if (/^f(?:[1-9]|1\d|2[0-4])$/.test(normalizeEventKey(event))) {
+    return false
+  }
   return (
     isEventFromFormControl(event.composedPath()[0] ?? event.target) ||
     isEventFromContentEditableTarget(event.composedPath()[0] ?? event.target)

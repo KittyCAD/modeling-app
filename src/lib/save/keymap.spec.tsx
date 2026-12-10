@@ -348,3 +348,50 @@ it('contributes global F2 and honors its unbinding when a tab has focus', async 
     screen.queryByRole('textbox', { name: 'Project-relative file path' })
   ).toBeNull()
 })
+
+it.each(['Linux x86_64', 'MacIntel', 'Win32'])(
+  'starts rename with F2 from Code on %s and honors remapping',
+  async (platform) => {
+    const platformSpy = vi
+      .spyOn(navigator, 'platform', 'get')
+      .mockReturnValue(platform)
+    try {
+      const editors = registry.required(editorsService)
+      const editor = requireSuccess(
+        editors.openEditor('/project/notes.txt', 'notes')
+      )
+      editors.createView(editor)
+      pane()
+      const code = codeSurface(editors, editor)
+      act(() => code.focus())
+      press(code.contentDOM, 'F2')
+      const input = await screen.findByRole('textbox', {
+        name: 'Project-relative file path',
+      })
+      expect(input).toHaveValue('notes.txt')
+      press(input, 'Escape')
+      const keys = registry.required(keymapService)
+      const binding = keys.keymap
+        .peek()
+        .items.find((item) => item.command === RENAME_EDITOR_COMMAND.id)!
+      await keys.unbind(binding)
+      await keys.addUserBinding({
+        command: RENAME_EDITOR_COMMAND.id,
+        keystrokes: ['f4'],
+      })
+      act(() => code.focus())
+      press(code.contentDOM, 'F2')
+      expect(
+        screen.queryByRole('textbox', { name: 'Project-relative file path' })
+      ).toBeNull()
+      press(code.contentDOM, 'F4')
+      expect(
+        await screen.findByRole('textbox', {
+          name: 'Project-relative file path',
+        })
+      ).toHaveValue('notes.txt')
+    } finally {
+      platformSpy.mockRestore()
+    }
+  }
+)
