@@ -1198,15 +1198,16 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
         if (isErr(result)) throw result
         const newCode = recast(result.modifiedAst, instance)
         if (isErr(newCode)) throw newCode
-        expect(newCode).toMatch(/from = first,\s+to = second/)
-        expect(newCode).toContain('precision = 3')
-        expect(newCode).toContain('framePosition = [0, 0]')
-        expect(newCode).toContain('framePlane = YZ')
-        if (toleranceText === undefined) {
-          expect(newCode).not.toContain('tolerance =')
-        } else {
-          expect(newCode).toContain(`tolerance = ${toleranceText}`)
-        }
+        const toleranceArg =
+          toleranceText === undefined ? '' : `  tolerance = ${toleranceText},\n`
+        expect(newCode).toBe(`annotation001 = gdt::distance(
+  from = first,
+  to = second,
+${toleranceArg}  precision = 3,
+  framePlane = YZ,
+  framePosition = [0, 0],
+)
+`)
         code = newCode
       }
       expect(query).not.toHaveBeenCalled()

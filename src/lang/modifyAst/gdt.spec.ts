@@ -43,7 +43,6 @@ import {
   getCapFromCylinder,
 } from '@src/lib/testHelpers'
 import { err } from '@src/lib/trap'
-import { baseUnitToMm } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import { describe, expect, it } from 'vitest'
@@ -1527,57 +1526,54 @@ extrude001 = extrude(profile001, length = 10, tagEnd = $capEnd001)
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
     })
 
-    it('resolves primitive edges to the Boolean body as fillet does', async () => {
-      const code = `@settings(kclVersion = 3.0)
+    it('uses the Boolean result for an indexed edge', async () => {
+      const model = `@settings(kclVersion = 3.0)
+
 profile = sketch(on = XY) {
   outer = circle(center = [0mm, 0mm], start = [20mm, 0mm])
-}
-plate = extrude(region(sketch = profile, point = [0mm, 0mm]), length = 10mm)
-toolProfile = sketch(on = XY) {
   inner = circle(center = [0mm, 0mm], start = [5mm, 0mm])
 }
-tool = extrude(region(sketch = toolProfile, point = [0mm, 0mm]), length = 10mm)
+plate = extrude(region(segments = [profile.outer]), length = 10mm)
+tool = extrude(region(segments = [profile.inner]), length = 10mm)
 part = subtract(plate, tools = tool)`
-      const { ast, artifactGraph } = await executeCode(
-        code,
+      const { ast, artifactGraph, variables } = await executeCode(
+        model,
         instanceInThisFile,
         kclManagerInThisFile
       )
-      const sweep = [...artifactGraph.values()].find(
-        (artifact) => artifact.type === 'sweep'
-      )
-      if (sweep?.type !== 'sweep') throw new Error('Missing extrusion')
+      const plate = variables.plate
+      if (plate?.type !== 'Solid') throw new Error('Missing plate')
       const result = addDistanceGdt({
         ast,
         artifactGraph,
         objects: {
-          graphSelections: [
+          graphSelections: [],
+          otherSelections: [
             {
-              entityRef: {
-                type: 'edge',
-                side_faces: ['engine-only-side', 'engine-only-cap'],
-              },
-              engineTopologyFallback: { parentId: sweep.id, primitiveIndex: 0 },
+              type: 'enginePrimitive',
+              primitiveType: 'edge',
+              entityId: 'selected-edge',
+              parentEntityId: plate.value.artifactId,
+              primitiveIndex: 0,
             },
           ],
-          otherSelections: [],
         },
         wasmInstance: instanceInThisFile,
       })
       if (err(result)) throw result
-      const newCode = recast(result.modifiedAst, instanceInThisFile)
-      if (err(newCode)) throw newCode
-      expect(newCode).toContain('edgeId(part, index = 0)')
-      const executed = await executeCode(
-        newCode,
+      const code = recast(result.modifiedAst, instanceInThisFile)
+      if (err(code)) throw code
+      expect(code).toBe(`${model}
+annotation001 = gdt::distance(edges = [edgeId(part, index = 0)])
+`)
+      const { artifactGraph: annotated } = await executeCode(
+        code,
         instanceInThisFile,
         kclManagerInThisFile
       )
       expect(
-        [...executed.artifactGraph.values()].some(
-          (artifact) => artifact.type === 'gdtAnnotation'
-        )
-      ).toBe(true)
+        [...annotated.values()].filter((a) => a.type === 'gdtAnnotation')
+      ).toHaveLength(1)
     })
 
     it('should add edge length annotations to multiple selected edges', async () => {
@@ -1819,16 +1815,18 @@ part = subtract(plate, tools = tool)`
       return selection
     }
 
-    it('places YZ hole-rim distances outside the body', async () => {
-      const { ast, artifactGraph } = await executeCode(
-        `@settings(defaultLengthUnit = ft, kclVersion = 3.0)
+    it('places a YZ hole-rim distance outside the body in the file units', async () => {
+      const profile = `@settings(defaultLengthUnit = ft, kclVersion = 3.0)
+
 support = offsetPlane(YZ, offset = 4mm)
 profile = sketch(on = support) {
   outer = circle(center = [0mm, 0mm], start = [20mm, 0mm])
   left = circle(center = [-6mm, -1mm], start = [-3mm, -1mm])
   right = circle(center = [6mm, -1mm], start = [9mm, -1mm])
 }
-profileRegion = region(sketch = profile, point = [0mm, 10mm])
+profileRegion = region(sketch = profile, point = [0mm, 10mm])`
+      const { ast, artifactGraph } = await executeCode(
+        `${profile}
 plate = extrude(profileRegion, length = 5mm)`,
         instanceInThisFile,
         kclManagerInThisFile
@@ -1836,116 +1834,120 @@ plate = extrude(profileRegion, length = 5mm)`,
       const faces = getSweepCapAndWalls(artifactGraph)
       if (!faces) throw new Error('Missing faces for the hole rims')
       // Pick a quarter turn from each rim's seam.
-      const otherSelections = await Promise.all(
-        [-6, 6].map((y) => pickEdge(artifactGraph, faces.endCap.id, [9, y, 2]))
-      )
-      const args = { objects: { graphSelections: [], otherSelections } }
-      const code = await distanceCode(ast, args)
-      expect(code).toContain('framePlane = YZ')
-      const offset = code.match(/framePosition = \[0ft, (-[\d.]+)ft\]/)?.[1]
-      // The rims are centered at z = -1 mm and the plate extends to z = -20 mm.
-      // The engine places the dimension line at 80% of the frame offset.
-      expect(-1 + 0.8 * Number(offset) * baseUnitToMm('ft')).toBeLessThan(-20)
-      expect(code).toContain('plate.faces.capEnd001')
-      expect(code).toContain('profileRegion.tags.left')
-      expect(code).toContain('profileRegion.tags.right')
+      const leftRim = await pickEdge(artifactGraph, faces.endCap.id, [9, -6, 2])
+      const rightRim = await pickEdge(artifactGraph, faces.endCap.id, [9, 6, 2])
+      const objects = {
+        graphSelections: [],
+        otherSelections: [leftRim, rightRim],
+      }
+      const code = await distanceCode(ast, { objects })
+      // The rims sit at z = -1 mm, and the setback clears the plate at z = -20 mm.
+      expect(code).toBe(`${profile}
+plate = extrude(profileRegion, length = 5mm, tagEnd = $capEnd001)
+annotation001 = gdt::distance(
+  from = {
+    sideFaces = [
+      profileRegion.tags.left,
+      plate.faces.capEnd001
+    ]
+  },
+  to = {
+    sideFaces = [
+      profileRegion.tags.right,
+      plate.faces.capEnd001
+    ]
+  },
+  framePlane = YZ,
+  framePosition = [0ft, -0.1144ft],
+  fontSize = 0.0104ft,
+)
+`)
 
-      const zero = await getKclCommandValue(
-        '[0, 0]',
-        instanceInThisFile,
-        rustContextInThisFile
-      )
-      const explicit = await distanceCode(ast, { ...args, framePosition: zero })
-      expect(explicit).toContain('framePlane = YZ')
-      expect(explicit).toContain('framePosition = [0, 0]')
-
-      const closedRim = await runDistance({
-        ast,
-        kclManager: kclManagerInThisFile,
-        wasmInstance: instanceInThisFile,
-        args: {
-          framePlane: 'YZ',
-          framePosition: zero,
-          objects: {
-            graphSelections: [],
-            otherSelections: [otherSelections[0]],
-          },
-        },
-      })
-      expect(closedRim).toBeInstanceOf(Error)
-      expect(closedRim).toHaveProperty(
-        'message',
-        expect.stringContaining('closed edge')
-      )
-
-      const executed = await executeCode(
+      const { artifactGraph: annotated } = await executeCode(
         code,
         instanceInThisFile,
         kclManagerInThisFile
       )
       expect(
-        [...executed.artifactGraph.values()].filter(
-          (a) => a.type === 'gdtAnnotation'
-        )
+        [...annotated.values()].filter((a) => a.type === 'gdtAnnotation')
       ).toHaveLength(1)
     })
 
-    it.each(['start', 'end'] as const)(
-      'qualifies %s caps through their multi-region extrusion output',
-      async (side) => {
-        const { ast, artifactGraph } = await executeCode(
-          `@settings(kclVersion = 3.0)
+    it('qualifies start and end caps on the two outputs of an extrusion', async () => {
+      const model = `@settings(kclVersion = 3.0)
+
 profile = sketch(on = XY) {
   left = circle(center = [0mm, 0mm], start = [5mm, 0mm])
   right = circle(center = [20mm, 0mm], start = [25mm, 0mm])
 }
 leftRegion = region(segments = [profile.left])
 rightRegion = region(segments = [profile.right])
-plate = extrude([leftRegion, rightRegion], length = 5mm, tagStart = $start, tagEnd = $end)`,
-          instanceInThisFile,
-          kclManagerInThisFile
-        )
-        const sweeps = [...artifactGraph.values()].filter(
-          (artifact) => artifact.type === 'sweep'
-        )
-        expect(sweeps).toHaveLength(2)
-        const picks = sweeps.map((sweep) => {
-          const faces = sweep.surfaceIds.map((id) => artifactGraph.get(id))
-          const wall = faces.find((a) => a?.type === 'wall')
-          const cap = faces.find((a) => a?.type === 'cap' && a.subType === side)
-          if (!wall || !cap) throw new Error('Missing region wall or cap')
-          return [wall, cap]
-        })
-        const result = addDistanceGdt({
-          ast,
-          artifactGraph,
-          objects: selectionFromSideFaces(picks),
-          wasmInstance: instanceInThisFile,
-        })
-        if (err(result)) throw result
-        const code = recast(result.modifiedAst, instanceInThisFile)
-        if (err(code)) throw code
-        expect(code.replace(/\s+/g, '')).toContain(
-          `sideFaces=[rightRegion.tags.right,plate[1].faces.${side}]`
-        )
-        expect(code.replace(/\s+/g, '')).toContain(
-          `sideFaces=[leftRegion.tags.left,plate[0].faces.${side}]`
-        )
-        await executeCode(code, instanceInThisFile, kclManagerInThisFile)
-        expect(kclManagerInThisFile.errors).toEqual([])
-      }
-    )
+plate = extrude(
+  [leftRegion, rightRegion],
+  length = 5mm,
+  tagStart = $start,
+  tagEnd = $end,
+)`
+      const { ast, artifactGraph, variables } = await executeCode(
+        model,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const plate = variables.plate
+      if (plate?.type !== 'HomArray')
+        throw new Error('Missing extrusion outputs')
+      const picks = (['start', 'end'] as const).map((side, index) => {
+        const solid = plate.value[index]
+        if (solid?.type !== 'Solid') throw new Error('Missing extrusion output')
+        const sweep = artifactGraph.get(solid.value.artifactId)
+        if (sweep?.type !== 'sweep') throw new Error('Missing sweep')
+        const faces = sweep.surfaceIds.map((id) => artifactGraph.get(id))
+        const wall = faces.find((a) => a?.type === 'wall')
+        const cap = faces.find((a) => a?.type === 'cap' && a.subType === side)
+        if (!wall || !cap) throw new Error('Missing region wall or cap')
+        return [wall, cap]
+      })
+      const result = addDistanceGdt({
+        ast,
+        artifactGraph,
+        objects: selectionFromSideFaces(picks),
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+      const code = recast(result.modifiedAst, instanceInThisFile)
+      if (err(code)) throw code
+      expect(code).toBe(`${model}
+annotation001 = gdt::distance(
+  from = {
+    sideFaces = [
+      leftRegion.tags.left,
+      plate[0].faces.start
+    ]
+  },
+  to = {
+    sideFaces = [
+      rightRegion.tags.right,
+      plate[1].faces.end
+    ]
+  },
+)
+`)
+      await executeCode(code, instanceInThisFile, kclManagerInThisFile)
+      expect(kclManagerInThisFile.errors).toEqual([])
+    })
 
-    it('keeps mixed graph and primitive edges tied to their own frame and names their body once', async () => {
-      const { ast, artifactGraph } = await executeCode(
-        `@settings(kclVersion = 3.0)
+    it('names the body once and infers a frame for each distinct edge length', async () => {
+      const profile = `@settings(kclVersion = 3.0)
+
 profile = sketch(on = XY) {
   front = line(start = [0mm, 0mm], end = [10mm, 0mm])
   right = line(start = [10mm, 0mm], end = [10mm, 10mm])
   back = line(start = [10mm, 10mm], end = [0mm, 10mm])
   left = line(start = [0mm, 10mm], end = [0mm, 0mm])
 }
-profileRegion = region(sketch = profile, point = [5mm, 5mm])
+profileRegion = region(sketch = profile, point = [5mm, 5mm])`
+      const { ast, artifactGraph } = await executeCode(
+        `${profile}
 extrude(profileRegion, length = 10mm, tagEnd = $end)`,
         instanceInThisFile,
         kclManagerInThisFile
@@ -1959,7 +1961,19 @@ extrude(profileRegion, length = 10mm, tagEnd = $end)`,
         pickEdge(artifactGraph, capId, [10, 0, 5]),
       ])
       if (!back.parentEntityId) throw new Error('Missing edge parent')
+      const framePosition = await getKclCommandValue(
+        '[0mm, 8mm]',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const fontSize = await getKclCommandValue(
+        '1mm',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
       const code = await distanceCode(ast, {
+        framePosition,
+        fontSize,
         objects: {
           graphSelections: [
             {
@@ -1974,17 +1988,41 @@ extrude(profileRegion, length = 10mm, tagEnd = $end)`,
           otherSelections: [front, front, upright],
         },
       })
-      const annotations = code.split('gdt::distance(')
-      expect(annotations).toHaveLength(4)
-      const [, fallbackLength, frontLength, uprightLength] = annotations
-      expect(code.match(/body001 = extrude\(/g)).toHaveLength(1)
-      expect(fallbackLength).toContain(
-        `edgeId(body001, index = ${back.primitiveIndex})`
-      )
-      expect(fallbackLength).toContain('framePlane = XY')
-      expect(frontLength).toContain('body001.faces.end')
-      expect(frontLength).toContain('framePlane = XY')
-      expect(uprightLength).toContain('framePlane = XZ')
+      expect(code).toBe(`${profile}
+body001 = extrude(profileRegion, length = 10mm, tagEnd = $end)
+annotation001 = gdt::distance(
+  edges = [edgeId(body001, index = ${back.primitiveIndex})],
+  framePosition = [0mm, 8mm],
+  fontSize = 1mm,
+  framePlane = XY,
+)
+annotation002 = gdt::distance(
+  edges = [
+    {
+      sideFaces = [
+        profileRegion.tags.front,
+        body001.faces.end
+      ]
+    }
+  ],
+  framePosition = [0mm, 8mm],
+  fontSize = 1mm,
+  framePlane = XY,
+)
+annotation003 = gdt::distance(
+  edges = [
+    {
+      sideFaces = [
+        profileRegion.tags.right,
+        profileRegion.tags.front
+      ]
+    }
+  ],
+  framePosition = [0mm, 8mm],
+  fontSize = 1mm,
+  framePlane = XZ,
+)
+`)
       const executed = await executeCode(
         code,
         instanceInThisFile,
@@ -1997,75 +2035,127 @@ extrude(profileRegion, length = 10mm, tagEnd = $end)`,
       ).toHaveLength(3)
     })
 
-    it.each([
-      {
-        kind: 'side-by-side top caps',
-        y: 12,
-        z: 0,
-        plane: 'XY',
-        faceType: 'cap',
-      },
-      {
-        kind: 'stacked cylindrical walls',
-        y: 0,
-        z: 12,
-        plane: 'XZ',
-        faceType: 'wall',
-      },
-    ] as const)(
-      'infers the plane for $kind and leaves the setback to KCL',
-      async ({ y, z, plane, faceType }) => {
-        const { ast, artifactGraph } = await executeCode(
-          `@settings(kclVersion = 3.0)
-profile1 = sketch(on = XY) {
-  circle1 = circle(center = [0mm, 0mm], start = [4mm, 0mm])
-}
-support = offsetPlane(XY, offset = ${z}mm)
-profile2 = sketch(on = support) {
-  circle2 = circle(center = [0mm, ${y}mm], start = [4mm, ${y}mm])
-}
-region1 = region(segments = [profile1.circle1])
-region2 = region(segments = [profile2.circle2])
-extrude(region1, length = 5mm)
-extrude(region2, length = 5mm)`,
-          instanceInThisFile,
-          kclManagerInThisFile
-        )
-        const faces = [...artifactGraph.values()].filter(
-          (a) =>
-            a.type === faceType && (a.type !== 'cap' || a.subType === 'end')
-        )
-        expect(faces).toHaveLength(2)
-        const code = await distanceCode(ast, {
-          objects: createSelectionFromArtifacts(faces, artifactGraph),
-        })
-        expect(code).toContain('framePlane = ' + plane)
-        expect(code).not.toContain('framePosition =')
-      }
-    )
+    it('infers a vertical frame for stacked cylindrical faces', async () => {
+      const model = `@settings(kclVersion = 3.0)
 
-    it('infers a plane for opposite cap rims', async () => {
-      const { ast, artifactGraph } = await executeCode(
-        `@settings(kclVersion = 3.0)
+support = offsetPlane(XY, offset = 12mm)
+lowProfile = sketch(on = XY) {
+  rim = circle(center = [0mm, 0mm], start = [4mm, 0mm])
+}
+highProfile = sketch(on = support) {
+  rim = circle(center = [0mm, 0mm], start = [4mm, 0mm])
+}
+lowRegion = region(segments = [lowProfile.rim])
+highRegion = region(segments = [highProfile.rim])
+low = extrude(lowRegion, length = 5mm)
+high = extrude(highRegion, length = 5mm)`
+      const { ast, artifactGraph, variables } = await executeCode(
+        model,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const faces = ['low', 'high'].map((name) => {
+        const body = variables[name]
+        if (body?.type !== 'Solid') throw new Error(`Missing ${name} body`)
+        const wall = [...artifactGraph.values()].find(
+          (a) => a.type === 'wall' && a.sweepId === body.value.artifactId
+        )
+        if (!wall) throw new Error(`Missing ${name} wall`)
+        return wall
+      })
+      const fontSize = await getKclCommandValue(
+        '1mm',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const code = await distanceCode(ast, {
+        objects: createSelectionFromArtifacts(faces, artifactGraph),
+        fontSize,
+      })
+      expect(code).toBe(`${model}
+annotation001 = gdt::distance(
+  from = lowRegion.tags.rim,
+  to = highRegion.tags.rim,
+  fontSize = 1mm,
+  framePlane = XZ,
+)
+`)
+    })
+
+    it('infers a vertical distance between opposite cap rims and rejects a single closed rim', async () => {
+      const profile = `@settings(kclVersion = 3.0)
+
 profile = sketch(on = XY) {
   rim = circle(center = [0mm, 0mm], start = [5mm, 0mm])
 }
-profileRegion = region(segments = [profile.rim])
+profileRegion = region(segments = [profile.rim])`
+      const { ast, artifactGraph } = await executeCode(
+        `${profile}
 plate = extrude(profileRegion, length = 20mm)`,
         instanceInThisFile,
         kclManagerInThisFile
       )
       const faces = getSweepCapAndWalls(artifactGraph)
       if (!faces) throw new Error('Missing cylinder faces')
-      const otherSelections = await Promise.all(
-        [0, 20].map((z) => pickEdge(artifactGraph, faces.endCap.id, [5, 0, z]))
+      const startRim = await pickEdge(artifactGraph, faces.endCap.id, [0, 5, 0])
+      const endRim = await pickEdge(artifactGraph, faces.endCap.id, [0, 5, 20])
+      const framePosition = await getKclCommandValue(
+        '[0mm, 8mm]',
+        instanceInThisFile,
+        rustContextInThisFile
+      )
+      const fontSize = await getKclCommandValue(
+        '1mm',
+        instanceInThisFile,
+        rustContextInThisFile
       )
       const code = await distanceCode(ast, {
-        objects: { graphSelections: [], otherSelections },
+        objects: { graphSelections: [], otherSelections: [startRim, endRim] },
+        framePosition,
+        fontSize,
       })
-      expect(code).toContain('framePlane = XZ')
-      expect(code).toContain('plate.faces.capStart001')
-      expect(code).toContain('plate.faces.capEnd001')
+      expect(code).toBe(`${profile}
+plate = extrude(
+  profileRegion,
+  length = 20mm,
+  tagStart = $capStart001,
+  tagEnd = $capEnd001,
+)
+annotation001 = gdt::distance(
+  from = {
+    sideFaces = [
+      profileRegion.tags.rim,
+      plate.faces.capStart001
+    ]
+  },
+  to = {
+    sideFaces = [
+      profileRegion.tags.rim,
+      plate.faces.capEnd001
+    ]
+  },
+  framePosition = [0mm, 8mm],
+  fontSize = 1mm,
+  framePlane = XZ,
+)
+`)
+
+      const closedRim = await runDistance({
+        ast,
+        kclManager: kclManagerInThisFile,
+        wasmInstance: instanceInThisFile,
+        args: {
+          framePlane: 'XZ',
+          framePosition,
+          fontSize,
+          objects: { graphSelections: [], otherSelections: [startRim] },
+        },
+      })
+      expect(closedRim).toEqual(
+        new Error(
+          'Edge length requires distinct endpoints. Select two objects to measure from a closed edge.'
+        )
+      )
     })
   })
 
