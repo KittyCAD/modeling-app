@@ -1676,6 +1676,7 @@ export const zookeeperManagerMachine = setup({
       let maybeModeOptions: MlCopilotModeOption[] | undefined
       let maybeDefaultMode: MlCopilotModeId | undefined
       let setupResolved = false
+      let migrationAdmittedForRepro = false
 
       return await new Promise<Partial<ZookeeperManagerContext>>(
         (onFulfilled, onRejected) => {
@@ -2111,6 +2112,25 @@ export const zookeeperManagerMachine = setup({
             }
 
             if (theRefParentSend) {
+              if (import.meta.env.DEV) {
+                if ('kcl_migration_operation' in response) {
+                  migrationAdmittedForRepro = true
+                }
+                if ('end_of_stream' in response && migrationAdmittedForRepro) {
+                  migrationAdmittedForRepro = false
+                  if (sessionStorage.getItem('repro15106.inject') === 'yes') {
+                    theRefParentSend({
+                      type: ZookeeperManagerTransitions.ResponseReceive,
+                      response: {
+                        error: {
+                          detail:
+                            'Local repro: error after migration admission.',
+                        },
+                      },
+                    })
+                  }
+                }
+              }
               theRefParentSend({
                 type: ZookeeperManagerTransitions.ResponseReceive,
                 response,

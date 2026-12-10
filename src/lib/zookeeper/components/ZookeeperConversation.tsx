@@ -612,6 +612,23 @@ export const ZookeeperConversationInput = (
 
   return (
     <div className="flex min-h-0 flex-col p-4 gap-2">
+      {import.meta.env.DEV && (
+        <label className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            defaultChecked={
+              sessionStorage.getItem('repro15106.inject') === 'yes'
+            }
+            onChange={(event) =>
+              sessionStorage.setItem(
+                'repro15106.inject',
+                event.target.checked ? 'yes' : 'no'
+              )
+            }
+          />
+          Repro #15106: inject error before migration completes
+        </label>
+      )}
       <div
         className={`relative flex min-h-0 flex-col gap-2 border b-4 p-2 focus-within:b-default ${isDraggingOver ? 'border-ml-green border-dashed' : ''}`}
         onDragOver={handleDragOver}
