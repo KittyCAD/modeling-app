@@ -1287,6 +1287,7 @@ pub(crate) async fn create_sketch(
                     // Enter sketch mode on the surface.
                     // We call this here so you can reuse the sketch surface for multiple sketches.
                     ModelingCmdReq {
+                        report_changes: false,
                         cmd: ModelingCmd::from(if let SketchSurface::Plane(plane) = &sketch_surface {
                             // We pass in the normal for the plane here.
                             let normal = plane.info.x_axis.axes_cross_product(&plane.info.y_axis);
@@ -1308,10 +1309,12 @@ pub(crate) async fn create_sketch(
                         cmd_id: enable_sketch_id.into(),
                     },
                     ModelingCmdReq {
+                        report_changes: false,
                         cmd: ModelingCmd::from(mcmd::StartPath::default()),
                         cmd_id: path_id.into(),
                     },
                     ModelingCmdReq {
+                        report_changes: false,
                         cmd: ModelingCmd::from(
                             mcmd::MovePathPen::builder()
                                 .path(path_id.into())
@@ -1321,6 +1324,7 @@ pub(crate) async fn create_sketch(
                         cmd_id: move_pen_id.into(),
                     },
                     ModelingCmdReq {
+                        report_changes: false,
                         cmd: ModelingCmd::SketchModeDisable(mcmd::SketchModeDisable::default()),
                         cmd_id: disable_sketch_id.into(),
                     },
@@ -3027,6 +3031,7 @@ async fn inner_region(
 
             let region_mapping = if let kcmc::websocket::OkWebSocketResponseData::Modeling {
                 modeling_response: kcmc::ok_response::OkModelingCmdResponse::CreateRegionFromQueryPoint(data),
+                ..
             } = response
             {
                 data.region_mapping
@@ -3094,6 +3099,7 @@ async fn inner_region(
 
             let region_mapping = if let kcmc::websocket::OkWebSocketResponseData::Modeling {
                 modeling_response: kcmc::ok_response::OkModelingCmdResponse::CreateRegion(data),
+                ..
             } = response
             {
                 data.region_mapping

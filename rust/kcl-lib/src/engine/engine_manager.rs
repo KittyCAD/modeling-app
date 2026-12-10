@@ -453,6 +453,7 @@ impl EngineManager {
     ) -> Result<(), crate::errors::KclError> {
         self.validate_session(batch_context, source_range)?;
         let req = WebSocketRequest::ModelingCmdReq(ModelingCmdReq {
+            report_changes: false,
             cmd: cmd.clone(),
             cmd_id: id.into(),
         });
@@ -502,6 +503,7 @@ impl EngineManager {
     ) -> Result<(), crate::errors::KclError> {
         self.validate_session(batch_context, source_range)?;
         let req = WebSocketRequest::ModelingCmdReq(ModelingCmdReq {
+            report_changes: false,
             cmd: cmd.clone(),
             cmd_id: id.into(),
         });
@@ -528,6 +530,7 @@ impl EngineManager {
         // Add the command to the batch.
         requests.push((
             WebSocketRequest::ModelingCmdReq(ModelingCmdReq {
+                report_changes: false,
                 cmd: cmd.clone(),
                 cmd_id: id.into(),
             }),
@@ -563,6 +566,7 @@ impl EngineManager {
                 id,
                 source_range,
                 WebSocketRequest::ModelingCmdReq(ModelingCmdReq {
+                    report_changes: false,
                     cmd: cmd.clone(),
                     cmd_id: id.into(),
                 }),
@@ -584,6 +588,7 @@ impl EngineManager {
         // Return early if we have no commands to send.
         if orig_requests.is_empty() {
             return Ok(OkWebSocketResponseData::Modeling {
+                change_report: None,
                 modeling_response: OkModelingCmdResponse::Empty {},
             });
         }
@@ -591,7 +596,12 @@ impl EngineManager {
         let requests: Vec<ModelingCmdReq> = orig_requests
             .iter()
             .filter_map(|(val, _)| match val {
-                WebSocketRequest::ModelingCmdReq(ModelingCmdReq { cmd, cmd_id }) => Some(ModelingCmdReq {
+                WebSocketRequest::ModelingCmdReq(ModelingCmdReq {
+                    report_changes: false,
+                    cmd,
+                    cmd_id,
+                }) => Some(ModelingCmdReq {
+                    report_changes: false,
                     cmd: cmd.clone(),
                     cmd_id: *cmd_id,
                 }),
@@ -619,7 +629,11 @@ impl EngineManager {
         let mut id_to_command = HashMap::new();
         for (req, range) in orig_requests.iter() {
             match req {
-                WebSocketRequest::ModelingCmdReq(ModelingCmdReq { cmd, cmd_id }) => {
+                WebSocketRequest::ModelingCmdReq(ModelingCmdReq {
+                    report_changes: false,
+                    cmd,
+                    cmd_id,
+                }) => {
                     let id = Uuid::from(*cmd_id);
                     id_to_source_range.insert(id, *range);
                     id_to_command.insert(id, ModelingCmdEndpoint::from(cmd));
@@ -666,7 +680,11 @@ impl EngineManager {
                     )))
                 }
             }
-            WebSocketRequest::ModelingCmdReq(ModelingCmdReq { cmd: _, cmd_id }) => {
+            WebSocketRequest::ModelingCmdReq(ModelingCmdReq {
+                report_changes: false,
+                cmd: _,
+                cmd_id,
+            }) => {
                 // You are probably wondering why we can't just return the source range we were
                 // passed with the function. Well this is actually really important.
                 // If this is the last command in the batch and there is only one and we've reached
@@ -859,10 +877,11 @@ impl EngineManager {
         for (cmd_id, resp) in responses.iter() {
             let cmd_id = Uuid::from(*cmd_id);
             match resp {
-                BatchResponse::Success { response } if cmd_id == id => {
+                BatchResponse::Success { response, .. } if cmd_id == id => {
                     // This is the response we care about.
                     // Keep looking for errors after locating it.
                     target_ok = Some(OkWebSocketResponseData::Modeling {
+                        change_report: None,
                         modeling_response: response.clone(),
                     });
                 }

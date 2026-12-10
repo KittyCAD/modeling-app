@@ -79,6 +79,7 @@ pub(crate) async fn get_face_ids_for_edge(
         .await?;
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::Solid3dGetAllEdgeFaces(info),
+        ..
     } = &resp
     else {
         return Err(KclError::new_engine(KclErrorDetails::new(
@@ -129,6 +130,7 @@ pub(crate) async fn get_refactor_meta_for_edge(
         .await?;
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::QueryEntityType(info),
+        ..
     } = &response
     else {
         return Err(KclError::new_engine(KclErrorDetails::new(
@@ -243,6 +245,7 @@ pub(crate) async fn record_refactor_meta_for_direct_tag(
         .await;
     let Ok(OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::Solid3dGetAdjacencyInfo(info),
+        ..
     }) = response
     else {
         return Ok(());
@@ -340,6 +343,7 @@ async fn inner_get_opposite_edge(
         .await?;
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::Solid3dGetOppositeEdge(opposite_edge),
+        ..
     } = &resp
     else {
         return Err(KclError::new_engine(KclErrorDetails::new(
@@ -407,6 +411,7 @@ async fn inner_get_next_adjacent_edge(
 
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::Solid3dGetNextAdjacentEdge(adjacent_edge),
+        ..
     } = &resp
     else {
         return Err(KclError::new_engine(KclErrorDetails::new(
@@ -478,6 +483,7 @@ async fn inner_get_previous_adjacent_edge(
         .await?;
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::Solid3dGetPrevAdjacentEdge(adjacent_edge),
+        ..
     } = &resp
     else {
         return Err(KclError::new_engine(KclErrorDetails::new(
@@ -602,6 +608,7 @@ async fn inner_get_common_edge(
         .await?;
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::Solid3dGetCommonEdge(common_edge),
+        ..
     } = &resp
     else {
         return Err(KclError::new_engine(KclErrorDetails::new(

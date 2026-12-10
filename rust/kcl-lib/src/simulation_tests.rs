@@ -726,6 +726,7 @@ async fn physical_properties(ctx: &ExecutorContext) -> Option<serde_json::Value>
     };
     let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::PhysicalProperties(properties),
+        ..
     } = response
     else {
         panic!("Expected a physical properties response, got {response:?}");

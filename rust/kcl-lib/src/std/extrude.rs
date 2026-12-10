@@ -913,6 +913,7 @@ async fn inner_extrude(
             let cmds = post_extr_sketch.build_sketch_mode_cmds(
                 exec_state,
                 ModelingCmdReq {
+                    report_changes: false,
                     cmd_id: extrude_cmd_id.into(),
                     cmd,
                 },
@@ -1069,6 +1070,7 @@ pub(crate) async fn after_surface_creation(
             .await?;
         let OkWebSocketResponseData::Modeling {
             modeling_response: OkModelingCmdResponse::EntityGetAllChildUuids(ref all_child_ids_resp),
+            ..
         } = response
         else {
             return Err(KclError::new_engine(KclErrorDetails::new(
@@ -1240,6 +1242,7 @@ pub(crate) async fn do_post_extrude<'a>(
 
     let face_infos = if let OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::Solid3dGetExtrusionFaceInfo(data),
+        ..
     } = solid3d_info
     {
         data.faces

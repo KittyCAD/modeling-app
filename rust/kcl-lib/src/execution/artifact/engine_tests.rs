@@ -83,6 +83,7 @@ async fn engine_solid_state(ctx: &ExecutorContext, id: Uuid) -> anyhow::Result<E
 
     let Ok(OkWebSocketResponseData::Modeling {
         modeling_response: OkModelingCmdResponse::SceneGetEntityIds(scene),
+        ..
     }) = scene
     else {
         bail!("scene membership query for {id} must succeed, received {scene:?}");
@@ -90,12 +91,14 @@ async fn engine_solid_state(ctx: &ExecutorContext, id: Uuid) -> anyhow::Result<E
     if scene.entity_ids.iter().flatten().any(|entity_id| *entity_id == id) {
         let Ok(OkWebSocketResponseData::Modeling {
             modeling_response: OkModelingCmdResponse::Solid3dGetBodyType(body_type),
+            ..
         }) = body_type
         else {
             bail!("body-type query for live entity {id} must succeed, received {body_type:?}");
         };
         let Ok(OkWebSocketResponseData::Modeling {
             modeling_response: OkModelingCmdResponse::Volume(volume),
+            ..
         }) = volume
         else {
             bail!("volume query for live entity {id} must succeed, received {volume:?}");

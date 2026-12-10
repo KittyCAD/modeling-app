@@ -190,7 +190,7 @@ impl WebSocketTransport {
                                 for (resp_id, batch_response) in responses {
                                     let id: uuid::Uuid = (*resp_id).into();
                                     match batch_response {
-                                        BatchResponse::Success { response } => {
+                                        BatchResponse::Success { response, .. } => {
                                             // If the id is in our ids of async commands, remove
                                             // it.
                                             response_information_for_read
@@ -200,6 +200,7 @@ impl WebSocketTransport {
                                                         success: true,
                                                         request_id: Some(id),
                                                         resp: OkWebSocketResponseData::Modeling {
+                                                            change_report: None,
                                                             modeling_response: response.clone(),
                                                         },
                                                     }),
@@ -376,7 +377,7 @@ impl WebSocketTransport {
                             // then send to the engine.
                             let send_via_binary = matches!(
                                 &req,
-                                WebSocketRequest::ModelingCmdReq(ModelingCmdReq {
+                                WebSocketRequest::ModelingCmdReq(ModelingCmdReq { report_changes: false,
                                     cmd: ModelingCmd::ImportFiles { .. },
                                     cmd_id: _,
                                 })
