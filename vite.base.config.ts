@@ -163,7 +163,11 @@ export function pluginHotRestart(command: 'reload' | 'restart'): Plugin {
   }
 }
 
-export function indexHtmlCsp(enabled: boolean): Plugin {
+export function indexHtmlCsp(
+  enabled: boolean,
+  allowSlideEmbeds = true
+): Plugin {
+  const slideEmbedOrigin = 'https://examples.tldraw.com'
   const csp = [
     //  By default, only allow same origin.
     "default-src 'self'",
@@ -193,10 +197,7 @@ export function indexHtmlCsp(enabled: boolean): Plugin {
   const vercelCsp =
     csp
       .concat(vercelCspBase)
-      .concat([
-        // Disallow iframes. Iframes might access the parent electron state.
-        "frame-src 'none'",
-      ])
+      .concat([`frame-src ${slideEmbedOrigin}`])
       .concat([cspScriptBase])
       .concat(cspReporting)
       .join('; ') + ';'
@@ -235,7 +236,7 @@ export function indexHtmlCsp(enabled: boolean): Plugin {
               .concat(vercelCspBase)
               .concat([
                 // vercel.live is used for feedback scripts in preview deployments.
-                "frame-src 'self' https://vercel.live",
+                `frame-src 'self' https://vercel.live ${slideEmbedOrigin}`,
                 `${cspScriptBase} https://vercel.live/_next-live/feedback/feedback.js 'unsafe-eval'`,
               ])
               .concat(cspReporting)
@@ -261,7 +262,14 @@ export function indexHtmlCsp(enabled: boolean): Plugin {
         return html.replace(
           indexHtmlRegex,
           `<meta http-equiv="Content-Security-Policy" content="${
-            csp.concat([cspScriptBase]).join('; ') + ';'
+            csp
+              .concat([
+                allowSlideEmbeds
+                  ? `frame-src ${slideEmbedOrigin}`
+                  : "frame-src 'none'",
+                cspScriptBase,
+              ])
+              .join('; ') + ';'
           }">`
         )
       }

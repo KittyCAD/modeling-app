@@ -11,7 +11,7 @@ export function createEditorHistory(
     target: EventTarget | null
   ) => {
     if (!(target instanceof Element)) return false
-    if (instance.codeView.peek()?.dom.contains(target)) return false
+    if (target.closest('[data-editor-code]')) return false
     return (
       target instanceof HTMLTextAreaElement ||
       (target instanceof HTMLInputElement &&

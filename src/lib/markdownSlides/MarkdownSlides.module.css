@@ -1,0 +1,200 @@
+.themedCanvas {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+  overflow: hidden;
+  contain: paint;
+}
+
+.themedCanvas :global(.reveal) {
+  min-height: 100%;
+  font-family: var(--r-main-font, inherit);
+  font-size: var(--r-main-font-size, var(--slide-body-size, 1rem));
+  color: var(--r-main-color, inherit);
+}
+
+.themedCanvas .customCanvas {
+  min-height: 0;
+}
+
+.themedCanvas :global(.parsed-markdown) {
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.themedCanvas :global(.parsed-markdown) :is(h1, h2, h3, h4, h5, h6) {
+  font-family: var(--r-heading-font, inherit);
+  font-weight: var(--r-heading-font-weight, 700);
+  line-height: var(--r-heading-line-height, inherit);
+  letter-spacing: var(--r-heading-letter-spacing, inherit);
+  color: var(--r-heading-color, inherit);
+}
+
+.themedCanvas :global(.parsed-markdown) a {
+  color: var(--r-link-color, inherit);
+}
+
+.themedCanvas :global(.parsed-markdown) a:hover {
+  color: var(--r-link-color-hover, var(--r-link-color, inherit));
+}
+
+.themedCanvas :global(.parsed-markdown) :is(pre, code) {
+  font-family: var(--r-code-font, monospace);
+}
+
+.presentation {
+  --slide-body-size: 24px;
+
+  background: #15191f;
+  color: #f1f4f8;
+}
+
+.presentationStage {
+  position: absolute;
+  inset-block-start: 50%;
+  inset-inline-start: 50%;
+  width: 960px;
+  transform: translate(-50%, -50%) scale(var(--slide-scale, 1));
+}
+
+.presentationSlide {
+  position: relative;
+  align-content: center;
+  min-block-size: 420px;
+  padding: 24px 30px;
+}
+
+.presentationExit,
+.presentationNavigation {
+  position: absolute;
+  inset-inline-end: max(12px, env(safe-area-inset-right));
+  display: flex;
+  gap: 4px;
+  color: var(--r-link-color, #c8d4e0);
+}
+
+.presentationProgress {
+  position: absolute;
+  inset-inline-start: 0;
+  inset-block-end: 0;
+  width: 100%;
+  height: 2px;
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--r-link-color, #c8d4e0);
+}
+
+.presentationProgress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.presentationProgress::-webkit-progress-value {
+  background: currentColor;
+}
+
+.presentationProgress::-moz-progress-bar {
+  background: currentColor;
+}
+
+.presentationExit {
+  inset-block-start: max(12px, env(safe-area-inset-top));
+}
+
+.presentationNavigation {
+  inset-block-end: max(12px, env(safe-area-inset-bottom));
+}
+
+.presentationButton {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: inherit;
+}
+
+.presentationButton:not([aria-disabled="true"]):hover,
+.presentationButton:focus-visible {
+  border-color: currentColor;
+  background-color: color-mix(in srgb, currentColor 10%, transparent);
+}
+
+.presentationButton[aria-disabled="true"] {
+  opacity: 0.35;
+}
+
+.presentationChevron {
+  display: block;
+  width: 17px;
+  height: 17px;
+  border: solid currentColor;
+  border-width: 4px 4px 0 0;
+  border-radius: 2px;
+  transform: rotate(45deg);
+}
+
+.presentationChevron[data-direction="previous"] {
+  transform: rotate(-135deg);
+}
+.slideDeck :global(.parsed-markdown) ul {
+  list-style-type: disc;
+}
+
+.slideDeck :global(.parsed-markdown) ol {
+  list-style-type: decimal;
+}
+
+.slideDeck :global(.parsed-markdown) :is(ul, ol) > li {
+  list-style-type: inherit;
+}
+
+.slideDeck :global(.parsed-markdown) pre {
+  background-color: var(
+    --r-code-background,
+    color-mix(in srgb, currentColor 9%, transparent)
+  );
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.slideDeck :global(.parsed-markdown) pre code {
+  display: block;
+  padding: 0.72em 0.95em;
+  color: inherit;
+  white-space: inherit;
+}
+
+.slideDeck :global(.parsed-markdown) pre:has(> code) {
+  padding: 0;
+}
+
+.slideDeck iframe[data-slide-embed] {
+  display: block;
+  max-width: 100%;
+  margin-block: 0.5em;
+  border: 0;
+}
+
+.slideDeck
+  :global(.parsed-markdown)
+  pre
+  :global(.token:is(.keyword, .function, .string)) {
+  @apply text-primary;
+}
+
+.inlineCanvas {
+  display: flex;
+  flex-direction: column;
+}
+
+.inlineSlide {
+  width: 100%;
+  margin-block: auto;
+}
+
+.inlineSlide > section:has(h1):has(img) {
+  min-block-size: 420px;
+  align-content: center;
+}
