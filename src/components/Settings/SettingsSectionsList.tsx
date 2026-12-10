@@ -6,15 +6,19 @@ import {
   shouldHideSetting,
 } from '@src/lib/settings/settingsUtils'
 import { userFeaturesContextHas } from '@src/machines/userFeaturesMachine'
+import type { SettingsPage } from '@src/registry/contracts/settingsPages'
+import { Link } from 'react-router-dom'
 
 interface SettingsSectionsListProps {
   searchParamTab: SettingsLevel
   scrollRef: React.RefObject<HTMLDivElement | null>
+  pluginPages?: readonly SettingsPage[]
 }
 
 export function SettingsSectionsList({
   searchParamTab,
   scrollRef,
+  pluginPages = [],
 }: SettingsSectionsListProps) {
   const { settings, userFeatures } = useApp()
   const context = settings.useSettings()
@@ -49,6 +53,25 @@ export function SettingsSectionsList({
           {formatSettingsLabel(category)}
         </button>
       ))}
+      {pluginPages.length > 0 && (
+        <nav
+          aria-label="Community plugins"
+          className="flex flex-col gap-2 px-1"
+        >
+          <span className="text-xs font-semibold text-2">
+            Community plugins
+          </span>
+          {pluginPages.map((page) => (
+            <Link
+              key={page.id}
+              className="break-words"
+              to={`?tab=user#${encodeURIComponent(page.id)}`}
+            >
+              {page.title}
+            </Link>
+          ))}
+        </nav>
+      )}
       <button
         onClick={() =>
           scrollRef.current?.querySelector(`#settings-resets`)?.scrollIntoView({
