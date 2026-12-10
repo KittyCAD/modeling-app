@@ -69,6 +69,24 @@ npm run tronb:package:prod
 
 This will use electron-builder to generate runnable artifacts in the `out` directory (eg. `Zoo Design Studio.app` on macOS and `Zoo Design Studio.exe` on Windows). The regular sign-in flow should work as expected.
 
+#### Optional Rust build cache
+
+[sccache](https://github.com/mozilla/sccache) can reuse eligible Rust
+compilation results across builds and worktrees. After installing it, you can
+enable it for your user by adding the following to `~/.cargo/config.toml`:
+
+```toml
+[build]
+rustc-wrapper = "sccache"
+```
+
+This applies to all Cargo projects for your user, including `npm run build:wasm`.
+Cargo looks for `sccache` on your PATH, and builds will fail if it is not
+available. Run `sccache --show-stats` to see cache activity. Cache reuse depends
+on the build configuration and paths; incremental compilations and linking are
+not always cacheable. See the [sccache Rust documentation](https://github.com/mozilla/sccache/blob/main/docs/Rust.md)
+for details.
+
 ## Shipping releases
 
 Create a new issue using the **Release** issue template: https://github.com/KittyCAD/modeling-app/issues/new?template=release.md
