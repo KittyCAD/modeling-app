@@ -16,6 +16,7 @@ import {
 } from '@src/lib/communityPlugins/presentation'
 import {
   MAX_PLUGIN_SOURCE_LENGTH,
+  isRustPluginPath,
   parsePluginManifest,
   type PluginManifest,
 } from '@src/lib/communityPlugins/source'
@@ -24,17 +25,24 @@ import { isErr } from '@src/lib/trap'
 
 const panel = 'rounded-xl border b-4 bg-default p-5'
 const field = 'w-full rounded-md border b-4 bg-default px-2 py-1.5 text-sm'
-export function PluginAuthoring({ editor }: { editor: Editor }) {
+export function PluginAuthoring({
+  editor,
+  compiledManifest,
+}: {
+  editor: Editor
+  compiledManifest?: PluginManifest
+}) {
   useSignals()
   const source = editor.contents.value
   const readOnly = editor.readOnly.value
   const [error, setError] = useState<string>()
   const path = editor.src.value
+  const rust = isRustPluginPath(path)
   const parsed =
-    source.length <= MAX_PLUGIN_SOURCE_LENGTH
+    !rust && source.length <= MAX_PLUGIN_SOURCE_LENGTH
       ? parsePluginManifest(source)
       : undefined
-  const manifest = isErr(parsed) ? undefined : parsed
+  const manifest = rust ? compiledManifest : isErr(parsed) ? undefined : parsed
   function apply(edit: ReturnType<typeof editBuilderManifest>) {
     if (editor.readOnly.peek() || editor.signal.aborted) return
     if (editor.contents.peek() !== source) {
@@ -90,7 +98,7 @@ export function PluginAuthoring({ editor }: { editor: Editor }) {
               {path ?? 'Unsaved source'}
             </span>
           </p>
-          {manifest && (
+          {manifest && !rust && (
             <details className="mt-4">
               <summary className={`${pluginButton} cursor-pointer list-none`}>
                 Edit profile
@@ -99,7 +107,7 @@ export function PluginAuthoring({ editor }: { editor: Editor }) {
                 key={JSON.stringify(manifest)}
                 manifest={manifest}
                 readOnly={readOnly}
-                save={(next) => apply(editBuilderManifest(source, next))}
+                save={(next) => apply(editBuilderManifest(source, next, path))}
               />
             </details>
           )}
@@ -134,7 +142,7 @@ export function PluginAuthoring({ editor }: { editor: Editor }) {
         </section>
       ) : (
         <>
-          {manifest && (
+          {manifest && !rust && (
             <>
               <section
                 className={panel}
@@ -163,14 +171,18 @@ export function PluginAuthoring({ editor }: { editor: Editor }) {
                           className="mt-1 accent-primary"
                           onChange={(event) =>
                             apply(
-                              editBuilderManifest(source, {
-                                ...manifest,
-                                permissions: event.target.checked
-                                  ? [...manifest.permissions, permission]
-                                  : manifest.permissions.filter(
-                                      (item) => item !== permission
-                                    ),
-                              })
+                              editBuilderManifest(
+                                source,
+                                {
+                                  ...manifest,
+                                  permissions: event.target.checked
+                                    ? [...manifest.permissions, permission]
+                                    : manifest.permissions.filter(
+                                        (item) => item !== permission
+                                      ),
+                                },
+                                path
+                              )
                             )
                           }
                         />

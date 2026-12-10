@@ -20,7 +20,9 @@ export interface CommunityContributionAdapter {
       namespace: string
       manifest: PluginManifest
       invoke: PluginRuntime['invoke']
+      invokeAsync?: PluginRuntime['invokeAsync']
       invokeData: PluginRuntime['invokeData']
+      invokeDataAsync?: PluginRuntime['invokeDataAsync']
       hasCallback: PluginRuntime['hasCallback']
       granted: (permission: string) => boolean
       owner: CommunityContributionOwner
@@ -64,7 +66,9 @@ export function prepareContributions(
       namespace,
       manifest,
       invoke: runtime.invoke,
+      invokeAsync: runtime.invokeAsync,
       invokeData: runtime.invokeData,
+      invokeDataAsync: runtime.invokeDataAsync,
       hasCallback: runtime.hasCallback,
       granted: (permission) =>
         manifest.permissions.includes(permission) && grants.has(permission),

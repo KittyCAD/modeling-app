@@ -21,7 +21,12 @@ import {
   compilePlugin,
   type PluginSource,
 } from '@src/lib/communityPlugins/source'
-import type { PluginRuntime } from '@src/lib/communityPlugins/runtime'
+import {
+  createPluginRuntime,
+  type PluginRuntime,
+} from '@src/lib/communityPlugins/runtime'
+import { readRustBuild } from '@src/lib/communityPlugins/rustCompiler'
+import { base64ToBytes, bytesToBase64 } from '@src/lib/base64'
 import type { SettingValue } from '@zoo/zds-plugin'
 import type { SettingsPage } from '@src/registry/contracts/settingsPages'
 import {
@@ -49,6 +54,7 @@ export function createPluginInstallations({
   readSource,
   publish,
   notify,
+  checkContributions,
   getSettingsPage = () => undefined,
 }: {
   storage: () => Promise<PluginStorage>
@@ -60,6 +66,12 @@ export function createPluginInstallations({
     grants?: ReadonlySet<string>
   ) => Promise<Error | undefined>
   notify: (message: string) => void
+  checkContributions?: (
+    id: string,
+    runtime: PluginRuntime,
+    source: PluginSource,
+    grants: ReadonlySet<string>
+  ) => Error | undefined
   getSettingsPage?: (id: string) => SettingsPage | undefined
 }) {
   const entries = signal<readonly InstalledPlugin[]>([])
@@ -179,11 +191,17 @@ export function createPluginInstallations({
       const compiled =
         supplied ??
         buffer ??
-        (await compilePlugin(
-          installation.source.kind === 'snapshot'
-            ? installation.source.contents
-            : await readSource(installation.source.path)
-        ))
+        (await (installation.source.kind === 'snapshot' &&
+        installation.source.wasm
+          ? readRustBuild(
+              installation.source.contents,
+              base64ToBytes(installation.source.wasm)
+            )
+          : compilePlugin(
+              installation.source.kind === 'snapshot'
+                ? installation.source.contents
+                : await readSource(installation.source.path)
+            )))
       if (disposed || entry.epoch !== epoch || entry.suspended) return
       if (isErr(compiled)) {
         entry.review.value = undefined
@@ -268,6 +286,8 @@ export function createPluginInstallations({
       approved: ReadonlySet<string>
     ) =>
       enqueue(async () => {
+        if (source.kind === 'rust' && mode !== 'snapshot')
+          return new Error('Install Rust plugins as compiled snapshots.')
         if (
           source.manifest.permissions.some(
             (permission) =>
@@ -300,11 +320,33 @@ export function createPluginInstallations({
           enabled: true,
           source:
             mode === 'snapshot'
-              ? { kind: mode, contents: source.source }
+              ? {
+                  kind: mode,
+                  contents: source.source,
+                  ...(source.kind === 'rust'
+                    ? { wasm: bytesToBase64(source.wasm) }
+                    : {}),
+                }
               : { kind: mode, path: path! },
         }
         const permissions =
           source.manifest.permissions.filter(isPluginPermission)
+        if (source.kind === 'rust') {
+          const grants = new Set(permissions)
+          const runtime = await createPluginRuntime(source, grants, notify)
+          if (isErr(runtime)) return runtime
+          try {
+            const failure = checkContributions?.(
+              installation.id,
+              runtime,
+              source,
+              grants
+            )
+            if (failure || disposed) return failure
+          } finally {
+            runtime.dispose()
+          }
+        }
         const failed = await save({
           ...snapshot.preferences,
           installations: previous.length

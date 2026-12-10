@@ -6,6 +6,7 @@ import {
   type QuickJSHandle,
 } from 'quickjs-emscripten-core'
 import type { PluginSource } from '@src/lib/communityPlugins/source'
+import { createRustRuntime } from '@src/lib/communityPlugins/rustRuntime'
 import type { PluginPermission } from '@src/lib/communityPlugins/persistence'
 import { isErr } from '@src/lib/trap'
 import {
@@ -26,10 +27,15 @@ export interface PluginRuntime {
   >
   hasCallback: (callback: number) => boolean
   invoke: (callback: number) => Error | undefined
+  invokeAsync?: (callback: number) => Promise<Error | undefined>
   invokeData: (
     callback: number,
     input: Record<string, unknown>
   ) => { value: unknown } | Error
+  invokeDataAsync?: (
+    callback: number,
+    input: Record<string, unknown>
+  ) => Promise<{ value: unknown } | Error>
   dispose: () => void
 }
 
@@ -109,6 +115,13 @@ export async function createPluginRuntime(
   readSetting: ReadPluginSetting = (key, contributions) =>
     readPluginSetting(contributions, key)
 ): Promise<PluginRuntime | Error> {
+  if (source.kind === 'rust') {
+    try {
+      return await createRustRuntime(source, grants, notify)
+    } catch (cause) {
+      return isErr(cause) ? cause : new Error(String(cause))
+    }
+  }
   let vm: QuickJSContext | undefined
   let bridge: QuickJSHandle | undefined
   let active = false

@@ -21,7 +21,7 @@ export function base64ToBytes(base64: string) {
   return Uint8Array.from(binString, (m) => m.codePointAt(0)!)
 }
 
-function bytesToBase64(bytes: Uint8Array) {
+export function bytesToBase64(bytes: Uint8Array) {
   const binString = Array.from(bytes, (byte) =>
     String.fromCodePoint(byte)
   ).join('')

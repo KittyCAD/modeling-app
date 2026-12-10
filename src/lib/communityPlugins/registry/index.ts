@@ -25,13 +25,19 @@ import {
 import { readCommandContribution } from '@src/lib/communityPlugins/commandContribution'
 import { createCommunityDocumentAdapters } from '@src/lib/communityPlugins/documentContributions'
 import { observations as projectObservations } from '@src/lib/projectSession/next/contract'
-import { pluginCompiler } from '@src/lib/communityPlugins/executor'
+import {
+  pluginCompiler,
+  rustPluginCompiler,
+} from '@src/lib/communityPlugins/executor'
 import { PluginBuilder } from '@src/lib/communityPlugins/PluginBuilder'
 import {
   createPluginSession,
   type PluginSession,
 } from '@src/lib/communityPlugins/session'
-import { matchesPluginSource } from '@src/lib/communityPlugins/source'
+import {
+  isRustPluginPath,
+  matchesPluginSource,
+} from '@src/lib/communityPlugins/source'
 import {
   editorCapabilityFacet,
   editorViewsFacet,
@@ -56,7 +62,10 @@ import { factory, contribute, slot, provide, type Extension } from 'plankton'
 const commandAdapter: CommunityContributionAdapter = {
   kind: 'command',
   requiredPermissions: [],
-  prepare: (value, { namespace, invoke, hasCallback, manifest }) => {
+  prepare: (
+    value,
+    { namespace, invoke, invokeAsync, hasCallback, manifest }
+  ) => {
     const command = readCommandContribution(value)
     if (isErr(command)) return command
     const { id, title, callback } = command
@@ -71,8 +80,16 @@ const commandAdapter: CommunityContributionAdapter = {
       scopes: GLOBAL_COMMAND_SCOPES,
       needsReview: false,
       onSubmit: () => {
-        const error = invoke(callback)
-        if (error) trap(error)
+        if (invokeAsync) {
+          void invokeAsync(callback)
+            .then((failure) => {
+              if (failure) trap(failure)
+            })
+            .catch(reportRejection)
+        } else {
+          const error = invoke(callback)
+          if (error) trap(error)
+        }
       },
     })
   },
@@ -165,6 +182,17 @@ export const createCommunityPluginsExtension = (storage?: PluginStorage) =>
             kind: 'community',
             installationId: id,
           }),
+        checkContributions: (id, runtime, source, grants) => {
+          const items = prepareContributions(
+            runtime,
+            source.manifest,
+            `community.installed-${id}`,
+            grants,
+            adapters.value,
+            { kind: 'community', installationId: id }
+          )
+          return isErr(items) ? items : undefined
+        },
         getSettingsPage: (id) =>
           settingsPages.value.find(
             (page) =>
@@ -213,7 +241,8 @@ export const createCommunityPluginsExtension = (storage?: PluginStorage) =>
             const path = editor.src.value
             const update = compiled ?? completion.error
             untracked(() => {
-              if (compiled) void session.update(compiled).catch(reportRejection)
+              if (compiled?.kind === 'javascript')
+                void session.update(compiled).catch(reportRejection)
               if (path && update)
                 installations.updateDevelopment(path, update, editor.id)
             })
@@ -249,14 +278,20 @@ export const createCommunityPluginsExtension = (storage?: PluginStorage) =>
         matches: matchesPluginSource,
         Component: ({ context }) => {
           useSignals()
-          const completion = context.executor.result(pluginCompiler).value
+          const path = context.executor.editor.src.value
+          const compiler = isRustPluginPath(path)
+            ? rustPluginCompiler
+            : pluginCompiler
+          const completion = context.executor.result(compiler).value
           return createElement(PluginBuilder, {
             source: completion.stale ? undefined : completion.data?.source,
             error: completion.stale ? undefined : completion.error,
             session: context.session,
             installations,
-            path: context.executor.editor.src.value,
+            path,
             editor: context.executor.editor,
+            build: () => context.executor.run(rustPluginCompiler),
+            building: completion.running,
           })
         },
       })
@@ -315,6 +350,7 @@ export const createCommunityPluginsExtension = (storage?: PluginStorage) =>
           withProjectShellFeature(
             [
               contribute(executorCapabilityFacet, () => pluginCompiler),
+              contribute(executorCapabilityFacet, () => rustPluginCompiler),
               contribute(editorCapabilityFacet, () => capability),
               contribute(editorViewsFacet, () => builder),
               ...slideShortcuts.items,

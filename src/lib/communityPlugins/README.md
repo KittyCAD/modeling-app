@@ -15,6 +15,9 @@ choose **Open settings** on the installed plugin's card or search Settings for
 **Greeting**. Edit the field under **User > Community plugins** and choose
 **Save Greeting**. The Plugins tab manages activation, grants, and uninstall.
 
+The [plugin API v1 contract](../../../packages/zds-plugin/API-V1.md)
+defines the authoring interfaces, permissions, and Rust artifact format.
+
 ## Try Plugin Builder
 
 Choose **Edit profile** inside the plugin header to change its metadata. The
@@ -86,6 +89,28 @@ highlighting for JavaScript, TypeScript, JSX, and TSX, including plugin sources.
 Sucrase strips TypeScript and emits a CommonJS module evaluated inside QuickJS.
 There is no host `require`: runtime imports fail activation. No npm installation,
 build scripts, native modules, or remote modules execute on the author's behalf.
+
+### Install a Rust plugin
+
+Open [count-lines.zds.rs](../../../examples/community-plugins/count-lines.zds.rs)
+in a browser project and choose **Plugin Builder**. Click **Build for
+installation**, approve the requested permissions, and click **Install plugin**.
+Open a Markdown file and choose **Line count** in its editor mode selector.
+
+Author a single `.zds.rs` file using the typed
+[Rust SDK](../../../packages/zds-plugin/rust/src/lib.rs). Use `PluginMetadata`
+to declare identity and permissions, and register executors and editor views
+in `activate`. The `export_plugin!` macro generates the Wasm entry points and
+puts metadata in a Wasm section that Builder reads before activation.
+
+Builder sends the editor's Rust source to the compiler only when requested.
+The compiler uses a pinned Rust toolchain and SDK. A successful installation
+stores the compiled build. Launching ZDS again uses that build, and changing
+the source requires an explicit rebuild. Diagnostics include the source line
+and column so authors can correct the file in Code.
+
+For local browser testing and hosting setup, see the
+[compiler service README](../../../scripts/rust-plugin-compiler/README.md).
 
 ## Contribution boundary
 

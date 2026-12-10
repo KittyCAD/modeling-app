@@ -8,16 +8,27 @@ import {
 
 export type PluginManifest = PluginMetadata
 
-export interface PluginSource {
+interface PluginSourceText {
   manifest: PluginManifest
   source: string
-  javascript: string
 }
+
+export type PluginSource = PluginSourceText &
+  (
+    | { kind: 'javascript'; javascript: string }
+    | { kind: 'rust'; wasm: Uint8Array }
+  )
 
 export const MAX_PLUGIN_SOURCE_LENGTH = 128_000
 
-export const matchesPluginSource = ({ src }: { src: string }) =>
+export const matchesJavaScriptPluginSource = ({ src }: { src: string }) =>
   /\.zds\.[jt]s$/i.test(src)
+
+export const isRustPluginPath = (src?: string) =>
+  !!src && /\.zds\.rs$/i.test(src)
+
+export const matchesPluginSource = ({ src }: { src: string }) =>
+  isRustPluginPath(src) || matchesJavaScriptPluginSource({ src })
 
 export function parsePluginManifest(source: string): PluginManifest | Error {
   if (source.length > MAX_PLUGIN_SOURCE_LENGTH)
@@ -76,7 +87,7 @@ export function readManifestFields(value: unknown): PluginManifest | Error {
 /** Compilation inspects source but never executes it. Type-only SDK imports disappear here. */
 export async function compilePlugin(
   source: string
-): Promise<PluginSource | Error> {
+): Promise<Extract<PluginSource, { kind: 'javascript' }> | Error> {
   const manifest = parsePluginManifest(source)
   if (isErr(manifest)) return manifest
   try {
@@ -85,7 +96,7 @@ export async function compilePlugin(
       transforms: ['typescript', 'imports'],
       filePath: `${manifest.id}.zds.ts`,
     })
-    return { manifest, javascript: code, source }
+    return { kind: 'javascript', manifest, javascript: code, source }
   } catch (cause) {
     return new Error(
       `Plugin compilation failed: ${isErr(cause) ? cause.message : String(cause)}`

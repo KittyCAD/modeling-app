@@ -40,3 +40,10 @@ it.each(['hello.zds.ts', 'hello.zds.js'])(
       expect(withProfile).toContain('} satisfies Plugin')
   }
 )
+
+it('starts Rust plugins with typed metadata and an activation function', () => {
+  const source = createBuilderSource('hello.zds.rs')
+  expect(source).toContain('const METADATA: PluginMetadata')
+  expect(source).toContain('export_plugin!(METADATA, activate)')
+  expect(source).not.toContain('extern "C"')
+})

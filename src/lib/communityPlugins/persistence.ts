@@ -1,3 +1,4 @@
+import { MAX_RUST_PLUGIN_BYTES } from '@src/lib/communityPlugins/rustGuest'
 import { REGEXP_UUIDV4 } from '@src/lib/constants'
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -50,7 +51,7 @@ export interface PluginInstallation {
   description?: string
   enabled: boolean
   source:
-    | { kind: 'snapshot'; contents: string }
+    | { kind: 'snapshot'; contents: string; wasm?: string }
     | { kind: 'development'; path: string }
 }
 
@@ -135,9 +136,23 @@ export function parsePluginPreferences(
         item.source.kind === 'snapshot' &&
         typeof item.source.contents === 'string' &&
         item.source.contents.length <= 128_000
-      )
-        source = { kind: 'snapshot', contents: item.source.contents }
-      else if (
+      ) {
+        const wasm = item.source.wasm
+        if (
+          wasm !== undefined &&
+          (typeof wasm !== 'string' ||
+            wasm.length === 0 ||
+            wasm.length > 4 * Math.ceil(MAX_RUST_PLUGIN_BYTES / 3) ||
+            wasm.length % 4 !== 0 ||
+            !/^[A-Za-z0-9+/]+={0,2}$/.test(wasm))
+        )
+          return new Error('Invalid Rust plugin build reference.')
+        source = {
+          kind: 'snapshot',
+          contents: item.source.contents,
+          ...(wasm === undefined ? {} : { wasm }),
+        }
+      } else if (
         item.source.kind === 'development' &&
         typeof item.source.path === 'string' &&
         item.source.path.trim() &&

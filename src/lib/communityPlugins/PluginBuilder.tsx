@@ -4,7 +4,10 @@ import { CustomIcon } from '@src/components/CustomIcon'
 import { PluginContributionSummary } from '@src/lib/communityPlugins/PluginContributionSummary'
 import { PluginAuthoring } from '@src/lib/communityPlugins/PluginAuthoring'
 import type { Editor } from '@src/lib/editors/registry/contract'
-import type { PluginSource } from '@src/lib/communityPlugins/source'
+import {
+  isRustPluginPath,
+  type PluginSource,
+} from '@src/lib/communityPlugins/source'
 import type { PluginSession } from '@src/lib/communityPlugins/session'
 import type { PluginInstallations } from '@src/lib/communityPlugins/installations'
 import {
@@ -26,6 +29,8 @@ export function PluginBuilder({
   installations,
   path,
   editor,
+  build,
+  building,
 }: {
   source: PluginSource | undefined
   error: Error | undefined
@@ -33,11 +38,14 @@ export function PluginBuilder({
   installations: PluginInstallations
   path: string | undefined
   editor: Editor
+  build: () => Promise<unknown>
+  building: boolean
 }) {
   useSignals()
   const builderId = useId()
   const [approvedPermissions, setApprovedPermissions] = useState<string>()
   const permissions = source?.manifest.permissions ?? []
+  const rust = isRustPluginPath(path)
   const notificationsOnly =
     permissions.length === 1 && permissions[0] === 'ui.notify'
   const approvalLabel = notificationsOnly
@@ -50,7 +58,7 @@ export function PluginBuilder({
   ])
   const approved =
     permissions.length === 0 || approvedPermissions === permissionKey
-  const canPreview = !!source && !error && supported && approved
+  const canPreview = !!source && !error && supported && approved && !building
   const canInstall =
     canPreview && installations.ready.value && !installations.busy.value
   const running = session.status.value === 'Running'
@@ -59,7 +67,7 @@ export function PluginBuilder({
   )
   const installedMode = installed?.installation.source.kind
   const install = (mode: 'snapshot' | 'development') => {
-    if (source)
+    if (canInstall && source)
       void session
         .stop()
         .then(() =>
@@ -74,12 +82,12 @@ export function PluginBuilder({
       className={`${styles.root} min-h-0 min-w-0 flex-1 overflow-y-auto bg-2 text-default`}
     >
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-5 py-7 sm:px-8">
-        <PluginAuthoring editor={editor} />
+        <PluginAuthoring editor={editor} compiledManifest={source?.manifest} />
         {(editor.contents.value.trim() || session.published.value) && (
           <PluginContributionSummary session={session} source={source} />
         )}
 
-        {error && editor.contents.value.trim() && (
+        {error && !building && editor.contents.value.trim() && (
           <div
             role="alert"
             className="rounded-lg border b-4 bg-default p-4 text-sm"
@@ -89,10 +97,29 @@ export function PluginBuilder({
               {error.message}
             </p>
             <p className="mt-2 text-2">
-              Switch to Code to fix the source. Any previous working instance
-              stays available.
+              {rust
+                ? 'Edit the Rust source in Code, then build again.'
+                : 'Switch to Code to fix the source. Any previous working instance stays available.'}
             </p>
           </div>
+        )}
+
+        {rust && (
+          <section className="rounded-xl border b-4 bg-default p-5">
+            <h2 className="text-base font-semibold">Build Rust plugin</h2>
+            <p className="mt-2 text-sm text-2">
+              ZDS sends this Rust file to Zoo to build it. Review the requested
+              permissions before installing.
+            </p>
+            <button
+              type="button"
+              className={`${pluginPrimaryButton} mt-4`}
+              disabled={building || !editor.contents.value.trim()}
+              onClick={() => void build().catch(reportRejection)}
+            >
+              {building ? 'Building...' : 'Build for installation'}
+            </button>
+          </section>
         )}
 
         <section
@@ -193,8 +220,9 @@ export function PluginBuilder({
               </span>
             </div>
             <p className="mt-2 text-sm leading-6 text-2">
-              Run this build while you work. Successful edits reload
-              automatically.
+              {rust
+                ? 'Build the Rust source above to preview its contributions.'
+                : 'Run this build while you work. Successful edits reload automatically.'}
             </p>
             <div className="mt-4 flex flex-wrap gap-2">
               <button
@@ -234,9 +262,12 @@ export function PluginBuilder({
             </p>
             <div className="mt-4 border-t b-4 pt-4 text-xs leading-5 text-2">
               <p>Closing the source document stops the preview.</p>
-              <p className="mt-1">
-                Install a copy to keep its commands and edit its saved settings.
-              </p>
+              {!rust && (
+                <p className="mt-1">
+                  Install a copy to keep its commands and edit its saved
+                  settings.
+                </p>
+              )}
             </div>
           </section>
 
@@ -261,7 +292,9 @@ export function PluginBuilder({
                     : !installed
                       ? 'Not installed'
                       : installedMode === 'snapshot'
-                        ? 'Installed snapshot'
+                        ? rust
+                          ? 'Installed Rust build'
+                          : 'Installed snapshot'
                         : 'Installed for development'}
                 </p>
                 {installed && (
@@ -303,8 +336,9 @@ export function PluginBuilder({
                 </span>
               </div>
               <p className="mb-3 mt-2 text-sm leading-6 text-2">
-                Install this exact version. Later edits to the file won&apos;t
-                change this copy.
+                {rust
+                  ? 'Keep the compiled build. Updated source needs a new build.'
+                  : 'Install this exact version. Later edits to the file won’t change this copy.'}
               </p>
               <button
                 type="button"
@@ -312,43 +346,49 @@ export function PluginBuilder({
                 disabled={!canInstall}
                 onClick={() => install('snapshot')}
               >
-                {installedMode === 'snapshot'
-                  ? 'Update snapshot'
-                  : installed
-                    ? 'Switch to snapshot'
-                    : 'Install snapshot'}
+                {rust
+                  ? installed
+                    ? 'Update plugin'
+                    : 'Install plugin'
+                  : installedMode === 'snapshot'
+                    ? 'Update snapshot'
+                    : installed
+                      ? 'Switch to snapshot'
+                      : 'Install snapshot'}
               </button>
             </div>
-            <div className="border-t b-4 px-5 py-4">
-              <div className="flex items-center gap-2">
-                <CustomIcon
-                  name="code"
-                  aria-hidden="true"
-                  className="h-4 w-4 text-2"
-                />
-                <h3 className="text-sm font-semibold">Development</h3>
-              </div>
-              <p className="mb-3 mt-2 text-sm leading-6 text-2">
-                Follow edits in this file. On restart, load its saved source.
-              </p>
-              <button
-                type="button"
-                className={pluginButton}
-                disabled={!canInstall || !path}
-                onClick={() => install('development')}
-              >
-                {installedMode === 'development'
-                  ? 'Update development source'
-                  : installed
-                    ? 'Switch to development'
-                    : 'Install for development'}
-              </button>
-              {!path && (
-                <p className="mt-2 text-xs text-2">
-                  Save the source file to install for development.
+            {!rust && (
+              <div className="border-t b-4 px-5 py-4">
+                <div className="flex items-center gap-2">
+                  <CustomIcon
+                    name="code"
+                    aria-hidden="true"
+                    className="h-4 w-4 text-2"
+                  />
+                  <h3 className="text-sm font-semibold">Development</h3>
+                </div>
+                <p className="mb-3 mt-2 text-sm leading-6 text-2">
+                  Follow edits in this file. On restart, load its saved source.
                 </p>
-              )}
-            </div>
+                <button
+                  type="button"
+                  className={pluginButton}
+                  disabled={!canInstall || !path}
+                  onClick={() => install('development')}
+                >
+                  {installedMode === 'development'
+                    ? 'Update development source'
+                    : installed
+                      ? 'Switch to development'
+                      : 'Install for development'}
+                </button>
+                {!path && (
+                  <p className="mt-2 text-xs text-2">
+                    Save the source file to install for development.
+                  </p>
+                )}
+              </div>
+            )}
           </section>
         </div>
       </div>
