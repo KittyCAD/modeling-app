@@ -8,8 +8,8 @@ import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 test.use({ useTestSettings: true })
 
 test.describe('Import UI tests', { tag: '@web' }, () => {
-  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-    test(`shows toast when trying to sketch on imported face, and hovering over imported geometry should NOT highlight any code ${rendererTag}`, async ({
+  for (const streamRenderer of [false, true]) {
+    test(`shows toast when trying to sketch on imported face, and hovering over imported geometry should NOT highlight any code${streamRenderer ? ' @streamRenderer' : ''}`, async ({
       fs,
       page,
       homePage,
@@ -75,10 +75,9 @@ sketch002 = startSketchOn(extrude001, face = seg01)`)
         // The local cap of the body defined in main.kcl.
         const [, hoverOverNonImport] = await scene.makeSelectionHelpers({
           kind: 'bodyFace',
-          id:
-            rendererTag === '@localRenderer'
-              ? await getEndCapId(page, 'extrude001')
-              : undefined,
+          id: !streamRenderer
+            ? await getEndCapId(page, 'extrude001')
+            : undefined,
           stream: { x: 611, y: 364, format: 'pixels' },
         })
         await hoverOverNonImport()

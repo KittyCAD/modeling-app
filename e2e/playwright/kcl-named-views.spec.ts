@@ -154,64 +154,68 @@ test.describe('KCL named views', { tag: '@web' }, () => {
    * scene the reapply sends is covered by the unit tests, which can read the
    * batch; nothing in the DOM reports engine visibility.
    */
-  test(
-    'an edit leaves the active view marked',
-    { tag: '@localRenderer' },
-    async ({ fs, homePage, scene, toolbar, editor, page, folderSetupFn }) => {
-      await folderSetupFn((dir) => writeProject(dir, fs))
-      await homePage.openProject('named-views')
-      await scene.settled()
-      await toolbar.openPane(DefaultLayoutPaneID.NamedViews)
+  test('an edit leaves the active view marked', async ({
+    fs,
+    homePage,
+    scene,
+    toolbar,
+    editor,
+    page,
+    folderSetupFn,
+  }) => {
+    await folderSetupFn((dir) => writeProject(dir, fs))
+    await homePage.openProject('named-views')
+    await scene.settled()
+    await toolbar.openPane(DefaultLayoutPaneID.NamedViews)
 
-      const rows = page
-        .locator(VIEW_SWITCHER_PANE)
-        .getByTestId('named-view-row')
-      const top = rows.filter({ hasText: 'Top' })
+    const rows = page.locator(VIEW_SWITCHER_PANE).getByTestId('named-view-row')
+    const top = rows.filter({ hasText: 'Top' })
 
-      await top.getByRole('button', { name: 'Apply Top', exact: true }).click()
-      await expect(top).toHaveAttribute('data-active', 'true')
+    await top.getByRole('button', { name: 'Apply Top', exact: true }).click()
+    await expect(top).toHaveAttribute('data-active', 'true')
 
-      await editor.openPane()
-      await editor.replaceCode('', MAIN_KCL + SIDE_VIEW_KCL)
+    await editor.openPane()
+    await editor.replaceCode('', MAIN_KCL + SIDE_VIEW_KCL)
 
-      // The new row is the signal that the execution finished and the pane read
-      // the graph it produced.
-      await expect(rows.filter({ hasText: 'Side' })).toHaveCount(1)
-      await expect(top).toHaveAttribute('data-active', 'true')
-    }
-  )
+    // The new row is the signal that the execution finished and the pane read
+    // the graph it produced.
+    await expect(rows.filter({ hasText: 'Side' })).toHaveCount(1)
+    await expect(top).toHaveAttribute('data-active', 'true')
+  })
 
-  test(
-    'deleting the active view returns to Default View and says so',
-    { tag: '@localRenderer' },
-    async ({ fs, homePage, scene, toolbar, editor, page, folderSetupFn }) => {
-      await folderSetupFn((dir) => writeProject(dir, fs))
-      await homePage.openProject('named-views')
-      await scene.settled()
-      await toolbar.openPane(DefaultLayoutPaneID.NamedViews)
+  test('deleting the active view returns to Default View and says so', async ({
+    fs,
+    homePage,
+    scene,
+    toolbar,
+    editor,
+    page,
+    folderSetupFn,
+  }) => {
+    await folderSetupFn((dir) => writeProject(dir, fs))
+    await homePage.openProject('named-views')
+    await scene.settled()
+    await toolbar.openPane(DefaultLayoutPaneID.NamedViews)
 
-      const rows = page
-        .locator(VIEW_SWITCHER_PANE)
-        .getByTestId('named-view-row')
-      const top = rows.filter({ hasText: 'Top' })
-      const defaultView = rows.filter({ hasText: 'Default View' })
+    const rows = page.locator(VIEW_SWITCHER_PANE).getByTestId('named-view-row')
+    const top = rows.filter({ hasText: 'Top' })
+    const defaultView = rows.filter({ hasText: 'Default View' })
 
-      await top.getByRole('button', { name: 'Apply Top', exact: true }).click()
-      await expect(top).toHaveAttribute('data-active', 'true')
+    await top.getByRole('button', { name: 'Apply Top', exact: true }).click()
+    await expect(top).toHaveAttribute('data-active', 'true')
 
-      await editor.openPane()
-      await editor.replaceCode('', MAIN_KCL_WITHOUT_TOP)
+    await editor.openPane()
+    await editor.replaceCode('', MAIN_KCL_WITHOUT_TOP)
 
-      await expect(top).toHaveCount(0)
-      await expect(defaultView).toHaveAttribute('data-active', 'true')
-      await expect(
-        page.getByText('The view "Top" is no longer in this program.')
-      ).toBeVisible()
-    }
-  )
+    await expect(top).toHaveCount(0)
+    await expect(defaultView).toHaveAttribute('data-active', 'true')
+    await expect(
+      page.getByText('The view "Top" is no longer in this program.')
+    ).toBeVisible()
+  })
 
-  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-    test(`a Top view centres on its own target, not the current one ${rendererTag}`, async ({
+  for (const streamRenderer of [false, true]) {
+    test(`a Top view centres on its own target, not the current one${streamRenderer ? ' @streamRenderer' : ''}`, async ({
       fs,
       homePage,
       scene,
@@ -223,7 +227,7 @@ test.describe('KCL named views', { tag: '@web' }, () => {
       await folderSetupFn((dir) => writeTopTargetProject(dir, fs))
       await homePage.openProject('top-target')
       await scene.settled()
-      if (rendererTag === '@streamRenderer') await debugFixture.open()
+      if (streamRenderer) await debugFixture.open()
       const pane = page.locator(VIEW_SWITCHER_PANE)
       await expect(page.getByTestId(VIEW_SWITCHER_BUTTON)).toBeVisible()
       await expect(pane).toHaveCount(0)
@@ -236,15 +240,14 @@ test.describe('KCL named views', { tag: '@web' }, () => {
       await expect(pane.getByTestId('named-view-create')).toBeVisible()
       await expect(defaultView).toHaveAttribute('data-active', 'true')
 
-      if (rendererTag === '@streamRenderer')
-        await debugFixture.clearCommandLogs()
+      if (streamRenderer) await debugFixture.clearCommandLogs()
       await top
         .getByRole('button', { name: 'Apply TopAt', exact: true })
         .click()
       await expect(top).toHaveAttribute('data-active', 'true')
       await expect(defaultView).toHaveAttribute('data-active', 'false')
 
-      if (rendererTag === '@streamRenderer') {
+      if (streamRenderer) {
         // Top and bottom take the quaternion route rather than a look-at.
         await debugFixture.waitForCommandReceived('default_camera_set_view')
         await debugFixture.clearCommandLogs()
@@ -257,7 +260,7 @@ test.describe('KCL named views', { tag: '@web' }, () => {
         })
         await debugFixture.waitForCommandReceived('default_camera_get_settings')
       }
-      if (rendererTag === '@localRenderer') {
+      if (!streamRenderer) {
         await expect
           .poll(async () => (await scene.getCameraInfo()).position)
           .toEqual([10, 20, 100])
@@ -278,7 +281,7 @@ test.describe('KCL named views', { tag: '@web' }, () => {
       await expect(pane).toHaveCount(0)
     })
 
-    test(`an Isometric view uses its own target and distance ${rendererTag}`, async ({
+    test(`an Isometric view uses its own target and distance${streamRenderer ? ' @streamRenderer' : ''}`, async ({
       fs,
       homePage,
       scene,
@@ -290,17 +293,16 @@ test.describe('KCL named views', { tag: '@web' }, () => {
       await folderSetupFn((dir) => writeIsometricTargetProject(dir, fs))
       await homePage.openProject('isometric-target')
       await scene.settled()
-      if (rendererTag === '@streamRenderer') await debugFixture.open()
+      if (streamRenderer) await debugFixture.open()
       await toolbar.openPane(DefaultLayoutPaneID.NamedViews)
 
-      if (rendererTag === '@streamRenderer')
-        await debugFixture.clearCommandLogs()
+      if (streamRenderer) await debugFixture.clearCommandLogs()
       await page
         .locator(VIEW_SWITCHER_PANE)
         .getByRole('button', { name: 'Apply IsometricAt', exact: true })
         .click()
 
-      if (rendererTag === '@streamRenderer')
+      if (streamRenderer)
         await debugFixture.waitForCommandReceived('default_camera_set_view')
       await expect(async () => {
         const camera = await scene.getCameraInfo()

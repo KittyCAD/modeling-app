@@ -269,7 +269,7 @@ hide(profile)
 
 test(
   'local renderer keeps the dark background with SSAO on',
-  { tag: ['@web', '@localRenderer'] },
+  { tag: '@web' },
   async ({ page, folderSetupFn, fs, homePage, scene }) => {
     // With SSAO on, the background was white in dark mode. The web fixture's
     // seeded settings are not read, so set both explicitly.

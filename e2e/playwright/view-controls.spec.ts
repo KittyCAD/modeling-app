@@ -52,7 +52,7 @@ async function localAxisPosition(
 test.use({ useTestSettings: true })
 
 test.describe('Testing Gizmo', { tag: '@web' }, () => {
-  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
+  for (const streamRenderer of [false, true]) {
     const cases = [
       {
         testDescription: 'top view',
@@ -111,7 +111,7 @@ test.describe('Testing Gizmo', { tag: '@web' }, () => {
       axis,
       negative,
     } of cases) {
-      test(`check ${testDescription} ${rendererTag}`, async ({
+      test(`check ${testDescription}${streamRenderer ? ' @streamRenderer' : ''}`, async ({
         page,
         homePage,
         scene,
@@ -128,13 +128,13 @@ test.describe('Testing Gizmo', { tag: '@web' }, () => {
         await scene.waitForSketchButtonEnabled()
 
         // wait for execution done
-        if (rendererTag === '@streamRenderer') {
+        if (streamRenderer) {
           await debugFixture.open()
           await debugFixture.expectCommandLog(
             '[data-message-type="execution-done"]'
           )
         }
-        if (rendererTag === '@localRenderer') {
+        if (!streamRenderer) {
           await scene.waitForModelReady()
           await scene.moveCameraTo(
             { x: 3000, y: 3000, z: 3000 },
@@ -179,13 +179,12 @@ test.describe('Testing Gizmo', { tag: '@web' }, () => {
           )
         }
 
-        if (rendererTag === '@streamRenderer')
-          await debugFixture.clearCommandLogs()
+        if (streamRenderer) await debugFixture.clearCommandLogs()
         const gizmo = page.locator('[aria-label*=gizmo]')
         await expect(gizmo).toBeVisible()
         const clickTarget = gizmo.locator('canvas')
         let clickPosition: { x: number; y: number } = gizmoClickPosition
-        if (rendererTag === '@localRenderer') {
+        if (!streamRenderer) {
           await expect(async () => {
             clickPosition = await localAxisPosition(clickTarget, axis, negative)
           }).toPass({ timeout: 5_000 })
@@ -194,7 +193,7 @@ test.describe('Testing Gizmo', { tag: '@web' }, () => {
         await clickTarget.click({ position: clickPosition })
         await page.mouse.move(0, 0)
 
-        if (rendererTag === '@streamRenderer') {
+        if (streamRenderer) {
           // We use different camera commands for top/bottom cf. all others.
           if (['top view', 'bottom view'].includes(testDescription)) {
             await debugFixture.waitForCommandReceived('default_camera_set_view')
@@ -214,7 +213,7 @@ test.describe('Testing Gizmo', { tag: '@web' }, () => {
             'default_camera_get_settings'
           )
         }
-        if (rendererTag === '@localRenderer') {
+        if (!streamRenderer) {
           await expect
             .poll(() => scene.getCameraInfo())
             .toEqual({
@@ -248,7 +247,7 @@ test.describe('Testing Gizmo', { tag: '@web' }, () => {
       })
     }
 
-    test(`Context menu and popover menu ${rendererTag}`, async ({
+    test(`Context menu and popover menu${streamRenderer ? ' @streamRenderer' : ''}`, async ({
       page,
       homePage,
       scene,
@@ -272,13 +271,13 @@ test.describe('Testing Gizmo', { tag: '@web' }, () => {
       )
       await page.waitForTimeout(100)
       // wait for execution done
-      if (rendererTag === '@streamRenderer') {
+      if (streamRenderer) {
         await debugFixture.open()
         await debugFixture.expectCommandLog(
           '[data-message-type="execution-done"]'
         )
       }
-      if (rendererTag === '@localRenderer') {
+      if (!streamRenderer) {
         await scene.moveCameraTo(
           { x: 3000, y: 3000, z: 3000 },
           { x: 800, y: -152, z: 26 }
@@ -316,8 +315,7 @@ test.describe('Testing Gizmo', { tag: '@web' }, () => {
 
       // Now find and select the correct
       // view from the context menu
-      if (rendererTag === '@streamRenderer')
-        await debugFixture.clearCommandLogs()
+      if (streamRenderer) await debugFixture.clearCommandLogs()
       const gizmo = page.locator('[aria-label*=gizmo]')
       await gizmo.click({ button: 'right' })
       const buttonToTest = page.getByRole('button', {
@@ -326,7 +324,7 @@ test.describe('Testing Gizmo', { tag: '@web' }, () => {
       await expect(buttonToTest).toBeVisible()
       await buttonToTest.click()
 
-      if (rendererTag === '@streamRenderer') {
+      if (streamRenderer) {
         // Now assert we've moved to the correct view
         // Taken from the above test
         await debugFixture.waitForCommandReceived('default_camera_look_at')
@@ -341,7 +339,7 @@ test.describe('Testing Gizmo', { tag: '@web' }, () => {
         await debugFixture.waitForCommandReceived('default_camera_get_settings')
         await page.waitForTimeout(400)
       }
-      if (rendererTag === '@localRenderer') {
+      if (!streamRenderer) {
         await expect
           .poll(() => scene.getCameraInfo())
           .toEqual({

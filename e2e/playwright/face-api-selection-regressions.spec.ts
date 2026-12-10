@@ -67,8 +67,8 @@ helix001 = helix(
 )`
 
 test.describe('Face API selection regressions', { tag: '@web' }, () => {
-  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-    test(`2.9 fillets a generated Chamfer boundary edge ${rendererTag}`, async ({
+  for (const streamRenderer of [false, true]) {
+    test(`2.9 fillets a generated Chamfer boundary edge${streamRenderer ? ' @streamRenderer' : ''}`, async ({
       page,
       scene,
       modelingDialog,
@@ -111,8 +111,8 @@ test.describe('Face API selection regressions', { tag: '@web' }, () => {
     })
   }
 
-  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-    test(`2.10 fillets an outer Shell rim edge ${rendererTag}`, async ({
+  for (const streamRenderer of [false, true]) {
+    test(`2.10 fillets an outer Shell rim edge${streamRenderer ? ' @streamRenderer' : ''}`, async ({
       page,
       scene,
       modelingDialog,
@@ -152,8 +152,8 @@ test.describe('Face API selection regressions', { tag: '@web' }, () => {
     })
   }
 
-  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-    test(`2.12 surface-extrudes an untouched outer CSG edge ${rendererTag}`, async ({
+  for (const streamRenderer of [false, true]) {
+    test(`2.12 surface-extrudes an untouched outer CSG edge${streamRenderer ? ' @streamRenderer' : ''}`, async ({
       page,
       scene,
       modelingDialog,
@@ -221,7 +221,7 @@ test.describe('Face API selection regressions', { tag: '@web' }, () => {
     await expect(page.getByTestId('selection-status')).toContainText('1 helix')
   })
 
-  test('selects a standalone helix after opening Translate @localRenderer', async ({
+  test('selects a standalone helix after opening Translate', async ({
     page,
     scene,
     editor,

@@ -6,7 +6,7 @@ import { expect, test } from '@e2e/playwright/zoo-test'
 test.describe('Test network related behaviors', { tag: '@desktop' }, () => {
   test(
     'simulate network down and network little widget',
-    { tag: ['@skipLocalEngine', '@localRenderer'] },
+    { tag: '@skipLocalEngine' },
     async ({ page, homePage, toolbar, scene, cmdBar }) => {
       const networkToggleConnectedText = page.getByText(
         'Network health (Strong)'
