@@ -19,7 +19,7 @@ type Props = {
   readOnly: boolean
   busy: boolean
   scene: {
-    close: () => void
+    close?: () => void
     selectedBodies: Set<string>
     selectBodies: (names: string[]) => Error | undefined
   }
@@ -363,7 +363,7 @@ export function ModelTree({
   return (
     <section
       className="ifc-tree"
-      data-pane="true"
+      data-pane={Boolean(scene.close)}
       data-editing={editing}
       aria-label="Model Tree"
     >
@@ -395,14 +395,16 @@ export function ModelTree({
         >
           <Icon name="exportFile" /> {exporting ? 'Writing…' : 'Write IFC'}
         </button>
-        <button
-          className="it-close-pane"
-          aria-label="Hide model tree pane"
-          title="Hide model tree pane"
-          onClick={scene.close}
-        >
-          <Icon name="caretLeft" />
-        </button>
+        {scene.close && (
+          <button
+            className="it-close-pane"
+            aria-label="Hide model tree pane"
+            title="Hide model tree pane"
+            onClick={scene.close}
+          >
+            <Icon name="caretLeft" />
+          </button>
+        )}
       </header>
       <div className="it-columns">
         <section className="it-browser" aria-label="Hierarchy">

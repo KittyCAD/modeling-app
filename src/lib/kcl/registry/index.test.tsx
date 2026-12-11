@@ -39,7 +39,7 @@ import { kclExecutionSettingsExtension } from '@src/lib/kcl/scene/executionSetti
 import type { ModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
-import { openKclScene } from '@src/lib/kcl/scene/open'
+import { openKclScene, openKclGeometryExecution } from '@src/lib/kcl/scene/open'
 import { initialiseWasm } from '@src/lang/wasmUtils'
 import {
   readKclFileExtensions,
@@ -118,7 +118,10 @@ vi.mock('@src/lib/kcl/machine/host', () => ({
 vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
   LocalWebGPUSceneView: () => null,
 }))
-vi.mock('@src/lib/kcl/scene/open', () => ({ openKclScene: vi.fn() }))
+vi.mock('@src/lib/kcl/scene/open', () => ({
+  openKclScene: vi.fn(),
+  openKclGeometryExecution: vi.fn(),
+}))
 vi.mock('@src/lib/kcl/execution/nativeInputs', () => ({
   readKclVersion: vi.fn(async () => '3.0'),
   readKclFileExtensions: vi.fn(async () => ['kcl']),
@@ -762,11 +765,28 @@ it('shows stale tabs with Automatically Render Off and refreshes through the Ren
   }
 })
 
-it('opens a Model Tree as the only view and renders its own KCL capability', async () => {
+it('opens Model Tree as a full editor and executes KCL without a viewport', async () => {
   const resource = createTestKclScene()
-  vi.mocked(openKclScene).mockResolvedValue(resource)
-  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
-  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
+  vi.mocked(openKclScene).mockClear()
+  vi.mocked(resource.runtime.execute).mockResolvedValue({
+    ...resource.runtime.state.peek(),
+    variables: {
+      ifcModel: {
+        type: 'Object',
+        constrainable: false,
+        value: {
+          id: { type: 'String', value: 'project' },
+          kind: { type: 'String', value: 'Project' },
+          name: { type: 'String', value: 'Demo' },
+          tag: { type: 'String', value: 'D' },
+        },
+      },
+    },
+  })
+  vi.mocked(openKclGeometryExecution).mockResolvedValue({
+    ...resource,
+    presentation: 'geometry-only',
+  })
   const registry = new Registry()
   await registry.configure([
     testCommands,
@@ -803,6 +823,17 @@ it('opens a Model Tree as the only view and renders its own KCL capability', asy
     const capabilities = registry.get(executorCapabilityFacet)
     const capability = capabilities.find((c) => c.id === 'kcl.model-tree')!
     const modeling = capabilities.find((c) => c.id === 'kcl.execution')!
+    expect(
+      await screen.findByRole('heading', { name: 'Model Tree' })
+    ).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: 'Hide model tree pane' })
+    ).not.toBeInTheDocument()
+    expect(openKclGeometryExecution).toHaveBeenCalledOnce()
+    expect(openKclScene).not.toHaveBeenCalled()
+    expect(
+      screen.queryByRole('region', { name: '3D scene' })
+    ).not.toBeInTheDocument()
     const snapshot = vi.mocked(resource.runtime.execute).mock.calls[0][0]
     expect(executor.output.peek().get(capability)?.sources).toBe(snapshot)
     expect(executor.result(modeling).peek().requested).toBeUndefined()

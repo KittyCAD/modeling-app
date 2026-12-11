@@ -32,7 +32,7 @@ export function ModelTreeSurface({
   exportGeometry: (items: Item[]) => Promise<Geometry>
   selectedBodies: Set<string>
   selectBodies: (ids: string[]) => Error | undefined
-  close: () => void
+  close?: () => void
 }) {
   const data = useMemo(() => {
     if (executionError) return executionError
@@ -86,7 +86,7 @@ export function ModelTreeSurface({
         close,
         selectedBodies,
         selectBodies: (ids) =>
-          stale ? new Error('Wait for the current scene.') : selectBodies(ids),
+          stale ? new Error('Wait for the current model.') : selectBodies(ids),
       }}
     />
   )

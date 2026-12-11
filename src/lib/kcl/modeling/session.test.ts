@@ -79,6 +79,7 @@ it('runs and reconnects a geometry-only session without a viewport', async () =>
   const second = createTestKclRuntime()
   const resource = (runtime: typeof first): KclGeometryResource => ({
     presentation: 'geometry-only',
+    commands: { sendSceneCommand: vi.fn() },
     runtime,
     isConnected: () => true,
     dispose: runtime.dispose,
@@ -486,6 +487,7 @@ it('retries a geometry-only connection when the network comes back after its ret
 
     open.mockResolvedValue({
       presentation: 'geometry-only',
+      commands: { sendSceneCommand: vi.fn() },
       runtime,
       isConnected: () => true,
       dispose: runtime.dispose,
