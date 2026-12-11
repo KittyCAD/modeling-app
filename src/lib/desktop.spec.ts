@@ -316,13 +316,82 @@ describe('desktop utilities', () => {
       ).resolves.toBe(nested)
     })
 
+    it.each(['main.kcl', 'part.kcl', undefined])(
+      'selects the entrypoint after checking all folders (nested KCL: %s)',
+      async (nestedFileName) => {
+        const { instance } = await buildTheWorldNode()
+        const projectPath = '/test/projects/project-without-kcl-files'
+        const rootMain = `${projectPath}/main.kcl`
+        const docs = `${projectPath}/docs`
+        const projects = `${projectPath}/projects`
+        const nestedFile = nestedFileName && `${projects}/${nestedFileName}`
+        const operations = {
+          ...testFileOperations,
+          stat: (path: string) =>
+            path.endsWith('/main.kcl') && path !== nestedFile
+              ? Promise.reject('ENOENT')
+              : testFileOperations.stat(path === docs ? projectPath : path),
+        }
+        await expect(
+          getDefaultKclFileForDir(
+            operations,
+            projectPath,
+            {
+              name: 'project-without-kcl-files',
+              path: projectPath,
+              children: [
+                {
+                  name: 'docs',
+                  path: docs,
+                  children: [
+                    {
+                      name: 'README.md',
+                      path: `${docs}/README.md`,
+                      children: null,
+                    },
+                  ],
+                },
+                {
+                  name: 'projects',
+                  path: projects,
+                  children:
+                    nestedFileName && nestedFile
+                      ? [
+                          {
+                            name: nestedFileName,
+                            path: nestedFile,
+                            children: null,
+                          },
+                        ]
+                      : [],
+                },
+              ],
+            },
+            await instance
+          )
+        ).resolves.toBe(nestedFile ?? rootMain)
+        if (nestedFile) {
+          expect(mockElectron.writeFile).not.toHaveBeenCalled()
+        } else {
+          expect(mockElectron.writeFile).toHaveBeenCalledExactlyOnceWith(
+            rootMain,
+            expect.any(Uint8Array),
+            { flag: 'wx' }
+          )
+        }
+      }
+    )
+
     it('preserves main.kcl created after discovery observed an empty project', async () => {
       const { instance } = await buildTheWorldNode()
       const projectPath = '/test/projects/project-without-kcl-files'
       const mainPath = `${projectPath}/main.kcl`
       const originalStat = mockElectron.stat.getMockImplementation()!
+      let fileExists = false
       mockElectron.stat.mockImplementation((path: string) =>
-        path === mainPath ? Promise.reject('ENOENT') : originalStat(path)
+        path === mainPath && !fileExists
+          ? Promise.reject('ENOENT')
+          : originalStat(path)
       )
 
       // An import can publish its source after discovery's stat but before
@@ -332,6 +401,7 @@ describe('desktop utilities', () => {
       mockElectron.writeFile.mockImplementation(
         async (path: string, data: Uint8Array, options?: { flag?: string }) => {
           if (path !== mainPath) return
+          fileExists = true
           if (options?.flag === 'wx') return Promise.reject('EEXIST')
           diskCode = new TextDecoder().decode(data)
         }
@@ -364,6 +434,12 @@ describe('desktop utilities', () => {
     })
     it('lists projects excluding hidden and without .kcl files', async () => {
       const { instance } = await buildTheWorldNode()
+      const originalStat = mockElectron.stat.getMockImplementation()!
+      mockElectron.stat.mockImplementation((path: string) =>
+        path.endsWith('/main.kcl')
+          ? Promise.reject('ENOENT')
+          : originalStat(path)
+      )
       const projects = await listProjects(
         testFileOperations,
         instance,
@@ -388,6 +464,7 @@ describe('desktop utilities', () => {
       expect(projects.map((p) => p.name)).not.toContain(
         'project-without-kcl-files'
       )
+      expect(mockElectron.writeFile).not.toHaveBeenCalled()
     })
 
     it('correctly counts directories and files', async () => {
