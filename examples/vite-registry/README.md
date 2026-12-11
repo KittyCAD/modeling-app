@@ -15,7 +15,7 @@ the extension is loaded.
 
 ## Writing an extension
 
-The [workspace contract](src/workspace-contract.ts) exports the facet tokens for
+The [workspace contract](src/workspace/contract.ts) exports the facet tokens for
 the header and status bar. Each token determines what an extension can
 contribute and what the shell reads. Extensions export a typed `activate`
 function that receives those tokens and returns a factory. A factory declares
@@ -24,14 +24,21 @@ from the exports of those dependencies.
 
 The registry shares each factory instance among its dependents. It publishes
 both facets together after construction succeeds and disposes of factories
-that are no longer needed. Vite discovers the static extensions under
-`src/contributions/`.
+that are no longer needed. `src/core/` contains the registry and browser
+loader. Vite discovers static contributions in `src/workspace/contributions.ts`
+and in each plugin's `contributions.ts`.
 
 Click **Load extension** to run the browser path. Rolldown reads
-`public/live-extension/index.ts` and resolves its relative import of `labels.ts`.
-The demo factory uses those labels through a declared dependency and
-contributes to both facets. **Unload extension** withdraws both contributions
-while keeping the canvas mounted.
+the [demo entry](src/plugins/demo/extension/index.ts) and resolves its relative
+import of `labels.ts`. Vite serves both as raw source in development and copies
+them to `dist/live-extension/` for static hosting. The demo factory uses the
+labels through a declared dependency and contributes to both facets.
+**Unload extension** withdraws both contributions while keeping the canvas
+mounted.
+
+The [runtime](src/core/plugin-runtime.ts) takes a plugin ID and a same-origin
+entry URL. Relative imports resolve within the entry's directory. Reloading or
+unloading an ID affects only that plugin.
 
 `npm run check` type-checks the host and both extension paths, including the
 compile-time contract tests. Rolldown strips types when it bundles the live

@@ -1,7 +1,7 @@
-import { contribute, factory } from './architecture.ts'
-import { createRegistry } from './registry.ts'
-import { workspace } from './workspace-contract.ts'
-import type { HeaderItem, StatusItem } from './workspace-contract.ts'
+import { contribute, factory } from '../core/architecture.ts'
+import { createRegistry } from '../core/registry.ts'
+import { workspace } from './contract.ts'
+import type { HeaderItem, StatusItem } from './contract.ts'
 
 function expectType<T>(_value: T) {}
 

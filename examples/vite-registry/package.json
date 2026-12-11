@@ -12,6 +12,7 @@
     "@rolldown/browser": "1.5.0"
   },
   "devDependencies": {
+    "@types/node": "24.19.5",
     "typescript": "5.9.3",
     "vite": "7.3.5"
   }

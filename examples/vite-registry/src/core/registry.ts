@@ -1,6 +1,7 @@
 import type { Contract, Facet, Factory, Instance } from './architecture.ts'
 
 export function createRegistry(contract: Contract, staticFactories: readonly Factory[]) {
+  let liveFactories = new Map<string, Factory>()
   let instances = new Map<Factory, Instance<unknown>>()
   let published = new Map<symbol, unknown>()
   const listeners = new Set<() => void>()
@@ -15,12 +16,12 @@ export function createRegistry(contract: Contract, staticFactories: readonly Fac
       try {
         instance.dispose?.()
       } catch (error) {
-        console.error('Could not dispose a workspace factory', error)
+        console.error('Could not dispose a factory', error)
       }
     }
   }
 
-  function replaceLive(liveFactory?: Factory) {
+  function reconcile(nextLive: Map<string, Factory>) {
     const next = new Map<Factory, Instance<unknown>>()
     const acquiring = new Set<Factory>()
     const inputs = new Map(Object.values(contract).map((facet) => [facet.key, [] as unknown[]]))
@@ -41,7 +42,7 @@ export function createRegistry(contract: Contract, staticFactories: readonly Fac
 
     try {
       staticFactories.forEach(acquire)
-      if (liveFactory) acquire(liveFactory)
+      for (const factory of nextLive.values()) acquire(factory)
       for (const instance of next.values()) {
         for (const binding of instance.items ?? []) {
           binding.register((facet, value) => {
@@ -64,11 +65,19 @@ export function createRegistry(contract: Contract, staticFactories: readonly Fac
 
     const previous = instances
     instances = next
+    liveFactories = nextLive
     disposeRemoved(previous, next)
     for (const listener of listeners) listener()
   }
 
-  replaceLive()
+  function replaceLive(id: string, factory?: Factory) {
+    const nextLive = new Map(liveFactories)
+    if (factory) nextLive.set(id, factory)
+    else nextLive.delete(id)
+    reconcile(nextLive)
+  }
+
+  reconcile(liveFactories)
   return {
     read<Output>(facet: Facet<never, Output>): Output {
       if (!published.has(facet.key)) throw new Error('Cannot read an unknown facet')

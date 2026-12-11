@@ -1,4 +1,4 @@
-import { contract, facet } from './architecture.ts'
+import { contract, facet } from '../core/architecture.ts'
 
 interface OrderedItem {
   readonly id: string
@@ -8,7 +8,7 @@ interface OrderedItem {
 
 export interface HeaderItem extends OrderedItem {
   readonly appearance?: 'brand'
-  readonly action?: 'toggle-demo'
+  readonly action?: string
 }
 
 export interface StatusItem extends OrderedItem {

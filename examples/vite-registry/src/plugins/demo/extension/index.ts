@@ -1,7 +1,7 @@
-import type { ExtensionModule } from '../../src/extension-api.ts'
+import type { WorkspaceExtension } from '../../../workspace/extension-api.ts'
 import { name, engine } from './labels.ts'
 
-export const activate: ExtensionModule['activate'] = ({ factory, contribute, workspace }) => {
+export const activate: WorkspaceExtension['activate'] = ({ factory, contribute, workspace }) => {
   const details = factory({
     create: () => ({ exports: { name, engine } }),
   })
