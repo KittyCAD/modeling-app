@@ -2139,6 +2139,7 @@ describe('zookeeperManagerMachine', () => {
       })
       await waitFor(actor, (state) => state.matches(S.Await))
 
+      // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(ws.close).toHaveBeenCalledOnce()
       expect(actor.getSnapshot().context.conversation).toBe(
         completedConversation
@@ -2198,6 +2199,7 @@ describe('zookeeperManagerMachine', () => {
 
       await waitFor(actor, (state) => state.matches(S.Await))
 
+      // eslint-disable-next-line @typescript-eslint/unbound-method
       expect(ws.close).toHaveBeenCalled()
       expect(actor.getSnapshot().context.conversation).toBeUndefined()
       expect(actor.getSnapshot().context.conversationId).toBeUndefined()

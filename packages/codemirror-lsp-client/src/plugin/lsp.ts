@@ -720,7 +720,7 @@ export class LanguageServerPlugin implements PluginValue {
       }
 
       const activeParameterIndex =
-        result.activeParameter || activeSignature.activeParameter
+        (result.activeParameter || activeSignature.activeParameter) ?? undefined
 
       // Create and add signature display element
       const signatureElement = this.createSignatureElement(
@@ -1044,7 +1044,7 @@ export class LanguageServerPlugin implements PluginValue {
           const changes = sortedEdits.map((edit) => ({
             from: posToOffset(view.state.doc, edit.range.start) ?? 0,
             to: posToOffset(view.state.doc, edit.range.end) ?? 0,
-            insert: edit.newText,
+            insert: 'newText' in edit ? edit.newText : edit.snippet.value,
             annotations: [lspRenameEvent],
           }))
 
@@ -1290,7 +1290,7 @@ export class LanguageServerPlugin implements PluginValue {
           severity: severityMap[severity ?? DiagnosticSeverity.Error],
           source: this.getLanguageId(),
           actions: codemirrorActions,
-          message,
+          message: typeof message === 'string' ? message : message.value,
         }
 
         return diagnostic

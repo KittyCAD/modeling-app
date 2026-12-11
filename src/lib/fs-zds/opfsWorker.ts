@@ -56,17 +56,15 @@ const writeWithHandle = async (
     return
   }
 
-  const writableMethod = (
-    handle as FileSystemFileHandle & {
-      createWritable?: () => Promise<{
-        write: (data: Uint8Array<ArrayBuffer>) => Promise<void>
-        close: () => Promise<void>
-      }>
-    }
-  ).createWritable
+  const writableFileHandle = handle as FileSystemFileHandle & {
+    createWritable?: () => Promise<{
+      write: (data: Uint8Array<ArrayBuffer>) => Promise<void>
+      close: () => Promise<void>
+    }>
+  }
 
-  if (typeof writableMethod === 'function') {
-    const writer = await writableMethod.call(handle)
+  if (typeof writableFileHandle.createWritable === 'function') {
+    const writer = await writableFileHandle.createWritable()
     await writer.write(data)
     await writer.close()
     return

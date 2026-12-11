@@ -355,17 +355,15 @@ const writeFileUnlocked = async (
   const fileHandle = await handle.getFileHandle(parts.slice(-1)[0], {
     create: true,
   })
-  const writableMethod = (
-    fileHandle as FileSystemFileHandle & {
-      createWritable?: () => Promise<{
-        write: (data: Uint8Array<ArrayBuffer>) => Promise<void>
-        close: () => Promise<void>
-      }>
-    }
-  ).createWritable
+  const writableFileHandle = fileHandle as FileSystemFileHandle & {
+    createWritable?: () => Promise<{
+      write: (data: Uint8Array<ArrayBuffer>) => Promise<void>
+      close: () => Promise<void>
+    }>
+  }
 
-  if (typeof writableMethod === 'function') {
-    const writer = await writableMethod.call(fileHandle)
+  if (typeof writableFileHandle.createWritable === 'function') {
+    const writer = await writableFileHandle.createWritable()
     await writer.write(data)
     await writer.close()
   } else {

@@ -630,7 +630,7 @@ test(
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     await pauseAppClock(page)
     const probes = await page.evaluateHandle((projectId) => {
-      const originalFetch = window.fetch
+      const originalFetch = window.fetch.bind(window)
       let started = 0
       // Publication status uses the same URL; revision probes carry a cancellation signal.
       window.fetch = (input, init) => {
