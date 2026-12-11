@@ -3740,7 +3740,7 @@ hole001 = hole::hole(
     toolbar,
     modelingDialog,
   }) => {
-    const code = `@settings(experimentalFeatures = allow, kclVersion = 3.0)
+    const code = `@settings(kclVersion = 3.0)
 sketch001 = sketch(on = XY) {
   circle1 = circle(start = [5mm, 0mm], center = [0mm, 0mm])
 }
