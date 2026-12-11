@@ -35,7 +35,10 @@ import type { ResolvedViewBatch } from '@rust/kcl-lib/bindings/ResolvedViewBatch
 import {
   canManageNamedView,
   viewRows,
-} from '@src/components/layout/areas/KclNamedViewsPane'
+} from '@src/lib/kcl/namedViews/NamedViewsContents'
+import { createModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
+import type { KclSceneResource } from '@src/lib/kcl/scene/open'
+import type { SettingsActorType } from '@src/machines/settingsMachine'
 import type { KclManager } from '@src/lang/KclManager'
 import { filterArtifacts } from '@src/lang/std/artifactGraph'
 import { namedViewsForExport } from '@src/lang/std/kclNamedViews'
@@ -270,6 +273,105 @@ async function activateFront(f: ReturnType<typeof fakes>) {
   f.setCameraToAxis.mockClear()
   f.zoomToFit.mockClear()
 }
+
+it('reapplies an imported named view only to the Modeling tab that activated it', async () => {
+  const imported: ModulePath = {
+    type: 'Local',
+    value: '/parts/bracket.kcl',
+    original_import_path: 'parts/bracket.kcl',
+  }
+  const output = (bodyId: string): ExecState => {
+    const importedFront = {
+      ...resolvedView('Front', { [bodyId]: true }),
+      info: {
+        artifactId: 'imported-front',
+        name: 'Front',
+        moduleId: 1,
+        modulePath: imported,
+      },
+    }
+    const result = execStateWith({
+      bodies: [bodyId],
+      namedViews: {
+        defaultView: { [bodyId]: false },
+        namedViews: [resolvedView('Front', { [bodyId]: false }), importedFront],
+        failures: [],
+      },
+    })
+    result.artifactGraph.set('imported-front', {
+      type: 'namedView',
+      ...namedViewArtifact('Front'),
+      id: 'imported-front',
+      declaringModuleId: 1,
+      baseline: 'hide',
+    })
+    result.filenames[1] = imported
+    if (result.namedViews) {
+      result.namedViews.artifacts = filterArtifacts(
+        { types: ['namedView'] },
+        result.artifactGraph
+      )
+    }
+    return result
+  }
+  const sources = () => ({ src: '/main.kcl', files: new Map() })
+  function tab(bodyId: string) {
+    const controls = fakes()
+    const runtime = {
+      state: signal(output(bodyId)),
+      sources: signal(sources()),
+      executing: signal(false),
+      failed: signal(false),
+    }
+    const resource = signal({
+      sceneInfra: controls.raw.sceneInfra,
+      machineInput: { manager: controls.raw.engineCommandManager },
+      isConnected: () => true,
+      runtime,
+    } as unknown as KclSceneResource)
+    const views = createModelingNamedViews({
+      resource,
+      execution: signal({ running: false, stale: false }),
+      sketchOpen: () => false,
+      settingsActor: controls.raw.systemDeps
+        .settings as unknown as SettingsActorType,
+    })
+    return { controls, runtime, views }
+  }
+
+  const left = tab('left-1')
+  const right = tab('right-1')
+  try {
+    const view = left.views.execState.value?.namedViews?.batch.namedViews.find(
+      ({ info }) => info.artifactId === 'imported-front'
+    )
+    if (!view) throw new Error('Expected imported Front view in the left tab')
+    left.views.activate({ kind: 'declared', view })
+    await flush()
+    expect(left.views.active.value).toEqual({
+      name: 'Front',
+      moduleKey: 'Local:/parts/bracket.kcl',
+    })
+    expect(left.controls.setObjectsHidden).toHaveBeenCalledWith(
+      new Map([['left-1', true]])
+    )
+    expect(left.controls.setCameraToAxis).toHaveBeenCalledOnce()
+    expect(right.views.active.value).toBe('kclDefault')
+    expect(right.controls.setObjectsHidden).not.toHaveBeenCalled()
+
+    left.runtime.state.value = output('left-2')
+    left.runtime.sources.value = sources()
+    await flush()
+    expect(left.controls.setObjectsHidden).toHaveBeenLastCalledWith(
+      new Map([['left-2', true]])
+    )
+    expect(left.controls.setCameraToAxis).toHaveBeenCalledOnce()
+    expect(right.controls.setCameraToAxis).not.toHaveBeenCalled()
+  } finally {
+    left.views.dispose()
+    right.views.dispose()
+  }
+})
 
 describe('moduleKeyOf', () => {
   it('distinguishes the module kinds and reports an absent path', () => {

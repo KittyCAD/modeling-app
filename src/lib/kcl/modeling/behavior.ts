@@ -1,3 +1,4 @@
+import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { ComponentType } from 'react'
 import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
@@ -34,6 +35,7 @@ export interface ModelingBehaviorContext {
 /** A behavior supplies its controls and input policy without exposing its controller. */
 export interface ModelingBehaviorPresentation {
   Component: ComponentType
+  NamedViews?: ComponentType<{ views: ModelingNamedViews }>
   pickingEnabled: ReadonlySignal<boolean>
   selectionActions?: ReadonlySignal<ModelingSelectionActions>
   attachCommands: (viewport: HTMLElement) => () => void

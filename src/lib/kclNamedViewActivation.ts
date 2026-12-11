@@ -158,11 +158,17 @@ async function applyVisibility(
   visibility: ResolvedNamedView['visibility'] | undefined,
   kclManager: KclManager
 ): Promise<void> {
-  if (visibility === undefined) return
-
-  await kclManager.engineCommandManager.setObjectsHidden(
-    new Map(Object.entries(visibility))
+  await applyNamedViewVisibility(visibility, (hidden) =>
+    kclManager.engineCommandManager.setObjectsHidden(hidden)
   )
+}
+
+export async function applyNamedViewVisibility(
+  visibility: ResolvedNamedView['visibility'] | undefined,
+  setObjectsHidden: KclManager['engineCommandManager']['setObjectsHidden']
+): Promise<void> {
+  if (visibility === undefined) return
+  await setObjectsHidden(new Map(Object.entries(visibility)))
 }
 
 /** Installs the effect that reapplies the active view after each execution. */
@@ -252,7 +258,20 @@ function reapplyContext(kclManager: KclManager): {
     return null
   }
 
-  const execution = kclManager.execState.namedViews
+  const resolved = resolveActiveNamedView(
+    active,
+    kclManager.execState.namedViews
+  )
+  return resolved && { active, ...resolved }
+}
+
+export function resolveActiveNamedView(
+  active: DeclaredViewIdentity,
+  execution: ExecState['namedViews']
+): {
+  batch: NonNullable<ExecState['namedViews']>['batch']
+  view: ResolvedNamedView | undefined
+} | null {
   if (execution === null) return null
 
   const { batch, filenames } = execution
@@ -275,7 +294,7 @@ function reapplyContext(kclManager: KclManager): {
     return null
   }
 
-  return { active, batch, view }
+  return { batch, view }
 }
 
 async function fallBackToKclDefault({
