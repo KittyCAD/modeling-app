@@ -3,7 +3,7 @@ import {
   PublishControl,
   type PublishControlProps,
 } from '@src/lib/publishing/PublishControl'
-import type { PublishDialog } from '@src/components/PublishDialog'
+import type { PublishDialog } from '@src/lib/publishing/PublishDialog'
 import type { CurrentProjectPublicationDetails } from '@src/lib/publishing/publication'
 import type {
   PublicationResult,
@@ -12,7 +12,7 @@ import type {
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
-vi.mock('@src/components/PublishDialog', () => ({
+vi.mock('@src/lib/publishing/PublishDialog', () => ({
   PublishDialog: (props: ComponentProps<typeof PublishDialog>) => (
     <section role="dialog">
       <span>{props.publicationDetails?.title ?? 'No publication details'}</span>
