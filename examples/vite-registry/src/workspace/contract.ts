@@ -1,4 +1,5 @@
 import { commands } from '../commands/contract.ts'
+import { areaTypes } from '../layout/contract.ts'
 import { keybindings } from '../keymap/keymap.ts'
 import { settingsDefinitions } from '../settings/contract.ts'
 import { contract, facet } from '../core/architecture.ts'
@@ -15,6 +16,7 @@ export interface HeaderItem extends OrderedItem {
   readonly action?: () => Promise<void> | void
   readonly disabled?: boolean
   readonly buttonVariant?: ButtonVariant
+  readonly element?: HTMLElement
   readonly hidden?: boolean
 }
 
@@ -26,6 +28,7 @@ export interface StatusItem extends OrderedItem {
 export interface WorkspaceLayout {
   readonly root: HTMLElement
   readonly header: HTMLElement
+  readonly layoutHost: HTMLElement
   readonly status: HTMLElement
   readonly notice: HTMLElement
 }
@@ -41,6 +44,7 @@ function ordered<Item extends OrderedItem>(items: readonly Item[]): readonly Ite
 
 export const workspace = contract({
   commands,
+  areaTypes,
   keybindings,
   settings: settingsDefinitions,
   layout: facet((layouts: readonly WorkspaceLayout[]) => layouts.at(0)),

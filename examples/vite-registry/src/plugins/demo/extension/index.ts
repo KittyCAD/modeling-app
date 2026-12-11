@@ -21,6 +21,15 @@ export const activate: WorkspaceExtension['activate'] = ({ factory, contribute, 
       items: [
         contribute(workspace.header, { id: 'demo-extension', label: details.name, order: 50 }),
         contribute(workspace.settings, showStatus),
+        contribute(workspace.areaTypes, {
+          id: 'demo-extension', label: details.name,
+          mount(host: HTMLElement) {
+            const status = document.createElement('p')
+            status.className = 'layout-area-info'
+            status.textContent = details.engine
+            host.append(status)
+          },
+        }),
         contributeFrom(workspace.status, () => ({
           id: 'demo-engine',
           label: details.engine,

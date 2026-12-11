@@ -1,0 +1,278 @@
+import { effect, untracked } from '@preact/signals-core'
+import type { ReadonlySignal } from '@preact/signals-core'
+import { buttonVariants } from '../ui/button.ts'
+import type { LayoutCatalog } from './catalog.ts'
+import type { AreaType } from './contract.ts'
+import { createPopover, menuButton } from './menu.ts'
+import { clampRatio, closeArea, splitArea, updateNode } from './model.ts'
+import type { Area, LayoutNode, Side, Split, Tabs } from './model.ts'
+
+interface MountedArea {
+  body: HTMLElement
+  type: AreaType | undefined
+  requestedType: string
+  dispose?: () => void
+}
+
+export function mountLayout(
+  host: HTMLElement,
+  catalog: LayoutCatalog,
+  registered: ReadonlySignal<ReadonlyMap<string, AreaType>>,
+  report: (error: unknown) => void,
+) {
+  let mounted = new Map<string, MountedArea>()
+  let workspaceId: string | undefined
+
+  function release(area: MountedArea) {
+    try {
+      untracked(() => area.dispose?.())
+    } catch (error) {
+      report(error)
+    }
+  }
+
+  const stop = effect(() => {
+    const workspace = catalog.current.value
+    const types = registered.value
+    if (workspace.id !== workspaceId) {
+      for (const area of mounted.values()) release(area)
+      mounted.clear()
+      workspaceId = workspace.id
+    }
+    const next = new Map<string, MountedArea>()
+    const focused = host.querySelector<HTMLElement>('[data-layout-focus]:focus')?.dataset.layoutFocus
+
+    function edit(update: (root: LayoutNode) => LayoutNode | undefined) {
+      try {
+        catalog.edit(workspace.id, update)
+      } catch (error) {
+        report(error)
+      }
+    }
+
+    function change(id: string, update: (node: LayoutNode) => LayoutNode) {
+      edit((root) => updateNode(root, id, update))
+    }
+
+    function title(node: LayoutNode): string {
+      switch (node.kind) {
+        case 'area': return types.get(node.areaType)?.label ?? node.areaType
+        case 'split': return `${title(node.first)} / ${title(node.second)}`
+        case 'tabs': return node.children.map(title).join(' / ')
+      }
+    }
+
+    function renderArea(area: Area, collapse?: () => void) {
+      const type = types.get(area.areaType)
+      let instance = mounted.get(area.id)
+      if (!instance || instance.type !== type || instance.requestedType !== area.areaType) {
+        if (instance) release(instance)
+        const body = document.createElement('div')
+        body.className = 'layout-area-body'
+        if (!type) body.textContent = `Area type unavailable: ${area.areaType}`
+        let dispose: void | (() => void) = undefined
+        try {
+          dispose = untracked(() => type?.mount(body))
+        } catch (error) {
+          body.textContent = 'Could not open this area.'
+          report(error)
+        }
+        instance = { body, type, requestedType: area.areaType, dispose: dispose || undefined }
+      }
+      next.set(area.id, instance)
+
+      const section = document.createElement('section')
+      section.className = 'layout-area'
+      section.setAttribute('aria-label', title(area))
+      const header = document.createElement('header')
+      header.className = 'layout-area-header'
+      const { panel, open, close } = createPopover()
+      panel.setAttribute('aria-label', `${title(area)} area actions`)
+      const trigger = menuButton(`${title(area)} ▾`, () => open(trigger))
+      trigger.setAttribute('aria-label', `${title(area)} area actions`)
+      trigger.dataset.layoutFocus = `area:${area.id}`
+      panel.addEventListener('toggle', () => {
+        trigger.setAttribute('aria-expanded', String(panel.matches(':popover-open')))
+      })
+      header.addEventListener('contextmenu', (event) => {
+        event.preventDefault()
+        open(trigger, { x: event.clientX, y: event.clientY })
+      })
+      for (const orientation of ['horizontal', 'vertical'] as const) {
+        panel.append(menuButton(orientation === 'horizontal' ? 'Split right' : 'Split down', () => {
+          close()
+          edit((root) => splitArea(root, area.id, orientation, crypto.randomUUID(), crypto.randomUUID()))
+        }))
+      }
+      const remove = menuButton('Close area', () => {
+        close()
+        edit((root) => closeArea(root, area.id))
+      })
+      remove.disabled = workspace.root.kind === 'area'
+      panel.append(remove, document.createElement('hr'))
+      for (const candidate of types.values()) {
+        const option = menuButton(candidate.label, () => {
+          close()
+          change(area.id, (node) => node.kind === 'area' ? { ...node, areaType: candidate.id } : node)
+        })
+        option.setAttribute('aria-pressed', String(candidate.id === area.areaType))
+        panel.append(option)
+      }
+      header.append(trigger, panel)
+      if (collapse) {
+        const button = menuButton('−', collapse)
+        button.setAttribute('aria-label', `Collapse ${title(area)} split`)
+        header.append(button)
+      }
+      section.append(header, instance.body)
+      return section
+    }
+
+    function renderTabs(tabs: Tabs, collapse?: () => void) {
+      const container = document.createElement('div')
+      container.className = 'layout-tabs'
+      const bar = document.createElement('div')
+      bar.className = 'layout-tablist'
+      bar.setAttribute('role', 'tablist')
+      bar.setAttribute('aria-label', 'Areas')
+      const selected = tabs.children.find((child) => child.id === tabs.active) ?? tabs.children[0]
+      const panel = document.createElement('div')
+      panel.className = 'layout-tabpanel'
+      panel.id = `tab-panel-${tabs.id}`
+      panel.setAttribute('role', 'tabpanel')
+      panel.setAttribute('aria-labelledby', `tab-${selected.id}`)
+      const activate = (id: string) => {
+        change(tabs.id, (node) => node.kind === 'tabs' ? { ...node, active: id } : node)
+        Array.from(host.querySelectorAll<HTMLElement>('[role="tab"]'))
+          .find((tab) => tab.id === `tab-${id}`)?.focus()
+      }
+      tabs.children.forEach((child, index) => {
+        const tab = menuButton(title(child), () => activate(child.id))
+        tab.id = `tab-${child.id}`
+        tab.setAttribute('role', 'tab')
+        tab.setAttribute('aria-selected', String(child === selected))
+        tab.setAttribute('aria-controls', panel.id)
+        tab.tabIndex = child === selected ? 0 : -1
+        tab.addEventListener('keydown', (event) => {
+          const offset = event.key === 'ArrowLeft' ? -1 : event.key === 'ArrowRight' ? 1 : 0
+          if (!offset) return
+          event.preventDefault()
+          activate(tabs.children[(index + offset + tabs.children.length) % tabs.children.length].id)
+        })
+        bar.append(tab)
+      })
+      panel.append(renderNode(selected, collapse))
+      container.append(bar, panel)
+      return container
+    }
+
+    function renderSplit(split: Split) {
+      const container = document.createElement('div')
+      container.className = `layout-split layout-split--${split.orientation}`
+      const horizontal = split.orientation === 'horizontal'
+      function apply(ratio: number) {
+        container.style.setProperty('--split-first', `${ratio}fr`)
+        container.style.setProperty('--split-second', `${1 - ratio}fr`)
+      }
+      apply(split.ratio)
+      function collapse(side?: Side) {
+        change(split.id, (node) => node.kind === 'split' ? { ...node, collapsed: side } : node)
+      }
+      function renderSide(side: Side) {
+        const node = split[side]
+        const slot = document.createElement('div')
+        slot.className = `layout-split-slot layout-split-slot--${side}`
+        if (split.collapsed === side) {
+          container.dataset.collapsed = side
+          const rail = menuButton(title(node), () => collapse())
+          rail.classList.add('layout-rail')
+          rail.setAttribute('aria-label', `Expand ${title(node)} split`)
+          rail.title = title(node)
+          slot.append(rail)
+        } else {
+          slot.append(renderNode(node, split.collapsed ? undefined : () => collapse(side)))
+        }
+        return slot
+      }
+      const divider = document.createElement('div')
+      divider.className = 'layout-divider'
+      divider.dataset.layoutFocus = `split:${split.id}`
+      if (!split.collapsed) {
+        divider.tabIndex = 0
+        divider.setAttribute('role', 'separator')
+        divider.setAttribute('aria-label', `Resize ${title(split.first)} and ${title(split.second)}`)
+        divider.setAttribute('aria-orientation', horizontal ? 'vertical' : 'horizontal')
+        divider.setAttribute('aria-valuemin', '15')
+        divider.setAttribute('aria-valuemax', '85')
+        divider.setAttribute('aria-valuenow', String(Math.round(split.ratio * 100)))
+        divider.title = 'Drag or use arrow keys to resize. Double-click or press Enter to collapse.'
+        const resize = (ratio: number) =>
+          change(split.id, (node) => node.kind === 'split' ? { ...node, ratio: clampRatio(ratio) } : node)
+        divider.addEventListener('dblclick', () => collapse('second'))
+        divider.addEventListener('keydown', (event) => {
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            collapse(event.shiftKey ? 'first' : 'second')
+          }
+          const [back, forward] = horizontal ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown']
+          if (event.key === back || event.key === forward) {
+            event.preventDefault()
+            resize(split.ratio + (event.key === back ? -.05 : .05))
+          }
+        })
+        let drag: { pointer: number; start: number; ratio: number; length: number } | undefined
+        function position(event: PointerEvent) { return horizontal ? event.clientX : event.clientY }
+        divider.addEventListener('pointerdown', (event) => {
+          if (event.button !== 0) return
+          event.preventDefault()
+          const box = container.getBoundingClientRect()
+          drag = { pointer: event.pointerId, start: position(event), ratio: split.ratio, length: horizontal ? box.width : box.height }
+          divider.setPointerCapture(event.pointerId)
+        })
+        divider.addEventListener('pointermove', (event) => {
+          if (drag?.pointer !== event.pointerId || drag.length <= 0) return
+          drag.ratio = clampRatio(split.ratio + (position(event) - drag.start) / drag.length)
+          apply(drag.ratio)
+          divider.setAttribute('aria-valuenow', String(Math.round(drag.ratio * 100)))
+        })
+        divider.addEventListener('pointerup', (event) => {
+          if (drag?.pointer !== event.pointerId) return
+          const ratio = drag.ratio
+          drag = undefined
+          if (ratio !== split.ratio) resize(ratio)
+        })
+        divider.addEventListener('lostpointercapture', () => {
+          if (!drag) return
+          drag = undefined
+          apply(split.ratio)
+          divider.setAttribute('aria-valuenow', String(Math.round(split.ratio * 100)))
+        })
+      }
+      container.append(renderSide('first'), divider, renderSide('second'))
+      return container
+    }
+
+    function renderNode(node: LayoutNode, collapse?: () => void): HTMLElement {
+      switch (node.kind) {
+        case 'area': return renderArea(node, collapse)
+        case 'tabs': return renderTabs(node, collapse)
+        case 'split': return renderSplit(node)
+      }
+    }
+
+    host.replaceChildren(renderNode(workspace.root))
+    for (const [id, instance] of mounted) {
+      if (!next.has(id)) release(instance)
+    }
+    mounted = next
+    if (focused) Array.from(host.querySelectorAll<HTMLElement>('[data-layout-focus]'))
+      .find((node) => node.dataset.layoutFocus === focused)?.focus()
+  })
+
+  return () => {
+    stop()
+    for (const area of mounted.values()) release(area)
+    mounted.clear()
+    host.replaceChildren()
+  }
+}

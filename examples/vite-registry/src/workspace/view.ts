@@ -1,6 +1,10 @@
 import staticExtensions from 'virtual:static-contributions'
 import { createPluginRuntime } from '../core/plugin-runtime.ts'
 import { createRegistry } from '../core/registry.ts'
+import { createWorkspaceCatalog } from '../layout/catalog.ts'
+import { createLayoutExtension } from '../layout/extension.ts'
+import { mountLayout } from '../layout/render.ts'
+import '../layout/style.css'
 import { createDemoControls } from '../plugins/demo/controller.ts'
 import { workspace } from './contract.ts'
 import { createSettings } from '../settings/settings.ts'
@@ -21,6 +25,7 @@ export function mount(host: HTMLElement, {
   copyFullShareLink: () => Promise<void>
 }) {
   const settings = createSettings()
+  const catalog = createWorkspaceCatalog()
   const api = createExtensionApi(settings)
   let controls: ReturnType<typeof mountControlDialogs> | undefined
   const runtime = createPluginRuntime(api, (id, factory) => {
@@ -33,26 +38,36 @@ export function mount(host: HTMLElement, {
       openSettings: () => controls?.openSettings(),
     }),
     createDemoControls(runtime),
+    createLayoutExtension(catalog),
     createLayoutControls(layoutState, copyFullShareLink),
     createLeaveControl(leave),
   ])
 
+  let unmountLayout: (() => void) | undefined
+  let unmountShell: (() => void) | undefined
   try {
     const layout = registry.read(workspace.layout)
     if (!layout) throw new Error('The workspace has no layout')
-    const unmount = mountWorkspace(layout, registry, layoutState, settings)
+    unmountShell = mountWorkspace(layout, registry, layoutState, settings)
+    unmountLayout = mountLayout(layout.layoutHost, catalog, registry.observe(workspace.areaTypes), (error) => {
+      layout.notice.textContent = error instanceof Error ? error.message : String(error)
+      layout.notice.hidden = false
+    })
     controls = mountControlDialogs(layout.root, layout.notice, registry, settings)
 
     host.replaceChildren(layout.root)
     layout.header.querySelector('button')?.focus()
     return () => {
       controls?.dispose()
-      unmount()
+      unmountLayout?.()
+      unmountShell?.()
       runtime.cancelPending()
       registry.dispose()
     }
   } catch (error) {
     controls?.dispose()
+    unmountLayout?.()
+    unmountShell?.()
     registry.dispose()
     throw error
   }

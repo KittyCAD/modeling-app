@@ -28,6 +28,20 @@ recognizes `#workspace`. After a view change, publishers compose a URL for
 copying or sharing, and the host replaces the current history entry once.
 Later URL changes do not drive view selection.
 
+## Global workspaces
+
+The last header item switches between named Global workspaces and can
+create, rename, or delete them. Each has its own layout tree in local
+storage. A tree combines nested splits, tabs, and leaf areas. The starter
+workspace includes a split and a tab group.
+
+Drag a divider or focus it and use the arrow keys to resize. Double-click
+the divider or press Enter to collapse the second side. Shift+Enter
+collapses the first side. The collapsed rail restores the previous split
+size. The area header menu changes the area type, splits right or down, or
+closes the area. Area types come from the `workspace.areaTypes` facet.
+The demo extension contributes an area while it is loaded.
+
 ## Sharing a layout
 
 The [state-slice facet](src/core/state-slice.ts) coordinates durable restore

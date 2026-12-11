@@ -32,6 +32,10 @@ export function renderHeaderItem(
   item: HeaderItem,
   run: (action: NonNullable<HeaderItem['action']>) => void,
 ) {
+  if (item.element) {
+    item.element.dataset.item = item.id
+    return item.element
+  }
   const action = item.action
   const node = document.createElement(action ? 'button' : 'span')
   node.className = 'item'

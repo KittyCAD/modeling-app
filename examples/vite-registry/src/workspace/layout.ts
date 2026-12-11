@@ -3,9 +3,8 @@ import { factory } from '../core/architecture.ts'
 const canvas = factory({
   create() {
     const element = document.createElement('main')
-    element.className = 'canvas'
-    element.setAttribute('aria-label', 'Workspace canvas')
-    element.innerHTML = '<div class="smiley" role="img" aria-label="Smiley face"><span></span></div>'
+    element.className = 'layout-host'
+    element.setAttribute('aria-label', 'Workspace layout')
     return { exports: element, dispose: () => element.remove() }
   },
 })
@@ -26,6 +25,6 @@ export const workspaceLayout = factory({
     notice.setAttribute('role', 'status')
     notice.hidden = true
     root.append(header, canvas, status, notice)
-    return { exports: { root, header, status, notice }, dispose: () => root.remove() }
+    return { exports: { root, header, layoutHost: canvas, status, notice }, dispose: () => root.remove() }
   },
 })
