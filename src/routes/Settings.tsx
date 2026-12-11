@@ -8,7 +8,10 @@ import { SettingsSearchBar } from '@src/components/Settings/SettingsSearchBar'
 import { SettingsSectionsList } from '@src/components/Settings/SettingsSectionsList'
 import { SettingsTabs } from '@src/components/Settings/SettingsTabs'
 import { useApp } from '@src/lib/boot'
+import { matchesPluginSource } from '@src/lib/personalPlugins/source'
+import fsZds from '@src/lib/fs-zds'
 import { PATHS } from '@src/lib/paths'
+import { listImportableProjectFiles } from '@src/lib/projectSession/projectTree'
 import type { SettingsLevel } from '@src/lib/settings/settingsTypes'
 import { platform } from '@src/lib/utils'
 import {
@@ -49,7 +52,8 @@ export const Settings = () => {
   }
   const location = useLocation()
   const isFileSettings = location.pathname.includes(PATHS.FILE)
-  const hasOpenProject = app.project !== undefined
+  const project = app.project
+  const hasOpenProject = project !== undefined
   const defaultTab: SettingsLevel =
     isFileSettings && hasOpenProject ? 'project' : 'user'
   const requestedTab = searchParams.get('tab')
@@ -60,6 +64,23 @@ export const Settings = () => {
         ? requestedTab
         : defaultTab
   const searchParamTab = requestedSettingsTab
+  const projectTree =
+    searchParamTab === 'plugins' && isFileSettings
+      ? project?.projectIORefSignal.value
+      : undefined
+  const pluginProject =
+    project && projectTree
+      ? {
+          paths: listImportableProjectFiles(projectTree, ['ts', 'js'])
+            .filter((src) => matchesPluginSource({ src }))
+            .sort((a, b) => a.localeCompare(b)),
+          read: (path: string) =>
+            project.textFileIO.read(fsZds.join(projectTree.path, path)),
+          isCurrent: () =>
+            app.projectSignal.peek() === project &&
+            project.projectIORefSignal.peek().path === projectTree.path,
+        }
+      : undefined
 
   const scrollRef = useRef<HTMLDivElement>(null)
   // The Dialog portal can mount after this component's first effect. Own hash
@@ -165,6 +186,7 @@ export const Settings = () => {
               ref={setScrollContainer}
               registry={app.registry}
               plugins={app.registry.observe(plugins).value}
+              project={pluginProject}
             />
           ) : null}
         </div>
