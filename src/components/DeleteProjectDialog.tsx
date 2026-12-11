@@ -2,6 +2,7 @@ import { Dialog } from '@headlessui/react'
 import { useEffect, useRef } from 'react'
 
 import { ActionButton } from '@src/components/ActionButton'
+import type { CustomIconName } from '@src/components/CustomIcon'
 import { platform } from '@src/lib/utils'
 
 type DeleteConfirmationDialogProps = React.PropsWithChildren<{
@@ -9,6 +10,7 @@ type DeleteConfirmationDialogProps = React.PropsWithChildren<{
   onConfirm: () => void
   onDismiss: () => void
   confirmButtonText?: string
+  confirmIcon?: CustomIconName
   dismissButtonText?: string
   confirmDisabled?: boolean
 }>
@@ -18,6 +20,7 @@ export function DeleteConfirmationDialog({
   onConfirm,
   onDismiss,
   confirmButtonText = 'Delete',
+  confirmIcon = 'trash',
   dismissButtonText = 'Cancel',
   confirmDisabled,
   children,
@@ -61,7 +64,7 @@ export function DeleteConfirmationDialog({
       aria-label={confirmButtonText}
       disabled={confirmDisabled}
       iconStart={{
-        icon: 'trash',
+        icon: confirmIcon,
         bgClassName: 'bg-destroy-10 dark:bg-destroy-80',
         iconClassName: '!text-destroy-80 dark:!text-destroy-20',
       }}

@@ -867,6 +867,53 @@ describe('ZookeeperConversation', () => {
     expect(screen.getByRole('link', { name: actionLabel })).toBeInTheDocument()
   })
 
+  test('allows migration while busy and follows ordinary input availability', () => {
+    const onMigrateKcl = vi.fn()
+    const props = {
+      isLoading: false,
+      conversation: { exchanges: [] },
+      onProcess: vi.fn(),
+      onMigrateKcl,
+      onReconnect: vi.fn(),
+      onCancel: vi.fn(),
+      needsReconnect: false,
+      contexts: [],
+      hasPromptCompleted: false,
+      isProcessing: true,
+      queue: [],
+      onRemoveFromQueue: vi.fn(),
+      onSteer: vi.fn(),
+    }
+    const { rerender } = render(<ZookeeperConversation {...props} />)
+    const button = screen.getByRole('button', { name: 'Migrate to KCL 3' })
+
+    expect(button).toBeEnabled()
+    fireEvent.click(button)
+    expect(onMigrateKcl).toHaveBeenCalledOnce()
+    expect(props.onProcess).not.toHaveBeenCalled()
+
+    rerender(<ZookeeperConversation {...props} disabled={true} />)
+    expect(button).toBeDisabled()
+    fireEvent.click(button)
+    expect(onMigrateKcl).toHaveBeenCalledOnce()
+
+    const onRestoreMigration = vi.fn()
+    rerender(
+      <ZookeeperConversation
+        {...props}
+        hasPromptCompleted={true}
+        isProcessing={false}
+        onMigrateKcl={undefined}
+        onRestoreMigration={onRestoreMigration}
+      />
+    )
+    const actions = within(screen.getByTestId('ml-ephant-composer-actions'))
+    fireEvent.click(
+      actions.getByRole('button', { name: 'Restore original files' })
+    )
+    expect(onRestoreMigration).toHaveBeenCalledOnce()
+  })
+
   test('shows setup progress while loading a conversation', () => {
     render(
       <ZookeeperConversation
@@ -1385,7 +1432,6 @@ describe('ZookeeperConversation', () => {
     const conversationProps = {
       isLoading: false,
       onProcess: vi.fn(),
-      onClickClearChat: vi.fn(),
       onReconnect: vi.fn(),
       onCancel: vi.fn(),
       needsReconnect: false,
