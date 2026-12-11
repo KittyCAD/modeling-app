@@ -1,3 +1,4 @@
+import { MAX_PLUGIN_SOURCE_LENGTH } from '@src/lib/personalPlugins/source'
 import { REGEXP_UUIDV4 } from '@src/lib/constants'
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -21,7 +22,7 @@ export interface PluginInstallation {
   description?: string
   enabled: boolean
   source:
-    | { kind: 'snapshot'; contents: string }
+    | { kind: 'snapshot'; reference: string }
     | { kind: 'development'; path: string }
 }
 
@@ -46,11 +47,48 @@ export interface PluginPreferencesSnapshot {
 
 export interface PluginStorage {
   load: () => Promise<PluginPreferencesSnapshot | Error>
+  readSnapshot: (reference: string) => Promise<string>
   save: (
     preferences: PluginPreferences,
-    expectedToken: string | null
+    expectedToken: string | null,
+    source?: ManagedPluginSnapshot
   ) => Promise<PluginPreferencesSnapshot | Error>
   subscribe?: (changed: () => void) => () => void
+}
+
+export interface ManagedPluginSnapshot {
+  readonly reference: string
+  readonly bytes: Uint8Array<ArrayBuffer>
+}
+
+const snapshotReference = /^[a-f0-9]{64}$/
+const snapshotDecoder = new TextDecoder('utf-8', {
+  fatal: true,
+  ignoreBOM: true,
+})
+
+async function snapshotDigest(bytes: Uint8Array<ArrayBuffer>) {
+  const hash = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+  return Array.from(hash, (byte) => byte.toString(16).padStart(2, '0')).join('')
+}
+
+export async function createManagedPluginSnapshot(
+  source: string
+): Promise<ManagedPluginSnapshot | Error> {
+  const bytes = new TextEncoder().encode(source)
+  if (source.length > MAX_PLUGIN_SOURCE_LENGTH)
+    return new Error('Plugin source exceeds 128 KB.')
+  if (snapshotDecoder.decode(bytes) !== source)
+    return new Error('Plugin source cannot be saved as UTF-8 without changes.')
+  return { reference: await snapshotDigest(bytes), bytes }
+}
+
+function referencedSnapshots(preferences: PluginPreferences) {
+  return new Set(
+    preferences.installations.flatMap(({ source }) =>
+      source.kind === 'snapshot' ? [source.reference] : []
+    )
+  )
 }
 
 export const emptyPluginPreferences = (): PluginPreferences => ({
@@ -104,10 +142,10 @@ export function parsePluginPreferences(
       let source: PluginInstallation['source']
       if (
         item.source.kind === 'snapshot' &&
-        typeof item.source.contents === 'string' &&
-        item.source.contents.length <= 128_000
+        typeof item.source.reference === 'string' &&
+        snapshotReference.test(item.source.reference)
       )
-        source = { kind: 'snapshot', contents: item.source.contents }
+        source = { kind: 'snapshot', reference: item.source.reference }
       else if (
         item.source.kind === 'development' &&
         typeof item.source.path === 'string' &&
@@ -203,8 +241,12 @@ export function serializePluginPreferences(
 
 /** The user's configuration filesystem owns this document; no project settings participate. */
 export function createFilePluginStorage(
-  operations: Pick<FileOperationsRegistryService, 'readFile' | 'writeFile'>,
-  path: string
+  operations: Pick<
+    FileOperationsRegistryService,
+    'readFile' | 'writeFile' | 'remove'
+  >,
+  path: string,
+  snapshotPath: (reference: string) => string
 ): PluginStorage {
   const sender = crypto.randomUUID()
   const channelName = `zds.personalPlugins:${path}`
@@ -219,6 +261,14 @@ export function createFilePluginStorage(
           )
     }
   }
+  async function removeSnapshot(reference: string) {
+    try {
+      await operations.remove(snapshotPath(reference))
+    } catch (cause) {
+      if (!(cause instanceof FileNotFound)) reportRejection(cause)
+    }
+  }
+
   const load = async (): Promise<PluginPreferencesSnapshot | Error> => {
     const token = await read()
     if (isErr(token)) return token
@@ -228,6 +278,24 @@ export function createFilePluginStorage(
   }
   return {
     load,
+    async readSnapshot(reference) {
+      if (!snapshotReference.test(reference))
+        return Promise.reject(
+          new Error('Invalid installed plugin source reference.')
+        )
+      const bytes = new Uint8Array(
+        await operations.readFile(snapshotPath(reference), {
+          maxBytes: 4 * MAX_PLUGIN_SOURCE_LENGTH,
+        })
+      )
+      if ((await snapshotDigest(bytes)) !== reference)
+        return Promise.reject(
+          new Error(
+            'The installed source differs from the approved copy. Reinstall the plugin.'
+          )
+        )
+      return snapshotDecoder.decode(bytes)
+    },
     subscribe: (changed) => {
       if (typeof BroadcastChannel === 'undefined') return () => {}
       const channel = new BroadcastChannel(channelName)
@@ -236,7 +304,7 @@ export function createFilePluginStorage(
       }
       return () => channel.close()
     },
-    save: async (preferences, expectedToken) => {
+    save: async (preferences, expectedToken, source) => {
       const write = async (): Promise<PluginPreferencesSnapshot | Error> => {
         const current = await read()
         if (isErr(current)) return current
@@ -247,9 +315,45 @@ export function createFilePluginStorage(
         const token = serializePluginPreferences(preferences)
         const checked = parsePluginPreferences(token)
         if (isErr(checked)) return checked
+        const previous =
+          current === null
+            ? emptyPluginPreferences()
+            : parsePluginPreferences(current)
+        if (isErr(previous)) return previous
+        const oldReferences = referencedSnapshots(previous)
+        const nextReferences = referencedSnapshots(checked)
+        if (
+          [...nextReferences].some(
+            (reference) =>
+              !oldReferences.has(reference) && reference !== source?.reference
+          )
+        )
+          return new Error(
+            'An installed plugin source is missing from this update.'
+          )
         try {
+          // Publish the reference only after the approved copy is on disk.
+          if (source) {
+            if (
+              !nextReferences.has(source.reference) ||
+              (await snapshotDigest(source.bytes)) !== source.reference
+            )
+              return new Error(
+                'The installed plugin source does not match its reference.'
+              )
+            await operations.writeFile(
+              snapshotPath(source.reference),
+              source.bytes
+            )
+          }
           await operations.writeFile(path, token)
         } catch (cause) {
+          if (
+            source &&
+            !oldReferences.has(source.reference) &&
+            (await read()) === current
+          )
+            await removeSnapshot(source.reference)
           return new Error(
             `Cannot save installed plugins: ${isErr(cause) ? cause.message : String(cause)}`
           )
@@ -264,6 +368,10 @@ export function createFilePluginStorage(
           } finally {
             channel?.close()
           }
+        }
+        for (const reference of oldReferences) {
+          if (nextReferences.has(reference)) continue
+          await removeSnapshot(reference)
         }
         return { preferences: checked, token }
       }

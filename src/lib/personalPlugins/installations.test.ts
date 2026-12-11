@@ -386,7 +386,8 @@ describe('retained plugin installations', () => {
     const id = await install(first)
     const otherStorage = createFilePluginStorage(
       first.fixture.operations,
-      '/user/personal-plugins.toml'
+      '/user/personal-plugins.toml',
+      first.fixture.snapshotPath
     )
     const second = harness({ ...first.fixture, storage: otherStorage })
     requireSuccess(await second.manager.restore())

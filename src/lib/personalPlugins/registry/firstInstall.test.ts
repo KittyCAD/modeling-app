@@ -33,9 +33,10 @@ it('saves the first installation and later changes when the profile settings dir
   ])
   const manager = registry.required(personalPluginsService)
   await manager.settled()
+  const reviewed = requireSuccess(await compiledHello())
   requireSuccess(
     await manager.install(
-      requireSuccess(await compiledHello()),
+      reviewed,
       'snapshot',
       undefined,
       new Set(['ui.notify'])
@@ -52,6 +53,16 @@ it('saves the first installation and later changes when the profile settings dir
   expect(installed.installations.map((item) => item.pluginId)).toEqual([
     'hello',
   ])
+  const source = installed.installations[0].source
+  if (source.kind !== 'snapshot') throw new Error('Expected a snapshot')
+  const managedPath = join(
+    directory,
+    'new-profile',
+    'personal-plugins',
+    `${source.reference}.zds.ts`
+  )
+  expect(await readFile(managedPath, 'utf8')).toBe(reviewed.source)
+  expect(await readFile(preferencesPath, 'utf8')).not.toContain('contents =')
   const id = installed.installations[0].id
   requireSuccess(await manager.setEnabled(id, false))
   expect(

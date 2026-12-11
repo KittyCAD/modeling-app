@@ -128,15 +128,18 @@ export const createPersonalPluginsExtension = (storage?: PluginStorage) =>
           const { getAppSettingsFilePath } = await import('@src/lib/desktop')
           const directory = fsZds.dirname(await getAppSettingsFilePath())
           const operations = files.fileOperationsService.required()
+          const managed = fsZds.join(directory, 'personal-plugins')
           return createFilePluginStorage(
             {
-              readFile: (path) => operations.readFile(path),
+              readFile: operations.readFile,
+              remove: operations.remove,
               writeFile: async (path, contents) => {
-                await ensureDirectory(operations, directory)
+                await ensureDirectory(operations, fsZds.dirname(path))
                 await operations.writeFile(path, contents)
               },
             },
-            fsZds.join(directory, 'personal-plugins.toml')
+            fsZds.join(directory, 'personal-plugins.toml'),
+            (reference) => fsZds.join(managed, `${reference}.zds.ts`)
           )
         },
         readSource: (path) =>
