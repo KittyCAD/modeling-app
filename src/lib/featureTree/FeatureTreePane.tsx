@@ -17,8 +17,6 @@ import { getArtifactFromRange } from '@src/lang/std/artifactGraph'
 import { topLevelRange } from '@src/lang/util'
 import {
   base64Decode,
-  countOperations,
-  emptyOperationsByModule,
   getAllOperations,
   ROOT_MODULE_ID,
   type SourceRange,
@@ -35,12 +33,12 @@ import {
   type OperationTreeNode,
 } from '@src/lib/featureTree/featureTreeOperationTree'
 import {
-  getHideOperations,
   getOperationCalculatedDisplay,
   getOperationIcon,
   getOperationLabel,
   getOperationVariableName,
   getOpTypeLabel,
+  getHideOperations,
   onHide,
   onUnhide,
   stdLibMap,
@@ -79,6 +77,7 @@ import {
   sendDeleteCommand,
   sendSelectionEvent,
 } from '@src/lib/featureTree'
+import { buildFeatureTreeModel } from '@src/lib/featureTree/model'
 import { FeatureTreeMenu } from '@src/lib/featureTree/FeatureTreeMenu'
 import {
   type AreaTypeComponentProps,
@@ -96,6 +95,17 @@ import { projectSession } from '@src/registry/contracts/projectSession'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: feature-tree file opening (useNavigate).
 import { useNavigate } from 'react-router-dom'
+
+interface FeatureTreeSourceTarget {
+  moduleId: number
+  localRange: SourceRange
+  importedRange: SourceRange
+}
+
+interface FeatureTreeRowHost {
+  fileOperations: Parameters<typeof exportSketchToDxf>[1]['fileOperations']
+  revealSource: (target: FeatureTreeSourceTarget) => Promise<void>
+}
 
 type Singletons = ReturnType<typeof useSingletons>
 type ModuleInstanceOperation = Extract<
@@ -186,6 +196,7 @@ export function FeatureTreePane(props: AreaTypeComponentProps) {
 export const FeatureTreePaneContents = memo(() => {
   useSignals()
   const app = useApp()
+  const navigate = useNavigate()
   const { layout, commands, settings } = app
   const settingsValues = settings.useSettings()
   const platform = usePlatform()
@@ -232,6 +243,32 @@ export const FeatureTreePaneContents = memo(() => {
     [modelingSend, kclManager, modelingActor]
   )
 
+  const project = app.project
+  const revealSource = useCallback<FeatureTreeRowHost['revealSource']>(
+    async ({ moduleId, localRange, importedRange }) => {
+      const target = kclManager.execState.filenames[moduleId]
+      layout.openPane(DefaultLayoutPaneID.Code)
+      if (
+        target?.type === 'Local' &&
+        project &&
+        project.executingPath !== target.value
+      ) {
+        kclManager.pendingFeatureTreeSourceSelection = {
+          path: target.value,
+          range: importedRange,
+        }
+        await navigate(getFileRoute(target.value))
+        return
+      }
+      selectOperation(localRange)
+    },
+    [kclManager, layout, navigate, project, selectOperation]
+  )
+  const rowHost = useMemo<FeatureTreeRowHost>(
+    () => ({ fileOperations: app.fileOperations, revealSource }),
+    [app.fileOperations, revealSource]
+  )
+
   const sketchNoFace = modelingState.matches('Sketch no face')
   const hasParseErrors = kclManager.hasParseErrors()
   const disableModelingForUnrenderedChanges =
@@ -247,47 +284,27 @@ export const FeatureTreePaneContents = memo(() => {
   const firstParseDiagnostic = parseDiagnostics[0]
   const firstParseAction = firstParseDiagnostic?.actions?.[0]
 
-  // If there are engine errors we show the successful operations
-  // Errors return an operation list, so use the longest one if there are multiple
-  const longestErrorOperationsByModule = kclManager.errors.reduce(
-    (acc, error) => {
-      return countOperations(error.operations) > countOperations(acc)
-        ? error.operations
-        : acc
-    },
-    emptyOperationsByModule()
-  )
-
   const editorSelection = kclManager.editorState.selection
   const operationsByModule = kclManager.operationsByModule
-  const unfilteredOperationsByModule = kclManager.isExecuting
-    ? operationsByModule
-    : !hasParseErrors
-      ? !kclManager.errors.length
-        ? operationsByModule
-        : longestErrorOperationsByModule
-      : kclManager.lastSuccessfulOperations
-  // We use the code that corresponds to the operations. In case this is an
-  // error on the first run, fall back to whatever is currently in the code
-  // editor.
-  const operationsCode = hasParseErrors
-    ? kclManager.lastSuccessfulCode || kclManager.codeSignal.value
-    : disableModelingForUnrenderedChanges
-      ? kclManager.lastSuccessfulCode || kclManager.codeSignal.value
-      : kclManager.codeSignal.value
-  const isReadOnlyFeatureTree =
-    hasParseErrors || disableModelingForUnrenderedChanges
+  const featureTree = buildFeatureTreeModel({
+    operations: operationsByModule,
+    failedOperations: kclManager.errors.map((error) => error.operations),
+    lastSuccessfulOperations: kclManager.lastSuccessfulOperations,
+    code: kclManager.codeSignal.value,
+    lastSuccessfulCode: kclManager.lastSuccessfulCode,
+    running: kclManager.isExecuting,
+    hasParseErrors,
+    hasUnrenderedChanges: disableModelingForUnrenderedChanges,
+  })
 
-  // We filter out operations that are not useful to show in the feature tree
-  const operationList = useMemo(
-    () => buildOperationTree(unfilteredOperationsByModule, ROOT_MODULE_ID),
-    [unfilteredOperationsByModule]
+  const tree = useMemo(
+    () => buildOperationTree(featureTree.operations, ROOT_MODULE_ID),
+    [featureTree.operations]
   )
   const visibilityOperations = useMemo(
     () => getHideOperations(getAllOperations(operationsByModule)),
     [operationsByModule]
   )
-  const isShowingStaleFeatureTree = hasParseErrors && operationList.length > 0
 
   // Live execution tracking: expand only the active module branch.
   const liveActiveModuleId = kclManager.liveActiveModuleId
@@ -361,7 +378,7 @@ export const FeatureTreePaneContents = memo(() => {
                   'Fix the parse error to rebuild the feature tree.'}
               </p>
               <p className="text-xs text-chalkboard-20">
-                {isShowingStaleFeatureTree
+                {hasParseErrors && tree.length > 0
                   ? 'Showing the last successful feature tree as a read-only reference. It may not match the current code.'
                   : 'No successful feature tree is available yet for this file.'}
               </p>
@@ -383,12 +400,13 @@ export const FeatureTreePaneContents = memo(() => {
               </div>
             </div>
           )}
-          {operationList.map((node, index) => (
+          {tree.map((node, index) => (
             <OperationTreeNodeItem
               key={getOperationTreeNodeKey(node, index)}
               node={node}
-              code={operationsCode}
-              isStaleReference={isReadOnlyFeatureTree}
+              rowHost={rowHost}
+              code={featureTree.code}
+              isStaleReference={featureTree.readOnly}
               sketchNoFace={sketchNoFace}
               systemDeps={systemDeps}
               modelingActor={modelingActor}
@@ -416,6 +434,7 @@ interface VisibilityToggleProps {
  */
 function OperationItemGroup({
   items,
+  rowHost,
   code,
   isStaleReference,
   sketchNoFace,
@@ -450,6 +469,7 @@ function OperationItemGroup({
       return (
         <OperationItem
           item={parentItem}
+          rowHost={rowHost}
           code={code}
           isStaleReference={isStaleReference}
           sketchNoFace={sketchNoFace}
@@ -481,6 +501,7 @@ function OperationItemGroup({
           <div className="flex-1 min-w-0">
             <OperationItem
               item={parentItem}
+              rowHost={rowHost}
               code={code}
               isStaleReference={isStaleReference}
               sketchNoFace={sketchNoFace}
@@ -502,6 +523,7 @@ function OperationItemGroup({
                 <OperationItem
                   key={getOperationTreeNodeKey(item, index)}
                   item={item}
+                  rowHost={rowHost}
                   code={code}
                   isStaleReference={isStaleReference}
                   sketchNoFace={sketchNoFace}
@@ -542,6 +564,7 @@ function OperationItemGroup({
               <OperationItem
                 key={getOperationTreeNodeKey(op, index)}
                 item={op}
+                rowHost={rowHost}
                 code={code}
                 isStaleReference={isStaleReference}
                 sketchNoFace={sketchNoFace}
@@ -565,6 +588,7 @@ function OperationItemGroup({
 
 function OperationBranchGroup({
   parentItem,
+  rowHost,
   childItems,
   code,
   isStaleReference,
@@ -587,6 +611,7 @@ function OperationBranchGroup({
     return (
       <OperationItem
         item={parentItem}
+        rowHost={rowHost}
         code={code}
         isStaleReference={isStaleReference}
         sketchNoFace={sketchNoFace}
@@ -631,6 +656,7 @@ function OperationBranchGroup({
         <div className="flex-1 min-w-0">
           <OperationItem
             item={parentItem}
+            rowHost={rowHost}
             code={code}
             isStaleReference={isStaleReference}
             sketchNoFace={sketchNoFace}
@@ -652,6 +678,7 @@ function OperationBranchGroup({
               <OperationTreeNodeItem
                 key={getOperationTreeNodeKey(node, index)}
                 node={node}
+                rowHost={rowHost}
                 code={code}
                 isStaleReference={isStaleReference}
                 sketchNoFace={sketchNoFace}
@@ -842,6 +869,7 @@ export function VariableTooltipContents({
 
 interface OperationProps {
   item: Operation
+  rowHost: FeatureTreeRowHost
   code: string
   isStaleReference?: boolean
   sketchNoFace: boolean
@@ -976,6 +1004,7 @@ async function prepareFeatureTreeEditCommand({
  */
 export const OperationItem = ({
   item,
+  rowHost,
   code,
   isStaleReference = false,
   sketchNoFace,
@@ -991,10 +1020,8 @@ export const OperationItem = ({
   liveLatestOperationKey,
 }: OperationProps) => {
   useSignals()
-  const app = useApp()
-  const navigate = useNavigate()
-  const { layout } = app
   const { kclManager, commandBarActor } = systemDeps
+  const { fileOperations, revealSource } = rowHost
   const diagnostics = kclManager.diagnosticsSignal.value
   const liveAst = kclManager.astSignal.value
   const ast = kclManager.hasParseErrors() ? kclManager.lastGoodAst : liveAst
@@ -1084,30 +1111,18 @@ export const OperationItem = ({
         item.type === 'ModuleInstance'
           ? item.moduleId
           : (providedSourceRange?.[2] ?? item.sourceRange[2])
-      const targetModulePath = kclManager.execState.filenames[targetModuleId]
-
-      layout.openPane(DefaultLayoutPaneID.Code)
-
-      if (targetModulePath?.type === 'Local' && app.project) {
-        const targetPath = targetModulePath.value
-        if (app.project.executingPath !== targetPath) {
-          kclManager.pendingFeatureTreeSourceSelection = {
-            path: targetPath,
-            range: providedSourceRange ?? item.sourceRange,
-          }
-          await navigate(getFileRoute(targetPath))
-          return
-        }
-      }
-
       const moduleStartRange: SourceRange = [0, 0, targetModuleId]
-      const targetRange =
-        providedSourceRange ??
-        (item.type === 'ModuleInstance' ? moduleStartRange : item.sourceRange)
-
-      onSelect(targetRange)
+      await revealSource({
+        moduleId: targetModuleId,
+        localRange:
+          providedSourceRange ??
+          (item.type === 'ModuleInstance'
+            ? moduleStartRange
+            : item.sourceRange),
+        importedRange: providedSourceRange ?? item.sourceRange,
+      })
     },
-    [app, item, kclManager, layout, navigate, onSelect]
+    [item, revealSource]
   )
 
   const enterEditFlow = useCallback(() => {
@@ -1286,7 +1301,7 @@ export const OperationItem = ({
       return
     }
     exportSketchToDxf(item, {
-      fileOperations: app.fileOperations,
+      fileOperations,
       engineCommandManager,
       kclManager,
       toast,
@@ -1459,13 +1474,7 @@ export const OperationItem = ({
       ]
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-    [
-      item,
-      isModuleOwned,
-      isStaleReference,
-      layout.signal.value,
-      viewOperationSource,
-    ]
+    [item, isModuleOwned, isStaleReference, viewOperationSource]
   )
 
   const enabled = (!sketchNoFace || isOffsetPlane(item)) && !isStaleReference
