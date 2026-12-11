@@ -357,14 +357,13 @@ export class LocalRenderer {
     this.onRendererFailed = props.onRendererFailed
     this.backfaceColor.value.set(props.backfaceColor)
     this.setStyleAmounts(props.viewportRendering)
-    const backfacePlugin = backfaceColorPlugin(
-      this.backfaceColor,
+    const materialPlugin = modelMaterialPlugin(this.backfaceColor, (lit) =>
       phosphorMaterialOutput(
         this.phosphorAmount,
-        retroCadOutput(this.retroCadAmount, this.retroCadGridSpacing)
+        retroCadOutput(this.retroCadAmount, this.retroCadGridSpacing, lit)
       )
     )
-    this.gltfLoader.register(() => backfacePlugin)
+    this.gltfLoader.register(() => materialPlugin)
     this.gltfLoader.register(sharedMaterialsPlugin)
 
     this.container.style.opacity = '0'
@@ -1996,12 +1995,12 @@ export class LocalRenderer {
 // in the backface color, which shows on open surfaces.
 // This makes GLTFLoader build double-sided materials. It also gives them the
 // viewport style's output.
-function backfaceColorPlugin(
+function modelMaterialPlugin(
   backfaceColor: Node<'color'>,
-  styleOutput: Node<'vec4'>
+  styleOutput: StyleOutput
 ): GLTFLoaderPlugin {
   return {
-    name: 'zoo_backface_color',
+    name: 'zoo_model_material',
     getMaterialType: () => ModelMaterial,
     extendMaterialParams: (_materialIndex, params) => {
       params.side = DoubleSide
@@ -2030,9 +2029,12 @@ function sharedMaterialsPlugin(parser: GLTFParser): GLTFLoaderPlugin {
   }
 }
 
+/** Turns a material's lit color into the viewport style's color. */
+type StyleOutput = (lit: Node<'vec4'>) => Node<'vec4'>
+
 type ModelMaterialParameters = MeshStandardNodeMaterialParameters & {
   backfaceColor?: Node<'color'> | null
-  styleOutput?: Node<'vec4'> | null
+  styleOutput?: StyleOutput | null
 }
 
 class ModelMaterial extends MeshStandardNodeMaterial {
@@ -2040,9 +2042,11 @@ class ModelMaterial extends MeshStandardNodeMaterial {
   // updates all its meshes in every frame, even if they haven't changed. That is
   // slow on models with thousands of faces. Its check loops over the material's
   // properties with for...in, which skips # fields but not TypeScript "private"
-  // ones, so the backface color and style output nodes use # instead of private.
+  // ones, so the backface color node uses # instead of private. For the same
+  // reason the style is applied in setupOutput() rather than set as outputNode:
+  // three.js checks the material's properties while the shader is built.
   #backfaceColor: Node<'color'> | null
-  #styleOutput: Node<'vec4'> | null
+  #styleOutput: StyleOutput | null
 
   constructor({
     backfaceColor = null,
@@ -2066,15 +2070,11 @@ class ModelMaterial extends MeshStandardNodeMaterial {
     return this
   }
 
-  // outputNode is only set while the shader is built, for the same reason as
-  // the # fields above.
-  setup(builder: NodeBuilder) {
-    this.outputNode = this.#styleOutput
-    try {
-      return super.setup(builder)
-    } finally {
-      this.outputNode = null
-    }
+  setupOutput(builder: NodeBuilder, outputNode: Node<'vec4'>) {
+    return super.setupOutput(
+      builder,
+      this.#styleOutput ? this.#styleOutput(outputNode) : outputNode
+    )
   }
 
   setupDiffuseColor(builder: NodeBuilder) {

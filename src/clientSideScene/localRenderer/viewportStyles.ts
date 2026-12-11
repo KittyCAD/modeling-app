@@ -11,7 +11,6 @@ import {
   mix,
   mod,
   normalWorld,
-  output,
   positionWorld,
   screenCoordinate,
   select,
@@ -44,7 +43,8 @@ function gridLine(cells: Node<'float'>) {
  */
 export function retroCadOutput(
   amount: UniformNode<'float', number>,
-  spacing: UniformNode<'float', number>
+  spacing: UniformNode<'float', number>,
+  base: Node<'vec4'>
 ) {
   const cells = positionWorld.div(spacing)
   const facing = abs(normalWorld)
@@ -59,7 +59,7 @@ export function retroCadOutput(
     color(RETRO_CAD_HORIZONTAL_LINE),
     horizontal
   )
-  return mix(output, vec4(lines, 1), amount)
+  return mix(base, vec4(lines, 1), amount)
 }
 
 /** Width in device pixels of one phosphor column; the grille repeats every three. */
