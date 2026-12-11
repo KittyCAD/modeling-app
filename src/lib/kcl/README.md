@@ -40,17 +40,20 @@ may be waiting for a reply. That path also drains before native memory is freed.
 
 ## Rendering
 
-We offer two rendering modes for KCL modeling mode. Both rendering modes use the application's `ConnectionManager` and camera
-controls. **Streamed rendering** receives video from the engine. **Local rendering**
-uses a geometry-only engine connection and presents native output through
+KCL Modeling views render locally by default. They use a geometry-only engine
+connection and present native output through
 [LocalWebGPUSceneView](../../clientSideScene/localRenderer/LocalWebGPUSceneView.tsx)
-and `LocalRendererHost`. The [scene guide](scene/README.md) covers the shared renderer hosts, viewport helpers, and legacy adapters.
+and `LocalRendererHost`. The [scene guide](scene/README.md) covers the renderer
+hosts, viewport helpers, and compatibility paths.
 
 Eventually we want to use our [`@kittycad/web-view`](https://github.com/KittyCAD/web-view) component to handle all rendering, engine connection management, and scene picking, but it doesn't yet support local rendering. 
 
 ## Engine connection behavior
 
-Regardless of rendering mode, the KCL executor requires establishing a WebSocket connection to the Zoo Geometry Engine, our hosted proprietary CAD kernel, to send and receive commands from the interpreted KCL program. We have loading and failed UX states in the renderer views for establishing the engine connection. Network failures have a recovery retry budget, and our streaming renderer has an "idle mode" behavior to try to disconnect from the engine when not in use. We try to keep the user's editor state intact as we recover the engine connection, including the camera position and equipped tools like sketch mode tools.
+The KCL executor uses a WebSocket connection to the hosted Zoo Geometry Engine
+to run modeling commands from the interpreted KCL program. Modeling views show
+loading and failure states while connecting. Network recovery has a retry budget
+and tries to preserve editor state, including camera position and active tools.
 
 ## Modeling interactions
 
