@@ -4,38 +4,41 @@ import {
   executorCapabilityFacet,
   observations as executors,
 } from '@src/lib/executors/registry/contract'
-import { legacyModelTreeExtension } from '@src/lib/ifcSpike/legacyRegistry'
-import { createIfcExecutor } from '@src/lib/ifcSpike/registry'
+import type { KclExecutionCapability } from '@src/lib/kcl/execution/executor'
 import { renderCommands } from '@src/lib/kcl/registry/renderCommands'
-import { kclSources } from '@src/lib/kcl/registry/sources'
 import { kclExecutionSettingsFactory } from '@src/lib/kcl/scene/executionSettingsRegistry'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { observations as auth } from '@src/registry/contracts/auth'
 import { observations as settings } from '@src/registry/contracts/settings'
+import { observations as wasm } from '@src/registry/contracts/wasm'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
+import { legacyModelTreeExtension } from './legacyRegistry'
+import { createIfcExecutor } from './executor'
 
 const modelTreeExecutor = factory({
   dependencies: {
     executors,
-    sources: kclSources,
     render: renderCommands,
     nativeSettings: kclExecutionSettingsFactory,
     auth,
     settings,
+    wasm,
   },
-  create: ({ executors, sources, render, nativeSettings, auth, settings }) => {
-    const tree = createIfcExecutor(
-      () => executors.executorsService.required(),
-      {
-        captureSources: sources.captureSources,
-        revision: sources.revision,
-        wasm: sources.getWasm,
-        attachRender: render.attach,
-        nativeSettings,
-        settings: () => settings.settingsService.required(),
-        token: () => auth.authService.current.value?.token.peek(),
-      }
-    )
+  create: ({ executors, render, nativeSettings, auth, settings, wasm }) => {
+    const tree = createIfcExecutor({
+      getExecutors: () => executors.executorsService.required(),
+      getSource: () =>
+        executors.executorCapabilityFacet.value.find(
+          (cap): cap is KclExecutionCapability => cap.id === 'kcl.execution'
+        ),
+      wasm: () =>
+        wasm.wasmPromiseFacet.value ??
+        Promise.reject(new Error('KCL is unavailable')),
+      attachRender: render.attach,
+      nativeSettings,
+      settings: () => settings.settingsService.required(),
+      token: () => auth.authService.current.value?.token.peek(),
+    })
     return {
       items: [
         contribute(executorCapabilityFacet, () => tree.capability),

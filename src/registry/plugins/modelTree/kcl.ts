@@ -1,13 +1,8 @@
 import type { KclValueView } from '@rust/kcl-lib/bindings/KclValueView'
 import { toUtf16 } from '@src/lang/errors'
 import type { Expr, Program, VariableMap } from '@src/lang/wasm'
-import {
-  ancestors,
-  validateItems,
-  type Item,
-  type Kind,
-} from '@src/lib/ifcSpike/model'
-import { requireIfc } from '@src/lib/ifcSpike/validation'
+import { ancestors, validateItems, type Item, type Kind } from './model'
+import { requireIfc } from './validation'
 
 export type SourceChange = { from: number; to: number; insert: string }
 

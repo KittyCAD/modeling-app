@@ -1,11 +1,6 @@
-import { requireIfc } from '@src/lib/ifcSpike/validation'
+import { requireIfc } from './validation'
 import { v5 as uuid } from 'uuid'
-import {
-  ancestors,
-  ifcClass,
-  type Geometry,
-  type Item,
-} from '@src/lib/ifcSpike/model'
+import { ancestors, ifcClass, type Geometry, type Item } from './model'
 
 const alphabet =
   '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$'

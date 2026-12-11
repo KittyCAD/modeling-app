@@ -16,7 +16,7 @@ import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { signal } from '@preact/signals-core'
 import '@src/lib/projectSession/next/testFeature'
-import { factory, contribute, provide, Registry, slot, plugins } from 'plankton'
+import { factory, contribute, provide, Registry, slot } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
 import {
   editorsService,
@@ -28,19 +28,15 @@ import { commandsFacet } from '@src/registry/contracts/commands'
 import { KCL_RENDER_COMMAND } from '@src/lib/kcl/registry/renderCommands'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import executorsExtension from '@src/lib/executors/registry'
-import {
-  executorsService,
-  executorCapabilityFacet,
-} from '@src/lib/executors/registry/contract'
+import { executorsService } from '@src/lib/executors/registry/contract'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import kclExtension, { kclEditorsExtension } from '@src/lib/kcl/registry'
-import modelTreePlugin from '@src/registry/plugins/modelTree'
 import { modelingBehaviorService } from '@src/lib/kcl/registry/contract'
 import { kclExecutionSettingsExtension } from '@src/lib/kcl/scene/executionSettingsRegistry'
 import type { ModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
-import { openKclScene, openKclGeometryExecution } from '@src/lib/kcl/scene/open'
+import { openKclScene } from '@src/lib/kcl/scene/open'
 import { initialiseWasm } from '@src/lang/wasmUtils'
 import {
   readKclFileExtensions,
@@ -119,10 +115,7 @@ vi.mock('@src/lib/kcl/machine/host', () => ({
 vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
   LocalWebGPUSceneView: () => null,
 }))
-vi.mock('@src/lib/kcl/scene/open', () => ({
-  openKclScene: vi.fn(),
-  openKclGeometryExecution: vi.fn(),
-}))
+vi.mock('@src/lib/kcl/scene/open', () => ({ openKclScene: vi.fn() }))
 vi.mock('@src/lib/kcl/execution/nativeInputs', () => ({
   readKclVersion: vi.fn(async () => '3.0'),
   readKclFileExtensions: vi.fn(async () => ['kcl']),
@@ -761,113 +754,6 @@ it('shows stale tabs with Automatically Render Off and refreshes through the Ren
     expect(screen.getByRole('tab')).toHaveTextContent('Stale')
   } finally {
     initialExecution.resolve(resource.runtime.state.peek())
-    mounted?.unmount()
-    await registry.dispose()
-  }
-})
-
-it('opens Model Tree as a full editor and executes KCL without a viewport', async () => {
-  const resource = createTestKclScene()
-  vi.mocked(openKclScene).mockClear()
-  vi.mocked(resource.runtime.execute).mockResolvedValue({
-    ...resource.runtime.state.peek(),
-    variables: {
-      ifcModel: {
-        type: 'Object',
-        constrainable: false,
-        value: {
-          id: { type: 'String', value: 'project' },
-          kind: { type: 'String', value: 'Project' },
-          name: { type: 'String', value: 'Demo' },
-          tag: { type: 'String', value: 'D' },
-        },
-      },
-    },
-  })
-  vi.mocked(openKclGeometryExecution).mockResolvedValue({
-    ...resource,
-    presentation: 'geometry-only',
-  })
-  const registry = new Registry()
-  await registry.configure([
-    testCommands,
-    testKeymap,
-    userFeaturesExtension,
-    editorsExtension,
-    executorsExtension,
-    kclExtension,
-    modelTreePlugin,
-    provide(fileOperationsService, testFileOperations),
-    provide(settingsService, createTestSettings()),
-    contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {})),
-  ])
-  let mounted: ReturnType<typeof render> | undefined
-  try {
-    const toggle = registry.required(
-      registry.get(plugins).find((plugin) => plugin.id === 'ifc-model-tree')!
-        .service
-    )
-    await toggle.enable()
-    const editors = registry.required(editorsService)
-    const editor = requireSuccess(editors.createEditor('answer = 42'))
-    requireSuccess(editors.setLanguage(editor.id, 'kcl'))
-    const tree = requireSuccess(editors.createView(editor, 'kcl.model-tree'))
-    mounted = render(
-      <EditorsPane
-        editors={editors}
-        layout={{
-          id: 'editors',
-          label: 'Editors',
-          type: LayoutType.Simple,
-          areaType: 'editors',
-        }}
-      />
-    )
-    await vi.waitFor(() =>
-      expect(resource.runtime.execute).toHaveBeenCalledOnce()
-    )
-    const executor = registry.required(executorsService).executors.peek()[0]
-    const capabilities = registry.get(executorCapabilityFacet)
-    const capability = capabilities.find((c) => c.id === 'kcl.model-tree')!
-    const modeling = capabilities.find((c) => c.id === 'kcl.execution')!
-    expect(
-      await screen.findByRole('heading', { name: 'Model Tree' })
-    ).toBeVisible()
-    expect(
-      screen.queryByRole('button', { name: 'Hide model tree pane' })
-    ).not.toBeInTheDocument()
-    expect(openKclGeometryExecution).toHaveBeenCalledOnce()
-    expect(openKclScene).not.toHaveBeenCalled()
-    expect(
-      screen.queryByRole('region', { name: '3D scene' })
-    ).not.toBeInTheDocument()
-    const snapshot = vi.mocked(resource.runtime.execute).mock.calls[0][0]
-    expect(executor.output.peek().get(capability)?.sources).toBe(snapshot)
-    expect(executor.result(modeling).peek().requested).toBeUndefined()
-    act(() => tree.element.peek()?.focus())
-    const renderCode = registry
-      .get(commandsFacet)
-      .find((c) => c.id === KCL_RENDER_COMMAND)!
-    await act(async () => {
-      await renderCode.onSubmit()
-    })
-    await vi.waitFor(() =>
-      expect(resource.runtime.execute).toHaveBeenCalledTimes(2)
-    )
-    expect(executor.result(modeling).peek().requested).toBeUndefined()
-    expect(executor.result(capability).peek().error).toBeUndefined()
-    await act(async () => {
-      await toggle.disable()
-    })
-    await vi.waitFor(() => expect(resource.dispose).toHaveBeenCalledOnce())
-    expect(
-      editors
-        .viewState(tree)
-        .peek()
-        .available.some((view) => view.id === 'kcl.model-tree')
-    ).toBe(false)
-    expect(editor.contents.peek()).toBe('answer = 42')
-  } finally {
     mounted?.unmount()
     await registry.dispose()
   }

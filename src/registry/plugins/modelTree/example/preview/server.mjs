@@ -28,6 +28,13 @@ const server = await createServer({
         server.middlewares.use(async (req, res, next) => {
           const path = req.url?.split('?')[0]
           try {
+            if (path === '/local-ifc-example.kcl') {
+              res.setHeader('Content-Type', 'text/plain')
+              res.end(
+                await readFile(new URL('../utility-skid.kcl', import.meta.url))
+              )
+              return
+            }
             if (path === '/open-skid') {
               res.setHeader('Content-Type', 'text/html')
               res.end(
@@ -42,8 +49,10 @@ const server = await createServer({
               res.setHeader('Content-Type', 'text/javascript')
               res.end(
                 await readFile(
-                  'spikes/ifc/preview/' +
-                    (path.endsWith('tabs.js') ? 'tabs.mjs' : 'launch.mjs')
+                  new URL(
+                    path.endsWith('tabs.js') ? './tabs.mjs' : './launch.mjs',
+                    import.meta.url
+                  )
                 )
               )
               return

@@ -59,7 +59,7 @@ import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { openKclScene } from '@src/lib/kcl/scene/open'
 import { createKclSession } from '@src/lib/kcl/modeling/session'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
-import { kclSources } from '@src/lib/kcl/registry/sources'
+import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
 import {
   withProjectShellFeature,
   withUserFeature,
@@ -71,7 +71,10 @@ import { uuidv4 } from '@src/lib/utils'
 import { observations as authInputs } from '@src/registry/contracts/auth'
 import { observations as settingsInputs } from '@src/registry/contracts/settings'
 import { observations as wasmInputs } from '@src/registry/contracts/wasm'
-import { readKclVersion } from '@src/lib/kcl/execution/nativeInputs'
+import {
+  readKclFileExtensions,
+  readKclVersion,
+} from '@src/lib/kcl/execution/nativeInputs'
 import type { ScenePresentation } from '@src/lib/kcl/scene/connection'
 import { getResolvedTheme, Themes } from '@src/lib/theme'
 
@@ -86,7 +89,7 @@ export const kclEditorsExtension = factory({
     camera: cameraCommands,
     render: renderCommands,
     nativeSettings: kclExecutionSettingsFactory,
-    sources: kclSources,
+    sources: projectSourcesExtension,
     projectsInput,
     settingsInput: settingsInputs,
     auth: authInputs,
@@ -115,8 +118,22 @@ export const kclEditorsExtension = factory({
         editorsInput.editorsService.current.value?.viewState(instance).value
           .selected?.id === 'kcl.modeling'
     )
-    const { getWasm, captureSources } = sources
-    const execution = createKclExecution(captureSources, sources.revision)
+    const getWasm = () =>
+      wasmInput.wasmPromiseFacet.value ??
+      Promise.reject(new Error('Missing WASM promise registry value.'))
+    const execution = createKclExecution((contents, context) => {
+      const extensions = readKclFileExtensions(getWasm())
+      const captured = sources.capture({
+        document: { src: context.src || undefined, contents },
+        unnamedPath: 'main.kcl',
+        signal: context.signal,
+        include: async (path) =>
+          (await extensions).some((extension) =>
+            path.toLowerCase().endsWith(extension)
+          ),
+      })
+      return Promise.all([captured, extensions]).then(([snapshot]) => snapshot)
+    }, sources.revision)
     const variablesView = defineVariablesView({
       capability: execution.capability,
       getExecutors: () => executorsInput.executorsService.required(),

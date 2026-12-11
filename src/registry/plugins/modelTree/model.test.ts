@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { writeIfc } from '@src/lib/ifcSpike/writeIfc'
-import { partsUnder, validateItems, type Item } from '@src/lib/ifcSpike/model'
+import { writeIfc } from './writeIfc'
+import { partsUnder, validateItems, type Item } from './model'
 
 const items: Item[] = [
   { id: 'p', kind: 'Project', name: 'Plant', tag: 'P' },

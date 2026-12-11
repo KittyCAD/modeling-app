@@ -1,13 +1,9 @@
 import { useMemo } from 'react'
 import type { Program, VariableMap } from '@src/lang/wasm'
-import {
-  readKclModel,
-  propertyChanges,
-  type SourceChange,
-} from '@src/lib/ifcSpike/kcl'
-import { ModelTree } from '@src/lib/ifcSpike/ModelTree'
-import type { Geometry, Item } from '@src/lib/ifcSpike/model'
-import { writeIfc } from '@src/lib/ifcSpike/writeIfc'
+import { readKclModel, propertyChanges, type SourceChange } from './kcl'
+import { ModelTree } from './ModelTree'
+import type { Geometry, Item } from './model'
+import { writeIfc } from './writeIfc'
 
 export function ModelTreeSurface({
   source,

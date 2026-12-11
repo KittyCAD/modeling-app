@@ -12,7 +12,7 @@ try {
       if (e.name !== 'NotFoundError') throw e
     }
     if (exists) continue
-    const response = await fetch('/spikes/ifc/' + name)
+    const response = await fetch('/local-ifc-example.kcl')
     if (!response.ok) throw Error('Could not load ' + name)
     const fh = await dir.getFileHandle(name, { create: true })
     const stream = await fh.createWritable()

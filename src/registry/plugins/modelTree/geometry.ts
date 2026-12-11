@@ -1,33 +1,38 @@
-import { requireIfc } from '@src/lib/ifcSpike/validation'
-import { Mesh, Vector3 } from 'three'
+import { requireIfc } from './validation'
+import { Mesh, Vector3, type Object3D } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
-import type { Geometry, MeshData } from '@src/lib/ifcSpike/model'
+import type { Geometry, MeshData } from './model'
 
 export async function readGeometry(
   bytes: Uint8Array,
-  owners: Map<string, string>
+  ids: ReadonlySet<string>
 ): Promise<Geometry> {
-  const gltf = (await new GLTFLoader().parseAsync(
+  const gltf = await new GLTFLoader().parseAsync(
     Uint8Array.from(bytes).buffer,
     ''
-  )) as KITTYCAD_GLTF
-  const faces =
-    gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation?.faces
-  requireIfc(faces, 'Scene export did not include face identities.')
+  )
+  const solids: { extras?: { KITTYCAD?: { uuid?: string } } }[] | undefined =
+    gltf.parser.json.extensions?.KITTYCAD_boundary_representation?.solids
+  requireIfc(solids, 'Scene export did not include solid identities.')
+  function bodyFor(object: Object3D): string | undefined {
+    for (let node: Object3D | null = object; node; node = node.parent) {
+      const index = gltf.parser.associations.get(node)?.nodes
+      if (index === undefined) continue
+      const solid =
+        gltf.parser.json.nodes[index].extensions
+          ?.KITTYCAD_boundary_representation?.solid
+      if (typeof solid === 'number')
+        return solids?.[solid]?.extras?.KITTYCAD?.uuid
+    }
+  }
   const result: Geometry = new Map()
   const point = new Vector3()
   gltf.scene.updateMatrixWorld(true)
   gltf.scene.traverse((object) => {
     if (!(object instanceof Mesh)) return
     try {
-      const link = gltf.parser.associations.get(object)
-      if (link?.meshes === undefined || link.primitives === undefined) return
-      const primitive =
-        gltf.parser.json.meshes[link.meshes].primitives[link.primitives]
-      const face = faces[primitive.extras?.KITTYCAD?.faceIndex]
-      const body = owners.get(face?.extras?.KITTYCAD?.uuid)
-      if (!body) return
+      const body = bodyFor(object)
+      if (!body || !ids.has(body)) return
       const mesh: MeshData = result.get(body) ?? { points: [], triangles: [] }
       result.set(body, mesh)
       const pos = object.geometry.getAttribute('position')

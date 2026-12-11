@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import original from './example/utility-skid.kcl?raw'
 import { beforeAll, expect, it } from 'vitest'
 import { parse, resultIsOk } from '@src/lang/wasm'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
@@ -7,8 +7,8 @@ import { evaluateVariables } from '@src/lib/kcl/execution/runtime'
 import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { propertyChanges, readKclModel } from '@src/lib/ifcSpike/kcl'
-import { ancestors } from '@src/lib/ifcSpike/model'
+import { propertyChanges, readKclModel } from './kcl'
+import { ancestors } from './model'
 
 let wasm: ModuleType
 beforeAll(async () => {
@@ -29,7 +29,6 @@ async function run(source: string) {
   return readKclModel(state.variables)
 }
 it('reads a KCL-side variable rename and writes a tree reparent and tag edit back into executable skid source', async () => {
-  const original = await readFile('spikes/ifc/utility-skid.kcl', 'utf8')
   const source = original
     .replace(/\brailA\b/g, (match, offset: number) =>
       original[offset - 1] === '"' ? match : 'leftRail'

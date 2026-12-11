@@ -9,7 +9,7 @@ import {
   kinds,
   type Item,
   type Kind,
-} from '@src/lib/ifcSpike/model'
+} from './model'
 import './tree.css'
 
 type Props = {

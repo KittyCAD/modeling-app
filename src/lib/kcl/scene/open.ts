@@ -385,7 +385,6 @@ function watchConnection(
 
 export interface KclGeometryResource {
   readonly presentation: 'geometry-only'
-  readonly commands: Pick<ConnectionManager, 'sendSceneCommand'>
   readonly runtime: KclRuntime
   readonly isConnected: () => boolean
   readonly dispose: () => Promise<void>
@@ -458,7 +457,6 @@ export async function openKclGeometryExecution({
     }
     return {
       presentation: 'geometry-only',
-      commands: { sendSceneCommand: connection.send },
       runtime,
       isConnected: watch.isConnected,
       dispose,

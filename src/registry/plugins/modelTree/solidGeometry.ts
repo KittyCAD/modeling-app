@@ -59,35 +59,30 @@ export function createSolidGeometry(
       cmd: { type: 'select_add', entities: [...new Set(members.flat())] },
     })
   }
-  async function exportGeometry(ids: string[], current: () => boolean) {
-    const owners = new Map<string, string>()
-    for (const id of ids) {
-      for (const child of await resolveChildren(id)) {
-        const existing = owners.get(child)
-        if (existing && existing !== id)
-          return Promise.reject(
-            new Error('Two solids share an exported entity.')
-          )
-        owners.set(child, id)
-      }
-    }
-    const files = await exportModel({
-      type: 'gltf',
-      storage: 'binary',
-      presentation: 'compact',
-      tessellation: { mode: 'visual' },
-      extras: ['geometry_uuids'],
-    })
-    const glb = files?.find((file) => file.name.endsWith('.glb'))
-    if (!glb || !current())
-      return Promise.reject(
-        new Error('The current scene could not be exported.')
-      )
-    const { readGeometry } = await import('@src/lib/ifcSpike/geometry')
-    const geometry = await readGeometry(glb.contents, owners)
-    if (!current())
-      return Promise.reject(new Error('KCL changed during export.'))
-    return geometry
+  return {
+    highlightLocal,
+    exportGeometry: (ids: string[], current: () => boolean) =>
+      exportSolidGeometry(exportModel, ids, current),
   }
-  return { highlightLocal, exportGeometry }
+}
+
+export async function exportSolidGeometry(
+  exportModel: LocalRendererHost['exportModel'],
+  ids: string[],
+  current: () => boolean
+) {
+  const files = await exportModel({
+    type: 'gltf',
+    storage: 'binary',
+    presentation: 'compact',
+    tessellation: { mode: 'visual' },
+    extras: ['geometry_uuids'],
+  })
+  const glb = files?.find((file) => file.name.endsWith('.glb'))
+  if (!glb || !current())
+    return Promise.reject(new Error('The current scene could not be exported.'))
+  const { readGeometry } = await import('./geometry')
+  const geometry = await readGeometry(glb.contents, new Set(ids))
+  if (!current()) return Promise.reject(new Error('KCL changed during export.'))
+  return geometry
 }

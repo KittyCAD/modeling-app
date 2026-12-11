@@ -6,9 +6,7 @@ import {
 } from '@src/lib/layout/registry/contract'
 import { LayoutType, type AreaTypeComponentProps } from '@src/lib/layout/types'
 
-const LegacyModelTreePane = lazy(
-  () => import('@src/lib/ifcSpike/LegacyModelTreePane')
-)
+const LegacyModelTreePane = lazy(() => import('./LegacyModelTreePane'))
 const paneId = 'ifc-model-tree'
 
 export const legacyModelTreeExtension = factory({

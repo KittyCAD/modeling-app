@@ -1,5 +1,5 @@
 import { isArray } from '@src/lib/utils'
-import { requireIfc } from '@src/lib/ifcSpike/validation'
+import { requireIfc } from './validation'
 export const kinds = [
   'Project',
   'Building',
