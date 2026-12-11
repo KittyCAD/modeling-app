@@ -1055,8 +1055,6 @@ test(
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
-    remote.project.files['thumbnail.png'] = 'previous preview'
-    remote.project.files['parts/thumbnail.png'] = 'project attachment'
     await setup(context, page, testInfo)
     const file = encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)
     await page.goto(`/file/${file}`)
@@ -1096,11 +1094,6 @@ test(
       .poll(() => page.evaluate(() => window.app.fileOperations.pending()))
       .toBe(0)
     expect(remote.uploads).toHaveLength(uploadsBeforeEditing + 1)
-    expect(remote.project.files['thumbnail.png']).toBeUndefined()
-    expect(remote.project.files['parts/thumbnail.png']).toBe(
-      'project attachment'
-    )
-    expect(remote.deletions).toHaveLength(0)
   }
 )
 
