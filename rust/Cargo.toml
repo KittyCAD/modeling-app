@@ -33,7 +33,7 @@ kittycad = { version = "0.8.0", default-features = false, features = [
   "js",
   "requests",
 ] }
-kittycad-modeling-cmds = { version = "0.2.267", features = [
+kittycad-modeling-cmds = { git = "https://github.com/KittyCAD/modeling-api", branch = "pierremtb/issue12762-planar-surface-face-api-edges", features = [
   "ts-rs",
   "websocket",
 ] }

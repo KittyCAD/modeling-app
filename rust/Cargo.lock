@@ -2971,9 +2971,8 @@ dependencies = [
 
 [[package]]
 name = "kittycad-modeling-cmds"
-version = "0.2.267"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ae53a9912b32911b1a608771a0c62c92ab501f53397f3e3a1c7034ea57c0c123"
+version = "0.2.270"
+source = "git+https://github.com/KittyCAD/modeling-api?branch=pierremtb%2Fissue12762-planar-surface-face-api-edges#ec50f2fd8c6649ea05d1499c87514601cf5f0c2f"
 dependencies = [
  "bon",
  "chrono",
@@ -3006,8 +3005,7 @@ dependencies = [
 [[package]]
 name = "kittycad-modeling-cmds-macros"
 version = "0.1.14"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50c9f1366e47999291754861f2362774f1c98bf478819d3788e70b978381e230"
+source = "git+https://github.com/KittyCAD/modeling-api?branch=pierremtb%2Fissue12762-planar-surface-face-api-edges#ec50f2fd8c6649ea05d1499c87514601cf5f0c2f"
 dependencies = [
  "kittycad-modeling-cmds-macros-impl",
  "proc-macro2",
@@ -3018,8 +3016,7 @@ dependencies = [
 [[package]]
 name = "kittycad-modeling-cmds-macros-impl"
 version = "0.1.15"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "101a9b33a3af1c80223b1e34d8d4a28c7e09b61b43fa8ad643efba35bd2cc10e"
+source = "git+https://github.com/KittyCAD/modeling-api?branch=pierremtb%2Fissue12762-planar-surface-face-api-edges#ec50f2fd8c6649ea05d1499c87514601cf5f0c2f"
 dependencies = [
  "proc-macro2",
  "quote",

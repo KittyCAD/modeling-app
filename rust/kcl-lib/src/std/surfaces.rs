@@ -10,6 +10,7 @@ use kittycad_modeling_cmds::ok_response::OkModelingCmdResponse;
 use kittycad_modeling_cmds::output as mout;
 use kittycad_modeling_cmds::shared::BodyType;
 use kittycad_modeling_cmds::shared::FractionOfEdge;
+use kittycad_modeling_cmds::shared::PlanarSurfaceTarget;
 use kittycad_modeling_cmds::shared::SurfaceEdgeReference;
 use kittycad_modeling_cmds::websocket::OkWebSocketResponseData;
 use kittycad_modeling_cmds::{self as kcmc};
@@ -31,6 +32,7 @@ use crate::std::DEFAULT_TOLERANCE_MM;
 use crate::std::args::TyF64;
 use crate::std::args::coerce_geometry_array;
 use crate::std::edge;
+use crate::std::extrude::after_surface_creation;
 use crate::std::sketch::FaceTag;
 use crate::std::solid_consumption::record_consumed_solids;
 
@@ -475,9 +477,42 @@ async fn inner_join(
     }
 }
 
+/// Fill a closed boundary of swept-body edges with a planar surface.
+pub async fn planar_surface(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+    let curves: Vec<KclValue> = args.get_unlabeled_kw_arg(
+        "curves",
+        &RuntimeType::Array(Box::new(RuntimeType::any()), ArrayLen::Minimum(1)),
+        exec_state,
+    )?;
+    let specifier = edge::parse_edge_refs_to_references(curves, None, exec_state, &args).await?;
+    let tolerance: Option<TyF64> = args.get_kw_arg_opt("tolerance", &RuntimeType::length(), exec_state)?;
+    let tolerance = LengthUnit(
+        tolerance
+            .as_ref()
+            .map(|t| t.unwrap_to_mm())
+            .unwrap_or(DEFAULT_TOLERANCE_MM),
+    );
+
+    let surface_id = exec_state.next_uuid();
+    exec_state
+        .batch_modeling_cmd(
+            ModelingCmdMeta::from_args_id(exec_state, &args, surface_id),
+            ModelingCmd::from(
+                mcmd::CreatePlanarSurface::builder()
+                    .target(PlanarSurfaceTarget::Edge { specifier })
+                    .tolerance(tolerance)
+                    .build(),
+            ),
+        )
+        .await?;
+
+    let surface = after_surface_creation(surface_id.into(), None, exec_state, &args).await?;
+    Ok(vec![surface].into())
+}
+
 #[cfg(test)]
 mod tests {
-    use crate::errors::KclError;
+    use super::*;
     use crate::execution::MockConfig;
     use crate::execution::parse_execute;
 
@@ -539,6 +574,50 @@ __BLEND_CALL__
             let err = parse_execute(call).await.unwrap_err();
             assert!(err.message().contains("an array of 2"), "{err:?}");
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn planar_surface_preserves_face_api_disambiguation() {
+        let result = parse_execute(
+            r#"
+@settings(kclVersion = 3.0, experimentalFeatures = allow)
+profile = sketch(on = XY) {
+  circle1 = circle(start = [2mm, 0mm], center = [0mm, 0mm])
+}
+selected = region(segments = [profile.circle1])
+body = extrude(selected, length = 5mm, tagEnd = $end)
+surface = planarSurface([{
+  sideFaces = [body.sketch.tags.circle1],
+  endFaces = [body.faces.end],
+  index = 0
+}], tolerance = 0.01mm)
+"#,
+        )
+        .await
+        .unwrap();
+        let command = result
+            .root_module_artifact_commands()
+            .iter()
+            .find_map(|command| match &command.command {
+                ModelingCmd::CreatePlanarSurface(params) => Some((command.cmd_id, params)),
+                _ => None,
+            })
+            .unwrap();
+        let (command_id, params) = command;
+        let PlanarSurfaceTarget::Edge { specifier } = &params.target else {
+            panic!("expected Face API edge selectors");
+        };
+        assert_eq!(specifier.len(), 1);
+        assert_eq!(specifier[0].side_faces.len(), 1);
+        assert_eq!(specifier[0].end_faces.len(), 1);
+        assert_eq!(specifier[0].index, Some(0));
+        assert_eq!(params.tolerance, LengthUnit(0.01));
+        let surfaces = result.variable("surface").into_array();
+        let [KclValue::Solid { value }] = surfaces.as_slice() else {
+            panic!("expected one surface body");
+        };
+        assert_eq!(value.id, command_id);
+        assert_eq!(value.artifact_id, command_id.into());
     }
 
     #[tokio::test(flavor = "multi_thread")]
