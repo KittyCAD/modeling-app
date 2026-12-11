@@ -1,6 +1,7 @@
 # Personal plugins
 
-Both shells support snapshot installation from Settings.
+Both shells support snapshot installation from Settings. Plugin Builder and
+buffer-driven reloads require `zds_project_shell_refactor`.
 
 In **Settings > Plugins**, choose **Install from file…** and select a
 `.zds.ts` or `.zds.js` file. Review its name and requested permissions,
@@ -13,6 +14,44 @@ Run **Hello plugin: Say hello** from the command palette. To change the message,
 choose **Open settings** on the installed plugin's card or search Settings for
 **Greeting**. Edit the field under **User > Personal plugins** and choose
 **Save Greeting**. The Plugins tab manages activation, grants, and uninstall.
+
+## Try Plugin Builder
+
+Choose **Edit profile** inside the plugin header to change its metadata. The
+permission picker edits the requested permissions in the same source buffer.
+Use Code to write commands and settings.
+
+Start a preview to see which commands and settings the plugin registered. Run
+a command from the palette to see its observed permission requests. This shows
+what happened in the preview. Other inputs may exercise different code paths.
+
+1. Use the project shell and copy
+   `examples/personal-plugins/hello.zds.ts` into a disposable project.
+2. Open the file. Its Plugin Builder view reads the exported metadata and shows
+   the requested permissions. Opening and compiling never activate the plugin.
+3. The Builder shows installation status for the current plugin; the full installed
+   list lives in **Settings > Plugins**. Approve notifications. Select
+   **Start preview** for a temporary
+   preview, **Install snapshot** to retain these exact source contents, or
+   **Install for development** to retain the source path and follow open-buffer
+   changes. An installed plugin is enabled on startup by default.
+4. Find **Hello plugin: Say hello** in the command palette and invoke it.
+   For an installed copy, edit **Greeting** under **User > Personal plugins**, select
+   **Save Greeting**, and invoke the command again. **Reset Greeting** restores the
+   declared default. Values survive disabling the installation and restarting ZDS.
+5. Switch to Code and change the greeting. Successful builds reload a running
+   preview or development installation. Snapshots retain their installed contents.
+   A syntax or activation error leaves the previous working instance available.
+6. Closing the document stops its preview. Installed plugins remain available.
+   Use **Settings > Plugins > Installed personal plugins** to disable, re-enable,
+   retry, revoke permissions, or uninstall them, including when their source is
+   missing or invalid.
+
+The watcher is the existing editor/executor pipeline: working-buffer changes and
+backing changes adopted by an open editor both compile. There is no independent
+filesystem watcher for closed development sources. Startup and **Retry / reload
+source** read the file again; an open buffer takes precedence. Unsaved development
+edits are not retained in the installation and therefore do not survive restart.
 
 ## Source and SDK
 
@@ -39,7 +78,10 @@ TypeScript authors can check the object with `satisfies Plugin` from the SDK.
 `@zoo/zds-plugin` is a types-only workspace package. Authors use `import type`
 to get contribution shapes and the activation API; compilation removes those
 imports. External editors can install `packages/zds-plugin` from a local checkout
-until the SDK is published.
+until the SDK is published. ZDS currently provides compilation diagnostics, not
+TypeScript semantic checking, autocomplete, or SDK installation UI. The independent
+`lib/typescript` extension supplies Code-surface parsing and light/dark syntax
+highlighting for JavaScript, TypeScript, JSX, and TSX, including plugin sources.
 
 Sucrase strips TypeScript and emits a CommonJS module evaluated inside QuickJS.
 There is no host `require`: runtime imports fail activation. No npm installation,
@@ -103,6 +145,7 @@ Page definitions follow the published Plankton graph, independently of the nativ
 settings actor's startup definitions. Successful hot reload replaces the schema
 alongside commands; failed activation preserves the previous working graph.
 Disabling or removing a schema withdraws its page without discarding values.
+Previews read defaults and do not publish installed-plugin settings pages.
 
 User overrides persist in a separate `settings` collection in
 `personal-plugins.toml`, keyed by host installation UUID. Defaults are not saved
@@ -110,7 +153,7 @@ as overrides. Incompatible saved values fall back to the current default with a 
 notice, and remain retained for a future compatible definition. Resetting clears
 overrides; uninstall removes the installation's settings and grants. Reinstalling
 the same manifest ID updates its existing installation and retains its values.
-Snapshots remain pinned until explicitly replaced.
+Snapshots remain pinned until explicitly updated or switched to development.
 
 All access is confined to that installation's declared keys. Reading ordinary
 settings needs no additional permission and confers no access to application
@@ -134,9 +177,10 @@ with ZDS; they are not fetched from a plugin-specified URL.
 The sole implemented privileged operation is `ui.notify`. Both declaration and
 explicit installation grant are checked at the host call. Activation cannot show
 notifications. Changed source can inherit the same grants during development;
-new permissions pause reload for approval. Stop revokes access immediately,
-including commands retained by an old caller. Installation grants persist by
-installation identity. Disabling retains these
+new permissions pause reload for approval. Changing the manifest ID requires
+starting a new preview with its own approval. Stop revokes access immediately,
+including commands retained by an old caller. Preview grants are in-memory only;
+installed-plugin grants persist by installation identity. Disabling retains these
 grants. Revocation stops the instance immediately and removes its persistent grant;
 uninstall removes both the installation and its grants.
 
@@ -172,10 +216,9 @@ Reinstallation also consolidates copies created by earlier builds: the first
 installation keeps its identity and settings; other copies and their settings
 and grants are removed without merging. Existing copies are not changed merely
 by opening the application. A snapshot copies the exact reviewed source into the ZDS-managed
-`personal-plugins/` directory beside the profile registry. The registry stores
-the source's SHA-256 reference and the installation's grants. ZDS verifies the
-copy against its reference before running it. A development installation stores
-its selected source path. Restart compiles the
+`personal-plugins/` directory beside the profile registry. The registry
+stores a content reference and the installation’s grants. A development
+installation stores its selected source path and follows buffer changes. Restart compiles the
 appropriate source and checks the API version, declared plugin ID, supported
 permissions, and retained grants before activation. Development source declaring
 a different plugin ID must be installed separately and receives no old grants.
@@ -184,7 +227,8 @@ or removal. One failed source does not block other installed plugins.
 
 An inactive installation retains its grants; enabling does not approve additional
 permissions. A changed permission declaration pauses reload for explicit approval.
-Disabled installations remain disabled after restart.
+Permission approval cannot restart an obsolete source if the buffer changed while
+the grant was being saved. Disabled installations remain disabled after restart.
 Closing the application disposes runtimes without changing activation preferences.
 
 The complete persisted document is parsed before use. Unsupported schemas,
@@ -212,6 +256,6 @@ operate on exact artifacts rather than following a mutable project revision.
 `npm run test:unit -- src/lib/personalPlugins` exercises the real QuickJS runtime,
 permission denial, absent host globals, CPU/heap limits, reload failure, persisted
 snapshot/development lifetimes, grant revocation, missing sources, stale writes,
-and the Settings install/command flow across simulated app restarts. No KCL Wasm
-build is required by these tests. Smoke testing the steps above still matters
-for actual project-file opening and the packaged desktop application.
+and the registered editor/executor/command flow across simulated app restarts. No KCL Wasm build is required by these
+tests. Smoke testing the steps above still matters for actual project-file
+opening, feature flags, pane switching, and the packaged desktop application.

@@ -1,5 +1,7 @@
+import { createElement } from 'react'
 import toast from 'react-hot-toast'
-import { effect } from '@preact/signals-core'
+import { useSignals } from '@preact/signals-react/runtime'
+import { effect, untracked } from '@preact/signals-core'
 import { settingsPagesFacet } from '@src/registry/contracts/settingsPages'
 import { settingsContributionAdapter } from '@src/lib/personalPlugins/settings/adapter'
 import { createPluginInstallations } from '@src/lib/personalPlugins/installations'
@@ -20,6 +22,26 @@ import {
   type PersonalContributionAdapter,
   type PersonalContributionOwner,
 } from '@src/lib/personalPlugins/contributions'
+import { readCommandContribution } from '@src/lib/personalPlugins/commandContribution'
+import { pluginCompiler } from '@src/lib/personalPlugins/executor'
+import { PluginBuilder } from '@src/lib/personalPlugins/PluginBuilder'
+import {
+  createPluginSession,
+  type PluginSession,
+} from '@src/lib/personalPlugins/session'
+import { matchesPluginSource } from '@src/lib/personalPlugins/source'
+import {
+  editorCapabilityFacet,
+  editorViewsFacet,
+  type Editor,
+} from '@src/lib/editors/registry/contract'
+import { defineEditorView } from '@src/lib/editors/views'
+import { acquireAutomaticExecution } from '@src/lib/executors/automatic'
+import {
+  observations as executorsObservations,
+  executorCapabilityFacet,
+} from '@src/lib/executors/registry/contract'
+import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { isErr, reportRejection, trap } from '@src/lib/trap'
 import {
   GLOBAL_COMMAND_SCOPES,
@@ -31,33 +53,15 @@ const commandAdapter: PersonalContributionAdapter = {
   kind: 'command',
   requiredPermissions: [],
   prepare: (value, { namespace, invoke, hasCallback, manifest }) => {
-    if (
-      !value ||
-      typeof value !== 'object' ||
-      !('id' in value) ||
-      typeof value.id !== 'string' ||
-      !/^[a-z][a-z0-9-]{0,63}$/.test(value.id) ||
-      !('title' in value) ||
-      typeof value.title !== 'string' ||
-      !value.title.trim() ||
-      value.title.length > 120
-    ) {
-      return new Error('Commands require a short id and title.')
-    }
-    if (
-      !('run' in value) ||
-      !value.run ||
-      typeof value.run !== 'object' ||
-      !('callback' in value.run) ||
-      typeof value.run.callback !== 'number' ||
-      !hasCallback(value.run.callback)
-    )
+    const command = readCommandContribution(value)
+    if (isErr(command)) return command
+    const { id, title, callback } = command
+    if (!hasCallback(callback))
       return new Error('Expected a registered command callback')
-    const callback = value.run.callback
     return provideCommand({
-      id: `${namespace}.${value.id}`,
-      name: `${namespace}.${value.id}`,
-      displayName: `${manifest.name}: ${value.title}`,
+      id: `${namespace}.${id}`,
+      name: `${namespace}.${id}`,
+      displayName: `${manifest.name}: ${title}`,
       icon: 'function',
       groupId: namespace,
       scopes: GLOBAL_COMMAND_SCOPES,
@@ -73,13 +77,17 @@ const commandAdapter: PersonalContributionAdapter = {
 export const createPersonalPluginsExtension = (storage?: PluginStorage) =>
   factory({
     dependencies: {
+      executors: executorsObservations,
       files: filesObservations,
     },
-    create: ({ files }, scope) => {
+    create: ({ executors, files }, scope) => {
       const content = slot([])
       const adapters = scope.observe(personalContributionAdaptersFacet)
       const settingsPages = scope.observe(settingsPagesFacet)
+      const sessions = new Map<Editor, PluginSession>()
+      const retiring = new Set<Promise<void>>()
       const installed = new Map<string, readonly Extension[]>()
+      let nextInstallation = 0
       let pending = Promise.resolve()
       let disposed = false
       const publish = (
@@ -158,6 +166,91 @@ export const createPersonalPluginsExtension = (storage?: PluginStorage) =>
           toast(message)
         },
       })
+      const capability = {
+        id: 'personalPlugins.development',
+        matches: matchesPluginSource,
+        setup: ({
+          editor,
+          onDispose,
+        }: {
+          editor: Editor
+          onDispose: (fn: () => void) => void
+        }) => {
+          const lease = executors.executorsService
+            .required()
+            .acquireExecutor(editor)
+          if (isErr(lease)) return lease
+          const releaseAutomatic = acquireAutomaticExecution(
+            lease.executor,
+            pluginCompiler
+          )
+          const result = lease.executor.result(pluginCompiler)
+          const namespace = `personal.local-${++nextInstallation}`
+          const session = createPluginSession(
+            (runtime, source, grants) =>
+              publish(namespace, runtime, source, grants),
+            (message) => {
+              toast(message)
+            }
+          )
+          sessions.set(editor, session)
+          let lastCompletion: symbol | undefined
+          const unsubscribe = effect(() => {
+            const completion = result.value
+            if (completion.stale || completion.completed === lastCompletion)
+              return
+            lastCompletion = completion.completed
+            const compiled = completion.data?.source
+            const path = editor.src.value
+            const update = compiled ?? completion.error
+            untracked(() => {
+              if (compiled) void session.update(compiled).catch(reportRejection)
+              if (path && update)
+                installations.updateDevelopment(path, update, editor.id)
+            })
+          })
+          onDispose(() => {
+            unsubscribe()
+            releaseAutomatic()
+            lease.release()
+            sessions.delete(editor)
+            installations.releaseDevelopment(editor.id)
+            const closing = session.dispose().catch(reportRejection)
+            retiring.add(closing)
+            void closing
+              .then(() => retiring.delete(closing))
+              .catch(reportRejection)
+          })
+          return undefined
+        },
+      }
+      const builder = defineEditorView(({ editor, onDispose }) => {
+        const session = sessions.get(editor)
+        if (!session)
+          return new Error('Plugin development session is unavailable')
+        const lease = executors.executorsService
+          .required()
+          .acquireExecutor(editor)
+        if (isErr(lease)) return lease
+        onDispose(lease.release)
+        return { session, executor: lease.executor }
+      })({
+        id: 'personalPlugins.builder',
+        label: 'Plugin Builder',
+        matches: matchesPluginSource,
+        Component: ({ context }) => {
+          useSignals()
+          const completion = context.executor.result(pluginCompiler).value
+          return createElement(PluginBuilder, {
+            source: completion.stale ? undefined : completion.data?.source,
+            error: completion.stale ? undefined : completion.error,
+            session: context.session,
+            installations,
+            path: context.executor.editor.src.value,
+            editor: context.executor.editor,
+          })
+        },
+      })
       return {
         start: () => {
           let started = false
@@ -180,8 +273,12 @@ export const createPersonalPluginsExtension = (storage?: PluginStorage) =>
               do {
                 previous = pending
                 await installations.settled()
+                await Promise.all(
+                  [...sessions.values()].map((session) => session.settled())
+                )
+                await Promise.all(retiring)
                 await pending
-              } while (previous !== pending)
+              } while (previous !== pending || retiring.size > 0)
             },
           }),
           contribute(personalContributionAdaptersFacet, () => commandAdapter),
@@ -189,10 +286,22 @@ export const createPersonalPluginsExtension = (storage?: PluginStorage) =>
             personalContributionAdaptersFacet,
             () => settingsContributionAdapter
           ),
+          withProjectShellFeature(
+            [
+              contribute(executorCapabilityFacet, () => pluginCompiler),
+              contribute(editorCapabilityFacet, () => capability),
+              contribute(editorViewsFacet, () => builder),
+            ],
+            'personalPlugins.builder'
+          ),
         ],
         dispose: async () => {
           disposed = true
           await installations.dispose()
+          await Promise.all(
+            [...sessions.values()].map((session) => session.dispose())
+          )
+          await Promise.all(retiring)
           await pending
         },
       }
