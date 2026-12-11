@@ -3756,12 +3756,12 @@ hide(body001)`
     await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
     await resetView(scene)
     await toolbar.selectSurface('planar-surface')
-    await modelingDialog.selection('Edges').click()
+    await modelingDialog.selection('Profiles').click()
 
     const [clickRim] = await scene.findEntity('edge', 0)
     await clickRim()
 
-    await expect(modelingDialog.selection('Edges')).toContainText(/1 edge/i)
+    await expect(modelingDialog.selection('Profiles')).toContainText(/1 edge/i)
     await expect(modelingDialog.submitButton).toBeEnabled()
     await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
     await editor.expectEditor.toContain('surface001 = planarSurface([')
