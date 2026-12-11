@@ -16,11 +16,16 @@ import {
   EXPORT_PROJECT_ARCHIVE_LABEL,
 } from '@src/lib/constants'
 import { hotkeyDisplay } from '@src/lib/hotkeys'
+import { findHomeProjectByPath } from '@src/lib/homeProjects'
 import { isDesktop } from '@src/lib/isDesktop'
 import { getProjectRelativeFilePath, PATHS } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
 import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import type { IndexLoaderData } from '@src/lib/types'
+import {
+  homeProjectActionsService,
+  homeProjectEntriesFacet,
+} from '@src/registry/contracts/homeProjects'
 import {
   findKeymapItemForCommand,
   keymapKeystrokesDisplay,
@@ -230,6 +235,15 @@ function ProjectMenuPopover({
     state.context.commands
   const commandList = useSelector(commands.actor, commandsSelector)
   const projectPath = project?.path
+  const homeProjects = app.registry.observe(homeProjectEntriesFacet).value
+  const currentHomeProject = projectPath
+    ? findHomeProjectByPath(homeProjects, projectPath)
+    : undefined
+  const canRenameProject =
+    currentHomeProject &&
+    app.registry
+      .optional(homeProjectActionsService)
+      ?.canRename(currentHomeProject)
   const contributedProjectMenuItems = app.registry.observe(
     projectExplorerProjectMenuItemsFacet
   ).value
@@ -253,6 +267,24 @@ function ProjectMenuPopover({
   const projectMenuItems = useMemo<Exclude<ProjectMenuItem, null>[]>(
     () => {
       const items: ProjectMenuItem[] = [
+        {
+          id: 'rename-project',
+          Element: 'button' as const,
+          children: (
+            <span className={projectMenuItemLabelClassName}>
+              Rename project
+            </span>
+          ),
+          disabled: !canRenameProject,
+          onClick: () =>
+            selectCommand(commands, {
+              groupId: 'projects',
+              name: 'Rename project',
+              argDefaultValues: currentHomeProject
+                ? { oldName: currentHomeProject.id }
+                : undefined,
+            }),
+        },
         {
           id: 'settings',
           Element: 'button' as const,
@@ -474,6 +506,8 @@ function ProjectMenuPopover({
       onProjectClose,
       projectPath,
       project,
+      currentHomeProject,
+      canRenameProject,
       contributedProjectMenuItems,
       commands.actor,
       app.projectOperations,
