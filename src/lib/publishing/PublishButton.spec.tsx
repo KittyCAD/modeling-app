@@ -115,6 +115,7 @@ function publishProps({
 } = {}): PublishButtonProps {
   return {
     project,
+    isCurrent: () => true,
     token: 'token-123',
     username: 'zoonaut',
     isCheckingUser: false,
