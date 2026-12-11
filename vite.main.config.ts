@@ -1,7 +1,7 @@
 // @ts-ignore: No types available
 import { lezer } from '@lezer/generator/rollup'
 import viteJsPluginReact from '@vitejs/plugin-react'
-import type { ConfigEnv, UserConfig } from 'vite'
+import type { ConfigEnv } from 'vite'
 import { mergeConfig } from 'vite'
 import vitePluginPackageVersion from 'vite-plugin-package-version'
 import viteTsconfigPaths from 'vite-tsconfig-paths'
@@ -11,9 +11,7 @@ import { configDefaults } from 'vitest/config'
 import {
   external,
   getBuildConfig,
-  getBuildDefine,
   ignoredWatchPathGlobs,
-  pluginHotRestart,
 } from './vite.base.config'
 import { wasmFactory } from './vite.wasm-factory'
 
@@ -21,7 +19,6 @@ import { wasmFactory } from './vite.wasm-factory'
 export default defineConfig((env) => {
   const forgeEnv = env as ConfigEnv<'build'>
   const { forgeConfigSelf } = forgeEnv
-  const define = getBuildDefine(forgeEnv)
   const config = {
     server: {
       open: true,
@@ -64,11 +61,11 @@ export default defineConfig((env) => {
     build: {
       lib: {
         entry: forgeConfigSelf?.entry ?? 'src/main.ts',
-        fileName: () => '[name].js',
+        fileName: () => '[name].cjs',
         formats: ['cjs'],
       },
-      rollupOptions: {
-        external,
+      rolldownOptions: {
+        external: [...external, 'yargs/helpers'],
       },
     },
     resolve: {
@@ -81,7 +78,6 @@ export default defineConfig((env) => {
     },
     plugins: [
       wasmFactory(),
-      pluginHotRestart('restart'),
       viteJsPluginReact({
         babel: {
           plugins: [['module:@preact/signals-react-transform']],
@@ -94,7 +90,13 @@ export default defineConfig((env) => {
     worker: {
       plugins: () => [wasmFactory(), viteTsconfigPaths()],
     },
-    define,
+    // Direct Vite builds for electron-builder do not run Forge's plugin.
+    define: forgeEnv.forgeConfig
+      ? {}
+      : {
+          MAIN_WINDOW_VITE_DEV_SERVER_URL: 'undefined',
+          MAIN_WINDOW_VITE_NAME: JSON.stringify('main_window'),
+        },
   }
 
   return mergeConfig(getBuildConfig(forgeEnv), config)
