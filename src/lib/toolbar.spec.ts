@@ -217,6 +217,7 @@ describe('toolbar state helpers', () => {
     })
 
     expect(getSketchSolveToolIconMap(toolbarConfig)).toMatchObject({
+      constructionTool: 'construction',
       coincidentConstraintTool: 'coincident',
       tangentConstraintTool: 'tangent',
       parallelConstraintTool: 'parallel',
@@ -225,6 +226,34 @@ describe('toolbar state helpers', () => {
       verticalConstraintTool: 'vertical',
       perpendicularConstraintTool: 'perpendicular',
       fixedConstraintTool: 'fix',
+    })
+  })
+
+  test('shows Construction as active while equipped and forwards repeat clicks', () => {
+    const construction = getToolbarItems(
+      buildToolbarConfig({ send: () => {} })
+    ).find((item) => item.id === 'construction')
+    if (!construction) throw new Error('Construction toolbar item missing')
+    const state = {
+      ...stubModelingState(['sketchSolveMode']),
+      context: { sketchSolveToolName: 'constructionTool' },
+    } as StateFrom<typeof modelingMachine>
+    expect(construction.isActive?.(state)).toBe(true)
+    expect(construction.isActive?.({ ...state, matches: () => false })).toBe(
+      false
+    )
+    const modelingSend = vi.fn()
+    construction.onClick({
+      modelingSend,
+      modelingState: state,
+      sketchPathId: false,
+      editorHasFocus: false,
+      isActive: true,
+      keepSelection: false,
+    })
+    expect(modelingSend).toHaveBeenCalledWith({
+      type: 'construction',
+      keepSelection: false,
     })
   })
 
