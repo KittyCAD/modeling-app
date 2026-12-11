@@ -21,7 +21,7 @@ export default defineConfig((env) => {
     build: {
       lib: {
         entry: forgeConfigSelf?.entry ?? 'src/preload.ts',
-        fileName: () => '[name].js',
+        fileName: () => '[name].cjs',
         formats: ['cjs'],
       },
       rollupOptions: {

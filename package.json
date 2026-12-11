@@ -10,7 +10,7 @@
     "url": "https://zoo.dev"
   },
   "description": "Zoo Design Studio",
-  "main": ".vite/build/main.js",
+  "main": ".vite/build/main.cjs",
   "license": "MIT",
   "workspaces": [
     "packages/plankton",
