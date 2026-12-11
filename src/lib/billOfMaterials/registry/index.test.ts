@@ -1,5 +1,11 @@
 import { signal } from '@preact/signals-core'
 import bomPlugin from '@src/lib/billOfMaterials/registry'
+import {
+  layoutAreaLibraryFacet,
+  layoutContributionsFacet,
+} from '@src/lib/layout/registry/contract'
+import { settingsFacet } from '@src/registry/contracts/settings'
+import { executorCapabilityFacet } from '@src/lib/executors/registry/contract'
 import executorsExtension from '@src/lib/executors/registry'
 import editorsExtension from '@src/lib/editors/registry'
 import {
@@ -19,7 +25,7 @@ import {
 import { plugins, provide, Registry } from 'plankton'
 import { expect, it } from 'vitest'
 
-it('offers a KCL mode on opt-in and keeps the editor buffer when the plugin is disabled', async () => {
+it('toggles the legacy pane with or without the new shell and adds the executor only with the shell', async () => {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   const registry = new Registry()
   try {
@@ -37,12 +43,32 @@ it('offers a KCL mode on opt-in and keeps the editor buffer when the plugin is d
     ])
     const controller = registry.required(registry.get(plugins)[0].service)
     const mode = 'kcl.bill-of-materials'
+    const setting = registry
+      .get(settingsFacet)
+      .plugins.billOfMaterials.createSetting()
+    expect(setting.default).toBe(false)
+    expect(setting.hideWithoutFeature).toBeUndefined()
+    function expectPane(active: boolean) {
+      expect(Boolean(registry.get(layoutAreaLibraryFacet).bom)).toBe(active)
+      expect(
+        registry
+          .get(layoutContributionsFacet)
+          .filter((c) => c.id === 'bill-of-materials')
+      ).toHaveLength(Number(active))
+    }
+    const capabilities = () =>
+      registry.get(executorCapabilityFacet).map((c) => c.id)
     expect(controller.active.value).toBe(false)
+    expectPane(false)
     await controller.enable()
     await settled()
     expect(registry.get(editorViewsFacet).map((v) => v.id)).not.toContain(mode)
+    expect(capabilities()).not.toContain(mode)
+    expectPane(true)
     granted.value = true
     await settled()
+    expect(capabilities()).toContain(mode)
+    expectPane(true)
     const editors = registry.required(editorsService)
     const kcl = requireSuccess(editors.openEditor('/assembly/main.kcl', ''))
     const text = requireSuccess(editors.openEditor('/notes.md', ''))
@@ -60,6 +86,8 @@ it('offers a KCL mode on opt-in and keeps the editor buffer when the plugin is d
     kcl.dispatch({ changes: { from: 0, insert: 'part = 1' } })
     await controller.disable()
     expect(state.value.selected?.id).toBe('editors.code')
+    expectPane(false)
+    expect(capabilities()).not.toContain(mode)
     expect(kcl.contents.value).toBe('part = 1')
     expect(state.value.available.map((v) => v.id)).not.toContain(mode)
   } finally {

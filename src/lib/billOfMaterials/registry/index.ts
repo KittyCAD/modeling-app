@@ -6,14 +6,12 @@ import {
 } from '@src/lib/executors/registry/contract'
 import { editorViewsFacet } from '@src/lib/editors/registry/contract'
 import { defineEditorView } from '@src/lib/editors/views'
-import {
-  PROJECT_SHELL_FEATURE,
-  withProjectShellFeature,
-} from '@src/lib/projectSession/next/feature'
+import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { observations as wasmInputs } from '@src/registry/contracts/wasm'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { contribute, factory } from 'plankton'
 import { createElement, lazy } from 'react'
+import { legacyPane } from '@src/lib/billOfMaterials/registry/legacyPane'
 
 const BillOfMaterialsView = lazy(
   () => import('@src/lib/billOfMaterials/BillOfMaterialsView')
@@ -58,8 +56,7 @@ export default createZdsPlugin({
     title: 'Bill of materials',
     description: 'Show the bill of materials view for KCL files.',
     hideOnLevel: 'project',
-    hideWithoutFeature: PROJECT_SHELL_FEATURE,
     userToml: { sectionKey: 'plugins', tomlKey: 'billOfMaterials' },
   },
-  items: [withProjectShellFeature(view, 'bill-of-materials')],
+  items: [legacyPane, withProjectShellFeature(view, 'bill-of-materials')],
 })
