@@ -80,6 +80,7 @@ export default function LegacyModelTreePane({
       <ModelTreeSurface
         key={path}
         source={manager.lastSuccessfulCode}
+        program={manager.astSignal.value}
         variables={state.variables}
         executionError={manager.errorsSignal.value[0]}
         stale={stale}

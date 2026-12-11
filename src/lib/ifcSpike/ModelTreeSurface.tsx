@@ -1,12 +1,17 @@
 import { useMemo } from 'react'
-import type { VariableMap } from '@src/lang/wasm'
-import { readKclModel, type CommentChange } from '@src/lib/ifcSpike/kcl'
+import type { Program, VariableMap } from '@src/lang/wasm'
+import {
+  readKclModel,
+  propertyChanges,
+  type SourceChange,
+} from '@src/lib/ifcSpike/kcl'
 import { ModelTree } from '@src/lib/ifcSpike/ModelTree'
 import type { Geometry, Item } from '@src/lib/ifcSpike/model'
 import { writeIfc } from '@src/lib/ifcSpike/writeIfc'
 
 export function ModelTreeSurface({
   source,
+  program,
   variables,
   executionError,
   stale,
@@ -17,12 +22,13 @@ export function ModelTreeSurface({
   selectBodies,
   close,
 }: {
+  program?: Program
   source: string
   variables?: VariableMap
   executionError?: Error
   stale: boolean
   readOnly: boolean
-  save: (change: CommentChange) => Error | undefined
+  save: (changes: SourceChange[]) => Error | undefined
   exportGeometry: (items: Item[]) => Promise<Geometry>
   selectedBodies: Set<string>
   selectBodies: (ids: string[]) => Error | undefined
@@ -32,11 +38,11 @@ export function ModelTreeSurface({
     if (executionError) return executionError
     if (!variables) return
     try {
-      return readKclModel(source, variables)
+      return readKclModel(variables)
     } catch (e) {
       return e instanceof Error ? e : new Error(String(e))
     }
-  }, [source, variables, executionError])
+  }, [variables, executionError])
   if (data instanceof Error)
     return (
       <p className="p-3" role="alert">
@@ -49,15 +55,17 @@ export function ModelTreeSurface({
         Reading model tree…
       </p>
     )
-  const { items } = data
+  const items = data
   return (
     <ModelTree
       items={items}
       busy={stale}
       readOnly={readOnly}
       save={(next) => {
-        const change = data.edit(next)
-        if (change) return save(change)
+        if (!program || stale)
+          return new Error('Wait for the current KCL before editing.')
+        const changes = propertyChanges(source, program, items, next)
+        if (changes.length) return save(changes)
       }}
       write={async () => {
         const geometry = await exportGeometry(items)

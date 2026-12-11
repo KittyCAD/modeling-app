@@ -80,6 +80,9 @@ export function createIfcExecutor(
             <aside aria-label="Model tree pane">
               <ModelTreeSurface
                 source={result.contents}
+                program={
+                  viewer.session.resource.value?.runtime.ast.value ?? undefined
+                }
                 variables={state.result?.variables}
                 executionError={result.error ?? state.error}
                 stale={stale}

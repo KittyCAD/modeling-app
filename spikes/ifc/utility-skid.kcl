@@ -1,20 +1,5 @@
 @settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
-// @ifc {"id":"brookfield-cooling-demo","kind":"Project","name":"Brookfield Works","tag":"BW"}
-// @ifc {"id":"plant","kind":"Building","name":"Utility building","tag":"UB-01","parent":"brookfield-cooling-demo"}
-// @ifc {"id":"skid","kind":"Assembly","name":"Water conditioning skid","tag":"CW-40","parent":"package"}
-// @ifc {"id":"pumps","kind":"Assembly","name":"Equipment","tag":"ME-40","parent":"skid"}
-// @ifc {"id":"machines","kind":"Assembly","parent":"pumps","name":"Water handling","tag":"ME-41"}
-// @ifc {"id":"frame","kind":"Assembly","name":"Structural steel","tag":"ST-40","parent":"skid"}
-// @ifc {"id":"beams","kind":"Assembly","parent":"frame","name":"Skid members","tag":"ST-41"}
-// @ifc {"id":"circuit","kind":"Assembly","name":"Piping","tag":"PI-40","parent":"skid"}
-// @ifc {"id":"pipes","kind":"Assembly","parent":"circuit","name":"Pipework","tag":"PI-41"}
-// @ifc {"id":"isolation","kind":"Assembly","name":"Valves","tag":"IS-40","parent":"skid"}
-// @ifc {"id":"valves","kind":"Assembly","parent":"isolation","name":"Valve station","tag":"XV-40"}
-// @ifc {"id":"package","kind":"Assembly","name":"Utility packages","tag":"PKG-04","parent":"plant"}
-// @ifc {"id":"electrical","kind":"Assembly","name":"Electrical","tag":"EL-40","parent":"skid"}
-// @ifc {"id":"controls","kind":"Assembly","parent":"electrical","name":"Control panels","tag":"EL-41"}
-
 fn pump(@offsetY) {
   casingProfile = sketch(on = YZ) {
     ring = circle(center = [var 0mm, var 0mm], start = [var 100mm, var 0mm])
@@ -100,25 +85,15 @@ fn valve() {
     |> translate(x = -6mm, y = 335mm, z = 436mm, global = true)
 }
 
-// @ifc {"id":"pumpA","parent":"machines","kind":"Pump","name":"Duty pump","tag":"PU-401A","body":"pumpA","properties":{"Service":"Cooling water"}}
 pumpA = pump(-155mm)
-// @ifc {"id":"pumpB","parent":"machines","kind":"Pump","name":"Standby pump","tag":"PU-401B","body":"pumpB","properties":{"Service":"Cooling water"}}
 pumpB = pump(155mm)
-// @ifc {"id":"railA","parent":"beams","kind":"Beam","name":"Left skid rail","tag":"BM-401","body":"railA","properties":{"Section":"Rectangular skid member"}}
 railA = beam(0mm, y = -155mm, z = 34mm, angle = 0deg)
-// @ifc {"id":"railB","parent":"beams","kind":"Beam","name":"Right skid rail","tag":"BM-402","body":"railB","properties":{"Section":"Rectangular skid member"}}
 railB = beam(0mm, y = 155mm, z = 34mm, angle = 0deg)
-// @ifc {"id":"tieA","parent":"beams","kind":"Beam","name":"Rear crossmember","tag":"BM-403","body":"tieA","properties":{"Section":"Rectangular skid member"}}
 tieA = beam(-245mm, y = 0mm, z = 0mm, angle = 90deg)
-// @ifc {"id":"tieB","parent":"beams","kind":"Beam","name":"Front crossmember","tag":"BM-404","body":"tieB","properties":{"Section":"Rectangular skid member"}}
 tieB = beam(245mm, y = 0mm, z = 0mm, angle = 90deg)
-// @ifc {"id":"riserA","parent":"pipes","kind":"PipeSegment","name":"Duty riser","tag":"LN-401A","body":"riserA","properties":{"Service":"Cooling water"}}
 riserA = riser(-155mm)
-// @ifc {"id":"riserB","parent":"pipes","kind":"PipeSegment","name":"Standby riser","tag":"LN-401B","body":"riserB","properties":{"Service":"Cooling water"}}
 riserB = riser(155mm)
-// @ifc {"id":"outletHeader","parent":"pipes","kind":"PipeSegment","name":"Discharge header","tag":"LN-402","body":"outletHeader","properties":{"Service":"Cooling water"}}
 outletHeader = manifold()
-// @ifc {"id":"outletValve","parent":"valves","kind":"Valve","name":"Outlet isolation valve","tag":"XV-401","body":"outletValve","properties":{"Service":"Cooling water"}}
 outletValve = valve()
 
 fn vessel() {
@@ -155,8 +130,226 @@ fn cabinet() {
     |> translate(x = -245mm, y = 28mm, z = 34mm, global = true)
 }
 
-// @ifc {"id":"buffer","kind":"Tank","parent":"machines","tag":"TK-402","name":"Buffer vessel","body":"buffer","properties":{"Service":"Cooling water"}}
 buffer = vessel()
 
-// @ifc {"id":"control","kind":"ElectricDistributionBoard","parent":"controls","tag":"CP-401","name":"Pump control cabinet","body":"control","properties":{"Enclosure":"Indoor"}}
 control = cabinet()
+
+ifcPumpA = {
+  id = "pumpA",
+  kind = "Pump",
+  name = "Duty pump",
+  tag = "PU-401A",
+  body = pumpA,
+  properties = [{ key = "Service", value = "Cooling water" }]
+}
+
+ifcPumpB = {
+  id = "pumpB",
+  kind = "Pump",
+  name = "Standby pump",
+  tag = "PU-401B",
+  body = pumpB,
+  properties = [{ key = "Service", value = "Cooling water" }]
+}
+
+ifcRailA = {
+  id = "railA",
+  kind = "Beam",
+  name = "Left skid rail",
+  tag = "BM-401",
+  body = railA,
+  properties = [{ key = "Section", value = "Rectangular skid member" }]
+}
+
+ifcRailB = {
+  id = "railB",
+  kind = "Beam",
+  name = "Right skid rail",
+  tag = "BM-402",
+  body = railB,
+  properties = [{ key = "Section", value = "Rectangular skid member" }]
+}
+
+ifcTieA = {
+  id = "tieA",
+  kind = "Beam",
+  name = "Rear crossmember",
+  tag = "BM-403",
+  body = tieA,
+  properties = [{ key = "Section", value = "Rectangular skid member" }]
+}
+
+ifcTieB = {
+  id = "tieB",
+  kind = "Beam",
+  name = "Front crossmember",
+  tag = "BM-404",
+  body = tieB,
+  properties = [{ key = "Section", value = "Rectangular skid member" }]
+}
+
+ifcRiserA = {
+  id = "riserA",
+  kind = "PipeSegment",
+  name = "Duty riser",
+  tag = "LN-401A",
+  body = riserA,
+  properties = [{ key = "Service", value = "Cooling water" }]
+}
+
+ifcRiserB = {
+  id = "riserB",
+  kind = "PipeSegment",
+  name = "Standby riser",
+  tag = "LN-401B",
+  body = riserB,
+  properties = [{ key = "Service", value = "Cooling water" }]
+}
+
+ifcOutletHeader = {
+  id = "outletHeader",
+  kind = "PipeSegment",
+  name = "Discharge header",
+  tag = "LN-402",
+  body = outletHeader,
+  properties = [{ key = "Service", value = "Cooling water" }]
+}
+
+ifcOutletValve = {
+  id = "outletValve",
+  kind = "Valve",
+  name = "Outlet isolation valve",
+  tag = "XV-401",
+  body = outletValve,
+  properties = [{ key = "Service", value = "Cooling water" }]
+}
+
+ifcBuffer = {
+  id = "buffer",
+  kind = "Tank",
+  name = "Buffer vessel",
+  tag = "TK-402",
+  body = buffer,
+  properties = [{ key = "Service", value = "Cooling water" }]
+}
+
+ifcControl = {
+  id = "control",
+  kind = "ElectricDistributionBoard",
+  name = "Pump control cabinet",
+  tag = "CP-401",
+  body = control,
+  properties = [{ key = "Enclosure", value = "Indoor" }]
+}
+
+ifcMachines = {
+  id = "machines",
+  kind = "Assembly",
+  name = "Water handling",
+  tag = "ME-41",
+  children = [ifcPumpA, ifcPumpB, ifcBuffer]
+}
+
+ifcBeams = {
+  id = "beams",
+  kind = "Assembly",
+  name = "Skid members",
+  tag = "ST-41",
+  children = [ifcRailA, ifcRailB, ifcTieA, ifcTieB]
+}
+
+ifcPipes = {
+  id = "pipes",
+  kind = "Assembly",
+  name = "Pipework",
+  tag = "PI-41",
+  children = [ifcRiserA, ifcRiserB, ifcOutletHeader]
+}
+
+ifcValves = {
+  id = "valves",
+  kind = "Assembly",
+  name = "Valve station",
+  tag = "XV-40",
+  children = [ifcOutletValve]
+}
+
+ifcControls = {
+  id = "controls",
+  kind = "Assembly",
+  name = "Control panels",
+  tag = "EL-41",
+  children = [ifcControl]
+}
+
+ifcPumps = {
+  id = "pumps",
+  kind = "Assembly",
+  name = "Equipment",
+  tag = "ME-40",
+  children = [ifcMachines]
+}
+
+ifcFrame = {
+  id = "frame",
+  kind = "Assembly",
+  name = "Structural steel",
+  tag = "ST-40",
+  children = [ifcBeams]
+}
+
+ifcCircuit = {
+  id = "circuit",
+  kind = "Assembly",
+  name = "Piping",
+  tag = "PI-40",
+  children = [ifcPipes]
+}
+
+ifcIsolation = {
+  id = "isolation",
+  kind = "Assembly",
+  name = "Valves",
+  tag = "IS-40",
+  children = [ifcValves]
+}
+
+ifcElectrical = {
+  id = "electrical",
+  kind = "Assembly",
+  name = "Electrical",
+  tag = "EL-40",
+  children = [ifcControls]
+}
+
+ifcSkid = {
+  id = "skid",
+  kind = "Assembly",
+  name = "Water conditioning skid",
+  tag = "CW-40",
+  children = [ifcPumps, ifcFrame, ifcCircuit, ifcIsolation, ifcElectrical]
+}
+
+ifcPackage = {
+  id = "package",
+  kind = "Assembly",
+  name = "Utility packages",
+  tag = "PKG-04",
+  children = [ifcSkid]
+}
+
+ifcPlant = {
+  id = "plant",
+  kind = "Building",
+  name = "Utility building",
+  tag = "UB-01",
+  children = [ifcPackage]
+}
+
+ifcModel = {
+  id = "brookfield-cooling-demo",
+  kind = "Project",
+  name = "Brookfield Works",
+  tag = "BW",
+  children = [ifcPlant]
+}
