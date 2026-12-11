@@ -72,6 +72,32 @@ Fillet for `Draw a 2mm radius arc along this edge` and for
 **Open command**, then review and apply in the native dialog. The probe is too
 small and synthetic to establish production accuracy.
 
+## Latency, tokens, and cost
+
+The benchmark now records Wllama token usage for each model call. A warm run on
+the M4 Pro produced these measurements for the development corpus. The
+Zookeeper numbers are from a December 11, 2026 UTC production Opik snapshot:
+2,500 recent Zookeeper traces and Auto Router Classifier spans from the same
+time window. The full-turn subset contains Auto requests of at most 160
+characters routed to `trivial` or `simple`.
+
+| Path                                                        |                                  Sample | Latency p50 / p95 | Input / output tokens p50 | Estimated provider cost p50 |
+| ----------------------------------------------------------- | --------------------------------------: | ----------------: | ------------------------: | --------------------------: |
+| WASM command classifier                                     | 32 model calls in 55 synthetic requests |     0.49 / 0.66 s |                   200 / 9 |                 $0 API cost |
+| Zookeeper Auto classifier                                   |              1,303 production LLM spans |     2.69 / 4.54 s |               1,498 / 237 |                   $0.000321 |
+| Zookeeper Auto full turn, short `trivial`/`simple` requests |                    97 production traces |  17.04 / 161.01 s |             120,869 / 574 |                    $0.01293 |
+
+The WASM helper rejected 23 of the 55 development requests before inference.
+Its model calls use local tokens, CPU, memory, cache storage, and the first
+~398 MB download, but incur no per-request model-provider API charge. The
+Zookeeper input count for a full turn sums repeated context across agent
+calls, rather than measuring the length of the user's message. Opik costs are
+estimates, not billing records. These are directional comparisons from
+different requests and hardware. The Auto classifier predicts complexity,
+while the WASM model selects one of three commands. A full Zookeeper turn can
+read the project, edit KCL, and execute tools; the helper only suggests a
+native dialog. Cold download and model-load latency have not been timed.
+
 Keep this PR draft while gathering real user phrasing and a separate held-out
 evaluation, especially adversarial requests that resemble supported commands.
 The model size, first download, cache behavior, and cold-start time need a

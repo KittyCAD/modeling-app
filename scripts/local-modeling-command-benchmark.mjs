@@ -119,10 +119,11 @@ async function evaluate(page, supportedPrompts, unsupportedPrompts) {
   const output = []
   for (const { prompt, expected } of corpus) {
     const at = performance.now()
-    const result = await page.evaluate(
-      (request) => window.suggestLocalModelingCommand(request),
-      prompt
-    )
+    const { result, usage } = await page.evaluate(async (request) => {
+      window.localModelingLastUsage = null
+      const result = await window.suggestLocalModelingCommand(request)
+      return { result, usage: window.localModelingLastUsage }
+    }, prompt)
     if (result.status === 'unavailable') throw new Error(result.reason)
     output.push({
       prompt,
@@ -133,6 +134,7 @@ async function evaluate(page, supportedPrompts, unsupportedPrompts) {
           ? result.suggestion.command
           : 'unsupported',
       latencyMs: performance.now() - at,
+      usage,
     })
   }
   const report = (key) => ({
@@ -145,6 +147,12 @@ async function evaluate(page, supportedPrompts, unsupportedPrompts) {
     ).length,
   })
   const times = output.map((row) => row.latencyMs).sort((a, b) => a - b)
+  const modelCalls = output.filter((row) => row.usage)
+  const percentile = (values, fraction) => {
+    if (values.length === 0) return null
+    const sorted = values.toSorted((a, b) => a - b)
+    return sorted[Math.ceil(sorted.length * fraction) - 1]
+  }
   return {
     corpus: {
       supported: supportedPrompts.length,
@@ -153,7 +161,29 @@ async function evaluate(page, supportedPrompts, unsupportedPrompts) {
     baseline: report('baseline'),
     model: {
       ...report('model'),
+      p50Ms: Math.round(times[Math.ceil(times.length * 0.5) - 1]),
       p95Ms: Math.round(times[Math.ceil(times.length * 0.95) - 1]),
+      modelCalls: modelCalls.length,
+      modelCallP50Ms: Math.round(
+        percentile(
+          modelCalls.map((row) => row.latencyMs),
+          0.5
+        )
+      ),
+      modelCallP95Ms: Math.round(
+        percentile(
+          modelCalls.map((row) => row.latencyMs),
+          0.95
+        )
+      ),
+      promptTokensP50: percentile(
+        modelCalls.map((row) => row.usage.prompt_tokens),
+        0.5
+      ),
+      completionTokensP50: percentile(
+        modelCalls.map((row) => row.usage.completion_tokens),
+        0.5
+      ),
     },
     errors: output.filter((row) => row.model !== row.expected),
   }
