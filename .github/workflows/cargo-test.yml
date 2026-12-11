@@ -35,11 +35,11 @@ jobs:
 
   build-test-artifacts:
     name: Build test artifacts
+    env:
+      CARGO_INCREMENTAL: 0
     needs: [e2e-enabled]
-    # Keep host-user Cargo outputs separate from the root-run MUSL build.
-    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-rust-host-v2
+    runs-on: ubuntu-24.04
     steps:
-      - uses: runs-on/action@v2.7.1
       - uses: actions/create-github-app-token@v3
         id: app-token
         with:
@@ -65,7 +65,7 @@ jobs:
       - name: Install rust
         uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
         with:
-          cache: false # Configured below.
+          cache-workspaces: rust
           rustflags: '' # Use .cargo/config.toml
       - name: Start Vector
         run: .github/ci-cd-scripts/start-vector-ubuntu.sh
@@ -75,13 +75,6 @@ jobs:
       - uses: taiki-e/install-action@nextest
       - name: Install just
         uses: taiki-e/install-action@just
-      - name: Rust cache on the Namespace volume
-        uses: namespacelabs/nscloud-cache-action@v1
-        with:
-          path: |
-            rust/target
-            ~/.cargo/registry
-            ~/.cargo/git
       - name: Verify Rust cache is writable
         run: .github/ci-cd-scripts/verify-rust-cache-writable.sh
       - name: Fetch the base branch
@@ -180,10 +173,9 @@ jobs:
           path: rust/nextest-archive.tar.zst
   check-bindings:
     name: Check bindings
-    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-rust-host-v2
+    runs-on: ubuntu-24.04
     needs: build-test-artifacts
     steps:
-      - uses: runs-on/action@v2.7.1
       - uses: actions/checkout@v7.0.1
       - name: Use correct Rust toolchain
         shell: bash
@@ -192,15 +184,8 @@ jobs:
       - name: Install Rust
         uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
         with:
-          cache: false # Configured below.
+          cache-workspaces: rust
           rustflags: '' # Use .cargo/config.toml
-      - name: Rust cache on the Namespace volume
-        uses: namespacelabs/nscloud-cache-action@v1
-        with:
-          path: |
-            rust/target
-            ~/.cargo/registry
-            ~/.cargo/git
       - name: Verify Rust cache is writable
         run: .github/ci-cd-scripts/verify-rust-cache-writable.sh
       - name: Check TypeScript-facing bindings against expected
@@ -214,7 +199,7 @@ jobs:
                      'If this API change is intentional, run `npm run bindings:update` and commit the result.' >&2; exit 1)
   run-test-artifacts:
     name: cargo test (shard ${{ matrix.partitionIndex}})
-    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
+    runs-on: ubuntu-24.04
     needs: build-test-artifacts
     strategy:
       fail-fast: false
@@ -222,7 +207,6 @@ jobs:
         partitionIndex: [1, 2, 3]
         partitionTotal: [3]
     steps:
-      - uses: runs-on/action@v2.7.1
       - uses: actions/create-github-app-token@v3
         id: app-token
         with:
@@ -239,7 +223,7 @@ jobs:
       - name: Install Rust
         uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
         with:
-          cache: false # Configured below.
+          cache: false
           rustflags: '' # Use .cargo/config.toml
       - name: Start Vector
         run: .github/ci-cd-scripts/start-vector-ubuntu.sh
