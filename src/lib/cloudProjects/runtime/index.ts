@@ -59,19 +59,6 @@ interface OpenCloudProject {
   observedRevision: RemoteProject['revision']
 }
 
-type ProjectPreview = Pick<
-  RemoteProjectSummary,
-  'revision' | 'updated_at' | 'preview_status'
->
-
-function sameProjectPreview(left: ProjectPreview, right: ProjectPreview) {
-  return (
-    left.revision === right.revision &&
-    left.updated_at === right.updated_at &&
-    left.preview_status === right.preview_status
-  )
-}
-
 export interface CloudProjectUpdate {
   readonly changed: boolean
   readonly refreshed: boolean
@@ -118,7 +105,6 @@ export function createCloudProjectRuntime(
     | {
         owner: string | undefined
         changes: Map<string, RemoteProjectSummary | null>
-        previews: Map<string, ProjectPreview>
       }
     | undefined
   const recordListingChange = (
@@ -128,7 +114,6 @@ export function createCloudProjectRuntime(
   ) => {
     if (!activeListing || activeListing.owner !== owner) return
     activeListing.changes.set(id, project)
-    activeListing.previews.delete(id)
   }
   const projectListRequests = signal<
     ReadonlyMap<AbortController, string | undefined>
@@ -1006,7 +991,6 @@ export function createCloudProjectRuntime(
       const listing = {
         owner,
         changes: new Map<string, RemoteProjectSummary | null>(),
-        previews: new Map<string, ProjectPreview>(),
       }
       activeListing = listing
       requests.set(controller, owner)
@@ -1045,18 +1029,6 @@ export function createCloudProjectRuntime(
             if (project === null) inventory.delete(id)
             else inventory.set(id, project)
           }
-          // A preview request only updates a version already present in the list.
-          for (const { id, revision } of result) {
-            const preview = listing.previews.get(id)
-            const project = inventory.get(id)
-            if (
-              preview &&
-              project &&
-              preview.revision === revision &&
-              project.revision === revision
-            )
-              inventory.set(id, { ...project, ...preview })
-          }
           batch(() => {
             projectIndex.value = { owner, items: [...inventory.values()] }
             settledProjectList.value = { owner, status: 'loaded' }
@@ -1089,58 +1061,34 @@ export function createCloudProjectRuntime(
       if (requestConfig.accountId === config().accountId)
         return { access: project.access, libraryId: project.library_id }
     },
-    checkThumbnailPreview: async (id: string, signal?: AbortSignal) => {
-      if (signal?.aborted) return false
-      const requestConfig = { ...config() }
-      const findProject = () => projects.peek().find((item) => item.id === id)
-      const project = findProject()
-      if (!project) return false
-      const currentProject = () => {
-        const current = config()
-        if (
-          signal?.aborted ||
-          current.enabled !== requestConfig.enabled ||
-          current.accountId !== requestConfig.accountId ||
-          current.token !== requestConfig.token ||
-          current.baseUrl !== requestConfig.baseUrl ||
-          current.organizationId !== requestConfig.organizationId
-        )
-          return undefined
-        return findProject()
-      }
-      const timeout = AbortSignal.timeout(10_000)
-      let remote: RemoteProject
-      try {
-        remote = await api.getRemoteProject(
-          requestConfig,
-          id,
-          signal ? AbortSignal.any([signal, timeout]) : timeout
-        )
-      } catch (error) {
-        const current = currentProject()
-        if (!current || !sameProjectPreview(current, project))
-          return current?.preview_status === 'pending'
-        if (error instanceof api.CloudApiError && error.status === 404)
-          return false
-        return Promise.reject(error)
-      }
-      const current = currentProject()
-      if (!current || !sameProjectPreview(current, project) || remote.id !== id)
-        return current?.preview_status === 'pending'
-      const { revision, updated_at, preview_status } = remote
-      if (!sameProjectPreview(current, remote)) {
-        const preview = { revision, updated_at, preview_status }
-        if (activeListing && activeListing.owner === requestConfig.accountId)
-          activeListing.previews.set(id, preview)
-        const summary = { ...current, ...preview }
+    checkThumbnailPreview: async (project: RemoteProjectSummary) => {
+      const requestConfig = config()
+      const remote = await api.getRemoteProject(
+        requestConfig,
+        project.id,
+        AbortSignal.timeout(10_000)
+      )
+      if (requestConfig.accountId !== config().accountId) return false
+      const current = projects.peek().find((item) => item.id === project.id)
+      if (
+        !current ||
+        current.revision !== project.revision ||
+        remote.revision !== project.revision
+      )
+        return false
+      if (current.preview_status !== remote.preview_status) {
         projectIndex.value = {
           owner: requestConfig.accountId,
           items: projects
             .peek()
-            .map((item) => (item === current ? summary : item)),
+            .map((item) =>
+              item.id === project.id
+                ? { ...item, preview_status: remote.preview_status }
+                : item
+            ),
         }
       }
-      return preview_status === 'pending'
+      return remote.preview_status === 'pending'
     },
     thumbnail: (project: RemoteProjectSummary) =>
       api.getRemoteProjectThumbnailUrl(config(), project),

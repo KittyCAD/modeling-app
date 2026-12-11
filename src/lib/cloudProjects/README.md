@@ -8,9 +8,8 @@ cloud API access, and recovery lifecycle. It uses `fs-zds/memory` for file bytes
 ## Boundaries
 
 - `service.ts` creates the cloud project runtime, coordinated file adapter, and
-  thumbnail cache. It contributes a filesystem mount. Watched cards share one
-  authenticated project event stream that refreshes their preview metadata.
-  Pending previews use bounded polling when notifications are delayed or missed.
+  thumbnail cache. It exposes a filesystem mount rather than constructing the
+  application's local filesystem runtime.
 - `registry/extension.ts` wires authentication and contributes the mount and cloud
   service. `registry/library.ts` contributes the cloud libraries and their project
   operations, along with project storage addresses and thumbnail watchers for Home

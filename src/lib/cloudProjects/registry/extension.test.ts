@@ -22,7 +22,6 @@ it('constructs cloud storage without resolving auth while building the registry 
     provide(authService, {
       token: signal('token'),
       user: signal({ id: 'account' }),
-      organization: { current: signal(undefined) },
     } as unknown as AuthRegistryService),
   ])
   try {

@@ -126,9 +126,6 @@ export async function mockCloudStorage(
       },
     })
   )
-  await context.route('**/user/events', (route) =>
-    route.fulfill({ status: 404 })
-  )
   await context.route('**/user/projects**', async (route) => {
     const request = route.request()
     const url = new URL(request.url())

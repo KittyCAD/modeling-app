@@ -223,18 +223,10 @@ export async function getRemoteProjectThumbnailUrl(
   project: RemoteProjectSummary
 ) {
   try {
-    const revision = String(project.revision ?? '')
     const response = await cloudCall(
       config,
-      (client) =>
-        revision
-          ? projects.get_project_version_thumbnail({
-              client,
-              id: project.id,
-              version_id: revision,
-            })
-          : projects.get_project_thumbnail({ client, id: project.id }),
-      // A preview may become ready or be retried within the same revision.
+      (client) => projects.get_project_thumbnail({ client, id: project.id }),
+      // The project cache already tracks revisions, but the HTTP URL is stable.
       { cache: 'reload' }
     )
     const bytes = new Uint8Array(await response.arrayBuffer())
