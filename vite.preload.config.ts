@@ -2,17 +2,11 @@ import type { ConfigEnv, UserConfig } from 'vite'
 import { defineConfig, mergeConfig } from 'vite'
 import viteTsconfigPaths from 'vite-tsconfig-paths'
 
-import {
-  external,
-  getBuildConfig,
-  getBuildDefine,
-  pluginHotRestart,
-} from './vite.base.config'
+import { external, getBuildConfig } from './vite.base.config'
 
 // https://vitejs.dev/config
 export default defineConfig((env) => {
   const forgeEnv = env as ConfigEnv<'build'>
-  const define = getBuildDefine(forgeEnv)
   const { root, mode, forgeConfigSelf } = forgeEnv
   const config: UserConfig = {
     root,
@@ -24,19 +18,19 @@ export default defineConfig((env) => {
         fileName: () => '[name].cjs',
         formats: ['cjs'],
       },
-      rollupOptions: {
+      rolldownOptions: {
         external,
+        output: { codeSplitting: false },
       },
     },
     resolve: {
       // Load the Node.js entry.
       mainFields: ['module', 'jsnext:main', 'jsnext'],
     },
-    plugins: [pluginHotRestart('restart'), viteTsconfigPaths()],
+    plugins: [viteTsconfigPaths()],
     worker: {
       plugins: () => [viteTsconfigPaths()],
     },
-    define,
   }
 
   return mergeConfig(getBuildConfig(forgeEnv), config)
