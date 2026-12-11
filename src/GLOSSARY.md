@@ -248,16 +248,16 @@ Temporary ownership of geometry picking by an open command dialog. Picks populat
 
 The particular model view and completed execution bound to a command. A new execution invalidates that target and requires binding and picking again.
 
-## Community plugins
+## Personal plugins
 
-**Community plugin:**
-A user-authored extension that contributes features to Design Studio. It can run as a temporary preview or through a retained installation.
+**Personal plugin:**
+A user-authored extension that contributes features to Design Studio for the user who previews or installs it.
 
 **Plugin installation:**
-A user's retained association with a particular community plugin and its source or release. An installation can exist while the plugin is inactive.
+A user's retained association with a particular personal plugin and its source or release. An installation can exist while the plugin is inactive.
 
 **Plugin activation:**
-A running instance of a community plugin. A startup activation preference expresses whether an installation should start when Design Studio opens.
+A running instance of a personal plugin. A startup activation preference expresses whether an installation should start when Design Studio opens.
 
 **Plugin permission grant:**
 A user's approval for a preview or installation to perform a particular operation within a defined scope and duration. Installation grants can survive application restarts.
