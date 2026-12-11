@@ -69,6 +69,7 @@ export function createTestKclRuntime() {
     events: new EventTarget(),
     state: signal(emptyExecState()),
     executing: signal(false),
+    logs: signal<string[]>([]),
     failed: signal(false),
     execute: vi.fn<KclRuntime['execute']>(async () => emptyExecState()),
     exportModel: vi

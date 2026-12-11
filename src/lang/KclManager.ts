@@ -23,6 +23,10 @@ import {
   compilationIssuesToDiagnostics,
   kclErrorsToDiagnostics,
 } from '@src/lang/errors'
+import {
+  executionDiagnosticMessages,
+  executionResultMessages,
+} from '@src/lib/kcl/logs/diagnosticMessages'
 import { executeAst, executeAstMock, lintAst } from '@src/lang/langHelpers'
 import { refactorZ0006Unified } from '@src/lang/modifyAst/edges'
 import {
@@ -2385,6 +2389,7 @@ export class KclManager extends File {
       this._kclProgramVersion.value = null
       const kclError: KCLError = result as KCLError
       this.diagnostics = kclErrorsToDiagnostics([kclError], code)
+      this.logs = executionDiagnosticMessages([kclError])
       this._astParseFailed = true
 
       return null
@@ -2403,6 +2408,7 @@ export class KclManager extends File {
     this.addDiagnostics(compilationIssuesToDiagnostics(result.errors, code))
     this.addDiagnostics(compilationIssuesToDiagnostics(result.warnings, code))
     if (result.errors.length > 0) {
+      this.logs = executionDiagnosticMessages(result.errors)
       this._astParseFailed = true
 
       return null
@@ -2527,7 +2533,12 @@ export class KclManager extends File {
       }
       this.fileSettings = fileSettings
 
-      this.logs = logs
+      this.logs = executionResultMessages({
+        logs,
+        errors,
+        execState,
+        isInterrupted,
+      })
       this.errors = errors
       if (!isInterrupted) {
         this.markCodeAsExecuted(codeThatExecuted)
@@ -2774,12 +2785,17 @@ export class KclManager extends File {
     this.ast = { ...newAst }
 
     const codeThatExecuted = this.code
-    const { logs, errors, execState } = await executeAstMock({
+    const { logs, errors, execState, isInterrupted } = await executeAstMock({
       ast: newAst,
       rustContext: this.rustContext,
     })
 
-    this.logs = logs
+    this.logs = executionResultMessages({
+      logs,
+      errors,
+      execState,
+      isInterrupted,
+    })
     this.execState = {
       ...execState,
       namedViews: this.execState.namedViews,
