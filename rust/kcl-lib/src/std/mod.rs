@@ -868,6 +868,14 @@ pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(crate::std::StdFn, St
             |e, a| Box::pin(crate::std::constraints::mirror(e, a).map(|r| r.map(KclValue::normal))),
             StdFnProps::default("std::solver::mirror"),
         ),
+        ("solver", "pattern") => (
+            |e, a| Box::pin(crate::std::constraints::pattern(e, a).map(|r| r.map(KclValue::normal))),
+            StdFnProps::default("std::solver::pattern"),
+        ),
+        ("solver", "patternMate") => (
+            |e, a| Box::pin(crate::std::constraints::pattern_mate(e, a).map(|r| r.map(KclValue::normal))),
+            StdFnProps::default("std::solver::patternMate"),
+        ),
         ("solver", "horizontal") => (
             |e, a| Box::pin(crate::std::constraints::horizontal(e, a).map(|r| r.map(KclValue::normal))),
             StdFnProps::default("std::solver::horizontal"),

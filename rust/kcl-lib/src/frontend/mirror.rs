@@ -182,14 +182,14 @@ impl FrontendState {
         Ok((new_ast, sketch_block_ref))
     }
 
-    fn mirror_segment(&self, id: ObjectId) -> Result<&Segment, KclError> {
+    pub(super) fn mirror_segment(&self, id: ObjectId) -> Result<&Segment, KclError> {
         match self.scene_graph.objects.get(id.0).map(|object| &object.kind) {
             Some(ObjectKind::Segment { segment }) => Ok(segment),
             _ => Err(KclError::refactor("Mirror requires sketch elements".to_owned())),
         }
     }
 
-    fn mirror_point_position(&self, id: ObjectId) -> Result<[f64; 2], KclError> {
+    pub(super) fn mirror_point_position(&self, id: ObjectId) -> Result<[f64; 2], KclError> {
         let Segment::Point(point) = self.mirror_segment(id)? else {
             return Err(KclError::refactor("Mirror point not found".to_owned()));
         };
@@ -199,7 +199,7 @@ impl FrontendState {
         ])
     }
 
-    fn mirror_segment_reference(
+    pub(super) fn mirror_segment_reference(
         &self,
         id: ObjectId,
         new_ast: &mut ast::Node<ast::Program>,
@@ -207,8 +207,7 @@ impl FrontendState {
         if matches!(self.mirror_segment(id)?, Segment::Point(_)) {
             return self.point_id_to_ast_reference(id, new_ast);
         }
-        let object = &self.scene_graph.objects[id.0];
-        get_or_insert_ast_reference(new_ast, &object.source, "element", None)
+        self.segment_ast_reference(id, new_ast, "element", None)
     }
 
     pub(super) fn add_mirror_constraint(
@@ -257,10 +256,6 @@ impl FrontendState {
         else {
             return Err(KclError::refactor("Mirror sketch not found".to_owned()));
         };
-        let mut before = MirrorPointGroups::default();
-        let mut retained = MirrorPointGroups::default();
-        let mut mappings = Vec::new();
-        let mut affected = HashSet::new();
         let mut mirrors = Vec::new();
         let mut symmetric_pairs = HashSet::new();
         for id in &sketch_object.constraints {
@@ -272,40 +267,7 @@ impl FrontendState {
                 continue;
             };
             match constraint {
-                Constraint::Coincident(coincident) if !deleted_constraints.contains(id) => {
-                    let points = coincident
-                        .segments
-                        .iter()
-                        .map(|segment| match segment {
-                            ConstraintSegment::Origin(_) => Some(None),
-                            ConstraintSegment::Segment(id)
-                                if matches!(self.mirror_segment(*id), Ok(Segment::Point(_))) =>
-                            {
-                                Some(Some(*id))
-                            }
-                            _ => None,
-                        })
-                        .collect::<Option<Vec<_>>>();
-                    if let Some(points) = points {
-                        before.join(points.iter().copied());
-                        retained.join(
-                            points
-                                .into_iter()
-                                .filter(|id| id.is_none_or(|id| !self.segment_will_be_deleted(id, deleted))),
-                        );
-                    }
-                }
-                Constraint::Mirror(mirror) => {
-                    let mapping = self.mirror_point_mapping(mirror)?;
-                    for id in mapping.keys() {
-                        before.representative(Some(*id));
-                    }
-                    if mirror_ids.contains(id) {
-                        affected.extend(mapping.keys().copied());
-                        mirrors.push(mirror.clone());
-                    }
-                    mappings.push(mapping);
-                }
+                Constraint::Mirror(mirror) if mirror_ids.contains(id) => mirrors.push(mirror.clone()),
                 Constraint::Symmetric(symmetric) if !deleted_constraints.contains(id) => {
                     if let [a, b] = symmetric.input.as_slice() {
                         symmetric_pairs.insert((symmetric.axis, [(*a).min(*b), (*a).max(*b)]));
@@ -315,51 +277,6 @@ impl FrontendState {
             }
         }
 
-        // Propagate endpoint equality through each reflection separately, including nested mirrors.
-        loop {
-            let groups = before.groups();
-            let mut changed = false;
-            for mapping in &mappings {
-                for group in &groups {
-                    changed |= before.join(
-                        group
-                            .iter()
-                            .flat_map(|id| mapping.get(id).into_iter().flatten().copied())
-                            .map(Some),
-                    );
-                }
-            }
-            if !changed {
-                break;
-            }
-        }
-        for group in before.groups() {
-            if !group.iter().any(|id| affected.contains(id)) {
-                continue;
-            }
-            let mut roots = HashSet::new();
-            let survivors = group
-                .into_iter()
-                .filter(|id| !self.segment_will_be_deleted(*id, deleted))
-                .collect::<Vec<_>>();
-            for point in &survivors {
-                roots.insert(retained.representative(Some(*point)));
-            }
-            if roots.len() >= 2 {
-                let inputs = survivors
-                    .iter()
-                    .map(|id| self.point_id_to_ast_reference(*id, new_ast))
-                    .collect::<Result<Vec<_>, _>>()?;
-                self.mutate_ast(
-                    new_ast,
-                    sketch,
-                    AstMutateCommand::AddSketchBlockExprStmt {
-                        expr: create_coincident_ast(inputs),
-                    },
-                )?;
-                retained.join(survivors.into_iter().map(Some));
-            }
-        }
         for mirror in mirrors {
             if self.segment_will_be_deleted(mirror.axis, deleted) {
                 continue;
@@ -392,7 +309,10 @@ impl FrontendState {
         Ok(())
     }
 
-    fn mirror_point_mapping(&self, mirror: &kcl_api::Mirror) -> Result<BTreeMap<ObjectId, Vec<ObjectId>>, KclError> {
+    pub(super) fn mirror_point_mapping(
+        &self,
+        mirror: &kcl_api::Mirror,
+    ) -> Result<BTreeMap<ObjectId, Vec<ObjectId>>, KclError> {
         let mut mapping: BTreeMap<ObjectId, Vec<ObjectId>> = BTreeMap::new();
         for [source, mate] in &mirror.input {
             let source_points = mirror_point_ids(*source, self.mirror_segment(*source)?);
@@ -414,54 +334,10 @@ impl FrontendState {
     }
 }
 
-#[derive(Default)]
-struct MirrorPointGroups {
-    // None represents the shared ORIGIN in point coincidence constraints.
-    parents: HashMap<Option<ObjectId>, Option<ObjectId>>,
-}
-
-impl MirrorPointGroups {
-    fn representative(&mut self, point: Option<ObjectId>) -> Option<ObjectId> {
-        self.parents.entry(point).or_insert(point);
-        let mut root = point;
-        while self.parents[&root] != root {
-            root = self.parents[&root];
-        }
-        self.parents.insert(point, root);
-        root
-    }
-
-    fn join(&mut self, points: impl IntoIterator<Item = Option<ObjectId>>) -> bool {
-        let mut points = points.into_iter();
-        let Some(first) = points.next() else { return false };
-        let mut root = self.representative(first);
-        let mut changed = false;
-        for point in points {
-            let other = self.representative(point);
-            if root != other {
-                self.parents.insert(root.max(other), root.min(other));
-                root = root.min(other);
-                changed = true;
-            }
-        }
-        changed
-    }
-
-    fn groups(&mut self) -> Vec<Vec<ObjectId>> {
-        let mut points = self.parents.keys().flatten().copied().collect::<Vec<_>>();
-        points.sort_unstable();
-        let mut groups = BTreeMap::<_, Vec<_>>::new();
-        for point in points {
-            groups.entry(self.representative(Some(point))).or_default().push(point);
-        }
-        groups.into_values().collect()
-    }
-}
-
 #[cfg(test)]
 mod coincidence_tests;
 
-fn mirror_point_ids(id: ObjectId, segment: &Segment) -> Vec<ObjectId> {
+pub(super) fn mirror_point_ids(id: ObjectId, segment: &Segment) -> Vec<ObjectId> {
     match segment {
         Segment::Point(_) => vec![id],
         Segment::Line(line) => vec![line.start, line.end],
@@ -471,7 +347,7 @@ fn mirror_point_ids(id: ObjectId, segment: &Segment) -> Vec<ObjectId> {
     }
 }
 
-fn mirror_array(elements: Vec<ast::Expr>) -> ast::Expr {
+pub(super) fn mirror_array(elements: Vec<ast::Expr>) -> ast::Expr {
     ast::Expr::ArrayExpression(BoxNode::new(ast::Node::no_src(ast::ArrayExpression {
         elements,
         digest: None,
@@ -479,7 +355,11 @@ fn mirror_array(elements: Vec<ast::Expr>) -> ast::Expr {
     })))
 }
 
-fn mirror_call(function: &str, unlabeled: Option<ast::Expr>, arguments: Vec<(&str, ast::Expr)>) -> ast::Expr {
+pub(super) fn mirror_call(
+    function: &str,
+    unlabeled: Option<ast::Expr>,
+    arguments: Vec<(&str, ast::Expr)>,
+) -> ast::Expr {
     ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
         callee: ast::Node::no_src(ast_sketch2_name(function)),
         unlabeled,
