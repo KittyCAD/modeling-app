@@ -1,5 +1,5 @@
 import '@src/lib/projectSession/next/testFeature'
-import { Registry, provide } from 'plankton'
+import { Registry, contribute } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { requireSuccess } from '@src/lib/editors/testViews'
@@ -10,7 +10,7 @@ import {
   projectSourcesService,
 } from '@src/lib/projectSession/next/contract'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import { fileOperationsMountsFacet } from '@src/registry/contracts/fileOperations'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { beforeAll, expect, it, vi } from 'vitest'
 
@@ -24,14 +24,10 @@ it('composes one project source provider and reads unsaved editor documents thro
     editorsExtension,
     projectExtension,
     sourcesExtension,
-    [
-      [
-        provide(fileOperationsService, {
-          ...testFileOperations,
-          readFile,
-        }),
-      ],
-    ],
+    contribute(fileOperationsMountsFacet, () => ({
+      root: '/model',
+      operations: { ...testFileOperations, readFile },
+    })),
   ])
   try {
     registry.required(projectSessionService).openProject({
