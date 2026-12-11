@@ -10578,6 +10578,7 @@ block_simulation!(kcl4_blocks_parameter_default);
 block_simulation!(kcl4_blocks_duplicate_named);
 block_simulation!(kcl4_blocks_duplicate_receiver);
 block_simulation!(kcl4_blocks_duplicate_pipe);
+block_simulation!(kcl4_blocks_reserved_helper_locals);
 block_simulation!(kcl4_blocks_reserved_forwarded);
 block_simulation!(kcl4_blocks_missing_parameter);
 block_simulation!(kcl4_blocks_wrong_type);

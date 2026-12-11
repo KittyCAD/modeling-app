@@ -2537,14 +2537,20 @@ fn validate_sketch_bindings(call: &Node<CallExpressionKw>, exec_state: &mut Exec
     use crate::walk::Node as AstNode;
     use crate::walk::Visitable;
     let Some(block) = &call.block else { return Ok(()) };
-    let mut pending: Vec<_> = block.items.iter().rev().map(AstNode::from).collect();
-    while let Some(node) = pending.pop() {
+    let mut pending: Vec<_> = block
+        .items
+        .iter()
+        .rev()
+        .map(|item| (AstNode::from(item), true))
+        .collect();
+    while let Some((node, check_bindings)) = pending.pop() {
         let binding = match node {
             AstNode::Block(_) => continue,
             AstNode::SketchVar(n) if n.initial.is_none() => {
                 exec_state.warn_experimental("sketch var without initial value", n.as_source_range());
                 None
             }
+            _ if !check_bindings => None,
             AstNode::ImportStatement(import) => {
                 use crate::parsing::ast::types::ImportSelector;
                 match &import.selector {
@@ -2562,7 +2568,6 @@ fn validate_sketch_bindings(call: &Node<CallExpressionKw>, exec_state: &mut Exec
                 None
             }
             AstNode::VariableDeclarator(n) => Some((&n.id.name, n.id.as_source_range())),
-            AstNode::Parameter(p) => Some((&p.identifier.name, p.identifier.as_source_range())),
             AstNode::FunctionExpression(n) => n.name.as_ref().map(|id| (&id.name, id.as_source_range())),
             AstNode::TypeDeclaration(n) => Some((&n.name.name, n.name.as_source_range())),
             AstNode::TagDeclarator(n) => Some((&n.name, n.as_source_range())),
@@ -2572,7 +2577,13 @@ fn validate_sketch_bindings(call: &Node<CallExpressionKw>, exec_state: &mut Exec
         if let Some((name, range)) = binding {
             validate_sketch_binding(name, range)?;
         }
-        pending.extend(node.children().into_iter().rev());
+        let check_child_bindings = check_bindings && !matches!(node, AstNode::FunctionExpression(_));
+        pending.extend(
+            node.children()
+                .into_iter()
+                .rev()
+                .map(|child| (child, check_child_bindings)),
+        );
     }
     Ok(())
 }
