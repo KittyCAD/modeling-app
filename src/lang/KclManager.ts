@@ -209,7 +209,7 @@ interface EditorExecutionRequest {
   shouldResetCamera: boolean
   requestedUserDocumentVersion: number
   forceExecution?: boolean
-  updateThumbnail?: true
+  executionOptions?: Pick<ExecuteArgs, 'updateThumbnail'>
 }
 
 interface DeferredEditorExecution extends EditorExecutionRequest {
@@ -1428,7 +1428,7 @@ export class KclManager extends File {
     shouldResetCamera,
     requestedUserDocumentVersion,
     forceExecution = false,
-    updateThumbnail,
+    executionOptions = {},
     requestedPath,
     requestedProjectPath,
     requestedOwnershipVersion,
@@ -1468,10 +1468,7 @@ export class KclManager extends File {
          * sourceDelta is real generated KCL; letting this stale editor snapshot
          * take that path is what overwrote freshly typed sketch lines.
          */
-        await this.executeCode(
-          newCode,
-          updateThumbnail ? { updateThumbnail } : undefined
-        )
+        await this.executeCode(newCode, executionOptions)
         // Incomplete syntax does not prove that the running sketch was deleted.
         if (!isCurrentDirectEditorExecution() || this.hasParseErrors()) return
 
@@ -1558,7 +1555,7 @@ export class KclManager extends File {
         }
       } else {
         await this.executeCode(newCode, {
-          ...(updateThumbnail && { updateThumbnail }),
+          ...executionOptions,
           ...(shouldResetCamera && {
             frameScene: async () => {
               if (!isCurrent()) return
@@ -1577,14 +1574,14 @@ export class KclManager extends File {
 
   scheduleCurrentCodeExecution(
     shouldResetCamera: boolean,
-    { updateThumbnail }: Pick<ExecuteArgs, 'updateThumbnail'> = {}
+    executionOptions: Pick<ExecuteArgs, 'updateThumbnail'> = {}
   ) {
     this.scheduleEditorExecution({
       newCode: this.code,
       shouldResetCamera,
       requestedUserDocumentVersion: this._userDocumentVersion,
       forceExecution: true,
-      updateThumbnail,
+      executionOptions,
     })
   }
 

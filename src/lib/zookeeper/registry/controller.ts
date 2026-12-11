@@ -393,10 +393,9 @@ class SessionController implements ZookeeperSessionController {
       kclManager: deps.kclManager,
       session: deps.session,
       projectOperations: deps.projectOperations,
-      canUpdateLocalThumbnail: () => this.canUpdateLocalThumbnail(),
       onProjectFilesChanged: () => this.thumbnailRender?.abort(),
       onDetachedThumbnailNeeded: () => {
-        this.thumbnailEditPending = true
+        if (this.canUpdateLocalThumbnail()) this.thumbnailEditPending = true
       },
       onQueueIdle: () => {
         const snapshot = this.actor.getSnapshot()

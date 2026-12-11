@@ -74,7 +74,6 @@ function setupProcessor(storage: 'local' | 'cloud') {
     history: history as unknown as ZookeeperEditPatchHistory,
     projectOperations: { applyEdits },
     session,
-    canUpdateLocalThumbnail: () => storage === 'local',
     onEditApplied: onApplied,
   })
   processors.push(processor)
@@ -503,7 +502,7 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
       else
         expect(s.editor.scheduleCurrentCodeExecution).toHaveBeenCalledWith(
           mode !== 'Sketch',
-          ...(storage === 'local' ? [{ updateThumbnail: true }] : [])
+          { updateThumbnail: true }
         )
     }
   )

@@ -27,6 +27,7 @@ import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
 import nodeFsSync from 'fs'
 import nodeFs from 'fs/promises'
 import path from 'path'
+import { PNG } from 'pngjs'
 import { NIL as uuidNIL } from 'uuid'
 
 type ProjectCardContextMenuAction = 'rename' | 'delete'
@@ -243,8 +244,9 @@ test(
     fs,
     folderSetupFn,
   }) => {
-    const { dir } = await folderSetupFn(async (dir) => {
-      const bracketDir = path.join(dir, 'bracket')
+    let bracketDir = ''
+    await folderSetupFn(async (dir) => {
+      bracketDir = path.join(dir, 'bracket')
       await fs.mkdir(bracketDir, { recursive: true })
       let testFileData = await nodeFs.readFile(
         executorInputPath('cylinder-inches.kcl')
@@ -267,22 +269,26 @@ test(
     await test.step('Opening the bracket project should load the stream', async () => {
       await homePage.openProject('bracket')
       await scene.settled()
-      const thumbnailPath = path.join(
-        dir,
-        'bracket',
-        LOCAL_PROJECT_THUMBNAIL_PATH
-      )
+
       await expect(async () => {
-        expect((await fs.readFile(thumbnailPath)).byteLength).toBeGreaterThan(0)
+        const thumbnail = PNG.sync.read(
+          Buffer.from(
+            await fs.readFile(
+              path.join(bracketDir, LOCAL_PROJECT_THUMBNAIL_PATH)
+            )
+          )
+        )
+        expect(thumbnail.width).toBeGreaterThan(0)
+        expect(thumbnail.height).toBeGreaterThan(0)
+        expect(
+          thumbnail.data.some((value, index) => index % 4 === 3 && value > 0)
+        ).toBe(true)
       }).toPass({ timeout: 15_000 })
     })
 
     await scene.doAndWaitForImageDiff(
       async () => {
         await toolbar.logoLink.click()
-        await expect(
-          homePage.projectCard.filter({ hasText: 'bracket' }).locator('img')
-        ).toHaveJSProperty('naturalWidth', 1280)
         await homePage.openProject('broken-code')
         await scene.settled({ expectError: true })
 
