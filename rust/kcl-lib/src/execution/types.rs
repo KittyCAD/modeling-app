@@ -645,6 +645,7 @@ pub enum PrimitiveType {
     CameraView,
     NamedView,
     Sheet,
+    Projection,
 }
 
 impl PrimitiveType {
@@ -677,6 +678,7 @@ impl PrimitiveType {
             PrimitiveType::CameraView => "camera views".to_owned(),
             PrimitiveType::NamedView => "named views".to_owned(),
             PrimitiveType::Sheet => "drawing sheets".to_owned(),
+            PrimitiveType::Projection => "drawing projections".to_owned(),
         }
     }
 
@@ -724,6 +726,7 @@ impl std::fmt::Display for PrimitiveType {
             PrimitiveType::CameraView => write!(f, "CameraView"),
             PrimitiveType::NamedView => write!(f, "NamedView"),
             PrimitiveType::Sheet => write!(f, "Sheet"),
+            PrimitiveType::Projection => write!(f, "Projection"),
         }
     }
 }
@@ -1607,6 +1610,10 @@ impl KclValue {
                 KclValue::Sheet { .. } => Ok(self.clone()),
                 _ => Err(self.into()),
             },
+            PrimitiveType::Projection => match self {
+                KclValue::Projection { .. } => Ok(self.clone()),
+                _ => Err(self.into()),
+            },
             PrimitiveType::Segment => match self {
                 KclValue::Segment { .. } => Ok(self.clone()),
                 _ => Err(self.into()),
@@ -2006,6 +2013,7 @@ impl KclValue {
             KclValue::CameraView { .. } => Some(RuntimeType::Primitive(PrimitiveType::CameraView)),
             KclValue::NamedView { .. } => Some(RuntimeType::Primitive(PrimitiveType::NamedView)),
             KclValue::Sheet { .. } => Some(RuntimeType::Primitive(PrimitiveType::Sheet)),
+            KclValue::Projection { .. } => Some(RuntimeType::Primitive(PrimitiveType::Projection)),
             KclValue::Plane { .. } => Some(RuntimeType::Primitive(PrimitiveType::Plane)),
             KclValue::Sketch { .. } => Some(RuntimeType::Primitive(PrimitiveType::Sketch)),
             KclValue::Solid { .. } => Some(RuntimeType::Primitive(PrimitiveType::Solid)),

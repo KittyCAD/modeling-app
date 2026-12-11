@@ -1,8 +1,30 @@
-//! Drawing sheet constructors and runtime values.
+//! Drawing sheet and projection runtime values.
 
+use std::sync::Arc;
+
+use kcl_api::ArcDirection;
+use kcl_api::ProjectionCurveGeometryView;
+use kcl_api::ProjectionCurveSourceView;
+use kcl_api::ProjectionCurveView;
+use kcl_api::ProjectionCurveVisibilityView;
+use kcl_api::ProjectionFrameView;
+use kcl_api::ProjectionView;
 use kcl_api::SheetOrientation;
 pub use kcl_api::StandardSheetSize;
 use kcl_api::UnitLength;
+use kittycad_modeling_cmds::ModelingCmd;
+use kittycad_modeling_cmds::each_cmd as mcmd;
+use kittycad_modeling_cmds::length_unit::LengthUnit;
+use kittycad_modeling_cmds::ok_response::OkModelingCmdResponse;
+use kittycad_modeling_cmds::shared::PlanarFrame;
+use kittycad_modeling_cmds::shared::Point3d;
+use kittycad_modeling_cmds::shared::ProjectionCurve;
+use kittycad_modeling_cmds::shared::ProjectionCurveGeometry;
+use kittycad_modeling_cmds::shared::ProjectionCurveSource;
+use kittycad_modeling_cmds::shared::ProjectionCurveVisibility;
+use kittycad_modeling_cmds::shared::ProjectionHiddenLineMode;
+use kittycad_modeling_cmds::shared::Winding;
+use kittycad_modeling_cmds::websocket::OkWebSocketResponseData;
 use serde::Serialize;
 
 use crate::errors::KclError;
@@ -10,6 +32,9 @@ use crate::errors::KclErrorDetails;
 use crate::execution::ExecState;
 use crate::execution::KclValue;
 use crate::execution::Metadata;
+use crate::execution::ModelingCmdMeta;
+use crate::execution::PlaneInfo;
+use crate::execution::Solid;
 use crate::execution::types::NumericType;
 use crate::execution::types::NumericTypeExt;
 use crate::execution::types::RuntimeType;
@@ -17,6 +42,7 @@ use crate::execution::types::UnitType;
 use crate::std::Args;
 use crate::std::args::FromKclValue;
 use crate::std::args::TyF64;
+use crate::std::sketch::PlaneData;
 
 impl FromKclValue<'_> for SheetOrientation {
     fn from_kcl_val(arg: &KclValue) -> Option<Self> {
@@ -222,6 +248,185 @@ pub(crate) async fn create_custom_sheet(exec_state: &mut ExecState, args: Args) 
     Ok(KclValue::Sheet { value: Box::new(value) })
 }
 
+/// An orthographic projection of one model body.
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Projection {
+    #[serde(flatten)]
+    view: Arc<ProjectionView>,
+    #[serde(skip)]
+    meta: Vec<Metadata>,
+}
+
+impl Projection {
+    pub(crate) fn view(&self) -> Arc<ProjectionView> {
+        Arc::clone(&self.view)
+    }
+
+    pub(crate) fn meta(&self) -> &[Metadata] {
+        &self.meta
+    }
+}
+
+pub(crate) async fn project(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+    let body: Solid = args.get_unlabeled_kw_arg("body", &RuntimeType::solid(), exec_state)?;
+    let plane: PlaneData = args.get_kw_arg("plane", &RuntimeType::plane(), exec_state)?;
+    let frame = projection_frame(plane.try_into()?, &args)?;
+    let frame_view = ProjectionFrameView {
+        origin: [frame.origin.x.0, frame.origin.y.0, frame.origin.z.0],
+        x_axis: [frame.x_axis.x, frame.x_axis.y, frame.x_axis.z],
+        y_axis: [frame.y_axis.x, frame.y_axis.y, frame.y_axis.z],
+    };
+    let include_hidden = args
+        .get_kw_arg_opt("includeHidden", &RuntimeType::bool(), exec_state)?
+        .unwrap_or(false);
+    let curves = if args.ctx.no_engine_commands().await {
+        None
+    } else {
+        let hidden_lines = if include_hidden {
+            ProjectionHiddenLineMode::IncludeHidden
+        } else {
+            ProjectionHiddenLineMode::VisibleOnly
+        };
+        let command = ModelingCmd::from(
+            mcmd::ComputeOrthographicProjection::builder()
+                .object_id(body.id)
+                .frame(frame)
+                .hidden_lines(hidden_lines)
+                .build(),
+        );
+        // The projection query requires its own response after the body has been modeled.
+        exec_state
+            .flush_batch(ModelingCmdMeta::from_args(exec_state, &args), false)
+            .await?;
+        let response = exec_state
+            .send_untracked_modeling_cmd(ModelingCmdMeta::from_args(exec_state, &args), command)
+            .await?;
+        let OkWebSocketResponseData::Modeling {
+            modeling_response: OkModelingCmdResponse::ComputeOrthographicProjection(projection),
+        } = response
+        else {
+            return Err(KclError::new_engine(KclErrorDetails::new(
+                "The engine did not return a ComputeOrthographicProjection response.".to_owned(),
+                vec![args.source_range],
+            )));
+        };
+        let curves = projection
+            .curves
+            .into_iter()
+            .map(projection_curve_view)
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(|message| {
+                KclError::new_engine(KclErrorDetails::new(message.to_owned(), vec![args.source_range]))
+            })?;
+        Some(curves)
+    };
+
+    Ok(KclValue::Projection {
+        value: Arc::new(Projection {
+            view: Arc::new(ProjectionView {
+                body_id: body.id,
+                frame: frame_view,
+                curves,
+            }),
+            meta: vec![args.source_range.into()],
+        }),
+    })
+}
+
+fn projection_curve_view(curve: ProjectionCurve) -> Result<ProjectionCurveView, &'static str> {
+    let point = |point: kittycad_modeling_cmds::shared::Point2d<f64>| [point.x, point.y];
+    let geometry = match curve.geometry {
+        ProjectionCurveGeometry::Line { data } => ProjectionCurveGeometryView::Line {
+            start: point(data.start),
+            end: point(data.end),
+        },
+        ProjectionCurveGeometry::CircularArc { data } => ProjectionCurveGeometryView::CircularArc {
+            origin: point(data.origin),
+            radius: data.radius,
+            start_angle: data.start_angle,
+            end_angle: data.end_angle,
+            winding: match data.winding {
+                Winding::Counterclockwise => ArcDirection::Ccw,
+                Winding::Clockwise => ArcDirection::Cw,
+                _ => return Err("The engine returned an unsupported projection arc winding."),
+            },
+        },
+        ProjectionCurveGeometry::Nurbs { data } => ProjectionCurveGeometryView::Nurbs {
+            control_points: data.control_points.into_iter().map(point).collect(),
+            weights: data.weights,
+            knot_vector: data.knot_vector,
+            order: data.order,
+        },
+        _ => return Err("The engine returned unsupported projection curve geometry."),
+    };
+    let visibility = match curve.visibility {
+        ProjectionCurveVisibility::Visible => ProjectionCurveVisibilityView::Visible,
+        ProjectionCurveVisibility::Hidden => ProjectionCurveVisibilityView::Hidden,
+        _ => return Err("The engine returned an unsupported projection curve visibility."),
+    };
+    let source = match curve.source {
+        ProjectionCurveSource::Edge {
+            edge_id,
+            edge_index,
+            section_index,
+            ..
+        } => ProjectionCurveSourceView::Edge {
+            edge_id,
+            edge_index,
+            section_index,
+        },
+        ProjectionCurveSource::Silhouette {
+            face_id,
+            face_index,
+            silhouette_index,
+            ..
+        } => ProjectionCurveSourceView::Silhouette {
+            face_id,
+            face_index,
+            silhouette_index,
+        },
+        _ => return Err("The engine returned an unsupported projection curve source."),
+    };
+    Ok(ProjectionCurveView {
+        segment_index: curve.segment_index,
+        geometry,
+        visibility,
+        source,
+    })
+}
+
+fn projection_frame(plane: PlaneInfo, args: &Args) -> Result<PlanarFrame, KclError> {
+    const AXIS_TOLERANCE: f64 = 1e-6;
+    let PlaneInfo {
+        origin, x_axis, y_axis, ..
+    } = plane;
+    let origin: Point3d<LengthUnit> = origin.into();
+    if ![origin.x.0, origin.y.0, origin.z.0].into_iter().all(f64::is_finite) {
+        return Err(invalid_arg(
+            args,
+            "plane",
+            "The projection plane origin must be finite.".to_owned(),
+        ));
+    }
+    let axis_errors = [
+        x_axis.axes_dot_product(&x_axis) - 1.0,
+        y_axis.axes_dot_product(&y_axis) - 1.0,
+        x_axis.axes_dot_product(&y_axis),
+    ];
+    if !axis_errors.into_iter().all(|error| error.abs() <= AXIS_TOLERANCE) {
+        return Err(invalid_arg(
+            args,
+            "plane",
+            "The projection plane must have perpendicular unit axes.".to_owned(),
+        ));
+    }
+    Ok(PlanarFrame::builder()
+        .origin(origin)
+        .x_axis(x_axis.into())
+        .y_axis(y_axis.into())
+        .build())
+}
+
 fn validated_length(label: &str, args: &Args, exec_state: &mut ExecState) -> Result<(TyF64, UnitLength), KclError> {
     let length: TyF64 = args.get_kw_arg(label, &RuntimeType::length(), exec_state)?;
     if let Some(unit) = length.ty.as_length()
@@ -262,6 +467,102 @@ mod tests {
 
     const PREVIEW: &str = "@settings(kclVersion = \"4.0-preview\")\n";
     const PORTRAIT: &str = "drawing::SheetOrientation::Portrait";
+
+    #[test]
+    fn projection_view_preserves_curve_geometry_and_source() {
+        let body_id = uuid::Uuid::from_u128(1);
+        let edge_id = uuid::Uuid::from_u128(2);
+        let engine_curves: Vec<ProjectionCurve> = serde_json::from_value(json!([
+            {
+                "segment_index": 1,
+                "geometry": { "type": "line", "start": { "x": 0, "y": 1 }, "end": { "x": 2, "y": 3 } },
+                "visibility": "visible",
+                "source": { "type": "edge", "edge_id": edge_id, "edge_index": 4, "section_index": 5 }
+            },
+            {
+                "segment_index": 2,
+                "geometry": {
+                    "type": "circular_arc", "origin": { "x": 0, "y": 1 }, "radius": 3,
+                    "start_angle": 0.5, "end_angle": 0.25, "winding": "clockwise"
+                },
+                "visibility": "hidden",
+                "source": { "type": "silhouette", "face_index": 6, "silhouette_index": 7 }
+            },
+            {
+                "segment_index": 3,
+                "geometry": {
+                    "type": "nurbs", "control_points": [{ "x": 0, "y": 1 }, { "x": 2, "y": 3 }],
+                    "weights": [1, 2], "knot_vector": [0, 0, 1, 1], "order": 2
+                },
+                "visibility": "visible",
+                "source": { "type": "edge", "edge_index": 8, "section_index": 9 }
+            }
+        ]))
+        .unwrap();
+        let curves = engine_curves
+            .into_iter()
+            .map(projection_curve_view)
+            .collect::<Result<Vec<_>, _>>()
+            .unwrap();
+        let view = KclValueView::from(KclValue::Projection {
+            value: Arc::new(Projection {
+                view: Arc::new(ProjectionView {
+                    body_id,
+                    frame: ProjectionFrameView {
+                        origin: [25.4, 0.0, 0.0],
+                        x_axis: [1.0, 0.0, 0.0],
+                        y_axis: [0.0, 0.0, 1.0],
+                    },
+                    curves: Some(curves),
+                }),
+                meta: vec![],
+            }),
+        });
+        let wire = serde_json::to_value(&view).unwrap();
+        assert_eq!(
+            wire,
+            json!({
+                "type": "Projection",
+                "value": {
+                    "bodyId": body_id,
+                    "frame": {
+                        "origin": [25.4, 0.0, 0.0],
+                        "xAxis": [1.0, 0.0, 0.0],
+                        "yAxis": [0.0, 0.0, 1.0]
+                    },
+                    "curves": [
+                        {
+                            "segmentIndex": 1,
+                            "geometry": { "type": "line", "start": [0.0, 1.0], "end": [2.0, 3.0] },
+                            "visibility": "visible",
+                            "source": { "type": "edge", "edgeId": edge_id, "edgeIndex": 4, "sectionIndex": 5 }
+                        },
+                        {
+                            "segmentIndex": 2,
+                            "geometry": {
+                                "type": "circularArc", "origin": [0.0, 1.0], "radius": 3.0,
+                                "startAngle": 0.5, "endAngle": 0.25, "winding": "cw"
+                            },
+                            "visibility": "hidden",
+                            "source": {
+                                "type": "silhouette", "faceId": null, "faceIndex": 6, "silhouetteIndex": 7
+                            }
+                        },
+                        {
+                            "segmentIndex": 3,
+                            "geometry": {
+                                "type": "nurbs", "controlPoints": [[0.0, 1.0], [2.0, 3.0]],
+                                "weights": [1.0, 2.0], "knotVector": [0.0, 0.0, 1.0, 1.0], "order": 2
+                            },
+                            "visibility": "visible",
+                            "source": { "type": "edge", "edgeId": null, "edgeIndex": 8, "sectionIndex": 9 }
+                        }
+                    ]
+                }
+            })
+        );
+        assert_eq!(serde_json::from_value::<KclValueView>(wire).unwrap(), view);
+    }
 
     async fn execute(code: &str) -> Result<ExecOutcome, KclError> {
         let program = Program::parse_no_errs(code).unwrap();

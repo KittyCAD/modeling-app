@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use indexmap::IndexMap;
 use kcl_error::ModuleId;
 use kcl_error::SourceRange;
@@ -6,6 +8,7 @@ use serde::Deserialize;
 use serde::Serialize;
 use serde_json::Value as JsonValue;
 
+use crate::ArcDirection;
 use crate::ArtifactId;
 use crate::NumericType;
 use crate::ObjectId;
@@ -76,6 +79,9 @@ pub enum KclValueView {
     },
     Sheet {
         value: Box<SheetView>,
+    },
+    Projection {
+        value: Arc<ProjectionView>,
     },
     Plane {
         value: Box<PlaneView>,
@@ -208,6 +214,98 @@ pub struct SheetView {
     pub orientation: SheetOrientation,
     pub width: NumericValueView,
     pub height: NumericValueView,
+}
+
+/// An orthographic projection of one body.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS, JsonSchema)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectionView {
+    /// Engine object ID of the source body in this execution.
+    pub body_id: uuid::Uuid,
+    pub frame: ProjectionFrameView,
+    /// Curves in projection-local millimeters. Null means geometry was unavailable during mock execution.
+    pub curves: Option<Vec<ProjectionCurveView>>,
+}
+
+/// Model-space coordinate system used to compute the projection.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, ts_rs::TS, JsonSchema)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectionFrameView {
+    /// Model-space point in millimeters that maps to the projected origin.
+    pub origin: [f64; 3],
+    /// Unit vector pointing right in the projection.
+    pub x_axis: [f64; 3],
+    /// Unit vector pointing up in the projection.
+    pub y_axis: [f64; 3],
+}
+
+/// A curve and its source in the projected body.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS, JsonSchema)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub struct ProjectionCurveView {
+    /// Segment index within the source section or silhouette for this projection.
+    pub segment_index: u32,
+    pub geometry: ProjectionCurveGeometryView,
+    pub visibility: ProjectionCurveVisibilityView,
+    pub source: ProjectionCurveSourceView,
+}
+
+/// Visibility from the projection's viewing direction.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS, JsonSchema)]
+#[ts(export)]
+#[serde(rename_all = "camelCase")]
+pub enum ProjectionCurveVisibilityView {
+    Visible,
+    Hidden,
+}
+
+/// Source topology in the current execution. Derived indices are local to this projection.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, ts_rs::TS, JsonSchema)]
+#[ts(export)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ProjectionCurveSourceView {
+    Edge {
+        edge_id: Option<uuid::Uuid>,
+        edge_index: u32,
+        section_index: u32,
+    },
+    Silhouette {
+        face_id: Option<uuid::Uuid>,
+        face_index: u32,
+        silhouette_index: u32,
+    },
+}
+
+/// Bounded 2D curve geometry in projection-local millimeters.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS, JsonSchema)]
+#[ts(export)]
+#[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
+pub enum ProjectionCurveGeometryView {
+    Line {
+        start: [f64; 2],
+        end: [f64; 2],
+    },
+    CircularArc {
+        origin: [f64; 2],
+        radius: f64,
+        /// Start angle in radians measured from the positive X axis toward the positive Y axis.
+        start_angle: f64,
+        /// End angle in radians measured from the positive X axis toward the positive Y axis.
+        end_angle: f64,
+        winding: ArcDirection,
+    },
+    Nurbs {
+        control_points: Vec<[f64; 2]>,
+        /// One weight per control point. An empty list means all weights are 1.
+        weights: Vec<f64>,
+        /// Full knot vector. The active domain runs from knot `order - 1` to knot `controlPoints.length`.
+        knot_vector: Vec<f64>,
+        /// Degree plus one.
+        order: u32,
+    },
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, ts_rs::TS, JsonSchema)]

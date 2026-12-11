@@ -607,6 +607,7 @@ fn might_be_legacy_sketch(value: &KclValue) -> bool {
         KclValue::CameraView { .. } => false,
         KclValue::NamedView { .. } => false,
         KclValue::Sheet { .. } => false,
+        KclValue::Projection { .. } => false,
         KclValue::Plane { .. } => false,
         KclValue::Face { .. } => false,
         KclValue::BoundedEdge { .. } => false,

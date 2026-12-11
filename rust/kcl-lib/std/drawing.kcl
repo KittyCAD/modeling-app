@@ -5,6 +5,8 @@
 @no_std
 @settings(kclVersion = "4.0-preview", defaultLengthUnit = mm, experimentalFeatures = allow)
 
+import Plane, Solid from "std::types"
+
 /// Standard paper sizes. Each variant specifies the short side followed by the long side.
 @(added_in = "4.0")
 export type SheetSize {
@@ -85,3 +87,29 @@ export fn customSheet(
   /// A human-readable name that must be nonblank after trimming whitespace.
   name: string,
 ): Sheet {}
+
+/// An opaque orthographic projection of a body into a plane.
+@(impl = std_rust, added_in = "4.0")
+export type Projection
+
+/// Compute the projected curves of a body in the coordinate system of a plane.
+///
+/// The viewing direction is opposite to the plane's normal.
+///
+/// ```kcl,norun
+/// @settings(kclVersion = "4.0-preview")
+/// profile = sketch(on = XY) {
+///   boundary = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
+/// }
+/// body = extrude(region(segments = [profile.boundary]), length = 10mm)
+/// top = drawing::project(body, plane = XY)
+/// ```
+@(impl = std_rust, added_in = "4.0", feature_tree = false)
+export fn project(
+  /// The body to project.
+  @body: Solid,
+  /// The model-space origin and axes of the projection.
+  plane: Plane,
+  /// Whether to include curves obscured by the body.
+  includeHidden?: bool = false,
+): Projection {}

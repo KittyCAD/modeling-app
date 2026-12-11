@@ -360,7 +360,7 @@ fn generate_type_from_kcl(ty: &TyData, file_name: String, example_name: String, 
     }
 
     let output = render_type_page(ty, &example_name)?;
-    let output = cleanup_types(&output, kcl_std);
+    let output = cleanup_types(&output, kcl_std, &ty.module_name);
     write_doc_output(&file_name, &output)?;
 
     Ok(())
@@ -452,7 +452,7 @@ fn render_function_page(function: &FnData, example_name: &str, kcl_std: &ModData
                 "name": arg.name,
                 "type_": arg.ty,
                 "description": docs
-                        .or_else(|| arg.ty.as_ref().and_then(|t| docs_for_type(t, kcl_std)))
+                        .or_else(|| arg.ty.as_ref().and_then(|t| docs_for_type(t, kcl_std, &function.module_name)))
                         .unwrap_or_default(),
                 "required": arg.kind.required(),
                 "experimental": arg.experimental,
@@ -479,7 +479,7 @@ fn render_function_page(function: &FnData, example_name: &str, kcl_std: &ModData
         "return_value": function.return_type.as_ref().map(|t| {
             json!({
                 "type_": t,
-                "description": docs_for_type(t, kcl_std).unwrap_or_default(),
+                "description": docs_for_type(t, kcl_std, &function.module_name).unwrap_or_default(),
             })
         }),
     });
@@ -498,18 +498,32 @@ fn generate_function_from_kcl(
     }
 
     let output = render_function_page(function, &example_name, kcl_std)?;
-    let output = cleanup_types(&output, kcl_std);
+    let output = cleanup_types(&output, kcl_std, &function.module_name);
     write_doc_output(&file_name, &output)?;
 
     Ok(())
 }
 
-fn docs_for_type(ty: &str, kcl_std: &ModData) -> Option<String> {
+fn find_doc_type<'a>(ty: &str, kcl_std: &'a ModData, module_name: &str) -> Option<&'a DocData> {
+    let qualified_name = if ty.starts_with("std::") {
+        ty.to_owned()
+    } else if ty.contains("::") {
+        format!("std::{ty}")
+    } else {
+        format!("{}::{ty}", mod_name_std(module_name))
+    };
+    kcl_std
+        .all_docs()
+        .find(|doc| matches!(doc, DocData::Ty(_)) && doc.qual_name() == qualified_name)
+        .or_else(|| kcl_std.find_by_name(ty))
+}
+
+fn docs_for_type(ty: &str, kcl_std: &ModData, module_name: &str) -> Option<String> {
     let key = if ty.starts_with("number") { "number" } else { ty };
 
     if !key.contains('|')
         && !key.contains('[')
-        && let Some(data) = kcl_std.find_by_name(key)
+        && let Some(data) = find_doc_type(key, kcl_std, module_name)
     {
         return data.summary().cloned();
     }
@@ -541,7 +555,7 @@ fn render_const_page(cnst: &ConstData, example_name: &str, kcl_std: &ModData) ->
         "experimental": cnst.properties.experimental,
         "type_": cnst.ty,
         "type_desc": cnst.ty.as_ref().map(|t| {
-            docs_for_type(t, kcl_std).unwrap_or_default()
+            docs_for_type(t, kcl_std, &cnst.module_name).unwrap_or_default()
         }),
         "examples": examples,
         "value": cnst.value.as_deref().unwrap_or(""),
@@ -556,13 +570,13 @@ fn generate_const_from_kcl(cnst: &ConstData, file_name: String, example_name: St
     }
 
     let output = render_const_page(cnst, &example_name, kcl_std)?;
-    let output = cleanup_types(&output, kcl_std);
+    let output = cleanup_types(&output, kcl_std, &cnst.module_name);
     write_doc_output(&file_name, &output)?;
 
     Ok(())
 }
 
-fn cleanup_types(input: &str, kcl_std: &ModData) -> String {
+fn cleanup_types(input: &str, kcl_std: &ModData, module_name: &str) -> String {
     #[derive(Copy, Clone, Eq, PartialEq, Debug)]
     enum State {
         Text,
@@ -586,7 +600,7 @@ fn cleanup_types(input: &str, kcl_std: &ModData) -> String {
                 if code_type.starts_with(' ') {
                     code.push(' ');
                 }
-                code.push_str(&cleanup_type_string(code_type.trim(), false, kcl_std));
+                code.push_str(&cleanup_type_string(code_type.trim(), false, kcl_std, module_name));
                 if code_type.ends_with(' ') {
                     code.push(' ');
                 }
@@ -622,7 +636,7 @@ fn cleanup_types(input: &str, kcl_std: &ModData) -> String {
                     }
                     ticks = 0;
                 } else if state == State::Text && ticks == 2 && !code.is_empty() {
-                    output.push_str(&cleanup_type_string(&code, true, kcl_std));
+                    output.push_str(&cleanup_type_string(&code, true, kcl_std, module_name));
                     code = String::new();
                     ticks = 0;
                 } else if state == State::CodeBlock {
@@ -667,7 +681,7 @@ fn cleanup_types(input: &str, kcl_std: &ModData) -> String {
     output
 }
 
-fn cleanup_type_string(input: &str, fmt_for_text: bool, kcl_std: &ModData) -> String {
+fn cleanup_type_string(input: &str, fmt_for_text: bool, kcl_std: &ModData, module_name: &str) -> String {
     let type_tree = match type_formatter::parse(input) {
         Ok(type_tree) => type_tree,
         Err(e) => {
@@ -675,7 +689,7 @@ fn cleanup_type_string(input: &str, fmt_for_text: bool, kcl_std: &ModData) -> St
             return input.to_owned();
         }
     };
-    let fmtd = type_tree.format(fmt_for_text, kcl_std);
+    let fmtd = type_tree.format(fmt_for_text, kcl_std, module_name);
     if !fmtd.contains('`') && fmt_for_text {
         format!("`{fmtd}`")
     } else {
@@ -1066,10 +1080,36 @@ mod tests {
             },
         ];
         for test in tests {
-            let actual_text = cleanup_type_string(test.input, true, &kcl_std);
+            let actual_text = cleanup_type_string(test.input, true, &kcl_std, "std");
             assert_eq!(actual_text, test.expected_text, "Failed formatted text");
-            let actual_no_text = cleanup_type_string(test.input, false, &kcl_std);
+            let actual_no_text = cleanup_type_string(test.input, false, &kcl_std, "std");
             assert_eq!(actual_no_text, test.expected_no_text, "Failed no text");
         }
+    }
+
+    #[test]
+    fn test_function_page_resolves_projection_in_its_module() {
+        let kcl_std = crate::docs::kcl_doc::walk_stdlib();
+        let project = kcl_std
+            .all_docs()
+            .find_map(|doc| match doc {
+                DocData::Fn(function) if function.qual_name == "std::drawing::project" => Some(function),
+                _ => None,
+            })
+            .unwrap();
+        let page = render_function_page(project, "std-drawing-project", &kcl_std).unwrap();
+        let page = cleanup_types(&page, &kcl_std, &project.module_name);
+        assert!(page.contains(
+            "[`Projection`](/docs/kcl-std/types/std-drawing-Projection) - An opaque orthographic projection"
+        ));
+
+        assert_eq!(
+            cleanup_type_string("Projection", true, &kcl_std, "view"),
+            "[`Projection`](/docs/kcl-std/types/std-view-Projection)"
+        );
+        assert_eq!(
+            cleanup_type_string("view::Projection", true, &kcl_std, "drawing"),
+            "[`view::Projection`](/docs/kcl-std/types/std-view-Projection)"
+        );
     }
 }
