@@ -11,6 +11,8 @@ import {
   within,
 } from '@testing-library/react'
 import { Registry } from 'plankton'
+import { batch } from '@preact/signals-core'
+import { EditorView } from '@src/lib/editors/EditorView'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { requireSuccess } from '@src/lib/editors/testViews'
@@ -48,6 +50,27 @@ describe('Plugin Builder', () => {
     await registry?.dispose()
     vi.clearAllMocks()
   })
+  it('opens Plugin Builder after an unnamed buffer gets a plugin filename', async () => {
+    registry = new Registry()
+    await registry.configure([
+      editorsExtension,
+      executorsExtension,
+      createPersonalPluginsExtension(pluginStorageFixture().storage),
+    ])
+    const editors = registry.required(editorsService)
+    const plugin = requireSuccess(editors.createEditor(helloSource))
+    const view = requireSuccess(editors.createView(plugin))
+
+    batch(() => {
+      requireSuccess(editors.setSource(plugin.id, '/project/hello.zds.ts'))
+    })
+    render(<EditorView editors={editors} instance={view} />)
+
+    expect(
+      await screen.findByRole('region', { name: 'Approve access to run' })
+    ).toBeVisible()
+  })
+
   it('starts only after approval, reloads an edited buffer, and withdraws commands when the document closes', async () => {
     registry = new Registry()
     await registry.configure([
