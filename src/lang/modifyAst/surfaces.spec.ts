@@ -6,7 +6,8 @@ import {
   addJoinSurfaces,
   addPlanarSurface,
 } from '@src/lang/modifyAst/surfaces'
-import { type Artifact, recast } from '@src/lang/wasm'
+import { addDelete } from '@src/lang/modifyAst/transforms'
+import { type Artifact, assertParse, recast } from '@src/lang/wasm'
 import type RustContext from '@src/lib/rustContext'
 import {
   createSelectionFromArtifacts,
@@ -373,6 +374,13 @@ sketch001 = sketch(on = XY) {
   circle1 = circle(start = [10mm, 0mm], center = [0mm, 0mm])
 }`
 
+  const regionsSketch = `@settings(experimentalFeatures = allow, kclVersion = 3.0)
+sketch001 = sketch(on = XY) {
+  circle1 = circle(start = [10mm, 0mm], center = [0mm, 0mm])
+  circle2 = circle(start = [40mm, 0mm], center = [30mm, 0mm])
+  circle3 = circle(start = [70mm, 0mm], center = [60mm, 0mm])
+}`
+
   async function setup(code = circle) {
     return getAstAndArtifactGraph(
       code,
@@ -380,6 +388,132 @@ sketch001 = sketch(on = XY) {
       kclManagerInThisFile
     )
   }
+
+  it('combines authored and viewport regions and hides their sketch once', async () => {
+    const { ast, artifactGraph } = await setup(`${regionsSketch}
+region001 = region(segments = [sketch001.circle1])`)
+    const sketch = [...artifactGraph.values()].find(
+      (artifact) => artifact.type === 'sketchBlock'
+    )
+    const region = [...artifactGraph.values()].find(
+      (artifact) => artifact.type === 'path' && artifact.subType === 'region'
+    )
+    if (!sketch || !region) throw new Error('Missing sketch or region')
+    const result = addPlanarSurface({
+      ast,
+      artifactGraph,
+      curves: {
+        ...createSelectionFromArtifacts([region], artifactGraph),
+        otherSelections: [
+          {
+            type: 'engineRegion',
+            id: 'selected-region',
+            sketchId: sketch.id,
+            point: { x: 30, y: 0 },
+          },
+          {
+            type: 'engineRegion',
+            id: 'second-region',
+            sketchId: sketch.id,
+            point: { x: 60, y: 0 },
+          },
+        ],
+      },
+      wasmInstance: instanceInThisFile,
+    })
+    if (err(result)) throw result
+    const code = recast(result.modifiedAst, instanceInThisFile)
+    if (err(code)) throw code
+    expect(code).toContain(`hidden001 = hide(sketch001)
+region002 = region(point = [30mm, 0mm], sketch = sketch001)
+region003 = region(point = [60mm, 0mm], sketch = sketch001)
+surface001 = planarSurface([region001, region002, region003])`)
+    expect(code.match(/hide\(sketch001\)/g)).toHaveLength(1)
+    expect(
+      await mockExecAstAndReportErrors(
+        result.modifiedAst,
+        rustContextInThisFile
+      )
+    ).toBeUndefined()
+  })
+
+  it('preserves individual regions and surfaces stored in arrays', async () => {
+    const { ast, artifactGraph } = await setup(`${regionsSketch}
+regions = [[
+  region(segments = [sketch001.circle1]),
+  region(segments = [sketch001.circle2])
+]]`)
+    const regions = [...artifactGraph.values()].filter(
+      (artifact) => artifact.type === 'path' && artifact.subType === 'region'
+    )
+    expect(regions).toHaveLength(2)
+    for (const selected of [[regions[1]], [regions[1], regions[0]]]) {
+      const result = addPlanarSurface({
+        ast,
+        artifactGraph,
+        curves: createSelectionFromArtifacts(selected, artifactGraph),
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+      const code = recast(result.modifiedAst, instanceInThisFile)
+      if (err(code)) throw code
+      const input =
+        selected.length === 1
+          ? 'regions[0][1]'
+          : '[regions[0][1], regions[0][0]]'
+      const call = `planarSurface(${input})`
+      const indexedCall = `${call}[${selected.length - 1}]`
+      expect(code).toContain(`surface001 = ${call}`)
+      for (const expression of [
+        call,
+        `${input} |> planarSurface(%)`,
+        `${call} |> translate(x = 1mm)`,
+        indexedCall,
+      ]) {
+        const createdAst = assertParse(
+          code.replace(call, expression),
+          instanceInThisFile
+        )
+        const created = await enginelessExecutor(
+          createdAst,
+          rustContextInThisFile
+        )
+        const surfaces = [...created.artifactGraph.values()].filter(
+          (artifact) =>
+            artifact.type === 'sweep' && artifact.subType === 'planarSurface'
+        )
+        expect(surfaces).toHaveLength(selected.length)
+        const deleted = addDelete({
+          ast: createdAst,
+          artifactGraph: created.artifactGraph,
+          objects: createSelectionFromArtifacts(
+            [surfaces.at(-1)!],
+            created.artifactGraph
+          ),
+          wasmInstance: instanceInThisFile,
+        })
+        if (err(deleted)) throw deleted
+        expect(recast(deleted.modifiedAst, instanceInThisFile)).toContain(
+          selected.length === 1 || expression === indexedCall
+            ? 'delete(surface001)'
+            : 'delete(surface001[1])'
+        )
+        if (expression === indexedCall && surfaces.length > 1) {
+          expect(
+            addDelete({
+              ast: createdAst,
+              artifactGraph: created.artifactGraph,
+              objects: createSelectionFromArtifacts(
+                [surfaces[0]],
+                created.artifactGraph
+              ),
+              wasmInstance: instanceInThisFile,
+            })
+          ).toBeInstanceOf(Error)
+        }
+      }
+    }
+  })
 
   it('preserves the selected clone and all Face API disambiguators', async () => {
     const { ast, artifactGraph } = await setup(`${circle}
