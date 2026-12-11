@@ -73,6 +73,7 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
             resource={resource}
             target={viewport}
             shortcuts={context.cameraShortcuts.value}
+            selectionActions={behavior?.selectionActions?.value}
           />
         )}
         <KclConnectionStatus session={session} />

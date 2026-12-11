@@ -28,7 +28,12 @@ type ProjectSharing = {
   cloud: CloudStorageService
 }
 
-export function ShareProjectButton({ app }: AppHeaderItemProps) {
+type GetMoveAction = (projectId: string) => (() => void) | undefined
+
+export function ShareProjectButton({
+  app,
+  getMoveAction,
+}: AppHeaderItemProps & { getMoveAction: GetMoveAction }) {
   useSignals()
   const { registry } = app
   const pathname = registry.optional(routerService)?.location.value.pathname
@@ -82,7 +87,7 @@ export function ShareProjectButton({ app }: AppHeaderItemProps) {
         projectKey ? `${projectKey}:${auth.user.value?.id ?? ''}` : undefined
       }
     >
-      {({ open }) => (
+      {(popover) => (
         <>
           <Popover.Button
             type="button"
@@ -92,8 +97,13 @@ export function ShareProjectButton({ app }: AppHeaderItemProps) {
             <CustomIcon name="link" className="h-5 w-5" aria-hidden="true" />
             Share
           </Popover.Button>
-          {open && projectKey && (
-            <ShareProjectDialog sharing={sharing} registry={registry} />
+          {popover.open && projectKey && (
+            <ShareProjectDialog
+              sharing={sharing}
+              registry={registry}
+              getMoveAction={getMoveAction}
+              onClose={() => popover.close()}
+            />
           )}
         </>
       )}
@@ -104,9 +114,13 @@ export function ShareProjectButton({ app }: AppHeaderItemProps) {
 function ShareProjectDialog({
   sharing,
   registry,
+  getMoveAction,
+  onClose,
 }: {
   sharing?: ProjectSharing
   registry: Registry
+  getMoveAction: GetMoveAction
+  onClose: () => void
 }) {
   useSignals()
   const { url, projectId, cloud } = sharing ?? {}
@@ -119,6 +133,8 @@ function ShareProjectDialog({
     libraryId?: string
   } | null>()
   const access = details?.access
+  const moveProject =
+    projectId && access?.can_edit ? getMoveAction(projectId) : undefined
   const organization =
     registry.optional(authService)?.organization.current.value
   const organizationName =
@@ -258,6 +274,20 @@ function ShareProjectDialog({
                 </>
               )}
             </dl>
+            {moveProject && (
+              <ActionButton
+                Element="button"
+                type="button"
+                iconStart={{ icon: 'folder', bgClassName: '!bg-transparent' }}
+                className="mt-2 w-fit !rounded"
+                onClick={() => {
+                  onClose()
+                  moveProject()
+                }}
+              >
+                Move project
+              </ActionButton>
+            )}
           </section>
         )}
         {!isLocal && (

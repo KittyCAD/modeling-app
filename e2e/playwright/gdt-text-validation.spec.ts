@@ -2,7 +2,7 @@ import { expect, test } from '@e2e/playwright/zoo-test'
 
 test(
   'GD&T note dialog rejects unsupported text without changing the document',
-  { tag: ['@web', '@browsers', '@localRenderer'] },
+  { tag: ['@web', '@browsers'] },
   async ({ page, homePage, scene, editor, modelingDialog }) => {
     const code = `@settings(kclVersion = 3.0, defaultLengthUnit = mm)
 profile = sketch(on = XY) {
@@ -47,7 +47,7 @@ body = extrude(region(segments = [profile.circle1]), length = 10mm)
 
 test(
   'editing a datum plane revalidates its existing unsupported name',
-  { tag: ['@web', '@browsers', '@localRenderer'] },
+  { tag: ['@web', '@browsers'] },
   async ({ homePage, scene, editor, toolbar, modelingDialog }) => {
     const code = `@settings(kclVersion = 3.0, defaultLengthUnit = mm)
 profile = sketch(on = XY) {

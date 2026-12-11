@@ -66,6 +66,8 @@ A kind of Split Layout that lets users toggle which Layout elements are active w
 
 An element which contains a row of buttons that allow users to toggle the activity of Panes. It can be on the top, bottom, left, or right side of a Pane Layout.
 
+A Pane Layout selects either the standard control bar, which can include actions, or a control bar supplied by a plugin.
+
 **Related:** a tab strip is a related UI control. An editor tab selects a buffer, while a pane control bar toggles Layout elements. The [Tabs component](../packages/ui-components/src/components/Tabs/Tabs.tsx) provides tab-strip interaction.
 
 ## Scene
@@ -135,6 +137,10 @@ A live text buffer managed by the editors service. An editor has a stable identi
 **Related:** a file can supply its initial contents; a text buffer holds its working contents; an [Editor mode](#editor-mode) displays it. The [Code Editor](#code-editor) entry describes a UI Area.
 
 **Search anchors:** `Editor`, `EditorsService` in the [editors contract](lib/editors/registry/contract.ts).
+
+### Unnamed buffer
+
+An [Editor](#editor) without a source path, shown as Untitled until its first save assigns one. An unnamed buffer can contain working text and undo history before it has a backing file.
 
 ## Interactive edit
 

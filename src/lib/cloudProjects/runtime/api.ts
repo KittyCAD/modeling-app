@@ -6,6 +6,7 @@ import {
   projects,
   type ProjectLibraryResponse,
   type ProjectLibraryScope,
+  type RenameProjectLibraryRequest,
 } from '@kittycad/lib'
 import { createKCClient } from '@src/lib/kcClient'
 import {
@@ -82,24 +83,36 @@ function isRemoteProjectSummary(value: unknown): value is RemoteProjectSummary {
 
 export async function listRemoteProjects(
   config: CloudApiConfig,
-  beforeRequest: () => Promise<void> = async () => undefined,
-  signal?: AbortSignal
+  {
+    signal,
+    onPage,
+  }: {
+    signal?: AbortSignal
+    onPage?: (projects: readonly RemoteProjectSummary[]) => void
+  } = {}
 ): Promise<RemoteProjectSummary[]> {
-  await beforeRequest()
-  const response: unknown = await cloudCall(
+  return cloudCall(
     config,
-    (client) => collectApiPages(projects.list_projects_pager({ client })),
+    async (client) => {
+      const pager = projects.list_projects_pager({ client })
+      const inventory: RemoteProjectSummary[] = []
+      while (pager.hasNext()) {
+        const page: unknown = await pager.next()
+        if (!isArray(page) || !page.every(isRemoteProjectSummary)) {
+          return Promise.reject(
+            new CloudStorageError(
+              { stage: 'network', point: 'parse-cloud-api-response' },
+              'Invalid remote project list.'
+            )
+          )
+        }
+        inventory.push(...page)
+        onPage?.(page)
+      }
+      return inventory
+    },
     { signal }
   )
-  if (!isArray(response) || !response.every(isRemoteProjectSummary)) {
-    return Promise.reject(
-      new CloudStorageError(
-        { stage: 'network', point: 'parse-cloud-api-response' },
-        'Invalid remote project list.'
-      )
-    )
-  }
-  return [...response]
 }
 
 export function createRemoteProjectLibrary(
@@ -111,6 +124,20 @@ export function createRemoteProjectLibrary(
     projects.create_project_library({
       client,
       body: { name: name.trim(), scope, source: 'zds' },
+    })
+  )
+}
+
+export function updateRemoteProjectLibraryDetails(
+  config: CloudApiConfig,
+  id: string,
+  body: RenameProjectLibraryRequest
+) {
+  return cloudCall(config, (client) =>
+    projects.rename_project_library({
+      client,
+      id,
+      body,
     })
   )
 }
@@ -183,6 +210,7 @@ export async function getRemoteProjectVersion(
   return {
     ...project,
     revision: version.id,
+    preview_status: version.preview_status,
     title: version.title,
     description: version.description,
     files: version.files,
@@ -230,6 +258,39 @@ export async function deleteRemoteProject(
 ) {
   await cloudCall(config, (client) =>
     projects.delete_project({ client, id: projectId })
+  )
+}
+
+export function updateRemoteProjectLibrary(
+  config: CloudApiConfig,
+  projectId: string,
+  libraryId: string | undefined,
+  expectedRevision: string
+): Promise<RemoteProject> {
+  return cloudCall(config, (client) =>
+    projects.update_project_library({
+      client,
+      id: projectId,
+      body: { library_id: libraryId, expected_revision: expectedRevision },
+    })
+  )
+}
+
+export function transferRemoteProjectToOrganization(
+  config: CloudApiConfig,
+  projectId: string
+): Promise<RemoteProject> {
+  return cloudCall(config, (client) =>
+    projects.update_project_organization({ client, id: projectId })
+  )
+}
+
+export function transferRemoteProjectToPersonal(
+  config: CloudApiConfig,
+  projectId: string
+): Promise<void> {
+  return cloudCall(config, (client) =>
+    projects.delete_project_organization({ client, id: projectId })
   )
 }
 
@@ -304,6 +365,7 @@ export async function updateRemoteProject({
     expectedRevision,
     fallbackTitle: project.title,
     entrypointPath,
+    projectTomlPath: project.project_toml_path,
     publicationMetadata,
     deletedPaths,
   })
@@ -317,6 +379,7 @@ type BuildProjectFormDataOptions = {
   libraryId?: string
   expectedRevision?: Revision
   entrypointPath?: string
+  projectTomlPath?: string
   publicationMetadata?: ProjectUploadPublicationMetadata
   deletedPaths?: string[]
 }

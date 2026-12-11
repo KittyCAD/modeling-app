@@ -69,22 +69,25 @@ export const zookeeperFocusConfig: Layout = {
           icon: 'logs',
         },
       ],
-      actions: [
-        {
-          id: 'add-file-to-project',
-          label: 'Add file to project',
-          icon: 'importFile',
-          actionType: ActionType.AddFile,
-        },
-        exportModelAction,
-        exportProjectArchiveAction,
-        {
-          id: 'make',
-          label: 'Make part',
-          icon: 'printer3d',
-          actionType: ActionType.Make,
-        },
-      ],
+      controlBar: {
+        type: 'standard',
+        actions: [
+          {
+            id: 'add-file-to-project',
+            label: 'Add file to project',
+            icon: 'importFile',
+            actionType: ActionType.AddFile,
+          },
+          exportModelAction,
+          exportProjectArchiveAction,
+          {
+            id: 'make',
+            label: 'Make part',
+            icon: 'printer3d',
+            actionType: ActionType.Make,
+          },
+        ],
+      },
     },
     {
       id: 'modeling-scene',
@@ -97,6 +100,7 @@ export const zookeeperFocusConfig: Layout = {
       label: DefaultLayoutToolbarID.Right,
       type: LayoutType.Panes,
       side: 'inline-end',
+      controlBar: { type: 'standard', actions: [] },
       activeIndices: [0],
       sizes: [100],
       splitOrientation: 'block',

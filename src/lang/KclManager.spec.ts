@@ -21,10 +21,6 @@ import {
   setArtifactGraphEffect,
 } from '@src/editor/plugins/artifacts'
 import { createEmptyAst } from '@src/editor/plugins/ast'
-import {
-  operationsStateField,
-  setOperationsEffect,
-} from '@src/editor/plugins/operations'
 import { KclManager, KclManagerEvents } from '@src/lang/KclManager'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import fsZds from '@src/lib/fs-zds'
@@ -206,16 +202,8 @@ function createArtifactGraphWithPreviousFileEntry(): ArtifactGraph {
   return artifactGraph
 }
 
-type LiveOperationTestApi = {
-  dispatchUpdateOperations(operations: Operation[]): void
-}
-
 type ExecStateTestApi = {
   execState: ReturnType<typeof emptyExecState>
-}
-
-function liveOperationTestApi(kclManager: KclManager): LiveOperationTestApi {
-  return kclManager as unknown as LiveOperationTestApi
 }
 
 function enableSketchSolveEditorExecution(kclManager: KclManager) {
@@ -1888,9 +1876,6 @@ describe('KclManager live operation updates', () => {
 
   it('finishes execution when a live UI publication throws', async () => {
     const { kclManager } = createKclManagerTestHarness()
-    const liveOperations = liveOperationTestApi(kclManager)
-    const dispatchUpdateOperations =
-      liveOperations.dispatchUpdateOperations.bind(liveOperations)
     const failedLiveOperation = createLiveOperation('failedLive', 0)
     const ignoredLiveOperation = createLiveOperation('ignoredLive', 1)
     const authoritativeOperation = createLiveOperation('authoritative', 2)
@@ -1903,14 +1888,14 @@ describe('KclManager live operation updates', () => {
     const consoleErrorSpy = vi
       .spyOn(console, 'error')
       .mockImplementation(() => {})
-    const dispatchSpy = vi
-      .spyOn(liveOperations, 'dispatchUpdateOperations')
-      .mockImplementation((operations) => {
-        if (operations.includes(failedLiveOperation)) {
-          throw new Error('live UI publication failed')
-        }
-        dispatchUpdateOperations(operations)
-      })
+    const observeOperations = vi.fn((operations: Operation[]) => {
+      if (operations.includes(failedLiveOperation)) {
+        throw new Error('live UI publication failed')
+      }
+    })
+    const stop = effect(() => {
+      observeOperations(kclManager.operationsByModule.map[0] ?? [])
+    })
 
     kclManager.engineCommandManager.started = true
     vi.spyOn(kclManager.rustContext, 'execute').mockImplementation(
@@ -1930,17 +1915,26 @@ describe('KclManager live operation updates', () => {
       }
     )
 
-    await kclManager.executeAst({ ast: createEmptyAst(), executionId: 101 })
+    try {
+      await kclManager.executeAst({ ast: createEmptyAst(), executionId: 101 })
 
-    expect(executionContinued).toBe(true)
-    expect(kclManager.isExecuting).toBe(false)
-    expect(kclManager.operationsByModule).toBe(finalExecState.operations)
-    expect(dispatchSpy).not.toHaveBeenCalledWith([ignoredLiveOperation])
-    expect(dispatchSpy).toHaveBeenLastCalledWith([authoritativeOperation])
-    expect(consoleErrorSpy).toHaveBeenCalledWith(
-      expect.stringContaining('Live operation updates failed')
-    )
-    consoleErrorSpy.mockRestore()
+      expect(executionContinued).toBe(true)
+      expect(kclManager.isExecuting).toBe(false)
+      expect(kclManager.operationsByModule).toBe(finalExecState.operations)
+      expect(observeOperations).toHaveBeenCalledWith([failedLiveOperation])
+      expect(observeOperations).not.toHaveBeenCalledWith(
+        expect.arrayContaining([ignoredLiveOperation])
+      )
+      expect(observeOperations).toHaveBeenLastCalledWith([
+        authoritativeOperation,
+      ])
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        expect.stringContaining('Live operation updates failed')
+      )
+    } finally {
+      stop()
+      consoleErrorSpy.mockRestore()
+    }
   })
 })
 
@@ -1986,11 +1980,32 @@ describe('KclManager resolved views', () => {
     vi.restoreAllMocks()
   })
 
-  async function executeActualViews(namedViews: ResolvedViewBatch) {
-    const delta = createSceneGraphDelta([])
+  async function executeActualViews(
+    namedViews: ResolvedViewBatch,
+    delta = createSceneGraphDelta([])
+  ) {
     delta.exec_outcome.namedViews = namedViews
     vi.spyOn(nativeContext, 'execute').mockResolvedValueOnce(delta)
     await kclManager.executeAst({ ast: createEmptyAst() })
+  }
+
+  function viewArtifact(id: string): Extract<Artifact, { type: 'namedView' }> {
+    return {
+      id,
+      name: id,
+      type: 'namedView',
+      declaringModuleId: 0,
+      camera: {
+        look: { type: 'oriented', orientation: 'front' },
+        target: null,
+        distance: null,
+        projection: 'orthographic',
+      },
+      baseline: 'show',
+      showIds: [],
+      hideIds: [],
+      codeRef: { range: [0, 0, 0], nodePath: { steps: [] }, pathToNode: [] },
+    }
   }
 
   it('notifies renderer consumers only after execution becomes idle', async () => {
@@ -2009,7 +2024,7 @@ describe('KclManager resolved views', () => {
     expect(kclManager.execState.namedViews).toBeNull()
     const first = resolvedViews('first-object')
     await executeActualViews(first)
-    expect(kclManager.execState.namedViews).toBe(first)
+    expect(kclManager.execState.namedViews?.batch).toBe(first)
 
     const empty: ResolvedViewBatch = {
       defaultView: {},
@@ -2017,7 +2032,7 @@ describe('KclManager resolved views', () => {
       failures: [],
     }
     await executeActualViews(empty)
-    expect(kclManager.execState.namedViews).toBe(empty)
+    expect(kclManager.execState.namedViews?.batch).toBe(empty)
   })
 
   it('preserves valid results when an individual view produces an error diagnostic', async () => {
@@ -2028,6 +2043,7 @@ describe('KclManager resolved views', () => {
       moduleId: 7,
       sourceRange: [0, 0, 0],
       error: { type: 'missingModulePath', moduleId: 7 },
+      message: 'Could not resolve named view Front',
     })
     const delta = createSceneGraphDelta([])
     delta.exec_outcome.namedViews = views
@@ -2044,11 +2060,11 @@ describe('KclManager resolved views', () => {
 
     await kclManager.executeAst({ ast: createEmptyAst() })
 
-    expect(kclManager.execState.namedViews).toBe(views)
+    expect(kclManager.execState.namedViews?.batch).toBe(views)
     expect(kclManager.errors).toEqual([])
   })
 
-  it('preserves the latest actual batch when an earlier mock completes', async () => {
+  it('publishes the mock graph while preserving a newer actual batch', async () => {
     await executeActualViews(resolvedViews('first-object'))
     const pending = createDeferred<ExecState>()
     const executeMock = vi
@@ -2058,14 +2074,31 @@ describe('KclManager resolved views', () => {
     await vi.waitFor(() => expect(executeMock).toHaveBeenCalledOnce())
 
     const latest = resolvedViews('latest-object')
-    await executeActualViews(latest)
+    const actualView = viewArtifact('shared-view')
+    const delta = createSceneGraphDelta([])
+    delta.exec_outcome.artifactGraph.map[actualView.id] = actualView
+    delta.exec_outcome.filenames[0] = {
+      type: 'Local',
+      value: '/project/actual.kcl',
+      original_import_path: null,
+    }
+    await executeActualViews(latest, delta)
+    const stored = kclManager.execState.namedViews
     const mockState = emptyExecState()
     mockState.variables = { updated: { type: 'Bool', value: true } }
+    const mockView = { ...actualView, baseline: 'hide' as const }
+    mockState.artifactGraph.set(mockView.id, mockView)
     pending.resolve(mockState)
     await mockExecution
 
-    expect(kclManager.execState.namedViews).toBe(latest)
+    expect(kclManager.execState.namedViews).toBe(stored)
+    expect(stored?.batch).toBe(latest)
+    expect(stored?.artifacts.get(actualView.id)).toEqual(actualView)
+    expect(stored?.filenames).toEqual(delta.exec_outcome.filenames)
     expect(kclManager.variables).toBe(mockState.variables)
+    expect(kclManager.execState.artifactGraph.get(mockView.id)).toEqual(
+      mockView
+    )
   })
 
   it('clears results on an actual failure and does not restore them from a late mock', async () => {
@@ -2077,11 +2110,15 @@ describe('KclManager resolved views', () => {
     const mockExecution = kclManager.executeAstMock(createEmptyAst())
     await vi.waitFor(() => expect(executeMock).toHaveBeenCalledOnce())
 
-    vi.spyOn(nativeContext, 'execute').mockRejectedValueOnce(
-      engineExecutionError()
-    )
+    const partialView = viewArtifact('partial-view')
+    const failure = engineExecutionError()
+    failure.artifactGraph.map[partialView.id] = partialView
+    vi.spyOn(nativeContext, 'execute').mockRejectedValueOnce(failure)
     await kclManager.executeAst({ ast: createEmptyAst() })
     expect(kclManager.execState.namedViews).toBeNull()
+    expect(kclManager.execState.artifactGraph.get(partialView.id)).toEqual(
+      partialView
+    )
 
     pending.resolve(emptyExecState())
     await mockExecution
@@ -2151,7 +2188,7 @@ describe('KclManager resolved views', () => {
 
     await kclManager.executeAstMock(createEmptyAst())
 
-    expect(kclManager.execState.namedViews).toBe(views)
+    expect(kclManager.execState.namedViews?.batch).toBe(views)
     expect(invalidate).not.toHaveBeenCalled()
   })
 
@@ -2174,24 +2211,36 @@ describe('KclManager resolved views', () => {
     pending.resolve(delta)
     await execution
 
-    expect(kclManager.execState.namedViews).toBe(previous)
+    expect(kclManager.execState.namedViews?.batch).toBe(previous)
   })
 
   it('distinguishes actual Sketch Solve results from outcomes without a batch', async () => {
     const previous = resolvedViews('previous-object')
     await executeActualViews(previous)
+    const stored = kclManager.execState.namedViews
     const delta = createSceneGraphDelta([])
+    const sketchView = viewArtifact('sketch-view')
+    delta.exec_outcome.artifactGraph.map[sketchView.id] = sketchView
+    delta.invalidates_ids = true
     kclManager.syncSketchSolveOutcome('', delta, {
       refreshLintDiagnostics: false,
     })
-    expect(kclManager.execState.namedViews).toBe(previous)
+    expect(kclManager.execState.namedViews).toBe(stored)
+    expect(stored?.batch).toBe(previous)
+    expect(stored?.artifacts.size).toBe(0)
+    expect(kclManager.execState.artifactGraph.get(sketchView.id)).toEqual(
+      sketchView
+    )
 
     const latest = resolvedViews('latest-object')
     delta.exec_outcome.namedViews = latest
     kclManager.syncSketchSolveOutcome('', delta, {
       refreshLintDiagnostics: false,
     })
-    expect(kclManager.execState.namedViews).toBe(latest)
+    expect(kclManager.execState.namedViews?.batch).toBe(latest)
+    expect(
+      kclManager.execState.namedViews?.artifacts.get(sketchView.id)
+    ).toEqual(sketchView)
 
     kclManager.rustContext.namedViewsInvalidated.dispatch()
     delta.exec_outcome.namedViews = null
@@ -2376,7 +2425,11 @@ describe('KclManager file switching', () => {
     const previousArtifactGraph = createArtifactGraphWithPreviousFileEntry()
     const previousExecState = {
       ...emptyExecState(),
-      namedViews: resolvedViews('previous-file-object'),
+      namedViews: {
+        batch: resolvedViews('previous-file-object'),
+        artifacts: new Map(),
+        filenames: {},
+      },
       artifactGraph: previousArtifactGraph,
       operations: { map: { 0: [previousOperation] } },
     }
@@ -2386,18 +2439,12 @@ describe('KclManager file switching', () => {
     kclManager.lastSuccessfulVariables = { stale: true } as never
     kclManager.artifactGraph = previousArtifactGraph
     kclManager.editorView.dispatch({
-      effects: [
-        setOperationsEffect.of([previousOperation]),
-        setArtifactGraphEffect.of(previousArtifactGraph),
-      ],
+      effects: [setArtifactGraphEffect.of(previousArtifactGraph)],
     })
 
     expect(kclManager.operationsByModule).toStrictEqual(
       previousExecState.operations
     )
-    expect(
-      kclManager.editorView.state.field(operationsStateField, false)
-    ).toEqual([previousOperation])
     expect(kclManager.artifactGraph.size).toBe(1)
     const previousEditorArtifactGraph = kclManager.editorView.state.field(
       artifactGraphField,
@@ -2417,9 +2464,6 @@ describe('KclManager file switching', () => {
       emptyExecState().operations
     )
     expect(kclManager.lastSuccessfulVariables).toStrictEqual({})
-    expect(
-      kclManager.editorView.state.field(operationsStateField, false)
-    ).toEqual([])
     expect(kclManager.artifactGraph.size).toBe(0)
     expect(kclManager.artifactIndex).toStrictEqual([])
     const clearedEditorArtifactGraph = kclManager.editorView.state.field(
