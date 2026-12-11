@@ -1,4 +1,4 @@
-import original from './example/utility-skid.kcl?raw'
+import fixture from './fixtures/two-beams.kcl?raw'
 import { beforeAll, expect, it } from 'vitest'
 import { parse, resultIsOk } from '@src/lang/wasm'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
@@ -8,7 +8,7 @@ import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSett
 import { createSettings } from '@src/lib/settings/initialSettings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { propertyChanges, readKclModel } from './kcl'
-import { ancestors } from './model'
+import { ancestors, partsUnder } from './model'
 
 let wasm: ModuleType
 beforeAll(async () => {
@@ -18,7 +18,7 @@ beforeAll(async () => {
   )
 })
 async function run(source: string) {
-  const src = '/model/skid.kcl'
+  const src = '/model/main.kcl'
   const state = await evaluateVariables(
     { src, files: new Map([[src, new TextEncoder().encode(source)]]) },
     Promise.resolve(wasm),
@@ -28,19 +28,19 @@ async function run(source: string) {
   if (state instanceof Error) throw state
   return readKclModel(state.variables)
 }
-it('reads a KCL-side variable rename and writes a tree reparent and tag edit back into executable skid source', async () => {
-  const source = original
-    .replace(/\brailA\b/g, (match, offset: number) =>
-      original[offset - 1] === '"' ? match : 'leftRail'
-    )
-    .replace('Left skid rail', 'Léft frame rail')
+it('reads KCL edits and writes tag, property and parent changes back to the source', async () => {
+  const source = fixture
+    .replaceAll('leftBody', 'renamedBody')
+    .replace('Left rail', 'Léft rail')
   const items = await run(source)
-  const beam = items.find((i) => i.id === 'railA')!
-  expect(beam.name).toBe('Léft frame rail')
-  expect(items).toHaveLength(26)
-  expect(new Set(items.flatMap((i) => (i.body ? [i.body] : []))).size).toBe(12)
-  expect(beam.body).toBeTruthy()
-  expect(items.filter((i) => i.kind === 'Beam')).toHaveLength(4)
+  const beam = items.find((i) => i.id === 'left')!
+  const assembly = items.find((i) => i.id === 'members')!
+  const beams = items.filter((i) => i.kind === 'Beam')
+  expect(beam.name).toBe('Léft rail')
+  expect(beams).toHaveLength(2)
+  expect(new Set(beams.map((i) => i.body)).size).toBe(2)
+  expect(partsUnder([assembly], items)).toEqual(beams)
+
   const parsed = parse(source, wasm)
   if (parsed instanceof Error || !resultIsOk(parsed))
     throw new Error('Invalid test KCL')
@@ -54,17 +54,20 @@ it('reads a KCL-side variable rename and writes a tree reparent and tag edit bac
   for (const change of edits.toReversed())
     updated =
       updated.slice(0, change.from) + change.insert + updated.slice(change.to)
-  expect(updated).toContain('body = leftRail')
-  expect(updated.split('ifcPumpA = {')[0]).toBe(source.split('ifcPumpA = {')[0])
-  expect(updated).toContain('children = [ifcRailA, ifcBeams]')
-  expect(updated).toMatch(/children = \[\s*ifcRailB, ifcTieA, ifcTieB\]/)
+  expect(updated.split('leftRail = {')[0]).toBe(source.split('leftRail = {')[0])
+  expect(updated).toContain('body = renamedBody')
+  expect(updated).toContain('children = [leftRail, members]')
+
   const rerun = await run(updated)
-  expect(rerun.find((i) => i.id === beam.id)?.properties).toEqual({
-    Section: 'Test section',
-  })
-  expect(
-    ancestors(rerun.find((i) => i.id === 'railA')!, rerun).map((i) => i.tag)
-  ).toEqual(['BW', 'UB-01', 'PKG-04', 'CW-40', 'ST-40', 'BM-TEST'])
+  const moved = rerun.find((i) => i.id === 'left')!
+  expect(moved.properties).toEqual({ Section: 'Test section' })
+  expect(ancestors(moved, rerun).map((i) => i.tag)).toEqual([
+    'P',
+    'H',
+    'F',
+    'BM-TEST',
+  ])
+  expect(rerun.find((i) => i.id === 'right')?.parent).toBe('members')
 })
 
 it('reads computed KCL values and leaves their expressions under KCL editor control', async () => {

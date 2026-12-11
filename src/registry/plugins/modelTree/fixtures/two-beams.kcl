@@ -1,0 +1,31 @@
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+fn beam(@offset) {
+  profile = sketch(on = XY) {
+    rim = circle(center = [var 0mm, var 0mm], start = [var 2mm, var 0mm])
+  }
+  return extrude(region(segments = [profile.rim]), length = 40mm)
+    |> translate(x = offset, global = true)
+}
+leftBody = beam(0mm)
+rightBody = beam(10mm)
+
+leftRail = {
+  id = "left", kind = "Beam", name = "Left rail", tag = "B1", body = leftBody,
+  properties = [{ key = "Section", value = "Round" }]
+}
+rightRail = {
+  id = "right", kind = "Beam", name = "Right rail", tag = "B2", body = rightBody
+}
+members = {
+  id = "members", kind = "Assembly", name = "Members", tag = "M", children = [leftRail, rightRail]
+}
+frame = {
+  id = "frame", kind = "Assembly", name = "Frame", tag = "F", children = [members]
+}
+building = {
+  id = "building", kind = "Building", name = "Hall", tag = "H", children = [frame]
+}
+ifcModel = {
+  id = "project", kind = "Project", name = "Test project", tag = "P", children = [building]
+}
