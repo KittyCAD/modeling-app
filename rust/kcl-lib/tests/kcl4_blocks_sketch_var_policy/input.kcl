@@ -1,0 +1,5 @@
+@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+
+import make from "lib.kcl"
+saved = make()
+sketch(on = XY, block = saved)

@@ -1,0 +1,9 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_blocks_sketch_var_policy.kcl
+---
+@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+
+import make from "lib.kcl"
+saved = make()
+sketch(on = XY, block = saved)

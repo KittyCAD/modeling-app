@@ -1,0 +1,15 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_blocks_sketch_var_policy.kcl
+---
+KCL Semantic error
+
+  × semantic: Use of sketch var without initial value is experimental and may
+  │ change or be removed.
+   ╭─[6:21]
+ 5 │   return save() {
+ 6 │     p = point(at = [var, 0mm])
+   ·                     ─┬─
+   ·                      ╰── tests/kcl4_blocks_sketch_var_policy/lib.kcl
+ 7 │   }
+   ╰────

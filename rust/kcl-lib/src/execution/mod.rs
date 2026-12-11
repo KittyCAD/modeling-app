@@ -9052,6 +9052,48 @@ type Color { | Red | Green | Red }
         parse_execute_with_project_dir(main, Some(crate::TypedPath(tmpdir.path().into()))).await
     }
 
+    // Simulation snapshots omit non-fatal diagnostics. Inspect the severity and source range directly.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn forwarded_sketch_var_uses_defining_module_policy() {
+        for (defining, consuming, expected) in [
+            ("deny", "allow", Some(Severity::Error)),
+            ("warn", "deny", Some(Severity::Warning)),
+            ("allow", "deny", None),
+        ] {
+            let library = format!(
+                r#"@settings(experimentalFeatures = {defining})
+fn save(body: Block) {{ return body }}
+export fn make() {{ return save() {{ p = point(at = [var, 0mm]) }} }}
+"#
+            );
+            let main = format!(
+                r#"@settings(kclVersion = "4.0-preview", experimentalFeatures = {consuming})
+import make from "lib.kcl"
+saved = make()
+sketch(on = XY, block = saved)
+"#
+            );
+            let result = execute_with_modules(&main, &[("lib.kcl", &library)]).await.unwrap();
+            let mut issues = result
+                .issues()
+                .iter()
+                .filter(|issue| issue.message.contains("sketch var without initial value"));
+            let issue = issues.next();
+            assert_eq!(
+                issue.map(|i| i.severity),
+                expected,
+                "library={defining}, consumer={consuming}"
+            );
+            if let Some(issue) = issue {
+                let range = issue.source_range;
+                let source = &result.exec_state.global.id_to_source[&range.module_id()].source;
+                assert_eq!(source, &library);
+                assert_eq!(&source[range.start()..range.end()], "var");
+            }
+            assert!(issues.next().is_none());
+        }
+    }
+
     /// Like [`execute_with_modules`], with hints enabled for user declarations;
     /// see [`parse_execute_hinting_all`].
     async fn execute_with_modules_hinting_all(

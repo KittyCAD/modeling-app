@@ -9,7 +9,6 @@ use serde::Deserialize;
 use crate::ConnectionError;
 use crate::ExecError;
 use crate::ExecOutcome;
-use crate::KclError;
 use crate::KclErrorWithOutputs;
 use crate::Program;
 use crate::engine::new_zoo_client;
@@ -382,7 +381,7 @@ async fn do_execute(
     for issue in exec_state.issues() {
         if issue.severity.is_err() {
             return Err(ExecErrorWithState::new(
-                KclErrorWithOutputs::no_outputs(KclError::new_semantic(issue.clone().into())).into(),
+                exec_state.error_from_issue(issue).into(),
                 exec_state.clone(),
                 None,
             ));
@@ -477,7 +476,7 @@ pub async fn execute_and_export_step(
     for issue in exec_state.issues() {
         if issue.severity.is_err() {
             return Err(ExecErrorWithState::new(
-                KclErrorWithOutputs::no_outputs(KclError::new_semantic(issue.clone().into())).into(),
+                exec_state.error_from_issue(issue).into(),
                 exec_state.clone(),
                 None,
             ));

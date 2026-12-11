@@ -10583,6 +10583,7 @@ block_simulation!(kcl4_blocks_reserved_forwarded);
 block_simulation!(kcl4_blocks_missing_parameter);
 block_simulation!(kcl4_blocks_wrong_type);
 block_simulation!(kcl4_blocks_source_location);
+block_simulation!(kcl4_blocks_sketch_var_policy);
 block_simulation!(kcl4_blocks_import_version_mismatch);
 block_simulation!(kcl4_blocks_snapshot);
 block_simulation!(kcl4_blocks_type_version);
