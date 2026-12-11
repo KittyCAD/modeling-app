@@ -14,6 +14,7 @@ interface ResourceBase {
   readonly name: string
   readonly path: RelativePath
   readonly fs: ReadableFileSystem
+  readonly origin?: 'zoo-cloud'
 }
 
 export type FolderResource = ResourceBase & { readonly kind: 'folder' }

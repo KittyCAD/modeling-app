@@ -7,6 +7,7 @@ import type { FileWorkspaceType, FolderWorkspaceType } from '../resource-workspa
 const project: FolderWorkspaceType = {
   id: 'zoo-project', label: 'Zoo project', priority: 20,
   async matches(folder) {
+    if (folder.origin === 'zoo-cloud') return true
     const entries = await folder.list()
     const manifest = entries.find(({ kind, name }) => kind === 'file' && name.toLowerCase() === 'project.toml')
     if (!manifest) {

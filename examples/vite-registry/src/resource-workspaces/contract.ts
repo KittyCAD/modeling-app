@@ -6,6 +6,7 @@ import type { LayoutNode } from '../layout/model.ts'
 export interface FolderMatchContext {
   readonly title: string
   readonly signal: AbortSignal
+  readonly origin?: Resource['origin']
   list(path?: RelativePath): Promise<readonly Entry[]>
   readText(path: RelativePath): Promise<string>
 }
@@ -34,7 +35,7 @@ export const fileWorkspaces = matcherFacet<FileWorkspaceType>()
 export interface ResourceWorkspaceService {
   open(resource: Resource): Promise<void>
   ascribe(id: string): Promise<void>
-  back(): void
+  openFrom(load: (signal: AbortSignal) => Promise<Resource>): Promise<void>
   folderTypes(): readonly FolderWorkspaceType[]
 }
 

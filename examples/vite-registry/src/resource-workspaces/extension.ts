@@ -1,5 +1,5 @@
-import { contribute, contributeFrom, factory } from '../core/architecture.ts'
-import type { FileOperations } from '../file-system/contract.ts'
+import { contribute, factory } from '../core/architecture.ts'
+import type { FileOperations, FolderResource } from '../file-system/contract.ts'
 import type { LayoutNode, ResourceWorkspace } from '../layout/model.ts'
 import { menuButton } from '../layout/menu.ts'
 import { workspace } from '../workspace/contract.ts'
@@ -15,6 +15,7 @@ export function createResourceWorkspaceExtension(
   operations: () => FileOperations,
 ) {
   const { service } = navigation
+  const expandedFolders = new WeakMap<FolderResource['fs'], Set<string>>()
 
   function mountResource(host: HTMLElement, instance: ResourceWorkspace) {
     const controller = new AbortController()
@@ -54,24 +55,57 @@ export function createResourceWorkspaceExtension(
         if (select.value !== instance.type) void service.ascribe(select.value).catch(report)
       })
       panel.append(form)
-      notice.textContent = 'Loading folder…'
-      void operations().list(resource, [], controller.signal).then((entries) => {
-        if (controller.signal.aborted) return
-        notice.textContent = entries.length ? '' : 'This folder is empty.'
+      async function listFolder(folder: FolderResource, label: string) {
+        const entries = await operations().list(folder, [], controller.signal)
+        controller.signal.throwIfAborted()
         const list = document.createElement('ul')
         list.className = 'resource-entries'
-        list.setAttribute('aria-label', 'Folder contents')
+        list.setAttribute('aria-label', label)
         for (const entry of entries) {
           const item = document.createElement('li')
-          const button = menuButton(entry.name, () => {
-            void service.open(operations().child(resource, entry)).catch(report)
-          })
-          button.setAttribute('aria-label', `Open ${entry.kind} ${entry.name}`)
-          const kind = document.createElement('small')
-          kind.textContent = entry.kind === 'folder' ? 'Folder' : 'File'
-          item.append(button, kind)
+          const child = operations().child(folder, entry)
+          if (child.kind === 'folder' && child.origin === 'zoo-cloud') {
+            let expanded = expandedFolders.get(child.fs)
+            if (!expanded) {
+              expanded = new Set()
+              expandedFolders.set(child.fs, expanded)
+            }
+            const expansion = expanded
+            const path = child.path.join('/')
+            const branch = document.createElement('details')
+            const summary = document.createElement('summary')
+            summary.textContent = entry.name
+            branch.append(summary)
+            branch.open = expansion.has(path)
+            branch.addEventListener('toggle', () => {
+              if (!branch.open) {
+                expansion.delete(path)
+                return
+              }
+              expansion.add(path)
+              if (branch.children.length > 1) return
+              void listFolder(child, `${entry.name} contents`).then((children) => {
+                if (branch.children.length === 1) branch.append(children)
+              }).catch(report)
+            })
+            item.append(branch)
+          } else {
+            const button = menuButton(entry.name, () => {
+              void service.open(child).catch(report)
+            })
+            button.setAttribute('aria-label', `Open ${entry.kind} ${entry.name}`)
+            const kind = document.createElement('small')
+            kind.textContent = entry.kind === 'folder' ? 'Folder' : 'File'
+            item.append(button, kind)
+          }
           list.append(item)
         }
+        return list
+      }
+
+      notice.textContent = 'Loading folder…'
+      void listFolder(resource, resource.origin === 'zoo-cloud' ? 'Project files' : 'Folder contents').then((list) => {
+        notice.textContent = list.children.length ? '' : 'This folder is empty.'
         panel.append(list)
       }).catch(report)
     } else {
@@ -114,10 +148,7 @@ export function createResourceWorkspaceExtension(
             host.textContent = 'No file has been bound to this area.'
           },
         }),
-        contributeFrom(workspace.header, () => ({
-          id: 'leave-resource', label: 'Back', action: service.back,
-          hidden: !navigation.current.value, order: 105,
-        })),
+
       ],
     }),
   })

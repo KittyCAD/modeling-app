@@ -14,6 +14,7 @@ export function matchResource(
     return selectMatcher(definitions.folders, ({ matches }) => matches === '*' || matches({
       title: resource.name,
       signal,
+      origin: resource.origin,
       list: (path = []) => operations.list(resource, path, signal),
       readText: (path) => operations.readText(resource, path, signal),
     }), signal, ascribed)

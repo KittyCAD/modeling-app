@@ -6,7 +6,7 @@ import { allowsAreaScope } from './contract.ts'
 import type { AreaType } from './contract.ts'
 import { createPopover, menuButton } from './menu.ts'
 import { clampRatio, closeArea, splitArea, updateNode } from './model.ts'
-import type { Area, LayoutNode, Side, Split, Tabs } from './model.ts'
+import type { Area, LayoutNode, Side, Split, Tabs, WorkspaceInstance } from './model.ts'
 
 interface MountedArea {
   body: HTMLElement
@@ -22,7 +22,7 @@ export function mountLayout(
   report: (error: unknown) => void,
 ) {
   let mounted = new Map<string, MountedArea>()
-  let workspaceId: string | undefined
+  let previousWorkspace: WorkspaceInstance | undefined
 
   function release(area: MountedArea) {
     try {
@@ -36,10 +36,10 @@ export function mountLayout(
     const workspace = catalog.current.value
     const editable = catalog.editable.value
     const types = new Map([...registered.value].filter(([, type]) => allowsAreaScope(workspace.scope, type.scope)))
-    if (workspace.id !== workspaceId) {
+    if (workspace.id !== previousWorkspace?.id || (workspace.scope !== 'global' && workspace !== previousWorkspace)) {
       for (const area of mounted.values()) release(area)
       mounted.clear()
-      workspaceId = workspace.id
+      previousWorkspace = workspace
     }
     const next = new Map<string, MountedArea>()
     const focused = host.querySelector<HTMLElement>('[data-layout-focus]:focus')?.dataset.layoutFocus

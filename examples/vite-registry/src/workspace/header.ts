@@ -7,6 +7,7 @@ export const workspaceHeader = contribute(workspace.header, {
   id: 'workspace',
   label: 'Plankton',
   appearance: 'brand',
+  side: 'start',
   order: 0,
 })
 

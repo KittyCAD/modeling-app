@@ -1,5 +1,6 @@
 import { effect } from '@preact/signals-core'
 import type { AuthService } from '../auth/contract.ts'
+import type { ResourceWorkspaceService } from '../resource-workspaces/contract.ts'
 import { contribute, factory } from '../core/architecture.ts'
 import { menuButton } from '../layout/menu.ts'
 import { buttonVariants } from '../ui/button.ts'
@@ -7,6 +8,7 @@ import { workspace } from '../workspace/contract.ts'
 import { listLibraries, listProjects } from './api.ts'
 import type { CloudLibrary, CloudProject, CursorPage } from './api.ts'
 import { createPager } from './pager.ts'
+import { openCloudProject } from './project-files.ts'
 import './style.css'
 
 function mountCollection<T extends CloudProject>({
@@ -108,11 +110,17 @@ function summary(item: CloudProject, scope?: string) {
   return text
 }
 
-function mountCloudLibraries(host: HTMLElement, auth: AuthService) {
+function mountCloudLibraries(
+  host: HTMLElement,
+  auth: AuthService,
+  resources: ResourceWorkspaceService,
+  selection: { library?: CloudLibrary },
+) {
   const browser = document.createElement('div')
   browser.className = 'cloud-browser'
   let projects: ReturnType<typeof mountCollection<CloudProject>> | undefined
   const back = menuButton('Back to libraries', () => {
+    selection.library = undefined
     projects?.dispose()
     projects = undefined
     back.hidden = true
@@ -132,10 +140,14 @@ function mountCloudLibraries(host: HTMLElement, auth: AuthService) {
       return row
     },
   })
-  browser.append(back, libraries.root)
+  const notice = document.createElement('p')
+  notice.className = 'cloud-notice'
+  notice.setAttribute('role', 'status')
+  browser.append(back, notice, libraries.root)
   host.append(browser)
 
-  function openLibrary(library: CloudLibrary) {
+  function openLibrary(library: CloudLibrary, focus = true) {
+    selection.library = library
     libraries.root.hidden = true
     back.hidden = false
     projects?.dispose()
@@ -143,11 +155,25 @@ function mountCloudLibraries(host: HTMLElement, auth: AuthService) {
       label: library.name,
       searchLabel: 'Search projects',
       load: (cursor, signal) => listProjects(auth, library, cursor, signal),
-      render: (project) => summary(project),
+      render(project) {
+        const row = menuButton('', () => {
+          notice.textContent = `Opening ${project.name}…`
+          void resources.openFrom((signal) => openCloudProject(auth, project, signal)).then(() => {
+            notice.textContent = ''
+          }).catch((error: unknown) => {
+            notice.textContent = error instanceof Error ? error.message : String(error)
+          })
+        })
+        row.classList.add('cloud-library-row')
+        row.append(summary(project))
+        return row
+      },
     })
     browser.append(projects.root)
-    projects.focus()
+    if (focus) projects.focus()
   }
+
+  if (selection.library) openLibrary(selection.library, false)
 
   return () => {
     projects?.dispose()
@@ -156,13 +182,22 @@ function mountCloudLibraries(host: HTMLElement, auth: AuthService) {
   }
 }
 
-export function createCloudLibrariesExtension(auth: AuthService) {
+export function createCloudLibrariesExtension(auth: AuthService, resources: ResourceWorkspaceService) {
+  let identity: string | undefined
+  const selection: { library?: CloudLibrary } = {}
   return factory({
     create: () => ({
       exports: undefined,
       items: [contribute(workspace.areaTypes, {
         id: 'cloud-libraries', label: 'Cloud libraries', scope: 'global',
-        mount(host) { return mountCloudLibraries(host, auth) },
+        mount(host) {
+          const state = auth.state.peek()
+          if (state.status !== 'signed-in') return
+          const account = JSON.stringify([state.identity.provider, state.identity.id])
+          if (account !== identity) selection.library = undefined
+          identity = account
+          return mountCloudLibraries(host, auth, resources, selection)
+        },
       })],
     }),
   })

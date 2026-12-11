@@ -35,7 +35,11 @@ through personal libraries and libraries in the active Zoo organization.
 Select a library to browse its projects. Search matches names and descriptions
 in batches of up to three API pages. **Continue search** picks up where an
 empty batch ended. Requests stop when the area closes or the session ends.
-Project rows show metadata for browsing.
+Open a project to see its file tree. The tree loads from a versioned inventory,
+and clicking a file downloads only that file for the preview. Projects and
+files open as separate tabs at the start of the header. Select a tab to return
+to its workspace, or close it with ×. Opening the same resource again selects
+its existing tab. Cloud tabs close at sign-out.
 
 ## Opening the workspace
 

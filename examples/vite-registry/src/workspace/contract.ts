@@ -17,6 +17,7 @@ interface OrderedItem {
 
 export interface HeaderItem extends OrderedItem {
   readonly appearance?: 'brand'
+  readonly side?: 'start' | 'end'
   readonly action?: () => Promise<void> | void
   readonly disabled?: boolean
   readonly buttonVariant?: ButtonVariant

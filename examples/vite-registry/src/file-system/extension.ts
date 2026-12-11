@@ -11,7 +11,7 @@ export const fileOperations: FileOperations = {
   },
   child(folder, entry) {
     const path = [...folder.path, ...checkedPath([entry.name])]
-    const base = { id: `${folder.id}/${entry.name}`, name: entry.name, path, fs: folder.fs }
+    const base = { id: `${folder.id}/${entry.name}`, name: entry.name, path, fs: folder.fs, origin: folder.origin }
     return entry.kind === 'folder' ? { ...base, kind: 'folder' } : { ...base, kind: 'file', folder }
   },
   async readText(resource, path, signal) {

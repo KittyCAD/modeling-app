@@ -1,5 +1,5 @@
 import staticExtensions from 'virtual:static-contributions'
-import { computed, effect } from '@preact/signals-core'
+import { computed, effect, untracked } from '@preact/signals-core'
 import type { AuthService } from '../auth/contract.ts'
 import { createAuthExtension } from '../auth/extension.ts'
 import { zooIdentity } from '../auth/zoo.ts'
@@ -12,6 +12,7 @@ import type { GlobalWorkspace } from '../layout/model.ts'
 import { createFileSystemExtension } from '../file-system/extension.ts'
 import { createResourceWorkspaceExtension } from '../resource-workspaces/extension.ts'
 import { createResourceNavigation } from '../resource-workspaces/navigation.ts'
+import { createWorkspaceTabs } from '../resource-workspaces/tabs.ts'
 import { zooProjectExtension } from '../zoo-project/extension.ts'
 import { createPluginRuntime } from '../core/plugin-runtime.ts'
 import { createRegistry } from '../core/registry.ts'
@@ -79,7 +80,8 @@ export function mount(host: HTMLElement, {
     }),
     createDemoControls(runtime),
     createLayoutExtension(catalog),
-    createCloudLibrariesExtension(auth),
+    createCloudLibrariesExtension(auth, resources.service),
+    createWorkspaceTabs(resources, catalog, () => auth.state.value.status === 'signed-in'),
     createFileSystemExtension(),
     createResourceWorkspaceExtension(resources, requiredOperations),
     zooProjectExtension,
@@ -98,6 +100,7 @@ export function mount(host: HTMLElement, {
 
   const stopHomebase = effect(() => {
     if (auth.state.value.status === 'signed-in') catalog.openDefault()
+    else untracked(resources.closeCloud)
   })
   let unmountLayout: (() => void) | undefined
   let unmountShell: (() => void) | undefined

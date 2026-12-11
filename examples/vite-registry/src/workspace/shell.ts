@@ -19,13 +19,20 @@ export function mountWorkspace(
   const headerItems = registry.observe(workspace.header)
   const statusItems = registry.observe(workspace.status)
 
+  const start = document.createElement('div')
+  start.className = 'header-start'
+  const end = document.createElement('div')
+  end.className = 'header-end'
+  header.append(start, end)
   const stopHeader = effect(() => {
     const focused = header.querySelector<HTMLElement>('[data-item]:focus')?.dataset.item
-    const nodes = headerItems.value.filter((item) => !item.hidden).map((item) =>
-      renderHeaderItem(item, (action) => run(item.id, action)),
-    )
-    header.replaceChildren(...nodes)
-    nodes.find((node) => node.dataset.item === focused)?.focus()
+    const items = headerItems.value.filter((item) => !item.hidden)
+    const nodes = items.map((item) => renderHeaderItem(item, (action) => run(item.id, action)))
+    const active = document.activeElement
+    start.replaceChildren(...nodes.filter((_, index) => items[index].side === 'start'))
+    end.replaceChildren(...nodes.filter((_, index) => items[index].side !== 'start'))
+    if (active instanceof HTMLElement && header.contains(active)) active.focus()
+    else nodes.find((node) => node.dataset.item === focused)?.focus()
   })
   const stopStatus = effect(() => {
     status.replaceChildren(...statusItems.value.filter((item) => !item.hidden).map(renderStatusItem))

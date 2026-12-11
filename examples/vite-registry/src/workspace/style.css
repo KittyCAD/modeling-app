@@ -18,6 +18,16 @@
   border-bottom: 1px solid var(--border);
 }
 
+.header-start, .header-end {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.header-start { flex: 1 1 auto; }
+.header-end { flex-wrap: wrap; margin-inline-start: auto; }
+
 .status-bar {
   min-height: 2.4rem;
   border-top: 1px solid var(--border);
@@ -30,7 +40,7 @@
 
 .item.brand {
   display: inline-flex;
-  flex: 1;
+  flex: 0 0 auto;
   align-items: center;
   gap: var(--space-2);
   font-size: var(--text-lg);
@@ -108,5 +118,5 @@
 }
 
 @media (max-width: 36rem) {
-  .item.brand { flex-basis: 100%; }
+  .header-start { flex-basis: 100%; }
 }

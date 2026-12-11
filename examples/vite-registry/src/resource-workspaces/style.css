@@ -35,3 +35,15 @@
   border-radius: var(--radius-sm);
   background: var(--surface);
 }
+
+.resource-entries details { flex: 1; min-width: 0; }
+.resource-entries summary { cursor: pointer; padding-block: var(--space-2); }
+.resource-entries details > ul { margin: 0 0 var(--space-2) var(--space-4); }
+.resource-entries details > ul > li:last-child { border-bottom: 0; }
+
+.workspace-tabs { display: flex; min-width: 0; gap: var(--space-1); overflow-x: auto; }
+.workspace-tabs[hidden] { display: none; }
+.workspace-tab { display: inline-flex; flex: none; }
+.workspace-tabs button { max-width: 12rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.workspace-tabs button[aria-current] { background: var(--muted); border-color: var(--ring); }
+.workspace-tab-close { padding-inline: var(--space-2); }
