@@ -975,6 +975,38 @@ test(
 )
 
 test(
+  'reveals the full project name on Home card hover and focus',
+  { tag: ['@web', '@browsers'] },
+  async ({ context, page }, testInfo) => {
+    await mockClientErrorReports(context)
+    const { project } = await mockCloudStorage(context)
+    project.title = 'PlanetaryGearboxMountingPlateRevision0123456789Left.kcl'
+    project.files['project.toml'] = projectToml(project.title)
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto('/home')
+
+    const card = page
+      .getByTestId('project-link')
+      .filter({ hasText: 'PlanetaryGearbox' })
+    const name = card.getByText(/PlanetaryGearbox/)
+    const clipped = () =>
+      name.evaluate(
+        (el) =>
+          el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight
+      )
+    await expect(card).toBeVisible({ timeout: 20_000 })
+    await expect.poll(clipped).toBe(true)
+    await card.hover()
+    await expect.poll(clipped).toBe(false)
+    await expect(name).toHaveText(project.title)
+    await page.mouse.move(0, 0)
+    await expect.poll(clipped).toBe(true)
+    await card.focus()
+    await expect.poll(clipped).toBe(false)
+  }
+)
+
+test(
   'opens, saves, and reloads cloud files without modifying a historical disk mirror',
   { tag: '@web' },
   async ({ context, page }, testInfo) => {

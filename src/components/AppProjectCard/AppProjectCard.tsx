@@ -518,7 +518,9 @@ function AppProjectCard({
       rootRef={cardRef}
       title={
         <span className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate">{projectName}</span>
+          <span className="min-w-0 flex-1 truncate [overflow-wrap:anywhere] group-hover:whitespace-normal group-focus-within:whitespace-normal">
+            {displayedProject.title || displayedProject.name}
+          </span>
           <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-chalkboard-60 dark:text-chalkboard-30">
             {pendingAction && (
               <span
@@ -532,7 +534,6 @@ function AppProjectCard({
           </span>
         </span>
       }
-      titleText={projectName}
       canOpen={canOpen && !isBusy}
       aria-busy={isBusy}
       isEditing={isEditing}
