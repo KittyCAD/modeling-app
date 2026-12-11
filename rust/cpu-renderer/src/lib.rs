@@ -63,7 +63,7 @@ struct BatchRenderOptions {
 ///
 /// Returns an error if the GLB or its required Zoo B-rep data cannot be parsed
 /// or rendered.
-pub fn cpu_render(glb: &[u8], image_size: ImageSize) -> Result<DynamicImage, String> {
+pub fn render(glb: &[u8], image_size: ImageSize) -> Result<DynamicImage, String> {
     let (edges, gltf) = parse_glb(glb)?;
     let view = ViewProjection::from_model(&gltf, &edges, image_size.x, image_size.y)?;
     render_image(gltf, &edges, view).map(DynamicImage::ImageRgba8)
@@ -90,7 +90,7 @@ pub fn save(image: DynamicImage, name: &str) -> Result<(), String> {
         .map_err(|error| format!("could not save {name}: {error}"))
 }
 
-pub fn cpu_render_from_disk(args: Vec<OsString>) -> Result<(), String> {
+pub fn render_from_disk(args: Vec<OsString>) -> Result<(), String> {
     let Some(options) = parse_args(args)? else {
         println!("{HELP}");
         return Ok(());
@@ -921,8 +921,8 @@ mod tests {
 
     #[test]
     fn rejects_invalid_glb_bytes() {
-        cpu_render(&[] as &[u8; 0], ImageSize::default()).unwrap_err();
-        cpu_render(b"not a GLB".as_slice(), ImageSize::default()).unwrap_err();
+        render(&[] as &[u8; 0], ImageSize::default()).unwrap_err();
+        render(b"not a GLB".as_slice(), ImageSize::default()).unwrap_err();
     }
 
     #[test]
@@ -945,7 +945,7 @@ mod tests {
         }});
         glb.json = serde_json::to_vec(&json).unwrap().into();
         let bytes = glb.to_vec().unwrap();
-        let image = cpu_render(&bytes, ImageSize::default()).unwrap().into_rgba8();
+        let image = render(&bytes, ImageSize::default()).unwrap().into_rgba8();
         assert!(image.pixels().any(|pixel| *pixel == EDGE_COLOR));
         assert!(image.pixels().any(|pixel| *pixel == SILHOUETTE_COLOR));
         assert!(parse_glb(&bytes[..bytes.len() - 8]).is_err());
