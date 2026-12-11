@@ -979,7 +979,7 @@ export const ProjectExplorer = ({
           isAnyParentClosed = isAnyParentClosed || !isOpened
           pathIterator.pop()
         }
-        const isOpen = openedRowsForRender[child.key]
+        const isOpen = openedRowsForRender[child.key] ?? false
         const render =
           (openedRowsForRender[child.parentPath] ||
             project.name === child.parentPath) &&
