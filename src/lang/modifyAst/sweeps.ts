@@ -77,6 +77,7 @@ export function addExtrude({
   wasmInstance,
   length,
   to,
+  throughAll,
   symmetric,
   direction,
   bidirectionalLength,
@@ -97,6 +98,7 @@ export function addExtrude({
   wasmInstance: ModuleType
   length?: KclCommandValue
   to?: Selections
+  throughAll?: boolean
   symmetric?: boolean
   direction?: Selections
   bidirectionalLength?: KclCommandValue
@@ -119,6 +121,11 @@ export function addExtrude({
   // 1. Clone the ast and nodeToEdit so we can freely edit them
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
+  if (throughAll) {
+    length = undefined
+    to = undefined
+    bidirectionalLength = undefined
+  }
 
   // 2. Prepare unlabeled and labeled arguments
   // Use original list only; do not concatenate with a normalized list to avoid duplicating each
@@ -270,6 +277,15 @@ export function addExtrude({
     symmetric !== undefined
       ? [createLabeledArg('symmetric', createLiteral(symmetric, wasmInstance))]
       : []
+  const throughAllExpr =
+    throughAll !== undefined
+      ? [
+          createLabeledArg(
+            'throughAll',
+            createLiteral(throughAll, wasmInstance)
+          ),
+        ]
+      : []
   let directionExpr: LabeledArg[] = []
   if (direction && !mNodeToEdit) {
     const directionResult = getAxisExpression(
@@ -333,6 +349,7 @@ export function addExtrude({
   const call = createCallExpressionStdLibKw('extrude', sketchesExpr, [
     ...lengthExpr,
     ...toExpr,
+    ...throughAllExpr,
     ...symmetricExpr,
     ...directionExpr,
     ...bidirectionalLengthExpr,
@@ -391,7 +408,7 @@ export function addExtrude({
     pathToEdit: mNodeToEdit,
     pathIfNewPipe: vars.pathIfPipe,
     variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.EXTRUDE,
-    labeledSelectionArgNames: ['to', 'direction'],
+    labeledSelectionArgNames: throughAll ? ['direction'] : ['to', 'direction'],
     wasmInstance,
   })
   if (err(pathToNode)) {

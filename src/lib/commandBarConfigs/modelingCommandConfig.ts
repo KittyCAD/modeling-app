@@ -164,10 +164,17 @@ export function profileSelectionRequiresBodyType({
   )
 }
 
+const isThroughAllExtrude = (context: {
+  argumentsToSubmit: Record<string, unknown>
+}) => context.argumentsToSubmit.throughAll === true
+
 export function extrudeSelectionRequiresBodyType(context: {
   argumentsToSubmit: Record<string, unknown>
 }): boolean {
-  if (!isKclCommandValue(context.argumentsToSubmit.length)) {
+  if (
+    !isThroughAllExtrude(context) &&
+    !isKclCommandValue(context.argumentsToSubmit.length)
+  ) {
     return false
   }
 
@@ -179,7 +186,10 @@ export function extrudeSelectionRequiresMethod({
 }: {
   argumentsToSubmit: Record<string, unknown>
 }): boolean {
-  if (!isKclCommandValue(argumentsToSubmit.length)) {
+  if (
+    argumentsToSubmit.throughAll !== true &&
+    !isKclCommandValue(argumentsToSubmit.length)
+  ) {
     return false
   }
 
@@ -816,6 +826,13 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           length: {
             defaultValue: KCL_DEFAULT_LENGTH,
             prepopulate: true,
+            hidden: isThroughAllExtrude,
+          },
+          throughAll: {
+            displayName: 'Through all',
+          },
+          bidirectionalLength: {
+            hidden: isThroughAllExtrude,
           },
           to: {
             inputType: 'selection',
@@ -824,7 +841,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             clearSelectionFirst: true,
             multiple: false,
             description: 'Only parallel faces are supported for now.',
-            hidden: isEditingNodeSelection,
+            hidden: (context) =>
+              isThroughAllExtrude(context) || isEditingNodeSelection(context),
           },
           tagStart: {
             dialog: { advanced: true },
@@ -848,9 +866,15 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             hidden: isEditingNodeSelection,
           },
           tagEnd: { dialog: { advanced: true } },
-          draftAngle: { dialog: { advanced: true } },
-          twistAngle: { dialog: { advanced: true } },
-          twistAngleStep: { dialog: { advanced: true } },
+          draftAngle: {
+            dialog: { advanced: true },
+          },
+          twistAngle: {
+            dialog: { advanced: true },
+          },
+          twistAngleStep: {
+            dialog: { advanced: true },
+          },
           hideSeams: { dialog: { advanced: true } },
           method: {
             inputType: 'options',
