@@ -462,8 +462,15 @@ describe('ZookeeperConversationPane', () => {
       projectId: 'local:project',
       savedAt: 1,
     }
+    const migrationError = {
+      error: { detail: 'Migration could not complete.' },
+    }
     const migrated = {
       ...completedConversation.exchanges[0],
+      responses: [
+        migrationError,
+        ...completedConversation.exchanges[0].responses,
+      ],
       migrationRequestId: original.requestId,
     }
     const replayed = {
@@ -546,11 +553,17 @@ describe('ZookeeperConversationPane', () => {
 
       act(() => {
         fake.setSnapshot(
-          { awaitingResponse: true },
+          {
+            awaitingResponse: true,
+            conversation: {
+              exchanges: [{ ...replayed, responses: [migrationError] }],
+            },
+          },
           ZookeeperManagerStates.Ready
         )
       })
       expect(latestConversationProps().onMigrateKcl).toBeUndefined()
+      expect(latestConversationProps().onRestoreMigration).toBeUndefined()
     } finally {
       localStorage.removeItem(
         `zookeeper.migrationRestoreCandidate.${fake.controller.projectPath}`

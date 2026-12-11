@@ -5,6 +5,7 @@ import {
 import {
   type MigrationOriginal,
   forgetUnadmittedMigration,
+  getMigrationOriginal,
   readMigrationOriginals,
   recordMigrationRestoreCandidate,
   saveMigrationOriginal,
@@ -622,6 +623,7 @@ export interface ZookeeperManagerContext {
   migrationOriginals?: MigrationOriginal[]
   isSendingMigration?: boolean
   apiToken: string
+  projectPath?: string
   clientCommands?: ProjectReferenceCommandTransport
   ws?: WebSocket
   abruptlyClosed: boolean
@@ -658,10 +660,12 @@ export interface ZookeeperManagerContext {
 export const zookeeperDefaultContext = (args: {
   input?: {
     apiToken?: string
+    projectPath?: string
     clientCommands?: ProjectReferenceCommandTransport
   } | null
 }): ZookeeperManagerContext => ({
   apiToken: args.input?.apiToken ?? '',
+  projectPath: args.input?.projectPath,
   clientCommands: args.input?.clientCommands,
   ws: undefined,
   abruptlyClosed: false,
@@ -804,6 +808,28 @@ function isBackendShutdownMessage(
 
 export function isResponseComplete(response: MlCopilotServerMessage): boolean {
   return 'end_of_stream' in response || 'error' in response
+}
+
+function getMigrationRequestIdForError(
+  context: ZookeeperManagerContext,
+  response: MlCopilotServerMessage
+): string | undefined {
+  if (!('error' in response) || !context.awaitingResponse) return
+
+  const exchange = context.conversation?.exchanges.at(-1)
+  const requestId = exchange?.migrationRequestId
+  if (requestId) {
+    return context.migrationOriginals?.find(
+      (item) => item.requestId === requestId
+    )?.requestId
+  }
+  if (context.projectPath) {
+    return getMigrationOriginal(
+      context.projectPath,
+      exchange,
+      context.migrationOriginals
+    )?.requestId
+  }
 }
 
 function isAttachmentsLoadedMessage(
@@ -1077,7 +1103,11 @@ export const hasBeenInterruptedOnLast = (exchanges: Exchange[]) => {
   }
 
   const lastResponse = lastExchange.responses.at(-1)
-  return lastResponse === undefined || !isResponseComplete(lastResponse)
+  return (
+    lastResponse === undefined ||
+    !isResponseComplete(lastResponse) ||
+    ('error' in lastResponse && lastExchange.migrationRequestId !== undefined)
+  )
 }
 
 type XSInput<T> = {
@@ -1095,7 +1125,10 @@ const fetchAttachmentTransition = {
 export const zookeeperManagerMachine = setup({
   types: {
     context: {} as ZookeeperManagerContext,
-    input: {} as Pick<ZookeeperManagerContext, 'apiToken' | 'clientCommands'>,
+    input: {} as Pick<
+      ZookeeperManagerContext,
+      'apiToken' | 'clientCommands' | 'projectPath'
+    >,
     events: {} as ZookeeperManagerEvents,
   },
   guards: {
@@ -1214,17 +1247,20 @@ export const zookeeperManagerMachine = setup({
       }
 
       const lastMessageId = (context.lastMessageId ?? -1) + 1
-      const responseComplete = isResponseComplete(event.response)
+      const migrationRequestId = getMigrationRequestIdForError(
+        context,
+        event.response
+      )
+      const responseComplete =
+        isResponseComplete(event.response) && migrationRequestId === undefined
 
       const conversation: Conversation = {
         exchanges: Array.from(context.conversation?.exchanges ?? []),
       }
 
-      // Errors are considered their own
-      // exchanges because they have no end_of_stream signal.
-      // It is assumed `info` messages are followed up
-      // with an end_of_stream signal.
-      if ('error' in event.response) {
+      // An admitted migration still sends its completion after an error.
+      // Keep both frames on the migration exchange for Restore.
+      if ('error' in event.response && migrationRequestId === undefined) {
         const requestId = conversation.exchanges.at(-1)?.migrationRequestId
         if (
           requestId &&
@@ -1281,6 +1317,8 @@ export const zookeeperManagerMachine = setup({
           responses: [...lastExchange.responses, event.response],
         }
       } else {
+        if (migrationRequestId)
+          lastExchange.migrationRequestId = migrationRequestId
         lastExchange.responses.push(event.response)
       }
 
@@ -1521,7 +1559,8 @@ export const zookeeperManagerMachine = setup({
       assertEvent(event, ZookeeperManagerTransitions.ResponseReceive)
       if (
         context.pendingBackendShutdown &&
-        isResponseComplete(event.response)
+        isResponseComplete(event.response) &&
+        getMigrationRequestIdForError(context, event.response) === undefined
       ) {
         logZookeeperDisconnect(
           'closing websocket because backend shutdown was pending and response stream completed',
@@ -3018,10 +3057,11 @@ export type ZookeeperManagerActor = ActorRefFrom<typeof zookeeperManagerMachine>
 
 export function createZookeeperManagerActor(
   apiToken: string,
-  clientCommands?: ProjectReferenceCommandTransport
+  clientCommands?: ProjectReferenceCommandTransport,
+  projectPath?: string
 ): ZookeeperManagerActor {
   return createActor(zookeeperManagerMachine, {
-    input: { apiToken, clientCommands },
+    input: { apiToken, clientCommands, projectPath },
   }).start()
 }
 

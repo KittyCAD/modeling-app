@@ -339,7 +339,11 @@ class SessionController implements ZookeeperSessionController {
           getApiToken: () => this.apiToken,
         })
       : undefined
-    this.actor = createZookeeperManagerActor(deps.apiToken, clientCommands)
+    this.actor = createZookeeperManagerActor(
+      deps.apiToken,
+      clientCommands,
+      this.projectPath
+    )
     this.legacyHistory = this.createEditHistory()
     this.legacyFileRequestProcessor = this.createFileRequestProcessor()
     this.startFileWriteProgressEffect()

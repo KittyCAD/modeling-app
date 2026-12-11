@@ -175,6 +175,8 @@ describe('completed live edit retention', () => {
   const actors: ReturnType<typeof createZookeeperManagerActor>[] = []
   afterEach(() => {
     for (const actor of actors.splice(0)) actor.stop()
+    localStorage.removeItem('zookeeper.migrationOriginals.conversation-id')
+    localStorage.removeItem('zookeeper.migrationRestoreCandidate./demo')
     vi.restoreAllMocks()
   })
 
@@ -243,7 +245,7 @@ describe('completed live edit retention', () => {
     }
   }
 
-  it('sends a typed migration while keeping ordinary display and completion', async () => {
+  it.each(['admitted', 'rejected'])('Restore when %s', async (status) => {
     const { actor, ws, receive } = await ready()
     receive(answer('Ready'))
     const send = vi.spyOn(ws, 'send')
@@ -331,6 +333,20 @@ describe('completed live edit retention', () => {
         projectId: projectSnapshot.project_id,
       })
     )
+    const error = { error: { detail: 'Migration could not complete.' } }
+    const getExchanges = () =>
+      actor.getSnapshot().context.conversation?.exchanges ?? []
+    if (status === 'rejected') {
+      receive(error)
+      expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
+      expect(getExchanges().at(-1)).toMatchObject({ responses: [error] })
+      const reconnected = await ready()
+      expect(
+        reconnected.actor.getSnapshot().context.migrationOriginals
+      ).toEqual([])
+      return
+    }
+
     receive({
       kcl_migration_operation: {
         operation: {
@@ -342,14 +358,33 @@ describe('completed live edit retention', () => {
         },
       },
     })
+    const appliedEdit = edit()
+    receive(appliedEdit)
+    receive(error)
     expect(actor.getSnapshot().context.awaitingResponse).toBe(true)
-    receive({
+    expect(hasBeenInterruptedOnLast(getExchanges())).toBe(true)
+
+    const completion = {
       end_of_stream: {
         id: 'prompt-1',
-        whole_response: 'Migrated and validated.',
+        whole_response: 'Partial edits may remain.',
       },
-    })
+    }
+    receive(completion)
     expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
+    const exchange = getExchanges().at(-1)
+    expect(exchange).toMatchObject({
+      request: { type: 'user', content: 'Migrate this project to KCL 3.0.' },
+      responses: [appliedEdit, error, completion],
+      deltasAggregated: completion.end_of_stream.whole_response,
+    })
+    expect(
+      getRestorableMigrationOriginal(
+        '/demo',
+        exchange,
+        actor.getSnapshot().context.migrationOriginals
+      )
+    ).toMatchObject({ requestId: 'request-1', promptId: 'prompt-1' })
     actor.send({
       type: ZookeeperManagerTransitions.MigrationRestored,
       requestId: 'request-1',
@@ -3016,10 +3051,11 @@ describe('mirrored conversation messages', () => {
 
   async function connect(
     format: 'json' | 'msgpack',
-    conversationId = 'conversation-id'
+    conversationId = 'conversation-id',
+    projectPath?: string
   ) {
     const actor = createActor(zookeeperManagerMachine, {
-      input: { apiToken: 'token' },
+      input: { apiToken: 'token', projectPath },
     }).start()
     actors.push(actor)
     actor.send({
@@ -3184,7 +3220,11 @@ describe('mirrored conversation messages', () => {
     saveMigrationOriginal(conversationId, [], original)
     recordMigrationRestoreCandidate(projectPath, original.requestId)
     try {
-      const { actor, receive, ready } = await connect('msgpack', conversationId)
+      const { actor, receive, ready } = await connect(
+        'msgpack',
+        conversationId,
+        projectPath
+      )
       receive({
         replay_page: {
           conversation_id: conversationId,
@@ -3202,11 +3242,10 @@ describe('mirrored conversation messages', () => {
       await ready()
       expect(actor.getSnapshot().context.awaitingResponse).toBe(true)
 
+      receive({ error: { detail: 'Migration could not complete.' } })
+      expect(actor.getSnapshot().context.awaitingResponse).toBe(true)
       receive({
-        end_of_stream: {
-          id: 'migration-prompt',
-          whole_response: 'Migrated both files to KCL 3.',
-        },
+        end_of_stream: { whole_response: 'Partial edits may remain.' },
       })
       const restorableOriginal = () => {
         const { conversation, migrationOriginals } = actor.getSnapshot().context
@@ -3218,7 +3257,7 @@ describe('mirrored conversation messages', () => {
       }
       expect(
         actor.getSnapshot().context.conversation?.exchanges.at(-1)
-      ).toHaveProperty('deltasAggregated', 'Migrated both files to KCL 3.')
+      ).toHaveProperty('deltasAggregated', 'Partial edits may remain.')
       expect(restorableOriginal()).toEqual(original)
 
       receive({ ...user(content), project_name: projectId })
