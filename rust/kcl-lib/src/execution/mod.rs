@@ -6850,6 +6850,16 @@ face = disc()
         format!("@settings(kclVersion = {version})\nexport width = 10\n")
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn imported_module_syntax_error_precedes_version_mismatch() {
+        let dep = "@settings(kclVersion = \"4.0-preview\")\nexport width = if sketch(on = XY) { valid = true }.valid { 1 } else { 0 }\n";
+        let error = run_versioned_modules(V3_STABLE_MAIN_IMPORTING_DEP, &[("dep.kcl", dep)])
+            .await
+            .unwrap_err();
+        assert!(matches!(error, KclError::Syntax { .. }), "{error:#?}");
+        assert_eq!(error.message(), "Unexpected token: valid");
+    }
+
     /// The error a mismatch between `main.kcl` and `dep.kcl` must produce,
     /// with `expected_dep_version` as the imported file's version.
     #[track_caller]

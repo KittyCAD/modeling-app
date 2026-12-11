@@ -28,6 +28,7 @@ use winnow::token::one_of;
 use winnow::token::take_till;
 
 use super::DeprecationKind;
+use super::VersionedSyntaxPolicy;
 use super::ast::types::AscribedExpression;
 use super::ast::types::ImportPath;
 use super::ast::types::LabelledExpression;
@@ -135,13 +136,13 @@ const ERR_INVALID_ASSIGNMENT_IN_SKETCH_BLOCK: &str =
 
 #[cfg(test)]
 pub(crate) fn run_parser(i: TokenSlice) -> super::InnerParseResult {
-    run_parser_with_never_ranges(i, NodePathFormat::Current, None).0
+    run_parser_with_never_ranges(i, NodePathFormat::Current, VersionedSyntaxPolicy::DeclaredVersion).0
 }
 
 pub(super) fn run_parser_with_never_ranges(
     i: TokenSlice,
     node_path_format: NodePathFormat,
-    entry_version: Option<crate::KclVersion>,
+    policy: VersionedSyntaxPolicy,
 ) -> (super::InnerParseResult, Vec<SourceRange>) {
     let _stats = crate::log::LogPerfStats::new("Parsing");
     ParseContext::init();
@@ -159,10 +160,15 @@ pub(super) fn run_parser_with_never_ranges(
         return ((None, ctxt.errors).into(), ctxt.never_type_ranges);
     }
 
-    // Parse a versioned import before its declaration is checked against the
-    // entry point so a mismatch still gets the normal import diagnostic.
-    let generalized_blocks = entry_version.is_some_and(|v| v >= crate::KclVersion::V4Preview)
-        || declared_block_grammar_version(&i) >= crate::KclVersion::V4Preview;
+    let grammar_version = match policy {
+        // The bundled standard library can use generalized blocks under any KCL 4 entry point.
+        VersionedSyntaxPolicy::BundledStdlib(version) if version >= crate::KclVersion::V4Preview => version,
+        VersionedSyntaxPolicy::LocalModule(entry_version) | VersionedSyntaxPolicy::BundledStdlib(entry_version) => {
+            block_grammar_version(&i, entry_version)
+        }
+        VersionedSyntaxPolicy::DeclaredVersion => block_grammar_version(&i, crate::KclVersion::default()),
+    };
+    let generalized_blocks = grammar_version >= crate::KclVersion::V4Preview;
     CTXT.with_borrow_mut(|ctx| {
         if let Some(ctx) = ctx {
             ctx.generalized_blocks = generalized_blocks;
@@ -192,7 +198,12 @@ pub(super) fn run_parser_with_never_ranges(
 }
 
 /// A top-level version setting can follow code that needs the new grammar.
-fn declared_block_grammar_version(tokens: &TokenSlice<'_>) -> crate::KclVersion {
+fn block_grammar_version(tokens: &TokenSlice<'_>, fallback: crate::KclVersion) -> crate::KclVersion {
+    CTXT.with_borrow_mut(|ctx| {
+        if let Some(ctx) = ctx {
+            ctx.settings.kcl_version = fallback;
+        }
+    });
     let mut depth = 0usize;
     for (index, token) in tokens.iter().enumerate() {
         match token.value.as_str() {

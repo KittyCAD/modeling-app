@@ -58,18 +58,22 @@ pub(crate) fn parse_str_syntax(
     module_id: ModuleId,
     node_path_format: NodePathFormat,
 ) -> Result<(KclVersion, Node<Program>, Vec<SourceRange>), KclError> {
-    parse_module_syntax(code, module_id, node_path_format, None)
+    parse_module_syntax(
+        code,
+        module_id,
+        node_path_format,
+        VersionedSyntaxPolicy::LocalModule(KclVersion::default()),
+    )
 }
 
 pub(crate) fn parse_module_syntax(
     code: &str,
     module_id: ModuleId,
     node_path_format: NodePathFormat,
-    entry_version: Option<KclVersion>,
+    policy: VersionedSyntaxPolicy,
 ) -> Result<(KclVersion, Node<Program>, Vec<SourceRange>), KclError> {
     let tokens = crate::parsing::token::lex(code, module_id)?;
-    let (result, never_type_ranges) =
-        parse_tokens_with_version_policy(tokens, VersionedSyntaxPolicy::Deferred(entry_version), node_path_format);
+    let (result, never_type_ranges) = parse_tokens_with_version_policy(tokens, policy, node_path_format);
     let program = result.parse_errs_as_err()?;
     Ok((program.kcl_version, program.ast, never_type_ranges))
 }
@@ -175,9 +179,10 @@ fn reserved_import_modifier_issues(tokens: &TokenStream) -> Vec<CompilationIssue
 }
 
 #[derive(Clone, Copy)]
-enum VersionedSyntaxPolicy {
+pub(crate) enum VersionedSyntaxPolicy {
     DeclaredVersion,
-    Deferred(Option<KclVersion>),
+    LocalModule(KclVersion),
+    BundledStdlib(KclVersion),
 }
 
 /// Parse the supplied tokens into an AST.
@@ -226,14 +231,8 @@ fn parse_tokens_with_version_policy(
             .map(|range| CompilationIssue::err(range, RESERVED_USE_MESSAGE)),
     );
     reserved_issues.sort_by_key(|issue| issue.source_range.start());
-    let (mut inner_result, never_type_ranges) = parser::run_parser_with_never_ranges(
-        tokens.as_slice(),
-        node_path_format,
-        match policy {
-            VersionedSyntaxPolicy::DeclaredVersion => None,
-            VersionedSyntaxPolicy::Deferred(v) => v,
-        },
-    );
+    let (mut inner_result, never_type_ranges) =
+        parser::run_parser_with_never_ranges(tokens.as_slice(), node_path_format, policy);
     let kcl_version = if let Ok((Some(program), issues)) = &mut inner_result.0 {
         let version = match policy {
             VersionedSyntaxPolicy::DeclaredVersion => match crate::execution::declared_kcl_version(program) {
@@ -241,7 +240,7 @@ fn parse_tokens_with_version_policy(
                 Ok(None) => Some(crate::KclVersion::default()),
                 Err(_) => None,
             },
-            VersionedSyntaxPolicy::Deferred(_) => None,
+            VersionedSyntaxPolicy::LocalModule(_) | VersionedSyntaxPolicy::BundledStdlib(_) => None,
         };
         if let Some(version) = version {
             if version >= crate::KclVersion::V3Preview {

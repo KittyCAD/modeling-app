@@ -619,8 +619,7 @@ async fn unparse_test(test: &Test) {
         })
     }));
 
-    // Imported files inherit the entry point's block grammar, including when
-    // they contain no version declaration of their own.
+    // Unversioned imports inherit the entry point's block grammar.
     let entry_version = crate::execution::computed_kcl_version(&ast);
     let kcl_files = crate::unparser::walk_dir(&test.input_dir).await.unwrap();
     // Filter out the entry point file.
@@ -637,7 +636,7 @@ async fn unparse_test(test: &Test) {
                     &contents,
                     ModuleId::default(),
                     Default::default(),
-                    Some(entry_version),
+                    crate::parsing::VersionedSyntaxPolicy::LocalModule(entry_version),
                 )
                 .unwrap();
                 let recast = module.recast_top(&Default::default(), 0);
@@ -10582,6 +10581,7 @@ block_simulation!(kcl4_blocks_reserved_forwarded);
 block_simulation!(kcl4_blocks_missing_parameter);
 block_simulation!(kcl4_blocks_wrong_type);
 block_simulation!(kcl4_blocks_source_location);
+block_simulation!(kcl4_blocks_import_version_mismatch);
 block_simulation!(kcl4_blocks_snapshot);
 block_simulation!(kcl4_blocks_type_version);
 block_simulation!(kcl4_blocks_missing_on);

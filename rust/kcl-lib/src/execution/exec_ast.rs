@@ -1720,7 +1720,7 @@ impl ExecutorContext {
                     &source.source,
                     id,
                     self.node_path_format,
-                    Some(exec_state.entry_point_kcl_version()),
+                    crate::parsing::VersionedSyntaxPolicy::LocalModule(exec_state.entry_point_kcl_version()),
                 )?;
                 // Defer validation until module execution or the mock import site.
                 exec_state.global.never_type_ranges.insert(id, never_type_ranges);
@@ -1763,7 +1763,7 @@ impl ExecutorContext {
                     &source.source,
                     id,
                     self.node_path_format,
-                    Some(exec_state.entry_point_kcl_version()),
+                    crate::parsing::VersionedSyntaxPolicy::BundledStdlib(exec_state.entry_point_kcl_version()),
                 ) {
                     Ok(v) => v,
                     Err(err) => {
