@@ -12,6 +12,13 @@ export function contract<const T extends Contract>(tokens: T): Readonly<T> {
   return Object.freeze({ ...tokens })
 }
 
+export function service<T>(name: string): Facet<T, T | undefined> {
+  return facet((providers: readonly T[]) => {
+    if (providers.length > 1) throw new Error(`Multiple providers for ${name}`)
+    return providers.at(0)
+  })
+}
+
 type Register = <Input>(facet: Facet<Input, unknown>, source: () => Input) => void
 
 export interface Binding {
