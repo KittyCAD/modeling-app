@@ -23,7 +23,7 @@
     "type": "git"
   },
   "engines": {
-    "vscode": "^1.120.0"
+    "vscode": "^1.146.0"
   },
   "enabledApiProposals": [],
   "activationEvents": ["onLanguage:kcl"],
