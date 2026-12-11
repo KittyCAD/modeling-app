@@ -1,20 +1,35 @@
 import '@src/lib/projectSession/next/testFeature'
+import { mkdtemp, rm } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { resolve } from 'node:path'
 import { vi, afterEach, beforeAll, describe, expect, it } from 'vitest'
 vi.mock('react-hot-toast', () => ({ default: vi.fn(), toast: vi.fn() }))
 import toast from 'react-hot-toast'
 import helloSource from '@root/examples/community-plugins/hello.zds.ts?raw'
+import lineCountSource from '@root/examples/community-plugins/line-count.zds.ts?raw'
 import {
+  act,
   cleanup,
   fireEvent,
   render,
   screen,
   within,
 } from '@testing-library/react'
-import { Registry } from 'plankton'
+import { provide, Registry } from 'plankton'
+import { batch } from '@preact/signals-core'
+import { undo } from '@codemirror/commands'
+import { EditorView } from '@src/lib/editors/EditorView'
 import editorsExtension from '@src/lib/editors/registry'
-import { editorsService } from '@src/lib/editors/registry/contract'
+import {
+  editorsService,
+  editorViewsFacet,
+} from '@src/lib/editors/registry/contract'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import executorsExtension from '@src/lib/executors/registry'
+import {
+  executorsService,
+  executorCapabilityFacet,
+} from '@src/lib/executors/registry/contract'
 import communityPlugins, {
   createCommunityPluginsExtension,
 } from '@src/lib/communityPlugins/registry'
@@ -24,28 +39,142 @@ import { pluginStorageFixture } from '@src/lib/communityPlugins/testSupport'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { parsePluginManifest } from '@src/lib/communityPlugins/source'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 
-const hello = `/* @zds-plugin
-id = "hello"
-name = "Hello"
-description = "Build your first local command."
-api_version = 1
-permissions = ["ui.notify"]
-*/
-import type { Activate } from '@zoo/zds-plugin'
+const hello = `import type { Activate } from '@zoo/zds-plugin'
 const activate: Activate = zds => zds.contribute('command', { id: 'hello', title: 'Say hello', run: () => zds.ui.notify('Hello!') })
-export default activate`
+export default {
+  metadata: {
+    id: "hello",
+    name: "Hello",
+    description: "Build your first local command.",
+    apiVersion: 1,
+    permissions: ["ui.notify"],
+  },
+  activate: activate,
+}`
 
 describe('Plugin Builder', () => {
   let registry: Registry | undefined
+  let projectPath: string | undefined
   beforeAll(async () => {
     await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   })
   afterEach(async () => {
     cleanup()
     await registry?.dispose()
+    if (projectPath) {
+      await rm(projectPath, { recursive: true, force: true })
+      projectPath = undefined
+    }
     vi.clearAllMocks()
   })
+
+  it('opens Plugin Builder after an unnamed buffer gets a plugin filename', async () => {
+    registry = new Registry()
+    await registry.configure([
+      editorsExtension,
+      executorsExtension,
+      createCommunityPluginsExtension(pluginStorageFixture().storage),
+    ])
+    const editors = registry.required(editorsService)
+    const plugin = requireSuccess(editors.createEditor(lineCountSource))
+    const view = requireSuccess(editors.createView(plugin))
+
+    batch(() => {
+      requireSuccess(editors.setSource(plugin.id, '/project/line-count.zds.ts'))
+    })
+    render(<EditorView editors={editors} instance={view} />)
+
+    expect(
+      await screen.findByRole('region', { name: 'Approve access to run' })
+    ).toBeVisible()
+  })
+
+  it('runs a document executor with the view snapshot and applies an undoable edit', async () => {
+    registry = new Registry()
+    const projects = createProjectSessionService(testFileOperations)
+    projectPath = await mkdtemp(resolve(tmpdir(), 'zds-plugin-document-'))
+    await registry.configure([
+      editorsExtension,
+      executorsExtension,
+      provide(projectSessionService, projects),
+      provide(fileOperationsService, testFileOperations),
+      createCommunityPluginsExtension(pluginStorageFixture().storage),
+    ])
+    projects.openProject({
+      contents: { name: 'plugins', path: projectPath, children: [] },
+      metadata: { title: 'Plugins', readWriteAccess: true },
+    })
+    const editors = registry.required(editorsService)
+    const plugin = requireSuccess(
+      editors.openEditor(
+        resolve(projectPath, 'line-count.zds.ts'),
+        lineCountSource
+      )
+    )
+    const builder = requireSuccess(
+      editors.createView(plugin, 'communityPlugins.builder')
+    )
+    render(<EditorView editors={editors} instance={builder} />)
+    const approval = await screen.findByRole('checkbox', {
+      name: 'Approve the requested plugin permissions',
+    })
+    expect(screen.getByRole('button', { name: 'Start preview' })).toBeDisabled()
+    fireEvent.click(approval)
+    fireEvent.click(screen.getByRole('button', { name: 'Start preview' }))
+    const mode = await vi.waitFor(() => {
+      const view = registry
+        ?.get(editorViewsFacet)
+        .find(({ label }) => label === 'Line count')
+      if (!view) throw new Error('Expected the Line count editor view')
+      return view
+    })
+    const document = requireSuccess(
+      editors.openEditor(resolve(projectPath, 'first.md'), '# First')
+    )
+    const other = requireSuccess(
+      editors.openEditor(resolve(projectPath, 'other.md'), '# Other')
+    )
+    const modeView = requireSuccess(editors.createView(document, mode.id))
+    const capability = registry
+      .get(executorCapabilityFacet)
+      .find(({ id }) => id.endsWith('.executor.count'))
+    if (!capability) throw new Error('Expected the line-count executor')
+    const lease = requireSuccess(
+      registry.required(executorsService).acquireExecutor(other)
+    )
+    try {
+      await lease.executor.run(capability)
+      expect(lease.executor.result(capability).value.error?.message).toMatch(
+        /authorized document view/
+      )
+    } finally {
+      lease.release()
+    }
+
+    cleanup()
+    render(<EditorView editors={editors} instance={modeView} />)
+    expect(await screen.findByRole('heading', { name: '1 line' })).toBeVisible()
+    act(() => document.dispatch({ changes: { from: 7, insert: '\nUnsaved' } }))
+    expect(
+      await screen.findByRole('heading', { name: '2 lines' })
+    ).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Append blank line' }))
+    expect(document.contents.value).toBe('# First\nUnsaved\n')
+    expect(other.contents.value).toBe('# Other')
+    act(() => {
+      undo({
+        state: document.state,
+        dispatch: (transaction) => document.dispatch(transaction),
+      })
+    })
+    expect(document.contents.value).toBe('# First\nUnsaved')
+  })
+
   it('starts only after approval, reloads an edited buffer, and withdraws commands when the document closes', async () => {
     registry = new Registry()
     await registry.configure([
@@ -112,7 +241,7 @@ describe('Plugin Builder', () => {
       changes: {
         from: 0,
         to: editor.state.doc.length,
-        insert: hello.replace('id = "hello"', 'id = "replacement"'),
+        insert: hello.replace('id: "hello"', 'id: "replacement"'),
       },
     })
     await screen.findByText('replacement')
@@ -147,7 +276,7 @@ describe('Plugin Builder', () => {
     ])
     const editors = registry.required(editorsService)
     const source = helloSource
-      .replace('permissions = ["ui.notify"]', 'permissions = []')
+      .replace("permissions: ['ui.notify']", 'permissions: []')
       .replace(
         'const activate: Activate = (zds) => {',
         `const activate: Activate = (zds) => {

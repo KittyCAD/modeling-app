@@ -97,7 +97,10 @@ describe('community plugin settings', () => {
     const first = await install(h)
     const second = await install(
       h,
-      helloSource.replace('id = "hello"', 'id = "other"')
+      helloSource.replace(
+        "metadata: {\n    id: 'hello'",
+        "metadata: {\n    id: 'other'"
+      )
     )
     requireSuccess(await h.manager.setSetting(first, 'greeting', 'First'))
     requireSuccess(await h.manager.setSetting(second, 'greeting', 'Second'))
@@ -282,17 +285,19 @@ describe('community plugin settings', () => {
 
   it('supports typed reads during activation and rejects undeclared or mismatched reads', async () => {
     const source = requireSuccess(
-      await compilePlugin(`/* @zds-plugin
-id = "typed"
-name = "Typed"
-api_version = 1
-permissions = ["ui.notify"]
-*/
-export default zds => {
+      await compilePlugin(`export default {
+  metadata: {
+    id: "typed",
+    name: "Typed",
+    apiVersion: 1,
+    permissions: ["ui.notify"],
+  },
+  activate: zds => {
  zds.contribute('settings', {fields:{flag:{type:'boolean',title:'Flag',default:false},count:{type:'number',title:'Count',default:0}}});
  const flag = zds.settings.getBoolean('flag');
  const count = zds.settings.getNumber('count');
  zds.contribute('command',{id:'hello',title:'Hello',run:()=>zds.ui.notify(String(flag)+':'+String(count))});
+},
 }`)
     )
     const messages: string[] = []

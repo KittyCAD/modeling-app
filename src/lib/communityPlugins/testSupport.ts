@@ -55,13 +55,15 @@ export function helloPlugin(
   permissions = ['ui.notify'],
   id = 'hello'
 ) {
-  return `/* @zds-plugin
-id = "${id}"
-name = "Hello"
-api_version = 1
-permissions = ${JSON.stringify(permissions)}
-*/
-export default zds => zds.contribute('command', { id: 'hello', title: 'Say hello', run: () => zds.ui.notify(${JSON.stringify(message)}) })`
+  return `export default {
+  metadata: {
+    id: "${id}",
+    name: "Hello",
+    apiVersion: 1,
+    permissions: ${JSON.stringify(permissions)},
+  },
+  activate: zds => zds.contribute('command', { id: 'hello', title: 'Say hello', run: () => zds.ui.notify(${JSON.stringify(message)}) }),
+}`
 }
 
 export async function compiledHello(

@@ -5,18 +5,21 @@ import {
 } from '@src/lib/communityPlugins/contributions'
 import { createPluginRuntime } from '@src/lib/communityPlugins/runtime'
 import { compilePlugin } from '@src/lib/communityPlugins/source'
+import { createCommunityDocumentAdapters } from '@src/lib/communityPlugins/documentContributions'
 import { contribute, Facet, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 
 describe('community contribution adapters', () => {
   it('lets a core feature adapt its own shape and guest callback', async () => {
-    const source = await compilePlugin(`/* @zds-plugin
-id = "custom"
-name = "Custom"
-api_version = 1
-permissions = ["ui.notify"]
-*/
-export default zds => zds.contribute('example', { label: 'Custom feature', onSelect: () => zds.ui.notify('Selected') })`)
+    const source = await compilePlugin(`export default {
+  metadata: {
+    id: "custom",
+    name: "Custom",
+    apiVersion: 1,
+    permissions: ["ui.notify"],
+  },
+  activate: zds => zds.contribute('example', { label: 'Custom feature', onSelect: () => zds.ui.notify('Selected') }),
+}`)
     if (source instanceof Error) throw source
     const messages: string[] = []
     const runtime = await createPluginRuntime(
@@ -81,6 +84,7 @@ export default zds => zds.contribute('example', { label: 'Custom feature', onSel
       hasCallback: () => false,
       observedPermissions: signal(new Map()),
       invoke: () => undefined,
+      invokeData: () => ({ value: null }),
       dispose: () => {},
     }
     const manifest = {
@@ -102,5 +106,82 @@ export default zds => zds.contribute('example', { label: 'Custom feature', onSel
       prepareContributions(runtime, manifest, 'test', new Set(), [adapter])
     ).toBeInstanceOf(Error)
     expect(prepare).not.toHaveBeenCalled()
+  })
+
+  it('requires separate grants to run a document view automatically or edit its buffer', async () => {
+    const plugin = `export default {
+  metadata: {
+    id: "viewer",
+    name: "Viewer",
+    apiVersion: 1,
+    permissions: ["document.read", "document.runAutomatically", "document.write"],
+  },
+  activate: zds => zds.contribute('editorView', {
+  id: 'view',
+  title: 'View',
+  matches: '.md',
+  render: () => ({ pages: [] }),
+  edit: { title: 'Replace text', run: () => ({ revision: '', changes: [] }) },
+}),
+}`
+    const readOnly = await compilePlugin(plugin.replace(/^  edit:.*\n/m, ''))
+    const editable = await compilePlugin(plugin)
+    const automatic = await compilePlugin(
+      plugin.replace(/^  edit:.*$/m, '  runAutomatically: true,')
+    )
+    if (readOnly instanceof Error) throw readOnly
+    if (editable instanceof Error) throw editable
+    if (automatic instanceof Error) throw automatic
+    const read = new Set(['document.read'])
+    const adapters = createCommunityDocumentAdapters({
+      capabilities: () => [],
+      executors: vi.fn(),
+      projects: () => undefined,
+    })
+    const readRuntime = await createPluginRuntime(readOnly, read, vi.fn())
+    const writeRuntime = await createPluginRuntime(editable, read, vi.fn())
+    const automaticRuntime = await createPluginRuntime(automatic, read, vi.fn())
+    if (readRuntime instanceof Error) throw readRuntime
+    if (writeRuntime instanceof Error) throw writeRuntime
+    if (automaticRuntime instanceof Error) throw automaticRuntime
+    try {
+      expect(
+        prepareContributions(
+          readRuntime,
+          readOnly.manifest,
+          'test',
+          read,
+          adapters
+        )
+      ).toHaveLength(1)
+      expect(
+        prepareContributions(
+          writeRuntime,
+          editable.manifest,
+          'test',
+          read,
+          adapters
+        )
+      ).toEqual(
+        new Error('Permission denied for editor view edits: document.write')
+      )
+      expect(
+        prepareContributions(
+          automaticRuntime,
+          automatic.manifest,
+          'test',
+          read,
+          adapters
+        )
+      ).toEqual(
+        new Error(
+          'Permission denied for automatic editor view runs: document.runAutomatically'
+        )
+      )
+    } finally {
+      readRuntime.dispose()
+      writeRuntime.dispose()
+      automaticRuntime.dispose()
+    }
   })
 })

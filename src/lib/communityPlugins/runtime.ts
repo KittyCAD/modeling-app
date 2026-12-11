@@ -26,6 +26,10 @@ export interface PluginRuntime {
   >
   hasCallback: (callback: number) => boolean
   invoke: (callback: number) => Error | undefined
+  invokeData: (
+    callback: number,
+    input: Record<string, unknown>
+  ) => { value: unknown } | Error
   dispose: () => void
 }
 
@@ -63,19 +67,35 @@ const bootstrap = `
   });
   const exports = {};
   const module = { exports };
+  const ownProperty = Object.getOwnPropertyDescriptor;
+  const hasOwn = Object.hasOwn;
+  const apply = Reflect.apply;
+  function ownValue(object, name) {
+    const descriptor = ownProperty(object, name);
+    return descriptor && hasOwn(descriptor, 'value') ? descriptor.value : undefined;
+  }
   return {
     activate(code) {
       const entry = new Function('exports', 'module', code);
       entry(exports, module);
-      if (typeof module.exports.default !== 'function') throw new Error('Export a default activation function');
-      const result = module.exports.default(zds);
+      const plugin = ownValue(module.exports, 'default');
+      if (!plugin || typeof plugin !== 'object') throw new Error('Export a default plugin object');
+      const activate = ownValue(plugin, 'activate');
+      if (typeof activate !== 'function') throw new Error('The plugin must define an activate function');
+      const result = apply(activate, plugin, [zds]);
       activating = false;
       if (result && typeof result.then === 'function') throw new Error('Async activation is not supported yet');
       return callbackCount;
     },
-    invoke(index) {
-      const result = callbacks[index]();
+    invoke(index, argument) {
+      const result = argument === undefined
+        ? callbacks[index]()
+        : callbacks[index](JSON.parse(argument));
       if (result && typeof result.then === 'function') throw new Error('Async commands are not supported yet');
+      if (argument === undefined) return;
+      const reply = JSON.stringify(result);
+      if (typeof reply !== 'string' || reply.length > 262144) throw new Error('Invalid or oversized plugin reply');
+      return reply;
     }
   };
 })
@@ -246,36 +266,67 @@ export async function createPluginRuntime(
       observedPermissions,
       hasCallback,
       invoke: (callback) => {
-        if (disposed) return new Error('Plugin instance has stopped')
-        if (!hasCallback(callback)) return new Error('Unknown plugin callback')
-        notifications = 0
-        deadline = Date.now() + 100
-        const fn = context.getProp(bridge!, 'invoke')
-        const argument = context.newNumber(callback)
-        // Publish observations after guest execution, and keep nested host calls
-        // associated with the callback that made them.
-        const previous = callbackPermissions
-        const requested = new Set<PluginPermission>()
-        callbackPermissions = requested
-        try {
-          return readResult(context.callFunction(fn, bridge!, argument))
-        } finally {
-          callbackPermissions = previous
-          argument.dispose()
-          fn.dispose()
-          const observed = observedPermissions.peek()
-          const prior = observed.get(callback)
-          if (
-            !disposed &&
-            (!prior || [...requested].some((p) => !prior.includes(p)))
-          ) {
-            observedPermissions.value = new Map(observed).set(callback, [
-              ...new Set([...(prior ?? []), ...requested]),
-            ])
-          }
-        }
+        const result = call(callback)
+        return isErr(result) ? result : undefined
+      },
+      invokeData: (callback, input) => {
+        const argument = JSON.stringify(input)
+        if (argument.length > 262144)
+          return new Error('Plugin input is too large')
+        const result = call(callback, argument)
+        return result ?? new Error('Expected a plugin reply')
       },
       dispose,
+    }
+
+    function call(
+      callback: number,
+      input?: string
+    ): { value: unknown } | Error | undefined {
+      if (disposed) return new Error('Plugin instance has stopped')
+      if (!hasCallback(callback)) return new Error('Unknown plugin callback')
+      notifications = 0
+      deadline = Date.now() + 100
+      const fn = context.getProp(bridge!, 'invoke')
+      const argument = context.newNumber(callback)
+      // Publish observations after guest execution, and keep nested host calls
+      // associated with the callback that made them.
+      const previous = callbackPermissions
+      const requested = new Set<PluginPermission>()
+      callbackPermissions = requested
+      const inputHandle =
+        input === undefined ? undefined : context.newString(input)
+      try {
+        const result = context.callFunction(
+          fn,
+          bridge!,
+          argument,
+          ...(inputHandle ? [inputHandle] : [])
+        )
+        if (!inputHandle || result.error) return readResult(result)
+        try {
+          return { value: JSON.parse(context.getString(result.value)) }
+        } catch {
+          return new Error('Invalid plugin reply')
+        } finally {
+          result.value.dispose()
+        }
+      } finally {
+        callbackPermissions = previous
+        argument.dispose()
+        inputHandle?.dispose()
+        fn.dispose()
+        const observed = observedPermissions.peek()
+        const prior = observed.get(callback)
+        if (
+          !disposed &&
+          (!prior || [...requested].some((p) => !prior.includes(p)))
+        ) {
+          observedPermissions.value = new Map(observed).set(callback, [
+            ...new Set([...(prior ?? []), ...requested]),
+          ])
+        }
+      }
     }
   } catch (cause) {
     dispose()

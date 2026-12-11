@@ -27,7 +27,7 @@ what happened in the preview. Other inputs may exercise different code paths.
 
 1. Use the project shell and copy
    `examples/community-plugins/hello.zds.ts` into a disposable project.
-2. Open the file. Its Plugin Builder view inspects the TOML manifest and shows
+2. Open the file. Its Plugin Builder view reads the exported metadata and shows
    the requested permissions. Opening and compiling never activate the plugin.
 3. The Builder shows installation status for the current plugin; the full installed
    list lives in **Settings > Plugins**. Approve notifications. Select
@@ -55,13 +55,25 @@ edits are not retained in the installation and therefore do not survive restart.
 
 ## Source and SDK
 
-Both `.zds.js` and `.zds.ts` use a leading `/* @zds-plugin` TOML block. Metadata is
-parsed before any guest evaluation. The current manifest requires `id`, `name`,
-`api_version = 1`, and `permissions`. An optional plain-text `description` (up to
-2000 characters) introduces the plugin in Builder and is retained with installed
-metadata, including when the source is unavailable. Unknown metadata fields fail inspection.
-A future directory package can put the same metadata in `zds-plugin.toml`.
-Directory packages are not implemented by this prototype.
+Both `.zds.js` and `.zds.ts` default-export one object with literal
+`metadata` and an `activate` method.
+
+```js
+export default {
+  metadata: {
+    id: 'my-plugin',
+    name: 'My plugin',
+    apiVersion: 1,
+    permissions: [],
+  },
+  activate(zds) {},
+}
+```
+
+ZDS reads the object before running the module. Write permission names as
+literal strings in the array. Add an optional `description` of up to 2,000
+characters to introduce the plugin in Builder and Settings.
+TypeScript authors can check the object with `satisfies Plugin` from the SDK.
 
 `@zoo/zds-plugin` is a types-only workspace package. Authors use `import type`
 to get contribution shapes and the activation API; compilation removes those
@@ -90,7 +102,7 @@ extensions. Command IDs are namespaced by installation, independently of the
 self-declared manifest ID. Adapters must not perform effects while preparing
 contributions; acquisition failures must retain the previous installation.
 
-The `command` and `settings` adapters are implemented. The intended additional adapters are:
+The `command`, `settings`, `executor`, and `editorView` adapters are implemented. Executors and view callbacks take and return synchronous JSON values. The intended host responsibilities for contributions are:
 
 | Contribution point | Trusted host responsibility |
 | --- | --- |
@@ -102,9 +114,25 @@ The `command` and `settings` adapters are implemented. The intended additional a
 Core features should contribute these adapters themselves. The community loader
 should not grow a switch over every application feature. SDK contribution maps
 can grow alongside their checked adapters. TypeScript declaration merging helps
-authoring but grants no runtime authority. Async callbacks, callback arguments and
-results, declarative UI, and protocol versions for additional contribution points
-still need implementation before these adapters can be delivered.
+authoring but grants no runtime authority. Additional contribution points can extend
+the declarative UI and callback protocol as their contracts require.
+
+### Document executors and editor views
+
+Open `examples/community-plugins/line-count.zds.ts` in Plugin Builder.
+Approve its permissions and start a preview. Open a Markdown file in the
+same project and choose **Line count**. The view counts the lines in the live
+buffer and offers an action to append a blank line.
+
+- `document.read` authorizes a snapshot of the open document, including unsaved
+  text, when the user chooses **Run on this document**. An editor view can call
+  an executor contributed by the same installation.
+- `document.runAutomatically` lets a view declare `runAutomatically: true`. ZDS
+  runs it when the view becomes active on a matching file and refreshes it as
+  the buffer changes.
+- `document.write` enables explicit edit actions. The plugin proposes ordered
+  UTF-16 changes for the authorized revision. ZDS applies the patch through the
+  editor's undo history and respects read-only buffers.
 
 ## Namespaced user settings
 
@@ -162,9 +190,11 @@ has no browser, network, filesystem, Electron, or Node APIs. Module loading does
 not expose the application's preload bridge. Compiler and runtime assets ship
 with ZDS; they are not fetched from a plugin-specified URL.
 
-The sole implemented privileged operation is `ui.notify`. Both declaration and
-explicit installation grant are checked at the host call. Activation cannot show
-notifications. Changed source can inherit the same grants during development;
+The implemented permissions are `ui.notify`, `document.read`,
+`document.runAutomatically`, and `document.write`.
+The host checks declaration and approval before granting access. Activation
+cannot show notifications or read open documents. Changed source can inherit
+the same grants during development;
 new permissions pause reload for approval. Changing the manifest ID requires
 starting a new preview with its own approval. Stop revokes access immediately,
 including commands retained by an old caller. Preview grants are in-memory only;
@@ -172,7 +202,8 @@ installed-plugin grants persist by installation identity. Disabling retains thes
 grants. Revocation stops the instance immediately and removes its persistent grant;
 uninstall removes both the installation and its grants.
 
-The string permission set is deliberately limited to this operation. Before
+The document permissions allow the plugin to receive an explicitly scoped
+snapshot or propose edits to that snapshot. Before
 adding project or network access, introduce capability-specific parsed requests
 and grants with host-resolved project/path/origin scopes. A bare `project.read`
 boolean is insufficient. Keep contributions and authority separate: registering a
