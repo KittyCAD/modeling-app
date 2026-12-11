@@ -72,7 +72,7 @@ const commands = [
     id: 'projects.search',
     title: 'Find library projects',
     description:
-      'Find local projects in the Zoo Design Studio library by name. Returns opaque project_id values for read-only reference commands.',
+      'Find local projects in the Zoo Design Studio library by name. The total field is the number of matches, so count questions need only the first page. Returns opaque project_id values for read-only reference commands.',
     input_schema: {
       type: 'object',
       properties: {
@@ -356,17 +356,14 @@ export function createProjectReferenceCommands(deps: {
   async function search(args: CommandArgumentsById['projects.search']) {
     const offset = args.offset
     const query = args.query.trim().toLocaleLowerCase()
-    const matches = deps.entries.value
-      .filter(
-        (entry) =>
-          entry.localProjectPath &&
-          (!query ||
-            getHomeProjectDisplayName(entry)
-              .toLocaleLowerCase()
-              .includes(query))
-      )
-      .slice(offset, offset + MAX_PROJECTS + 1)
-    const projects = matches.slice(0, MAX_PROJECTS).map((entry) => {
+    const matches = deps.entries.value.filter(
+      (entry) =>
+        entry.localProjectPath &&
+        (!query ||
+          getHomeProjectDisplayName(entry).toLocaleLowerCase().includes(query))
+    )
+    const page = matches.slice(offset, offset + MAX_PROJECTS + 1)
+    const projects = page.slice(0, MAX_PROJECTS).map((entry) => {
       let projectId = projectIds.get(entry.id)
       if (!projectId) {
         projectId = crypto.randomUUID()
@@ -387,8 +384,8 @@ export function createProjectReferenceCommands(deps: {
     })
     return {
       projects,
-      next_offset:
-        matches.length > MAX_PROJECTS ? offset + projects.length : null,
+      total: matches.length,
+      next_offset: page.length > MAX_PROJECTS ? offset + projects.length : null,
     }
   }
 

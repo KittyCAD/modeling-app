@@ -58,7 +58,7 @@ export function ModelingNamedViewsPanel({
         <NamedViewCreate management={management} disabled={disabled} />
       )}
       <NamedViewsContents
-        views={views.views.value}
+        execState={views.execState.value}
         active={views.active.value}
         activate={views.activate}
         actionsDisabled={disabled}

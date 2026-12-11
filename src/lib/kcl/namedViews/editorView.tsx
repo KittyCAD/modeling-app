@@ -54,7 +54,7 @@ export function createNamedViewsEditorMode(
           return (
             <Suspense fallback={null}>
               <ReferenceViews
-                views={owner.views.views.value}
+                execState={owner.views.execState.value}
                 active={owner.views.active.value}
                 activate={owner.views.activate}
                 actionsDisabled={!owner.views.ready.value}

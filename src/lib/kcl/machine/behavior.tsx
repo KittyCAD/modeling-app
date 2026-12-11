@@ -24,6 +24,8 @@ const ModelingNamedViewsPanel = lazy(() =>
 )
 import { bindModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
 
+import { modelingSelectionActions } from '@src/lib/kcl/machine/selectionActions'
+
 export function machinePresentation(
   owner: MachineModelingOwner,
   context: ModelingBehaviorContext
@@ -42,6 +44,7 @@ export function machinePresentation(
     pickingEnabled: computed(
       () => !owner.modelingSnapshot.value.matches('sketchSolveMode')
     ),
+    selectionActions: computed(() => modelingSelectionActions(owner, context)),
     attachCommands: (viewport: HTMLElement) =>
       bindModelingCommandFocus(
         viewport,

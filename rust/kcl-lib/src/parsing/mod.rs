@@ -7,6 +7,7 @@ use crate::errors::KclError;
 use crate::errors::KclErrorDetails;
 use crate::execution::computed_kcl_version;
 use crate::parsing::ast::types::Node;
+use crate::parsing::ast::types::NodePathFormat;
 use crate::parsing::ast::types::Program;
 use crate::parsing::token::TokenStream;
 use crate::parsing::token::TokenType;
@@ -54,9 +55,11 @@ pub(crate) enum SyntaxSource {
 pub(crate) fn parse_str_syntax(
     code: &str,
     module_id: ModuleId,
+    node_path_format: NodePathFormat,
 ) -> Result<(KclVersion, Node<Program>, Vec<SourceRange>), KclError> {
     let tokens = crate::parsing::token::lex(code, module_id)?;
-    let (result, never_type_ranges) = parse_tokens_with_version_policy(tokens, VersionedSyntaxPolicy::Deferred);
+    let (result, never_type_ranges) =
+        parse_tokens_with_version_policy(tokens, VersionedSyntaxPolicy::Deferred, node_path_format);
     let program = result.parse_errs_as_err()?;
     Ok((program.kcl_version, program.ast, never_type_ranges))
 }
@@ -169,12 +172,13 @@ enum VersionedSyntaxPolicy {
 
 /// Parse the supplied tokens into an AST.
 pub fn parse_tokens(tokens: TokenStream) -> ParseResult {
-    parse_tokens_with_version_policy(tokens, VersionedSyntaxPolicy::DeclaredVersion).0
+    parse_tokens_with_version_policy(tokens, VersionedSyntaxPolicy::DeclaredVersion, NodePathFormat::Current).0
 }
 
 fn parse_tokens_with_version_policy(
     mut tokens: TokenStream,
     policy: VersionedSyntaxPolicy,
+    node_path_format: NodePathFormat,
 ) -> (ParseResult, Vec<SourceRange>) {
     let unknown_tokens = tokens.remove_unknown();
 
@@ -212,7 +216,8 @@ fn parse_tokens_with_version_policy(
             .map(|range| CompilationIssue::err(range, RESERVED_USE_MESSAGE)),
     );
     reserved_issues.sort_by_key(|issue| issue.source_range.start());
-    let (mut inner_result, never_type_ranges) = parser::run_parser_with_never_ranges(tokens.as_slice());
+    let (mut inner_result, never_type_ranges) =
+        parser::run_parser_with_never_ranges(tokens.as_slice(), node_path_format);
     let kcl_version = if let Ok((Some(program), issues)) = &mut inner_result.0 {
         let version = match policy {
             VersionedSyntaxPolicy::DeclaredVersion => match crate::execution::declared_kcl_version(program) {
@@ -418,7 +423,7 @@ mod tests {
     #[test]
     fn syntax_validation_uses_source_role_and_effective_version() {
         let code = "fn stop(): never {}";
-        let (_, _, ranges) = parse_str_syntax(code, ModuleId::default()).unwrap();
+        let (_, _, ranges) = parse_str_syntax(code, ModuleId::default(), Default::default()).unwrap();
         let error = validate_never_type_ranges(&ranges, SyntaxSource::UserCode(crate::KclVersion::V2)).unwrap_err();
         assert_eq!(
             error.message(),
@@ -430,8 +435,12 @@ mod tests {
 
         validate_never_type_ranges(&ranges, SyntaxSource::UserCode(crate::KclVersion::V3Preview)).unwrap();
         validate_never_type_ranges(&ranges, SyntaxSource::BundledStdlib).unwrap();
-        let (_, _, identifier_ranges) =
-            parse_str_syntax("never = 1\nmessage = \"never\"", ModuleId::default()).unwrap();
+        let (_, _, identifier_ranges) = parse_str_syntax(
+            "never = 1\nmessage = \"never\"",
+            ModuleId::default(),
+            Default::default(),
+        )
+        .unwrap();
         validate_never_type_ranges(&identifier_ranges, SyntaxSource::UserCode(crate::KclVersion::V2)).unwrap();
     }
 

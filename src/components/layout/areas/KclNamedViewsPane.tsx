@@ -2,7 +2,6 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { useModelingContext } from '@src/hooks/useModelingContext'
 import { useReliesOnEngine } from '@src/hooks/useReliesOnEngine'
-import { listNamedViews } from '@src/lang/std/kclNamedViews'
 import { useApp, useSingletons } from '@src/lib/boot'
 import {
   NamedViewCreate,
@@ -64,7 +63,7 @@ export function KclNamedViewsPane(props: AreaTypeComponentProps) {
         }
       />
       <NamedViewsContents
-        views={listNamedViews(execState)}
+        execState={execState}
         active={activeViewSignal.value}
         activate={(target) => {
           activateNamedView({ target, kclManager }).catch(reportRejection)

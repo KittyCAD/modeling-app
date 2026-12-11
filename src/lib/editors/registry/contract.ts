@@ -173,10 +173,30 @@ export interface EditorTabIndicator {
   }>
 }
 
+/** One project-relative path prompt shared by every view of a buffer. */
+export interface EditorPathRequest {
+  readonly viewId?: symbol
+  readonly initialPath: string
+  readonly pending: boolean
+  readonly error?: string
+}
+
+/** Optional naming behavior supplied by a persistence extension. */
+export interface EditorNaming {
+  focus: (editor: Editor, viewId?: symbol) => void
+  state: (editor: Editor) => ReadonlySignal<EditorPathRequest | undefined>
+  rename: (editor: Editor, viewId?: symbol) => Error | undefined
+  submit: (editor: Editor, path: string) => Promise<void>
+  cancel: (editor: Editor) => void
+}
+
 /** Owns open editors independently of executors and mounted editor panes. */
 export interface EditorsService {
   editors: ReadonlySignal<readonly Editor[]>
   views: ReadonlySignal<readonly EditorViewInstance[]>
+  /** A request to select a particular presentation in the pane showing it. */
+  viewToReveal: ReadonlySignal<{ id: symbol } | undefined>
+  revealView: (id: symbol) => void
   createView: (editor: Editor, modeId?: string) => EditorViewInstance | Error
   closeView: (id: symbol) => Error | undefined
   /** Create an unsaved buffer, without reading or creating a file. */
@@ -194,6 +214,7 @@ export interface EditorsService {
   closeEditor: (id: symbol) => Error | undefined
 }
 export const editorsContract = contract({
+  editorNamingService: service<EditorNaming>('editors.naming'),
   editorReadOnlyPoliciesFacet: new Facet<
     EditorReadOnlyPolicy,
     readonly EditorReadOnlyPolicy[]
@@ -221,6 +242,7 @@ export const editorsContract = contract({
   >('editors.capabilities', (inputs) => inputs),
 })
 export const {
+  editorNamingService,
   editorsService,
   editorLanguagesFacet,
   editorReadOnlyPoliciesFacet,

@@ -1,4 +1,5 @@
 import { signal } from '@preact/signals-core'
+import { apiProjectLibraries } from '@src/lib/cloudProjects/apiProjectLibraries'
 import { describeCloudLibrary } from '@src/lib/cloudProjects/libraryPresentation'
 import type { ProjectLibrary } from '@src/lib/projectLibraries'
 import type { HomeProjectActionsService } from '@src/registry/contracts/homeProjects'
@@ -9,6 +10,9 @@ import type { ReactNode } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
+vi.mock('@src/components/AppProjectCard/AppProjectCard', () => ({
+  default: () => null,
+}))
 vi.mock('@src/lib/isDesktop', () => ({ isDesktop: () => true }))
 
 const cloudLibrary = {
@@ -18,6 +22,14 @@ const cloudLibrary = {
   type: 'cloud',
   presentation: describeCloudLibrary({}),
 } satisfies ProjectLibrary
+
+const libraryWithDescription = {
+  ...cloudLibrary,
+  presentation: describeCloudLibrary(
+    {},
+    '**Library notes**\n\n[Team handbook](https://zoo.dev)\n\n![Diagram <preview>](https://example.invalid/diagram.png)'
+  ),
+}
 
 const projectActions = {
   pendingActions: signal(new Map()),
@@ -83,7 +95,6 @@ function renderProjectLibraryPreviewRow(library: ProjectLibrary) {
           stat: vi.fn(),
           readFile: vi.fn(),
         }}
-        showCloudSyncUi={true}
         onDuplicateToLibrary={vi.fn()}
       />
     </MemoryRouter>
@@ -134,12 +145,19 @@ describe('HomeHeader', () => {
   )
   it('renders contributed library details with the description', () => {
     renderHomeHeader({
+      library: libraryWithDescription,
       libraryDetails: <span>Additional library details</span>,
     })
 
-    expect(
-      screen.getByText(/Projects in this library are saved to your Zoo account/)
-    ).toHaveTextContent('Additional library details')
+    const subtitle = screen.getByText(
+      /Projects in this library are saved to your Zoo account/
+    )
+    expect(subtitle).toHaveTextContent('Additional library details')
+    expect(subtitle.nextElementSibling).toContainElement(
+      screen.getByRole('strong')
+    )
+    expect(screen.getByText('Diagram <preview>')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Diagram <preview>' })).toBeNull()
   })
 
   it('keeps non-directory locations out of the Settings link', () => {
@@ -185,19 +203,48 @@ describe('HomeHeader', () => {
 })
 
 describe('ProjectLibraryPreviewRow', () => {
-  it('shows only descriptive text in the cloud library summary and tooltip', () => {
-    renderProjectLibraryPreviewRow(cloudLibrary)
+  it.each([
+    { owner: 'organization', organizationId: 'org', icon: 'shared cloud' },
+    { owner: 'personal', organizationId: undefined, icon: 'cloud' },
+  ])('uses the $icon icon for a $owner library', ({ organizationId, icon }) => {
+    const [library] = apiProjectLibraries([
+      {
+        id: 'designs',
+        name: 'Designs',
+        source: 'zds',
+        org_id: organizationId,
+      },
+    ])
+    renderProjectLibraryPreviewRow(library)
+
+    expect(
+      screen.getByTestId('project-library-link').querySelector('svg')
+    ).toHaveAttribute('aria-label', icon)
+  })
+
+  it('keeps the cloud library subtitle and shows Markdown below it', () => {
+    renderProjectLibraryPreviewRow(libraryWithDescription)
 
     const libraryLink = screen.getByTestId('project-library-link')
     const summaryDescription = screen.getByTestId(
       'project-library-summary-description'
     )
     expect(libraryLink).toHaveTextContent('Personal Cloud')
+    expect(libraryLink.querySelector('svg')).toHaveAttribute(
+      'aria-label',
+      'cloud'
+    )
     expect(summaryDescription.textContent).toBe(
       cloudLibrary.presentation.summaryDescription
     )
     expect(screen.getByRole('tooltip', { hidden: true }).textContent).toBe(
       cloudLibrary.presentation.detailsDescription
     )
+    expect(screen.getByRole('strong')).toHaveTextContent('Library notes')
+    const descriptionLink = screen.getByRole('link', { name: 'Team handbook' })
+    expect(descriptionLink).toHaveAttribute('href', 'https://zoo.dev')
+    expect(libraryLink).not.toContainElement(descriptionLink)
+    expect(screen.getByText('Diagram <preview>')).toBeInTheDocument()
+    expect(screen.queryByRole('img', { name: 'Diagram <preview>' })).toBeNull()
   })
 })

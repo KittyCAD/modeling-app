@@ -39,6 +39,7 @@ export async function connectScene({
   token,
   size,
   presentation,
+  receiveVideo = presentation === 'streamed',
   timeoutMs,
   signal,
   rustContext,
@@ -50,6 +51,7 @@ export async function connectScene({
   token: string
   size: { width: number; height: number }
   presentation: ScenePresentation
+  receiveVideo?: boolean
   timeoutMs: number
   signal?: AbortSignal
   rustContext?: RustContext
@@ -90,7 +92,7 @@ export async function connectScene({
     interrupt(new Error('Timed out connecting to the scene'))
   }, timeoutMs)
   const open = async (): Promise<SceneConnection | Error> => {
-    if (presentation === 'streamed') {
+    if (receiveVideo) {
       const error = await preflightEngineVideoCodecSupport()
       if (disposed) return new Error('Scene connection was cancelled')
       if (error) {
@@ -105,6 +107,7 @@ export async function connectScene({
       ...size,
       token,
       geometryOnly: presentation === 'local',
+      receiveVideo,
       rustContext,
       kclVersion,
       prepareForReconnect,
@@ -123,7 +126,7 @@ export async function connectScene({
     }
     const connection = captured!
     const mediaStream = connection.mediaStream
-    if (presentation === 'streamed' && !mediaStream) {
+    if (receiveVideo && !mediaStream) {
       dispose()
       return new Error('The scene connection has no video stream')
     }
@@ -141,8 +144,7 @@ export async function connectScene({
           : Promise.reject(new Error('The scene connection is closed')),
       attachVideo: (video) => {
         if (!current()) return new Error('The scene connection is closed')
-        if (!mediaStream)
-          return new Error('Locally rendered scenes have no video stream')
+        if (!mediaStream) return new Error('This scene has no video stream')
         const owner = Symbol('scene-video')
         video.srcObject = mediaStream
         videoOwners.set(video, owner)

@@ -21,6 +21,7 @@ import type {
 } from '@src/lib/settings/settingsTypes'
 import {
   clearSettingsAtLevel,
+  formatSettingsLabel,
   loadAndValidateSettings,
   saveSettings,
 } from '@src/lib/settings/settingsUtils'
@@ -30,12 +31,11 @@ import {
   setThemeClass,
   Themes,
 } from '@src/lib/theme'
-import { hasProperty, hexToRgba } from '@src/lib/utils'
+import { capitaliseFC, hasProperty, hexToRgba } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { commandBarMachine } from '@src/machines/commandBarMachine'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { ProjectLibrarySettingDefaultPolicy } from '@src/registry/contracts/projectLibraries'
-import decamelize from 'decamelize'
 import toast from 'react-hot-toast'
 import type { ActorRefFrom, AnyActorRef } from 'xstate'
 import {
@@ -339,8 +339,12 @@ export const settingsMachine = setup({
         return
       }
       const truncatedNewValue = event.data.value?.toString().slice(0, 28)
+      const settingLabel = formatSettingsLabel(eventParts[1])
+        .split(' ')
+        .map(capitaliseFC)
+        .join(' ')
       let message =
-        `Set ${decamelize(eventParts[1], { separator: ' ' })}` +
+        `Set ${settingLabel}` +
         (truncatedNewValue
           ? ` to "${truncatedNewValue}${
               truncatedNewValue.length === 28 ? '...' : ''
@@ -350,15 +354,17 @@ export const settingsMachine = setup({
                 : ' as a user default'
             }`
           : '')
+      let duration = 1_500
       const category: unknown = context[eventParts[0]]
       const setting = hasProperty(category, eventParts[1])
         ? category[eventParts[1]]
         : undefined
       if (setting instanceof Setting && setting.restartRequired) {
-        message = 'Reload the app to apply this change'
+        message += '. Reload the app to apply this change'
+        duration = 5_000
       }
       toast.success(`${message}.`, {
-        duration: message.split(' ').length * 100 + 1500,
+        duration: message.split(' ').length * 100 + duration,
         id: `${event.type}.success`,
       })
     },

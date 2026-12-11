@@ -14,12 +14,11 @@ const terminalRecoveryButtonClassName =
 export interface ZookeeperConnectionErrorBannerProps {
   connectionError?: string
   accessDeniedCode?: MlCopilotAccessDeniedCode
-  canClearChat?: boolean
   isClearingChat?: boolean
   onReconnect: () => void
+  onNewChat?: () => void
   onCheckBilling?: () => void
   onOpenBilling?: () => void
-  onClickClearChat: () => void
 }
 
 type BillingRecoveryContent = {
@@ -99,8 +98,8 @@ export function ZookeeperConnectionErrorBanner(
       }
       description={
         billingRecovery?.description ??
-        (props.canClearChat
-          ? 'Reconnect to try loading this conversation again.'
+        (props.onNewChat
+          ? 'Reconnect to retry loading this conversation, or start a new chat.'
           : 'Reconnect to try connecting again.')
       }
     >
@@ -135,28 +134,21 @@ export function ZookeeperConnectionErrorBanner(
         >
           {isBillingError ? 'Check again' : 'Reconnect'}
         </ActionButton>
-      </div>
-      {!isBillingError && props.canClearChat && (
-        <div className="flex flex-col gap-2 border-t border-destroy-30 pt-3 dark:border-destroy-70">
-          <p className="text-sm text-chalkboard-70 dark:text-chalkboard-30">
-            If reconnecting still does not work, clearing the chat is a last
-            resort. Previous conversation data will no longer be visible in this
-            pane.
-          </p>
+        {!isBillingError && props.onNewChat && (
           <ActionButton
             Element="button"
-            aria-label={props.isClearingChat ? 'Clearing...' : 'Clear chat'}
+            aria-label="New chat"
             type="button"
-            className={`${terminalRecoveryButtonClassName} !text-destroy-80 dark:!text-destroy-20`}
-            iconStart={{ icon: 'trash', bgClassName: '!bg-transparent ml-1' }}
-            onClick={props.onClickClearChat}
+            className={terminalRecoveryButtonClassName}
+            iconStart={{ icon: 'plus', bgClassName: '!bg-transparent ml-1' }}
+            onClick={props.onNewChat}
             disabled={props.isClearingChat}
             tabIndex={0}
           >
-            {props.isClearingChat ? 'Clearing...' : 'Clear chat'}
+            New chat
           </ActionButton>
-        </div>
-      )}
+        )}
+      </div>
     </ZookeeperNotice>
   )
 }

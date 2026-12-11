@@ -171,13 +171,11 @@ function renderProjectCard({
   project = cloudProject,
   projectActions = createProjectActions(),
   projectStatus,
-  showCloudSyncUi,
 }: {
   density?: 'default' | 'compact'
   project?: HomeProjectEntry
   projectActions?: HomeProjectActionsService
   projectStatus?: ProjectStatus
-  showCloudSyncUi?: boolean
 } = {}) {
   render(
     <BrowserRouter>
@@ -188,7 +186,6 @@ function renderProjectCard({
         projectActions={projectActions}
         fileOperations={fileOperations}
         projectStatus={projectStatus}
-        showCloudSyncUi={showCloudSyncUi}
       />
     </BrowserRouter>
   )
@@ -293,30 +290,29 @@ describe('ProjectCard', () => {
       render(<RouterProvider router={router} />)
       try {
         const link = screen.getByTestId('project-link')
+        const openingStatus = { name: 'Opening project Old cloud title' }
         fireEvent.click(link)
-        expect(
-          screen.getByRole('status', {
-            name: 'Opening project Old cloud title',
-          })
-        ).toBeInTheDocument()
+        expect(screen.getByRole('status', openingStatus)).toBeInTheDocument()
         expect(link.closest('li')).toHaveAttribute('aria-busy', 'true')
         fireEvent.click(link)
         expect(projectActions.open).toHaveBeenCalledOnce()
         await act(async () => {
           await vi.advanceTimersByTimeAsync(7_000)
         })
-        expect(screen.getByRole('status')).toBeInTheDocument()
+        expect(screen.getByRole('status', openingStatus)).toBeInTheDocument()
         await act(async () => {
           opening.resolve({ defaultFile: '/project/main.kcl' })
           await opening.promise
         })
-        expect(screen.getByRole('status')).toBeInTheDocument()
+        expect(screen.getByRole('status', openingStatus)).toBeInTheDocument()
         await act(async () => {
           navigation.resolve(undefined)
           await navigation.promise
         })
         expect(screen.getByText('Editor ready')).toBeInTheDocument()
-        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        expect(
+          screen.queryByRole('status', openingStatus)
+        ).not.toBeInTheDocument()
       } finally {
         opening.resolve(undefined)
         navigation.resolve(undefined)
@@ -366,15 +362,12 @@ describe('ProjectCard', () => {
         </BrowserRouter>
       )
       try {
+        const openingStatus = { name: 'Opening project Old cloud title' }
         await act(async () => {
           fireEvent.click(screen.getByTestId('project-link'))
           await vi.advanceTimersByTimeAsync(7_000)
         })
-        expect(
-          screen.getByRole('status', {
-            name: 'Opening project Old cloud title',
-          })
-        ).toBeVisible()
+        expect(screen.getByRole('status', openingStatus)).toBeVisible()
         expect(screen.queryByText('Editor ready')).not.toBeInTheDocument()
         fireEvent.click(screen.getByTestId('project-link'))
         expect(projectActions.open).toHaveBeenCalledOnce()
@@ -383,7 +376,9 @@ describe('ProjectCard', () => {
           await nextView.promise
         })
         expect(screen.getByText('Editor ready')).toBeVisible()
-        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        expect(
+          screen.queryByRole('status', openingStatus)
+        ).not.toBeInTheDocument()
       } finally {
         nextView.resolve({ default: () => <p>Editor ready</p> })
         view.unmount()
@@ -406,16 +401,19 @@ describe('ProjectCard', () => {
         .mockResolvedValue(undefined)
       const log = vi.spyOn(console, 'error').mockImplementation(() => {})
       try {
+        const openingStatus = { name: 'Opening project Old cloud title' }
         renderProjectCard({ projectActions })
         fireEvent.click(screen.getByTestId('project-link'))
-        expect(screen.getByRole('status')).toBeInTheDocument()
+        expect(screen.getByRole('status', openingStatus)).toBeInTheDocument()
         await act(async () => {
           if (outcome === 'rejected')
             opening.reject(new Error('Opening failed'))
           else opening.resolve(undefined)
           await opening.promise.catch(() => undefined)
         })
-        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        expect(
+          screen.queryByRole('status', openingStatus)
+        ).not.toBeInTheDocument()
         fireEvent.click(screen.getByTestId('project-link'))
         expect(projectActions.open).toHaveBeenCalledTimes(2)
       } finally {
@@ -444,7 +442,6 @@ describe('ProjectCard', () => {
         projectActions,
         fileOperations,
         projectStatuses: new Map<string, ProjectStatus>(),
-        showCloudSyncUi: true,
         onDuplicateToLibrary: vi.fn(),
       }
       const { unmount } = render(
@@ -673,42 +670,6 @@ describe('ProjectCard', () => {
     }
   )
 
-  test('shows status badges for project cards with one source', () => {
-    renderProjectCard({
-      project: {
-        ...cloudProject,
-        id: 'local:/projects/local-title',
-        name: 'local-title',
-        title: 'Local title',
-        status: 'local',
-        remoteProjectId: undefined,
-      },
-    })
-
-    expect(screen.getByTestId('project-status-badge')).toHaveTextContent(
-      'Local'
-    )
-  })
-
-  test('shows cloud-only status badges for remote project cards', () => {
-    renderProjectCard({
-      project: {
-        ...cloudProject,
-        source: 'remote',
-        status: 'cloud-only',
-        localProjectPath: undefined,
-        localProjectName: undefined,
-        defaultFile: undefined,
-        kclFileCount: undefined,
-        directoryCount: undefined,
-      },
-    })
-
-    expect(screen.getByTestId('project-status-badge')).toHaveTextContent(
-      'Cloud-only'
-    )
-  })
-
   test('shows duplicate copies badge and review action', async () => {
     const deleteDuplicateRealizations = vi.fn().mockResolvedValue(undefined)
     const projectActions = createProjectActions()
@@ -778,7 +739,6 @@ describe('ProjectCard', () => {
     const projectActions = createProjectActions()
     renderProjectCard({
       projectActions,
-      showCloudSyncUi: false,
       project: {
         ...cloudProject,
         status: 'local',
@@ -854,16 +814,6 @@ describe('ProjectCard', () => {
     }
   )
 
-  test('shows Aquarium status independently of cloud sync UI', () => {
-    renderProjectCard({
-      projectStatus: { publicationStatus: 'published' },
-      showCloudSyncUi: false,
-    })
-
-    expect(screen.getByTestId('published-badge')).toHaveTextContent('Published')
-    expect(screen.queryByTestId('project-status-badge')).not.toBeInTheDocument()
-  })
-
   test('stacks Aquarium and conflict badges on a compact card', () => {
     renderProjectCard({
       density: 'compact',
@@ -883,26 +833,8 @@ describe('ProjectCard', () => {
     expect(screen.getByTestId('cloud-conflict-badge')).toBeInTheDocument()
   })
 
-  test('hides cloud sync project chips when cloud sync UI is disabled', () => {
-    renderProjectCard({
-      showCloudSyncUi: false,
-      project: {
-        ...cloudProject,
-        status: 'conflicted',
-        conflict: {
-          conflictProjectPath: '/projects/old-cloud-title conflict',
-          createdAt: new Date(now).toISOString(),
-          remoteRevision: 'revision-123',
-        },
-      },
-    })
-
-    expect(screen.queryByTestId('project-status-badge')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('cloud-conflict-badge')).not.toBeInTheDocument()
-  })
-
   test('shows project actions in the card context menu', () => {
-    renderProjectCard()
+    renderProjectCard({ project: cardProject('local') })
 
     expect(screen.queryByText('Rename project')).not.toBeInTheDocument()
     expect(screen.queryByText('Delete project')).not.toBeInTheDocument()
@@ -915,18 +847,20 @@ describe('ProjectCard', () => {
     expect(screen.getByTestId('project-card-context-delete')).toHaveTextContent(
       'Delete project'
     )
+    expect(screen.getByRole('button', { name: /Move project/ })).toBeDisabled()
     expect(
       screen.queryByTestId('project-card-context-review-duplicate-copies')
     ).not.toBeInTheDocument()
   })
 
-  test('offers one Duplicate action that opens the destination picker', () => {
+  test('opens the destination pickers from Duplicate and Move', () => {
     const onDuplicateToLibrary = vi.fn()
     const projectActions = createProjectActions()
+    const project = { ...cloudProject, changeLibrary: vi.fn() }
     render(
       <BrowserRouter>
         <AppProjectCard
-          project={cloudProject}
+          project={project}
           projectActions={projectActions}
           fileOperations={fileOperations}
           onDuplicateToLibrary={onDuplicateToLibrary}
@@ -940,8 +874,12 @@ describe('ProjectCard', () => {
     ).toHaveLength(1)
     fireEvent.click(screen.getByTestId('project-card-context-duplicate'))
 
-    expect(onDuplicateToLibrary).toHaveBeenCalledWith(cloudProject)
+    expect(onDuplicateToLibrary).toHaveBeenCalledWith(project)
     expect(projectActions.duplicate).not.toHaveBeenCalled()
+
+    fireEvent.contextMenu(screen.getByTestId('project-link'))
+    fireEvent.click(screen.getByRole('button', { name: /Move project/ }))
+    expect(project.changeLibrary).toHaveBeenCalledOnce()
   })
 
   test('clarifies that deleting a cloud-backed non-cloud library project keeps the cloud version', () => {
@@ -1009,6 +947,7 @@ describe('ProjectCard', () => {
       const errorToast = vi.spyOn(toast, 'error').mockImplementation(() => '')
       renderProjectCard({ project, projectActions })
       try {
+        const renameStatus = { name: 'Renaming project New title' }
         clickRenameProject()
         fireEvent.change(screen.getByTestId('project-rename-input'), {
           target: { value: 'New title' },
@@ -1017,9 +956,7 @@ describe('ProjectCard', () => {
         expect(
           screen.queryByTestId('project-rename-input')
         ).not.toBeInTheDocument()
-        expect(
-          screen.getByRole('status', { name: 'Renaming project New title' })
-        ).toBeVisible()
+        expect(screen.getByRole('status', renameStatus)).toBeVisible()
         expect(screen.getByTestId('project-link')).toHaveAttribute(
           'aria-disabled',
           'true'
@@ -1035,12 +972,14 @@ describe('ProjectCard', () => {
         await act(async () => {
           await vi.advanceTimersByTimeAsync(7_000)
         })
-        expect(screen.getByRole('status')).toBeVisible()
+        expect(screen.getByRole('status', renameStatus)).toBeVisible()
         await act(async () => {
           gate.reject(new Error('Rename failed'))
           await gate.promise.catch(() => undefined)
         })
-        expect(screen.queryByRole('status')).not.toBeInTheDocument()
+        expect(
+          screen.queryByRole('status', renameStatus)
+        ).not.toBeInTheDocument()
         expect(screen.getByTestId('project-link')).toHaveAttribute(
           'aria-disabled',
           'false'
@@ -1073,20 +1012,19 @@ describe('ProjectCard', () => {
       | ReturnType<HomeProjectActionsService['duplicateToLibrary']>
       | undefined
     try {
+      const duplicationStatus = { name: 'Duplicating project Old cloud title' }
       act(() => {
         pending = service.duplicateToLibrary(cloudProject, 'another-library')
       })
-      expect(
-        screen.getByRole('status', {
-          name: 'Duplicating project Old cloud title',
-        })
-      ).toBeVisible()
+      expect(screen.getByRole('status', duplicationStatus)).toBeVisible()
       expect(screen.getByRole('listitem')).toHaveAttribute('aria-busy', 'true')
       await act(async () => {
         gate.resolve(undefined)
         await pending
       })
-      expect(screen.queryByRole('status')).not.toBeInTheDocument()
+      expect(
+        screen.queryByRole('status', duplicationStatus)
+      ).not.toBeInTheDocument()
     } finally {
       gate.resolve(undefined)
       await pending
@@ -1124,29 +1062,6 @@ describe('ProjectCard', () => {
 
     expect(screen.getByTestId('cloud-sync-blocked-badge')).toHaveTextContent(
       'Cloud sync blocked'
-    )
-    expect(screen.getByTestId('project-status-badge')).toHaveTextContent(
-      'Synced'
-    )
-  })
-
-  test('shows cloud sync blocked badge for upload permission failures', () => {
-    renderProjectCard({
-      project: {
-        ...cloudProject,
-        syncFailure: {
-          kind: 'remote-upload-forbidden',
-          message: 'Cloud sync cannot upload local changes.',
-          at: new Date(now).toISOString(),
-        },
-      },
-    })
-
-    expect(screen.getByTestId('cloud-sync-blocked-badge')).toHaveTextContent(
-      'Cloud sync blocked'
-    )
-    expect(screen.getByTestId('project-status-badge')).toHaveTextContent(
-      'Synced'
     )
   })
 

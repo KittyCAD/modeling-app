@@ -14,6 +14,7 @@ import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
 import { removeDragPreviewElement, setDragPreview } from '@src/lib/dragPreview'
 import fsZds from '@src/lib/fs-zds'
+import { isDesktop } from '@src/lib/isDesktop'
 import type { MaybePressOrBlur, SubmitByPressOrBlur } from '@src/lib/types'
 import { uuidv4 } from '@src/lib/utils'
 import type {
@@ -204,12 +205,17 @@ function FileExplorerRowContextMenu({
         >
           Paste
         </ContextMenuItem>,
-        <ContextMenuItem
-          data-testid="context-menu-open-in-new-window"
-          onClick={onOpenInNewWindow}
-        >
-          Open in new window
-        </ContextMenuItem>,
+        ...(isDesktop()
+          ? [
+              <ContextMenuItem
+                key="open-in-new-window"
+                data-testid="context-menu-open-in-new-window"
+                onClick={onOpenInNewWindow}
+              >
+                Open in new window
+              </ContextMenuItem>,
+            ]
+          : []),
         ...extensionItems,
       ]}
     />

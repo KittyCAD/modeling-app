@@ -1,6 +1,6 @@
 import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { beforeAll, expect, it, vi } from 'vitest'
 vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
   LocalWebGPUSceneView: () => null,
 }))
@@ -8,6 +8,11 @@ import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import type { ActiveSelectionItem } from '@src/lib/kcl/modeling/selection'
 import type { ModelingStatusItem } from '@src/lib/kcl/registry/contract'
+
+beforeAll(async () => {
+  // Keep the cold import of the real status controls outside DOM query timeouts.
+  await import('@src/lib/kcl/modeling/statusItemViews')
+})
 
 it('keeps selection across remounts and clears it from the owning view status bar', async () => {
   const first = modelingTestContext(),
@@ -107,16 +112,22 @@ it('opens analysis in the owning viewport and sends requests only to that scene'
   const first = modelingTestContext(),
     second = modelingTestContext()
   try {
-    render(
-      <>
-        <KclScene context={first.context} />
-        <KclScene context={second.context} />
-      </>
-    )
-    const buttons = await screen.findAllByRole('button', {
-      name: 'Physical analysis',
+    await act(async () => {
+      render(
+        <>
+          <KclScene context={first.context} />
+          <KclScene context={second.context} />
+        </>
+      )
     })
-    fireEvent.click(buttons[1])
+    const [, secondBar] = screen.getAllByRole('contentinfo', {
+      name: 'Modeling view status',
+    })
+    fireEvent.click(
+      await within(secondBar).findByRole('button', {
+        name: 'Physical analysis',
+      })
+    )
     expect(second.context.physicalAnalysis.isOpen.peek()).toBe(true)
     expect(first.context.physicalAnalysis.isOpen.peek()).toBe(false)
     await within(second.resource.element).findByTestId(

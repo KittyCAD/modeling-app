@@ -6,14 +6,13 @@ import {
 } from '@preact/signals-core'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import type { KclViewExecutionState } from '@src/lib/kcl/modeling/viewExecution'
-import { listNamedViews } from '@src/lang/std/kclNamedViews'
 import {
   onCameraMoved,
   applyNamedViewCamera,
 } from '@src/lib/kclNamedViewCamera'
 import {
   applyNamedViewVisibility,
-  findDeclaredView,
+  resolveActiveNamedView,
   moduleKeyOf,
   type ActivationTarget,
   type ActiveView,
@@ -100,14 +99,18 @@ export function createModelingNamedViews({
       .then(async () => {
         if (!stillCurrent()) return
         if (options.camera) stopTracking()
-        await applyNamedViewVisibility(view, current.result, (visibility) =>
-          current.engine.setObjectsHidden(visibility)
+        const visibility =
+          view.kind === 'declared'
+            ? view.view.visibility
+            : current.result.namedViews?.batch.defaultView
+        await applyNamedViewVisibility(visibility, (hidden) =>
+          current.engine.setObjectsHidden(hidden)
         )
         if (!stillCurrent()) return
         if (options.camera) {
           if (view.kind === 'declared') {
             await applyNamedViewCamera({
-              camera: view.view.artifact.camera,
+              camera: view.view.cameraIntent,
               sceneInfra: current.infra,
             })
           } else {
@@ -123,8 +126,8 @@ export function createModelingNamedViews({
             view.kind === 'kclDefault'
               ? 'kclDefault'
               : {
-                  name: view.view.artifact.name,
-                  moduleKey: moduleKeyOf(view.view.modulePath),
+                  name: view.view.info.name,
+                  moduleKey: moduleKeyOf(view.view.info.modulePath),
                 }
         }
         if (options.missing)
@@ -158,10 +161,12 @@ export function createModelingNamedViews({
       track(current)
       return
     }
-    const view = findDeclaredView({
-      active: selected,
-      execState: current.result,
-    })
+    const resolved = resolveActiveNamedView(selected, current.result.namedViews)
+    if (!resolved) {
+      track(current)
+      return
+    }
+    const { view } = resolved
     run(current, view ? { kind: 'declared', view } : { kind: 'kclDefault' }, {
       camera: !view || previous?.scene !== current.scene,
       select: true,
@@ -170,27 +175,18 @@ export function createModelingNamedViews({
   })
   return {
     active,
-    views: computed(() => {
-      const output = last.value
-      return output ? listNamedViews(output.result) : []
-    }),
+    execState: computed(() => last.value?.result),
     ready: computed(() => !!target.value && !pending.value),
     activate: (requested: ActivationTarget) => {
       const current = target.peek()
       if (!current || stopped || pending.peek()) return
-      if (requested.kind === 'kclDefault') {
-        run(current, requested, { camera: true, select: true })
+      if (
+        requested.kind === 'declared' &&
+        !current.result.namedViews?.batch.namedViews.includes(requested.view)
+      ) {
         return
       }
-      const view = findDeclaredView({
-        active: {
-          name: requested.view.artifact.name,
-          moduleKey: moduleKeyOf(requested.view.modulePath),
-        },
-        execState: current.result,
-      })
-      if (view)
-        run(current, { kind: 'declared', view }, { camera: true, select: true })
+      run(current, requested, { camera: true, select: true })
     },
     clear,
     dispose: () => {
