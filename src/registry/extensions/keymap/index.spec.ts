@@ -14,6 +14,7 @@ import {
   GLOBAL_COMMAND_SCOPES,
   HOME_COMMAND_SCOPE,
   MODE_MODELING_COMMAND_SCOPE,
+  MODE_SKETCH_NO_FACE_COMMAND_SCOPE,
   MODELING_DIALOG_FOCUSED_COMMAND_SCOPE,
   SETTINGS_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
@@ -31,10 +32,12 @@ import {
   keymapScopesFacet,
   keymapService,
   MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
+  MODE_SKETCH_NO_FACE_KEYMAP_SCOPE,
   type PersistedKeymap,
   provideKeymapDocument,
   provideKeymapItem,
 } from '@src/registry/contracts/keymap'
+import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
 import { defaultKeymap } from '@src/registry/extensions/keymap/defaultKeymap'
 import {
   factory as defineFactory,
@@ -345,6 +348,75 @@ describe('keymap extension', () => {
     expect(construction?.keystrokes).toEqual(['q'])
     expect(construction?.command).toBe('zds.toolbar.sketch.construction')
   })
+  it('leaves a disabled command shortcut unconsumed and runs it once enabled', async () => {
+    const command = {
+      ...createTestCommand('test.available', GLOBAL_COMMAND_SCOPES),
+      disabled: true,
+    }
+    const send = vi.fn()
+    const registry = await createRegistryWithKeymapItems(
+      [
+        {
+          id: 'test.available',
+          title: 'Available command',
+          command: 'test.available',
+          source: 'test',
+          keystrokes: ['x'],
+          when: [CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE],
+        },
+      ],
+      {
+        commands: [command],
+        send,
+      }
+    )
+    try {
+      const keymap = registry.required(keymapService)
+      const blocked = new KeyboardEvent('keydown', {
+        key: 'x',
+        cancelable: true,
+      })
+      expect(keymap.handleKeyDown(blocked, { source: 'global' })).toBe(false)
+      expect(blocked.defaultPrevented).toBe(false)
+      expect(send).not.toHaveBeenCalled()
+      command.disabled = false
+      expect(
+        keymap.handleKeyDown(
+          new KeyboardEvent('keydown', { key: 'x', cancelable: true }),
+          { source: 'global' }
+        )
+      ).toBe(true)
+      expect(send).toHaveBeenCalledOnce()
+    } finally {
+      await registry.dispose()
+    }
+  })
+
+  it('routes Escape to cancellation while picking a sketch plane', async () => {
+    const send = vi.fn()
+    const registry = await createRegistryWithKeymapItems([], {
+      commands: [
+        createTestCommand(TOOLBAR_COMMAND_IDS.sketchSolve.cancel, [
+          MODE_SKETCH_NO_FACE_COMMAND_SCOPE,
+        ]),
+      ],
+      send,
+    })
+    try {
+      const keymap = registry.required(keymapService)
+      keymap.applyScope(MODE_SKETCH_NO_FACE_KEYMAP_SCOPE)
+      expect(
+        keymap.handleKeyDown(
+          new KeyboardEvent('keydown', { key: 'Escape', cancelable: true }),
+          { source: 'global' }
+        )
+      ).toBe(true)
+      expect(send).toHaveBeenCalledOnce()
+    } finally {
+      await registry.dispose()
+    }
+  })
+
   it('marks a partial match and awaits more input', async () => {
     const registry = await createRegistryWithKeymapItems([
       {
