@@ -8,30 +8,59 @@ import { compilePlugin } from '@src/lib/personalPlugins/source'
 /** Test filesystem boundary retains the actual serialized TOML between application lifetimes. */
 export function pluginStorageFixture(initial?: string) {
   let contents = initial
+  const files = new Map<string, Uint8Array>()
+  const preferencesPath = '/user/personal-plugins.toml'
+  const snapshotPath = (reference: string) =>
+    `/user/personal-plugins/${reference}.zds.ts`
+  let sourceFailure: Error | undefined
   let failure: Error | undefined
   let beforeWrite: (() => Promise<void>) | undefined
   const operations = {
-    readFile: async (path: string) =>
-      contents === undefined
-        ? Promise.reject(
-            new FileNotFound({
-              path,
-              operation: 'read-file',
-              message: 'Missing file',
-              cause: undefined,
-            })
-          )
-        : new TextEncoder().encode(contents),
-    writeFile: async (_path: string, value: FileContents) => {
+    readFile: async (path: string) => {
+      const value =
+        path === preferencesPath
+          ? contents === undefined
+            ? undefined
+            : new TextEncoder().encode(contents)
+          : files.get(path)
+      if (value) return value
+      return Promise.reject(
+        new FileNotFound({
+          path,
+          operation: 'read-file',
+          message: 'Missing file',
+          cause: undefined,
+        })
+      )
+    },
+    writeFile: async (path: string, value: FileContents) => {
+      if (path !== preferencesPath) {
+        if (sourceFailure) return Promise.reject(sourceFailure)
+        files.set(
+          path,
+          typeof value === 'string'
+            ? new TextEncoder().encode(value)
+            : new Uint8Array(value)
+        )
+        return
+      }
       if (failure) return Promise.reject(failure)
       await beforeWrite?.()
       contents =
         typeof value === 'string' ? value : new TextDecoder().decode(value)
     },
+    remove: async (path: string) => {
+      files.delete(path)
+    },
   }
   return {
     operations,
-    storage: createFilePluginStorage(operations, '/user/personal-plugins.toml'),
+    files,
+    snapshotPath,
+    failSourceWrites: (error: Error | undefined) => {
+      sourceFailure = error
+    },
+    storage: createFilePluginStorage(operations, preferencesPath, snapshotPath),
     get contents() {
       return contents
     },
