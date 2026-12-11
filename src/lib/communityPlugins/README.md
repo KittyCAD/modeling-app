@@ -13,13 +13,25 @@ Run **Hello plugin: Say hello** from the command palette. Settings lets you disa
 
 ## Source and SDK
 
-Both `.zds.js` and `.zds.ts` use a leading `/* @zds-plugin` TOML block. Metadata is
-parsed before any guest evaluation. The current manifest requires `id`, `name`,
-`api_version = 1`, and `permissions`. An optional plain-text `description` (up to
-2000 characters) appears in the permission review and is retained with installed
-metadata, including when the source is unavailable. Unknown metadata fields fail inspection.
-A future directory package can put the same metadata in `zds-plugin.toml`.
-Directory packages are not implemented by this prototype.
+Both `.zds.js` and `.zds.ts` default-export one object with literal
+`metadata` and an `activate` method.
+
+```js
+export default {
+  metadata: {
+    id: 'my-plugin',
+    name: 'My plugin',
+    apiVersion: 1,
+    permissions: [],
+  },
+  activate(zds) {},
+}
+```
+
+ZDS reads the object before running the module. Write permission names as
+literal strings in the array. Add an optional `description` of up to 2,000
+characters to introduce the plugin during permission review.
+TypeScript authors can check the object with `satisfies Plugin` from the SDK.
 
 `@zoo/zds-plugin` is a types-only workspace package. Authors use `import type`
 to get contribution shapes and the activation API; compilation removes those
