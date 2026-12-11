@@ -560,20 +560,3 @@
   flex: 1;
   min-height: 0;
 }
-.it-files {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.5rem;
-  padding: 0.4rem 0.6rem;
-  font-size: 0.8rem;
-}
-.it-files button {
-  padding: 0.2rem 0.5rem;
-  border: 1px solid currentColor;
-  border-radius: 0.35rem;
-}
-.it-file-status {
-  padding: 0 0.6rem;
-  font-size: 0.8rem;
-}

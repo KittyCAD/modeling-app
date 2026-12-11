@@ -3,9 +3,6 @@ import { readFile } from 'node:fs/promises'
 process.env.VITE_ZOO_API_BASE_URL = 'http://localhost:5173/preview-api'
 process.env.VITE_WASM_BASE_URL = 'http://localhost:5173/'
 const server = await createServer({
-  optimizeDeps: {
-    include: ['web-ifc', 'three/examples/jsm/controls/OrbitControls.js'],
-  },
   server: {
     host: 'localhost',
     port: 5173,

@@ -1,11 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import {
-  ancestors,
-  checkRoundTrip,
-  partsUnder,
-  validateItems,
-  type Item,
-} from '@src/lib/ifcSpike/model'
+import { writeIfc } from '@src/lib/ifcSpike/writeIfc'
+import { partsUnder, validateItems, type Item } from '@src/lib/ifcSpike/model'
 
 const items: Item[] = [
   { id: 'p', kind: 'Project', name: 'Plant', tag: 'P' },
@@ -34,21 +29,29 @@ describe('model hierarchy', () => {
       )
     ).toThrow(/cycle/)
   })
-  it('compares stored IFC paths with the actual reopened relationships', () => {
-    const reopened = items.map((i) => ({
-      ...i,
-      properties: {
-        AssemblyPath: ancestors(i, items)
-          .map((i) => i.tag)
-          .join(' / '),
-      },
-    }))
-    expect(() => checkRoundTrip(items, reopened)).not.toThrow()
-    expect(() =>
-      checkRoundTrip(
-        items,
-        reopened.map((i) => (i.id === 'm' ? { ...i, parent: 'a' } : i))
-      )
-    ).toThrow(/path/)
+  it('exports the part geometry, tag and inherited assembly path as IFC4', () => {
+    const geometry = new Map([
+      [
+        'solid-id',
+        {
+          points: [
+            [0, 0, 0],
+            [1, 0, 0],
+            [0, 1, 0],
+          ],
+          triangles: [[0, 1, 2]],
+        },
+      ],
+    ])
+    const output = writeIfc(items, geometry)
+    expect(output).toContain("FILE_SCHEMA(('IFC4'))")
+    expect(output).toContain('=IFCPUMP(')
+    expect(output).toContain('=IFCTRIANGULATEDFACESET(')
+    expect(output).toContain(
+      "IFCPROPERTYSINGLEVALUE('EquipmentTag',$,IFCTEXT('M1'),$)"
+    )
+    expect(output).toContain(
+      "IFCPROPERTYSINGLEVALUE('AssemblyPath',$,IFCTEXT('P / H / S / EQ / M1'),$)"
+    )
   })
 })

@@ -4,7 +4,7 @@ export function requireIfc(
   message: string
 ): asserts condition {
   if (!condition) {
-    // eslint-disable-next-line suggest-no-throw/suggest-no-throw -- Validation also runs inside synchronous IFC parser callbacks.
+    // eslint-disable-next-line suggest-no-throw/suggest-no-throw -- Validation also runs inside synchronous KCL annotation callbacks.
     throw new Error(message)
   }
 }

@@ -1,6 +1,4 @@
 import { useEffect, useMemo } from 'react'
-import { createPortal } from 'react-dom'
-import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { legacyLocalRendererHost } from '@src/clientSideScene/localRenderer/legacyHost'
 import { useModelingContext } from '@src/hooks/useModelingContext'
@@ -14,10 +12,7 @@ import { reportRejection } from '@src/lib/trap'
 
 export default function LegacyModelTreePane({
   onClose,
-  viewport,
-}: AreaTypeComponentProps & {
-  viewport: ReadonlySignal<HTMLDivElement | null>
-}) {
+}: AreaTypeComponentProps) {
   useSignals()
   const { kclManager: manager } = useSingletons()
   const app = useApp()
@@ -80,73 +75,65 @@ export default function LegacyModelTreePane({
       active = false
     }
   }, [local, stale, picks, selected, manager, state, geometry])
-  const target = viewport.value
   return (
-    <ModelTreeSurface
-      key={path}
-      source={manager.lastSuccessfulCode}
-      variables={state.variables}
-      executionError={manager.errorsSignal.value[0]}
-      stale={stale}
-      readOnly={storage ? !storage.writeAvailability.value.writable : false}
-      close={() => onClose?.()}
-      selectedBodies={selected}
-      selectBodies={(ids) => {
-        if (!current())
-          return new Error('Wait for the current 3D model to finish rendering.')
-        const graphSelections = ids.map(
-          (id): Selection => ({
-            entityRef: { type: 'solid3d', solid3d_id: id },
-            engineEntityId: id,
-            artifact: state.artifactGraph.get(id),
-            codeRef: getCodeRefsByArtifactId(id, state.artifactGraph)?.[0],
-          })
-        )
-        modeling.send({
-          type: 'Set selection',
-          data: {
-            selectionType: 'completeSelection',
-            selection: { graphSelections, otherSelections: [] },
-          },
-        })
-      }}
-      save={(change) => {
-        if (!current() || storage?.writeAvailability.peek().writable === false)
-          return new Error('Wait for writable, current KCL before editing.')
-        const editor = manager.editorState
-        manager.updateCodeEditor(
-          editor.changes(change).apply(editor.doc).toString(),
-          {
-            shouldAddToHistory: true,
-            shouldExecute: true,
-            shouldWriteToDisk: true,
-          }
-        )
-      }}
-      exportGeometry={async (items) => {
-        if (!geometry || !current())
-          return Promise.reject(
-            new Error('Wait for the current model before exporting.')
+    <aside aria-label="Model tree pane" className="it-legacy-pane">
+      <ModelTreeSurface
+        key={path}
+        source={manager.lastSuccessfulCode}
+        variables={state.variables}
+        executionError={manager.errorsSignal.value[0]}
+        stale={stale}
+        readOnly={storage ? !storage.writeAvailability.value.writable : false}
+        close={() => onClose?.()}
+        selectedBodies={selected}
+        selectBodies={(ids) => {
+          if (!current())
+            return new Error(
+              'Wait for the current 3D model to finish rendering.'
+            )
+          const graphSelections = ids.map(
+            (id): Selection => ({
+              entityRef: { type: 'solid3d', solid3d_id: id },
+              engineEntityId: id,
+              artifact: state.artifactGraph.get(id),
+              codeRef: getCodeRefsByArtifactId(id, state.artifactGraph)?.[0],
+            })
           )
-        return geometry.exportGeometry(
-          items.flatMap((i) => (i.body ? [i.body] : [])),
-          current
-        )
-      }}
-    >
-      {(pane, importedScene) => (
-        <aside aria-label="Model tree pane" className="it-legacy-pane">
-          {pane}
-          {target &&
-            importedScene &&
-            createPortal(
-              <div className="absolute inset-0 pointer-events-auto bg-2">
-                {importedScene}
-              </div>,
-              target
-            )}
-        </aside>
-      )}
-    </ModelTreeSurface>
+          modeling.send({
+            type: 'Set selection',
+            data: {
+              selectionType: 'completeSelection',
+              selection: { graphSelections, otherSelections: [] },
+            },
+          })
+        }}
+        save={(change) => {
+          if (
+            !current() ||
+            storage?.writeAvailability.peek().writable === false
+          )
+            return new Error('Wait for writable, current KCL before editing.')
+          const editor = manager.editorState
+          manager.updateCodeEditor(
+            editor.changes(change).apply(editor.doc).toString(),
+            {
+              shouldAddToHistory: true,
+              shouldExecute: true,
+              shouldWriteToDisk: true,
+            }
+          )
+        }}
+        exportGeometry={async (items) => {
+          if (!geometry || !current())
+            return Promise.reject(
+              new Error('Wait for the current model before exporting.')
+            )
+          return geometry.exportGeometry(
+            items.flatMap((i) => (i.body ? [i.body] : [])),
+            current
+          )
+        }}
+      />
+    </aside>
   )
 }

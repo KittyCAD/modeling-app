@@ -115,34 +115,3 @@ export function validateItems(items: Item[]) {
   }
   return items
 }
-
-export function checkRoundTrip(source: Item[], reopened: Item[]) {
-  requireIfc(source.length === reopened.length, 'IFC object count changed.')
-  const signatures = (items: Item[], importing: boolean) =>
-    items
-      .map((item) => {
-        const path = ancestors(item, items).map((i) => i.tag)
-        const properties = { ...item.properties }
-        if (importing) {
-          requireIfc(
-            properties.AssemblyPath === path.join(' / '),
-            'Incorrect IFC assembly path for ' + item.tag
-          )
-          delete properties.AssemblyPath
-        }
-        return JSON.stringify([
-          item.kind,
-          item.name,
-          path,
-          Object.entries(properties).sort(),
-          !!item.body,
-        ])
-      })
-      .sort()
-  const expected = signatures(source, false)
-  const actual = signatures(reopened, true)
-  requireIfc(
-    !expected.some((v, i) => v !== actual[i]),
-    'IFC tags, properties or hierarchy changed.'
-  )
-}

@@ -75,54 +75,50 @@ export function createIfcExecutor(
         )
       }
       return (
-        <ModelTreeSurface
-          source={result.contents}
-          variables={state.result?.variables}
-          executionError={result.error ?? state.error}
-          stale={stale}
-          readOnly={executor.editor.readOnly.value}
-          save={(change) => {
-            if (!current() || executor.editor.readOnly.peek())
-              return new Error('Wait for the current KCL before editing.')
-            executor.editor.dispatch({ changes: change })
-          }}
-          exportGeometry={async (items) => {
-            if (!current())
-              return Promise.reject(
-                new Error('Wait for the current model before exporting.')
-              )
-            const geometry = await viewer.selection.exportGeometry(
-              items.flatMap((i) => (i.body ? [i.body] : [])),
-              result.contents
-            )
-            if (!current())
-              return Promise.reject(new Error('KCL changed during export.'))
-            return geometry
-          }}
-          selectedBodies={viewer.selection.selected.value}
-          selectBodies={(ids) => viewer.selection.select(ids)}
-          close={() => setOpen(false)}
-        >
-          {(pane, importedScene) => (
-            <div className="it-workspace">
-              {open && <aside aria-label="Model tree pane">{pane}</aside>}
-              <section className="it-viewport" aria-label="3D scene">
-                <div className="h-full w-full" hidden={!!importedScene}>
-                  <TreeViewport viewer={viewer} />
-                </div>
-                {importedScene}
-                {!open && (
-                  <button
-                    className="it-pane-toggle"
-                    onClick={() => setOpen(true)}
-                  >
-                    Model Tree
-                  </button>
-                )}
-              </section>
-            </div>
+        <div className="it-workspace">
+          {open && (
+            <aside aria-label="Model tree pane">
+              <ModelTreeSurface
+                source={result.contents}
+                variables={state.result?.variables}
+                executionError={result.error ?? state.error}
+                stale={stale}
+                readOnly={executor.editor.readOnly.value}
+                save={(change) => {
+                  if (!current() || executor.editor.readOnly.peek())
+                    return new Error('Wait for the current KCL before editing.')
+                  executor.editor.dispatch({ changes: change })
+                }}
+                exportGeometry={async (items) => {
+                  if (!current())
+                    return Promise.reject(
+                      new Error('Wait for the current model before exporting.')
+                    )
+                  const geometry = await viewer.selection.exportGeometry(
+                    items.flatMap((i) => (i.body ? [i.body] : [])),
+                    result.contents
+                  )
+                  if (!current())
+                    return Promise.reject(
+                      new Error('KCL changed during export.')
+                    )
+                  return geometry
+                }}
+                selectedBodies={viewer.selection.selected.value}
+                selectBodies={(ids) => viewer.selection.select(ids)}
+                close={() => setOpen(false)}
+              />
+            </aside>
           )}
-        </ModelTreeSurface>
+          <section className="it-viewport" aria-label="3D scene">
+            <TreeViewport viewer={viewer} />
+            {!open && (
+              <button className="it-pane-toggle" onClick={() => setOpen(true)}>
+                Model Tree
+              </button>
+            )}
+          </section>
+        </div>
       )
     },
   })

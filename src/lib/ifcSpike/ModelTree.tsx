@@ -15,7 +15,7 @@ import './tree.css'
 type Props = {
   items: Item[]
   save: (item: Item) => undefined | Error
-  write?: () => Promise<string>
+  write: () => Promise<string>
   readOnly: boolean
   busy: boolean
   scene: {
@@ -377,26 +377,24 @@ export function ModelTree({
             <p>{project.name}</p>
           </div>
         </div>
-        {write && (
-          <button
-            className="it-export"
-            disabled={stale || exporting}
-            onClick={() => {
-              setExporting(true)
-              void write()
-                .then(
-                  (name) => setStatus('Wrote ' + name),
-                  (error) =>
-                    setStatus(
-                      error instanceof Error ? error.message : String(error)
-                    )
-                )
-                .finally(() => setExporting(false))
-            }}
-          >
-            <Icon name="exportFile" /> {exporting ? 'Writing…' : 'Write IFC'}
-          </button>
-        )}
+        <button
+          className="it-export"
+          disabled={stale || exporting}
+          onClick={() => {
+            setExporting(true)
+            void write()
+              .then(
+                (name) => setStatus('Wrote ' + name),
+                (error) =>
+                  setStatus(
+                    error instanceof Error ? error.message : String(error)
+                  )
+              )
+              .finally(() => setExporting(false))
+          }}
+        >
+          <Icon name="exportFile" /> {exporting ? 'Writing…' : 'Write IFC'}
+        </button>
         <button
           className="it-close-pane"
           aria-label="Hide model tree pane"
