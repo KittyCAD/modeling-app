@@ -117,9 +117,13 @@ steps; their implementation comes from a separate checkout of that run's
 `github.sha`. Each variant still builds independently and uses its selected
 harness and locked dependencies. Both workflows deny GitHub cache reads and
 writes with `cache-mode: none`, disable automatic dependency caching, and use
-four stable Namespace cache tags for Linux ref resolution, Wasm builds,
-application builds, and macOS measurements. Regression and calibration share
-these tags across runs and build variants, separately from normal CI caches.
+stable Namespace cache tags for Linux builds and the default macOS measurement
+runner. To use a dedicated Scaleway M4, register a fresh isolated macOS runner
+for each job with the label `scaleway-m4-interaction` and a logged-in GUI
+session. Enable the repository variable `INTERACTION_SCALEWAY_M4=true` once
+the runner is ready. Fork PRs and manual calibrations off main use Namespace.
+Run the A/A and injected-fault calibrations on main before comparing results.
+A single host serializes measurements.
 The shared Wasm workflow keeps its existing behavior.
 
 Source, locks, workload, harness files, and built artifacts are hashed and checked

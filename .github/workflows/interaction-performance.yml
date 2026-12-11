@@ -105,7 +105,10 @@ jobs:
     needs: [resolve, build-wasm, build-app]
     # A failed dependency must fail this check instead of leaving it skipped.
     if: ${{ !cancelled() }}
-    runs-on: namespace-profile-macos-8-cores;overrides.cache-tag=modeling-app-interaction-macos-measure-v1
+    runs-on: >-
+      ${{ vars.INTERACTION_SCALEWAY_M4 == 'true' &&
+          github.ref == 'refs/heads/main' &&
+          'scaleway-m4-interaction' || 'namespace-profile-macos-8-cores;overrides.cache-tag=modeling-app-interaction-macos-measure-v1' }}
     timeout-minutes: 15
     steps:
       - name: Require both instrumented builds
