@@ -215,8 +215,10 @@ approved. Snapshot and development are mutually exclusive installation modes.
 Reinstallation also consolidates copies created by earlier builds: the first
 installation keeps its identity and settings; other copies and their settings
 and grants are removed without merging. Existing copies are not changed merely
-by opening the application. A snapshot stores its exact source text; a
-development installation stores its selected source path and follows buffer changes. Restart compiles the
+by opening the application. A snapshot copies the exact reviewed source into the ZDS-managed
+`personal-plugins/` directory beside the profile registry. The registry
+stores a content reference and the installation’s grants. A development
+installation stores its selected source path and follows buffer changes. Restart compiles the
 appropriate source and checks the API version, declared plugin ID, supported
 permissions, and retained grants before activation. Development source declaring
 a different plugin ID must be installed separately and receives no old grants.
