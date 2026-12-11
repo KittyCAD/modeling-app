@@ -812,7 +812,9 @@ dependencies = [
  "image",
  "libm",
  "nalgebra",
+ "serde",
  "serde_json",
+ "uuid",
 ]
 
 [[package]]
@@ -3414,6 +3416,7 @@ dependencies = [
  "num-complex",
  "num-rational",
  "num-traits",
+ "serde",
  "simba",
  "typenum",
 ]
@@ -3579,6 +3582,7 @@ checksum = "73f88a1307638156682bada9d7604135552957b7818057dcef22705b4d509495"
 dependencies = [
  "bytemuck",
  "num-traits",
+ "serde",
 ]
 
 [[package]]

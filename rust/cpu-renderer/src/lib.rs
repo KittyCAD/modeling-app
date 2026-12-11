@@ -14,6 +14,7 @@ use image::Rgba;
 use image::RgbaImage;
 use nalgebra::Point3;
 
+mod anchor;
 mod sampling;
 
 use crate::sampling::BrepRenderData;
