@@ -5,8 +5,10 @@ import {
   type ReadonlySignal,
 } from '@preact/signals-core'
 import {
+  createManagedPluginSnapshot,
   emptyPluginPreferences,
   isPluginPermission,
+  type ManagedPluginSnapshot,
   type PluginInstallation,
   type PluginPermission,
   type PluginPreferences,
@@ -89,10 +91,13 @@ export function createPluginInstallations({
     pending = next
     return next
   }
-  const save = async (preferences: PluginPreferences) => {
+  const save = async (
+    preferences: PluginPreferences,
+    source?: ManagedPluginSnapshot
+  ) => {
     if (!ready.peek() || !store)
       return new Error('Installed plugins have not loaded.')
-    const saved = await store.save(preferences, snapshot.token)
+    const saved = await store.save(preferences, snapshot.token, source)
     if (isErr(saved)) return saved
     snapshot = saved
     for (const entry of entries.peek()) {
@@ -143,7 +148,8 @@ export function createPluginInstallations({
   ) => {
     const epoch = ++entry.epoch
     const installation = entry.installation
-    if (disposed || entry.suspended || !installation.enabled) return
+    const storage = store
+    if (disposed || !storage || entry.suspended || !installation.enabled) return
     try {
       const path =
         installation.source.kind === 'development'
@@ -155,7 +161,7 @@ export function createPluginInstallations({
         buffer ??
         (await compilePlugin(
           installation.source.kind === 'snapshot'
-            ? installation.source.contents
+            ? await storage.readSnapshot(installation.source.reference)
             : await readSource(installation.source.path)
         ))
       if (disposed || entry.epoch !== epoch || entry.suspended) return
@@ -263,6 +269,11 @@ export function createPluginInstallations({
         const replacedEntries = entries
           .peek()
           .filter((entry) => replacedIds.has(entry.installation.id))
+        const managed =
+          mode === 'snapshot'
+            ? await createManagedPluginSnapshot(source.source)
+            : undefined
+        if (isErr(managed)) return managed
         const installation: PluginInstallation = {
           id: previous[0]?.id ?? crypto.randomUUID(),
           pluginId: source.manifest.id,
@@ -271,31 +282,33 @@ export function createPluginInstallations({
             ? { description: source.manifest.description }
             : {}),
           enabled: true,
-          source:
-            mode === 'snapshot'
-              ? { kind: mode, contents: source.source }
-              : { kind: mode, path: path! },
+          source: managed
+            ? { kind: 'snapshot', reference: managed.reference }
+            : { kind: 'development', path: path! },
         }
         const permissions =
           source.manifest.permissions.filter(isPluginPermission)
-        const failed = await save({
-          ...snapshot.preferences,
-          installations: previous.length
-            ? snapshot.preferences.installations.flatMap((item) =>
-                item.id === installation.id
-                  ? [installation]
-                  : replacedIds.has(item.id)
-                    ? []
-                    : [item]
-              )
-            : [...snapshot.preferences.installations, installation],
-          grants: [
-            ...snapshot.preferences.grants.filter(
-              (grant) => !replacedIds.has(grant.installationId)
-            ),
-            { installationId: installation.id, permissions },
-          ],
-        })
+        const failed = await save(
+          {
+            ...snapshot.preferences,
+            installations: previous.length
+              ? snapshot.preferences.installations.flatMap((item) =>
+                  item.id === installation.id
+                    ? [installation]
+                    : replacedIds.has(item.id)
+                      ? []
+                      : [item]
+                )
+              : [...snapshot.preferences.installations, installation],
+            grants: [
+              ...snapshot.preferences.grants.filter(
+                (grant) => !replacedIds.has(grant.installationId)
+              ),
+              { installationId: installation.id, permissions },
+            ],
+          },
+          managed
+        )
         if (failed || disposed) return failed
         for (const entry of replacedEntries) {
           entry.suspended = true

@@ -92,10 +92,9 @@ it('reads a project file only for review and saves the reviewed contents after a
   )
   await screen.findByRole('article', { name: 'Hello' })
   await manager.settled()
-  expect(manager.entries.value[0].installation.source).toEqual({
-    kind: 'snapshot',
-    contents: reviewed,
-  })
+  const snapshot = manager.entries.value[0].installation.source
+  if (snapshot.kind !== 'snapshot') throw new Error('Expected a snapshot')
+  expect(await fixture.storage.readSnapshot(snapshot.reference)).toBe(reviewed)
 })
 
 function chooseFile(source: string) {
@@ -151,10 +150,9 @@ it('reviews access and installs the selected snapshot from legacy Settings', asy
   await host.dispose()
   const restarted = await startLegacyHost()
   const [entry] = restarted.required(personalPluginsService).entries.value
-  expect(entry.installation.source).toEqual({
-    kind: 'snapshot',
-    contents: source,
-  })
+  const snapshot = entry.installation.source
+  if (snapshot.kind !== 'snapshot') throw new Error('Expected a snapshot')
+  expect(await fixture.storage.readSnapshot(snapshot.reference)).toBe(source)
   expect(entry.granted.value).toEqual(['ui.notify'])
   expect(restarted.get(commandsFacet)).toHaveLength(1)
 })
