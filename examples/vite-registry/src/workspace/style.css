@@ -63,6 +63,10 @@
   background-position: center;
 }
 
+.no-canvas-grid .canvas {
+  background-image: radial-gradient(ellipse at center, var(--canvas-glow), transparent 65%);
+}
+
 .smiley {
   position: relative;
   width: clamp(5rem, 13vmin, 8.75rem);
@@ -96,7 +100,7 @@
   border-radius: 0 0 50% 50%;
 }
 
-.workspace-view .ui-notice {
+.workspace-view > .ui-notice {
   position: fixed;
   right: var(--shell-gutter);
   bottom: 3.25rem;

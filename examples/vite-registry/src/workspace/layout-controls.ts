@@ -1,5 +1,5 @@
 import { signal } from '@preact/signals-core'
-import { contributeFrom, factory } from '../core/architecture.ts'
+import { contribute, contributeFrom, factory } from '../core/architecture.ts'
 import { workspace } from './contract.ts'
 import type { WorkspaceLayoutState } from './layout-state.ts'
 
@@ -25,6 +25,26 @@ export function createLayoutControls(layout: WorkspaceLayoutState, copyShareLink
       return {
         exports: undefined,
         items: [
+          contributeFrom(workspace.commands, () => ({
+            id: 'layout.toggle-status-bar',
+            title: layout.value.value.statusBarVisible ? 'Hide status bar' : 'Show status bar',
+            keywords: ['layout'],
+            run: toggleStatusBar,
+          })),
+          contribute(workspace.keybindings, {
+            command: 'layout.toggle-status-bar', chord: 'mod+alt+b',
+          }),
+          contributeFrom(workspace.commands, () => ({
+            id: 'layout.save',
+            title: 'Save as my layout',
+            disabled: !layout.shared.value,
+            run: layout.save,
+          })),
+          contributeFrom(workspace.commands, () => ({
+            id: 'layout.share',
+            title: 'Copy full share link',
+            run: copy,
+          })),
           contributeFrom(workspace.header, () => ({
             id: 'toggle-status-bar',
             label: layout.value.value.statusBarVisible ? 'Hide status bar' : 'Show status bar',

@@ -38,13 +38,21 @@ export function createDemoControls(runtime: ReturnType<typeof createPluginRuntim
 
       return {
         exports: undefined,
-        items: [contributeFrom(workspace.header, () => ({
-          id: 'open-demo',
-          label: labels[state.value],
-          action: toggle,
-          disabled: state.value === 'loading',
-          order: 100,
-        }))],
+        items: [
+          contributeFrom(workspace.commands, () => ({
+            id: 'demo.toggle',
+            title: state.value === 'loaded' ? 'Unload demo extension' : 'Load demo extension',
+            disabled: state.value === 'loading',
+            run: toggle,
+          })),
+          contributeFrom(workspace.header, () => ({
+            id: 'open-demo',
+            label: labels[state.value],
+            action: toggle,
+            disabled: state.value === 'loading',
+            order: 100,
+          })),
+        ],
         dispose: () => { disposed = true },
       }
     },

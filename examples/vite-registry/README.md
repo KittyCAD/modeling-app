@@ -51,6 +51,21 @@ buttons, badges, and notices. The [button variants](src/ui/button.ts) use
 Class Variance Authority and can be used from DOM code or JSX. Keep view
 layout rules with the view and use the shared tokens for component styling.
 
+## Commands, shortcuts, and settings
+
+Open **Commands** with the toolbar button or `Mod+K`. Search, move with the
+arrow keys, and run the selected command with Enter. The palette's generator
+yields closed and search snapshots and hands selected commands to the host.
+**Settings** opens from the toolbar, the palette, or `Mod+,`. `Mod+Alt+B`
+runs the contributed status-bar command. Mod is Command on Mac and Ctrl
+elsewhere. Shortcut conflicts leave the event unhandled.
+
+Extensions contribute command definitions, keybindings that reference command
+IDs, and toggle definitions with defaults. The settings panel renders only
+contributed definitions. Settings values are signals with a local storage
+snapshot. Unloading an extension removes its commands and settings from
+the panels, and its saved settings are available if it is loaded again.
+
 ## Writing an extension
 
 The [workspace contract](src/workspace/contract.ts) exports the facet tokens for

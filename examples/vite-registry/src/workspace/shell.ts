@@ -1,16 +1,19 @@
 import { effect } from '@preact/signals-core'
+import type { createSettings } from '../settings/settings.ts'
 import type { createRegistry } from '../core/registry.ts'
 import { workspace } from './contract.ts'
 import type { HeaderItem, WorkspaceLayout } from './contract.ts'
 import { renderHeaderItem } from './header.ts'
 import type { WorkspaceLayoutState } from './layout-state.ts'
+import { showCanvasGrid } from './settings.ts'
 import { renderStatusItem } from './status-bar.ts'
 import './style.css'
 
 export function mountWorkspace(
-  { header, status, notice }: WorkspaceLayout,
+  { root, header, status, notice }: WorkspaceLayout,
   registry: ReturnType<typeof createRegistry>,
   layoutState: WorkspaceLayoutState,
+  settings: ReturnType<typeof createSettings>,
 ) {
   let mounted = true
   const headerItems = registry.observe(workspace.header)
@@ -25,12 +28,14 @@ export function mountWorkspace(
     nodes.find((node) => node.dataset.item === focused)?.focus()
   })
   const stopStatus = effect(() => {
-    status.replaceChildren(...statusItems.value.map(renderStatusItem))
+    status.replaceChildren(...statusItems.value.filter((item) => !item.hidden).map(renderStatusItem))
   })
 
   const stopLayout = effect(() => {
     status.hidden = !layoutState.value.value.statusBarVisible
   })
+  const grid = settings.observe(showCanvasGrid)
+  const stopGrid = effect(() => { root.classList.toggle('no-canvas-grid', !grid.value) })
 
   async function run(id: string, action: NonNullable<HeaderItem['action']>) {
     notice.hidden = true
@@ -53,5 +58,6 @@ export function mountWorkspace(
     stopHeader()
     stopStatus()
     stopLayout()
+    stopGrid()
   }
 }

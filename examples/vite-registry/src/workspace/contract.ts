@@ -1,3 +1,6 @@
+import { commands } from '../commands/contract.ts'
+import { keybindings } from '../keymap/keymap.ts'
+import { settingsDefinitions } from '../settings/contract.ts'
 import { contract, facet } from '../core/architecture.ts'
 import type { ButtonVariant } from '../ui/button.ts'
 
@@ -17,6 +20,7 @@ export interface HeaderItem extends OrderedItem {
 
 export interface StatusItem extends OrderedItem {
   readonly appearance?: 'active'
+  readonly hidden?: boolean
 }
 
 export interface WorkspaceLayout {
@@ -36,6 +40,9 @@ function ordered<Item extends OrderedItem>(items: readonly Item[]): readonly Ite
 }
 
 export const workspace = contract({
+  commands,
+  keybindings,
+  settings: settingsDefinitions,
   layout: facet((layouts: readonly WorkspaceLayout[]) => layouts.at(0)),
   header: facet(ordered<HeaderItem>),
   status: facet(ordered<StatusItem>),

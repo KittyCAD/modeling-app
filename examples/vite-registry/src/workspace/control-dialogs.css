@@ -1,0 +1,109 @@
+.ui-dialog {
+  inset-block-start: min(15vh, 6rem);
+  width: min(34rem, calc(100% - 2 * var(--space-4)));
+  max-height: calc(100dvh - 2 * var(--space-4));
+  margin: 0 auto auto;
+  padding: var(--space-4);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--foreground);
+  box-shadow: 0 18px 55px #0007;
+}
+
+.ui-dialog::backdrop {
+  background: #0009;
+}
+
+.ui-dialog > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  margin-block-end: var(--space-3);
+}
+
+.ui-dialog h2 {
+  margin: 0;
+  font-size: var(--text-lg);
+  font-weight: 620;
+}
+
+.command-palette input {
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--input);
+  border-radius: var(--radius-sm);
+  background: var(--background);
+  color: var(--foreground);
+  font: inherit;
+}
+
+.command-palette input:focus-visible,
+.settings-fields input:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.command-palette ul {
+  max-height: min(50dvh, 22rem);
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  overflow: auto;
+  list-style: none;
+}
+
+.command-palette li,
+.settings-fields label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-sm);
+  font-size: var(--text-sm);
+}
+
+.command-palette li { cursor: pointer; }
+.command-palette li:hover,
+.command-palette li[aria-selected='true'] { background: var(--accent); }
+
+.command-palette kbd,
+.command-palette p,
+.settings-fields small {
+  color: var(--muted-foreground);
+}
+
+.command-palette kbd {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 0 var(--space-1);
+  font-size: var(--text-xs);
+}
+
+.settings-fields fieldset {
+  min-width: 0;
+  margin: 0 0 var(--space-3);
+  padding: var(--space-2) 0 0;
+  border: none;
+  border-top: 1px solid var(--border);
+}
+
+.settings-fields legend {
+  padding-inline-end: var(--space-2);
+  font-size: var(--text-sm);
+  font-weight: 600;
+}
+
+.settings-fields small {
+  display: block;
+  margin-top: var(--space-1);
+}
+
+.settings-fields input {
+  width: 1rem;
+  height: 1rem;
+  accent-color: var(--primary);
+}
+
+.ui-dialog .ui-notice { margin-block-start: var(--space-2); }

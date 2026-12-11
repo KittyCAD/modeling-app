@@ -1,4 +1,4 @@
 declare module 'virtual:static-contributions' {
-  const factories: readonly import('./core/architecture.ts').Factory[]
-  export default factories
+  const extensions: readonly import('./workspace/extension-api.ts').WorkspaceExtension[]
+  export default extensions
 }

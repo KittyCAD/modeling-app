@@ -14,13 +14,16 @@ export function createLeaveControl(leave: () => void) {
   return factory({
     create: () => ({
       exports: undefined,
-      items: [contribute(workspace.header, {
-        id: 'leave-workspace',
-        label: 'Leave Workspace',
-        buttonVariant: 'ghost',
-        action: leave,
-        order: 110,
-      })],
+      items: [
+        contribute(workspace.commands, { id: 'workspace.leave', title: 'Leave Workspace', run: leave }),
+        contribute(workspace.header, {
+          id: 'leave-workspace',
+          label: 'Leave Workspace',
+          buttonVariant: 'ghost',
+          action: leave,
+          order: 110,
+        }),
+      ],
     }),
   })
 }

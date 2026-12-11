@@ -1,6 +1,7 @@
 import type { WorkspaceExtension } from './extension-api.ts'
 import { workspaceHeader } from './header.ts'
 import { workspaceLayout } from './layout.ts'
+import { showCanvasGrid } from './settings.ts'
 import { workspaceStatus } from './status-bar.ts'
 
 export const activate: WorkspaceExtension['activate'] = ({ contribute, factory, workspace }) =>
@@ -11,6 +12,7 @@ export const activate: WorkspaceExtension['activate'] = ({ contribute, factory, 
       items: [
         workspaceHeader,
         workspaceStatus,
+        contribute(workspace.settings, showCanvasGrid),
         contribute(workspace.layout, layout),
       ],
     }),
