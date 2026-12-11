@@ -167,7 +167,9 @@ pub mod lsp_support {
         }
     }
 }
-
+#[cfg(feature = "cpu-renderer")]
+pub use cpu_renderer;
+#[cfg(feature = "cli")]
 pub use engine::AsyncTasks;
 pub use engine::EngineBatchContext;
 pub use engine::EngineStats;
@@ -211,8 +213,6 @@ pub use fs::FileSystem;
 pub use fs::FileSystemHandle;
 pub use fs::in_memory::InMemoryFiles;
 pub use fs::new_file_system_handle;
-#[cfg(feature = "cli")]
-pub use glb_render;
 pub use kcl_error;
 pub use kcl_error::SourceRange;
 pub use lsp_types::IntoDiagnostic;
