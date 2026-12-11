@@ -75,6 +75,7 @@ import { PlaneRenderer } from '@src/clientSideScene/localRenderer/PlaneRenderer'
 import { reportClientError } from '@src/lib/clientErrors'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
 import type { Artifact } from '@src/lang/wasm'
+import type { CamToolpath } from '@src/lib/cam/types'
 
 // Exercise the real export/GLTFLoader lifecycle without requesting a GPU device.
 type RendererInternals = {
@@ -185,6 +186,7 @@ function fixture(
     sceneInfra: {
       baseUnitMultiplier: 1,
       baseUnitChange: new Signal(),
+      camToolpath: signal<CamToolpath | null>(null),
       camControls: {
         camera,
         isDragging: false,
@@ -281,6 +283,32 @@ describe('exported face planes', () => {
 })
 
 describe('local GLB loading', () => {
+  it('draws CAM segments in the local scene and removes them when execution starts', () => {
+    const f = fixture()
+    try {
+      f.state.currentModel = new Group()
+      f.state.loadedSceneGeneration =
+        f.manager.engineSceneGenerationSignal.value
+      f.manager.sceneInfra.camToolpath.value = {
+        sceneGeneration: f.state.loadedSceneGeneration,
+        positions: new Float32Array([0, 0, 0, 1000, 2000, 3000]),
+      }
+      const line = f.gpu.scene.getObjectByName('CAM toolpath')
+      expect(line).toMatchObject({
+        type: 'LineSegments',
+        material: { depthTest: true, depthWrite: false },
+      })
+      const end = line?.localToWorld(new Vector3(1000, 2000, 3000))
+      expect(end?.x).toBeCloseTo(1)
+      expect(end?.y).toBeCloseTo(3)
+      expect(end?.z).toBeCloseTo(-2)
+      f.manager.isExecutingSignal.value = true
+      expect(line?.parent).toBeNull()
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
   beforeEach(() => {
     const prototype = LocalRenderer.prototype as unknown as RendererInternals
     vi.spyOn(prototype, 'initialize').mockResolvedValue(undefined)
@@ -742,7 +770,18 @@ describe('local GLB loading', () => {
     )
     expect(f.state.baseRenderDirty).toBe(true)
     expect(dispose).toHaveBeenCalledOnce()
+
+    const toolpath = f.manager.sceneInfra.camToolpath
+    const sceneGeneration = f.manager.engineSceneGenerationSignal.value
+    toolpath.value = {
+      sceneGeneration,
+      positions: new Float32Array([0, 0, 0, 1000, 2000, 3000]),
+    }
+    const line = f.gpu.scene.getObjectByName('CAM toolpath')
+    expect(line).toBeDefined()
+    expect(f.state.drawnFaces?.objects[0]?.material).toBe(replacement)
     f.renderer.setFaceColors(new Map())
+    expect(f.gpu.scene.getObjectByName('CAM toolpath')).toBe(line)
     expect(f.state.drawnFaces?.objects[0]?.material).toBe(face.material)
     expect(f.gpu.integerIdPicker.setTargets.mock.lastCall?.[4]).toMatchObject({
       drawn: f.state.drawnFaces,

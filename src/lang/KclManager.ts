@@ -60,6 +60,7 @@ import {
 } from '@src/lang/wasm'
 import type { ArtifactIndex } from '@src/lib/artifactIndex'
 import { buildArtifactIndex } from '@src/lib/artifactIndex'
+import type { CamRun } from '@src/lib/cam/types'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   EDITOR_SAVE_DEBOUNCE_MS,
@@ -928,6 +929,7 @@ export class KclManager extends File {
   get engineSceneGenerationSignal() {
     return this._engineSceneGeneration
   }
+  readonly camRun = signal<(CamRun & { sourcePath: string }) | null>(null)
   get pendingFeatureTreeSourceSelection() {
     return this._pendingFeatureTreeSourceSelection.value
   }

@@ -30,9 +30,11 @@ import {
   Y_AXIS,
 } from '@src/clientSideScene/sceneUtils'
 import type { LocalRenderer } from '@src/clientSideScene/localRenderer/LocalRenderer'
+import { signal } from '@preact/signals-core'
 import type { useModelingContext } from '@src/hooks/useModelingContext'
 import { vec2WithinDistance } from '@src/lang/std/sketch'
 import type { Coords2d } from '@src/lang/util'
+import type { CamToolpath } from '@src/lib/cam/types'
 import { type BaseUnit } from '@src/lib/settings/settingsTypes'
 import { Signal as LegacySignal } from '@src/lib/signal'
 import { Themes } from '@src/lib/theme'
@@ -106,7 +108,14 @@ export class SceneInfra {
   readonly labelRenderer: CSS2DRenderer
   readonly camControls: CameraControls
   /** Set while the local renderer draws the scene instead of the video stream. */
-  localRenderer: LocalRenderer | null = null
+  readonly localRendererSignal = signal<LocalRenderer | null>(null)
+  readonly camToolpath = signal<CamToolpath | null>(null)
+  get localRenderer() {
+    return this.localRendererSignal.peek()
+  }
+  set localRenderer(renderer: LocalRenderer | null) {
+    this.localRendererSignal.value = renderer
+  }
   private readonly wasmInstancePromise: Promise<ModuleType>
   isFovAnimationInProgress = false
   private _baseUnitMultiplier = 1

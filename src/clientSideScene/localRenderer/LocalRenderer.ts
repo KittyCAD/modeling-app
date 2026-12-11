@@ -41,6 +41,7 @@ import { HDR_ENV_MAP_URL } from '@src/clientSideScene/localRenderer/maps'
 import { SelectionHighlightRenderer } from '@src/clientSideScene/localRenderer/SelectionHighlightRenderer'
 import { MbdRenderer } from '@src/clientSideScene/localRenderer/mbd/MbdRenderer'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
+import type { CamToolpath } from '@src/lib/cam/types'
 import {
   SceneExecutionEvents,
   type SceneExecutionDoneDetail,
@@ -57,11 +58,14 @@ import type { PlaneVisibilityMap } from '@src/machines/modelingSharedTypes'
 import toast from 'react-hot-toast'
 import {
   Box3,
+  BufferAttribute,
   BufferGeometry,
   type Camera,
   Color,
   DoubleSide,
   Group,
+  LineBasicMaterial,
+  LineSegments,
   Material,
   MathUtils,
   Mesh,
@@ -273,6 +277,11 @@ export class LocalRenderer {
     colors: ReadonlyMap<string, string>
   } | null = null
   private readonly modelBounds = new Box3()
+  private readonly camToolpathBounds = new Box3()
+  private camToolpath: {
+    data: CamToolpath
+    line: LineSegments<BufferGeometry, LineBasicMaterial>
+  } | null = null
   private readonly gltfLoader = new GLTFLoader()
   // Shared by all model materials, so a new color doesn't rebuild their shaders.
   // In renderGroup, which is updated in every render: three.js skips unchanged
@@ -355,7 +364,9 @@ export class LocalRenderer {
           this.executionVersion += 1
           this.clearHover()
         }
+        this.syncCamToolpath()
       }),
+      host.sceneInfra.camToolpath.subscribe(this.syncCamToolpath),
       host.selectionFilter.subscribe(() => this.rebuildSelectionTargets()),
       host.sceneInfra.baseUnitChange.add(this.syncPlaneScale),
       () => dprDetector.dispose()
@@ -893,6 +904,53 @@ export class LocalRenderer {
     this.invalidateBaseRender()
   }
 
+  private readonly syncCamToolpath = () => {
+    const { gpu, host } = this
+    const data = host.sceneInfra.camToolpath.peek()
+    const visible =
+      gpu &&
+      this.currentModel &&
+      !host.executing.peek() &&
+      data &&
+      data.sceneGeneration === this.loadedSceneGeneration &&
+      this.isLoadedSceneCurrent()
+    if (visible && this.camToolpath?.data === data) return
+    const removed = this.clearCamToolpath()
+    if (visible) {
+      const geometry = new BufferGeometry()
+      geometry.setAttribute('position', new BufferAttribute(data.positions, 3))
+      const line = new LineSegments(
+        geometry,
+        new LineBasicMaterial({
+          color: 0x18a3ff,
+          depthTest: true,
+          depthWrite: false,
+          transparent: true,
+        })
+      )
+      line.name = 'CAM toolpath'
+      line.rotation.x = -Math.PI / 2
+      line.scale.setScalar(ENGINE_MILLIMETERS_TO_GLTF_METERS)
+      line.renderOrder = 10
+      gpu.scene.add(line)
+      line.updateMatrixWorld(true)
+      this.camToolpathBounds.setFromObject(line)
+      this.camToolpath = { data, line }
+    }
+    if (visible || removed) this.invalidateBaseRender()
+  }
+
+  private clearCamToolpath() {
+    if (!this.camToolpath) return false
+    const { line } = this.camToolpath
+    line.removeFromParent()
+    line.geometry.dispose()
+    line.material.dispose()
+    this.camToolpath = null
+    this.camToolpathBounds.makeEmpty()
+    return true
+  }
+
   dispose() {
     if (this.disposed) {
       return
@@ -1118,6 +1176,7 @@ export class LocalRenderer {
     depthBounds.union(gpu.planeRenderer.getDrawnBounds())
     // Annotations can sit well outside the model.
     depthBounds.union(gpu.mbdRenderer.getBounds())
+    depthBounds.union(this.camToolpathBounds)
     fitOrthographicDepthRange(camera, depthBounds)
     gpu.integerIdPicker.invalidate()
   }
@@ -1488,6 +1547,7 @@ export class LocalRenderer {
     if (this.faceColors?.generation !== retainFaceColorsFor) {
       this.faceColors = null
     }
+    this.clearCamToolpath()
     this.engineEntityReferences.clear()
     this.bodyFacesById.clear()
     gpu?.integerIdPicker.clearModel()
@@ -1923,6 +1983,7 @@ export class LocalRenderer {
     }
     if (isCurrent()) {
       this.loadedSceneGeneration = sceneGeneration
+      this.syncCamToolpath()
     }
     return framed
   }

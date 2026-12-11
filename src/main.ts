@@ -1,4 +1,5 @@
 import os from 'node:os'
+import { pathToFileURL } from 'node:url'
 import path from 'path'
 // Some of the following was taken from bits and pieces of the vite-typescript
 // template that ElectronJS provides.
@@ -7,6 +8,7 @@ import * as packageJSON from '@root/package.json'
 import { Bonjour } from 'bonjour-service'
 import dotenv from 'dotenv'
 import {
+  type IpcMainInvokeEvent,
   BrowserWindow,
   Menu,
   app,
@@ -37,6 +39,7 @@ import {
   getAppFolderNameFromBuild,
 } from '@src/lib/appFolderName'
 import type { AutoUpdateDownloadProgress } from '@src/lib/autoUpdate'
+import { listLocalCamRuns } from '@src/lib/cam/localPrograms'
 import {
   OAUTH2_DEVICE_CLIENT_ID,
   ZOO_STUDIO_PROTOCOL,
@@ -60,6 +63,7 @@ import {
 import { getAllowedExternalURL } from '@src/lib/externalUrls'
 import getCurrentProjectFile from '@src/lib/getCurrentProjectFile'
 import { prepareMacUpdateInstall } from '@src/lib/macUpdateInstall'
+import { runLocalCam } from '@src/lib/runLocalCam'
 import { reportRejection } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -752,6 +756,39 @@ ipcMain.handle(
 )
 
 registerElectronPluginModules()
+
+if (process.platform === 'linux') {
+  function isCamRenderer(event: IpcMainInvokeEvent) {
+    const frame = event.senderFrame
+    const studioUrl = new URL(
+      MAIN_WINDOW_VITE_DEV_SERVER_URL ||
+        pathToFileURL(
+          path.join(
+            __dirname,
+            `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`
+          )
+        )
+    )
+    if (!frame || frame !== event.sender.mainFrame) return false
+    const senderUrl = new URL(frame.url)
+    senderUrl.hash = ''
+    return senderUrl.href === studioUrl.href
+  }
+  ipcMain.handle('cam.runLocal', (event, step: unknown) => {
+    if (!isCamRenderer(event)) {
+      return Promise.reject(new Error('CAM requires a Design Studio window.'))
+    }
+    return runLocalCam(step)
+  })
+  ipcMain.handle('cam.listLocalRuns', (event) => {
+    if (!isCamRenderer(event)) {
+      return Promise.reject(new Error('CAM requires a Design Studio window.'))
+    }
+    return listLocalCamRuns(
+      process.env.ZDS_CAM_OUTPUT_DIR || path.join(userDataPath, 'cam', 'output')
+    )
+  })
+}
 
 ipcMain.handle('dialog.showOpenDialog', (event, data) => {
   const targetWindow = BrowserWindow.fromWebContents(event.sender)

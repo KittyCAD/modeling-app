@@ -5,6 +5,7 @@ import type { StatOptions } from '@src/lib/fs-zds/interface'
 import type fs from 'node:fs/promises'
 import type path from 'path'
 import type { AutoUpdateDownloadProgress } from '@src/lib/autoUpdate'
+import type { CamRun } from '@src/lib/cam/types'
 import type { ElectronLifecycleReport } from '@src/lib/electronLifecycle'
 import type { PluginIpcChannel } from '@src/registry/pluginIpc'
 import type { dialog, shell } from 'electron'
@@ -34,6 +35,8 @@ export interface IElectronAPI {
   openExternal: typeof shell.openExternal
   openInNewWindow: (name: string) => void
   showInFolder: typeof shell.showItemInFolder
+  runLocalCam?: (step: Uint8Array) => Promise<CamRun>
+  listLocalCamRuns?: () => Promise<CamRun[]>
   pluginIpc: {
     invoke: <T>(channel: PluginIpcChannel, payload?: unknown) => Promise<T>
     syncActivePlugins: (pluginIds: readonly string[]) => Promise<void>

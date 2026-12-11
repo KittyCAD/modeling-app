@@ -3,6 +3,11 @@ import {
   type ToolbarViewEntry,
   type ToolbarViewItem,
 } from '@src/components/Toolbar/ToolbarView'
+import {
+  exportCam,
+  isCamExportRunning,
+} from '@src/components/Toolbar/exportCam'
+import { CamProgramList } from '@src/components/Toolbar/CamProgramList'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import type { useAppState } from '@src/AppState'
@@ -366,6 +371,25 @@ export function ModelingMachineToolbar(
         ? { ...item, array: item.array.map(adaptItem) }
         : adaptItem(item)
   )
+  const electron = window.electron
+  if (electron?.runLocalCam && toolbarConfigurationName === 'modeling') {
+    const model = props.context.kclManager
+    items.push({
+      id: 'export-to-cam',
+      title: 'Export to CAM',
+      description: 'Export STEP and generate CAM output',
+      icon: 'exportModel',
+      status: 'available',
+      disabled:
+        isCamExportRunning.value ||
+        model.hasEditsSinceLastExecutionSignal.value,
+      showTitle: true,
+      links: [],
+      onClick: () => {
+        exportCam(electron, model).catch(reportRejection)
+      },
+    })
+  }
   const View = host.ToolbarComponent ?? ToolbarView
   return (
     <View
@@ -376,6 +400,9 @@ export function ModelingMachineToolbar(
       disableAllButtons={disableAllButtons}
     >
       <ToolbarToasts toasts={host.toasts} />
+      {electron?.runLocalCam && toolbarConfigurationName === 'modeling' && (
+        <CamProgramList electron={electron} model={props.context.kclManager} />
+      )}
       {props.disableModelingForUnrenderedChanges && (
         <div className="mt-2 py-1 px-2 bg-2 text-2 border border-chalkboard-20 dark:border-chalkboard-80 rounded shadow-lg flex items-center gap-2">
           <p className="text-xs m-0">{getUnrenderedChangesDisabledReason()}</p>
