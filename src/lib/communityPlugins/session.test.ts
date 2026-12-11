@@ -4,13 +4,15 @@ import type { PluginRuntime } from '@src/lib/communityPlugins/runtime'
 import { describe, expect, it, vi } from 'vitest'
 
 async function source(message: string, permissions = '["ui.notify"]') {
-  const result = await compilePlugin(`/* @zds-plugin
-id = "test"
-name = "Test"
-api_version = 1
-permissions = ${permissions}
-*/
-export default zds => zds.contribute('command', { id: 'test', title: 'Test', run: () => zds.ui.notify(${JSON.stringify(message)}) })`)
+  const result = await compilePlugin(`export default {
+  metadata: {
+    id: "test",
+    name: "Test",
+    apiVersion: 1,
+    permissions: ${permissions},
+  },
+  activate: zds => zds.contribute('command', { id: 'test', title: 'Test', run: () => zds.ui.notify(${JSON.stringify(message)}) }),
+}`)
   if (result instanceof Error) throw result
   return result
 }

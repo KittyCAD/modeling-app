@@ -25,16 +25,18 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { parsePluginManifest } from '@src/lib/communityPlugins/source'
 
-const hello = `/* @zds-plugin
-id = "hello"
-name = "Hello"
-description = "Build your first local command."
-api_version = 1
-permissions = ["ui.notify"]
-*/
-import type { Activate } from '@zoo/zds-plugin'
+const hello = `import type { Activate } from '@zoo/zds-plugin'
 const activate: Activate = zds => zds.contribute('command', { id: 'hello', title: 'Say hello', run: () => zds.ui.notify('Hello!') })
-export default activate`
+export default {
+  metadata: {
+    id: "hello",
+    name: "Hello",
+    description: "Build your first local command.",
+    apiVersion: 1,
+    permissions: ["ui.notify"],
+  },
+  activate: activate,
+}`
 
 describe('Plugin Builder', () => {
   let registry: Registry | undefined
@@ -112,7 +114,7 @@ describe('Plugin Builder', () => {
       changes: {
         from: 0,
         to: editor.state.doc.length,
-        insert: hello.replace('id = "hello"', 'id = "replacement"'),
+        insert: hello.replace('id: "hello"', 'id: "replacement"'),
       },
     })
     await screen.findByText('replacement')
@@ -147,7 +149,7 @@ describe('Plugin Builder', () => {
     ])
     const editors = registry.required(editorsService)
     const source = helloSource
-      .replace('permissions = ["ui.notify"]', 'permissions = []')
+      .replace("permissions: ['ui.notify']", 'permissions: []')
       .replace(
         'const activate: Activate = (zds) => {',
         `const activate: Activate = (zds) => {
