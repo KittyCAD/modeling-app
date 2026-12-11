@@ -3,9 +3,13 @@ import { describe, expect, it, vi } from 'vitest'
 import {
   extractExplicitDimension,
   interpretLocalModelingResponse,
-  LOCAL_MODEL_NAME,
   suggestLocalModelingCommand,
 } from '@src/lib/localModelingCommand'
+
+const classify = vi.hoisted(() => vi.fn())
+vi.mock('@src/lib/localModelingRuntime', () => ({
+  classifyLocalModelingIntent: classify,
+}))
 
 describe('local modeling command guard', () => {
   it.each([
@@ -53,42 +57,46 @@ describe('local modeling command guard', () => {
     ).toBe('unsupported')
   })
 
-  it('sends only a bounded classification request to the local model', async () => {
-    const fetcher = vi.fn(
-      async (_input: RequestInfo | URL, _init?: RequestInit) =>
-        new Response(
-          JSON.stringify({ message: { content: '{"command":"Fillet"}' } }),
-          { status: 200 }
-        )
-    )
+  it('classifies one bounded request with the on-device model', async () => {
+    classify.mockResolvedValueOnce('{"command":"Fillet"}')
+    const signal = new AbortController().signal
+    const onProgress = vi.fn()
     expect(
       await suggestLocalModelingCommand(
         'Round these edges by 2 mm',
-        undefined,
-        fetcher
+        signal,
+        onProgress
       )
     ).toMatchObject({
       status: 'suggested',
       suggestion: { command: 'Fillet', expression: '2mm' },
     })
-    expect(fetcher).toHaveBeenCalledOnce()
-    const [url, init] = fetcher.mock.calls[0]
-    expect(url).toBe('http://127.0.0.1:11434/api/chat')
-    const body = JSON.parse(String(init?.body))
-    expect(body.model).toBe(LOCAL_MODEL_NAME)
-    expect(body.messages.at(-1).content).toBe('Round these edges by 2 mm')
-    expect(body.format.properties.command.enum).toContain('unsupported')
+    expect(classify).toHaveBeenCalledWith(
+      'Round these edges by 2 mm',
+      signal,
+      onProgress
+    )
   })
 
   it('never calls the model for a clear out-of-scope request', async () => {
-    const fetcher = vi.fn()
+    classify.mockClear()
+    expect(
+      await suggestLocalModelingCommand('Chamfer this edge by 2mm')
+    ).toMatchObject({ status: 'unsupported' })
+    expect(classify).not.toHaveBeenCalled()
+  })
+
+  it('discards inference when the request is cancelled', async () => {
+    const request = new AbortController()
+    classify.mockImplementationOnce(async () => {
+      request.abort()
+      return '{"command":"Fillet"}'
+    })
     expect(
       await suggestLocalModelingCommand(
-        'Chamfer this edge by 2mm',
-        undefined,
-        fetcher
+        'Round these edges by 2mm',
+        request.signal
       )
-    ).toMatchObject({ status: 'unsupported' })
-    expect(fetcher).not.toHaveBeenCalled()
+    ).toMatchObject({ status: 'unavailable' })
   })
 })

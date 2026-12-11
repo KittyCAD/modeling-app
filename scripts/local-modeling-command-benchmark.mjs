@@ -1,9 +1,12 @@
 import { performance } from 'node:perf_hooks'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 
-import {
-  extractExplicitDimension,
-  suggestLocalModelingCommand,
-} from '../src/lib/localModelingCommand.ts'
+import { chromium } from 'playwright'
+import { createServer } from 'vite'
+import viteTsconfigPaths from 'vite-tsconfig-paths'
+
+import { extractExplicitDimension } from '../src/lib/localModelingCommand.ts'
 
 // Synthetic scope corpus. Add held-out user phrasing before rollout.
 const supported = [
@@ -105,7 +108,7 @@ function keywordBaseline(input) {
   return 'unsupported'
 }
 
-async function evaluate(supportedPrompts, unsupportedPrompts) {
+async function evaluate(page, supportedPrompts, unsupportedPrompts) {
   const corpus = [
     ...supportedPrompts.map(([prompt, expected]) => ({ prompt, expected })),
     ...unsupportedPrompts.map((prompt) => ({
@@ -116,7 +119,10 @@ async function evaluate(supportedPrompts, unsupportedPrompts) {
   const output = []
   for (const { prompt, expected } of corpus) {
     const at = performance.now()
-    const result = await suggestLocalModelingCommand(prompt)
+    const result = await page.evaluate(
+      (request) => window.suggestLocalModelingCommand(request),
+      prompt
+    )
     if (result.status === 'unavailable') throw new Error(result.reason)
     output.push({
       prompt,
@@ -153,14 +159,70 @@ async function evaluate(supportedPrompts, unsupportedPrompts) {
   }
 }
 
-await suggestLocalModelingCommand(supported[0][0])
-console.log(
-  JSON.stringify(
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..')
+const server = await createServer({
+  configFile: false,
+  root,
+  plugins: [viteTsconfigPaths()],
+  server: {
+    host: '127.0.0.1',
+    port: 5173,
+    strictPort: true,
+    watch: { ignored: ['**/build/**', '**/.vite/**'] },
+  },
+})
+let context
+try {
+  await server.listen()
+  const address = server.httpServer.address()
+  if (!address || typeof address === 'string')
+    throw new Error('Benchmark server has no port')
+  context = await chromium.launchPersistentContext(
+    path.join(root, 'node_modules/.cache/local-modeling-benchmark'),
     {
-      development: await evaluate(supported, unsupported),
-      adversarial: await evaluate(adversarialSupported, adversarialUnsupported),
-    },
-    null,
-    2
+      headless: true,
+      executablePath: process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH,
+    }
   )
-)
+  const page = await context.newPage()
+  page.setDefaultTimeout(600_000)
+  await page.goto(
+    `http://127.0.0.1:${address.port}/scripts/local-modeling-command-benchmark.html`
+  )
+  await page.waitForFunction(() => !!window.suggestLocalModelingCommand)
+  console.log(
+    'Preparing the on-device model (the first run downloads 398 MB)...'
+  )
+  const progressTimer = setInterval(async () => {
+    const status = await page
+      .locator('#model-status')
+      .textContent()
+      .catch(() => '')
+    if (status) console.log(status)
+  }, 30_000)
+  try {
+    await page.evaluate(
+      (request) => window.suggestLocalModelingCommand(request),
+      supported[0][0]
+    )
+    console.log(
+      JSON.stringify(
+        {
+          development: await evaluate(page, supported, unsupported),
+          adversarial: await evaluate(
+            page,
+            adversarialSupported,
+            adversarialUnsupported
+          ),
+        },
+        null,
+        2
+      )
+    )
+  } finally {
+    clearInterval(progressTimer)
+  }
+} finally {
+  await context?.close()
+  await server.close()
+}

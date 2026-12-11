@@ -26,6 +26,7 @@ function CommandComboBox({
   const [query, setQuery] = useState('')
   const [modelResult, setModelResult] = useState<LocalModelingResult>()
   const [modelPending, setModelPending] = useState(false)
+  const [modelDownloadPercent, setModelDownloadPercent] = useState<number>()
   const modelRequest = useRef<AbortController | null>(null)
   const { commands } = useApp()
   const usageHistory = useMemo(() => readCommandPaletteUsage(), [])
@@ -82,21 +83,29 @@ function CommandComboBox({
     setQuery(value)
     setModelResult(undefined)
     setModelPending(false)
+    setModelDownloadPercent(undefined)
   }
 
   async function suggestModelingCommand() {
-    if (!localModelEnabled) return
+    if (import.meta.env.MODE !== 'development' || !localModelEnabled) return
     modelRequest.current?.abort()
     const request = new AbortController()
     modelRequest.current = request
     setModelPending(true)
     setModelResult(undefined)
+    setModelDownloadPercent(undefined)
     try {
       const { suggestLocalModelingCommand } = await import(
         '@src/lib/localModelingCommand'
       )
       if (request.signal.aborted) return
-      const result = await suggestLocalModelingCommand(query, request.signal)
+      const result = await suggestLocalModelingCommand(
+        query,
+        request.signal,
+        (percent) => {
+          if (!request.signal.aborted) setModelDownloadPercent(percent)
+        }
+      )
       if (request.signal.aborted) return
       if (
         result.status === 'suggested' &&
@@ -122,7 +131,10 @@ function CommandComboBox({
         })
       }
     } finally {
-      if (!request.signal.aborted) setModelPending(false)
+      if (!request.signal.aborted) {
+        setModelPending(false)
+        setModelDownloadPercent(undefined)
+      }
     }
   }
 
@@ -243,7 +255,11 @@ function CommandComboBox({
             className="px-3 py-1 rounded bg-2 hover:bg-3"
             onClick={() => void suggestModelingCommand()}
           >
-            {modelPending ? 'Suggesting...' : 'Suggest modeling command'}
+            {modelPending
+              ? modelDownloadPercent !== undefined
+                ? `Loading model ${modelDownloadPercent}%`
+                : 'Suggesting...'
+              : 'Suggest modeling command'}
           </button>
           {modelResult?.status === 'suggested' && (
             <div role="status" className="mt-2 flex items-center gap-3">

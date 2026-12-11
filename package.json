@@ -209,6 +209,7 @@
     "@types/yargs": "^17.0.35",
     "@vitejs/plugin-react": "^4.4.1",
     "@vitest/web-worker": "^3.1.2",
+    "@wllama/wllama": "4.0.0",
     "@xstate/cli": "^0.5.17",
     "autoprefixer": "^10.5.4",
     "babel-preset-vite": "^1.1.3",

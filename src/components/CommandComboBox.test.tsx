@@ -101,6 +101,38 @@ test('does not open a disabled command from a model suggestion', async () => {
   expect(mocks.send).not.toHaveBeenCalled()
 })
 
+test('shows model download progress before a suggestion is ready', async () => {
+  let resolveSuggestion: (result: LocalModelingResult) => void = () => {}
+  mocks.suggest.mockImplementationOnce(
+    (
+      _input: string,
+      _signal: AbortSignal,
+      onProgress: (percent: number) => void
+    ) => {
+      onProgress(42)
+      return new Promise<LocalModelingResult>((resolve) => {
+        resolveSuggestion = resolve
+      })
+    }
+  )
+  render(<CommandComboBox options={[command('Fillet', 'Fillet')]} />)
+  fireEvent.change(screen.getByTestId('cmd-bar-search'), {
+    target: { value: 'Round these edges by 2 mm' },
+  })
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Suggest modeling command' })
+  )
+  expect(
+    await screen.findByRole('button', { name: 'Loading model 42%' })
+  ).toBeDisabled()
+  await act(async () => {
+    resolveSuggestion({ status: 'unsupported', reason: 'Unsupported request.' })
+  })
+  expect(
+    screen.getByRole('button', { name: 'Suggest modeling command' })
+  ).toBeEnabled()
+})
+
 test('discards a suggestion after the request text changes', async () => {
   let resolveSuggestion: (result: LocalModelingResult) => void = () => {}
   mocks.suggest.mockImplementationOnce(
