@@ -10,6 +10,7 @@ export interface HeaderItem extends OrderedItem {
   readonly appearance?: 'brand'
   readonly action?: () => Promise<void> | void
   readonly disabled?: boolean
+  readonly hidden?: boolean
 }
 
 export interface StatusItem extends OrderedItem {

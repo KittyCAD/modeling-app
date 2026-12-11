@@ -3,12 +3,14 @@ import type { createRegistry } from '../core/registry.ts'
 import { workspace } from './contract.ts'
 import type { HeaderItem, WorkspaceLayout } from './contract.ts'
 import { renderHeaderItem } from './header.ts'
+import type { WorkspaceLayoutState } from './layout-state.ts'
 import { renderStatusItem } from './status-bar.ts'
 import './style.css'
 
 export function mountWorkspace(
   { header, status, notice }: WorkspaceLayout,
   registry: ReturnType<typeof createRegistry>,
+  layoutState: WorkspaceLayoutState,
 ) {
   let mounted = true
   const headerItems = registry.observe(workspace.header)
@@ -16,7 +18,7 @@ export function mountWorkspace(
 
   const stopHeader = effect(() => {
     const focused = header.querySelector<HTMLElement>('[data-item]:focus')?.dataset.item
-    const nodes = headerItems.value.map((item) =>
+    const nodes = headerItems.value.filter((item) => !item.hidden).map((item) =>
       renderHeaderItem(item, (action) => run(item.id, action)),
     )
     header.replaceChildren(...nodes)
@@ -24,6 +26,10 @@ export function mountWorkspace(
   })
   const stopStatus = effect(() => {
     status.replaceChildren(...statusItems.value.map(renderStatusItem))
+  })
+
+  const stopLayout = effect(() => {
+    status.hidden = !layoutState.value.value.statusBarVisible
   })
 
   async function run(id: string, action: NonNullable<HeaderItem['action']>) {
@@ -46,5 +52,6 @@ export function mountWorkspace(
     mounted = false
     stopHeader()
     stopStatus()
+    stopLayout()
   }
 }

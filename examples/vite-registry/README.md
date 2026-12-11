@@ -28,6 +28,20 @@ recognizes `#workspace`. After a view change, publishers compose a URL for
 copying or sharing, and the host replaces the current history entry once.
 Later URL changes do not drive view selection.
 
+## Sharing a layout
+
+The [state-slice facet](src/core/state-slice.ts) coordinates durable restore
+and explicit sharing. The workspace contributes a versioned snapshot of its
+status-bar visibility. Changing it during an ordinary visit saves it locally.
+**Copy full share link** includes that snapshot in the copied URL, while the
+address bar keeps the ordinary view URL.
+
+When a recipient opens a full link, the shared layout takes precedence for
+that visit. **Save as my layout** makes it the recipient's preference.
+Leaving without saving restores their local preference. The app applies the
+shared snapshot once at startup and removes it from the address bar after the
+view opens.
+
 ## Writing an extension
 
 The [workspace contract](src/workspace/contract.ts) exports the facet tokens for

@@ -28,6 +28,8 @@
   color: #aab6c4;
 }
 
+.status-bar[hidden] { display: none; }
+
 .item {
   display: inline-flex;
   align-items: center;

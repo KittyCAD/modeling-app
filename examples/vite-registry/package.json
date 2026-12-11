@@ -7,7 +7,7 @@
     "build": "npm run check && vite build",
     "preview": "vite preview",
     "check": "tsc --noEmit",
-    "test": "node --test src/core/registry.test.ts src/navigation/url-contract.test.ts"
+    "test": "node --test src/core/registry.test.ts src/navigation/url-contract.test.ts src/workspace/layout-state.test.ts"
   },
   "dependencies": {
     "@preact/signals-core": "1.14.4",
