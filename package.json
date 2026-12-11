@@ -245,7 +245,7 @@
     "typescript": "7.0.2",
     "typescript-eslint": "^8.60.0",
     "typescript-eslint-typescript": "npm:typescript@5.9.3",
-    "vite": "^8.0.16",
+    "vite": "^8.1.6",
     "vite-plugin-package-version": "^1.1.0",
     "vite-plugin-top-level-await": "^1.5.0",
     "vite-tsconfig-paths": "^4.3.2",
