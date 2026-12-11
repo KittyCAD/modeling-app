@@ -213,6 +213,7 @@ export const Router = () => {
       ]),
     [app]
   )
+  // TODO: Remove this effect and closeLegacyProjectOnRouteExit when the legacy file route is retired.
   useEffect(
     () => closeLegacyProjectOnRouteExit(router, () => app.closeLegacyProject()),
     [app, router]
