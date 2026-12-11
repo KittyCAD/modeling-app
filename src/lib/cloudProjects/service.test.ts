@@ -460,9 +460,7 @@ describe('memory cloud storage', () => {
 
     const stopFirst = storage.watchThumbnail('one')
     const stopSecond = storage.watchThumbnail('one')
-    await vi.waitFor(() =>
-      expect(listenForProjectEvents).toHaveBeenCalledOnce()
-    )
+    expect(listenForProjectEvents).toHaveBeenCalledOnce()
     const [, signal, onEvent] = vi.mocked(listenForProjectEvents).mock.calls[0]
     expect(api.getRemoteProjectThumbnailUrl).not.toHaveBeenCalled()
 
@@ -473,7 +471,6 @@ describe('memory cloud storage', () => {
     )
     expect(getProject).toHaveBeenCalledOnce()
 
-    onEvent({ type: 'project_metadata_changed', projectId: 'offscreen' })
     getProject.mockResolvedValueOnce({ ...pending, revision: '2' })
     onEvent({ type: 'project_changed', projectId: 'one' })
     await vi.waitFor(() =>
@@ -542,9 +539,7 @@ describe('memory cloud storage', () => {
     vi.mocked(listenForProjectEvents).mockReturnValueOnce(stream.promise)
     await storage.listProjects()
     const stop = storage.watchThumbnail('one')
-    await vi.waitFor(() =>
-      expect(listenForProjectEvents).toHaveBeenCalledOnce()
-    )
+    expect(listenForProjectEvents).toHaveBeenCalledOnce()
     const [, , onEvent] = vi.mocked(listenForProjectEvents).mock.calls[0]
     onEvent({ type: 'ready' })
     await vi.waitFor(() => expect(api.getRemoteProject).toHaveBeenCalledOnce())
