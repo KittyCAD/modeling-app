@@ -1,12 +1,32 @@
-import staticFactories from 'virtual:static-contributions'
-import { createPluginRuntime } from './core/plugin-runtime.ts'
-import { createRegistry } from './core/registry.ts'
-import { demoAction } from './plugins/demo/contributions.ts'
-import { createDemoAction } from './plugins/demo/controller.ts'
-import { workspace } from './workspace/contract.ts'
-import { extensionApi } from './workspace/extension-api.ts'
-import { mountWorkspace } from './workspace/shell.ts'
+import { workspaceView } from './workspace/view-descriptor.ts'
+import './landing.css'
 
-const registry = createRegistry(workspace, staticFactories)
-const runtime = createPluginRuntime(extensionApi, registry.replaceLive)
-mountWorkspace(registry, new Map([[demoAction, createDemoAction(runtime)]]))
+const app = document.querySelector<HTMLElement>('#app')!
+const landing = document.querySelector<HTMLElement>('.landing')!
+const open = document.querySelector<HTMLButtonElement>('#open-workspace')!
+const notice = document.querySelector<HTMLElement>('#landing-notice')!
+let closeWorkspace: (() => void) | undefined
+
+function leaveWorkspace() {
+  closeWorkspace?.()
+  closeWorkspace = undefined
+  app.replaceChildren(landing)
+  open.focus()
+}
+
+open.addEventListener('click', async () => {
+  open.disabled = true
+  open.textContent = 'Opening…'
+  notice.hidden = true
+  try {
+    const view = await workspaceView.load()
+    closeWorkspace = view.mount(app, leaveWorkspace)
+  } catch (error) {
+    notice.textContent = error instanceof Error ? error.message : String(error)
+    notice.hidden = false
+  } finally {
+    open.disabled = false
+    open.textContent = 'Open Workspace'
+    if (landing.isConnected) open.focus()
+  }
+})

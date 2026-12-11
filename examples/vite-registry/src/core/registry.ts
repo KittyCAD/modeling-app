@@ -5,6 +5,7 @@ export function createRegistry(contract: Contract, staticFactories: readonly Fac
   let instances = new Map<Factory, Instance<unknown>>()
   let published = new Map<symbol, unknown>()
   const listeners = new Set<() => void>()
+  let disposed = false
 
   function disposeRemoved(
     previous: Map<Factory, Instance<unknown>>,
@@ -71,6 +72,7 @@ export function createRegistry(contract: Contract, staticFactories: readonly Fac
   }
 
   function replaceLive(id: string, factory?: Factory) {
+    if (disposed) throw new Error('The registry has been disposed')
     const nextLive = new Map(liveFactories)
     if (factory) nextLive.set(id, factory)
     else nextLive.delete(id)
@@ -88,5 +90,15 @@ export function createRegistry(contract: Contract, staticFactories: readonly Fac
       return () => listeners.delete(listener)
     },
     replaceLive,
+    dispose() {
+      if (disposed) return
+      disposed = true
+      const previous = instances
+      instances = new Map()
+      liveFactories.clear()
+      published.clear()
+      listeners.clear()
+      disposeRemoved(previous, instances)
+    },
   }
 }

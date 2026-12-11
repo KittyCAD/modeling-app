@@ -6,7 +6,8 @@
     "dev": "vite",
     "build": "npm run check && vite build",
     "preview": "vite preview",
-    "check": "tsc --noEmit"
+    "check": "tsc --noEmit",
+    "test": "node --test src/core/registry.test.ts"
   },
   "dependencies": {
     "@rolldown/browser": "1.5.0"

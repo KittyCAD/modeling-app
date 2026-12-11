@@ -15,6 +15,13 @@ export interface StatusItem extends OrderedItem {
   readonly appearance?: 'active'
 }
 
+export interface WorkspaceLayout {
+  readonly root: HTMLElement
+  readonly header: HTMLElement
+  readonly status: HTMLElement
+  readonly notice: HTMLElement
+}
+
 function ordered<Item extends OrderedItem>(items: readonly Item[]): readonly Item[] {
   const ids = new Set<string>()
   for (const item of items) {
@@ -25,6 +32,7 @@ function ordered<Item extends OrderedItem>(items: readonly Item[]): readonly Ite
 }
 
 export const workspace = contract({
+  layout: facet((layouts: readonly WorkspaceLayout[]) => layouts.at(0)),
   header: facet(ordered<HeaderItem>),
   status: facet(ordered<StatusItem>),
 })

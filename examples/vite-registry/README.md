@@ -13,23 +13,32 @@ Vite sets these headers for local development and preview. They allow Rolldown's
 threaded WASM to use shared memory. The browser downloads the compiler only when
 the extension is loaded.
 
+## Opening the workspace
+
+The landing view imports a small view descriptor. **Open Workspace** calls its
+loader, which fetches the workspace chunk and creates the registry for that
+visit. The workspace factory declares the layout as a dependency, and the
+layout declares the canvas. **Leave Workspace** disposes the workspace
+registry, including any live plugins. Code already fetched can stay cached
+when the workspace opens again.
+
 ## Writing an extension
 
 The [workspace contract](src/workspace/contract.ts) exports the facet tokens for
-the header and status bar. Each token determines what an extension can
+the layout, header, and status bar. Each token determines what an extension can
 contribute and what the shell reads. Extensions export a typed `activate`
 function that receives those tokens and returns a factory. A factory declares
 its dependencies by name. TypeScript infers the values passed into `create`
 from the exports of those dependencies.
 
 The registry shares each factory instance among its dependents. It publishes
-both facets together after construction succeeds and disposes of factories
+facet values together after construction succeeds and disposes of factories
 that are no longer needed. `src/core/` contains the registry and browser
 loader. Vite discovers static contributions in `src/workspace/contributions.ts`
 and in each plugin's `contributions.ts`.
 
-Click **Load extension** to run the browser path. Rolldown reads
-the [demo entry](src/plugins/demo/extension/index.ts) and resolves its relative
+Open the workspace, then click **Load extension** to run the browser path.
+Rolldown reads the [demo entry](src/plugins/demo/extension/index.ts) and resolves its relative
 import of `labels.ts`. Vite serves both as raw source in development and copies
 them to `dist/live-extension/` for static hosting. The demo factory uses the
 labels through a declared dependency and contributes to both facets.
@@ -41,7 +50,8 @@ entry URL. Relative imports resolve within the entry's directory. Reloading or
 unloading an ID affects only that plugin.
 
 `npm run check` type-checks the host and both extension paths, including the
-compile-time contract tests. Rolldown strips types when it bundles the live
-extension in the browser. The example ships as trusted source and runs in the
+compile-time contract tests. Run `npm test` on Node 24 to check factory
+disposal. Rolldown strips types when it bundles the live extension in the
+browser. The example ships as trusted source and runs in the
 app's origin. A personal plugin installer would need a sandbox and a loader
 scoped to the files the user installed.

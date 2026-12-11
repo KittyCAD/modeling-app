@@ -7,12 +7,13 @@
     <title>Plankton Workspace</title>
   </head>
   <body>
-    <header class="bar app-header" aria-label="Workspace toolbar"></header>
-    <main class="canvas" aria-label="Workspace canvas">
-      <div class="smiley" role="img" aria-label="Smiley face"><span></span></div>
-    </main>
-    <footer class="bar status-bar" aria-label="Workspace status"></footer>
-    <div class="notice" role="status" hidden></div>
+    <div id="app">
+      <main class="landing">
+        <h1>Plankton</h1>
+        <button id="open-workspace" type="button">Open Workspace</button>
+        <p id="landing-notice" role="status" hidden></p>
+      </main>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

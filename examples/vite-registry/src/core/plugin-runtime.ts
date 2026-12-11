@@ -21,6 +21,9 @@ export function createPluginRuntime<Api>(
         if (pending.get(id) === attempt) pending.delete(id)
       }
     },
+    cancelPending() {
+      pending.clear()
+    },
     unload(id: string) {
       pending.delete(id)
       replaceLive(id)

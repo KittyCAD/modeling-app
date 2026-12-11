@@ -1,11 +1,18 @@
 import type { WorkspaceExtension } from './extension-api.ts'
-import { workspaceHeader } from './header.ts'
+import { workspaceHeader, workspaceLeave } from './header.ts'
+import { workspaceLayout } from './layout.ts'
 import { workspaceStatus } from './status-bar.ts'
 
-export const activate: WorkspaceExtension['activate'] = ({ factory }) =>
+export const activate: WorkspaceExtension['activate'] = ({ contribute, factory, workspace }) =>
   factory({
-    create: () => ({
+    dependencies: { layout: workspaceLayout },
+    create: ({ layout }) => ({
       exports: undefined,
-      items: [workspaceHeader, workspaceStatus],
+      items: [
+        workspaceHeader,
+        workspaceLeave,
+        workspaceStatus,
+        contribute(workspace.layout, layout),
+      ],
     }),
   })

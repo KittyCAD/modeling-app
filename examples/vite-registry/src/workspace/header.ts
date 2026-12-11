@@ -14,6 +14,15 @@ export const workspaceHeader = contribute(workspace.header, {
   order: 0,
 })
 
+export const leaveAction = 'leave-workspace'
+
+export const workspaceLeave = contribute(workspace.header, {
+  id: 'leave-workspace',
+  label: 'Leave Workspace',
+  action: leaveAction,
+  order: 110,
+})
+
 export function renderHeaderItem(
   item: HeaderItem,
   action: ToolbarAction | undefined,

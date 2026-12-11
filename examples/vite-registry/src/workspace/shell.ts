@@ -1,18 +1,18 @@
 import type { createRegistry } from '../core/registry.ts'
 import { workspace } from './contract.ts'
+import type { WorkspaceLayout } from './contract.ts'
 import { renderHeaderItem } from './header.ts'
 import type { ToolbarAction } from './header.ts'
 import { renderStatusItem } from './status-bar.ts'
 import './style.css'
 
 export function mountWorkspace(
+  { header, status, notice }: WorkspaceLayout,
   registry: ReturnType<typeof createRegistry>,
   actions: ReadonlyMap<string, ToolbarAction>,
 ) {
-  const header = document.querySelector<HTMLElement>('.app-header')!
-  const status = document.querySelector<HTMLElement>('.status-bar')!
-  const notice = document.querySelector<HTMLElement>('.notice')!
   const pending = new Set<string>()
+  let mounted = true
 
   function render(focus = header.querySelector<HTMLElement>('[data-item]:focus')?.dataset.item) {
     const nodes = registry.read(workspace.header).map((item) => renderHeaderItem(
@@ -33,14 +33,20 @@ export function mountWorkspace(
     try {
       await action.run()
     } catch (error) {
-      notice.textContent = error instanceof Error ? error.message : String(error)
-      notice.hidden = false
+      if (mounted) {
+        notice.textContent = error instanceof Error ? error.message : String(error)
+        notice.hidden = false
+      }
     } finally {
       pending.delete(id)
-      render(id)
+      if (mounted) render(id)
     }
   }
 
-  registry.observe(render)
+  const stopObserving = registry.observe(render)
   render()
+  return () => {
+    mounted = false
+    stopObserving()
+  }
 }

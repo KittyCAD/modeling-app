@@ -1,17 +1,7 @@
-* { box-sizing: border-box; }
-
-:root {
-  color-scheme: dark;
-  font-family: ui-sans-serif, system-ui, sans-serif;
-  color: #e4e9ee;
-  background: #16191e;
-}
-
-body {
+.workspace-view {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   min-height: 100dvh;
-  margin: 0;
 }
 
 .bar {
@@ -73,7 +63,7 @@ body {
   font-size: .82rem;
 }
 
-button {
+.workspace-view button {
   border: 1px solid #53606e;
   border-radius: .4rem;
   padding: .5rem .75rem;
@@ -84,9 +74,9 @@ button {
   cursor: pointer;
 }
 
-button:hover { background: #303744; }
-button:focus-visible { outline: 2px solid #f6b679; outline-offset: 3px; }
-button:disabled { opacity: .65; cursor: wait; }
+.workspace-view button:hover { background: #303744; }
+.workspace-view button:focus-visible { outline: 2px solid #f6b679; outline-offset: 3px; }
+.workspace-view button:disabled { opacity: .65; cursor: wait; }
 
 .canvas {
   display: grid;
