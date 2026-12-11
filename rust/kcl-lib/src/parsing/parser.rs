@@ -4524,11 +4524,21 @@ fn fn_call_or_sketch_block(i: &mut TokenSlice) -> ModalResult<Expr> {
     } else {
         return Ok(Expr::CallExpressionKw(BoxNode::new(fn_call)));
     };
-    if let Ok(brace) = peek(preceded(opt(whitespace), open_brace)).parse_next(i)
+    let after_call = i.checkpoint();
+    ignore_whitespace(i);
+    let before_block = if kind == CodeKind::Block {
+        opt(comments).parse_next(i)?
+    } else {
+        None
+    };
+    if let Ok(brace) = peek(open_brace).parse_next(i)
         && (kind == CodeKind::Sketch || ParseContext::can_attach_block(brace.as_source_range()))
     {
-        ignore_whitespace(i);
-        let (_, body, close) = ParseContext::with_code_kind(kind, || parse_block(i)).map_err(|e| e.cut())?;
+        let (_, mut body, close) = ParseContext::with_code_kind(kind, || parse_block(i)).map_err(|e| e.cut())?;
+        if let Some(comments) = before_block {
+            body.comment_start = comments.start;
+            body.pre_comments = comments.inner;
+        }
         if kind == CodeKind::Sketch
             && let Some(unlabeled) = fn_call.unlabeled.take()
         {
@@ -4557,6 +4567,8 @@ fn fn_call_or_sketch_block(i: &mut TokenSlice) -> ModalResult<Expr> {
         }
         fn_call.end = close.end;
         fn_call.block = Some(BoxNode::new(body));
+    } else {
+        i.reset(&after_call);
     }
     Ok(Expr::CallExpressionKw(BoxNode::new(fn_call)))
 }
@@ -4855,6 +4867,13 @@ e
     fn historical_sketch_call_recognition() {
         for version in ["1.0", "2.0", "3.0"] {
             let header = format!("@settings(kclVersion = \"{version}\", experimentalFeatures = allow)\n");
+            let separated = format!("{header}s = sketch(on = XY)\n// Comment\n{{ v = 1 }}");
+            let program = crate::Program::parse_no_errs(&separated).unwrap();
+            let [_, BodyItem::ExpressionStatement(stmt)] = program.ast.body.as_slice() else {
+                panic!("expected a separate statement after the sketch call under KCL {version}");
+            };
+            assert!(matches!(stmt.expression, Expr::ObjectExpression(_)));
+
             for code in [
                 "sketch(on = XY) {}",
                 "on = XY\nsketch(on) {}",
@@ -4888,6 +4907,7 @@ e
         for invalid in [
             "x = if f() {} { 1 } else { 2 }",
             "x = if check(f() {}) { 1 } else { 2 }",
+            "x = if check(f() /* comment */ {}) { 1 } else { 2 }",
             "x = if check(a = 1, f() {}) { 1 } else { 2 }",
             "x = if check(a = 1, b = f() {}) { 1 } else { 2 }",
             "x = if true { 1 } else if values[f() {}] { 2 } else { 3 }",

@@ -10,6 +10,22 @@ const callAndObject = 'f()\n{x = 1}'
 const preview = '@settings(kclVersion = "4.0-preview")'
 
 describe('versioned block syntax', () => {
+  it.each(['\n// Comment\n', '/* first *//* second */'])(
+    'keeps the block attached across comments in KCL 4 (%j)',
+    (gap) => {
+      const tree = KclLanguage.parser.parse(
+        preview + '\nx = f()' + gap + '{ v = 1 }'
+      )
+      const call = tree.topNode
+        .getChild('VariableDeclaration')
+        ?.getChild('CallExpression')
+      expect(tree.toString()).not.toContain('⚠')
+      expect(
+        call?.getChild('Body')?.getChild('VariableDeclaration')
+      ).toBeTruthy()
+    }
+  )
+
   it.each(['', '1.0', '2.0', '"3.0-preview"', '3.0'])(
     'preserves the legacy sketch condition and standalone object for version %j',
     (version) => {

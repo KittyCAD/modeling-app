@@ -10570,6 +10570,7 @@ macro_rules! block_simulation {
 }
 
 block_simulation!(kcl4_blocks_transport);
+block_simulation!(kcl4_blocks_comments_before_body);
 block_simulation!(kcl4_blocks_parent_function);
 block_simulation!(kcl4_blocks_ignored_return);
 block_simulation!(kcl4_blocks_no_exact_parameter);
