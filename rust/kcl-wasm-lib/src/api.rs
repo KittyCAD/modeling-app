@@ -557,6 +557,54 @@ impl Context {
             .map_err(|e| format!("Could not serialize delete objects result. {TRUE_BUG} Details: {e}"))?)
     }
 
+    /// Mirror selected sketch elements about an axis line.
+    #[wasm_bindgen]
+    #[expect(clippy::too_many_arguments)]
+    pub async fn mirror_segments(
+        &self,
+        version_json: &str,
+        sketch_json: &str,
+        segments_json: &str,
+        axis_json: &str,
+        settings: &str,
+        create_checkpoint: bool,
+    ) -> Result<JsValue, JsValue> {
+        console_error_panic_hook::set_once();
+        let version: Version =
+            serde_json::from_str(version_json).map_err(|error| format!("Could not deserialize Version: {error}"))?;
+        let sketch: ObjectId =
+            serde_json::from_str(sketch_json).map_err(|error| format!("Could not deserialize sketch: {error}"))?;
+        let segments: Vec<ObjectId> = serde_json::from_str(segments_json)
+            .map_err(|error| format!("Could not deserialize mirror elements: {error}"))?;
+        let axis: ObjectId =
+            serde_json::from_str(axis_json).map_err(|error| format!("Could not deserialize mirror axis: {error}"))?;
+        let (mut guard, ctx) = self
+            .executor_for_operation(settings, None, ExecutionMode::Mock)
+            .await
+            .map_err(|error| js_value_from_serde(&error))?;
+        let (source_delta, scene_graph_delta) = guard
+            .mirror_segments(&ctx, version, sketch, segments, axis)
+            .await
+            .map_err(|error| js_value_from_serde(&error))?;
+        let checkpoint_id = if create_checkpoint {
+            Some(
+                guard
+                    .create_sketch_checkpoint(&self.cache, scene_graph_delta.exec_outcome.clone())
+                    .await
+                    .map_err(|error| js_value_from_serde(&error))?,
+            )
+        } else {
+            None
+        };
+        let result = kcl_lib::front::SketchMutationOutcome {
+            source_delta,
+            scene_graph_delta,
+            checkpoint_id,
+        };
+        JsValue::from_serde(&result)
+            .map_err(|error| format!("Could not serialize mirror result. {TRUE_BUG} Details: {error}").into())
+    }
+
     /// Add a constraint to sketch.
     #[wasm_bindgen]
     pub async fn add_constraint(

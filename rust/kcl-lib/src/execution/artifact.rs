@@ -233,6 +233,7 @@ pub(crate) fn sketch_block_constraint_type(constraint: &Constraint) -> SketchBlo
         Constraint::Horizontal { .. } => SketchBlockConstraintType::Horizontal,
         Constraint::LinesEqualLength { .. } => SketchBlockConstraintType::LinesEqualLength,
         Constraint::Midpoint(..) => SketchBlockConstraintType::Midpoint,
+        Constraint::Mirror(..) => SketchBlockConstraintType::Mirror,
         Constraint::Parallel { .. } => SketchBlockConstraintType::Parallel,
         Constraint::Perpendicular { .. } => SketchBlockConstraintType::Perpendicular,
         Constraint::Radius { .. } => SketchBlockConstraintType::Radius,

@@ -26,7 +26,7 @@ export type ApiCapSource = { solid: ApiSourceRefRange, sweep: ApiSourceRefRange,
 
 export type ApiCircle = { start: ApiObjectId, center: ApiObjectId, ctor: SegmentCtor, ctor_applicable: boolean, construction: boolean, };
 
-export type ApiConstraint = { "type": "Coincident" } & Coincident | { "type": "Distance" } & Distance | { "type": "Angle" } & Angle | { "type": "Diameter" } & Diameter | { "type": "EqualRadius" } & EqualRadius | { "type": "Fixed" } & Fixed | { "type": "HorizontalDistance" } & Distance | { "type": "VerticalDistance" } & Distance | { "type": "Horizontal" } & Horizontal | { "type": "LinesEqualLength" } & LinesEqualLength | { "type": "Midpoint" } & Midpoint | { "type": "Parallel" } & Parallel | { "type": "Perpendicular" } & Perpendicular | { "type": "Radius" } & Radius | { "type": "Symmetric" } & Symmetric | { "type": "Tangent" } & Tangent | { "type": "Vertical" } & Vertical;
+export type ApiConstraint = { "type": "Coincident" } & Coincident | { "type": "Distance" } & Distance | { "type": "Angle" } & Angle | { "type": "Diameter" } & Diameter | { "type": "EqualRadius" } & EqualRadius | { "type": "Fixed" } & Fixed | { "type": "HorizontalDistance" } & Distance | { "type": "VerticalDistance" } & Distance | { "type": "Horizontal" } & Horizontal | { "type": "LinesEqualLength" } & LinesEqualLength | { "type": "Midpoint" } & Midpoint | { "type": "Mirror" } & Mirror | { "type": "Parallel" } & Parallel | { "type": "Perpendicular" } & Perpendicular | { "type": "Radius" } & Radius | { "type": "Symmetric" } & Symmetric | { "type": "Tangent" } & Tangent | { "type": "Vertical" } & Vertical;
 
 export type ApiControlPointSpline = { controls: Array<ApiObjectId>, degree: number, ctor: SegmentCtor, ctor_applicable: boolean, construction: boolean, };
 
@@ -128,6 +128,8 @@ export type LineCtor = { start: ApiPoint2d<Expr>, end: ApiPoint2d<Expr>, constru
 export type LinesEqualLength = { lines: Array<ApiObjectId>, };
 
 export type Midpoint = { point: ConstraintSegment, segment: ApiObjectId, };
+
+export type Mirror = { input: Array<[ApiObjectId, ApiObjectId]>, axis: ApiObjectId, };
 
 export type NewSketchOutcome = { sourceDelta: SourceDelta, sceneGraphDelta: SceneGraphDelta, sketchId: ApiObjectId, checkpointId: SketchCheckpointId | null, };
 
