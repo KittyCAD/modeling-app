@@ -12,14 +12,22 @@ export function contract<const T extends Contract>(tokens: T): Readonly<T> {
   return Object.freeze({ ...tokens })
 }
 
-type Register = <Input>(facet: Facet<Input, unknown>, value: Input) => void
+type Register = <Input>(facet: Facet<Input, unknown>, source: () => Input) => void
 
 export interface Binding {
   register: (register: Register) => void
 }
 
 export function contribute<Input>(facet: Facet<Input, unknown>, value: NoInfer<Input>): Binding {
-  return { register: (register) => register(facet, value) }
+  return contributeFrom(facet, () => value)
+}
+
+/** Read a changing contribution when its facet is observed. */
+export function contributeFrom<Input>(
+  facet: Facet<Input, unknown>,
+  source: () => NoInfer<Input>,
+): Binding {
+  return { register: (register) => register(facet, source) }
 }
 
 interface Instance<Exports> {

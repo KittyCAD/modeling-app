@@ -1,4 +1,4 @@
-import { contribute, factory } from '../core/architecture.ts'
+import { contribute, contributeFrom, factory } from '../core/architecture.ts'
 import { createRegistry } from '../core/registry.ts'
 import { workspace } from './contract.ts'
 import type { HeaderItem, StatusItem } from './contract.ts'
@@ -23,10 +23,13 @@ const extension = factory({
 })
 
 // @ts-expect-error Only header items can advertise a toolbar action.
-contribute(workspace.status, { id: 'load', label: 'Load', action: 'toggle-demo' })
+contribute(workspace.status, { id: 'load', label: 'Load', action: () => {} })
 
 const registry = createRegistry(workspace, [extension])
 expectType<readonly HeaderItem[]>(registry.read(workspace.header))
+expectType<readonly HeaderItem[]>(registry.observe(workspace.header).value)
+// @ts-expect-error Reactive sources must return items that match their facet.
+contributeFrom(workspace.status, () => ({ id: 'load', label: 'Load', appearance: 'brand' }))
 expectType<readonly StatusItem[]>(registry.read(workspace.status))
 // @ts-expect-error A header facet read cannot be used as a status facet read.
 expectType<readonly StatusItem[]>(registry.read(workspace.header))

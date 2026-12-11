@@ -43,6 +43,12 @@ that are no longer needed. `src/core/` contains the registry and browser
 loader. Vite discovers static contributions in `src/workspace/contributions.ts`
 and in each plugin's `contributions.ts`.
 
+Use `contributeFrom(facet, () => value)` for a contribution that reads a signal.
+The demo's mounted factory owns the button state. The shell observes the
+header and status facets separately, so changing the button label leaves the
+status bar and the registry graph alone. Leaving the workspace stops both
+observations and disposes the factory.
+
 Open the workspace, then click **Load extension** to run the browser path.
 Rolldown reads the [demo entry](src/plugins/demo/extension/index.ts) and resolves its relative
 import of `labels.ts`. Vite serves both as raw source in development and copies

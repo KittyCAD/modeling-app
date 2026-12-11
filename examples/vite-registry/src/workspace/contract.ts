@@ -8,7 +8,8 @@ interface OrderedItem {
 
 export interface HeaderItem extends OrderedItem {
   readonly appearance?: 'brand'
-  readonly action?: string
+  readonly action?: () => Promise<void> | void
+  readonly disabled?: boolean
 }
 
 export interface StatusItem extends OrderedItem {

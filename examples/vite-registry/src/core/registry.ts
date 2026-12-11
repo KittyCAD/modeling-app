@@ -1,10 +1,11 @@
+import { batch, computed, signal } from '@preact/signals-core'
+import type { ReadonlySignal } from '@preact/signals-core'
 import type { Contract, Facet, Factory, Instance } from './architecture.ts'
 
 export function createRegistry(contract: Contract, staticFactories: readonly Factory[]) {
   let liveFactories = new Map<string, Factory>()
   let instances = new Map<Factory, Instance<unknown>>()
-  let published = new Map<symbol, unknown>()
-  const listeners = new Set<() => void>()
+  const published = signal(new Map<symbol, ReadonlySignal<unknown>>())
   let disposed = false
 
   function disposeRemoved(
@@ -25,7 +26,9 @@ export function createRegistry(contract: Contract, staticFactories: readonly Fac
   function reconcile(nextLive: Map<string, Factory>) {
     const next = new Map<Factory, Instance<unknown>>()
     const acquiring = new Set<Factory>()
-    const inputs = new Map(Object.values(contract).map((facet) => [facet.key, [] as unknown[]]))
+    const inputs = new Map(Object.values(contract).map((facet) => [
+      facet.key, [] as (() => unknown)[],
+    ]))
 
     function acquire(factory: Factory): Instance<unknown> {
       const shared = next.get(factory)
@@ -41,24 +44,26 @@ export function createRegistry(contract: Contract, staticFactories: readonly Fac
       return instance
     }
 
+    const outputs = new Map<symbol, ReadonlySignal<unknown>>()
     try {
       staticFactories.forEach(acquire)
       for (const factory of nextLive.values()) acquire(factory)
       for (const instance of next.values()) {
         for (const binding of instance.items ?? []) {
-          binding.register((facet, value) => {
+          binding.register((facet, source) => {
             const items = inputs.get(facet.key)
             if (!items) throw new Error('Contribution targets an unknown facet')
-            items.push(value)
+            items.push(source)
           })
         }
       }
-      published = new Map(
-        Object.values(contract).map((facet) => [
-          // A binding records a value alongside the exact facet that typed it.
-          facet.key, facet.combine(inputs.get(facet.key) as never[]),
-        ]),
-      )
+      for (const facet of Object.values(contract)) {
+        // Each source belongs to the exact facet that typed its output.
+        const sources = inputs.get(facet.key) as (() => never)[]
+        const output = computed(() => facet.combine(sources.map((source) => source())))
+        output.peek()
+        outputs.set(facet.key, output)
+      }
     } catch (error) {
       disposeRemoved(next, instances)
       throw error
@@ -67,8 +72,10 @@ export function createRegistry(contract: Contract, staticFactories: readonly Fac
     const previous = instances
     instances = next
     liveFactories = nextLive
-    disposeRemoved(previous, next)
-    for (const listener of listeners) listener()
+    batch(() => {
+      published.value = outputs
+      disposeRemoved(previous, next)
+    })
   }
 
   function replaceLive(id: string, factory?: Factory) {
@@ -82,12 +89,16 @@ export function createRegistry(contract: Contract, staticFactories: readonly Fac
   reconcile(liveFactories)
   return {
     read<Output>(facet: Facet<never, Output>): Output {
-      if (!published.has(facet.key)) throw new Error('Cannot read an unknown facet')
-      return published.get(facet.key) as Output
+      const output = published.value.get(facet.key)
+      if (!output) throw new Error('Cannot read an unknown facet')
+      return output.value as Output
     },
-    observe(listener: () => void) {
-      listeners.add(listener)
-      return () => listeners.delete(listener)
+    observe<Output>(facet: Facet<never, Output>): ReadonlySignal<Output> {
+      if (!published.peek().has(facet.key)) throw new Error('Cannot observe an unknown facet')
+      return computed(() => {
+        const output = published.value.get(facet.key)
+        return output ? output.value as Output : facet.combine([])
+      })
     },
     replaceLive,
     dispose() {
@@ -96,9 +107,10 @@ export function createRegistry(contract: Contract, staticFactories: readonly Fac
       const previous = instances
       instances = new Map()
       liveFactories.clear()
-      published.clear()
-      listeners.clear()
-      disposeRemoved(previous, instances)
+      batch(() => {
+        published.value = new Map()
+        disposeRemoved(previous, instances)
+      })
     },
   }
 }
