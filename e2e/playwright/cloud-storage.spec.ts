@@ -37,14 +37,15 @@ test.describe(
   { tag: ['@web', '@zookeeper'] },
   () => {
     const otherProjectId = '12902000-0000-4000-8000-000000000093'
+    const title =
+      'Gear rack for the mounting assembly revision_0123456789_left.kcl'
     const drawer = (page: Page) =>
       page.getByRole('complementary', { name: 'Project drawer' })
     const otherProject = (page: Page) =>
-      drawer(page).getByRole('button', { name: 'Open Gear rack' })
+      drawer(page).getByRole('button', { name: `Open ${title}` })
 
     test.beforeEach(async ({ context, page }, testInfo) => {
       const conversationId = '12902000-0000-4000-8000-000000000094'
-      const title = 'Gear rack'
       const prompt = 'Add relief holes'
       const settings = setZookeeperConversationInProjectTomlContents(
         projectToml(title),
@@ -109,10 +110,45 @@ test.describe(
       await otherProject(page).focus()
       await expect(
         drawer(page).getByRole('button', {
-          name: /Gear rack: Add relief holes/,
+          name: `${title}: Add relief holes`,
         })
       ).toBeVisible()
     }
+
+    test(
+      'reveals long project names to the left of the thumbnail',
+      { tag: '@browsers' },
+      async ({ page }) => {
+        const name = drawer(page).getByRole('heading', { name: title })
+        const clipped = () =>
+          name.evaluate(
+            (el) =>
+              el.scrollWidth > el.clientWidth ||
+              el.scrollHeight > el.clientHeight
+          )
+        // The setup focuses the project thumbnail to open the drawer.
+        await expect.poll(clipped).toBe(false)
+        const thumbnail = await otherProject(page).boundingBox()
+        const newChat = await drawer(page)
+          .getByRole('button', { name: `New chat in ${title}` })
+          .boundingBox()
+        const heading = await name.boundingBox()
+        if (!thumbnail || !newChat || !heading)
+          throw new Error('Expected the project header')
+        expect(heading.x).toBeLessThan(thumbnail.x)
+        expect(heading.x).toBeGreaterThan(newChat.x + newChat.width)
+
+        const toggle = drawer(page).getByRole('button', {
+          name: 'Hide project chats',
+        })
+        await toggle.focus()
+        await toggle.hover()
+        await page.mouse.move(0, 0)
+        await expect.poll(clipped).toBe(true)
+        await name.hover()
+        await expect.poll(clipped).toBe(false)
+      }
+    )
 
     test('shows another cloud project’s saved chat after reload', async ({
       page,
