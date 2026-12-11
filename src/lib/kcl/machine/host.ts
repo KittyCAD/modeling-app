@@ -1,4 +1,3 @@
-import type { ModelingMenuTarget } from '@src/lib/kcl/modeling/projectMenuActions'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { trackSelectionModifiers } from '@src/lib/selectionModifiers'
@@ -62,7 +61,7 @@ interface Dependencies {
   machineManager: MachineManager
   project: ProjectSystemDeps['project']
   projectPath: ProjectSystemDeps['projectPath']
-  registerMenuTarget?: (target: ModelingMenuTarget) => () => void
+  projectLifetime?: AbortSignal
   canExportSolidWorks?: () => boolean
 }
 
@@ -310,42 +309,18 @@ export async function openMachineModelingOwner(
           modelingMachineStateToToolbarModeName(modelingSnapshot.value)
         ]
     )
+    const projectLifetime = deps.projectLifetime
     const commandSource = deps.contextualCommands.register({
       commands: commandDefinitions,
       scopes: computed(() => [commandScope.value]),
-    })
-    const releaseMenuTarget = deps.registerMenuTarget?.({
-      projectRoot: deps.projectPath.peek(),
-      get source() {
-        return context.editor.src.value
-      },
-      commands: computed(() =>
-        commandDefinitions.value
-          .filter(
-            (command) =>
-              command.groupId === 'modeling' &&
-              (command.name === 'Export' || command.name === 'Make')
-          )
-          .map((command) =>
-            command.name === 'Make'
-              ? {
-                  ...command,
-                  disabled:
-                    command.disabled ||
-                    deps.machineManager.machines.length === 0,
-                }
-              : command
-          )
-      ),
-      select: (command) => {
-        if (closed) return
-        commandSource.activate()
-        commands.send({ type: 'Open' })
-        commands.send({ type: 'Select command', data: { command } })
+      document: projectLifetime && {
+        projectLifetime,
+        get path() {
+          return context.editor.src.value
+        },
       },
     })
     const stopCommands = () => {
-      releaseMenuTarget?.()
       commandSource.dispose()
       if (
         commandsActor.getSnapshot().context.selectedCommand?.machineActor ===

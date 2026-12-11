@@ -2,13 +2,23 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { EXPORT_MODEL_LABEL } from '@src/lib/constants'
 import { isDesktop } from '@src/lib/isDesktop'
-import { createModelingMenuTargets } from '@src/lib/kcl/modeling/projectMenuActions'
+import type {
+  ContextualCommandRegistration,
+  ContextualCommandsService,
+} from '@src/lib/commands/contextual'
+import type { Command } from '@src/lib/commandTypes'
 import { getRelativePathIfContained } from '@src/lib/paths'
 import {
   type ProjectMenuItem,
   type ProjectMenuItemProps,
   projectMenuItemsFacet,
 } from '@src/lib/projectSession/next/projectMenu'
+import { observeService } from '@src/registry/inputs'
+import {
+  commandSystemService,
+  contextualCommandsService,
+} from '@src/registry/contracts/commands'
+import { machineManagerService } from '@src/registry/contracts/machineManager'
 import { observations as settings } from '@src/registry/contracts/settings'
 import { contribute, factory } from 'plankton'
 import { useState } from 'react'
@@ -16,11 +26,35 @@ import { useState } from 'react'
 /** Project-menu actions choose a view explicitly when more than one owns a model. */
 export const modelingProjectMenuActions = factory({
   key: 'kcl-project-menu-actions',
-  dependencies: { settings },
-  create: ({ settings }) => {
-    const targets = createModelingMenuTargets()
+  dependencies: {
+    settings,
+    contextual: observeService(contextualCommandsService),
+    commands: observeService(commandSystemService),
+    machines: observeService(machineManagerService),
+  },
+  create: ({ settings, contextual, commands, machines }) => {
+    function openCommand(command: Command) {
+      const system = commands.current.value
+      system?.send({ type: 'Open' })
+      system?.send({ type: 'Select command', data: { command } })
+    }
+    function MenuItem(
+      props: ProjectMenuItemProps & { action: 'Export' | 'Make' }
+    ) {
+      useSignals()
+      return (
+        <ModelActionMenuItem
+          {...props}
+          registrations={contextual.current.value?.registrations}
+          openCommand={openCommand}
+          canRun={() =>
+            props.action === 'Export' ||
+            Boolean(machines.current.value?.manager.machines.length)
+          }
+        />
+      )
+    }
     return {
-      exports: { register: targets.register },
       items: [
         contribute(
           projectMenuItemsFacet,
@@ -28,13 +62,7 @@ export const modelingProjectMenuActions = factory({
             id: 'kcl.export',
             group: 'files',
             order: 20,
-            Component: (props) => (
-              <ModelActionMenuItem
-                {...props}
-                targets={targets}
-                action="Export"
-              />
-            ),
+            Component: (props) => <MenuItem {...props} action="Export" />,
           })
         ),
         contribute(
@@ -47,9 +75,7 @@ export const modelingProjectMenuActions = factory({
               isDesktop() &&
               !!settings.settingsService.current.value?.current.value.app
                 .machineApi.currentSignal.value,
-            Component: (props) => (
-              <ModelActionMenuItem {...props} targets={targets} action="Make" />
-            ),
+            Component: (props) => <MenuItem {...props} action="Make" />,
           })
         ),
       ],
@@ -62,22 +88,26 @@ export function ModelActionMenuItem({
   session,
   className,
   close,
-  targets,
+  registrations,
+  openCommand,
+  canRun = () => true,
 }: Pick<ProjectMenuItemProps, 'session' | 'className' | 'close'> & {
   action: 'Export' | 'Make'
-  targets: ReturnType<typeof createModelingMenuTargets>
+  registrations?: ContextualCommandsService['registrations']
+  openCommand: (command: Command) => void
+  canRun?: () => boolean
 }) {
   useSignals()
-  const available = targets.targets.value.filter(
-    (target) => target.projectRoot === session.project.value.contents.path
+  const available = (registrations?.value ?? []).filter(
+    ({ source }) => source.document?.projectLifetime === session.signal
   )
-  const [chosen, choose] = useState<(typeof targets.targets.value)[number]>()
+  const [chosen, choose] = useState<ContextualCommandRegistration>()
   const target = chosen
     ? available.find((item) => item === chosen)
     : available.length === 1
       ? available[0]
       : undefined
-  const command = target?.commands.value.find(
+  const command = target?.source.commands.value.find(
     (item) => item.groupId === 'modeling' && item.name === action
   )
   return (
@@ -95,24 +125,29 @@ export function ModelActionMenuItem({
             <option value="" disabled>
               Choose a Modeling view
             </option>
-            {available.map((item, index) => (
-              <option key={item.id} value={item.id}>
-                {item.source
-                  ? (getRelativePathIfContained(
-                      session.project.value.contents.path,
-                      item.source
-                    ) ?? item.source)
-                  : 'Untitled'}{' '}
-                (view {index + 1})
-              </option>
-            ))}
+            {available.map((item, index) => {
+              const path = item.source.document?.path
+              return (
+                <option key={item.id} value={item.id}>
+                  {path
+                    ? (getRelativePathIfContained(
+                        session.project.value.contents.path,
+                        path
+                      ) ?? path)
+                    : 'Untitled'}{' '}
+                  (view {index + 1})
+                </option>
+              )
+            })}
           </select>
         </label>
       )}
       <ActionButton
         Element="button"
         className={className}
-        disabled={!command || command.disabled || session.signal.aborted}
+        disabled={
+          !command || command.disabled || session.signal.aborted || !canRun()
+        }
         title={!command ? 'Choose a connected Modeling view' : undefined}
         onClick={() => {
           if (
@@ -120,10 +155,12 @@ export function ModelActionMenuItem({
             command.disabled ||
             !target ||
             session.signal.aborted ||
-            !targets.targets.peek().includes(target)
+            !registrations?.peek().includes(target) ||
+            !canRun()
           )
             return
-          target.select(command)
+          target.activate()
+          openCommand(command)
           close()
         }}
       >

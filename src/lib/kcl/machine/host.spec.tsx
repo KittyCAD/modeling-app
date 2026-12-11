@@ -1,4 +1,3 @@
-import { createModelingMenuTargets } from '@src/lib/kcl/modeling/projectMenuActions'
 import { browserSaveFile } from '@src/lib/browserSaveFile'
 import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
 import { createMachineProjectMetadata } from '@src/lib/kcl/machine/projectMetadata'
@@ -1397,36 +1396,28 @@ it('uses the shared Render action and follows its remapped or unbound shortcut i
   }
 })
 
-it('lends the project menu this owner’s existing export command and withdraws it on disposal', async () => {
+it('exposes the existing export command through the view’s contextual registration', async () => {
   const view = await openMachineTestView()
-  await view.owner.dispose()
-  const menu = createModelingMenuTargets()
-  const owner = await openMachineModelingOwner(
-    view.behavior,
-    view.scene,
-    { ...view.deps, registerMenuTarget: menu.register },
-    view.invalidated
-  )
-  assert(!(owner instanceof Error))
+  const { registrations } = view.commandEnv.contextualCommands
   try {
-    const target = menu.targets.peek()[0]
-    const command = target.commands
+    const [registration] = registrations.peek()
+    const command = registration.source.commands
       .peek()
       .find((command) => command.name === 'Export')
     assert(command)
-    target.select(command)
+    registration.activate()
+    view.commandEnv.commands.send({ type: 'Open' })
+    view.commandEnv.commands.send({ type: 'Select command', data: { command } })
     expect(
       view.commandEnv.commands.actor.getSnapshot().context.selectedCommand
         ?.machineActor
-    ).toBe(owner.actor)
-    await owner.dispose()
-    expect(menu.targets.peek()).toEqual([])
-    target.select(command)
+    ).toBe(view.owner.actor)
+    await view.owner.dispose()
+    expect(registrations.peek()).toEqual([])
     expect(view.commandEnv.commands.actor.getSnapshot().matches('Closed')).toBe(
       true
     )
   } finally {
-    await owner.dispose()
     await view.dispose()
   }
 })
@@ -1435,17 +1426,14 @@ it('keeps model export available in a read-only project without enabling editing
   const view = await openMachineTestView()
   await view.owner.dispose()
   view.view.editor.readOnly.value = true
-  const menu = createModelingMenuTargets()
-  const host = createMachineModelingHost(() => view.behavior, {
-    ...view.deps,
-    registerMenuTarget: menu.register,
-  })
+  const { registrations } = view.commandEnv.contextualCommands
+  const host = createMachineModelingHost(() => view.behavior, view.deps)
   try {
-    await vi.waitFor(() => expect(menu.targets.peek()).toHaveLength(1))
+    await vi.waitFor(() => expect(registrations.peek()).toHaveLength(1))
     const owner = host.owner.peek()
     assert(owner)
-    const target = menu.targets.peek()[0]
-    const command = target.commands
+    const [registration] = registrations.peek()
+    const command = registration.source.commands
       .peek()
       .find((command) => command.name === 'Export')
     assert(command)
@@ -1461,7 +1449,9 @@ it('keeps model export available in a read-only project without enabling editing
       .mockResolvedValue([
         { name: 'model.step', contents: new Uint8Array([1, 2, 3]) },
       ])
-    target.select(command)
+    registration.activate()
+    view.commandEnv.commands.send({ type: 'Open' })
+    view.commandEnv.commands.send({ type: 'Select command', data: { command } })
     expect(
       view.commandEnv.commands.actor.getSnapshot().context.selectedCommand
         ?.machineActor
