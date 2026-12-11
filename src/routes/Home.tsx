@@ -38,6 +38,7 @@ import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { PATHS } from '@src/lib/paths'
 import { markOnce } from '@src/lib/performance'
 import {
+  CLOUD_PROJECT_LIBRARY_TYPE,
   DIRECTORY_PROJECT_LIBRARY_TYPE,
   type ProjectLibrary,
   projectLibrariesFromSettings,
@@ -48,7 +49,10 @@ import { reportRejection, trap } from '@src/lib/trap'
 import { platform } from '@src/lib/utils'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import type { WebContentSendPayload } from '@src/menu/channels'
-import { HOME_COMMAND_SCOPE } from '@src/registry/contracts/commands'
+import {
+  commandsFacet,
+  HOME_COMMAND_SCOPE,
+} from '@src/registry/contracts/commands'
 import { type FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import {
   type HomeProjectActionsService,
@@ -150,7 +154,7 @@ interface UseProjectLibraryDragOptions {
   projects: HomeProjectEntry[]
   projectActions: HomeProjectActionsService
   onDuplicateToLibrary: (project: HomeProjectEntry, libraryId: string) => void
-  onImportToLibrary: (transfer: DataTransfer, libraryId: string) => void
+  onImportToLibrary: (transfer: DataTransfer, library: ProjectLibrary) => void
   canImportToLibrary: (library: ProjectLibrary) => boolean
 }
 function useProjectLibraryDrag({
@@ -251,7 +255,7 @@ function useProjectLibraryDrag({
           event.preventDefault()
           event.stopPropagation()
           setDragOverLibraryId(undefined)
-          onImportToLibrary(event.dataTransfer, library.id)
+          onImportToLibrary(event.dataTransfer, library)
           return
         }
         if (!canDropOnLibrary(library)) {
@@ -502,15 +506,34 @@ const Home = () => {
     [projectLibraryTypes]
   )
   const importDroppedProject = useCallback(
-    (transfer: DataTransfer, libraryId: string) => {
+    (transfer: DataTransfer, library: ProjectLibrary) => {
       const source = projectImportSourceFromDrop(transfer)
       if (trap(source)) return
+      const isPrivateLibrary =
+        library.type === DIRECTORY_PROJECT_LIBRARY_TYPE ||
+        (library.type === CLOUD_PROJECT_LIBRARY_TYPE && !library.organizationId)
+      const args = { source, libraryId: library.id }
+      if (isPrivateLibrary) {
+        const command = registry
+          .get(commandsFacet)
+          .find(
+            ({ name, groupId }) =>
+              name === IMPORT_PROJECT_COMMAND.name &&
+              groupId === IMPORT_PROJECT_COMMAND.groupId
+          )
+        if (command) {
+          void Promise.resolve(command.onSubmit(args))
+            .then(trap)
+            .catch(reportRejection)
+          return
+        }
+      }
       selectCommand(commands, {
         ...IMPORT_PROJECT_COMMAND,
-        argDefaultValues: { source, libraryId },
+        argDefaultValues: args,
       })
     },
-    [commands]
+    [commands, registry]
   )
   const projectLibraryDrag = useProjectLibraryDrag({
     projects: homeProjectEntries,

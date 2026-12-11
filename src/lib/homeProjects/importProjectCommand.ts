@@ -100,7 +100,8 @@ export function createImportProjectCommand({
           ({ library }) =>
             library.id === destination.id &&
             library.path === destination.path &&
-            library.type === destination.type
+            library.type === destination.type &&
+            library.organizationId === destination.organizationId
         )
         if (
           !target ||
