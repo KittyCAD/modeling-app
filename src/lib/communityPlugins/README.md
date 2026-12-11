@@ -72,7 +72,7 @@ export default {
 
 ZDS reads the object before running the module. Write permission names as
 literal strings in the array. Add an optional `description` of up to 2,000
-characters to introduce the plugin in Builder and Settings.
+characters to introduce the plugin during permission review.
 TypeScript authors can check the object with `satisfies Plugin` from the SDK.
 
 `@zoo/zds-plugin` is a types-only workspace package. Authors use `import type`
