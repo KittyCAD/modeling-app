@@ -452,6 +452,8 @@ export async function listProjects(
 
     if (
       project.kcl_file_count === 0 &&
+      !project.title &&
+      !project.projectId &&
       project.readWriteAccess &&
       canReadWriteProjectDirectory
     ) {
@@ -597,62 +599,54 @@ export async function getDefaultKclFileForDir(
 
   const defaultFilePath = fsZds.join(projectDir, PROJECT_ENTRYPOINT)
   try {
-    await fileOperations.stat(defaultFilePath)
+    if ((await fileOperations.stat(defaultFilePath)).kind === 'file') {
+      return defaultFilePath
+    }
   } catch (e) {
-    if (isPathNotFoundError(e)) {
-      // Find a kcl file in the directory.
-      if (file.children) {
-        for (const entry of file.children) {
-          if (entry.children === null && entry.name.endsWith('.kcl')) {
-            return fsZds.join(projectDir, entry.name)
-          } else if ((entry.children?.length ?? 0) > 0) {
-            // Recursively find a kcl file in the directory.
-            return getDefaultKclFileForDir(
-              fileOperations,
-              entry.path,
-              entry,
-              wasmInstance,
-              createMissingEntrypoint
-            )
-          }
-        }
-        if (!createMissingEntrypoint) return defaultFilePath
-        // If we didn't find a kcl file, create one.
-        const configuration = await readAppSettingsFile(
-          fileOperations,
-          wasmInstance
-        )
-        if (err(configuration)) {
-          return Promise.reject(configuration)
-        }
-        const codeToWrite = newKclFile(
-          undefined,
-          configuration?.settings?.modeling?.base_unit ??
-            DEFAULT_DEFAULT_LENGTH_UNIT,
-          wasmInstance
-        )
-        if (err(codeToWrite)) {
-          return Promise.reject(codeToWrite)
-        }
-        try {
-          // Discovery can race an import populating a new project directory.
-          // Only create a missing default file; never replace newly added code.
-          await fileOperations.createFile(defaultFilePath, codeToWrite)
-        } catch (error: unknown) {
-          if (!(error instanceof FileAlreadyExists)) {
-            return Promise.reject(error)
-          }
-        }
-        return defaultFilePath
-      }
+    if (!isPathNotFoundError(e)) return Promise.reject(e)
+  }
+
+  if (!file.children) return file.name
+
+  const existingFile = findFirstKclFile(file)
+  if (existingFile) return existingFile
+  if (!createMissingEntrypoint) return defaultFilePath
+
+  const configuration = await readAppSettingsFile(fileOperations, wasmInstance)
+  if (err(configuration)) return Promise.reject(configuration)
+  const codeToWrite = newKclFile(
+    undefined,
+    configuration?.settings?.modeling?.base_unit ?? DEFAULT_DEFAULT_LENGTH_UNIT,
+    wasmInstance
+  )
+  if (err(codeToWrite)) return Promise.reject(codeToWrite)
+  try {
+    // Only create at the project root, and never replace a newly added file.
+    await fileOperations.createFile(defaultFilePath, codeToWrite)
+  } catch (error: unknown) {
+    if (
+      !(error instanceof FileAlreadyExists) ||
+      (await fileOperations.stat(defaultFilePath)).kind !== 'file'
+    ) {
+      return Promise.reject(error)
     }
   }
-
-  if (!file.children) {
-    return file.name
-  }
-
   return defaultFilePath
+}
+
+function findFirstKclFile(directory: FileEntry): string | undefined {
+  const files = (directory.children ?? []).filter(
+    (entry) => entry.children === null && entry.name.endsWith('.kcl')
+  )
+  const directFile =
+    files.find((entry) => entry.name === PROJECT_ENTRYPOINT) ?? files[0]
+  if (directFile) return directFile.path
+
+  for (const entry of directory.children ?? []) {
+    if (!entry.children?.length) continue
+    const nestedFile = findFirstKclFile(entry)
+    if (nestedFile) return nestedFile
+  }
 }
 
 const kclFileCount = (file: FileEntry) => {
@@ -758,7 +752,7 @@ export async function getProjectInfo(
         projectPath,
         walked,
         wasmInstance,
-        !options.readOnly && options.createMissingEntrypoint
+        !options.readOnly && options.createMissingEntrypoint === true
       )
     }
   }
