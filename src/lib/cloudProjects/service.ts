@@ -12,6 +12,12 @@ import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { reportRejection } from '@src/lib/trap'
 
+import { collectProjectFilesForUpload } from '@src/lib/projectSession/projectFiles'
+import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
+import type { ProjectPublishSubmission } from '@src/lib/publishing/publication'
+import { getProjectTitleFromProjectTomlContents } from '@src/lib/projectTomlMetadata'
+import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
+
 const loadPublication = () => import('@src/lib/publishing/publication')
 
 /** Owns cloud persistence, revision acknowledgments, and the mounted file adapter. */
@@ -200,6 +206,65 @@ export function createCloudProjectsServices(
       (
         await import('@src/lib/cloudProjects/runtime/project')
       ).getProjectNameById(id),
+    getPublicationDetails: async (
+      args: Parameters<typeof Publication.getPublicationDetails>[0]
+    ) => (await loadPublication()).getPublicationDetails(args),
+    /** Serialize publication with cloud writes and acknowledge only the uploaded project snapshot. */
+    publishProject: async ({
+      projectId,
+      token,
+      submission,
+      validate,
+    }: {
+      projectId: string
+      token: string
+      submission: ProjectPublishSubmission
+      validate: (files: ProjectArchiveFile[]) => Promise<Error | undefined>
+    }) => {
+      const account = config().accountId
+      const accountMatches = () =>
+        config().accountId === account && config().token === token
+      if (!accountMatches())
+        return new Error('The cloud account changed before publication.')
+      return fileSystem.withProject(projectId, (snapshot) =>
+        withFileOperations(snapshot.backing, async (operations) => {
+          const projectPath = fileSystem.pathFor(projectId)
+          const files = await collectProjectFilesForUpload({
+            fileOperations: operations,
+            projectRoot: projectPath,
+          })
+          const invalid = await validate(files)
+          if (invalid) return invalid
+          const configFile = files.find(
+            (file) => file.relativePath === PROJECT_SETTINGS_FILE_NAME
+          )
+          if (
+            !configFile ||
+            getProjectTitleFromProjectTomlContents(
+              new TextDecoder().decode(configFile.data)
+            ) !== submission.title.trim()
+          )
+            return new Error(
+              'The project title changed while preparing publication. Try again.'
+            )
+          const publication = await loadPublication()
+          if (!accountMatches())
+            return new Error('The cloud account changed before publication.')
+          const result = await publication.publishProjectFiles({
+            token,
+            projectPath,
+            files,
+            remoteProjectId: projectId,
+            expectedRevision: String(snapshot.remote.revision),
+            deletedPaths: snapshot.deletedPaths,
+            submission,
+          })
+          if (!result.uploaded) return false
+          await snapshot.acknowledge().catch(reportRejection)
+          return result.published
+        })
+      )
+    },
     publishCurrentProject: async (args: PublishCurrentProjectArgs) => {
       const id =
         args.remoteProjectId ??
