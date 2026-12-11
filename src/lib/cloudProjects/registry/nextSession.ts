@@ -23,6 +23,7 @@ import { CloudProjectStatus } from '@src/lib/cloudProjects/next/CloudProjectStat
 import { routerService } from '@src/registry/contracts/router'
 import { PATHS } from '@src/lib/paths'
 import { isOffline } from '@src/lib/networkStatus'
+import { reportRejection } from '@src/lib/trap'
 
 const extension = factory({
   key: 'cloud-projects.next-session',
@@ -62,8 +63,10 @@ const extension = factory({
       const cloud = observed.cloud.current.value
       if (!id || !cloud) return null
       return createElement(CloudProjectStatus, {
-        cloud,
-        id,
+        status: cloud.saves.value.get(id)?.state,
+        onRetry: () => {
+          void cloud.retry(id).catch(reportRejection)
+        },
         offline: offline.value,
         className,
       })

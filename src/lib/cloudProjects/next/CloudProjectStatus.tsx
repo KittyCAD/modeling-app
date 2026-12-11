@@ -1,22 +1,18 @@
-import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
-import type { CloudStorageService } from '@src/lib/cloudProjects/service'
-import { reportRejection } from '@src/lib/trap'
+import type { CloudSaveState } from '@src/lib/cloudProjects/runtime'
 
 /** Connectivity and persistence status belong to the project, across all editor modes. */
 export function CloudProjectStatus({
-  cloud,
-  id,
+  status,
+  onRetry,
   offline,
   className,
 }: {
-  cloud: CloudStorageService
-  id: string
+  status: CloudSaveState['state'] | undefined
+  onRetry: () => void
   offline: boolean
   className: string
 }) {
-  useSignals()
-  const status = cloud.saves.value.get(id)
   if (offline)
     return (
       <span
@@ -28,23 +24,17 @@ export function CloudProjectStatus({
         Offline
       </span>
     )
-  if (status?.state === 'saving')
+  if (status === 'saving')
     return (
       <span role="status" className={className}>
         Saving…
       </span>
     )
-  if (status?.state !== 'failed') return null
+  if (status !== 'failed') return null
   return (
     <div role="status" className={className}>
       <span title="Your edits remain local.">Save failed</span>
-      <button
-        type="button"
-        className="underline"
-        onClick={() => {
-          void cloud.retry(id).catch(reportRejection)
-        }}
-      >
+      <button type="button" className="underline" onClick={onRetry}>
         Retry
       </button>
     </div>
