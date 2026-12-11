@@ -249,7 +249,7 @@ mod tests {
             panic!();
         };
         let snippet = data.to_autocomplete_snippet();
-        assert_eq!(snippet, r#"translate(x = ${0:0}, y = ${1:0}, z = ${2:0})"#);
+        assert_eq!(snippet, r#"translate(x = ${1:0}, y = ${2:0}, z = ${3:0})"#);
     }
 
     #[test]
