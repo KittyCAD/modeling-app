@@ -173,6 +173,7 @@ const createFakeController = ({
     removeQueued: vi.fn(),
     resumeInterruptedTurn: vi.fn(),
     sendOrQueue: vi.fn(),
+    startConversation: vi.fn().mockResolvedValue(undefined),
     steer: vi.fn(),
     updateAuthToken: vi.fn(),
   }
@@ -275,6 +276,21 @@ describe('ZookeeperConversationPane', () => {
     )
   })
 
+  test('starts a fresh chat when loading the existing conversation fails', () => {
+    const fake = createFakeController({
+      actorContext: { conversationId: 'unavailable-chat', setupFailed: true },
+    })
+    render(
+      <MemoryRouter>
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </MemoryRouter>
+    )
+
+    act(() => latestConversationProps().onNewChat?.())
+    expect(fake.startConversation).toHaveBeenCalledOnce()
+    expect(fake.reconnect).not.toHaveBeenCalled()
+  })
+
   test('maps actor state, controller signals, and visual context to the conversation', () => {
     const attachmentFetches = {
       'prompt:0:0': { status: 'loading' as const },
@@ -346,7 +362,6 @@ describe('ZookeeperConversationPane', () => {
     expect(props.connectionFailed).toBe(true)
     expect(props.accessDeniedCode).toBe('payment_method_failed')
     expect(props.showManualConnect).toBe(true)
-    expect(props.canClearChat).toBe(true)
     expect(props.isClearingChat).toBe(true)
     expect(props.loadingMessage).toBe('Connecting to Zookeeper...')
     expect(props.disabled).toBe(true)

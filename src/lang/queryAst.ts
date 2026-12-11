@@ -2350,7 +2350,7 @@ export function getSelectedSketchTarget(
 }
 
 export function isEnginePrimitiveSelection(
-  selection: Selections['otherSelections'][number]
+  selection: Selection | Selections['otherSelections'][number]
 ): selection is EnginePrimitiveSelection {
   return (
     typeof selection === 'object' &&
