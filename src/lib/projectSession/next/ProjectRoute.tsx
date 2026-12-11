@@ -1,5 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { AppHeader } from '@src/lib/appHeader/AppHeader'
+import { AppHeader } from '@src/lib/appHeader/registry/AppHeader'
 import { Spinner } from '@src/components/Spinner'
 import { useApp } from '@src/lib/boot'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'

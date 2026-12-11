@@ -1,4 +1,4 @@
-import { AppHeader } from '@src/lib/appHeader/AppHeader'
+import { AppHeader } from '@src/lib/appHeader/registry/AppHeader'
 import { App } from '@src/lib/app'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { PATHS } from '@src/lib/paths'

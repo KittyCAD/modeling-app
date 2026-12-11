@@ -1,4 +1,4 @@
-import { AppHeader } from '@src/lib/appHeader/AppHeader'
+import { AppHeader } from '@src/lib/appHeader/registry/AppHeader'
 import { lspService, type LspService } from '@src/lang/lsp/registry/contract'
 import { APP_NAME } from '@src/lib/constants'
 import { MemoryRouter } from 'react-router-dom'

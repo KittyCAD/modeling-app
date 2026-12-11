@@ -1,7 +1,7 @@
 import { useSignalEffect } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
-import { AppHeader } from '@src/lib/appHeader/AppHeader'
+import { AppHeader } from '@src/lib/appHeader/registry/AppHeader'
 import { useNetworkHealthStatus } from '@src/components/NetworkHealthIndicator'
 import { useNetworkMachineStatus } from '@src/components/NetworkMachineIndicator'
 import {

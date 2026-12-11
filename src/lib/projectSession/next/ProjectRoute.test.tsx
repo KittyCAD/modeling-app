@@ -1,4 +1,4 @@
-import { AppHeader } from '@src/lib/appHeader/AppHeader'
+import { AppHeader } from '@src/lib/appHeader/registry/AppHeader'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
