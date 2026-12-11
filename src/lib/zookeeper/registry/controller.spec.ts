@@ -44,14 +44,23 @@ it('sends saved KCL with a Projects follow-up after leaving the editor', async (
   const { kclManager, wasmInstance } = await buildModelingMachineInput()
   kclManager.path = mainFile.path
   kclManager.updateCodeEditor(initialCode, { shouldWriteToDisk: false })
-  const openProject = {
+  const savedRevision = vi.fn<() => string | undefined>(() => undefined)
+  const openProject: Pick<
+    ZDSProject,
+    | 'path'
+    | 'files'
+    | 'editors'
+    | 'projectIORefSignal'
+    | 'executingEditor'
+    | 'executingFileEntry'
+  > = {
+    path,
+    files: [kclManager],
+    editors: new Map([[signal(mainFile.path), kclManager]]),
     projectIORefSignal: signal(project),
     executingEditor: signal(kclManager),
     executingFileEntry: signal(mainFile),
-  } satisfies Pick<
-    ZDSProject,
-    'projectIORefSignal' | 'executingEditor' | 'executingFileEntry'
-  >
+  }
   const activeProject = signal<ZDSProject | undefined>(
     openProject as ZDSProject
   )
@@ -75,7 +84,7 @@ it('sends saved KCL with a Projects follow-up after leaving the editor', async (
     session: {
       refreshProject: vi.fn(),
       openFile: vi.fn(),
-      storageFor: vi.fn(),
+      storageFor: vi.fn().mockReturnValue({ savedRevision }),
     },
     projectOperations: createProjectOperations({
       operations,
@@ -108,7 +117,12 @@ it('sends saved KCL with a Projects follow-up after leaving the editor', async (
         })
       }
     )
-    socket.receive({ conversation_id: { conversation_id: conversationId } })
+    socket.receive({
+      conversation_id: {
+        conversation_id: conversationId,
+        cloud_project_save: true,
+      },
+    })
     await waitFor(controller.actor, (state) => state.context.awaitingResponse, {
       timeout: 5_000,
     })
@@ -118,6 +132,7 @@ it('sends saved KCL with a Projects follow-up after leaving the editor', async (
 
     // Leaving the editor keeps its last source in the session's project context.
     activeProject.value = undefined
+    savedRevision.mockReturnValue('2')
     socket.receive({
       tool_output: {
         result: {

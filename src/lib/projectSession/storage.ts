@@ -27,6 +27,8 @@ export interface ProjectStorage {
   /** Project permissions, independent of temporary write availability. */
   readonly readOnly?: ReadonlySignal<boolean>
   readonly writeAvailability: ReadonlySignal<ProjectWriteAvailability>
+  /** The revision of the mounted files when cloud storage has acknowledged all writes. */
+  savedRevision?: () => string | undefined
   readonly saveState?: ReadonlySignal<
     | {
         readonly state: 'saved' | 'saving' | 'failed'
