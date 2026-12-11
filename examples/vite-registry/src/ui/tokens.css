@@ -1,0 +1,45 @@
+@import '@radix-ui/colors/slate-dark.css';
+@import '@radix-ui/colors/orange-dark.css';
+@import '@radix-ui/colors/tomato-dark.css';
+
+:root {
+  color-scheme: dark;
+
+  --background: var(--slate-1);
+  --foreground: var(--slate-12);
+  --surface: var(--slate-2);
+  --muted-foreground: var(--slate-11);
+  --border: var(--slate-6);
+  --input: var(--slate-7);
+  --accent: var(--slate-4);
+  --ring: var(--orange-11);
+
+  --primary: var(--orange-11);
+  --primary-hover: var(--orange-12);
+  --primary-foreground: var(--slate-1);
+  --primary-muted: var(--orange-3);
+  --primary-border: var(--orange-7);
+
+  --destructive-surface: var(--tomato-3);
+  --destructive-border: var(--tomato-7);
+  --destructive-foreground: var(--tomato-12);
+
+  --canvas: var(--slate-1);
+  --canvas-grid: var(--slate-5);
+  --canvas-glow: color-mix(in srgb, var(--primary) 8%, transparent);
+
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --text-xs: .75rem;
+  --text-sm: .8125rem;
+  --text-lg: 1.125rem;
+
+  --space-1: .25rem;
+  --space-2: .5rem;
+  --space-3: .75rem;
+  --space-4: 1rem;
+  --space-6: 1.5rem;
+  --radius-sm: .375rem;
+  --radius-md: .5rem;
+  --radius-full: 999px;
+  --shell-gutter: clamp(var(--space-3), 2.8vw, 2.5rem);
+}

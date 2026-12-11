@@ -11,7 +11,9 @@
   },
   "dependencies": {
     "@preact/signals-core": "1.14.4",
-    "@rolldown/browser": "1.5.0"
+    "@radix-ui/colors": "3.0.0",
+    "@rolldown/browser": "1.5.0",
+    "class-variance-authority": "0.7.1"
   },
   "devDependencies": {
     "@types/node": "24.19.5",

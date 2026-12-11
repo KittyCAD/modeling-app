@@ -10,8 +10,7 @@ export const workspaceStatus = contribute(workspace.status, {
 
 export function renderStatusItem(item: StatusItem) {
   const node = document.createElement('span')
-  node.className = 'item'
-  if (item.appearance) node.classList.add(item.appearance)
+  if (item.appearance === 'active') node.className = 'ui-badge'
   node.textContent = item.label
   return node
 }

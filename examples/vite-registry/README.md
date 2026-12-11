@@ -42,6 +42,15 @@ Leaving without saving restores their local preference. The app applies the
 shared snapshot once at startup and removes it from the address bar after the
 view opens.
 
+## Design tokens and UI
+
+[Tokens](src/ui/tokens.css) map Radix Colors to semantic CSS properties such
+as `--surface`, `--primary`, and `--ring`. They also define shared spacing,
+radii, and typography. [Shared styles](src/ui/styles.css) cover native
+buttons, badges, and notices. The [button variants](src/ui/button.ts) use
+Class Variance Authority and can be used from DOM code or JSX. Keep view
+layout rules with the view and use the shared tokens for component styling.
+
 ## Writing an extension
 
 The [workspace contract](src/workspace/contract.ts) exports the facet tokens for

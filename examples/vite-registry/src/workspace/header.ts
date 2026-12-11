@@ -1,4 +1,5 @@
 import { contribute, factory } from '../core/architecture.ts'
+import { buttonVariants } from '../ui/button.ts'
 import { workspace } from './contract.ts'
 import type { HeaderItem } from './contract.ts'
 
@@ -16,6 +17,7 @@ export function createLeaveControl(leave: () => void) {
       items: [contribute(workspace.header, {
         id: 'leave-workspace',
         label: 'Leave Workspace',
+        buttonVariant: 'ghost',
         action: leave,
         order: 110,
       })],
@@ -34,6 +36,7 @@ export function renderHeaderItem(
   node.dataset.item = item.id
   node.textContent = item.label
   if (node instanceof HTMLButtonElement && action) {
+    node.className = buttonVariants({ variant: item.buttonVariant, class: 'item' })
     node.type = 'button'
     node.disabled = item.disabled ?? false
     node.addEventListener('click', () => run(action))

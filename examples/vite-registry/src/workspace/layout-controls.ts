@@ -40,6 +40,7 @@ export function createLayoutControls(layout: WorkspaceLayoutState, copyShareLink
           })),
           contributeFrom(workspace.header, () => ({
             id: 'copy-full-link',
+            buttonVariant: 'primary' as const,
             label: copied.value ? 'Link copied' : 'Copy full share link',
             action: copy,
             order: 90,

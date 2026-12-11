@@ -5,6 +5,7 @@ import type { ViewId } from './navigation/url-contract.ts'
 import { createWorkspaceLayoutState } from './workspace/layout-state.ts'
 import { workspaceUrl } from './workspace/url.ts'
 import { workspaceView } from './workspace/view-descriptor.ts'
+import './ui/styles.css'
 import './landing.css'
 
 const app = document.querySelector<HTMLElement>('#app')!

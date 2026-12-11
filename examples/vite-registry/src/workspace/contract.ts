@@ -1,4 +1,5 @@
 import { contract, facet } from '../core/architecture.ts'
+import type { ButtonVariant } from '../ui/button.ts'
 
 interface OrderedItem {
   readonly id: string
@@ -10,6 +11,7 @@ export interface HeaderItem extends OrderedItem {
   readonly appearance?: 'brand'
   readonly action?: () => Promise<void> | void
   readonly disabled?: boolean
+  readonly buttonVariant?: ButtonVariant
   readonly hidden?: boolean
 }
 

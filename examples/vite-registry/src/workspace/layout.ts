@@ -22,7 +22,7 @@ export const workspaceLayout = factory({
     status.className = 'bar status-bar'
     status.setAttribute('aria-label', 'Workspace status')
     const notice = document.createElement('div')
-    notice.className = 'notice'
+    notice.className = 'ui-notice'
     notice.setAttribute('role', 'status')
     notice.hidden = true
     root.append(header, canvas, status, notice)
