@@ -1,13 +1,14 @@
 import { computed, signal } from '@preact/signals-core'
 import type { FileOperations, Resource } from '../file-system/contract.ts'
 import { fileInFolder } from '../file-system/extension.ts'
-import type { LayoutNode, ResourceWorkspace } from '../layout/model.ts'
+import { starterWorkspace } from '../layout/model.ts'
+import type { LayoutNode, ResourceWorkspace, WorkspaceInstance } from '../layout/model.ts'
 import type { Recents } from '../recents/model.ts'
 import type { FileWorkspaceType, FolderWorkspaceType, ResourceWorkspaceService } from './contract.ts'
 import { folderContext, matchResource } from './matching.ts'
 
 interface OpenWorkspaces {
-  readonly instances: readonly ResourceWorkspace[]
+  readonly instances: readonly WorkspaceInstance[]
   readonly active?: string
 }
 
@@ -34,7 +35,14 @@ export function createResourceNavigation(
     pending = undefined
   }
 
-  async function openFrom(load: (signal: AbortSignal) => Resource | Promise<Resource>, ascribed?: string) {
+  function boundResource(instance: WorkspaceInstance) {
+    return instance.scope === 'global' ? undefined : instance.resource
+  }
+
+  async function openFrom(
+    load: (signal: AbortSignal) => Resource | Promise<Resource>,
+    { ascribed, replace }: { ascribed?: string; replace?: string } = {},
+  ) {
     cancel()
     const controller = new AbortController()
     const { signal } = controller
@@ -42,8 +50,9 @@ export function createResourceNavigation(
     try {
       const loaded = await load(signal)
       if (pending !== controller) return
-      const existing = state.peek().instances.find(({ resource }) => resource.kind === loaded.kind && resource.id === loaded.id)
-      const resource = existing?.resource ?? loaded
+      const existing = state.peek().instances.map(boundResource).find((resource) =>
+        resource?.kind === loaded.kind && resource.id === loaded.id)
+      const resource = replace === undefined ? existing ?? loaded : loaded
       const filesystem = operations()
       const available = definitions()
 
@@ -55,7 +64,7 @@ export function createResourceNavigation(
 
       let target = resource
       let type = await classify(target, ascribed)
-      if (resource.kind === 'folder' && ascribed === undefined && 'entrypoint' in type && type.entrypoint) {
+      if (resource.kind === 'folder' && replace === undefined && ascribed === undefined && 'entrypoint' in type && type.entrypoint) {
         const path = await type.entrypoint(folderContext(resource, filesystem, signal))
         if (path) {
           target = fileInFolder(filesystem, resource, path)
@@ -65,8 +74,13 @@ export function createResourceNavigation(
       if (pending !== controller) return
 
       const { instances } = state.peek()
-      const existingTarget = instances.find((item) => item.resource.kind === target.kind && item.resource.id === target.id)
-      if (existingTarget && ascribed === undefined) {
+      const existingTarget = replace === undefined ? instances.find((item) => {
+        const resource = boundResource(item)
+        return resource?.kind === target.kind && resource.id === target.id
+      }) : instances.find((item) => item.id === replace)
+      if (replace !== undefined && !existingTarget) return
+      const oldResource = existingTarget && boundResource(existingTarget)
+      if (existingTarget && ascribed === undefined && oldResource?.kind === target.kind && oldResource.id === target.id) {
         state.value = { instances, active: existingTarget.id }
         return
       }
@@ -96,8 +110,8 @@ export function createResourceNavigation(
     open(resource) { return openFrom(() => resource) },
     openFrom,
     async ascribe(id) {
-      const resource = current.peek()?.resource
-      if (resource?.kind === 'folder') await openFrom(() => resource, id)
+      const instance = current.peek()
+      if (instance?.scope === 'folder') await openFrom(() => instance.resource, { ascribed: id, replace: instance.id })
     },
     folderTypes: () => definitions().folders,
   }
@@ -110,6 +124,22 @@ export function createResourceNavigation(
       cancel()
       const { instances } = state.peek()
       if (!id || instances.some((instance) => instance.id === id)) state.value = { instances, active: id }
+    },
+    rebind(id: string, resource: Resource) {
+      return openFrom(() => resource, { replace: id })
+    },
+    async clearBinding(id: string) {
+      const { instances } = state.peek()
+      const item = instances.find((instance) => instance.id === id)
+      if (!item || item.scope === 'global') return
+      const parent = item.resource.kind === 'file' ? item.resource.folder : undefined
+      if (parent) {
+        await openFrom(() => parent, { replace: id })
+        return
+      }
+      cancel()
+      const global = starterWorkspace(id, 'Workspace')
+      state.value = { instances: instances.map((instance) => instance === item ? global : instance), active: id }
     },
     editLayout(id: string, update: (root: LayoutNode) => LayoutNode | undefined) {
       const { instances, active } = state.peek()
@@ -131,7 +161,7 @@ export function createResourceNavigation(
     closeCloud() {
       cancel()
       const { instances, active } = state.peek()
-      const remaining = instances.filter(({ resource }) => resource.origin !== 'zoo-cloud')
+      const remaining = instances.filter((instance) => boundResource(instance)?.origin !== 'zoo-cloud')
       state.value = { instances: remaining, active: remaining.some(({ id }) => id === active) ? active : undefined }
     },
     dispose() {

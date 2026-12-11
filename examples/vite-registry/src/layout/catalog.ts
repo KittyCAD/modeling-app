@@ -64,7 +64,10 @@ export function createWorkspaceCatalog(storage = {
   },
   write(snapshot: string) { localStorage.setItem(key, snapshot) },
 }, transient?: ReadonlySignal<WorkspaceInstance | undefined>, builtIn?: GlobalWorkspace,
-  editResource?: (id: string, update: (root: LayoutNode) => LayoutNode | undefined) => void,
+  openTabs?: {
+    instances: ReadonlySignal<readonly WorkspaceInstance[]>
+    editLayout(id: string, update: (root: LayoutNode) => LayoutNode | undefined): void
+  },
 ) {
   const restored = restore(storage.read())
   const initial = builtIn
@@ -87,9 +90,9 @@ export function createWorkspaceCatalog(storage = {
   }
 
   function canEdit(workspace: WorkspaceInstance) {
-    return workspace.scope === 'global'
-      ? workspace.id !== builtIn?.id && state.value.workspaces.some(({ id }) => id === workspace.id)
-      : !!editResource
+    if (openTabs?.instances.value.some(({ id }) => id === workspace.id)) return true
+    return workspace.scope === 'global' && workspace.id !== builtIn?.id
+      && state.value.workspaces.some(({ id }) => id === workspace.id)
   }
 
   return {
@@ -129,7 +132,7 @@ export function createWorkspaceCatalog(storage = {
       const existing = state.peek()
       const item = existing.workspaces.find(({ id }) => id === workspace)
       if (!item) {
-        editResource?.(workspace, update)
+        openTabs?.editLayout(workspace, update)
         return
       }
       if (item.id === builtIn?.id) return

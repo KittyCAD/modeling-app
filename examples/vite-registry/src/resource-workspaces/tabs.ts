@@ -1,19 +1,17 @@
 import { effect, untracked } from '@preact/signals-core'
 import { contribute, factory } from '../core/architecture.ts'
 import { menuButton, openAfterContextClick } from '../layout/menu.ts'
-import type { LayoutCatalog } from '../layout/catalog.ts'
-import type { AreaType } from '../layout/contract.ts'
+import type { FileOperations, FileSystemService } from '../file-system/contract.ts'
 import type { GlobalWorkspace, WorkspaceInstance } from '../layout/model.ts'
-import { updateNode } from '../layout/model.ts'
-import { createScopeMenu } from '../layout/scope-menu.ts'
+import { createWorkspaceBindingMenu } from './binding-menu.ts'
 import { workspace } from '../workspace/contract.ts'
 import type { createResourceNavigation } from './navigation.ts'
 
 export function createWorkspaceTabs(
   navigation: ReturnType<typeof createResourceNavigation>,
-  catalog: LayoutCatalog,
   base: () => { workspace: GlobalWorkspace; alwaysVisible: boolean },
-  areaTypes: () => ReadonlyMap<string, AreaType>,
+  operations: () => FileOperations,
+  filesystem: () => FileSystemService,
   report: (error: unknown) => void,
 ) {
   return factory({
@@ -23,23 +21,16 @@ export function createWorkspaceTabs(
       strip.setAttribute('aria-label', 'Open workspaces')
       let scopePanel: HTMLElement | undefined
 
-      function attachScopeMenu(button: HTMLButtonElement, target: () => WorkspaceInstance) {
+      const pickers = document.createElement('div')
+      pickers.hidden = true
+
+      function attachScopeMenu(
+        button: HTMLButtonElement, instance: WorkspaceInstance, global: GlobalWorkspace, editable: boolean,
+      ) {
         button.addEventListener('contextmenu', (event) => openAfterContextClick(event, button, (point) => {
           scopePanel?.remove()
-          const instance = target()
-          const menu = createScopeMenu({
-            workspace: instance,
-            global: catalog.global.peek(),
-            types: areaTypes(),
-            choose: catalog.canEdit(instance) ? (area, type) => {
-              try {
-                catalog.edit(instance.id, (root) => updateNode(root, area.id, (node) =>
-                  node.kind === 'area' ? { ...node, areaType: type.id } : node))
-              } catch (error) {
-                report(error)
-              }
-            } : undefined,
-          })
+          const menu = createWorkspaceBindingMenu(instance, global, pickers, operations, filesystem, report,
+            editable ? navigation : undefined)
           menu.panel.addEventListener('toggle', () => {
             if (!menu.panel.matches(':popover-open')) menu.panel.remove()
           })
@@ -58,17 +49,19 @@ export function createWorkspaceTabs(
           ? (document.activeElement as HTMLElement).dataset.workspaceTarget : undefined
         const globalButton = menuButton(global.name, () => navigation.select())
         globalButton.dataset.workspaceTarget = 'global'
-        attachScopeMenu(globalButton, () => global)
+        attachScopeMenu(globalButton, global, global, false)
         if (!current) globalButton.setAttribute('aria-current', 'page')
         const groups = items.map((instance) => {
           const group = document.createElement('span')
           group.className = 'workspace-tab'
           const button = menuButton(instance.name, () => navigation.select(instance.id))
-          const folder = instance.resource.kind === 'file' ? instance.resource.folder : undefined
-          button.title = [instance.typeLabel, folder?.name, instance.resource.path.join('/') || instance.name]
-            .filter(Boolean).join(' · ')
+          if (instance.scope !== 'global') {
+            const folder = instance.resource.kind === 'file' ? instance.resource.folder : undefined
+            button.title = [instance.typeLabel, folder?.name, instance.resource.path.join('/') || instance.name]
+              .filter(Boolean).join(' · ')
+          }
           button.dataset.workspaceTarget = instance.id
-          attachScopeMenu(button, () => instance)
+          attachScopeMenu(button, instance, global, true)
           if (current?.id === instance.id) button.setAttribute('aria-current', 'page')
           const close = menuButton('×', () => {
             navigation.close(instance.id)
@@ -81,7 +74,7 @@ export function createWorkspaceTabs(
           group.append(button, close)
           return group
         })
-        strip.replaceChildren(globalButton, ...groups)
+        strip.replaceChildren(globalButton, ...groups, pickers)
         if (focused) untracked(() => {
           Array.from(strip.querySelectorAll('button')).find((button) => button.dataset.workspaceTarget === focused)?.focus()
         })

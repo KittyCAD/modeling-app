@@ -52,3 +52,30 @@ test('a project response arriving after sign-out cannot open a tab', async () =>
   await pending
   assert.equal(navigation.instances.value.length, 0)
 })
+
+test('clearing and narrowing a binding keep the same tab', async () => {
+  const { navigation } = fixture()
+  const boundFile = { ...file, folder: project }
+  await navigation.service.open(boundFile)
+  const id = navigation.current.peek()!.id
+  await navigation.service.open(local)
+  const localId = navigation.current.peek()!.id
+
+  await navigation.clearBinding(id)
+  assert.equal(navigation.current.peek()?.scope, 'folder')
+  assert.equal(navigation.current.peek()?.name, 'Bracket')
+  assert.deepEqual(navigation.instances.value.map((tab) => tab.id), [id, localId])
+
+  await navigation.rebind(id, boundFile)
+  assert.equal(navigation.current.peek()?.scope, 'file')
+  assert.equal(navigation.current.peek()?.name, 'main.kcl')
+  assert.deepEqual(navigation.instances.value.map((tab) => tab.id), [id, localId])
+
+  await navigation.clearBinding(id)
+  await navigation.clearBinding(id)
+  assert.equal(navigation.current.peek()?.scope, 'global')
+  assert.deepEqual(navigation.instances.value.map((tab) => tab.id), [id, localId])
+  await navigation.rebind(id, boundFile)
+  assert.equal(navigation.current.peek()?.id, id)
+  assert.equal(navigation.current.peek()?.scope, 'file')
+})

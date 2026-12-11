@@ -70,8 +70,10 @@ Drag a divider or focus it and use the arrow keys to resize. Double-click
 the divider or press Enter to collapse the second side. Shift+Enter
 collapses the first side. The collapsed rail restores the previous split
 size. The icon and label in each area header open its scope menu. Right-click
-a workspace tab to manage the areas in that workspace from the same menu.
-The choices are grouped by the scopes that workspace has bound. Editable
+a workspace tab to manage its binding. **Clear binding** steps back from
+a file to its parent folder or project, and from a folder to Global scope.
+Browse a bound folder or choose a local resource to rebind the same tab.
+Area choices are grouped by the scopes available in that workspace. Editable
 workspaces can also split or close areas. Resource layout edits last while
 the tab is open. Area types and their optional icon factories come from
 the `workspace.areaTypes` facet.

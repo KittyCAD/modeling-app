@@ -39,8 +39,9 @@ export function mountLayout(
     const global = catalog.global.value
     const contributions = registered.value
     const types = availableAreaTypes(contributions, workspace, global)
-    if (workspace.id !== previousWorkspace?.id || (workspace.scope !== 'global'
-      && (previousWorkspace.scope === 'global' || workspace.resource !== previousWorkspace.resource))) {
+    if (!previousWorkspace || workspace.id !== previousWorkspace.id || workspace.scope !== previousWorkspace.scope
+      || (workspace.scope !== 'global' && previousWorkspace.scope !== 'global'
+        && workspace.resource !== previousWorkspace.resource)) {
       for (const area of mounted.values()) release(area)
       mounted.clear()
     }

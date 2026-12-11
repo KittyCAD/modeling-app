@@ -59,13 +59,18 @@ export function mount(host: HTMLElement, {
     if (!operations) throw new Error('File operations are unavailable.')
     return operations
   }
+  function requiredFileSystem() {
+    const filesystem = registry.read(workspace.fileSystemService)
+    if (!filesystem) throw new Error('The file system is unavailable.')
+    return filesystem
+  }
   const resources = createResourceNavigation(() => ({
     files: registry.read(workspace.fileWorkspaces),
     folders: registry.read(workspace.folderWorkspaces),
   }), requiredOperations, recents)
   const active = computed(() => resources.current.value
     ?? (auth.state.value.status === 'signed-in' ? undefined : signedOutWorkspace))
-  const catalog = createWorkspaceCatalog(undefined, active, homebase, resources.editLayout)
+  const catalog = createWorkspaceCatalog(undefined, active, homebase, resources)
   let report: (error: unknown) => void = () => {}
   const api = createExtensionApi(settings)
   let controls: ReturnType<typeof mountControlDialogs> | undefined
@@ -81,18 +86,14 @@ export function mount(host: HTMLElement, {
     createDemoControls(runtime),
     createLayoutExtension(catalog),
     createCloudLibrariesExtension(auth, resources.service),
-    createWorkspaceTabs(resources, catalog, () => auth.state.value.status === 'signed-in'
+    createWorkspaceTabs(resources, () => auth.state.value.status === 'signed-in'
       ? { workspace: catalog.global.value, alwaysVisible: true }
       : { workspace: signedOutWorkspace, alwaysVisible: false },
-    () => registry.read(workspace.areaTypes), (error) => report(error)),
+    requiredOperations, requiredFileSystem, (error) => report(error)),
     createFileSystemExtension(),
     createResourceWorkspaceExtension(resources, requiredOperations),
     zooProjectExtension,
-    createRecentsExtension(recents, () => {
-      const filesystem = registry.read(workspace.fileSystemService)
-      if (!filesystem) throw new Error('The file system is unavailable.')
-      return filesystem
-    }, resources.service, (error) => report(error)),
+    createRecentsExtension(recents, requiredFileSystem, resources.service, (error) => report(error)),
     factory({
       create: () => ({ exports: undefined, items: [contribute(workspace.identityProviders, zooIdentity)] }),
     }),

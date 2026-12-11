@@ -133,3 +133,9 @@
 .scope-menu-group { display: grid; min-width: 0; gap: 2px; padding-block: var(--space-1); }
 .scope-menu-group + .scope-menu-group { border-top: 1px solid var(--border); }
 .scope-menu-group > small { padding-inline: var(--space-2); color: var(--muted-foreground); }
+
+.scope-menu-group > button > small {
+  margin-inline-start: auto;
+  padding-inline-start: var(--space-2);
+  color: var(--muted-foreground);
+}

@@ -2,7 +2,7 @@ import { bindArea } from './contract.ts'
 import type { AreaBinding, AreaType } from './contract.ts'
 import { layoutIcon } from './icons.ts'
 import { createPopover, menuButton } from './menu.ts'
-import type { Area, GlobalWorkspace, LayoutNode, WorkspaceInstance, WorkspaceScope } from './model.ts'
+import type { Area, GlobalWorkspace, WorkspaceInstance, WorkspaceScope } from './model.ts'
 
 const scopeOrder: readonly WorkspaceScope[] = ['global', 'folder', 'file']
 
@@ -38,11 +38,26 @@ function scopeName(binding: AreaBinding) {
   return binding.scope === 'global' ? binding.workspace.name : binding.resource.name
 }
 
-function leafAreas(node: LayoutNode): readonly Area[] {
-  switch (node.kind) {
-    case 'area': return [node]
-    case 'split': return [...leafAreas(node.first), ...leafAreas(node.second)]
-    case 'tabs': return node.children.flatMap(leafAreas)
+export function createBindingMenu(label: string, binding?: AreaBinding) {
+  const menu = createPopover()
+  menu.panel.classList.add('scope-menu')
+  menu.panel.tabIndex = -1
+  menu.panel.setAttribute('aria-label', label)
+  const description = document.createElement('p')
+  description.className = 'scope-menu-description'
+  description.textContent = binding ? `${scopeLabel(binding)} · ${scopeName(binding)}` : 'Scope unavailable'
+  menu.panel.append(description)
+  let anchor: HTMLElement | undefined
+  return {
+    ...menu,
+    open(target: HTMLElement, point?: { x: number; y: number }) {
+      anchor = target
+      menu.open(target, point)
+    },
+    finish() {
+      menu.close()
+      anchor?.focus()
+    },
   }
 }
 
@@ -50,78 +65,34 @@ interface MenuOptions {
   readonly workspace: WorkspaceInstance
   readonly global: GlobalWorkspace
   readonly types: ReadonlyMap<string, AreaType>
-  readonly area?: Area
+  readonly area: Area
   readonly choose?: (area: Area, type: AreaType) => void
 }
 
-export function createScopeMenu(options: MenuOptions) {
-  const { workspace, global, area, choose } = options
-  const menu = createPopover()
-  menu.panel.classList.add('scope-menu')
-  menu.panel.tabIndex = -1
-  const available = availableAreaTypes(options.types, workspace, global)
-  menu.panel.setAttribute('aria-label', area ? 'Area scope' : 'Workspace scopes')
-
-  function addAreaControls(host: HTMLElement, current: Area) {
-    const bound = available.get(current.areaType)
-    const description = document.createElement('p')
-    description.className = 'scope-menu-description'
-    description.textContent = bound
-      ? `${scopeLabel(bound.binding)} · ${scopeName(bound.binding)}`
-      : 'Scope unavailable'
-    host.append(description)
-    if (!choose) return
-    for (const scope of scopeOrder) {
-      const choices = [...available.values()].filter(({ binding }) => binding.scope === scope)
-      if (!choices.length) continue
-      const group = document.createElement('div')
-      group.className = 'scope-menu-group'
-      group.setAttribute('role', 'group')
-      group.setAttribute('aria-label', scopeLabel(choices[0].binding))
-      const heading = document.createElement('small')
-      heading.textContent = scopeLabel(choices[0].binding)
-      group.append(heading)
-      for (const { type } of choices) {
-        const button = menuButton(type.label, () => {
-          menu.close()
-          anchor?.focus()
-          choose?.(current, type)
-        })
-        labelArea(button, type, type.label)
-        button.setAttribute('aria-pressed', String(type.id === current.areaType))
-        group.append(button)
-      }
-      host.append(group)
+export function createScopeMenu({ workspace, global, types, area, choose }: MenuOptions) {
+  const available = availableAreaTypes(types, workspace, global)
+  const menu = createBindingMenu('Area scope', available.get(area.areaType)?.binding)
+  if (!choose) return menu
+  for (const scope of scopeOrder) {
+    const choices = [...available.values()].filter(({ binding }) => binding.scope === scope)
+    if (!choices.length) continue
+    const group = document.createElement('div')
+    group.className = 'scope-menu-group'
+    group.setAttribute('role', 'group')
+    group.setAttribute('aria-label', scopeLabel(choices[0].binding))
+    const heading = document.createElement('small')
+    heading.textContent = scopeLabel(choices[0].binding)
+    group.append(heading)
+    for (const { type } of choices) {
+      const button = menuButton(type.label, () => {
+        menu.finish()
+        choose(area, type)
+      })
+      labelArea(button, type, type.label)
+      button.setAttribute('aria-pressed', String(type.id === area.areaType))
+      group.append(button)
     }
+    menu.panel.append(group)
   }
-
-  let anchor: HTMLElement | undefined
-  if (area) addAreaControls(menu.panel, area)
-  else {
-    const title = document.createElement('strong')
-    title.textContent = workspace.name
-    const description = document.createElement('p')
-    description.className = 'scope-menu-description'
-    description.textContent = scopeOrder.flatMap((scope) => {
-      const binding = bindArea(workspace, global, scope)
-      return binding ? [`${scopeLabel(binding)} · ${scopeName(binding)}`] : []
-    }).join(' / ')
-    menu.panel.append(title, description)
-    for (const leaf of leafAreas(workspace.root)) {
-      const details = document.createElement('details')
-      const summary = document.createElement('summary')
-      summary.textContent = available.get(leaf.areaType)?.type.label ?? leaf.areaType
-      details.append(summary)
-      addAreaControls(details, leaf)
-      menu.panel.append(details)
-    }
-  }
-
-  return {
-    ...menu,
-    open(target: HTMLElement, point?: { x: number; y: number }) {
-      anchor = target
-      menu.open(target, point)
-    },
-  }
+  return menu
 }
