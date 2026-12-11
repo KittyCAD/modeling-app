@@ -1273,7 +1273,7 @@ test(
 )
 
 test(
-  'Nested directories in project without main.kcl do not create main.kcl',
+  'An earlier docs folder does not hide nested KCL files or create main.kcl',
   {
     tag: '@desktop',
   },
@@ -1291,6 +1291,12 @@ test(
   ) => {
     let testDir: string | undefined
     await folderSetupFn(async (dir) => {
+      const docs = path.join(dir, 'router-template-slate', 'docs')
+      await fs.mkdir(docs, { recursive: true })
+      await fs.writeFile(
+        path.join(docs, 'README.md'),
+        new TextEncoder().encode('# Project notes')
+      )
       await fs.mkdir(path.join(dir, 'router-template-slate', 'nested'), {
         recursive: true,
       })
@@ -1336,13 +1342,19 @@ test(
     // See the bracket
     await expect(filesPane.getByText('bracket.kcl')).toBeVisible()
 
-    // No main.kcl file is created in the nested directory.
+    // Existing KCL is used without creating an entrypoint anywhere.
     expect(testDir).toBeDefined()
     if (testDir !== undefined) {
       await expect(
         fs.stat(
           path.join(testDir, 'router-template-slate', 'nested', 'main.kcl')
         )
+      ).rejects.toThrow()
+      await expect(
+        fs.stat(path.join(testDir, 'router-template-slate', 'docs', 'main.kcl'))
+      ).rejects.toThrow()
+      await expect(
+        fs.stat(path.join(testDir, 'router-template-slate', 'main.kcl'))
       ).rejects.toThrow()
     }
   }

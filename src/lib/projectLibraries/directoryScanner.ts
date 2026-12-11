@@ -126,6 +126,8 @@ export async function readProjectsFromProjectDirectory({
     )
     if (
       project.kcl_file_count === 0 &&
+      !project.title &&
+      !project.projectId &&
       project.readWriteAccess &&
       canReadWriteProjectDirectory
     ) {
