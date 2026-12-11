@@ -31,6 +31,7 @@ use crate::std::DEFAULT_TOLERANCE_MM;
 use crate::std::args::TyF64;
 use crate::std::args::coerce_geometry_array;
 use crate::std::edge;
+use crate::std::extrude::after_surface_creation;
 use crate::std::sketch::FaceTag;
 use crate::std::solid_consumption::record_consumed_solids;
 
@@ -475,9 +476,65 @@ async fn inner_join(
     }
 }
 
+/// Fill a closed boundary of swept-body edges with a planar surface.
+pub async fn planar_surface(exec_state: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+    let edges: Vec<KclValue> = args.get_unlabeled_kw_arg(
+        "curves",
+        &RuntimeType::Array(Box::new(RuntimeType::edge()), ArrayLen::Minimum(1)),
+        exec_state,
+    )?;
+    let curve_ids = edges
+        .into_iter()
+        .map(|edge| match edge {
+            KclValue::Uuid { value, .. } => Ok(value),
+            _ => Err(KclError::new_type(KclErrorDetails::new(
+                "Pass body edges using `edgeId(...)`.".to_owned(),
+                vec![args.source_range],
+            ))),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let tolerance: Option<TyF64> = args.get_kw_arg_opt("tolerance", &RuntimeType::length(), exec_state)?;
+    let tolerance = LengthUnit(
+        tolerance
+            .as_ref()
+            .map(|t| t.unwrap_to_mm())
+            .unwrap_or(DEFAULT_TOLERANCE_MM),
+    );
+
+    let response = exec_state
+        .send_modeling_cmd(
+            ModelingCmdMeta::from_args(exec_state, &args),
+            ModelingCmd::from(
+                mcmd::CreatePlanarSurface::builder()
+                    .curve_ids(curve_ids)
+                    .tolerance(tolerance)
+                    .build(),
+            ),
+        )
+        .await?;
+    let OkWebSocketResponseData::Modeling {
+        modeling_response: OkModelingCmdResponse::CreatePlanarSurface(result),
+    } = response
+    else {
+        return Err(KclError::new_engine(KclErrorDetails::new(
+            format!("Expected CreatePlanarSurface response, got {response:?}"),
+            vec![args.source_range],
+        )));
+    };
+    let [surface_id] = result.surfaces.as_slice() else {
+        return Err(KclError::new_semantic(KclErrorDetails::new(
+            "Pass one closed loop of coplanar body edges.".to_owned(),
+            vec![args.source_range],
+        )));
+    };
+
+    let surface = after_surface_creation((*surface_id).into(), None, exec_state, &args).await?;
+    Ok(vec![surface].into())
+}
+
 #[cfg(test)]
 mod tests {
-    use crate::errors::KclError;
+    use super::*;
     use crate::execution::MockConfig;
     use crate::execution::parse_execute;
 
@@ -539,6 +596,43 @@ __BLEND_CALL__
             let err = parse_execute(call).await.unwrap_err();
             assert!(err.message().contains("an array of 2"), "{err:?}");
         }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn planar_surface_uses_edge_ids_and_the_surface_response() {
+        let result = parse_execute(
+            r#"
+@settings(kclVersion = 3.0, experimentalFeatures = allow)
+profile = sketch(on = XY) {
+  circle1 = circle(start = [2mm, 0mm], center = [0mm, 0mm])
+}
+selected = region(segments = [profile.circle1])
+body = extrude(selected, length = 5mm, bodyType = SURFACE)
+rim = edgeId(body, index = 0)
+surfaces = planarSurface([rim], tolerance = 0.01mm)
+"#,
+        )
+        .await
+        .unwrap();
+        let (command_id, params) = result
+            .root_module_artifact_commands()
+            .iter()
+            .find_map(|command| match &command.command {
+                ModelingCmd::CreatePlanarSurface(params) => Some((command.cmd_id, params)),
+                _ => None,
+            })
+            .unwrap();
+        let KclValue::Uuid { value: rim, .. } = result.variable("rim") else {
+            panic!("expected a body edge ID");
+        };
+        assert_eq!(params.curve_ids, [rim]);
+        assert_eq!(params.tolerance, LengthUnit(0.01));
+        let surfaces = result.variable("surfaces").into_array();
+        let [KclValue::Solid { value }] = surfaces.as_slice() else {
+            panic!("expected one surface body");
+        };
+        assert_ne!(value.id, command_id);
+        assert_eq!(value.artifact_id, value.id.into());
     }
 
     #[tokio::test(flavor = "multi_thread")]
