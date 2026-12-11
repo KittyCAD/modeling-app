@@ -1,7 +1,7 @@
 import type { ProjectMenuGroup } from '@src/lib/projectSession/next/ProjectMenu/grouping'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { Facet } from 'plankton'
-import { createContext, type ComponentType } from 'react'
+import type { ComponentType } from 'react'
 
 /** Menu actions receive the captured project session, independently of the legacy project context. */
 export interface ProjectMenuItemProps {
@@ -19,11 +19,6 @@ export interface ProjectMenuItem {
   order?: number
   Component: ComponentType<ProjectMenuItemProps>
 }
-
-/** Identifies the project rendered by the header, including during a session switch. */
-export const ProjectMenuSessionContext = createContext<
-  OpenProjectSession | undefined
->(undefined)
 
 export const projectMenuItemsFacet = new Facet<
   ProjectMenuItem,
