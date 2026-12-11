@@ -1,10 +1,13 @@
 use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
+use std::io;
+use std::io::Write;
 use std::path::PathBuf;
 use std::str::FromStr;
 use std::time::Instant;
 
+use gltf::json::Value;
 use image::DynamicImage;
 use image::ImageFormat;
 use image::Rgba;
@@ -89,16 +92,50 @@ struct BatchRenderOptions {
 /// Returns an error if the GLB or its required Zoo B-rep data cannot be parsed
 /// or rendered.
 pub fn render(glb: &[u8], image_options: ImageOptions) -> Result<DynamicImage, String> {
-    let (edges, gltf) = parse_glb(glb)?;
-    let view = ViewProjection::from_model(&gltf, &edges, image_options.size().x, image_options.size().y)?;
+    let image_size = image_options.size();
+    let (edges, gltf) = parse_glb(glb, None)?;
+    let view = ViewProjection::from_model(&gltf, &edges, image_size.x, image_size.y)?;
     render_image(gltf, &edges, view).map(DynamicImage::ImageRgba8)
 }
 
-fn parse_glb(glb: &[u8]) -> Result<(BrepRenderData, gltf::Gltf), String> {
-    let gltf = gltf::Gltf::from_slice(glb).map_err(|error| format!("could not read B-rep data from GLB: {error}"))?;
+fn parse_glb(glb: &[u8], extras_output: Option<&mut dyn Write>) -> Result<(BrepRenderData, gltf::Gltf), String> {
+    let mut gltf =
+        gltf::Gltf::from_slice(glb).map_err(|error| format!("could not read B-rep data from GLB: {error}"))?;
+    if let Some(output) = extras_output {
+        let root = gltf.document.into_json();
+        let json = root
+            .to_value()
+            .map_err(|error| format!("could not inspect GLB extras: {error}"))?;
+        write_extras(&json, "", output).map_err(|error| format!("could not report GLB extras: {error}"))?;
+        gltf.document = gltf::Document::from_json_without_validation(root);
+    }
     let edges = BrepRenderData::from_document(&gltf.document)
         .map_err(|error| format!("could not sample B-rep data from GLB: {error}"))?;
     Ok((edges, gltf))
+}
+
+fn write_extras(json: &Value, path: &str, output: &mut dyn Write) -> io::Result<()> {
+    match json {
+        Value::Object(fields) => {
+            for (key, value) in fields {
+                let path = format!("{path}/{}", key.replace('~', "~0").replace('/', "~1"));
+                if key == "extras" {
+                    writeln!(output, "GLB extras at {path} = {value}")?;
+                } else if value.is_object() || value.is_array() {
+                    write_extras(value, &path, output)?;
+                }
+            }
+        }
+        Value::Array(items) => {
+            for (index, value) in items.iter().enumerate() {
+                if value.is_object() || value.is_array() {
+                    write_extras(value, &format!("{path}/{index}"), output)?;
+                }
+            }
+        }
+        _ => (),
+    }
+    Ok(())
 }
 
 fn render_image(gltf: gltf::Gltf, edges: &BrepRenderData, view: ViewProjection) -> Result<RgbaImage, String> {
@@ -121,7 +158,7 @@ pub fn render_from_disk(args: Vec<OsString>) -> Result<(), String> {
         return Ok(());
     };
     let bytes = fs::read(&options.glb).map_err(|error| format!("could not read {}: {error}", options.glb.display()))?;
-    let (edges, gltf) = parse_glb(&bytes)?;
+    let (edges, gltf) = parse_glb(&bytes, Some(&mut io::stderr().lock()))?;
     let image_size = options.image_options.size();
 
     let render_started = Instant::now();
@@ -946,27 +983,41 @@ mod tests {
     #[test]
     fn renders_glb_with_typed_brep_extension() {
         let bytes = triangle_glb(&square_triangles(), 1.0, r#"{"mesh":0}"#);
+        let mut extras_output = Vec::new();
         assert!(
-            parse_glb(&bytes)
+            parse_glb(&bytes, Some(&mut extras_output))
                 .err()
                 .unwrap()
                 .contains("KITTYCAD_boundary_representation")
         );
+        assert!(extras_output.is_empty());
         let mut glb = gltf::binary::Glb::from_slice(&bytes).unwrap();
         let mut json: serde_json::Value = serde_json::from_slice(&glb.json).unwrap();
+        json["extras"] = serde_json::json!({"source": "test"});
+        json["meshes"][0]["primitives"][0]["extras"] = serde_json::json!({"KITTYCAD": {"faceIndex": 0}});
         json["extensionsRequired"] = serde_json::json!(["KITTYCAD_boundary_representation"]);
         json["extensionsUsed"] = serde_json::json!(["KITTYCAD_boundary_representation"]);
         json["extensions"] = serde_json::json!({"KITTYCAD_boundary_representation": {
             "vertices": [[-0.01, -0.01, 0], [0.01, -0.01, 0]],
             "edges": [{"curve": [0, 1], "start": 0, "end": 1, "t": [0, 0.02]}],
-            "curves3D": [{"type": "line", "line": {"origin": [-0.01, -0.01, 0], "direction": [1, 0, 0]}}]
+            "curves3D": [{"type": "line", "line": {"origin": [-0.01, -0.01, 0], "direction": [1, 0, 0]}}],
+            "solids": [{"shells": [], "extras": {"KITTYCAD": {"material": 0}}}]
         }});
         glb.json = serde_json::to_vec(&json).unwrap().into();
         let bytes = glb.to_vec().unwrap();
+        parse_glb(&bytes, Some(&mut extras_output)).unwrap();
+        let extras_output = String::from_utf8(extras_output).unwrap();
+        assert_eq!(extras_output.lines().count(), 3);
+        assert!(extras_output.contains(r#"GLB extras at /extras = {"source":"test"}"#));
+        assert!(extras_output.contains(r#"/meshes/0/primitives/0/extras = {"KITTYCAD":{"faceIndex":0}}"#));
+        assert!(
+            extras_output
+                .contains(r#"/KITTYCAD_boundary_representation/solids/0/extras = {"KITTYCAD":{"material":0}}"#)
+        );
         let image = render(&bytes, ImageOptions::default()).unwrap().into_rgba8();
         assert!(image.pixels().any(|pixel| *pixel == EDGE_COLOR));
         assert!(image.pixels().any(|pixel| *pixel == SILHOUETTE_COLOR));
-        assert!(parse_glb(&bytes[..bytes.len() - 8]).is_err());
+        assert!(parse_glb(&bytes[..bytes.len() - 8], None).is_err());
     }
 
     #[test]
