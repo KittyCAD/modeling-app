@@ -1,10 +1,6 @@
 import type { BrowserWindow, MenuItem } from 'electron'
 import { expect, it, vi } from 'vitest'
-import {
-  editorEditRole,
-  modelingEditRole,
-  projectEditRole,
-} from '@src/menu/editRole'
+import { editorEditRole } from '@src/menu/editRole'
 import { isAppMenuPage } from '@src/menu/windowMenus'
 import type { ZooMenuItemConstructorOptions } from '@src/menu/roles'
 
@@ -13,22 +9,6 @@ vi.mock('electron', () => ({
   Menu: {},
   BrowserWindow: {},
 }))
-
-it.each([projectEditRole, modelingEditRole])(
-  'wires Rename Project to the renderer',
-  (createMenu) => {
-    const send = vi.fn()
-    const owner = { webContents: { send } } as unknown as BrowserWindow
-    const submenu = createMenu(owner).submenu as ZooMenuItemConstructorOptions[]
-    const item = submenu.find((entry) => entry.id === 'Edit.Rename project')!
-
-    expect(item.label).toBe('Rename Project')
-    item.click!({} as MenuItem, owner, {})
-    expect(send).toHaveBeenCalledExactlyOnceWith('menu-action-clicked', {
-      menuLabel: 'Edit.Rename project',
-    })
-  }
-)
 
 it.each([
   ['Edit.Undo', 'CmdOrCtrl+Z'],

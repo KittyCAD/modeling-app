@@ -738,6 +738,7 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
     folderSetupFn,
   }, testInfo) => {
     const projectName = `my_project_to_rename`
+    const projectTitle = 'Project to rename'
     const { dir } = await folderSetupFn(async (dir) => {
       await fs.mkdir(`${dir}/${projectName}`, { recursive: true })
       const testFileData = await nodeFs.readFile(
@@ -747,16 +748,16 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
         `${dir}/${projectName}/main.kcl`,
         new Uint8Array(testFileData)
       )
+      await fs.writeFile(
+        `${dir}/${projectName}/project.toml`,
+        new TextEncoder().encode(`title = "${projectTitle}"\n`)
+      )
     })
 
     // Constants and locators
     const projectHomeLink = page.getByTestId('project-link')
 
-    const commandButton = page.getByRole('button', { name: 'Commands' })
-    const commandOption = page.getByRole('option', {
-      name: 'rename project',
-    })
-    const projectNameOption = page.getByRole('option', { name: projectName })
+    const projectSidebarToggle = page.getByTestId('project-sidebar-toggle')
     const projectRenamedName = `my_project_after_rename_from_project`
     const commandContinueButton = page.getByRole('button', {
       name: 'Continue',
@@ -771,14 +772,12 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
       await scene.settled()
     })
 
-    await test.step(`Run rename command via command palette`, async () => {
-      await commandButton.click()
-      await commandOption.click()
-      await projectNameOption.click()
+    await test.step('Rename from the project menu', async () => {
+      await projectSidebarToggle.click()
+      await page.getByRole('button', { name: 'Rename project' }).click()
 
-      // Fill in the new project name
       const newNameInput = page.getByTestId('cmd-bar-arg-value')
-      await expect(newNameInput).toBeVisible()
+      await expect(newNameInput).toHaveValue(projectTitle)
       await newNameInput.fill(projectRenamedName)
 
       await expect(commandContinueButton).toBeVisible()
@@ -789,7 +788,6 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
       await expect(toastMessage).toBeVisible()
     })
 
-    const projectSidebarToggle = page.getByTestId('project-sidebar-toggle')
     await test.step(`Check the project was renamed (check breadcrumb)`, async () => {
       await expect(projectSidebarToggle).toBeVisible()
       await expect(projectSidebarToggle).toContainText(projectRenamedName)

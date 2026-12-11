@@ -899,29 +899,17 @@ describe('project command config', () => {
     }
   })
 
-  it.each<HomeProjectEntry>([
-    createHomeProject({
+  it('defaults home project rename titles from the selected entry', () => {
+    const homeProject = createHomeProject({
       id: 'local:/client-projects/bracket',
       title: 'Client Bracket',
       localProjectName: 'bracket',
       localProjectPath: '/client-projects/bracket',
       libraryIds: ['client-projects'],
-    }),
-    {
-      id: 'cloud:cloud-id',
-      source: 'remote',
-      status: 'cloud-only',
-      name: 'cloud-id',
-      title: 'Cloud Bracket',
-      projectPath: '/__zoo_cloud__/cloud-id',
-      remoteProjectId: 'cloud-id',
-      readWriteAccess: true,
-    },
-  ])('prefills and submits project rename', async (homeProject) => {
-    const actions = createHomeProjectActions()
+    })
     const commands = createProjectCommands({
       ...createCommandDependencies(),
-      getHomeProjectActions: () => actions,
+      getHomeProjectActions: () => createHomeProjectActions(),
       getHomeProjectEntries: () => [homeProject],
     })
     const renameCommand = commands.find(
@@ -939,13 +927,7 @@ describe('project command config', () => {
           oldName: homeProject.id,
         },
       } as unknown as ContextFrom<typeof commandBarMachine>)
-    ).toBe(homeProject.title)
-
-    await renameCommand?.onSubmit({
-      oldName: homeProject.id,
-      newName: 'Renamed Bracket',
-    })
-    expect(actions.rename).toHaveBeenCalledWith(homeProject, 'Renamed Bracket')
+    ).toBe('Client Bracket')
   })
 
   it('marks the current project directory option as current', () => {

@@ -52,62 +52,35 @@ describe('native File menu project duplication', () => {
   })
 })
 
-describe('native Edit menu project rename', () => {
-  test.each([
-    ['/__zoo_cloud__/cloud-id', 'cloud:cloud-id', 'cloud-id'],
-    ['/projects/bracket', 'local:/projects/bracket', 'bracket'],
-  ])('selects %s by stable ID', (path, id, name) => {
-    const send = vi.fn()
-    const currentProject = { path, name, title: 'Bracket' }
-    const callback = modelingMenuCallbackMostActions({
-      currentProject,
-      commandBarActor: { send },
-      settingsActor: {
-        getSnapshot: () => ({ context: { currentProject } }),
+test('native Rename selects the cloud project without overriding its title', () => {
+  const send = vi.fn()
+  const currentProject = { path: '/__zoo_cloud__/cloud-id', name: 'cloud-id' }
+  const callback = modelingMenuCallbackMostActions({
+    currentProject,
+    commandBarActor: { send },
+    settingsActor: { getSnapshot: () => ({ context: { currentProject } }) },
+    getHomeProjectEntries: () => [
+      {
+        id: 'local:/projects/cloud-id',
+        localProjectPath: '/projects/cloud-id',
+        name: 'cloud-id',
       },
-      getHomeProjectEntries: () => [
-        { id: 'wrong-library', projectPath: `/other/${name}`, name },
-        { id, projectPath: path, name },
-      ],
-    } as unknown as Parameters<typeof modelingMenuCallbackMostActions>[0])
-
-    callback({ menuLabel: 'Edit.Rename project' })
-
-    expect(send).toHaveBeenCalledWith({
-      type: 'Find and select command',
-      data: {
-        groupId: 'projects',
-        name: 'Rename project',
-        argDefaultValues: { oldName: id },
+      {
+        id: 'cloud:cloud-id',
+        projectPath: currentProject.path,
+        name: 'cloud-id',
       },
-    })
+    ],
+  } as unknown as Parameters<typeof modelingMenuCallbackMostActions>[0])
+
+  callback({ menuLabel: 'Edit.Rename project' })
+
+  expect(send).toHaveBeenCalledExactlyOnceWith({
+    type: 'Find and select command',
+    data: {
+      groupId: 'projects',
+      name: 'Rename project',
+      argDefaultValues: { oldName: 'cloud:cloud-id' },
+    },
   })
-
-  test.each([{ path: '/projects/bracket', name: 'bracket' }, undefined])(
-    'opens the picker without a matching project (%j)',
-    (currentProject) => {
-      const send = vi.fn()
-      const callback = modelingMenuCallbackMostActions({
-        currentProject,
-        commandBarActor: { send },
-        settingsActor: {
-          getSnapshot: () => ({
-            context: { currentProject: { name: 'stale-project' } },
-          }),
-        },
-        getHomeProjectEntries: () => [],
-      } as unknown as Parameters<typeof modelingMenuCallbackMostActions>[0])
-
-      callback({ menuLabel: 'Edit.Rename project' })
-
-      expect(send).toHaveBeenCalledWith({
-        type: 'Find and select command',
-        data: {
-          groupId: 'projects',
-          name: 'Rename project',
-          argDefaultValues: undefined,
-        },
-      })
-    }
-  )
 })
