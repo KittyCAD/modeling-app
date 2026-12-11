@@ -1,6 +1,11 @@
 import { setupEngineTestWorld } from '@src/test-setup/engineTestWorld'
 import type { KclManager } from '@src/lang/KclManager'
-import { addFlipSurface, addJoinSurfaces } from '@src/lang/modifyAst/surfaces'
+import { mockExecAstAndReportErrors } from '@src/lang/modelingWorkflows'
+import {
+  addFlipSurface,
+  addJoinSurfaces,
+  addPlanarSurface,
+} from '@src/lang/modifyAst/surfaces'
 import { type Artifact, recast } from '@src/lang/wasm'
 import type RustContext from '@src/lib/rustContext'
 import {
@@ -11,6 +16,7 @@ import {
 } from '@src/lib/testHelpers'
 import { err } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { Selection } from '@src/machines/modelingSharedTypes'
 import { describe, expect, it } from 'vitest'
 
 let instanceInThisFile: ModuleType = null!
@@ -358,5 +364,123 @@ blend005 = blend([
       expect(newCode).toContain(`${code}\n${expectedNewLine}`)
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
     })
+  })
+})
+
+describe('addPlanarSurface', () => {
+  const circle = `@settings(experimentalFeatures = allow, kclVersion = 3.0)
+sketch001 = sketch(on = XY) {
+  circle1 = circle(start = [10mm, 0mm], center = [0mm, 0mm])
+}`
+
+  async function setup(code = circle) {
+    return getAstAndArtifactGraph(
+      code,
+      instanceInThisFile,
+      kclManagerInThisFile
+    )
+  }
+
+  it('preserves the selected clone and all Face API disambiguators', async () => {
+    const { ast, artifactGraph } = await setup(`${circle}
+region001 = region(segments = [sketch001.circle1])
+original = extrude(region001, length = 5mm)
+selected = clone(original) |> translate(x = 25mm)`)
+    const body = [...artifactGraph.values()].findLast(
+      (artifact) => artifact.type === 'sweep'
+    )
+    if (body?.type !== 'sweep') throw new Error('Missing body')
+    const faces = body.surfaceIds.map((id) => artifactGraph.get(id))
+    const wall = faces.find((face) => face?.type === 'wall')
+    const cap = faces.find(
+      (face) => face?.type === 'cap' && face.subType === 'end'
+    )
+    if (!wall || !cap) throw new Error('Missing body faces')
+    const selection: Selection = {
+      entityRef: {
+        type: 'edge',
+        side_faces: [wall.id],
+        end_faces: [cap.id],
+        index: 0,
+      },
+      engineTopologyFallback: { parentId: body.id, primitiveIndex: 123 },
+    }
+    const result = addPlanarSurface({
+      ast,
+      artifactGraph,
+      curves: { graphSelections: [selection], otherSelections: [] },
+      wasmInstance: instanceInThisFile,
+    })
+    if (err(result)) throw result
+    const code = recast(result.modifiedAst, instanceInThisFile)
+    expect(code).toContain('sideFaces = [selected.sketch.tags.circle1]')
+    expect(code).toContain('endFaces = [selected.faces.')
+    expect(code).toContain('index = 0')
+    expect(
+      await mockExecAstAndReportErrors(
+        result.modifiedAst,
+        rustContextInThisFile
+      )
+    ).toBeUndefined()
+
+    expect(
+      addPlanarSurface({
+        ast,
+        artifactGraph,
+        curves: {
+          graphSelections: [
+            {
+              ...selection,
+              entityRef: {
+                type: 'edge',
+                side_faces: [wall.id],
+                end_faces: ['missing-face'],
+                index: 0,
+              },
+            },
+          ],
+          otherSelections: [],
+        },
+        wasmInstance: instanceInThisFile,
+      })
+    ).toBeInstanceOf(Error)
+  })
+
+  it('keeps an anonymous body edge in its pipe', async () => {
+    const { ast, artifactGraph } = await setup(`${circle}
+region001 = region(segments = [sketch001.circle1])
+extrude(region001, length = 5mm) |> translate(x = 25mm)`)
+    const body = [...artifactGraph.values()].find(
+      (artifact) => artifact.type === 'sweep'
+    )
+    if (body?.type !== 'sweep') throw new Error('Missing body')
+    const faces = body.surfaceIds.map((id) => artifactGraph.get(id))
+    const wall = faces.find((face) => face?.type === 'wall')
+    const cap = faces.find(
+      (face) => face?.type === 'cap' && face.subType === 'end'
+    )
+    if (!wall || !cap) throw new Error('Missing body faces')
+    const result = addPlanarSurface({
+      ast,
+      artifactGraph,
+      curves: {
+        graphSelections: [
+          { entityRef: { type: 'edge', side_faces: [wall.id, cap.id] } },
+        ],
+        otherSelections: [],
+      },
+      wasmInstance: instanceInThisFile,
+    })
+    if (err(result)) throw result
+    const code = recast(result.modifiedAst, instanceInThisFile)
+    expect(code).toContain('|> planarSurface([')
+    expect(code).toContain('%.sketch.tags.circle1')
+    expect(code).toContain('%.faces.')
+    expect(
+      await mockExecAstAndReportErrors(
+        result.modifiedAst,
+        rustContextInThisFile
+      )
+    ).toBeUndefined()
   })
 })

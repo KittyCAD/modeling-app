@@ -1,24 +1,42 @@
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import {
+  createArrayExpression,
   createCallExpressionStdLibKw,
   createLabeledArg,
+  createLiteral,
+  createMemberExpression,
 } from '@src/lang/create'
 import {
   createVariableExpressionsArray,
   insertVariableAndOffsetPathToNode,
+  pathsReferToSamePipe,
   setCallInAst,
 } from '@src/lang/modifyAst'
 import {
+  createEdgeRefObjectExpression,
+  entityReferenceToEdgeRefPayload,
+} from '@src/lang/modifyAst/edges'
+import {
   getVariableExprsFromSelection,
+  resolveToCodeRef,
   valueOrVariable,
 } from '@src/lang/queryAst'
+import { getSafeInsertIndex } from '@src/lang/queryAst/getSafeInsertIndex'
+import {
+  getMergedSweepBodyArtifact,
+  hasSamePathToNode,
+} from '@src/lang/std/artifactGraph'
 import type { ArtifactGraph, Expr, PathToNode, Program } from '@src/lang/wasm'
 import { modelingStdLibCommandName } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
 import type { KclCommandValue } from '@src/lib/commandTypes'
 import { KCL_DEFAULT_CONSTANT_PREFIXES } from '@src/lib/constants'
-import { err } from '@src/lib/trap'
+import {
+  getBodySelectionFromPrimitiveParentEntityId,
+  getEngineTopologyFallbackNormalized,
+} from '@src/lib/selections'
+import { err, isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { Selections } from '@src/machines/modelingSharedTypes'
+import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
 
 /**
  * Adds a flipSurface call to the AST.
@@ -173,5 +191,164 @@ export function addJoinSurfaces({
   return {
     modifiedAst,
     pathToNode,
+  }
+}
+
+export function addPlanarSurface({
+  ast,
+  artifactGraph,
+  curves,
+  wasmInstance,
+}: {
+  ast: Node<Program>
+  artifactGraph: ArtifactGraph
+  curves: Selections
+  wasmInstance: ModuleType
+}): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
+  const { graphSelections, otherSelections } = curves
+  if (otherSelections.length || graphSelections.length === 0) {
+    return new Error('Select Face API edges from the viewport.')
+  }
+
+  let modifiedAst = structuredClone(ast)
+  let pathIfPipe: PathToNode | undefined
+  const edges: Expr[] = []
+  for (const selection of graphSelections) {
+    const edge = getPlanarBodyEdgeExpression({
+      selection,
+      modifiedAst,
+      artifactGraph,
+      wasmInstance,
+    })
+    if (isErr(edge)) return edge
+    if (edge.pathIfPipe) {
+      if (
+        pathIfPipe &&
+        !hasSamePathToNode(pathIfPipe, edge.pathIfPipe) &&
+        !pathsReferToSamePipe(pathIfPipe, edge.pathIfPipe)
+      ) {
+        return new Error(
+          'Assign variables to the selected bodies before combining their edges.'
+        )
+      }
+      pathIfPipe = edge.pathIfPipe
+    }
+    modifiedAst = edge.modifiedAst
+    edges.push(edge.expr)
+  }
+
+  const call = createCallExpressionStdLibKw(
+    modelingStdLibCommandName('Planar Surface'),
+    createArrayExpression(edges),
+    []
+  )
+  const pipeIndex = pathIfPipe?.[1]?.[0]
+  if (
+    typeof pipeIndex === 'number' &&
+    getSafeInsertIndex(call, modifiedAst) > pipeIndex + 1
+  ) {
+    return new Error(
+      'Assign a variable to the anonymous body before using values defined later in the file.'
+    )
+  }
+  const pathToNode = setCallInAst({
+    ast: modifiedAst,
+    call,
+    pathIfNewPipe: pathIfPipe,
+    variableIfNewDecl: KCL_DEFAULT_CONSTANT_PREFIXES.SURFACE,
+    wasmInstance,
+  })
+  if (isErr(pathToNode)) return pathToNode
+  return { modifiedAst, pathToNode }
+}
+
+function getPlanarBodyEdgeExpression({
+  selection,
+  modifiedAst,
+  artifactGraph,
+  wasmInstance,
+}: {
+  selection: Selection
+  modifiedAst: Node<Program>
+  artifactGraph: ArtifactGraph
+  wasmInstance: ModuleType
+}):
+  | Error
+  | { modifiedAst: Node<Program>; expr: Expr; pathIfPipe?: PathToNode } {
+  const reference = selection.entityRef
+  if (reference?.type !== 'edge' || reference.side_faces.length === 0)
+    return new Error(
+      'Select an edge with Face API references from the viewport.'
+    )
+  const topology = getEngineTopologyFallbackNormalized(selection)
+  const sideFace = artifactGraph.get(reference.side_faces[0])
+  let bodySelection =
+    (topology &&
+      getBodySelectionFromPrimitiveParentEntityId(
+        topology.parentId,
+        artifactGraph
+      )) ??
+    getBodySelectionFromPrimitiveParentEntityId(
+      sideFace?.type === 'primitiveFace'
+        ? sideFace.solidId
+        : reference.side_faces[0],
+      artifactGraph
+    )
+  if (!bodySelection?.artifact || !bodySelection.codeRef)
+    return new Error('Could not resolve the selected edge body in code.')
+  if (bodySelection.artifact?.type === 'sweep') {
+    const canonicalBody = getMergedSweepBodyArtifact(
+      bodySelection.artifact,
+      artifactGraph,
+      false
+    )
+    if (isErr(canonicalBody)) return canonicalBody
+    bodySelection = { artifact: canonicalBody, codeRef: canonicalBody.codeRef }
+  }
+  const body = getVariableExprsFromSelection(
+    { graphSelections: [bodySelection], otherSelections: [] },
+    artifactGraph,
+    modifiedAst,
+    wasmInstance
+  )
+  if (isErr(body)) return body
+  if (body.exprs.length !== 1)
+    return new Error('Could not resolve the selected edge body in code.')
+  const bodyExpr = body.exprs[0]
+  const bodyArtifact = bodySelection.artifact
+
+  const tagged = createEdgeRefObjectExpression(
+    entityReferenceToEdgeRefPayload(reference),
+    wasmInstance,
+    modifiedAst,
+    artifactGraph,
+    resolveToCodeRef(selection, artifactGraph) ?? undefined,
+    undefined,
+    createMemberExpression(structuredClone(bodyExpr), 'sketch'),
+    bodyExpr,
+    {
+      requireEveryFace: true,
+      allowAstEdits: true,
+      primitiveFaceExpr: (face) => {
+        // A planar surface is created with exactly one face and no face tag.
+        if (
+          bodyArtifact?.type === 'sweep' &&
+          bodyArtifact.subType === 'planarSurface' &&
+          face.solidId === bodyArtifact.id &&
+          bodyArtifact.surfaceIds.length === 1 &&
+          bodyArtifact.surfaceIds[0] === face.id
+        ) {
+          return createCallExpressionStdLibKw('faceId', bodyExpr, [
+            createLabeledArg('index', createLiteral(0, wasmInstance)),
+          ])
+        }
+      },
+    }
+  )
+  if (isErr(tagged)) return tagged
+  return {
+    modifiedAst: tagged.modifiedAst,
+    expr: tagged.expr,
+    pathIfPipe: body.pathIfPipe,
   }
 }

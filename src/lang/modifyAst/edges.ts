@@ -750,6 +750,9 @@ export function createEdgeRefObjectExpression(
   options?: {
     allowAstEdits?: boolean
     requireEveryFace?: boolean
+    primitiveFaceExpr?: (
+      face: Extract<Artifact, { type: 'primitiveFace' }>
+    ) => Expr | undefined
   }
 ): { expr: Expr; modifiedAst: Node<Program> } | Error {
   const sideFaceExprs: Expr[] = []
@@ -903,6 +906,14 @@ export function createEdgeRefObjectExpression(
       return new Error(
         `Could not find artifact for face ${faceId} in edge reference`
       )
+    }
+
+    if (faceArtifact.type === 'primitiveFace') {
+      const expr = options?.primitiveFaceExpr?.(faceArtifact)
+      if (expr) {
+        sideFaceExprs.push(expr)
+        continue
+      }
     }
 
     const codeRefs = getCodeRefsByArtifactId(faceId, artifactGraph)
