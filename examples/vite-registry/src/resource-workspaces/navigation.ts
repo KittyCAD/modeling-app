@@ -1,7 +1,7 @@
 import { computed, signal } from '@preact/signals-core'
 import type { FileOperations, Resource } from '../file-system/contract.ts'
 import { fileInFolder } from '../file-system/extension.ts'
-import { starterWorkspace } from '../layout/model.ts'
+import { clearCloudPins } from '../layout/model.ts'
 import type { LayoutNode, ResourceWorkspace, WorkspaceInstance } from '../layout/model.ts'
 import type { Recents } from '../recents/model.ts'
 import type { FileWorkspaceType, FolderWorkspaceType, ResourceWorkspaceService } from './contract.ts'
@@ -12,11 +12,12 @@ interface OpenWorkspaces {
   readonly active?: string
 }
 
-function layoutFor(resource: Resource, root: LayoutNode): LayoutNode {
-  if (resource.kind !== 'file' || !resource.folder) return root
+function layoutFor(resource: Resource, root: LayoutNode, previous?: LayoutNode): LayoutNode {
+  const folderOnly = previous?.kind === 'area' && previous.areaType === 'folder-browser'
+  if (resource.kind !== 'file' || !resource.folder || (previous && !folderOnly)) return previous ?? root
   return {
     kind: 'split', id: crypto.randomUUID(), orientation: 'horizontal', ratio: .28,
-    first: { kind: 'area', id: crypto.randomUUID(), areaType: 'folder-browser' },
+    first: previous ?? { kind: 'area', id: crypto.randomUUID(), areaType: 'folder-browser' },
     second: root,
   }
 }
@@ -87,7 +88,8 @@ export function createResourceNavigation(
 
       const instance: ResourceWorkspace = {
         id: existingTarget?.id ?? crypto.randomUUID(), name: target.name, scope: target.kind,
-        type: type.id, typeLabel: type.label, resource: target, root: layoutFor(target, type.layout),
+        type: type.id, typeLabel: type.label, resource: target,
+        root: layoutFor(target, type.layout, replace && !ascribed ? existingTarget?.root : undefined),
       }
       if (resource.kind === 'folder' && resource.origin === 'zoo-cloud') {
         recents.recordOpen({ id: resource.id, name: resource.name, kind: 'cloud-project' })
@@ -138,7 +140,7 @@ export function createResourceNavigation(
         return
       }
       cancel()
-      const global = starterWorkspace(id, 'Workspace')
+      const global: WorkspaceInstance = { id, name: 'Workspace', scope: 'global', root: item.root }
       state.value = { instances: instances.map((instance) => instance === item ? global : instance), active: id }
     },
     editLayout(id: string, update: (root: LayoutNode) => LayoutNode | undefined) {
@@ -161,7 +163,10 @@ export function createResourceNavigation(
     closeCloud() {
       cancel()
       const { instances, active } = state.peek()
-      const remaining = instances.filter((instance) => boundResource(instance)?.origin !== 'zoo-cloud')
+      const remaining = instances.filter((instance) => boundResource(instance)?.origin !== 'zoo-cloud').map((instance) => {
+        const root = clearCloudPins(instance.root)
+        return root === instance.root ? instance : { ...instance, root }
+      })
       state.value = { instances: remaining, active: remaining.some(({ id }) => id === active) ? active : undefined }
     },
     dispose() {

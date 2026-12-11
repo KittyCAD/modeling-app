@@ -1,3 +1,4 @@
+import type { AreaBinding } from './contract.ts'
 import type { Resource } from '../file-system/contract.ts'
 
 export type Orientation = 'horizontal' | 'vertical'
@@ -7,6 +8,7 @@ export interface Area {
   readonly kind: 'area'
   readonly id: string
   readonly areaType: string
+  readonly pin?: AreaBinding
 }
 
 export interface Split {
@@ -108,6 +110,24 @@ export function splitArea(
     return node
   }
   return replace(root)
+}
+
+export function clearCloudPins(root: LayoutNode): LayoutNode {
+  switch (root.kind) {
+    case 'area': {
+      const pin = root.pin
+      return (pin?.scope === 'folder' || pin?.scope === 'file') && pin.resource.origin === 'zoo-cloud' ? { ...root, pin: undefined } : root
+    }
+    case 'split': {
+      const first = clearCloudPins(root.first)
+      const second = clearCloudPins(root.second)
+      return first !== root.first || second !== root.second ? { ...root, first, second } : root
+    }
+    case 'tabs': {
+      const children = root.children.map(clearCloudPins)
+      return children.some((child, index) => child !== root.children[index]) ? { ...root, children } : root
+    }
+  }
 }
 
 export function closeArea(root: LayoutNode, id: string): LayoutNode | undefined {

@@ -26,12 +26,15 @@ export function createResourceWorkspaceExtension(
     panel.className = companion ? 'resource-panel resource-panel--tree' : 'resource-panel'
     const name = document.createElement('h2')
     name.textContent = resource.name
-    const type = document.createElement('p')
-    if (instance.scope !== 'global') type.textContent = instance.typeLabel
+    const ownsResource = instance.scope !== 'global' && instance.resource === resource
     const notice = document.createElement('p')
     notice.setAttribute('role', 'status')
     panel.append(name)
-    if (!companion) panel.append(type)
+    if (!companion && ownsResource) {
+      const type = document.createElement('p')
+      type.textContent = instance.typeLabel
+      panel.append(type)
+    }
     panel.append(notice)
     host.append(panel)
 
@@ -42,7 +45,7 @@ export function createResourceWorkspaceExtension(
     }
     if (resource.kind === 'folder') {
       const rootFolder = resource
-      if (instance.scope === 'folder') {
+      if (instance.scope === 'folder' && ownsResource) {
         const form = document.createElement('form')
         form.className = 'resource-actions'
         const label = document.createElement('label')

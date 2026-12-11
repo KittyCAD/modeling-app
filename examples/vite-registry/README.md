@@ -106,6 +106,18 @@ its declared scope. A file opened from a folder or project has its parent
 tree on the left and its file view on the right. A standalone file opens
 with its file view.
 
+An area follows its workspace's binding by default. Use the area dropdown
+to pin the current context or choose a different file or folder. A banner
+marks a pin when it differs from the workspace's context. Clear the pin
+to follow the workspace again. Rebinding a workspace keeps its layout.
+An area that loses its context stays in place and asks for an assignment.
+Pins last for the app session, and signing out clears cloud pins.
+
+Extensions contribute scope kinds through `workspace.scopeKinds`. A scope
+kind defines how to resolve a binding for a workspace. Layout areas refer to
+the kind by ID, so an extension can add an area scope without modifying the
+layout renderer.
+
 ## Sharing a layout
 
 The [state-slice facet](src/core/state-slice.ts) coordinates durable restore

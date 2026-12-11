@@ -1,19 +1,10 @@
-import { bindArea } from './contract.ts'
-import type { AreaBinding, AreaType } from './contract.ts'
+import { bindArea, bindingKind, resolveAreaBinding } from './contract.ts'
+import type { AreaBinding, AreaType, ScopeKind } from './contract.ts'
+import { appendBindingPicker } from '../file-system/binding-picker.ts'
+import type { FileOperations, FileSystemService } from '../file-system/contract.ts'
 import { layoutIcon } from './icons.ts'
 import { createPopover, menuButton } from './menu.ts'
-import type { Area, GlobalWorkspace, WorkspaceInstance, WorkspaceScope } from './model.ts'
-
-const scopeOrder: readonly WorkspaceScope[] = ['global', 'folder', 'file']
-
-export function availableAreaTypes(
-  types: ReadonlyMap<string, AreaType>, workspace: WorkspaceInstance, global: GlobalWorkspace,
-) {
-  return new Map([...types].flatMap(([id, type]) => {
-    const binding = bindArea(workspace, global, type.scope)
-    return binding ? [[id, { type, binding }] as const] : []
-  }))
-}
+import type { Area, GlobalWorkspace, WorkspaceInstance } from './model.ts'
 
 export function labelArea(button: HTMLButtonElement, type: AreaType | undefined, label: string, dropdown = false) {
   const icon = (type?.icon ?? layoutIcon('area'))()
@@ -28,24 +19,26 @@ export function labelArea(button: HTMLButtonElement, type: AreaType | undefined,
   }
 }
 
-function scopeLabel(binding: AreaBinding) {
-  if (binding.scope === 'global') return 'Global'
-  if (binding.scope === 'file') return 'File'
-  return binding.resource.origin === 'zoo-cloud' ? 'Project' : 'Folder'
+function scopeLabel(binding: AreaBinding, scopes?: ReadonlyMap<string, ScopeKind>) {
+  if (binding.scope === 'folder' && binding.resource.origin === 'zoo-cloud') return 'Project'
+  const key = bindingKind(binding)
+  return scopes?.get(key)?.label ?? key.charAt(0).toUpperCase() + key.slice(1)
 }
 
-function scopeName(binding: AreaBinding) {
-  return binding.scope === 'global' ? binding.workspace.name : binding.resource.name
+export function describeBinding(binding: AreaBinding, scopes?: ReadonlyMap<string, ScopeKind>) {
+  const name = binding.scope === 'global' ? binding.workspace.name
+    : binding.scope === 'extension' ? binding.name : binding.resource.name
+  return `${scopeLabel(binding, scopes)} · ${name}`
 }
 
-export function createBindingMenu(label: string, binding?: AreaBinding) {
+export function createBindingMenu(label: string, binding?: AreaBinding, scopes?: ReadonlyMap<string, ScopeKind>) {
   const menu = createPopover()
   menu.panel.classList.add('scope-menu')
   menu.panel.tabIndex = -1
   menu.panel.setAttribute('aria-label', label)
   const description = document.createElement('p')
   description.className = 'scope-menu-description'
-  description.textContent = binding ? `${scopeLabel(binding)} · ${scopeName(binding)}` : 'Scope unavailable'
+  description.textContent = binding ? describeBinding(binding, scopes) : 'Assign a context'
   menu.panel.append(description)
   let anchor: HTMLElement | undefined
   return {
@@ -61,32 +54,77 @@ export function createBindingMenu(label: string, binding?: AreaBinding) {
   }
 }
 
+export interface PinPicker {
+  readonly pickersHost: HTMLElement
+  readonly operations: () => FileOperations
+  readonly filesystem: () => FileSystemService
+  readonly report: (error: unknown) => void
+}
+
 interface MenuOptions {
   readonly workspace: WorkspaceInstance
   readonly global: GlobalWorkspace
   readonly types: ReadonlyMap<string, AreaType>
+  readonly scopes: ReadonlyMap<string, ScopeKind>
   readonly area: Area
-  readonly choose?: (area: Area, type: AreaType) => void
+  readonly choose?: (type: AreaType) => void
+  readonly setPin?: (binding?: AreaBinding) => void
+  readonly picker: PinPicker
 }
 
-export function createScopeMenu({ workspace, global, types, area, choose }: MenuOptions) {
-  const available = availableAreaTypes(types, workspace, global)
-  const menu = createBindingMenu('Area scope', available.get(area.areaType)?.binding)
+export function createScopeMenu({ workspace, global, types, scopes, area, choose, setPin, picker }: MenuOptions) {
+  const currentType = types.get(area.areaType)
+  const kind = currentType && scopes.get(currentType.scope ?? 'global')
+  const followed = resolveAreaBinding(kind, workspace, global)
+  const binding = resolveAreaBinding(kind, workspace, global, area.pin)
+  const menu = createBindingMenu('Area scope', binding, scopes)
+  if (setPin && kind) {
+    const commit = (pin?: AreaBinding) => {
+      menu.finish()
+      setPin(pin)
+    }
+    const controls = document.createElement('div')
+    controls.className = 'scope-menu-group'
+    controls.setAttribute('role', 'group')
+    controls.setAttribute('aria-label', 'Area binding')
+    if (area.pin) controls.append(menuButton('Clear pin', () => commit()))
+    else if (followed) controls.append(menuButton('Pin current scope', () => commit(followed)))
+    if (kind.id === 'file' || kind.id === 'folder') {
+      const details = document.createElement('details')
+      const summary = document.createElement('summary')
+      details.open = !binding
+      summary.textContent = binding ? 'Pin to another context' : 'Assign a context'
+      details.append(summary)
+      controls.append(details)
+      const parent = bindArea(workspace, global, 'folder')
+      appendBindingPicker({
+        ...picker, panel: menu.panel, controlsHost: details,
+        selection: kind.id,
+        folder: parent?.scope === 'folder' ? parent.resource : undefined,
+        onChoose: (resource) => commit(resource.kind === 'folder'
+          ? { scope: 'folder', resource } : { scope: 'file', resource }),
+      })
+    }
+    if (controls.children.length) menu.panel.append(controls)
+  }
+
   if (!choose) return menu
-  for (const scope of scopeOrder) {
-    const choices = [...available.values()].filter(({ binding }) => binding.scope === scope)
+  for (const definition of scopes.values()) {
+    const candidateBinding = resolveAreaBinding(definition, workspace, global, area.pin)
+    if (!candidateBinding) continue
+    const choices = [...types.values()].filter((type) => (type.scope ?? 'global') === definition.id)
     if (!choices.length) continue
     const group = document.createElement('div')
     group.className = 'scope-menu-group'
     group.setAttribute('role', 'group')
-    group.setAttribute('aria-label', scopeLabel(choices[0].binding))
+    group.setAttribute('aria-label', scopeLabel(candidateBinding, scopes))
     const heading = document.createElement('small')
-    heading.textContent = scopeLabel(choices[0].binding)
+    heading.textContent = scopeLabel(candidateBinding, scopes)
     group.append(heading)
-    for (const { type } of choices) {
+    for (const type of choices) {
       const button = menuButton(type.label, () => {
         menu.finish()
-        choose(area, type)
+        choose(type)
       })
       labelArea(button, type, type.label)
       button.setAttribute('aria-pressed', String(type.id === area.areaType))

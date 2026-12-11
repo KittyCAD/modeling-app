@@ -79,3 +79,26 @@ test('clearing and narrowing a binding keep the same tab', async () => {
   assert.equal(navigation.current.peek()?.id, id)
   assert.equal(navigation.current.peek()?.scope, 'file')
 })
+
+test('a scope change keeps both pinned and following areas in place', async () => {
+  const { navigation } = fixture()
+  await navigation.service.open({ ...file, folder: project })
+  const id = navigation.current.peek()!.id
+  const pin = { scope: 'file', resource: file } as const
+  navigation.editLayout(id, (root) => root.kind === 'split'
+    ? { ...root, second: { kind: 'area', id: 'pinned-file', areaType: 'file-preview', pin } }
+    : root)
+  const layout = navigation.current.peek()?.root
+
+  await navigation.clearBinding(id)
+  assert.equal(navigation.current.peek()?.root, layout)
+  assert.equal(navigation.current.peek()?.scope, 'folder')
+  await navigation.clearBinding(id)
+  assert.equal(navigation.current.peek()?.root, layout)
+  assert.equal(navigation.current.peek()?.scope, 'global')
+
+  navigation.closeCloud()
+  const afterSignOut = navigation.current.peek()?.root
+  assert.equal(afterSignOut?.kind, 'split')
+  assert.equal(afterSignOut?.kind === 'split' && afterSignOut.second.kind === 'area' && afterSignOut.second.pin, undefined)
+})

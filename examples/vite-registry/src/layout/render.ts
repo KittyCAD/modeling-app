@@ -2,9 +2,12 @@ import { effect, untracked } from '@preact/signals-core'
 import type { ReadonlySignal } from '@preact/signals-core'
 import { buttonVariants } from '../ui/button.ts'
 import type { LayoutCatalog } from './catalog.ts'
-import type { AreaBinding, AreaType } from './contract.ts'
+import { resolveAreaBinding, sameBinding } from './contract.ts'
+import type { AreaBinding, AreaType, ScopeKind } from './contract.ts'
 import { menuButton, openAfterContextClick } from './menu.ts'
-import { availableAreaTypes, createScopeMenu, labelArea } from './scope-menu.ts'
+import { createScopeMenu, describeBinding, labelArea } from './scope-menu.ts'
+import type { PinPicker } from './scope-menu.ts'
+import { layoutIcon } from './icons.ts'
 import { clampRatio, closeArea, splitArea, updateNode } from './model.ts'
 import type { Area, LayoutNode, Side, Split, Tabs, WorkspaceInstance } from './model.ts'
 
@@ -20,8 +23,12 @@ export function mountLayout(
   host: HTMLElement,
   catalog: LayoutCatalog,
   registered: ReadonlySignal<ReadonlyMap<string, AreaType>>,
-  report: (error: unknown) => void,
+  scopes: ReadonlySignal<ReadonlyMap<string, ScopeKind>>,
+  picker: Omit<PinPicker, 'pickersHost'>,
 ) {
+  const { report } = picker
+  const pickersHost = document.createElement('div')
+  pickersHost.hidden = true
   let mounted = new Map<string, MountedArea>()
   let previousWorkspace: WorkspaceInstance | undefined
 
@@ -38,7 +45,7 @@ export function mountLayout(
     const editable = catalog.editable.value
     const global = catalog.global.value
     const contributions = registered.value
-    const types = availableAreaTypes(contributions, workspace, global)
+    const scopeDefinitions = scopes.value
     if (!previousWorkspace || workspace.id !== previousWorkspace.id || workspace.scope !== previousWorkspace.scope
       || (workspace.scope !== 'global' && previousWorkspace.scope !== 'global'
         && workspace.resource !== previousWorkspace.resource)) {
@@ -63,31 +70,30 @@ export function mountLayout(
 
     function title(node: LayoutNode): string {
       switch (node.kind) {
-        case 'area': return types.get(node.areaType)?.type.label ?? node.areaType
+        case 'area': return contributions.get(node.areaType)?.label ?? node.areaType
         case 'split': return `${title(node.first)} / ${title(node.second)}`
         case 'tabs': return node.children.map(title).join(' / ')
       }
     }
 
     function renderArea(area: Area, collapse?: () => void) {
-      const resolved = types.get(area.areaType)
-      const type = resolved?.type
+      const type = contributions.get(area.areaType)
+      const kind = type && scopeDefinitions.get(type.scope ?? 'global')
+      const following = resolveAreaBinding(kind, workspace, global)
+      const binding = resolveAreaBinding(kind, workspace, global, area.pin)
       let instance = mounted.get(area.id)
-      const previousGlobal = instance?.binding?.scope === 'global' ? instance.binding.workspace.id : undefined
-      const nextGlobal = resolved?.binding.scope === 'global' ? resolved.binding.workspace.id : undefined
-      if (!instance || instance.type !== type || instance.requestedType !== area.areaType || previousGlobal !== nextGlobal) {
+      if (!instance || instance.type !== type || instance.requestedType !== area.areaType || !sameBinding(instance.binding, binding)) {
         if (instance) release(instance)
         const body = document.createElement('div')
         body.className = 'layout-area-body'
-        if (!type) body.textContent = `Area type unavailable: ${area.areaType}`
         let dispose: void | (() => void) = undefined
         try {
-          if (resolved) dispose = untracked(() => resolved.type.mount(body, { workspace, binding: resolved.binding }))
+          if (type && binding) dispose = untracked(() => type.mount(body, { workspace, binding }))
         } catch (error) {
           body.textContent = 'Could not open this area.'
           report(error)
         }
-        instance = { body, type, binding: resolved?.binding, requestedType: area.areaType, dispose: dispose || undefined }
+        instance = { body, type, binding, requestedType: area.areaType, dispose: dispose || undefined }
       }
       next.set(area.id, instance)
 
@@ -96,11 +102,15 @@ export function mountLayout(
       section.setAttribute('aria-label', title(area))
       const header = document.createElement('header')
       header.className = 'layout-area-header'
+      function setPin(pin?: AreaBinding) {
+        change(area.id, (node) => node.kind === 'area' && node.areaType === area.areaType ? { ...node, pin } : node)
+      }
       const menu = createScopeMenu({
-        workspace, global, types: contributions, area,
+        workspace, global, types: contributions, scopes: scopeDefinitions, area,
+        picker: { ...picker, pickersHost },
+        setPin: editable ? setPin : undefined,
         choose: editable
-          ? (target, candidate) => change(target.id, (node) =>
-            node.kind === 'area' ? { ...node, areaType: candidate.id } : node)
+          ? (candidate) => change(area.id, (node) => node.kind === 'area' ? { ...node, areaType: candidate.id } : node)
           : undefined,
       })
       const { panel } = menu
@@ -141,7 +151,36 @@ export function mountLayout(
         button.setAttribute('aria-label', `Collapse ${title(area)} split`)
         header.append(button)
       }
-      section.append(header, instance.body)
+      section.append(header)
+      if (area.pin && !sameBinding(area.pin, following)) {
+        section.classList.add('layout-area--pinned')
+        const banner = document.createElement('div')
+        banner.className = 'area-pin'
+        const icon = layoutIcon('pin')()
+        icon.setAttribute('aria-hidden', 'true')
+        const caption = document.createElement('span')
+        caption.textContent = `Pinned to ${describeBinding(area.pin, scopeDefinitions)}`
+        banner.append(icon, caption)
+        if (editable) {
+          const clear = menuButton('×', () => {
+            trigger.focus()
+            setPin()
+          })
+          clear.setAttribute('aria-label', 'Clear pinned scope')
+          banner.append(clear)
+        }
+        section.append(banner)
+      }
+      if (!binding) {
+        const empty = document.createElement('div')
+        empty.className = 'layout-context-empty'
+        const message = document.createElement('p')
+        message.textContent = 'Assign a context to show this area.'
+        empty.append(message)
+        if (editable) empty.append(menuButton('Assign a context', () => menu.open(trigger)))
+        instance.body.replaceChildren(empty)
+      }
+      section.append(instance.body)
       return section
     }
 
@@ -277,7 +316,7 @@ export function mountLayout(
       }
     }
 
-    host.replaceChildren(renderNode(workspace.root))
+    host.replaceChildren(renderNode(workspace.root), pickersHost)
     for (const [id, instance] of mounted) {
       if (!next.has(id)) release(instance)
     }

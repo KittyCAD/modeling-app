@@ -1,6 +1,6 @@
 import type { ReadonlySignal } from '@preact/signals-core'
 import { computed, signal } from '@preact/signals-core'
-import { clampRatio, starterWorkspace } from './model.ts'
+import { clampRatio, clearCloudPins, starterWorkspace } from './model.ts'
 import type { GlobalWorkspace, LayoutNode, WorkspaceCatalog, WorkspaceInstance } from './model.ts'
 
 const key = 'plankton.workspaces.global'
@@ -79,7 +79,8 @@ export function createWorkspaceCatalog(storage = {
 
   function save(next: WorkspaceCatalog) {
     const workspaces = next.workspaces.filter(({ id }) => id !== builtIn?.id)
-    storage.write(JSON.stringify({ version: 1, active: next.active, workspaces }))
+    storage.write(JSON.stringify({ version: 1, active: next.active, workspaces }, (key, value) =>
+      key === 'pin' ? undefined : value))
     state.value = next
   }
 
@@ -100,6 +101,14 @@ export function createWorkspaceCatalog(storage = {
     state: computed(() => state.value),
     transient: computed(() => transient?.value !== undefined),
     editable: computed(() => canEdit(current.value)),
+    clearCloudPins() {
+      const existing = state.peek()
+      const workspaces = existing.workspaces.map((item) => {
+        const root = clearCloudPins(item.root)
+        return root === item.root ? item : { ...item, root }
+      })
+      if (workspaces.some((item, index) => item !== existing.workspaces[index])) state.value = { ...existing, workspaces }
+    },
     openDefault() {
       const previous = state.peek()
       if (builtIn && previous.active !== builtIn.id) state.value = { ...previous, active: builtIn.id }

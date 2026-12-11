@@ -3,7 +3,7 @@ import { recentsService } from '../recents/model.ts'
 import { fileOperationsService, fileSystemService } from '../file-system/contract.ts'
 import { fileWorkspaces, folderWorkspaces, resourceWorkspaces } from '../resource-workspaces/contract.ts'
 import { commands } from '../commands/contract.ts'
-import { areaTypes } from '../layout/contract.ts'
+import { areaTypes, scopeKinds } from '../layout/contract.ts'
 import { keybindings } from '../keymap/keymap.ts'
 import { settingsDefinitions } from '../settings/contract.ts'
 import { contract, facet } from '../core/architecture.ts'
@@ -50,6 +50,7 @@ function ordered<Item extends OrderedItem>(items: readonly Item[]): readonly Ite
 export const workspace = contract({
   commands,
   areaTypes,
+  scopeKinds,
   fileSystemService,
   fileOperationsService,
   fileWorkspaces,

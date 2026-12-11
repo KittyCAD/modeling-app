@@ -6,6 +6,7 @@ const paths = {
   libraries: 'M4 4h4v16H4z M8 4h4v16H8z M14 5l4-1 4 15-4 1z',
   user: 'M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8z M4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2',
   recent: 'M3 11a9 9 0 1 1 2 7 M3 5v6h6 M12 7v5l3 2',
+  pin: 'm16 3 5 5-4 2-2 5-3-3-6 6 5-7-3-3 5-2z',
   down: 'm6 9 6 6 6-6',
 }
 

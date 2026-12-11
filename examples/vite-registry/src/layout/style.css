@@ -139,3 +139,23 @@
   padding-inline-start: var(--space-2);
   color: var(--muted-foreground);
 }
+
+.layout-area--pinned { grid-template-rows: auto auto minmax(0, 1fr); }
+
+.area-pin {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding-inline: var(--space-2);
+  background: var(--accent);
+  color: var(--foreground);
+  border-bottom: 1px solid var(--border);
+  font-size: var(--text-xs);
+}
+
+.area-pin > span { flex: 1; overflow-wrap: anywhere; }
+.area-pin > svg { flex: none; }
+.area-pin > button { min-height: 1.4rem; padding: 0 var(--space-1); }
+.layout-context-empty { padding: var(--space-4); color: var(--muted-foreground); }
+.layout-context-empty > p { margin-block: 0 var(--space-2); }

@@ -1,5 +1,5 @@
 import staticExtensions from 'virtual:static-contributions'
-import { computed, effect, untracked } from '@preact/signals-core'
+import { batch, computed, effect, untracked } from '@preact/signals-core'
 import type { AuthService } from '../auth/contract.ts'
 import { createAuthExtension } from '../auth/extension.ts'
 import { zooIdentity } from '../auth/zoo.ts'
@@ -104,7 +104,10 @@ export function mount(host: HTMLElement, {
 
   const stopHomebase = effect(() => {
     if (auth.state.value.status === 'signed-in') catalog.openDefault()
-    else untracked(resources.closeCloud)
+    else untracked(() => batch(() => {
+      resources.closeCloud()
+      catalog.clearCloudPins()
+    }))
   })
   let unmountLayout: (() => void) | undefined
   let unmountShell: (() => void) | undefined
@@ -116,7 +119,10 @@ export function mount(host: HTMLElement, {
       layout.notice.textContent = error instanceof Error ? error.message : String(error)
       layout.notice.hidden = false
     }
-    unmountLayout = mountLayout(layout.layoutHost, catalog, registry.observe(workspace.areaTypes), report)
+    unmountLayout = mountLayout(
+      layout.layoutHost, catalog, registry.observe(workspace.areaTypes), registry.observe(workspace.scopeKinds),
+      { operations: requiredOperations, filesystem: requiredFileSystem, report },
+    )
     controls = mountControlDialogs(layout.root, layout.notice, registry, settings)
 
     host.replaceChildren(layout.root)
