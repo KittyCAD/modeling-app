@@ -820,7 +820,7 @@ resolution?: number | null,
 tolerance?: number | null, };
 
 /**
- * Create one planar surface from a closed, coplanar loop of body edges.
+ * Create one planar surface from a closed, coplanar loop of body edges or a sketch region.
  * The surface ID is the ID of this command.
  */
 export type CreatePlanarSurface = { 
@@ -3109,7 +3109,11 @@ export type PlanarSurfaceTarget = { "edge": {
 /**
  * Face API references for the edges in the loop.
  */
-specifier: Array<EdgeSpecifier>, } };
+specifier: Array<EdgeSpecifier>, } } | { "region": { 
+/**
+ * The ID of the sketch region that bounds the surface.
+ */
+region_id: string, } };
 
 /**
  * Utility method. Performs both a ray cast and projection to plane-local coordinates.
