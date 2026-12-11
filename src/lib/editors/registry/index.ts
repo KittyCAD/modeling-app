@@ -3,6 +3,8 @@ import { ReadOnlyIndicator } from '@src/lib/editors/ReadOnlyIndicator'
 import type { EditorView as NativeEditorView } from '@codemirror/view'
 import {
   computed,
+  effect,
+  untracked,
   type ReadonlySignal,
   type Signal,
   signal,
@@ -13,6 +15,8 @@ import { createEditorClassification } from '@src/lib/editors/classification'
 import { createCodeSurface } from '@src/lib/editors/codeSurface'
 import {
   createOpenEditorCommand,
+  editorCloseCommands,
+  OPEN_EDITOR_VIEWS_SCOPE,
   NEW_EDITOR_COMMAND,
 } from '@src/lib/editors/commands'
 import { createEditorContextBoundary } from '@src/lib/editors/contextBoundary'
@@ -38,6 +42,7 @@ import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { isErr } from '@src/lib/trap'
 import {
   GLOBAL_COMMAND_SCOPES,
+  observations as commandsObservations,
   provideCommand,
 } from '@src/registry/contracts/commands'
 import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
@@ -63,18 +68,21 @@ interface EditorRecord {
 const extension: Factory = defineFactory({
   dependencies: {
     editors: editorsObservations,
+    commands: commandsObservations,
     nextProjectSession: nextProjectSessionObservations,
     fileOperations: fileOperationsObservations,
   },
   key: 'editors',
   create: ({
     editors: editorsInputs,
+    commands,
     nextProjectSession: nextProjectSessionInputs,
     fileOperations: fileOperationsInputs,
   }) => {
     const editors = signal<readonly Editor[]>([])
     const records = new Map<symbol, EditorRecord>()
     const presentations = signal<readonly EditorViewInstance[]>([])
+    const hasViews = computed(() => presentations.value.length > 0)
     const presentationRecords = new Map<
       symbol,
       {
@@ -346,8 +354,17 @@ const extension: Factory = defineFactory({
             () => fileOperationsInputs.fileOperationsService.required()
           )
         ),
+        ...editorCloseCommands(service),
         provide(editorsService, service),
       ],
+      start: () =>
+        effect(() => {
+          const scopes = commands.commandScopeService.current.value
+          if (!scopes || !hasViews.value) return
+          untracked(() => scopes.applyScope(OPEN_EDITOR_VIEWS_SCOPE))
+          return () =>
+            untracked(() => scopes.removeScope(OPEN_EDITOR_VIEWS_SCOPE))
+        }),
       dispose: () => {
         if (disposed) return
         disposed = true
