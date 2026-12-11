@@ -1,5 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { expect } from '@playwright/test'
+import { isArray } from '@src/lib/utils'
 import {
   checkIfPaneIsOpen,
   closePane,
@@ -41,7 +42,7 @@ export class EditorFixture {
   private _expectEditorToContain =
     (not = false) =>
     async (
-      code: string | RegExp,
+      code: string | RegExp | string[],
       {
         shouldNormalise = false,
         timeout = 5_000,
@@ -58,6 +59,24 @@ export class EditorFixture {
       }
 
       await this.scrollToBottom()
+      if (isArray(code)) {
+        const alternatives = shouldNormalise ? code.map(sansWhitespace) : code
+        await expect
+          .poll(
+            async () => {
+              const text = (await this.codeContent.textContent()) ?? ''
+              const actual = shouldNormalise ? sansWhitespace(text) : text
+              return alternatives.some((expected) => actual.includes(expected))
+            },
+            {
+              timeout,
+              message: `Expected editor ${not ? 'not ' : ''}to contain one of: ${code.join(' or ')}`,
+            }
+          )
+          .toBe(!not)
+        await resetPane()
+        return
+      }
       if (!shouldNormalise) {
         const result = not
           ? await expect(this.codeContent).not.toContainText(code, { timeout })
