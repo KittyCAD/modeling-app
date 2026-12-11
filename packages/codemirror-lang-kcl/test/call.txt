@@ -98,3 +98,19 @@ Program(
     CallExpression(VariableName, ArgumentList(LabeledArgument(ArgumentLabel, Equals, VariableName))),
     Body(ExpressionStatement(CallExpression(VariableName, ArgumentList, Body))),
     else, Body(ExpressionStatement(Number)))))
+
+# Trailing block in the arm of an if nested inside a condition
+
+@settings(kclVersion = "4.0-preview")
+if (if true { f() { x = 1 } } else { false }) { 1 } else { 0 }
+
+==>
+
+Program(
+  Annotation(AnnotationName, AnnotationList(AnnotationProperty(PropertyName, Equals, String))),
+  ExpressionStatement(IfExpression(if,
+    ParenthesizedExpression(IfExpression(if, true,
+      Body(ExpressionStatement(CallExpression(VariableName, ArgumentList,
+        Body(VariableDeclaration(VariableDefinition, Equals, Number))))),
+      else, Body(ExpressionStatement(false)))),
+    Body(ExpressionStatement(Number)), else, Body(ExpressionStatement(Number)))))

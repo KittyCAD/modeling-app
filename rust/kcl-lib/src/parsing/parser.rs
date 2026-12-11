@@ -1687,6 +1687,18 @@ fn condition(i: &mut TokenSlice) -> ModalResult<Expr> {
     Ok(expr)
 }
 
+fn if_arm(i: &mut TokenSlice) -> ModalResult<Node<Program>> {
+    // An arm is a statement body even when the if expression is part of an outer condition.
+    let outer = CTXT.with_borrow_mut(|ctx| ctx.as_mut().and_then(|c| c.condition_brace.take()));
+    let body = program(i);
+    CTXT.with_borrow_mut(|ctx| {
+        if let Some(c) = ctx {
+            c.condition_brace = outer;
+        }
+    });
+    body
+}
+
 fn else_if(i: &mut TokenSlice) -> ModalResult<Node<ElseIf>> {
     let else_ = any
         .try_map(|token: Token| {
@@ -1719,7 +1731,7 @@ fn else_if(i: &mut TokenSlice) -> ModalResult<Node<ElseIf>> {
     let cond = condition(i)?;
     ignore_whitespace(i);
     let _ = open_brace(i)?;
-    let then_val = program
+    let then_val = if_arm
         .verify(|block| block.ends_with_expr())
         .parse_next(i)
         .map(BoxNode::new)?;
@@ -1757,7 +1769,7 @@ fn if_expr(i: &mut TokenSlice) -> ModalResult<BoxNode<IfExpression>> {
     let _ = whitespace(i)?;
     let _ = open_brace(i)?;
     ignore_whitespace(i);
-    let then_val = program
+    let then_val = if_arm
         .verify(|block| block.ends_with_expr())
         .parse_next(i)
         .map_err(|e| e.cut())
@@ -1813,7 +1825,7 @@ fn if_expr(i: &mut TokenSlice) -> ModalResult<BoxNode<IfExpression>> {
         return if_with_no_else(cond, then_val, else_ifs);
     }
     ignore_whitespace(i);
-    let final_else = match program.parse_next(i).map(BoxNode::new) {
+    let final_else = match if_arm(i).map(BoxNode::new) {
         Ok(final_else) => final_else,
         Err(ErrMode::Backtrack(_)) => {
             ParseContext::err(CompilationIssue::err(else_range, IF_ELSE_CANNOT_BE_EMPTY));
@@ -4912,6 +4924,9 @@ e
             "x = if check(a = 1, b = f() {}) { 1 } else { 2 }",
             "x = if true { 1 } else if values[f() {}] { 2 } else { 3 }",
             "x = if 1 + f() {} > 0 { 1 } else { 2 }",
+            "if (if check(f() {}) { true } else { false }) { 1 } else { 0 }",
+            "if (if true { 1 } else if check(f() {}) { 2 } else { 3 }) { 1 } else { 0 }",
+            "if check(if true { f() {} } else { false }, b = g() {}) { 1 } else { 0 }",
         ] {
             assert!(
                 crate::Program::parse_no_errs(&format!("{header}{invalid}")).is_err(),
@@ -4922,6 +4937,8 @@ e
             "x = if f(code = value) { 1 } else { 2 }",
             "x = if check(f(), {}) { 1 } else { 2 }",
             "x = if check(if f() { 1 } else { 2 }) { 3 } else { 4 }",
+            "if (if true { f() { x = 1 } } else { false }) { 1 } else { 0 }",
+            "if false { 0 } else if (if a() { false } else if b() { f() {} } else { g() {} }) { 1 } else { 2 }",
             "x = f() {} + f() {}",
             "x = 1 + sketch(on = XY) {}",
         ] {
