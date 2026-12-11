@@ -5,7 +5,7 @@ import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import {
   PublishDialog,
   type PublishDialogMarkdownEditorKeymap,
-} from '@src/components/PublishDialog'
+} from '@src/lib/publishing/PublishDialog'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import type {
   CurrentProjectPublicationDetails,
