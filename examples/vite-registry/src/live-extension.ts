@@ -1,12 +1,14 @@
+import type { ExtensionModule } from './extension-api.ts'
+
 // The prototype loads the trusted example that ships with the app. Rolldown
 // resolves its dependency graph from source URLs after the user loads it.
-export async function loadDemoExtension() {
+export async function loadDemoExtension(): Promise<ExtensionModule> {
   if (!globalThis.crossOriginIsolated) {
     throw new Error('Serve this app with cross-origin isolation to load Rolldown WASM.')
   }
   const { rolldown } = await import('@rolldown/browser')
   const root = new URL(import.meta.env.BASE_URL + 'live-extension/', location.href)
-  const entry = new URL('index.js', root).href
+  const entry = new URL('index.ts', root).href
 
   const bundle = await rolldown({
     input: entry,
@@ -30,9 +32,15 @@ export async function loadDemoExtension() {
   })
   try {
     const { output } = await bundle.generate({ format: 'esm', inlineDynamicImports: true })
-    const url = URL.createObjectURL(new Blob([output[0].code], { type: 'text/javascript' }))
+    const chunk = output[0]
+    if (chunk?.type !== 'chunk') throw new Error('The demo extension has no JavaScript entry')
+    const url = URL.createObjectURL(new Blob([chunk.code], { type: 'text/javascript' }))
     try {
-      return await import(/* @vite-ignore */ url)
+      const extension: Partial<ExtensionModule> = await import(/* @vite-ignore */ url)
+      if (typeof extension.activate !== 'function') {
+        throw new Error('The demo extension must export an activate function')
+      }
+      return { activate: extension.activate }
     } finally {
       URL.revokeObjectURL(url)
     }

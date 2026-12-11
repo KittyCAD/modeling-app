@@ -20,8 +20,9 @@ export default defineConfig({
     load(id) {
       if (id !== '\0' + registryId) return
       return `
-        const modules = import.meta.glob('/src/contributions/*.js', { eager: true })
-        export default Object.values(modules)
+        import { extensionApi } from '/src/extension-api.ts'
+        const modules = import.meta.glob('/src/contributions/*.ts', { eager: true })
+        export default Object.values(modules).map(({ activate }) => activate(extensionApi))
       `
     },
   }],
