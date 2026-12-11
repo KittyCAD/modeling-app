@@ -722,3 +722,14 @@ it('watches only the captured subtree and stops delivering changes after disposa
   await storage.operations.writeFile(`${root}/parts/main.kcl`, 'later')
   expect(changes).toEqual([`${root}/parts/main.kcl`])
 })
+
+it('does not create a project under an account selected during initialization', async () => {
+  let account = 'original'
+  const { storage } = setup(() => account)
+  const pending = storage.createProject('Published', [
+    { relativePath: 'main.kcl', data: new TextEncoder().encode('width = 2') },
+  ])
+  account = 'replacement'
+  await expect(pending).rejects.toThrow('Cloud account changed during creation')
+  expect(api.createRemoteProject).not.toHaveBeenCalled()
+})
