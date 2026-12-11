@@ -64,6 +64,7 @@ export interface ZookeeperConversationProps {
   ) => void
   onCancel: () => void
   onReconnect: () => void
+  onNewChat?: () => void
   onCheckBilling?: () => void
   onOpenBilling?: () => void
   interruptedTurnAwaitingResume?: boolean
@@ -73,7 +74,6 @@ export interface ZookeeperConversationProps {
   accessDeniedCode?: MlCopilotAccessDeniedCode
   connectionFailed?: boolean
   showManualConnect?: boolean
-  canClearChat?: boolean
   isClearingChat?: boolean
   loadingMessage?: string
   disabled?: boolean
@@ -898,9 +898,9 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                 <ZookeeperConnectionErrorBanner
                   connectionError={props.connectionError}
                   accessDeniedCode={props.accessDeniedCode}
-                  canClearChat={props.canClearChat}
                   isClearingChat={props.isClearingChat}
                   onReconnect={props.onReconnect}
+                  onNewChat={props.onNewChat}
                   onCheckBilling={props.onCheckBilling}
                   onOpenBilling={props.onOpenBilling}
                 />

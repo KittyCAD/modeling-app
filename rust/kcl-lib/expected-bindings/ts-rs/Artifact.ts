@@ -169,7 +169,118 @@ export type EdgeCutEdge = { id: ArtifactId, edgeCutId: ArtifactId, surfaceId: Ar
 
 export type EdgeCutSubType = "fillet" | "chamfer" | "custom";
 
-export type GdtAnnotationArtifact = { id: ArtifactId, codeRef: CodeRef, consumed: boolean, };
+export type GdtAnnotationArtifact = { id: ArtifactId, codeRef: CodeRef, consumed: boolean, 
+/**
+ * The annotation KCL asked the engine to create. Absent in artifact graphs
+ * from engines whose KCL predates this field.
+ */
+definition?: GdtAnnotationDefinition | null, };
+
+/**
+ * A GD&T annotation as KCL sent it to the engine: evaluated arguments with
+ * defaults applied. Lengths are in millimeters unless noted.
+ */
+export type GdtAnnotationDefinition = { 
+/**
+ * The frame plane. Its axes orient the annotation, which the engine places
+ * relative to its attachment point rather than the plane's origin.
+ */
+plane: ArtifactPlaneInfo, 
+/**
+ * Offset from the attachment point along the plane's X and Y axes.
+ */
+offset: [number, number], 
+/**
+ * Text scale. At 1, a line of text is 8 mm tall.
+ */
+fontScale: number, 
+/**
+ * Resolution of the engine's text texture, in points.
+ */
+fontPointSize: number, 
+/**
+ * The program's length unit when the annotation was created. Tolerances
+ * use this unit.
+ */
+units: UnitLength, kind: GdtAnnotationKind, };
+
+export type GdtAnnotationKind = { "type": "featureControl" } & GdtFeatureControl | { "type": "featureTag" } & GdtFeatureTag | { "type": "dimension" } & GdtDimension;
+
+export type GdtCharacteristic = "flatness" | "straightness" | "circularity" | "cylindricity" | "concentricity" | "symmetry" | "runout" | "profileLine" | "profileSurface" | "position" | "angularity" | "perpendicularity" | "parallelism";
+
+export type GdtControlFrame = { characteristic: GdtCharacteristic, 
+/**
+ * Whether the tolerance zone is a diameter.
+ */
+diameter: boolean, 
+/**
+ * Tolerance in the definition's units.
+ */
+tolerance: number, 
+/**
+ * Datum references, primary first.
+ */
+datums: Array<string>, };
+
+export type GdtDimension = { from: GdtDimensionEnd, to: GdtDimensionEnd, 
+/**
+ * Tolerance in the definition's units. Absent when zero, which the engine
+ * does not draw.
+ */
+tolerance?: number | null, 
+/**
+ * Decimal places for tolerance values.
+ */
+precision: number, arrowScale: number, };
+
+export type GdtDimensionEnd = { target: GdtTarget, position: GdtLeaderPosition, };
+
+export type GdtEdgeTarget = { sideFaces: Array<ArtifactId>, 
+/**
+ * Picks one edge when several lie between the side faces.
+ */
+endFaces?: Array<ArtifactId>, 
+/**
+ * Picks one edge when several match. When absent, the engine uses the
+ * first matching edge.
+ */
+index?: number | null, };
+
+export type GdtFeatureControl = { target: GdtTarget, leaderPosition: GdtLeaderPosition, leaderType: GdtLeaderType, 
+/**
+ * Size of the leader symbol, as the engine receives it.
+ */
+leaderScale: number, controlFrame?: GdtControlFrame | null, 
+/**
+ * The label of the datum this annotation defines.
+ */
+definedDatum?: string | null, 
+/**
+ * Text shown before the control frame.
+ */
+prefix?: string | null, 
+/**
+ * Decimal places for tolerance values.
+ */
+precision: number, };
+
+export type GdtFeatureTag = { target: GdtTarget, leaderPosition: GdtLeaderPosition, leaderType: GdtLeaderType, 
+/**
+ * Size of the leader symbol, as the engine receives it.
+ */
+leaderScale: number, key: string, value: string, showKey: boolean, };
+
+/**
+ * Where on its target the leader attaches.
+ */
+export type GdtLeaderPosition = { "type": "normalizedPos", x: number, y: number, } | { "type": "centroid" } | { "type": "stepFrom" } | { "type": "auto" };
+
+export type GdtLeaderType = "none" | "arrow" | "dot";
+
+/**
+ * The feature an annotation points to.
+ */
+export type GdtTarget = { "type": "entity", id: ArtifactId, } | { "type": "edge" } & GdtEdgeTarget;
 
 export type Helix = { id: ArtifactId, 
 /**

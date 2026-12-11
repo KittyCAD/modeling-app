@@ -709,17 +709,24 @@ export const commandBarMachine = setup({
 
         let reviewValidationError: string | undefined
         let reviewValidationDetails: CommandReviewValidationDetails | undefined
-        if (
-          input.selectedCommand?.needsReview &&
-          input.selectedCommand.reviewValidation
-        ) {
-          const result = await input.selectedCommand.reviewValidation(
-            input,
-            input.selectedCommand?.machineActor
-          )
-          if (isErr(result)) {
-            reviewValidationError = result.message
-            reviewValidationDetails = result.reviewDetails
+        const command = input.selectedCommand
+        if (command?.needsReview && command.reviewValidation) {
+          try {
+            const result = await command.reviewValidation(
+              input,
+              command.machineActor
+            )
+            if (isErr(result)) {
+              reviewValidationError = result.message
+              reviewValidationDetails = result.reviewDetails
+            }
+          } catch (error) {
+            console.error(
+              'Error validating command for review',
+              command.name,
+              error
+            )
+            reviewValidationError = `Unable to validate ${command.name}. Check your selection and inputs, then try again.`
           }
         }
 

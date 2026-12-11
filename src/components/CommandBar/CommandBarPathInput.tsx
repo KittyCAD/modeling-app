@@ -1,13 +1,17 @@
-import { use, useEffect, useMemo, useRef, useState } from 'react'
+import { use, useEffect, useRef, useState } from 'react'
 
 import { ActionButton } from '@src/components/ActionButton'
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
 import type { CommandArgument } from '@src/lib/commandTypes'
-import { reportRejection } from '@src/lib/trap'
-import { isArray, toSync } from '@src/lib/utils'
+import {
+  type ProjectImportSource,
+  projectImportSourceFromDrop,
+} from '@src/lib/homeProjects/importProject'
+import { webSafePathSplit } from '@src/lib/pathUtils'
+import { reportRejection, trap } from '@src/lib/trap'
+import { toSync } from '@src/lib/utils'
 import { useSelector } from '@xstate/react'
-import type { OpenDialogOptions } from 'electron'
 import type { AnyStateMachine, SnapshotFrom } from 'xstate'
 
 // TODO: remove the need for this selector once we decouple all actors from React
@@ -27,77 +31,88 @@ function CommandBarPathInput({
   onSubmit: (event: unknown) => void
 }) {
   const { wasmPromise, commands } = useApp()
-  const wasmInstance = use(wasmPromise)
-  const commandBarState = commands.useState()
-  const inputRef = useRef<HTMLInputElement>(null)
+  const { context } = commands.useState()
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [selectedFile, setSelectedFile] = useState<File | undefined>(() => {
-    const value = commandBarState.context.argumentsToSubmit[arg.name]
+  const projectPicker = arg.picker === 'project'
+  const electron = window.electron
+  const usesNativePicker = !projectPicker && !!electron
+  const browseLabel = projectPicker ? 'Browse' : 'Open file'
+  const [selection, setSelection] = useState<
+    string | File | ProjectImportSource | undefined
+  >(() => {
+    if (usesNativePicker) return undefined
+    const value = context.argumentsToSubmit[arg.name]
+    if (projectPicker) return value as ProjectImportSource | undefined
     return value instanceof File ? value : undefined
   })
-  const argMachineContext = useSelector(
-    arg.machineActor,
-    machineContextSelector
-  )
-  const defaultValue = useMemo(
-    () =>
-      arg.defaultValue
-        ? arg.defaultValue instanceof Function
-          ? arg.defaultValue(
-              commandBarState.context,
-              argMachineContext,
-              wasmInstance
-            )
-          : arg.defaultValue
-        : '',
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-    [arg.defaultValue, commandBarState.context, argMachineContext, wasmInstance]
-  )
+  const machineContext = useSelector(arg.machineActor, machineContextSelector)
+  const defaultValue =
+    usesNativePicker && typeof arg.defaultValue === 'function'
+      ? arg.defaultValue(context, machineContext, use(wasmPromise))
+      : arg.defaultValue
+  const value =
+    selection ??
+    (usesNativePicker && typeof defaultValue === 'string' ? defaultValue : '')
 
-  function handleSubmit(e: React.FormEvent<HTMLFormElement>) {
-    e.preventDefault()
-    const value = window.electron ? inputRef.current?.value : selectedFile
-    if (value) onSubmit(value)
-  }
-
-  async function pickFile() {
-    if (!window.electron) {
+  const browse = toSync(async () => {
+    if (!usesNativePicker) {
       fileInputRef.current?.click()
       return
     }
-    // In desktop end-to-end tests we can't control the file picker,
-    // so we seed the new directory value in the element's dataset
-    const inputRefVal = inputRef.current?.dataset.testValue
-    if (inputRef.current && inputRefVal && !isArray(inputRefVal)) {
-      inputRef.current.value = inputRefVal
-    } else if (inputRef.current) {
-      const configuration: OpenDialogOptions = {
-        properties: ['openFile'],
-        title: 'Pick a file to load into the current project',
-      }
+    const { canceled, filePaths } = await electron.open({
+      properties: ['openFile'],
+      title: 'Pick a file to load into the current project',
+      filters: arg.filters,
+    })
+    if (!canceled && filePaths[0]) setSelection(filePaths[0])
+  }, reportRejection)
 
-      if (arg.filters) {
-        configuration.filters = arg.filters
-      }
-
-      const newPath = await window.electron.open(configuration)
-      if (newPath.canceled) return
-      inputRef.current.value = newPath.filePaths[0]
+  function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const files = Array.from(event.currentTarget.files ?? [])
+    event.currentTarget.value = ''
+    const [file] = files
+    if (!file) return
+    if (projectPicker) {
+      const [name] = webSafePathSplit(file.webkitRelativePath)
+      setSelection({ kind: 'folder', name, files })
     } else {
-      return new Error("Couldn't find inputRef")
+      setSelection(file)
     }
   }
 
-  // Open the picker when entering this argument; desktop tests use seeded paths.
+  function handleDragOver(event: React.DragEvent) {
+    if (!event.dataTransfer.types.includes('Files')) return
+    event.preventDefault()
+    event.dataTransfer.dropEffect = 'copy'
+  }
+
+  function handleDrop(event: React.DragEvent) {
+    if (!event.dataTransfer.types.includes('Files')) return
+    event.preventDefault()
+    event.stopPropagation()
+    const source = projectImportSourceFromDrop(event.dataTransfer)
+    if (!trap(source)) setSelection(source)
+  }
+
   useEffect(() => {
-    if (window.electron?.process.env.NODE_ENV !== 'test') {
-      toSync(pickFile, reportRejection)()
+    if (!projectPicker && electron?.process.env.NODE_ENV !== 'test') {
+      browse()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
   }, [])
 
   return (
-    <form {...noAutofillFormProps} id="arg-form" onSubmit={handleSubmit}>
+    <form
+      {...noAutofillFormProps}
+      id="arg-form"
+      aria-label={projectPicker ? 'Project source' : undefined}
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (value) onSubmit(value)
+      }}
+      onDragOver={projectPicker ? handleDragOver : undefined}
+      onDrop={projectPicker ? handleDrop : undefined}
+    >
       <div className="flex items-center mx-4 my-4 border-b border-b-chalkboard-100 dark:border-b-chalkboard-80">
         <label
           htmlFor="cmd-bar-path-input"
@@ -111,50 +126,61 @@ function CommandBarPathInput({
           type="text"
           data-testid="cmd-bar-arg-value"
           id="cmd-bar-path-input"
+          aria-describedby={
+            arg.description ? 'cmd-bar-path-description' : undefined
+          }
           name={arg.inputType}
-          ref={inputRef}
           required
-          className="flex-grow px-2 py-1 !bg-transparent focus:outline-none"
-          placeholder="Choose a file"
-          readOnly={!window.electron}
-          defaultValue={window.electron ? defaultValue : undefined}
-          value={window.electron ? undefined : selectedFile?.name || ''}
+          className="min-w-0 flex-grow px-2 py-1 !bg-transparent focus:outline-none"
+          placeholder={projectPicker ? undefined : 'Choose a file'}
+          readOnly={!usesNativePicker}
+          value={typeof value === 'string' ? value : value.name}
+          onChange={(event) => setSelection(event.currentTarget.value)}
           onKeyDown={(event) => {
             if (event.key === 'Backspace' && event.metaKey) {
               stepBack()
             }
           }}
         />
-        {!window.electron && (
+        {!usesNativePicker && (
           <input
-            ref={fileInputRef}
-            type="file"
-            aria-label="Choose a file"
-            hidden
-            onChange={(event) => {
-              const file = event.currentTarget.files?.[0]
-              if (file) setSelectedFile(file)
-              event.currentTarget.value = ''
+            ref={(input) => {
+              fileInputRef.current = input
+              if (input && projectPicker) input.webkitdirectory = true
             }}
+            type="file"
+            aria-label={
+              projectPicker ? 'Choose project folder' : 'Choose a file'
+            }
+            hidden
+            onChange={handleFileChange}
           />
         )}
         <ActionButton
           Element="button"
           type="button"
           tabIndex={0}
-          aria-label="Open file"
-          onClick={toSync(pickFile, reportRejection)}
+          aria-label={browseLabel}
+          onClick={browse}
           className="p-0 m-0 border-none hover:bg-primary/10 focus:bg-primary/10 dark:hover:bg-primary/20 dark:focus::bg-primary/20"
           data-testid="cmd-bar-arg-file-button"
           iconEnd={{
-            icon: 'file',
+            icon: projectPicker ? 'folder' : 'file',
             size: 'sm',
             className: 'p-1',
           }}
         >
-          Open file
+          {browseLabel}
         </ActionButton>
       </div>
+      {arg.description && (
+        <p
+          id="cmd-bar-path-description"
+          className="mx-4 mb-4 mt-2 select-text text-sm leading-relaxed text-chalkboard-70 dark:text-chalkboard-40"
+        >
+          {arg.description}
+        </p>
+      )}
     </form>
   )
 }
