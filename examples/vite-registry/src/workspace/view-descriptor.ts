@@ -1,4 +1,4 @@
 export const workspaceView = {
-  id: 'workspace',
+  id: 'workspace' as const,
   load: () => import('./view.ts'),
 }

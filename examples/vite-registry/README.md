@@ -22,6 +22,12 @@ layout declares the canvas. **Leave Workspace** disposes the workspace
 registry, including any live plugins. Code already fetched can stay cached
 when the workspace opens again.
 
+The [URL contract](src/navigation/url-contract.ts) has two facets. At startup,
+the first loader that recognizes the URL chooses a view. The workspace loader
+recognizes `#workspace`. After a view change, publishers compose a URL for
+copying or sharing, and the host replaces the current history entry once.
+Later URL changes do not drive view selection.
+
 ## Writing an extension
 
 The [workspace contract](src/workspace/contract.ts) exports the facet tokens for
