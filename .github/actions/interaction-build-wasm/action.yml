@@ -22,12 +22,42 @@ runs:
     - uses: taiki-e/install-action@c30ba1cbe2face7f695d394a2c95af204d417b29
       with:
         tool: wasm-pack
+    - name: Try a verified baseline from a successful main push
+      id: reuse
+      if: inputs.variant == 'base' && github.event_name != 'workflow_dispatch'
+      continue-on-error: true
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: |
+        pipeline=.performance-pipeline
+        recipe=(.github/workflows/interaction-performance-regression.yml .github/actions/interaction-build-wasm e2e/performance/build-comparison.cjs)
+        # A main push built its candidate using the recipe at that same commit.
+        if [[ "$(git ls-tree HEAD -- "${recipe[@]}")" != "$(git -C "$pipeline" ls-tree HEAD -- "${recipe[@]}")" ]]; then
+          exit 0
+        fi
+        run_id=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow interaction-performance-regression.yml \
+          --event push --branch main --commit "$(git rev-parse HEAD)" --status success \
+          --limit 1 --json databaseId --jq '.[0].databaseId // empty')
+        [[ -n "$run_id" ]] || exit 0
+        pkg=rust/kcl-wasm-lib/pkg
+        gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name prepared-wasm-interaction-candidate --dir "$pkg"
+        gh run download "$run_id" --repo "$GITHUB_REPOSITORY" --name prepared-ts-rs-bindings-interaction-candidate --dir rust/kcl-lib/bindings
+        # Recompute source, lockfile, artifact and tool identities with this checkout.
+        saved_manifest=$(mktemp)
+        trap 'rm -f "$saved_manifest"' EXIT
+        mv "$pkg/interaction-wasm-manifest.json" "$saved_manifest"
+        node "$pipeline/e2e/performance/build-comparison.cjs" wasm .
+        cmp "$saved_manifest" "$pkg/interaction-wasm-manifest.json"
+        echo 'hit=true' >> "$GITHUB_OUTPUT"
     - name: Build Wasm and committed TypeScript bindings
+      if: steps.reuse.outputs.hit != 'true'
       shell: bash
       run: |
         cargo fetch --locked --manifest-path rust/Cargo.toml
         ./scripts/build-wasm.sh
     - name: Record Wasm provenance and reject lockfile drift
+      if: steps.reuse.outputs.hit != 'true'
       shell: bash
       run: node .performance-pipeline/e2e/performance/build-comparison.cjs wasm .
     - uses: actions/upload-artifact@v7

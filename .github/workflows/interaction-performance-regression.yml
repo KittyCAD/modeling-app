@@ -66,6 +66,9 @@ jobs:
           retention-days: 30
 
   build-wasm:
+    permissions:
+      actions: read
+      contents: read
     needs: resolve
     runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-interaction-linux-wasm-v1
     strategy:

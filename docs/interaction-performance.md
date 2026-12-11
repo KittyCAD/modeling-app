@@ -114,8 +114,12 @@ baseline and candidate commits.
 Source selection stays explicit in each workflow. Three local composite actions
 share the post-checkout Wasm build, application build, and native measurement
 steps; their implementation comes from a separate checkout of that run's
-`github.sha`. Each variant still builds independently and uses its selected
-harness and locked dependencies. Both workflows deny GitHub cache reads and
+`github.sha`. Automatic comparisons can reuse a baseline Wasm package and bindings from a
+successful main push at the exact application commit. The workflow checks the
+producer recipe, then regenerates the manifest to verify the source, lockfiles,
+tool versions and both artifact digests. A miss or failed check rebuilds both
+outputs. Candidates and both manual calibration variants always build fresh.
+Each app uses its selected harness and locked dependencies. Both workflows deny GitHub cache reads and
 writes with `cache-mode: none`, disable automatic dependency caching, and use
 four stable Namespace cache tags for Linux ref resolution, Wasm builds,
 application builds, and macOS measurements. Regression and calibration share
