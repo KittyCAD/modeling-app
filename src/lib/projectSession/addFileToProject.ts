@@ -7,21 +7,20 @@ import { FILE_AND_CODE_EDITOR_COMMAND_SCOPES } from '@src/registry/contracts/com
 /** Both project shells use the same import arguments; each supplies its own destination and completion policy. */
 export function createAddFileToProjectCommand({
   onSubmit,
-  currentProjectName,
-  projectOptions,
+  destinationArgs,
+  description = 'Add a KCL file, Zoo sample, or 3D model to this project.',
   isAvailable = () => true,
 }: {
   isAvailable?: () => boolean
   onSubmit: Command['onSubmit']
-  currentProjectName: () => string | undefined
-  projectOptions: () => { name: string; value: string; isCurrent: boolean }[]
+  destinationArgs?: NonNullable<Command['args']>
+  description?: string
 }): Command {
   return {
     scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
     name: 'add-kcl-file-to-project',
     displayName: 'Add file to project',
-    description:
-      'Add KCL file, Zoo sample, or 3D model to new or existing project.',
+    description,
     needsReview: false,
     icon: 'importFile',
     groupId: 'application',
@@ -79,35 +78,7 @@ export function createAddFileToProjectCommand({
           })
         },
       },
-      method: {
-        inputType: 'options',
-        required: true,
-        skip: true,
-        defaultValue: 'existingProject',
-        options: window.electron
-          ? [
-              { name: 'New project', value: 'newProject', isCurrent: true },
-              { name: 'Existing project', value: 'existingProject' },
-            ]
-          : [{ name: 'Existing project', value: 'existingProject' }],
-        valueSummary(value) {
-          return value === 'newProject' ? 'New project' : 'Existing project'
-        },
-      },
-      projectName: {
-        inputType: 'options',
-        required: (commandsContext) =>
-          commandsContext.argumentsToSubmit.method === 'existingProject',
-        skip: true,
-        defaultValue: currentProjectName,
-        options: projectOptions,
-      },
-      newProjectName: {
-        inputType: 'string',
-        required: (commandsContext) =>
-          commandsContext.argumentsToSubmit.method === 'newProject',
-        skip: true,
-      },
+      ...destinationArgs,
       files: {
         inputType: 'path',
         skip: true,

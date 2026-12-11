@@ -1,5 +1,5 @@
 import { isArray } from '@src/lib/utils'
-import { createAddFileToProjectCommand } from '@src/lib/commandBarConfigs/addFileToProject'
+import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import fsZds from '@src/lib/fs-zds'
@@ -27,16 +27,8 @@ export function createSessionImportCommand(
 ) {
   const project = session.project.peek()
   const root = project.contents.path
-  const command = createAddFileToProjectCommand({
+  return createAddFileToProjectCommand({
     isAvailable: () => session.project.value.metadata.readWriteAccess,
-    currentProjectName: () => project.contents.name,
-    projectOptions: () => [
-      {
-        name: project.metadata.title,
-        value: project.contents.name,
-        isCurrent: true,
-      },
-    ],
     onSubmit: async (data) => {
       if (session.signal.aborted) return new Error('The project is closed.')
       if (!project.metadata.readWriteAccess)
@@ -115,12 +107,4 @@ export function createSessionImportCommand(
       }
     },
   })
-  // The menu already chose its destination. Retain the shared source/file/sample
-  // fields, but do not offer the legacy library's project picker here.
-  if (command.args)
-    for (const key of ['method', 'projectName', 'newProjectName'])
-      delete command.args[key]
-  command.description =
-    'Add a KCL file, Zoo sample, or 3D model to this project.'
-  return command
 }

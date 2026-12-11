@@ -1,5 +1,5 @@
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { createAddFileToProjectCommand } from '@src/lib/commandBarConfigs/addFileToProject'
+import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
 import { getFileRoute } from '@src/lib/paths'
 import { selectCommand } from '@src/lib/commandUtils'
 import { createProjectLibraryArgument } from '@src/lib/homeProjects/commands'
@@ -214,18 +214,49 @@ export function createApplicationCommands({
         }
       }
     },
-    currentProjectName: () => app.project?.name,
-    projectOptions: () => {
-      const folders = app.projectOperations.projects.value
-      const current = app.project?.projectIORefSignal.value
-      return getProjectDirectoryOptions(
-        current
+    description:
+      'Add KCL file, Zoo sample, or 3D model to new or existing project.',
+    destinationArgs: {
+      method: {
+        inputType: 'options',
+        required: true,
+        skip: true,
+        defaultValue: 'existingProject',
+        options: window.electron
           ? [
-              current,
-              ...folders.filter((folder) => folder.name !== current.name),
+              { name: 'New project', value: 'newProject', isCurrent: true },
+              { name: 'Existing project', value: 'existingProject' },
             ]
-          : folders
-      )
+          : [{ name: 'Existing project', value: 'existingProject' }],
+        valueSummary(value) {
+          return value === 'newProject' ? 'New project' : 'Existing project'
+        },
+      },
+      projectName: {
+        inputType: 'options',
+        required: (commandsContext) =>
+          commandsContext.argumentsToSubmit.method === 'existingProject',
+        skip: true,
+        defaultValue: () => app.project?.name,
+        options: () => {
+          const folders = app.projectOperations.projects.value
+          const current = app.project?.projectIORefSignal.value
+          return getProjectDirectoryOptions(
+            current
+              ? [
+                  current,
+                  ...folders.filter((folder) => folder.name !== current.name),
+                ]
+              : folders
+          )
+        },
+      },
+      newProjectName: {
+        inputType: 'string',
+        required: (commandsContext) =>
+          commandsContext.argumentsToSubmit.method === 'newProject',
+        skip: true,
+      },
     },
   })
 
