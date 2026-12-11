@@ -35,8 +35,12 @@ const tempLayout: Layout = {
 export function ProjectView({ session }: { session: OpenProjectSession }) {
   useSignals()
   const { registry, commands } = useApp()
+  const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   useEffect(() => {
-    void window.electron?.createEditorPageMenu?.().catch(reportRejection)
+    void window.electron
+      ?.createEditorPageMenu?.()
+      .then(() => setNativeFileMenuCreated(true))
+      .catch(reportRejection)
   }, [])
   const editors = registry.required(editorsService)
   const { contents, metadata } = session.project.value
@@ -67,7 +71,11 @@ export function ProjectView({ session }: { session: OpenProjectSession }) {
     [editors, commands, registry]
   )
   return (
-    <div className="flex h-screen flex-col bg-default text-default">
+    <div
+      className="flex h-screen flex-col bg-default text-default"
+      data-testid="native-file-menu"
+      data-native-file-menu={nativeFileMenuCreated}
+    >
       <ProjectMenuSessionContext.Provider value={session}>
         <AppHeader showAppTitle={false} />
       </ProjectMenuSessionContext.Provider>

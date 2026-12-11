@@ -402,9 +402,10 @@ describe('project screen', () => {
       screen.getByRole('link', { name: /Manage Zoo account/ })
     ).toBeInTheDocument()
   })
-  it('installs editor-owned native history when the new project shell opens', async () => {
+  it('marks the project view ready after the native editor menu installs', async () => {
     const original = window.electron
-    const createEditorPageMenu = vi.fn(async () => {})
+    const menu = Promise.withResolvers<undefined>()
+    const createEditorPageMenu = vi.fn(() => menu.promise)
     window.electron = {
       os: {
         isMac: true,
@@ -418,9 +419,12 @@ describe('project screen', () => {
           <ProjectView session={openProject('Bracket')} />
         </MemoryRouter>
       )
-      await vi.waitFor(() =>
-        expect(createEditorPageMenu).toHaveBeenCalledOnce()
-      )
+      const marker = screen.getByTestId('native-file-menu')
+      expect(createEditorPageMenu).toHaveBeenCalledOnce()
+      expect(marker).toHaveAttribute('data-native-file-menu', 'false')
+
+      await act(async () => menu.resolve(undefined))
+      expect(marker).toHaveAttribute('data-native-file-menu', 'true')
     } finally {
       window.electron = original
     }

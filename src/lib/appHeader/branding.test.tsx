@@ -36,7 +36,7 @@ it('can omit or replace the logo without removing header identity or account act
   ])
   render(
     <MemoryRouter>
-      <AppHeader nativeFileMenuCreated={false} />
+      <AppHeader />
     </MemoryRouter>
   )
   expect(

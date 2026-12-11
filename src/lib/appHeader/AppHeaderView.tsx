@@ -7,19 +7,16 @@ export function AppHeaderView({
   end,
   className = '',
   style,
-  nativeFileMenuCreated = false,
 }: {
   start?: ReactNode
   end?: ReactNode
   className?: string
   style?: CSSProperties
-  nativeFileMenuCreated?: boolean
 }) {
   return (
     <header
       id="app-header"
       data-testid="app-header"
-      data-native-file-menu={nativeFileMenuCreated}
       className={`sticky top-0 z-40 flex w-full shrink-0 select-none items-stretch justify-between gap-2 border-b b-4 bg-2 px-2 ${isDesktop() ? '[-webkit-app-region:drag]' : ''} ${window.electron?.os.isMac ? 'pl-24' : ''} ${className}`}
       style={style}
     >

@@ -84,18 +84,13 @@ it.each(['logo', 'menu', 'Back'] as const)(
                 id: PATHS.FILE,
                 path: '/file/:id',
                 children: [{ path: 'settings' }],
-                element: (
-                  <AppHeader
-                    showAppTitle={false}
-                    nativeFileMenuCreated={false}
-                  />
-                ),
+                element: <AppHeader showAppTitle={false} />,
               },
               {
                 path: '/home',
                 element: (
                   <>
-                    <AppHeader nativeFileMenuCreated={false} />
+                    <AppHeader />
                     <div>Project library</div>
                   </>
                 ),

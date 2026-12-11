@@ -35,7 +35,6 @@ function renderAppHeaderItems(
 interface AppHeaderProps {
   className?: string
   showAppTitle?: boolean
-  nativeFileMenuCreated?: boolean
   style?: React.CSSProperties
 }
 
@@ -43,7 +42,6 @@ export const AppHeader = ({
   className = '',
   style,
   showAppTitle = true,
-  nativeFileMenuCreated = false,
 }: AppHeaderProps) => {
   useSignals()
   const { registry } = useApp()
@@ -67,7 +65,6 @@ export const AppHeader = ({
         []
       )}
       className={className}
-      nativeFileMenuCreated={nativeFileMenuCreated}
       style={style}
     />
   )
