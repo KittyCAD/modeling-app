@@ -69,7 +69,8 @@ export function createWorkspaceCatalog(storage = {
     ? { active: builtIn.id, workspaces: [builtIn, ...(restored?.workspaces ?? []).filter(({ id }) => id !== builtIn.id)] }
     : restored ?? { active: 'default', workspaces: [starterWorkspace('default', 'Default')] }
   const state = signal<WorkspaceCatalog>(initial)
-  const current = computed(() => transient?.value ?? state.value.workspaces.find(({ id }) => id === state.value.active)!)
+  const global = computed(() => state.value.workspaces.find(({ id }) => id === state.value.active)!)
+  const current = computed(() => transient?.value ?? global.value)
 
   function save(next: WorkspaceCatalog) {
     const workspaces = next.workspaces.filter(({ id }) => id !== builtIn?.id)
@@ -92,6 +93,7 @@ export function createWorkspaceCatalog(storage = {
       if (builtIn && previous.active !== builtIn.id) state.value = { ...previous, active: builtIn.id }
     },
     current,
+    global,
     select(id: string) {
       const existing = state.peek()
       if (existing.active !== id && existing.workspaces.some((item) => item.id === id)) {

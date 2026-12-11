@@ -1,7 +1,7 @@
 import { contribute, factory } from '../core/architecture.ts'
 import { browserFileSystem } from './browser.ts'
 import { checkedPath, fileOperationsService, fileSystemService } from './contract.ts'
-import type { FileOperations, FileSystemService } from './contract.ts'
+import type { FileOperations, FileResource, FileSystemService, FolderResource, RelativePath } from './contract.ts'
 
 const maxTextBytes = 256 * 1024
 
@@ -19,6 +19,20 @@ export const fileOperations: FileOperations = {
     const bytes = await resource.fs.read([...resource.path, ...checkedPath(path)], maxTextBytes, signal)
     return new TextDecoder().decode(bytes)
   },
+}
+
+export function fileInFolder(operations: FileOperations, folder: FolderResource, path: RelativePath): FileResource {
+  const name = path.at(-1)
+  if (!name) throw new Error('Expected a file within the folder.')
+  let parent = folder
+  for (const part of path.slice(0, -1)) {
+    const child = operations.child(parent, { kind: 'folder', name: part })
+    if (child.kind !== 'folder') throw new Error('Expected a folder.')
+    parent = child
+  }
+  const file = operations.child(parent, { kind: 'file', name })
+  if (file.kind !== 'file') throw new Error('Expected a file.')
+  return { ...file, folder }
 }
 
 export function createFileSystemExtension(backing: FileSystemService = browserFileSystem) {

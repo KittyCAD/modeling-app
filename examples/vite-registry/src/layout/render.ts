@@ -2,8 +2,8 @@ import { effect, untracked } from '@preact/signals-core'
 import type { ReadonlySignal } from '@preact/signals-core'
 import { buttonVariants } from '../ui/button.ts'
 import type { LayoutCatalog } from './catalog.ts'
-import { allowsAreaScope } from './contract.ts'
-import type { AreaType } from './contract.ts'
+import { bindArea } from './contract.ts'
+import type { AreaBinding, AreaType } from './contract.ts'
 import { createPopover, menuButton } from './menu.ts'
 import { clampRatio, closeArea, splitArea, updateNode } from './model.ts'
 import type { Area, LayoutNode, Side, Split, Tabs, WorkspaceInstance } from './model.ts'
@@ -12,6 +12,7 @@ interface MountedArea {
   body: HTMLElement
   type: AreaType | undefined
   requestedType: string
+  binding?: AreaBinding
   dispose?: () => void
 }
 
@@ -35,7 +36,11 @@ export function mountLayout(
   const stop = effect(() => {
     const workspace = catalog.current.value
     const editable = catalog.editable.value
-    const types = new Map([...registered.value].filter(([, type]) => allowsAreaScope(workspace.scope, type.scope)))
+    const global = catalog.global.value
+    const types = new Map([...registered.value].flatMap(([id, type]) => {
+      const binding = bindArea(workspace, global, type.scope)
+      return binding ? [[id, { type, binding }] as const] : []
+    }))
     if (workspace.id !== previousWorkspace?.id || (workspace.scope !== 'global' && workspace !== previousWorkspace)) {
       for (const area of mounted.values()) release(area)
       mounted.clear()
@@ -58,28 +63,31 @@ export function mountLayout(
 
     function title(node: LayoutNode): string {
       switch (node.kind) {
-        case 'area': return types.get(node.areaType)?.label ?? node.areaType
+        case 'area': return types.get(node.areaType)?.type.label ?? node.areaType
         case 'split': return `${title(node.first)} / ${title(node.second)}`
         case 'tabs': return node.children.map(title).join(' / ')
       }
     }
 
     function renderArea(area: Area, collapse?: () => void) {
-      const type = types.get(area.areaType)
+      const resolved = types.get(area.areaType)
+      const type = resolved?.type
       let instance = mounted.get(area.id)
-      if (!instance || instance.type !== type || instance.requestedType !== area.areaType) {
+      const previousGlobal = instance?.binding?.scope === 'global' ? instance.binding.workspace.id : undefined
+      const nextGlobal = resolved?.binding.scope === 'global' ? resolved.binding.workspace.id : undefined
+      if (!instance || instance.type !== type || instance.requestedType !== area.areaType || previousGlobal !== nextGlobal) {
         if (instance) release(instance)
         const body = document.createElement('div')
         body.className = 'layout-area-body'
         if (!type) body.textContent = `Area type unavailable: ${area.areaType}`
         let dispose: void | (() => void) = undefined
         try {
-          dispose = untracked(() => type?.mount(body, workspace))
+          if (resolved) dispose = untracked(() => resolved.type.mount(body, { workspace, binding: resolved.binding }))
         } catch (error) {
           body.textContent = 'Could not open this area.'
           report(error)
         }
-        instance = { body, type, requestedType: area.areaType, dispose: dispose || undefined }
+        instance = { body, type, binding: resolved?.binding, requestedType: area.areaType, dispose: dispose || undefined }
       }
       next.set(area.id, instance)
 
@@ -119,7 +127,7 @@ export function mountLayout(
       })
       remove.disabled = workspace.root.kind === 'area'
       panel.append(remove, document.createElement('hr'))
-      for (const candidate of types.values()) {
+      for (const { type: candidate } of types.values()) {
         const option = menuButton(candidate.label, () => {
           close()
           change(area.id, (node) => node.kind === 'area' ? { ...node, areaType: candidate.id } : node)

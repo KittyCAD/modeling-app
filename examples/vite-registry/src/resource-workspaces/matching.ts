@@ -1,7 +1,17 @@
 import { selectMatcher } from '../core/matching.ts'
 import { FileTooLarge } from '../file-system/contract.ts'
-import type { FileOperations, Resource } from '../file-system/contract.ts'
-import type { FileWorkspaceType, FolderWorkspaceType } from './contract.ts'
+import type { FileOperations, FolderResource, Resource } from '../file-system/contract.ts'
+import type { FileWorkspaceType, FolderMatchContext, FolderWorkspaceType } from './contract.ts'
+
+export function folderContext(resource: FolderResource, operations: FileOperations, signal: AbortSignal): FolderMatchContext {
+  return {
+    title: resource.name,
+    signal,
+    origin: resource.origin,
+    list: (path = []) => operations.list(resource, path, signal),
+    readText: (path) => operations.readText(resource, path, signal),
+  }
+}
 
 export function matchResource(
   resource: Resource,
@@ -11,13 +21,8 @@ export function matchResource(
   ascribed?: string,
 ) {
   if (resource.kind === 'folder') {
-    return selectMatcher(definitions.folders, ({ matches }) => matches === '*' || matches({
-      title: resource.name,
-      signal,
-      origin: resource.origin,
-      list: (path = []) => operations.list(resource, path, signal),
-      readText: (path) => operations.readText(resource, path, signal),
-    }), signal, ascribed)
+    const source = folderContext(resource, operations, signal)
+    return selectMatcher(definitions.folders, ({ matches }) => matches === '*' || matches(source), signal, ascribed)
   }
 
   const offset = resource.name.lastIndexOf('.')

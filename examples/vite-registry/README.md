@@ -35,9 +35,11 @@ through personal libraries and libraries in the active Zoo organization.
 Select a library to browse its projects. Search matches names and descriptions
 in batches of up to three API pages. **Continue search** picks up where an
 empty batch ended. Requests stop when the area closes or the session ends.
-Open a project to see its file tree. The tree loads from a versioned inventory,
-and clicking a file downloads only that file for the preview. Projects and
-files open as separate tabs at the start of the header. Select a tab to return
+Opening a project from Homebase opens its declared `default_file` from
+`project.toml`, then falls back to root `main.kcl`, then the first KCL file
+in the tree. A project with no entrypoint opens its folder view. The tree
+loads from a versioned inventory. File previews download individual files
+on demand. Projects and files open as separate tabs at the start of the header. Select a tab to return
 to its workspace, or close it with ×. Opening the same resource again selects
 its existing tab. Cloud tabs close at sign-out.
 
@@ -92,8 +94,10 @@ a bounded backing such as NodeFS or ElectronFS to a selected root.
 
 Area eligibility follows the workspace scope. Global areas are available
 everywhere, Folder areas are available in Folder and File workspaces, and
-File areas are available in File workspaces. Area instances will get their
-resource bindings separately.
+File areas are available in File workspaces. The layout binds each area to
+its declared scope. A file opened from a folder or project has its parent
+tree on the left and its file view on the right. A standalone file opens
+with its file view.
 
 ## Sharing a layout
 

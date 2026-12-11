@@ -47,3 +47,6 @@
 .workspace-tabs button { max-width: 12rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .workspace-tabs button[aria-current] { background: var(--muted); border-color: var(--ring); }
 .workspace-tab-close { padding-inline: var(--space-2); }
+
+.resource-panel--tree { padding: var(--space-4); }
+.resource-entries button[aria-current] { background: var(--accent); color: var(--foreground); }

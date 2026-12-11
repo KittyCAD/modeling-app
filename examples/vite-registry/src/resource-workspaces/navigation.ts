@@ -1,13 +1,23 @@
 import { computed, signal } from '@preact/signals-core'
 import type { FileOperations, Resource } from '../file-system/contract.ts'
-import type { ResourceWorkspace } from '../layout/model.ts'
+import { fileInFolder } from '../file-system/extension.ts'
+import type { LayoutNode, ResourceWorkspace } from '../layout/model.ts'
 import type { Recents } from '../recents/model.ts'
 import type { FileWorkspaceType, FolderWorkspaceType, ResourceWorkspaceService } from './contract.ts'
-import { matchResource } from './matching.ts'
+import { folderContext, matchResource } from './matching.ts'
 
 interface OpenWorkspaces {
   readonly instances: readonly ResourceWorkspace[]
   readonly active?: string
+}
+
+function layoutFor(resource: Resource, root: LayoutNode): LayoutNode {
+  if (resource.kind !== 'file' || !resource.folder) return root
+  return {
+    kind: 'split', id: crypto.randomUUID(), orientation: 'horizontal', ratio: .28,
+    first: { kind: 'area', id: crypto.randomUUID(), areaType: 'folder-browser' },
+    second: root,
+  }
 }
 
 export function createResourceNavigation(
@@ -27,30 +37,54 @@ export function createResourceNavigation(
   async function openFrom(load: (signal: AbortSignal) => Resource | Promise<Resource>, ascribed?: string) {
     cancel()
     const controller = new AbortController()
+    const { signal } = controller
     pending = controller
     try {
-      const resource = await load(controller.signal)
+      const loaded = await load(signal)
       if (pending !== controller) return
-      const { instances } = state.peek()
-      const existing = instances.find((item) => item.resource.kind === resource.kind && item.resource.id === resource.id)
-      if (existing && ascribed === undefined) {
-        state.value = { instances, active: existing.id }
-        return
+      const existing = state.peek().instances.find(({ resource }) => resource.kind === loaded.kind && resource.id === loaded.id)
+      const resource = existing?.resource ?? loaded
+      const filesystem = operations()
+      const available = definitions()
+
+      async function classify(candidate: Resource, requested?: string) {
+        const type = await matchResource(candidate, available, filesystem, signal, requested)
+        if (!type) throw new Error('No workspace type matches this resource.')
+        return type
       }
-      const type = await matchResource(resource, definitions(), operations(), controller.signal, ascribed)
+
+      const type = await classify(resource, ascribed)
+      const opening = [{ resource, type }]
+      if (resource.kind === 'folder' && ascribed === undefined && 'entrypoint' in type && type.entrypoint) {
+        const path = await type.entrypoint(folderContext(resource, filesystem, signal))
+        if (path) {
+          const file = fileInFolder(filesystem, resource, path)
+          opening.push({ resource: file, type: await classify(file) })
+        }
+      }
       if (pending !== controller) return
-      if (!type) throw new Error('No workspace type matches this resource.')
-      const instance: ResourceWorkspace = {
-        id: existing?.id ?? crypto.randomUUID(), name: resource.name, scope: resource.kind,
-        type: type.id, typeLabel: type.label, resource, root: type.layout,
+
+      const instances = [...state.peek().instances]
+      let active: string | undefined
+      for (const { resource, type } of opening) {
+        const index = instances.findIndex((item) => item.resource.kind === resource.kind && item.resource.id === resource.id)
+        const existing = instances[index]
+        if (existing && ascribed === undefined) {
+          active = existing.id
+          continue
+        }
+        const instance: ResourceWorkspace = {
+          id: existing?.id ?? crypto.randomUUID(), name: resource.name, scope: resource.kind,
+          type: type.id, typeLabel: type.label, resource, root: layoutFor(resource, type.layout),
+        }
+        recents.recordOpen(resource.kind === 'folder' && resource.origin === 'zoo-cloud'
+          ? { id: resource.id, name: resource.name, kind: 'cloud-project' }
+          : resource)
+        if (existing) instances[index] = instance
+        else instances.push(instance)
+        active = instance.id
       }
-      recents.recordOpen(resource.origin === 'zoo-cloud' && resource.path.length === 0
-        ? { id: resource.id, name: resource.name, kind: 'cloud-project' }
-        : resource)
-      state.value = {
-        instances: existing ? instances.map((item) => item === existing ? instance : item) : [...instances, instance],
-        active: instance.id,
-      }
+      state.value = { instances, active }
     } catch (error) {
       if (pending === controller) throw error
     } finally {

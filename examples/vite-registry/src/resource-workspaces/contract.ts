@@ -26,7 +26,9 @@ interface WorkspaceType<Rule> {
   readonly layout: LayoutNode
 }
 
-export type FolderWorkspaceType = WorkspaceType<'*' | ((source: FolderMatchContext) => boolean | Promise<boolean>)>
+export type FolderWorkspaceType = WorkspaceType<'*' | ((source: FolderMatchContext) => boolean | Promise<boolean>)> & {
+  readonly entrypoint?: (source: FolderMatchContext) => Promise<RelativePath | undefined>
+}
 export type FileWorkspaceType = WorkspaceType<'*' | `.${string}` | ((source: FileMatchContext) => boolean)>
 
 export const folderWorkspaces = matcherFacet<FolderWorkspaceType>()
