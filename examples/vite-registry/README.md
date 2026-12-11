@@ -39,7 +39,8 @@ Opening a project from Homebase opens its declared `default_file` from
 `project.toml`, then falls back to root `main.kcl`, then the first KCL file
 in the tree. A project with no entrypoint opens its folder view. The tree
 loads from a versioned inventory. File previews download individual files
-on demand. Projects and files open as separate tabs at the start of the header. Select a tab to return
+on demand. Each project click opens one tab for the selected entrypoint or
+folder workspace. Select a tab to return
 to its workspace, or close it with ×. Opening the same resource again selects
 its existing tab. Cloud tabs close at sign-out.
 
@@ -68,8 +69,12 @@ workspace includes a split and a tab group.
 Drag a divider or focus it and use the arrow keys to resize. Double-click
 the divider or press Enter to collapse the second side. Shift+Enter
 collapses the first side. The collapsed rail restores the previous split
-size. The area header menu changes the area type, splits right or down, or
-closes the area. Area types come from the `workspace.areaTypes` facet.
+size. The icon and label in each area header open its scope menu. Right-click
+a workspace tab to manage the areas in that workspace from the same menu.
+The choices are grouped by the scopes that workspace has bound. Editable
+workspaces can also split or close areas. Resource layout edits last while
+the tab is open. Area types and their optional icon factories come from
+the `workspace.areaTypes` facet.
 The demo extension contributes an area while it is loaded.
 
 ## Folder and file workspaces

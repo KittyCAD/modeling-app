@@ -63,7 +63,9 @@ export function createWorkspaceCatalog(storage = {
     }
   },
   write(snapshot: string) { localStorage.setItem(key, snapshot) },
-}, transient?: ReadonlySignal<WorkspaceInstance | undefined>, builtIn?: GlobalWorkspace) {
+}, transient?: ReadonlySignal<WorkspaceInstance | undefined>, builtIn?: GlobalWorkspace,
+  editResource?: (id: string, update: (root: LayoutNode) => LayoutNode | undefined) => void,
+) {
   const restored = restore(storage.read())
   const initial = builtIn
     ? { active: builtIn.id, workspaces: [builtIn, ...(restored?.workspaces ?? []).filter(({ id }) => id !== builtIn.id)] }
@@ -84,10 +86,17 @@ export function createWorkspaceCatalog(storage = {
     return trimmed
   }
 
+  function canEdit(workspace: WorkspaceInstance) {
+    return workspace.scope === 'global'
+      ? workspace.id !== builtIn?.id && state.value.workspaces.some(({ id }) => id === workspace.id)
+      : !!editResource
+  }
+
   return {
+    canEdit,
     state: computed(() => state.value),
     transient: computed(() => transient?.value !== undefined),
-    editable: computed(() => !transient?.value && current.value.id !== builtIn?.id),
+    editable: computed(() => canEdit(current.value)),
     openDefault() {
       const previous = state.peek()
       if (builtIn && previous.active !== builtIn.id) state.value = { ...previous, active: builtIn.id }
@@ -118,11 +127,15 @@ export function createWorkspaceCatalog(storage = {
     },
     edit(workspace: string, update: (root: LayoutNode) => LayoutNode | undefined) {
       const existing = state.peek()
-      if (transient?.peek() || workspace === builtIn?.id || existing.active !== workspace) return
-      const item = current.peek()
+      const item = existing.workspaces.find(({ id }) => id === workspace)
+      if (!item) {
+        editResource?.(workspace, update)
+        return
+      }
+      if (item.id === builtIn?.id) return
       const root = update(item.root)
       if (!root || root === item.root) return
-      save({ ...existing, workspaces: existing.workspaces.map((entry) => entry.id === workspace ? { ...entry, root } : entry) })
+      save({ ...existing, workspaces: existing.workspaces.map((entry) => entry === item ? { ...entry, root } : entry) })
     },
   }
 }

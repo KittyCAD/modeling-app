@@ -1,8 +1,9 @@
+import { layoutIcon } from './icons.ts'
 import type { AreaType } from './contract.ts'
 
 export const defaultAreas: readonly AreaType[] = [
   {
-    id: 'canvas', label: 'Canvas',
+    id: 'canvas', label: 'Canvas', icon: layoutIcon('area'),
     mount(host) {
       host.classList.add('canvas')
       const face = document.createElement('div')
@@ -14,7 +15,7 @@ export const defaultAreas: readonly AreaType[] = [
     },
   },
   {
-    id: 'workspace-info', label: 'Workspace info',
+    id: 'workspace-info', label: 'Workspace info', icon: layoutIcon('info'),
     mount(host) {
       const scope = document.createElement('dl')
       scope.className = 'layout-area-info'

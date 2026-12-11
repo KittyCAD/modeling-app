@@ -2,9 +2,9 @@ import { effect, untracked } from '@preact/signals-core'
 import type { ReadonlySignal } from '@preact/signals-core'
 import { buttonVariants } from '../ui/button.ts'
 import type { LayoutCatalog } from './catalog.ts'
-import { bindArea } from './contract.ts'
 import type { AreaBinding, AreaType } from './contract.ts'
-import { createPopover, menuButton } from './menu.ts'
+import { menuButton, openAfterContextClick } from './menu.ts'
+import { availableAreaTypes, createScopeMenu, labelArea } from './scope-menu.ts'
 import { clampRatio, closeArea, splitArea, updateNode } from './model.ts'
 import type { Area, LayoutNode, Side, Split, Tabs, WorkspaceInstance } from './model.ts'
 
@@ -37,15 +37,14 @@ export function mountLayout(
     const workspace = catalog.current.value
     const editable = catalog.editable.value
     const global = catalog.global.value
-    const types = new Map([...registered.value].flatMap(([id, type]) => {
-      const binding = bindArea(workspace, global, type.scope)
-      return binding ? [[id, { type, binding }] as const] : []
-    }))
-    if (workspace.id !== previousWorkspace?.id || (workspace.scope !== 'global' && workspace !== previousWorkspace)) {
+    const contributions = registered.value
+    const types = availableAreaTypes(contributions, workspace, global)
+    if (workspace.id !== previousWorkspace?.id || (workspace.scope !== 'global'
+      && (previousWorkspace.scope === 'global' || workspace.resource !== previousWorkspace.resource))) {
       for (const area of mounted.values()) release(area)
       mounted.clear()
-      previousWorkspace = workspace
     }
+    previousWorkspace = workspace
     const next = new Map<string, MountedArea>()
     const focused = host.querySelector<HTMLElement>('[data-layout-focus]:focus')?.dataset.layoutFocus
 
@@ -96,47 +95,47 @@ export function mountLayout(
       section.setAttribute('aria-label', title(area))
       const header = document.createElement('header')
       header.className = 'layout-area-header'
-      if (!editable) {
-        const label = document.createElement('span')
-        label.textContent = title(area)
-        header.append(label)
-        section.append(header, instance.body)
-        return section
-      }
-      const { panel, open, close } = createPopover()
-      panel.setAttribute('aria-label', `${title(area)} area actions`)
-      const trigger = menuButton(`${title(area)} ▾`, () => open(trigger))
+      const menu = createScopeMenu({
+        workspace, global, types: contributions, area,
+        choose: editable
+          ? (target, candidate) => change(target.id, (node) =>
+            node.kind === 'area' ? { ...node, areaType: candidate.id } : node)
+          : undefined,
+      })
+      const { panel } = menu
+      panel.setAttribute('aria-label', `${title(area)} scope and actions`)
+      const trigger = menuButton(title(area), () => menu.open(trigger))
+      labelArea(trigger, type, title(area), true)
       trigger.setAttribute('aria-label', `${title(area)} area actions`)
+      trigger.setAttribute('aria-expanded', 'false')
       trigger.dataset.layoutFocus = `area:${area.id}`
       panel.addEventListener('toggle', () => {
         trigger.setAttribute('aria-expanded', String(panel.matches(':popover-open')))
       })
-      header.addEventListener('contextmenu', (event) => {
-        event.preventDefault()
-        open(trigger, { x: event.clientX, y: event.clientY })
-      })
-      for (const orientation of ['horizontal', 'vertical'] as const) {
-        panel.append(menuButton(orientation === 'horizontal' ? 'Split right' : 'Split down', () => {
-          close()
-          edit((root) => splitArea(root, area.id, orientation, crypto.randomUUID(), crypto.randomUUID()))
-        }))
-      }
-      const remove = menuButton('Close area', () => {
-        close()
-        edit((root) => closeArea(root, area.id))
-      })
-      remove.disabled = workspace.root.kind === 'area'
-      panel.append(remove, document.createElement('hr'))
-      for (const { type: candidate } of types.values()) {
-        const option = menuButton(candidate.label, () => {
-          close()
-          change(area.id, (node) => node.kind === 'area' ? { ...node, areaType: candidate.id } : node)
+      header.addEventListener('contextmenu', (event) =>
+        openAfterContextClick(event, trigger, (point) => menu.open(trigger, point)))
+      if (editable) {
+        const actions = document.createElement('div')
+        actions.className = 'scope-menu-group'
+        actions.setAttribute('role', 'group')
+        actions.setAttribute('aria-label', 'Area layout')
+        for (const orientation of ['horizontal', 'vertical'] as const) {
+          actions.append(menuButton(orientation === 'horizontal' ? 'Split right' : 'Split down', () => {
+            menu.close()
+            trigger.focus()
+            edit((root) => splitArea(root, area.id, orientation, crypto.randomUUID(), crypto.randomUUID()))
+          }))
+        }
+        const remove = menuButton('Close area', () => {
+          menu.close()
+          edit((root) => closeArea(root, area.id))
         })
-        option.setAttribute('aria-pressed', String(candidate.id === area.areaType))
-        panel.append(option)
+        remove.disabled = workspace.root.kind === 'area'
+        actions.append(remove)
+        panel.append(actions)
       }
       header.append(trigger, panel)
-      if (collapse) {
+      if (editable && collapse) {
         const button = menuButton('−', collapse)
         button.setAttribute('aria-label', `Collapse ${title(area)} split`)
         header.append(button)

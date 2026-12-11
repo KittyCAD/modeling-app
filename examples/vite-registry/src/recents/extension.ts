@@ -1,3 +1,4 @@
+import { layoutIcon } from '../layout/icons.ts'
 import { effect } from '@preact/signals-core'
 import { contribute, factory } from '../core/architecture.ts'
 import { menuButton } from '../layout/menu.ts'
@@ -54,7 +55,7 @@ export function createRecentsExtension(
 
   const area: AreaType = {
     id: 'recent-resources',
-    label: 'Recents',
+    label: 'Recents', icon: layoutIcon('recent'),
     scope: 'global',
     mount(host) {
       const panel = document.createElement('div')

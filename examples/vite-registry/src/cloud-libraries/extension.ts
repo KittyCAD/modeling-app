@@ -1,3 +1,4 @@
+import { layoutIcon } from '../layout/icons.ts'
 import { effect } from '@preact/signals-core'
 import type { AuthService } from '../auth/contract.ts'
 import type { ResourceWorkspaceService } from '../resource-workspaces/contract.ts'
@@ -189,7 +190,7 @@ export function createCloudLibrariesExtension(auth: AuthService, resources: Reso
     create: () => ({
       exports: undefined,
       items: [contribute(workspace.areaTypes, {
-        id: 'cloud-libraries', label: 'Cloud libraries', scope: 'global',
+        id: 'cloud-libraries', label: 'Cloud libraries', icon: layoutIcon('libraries'), scope: 'global',
         mount(host) {
           const state = auth.state.peek()
           if (state.status !== 'signed-in') return

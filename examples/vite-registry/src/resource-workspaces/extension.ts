@@ -1,3 +1,4 @@
+import { layoutIcon } from '../layout/icons.ts'
 import { contribute, factory } from '../core/architecture.ts'
 import type { FileOperations, FolderResource, Resource } from '../file-system/contract.ts'
 import type { AreaContext } from '../layout/contract.ts'
@@ -145,14 +146,14 @@ export function createResourceWorkspaceExtension(
         contribute(fileWorkspaces, { id: 'file', label: 'File', matches: '*', layout: fileLayout }),
         contribute(fileWorkspaces, { id: 'markdown', label: 'Markdown', matches: '.md', priority: 10, layout: fileLayout }),
         contribute(workspace.areaTypes, {
-          id: 'folder-browser', label: 'Folder browser', scope: 'folder',
+          id: 'folder-browser', label: 'Folder browser', icon: layoutIcon('folder'), scope: 'folder',
           mount(host, instance) {
             if (instance.binding.scope === 'folder') return mountResource(host, instance.binding.resource, instance)
             host.textContent = 'No folder has been bound to this area.'
           },
         }),
         contribute(workspace.areaTypes, {
-          id: 'file-preview', label: 'File preview', scope: 'file',
+          id: 'file-preview', label: 'File preview', icon: layoutIcon('file'), scope: 'file',
           mount(host, instance) {
             if (instance.binding.scope === 'file') return mountResource(host, instance.binding.resource, instance)
             host.textContent = 'No file has been bound to this area.'

@@ -1,3 +1,4 @@
+import { layoutIcon } from '../layout/icons.ts'
 import { effect } from '@preact/signals-core'
 import { contribute, contributeFrom, factory } from '../core/architecture.ts'
 import type { AreaType } from '../layout/contract.ts'
@@ -13,7 +14,7 @@ export function createAuthExtension(
 ) {
   const signInArea: AreaType = {
     id: 'sign-in',
-    label: 'Sign in',
+    label: 'Sign in', icon: layoutIcon('user'),
     scope: 'global',
     mount(host) {
       const panel = document.createElement('div')

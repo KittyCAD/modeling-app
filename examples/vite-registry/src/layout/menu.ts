@@ -30,7 +30,36 @@ export function createPopover() {
       const y = point?.y ?? box.bottom + 4
       panel.style.left = `${Math.max(8, Math.min(x, innerWidth - panel.offsetWidth - 8))}px`
       panel.style.top = `${Math.max(8, Math.min(y, innerHeight - panel.offsetHeight - 8))}px`
-      panel.querySelector('button')?.focus()
+      const focus = panel.querySelector<HTMLElement>('summary, button:not([disabled])') ?? panel
+      focus.focus()
     },
   }
+}
+
+export function openAfterContextClick(
+  event: MouseEvent,
+  anchor: HTMLElement,
+  open: (point?: { x: number; y: number }) => void,
+) {
+  event.preventDefault()
+  const point = event.clientX || event.clientY ? { x: event.clientX, y: event.clientY } : undefined
+  function afterRelease() {
+    requestAnimationFrame(() => {
+      if (anchor.isConnected) open(point)
+    })
+  }
+  if (event.buttons === 0) {
+    afterRelease()
+    return
+  }
+  // Chromium can dispatch contextmenu during the press. The release then
+  // light-dismisses an auto popover that opened before the pointer was up.
+  const pending = new AbortController()
+  const options = { capture: true, signal: pending.signal }
+  window.addEventListener('pointerup', () => {
+    pending.abort()
+    afterRelease()
+  }, options)
+  window.addEventListener('pointercancel', () => pending.abort(), options)
+  window.addEventListener('blur', () => pending.abort(), options)
 }

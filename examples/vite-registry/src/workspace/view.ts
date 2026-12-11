@@ -65,7 +65,7 @@ export function mount(host: HTMLElement, {
   }), requiredOperations, recents)
   const active = computed(() => resources.current.value
     ?? (auth.state.value.status === 'signed-in' ? undefined : signedOutWorkspace))
-  const catalog = createWorkspaceCatalog(undefined, active, homebase)
+  const catalog = createWorkspaceCatalog(undefined, active, homebase, resources.editLayout)
   let report: (error: unknown) => void = () => {}
   const api = createExtensionApi(settings)
   let controls: ReturnType<typeof mountControlDialogs> | undefined
@@ -81,7 +81,10 @@ export function mount(host: HTMLElement, {
     createDemoControls(runtime),
     createLayoutExtension(catalog),
     createCloudLibrariesExtension(auth, resources.service),
-    createWorkspaceTabs(resources, catalog, () => auth.state.value.status === 'signed-in'),
+    createWorkspaceTabs(resources, catalog, () => auth.state.value.status === 'signed-in'
+      ? { workspace: catalog.global.value, alwaysVisible: true }
+      : { workspace: signedOutWorkspace, alwaysVisible: false },
+    () => registry.read(workspace.areaTypes), (error) => report(error)),
     createFileSystemExtension(),
     createResourceWorkspaceExtension(resources, requiredOperations),
     zooProjectExtension,

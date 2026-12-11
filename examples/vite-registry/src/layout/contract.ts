@@ -15,6 +15,7 @@ export interface AreaContext {
 export interface AreaType {
   readonly id: string
   readonly label: string
+  readonly icon?: () => HTMLElement | SVGElement
   readonly scope?: WorkspaceScope
   readonly mount: (host: HTMLElement, context: AreaContext) => void | (() => void)
 }

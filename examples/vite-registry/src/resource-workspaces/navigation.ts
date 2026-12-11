@@ -53,38 +53,38 @@ export function createResourceNavigation(
         return type
       }
 
-      const type = await classify(resource, ascribed)
-      const opening = [{ resource, type }]
+      let target = resource
+      let type = await classify(target, ascribed)
       if (resource.kind === 'folder' && ascribed === undefined && 'entrypoint' in type && type.entrypoint) {
         const path = await type.entrypoint(folderContext(resource, filesystem, signal))
         if (path) {
-          const file = fileInFolder(filesystem, resource, path)
-          opening.push({ resource: file, type: await classify(file) })
+          target = fileInFolder(filesystem, resource, path)
+          type = await classify(target)
         }
       }
       if (pending !== controller) return
 
-      const instances = [...state.peek().instances]
-      let active: string | undefined
-      for (const { resource, type } of opening) {
-        const index = instances.findIndex((item) => item.resource.kind === resource.kind && item.resource.id === resource.id)
-        const existing = instances[index]
-        if (existing && ascribed === undefined) {
-          active = existing.id
-          continue
-        }
-        const instance: ResourceWorkspace = {
-          id: existing?.id ?? crypto.randomUUID(), name: resource.name, scope: resource.kind,
-          type: type.id, typeLabel: type.label, resource, root: layoutFor(resource, type.layout),
-        }
-        recents.recordOpen(resource.kind === 'folder' && resource.origin === 'zoo-cloud'
-          ? { id: resource.id, name: resource.name, kind: 'cloud-project' }
-          : resource)
-        if (existing) instances[index] = instance
-        else instances.push(instance)
-        active = instance.id
+      const { instances } = state.peek()
+      const existingTarget = instances.find((item) => item.resource.kind === target.kind && item.resource.id === target.id)
+      if (existingTarget && ascribed === undefined) {
+        state.value = { instances, active: existingTarget.id }
+        return
       }
-      state.value = { instances, active }
+
+      const instance: ResourceWorkspace = {
+        id: existingTarget?.id ?? crypto.randomUUID(), name: target.name, scope: target.kind,
+        type: type.id, typeLabel: type.label, resource: target, root: layoutFor(target, type.layout),
+      }
+      if (resource.kind === 'folder' && resource.origin === 'zoo-cloud') {
+        recents.recordOpen({ id: resource.id, name: resource.name, kind: 'cloud-project' })
+      }
+      if (target.kind !== 'folder' || target.origin !== 'zoo-cloud') recents.recordOpen(target)
+      state.value = {
+        instances: existingTarget
+          ? instances.map((item) => item === existingTarget ? instance : item)
+          : [...instances, instance],
+        active: instance.id,
+      }
     } catch (error) {
       if (pending === controller) throw error
     } finally {
@@ -110,6 +110,15 @@ export function createResourceNavigation(
       cancel()
       const { instances } = state.peek()
       if (!id || instances.some((instance) => instance.id === id)) state.value = { instances, active: id }
+    },
+    editLayout(id: string, update: (root: LayoutNode) => LayoutNode | undefined) {
+      const { instances, active } = state.peek()
+      const instance = instances.find((item) => item.id === id)
+      if (!instance) return
+      const root = update(instance.root)
+      if (root && root !== instance.root) {
+        state.value = { active, instances: instances.map((item) => item === instance ? { ...item, root } : item) }
+      }
     },
     close(id: string) {
       const { instances, active } = state.peek()

@@ -12,7 +12,7 @@ import { zooProjectExtension } from './extension.ts'
 
 const global = starterWorkspace('home', 'Homebase')
 
-async function openProject(manifest: string | undefined, rootFiles: string[], children: Record<string, Entry[]> = {}) {
+async function openProject(t: import('node:test').TestContext, manifest: string | undefined, rootFiles: string[], children: Record<string, Entry[]> = {}) {
   const root: Entry[] = [...rootFiles, ...(manifest === undefined ? [] : ['project.toml'])]
     .map((name) => ({ kind: 'file', name }))
   for (const name of Object.keys(children)) root.unshift({ kind: 'folder', name })
@@ -27,23 +27,20 @@ async function openProject(manifest: string | undefined, rootFiles: string[], ch
     },
   }
   const registry = createRegistry(workspace, [zooProjectExtension])
-  try {
-    const navigation = createResourceNavigation(() => ({
-      folders: registry.read(workspace.folderWorkspaces),
-      files: registry.read(workspace.fileWorkspaces),
-    }), () => fileOperations, createRecents({ read: () => null, write() {} }))
-    await navigation.service.open(project)
-    return { navigation, project }
-  } finally {
-    registry.dispose()
-  }
+  t.after(() => registry.dispose())
+  const navigation = createResourceNavigation(() => ({
+    folders: registry.read(workspace.folderWorkspaces),
+    files: registry.read(workspace.fileWorkspaces),
+  }), () => fileOperations, createRecents({ read: () => null, write() {} }))
+  await navigation.service.open(project)
+  return { navigation, project }
 }
 
-test('a declared nested entrypoint opens alongside the project and binds both panes', async () => {
-  const { navigation, project } = await openProject('title = "Bracket"\ndefault_file = "parts/start.kcl"', ['main.kcl'], {
+test('a declared nested entrypoint opens one File workspace with both panes bound', async (t) => {
+  const { navigation, project } = await openProject(t, 'title = "Bracket"\ndefault_file = "parts/start.kcl"', ['main.kcl'], {
     parts: [{ kind: 'file', name: 'start.kcl' }],
   })
-  assert.deepEqual(navigation.instances.value.map(({ name }) => name), ['Bracket', 'start.kcl'])
+  assert.deepEqual(navigation.instances.value.map(({ name }) => name), ['start.kcl'])
   const fileWorkspace = navigation.current.value!
   assert.equal(fileWorkspace.scope, 'file')
   assert.equal(fileWorkspace.root.kind, 'split')
@@ -55,27 +52,27 @@ test('a declared nested entrypoint opens alongside the project and binds both pa
   assert.equal(folder?.scope === 'folder' && folder.resource, project)
   assert.deepEqual(file?.scope === 'file' && file.resource.path, ['parts', 'start.kcl'])
   assert.deepEqual(bindArea(fileWorkspace, global), { scope: 'global', workspace: global })
-  navigation.close(navigation.instances.value[0].id)
-  assert.deepEqual(bindArea(navigation.current.value!, global, 'folder'), folder)
+  await navigation.service.open(project)
+  assert.deepEqual(navigation.instances.value.map(({ id }) => id), [fileWorkspace.id])
 })
 
-test('root main beats nested files when the declared entrypoint is unavailable', async () => {
-  const { navigation } = await openProject('default_file = "missing.kcl"', ['main.kcl'], {
+test('root main beats nested files when the declared entrypoint is unavailable', async (t) => {
+  const { navigation } = await openProject(t, 'default_file = "missing.kcl"', ['main.kcl'], {
     parts: [{ kind: 'file', name: 'other.kcl' }],
   })
   assert.equal(navigation.current.value?.name, 'main.kcl')
 })
 
-test('a missing main falls through to the first KCL file in the tree', async () => {
-  const { navigation } = await openProject('default_file = "../outside.kcl"', ['notes.md'], {
+test('a missing main falls through to the first KCL file in the tree', async (t) => {
+  const { navigation } = await openProject(t, 'default_file = "../outside.kcl"', ['notes.md'], {
     empty: [],
     parts: [{ kind: 'file', name: 'first.KCL' }, { kind: 'file', name: 'second.kcl' }],
   })
   assert.equal(navigation.current.value?.name, 'first.KCL')
 })
 
-test('a project with no eligible files opens only its folder workspace', async () => {
-  const { navigation } = await openProject(undefined, ['notes.md'])
+test('a project with no eligible files opens only its folder workspace', async (t) => {
+  const { navigation } = await openProject(t, undefined, ['notes.md'])
   assert.deepEqual(navigation.instances.value.map(({ scope }) => scope), ['folder'])
   assert.equal(bindArea(navigation.current.value!, global, 'file'), undefined)
 })

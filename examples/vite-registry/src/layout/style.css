@@ -122,3 +122,14 @@
 }
 .layout-menu input:focus-visible { outline: 2px solid var(--ring); }
 .layout-menu p { margin: var(--space-1); color: var(--destructive-foreground); font-size: var(--text-sm); }
+
+.area-type-button { justify-content: flex-start; gap: var(--space-2); min-width: 0; text-align: start; }
+.area-type-button svg { flex: none; }
+.area-type-icon { display: inline-block; width: 1rem; height: 1rem; flex: none; }
+.scope-menu { overflow-wrap: anywhere; }
+.scope-menu-description { margin: var(--space-1) var(--space-2); color: var(--muted-foreground); font-size: var(--text-xs); }
+.scope-menu > strong, .scope-menu summary { padding: var(--space-1) var(--space-2); }
+.scope-menu summary { cursor: pointer; }
+.scope-menu-group { display: grid; min-width: 0; gap: 2px; padding-block: var(--space-1); }
+.scope-menu-group + .scope-menu-group { border-top: 1px solid var(--border); }
+.scope-menu-group > small { padding-inline: var(--space-2); color: var(--muted-foreground); }
