@@ -1,4 +1,3 @@
-import { legacyModelTreeExtension } from '@src/lib/ifcSpike/legacyRegistry'
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
@@ -53,18 +52,14 @@ import {
   createKclViewExecution,
   type KclViewExecution,
 } from '@src/lib/kcl/modeling/viewExecution'
-import {
-  createKclExecution,
-  type KclSourceLoader,
-} from '@src/lib/kcl/execution/executor'
-import { createIfcExecutor } from '@src/lib/ifcSpike/registry'
+import { createKclExecution } from '@src/lib/kcl/execution/executor'
 import { defineDrawingsView } from '@src/lib/kcl/drawings/registry'
 import { defineVariablesView } from '@src/lib/kcl/registry/variables'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { openKclScene } from '@src/lib/kcl/scene/open'
 import { createKclSession } from '@src/lib/kcl/modeling/session'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
-import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
+import { kclSources } from '@src/lib/kcl/registry/sources'
 import {
   withProjectShellFeature,
   withUserFeature,
@@ -76,10 +71,7 @@ import { uuidv4 } from '@src/lib/utils'
 import { observations as authInputs } from '@src/registry/contracts/auth'
 import { observations as settingsInputs } from '@src/registry/contracts/settings'
 import { observations as wasmInputs } from '@src/registry/contracts/wasm'
-import {
-  readKclFileExtensions,
-  readKclVersion,
-} from '@src/lib/kcl/execution/nativeInputs'
+import { readKclVersion } from '@src/lib/kcl/execution/nativeInputs'
 import type { ScenePresentation } from '@src/lib/kcl/scene/connection'
 import { getResolvedTheme, Themes } from '@src/lib/theme'
 
@@ -94,7 +86,7 @@ export const kclEditorsExtension = factory({
     camera: cameraCommands,
     render: renderCommands,
     nativeSettings: kclExecutionSettingsFactory,
-    sources: projectSourcesExtension,
+    sources: kclSources,
     projectsInput,
     settingsInput: settingsInputs,
     auth: authInputs,
@@ -123,35 +115,8 @@ export const kclEditorsExtension = factory({
         editorsInput.editorsService.current.value?.viewState(instance).value
           .selected?.id === 'kcl.modeling'
     )
-    const getWasm = () =>
-      wasmInput.wasmPromiseFacet.value ??
-      Promise.reject(new Error('Missing WASM promise registry value.'))
-    const captureSources: KclSourceLoader = (contents, context) => {
-      const extensions = readKclFileExtensions(getWasm())
-      const captured = sources.capture({
-        document: { src: context.src || undefined, contents },
-        unnamedPath: 'main.kcl',
-        signal: context.signal,
-        include: async (path) =>
-          (await extensions).some((extension) =>
-            path.toLowerCase().endsWith(extension)
-          ),
-      })
-      return Promise.all([captured, extensions]).then(([snapshot]) => snapshot)
-    }
+    const { getWasm, captureSources } = sources
     const execution = createKclExecution(captureSources, sources.revision)
-    const ifc = createIfcExecutor(
-      () => executorsInput.executorsService.required(),
-      {
-        captureSources,
-        revision: sources.revision,
-        attachRender: render.attach,
-        nativeSettings,
-        settings: () => settingsInput.settingsService.required(),
-        wasm: getWasm,
-        token: () => auth.authService.current.value?.token.peek(),
-      }
-    )
     const variablesView = defineVariablesView({
       capability: execution.capability,
       getExecutors: () => executorsInput.executorsService.required(),
@@ -371,8 +336,6 @@ export const kclEditorsExtension = factory({
         contribute(executorCapabilityFacet, () => execution.capability),
         contribute(editorViewsFacet, () => modelingView),
         contribute(editorViewsFacet, () => variablesView),
-        contribute(executorCapabilityFacet, () => ifc.capability),
-        contribute(editorViewsFacet, () => ifc.view),
         withUserFeature(
           contribute(editorViewsFacet, () => drawingsView),
           'drawings'
@@ -393,7 +356,6 @@ export const kclEditorsExtension = factory({
 })
 
 export default [
-  legacyModelTreeExtension,
   // The legacy file route needs these inputs even with project-shell editing off.
   kclExecutionSettingsExtension,
   withProjectShellFeature(

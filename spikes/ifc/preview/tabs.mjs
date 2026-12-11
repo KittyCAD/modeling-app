@@ -14,6 +14,8 @@ if (location.pathname === '/local/' + encodeURIComponent('/' + project)) {
         .peek()
         .filter((view) => view.editor.src.peek() === filename)
       if (!open?.length) return
+      const available = editors.viewState(open[0]).peek().available
+      if (!available.some((mode) => mode.id === 'kcl.model-tree')) return
       const mode = (view) => editors.viewState(view).peek().selected?.id
       const scene =
         open.find((view) => mode(view) === 'kcl.modeling') ?? open[0]

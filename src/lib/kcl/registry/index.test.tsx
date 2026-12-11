@@ -16,7 +16,7 @@ import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { signal } from '@preact/signals-core'
 import '@src/lib/projectSession/next/testFeature'
-import { factory, contribute, provide, Registry, slot } from 'plankton'
+import { factory, contribute, provide, Registry, slot, plugins } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
 import {
   editorsService,
@@ -34,6 +34,7 @@ import {
 } from '@src/lib/executors/registry/contract'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import kclExtension, { kclEditorsExtension } from '@src/lib/kcl/registry'
+import modelTreePlugin from '@src/registry/plugins/modelTree'
 import { modelingBehaviorService } from '@src/lib/kcl/registry/contract'
 import { kclExecutionSettingsExtension } from '@src/lib/kcl/scene/executionSettingsRegistry'
 import type { ModelingBehavior } from '@src/lib/kcl/modeling/behavior'
@@ -795,12 +796,18 @@ it('opens Model Tree as a full editor and executes KCL without a viewport', asyn
     editorsExtension,
     executorsExtension,
     kclExtension,
+    modelTreePlugin,
     provide(fileOperationsService, testFileOperations),
     provide(settingsService, createTestSettings()),
     contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {})),
   ])
   let mounted: ReturnType<typeof render> | undefined
   try {
+    const toggle = registry.required(
+      registry.get(plugins).find((plugin) => plugin.id === 'ifc-model-tree')!
+        .service
+    )
+    await toggle.enable()
     const editors = registry.required(editorsService)
     const editor = requireSuccess(editors.createEditor('answer = 42'))
     requireSuccess(editors.setLanguage(editor.id, 'kcl'))
@@ -849,6 +856,17 @@ it('opens Model Tree as a full editor and executes KCL without a viewport', asyn
     )
     expect(executor.result(modeling).peek().requested).toBeUndefined()
     expect(executor.result(capability).peek().error).toBeUndefined()
+    await act(async () => {
+      await toggle.disable()
+    })
+    await vi.waitFor(() => expect(resource.dispose).toHaveBeenCalledOnce())
+    expect(
+      editors
+        .viewState(tree)
+        .peek()
+        .available.some((view) => view.id === 'kcl.model-tree')
+    ).toBe(false)
+    expect(editor.contents.peek()).toBe('answer = 42')
   } finally {
     mounted?.unmount()
     await registry.dispose()
