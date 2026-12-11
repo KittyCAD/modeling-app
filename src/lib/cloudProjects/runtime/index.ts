@@ -12,11 +12,12 @@ import {
 import { subscribeToSet } from '@src/lib/utils'
 import { incrementMapCounter } from '@src/lib/utils'
 import { planCloudRefresh } from '@src/lib/cloudProjects/runtime/refresh'
-import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import {
-  PROJECT_IMAGE_NAME,
-  PROJECT_SETTINGS_FILE_NAME,
-} from '@src/lib/constants'
+  CLOUD_PROJECT_ROOT,
+  isRootProjectThumbnailPath,
+} from '@src/lib/cloudProjects/runtime/paths'
+import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
+import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import { batch, computed, signal } from '@preact/signals-core'
 import { v4 } from 'uuid'
 import * as api from '@src/lib/cloudProjects/runtime/api'
@@ -58,6 +59,19 @@ interface OpenCloudProject {
   observedRevision: RemoteProject['revision']
 }
 
+type ProjectPreview = Pick<
+  RemoteProjectSummary,
+  'revision' | 'updated_at' | 'preview_status'
+>
+
+function sameProjectPreview(left: ProjectPreview, right: ProjectPreview) {
+  return (
+    left.revision === right.revision &&
+    left.updated_at === right.updated_at &&
+    left.preview_status === right.preview_status
+  )
+}
+
 export interface CloudProjectUpdate {
   readonly changed: boolean
   readonly refreshed: boolean
@@ -67,12 +81,27 @@ const downloadArchive = async (
   ...args: Parameters<typeof api.downloadRemoteProjectArchive>
 ) => parseProjectArchive(await api.downloadRemoteProjectArchive(...args))
 
+const filesWithoutPreview = (archive: readonly ProjectArchiveFile[]) =>
+  archive.filter(
+    ({ relativePath }) => !isRootProjectThumbnailPath(relativePath)
+  )
+
+function projectDeletedPaths(
+  project: OpenCloudProject,
+  archive: readonly ProjectArchiveFile[]
+) {
+  const currentPaths = new Set(archive.map(({ relativePath }) => relativePath))
+  return [...project.acknowledgedPaths].filter(
+    (path) => !currentPaths.has(path)
+  )
+}
+
 /** A cloud filesystem backed by memory, with serialized revision-checked saves. */
 export function createCloudProjectRuntime(
   paths: IZooDesignStudioFS,
   config: () => CloudApiConfig
 ) {
-  const root = paths.resolve('/__zoo_cloud__')
+  const root = paths.resolve(CLOUD_PROJECT_ROOT)
   const memory = createMemoryFileSystem(paths)
   let pendingRequests = 0
   const saves = signal<ReadonlyMap<string, CloudSaveState>>(new Map())
@@ -89,6 +118,7 @@ export function createCloudProjectRuntime(
     | {
         owner: string | undefined
         changes: Map<string, RemoteProjectSummary | null>
+        previews: Map<string, ProjectPreview>
       }
     | undefined
   const recordListingChange = (
@@ -98,6 +128,7 @@ export function createCloudProjectRuntime(
   ) => {
     if (!activeListing || activeListing.owner !== owner) return
     activeListing.changes.set(id, project)
+    activeListing.previews.delete(id)
   }
   const projectListRequests = signal<
     ReadonlyMap<AbortController, string | undefined>
@@ -116,14 +147,6 @@ export function createCloudProjectRuntime(
   const recordProjectChange = (id: string) => {
     incrementMapCounter(projectChangeCounters, id)
     for (const listener of projectChangeSubscribers) listener(id)
-  }
-  const pendingThumbnails = new Map<
-    string,
-    { bytes: Uint8Array<ArrayBuffer>; timer?: ReturnType<typeof setTimeout> }
-  >()
-  const clearThumbnail = (id: string) => {
-    clearTimeout(pendingThumbnails.get(id)?.timer)
-    pendingThumbnails.delete(id)
   }
   const opening = new Map<string, Promise<string>>()
   const reconciliationListeners = new Set<
@@ -281,7 +304,9 @@ export function createCloudProjectRuntime(
     opened.set(id, {
       remote,
       owner,
-      acknowledgedPaths: new Set(archive.map((f) => f.relativePath)),
+      acknowledgedPaths: new Set(
+        filesWithoutPreview(archive).map(({ relativePath }) => relativePath)
+      ),
       queue: project?.queue ?? Promise.resolve(),
       generation: project?.generation ?? 0,
       needsReconciliation: false,
@@ -306,7 +331,6 @@ export function createCloudProjectRuntime(
     // Keep its waiting edits valid unless the downloaded contents actually differ.
     if (!submitted && !alreadyInvalidated) project.generation += 1
     project.needsReconciliation = true
-    clearThumbnail(id)
     let remote: RemoteProject
     let archive: ProjectArchiveFile[]
     try {
@@ -331,10 +355,12 @@ export function createCloudProjectRuntime(
     const submittedByPath = new Map(
       submitted?.map((file) => [file.relativePath, file.data])
     )
+    // The service can add its root preview to an already-saved revision.
+    const downloadedFiles = filesWithoutPreview(archive)
     const sameContents =
       submitted !== undefined &&
-      archive.length === submitted.length &&
-      archive.every((file) => {
+      downloadedFiles.length === submitted.length &&
+      downloadedFiles.every((file) => {
         const bytes = submittedByPath.get(file.relativePath)
         return (
           bytes?.length === file.data.length &&
@@ -342,8 +368,6 @@ export function createCloudProjectRuntime(
         )
       })
     if (sameContents) {
-      // Keep staged thumbnail bytes in memory too, without replacing editor source.
-      await hydrate(id, archive)
       acknowledge(id, remote, archive)
       return
     }
@@ -374,14 +398,9 @@ export function createCloudProjectRuntime(
         new Error('Cloud project is missing its revision; save canceled.')
       )
     }
-    let archive = snapshot ?? (await collect(pathFor(id)))
-    const thumbnail = pendingThumbnails.get(id)
-    if (thumbnail)
-      archive = [
-        ...archive.filter((file) => file.relativePath !== PROJECT_IMAGE_NAME),
-        { relativePath: PROJECT_IMAGE_NAME, data: thumbnail.bytes },
-      ]
-    const currentPaths = new Set(archive.map((f) => f.relativePath))
+    const archive = filesWithoutPreview(
+      snapshot ?? (await collect(pathFor(id)))
+    )
     let remote: RemoteProject
     try {
       remote = await api.updateRemoteProject({
@@ -390,9 +409,7 @@ export function createCloudProjectRuntime(
         project: project.remote,
         files: archive,
         expectedRevision: String(revision),
-        deletedPaths: [...project.acknowledgedPaths].filter(
-          (path) => !currentPaths.has(path)
-        ),
+        deletedPaths: projectDeletedPaths(project, archive),
       })
     } catch (error) {
       if (
@@ -405,13 +422,6 @@ export function createCloudProjectRuntime(
     }
     if (config().accountId !== requestConfig.accountId)
       return Promise.reject(new Error('Cloud account changed during save.'))
-    if (thumbnail) {
-      await memory.writeFile(
-        paths.join(pathFor(id), PROJECT_IMAGE_NAME),
-        thumbnail.bytes
-      )
-      if (pendingThumbnails.get(id) === thumbnail) clearThumbnail(id)
-    }
     acknowledge(id, remote, archive)
   }
   const enqueue = <T>(
@@ -500,9 +510,7 @@ export function createCloudProjectRuntime(
             })
           if (
             persist &&
-            (changes.length > 0 ||
-              pendingThumbnails.has(id) ||
-              previousState?.state === 'failed')
+            (changes.length > 0 || previousState?.state === 'failed')
           )
             await commit(id, after, requestConfig, !rollbackOnFailure)
           rollback = undefined
@@ -533,25 +541,6 @@ export function createCloudProjectRuntime(
       })
     project.queue = result
     return result
-  }
-  const flushThumbnail = (id: string) =>
-    enqueue(
-      id,
-      async () => {
-        // A preceding editor save may already have included the staged thumbnail.
-        if (pendingThumbnails.has(id)) await commit(id)
-      },
-      { persist: false }
-    )
-  const deferThumbnail = (id: string) => {
-    const thumbnail = pendingThumbnails.get(id)
-    if (!thumbnail) return
-    clearTimeout(thumbnail.timer)
-    thumbnail.timer = setTimeout(() => {
-      thumbnail.timer = undefined
-      // Failure stays visible in saves and retains the bytes for explicit retry.
-      void flushThumbnail(id).catch(() => undefined)
-    }, 3_000)
   }
   const mutate = <T>(path: string, work: () => Promise<T>) => {
     const id = idFor(path)
@@ -759,12 +748,6 @@ export function createCloudProjectRuntime(
       for (const request of projectListRequests.peek().keys()) request.abort()
       await Promise.allSettled([...polling.values()])
       await Promise.all(
-        [...pendingThumbnails.keys()].map((id) => {
-          clearTimeout(pendingThumbnails.get(id)?.timer)
-          return flushThumbnail(id).catch(() => undefined)
-        })
-      )
-      await Promise.all(
         [...opening.values()].map((request) => request.catch(() => undefined))
       )
       await Promise.all(
@@ -949,8 +932,6 @@ export function createCloudProjectRuntime(
       return Promise.reject(
         new Error('Cloud project belongs to a different account.')
       )
-    // A delayed preview must not race the project's deletion request.
-    clearTimeout(pendingThumbnails.get(id)?.timer)
     await project?.queue.catch(() => undefined)
     if (isOffline()) return Promise.reject(offlineError())
     if (config().accountId !== requestConfig.accountId)
@@ -961,7 +942,6 @@ export function createCloudProjectRuntime(
     // Releasing an in-memory mount cannot remove any historical disk mirror.
     if (opened.has(id))
       await memory.rm(pathFor(id), { recursive: true, force: true })
-    clearThumbnail(id)
     opened.delete(id)
     projectChangeCounters.delete(id)
     const remainingSaves = new Map(saves.peek())
@@ -982,7 +962,7 @@ export function createCloudProjectRuntime(
     if (isOffline()) return Promise.reject(offlineError())
     await ready
     const filesWithTitle = withUpdatedProjectTomlInArchiveFiles(
-      [...archive],
+      filesWithoutPreview(archive),
       (contents) => prepareProjectTomlForDuplication(contents, title, v4())
     )
     if (filesWithTitle instanceof Error) return Promise.reject(filesWithTitle)
@@ -1026,6 +1006,7 @@ export function createCloudProjectRuntime(
       const listing = {
         owner,
         changes: new Map<string, RemoteProjectSummary | null>(),
+        previews: new Map<string, ProjectPreview>(),
       }
       activeListing = listing
       requests.set(controller, owner)
@@ -1064,6 +1045,18 @@ export function createCloudProjectRuntime(
             if (project === null) inventory.delete(id)
             else inventory.set(id, project)
           }
+          // A preview request only updates a version already present in the list.
+          for (const { id, revision } of result) {
+            const preview = listing.previews.get(id)
+            const project = inventory.get(id)
+            if (
+              preview &&
+              project &&
+              preview.revision === revision &&
+              project.revision === revision
+            )
+              inventory.set(id, { ...project, ...preview })
+          }
           batch(() => {
             projectIndex.value = { owner, items: [...inventory.values()] }
             settledProjectList.value = { owner, status: 'loaded' }
@@ -1096,34 +1089,58 @@ export function createCloudProjectRuntime(
       if (requestConfig.accountId === config().accountId)
         return { access: project.access, libraryId: project.library_id }
     },
-    checkThumbnailPreview: async (project: RemoteProjectSummary) => {
-      const requestConfig = config()
-      const remote = await api.getRemoteProject(
-        requestConfig,
-        project.id,
-        AbortSignal.timeout(10_000)
-      )
-      if (requestConfig.accountId !== config().accountId) return false
-      const current = projects.peek().find((item) => item.id === project.id)
-      if (
-        !current ||
-        current.revision !== project.revision ||
-        remote.revision !== project.revision
-      )
-        return false
-      if (current.preview_status !== remote.preview_status) {
+    checkThumbnailPreview: async (id: string, signal?: AbortSignal) => {
+      if (signal?.aborted) return false
+      const requestConfig = { ...config() }
+      const findProject = () => projects.peek().find((item) => item.id === id)
+      const project = findProject()
+      if (!project) return false
+      const currentProject = () => {
+        const current = config()
+        if (
+          signal?.aborted ||
+          current.enabled !== requestConfig.enabled ||
+          current.accountId !== requestConfig.accountId ||
+          current.token !== requestConfig.token ||
+          current.baseUrl !== requestConfig.baseUrl ||
+          current.organizationId !== requestConfig.organizationId
+        )
+          return undefined
+        return findProject()
+      }
+      const timeout = AbortSignal.timeout(10_000)
+      let remote: RemoteProject
+      try {
+        remote = await api.getRemoteProject(
+          requestConfig,
+          id,
+          signal ? AbortSignal.any([signal, timeout]) : timeout
+        )
+      } catch (error) {
+        const current = currentProject()
+        if (!current || !sameProjectPreview(current, project))
+          return current?.preview_status === 'pending'
+        if (error instanceof api.CloudApiError && error.status === 404)
+          return false
+        return Promise.reject(error)
+      }
+      const current = currentProject()
+      if (!current || !sameProjectPreview(current, project) || remote.id !== id)
+        return current?.preview_status === 'pending'
+      const { revision, updated_at, preview_status } = remote
+      if (!sameProjectPreview(current, remote)) {
+        const preview = { revision, updated_at, preview_status }
+        if (activeListing && activeListing.owner === requestConfig.accountId)
+          activeListing.previews.set(id, preview)
+        const summary = { ...current, ...preview }
         projectIndex.value = {
           owner: requestConfig.accountId,
           items: projects
             .peek()
-            .map((item) =>
-              item.id === project.id
-                ? { ...item, preview_status: remote.preview_status }
-                : item
-            ),
+            .map((item) => (item === current ? summary : item)),
         }
       }
-      return remote.preview_status === 'pending'
+      return preview_status === 'pending'
     },
     thumbnail: (project: RemoteProjectSummary) =>
       api.getRemoteProjectThumbnailUrl(config(), project),
@@ -1159,26 +1176,7 @@ export function createCloudProjectRuntime(
     ),
     isReadOnlyProject: (id: string) =>
       opened.get(id)?.remote.access?.can_edit === false,
-    stageThumbnail: async (path: string, bytes: Uint8Array) => {
-      if (isOffline()) return
-      const id = idFor(path)
-      const project = opened.get(id)
-      if (!project || project.owner !== config().accountId)
-        return Promise.reject(
-          new Error('Cloud project is not open for this account.')
-        )
-      if (project.remote.access?.can_edit === false) return
-      if (project.needsReconciliation)
-        return Promise.reject(new Error('Cloud snapshot is being reconciled.'))
-      clearThumbnail(id)
-      pendingThumbnails.set(id, { bytes: new Uint8Array(bytes) })
-      deferThumbnail(id)
-    },
-    editorChanged: (path: string) => {
-      const id = idFor(path)
-      recordProjectChange(id)
-      deferThumbnail(id)
-    },
+    editorChanged: (path: string) => recordProjectChange(idFor(path)),
     subscribeProjectChanges: (listener: (id: string) => void) =>
       subscribeToSet(projectChangeSubscribers, listener),
     pending: () => pendingRequests,
@@ -1261,7 +1259,6 @@ export function createCloudProjectRuntime(
           id,
           async (previousState) => {
             if (previousState?.state === 'failed' || !safe()) return
-            clearThumbnail(id)
             await hydrate(id, archive)
             acknowledge(id, remote, archive)
             adopted(id, archive)
@@ -1327,7 +1324,6 @@ export function createCloudProjectRuntime(
             hasOfflineObserver(id)
           )
             return
-          clearThumbnail(id)
           await hydrate(id, archive)
           acknowledge(id, remote, archive)
           adopted(id, archive)
@@ -1411,13 +1407,10 @@ export function createCloudProjectRuntime(
           const project = opened.get(id)!
           const archive = await collect(pathFor(id))
           const owner = config().accountId
-          const currentPaths = new Set(archive.map((file) => file.relativePath))
           return run({
             remote: project.remote,
             backing: memory,
-            deletedPaths: [...project.acknowledgedPaths].filter(
-              (path) => !currentPaths.has(path)
-            ),
+            deletedPaths: projectDeletedPaths(project, archive),
             acknowledge: async () => {
               const remote = await api.getRemoteProject(config(), id)
               if (config().accountId !== owner) {

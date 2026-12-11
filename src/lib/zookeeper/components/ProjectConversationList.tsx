@@ -9,7 +9,6 @@ import type {
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { ConversationStatusMark } from '@src/lib/zookeeper/components/ConversationStatusMark'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { ConversationSummaryRow } from '@src/lib/zookeeper/components/ConversationSummaryRow'
 
@@ -183,7 +182,6 @@ function ProjectRow({
             </span>
           )}
         </button>
-        {hasConversations && <ProjectThumbnailProgress path={path} />}
       </div>
       <div
         ref={conversationList}

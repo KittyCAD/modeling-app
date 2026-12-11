@@ -19,7 +19,7 @@ import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
 import {
   DEFAULT_PROJECT_KCL_FILE,
-  PROJECT_IMAGE_NAME,
+  LOCAL_PROJECT_THUMBNAIL_PATH,
   REGEXP_UUIDV4,
 } from '@src/lib/constants'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
@@ -27,7 +27,6 @@ import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
 import nodeFsSync from 'fs'
 import nodeFs from 'fs/promises'
 import path from 'path'
-import { PNG } from 'pngjs'
 import { NIL as uuidNIL } from 'uuid'
 
 type ProjectCardContextMenuAction = 'rename' | 'delete'
@@ -244,9 +243,8 @@ test(
     fs,
     folderSetupFn,
   }) => {
-    let bracketDir = ''
-    await folderSetupFn(async (dir) => {
-      bracketDir = path.join(dir, 'bracket')
+    const { dir } = await folderSetupFn(async (dir) => {
+      const bracketDir = path.join(dir, 'bracket')
       await fs.mkdir(bracketDir, { recursive: true })
       let testFileData = await nodeFs.readFile(
         executorInputPath('cylinder-inches.kcl')
@@ -269,24 +267,22 @@ test(
     await test.step('Opening the bracket project should load the stream', async () => {
       await homePage.openProject('bracket')
       await scene.settled()
-
+      const thumbnailPath = path.join(
+        dir,
+        'bracket',
+        LOCAL_PROJECT_THUMBNAIL_PATH
+      )
       await expect(async () => {
-        const thumbnail = PNG.sync.read(
-          Buffer.from(
-            await fs.readFile(path.join(bracketDir, PROJECT_IMAGE_NAME))
-          )
-        )
-        expect(thumbnail.width).toBeGreaterThan(0)
-        expect(thumbnail.height).toBeGreaterThan(0)
-        expect(
-          thumbnail.data.some((value, index) => index % 4 === 3 && value > 0)
-        ).toBe(true)
-      }).toPass()
+        expect((await fs.readFile(thumbnailPath)).byteLength).toBeGreaterThan(0)
+      }).toPass({ timeout: 15_000 })
     })
 
     await scene.doAndWaitForImageDiff(
       async () => {
         await toolbar.logoLink.click()
+        await expect(
+          homePage.projectCard.filter({ hasText: 'bracket' }).locator('img')
+        ).toHaveJSProperty('naturalWidth', 1280)
         await homePage.openProject('broken-code')
         await scene.settled({ expectError: true })
 

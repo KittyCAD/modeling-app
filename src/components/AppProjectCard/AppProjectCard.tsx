@@ -17,7 +17,6 @@ import Tooltip from '@src/components/Tooltip'
 import { Spinner } from '@src/components/Spinner'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
-import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
 import { useApp } from '@src/lib/boot'
 import {
   getHomeProjectDeleteWarningMessage,
@@ -537,7 +536,6 @@ function AppProjectCard({
       aria-busy={isBusy}
       isEditing={isEditing}
       thumbnailUrl={imageUrl}
-      thumbnailOverlay={<ProjectThumbnailProgress path={projectPath} />}
       badges={badges}
       details={details}
       footer={

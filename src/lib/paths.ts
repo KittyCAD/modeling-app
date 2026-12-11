@@ -1,6 +1,7 @@
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
 import { APP_NAME, ARCHIVE_DIR, IS_PLAYWRIGHT_KEY } from '@src/lib/constants'
+import { CLOUD_PROJECT_ROOT } from '@src/lib/cloudProjects/runtime/paths'
 import { getEXTNoPeriod } from '@src/lib/fileExtensions'
 import fsZds from '@src/lib/fs-zds'
 import { webSafeJoin } from '@src/lib/pathUtils'
@@ -52,6 +53,13 @@ export function getRelativePathIfContained(
     { relative: fsZds.relative, sep: fsZds.sep },
     parentDirectory,
     targetPath
+  )
+}
+
+export function isCloudProjectPath(path: string) {
+  return (
+    getRelativePathIfContained(fsZds.resolve(CLOUD_PROJECT_ROOT), path) !==
+    undefined
   )
 }
 

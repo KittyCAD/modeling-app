@@ -1,4 +1,4 @@
-import { writeProjectThumbnailFile } from '@src/lib/desktop'
+import { writeLocalProjectThumbnail } from '@src/lib/desktop'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import {
   captureViewportScreenshot,
@@ -6,7 +6,7 @@ import {
 } from '@src/lib/screenshot'
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
-vi.mock('@src/lib/desktop', () => ({ writeProjectThumbnailFile: vi.fn() }))
+vi.mock('@src/lib/desktop', () => ({ writeLocalProjectThumbnail: vi.fn() }))
 
 const encodings: BlobCallback[] = []
 
@@ -28,7 +28,7 @@ function capture(
 ) {
   return createProjectThumbnail({
     fileOperations: testFileOperations,
-    projectDirectoryWithoutEndingSlash: '/project',
+    projectPath: '/project',
     source,
     isCurrent,
   })
@@ -41,7 +41,7 @@ beforeEach(() => {
       encodings.push(callback)
     }
   )
-  vi.mocked(writeProjectThumbnailFile).mockResolvedValue(undefined)
+  vi.mocked(writeLocalProjectThumbnail).mockResolvedValue(undefined)
 })
 
 afterEach(() => {
@@ -58,14 +58,15 @@ test('out-of-order PNG encodings cannot overwrite the newest thumbnail', async (
   expect(encodings).toHaveLength(2)
   encodings[1](new Blob([new Uint8Array([2])]))
   await flush()
-  expect(writeProjectThumbnailFile).toHaveBeenCalledExactlyOnceWith(
+  expect(writeLocalProjectThumbnail).toHaveBeenCalledExactlyOnceWith(
     testFileOperations,
     new Uint8Array([2]),
-    '/project'
+    '/project',
+    expect.any(Function)
   )
   encodings[0](new Blob([new Uint8Array([1])]))
   await flush()
-  expect(writeProjectThumbnailFile).toHaveBeenCalledTimes(1)
+  expect(writeLocalProjectThumbnail).toHaveBeenCalledTimes(1)
 })
 
 test('serializes already-started file writes so the latest bytes win', async () => {
@@ -73,22 +74,23 @@ test('serializes already-started file writes so the latest bytes win', async () 
   const pendingWrite = new Promise<void>((resolve) => {
     release = resolve
   })
-  vi.mocked(writeProjectThumbnailFile).mockReturnValueOnce(pendingWrite)
+  vi.mocked(writeLocalProjectThumbnail).mockReturnValueOnce(pendingWrite)
   capture()
   encodings[0](new Blob([new Uint8Array([1])]))
   await flush()
   capture()
   encodings[1](new Blob([new Uint8Array([2])]))
   await flush()
-  expect(writeProjectThumbnailFile).toHaveBeenCalledTimes(1)
+  expect(writeLocalProjectThumbnail).toHaveBeenCalledTimes(1)
   release?.()
   await flush()
-  expect(writeProjectThumbnailFile).toHaveBeenLastCalledWith(
+  expect(writeLocalProjectThumbnail).toHaveBeenLastCalledWith(
     testFileOperations,
     new Uint8Array([2]),
-    '/project'
+    '/project',
+    expect.any(Function)
   )
-  expect(writeProjectThumbnailFile).toHaveBeenCalledTimes(2)
+  expect(writeLocalProjectThumbnail).toHaveBeenCalledTimes(2)
 })
 
 test('centers the whole engine snapshot at the project thumbnail size', async () => {
@@ -114,10 +116,11 @@ test('centers the whole engine snapshot at the project thumbnail size', async ()
   expect(close).toHaveBeenCalledOnce()
   encodings[0](new Blob([new Uint8Array([2])]))
   await flush()
-  expect(writeProjectThumbnailFile).toHaveBeenCalledExactlyOnceWith(
+  expect(writeLocalProjectThumbnail).toHaveBeenCalledExactlyOnceWith(
     testFileOperations,
     new Uint8Array([2]),
-    '/project'
+    '/project',
+    expect.any(Function)
   )
 })
 
@@ -134,51 +137,33 @@ test.each(['owner disposal', 'page exit'])(
     snapshot.resolve('AQ==')
     await flush()
     expect(decode).not.toHaveBeenCalled()
-    expect(writeProjectThumbnailFile).not.toHaveBeenCalled()
+    expect(writeLocalProjectThumbnail).not.toHaveBeenCalled()
   }
 )
 
-test.each([false, true])(
-  'captures a local canvas immediately and rejects an expired owner (session writer: %s)',
-  async (sessionWriter) => {
-    const canvas = connectCanvas()
-    let current = true
-    const writeThumbnail = sessionWriter ? vi.fn(async () => {}) : undefined
-    const captureLocal = () =>
-      createProjectThumbnail({
-        fileOperations: testFileOperations,
-        projectDirectoryWithoutEndingSlash: '/project',
-        source: canvas,
-        isCurrent: () => current,
-        writeThumbnail,
-      })
-    captureLocal()
-    expect(encodings).toHaveLength(1)
-    current = false
-    encodings[0](new Blob([new Uint8Array([1])]))
-    await flush()
-    expect(writeProjectThumbnailFile).not.toHaveBeenCalled()
-    if (writeThumbnail) expect(writeThumbnail).not.toHaveBeenCalled()
+test('captures a local canvas immediately and rejects an expired owner', async () => {
+  const canvas = connectCanvas()
+  let current = true
+  const captureLocal = () => capture(canvas, () => current)
 
-    current = true
-    captureLocal()
-    encodings[1](new Blob([new Uint8Array([2])]))
-    await flush()
-    if (writeThumbnail) {
-      expect(writeThumbnail).toHaveBeenCalledExactlyOnceWith(
-        '/project',
-        new Uint8Array([2])
-      )
-      expect(writeProjectThumbnailFile).not.toHaveBeenCalled()
-    } else {
-      expect(writeProjectThumbnailFile).toHaveBeenCalledExactlyOnceWith(
-        testFileOperations,
-        new Uint8Array([2]),
-        '/project'
-      )
-    }
-  }
-)
+  captureLocal()
+  expect(encodings).toHaveLength(1)
+  current = false
+  encodings[0](new Blob([new Uint8Array([1])]))
+  await flush()
+  expect(writeLocalProjectThumbnail).not.toHaveBeenCalled()
+
+  current = true
+  captureLocal()
+  encodings[1](new Blob([new Uint8Array([2])]))
+  await flush()
+  expect(writeLocalProjectThumbnail).toHaveBeenCalledExactlyOnceWith(
+    testFileOperations,
+    new Uint8Array([2]),
+    '/project',
+    expect.any(Function)
+  )
+})
 
 test('skips a snapshot request when the entrypoint is already stale', () => {
   const snapshot = vi.fn(async () => null)
@@ -204,7 +189,7 @@ test('releases a decoded snapshot when the entrypoint has changed', async () => 
   await flush()
   expect(close).toHaveBeenCalledOnce()
   expect(encodings).toHaveLength(0)
-  expect(writeProjectThumbnailFile).not.toHaveBeenCalled()
+  expect(writeLocalProjectThumbnail).not.toHaveBeenCalled()
 })
 
 test.each(['streamed', 'local'] as const)(

@@ -75,7 +75,7 @@ it('sends saved KCL with a Projects follow-up after leaving the editor', async (
     session: {
       refreshProject: vi.fn(),
       openFile: vi.fn(),
-      storageFor: vi.fn(),
+      storageFor: vi.fn().mockReturnValue({ externalChanges: 'snapshot' }),
     },
     projectOperations: createProjectOperations({
       operations,

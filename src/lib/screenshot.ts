@@ -1,12 +1,9 @@
 import type { LocalRenderer } from '@src/clientSideScene/localRenderer/LocalRenderer'
 import { base64ToBytes } from '@src/lib/base64'
-import { writeProjectThumbnailFile } from '@src/lib/desktop'
-import { beginProjectThumbnailGeneration } from '@src/lib/projectThumbnailRevision'
+import { writeLocalProjectThumbnail } from '@src/lib/desktop'
 import { getVisibleElementRect } from '@src/lib/viewportElement'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 
-// The projects API keeps an uploaded thumbnail only at exactly this size, and
-// renders its own with the engine otherwise.
 export const PROJECT_THUMBNAIL_SIZE = { width: 1280, height: 720 }
 
 const getVisibleCanvasCrop = (canvas: HTMLCanvasElement) => {
@@ -257,25 +254,22 @@ const thumbnailTasks = new WeakMap<
 
 export function createProjectThumbnail({
   fileOperations,
-  projectDirectoryWithoutEndingSlash,
+  projectPath,
   source,
   isCurrent,
-  writeThumbnail = (path, bytes) =>
-    writeProjectThumbnailFile(fileOperations, bytes, path),
 }: {
   fileOperations: FileOperationsRegistryService
-  projectDirectoryWithoutEndingSlash: string
+  projectPath: string
   /**
    * A base64 engine snapshot request or a canvas drawn at thumbnail size.
    * The local canvas must be copied in this task before its buffer is cleared.
    */
   source: HTMLCanvasElement | (() => Promise<string | null>)
   isCurrent: () => boolean
-  writeThumbnail?: (path: string, bytes: Uint8Array) => Promise<void>
 }) {
   const canCapture = () =>
     isCurrent() && (typeof source === 'function' || source.isConnected)
-  if (!projectDirectoryWithoutEndingSlash || !canCapture()) return
+  if (!projectPath || !canCapture()) return
 
   const state: ThumbnailTaskState = thumbnailTasks.get(fileOperations) ?? {
     cancel: undefined,
@@ -284,15 +278,11 @@ export function createProjectThumbnail({
   thumbnailTasks.set(fileOperations, state)
   state.cancel?.()
 
-  const finish = beginProjectThumbnailGeneration(
-    projectDirectoryWithoutEndingSlash
-  )
   let cancelled = false
   const ownsCapture = () => !cancelled && canCapture()
   const cancel = () => {
     if (cancelled) return
     cancelled = true
-    finish()
     window.removeEventListener('pagehide', cancel)
     if (state.cancel === cancel) state.cancel = undefined
   }
@@ -313,14 +303,17 @@ export function createProjectThumbnail({
         .catch(() => {})
         .then(async () => {
           if (!ownsCapture()) return
-          await writeThumbnail(projectDirectoryWithoutEndingSlash, bytes)
+          await writeLocalProjectThumbnail(
+            fileOperations,
+            bytes,
+            projectPath,
+            ownsCapture
+          )
         })
       await state.writes
     })
     .catch((error) => {
-      console.error(
-        `Failed to generate thumbnail for ${projectDirectoryWithoutEndingSlash}`
-      )
+      console.error(`Failed to generate thumbnail for ${projectPath}`)
       console.error(error)
     })
     .finally(cancel)

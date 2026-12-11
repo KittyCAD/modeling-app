@@ -40,16 +40,13 @@ import {
 // Each of our singletons has dependencies on _other_ singletons, so importing
 // can easily become cyclic. Each will have its own Singletons type.
 export interface ProjectSystemDeps {
-  /** Live metadata for the editor owning cloud saves and thumbnails. */
+  /** Live metadata for the editor owning cloud saves. */
   project: ReadonlySignal<LegacyProjectMetadata | undefined>
-  /** Storage access for editor-owned export and thumbnail workflows. */
+  /** Storage access for editor-owned export. */
   fileOperations: FileOperationsRegistryService
   textFileIO: TextFileIO
   modelingReady?: () => Promise<void>
-  projectSession?: Pick<
-    ProjectSessionService,
-    'editorChanged' | 'writeThumbnail' | 'storageFor'
-  >
+  projectSession?: Pick<ProjectSessionService, 'editorChanged' | 'storageFor'>
   wasmInstancePromise: Promise<ModuleType>
   settings: SettingsActorType
   kclExecutionSettings: SceneExecutionSettings
@@ -519,8 +516,7 @@ export class ZDSProject {
       if (editor.modelingState?.matches('sketchSolveMode')) {
         // Rebuild the live sketch as well as Rust's file registry. A plain file
         // snapshot leaves handles and tool previews on the previous geometry.
-        // Receiving a snapshot must not upload a fresh thumbnail/revision.
-        editor.scheduleCurrentCodeExecution(false, { updateThumbnail: false })
+        editor.scheduleCurrentCodeExecution(false)
         await editor.flushPendingEditorExecution()
       } else if (
         !editor.modelingState?.matches('Sketch') &&
@@ -528,9 +524,7 @@ export class ZDSProject {
           getSettingsFromActorContext(this.app.settings.actor)
         )
       )
-        void editor
-          .executeCode(editor.code, { updateThumbnail: false })
-          .catch(reportRejection)
+        void editor.executeCode(editor.code).catch(reportRejection)
     }
   }
 

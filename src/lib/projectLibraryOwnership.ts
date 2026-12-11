@@ -1,5 +1,8 @@
 import fsZds from '@src/lib/fs-zds'
-import { normalizeProjectPath } from '@src/lib/cloudProjects/runtime/paths'
+import {
+  CLOUD_PROJECT_ROOT,
+  normalizeProjectPath,
+} from '@src/lib/cloudProjects/runtime/paths'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
   isPathInDirectoryProjectLibrary,
@@ -15,7 +18,7 @@ export type ProjectLibraryOwnership = {
 /** Return the local filesystem root that represents a project library. */
 async function getProjectLibraryLocalPath(library: ProjectLibrarySetting) {
   if (library.type === CLOUD_PROJECT_LIBRARY_TYPE) {
-    return fsZds.resolve('/__zoo_cloud__')
+    return fsZds.resolve(CLOUD_PROJECT_ROOT)
   }
 
   return library.path.trim()

@@ -64,7 +64,6 @@ export function createCloudProjectStorageProvider(
       },
       retry: () => cloud.retry(id),
       editorChanged: (path) => cloud.editorChanged(path),
-      writeThumbnail: (bytes) => cloud.stageThumbnail(root, bytes),
     }
     bindings.set(id, binding)
     return binding

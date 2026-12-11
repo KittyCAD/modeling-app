@@ -25,6 +25,7 @@ interface ZookeeperFileRequestProcessorDependencies {
   session: Pick<ProjectSessionService, 'refreshProject' | 'openFile'>
   onEditApplied: (response: MlCopilotServerMessage) => void
   onQueueIdle?: () => void
+  canUpdateLocalThumbnail?: () => boolean
   onProjectFilesChanged?: () => void
   onDetachedThumbnailNeeded?: () => void
 }
@@ -388,7 +389,8 @@ export class ZookeeperFileRequestProcessor {
           }
           if (!requestIsCurrent() || !canFinish()) return
           if (this.deps.isBackground()) {
-            this.deps.onDetachedThumbnailNeeded?.()
+            if (this.deps.canUpdateLocalThumbnail?.())
+              this.deps.onDetachedThumbnailNeeded?.()
             onApplied()
             return
           }
@@ -419,18 +421,23 @@ export class ZookeeperFileRequestProcessor {
           }
           if (requestIsCurrent() && canFinish()) {
             const modeling = kclManager.modelingState
+            const localThumbnail = this.deps.canUpdateLocalThumbnail?.()
             if (modeling?.matches('sketchSolveMode')) {
               kclManager.engineCommandManager.modelingSend({
                 type: 'Exit sketch',
               })
-              this.deps.onDetachedThumbnailNeeded?.()
-            } else {
+              if (localThumbnail) this.deps.onDetachedThumbnailNeeded?.()
+            } else if (localThumbnail) {
               kclManager.scheduleCurrentCodeExecution(
                 !modeling?.matches('Sketch'),
                 { updateThumbnail: true }
               )
               if (kclManager.path !== this.deps.getProject()?.default_file)
                 this.deps.onDetachedThumbnailNeeded?.()
+            } else {
+              kclManager.scheduleCurrentCodeExecution(
+                !modeling?.matches('Sketch')
+              )
             }
             onApplied()
           }

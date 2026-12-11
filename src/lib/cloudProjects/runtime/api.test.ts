@@ -68,10 +68,11 @@ function projectResponse(projectId: string, revision: string) {
 
 describe('cloud upload HTTP contract (mocked fetch)', () => {
   test.each(['create', 'update'] as const)(
-    'uploads %s project files as octet-stream with their paths and bytes intact',
+    'uploads %s project files as octet-stream, excluding the root thumbnail',
     async (operation) => {
       const files = [
         ...projectFiles(),
+        projectFile('assets/thumbnail.png', 'user attachment'),
         ...['png', 'jpg', 'jpeg', 'webp', 'step', 'unknown'].map(
           (extension) => ({
             relativePath: `assets/part.${extension}`,
@@ -84,9 +85,13 @@ describe('cloud upload HTTP contract (mocked fetch)', () => {
       )
       vi.stubGlobal('fetch', fetchMock)
       const config = { enabled: true, baseUrl: 'https://api.dev.zoo.dev' }
+      const sourceFiles = [
+        ...files,
+        projectFile('.\\thumbnail.png', 'previous preview'),
+      ]
 
       if (operation === 'create') {
-        await createRemoteProject(config, '/projects/bracket', files)
+        await createRemoteProject(config, '/projects/bracket', sourceFiles)
       } else {
         await updateRemoteProject({
           config,
@@ -96,7 +101,7 @@ describe('cloud upload HTTP contract (mocked fetch)', () => {
             description: '',
             category_ids: [],
           },
-          files,
+          files: sourceFiles,
         })
       }
 
@@ -351,7 +356,10 @@ describe('cloud upload HTTP contract (mocked fetch)', () => {
     }
   )
 
-  test('omits deletion intent when no deleted paths are provided', async () => {
+  test.each([
+    { name: 'no deleted paths', deletedPaths: [] },
+    { name: 'only a root thumbnail', deletedPaths: ['.\\thumbnail.png'] },
+  ])('omits deletion intent for $name', async ({ deletedPaths }) => {
     let uploadedBody: Record<string, unknown> | undefined
     vi.stubGlobal(
       'fetch',
@@ -371,7 +379,7 @@ describe('cloud upload HTTP contract (mocked fetch)', () => {
       },
       files: projectFiles(),
       expectedRevision: 'rev-1',
-      deletedPaths: [],
+      deletedPaths,
     })
 
     expect(uploadedBody).not.toHaveProperty('deleted_paths')
@@ -397,12 +405,19 @@ describe('cloud upload HTTP contract (mocked fetch)', () => {
       },
       files: projectFiles(),
       expectedRevision: 'rev-1',
-      deletedPaths: ['old/part.kcl', 'obsolete.kcl', 'obsolete.kcl'],
+      deletedPaths: [
+        'old/part.kcl',
+        'obsolete.kcl',
+        'obsolete.kcl',
+        'thumbnail.png',
+        'old\\thumbnail.png',
+      ],
     })
 
     expect(uploadedBody?.deleted_paths).toEqual([
       'obsolete.kcl',
       'old/part.kcl',
+      'old/thumbnail.png',
     ])
   })
 })
@@ -411,20 +426,18 @@ describe('cloud thumbnail HTTP contract (mocked fetch)', () => {
   test('reads the new thumbnail after a project revision changes', async () => {
     let storedThumbnail = new Uint8Array([1])
     let cachedThumbnail: typeof storedThumbnail | undefined
-    vi.stubGlobal(
-      'fetch',
-      vi.fn<typeof fetch>(async (_url, init) => {
-        if (!cachedThumbnail || init?.cache === 'reload') {
-          cachedThumbnail = storedThumbnail
-        }
-        return new Response(cachedThumbnail, {
-          headers: {
-            'content-type': 'image/png',
-            'cache-control': 'private, max-age=60, stale-while-revalidate=600',
-          },
-        })
+    const fetchMock = vi.fn<typeof fetch>(async (_url, init) => {
+      if (!cachedThumbnail || init?.cache === 'reload') {
+        cachedThumbnail = storedThumbnail
+      }
+      return new Response(cachedThumbnail, {
+        headers: {
+          'content-type': 'image/png',
+          'cache-control': 'private, max-age=60, stale-while-revalidate=600',
+        },
       })
-    )
+    })
+    vi.stubGlobal('fetch', fetchMock)
     const config = { enabled: true, baseUrl: 'https://api.dev.zoo.dev' }
     const project = { id: 'project', revision: '1' }
     await expect(getRemoteProjectThumbnailUrl(config, project)).resolves.toBe(
@@ -434,6 +447,12 @@ describe('cloud thumbnail HTTP contract (mocked fetch)', () => {
     await expect(
       getRemoteProjectThumbnailUrl(config, { ...project, revision: '2' })
     ).resolves.toBe('data:image/png;base64,Ag==')
+    expect(
+      fetchMock.mock.calls.map(([url]) => new URL(String(url)).pathname)
+    ).toEqual([
+      '/user/projects/project/versions/1/thumbnail',
+      '/user/projects/project/versions/2/thumbnail',
+    ])
   })
 
   test('fetches protected Zoo thumbnail URLs with cloud auth', async () => {

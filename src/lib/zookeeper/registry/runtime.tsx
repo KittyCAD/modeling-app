@@ -491,6 +491,7 @@ export function createZookeeperRuntime(
             const { renderProjectThumbnail } = await import(
               '@src/lib/zookeeper/registry/renderProjectThumbnail'
             )
+            if (signal.aborted) return
             return renderProjectThumbnail({
               projectPath,
               token,

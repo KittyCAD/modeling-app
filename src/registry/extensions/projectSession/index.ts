@@ -5,7 +5,7 @@ import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import { setProjectDefaultFileInProjectTomlContents } from '@src/lib/projectTomlMetadata'
 import fsZds from '@src/lib/fs-zds'
 import { reportRejection } from '@src/lib/trap'
-import { getProjectInfo, writeProjectThumbnailFile } from '@src/lib/desktop'
+import { getProjectInfo } from '@src/lib/desktop'
 import {
   PROJECT_SETTINGS_FILE_NAME,
   ASK_TO_OPEN_QUERY_PARAM,
@@ -126,12 +126,6 @@ export const projectSessionExtension = defineFactory({
         refresh: async () => undefined,
         retry: async () => {},
         editorChanged: () => {},
-        writeThumbnail: (bytes) =>
-          writeProjectThumbnailFile(
-            fileOperationsInputs.fileOperationsService.required(),
-            bytes,
-            path
-          ),
       }
     }
     const serviceImpl: ProjectSessionService = {
@@ -214,7 +208,6 @@ export const projectSessionExtension = defineFactory({
         }
       },
       editorChanged: (path) => storageFor(path).editorChanged(path),
-      writeThumbnail: (path, bytes) => storageFor(path).writeThumbnail(bytes),
       get textFileIO() {
         return (textFileIO ??= createTextFileIO(
           fileOperationsInputs.fileOperationsService.required(),
