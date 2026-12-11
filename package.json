@@ -179,7 +179,7 @@
     "@babel/plugin-proposal-private-property-in-object": "^7.21.11",
     "@babel/preset-env": "^8.1.5",
     "@babel/preset-react": "^7.29.7",
-    "@biomejs/biome": "^2.6.10",
+    "@biomejs/biome": "^2.3.0",
     "@electron-forge/cli": "^8.0.1",
     "@electron-forge/plugin-fuses": "^7.11.1",
     "@electron-forge/plugin-vite": "^7.11.1",
