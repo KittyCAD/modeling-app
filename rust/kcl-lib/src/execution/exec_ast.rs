@@ -2257,7 +2257,7 @@ fn enum_variant_value(
     // annotation on either the declaration or the binding still applies.
     if !exec_state.entry_point_version_at_least(KclVersion::V3Preview) || def.is_experimental() || binding_experimental
     {
-        exec_state.warn_experimental(&format!("the enum `{enum_name}`"), variant.as_source_range());
+        exec_state.warn_experimental(&format!("the enum `{enum_name}`"), variant.as_source_range())?;
     }
 
     // The value holds the declaration itself, so its identity is read off that
@@ -4342,7 +4342,7 @@ impl Node<BinaryExpression> {
                         return Err(internal_err(message, self));
                     };
                     sketch_block_state.solver_constraints.push(constraint);
-                    exec_state.warn_experimental("scalar fixed constraint", self.as_source_range());
+                    exec_state.warn_experimental("scalar fixed constraint", self.as_source_range())?;
                     return Ok(KclValue::none());
                 }
                 // One sketch constraint, one number.

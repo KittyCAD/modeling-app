@@ -150,7 +150,12 @@ pub(super) async fn resolve_named_type_def(
     };
 
     if experimental && !suppress_warnings {
-        exec_state.warn_experimental(&format!("the type `{name}`"), source_range);
+        let usage = if exec_state.entry_point_version_at_least(KclVersion::V4Preview) {
+            name.as_source_range()
+        } else {
+            source_range
+        };
+        exec_state.warn_experimental(&format!("the type `{name}`"), usage)?;
     }
 
     Ok(value)

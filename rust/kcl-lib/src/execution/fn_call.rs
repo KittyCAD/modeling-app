@@ -279,7 +279,7 @@ impl FunctionSource {
                     None => "This function".to_owned(),
                 },
                 callsite,
-            );
+            )?;
         }
 
         let args = type_check_params_kw(fn_name.as_deref(), self, args, exec_state)?;
@@ -304,7 +304,7 @@ impl FunctionSource {
                         None => label.to_owned(),
                     },
                     arg.source_range,
-                );
+                )?;
             }
             // `deprecated` deprecates the parameter for all versions, whereas
             // `deprecated_since` only deprecates it at or after a given version.
@@ -1133,7 +1133,7 @@ fn type_check_params_kw(
                 }
 
                 let source_range = SourceRange::merge(args.unlabeled.iter().map(|(_, a)| a.source_range));
-                exec_state.warn_experimental("array input arguments", source_range);
+                exec_state.warn_experimental("array input arguments", source_range)?;
                 result.unlabeled = vec![(
                     None,
                     Arg {

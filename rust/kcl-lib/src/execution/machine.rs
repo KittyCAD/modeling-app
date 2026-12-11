@@ -2547,7 +2547,7 @@ fn validate_sketch_bindings(call: &Node<CallExpressionKw>, exec_state: &mut Exec
         let binding = match node {
             AstNode::Block(_) => continue,
             AstNode::SketchVar(n) if n.initial.is_none() => {
-                exec_state.warn_experimental_in_source("sketch var without initial value", n.as_source_range())?;
+                exec_state.warn_experimental("sketch var without initial value", n.as_source_range())?;
                 None
             }
             _ if !check_bindings => None,

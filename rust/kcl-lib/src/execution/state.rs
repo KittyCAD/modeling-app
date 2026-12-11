@@ -674,44 +674,23 @@ impl ExecState {
         self.global.issues.push(e);
     }
 
-    pub fn warn_experimental(&mut self, feature_name: &str, source_range: SourceRange) {
-        self.warn_experimental_with_level(
-            feature_name,
-            source_range,
-            self.mod_local.settings.experimental_features,
-        );
-    }
-
-    pub(super) fn warn_experimental_in_source(
-        &mut self,
-        feature_name: &str,
-        source_range: SourceRange,
-    ) -> Result<(), KclError> {
+    pub fn warn_experimental(&mut self, feature_name: &str, source_range: SourceRange) -> Result<(), KclError> {
         let module_id = source_range.module_id();
-        let level = if module_id == self.mod_local.module_id {
-            self.mod_local.settings.experimental_features
-        } else {
+        let lexical_policy = self.entry_point_version_at_least(KclVersion::V4Preview);
+        let level = if lexical_policy && module_id != self.mod_local.module_id {
             let Some(ModuleRepr::Kcl(program, _)) = self.global.module_infos.get(&module_id).map(|info| &info.repr)
             else {
                 return Err(KclError::new_internal(KclErrorDetails::new(
-                    "Missing defining module for experimental feature".to_owned(),
+                    "Missing source module for experimental feature".to_owned(),
                     vec![source_range],
                 )));
             };
             program.meta_settings()?.unwrap_or_default().experimental_features
+        } else {
+            self.mod_local.settings.experimental_features
         };
-        self.warn_experimental_with_level(feature_name, source_range, level);
-        Ok(())
-    }
-
-    fn warn_experimental_with_level(
-        &mut self,
-        feature_name: &str,
-        source_range: SourceRange,
-        level: annotations::WarningLevel,
-    ) {
         let Some(severity) = level.severity() else {
-            return;
+            return Ok(());
         };
         let error = CompilationIssue {
             source_range,
@@ -722,6 +701,7 @@ impl ExecState {
         };
 
         self.global.issues.push(error);
+        Ok(())
     }
 
     pub fn clear_units_warnings(&mut self, source_range: &SourceRange) {
