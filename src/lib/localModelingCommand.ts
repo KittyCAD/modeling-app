@@ -51,7 +51,7 @@ export function extractExplicitDimension(input: string): string | undefined {
   if (!input.trim() || input.length > 160) return undefined
   if (
     /\?|^\s*(what|how|why|when|where|can|could|should)\b/i.test(input) ||
-    /\b(more|less|larger|smaller|longer|shorter|thicker|thinner|rounder|taller|again|previous|before|bevel|chamfer|drill|hole|move|translate|rotate|scale|color|colour|paint|offset|plane|loft|revolve|sweep|mirror|pattern|array|union|subtract|boolean|render|export|texture|sphere|slot|bolt|roughness|mesh|red|blue|green|black|white|yellow|cut|circle|groove|dialog|inset|thicken)\b/i.test(
+    /\b(more|less|larger|smaller|longer|shorter|thicker|thinner|rounder|taller|again|previous|before|bevel|chamfer|drill|hole|move|translate|rotate|scale|color|colour|paint|offset|plane|loft|revolve|sweep|mirror|pattern|array|union|subtract|boolean|render|export|texture|sphere|slot|bolt|roughness|mesh|red|blue|green|black|white|yellow|cut|circle|groove|dialog|inset|thicken|draw|measure|measured|measurement)\b/i.test(
       input
     )
   )

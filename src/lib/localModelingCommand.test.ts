@@ -27,6 +27,8 @@ describe('local modeling command guard', () => {
     'Round these edges by 2mm more',
     'Round these edges by 2',
     'Chamfer this edge by 2mm',
+    'Draw a 2mm radius arc along this edge',
+    'I want the 2mm radius of this edge measured',
     'What is a 2mm fillet?',
   ])('declines an unsafe or incomplete dimension in %s', (prompt) => {
     expect(extractExplicitDimension(prompt)).toBeUndefined()

@@ -5,6 +5,13 @@ import { MemoryRouter, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const conversationRender = vi.hoisted(() => vi.fn())
+const suggestLocalModelingCommand = vi.hoisted(() => vi.fn())
+
+vi.mock('@src/lib/localModelingCommand', () => ({
+  suggestLocalModelingCommand,
+}))
+
+vi.mock('@src/lib/isDesktop', () => ({ isDesktop: () => true }))
 
 vi.mock('@src/lib/zookeeper/components/ZookeeperConversation', () => ({
   ZookeeperConversation: (props: ZookeeperConversationProps) => {
@@ -222,9 +229,79 @@ const LocationProbe = () => {
 
 beforeEach(() => {
   conversationRender.mockClear()
+  suggestLocalModelingCommand.mockReset()
 })
 
 describe('ZookeeperConversationPane', () => {
+  test('sends ordinary prompts to Zookeeper unchanged', () => {
+    const fake = createFakeController()
+    render(
+      <MemoryRouter>
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </MemoryRouter>
+    )
+
+    act(() =>
+      latestConversationProps().onProcess('Round this edge by 2 mm', 'auto', [])
+    )
+    expect(fake.sendOrQueue).toHaveBeenCalledWith(
+      'Round this edge by 2 mm',
+      'auto',
+      []
+    )
+    expect(suggestLocalModelingCommand).not.toHaveBeenCalled()
+  })
+
+  test('routes mini-prefixed prompts to the local suggestion path', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      suggestLocalModelingCommand.mockResolvedValue({
+        status: 'suggested',
+        suggestion: {
+          command: 'Fillet',
+          argument: 'radius',
+          expression: '2mm',
+        },
+      })
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+        </MemoryRouter>
+      )
+
+      act(() =>
+        latestConversationProps().onProcess(
+          'mini: Round this edge by 2 mm',
+          'auto',
+          []
+        )
+      )
+      await waitFor(() => {
+        expect(latestConversationProps().localModelingState).toEqual({
+          status: 'complete',
+          request: 'Round this edge by 2 mm',
+          result: {
+            status: 'suggested',
+            suggestion: {
+              command: 'Fillet',
+              argument: 'radius',
+              expression: '2mm',
+            },
+          },
+        })
+      })
+      expect(suggestLocalModelingCommand).toHaveBeenCalledWith(
+        'Round this edge by 2 mm',
+        expect.any(AbortSignal),
+        expect.any(Function)
+      )
+      expect(fake.sendOrQueue).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   test('maps history paging state and delegates page requests to the actor', () => {
     const fake = createFakeController({
       actorContext: {

@@ -1,19 +1,20 @@
 # Local modeling command pilot
 
-This draft adds a research helper to the Command Bar in Desktop development
-builds. Type one modeling request with one explicit dimension, then choose
-**Suggest modeling command**. A local 0.5B parameter language model proposes
-Fillet, Shell, or Extrude. The user sees the proposed command and dimension
+This draft adds a research route to the Zookeeper panel in Desktop development
+builds. Start a short modeling request with `mini:` to run a local 0.5B
+parameter language model. It proposes Fillet, Shell, or Extrude when the request
+has one explicit dimension. The user sees the proposed command and dimension
 before choosing **Open command**. The native modeling dialog still owns geometry
-selection, KCL validation, preview, review, apply, and undo.
+selection, KCL validation, preview, review, apply, and undo. Prompts without
+the prefix use the existing Zookeeper route and selected mode unchanged.
 
 Examples:
 
 | Request | Proposed dialog argument |
 | --- | --- |
-| `Round these edges by 2 mm` | Fillet radius `2mm` |
-| `Hollow this with 1.5 mm walls` | Shell thickness `1.5mm` |
-| `Extrude this sketch 20 mm` | Extrude length `20mm` |
+| `mini: Round these edges by 2 mm` | Fillet radius `2mm` |
+| `mini: Hollow this with 1.5 mm walls` | Shell thickness `1.5mm` |
+| `mini: Extrude this sketch 20 mm` | Extrude length `20mm` |
 
 Shell still requires the user to select the face to remove. Fillet requires
 edges, and Extrude requires a sketch or profile. The helper never invents or
@@ -28,8 +29,9 @@ the browser's Origin Private File System cache and runs llama.cpp through a
 bundled WebAssembly runtime in a browser worker. The runtime is forced to CPU
 WASM; inference makes no request to Zookeeper, a KittyCAD API flag, Ollama, or
 a cloud model. A later use should load from the local cache. If downloading,
-caching, or running the model fails, the Command Bar shows a recoverable
-message and leaves ordinary command search available. The model and runtime
+caching, or running the model fails, the Zookeeper panel shows a recoverable
+message. Sending the prompt without `mini:` uses the usual Zookeeper route;
+the pilot does not forward failed local requests automatically. The model and runtime
 are loaded only in Desktop development builds; production renderer bundles
 exclude the model runtime and WASM asset.
 
@@ -64,13 +66,22 @@ got 13/30 in-scope commands and 0/25 out-of-scope suggestions. The guards were
 developed against this corpus, so these numbers are not a held-out quality
 estimate.
 
-An additional synthetic probe, written after the first scope guard, got 10/10
-supported intents correct but made 2/13 unsupported suggestions with this
-WASM path. It proposed
-Fillet for `Draw a 2mm radius arc along this edge` and for
-`I want the 2mm radius of this edge measured`. A user must still choose
-**Open command**, then review and apply in the native dialog. The probe is too
-small and synthetic to establish production accuracy.
+An additional synthetic probe, written after the first scope guard, initially
+got 10/10 supported intents correct but made two false Fillet suggestions for
+`Draw a 2mm radius arc along this edge` and
+`I want the 2mm radius of this edge measured`. The guard now rejects both, and
+the rerun got 10/10 supported intents and 0/13 false suggestions. A user must
+still choose **Open command**, then review and apply in the native dialog. The
+probe is too small and synthetic to establish production accuracy.
+
+The Desktop Playwright case in
+`e2e/playwright/local-modeling-zookeeper.spec.ts` uses the same 78 prompts in
+the Zookeeper panel with `mini:`. All 40 supported prompts passed through the
+native command dialogs and KCL execution; all 38 out-of-scope prompts opened no
+command and left KCL unchanged. Undo passed for one prompt per command. The
+suite passed locally on macOS with a Desktop development build and
+`VITE_ZOO_API_TOKEN`. The first Electron model download took more than two
+minutes; subsequent tests reused its local cache.
 
 ## Latency, tokens, and cost
 
@@ -101,6 +112,6 @@ native dialog. Cold download and model-load latency have not been timed.
 Keep this PR draft while gathering real user phrasing and a separate held-out
 evaluation, especially adversarial requests that resemble supported commands.
 The model size, first download, cache behavior, and cold-start time need a
-product decision before rollout. A Desktop smoke test must cover each of the
-three commands, selection, validation, review, apply, and undo. Production
-builds omit the model runtime and WASM asset from this pilot.
+product decision before rollout. Manual Desktop smoke testing should still
+cover validation and preview behavior. Production builds omit the model runtime
+and WASM asset from this pilot.

@@ -4,10 +4,15 @@ import {
   LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
   SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
 } from '@src/lib/constants'
+import { isDesktop } from '@src/lib/isDesktop'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { ZookeeperConversation } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
+import {
+  routeZookeeperPrompt,
+  type LocalModelingPanelState,
+} from '@src/lib/zookeeper/localModelingRoute'
 import type { MlCopilotModeId } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import {
   hasBeenInterruptedOnLast,
@@ -31,13 +36,96 @@ export const ZookeeperConversationPane = (props: {
   useSignals()
   const [defaultPrompt, setDefaultPrompt] = useState('')
   const [isConfirmingClearChat, setIsConfirmingClearChat] = useState(false)
+  const [localModelingState, setLocalModelingState] =
+    useState<LocalModelingPanelState>()
+  const localModelingRequest = useRef<AbortController | null>(null)
   const [searchParams, setSearchParams] = useSearchParams()
   const controller = props.controller
   const actor = controller.actor
+  const localPilotEnabled =
+    import.meta.env.MODE === 'development' && isDesktop()
 
   useEffect(() => {
     setIsConfirmingClearChat(false)
+    setLocalModelingState(undefined)
+    return () => localModelingRequest.current?.abort()
   }, [controller])
+
+  function cancelLocalModeling() {
+    localModelingRequest.current?.abort()
+    setLocalModelingState(undefined)
+  }
+
+  function processPrompt(
+    prompt: string,
+    mode: MlCopilotModeId | undefined,
+    attachments: File[]
+  ) {
+    const route = routeZookeeperPrompt(prompt, localPilotEnabled)
+    localModelingRequest.current?.abort()
+    if (route.route === 'zookeeper') {
+      setLocalModelingState(undefined)
+      controller.sendOrQueue(prompt, mode, attachments)
+      return
+    }
+
+    if (attachments.length > 0) {
+      setLocalModelingState({
+        status: 'complete',
+        request: route.prompt,
+        result: {
+          status: 'unsupported',
+          reason:
+            'Local modeling suggestions accept text only. Remove attachments and retry.',
+        },
+      })
+      return
+    }
+
+    const request = new AbortController()
+    localModelingRequest.current = request
+    setLocalModelingState({ status: 'loading', request: route.prompt })
+    void (async () => {
+      try {
+        const { suggestLocalModelingCommand } = await import(
+          '@src/lib/localModelingCommand'
+        )
+        if (request.signal.aborted) return
+        const result = await suggestLocalModelingCommand(
+          route.prompt,
+          request.signal,
+          (progress) => {
+            if (!request.signal.aborted) {
+              setLocalModelingState({
+                status: 'loading',
+                request: route.prompt,
+                progress,
+              })
+            }
+          }
+        )
+        if (!request.signal.aborted) {
+          setLocalModelingState({
+            status: 'complete',
+            request: route.prompt,
+            result,
+          })
+        }
+      } catch {
+        if (!request.signal.aborted) {
+          setLocalModelingState({
+            status: 'complete',
+            request: route.prompt,
+            result: {
+              status: 'unavailable',
+              reason:
+                'The local model could not run. Check the connection and retry.',
+            },
+          })
+        }
+      }
+    })()
+  }
 
   let conversation = useSelector(actor, (snapshot) => {
     return snapshot.context.conversation
@@ -170,6 +258,7 @@ export const ZookeeperConversationPane = (props: {
           dismissButtonText="Keep current chat"
           onConfirm={() => {
             setIsConfirmingClearChat(false)
+            cancelLocalModeling()
             void controller.clearConversation()
           }}
           onDismiss={() => setIsConfirmingClearChat(false)}
@@ -204,9 +293,10 @@ export const ZookeeperConversationPane = (props: {
           })
         }}
         welcomeMessage={<ZookeeperConversationWelcome />}
-        onProcess={(prompt, mode, attachments) => {
-          controller.sendOrQueue(prompt, mode, attachments)
-        }}
+        onProcess={processPrompt}
+        localPilotEnabled={localPilotEnabled}
+        localModelingState={localModelingState}
+        onCancelLocalModeling={cancelLocalModeling}
         onClickClearChat={() => {
           setIsConfirmingClearChat(true)
         }}

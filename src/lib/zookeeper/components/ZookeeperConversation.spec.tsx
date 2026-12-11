@@ -884,6 +884,44 @@ describe('ZookeeperConversation', () => {
     ).toHaveClass('text-chalkboard-100', 'dark:text-chalkboard-10')
   })
 
+  test('accepts mini prompts while Zookeeper is unavailable', () => {
+    const onProcess = vi.fn()
+    render(
+      <ZookeeperConversation
+        isLoading={true}
+        onProcess={onProcess}
+        localPilotEnabled={true}
+        onClickClearChat={() => {}}
+        onReconnect={() => {}}
+        onCancel={() => {}}
+        needsReconnect={true}
+        contexts={[]}
+        disabled={true}
+        hasPromptCompleted={true}
+        isProcessing={false}
+        queue={[]}
+        onRemoveFromQueue={() => {}}
+        onSteer={() => {}}
+      />
+    )
+
+    const input = screen.getByTestId('ml-ephant-conversation-input')
+    const submit = screen.getByTestId('ml-ephant-conversation-input-button')
+    fireEvent.change(input, { target: { value: 'Round this edge by 2 mm' } })
+    expect(submit).toBeDisabled()
+
+    fireEvent.change(input, {
+      target: { value: 'mini: Round this edge by 2 mm' },
+    })
+    expect(submit).toBeEnabled()
+    fireEvent.click(submit)
+    expect(onProcess).toHaveBeenCalledWith(
+      'mini: Round this edge by 2 mm',
+      undefined,
+      []
+    )
+  })
+
   function rendersRequestBubbleThenDisplayResponse(
     mode: MlCopilotModeId = 'deep'
   ) {

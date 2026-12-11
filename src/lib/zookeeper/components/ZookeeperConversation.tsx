@@ -20,6 +20,9 @@ import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { ZookeeperConnectionErrorBanner } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
+import { LocalModelingSuggestionCard } from '@src/lib/zookeeper/components/LocalModelingSuggestionCard'
+import type { LocalModelingPanelState } from '@src/lib/zookeeper/localModelingRoute'
+import { routeZookeeperPrompt } from '@src/lib/zookeeper/localModelingRoute'
 import type { QueuedMessage } from '@src/lib/zookeeper/registry/controller'
 import {
   type Conversation,
@@ -62,6 +65,9 @@ export interface ZookeeperConversationProps {
     mode: MlCopilotModeId | undefined,
     attachments: File[]
   ) => void
+  localModelingState?: LocalModelingPanelState
+  onCancelLocalModeling?: () => void
+  localPilotEnabled?: boolean
   onCancel: () => void
   onClickClearChat: () => void
   onReconnect: () => void
@@ -311,6 +317,7 @@ interface ZookeeperConversationInputProps {
   onCancel: ZookeeperConversationProps['onCancel']
   hasPromptCompleted: ZookeeperConversationProps['hasPromptCompleted']
   disabled?: boolean
+  localPilotEnabled?: boolean
   needsReconnect: boolean
   defaultPrompt?: string
   hasAlreadySentPrompts: boolean
@@ -395,8 +402,13 @@ export const ZookeeperConversationInput = (
     }
   }, [modeOptions, mode, onMlCopilotModeChange, props.initialMlCopilotMode])
 
+  const canSubmit =
+    !props.disabled ||
+    routeZookeeperPrompt(value, props.localPilotEnabled ?? false).route ===
+      'mini'
+
   const onClick = () => {
-    if (props.disabled) return
+    if (!canSubmit) return
 
     if (!value && attachments.length === 0) return
     if (!refDiv.current) return
@@ -725,7 +737,7 @@ export const ZookeeperConversationInput = (
             )}
             <button
               data-testid="ml-ephant-conversation-input-button"
-              disabled={props.disabled}
+              disabled={!canSubmit}
               onClick={onClick}
               className="m-0 p-1 rounded-sm border-none bg-ml-green hover:bg-ml-green text-chalkboard-100"
             >
@@ -1064,6 +1076,12 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               ))}
             </div>
           )}
+          {props.localModelingState && props.onCancelLocalModeling && (
+            <LocalModelingSuggestionCard
+              state={props.localModelingState}
+              onCancel={props.onCancelLocalModeling}
+            />
+          )}
           {props.isLoadingAttachments ? (
             <div className="border-t b-4 px-4 py-2 bg-chalkboard-10 dark:bg-chalkboard-90 text-xs text-chalkboard-70 dark:text-chalkboard-30">
               Progressively loading attachments into context...
@@ -1076,6 +1094,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               hasPromptCompleted={props.hasPromptCompleted}
               needsReconnect={props.needsReconnect}
               onProcess={props.onProcess}
+              localPilotEnabled={props.localPilotEnabled}
               initialMlCopilotMode={props.initialMlCopilotMode}
               onMlCopilotModeChange={props.onMlCopilotModeChange}
               onCancel={props.onCancel}
