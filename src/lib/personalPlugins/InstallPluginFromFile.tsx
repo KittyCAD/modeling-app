@@ -1,16 +1,16 @@
 import { useRef, useState } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
-import type { PluginInstallations } from '@src/lib/communityPlugins/installations'
-import { isPluginPermission } from '@src/lib/communityPlugins/persistence'
+import type { PluginInstallations } from '@src/lib/personalPlugins/installations'
+import { isPluginPermission } from '@src/lib/personalPlugins/persistence'
 import {
   pluginButton,
   pluginPrimaryButton,
-} from '@src/lib/communityPlugins/presentation'
+} from '@src/lib/personalPlugins/presentation'
 import {
   compilePlugin,
   matchesPluginSource,
   type PluginSource,
-} from '@src/lib/communityPlugins/source'
+} from '@src/lib/personalPlugins/source'
 import { isErr } from '@src/lib/trap'
 
 type ImportState =

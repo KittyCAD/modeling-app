@@ -12,16 +12,16 @@ import {
   type PluginPreferences,
   type PluginPreferencesSnapshot,
   type PluginStorage,
-} from '@src/lib/communityPlugins/persistence'
+} from '@src/lib/personalPlugins/persistence'
 import {
   createPluginSession,
   type PluginSession,
-} from '@src/lib/communityPlugins/session'
+} from '@src/lib/personalPlugins/session'
 import {
   compilePlugin,
   type PluginSource,
-} from '@src/lib/communityPlugins/source'
-import type { PluginRuntime } from '@src/lib/communityPlugins/runtime'
+} from '@src/lib/personalPlugins/source'
+import type { PluginRuntime } from '@src/lib/personalPlugins/runtime'
 import { isErr, reportRejection } from '@src/lib/trap'
 
 export interface InstalledPlugin {

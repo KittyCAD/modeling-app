@@ -1,6 +1,6 @@
-import { createPluginSession } from '@src/lib/communityPlugins/session'
-import { compilePlugin } from '@src/lib/communityPlugins/source'
-import type { PluginRuntime } from '@src/lib/communityPlugins/runtime'
+import { createPluginSession } from '@src/lib/personalPlugins/session'
+import { compilePlugin } from '@src/lib/personalPlugins/source'
+import type { PluginRuntime } from '@src/lib/personalPlugins/runtime'
 import { describe, expect, it, vi } from 'vitest'
 
 async function source(message: string, permissions = '["ui.notify"]') {

@@ -4,14 +4,14 @@ import {
   pluginButton,
   pluginPrimaryButton,
   pluginQuietButton,
-} from '@src/lib/communityPlugins/presentation'
-import { communityPluginsService } from '@src/lib/communityPlugins/registry/contract'
-import type { PluginInstallations } from '@src/lib/communityPlugins/installations'
-import { isPluginPermission } from '@src/lib/communityPlugins/persistence'
+} from '@src/lib/personalPlugins/presentation'
+import { personalPluginsService } from '@src/lib/personalPlugins/registry/contract'
+import type { PluginInstallations } from '@src/lib/personalPlugins/installations'
+import { isPluginPermission } from '@src/lib/personalPlugins/persistence'
 import {
   InstallPluginFromFile,
   type PluginProjectFiles,
-} from '@src/lib/communityPlugins/InstallPluginFromFile'
+} from '@src/lib/personalPlugins/InstallPluginFromFile'
 import { reportRejection } from '@src/lib/trap'
 import type { Registry } from 'plankton'
 
@@ -23,7 +23,7 @@ export function InstalledPluginsSection({
   project?: PluginProjectFiles
 }) {
   useSignals()
-  const resolution = registry.observe(communityPluginsService).value
+  const resolution = registry.observe(personalPluginsService).value
   return resolution.kind === 'ready' ? (
     <InstalledPlugins manager={resolution.value} project={project} />
   ) : null
@@ -41,14 +41,14 @@ export function InstalledPlugins({
   const busy = manager.busy.value
   return (
     <section
-      aria-label="Installed community plugins"
+      aria-label="Installed personal plugins"
       className="flex flex-col gap-4"
     >
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
             <h2 className="text-base font-semibold">
-              Installed community plugins
+              Installed personal plugins
             </h2>
             <span className="rounded-full bg-3/50 px-2 py-0.5 text-xs text-2">
               {manager.entries.value.length}

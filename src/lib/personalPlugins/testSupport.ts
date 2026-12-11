@@ -2,8 +2,8 @@ import {
   FileNotFound,
   type FileContents,
 } from '@src/lib/fileSystem/fileOperations'
-import { createFilePluginStorage } from '@src/lib/communityPlugins/persistence'
-import { compilePlugin } from '@src/lib/communityPlugins/source'
+import { createFilePluginStorage } from '@src/lib/personalPlugins/persistence'
+import { compilePlugin } from '@src/lib/personalPlugins/source'
 
 /** Test filesystem boundary retains the actual serialized TOML between application lifetimes. */
 export function pluginStorageFixture(initial?: string) {
@@ -31,10 +31,7 @@ export function pluginStorageFixture(initial?: string) {
   }
   return {
     operations,
-    storage: createFilePluginStorage(
-      operations,
-      '/user/community-plugins.toml'
-    ),
+    storage: createFilePluginStorage(operations, '/user/personal-plugins.toml'),
     get contents() {
       return contents
     },

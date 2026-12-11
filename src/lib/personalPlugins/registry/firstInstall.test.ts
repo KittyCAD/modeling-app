@@ -6,10 +6,10 @@ import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { Registry, provide } from 'plankton'
-import { createCommunityPluginsExtension } from '@src/lib/communityPlugins/registry'
-import { communityPluginsService } from '@src/lib/communityPlugins/registry/contract'
-import { parsePluginPreferences } from '@src/lib/communityPlugins/persistence'
-import { compiledHello } from '@src/lib/communityPlugins/testSupport'
+import { createPersonalPluginsExtension } from '@src/lib/personalPlugins/registry'
+import { personalPluginsService } from '@src/lib/personalPlugins/registry/contract'
+import { parsePluginPreferences } from '@src/lib/personalPlugins/persistence'
+import { compiledHello } from '@src/lib/personalPlugins/testSupport'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -29,9 +29,9 @@ it('saves the first installation and later changes when the profile settings dir
   registry = new Registry()
   await registry.configure([
     provide(fileOperationsService, testFileOperations),
-    createCommunityPluginsExtension(),
+    createPersonalPluginsExtension(),
   ])
-  const manager = registry.required(communityPluginsService)
+  const manager = registry.required(personalPluginsService)
   await manager.settled()
   requireSuccess(
     await manager.install(
@@ -44,7 +44,7 @@ it('saves the first installation and later changes when the profile settings dir
   const preferencesPath = join(
     directory,
     'new-profile',
-    'community-plugins.toml'
+    'personal-plugins.toml'
   )
   const installed = requireSuccess(
     parsePluginPreferences(await readFile(preferencesPath, 'utf8'))

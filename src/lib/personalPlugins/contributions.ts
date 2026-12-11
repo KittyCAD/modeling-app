@@ -1,10 +1,10 @@
-import type { PluginRuntime } from '@src/lib/communityPlugins/runtime'
-import type { PluginManifest } from '@src/lib/communityPlugins/source'
+import type { PluginRuntime } from '@src/lib/personalPlugins/runtime'
+import type { PluginManifest } from '@src/lib/personalPlugins/source'
 import { isErr } from '@src/lib/trap'
 import { Facet, type Extension } from 'plankton'
 
 /** Trusted core features own parsing and adaptation of each public contribution point. */
-export interface CommunityContributionAdapter {
+export interface PersonalContributionAdapter {
   kind: string
   requiredPermissions: readonly string[]
   prepare: (
@@ -18,17 +18,17 @@ export interface CommunityContributionAdapter {
   ) => Extension | Error
 }
 
-export const communityContributionAdaptersFacet = new Facet<
-  CommunityContributionAdapter,
-  readonly CommunityContributionAdapter[]
->('communityPlugins.contributionAdapters', (values) => values)
+export const personalContributionAdaptersFacet = new Facet<
+  PersonalContributionAdapter,
+  readonly PersonalContributionAdapter[]
+>('personalPlugins.contributionAdapters', (values) => values)
 
 export function prepareContributions(
   runtime: PluginRuntime,
   manifest: PluginManifest,
   namespace: string,
   grants: ReadonlySet<string>,
-  adapters: readonly CommunityContributionAdapter[]
+  adapters: readonly PersonalContributionAdapter[]
 ): Extension[] | Error {
   const items: Extension[] = []
   for (const contribution of runtime.contributions) {

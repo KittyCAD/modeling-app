@@ -1,4 +1,4 @@
-# Local community plugin prototype
+# Personal plugins
 
 Both shells support snapshot installation from Settings.
 
@@ -51,7 +51,7 @@ modules and be imported by both the internal contract and its adapter.
 
 The guest's `contribute(kind, definition)` serializes data and replaces function
 values with callback references. Trusted core extensions register adapters in
-`communityContributionAdaptersFacet`. Each adapter parses its own input, requires
+`personalContributionAdaptersFacet`. Each adapter parses its own input, requires
 any relevant declared and granted permissions, and returns native Plankton
 extensions. Command IDs are namespaced by installation, independently of the
 self-declared manifest ID. Adapters must not perform effects while preparing
@@ -66,7 +66,7 @@ The `command` adapter is implemented. The intended additional adapters are:
 | Executors | Supply explicitly authorized snapshots, propagate cancellation, and discard stale results. |
 | Editor views | Own the native view and render a guest-provided declarative UI description. |
 
-Core features should contribute these adapters themselves. The community loader
+Core features should contribute these adapters themselves. The personal plugin loader
 should not grow a switch over every application feature. SDK contribution maps
 can grow alongside their checked adapters. TypeScript declaration merging helps
 authoring but grants no runtime authority. Async callbacks, callback arguments and
@@ -75,7 +75,7 @@ still need implementation before these adapters can be delivered.
 
 ## Permissions and isolation
 
-The [contribution and authority decision](../../dev-docs/adr/0002-community-contributions-and-authority.md)
+The [contribution and authority decision](../../dev-docs/adr/0002-personal-contributions-and-authority.md)
 records the boundary between registering features and receiving permission to
 access data or perform privileged operations.
 
@@ -114,7 +114,7 @@ evaluation before wider distribution.
 
 Installation records, startup activation preferences, and permission grants are
 separate state. They are persisted as separate collections in a versioned,
-user-owned `community-plugins.toml` beside `settings.toml`, following the keymap
+user-owned `personal-plugins.toml` beside `settings.toml`, following the keymap
 sidecar precedent. This keeps the installation and grant mutation in one document.
 Project settings never supply either collection. The storage interface can later
 be backed by the main settings actor without changing installation lifetimes.
@@ -161,7 +161,7 @@ operate on exact artifacts rather than following a mutable project revision.
 
 ## Verification
 
-`npm run test:unit -- src/lib/communityPlugins` exercises the real QuickJS runtime,
+`npm run test:unit -- src/lib/personalPlugins` exercises the real QuickJS runtime,
 permission denial, absent host globals, CPU/heap limits, reload failure, persisted
 snapshot/development lifetimes, grant revocation, missing sources, stale writes,
 and the Settings install/command flow across simulated app restarts. No KCL Wasm

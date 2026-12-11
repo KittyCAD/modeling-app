@@ -1,13 +1,13 @@
 import {
   prepareContributions,
-  type CommunityContributionAdapter,
-} from '@src/lib/communityPlugins/contributions'
-import { createPluginRuntime } from '@src/lib/communityPlugins/runtime'
-import { compilePlugin } from '@src/lib/communityPlugins/source'
+  type PersonalContributionAdapter,
+} from '@src/lib/personalPlugins/contributions'
+import { createPluginRuntime } from '@src/lib/personalPlugins/runtime'
+import { compilePlugin } from '@src/lib/personalPlugins/source'
 import { contribute, Facet, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 
-describe('community contribution adapters', () => {
+describe('personal contribution adapters', () => {
   it('lets a core feature adapt its own shape and guest callback', async () => {
     const source = await compilePlugin(`export default {
   metadata: {
@@ -31,7 +31,7 @@ describe('community contribution adapters', () => {
       (values: readonly { label: string; select: () => Error | undefined }[]) =>
         values
     )
-    const adapter: CommunityContributionAdapter = {
+    const adapter: PersonalContributionAdapter = {
       kind: 'example',
       requiredPermissions: [],
       prepare: (value, { invoke }) => {

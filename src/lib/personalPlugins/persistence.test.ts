@@ -2,8 +2,8 @@ import {
   parsePluginPreferences,
   serializePluginPreferences,
   type PluginPreferences,
-} from '@src/lib/communityPlugins/persistence'
-import { pluginStorageFixture } from '@src/lib/communityPlugins/testSupport'
+} from '@src/lib/personalPlugins/persistence'
+import { pluginStorageFixture } from '@src/lib/personalPlugins/testSupport'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import fc from 'fast-check'
 import { parse as parseToml } from 'smol-toml'

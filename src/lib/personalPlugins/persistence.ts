@@ -170,7 +170,7 @@ export function createFilePluginStorage(
   path: string
 ): PluginStorage {
   const sender = crypto.randomUUID()
-  const channelName = `zds.communityPlugins:${path}`
+  const channelName = `zds.personalPlugins:${path}`
   const read = async (): Promise<string | null | Error> => {
     try {
       return new TextDecoder().decode(await operations.readFile(path))
@@ -232,7 +232,7 @@ export function createFilePluginStorage(
       }
       // Same-origin windows serialize the compare/write pair; the token also detects external edits.
       return globalThis.navigator?.locks
-        ? navigator.locks.request(`zds.communityPlugins:${path}`, write)
+        ? navigator.locks.request(`zds.personalPlugins:${path}`, write)
         : write()
     },
   }
