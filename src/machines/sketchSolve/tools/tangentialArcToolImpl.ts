@@ -48,6 +48,7 @@ import {
   sendHoveredSnappingCandidate,
   updateToolSnappingPreview,
 } from '@src/machines/sketchSolve/tools/toolSnappingUtils'
+import { placementSettings } from '@src/lib/rustContext/sketchWriteSettings'
 
 export const TOOL_ID = 'Tangential arc tool'
 export const CREATING_ARC = `xstate.done.actor.0.${TOOL_ID}.Creating arc`
@@ -551,7 +552,7 @@ export function animateArcEndPointListener({ self, context }: ToolActionArgs) {
               },
             },
           ],
-          settings,
+          placementSettings(settings, snappingCandidate?.target),
           false,
           [],
           false
@@ -896,7 +897,7 @@ export async function finalizeArcActor({
           },
         },
       ],
-      settings
+      placementSettings(settings, endSnapTarget)
     )
 
     const arcObj = arcEditResult.sceneGraphDelta.new_graph.objects[arcId]

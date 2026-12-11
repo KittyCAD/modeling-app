@@ -25,6 +25,14 @@ use crate::Context;
 use crate::TRUE_BUG;
 use crate::context::ExecutionMode;
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AddSegmentInput {
+    #[serde(flatten)]
+    segment: kcl_api::SegmentCtor,
+    coordinate_decimals: Option<u8>,
+}
+
 #[derive(serde::Serialize)]
 struct TrimOutcome {
     source_delta: SourceDelta,
@@ -399,8 +407,10 @@ impl Context {
             serde_json::from_str(version_json).map_err(|e| format!("Could not deserialize Version: {e}"))?;
         let sketch: kcl_api::ObjectId =
             serde_json::from_str(sketch_json).map_err(|e| format!("Could not deserialize ObjectId: {e}"))?;
-        let segment: kcl_api::SegmentCtor =
-            serde_json::from_str(segment_json).map_err(|e| format!("Could not deserialize SegmentCtor: {e}"))?;
+        let AddSegmentInput {
+            segment,
+            coordinate_decimals,
+        } = serde_json::from_str(segment_json).map_err(|e| format!("Could not deserialize SegmentCtor: {e}"))?;
 
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Mock)
@@ -408,6 +418,7 @@ impl Context {
             .map_err(|error| js_value_from_serde(&error))?;
 
         let (source_delta, scene_graph_delta) = guard
+            .with_coordinate_precision(coordinate_decimals)
             .add_segment(&ctx, version, sketch, segment, label)
             .await
             .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
@@ -445,6 +456,7 @@ impl Context {
         drag_anchors_json: &str,
         commit_solver_results: bool,
         constraint_label_edits_json: &str,
+        coordinate_decimals: Option<u8>,
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
@@ -472,6 +484,7 @@ impl Context {
             .map_err(|error| js_value_from_serde(&error))?;
 
         let (source_delta, scene_graph_delta) = guard
+            .with_coordinate_precision(coordinate_decimals)
             .edit_segments_with_options(
                 &ctx,
                 version,

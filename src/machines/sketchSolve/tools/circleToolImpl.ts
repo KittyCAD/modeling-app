@@ -29,6 +29,7 @@ import {
   updateToolSnappingPreview,
 } from '@src/machines/sketchSolve/tools/toolSnappingUtils'
 import { type ActionArgs, type AssignArgs, type ProvidedActor } from 'xstate'
+import { placementSettings } from '@src/lib/rustContext/sketchWriteSettings'
 
 export const TOOL_ID = 'Circle tool'
 export const SHOWING_RADIUS_PREVIEW = 'Showing radius preview'
@@ -88,17 +89,18 @@ export function showRadiusPreviewListener({ self, context }: ToolActionArgs) {
   const preview = context.preview
   if (!preview) return
   preview.active = true
-  let nextPoint: Coords2d | undefined
+  let nextPoint: { point: Coords2d; snapTarget?: SnapTarget } | undefined
   let updating = false
   const updatePreview = async () => {
     updating = true
     try {
       while (nextPoint && preview.active) {
-        const point = nextPoint
+        const { point, snapTarget } = nextPoint
         nextPoint = undefined
         const result = await updateDraftCircle({
           centerPoint,
           startPoint: point,
+          startSnapTarget: snapTarget,
           rustContext: context.rustContext,
           kclManager: context.kclManager,
           sketchId: context.sketchId,
@@ -147,7 +149,7 @@ export function showRadiusPreviewListener({ self, context }: ToolActionArgs) {
       const dy = y - context.centerPoint[1]
       const radius = Math.sqrt(dx * dx + dy * dy)
       if (radius > 0) {
-        nextPoint = [x, y]
+        nextPoint = { point: [x, y], snapTarget: snappingCandidate?.target }
         if (!updating) preview.pending = updatePreview()
       }
       segmentUtilsMap.ArcSegment.updatePreviewCircle({
@@ -338,7 +340,10 @@ type DraftCircleInput = Omit<CircleGeometryInput, 'startPoint'> & {
   centerSnapTarget?: SnapTarget
 }
 
-type CircleUpdateInput = CircleGeometryInput & { circleId: number }
+type CircleUpdateInput = CircleGeometryInput & {
+  circleId: number
+  startSnapTarget?: SnapTarget
+}
 
 function circleSegment(input: CircleGeometryInput): SegmentCtor {
   const units = baseUnitToNumericSuffix(
@@ -401,7 +406,10 @@ export function updateDraftCircle(
     0,
     input.sketchId,
     [{ id: input.circleId, ctor: circleSegment(input) }],
-    jsAppSettings(input.rustContext.settingsActor),
+    placementSettings(
+      jsAppSettings(input.rustContext.settingsActor),
+      input.startSnapTarget
+    ),
     false
   )
 }
@@ -450,14 +458,14 @@ async function createOrUpdateCircle(
             sketchId,
             segmentCtor,
             'circle',
-            settings,
+            placementSettings(settings, centerSnapTarget, startSnapTarget),
             createCheckpoint
           )
         : await rustContext.editSegments(
             0,
             sketchId,
             [{ id: circleId, ctor: segmentCtor }],
-            settings,
+            placementSettings(settings, centerSnapTarget, startSnapTarget),
             createCheckpoint
           )
 

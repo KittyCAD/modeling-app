@@ -45,6 +45,7 @@ import { Group } from 'three'
 import { Line2 } from 'three/examples/jsm/lines/Line2.js'
 import { LineGeometry } from 'three/examples/jsm/lines/LineGeometry.js'
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js'
+import { placementSettings } from '@src/lib/rustContext/sketchWriteSettings'
 
 const TOOL_ID = 'Spline tool'
 const MIN_CONTROL_POINTS = 3
@@ -824,7 +825,7 @@ function animateDraftPointListener({
               },
             },
           ],
-          settings
+          placementSettings(settings, snappingCandidate?.target)
         )
         sendSketchOutcomeToParent({
           self,
@@ -1055,7 +1056,7 @@ export const machine = setup({
               construction: false,
             },
             'control-point-spline',
-            settings
+            placementSettings(settings, ...snapTargets)
           )
 
           const objects = result.sceneGraphDelta.new_graph.objects
@@ -1162,7 +1163,7 @@ export const machine = setup({
                 },
               },
             ],
-            settings
+            placementSettings(settings, snapTarget)
           )
 
           if (snapTarget) {

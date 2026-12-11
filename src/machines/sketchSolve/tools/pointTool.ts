@@ -31,6 +31,7 @@ import {
   sendHoveredSnappingCandidate,
   updateToolSnappingPreview,
 } from '@src/machines/sketchSolve/tools/toolSnappingUtils'
+import { placementSettings } from '@src/lib/rustContext/sketchWriteSettings'
 
 const TOOL_ID = 'Point tool'
 const CONFIRMING_DIMENSIONS = 'Confirming dimensions'
@@ -208,7 +209,7 @@ export const machine = setup({
             sketchId, // sketchId from context
             segmentCtor,
             'point-tool-point', // label
-            settings
+            placementSettings(settings, snapTarget)
           )
 
           if (snapTarget === undefined) {

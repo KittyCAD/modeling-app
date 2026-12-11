@@ -192,6 +192,7 @@ export const machine = setup({
           return {
             startPoint: context.startPoint,
             throughPoint: context.throughPoint,
+            snapTarget: context.throughPointSnapTarget,
             rustContext: context.rustContext,
             kclManager: context.kclManager,
             sketchId: context.sketchId,

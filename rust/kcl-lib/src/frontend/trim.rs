@@ -5414,6 +5414,8 @@ pub(crate) async fn execute_trim_operations_simple(
     use crate::frontend::SketchApi;
     use crate::frontend::sketch::ExistingSegmentCtor;
 
+    let mut trim = frontend.with_coordinate_precision(Some(super::COORDINATE_PRECISION.trim));
+    let frontend = &mut *trim;
     let default_unit = frontend.default_length_unit();
 
     let mut op_index = 0;
