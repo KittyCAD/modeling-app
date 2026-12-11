@@ -61,8 +61,8 @@ sketch001 = startSketchOn(YZ)
  * - Split edges (edges created by boolean operations like subtract)
  */
 test.describe('Face API edge selection', { tag: '@web' }, () => {
-  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-    test(`Can select Solid3D edges and Surface edges for revolve ${rendererTag}`, async ({
+  for (const streamRenderer of [false, true]) {
+    test(`Can select Solid3D edges and Surface edges for revolve${streamRenderer ? ' @streamRenderer' : ''}`, async ({
       scene,
       modelingDialog,
       page,
@@ -99,10 +99,9 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
         )
         const [clickProfile] = await scene.makeSelectionHelpers({
           kind: 'sketchFace',
-          id:
-            rendererTag === '@localRenderer'
-              ? await getProfileFaceId(page, 'profile004')
-              : undefined,
+          id: !streamRenderer
+            ? await getProfileFaceId(page, 'profile004')
+            : undefined,
           stream: { x: 0.4671, y: 0.75, format: 'ratio' },
         })
         await clickProfile()
@@ -166,10 +165,9 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
         )
         const [clickProfile2] = await scene.makeSelectionHelpers({
           kind: 'sketchFace',
-          id:
-            rendererTag === '@localRenderer'
-              ? await getProfileFaceId(page, 'profile005')
-              : undefined,
+          id: !streamRenderer
+            ? await getProfileFaceId(page, 'profile005')
+            : undefined,
           stream: { x: 0.3816, y: 0.4, format: 'ratio' },
         })
         await clickProfile2()
@@ -226,8 +224,8 @@ test.describe('Face API edge selection', { tag: '@web' }, () => {
     })
   }
 
-  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-    test(`Can select split edges for fillet ${rendererTag}`, async ({
+  for (const streamRenderer of [false, true]) {
+    test(`Can select split edges for fillet${streamRenderer ? ' @streamRenderer' : ''}`, async ({
       scene,
       modelingDialog,
       page,

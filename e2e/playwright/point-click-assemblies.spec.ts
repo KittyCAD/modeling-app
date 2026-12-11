@@ -257,7 +257,7 @@ test.describe(
       const selectedObjects = selectionType === 'scene' ? '1 path' : '1 other'
       async function selectBracket() {
         if (selectionType === 'scene') {
-          if (test.info().tags.includes('@localRenderer')) {
+          if (!test.info().tags.includes('@streamRenderer')) {
             // Give the dialog room to move away from the projected face.
             await toolbar.closePane(DefaultLayoutPaneID.Code)
             await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
@@ -328,7 +328,7 @@ test.describe(
       })
 
       // The local camera still frames the empty assembly after inserting a part.
-      if (test.info().tags.includes('@localRenderer')) {
+      if (!test.info().tags.includes('@streamRenderer')) {
         await expect(page.getByTestId('local-renderer-loading')).toBeHidden({
           timeout: 30_000,
         })
@@ -490,8 +490,8 @@ test.describe(
       })
     }
 
-    for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-      test(`Import the bracket part into an assembly and transform it (scene selection) ${rendererTag}`, async ({
+    for (const streamRenderer of [false, true]) {
+      test(`Import the bracket part into an assembly and transform it (scene selection)${streamRenderer ? ' @streamRenderer' : ''}`, async ({
         fs,
         context,
         page,
@@ -522,7 +522,7 @@ test.describe(
 
     test(
       `Import foreign parts into assembly and delete them`,
-      { tag: ['@skipLocalEngine', '@localRenderer'] },
+      { tag: '@skipLocalEngine' },
       async ({
         fs,
         folderSetupFn,

@@ -403,7 +403,7 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
 
   test(
     'sketch solve tool hotkeys equip tools and update the sketch',
-    { tag: ['@web'] },
+    { tag: '@web' },
     async ({ page, homePage, scene, editor, toolbar }) => {
       await test.step('Set up the app and enter sketch solve mode', async () => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
@@ -913,288 +913,290 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     })
   })
 
-  test(
-    'treats fresh direct editor sketch executions as derived source updates',
-    { tag: '@localRenderer' },
-    async ({ page, homePage, scene, cmdBar, editor, toolbar }) => {
-      const INITIAL_CODE = `sketch001 = sketch(on = XY) {
+  test('treats fresh direct editor sketch executions as derived source updates', async ({
+    page,
+    homePage,
+    scene,
+    cmdBar,
+    editor,
+    toolbar,
+  }) => {
+    const INITIAL_CODE = `sketch001 = sketch(on = XY) {
   line1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
 }
 `
-      const addedLine =
-        '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 5mm])'
-      const isDirectEditorOutcome = (
-        event: unknown
-      ): event is {
-        sourceText: string
-        updateEditor: unknown
-        writeToDisk: unknown
-        addToHistory: unknown
-      } =>
-        typeof event === 'object' &&
-        event !== null &&
-        'sourceText' in event &&
-        typeof event.sourceText === 'string'
-      const getDirectEditorOutcomeForLine = async (line: string) => {
-        const events = await page.evaluate(() =>
-          Reflect.get(window, 'directEditorOutcomesForTest')
-        )
-        if (!isArray(events)) return null
-        return events
-          .filter(isDirectEditorOutcome)
-          .find((event) => event.sourceText.includes(line))
-      }
-      const getUpdateCodeEditorCalls = async () => {
-        const calls = await page.evaluate(() =>
-          Reflect.get(window, 'updateCodeEditorCallsForTest')
-        )
-        if (!isArray(calls)) return []
-        return calls.filter((call): call is string => typeof call === 'string')
-      }
+    const addedLine =
+      '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 5mm])'
+    const isDirectEditorOutcome = (
+      event: unknown
+    ): event is {
+      sourceText: string
+      updateEditor: unknown
+      writeToDisk: unknown
+      addToHistory: unknown
+    } =>
+      typeof event === 'object' &&
+      event !== null &&
+      'sourceText' in event &&
+      typeof event.sourceText === 'string'
+    const getDirectEditorOutcomeForLine = async (line: string) => {
+      const events = await page.evaluate(() =>
+        Reflect.get(window, 'directEditorOutcomesForTest')
+      )
+      if (!isArray(events)) return null
+      return events
+        .filter(isDirectEditorOutcome)
+        .find((event) => event.sourceText.includes(line))
+    }
+    const getUpdateCodeEditorCalls = async () => {
+      const calls = await page.evaluate(() =>
+        Reflect.get(window, 'updateCodeEditorCallsForTest')
+      )
+      if (!isArray(calls)) return []
+      return calls.filter((call): call is string => typeof call === 'string')
+    }
 
-      await test.step('Set up a sketch and enter sketch edit mode', async () => {
-        await page.setBodyDimensions({ width: 1200, height: 600 })
-        await homePage.goToModelingScene()
-        await scene.settled()
-        await scene.waitForExecutionDoneAfter(() =>
-          editor.replaceCode('', INITIAL_CODE)
-        )
-        await editor.expectEditor.toContain('sketch001 = sketch(on = XY) {')
+    await test.step('Set up a sketch and enter sketch edit mode', async () => {
+      await page.setBodyDimensions({ width: 1200, height: 600 })
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', INITIAL_CODE)
+      )
+      await editor.expectEditor.toContain('sketch001 = sketch(on = XY) {')
 
-        await toolbar.openFeatureTreePane()
-        await expect(page.getByText('Building feature tree')).not.toBeVisible({
-          timeout: 10000,
-        })
-        const sketchOperation = await toolbar.getFeatureTreeOperation(
-          'sketch001',
-          0
-        )
-        await sketchOperation.dblclick()
-        await page.waitForTimeout(600)
-        await expect(toolbar.exitSketchBtn).toBeEnabled()
+      await toolbar.openFeatureTreePane()
+      await expect(page.getByText('Building feature tree')).not.toBeVisible({
+        timeout: 10000,
       })
+      const sketchOperation = await toolbar.getFeatureTreeOperation(
+        'sketch001',
+        0
+      )
+      await sketchOperation.dblclick()
+      await page.waitForTimeout(600)
+      await expect(toolbar.exitSketchBtn).toBeEnabled()
+    })
 
-      await test.step('Observe the fresh direct-editor execution result', async () => {
-        await page.evaluate(() => {
-          const directEditorOutcomes: Array<{
-            sourceText: string
-            updateEditor: unknown
-            writeToDisk: unknown
-            addToHistory: unknown
-          }> = []
-          const updateCodeEditorCalls: string[] = []
-          const { kclManager } = window.app.singletons
+    await test.step('Observe the fresh direct-editor execution result', async () => {
+      await page.evaluate(() => {
+        const directEditorOutcomes: Array<{
+          sourceText: string
+          updateEditor: unknown
+          writeToDisk: unknown
+          addToHistory: unknown
+        }> = []
+        const updateCodeEditorCalls: string[] = []
+        const { kclManager } = window.app.singletons
 
-          const originalSendModelingEvent =
-            kclManager.sendModelingEvent.bind(kclManager)
-          kclManager.sendModelingEvent = ((
-            ...args: Parameters<typeof kclManager.sendModelingEvent>
-          ) => {
-            const [event] = args
-            if (event.type === 'update sketch outcome') {
-              directEditorOutcomes.push({
-                sourceText: event.data.sourceDelta.text,
-                updateEditor: event.data.updateEditor,
-                writeToDisk: event.data.writeToDisk,
-                addToHistory: event.data.addToHistory,
+        const originalSendModelingEvent =
+          kclManager.sendModelingEvent.bind(kclManager)
+        kclManager.sendModelingEvent = ((
+          ...args: Parameters<typeof kclManager.sendModelingEvent>
+        ) => {
+          const [event] = args
+          if (event.type === 'update sketch outcome') {
+            directEditorOutcomes.push({
+              sourceText: event.data.sourceDelta.text,
+              updateEditor: event.data.updateEditor,
+              writeToDisk: event.data.writeToDisk,
+              addToHistory: event.data.addToHistory,
+            })
+          }
+
+          return originalSendModelingEvent(...args)
+        }) satisfies typeof kclManager.sendModelingEvent
+
+        const originalUpdateCodeEditor =
+          kclManager.updateCodeEditor.bind(kclManager)
+        kclManager.updateCodeEditor = ((
+          ...args: Parameters<typeof kclManager.updateCodeEditor>
+        ) => {
+          const [code] = args
+          updateCodeEditorCalls.push(code)
+          return originalUpdateCodeEditor(...args)
+        }) satisfies typeof kclManager.updateCodeEditor
+
+        Reflect.set(window, 'directEditorOutcomesForTest', directEditorOutcomes)
+        Reflect.set(
+          window,
+          'updateCodeEditorCallsForTest',
+          updateCodeEditorCalls
+        )
+      })
+    })
+
+    await test.step('Type KCL and let its current execution finish', async () => {
+      await editor.replaceCodeByTyping('\n}', `\n${addedLine}\n}`)
+      await editor.expectEditor.toContain(addedLine)
+
+      await expect
+        .poll(async () => getDirectEditorOutcomeForLine(addedLine))
+        .toEqual({
+          sourceText: expect.stringContaining(addedLine),
+          updateEditor: false,
+          writeToDisk: false,
+          addToHistory: false,
+        })
+
+      const updateCodeEditorCalls = await getUpdateCodeEditorCalls()
+      expect(
+        updateCodeEditorCalls.some((code) => code.includes(addedLine))
+      ).toBe(false)
+      await editor.expectEditor.toContain(addedLine)
+    })
+  })
+
+  test('keeps newer copied sketch block edits when stale execution finishes', async ({
+    page,
+    homePage,
+    scene,
+    cmdBar,
+    editor,
+    toolbar,
+  }) => {
+    const INITIAL_CODE = `sketch001 = sketch(on = XY) {
+  line1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
+}
+`
+    const copiedLine =
+      '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 5mm])'
+    const editedLine =
+      '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 8mm])'
+    const getWriteToFileCalls = async () => {
+      const calls = await page.evaluate(() =>
+        Reflect.get(window, 'kclWriteToFileCallsForTest')
+      )
+      if (!isArray(calls)) return []
+      return calls.filter((call): call is string => typeof call === 'string')
+    }
+
+    await test.step('Set up a sketch and enter sketch edit mode', async () => {
+      await page.setBodyDimensions({ width: 1200, height: 600 })
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', INITIAL_CODE)
+      )
+      await editor.expectEditor.toContain('sketch001 = sketch(on = XY) {')
+
+      await toolbar.openFeatureTreePane()
+      await expect(page.getByText('Building feature tree')).not.toBeVisible({
+        timeout: 10000,
+      })
+      const sketchOperation = await toolbar.getFeatureTreeOperation(
+        'sketch001',
+        0
+      )
+      await sketchOperation.dblclick()
+      await page.waitForTimeout(600)
+      await expect(toolbar.exitSketchBtn).toBeEnabled()
+    })
+
+    await test.step('Delay the next sketch execution and observe editor saves', async () => {
+      await page.evaluate(() => {
+        const writeToFileCalls: string[] = []
+        const { kclManager } = window.app.singletons
+        const originalWriteToFile = kclManager.writeToFile.bind(kclManager)
+        /*
+         * This is only a spy on the save path. The test still edits through
+         * CodeMirror with editor.replaceCodeByTyping, so CodeMirror decides when
+         * to write. Recording writeToFile calls here proves raw typing still
+         * reaches the normal save listener, and that the delayed execution does
+         * not add a stale out-of-band save afterward.
+         */
+        kclManager.writeToFile = (async (
+          ...args: Parameters<typeof kclManager.writeToFile>
+        ) => {
+          const [newCode = kclManager.code] = args
+          writeToFileCalls.push(newCode)
+          return originalWriteToFile(...args)
+        }) satisfies typeof kclManager.writeToFile
+        Reflect.set(window, 'kclWriteToFileCallsForTest', writeToFileCalls)
+
+        const originalHackSetProgram = window.rustContext.hackSetProgram.bind(
+          window.rustContext
+        )
+        let shouldDelayNextHackSetProgram = true
+        let releaseDelayedHackSetProgram: (() => void) | undefined
+
+        window.addEventListener('release-delayed-sketch-execution', () => {
+          releaseDelayedHackSetProgram?.()
+        })
+
+        const delayedHackSetProgram: typeof window.rustContext.hackSetProgram =
+          async (...args) => {
+            if (shouldDelayNextHackSetProgram) {
+              shouldDelayNextHackSetProgram = false
+              window.dispatchEvent(
+                new Event('delayed-sketch-execution-started')
+              )
+              await new Promise<void>((resolve) => {
+                releaseDelayedHackSetProgram = resolve
               })
             }
 
-            return originalSendModelingEvent(...args)
-          }) satisfies typeof kclManager.sendModelingEvent
+            return originalHackSetProgram(...args)
+          }
 
-          const originalUpdateCodeEditor =
-            kclManager.updateCodeEditor.bind(kclManager)
-          kclManager.updateCodeEditor = ((
-            ...args: Parameters<typeof kclManager.updateCodeEditor>
-          ) => {
-            const [code] = args
-            updateCodeEditorCalls.push(code)
-            return originalUpdateCodeEditor(...args)
-          }) satisfies typeof kclManager.updateCodeEditor
-
-          Reflect.set(
-            window,
-            'directEditorOutcomesForTest',
-            directEditorOutcomes
-          )
-          Reflect.set(
-            window,
-            'updateCodeEditorCallsForTest',
-            updateCodeEditorCalls
-          )
-        })
+        window.rustContext.hackSetProgram = delayedHackSetProgram
       })
+    })
 
-      await test.step('Type KCL and let its current execution finish', async () => {
-        await editor.replaceCodeByTyping('\n}', `\n${addedLine}\n}`)
-        await editor.expectEditor.toContain(addedLine)
-
-        await expect
-          .poll(async () => getDirectEditorOutcomeForLine(addedLine))
-          .toEqual({
-            sourceText: expect.stringContaining(addedLine),
-            updateEditor: false,
-            writeToDisk: false,
-            addToHistory: false,
+    await test.step('Copy a sketch line, then edit its endpoint before execution returns', async () => {
+      const delayedExecutionStarted = page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            window.addEventListener(
+              'delayed-sketch-execution-started',
+              () => resolve(),
+              { once: true }
+            )
           })
+      )
 
-        const updateCodeEditorCalls = await getUpdateCodeEditorCalls()
-        expect(
-          updateCodeEditorCalls.some((code) => code.includes(addedLine))
-        ).toBe(false)
-        await editor.expectEditor.toContain(addedLine)
-      })
-    }
-  )
+      await editor.replaceCodeByTyping('\n}', `\n${copiedLine}\n}`)
+      await delayedExecutionStarted
+      await editor.expectEditor.toContain(copiedLine)
 
-  test(
-    'keeps newer copied sketch block edits when stale execution finishes',
-    { tag: '@localRenderer' },
-    async ({ page, homePage, scene, cmdBar, editor, toolbar }) => {
-      const INITIAL_CODE = `sketch001 = sketch(on = XY) {
-  line1 = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
-}
-`
-      const copiedLine =
-        '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 5mm])'
-      const editedLine =
-        '  line2 = line(start = [var 10mm, var 0mm], end = [var 10mm, var 8mm])'
-      const getWriteToFileCalls = async () => {
-        const calls = await page.evaluate(() =>
-          Reflect.get(window, 'kclWriteToFileCallsForTest')
-        )
-        if (!isArray(calls)) return []
-        return calls.filter((call): call is string => typeof call === 'string')
-      }
+      await editor.replaceCodeByTyping(
+        'end = [var 10mm, var 5mm]',
+        'end = [var 10mm, var 8mm]'
+      )
+      await editor.expectEditor.toContain(editedLine)
 
-      await test.step('Set up a sketch and enter sketch edit mode', async () => {
-        await page.setBodyDimensions({ width: 1200, height: 600 })
-        await homePage.goToModelingScene()
-        await scene.settled()
-        await scene.waitForExecutionDoneAfter(() =>
-          editor.replaceCode('', INITIAL_CODE)
-        )
-        await editor.expectEditor.toContain('sketch001 = sketch(on = XY) {')
-
-        await toolbar.openFeatureTreePane()
-        await expect(page.getByText('Building feature tree')).not.toBeVisible({
-          timeout: 10000,
+      await expect
+        .poll(async () => {
+          const writeToFileCalls = await getWriteToFileCalls()
+          return writeToFileCalls.at(-1) ?? ''
         })
-        const sketchOperation = await toolbar.getFeatureTreeOperation(
-          'sketch001',
-          0
-        )
-        await sketchOperation.dblclick()
-        await page.waitForTimeout(600)
-        await expect(toolbar.exitSketchBtn).toBeEnabled()
+        .toContain(editedLine)
+      const writeToFileCountBeforeStaleExecutionReturns = (
+        await getWriteToFileCalls()
+      ).length
+
+      await page.evaluate(() => {
+        window.dispatchEvent(new Event('release-delayed-sketch-execution'))
       })
+      await page.waitForTimeout(100)
 
-      await test.step('Delay the next sketch execution and observe editor saves', async () => {
-        await page.evaluate(() => {
-          const writeToFileCalls: string[] = []
-          const { kclManager } = window.app.singletons
-          const originalWriteToFile = kclManager.writeToFile.bind(kclManager)
-          /*
-           * This is only a spy on the save path. The test still edits through
-           * CodeMirror with editor.replaceCodeByTyping, so CodeMirror decides when
-           * to write. Recording writeToFile calls here proves raw typing still
-           * reaches the normal save listener, and that the delayed execution does
-           * not add a stale out-of-band save afterward.
-           */
-          kclManager.writeToFile = (async (
-            ...args: Parameters<typeof kclManager.writeToFile>
-          ) => {
-            const [newCode = kclManager.code] = args
-            writeToFileCalls.push(newCode)
-            return originalWriteToFile(...args)
-          }) satisfies typeof kclManager.writeToFile
-          Reflect.set(window, 'kclWriteToFileCallsForTest', writeToFileCalls)
+      const writeToFileCallsAfterStaleExecutionReturns =
+        await getWriteToFileCalls()
+      expect(writeToFileCallsAfterStaleExecutionReturns).toHaveLength(
+        writeToFileCountBeforeStaleExecutionReturns
+      )
+      expect(writeToFileCallsAfterStaleExecutionReturns.at(-1)).toContain(
+        editedLine
+      )
+    })
 
-          const originalHackSetProgram = window.rustContext.hackSetProgram.bind(
-            window.rustContext
-          )
-          let shouldDelayNextHackSetProgram = true
-          let releaseDelayedHackSetProgram: (() => void) | undefined
+    await test.step('The newer endpoint value should still be in the editor', async () => {
+      const currentCode = await editor.getCurrentCode()
 
-          window.addEventListener('release-delayed-sketch-execution', () => {
-            releaseDelayedHackSetProgram?.()
-          })
-
-          const delayedHackSetProgram: typeof window.rustContext.hackSetProgram =
-            async (...args) => {
-              if (shouldDelayNextHackSetProgram) {
-                shouldDelayNextHackSetProgram = false
-                window.dispatchEvent(
-                  new Event('delayed-sketch-execution-started')
-                )
-                await new Promise<void>((resolve) => {
-                  releaseDelayedHackSetProgram = resolve
-                })
-              }
-
-              return originalHackSetProgram(...args)
-            }
-
-          window.rustContext.hackSetProgram = delayedHackSetProgram
-        })
-      })
-
-      await test.step('Copy a sketch line, then edit its endpoint before execution returns', async () => {
-        const delayedExecutionStarted = page.evaluate(
-          () =>
-            new Promise<void>((resolve) => {
-              window.addEventListener(
-                'delayed-sketch-execution-started',
-                () => resolve(),
-                { once: true }
-              )
-            })
-        )
-
-        await editor.replaceCodeByTyping('\n}', `\n${copiedLine}\n}`)
-        await delayedExecutionStarted
-        await editor.expectEditor.toContain(copiedLine)
-
-        await editor.replaceCodeByTyping(
-          'end = [var 10mm, var 5mm]',
-          'end = [var 10mm, var 8mm]'
-        )
-        await editor.expectEditor.toContain(editedLine)
-
-        await expect
-          .poll(async () => {
-            const writeToFileCalls = await getWriteToFileCalls()
-            return writeToFileCalls.at(-1) ?? ''
-          })
-          .toContain(editedLine)
-        const writeToFileCountBeforeStaleExecutionReturns = (
-          await getWriteToFileCalls()
-        ).length
-
-        await page.evaluate(() => {
-          window.dispatchEvent(new Event('release-delayed-sketch-execution'))
-        })
-        await page.waitForTimeout(100)
-
-        const writeToFileCallsAfterStaleExecutionReturns =
-          await getWriteToFileCalls()
-        expect(writeToFileCallsAfterStaleExecutionReturns).toHaveLength(
-          writeToFileCountBeforeStaleExecutionReturns
-        )
-        expect(writeToFileCallsAfterStaleExecutionReturns.at(-1)).toContain(
-          editedLine
-        )
-      })
-
-      await test.step('The newer endpoint value should still be in the editor', async () => {
-        const currentCode = await editor.getCurrentCode()
-
-        expect(currentCode).toContain(editedLine)
-        expect(currentCode).not.toContain(copiedLine)
-      })
-    }
-  )
+      expect(currentCode).toContain(editedLine)
+      expect(currentCode).not.toContain(copiedLine)
+    })
+  })
 
   test('undoing center arcs removes one arc at a time in sketch solve mode', async ({
     page,
@@ -2043,8 +2045,8 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
 
   const squareInches = withDefaultLengthUnitInches(square)
 
-  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-    test(`can extrude sketch regions ${rendererTag}`, async ({
+  for (const streamRenderer of [false, true]) {
+    test(`can extrude sketch regions${streamRenderer ? ' @streamRenderer' : ''}`, async ({
       page,
       homePage,
       scene,
@@ -2122,7 +2124,7 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
       })
     })
 
-    test(`can extrude sketch regions with defaultLengthUnit = inches ${rendererTag}`, async ({
+    test(`can extrude sketch regions with defaultLengthUnit = inches${streamRenderer ? ' @streamRenderer' : ''}`, async ({
       page,
       homePage,
       scene,
@@ -2179,8 +2181,8 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     })
   }
 
-  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-    test(`can sketch on extrude cap ${rendererTag}`, async ({
+  for (const streamRenderer of [false, true]) {
+    test(`can sketch on extrude cap${streamRenderer ? ' @streamRenderer' : ''}`, async ({
       page,
       homePage,
       scene,
@@ -2239,7 +2241,7 @@ extrude001 = extrude(region001, length = 5)`
       })
     })
 
-    test(`can sketch on extrude wall ${rendererTag}`, async ({
+    test(`can sketch on extrude wall${streamRenderer ? ' @streamRenderer' : ''}`, async ({
       page,
       homePage,
       scene,

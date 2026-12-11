@@ -60,7 +60,7 @@ ${square('glassProfile', 60, 30, 10)}glass = region(segments = [glassProfile.bot
 // by face so nothing would fail except it would be slower.
 test(
   'batches every face the engine exports',
-  { tag: ['@web', '@localRenderer'] },
+  { tag: '@web' },
   async ({ page, homePage, scene, editor }) => {
     test.skip(
       !LOCAL_WEBGPU_BATCH_FACES,
