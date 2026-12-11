@@ -1,0 +1,42 @@
+# Personal plugin API v1
+
+Once ZDS releases this API, a JavaScript or TypeScript plugin written against
+v1 keeps working in later ZDS releases without changes to its source. The
+[SDK declarations](index.d.ts) describe the v1 authoring interface.
+
+## Source and activation
+
+A `.zds.js` or `.zds.ts` file default-exports an object with literal
+`metadata` and a synchronous `activate(zds)` function. The metadata declares
+`id`, `name`, `apiVersion: 1`, and an array of permission names. It may include
+a `description`. ZDS reads these fields before evaluating the module so the
+user can review the permission requests.
+
+Plugins register contributions during activation. For example, a command
+has a local ID, a display title, and a synchronous handler. ZDS calls the
+handler when the user runs the command. A command can call
+`zds.ui.notify(message)` when the plugin declares `ui.notify` and the user
+has granted it. ZDS enforces those conditions at runtime.
+
+## Adding another API version
+
+Additions to v1 must preserve the behavior of existing v1 plugins. Changes
+to the meaning of a published field, callback, or permission require a new
+API version. When ZDS adds v2, it will select the host interface using the
+version declared in the plugin. Existing v1 installations will still use
+the v1 interface. Authors can adopt v2 by updating their source and
+installing the update. Any expanded access requires fresh approval.
+
+ZDS applies current sandbox and security checks to every supported version.
+Compatibility covers the documented behavior and authority of each API.
+
+## Compatibility check
+
+The unit test suite runs the
+[frozen v1 plugin](../../src/lib/personalPlugins/fixtures/v1/hello.zds.ts)
+through the current source compiler and QuickJS runtime. It checks that the
+host reads its metadata, registers the command, delivers the notification
+when approved, and denies it without approval.
+
+Keep the fixture source and expected behavior fixed when adding v2. Add new
+fixtures for new API versions and behaviors.
