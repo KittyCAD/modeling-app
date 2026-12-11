@@ -471,6 +471,17 @@ impl FunctionSource {
             };
             let resolved =
                 RuntimeType::from_parsed(ty.inner.clone(), exec_state, ctx, ty.as_source_range(), false, false).await?;
+            if resolved == RuntimeType::Primitive(PrimitiveType::Block)
+                && let Some(DefaultParamVal::Literal(default)) = &param.default_value
+            {
+                return Err(KclError::new_semantic(KclErrorDetails::new(
+                    format!(
+                        "Block parameter `{}` cannot have a default value.",
+                        param.identifier.name
+                    ),
+                    vec![default.as_source_range()],
+                )));
+            }
             if param.labeled {
                 if let Some(named) = self.named_args.get_mut(&param.identifier.name) {
                     named.resolved_ty = Some(resolved);

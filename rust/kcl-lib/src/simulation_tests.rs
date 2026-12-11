@@ -10574,6 +10574,7 @@ block_simulation!(kcl4_blocks_transport);
 block_simulation!(kcl4_blocks_parent_function);
 block_simulation!(kcl4_blocks_ignored_return);
 block_simulation!(kcl4_blocks_no_exact_parameter);
+block_simulation!(kcl4_blocks_parameter_default);
 block_simulation!(kcl4_blocks_duplicate_named);
 block_simulation!(kcl4_blocks_duplicate_receiver);
 block_simulation!(kcl4_blocks_duplicate_pipe);
