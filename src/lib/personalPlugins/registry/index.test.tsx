@@ -81,11 +81,11 @@ describe('Plugin Builder', () => {
       createPersonalPluginsExtension(pluginStorageFixture().storage),
     ])
     const editors = registry.required(editorsService)
-    const plugin = requireSuccess(editors.createEditor(lineCountSource))
+    const plugin = requireSuccess(editors.createEditor(helloSource))
     const view = requireSuccess(editors.createView(plugin))
 
     batch(() => {
-      requireSuccess(editors.setSource(plugin.id, '/project/line-count.zds.ts'))
+      requireSuccess(editors.setSource(plugin.id, '/project/hello.zds.ts'))
     })
     render(<EditorView editors={editors} instance={view} />)
 
