@@ -2768,7 +2768,6 @@ dependencies = [
  "async-trait",
  "base64 0.23.1",
  "bon",
- "chrono",
  "clap",
  "console_error_panic_hook",
  "convert_case",
