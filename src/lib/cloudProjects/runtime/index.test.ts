@@ -17,6 +17,9 @@ vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
   getRemoteProjectVersion: vi.fn(),
   downloadRemoteProjectArchive: vi.fn(),
   updateRemoteProject: vi.fn(),
+  updateRemoteProjectLibrary: vi.fn(),
+  transferRemoteProjectToOrganization: vi.fn(),
+  transferRemoteProjectToPersonal: vi.fn(),
   createRemoteProject: vi.fn(),
   deleteRemoteProject: vi.fn(),
 }))
@@ -94,6 +97,41 @@ describe.each([
     return { fs, diskWrite, diskRemove }
   }
 
+  it.each(['same account', 'account changed'] as const)(
+    'honors Retry-After when reading project settings (%s)',
+    async (outcome) => {
+      vi.useFakeTimers()
+      let account = 'initial-account'
+      const { fs } = setup(() => account)
+      const contents = '[settings.meta]\ntitle = "Cloud project"\n'
+      vi.mocked(api.getRemoteProject).mockResolvedValue({
+        ...remote,
+        files: [{ ...remote.files[0], relative_path: 'project.toml' }],
+      })
+      vi.mocked(parseProjectArchive).mockResolvedValue([
+        { relativePath: 'project.toml', data: encoder.encode(contents) },
+      ])
+      vi.mocked(api.downloadRemoteProjectArchive).mockRejectedValueOnce(
+        new api.CloudApiError(429, 'Too many requests', { retryAfterMs: 5_000 })
+      )
+
+      const settings = fs.readProjectSettings(remote.id)
+      void settings.catch(() => undefined)
+      await vi.advanceTimersByTimeAsync(4_999)
+      expect(api.downloadRemoteProjectArchive).toHaveBeenCalledOnce()
+      if (outcome === 'account changed') account = 'another-account'
+      await vi.advanceTimersByTimeAsync(1)
+
+      if (outcome === 'account changed') {
+        await expect(settings).rejects.toThrow('Cloud account changed')
+        expect(api.downloadRemoteProjectArchive).toHaveBeenCalledOnce()
+      } else {
+        await expect(settings).resolves.toBe(contents)
+        expect(api.downloadRemoteProjectArchive).toHaveBeenCalledTimes(2)
+      }
+    }
+  )
+
   it.each(['success', 'failure'] as const)(
     'reports a seven-second project list request through %s and retry',
     async (outcome) => {
@@ -128,28 +166,93 @@ describe.each([
     }
   )
 
-  it('keeps the list busy until overlapping requests finish', async () => {
+  it.each(['loaded', 'failed'] as const)(
+    'keeps the newest listing outcome when an older request finishes last (%s)',
+    async (outcome) => {
+      const { fs } = setup()
+      const old =
+        Promise.withResolvers<
+          Awaited<ReturnType<typeof api.listRemoteProjects>>
+        >()
+      const next =
+        Promise.withResolvers<
+          Awaited<ReturnType<typeof api.listRemoteProjects>>
+        >()
+      vi.mocked(api.listRemoteProjects)
+        .mockReturnValueOnce(old.promise)
+        .mockReturnValueOnce(next.promise)
+      const first = fs.listProjects()
+      const second = fs.listProjects()
+      if (outcome === 'loaded') {
+        next.resolve([remote])
+        await second
+      } else {
+        const rejected = expect(second).rejects.toThrow('Latest listing failed')
+        next.reject(new Error('Latest listing failed'))
+        await rejected
+      }
+      expect(fs.projectsLoading.value).toBe(true)
+      old.resolve([])
+      await first
+      expect(fs.projectsLoading.value).toBe(false)
+      expect(fs.projectListStatus.value).toBe(outcome)
+      expect(fs.projects.value).toEqual(outcome === 'loaded' ? [remote] : [])
+    }
+  )
+
+  it('keeps known and newly listed projects visible after a failed refresh', async () => {
     const { fs } = setup()
-    const old =
-      Promise.withResolvers<
-        Awaited<ReturnType<typeof api.listRemoteProjects>>
-      >()
-    const next =
-      Promise.withResolvers<
-        Awaited<ReturnType<typeof api.listRemoteProjects>>
-      >()
-    vi.mocked(api.listRemoteProjects)
-      .mockReturnValueOnce(old.promise)
-      .mockReturnValueOnce(next.promise)
-    const first = fs.listProjects()
-    const second = fs.listProjects()
-    next.resolve([remote])
-    await second
-    expect(fs.projectsLoading.value).toBe(true)
-    old.resolve([])
-    await first
-    expect(fs.projectsLoading.value).toBe(false)
-    expect(fs.projects.value).toEqual([remote])
+    vi.mocked(api.listRemoteProjects).mockResolvedValueOnce([remote])
+    await fs.listProjects()
+    const newProject = { ...remote, id: 'new-project' }
+    const lastPage = Promise.withResolvers<(typeof remote)[]>()
+    vi.mocked(api.listRemoteProjects).mockImplementationOnce((_, options) => {
+      options?.onPage?.([newProject])
+      return lastPage.promise
+    })
+    const listing = fs.listProjects()
+    const rejected = expect(listing).rejects.toThrow('Last page failed')
+    try {
+      expect(fs.projects.value).toEqual([remote, newProject])
+    } finally {
+      lastPage.reject(new Error('Last page failed'))
+      await rejected
+    }
+    expect(fs.projects.value).toEqual([remote, newProject])
+    expect(fs.projectListStatus.value).toBe('failed')
+
+    vi.mocked(api.listRemoteProjects).mockResolvedValueOnce([newProject])
+    await fs.listProjects()
+    expect(fs.projects.value).toEqual([newProject])
+  })
+
+  it('finishes discovery when a ready project is opened or deleted', async () => {
+    const { fs } = setup()
+    const deleted = { ...remote, id: 'deleted-project' }
+    const later = { ...remote, id: 'later-project' }
+    const opened = { ...remote, revision: '2' }
+    const lastPage = Promise.withResolvers<(typeof remote)[]>()
+    vi.mocked(api.getRemoteProject).mockResolvedValueOnce(opened)
+    vi.mocked(api.deleteRemoteProject).mockResolvedValueOnce(undefined)
+    vi.mocked(api.listRemoteProjects).mockImplementationOnce(
+      async (_, options) => {
+        options?.onPage?.([remote, deleted])
+        await lastPage.promise
+        options?.onPage?.([later])
+        return [remote, deleted, later]
+      }
+    )
+    const listing = fs.listProjects()
+    try {
+      await fs.openProject(remote.id)
+      await fs.deleteProject(deleted.id)
+      expect(fs.projects.value).toEqual([opened])
+    } finally {
+      lastPage.resolve([later])
+      await listing
+    }
+    expect(fs.projects.value).toEqual(expect.arrayContaining([opened, later]))
+    expect(fs.projects.value).toHaveLength(2)
   })
 
   const setupDeletion = async (
@@ -1234,14 +1337,16 @@ describe.each([
     const oldRequest = fs.listProjects()
     account.value = 'second'
     expect(fs.projects.value).toEqual([])
+    expect(fs.projectListStatus.value).toBe('unloaded')
     expect(fs.projectsLoading.value).toBe(false)
     const next = Promise.withResolvers<(typeof remote)[]>()
     vi.mocked(api.listRemoteProjects).mockReturnValueOnce(next.promise)
     const nextRequest = fs.listProjects()
-    expect(vi.mocked(api.listRemoteProjects).mock.calls[1][2]?.aborted).toBe(
-      true
-    )
+    const oldOptions = vi.mocked(api.listRemoteProjects).mock.calls[1][1]
+    expect(oldOptions?.signal?.aborted).toBe(true)
     expect(fs.projectsLoading.value).toBe(true)
+    oldOptions?.onPage?.([remote])
+    expect(fs.projects.value).toEqual([])
     old.resolve([remote])
     await oldRequest
     expect(fs.projects.value).toEqual([])
@@ -1252,6 +1357,74 @@ describe.each([
     expect(fs.projects.value.map((project) => project.id)).toEqual([
       'second-project',
     ])
+  })
+
+  it('updates an opened project through ownership transfer and library assignment', async () => {
+    const { fs } = setup()
+    vi.mocked(api.getRemoteProject).mockResolvedValue({
+      ...remote,
+      library_id: 'personal-library',
+    })
+    const transferred = {
+      ...remote,
+      metadata_revision: 'after-transfer',
+      access: {
+        can_edit: true,
+        can_delete: true,
+        can_manage_organization: true,
+        scope: 'organization' as const,
+        organization_id: 'org',
+      },
+    }
+    vi.mocked(api.transferRemoteProjectToOrganization).mockResolvedValue(
+      transferred
+    )
+    vi.mocked(api.updateRemoteProjectLibrary).mockResolvedValue({
+      ...transferred,
+      library_id: 'target',
+    })
+
+    await fs.openProject('one')
+    await expect(fs.transferProjectToOrganization('one')).resolves.toBe(
+      transferred
+    )
+    await fs.withProject('one', async ({ remote }) => {
+      expect(remote.library_id).toBeUndefined()
+      expect(remote.access).toEqual(transferred.access)
+    })
+    await fs.changeProjectLibrary(
+      'one',
+      'target',
+      transferred.metadata_revision
+    )
+    await fs.withProject('one', async ({ remote }) => {
+      expect(remote.library_id).toBe('target')
+    })
+    expect(api.downloadRemoteProjectArchive).toHaveBeenCalledTimes(1)
+  })
+
+  it('reads the new revision only when a personal library still needs assigning', async () => {
+    const { fs } = setup()
+    const personal = { ...remote, metadata_revision: 'personal-revision' }
+    vi.mocked(api.getRemoteProject).mockResolvedValue(personal)
+
+    await expect(
+      fs.transferProjectToPersonal('one', false)
+    ).resolves.toBeUndefined()
+    expect(api.getRemoteProject).not.toHaveBeenCalled()
+
+    await expect(fs.transferProjectToPersonal('two', true)).resolves.toBe(
+      personal
+    )
+    expect(api.transferRemoteProjectToPersonal).toHaveBeenNthCalledWith(
+      2,
+      expect.anything(),
+      'two'
+    )
+    expect(api.getRemoteProject).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      'two'
+    )
   })
 
   it('rejects read-only edits before changing files and leaves snapshots available for cloning', async () => {

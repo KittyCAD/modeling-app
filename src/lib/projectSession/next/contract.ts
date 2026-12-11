@@ -19,7 +19,7 @@ export interface ProjectSourceSnapshot {
 
 /** Supplies execution consumers with open-document text in preference to storage, using the project opening captured at the start of `capture`. */
 export interface ProjectSourcesService {
-  /** Changes when the set of open documents, their text or paths, or the project's file tree changes; consumers can use it to request a fresh capture. */
+  /** Changes for working-text/path edits, document closure, or project replacement/tree changes. Opening a buffer equal to its captured storage bytes preserves the revision. */
   readonly revision: ReadonlySignal<unknown>
   capture: (request: {
     /** Explicit run input takes precedence over a live document at the same source path. */
@@ -29,7 +29,7 @@ export interface ProjectSourcesService {
     /** Cancels this capture independently of project replacement. */
     signal: AbortSignal
     /** Select other project files; the explicit entrypoint is always included. */
-    include?: (path: string) => boolean
+    include?: (path: string) => boolean | Promise<boolean>
   }) => Promise<ProjectSourceSnapshot | Error>
 }
 
@@ -45,6 +45,11 @@ export interface OpenProjectSession {
   readonly files: ProjectFiles
 }
 
+/** A completed backing operation whose file membership can be recorded without more I/O. */
+export type ProjectFileMutation =
+  | { type: 'created'; path: string }
+  | { type: 'renamed'; source: string; destination: string }
+
 /** Project selection for `/local/:path` and `/project/:id`; the legacy `/file/:id` route retains its separate project service. */
 export interface ProjectSessionService {
   /** Selected opening for the project UI; async operations capture this value once rather than selecting a project again after awaiting. */
@@ -57,6 +62,11 @@ export interface ProjectSessionService {
   updateProject: (
     session: OpenProjectSession,
     project: Project
+  ) => Error | undefined
+  /** Amend this opening's latest file tree after a successful backing operation; stale openings are ignored. */
+  applyFileMutation: (
+    session: OpenProjectSession,
+    mutation: ProjectFileMutation
   ) => Error | undefined
   /** Update the current opening's title/default-file metadata without replacing its file tree; ignore a retired `session`. */
   updateMetadata: (

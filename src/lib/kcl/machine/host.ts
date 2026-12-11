@@ -1,0 +1,575 @@
+import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
+import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
+import { trackSelectionModifiers } from '@src/lib/selectionModifiers'
+import { getResolvedTheme } from '@src/lib/theme'
+import { bindMachinePicking } from '@src/lib/kcl/machine/picking'
+import type { KeymapTree, KeymapScope } from '@src/registry/contracts/keymap'
+import { createToolbarCommands } from '@src/registry/extensions/commands/toolbarCommands'
+import { createAppCommands } from '@src/registry/extensions/commands/appCommands'
+import {
+  computed,
+  effect,
+  signal,
+  type ReadonlySignal,
+} from '@preact/signals-core'
+import { createActor, waitFor, type SnapshotFrom } from 'xstate'
+import { KclManager, KclManagerEvents } from '@src/lang/KclManager'
+import type { ProjectSystemDeps } from '@src/lib/projectSession/project'
+import { createTextFileIO } from '@src/lib/projectSession/textFileIO'
+import { createModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
+import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
+import type { ModelingInteractionSession } from '@src/lib/kcl/modeling/interactions'
+import { hasMachineInput, type KclSceneResource } from '@src/lib/kcl/scene/open'
+import { modelingMachine } from '@src/machines/modelingMachine'
+import { bindModelingMachine } from '@src/machines/modelingMachineBinding'
+import { modelingCommandsForMachineApi } from '@src/lib/commandBarConfigs/modelingCommandConfig'
+import { modelingStdLibCommandSummary } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
+import { createMachineCommands } from '@src/lib/registerMachineCommands'
+import type { ContextualCommandsService } from '@src/lib/commands/contextual'
+import {
+  buildToolbarConfig,
+  modelingMachineStateToToolbarModeName,
+  toolbarModeNameToKeymapScope,
+  isSketchToolbarTransitioning,
+} from '@src/lib/toolbar'
+import { bindEngineConnectionSubscriptions } from '@src/lib/kcl/scene/modelingMachineSubscriptions'
+import { createRustContext } from '@src/lib/rustContext'
+import {
+  refreshSketchSolveScale,
+  cleanupSketchSolveGroup,
+} from '@src/machines/sketchSolve/sketchSolveImpl'
+import type { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDiagram'
+import { MODE_MODELING_COMMAND_SCOPE } from '@src/registry/contracts/commands'
+import type { CommandSystemService } from '@src/registry/contracts/commands'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import type { MachineManager } from '@src/lib/MachineManager'
+import type {
+  UserFeaturesService,
+  UserFeaturesSettleService,
+} from '@src/machines/userFeaturesMachine'
+import { EXPERIMENTAL_POINT_AND_CLICK_FLAG } from '@src/lib/constants'
+import { isErr, reportRejection } from '@src/lib/trap'
+
+interface Dependencies {
+  kclExecutionSettings: SceneExecutionSettings
+  commands: CommandSystemService
+  contextualCommands: ContextualCommandsService
+  keymapTree: ReadonlySignal<KeymapTree>
+  keymapScopes: ReadonlySignal<readonly KeymapScope[]>
+  fileOperations: FileOperationsRegistryService
+  userFeatures: UserFeaturesService & UserFeaturesSettleService
+  machineManager: MachineManager
+  project: ProjectSystemDeps['project']
+  projectPath: ProjectSystemDeps['projectPath']
+  canExportSolidWorks?: () => boolean
+}
+
+/**
+ * Let a view's legacy manager and modeling actor edit its already executed model.
+ * Machine-produced edits and executions retain this owner. Source changes from
+ * elsewhere or execution-setting changes retire it before a full runtime execution;
+ * reconnecting or switching renderers also replaces it. Retirement stops document
+ * publication and finishes sketch cleanup before releasing the borrowed native model.
+ */
+export async function openMachineModelingOwner(
+  context: ModelingBehaviorContext,
+  scene: KclSceneResource,
+  deps: Dependencies,
+  invalidate: () => Promise<void>
+) {
+  if (!hasMachineInput(scene))
+    return new Error('The scene has no modeling machine inputs')
+  const wasm = await context.wasm
+  const ast = scene.runtime.ast.peek()
+  const snapshot = scene.runtime.sources.peek()
+  const source = snapshot?.files.get(snapshot.src)
+  const documentSnapshot = context.editor.state.doc
+  if (
+    !ast ||
+    !snapshot ||
+    !source ||
+    context.editor.signal.aborted ||
+    documentSnapshot.toString() !== new TextDecoder().decode(source) ||
+    context.scene.peek() !== scene
+  )
+    return new Error('The executed model changed before its machine opened')
+  const lease = scene.runtime.borrowModel(invalidate)
+  if (isErr(lease)) return lease
+  const rollback: Array<() => void> = [lease.release]
+  let published = false
+  try {
+    const manager = scene.machineInput.manager
+    const commands = deps.commands
+    const commandsActor = commands.actor
+    const rust = createRustContext(
+      context.wasm,
+      manager,
+      context.settings.actor,
+      0,
+      undefined,
+      scene.runtime.nativeContextHost
+    )
+    rollback.push(() => rust.destroy())
+    const document = createModelingDocumentAdapter(
+      context.editor,
+      lease.source,
+      () => {
+        void invalidate().catch(reportRejection)
+      }
+    )
+    rollback.push(document.dispose)
+    const model = new KclManager(
+      snapshot.src,
+      context.editor.contents.peek(),
+      {
+        project: deps.project,
+        projectPath: deps.projectPath,
+        fileOperations: deps.fileOperations,
+        // The document/save service observes source changes; project snapshots observe imports.
+        // This manager must not install another filesystem watcher or persistence owner.
+        textFileIO: createTextFileIO(deps.fileOperations, {
+          watch: () => {},
+          unwatch: () => {},
+        }),
+        wasmInstancePromise: context.wasm,
+        settings: context.settings.actor,
+        kclExecutionSettings: deps.kclExecutionSettings,
+        commandBar: commandsActor,
+        engineCommandManager: manager,
+        rustContext: rust,
+        userFeatures: deps.userFeatures,
+      },
+      0,
+      { document, sceneInfra: scene.sceneInfra, publishState: lease.publish }
+    )
+    rollback.push(() => {
+      model.close()
+      model.sceneEntitiesManager.dispose()
+    })
+    const stopModifiers = trackSelectionModifiers(model)
+    rollback.push(stopModifiers)
+    model.adoptExecution(
+      context.editor.contents.peek(),
+      ast,
+      scene.runtime.state.peek()
+    )
+    model.fileSettings = scene.runtime.fileSettings.peek()
+    scene.sceneInfra.baseUnit =
+      scene.runtime.fileSettings.peek().defaultLengthUnit ??
+      scene.preferences.defaultUnit.peek()
+    await rust.adoptExecutedProject(
+      scene.runtime.state.peek().defaultPlanes,
+      scene.runtime.state.peek().engineSceneGeneration
+    )
+    if (
+      context.editor.signal.aborted ||
+      context.editor.state.doc !== documentSnapshot ||
+      context.scene.peek() !== scene
+    )
+      return new Error('The document changed while its machine was opening')
+    const actor = createActor(modelingMachine, {
+      input: {
+        kclManager: model,
+        canExportSolidWorks: deps.canExportSolidWorks,
+        engineCommandManager: manager,
+        rustContext: rust,
+        machineManager: deps.machineManager,
+        commandBarActor: commandsActor,
+        projectRef: {
+          get current() {
+            return deps.project.peek()
+          },
+        },
+        wasmInstance: wasm,
+        store: {
+          cameraProjection:
+            context.settings.current.peek().modeling.cameraProjection,
+          defaultUnit: context.settings.current.peek().modeling.defaultUnit,
+        },
+      },
+    })
+    const modelingSnapshot = signal(actor.getSnapshot())
+    const sketchSnapshot = signal<
+      SnapshotFrom<typeof sketchSolveMachine> | undefined
+    >(undefined)
+    const commandState = signal(commandsActor.getSnapshot())
+    const commandSubscription = commandsActor.subscribe((snapshot) => {
+      commandState.value = snapshot
+    })
+    rollback.push(() => commandSubscription.unsubscribe())
+    let closed = false
+    const picking = bindMachinePicking({
+      scene,
+      model,
+      actor,
+      modelingSnapshot,
+      sketchSnapshot,
+      commandState,
+      readOnly: context.editor.readOnly,
+      wasm,
+      isInputBlocked: () => closed,
+    })
+    rollback.push(picking.release, picking.stopInput)
+    const unbind = bindModelingMachine(actor, model)
+    rollback.push(unbind, () => actor.stop())
+    let stopSketchSubscription: (() => void) | undefined
+    let sketchActor: unknown
+    const subscription = actor.subscribe({
+      next: (next) => {
+        modelingSnapshot.value = next
+        const ref = next.children.sketchSolveMachine
+        if (ref !== sketchActor) {
+          stopSketchSubscription?.()
+          sketchActor = ref
+          sketchSnapshot.value = ref?.getSnapshot() as
+            | SnapshotFrom<typeof sketchSolveMachine>
+            | undefined
+          const sub = ref?.subscribe((snapshot) => {
+            sketchSnapshot.value = snapshot as SnapshotFrom<
+              typeof sketchSolveMachine
+            >
+          })
+          stopSketchSubscription = () => sub?.unsubscribe()
+        }
+      },
+      error: (error) =>
+        context.interactions.reportError(
+          isErr(error) ? error : new Error(String(error))
+        ),
+    })
+    rollback.push(
+      () => subscription.unsubscribe(),
+      () => stopSketchSubscription?.()
+    )
+    const stopTheme = scene.sceneInfra.themeChange.add(() => {
+      model.sceneEntitiesManager.updateSegmentBaseColor(
+        getResolvedTheme(scene.sceneInfra.theme)
+      )
+      const current = sketchSnapshot.peek()?.context
+      if (current) refreshSketchSolveScale(current)
+      scene.sceneInfra.resumeRendering()
+    })
+    rollback.push(stopTheme)
+    const done = (event: Event) =>
+      lease.completed((event as CustomEvent).detail)
+    model.addEventListener(KclManagerEvents.ExecutionDone, done)
+    actor.start()
+    const stopEngine = bindEngineConnectionSubscriptions({
+      context: actor.getSnapshot().context,
+      send: (event) => actor.send(event),
+      getState: () => actor.getSnapshot(),
+      acceptsPick: () => !scene.selection.internalPicking.peek(),
+      subscribeToPointQueries: picking.subscribeToPointQueries,
+    })
+    const commonCommands = [
+      ...createToolbarCommands(
+        () => model,
+        () => deps.userFeatures
+      ),
+      ...createAppCommands(() => model),
+    ]
+    const commandDefinitions = computed(() => {
+      void model.kclProgramVersionSignal.value
+      return [
+        ...commonCommands,
+        ...createMachineCommands({
+          machineId: 'modeling',
+          actor,
+          state: modelingSnapshot.value,
+          send: (event) => actor.send(event),
+          commandBarConfig: modelingCommandsForMachineApi(
+            context.settings.current.value.app.machineApi.currentSignal.value
+          ),
+          getDefaultDescription: modelingStdLibCommandSummary,
+          scopes: [MODE_MODELING_COMMAND_SCOPE],
+          forceDisable:
+            context.editor.readOnly.value ||
+            context.sourceRunning.value ||
+            model.isExecutingSignal.value ||
+            !scene.isConnected(),
+          showExperimentalCommands: deps.userFeatures.has(
+            EXPERIMENTAL_POINT_AND_CLICK_FLAG,
+            false
+          ),
+        }),
+      ]
+    })
+    const commandScope = computed(
+      () =>
+        toolbarModeNameToKeymapScope[
+          modelingMachineStateToToolbarModeName(modelingSnapshot.value)
+        ]
+    )
+    const commandSource = deps.contextualCommands.register({
+      commands: commandDefinitions,
+      scopes: computed(() => [commandScope.value]),
+    })
+    const stopCommands = () => {
+      commandSource.dispose()
+      if (
+        commandsActor.getSnapshot().context.selectedCommand?.machineActor ===
+        actor
+      )
+        commands.send({ type: 'Close' })
+    }
+    picking.attach()
+    rollback.push(() => stopEngine?.(), stopCommands)
+    const defaultPlanes = computed(
+      () => modelingSnapshot.value.context.defaultPlaneVisibility
+    )
+    const modelingInteraction: ModelingInteractionSession = {
+      id: 'kcl.modeling',
+      selection: picking.modeling,
+      defaultPlanes,
+    }
+    const sketchInteraction: ModelingInteractionSession = {
+      id: 'kcl.sketch',
+      viewActive: computed(() =>
+        modelingSnapshot.value.matches('sketchSolveMode')
+      ),
+      // Plane acquisition and legacy sketching still select model entities.
+      // The solve sketch supplies its own geometry selection once it is active.
+      selection: createActiveSelection(() =>
+        modelingSnapshot.value.matches('sketchSolveMode')
+          ? picking.sketch
+          : picking.modeling
+      ),
+      defaultPlanes,
+      exit: async () => {
+        if (closed) return
+        // Finish entry before asking the existing machine to leave. Its sketch
+        // exit flow owns native draft cleanup; this does not retire the owner.
+        await waitFor(
+          actor,
+          (snapshot) =>
+            snapshot.status !== 'active' ||
+            !isSketchToolbarTransitioning(snapshot)
+        )
+        if (closed || actor.getSnapshot().status !== 'active') return
+        const snapshot = actor.getSnapshot()
+        if (snapshot.matches('sketchSolveMode'))
+          actor.send({ type: 'Exit sketch' })
+        else if (
+          snapshot.matches('Sketch') ||
+          snapshot.matches('Sketch no face')
+        )
+          actor.send({ type: 'Cancel' })
+        else return
+        await waitFor(
+          actor,
+          (snapshot) => snapshot.status !== 'active' || snapshot.matches('idle')
+        )
+      },
+    }
+    const stopInteraction = effect(() => {
+      const current = modelingSnapshot.value
+      const sketch =
+        modelingMachineStateToToolbarModeName(current) !== 'modeling' ||
+        isSketchToolbarTransitioning(current)
+      context.interactions.observe(
+        sketch ? sketchInteraction : modelingInteraction,
+        isSketchToolbarTransitioning(current) ||
+          (!sketch && !current.matches('idle')) ||
+          model.isExecutingSignal.value
+      )
+    })
+    rollback.push(stopInteraction)
+    let closing: Promise<void> | undefined
+    const dispose = async () => {
+      if (closed) return
+      closed = true
+      picking.stopInput()
+      stopInteraction()
+      context.interactions.observe(undefined)
+      commandSubscription.unsubscribe()
+      stopCommands()
+      stopEngine?.()
+      stopSketchSubscription?.()
+      stopTheme()
+      stopModifiers()
+      // Stop document publication first. The legacy exit flow may finish native
+      // draft cleanup, but cannot overwrite a newer canonical source snapshot.
+      document.suspend()
+      scene.sceneInfra.resetMouseListeners()
+      try {
+        await waitFor(
+          actor,
+          (snapshot) =>
+            snapshot.status !== 'active' ||
+            snapshot.matches('idle') ||
+            snapshot.matches('Sketch no face') ||
+            snapshot.matches('sketchSolveMode') ||
+            (snapshot.matches('Sketch') &&
+              Object.values(snapshot.children).every(
+                (child) => child?.getSnapshot().status !== 'active'
+              ))
+        )
+        const snapshot = actor.getSnapshot()
+        if (snapshot.matches('sketchSolveMode') || snapshot.matches('Sketch')) {
+          actor.send({
+            type: snapshot.matches('sketchSolveMode')
+              ? 'Exit sketch'
+              : 'Cancel',
+          })
+          await waitFor(
+            actor,
+            (snapshot) =>
+              snapshot.status !== 'active' || snapshot.matches('idle')
+          )
+        } else if (actor.getSnapshot().matches('Sketch no face'))
+          actor.send({ type: 'Cancel' })
+      } catch (failure) {
+        reportRejection(failure)
+      }
+      subscription.unsubscribe()
+      unbind()
+      actor.stop()
+      model.close()
+      document.dispose()
+      cleanupSketchSolveGroup(scene.sceneInfra)
+      model.sceneEntitiesManager.dispose()
+      scene.sceneInfra.resetMouseListeners()
+      scene.sceneInfra.setSend(() => {})
+      manager.modelingSend = () => {}
+      try {
+        await scene.runtime.nativeContextHost.run(async () => {})
+      } finally {
+        rust.destroy()
+        lease.release()
+        picking.release()
+      }
+    }
+    published = true
+    return {
+      scene,
+      model,
+      keymapTree: deps.keymapTree,
+      keymapScopes: deps.keymapScopes,
+      rust,
+      actor,
+      modelingSnapshot,
+      sketchSnapshot,
+      commands,
+      commandSource,
+      commandDefinitions,
+      toolbarConfig: buildToolbarConfig(commands, {
+        showExperimentalFeatures: deps.userFeatures.has(
+          EXPERIMENTAL_POINT_AND_CLICK_FLAG,
+          false
+        ),
+      }),
+      dispose: () => (closing ??= dispose()),
+    }
+  } catch (cause) {
+    return isErr(cause)
+      ? cause
+      : new Error('Unable to start the modeling machine', { cause })
+  } finally {
+    if (!published)
+      for (const release of rollback.reverse()) {
+        try {
+          release()
+        } catch (error) {
+          reportRejection(error)
+        }
+      }
+  }
+}
+export type MachineModelingOwner = Exclude<
+  Awaited<ReturnType<typeof openMachineModelingOwner>>,
+  Error
+>
+
+/** Reconnection and executor replacement retire the old actor before publishing a new view-local owner. */
+export function createMachineModelingHost(
+  getContext: () => ModelingBehaviorContext,
+  deps: Dependencies
+) {
+  const owner = signal<MachineModelingOwner | undefined>(undefined)
+  const error = signal<Error | undefined>(undefined)
+  let shutdownStarted = false
+  // This counts requests to replace an owner, not native model executions.
+  let ownerRequestRevision = 0
+  // New owners wait for both published owners and late creation results to
+  // finish disposal before borrowing the scene's native model again.
+  let ownerCleanupQueue = Promise.resolve()
+  let pendingOwnerCreation: Promise<MachineModelingOwner | Error> | undefined
+  const close = async () => {
+    ownerRequestRevision++
+    const ownerToClose = owner.peek()
+    owner.value = undefined
+    const creationToDrain = pendingOwnerCreation
+    pendingOwnerCreation = undefined
+    ownerCleanupQueue = ownerCleanupQueue
+      .then(async () => {
+        await ownerToClose?.dispose()
+        const lateOwner = await creationToDrain
+        if (lateOwner && !isErr(lateOwner)) await lateOwner.dispose()
+      })
+      .then(() => undefined)
+      .catch(reportRejection)
+    await ownerCleanupQueue
+  }
+  const stop = effect(() => {
+    const context = getContext()
+    const scene = context.scene.value
+    const target = scene?.selection.model.value
+    const readOnly = context.editor.readOnly.value
+    if (shutdownStarted || !scene || readOnly) {
+      void close().catch(reportRejection)
+      return
+    }
+    // A failed machine operation invalidates geometry picks, but its manager and
+    // commands must remain available for recovery. Full runtime execution retires
+    // this owner explicitly through borrowModel's invalidation callback.
+    if (owner.peek()?.scene === scene) return
+    if (!target) {
+      void close().catch(reportRejection)
+      return
+    }
+    const requestedRevision = ++ownerRequestRevision
+    const creation = ownerCleanupQueue.then(() =>
+      openMachineModelingOwner(context, scene, deps, close)
+    )
+    pendingOwnerCreation = creation
+    void creation
+      .then(async (createdOwner) => {
+        if (pendingOwnerCreation === creation) pendingOwnerCreation = undefined
+        if (isErr(createdOwner)) {
+          if (requestedRevision === ownerRequestRevision)
+            error.value = createdOwner
+          return
+        }
+        if (shutdownStarted || requestedRevision !== ownerRequestRevision) {
+          await createdOwner.dispose()
+          return
+        }
+        owner.value = createdOwner
+        error.value = undefined
+      })
+      .catch((cause) => {
+        if (requestedRevision === ownerRequestRevision)
+          error.value = isErr(cause) ? cause : new Error(String(cause))
+      })
+  })
+  return {
+    owner: owner as ReadonlySignal<MachineModelingOwner | undefined>,
+    error,
+    closeDialog: () => {
+      const current = owner.peek()
+      if (
+        current &&
+        current.commands.actor.getSnapshot().context.selectedCommand
+          ?.machineActor === current.actor
+      )
+        current.commands.send({ type: 'Close' })
+    },
+    dispose: () => {
+      if (shutdownStarted) return ownerCleanupQueue
+      shutdownStarted = true
+      stop()
+      return close()
+    },
+  }
+}
+export type MachineModelingHost = ReturnType<typeof createMachineModelingHost>

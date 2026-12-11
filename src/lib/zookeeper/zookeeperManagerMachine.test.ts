@@ -1,4 +1,5 @@
 import { createProjectForTest } from '@src/lib/projectTestUtils'
+import type { ZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import { parse as uuidParse } from 'uuid'
 import {
   ControllableSetupWebSocket,
@@ -92,12 +93,19 @@ describe('appendReplayMessages', () => {
   const reasoning = {
     reasoning: { type: 'text', content: 'Checking constraints' },
   }
+  const activity = {
+    activity: {
+      kind: 'commentary',
+      text: 'Checking the model.',
+    } satisfies ZookeeperActivity,
+  }
   const answer = { end_of_stream: { whole_response: 'Bracket created.' } }
   const nextRequest = { type: 'user', content: 'Add a hole' }
   const messages = [
     notice,
     request,
     reasoning,
+    activity,
     { delta: { delta: 'Bracket ' } },
     answer,
     nextRequest,
@@ -129,7 +137,7 @@ describe('appendReplayMessages', () => {
         { responses: [notice], deltasAggregated: '' },
         {
           request,
-          responses: [reasoning, answer],
+          responses: [reasoning, activity, answer],
           deltasAggregated: 'Bracket created.',
         },
         { request: nextRequest, responses: [], deltasAggregated: '' },
@@ -738,6 +746,50 @@ describe('zookeeperManagerMachine', () => {
   describe('Setup', () => {
     beforeEach(() => {
       stubClientErrorFetch()
+    })
+
+    it('advertises reference commands on every connection and routes requests before SDK parsing', async () => {
+      vi.stubGlobal('WebSocket', ControllableSetupWebSocket)
+      const advertise = vi.fn((ws: WebSocket) => {
+        ws.send(JSON.stringify({ type: 'update_client_command_schema' }))
+      })
+      const handleRequest = vi.fn(() => true)
+      const actor = createZookeeperManagerActor('token', {
+        advertise,
+        handleRequest,
+      })
+      actor.send({
+        type: ZookeeperManagerTransitions.CacheSetupAndConnect,
+        refParentSend: (event) => actor.send(event),
+      })
+
+      const firstSocket = ControllableSetupWebSocket.instances[0]
+      firstSocket.open()
+      await vi.waitFor(() => expect(advertise).toHaveBeenCalledTimes(1))
+      expect(firstSocket.sentPayloads).toContain(
+        JSON.stringify({ type: 'update_client_command_schema' })
+      )
+      const request = {
+        client_command_request: {
+          request_id: 'request-1',
+          catalog_revision: 1,
+          command_id: 'projects.search',
+          arguments: { query: 'TRUCK' },
+        },
+      }
+      firstSocket.receive(request)
+      expect(handleRequest).toHaveBeenCalledWith(firstSocket, request)
+
+      actor.send({
+        type: ZookeeperManagerTransitions.AuthTokenChanged,
+        apiToken: 'new-token',
+      })
+      await vi.waitFor(() => {
+        expect(ControllableSetupWebSocket.instances).toHaveLength(2)
+      })
+      ControllableSetupWebSocket.instances[1].open()
+      await vi.waitFor(() => expect(advertise).toHaveBeenCalledTimes(2))
+      stopZookeeperManagerActor(actor)
     })
 
     it.each(
@@ -2232,6 +2284,74 @@ describe('zookeeperManagerMachine', () => {
     })
   })
 
+  describe('attachment loading status', () => {
+    it.each([
+      {
+        name: 'successful completion without an attachment acknowledgement',
+        response: { end_of_stream: { whole_response: 'Done.' } },
+        awaitingResponse: false,
+      },
+      {
+        name: 'an error',
+        response: { error: { detail: 'Interrupted' } },
+        awaitingResponse: false,
+      },
+      {
+        name: 'an attachment acknowledgement before completion',
+        response: { attachments_loaded: {} },
+        awaitingResponse: true,
+      },
+    ] satisfies {
+      name: string
+      response: MlCopilotServerMessage
+      awaitingResponse: boolean
+    }[])(
+      'clears pending attachment loading on $name',
+      ({ response, awaitingResponse }) => {
+        const actor = createActor(zookeeperManagerMachine, {
+          input: { apiToken: 'token' },
+          snapshot: zookeeperManagerMachine.resolveState({
+            value: ZookeeperManagerStates.Ready,
+            context: {
+              ...zookeeperDefaultContext({}),
+              conversation: {
+                exchanges: [{ responses: [], deltasAggregated: '' }],
+              },
+              awaitingResponse: true,
+              attachmentsLoadedForCurrentPrompt: false,
+            },
+          }),
+        }).start()
+        try {
+          for (const progress of [
+            { reasoning: { type: 'text', content: 'Reading the image.' } },
+            { delta: { delta: 'Done' } },
+            { files: { files: [] } },
+          ] satisfies MlCopilotServerMessage[]) {
+            actor.send({
+              type: ZookeeperManagerTransitions.ResponseReceive,
+              response: progress,
+            })
+            expect(actor.getSnapshot().context).toMatchObject({
+              awaitingResponse: true,
+              attachmentsLoadedForCurrentPrompt: false,
+            })
+          }
+          actor.send({
+            type: ZookeeperManagerTransitions.ResponseReceive,
+            response,
+          })
+          expect(actor.getSnapshot().context).toMatchObject({
+            awaitingResponse,
+            attachmentsLoadedForCurrentPrompt: true,
+          })
+        } finally {
+          actor.stop()
+        }
+      }
+    )
+  })
+
   describe('attachment fetching', () => {
     const attachmentRef: AttachmentRef = {
       prompt_id: '00000000-0000-4000-8000-000000000001',
@@ -2249,7 +2369,8 @@ describe('zookeeperManagerMachine', () => {
     }
 
     const createReadyActor = async (
-      setupContext: Partial<ZookeeperManagerContext> = {}
+      setupContext: Partial<ZookeeperManagerContext> = {},
+      waitForResume = false
     ) => {
       const ws: TestWebSocket = new TestSocket() as TestWebSocket
       ws.readyState = WebSocket.OPEN
@@ -2278,48 +2399,53 @@ describe('zookeeperManagerMachine', () => {
         state.matches(ZookeeperManagerStates.WaitForContinueCheck)
       )
 
-      actor.send({
-        type: ZookeeperManagerStates.ContinueCheck,
-        projectName: 'zoo-project',
-        projectFiles: [],
-      })
-      await waitFor(actor, (state) =>
-        state.matches(ZookeeperManagerStates.Ready)
-      )
+      if (!waitForResume) {
+        actor.send({
+          type: ZookeeperManagerStates.ContinueCheck,
+          projectName: 'zoo-project',
+          projectFiles: [],
+        })
+        await waitFor(actor, (state) =>
+          state.matches(ZookeeperManagerStates.Ready)
+        )
+      }
 
       // Only count attachment requests, not setup traffic.
       ws.sentPayloads.length = 0
       return { actor, ws }
     }
 
-    it('requests an attachment once and records its loading state', async () => {
-      const { actor, ws } = await createReadyActor()
+    it.each([false, true])(
+      'requests an attachment once and records its loading state (waiting for resume: %s)',
+      async (waitForResume) => {
+        const { actor, ws } = await createReadyActor({}, waitForResume)
 
-      actor.send({
-        type: ZookeeperManagerTransitions.AttachmentFetch,
-        attachmentRef,
-      })
-      actor.send({
-        type: ZookeeperManagerTransitions.AttachmentFetch,
-        attachmentRef,
-      })
+        actor.send({
+          type: ZookeeperManagerTransitions.AttachmentFetch,
+          attachmentRef,
+        })
+        actor.send({
+          type: ZookeeperManagerTransitions.AttachmentFetch,
+          attachmentRef,
+        })
 
-      expect(ws.sentPayloads).toHaveLength(1)
-      expect(JSON.parse(ws.sentPayloads[0])).toEqual({
-        type: 'fetch_attachments',
-        prompt_id: attachmentRef.prompt_id,
-        seq: attachmentRef.seq,
-        indices: [attachmentRef.index],
-        supports_attachments_error: true,
-      })
-      expect(
-        actor.getSnapshot().context.attachmentFetches[
-          getZookeeperAttachmentKey(attachmentRef)
-        ]
-      ).toEqual({ status: 'loading' })
+        expect(ws.sentPayloads).toHaveLength(1)
+        expect(JSON.parse(ws.sentPayloads[0])).toEqual({
+          type: 'fetch_attachments',
+          prompt_id: attachmentRef.prompt_id,
+          seq: attachmentRef.seq,
+          indices: [attachmentRef.index],
+          supports_attachments_error: true,
+        })
+        expect(
+          actor.getSnapshot().context.attachmentFetches[
+            getZookeeperAttachmentKey(attachmentRef)
+          ]
+        ).toEqual({ status: 'loading' })
 
-      actor.stop()
-    })
+        actor.stop()
+      }
+    )
 
     it('fails only matching loading attachments without affecting generation', async () => {
       const { actor } = await createReadyActor({
@@ -2559,6 +2685,52 @@ describe('zookeeperManagerMachine', () => {
   })
 
   describe('ZookeeperConversationToMarkdown', () => {
+    it('exports activity and legacy reasoning with code redacted', () => {
+      const activities = [
+        { kind: 'commentary', text: 'Checking the project.' },
+        { kind: 'warning', text: 'One attachment was ignored.' },
+        {
+          kind: 'tool',
+          call_id: 'read-file',
+          name: 'read_project_file',
+          status: 'completed',
+          label: 'Read main.kcl',
+        },
+        {
+          kind: 'tool',
+          call_id: 'list-files',
+          name: 'list_user_files',
+          status: 'started',
+        },
+        { kind: 'commentary', text: 'Checked:\n```kcl\nsecret_code = 1\n```' },
+      ] satisfies ZookeeperActivity[]
+      const output = ZookeeperConversationToMarkdown({
+        exchanges: [
+          {
+            deltasAggregated: 'Done.',
+            responses: [
+              ...activities.map((activity) => ({ activity })),
+              { reasoning: { type: 'text', content: 'Legacy reasoning.' } },
+              { end_of_stream: { whole_response: 'Done.' } },
+            ],
+          },
+        ],
+      })
+
+      for (const text of [
+        'Checking the project.',
+        'One attachment was ignored.',
+        'Read main.kcl',
+        'list user files',
+        '~~Code redacted~~',
+        'Legacy reasoning.',
+        'Done.',
+      ]) {
+        expect(output).toContain(text)
+      }
+      expect(output).not.toContain('secret_code')
+    })
+
     it('has undefined conversation, return empty string', async () => {
       const output = ZookeeperConversationToMarkdown(undefined)
       expect(output.length).toBe(0)
@@ -2689,6 +2861,12 @@ describe('mirrored conversation messages', () => {
   })
   const reasoning = {
     reasoning: { type: 'markdown', content: 'Checking the model.' },
+  }
+  const activity = {
+    activity: {
+      kind: 'commentary',
+      text: 'Reading the project.',
+    } satisfies ZookeeperActivity,
   }
   const final = { end_of_stream: { whole_response: 'Finished.' } }
   const toolOutput = {
@@ -3033,6 +3211,101 @@ describe('mirrored conversation messages', () => {
   )
 
   it.each(['json', 'msgpack'] as const)(
+    'fetches UUIDs advertised by both replay pages over %s and keeps positional fallback',
+    async (format) => {
+      const { actor, socket, receive, finishSetup } = await connect(format)
+      const firstId = '00000000-0000-4000-8000-000000000010'
+      const olderId = '00000000-0000-4000-8000-000000000011'
+      const promptId = '00000000-0000-4000-8000-000000000001'
+      const first = { prompt_id: promptId, seq: 2, index: 0 }
+      const older = { ...first, seq: 1 }
+      const positional = { ...older, index: 1 }
+      const wireRef = (ref: AttachmentRef) => ({
+        ...ref,
+        prompt_id:
+          format === 'msgpack' ? uuidParse(ref.prompt_id) : ref.prompt_id,
+      })
+      receive({
+        replay_page: {
+          conversation_id: 'conversation-id',
+          messages: [],
+          next_cursor: 'first-cursor',
+          attachment_ids: { [firstId]: wireRef(first) },
+        },
+      })
+      await finishSetup()
+      actor.send({
+        type: ZookeeperManagerStates.ContinueCheck,
+        projectName: 'demo',
+        projectFiles: [],
+      })
+      await waitFor(actor, (state) =>
+        state.matches(ZookeeperManagerStates.Ready)
+      )
+
+      actor.send({ type: ZookeeperManagerTransitions.ReplayPageFetch })
+      const requestId = actor.getSnapshot().context.replayPageRequestId
+      const olderPage = {
+        conversation_id: 'conversation-id',
+        messages: [],
+        attachment_ids: { [olderId]: wireRef(older) },
+      }
+      receive({ replay_page: { ...olderPage, request_id: 'stale-request' } })
+      expect(actor.getSnapshot().context.replayAttachmentIds).toEqual({
+        [getZookeeperAttachmentKey(first)]: firstId,
+      })
+      receive({ replay_page: { ...olderPage, request_id: requestId } })
+
+      const fetch = (attachmentRef: AttachmentRef) => {
+        actor.send({
+          type: ZookeeperManagerTransitions.AttachmentFetch,
+          attachmentRef,
+        })
+        return JSON.parse(socket.sentPayloads.at(-1) ?? '')
+      }
+      expect(fetch(first)).toEqual({
+        type: 'fetch_attachment_by_id',
+        attachment_id: firstId,
+      })
+      expect(fetch(older)).toEqual({
+        type: 'fetch_attachment_by_id',
+        attachment_id: olderId,
+      })
+      expect(fetch(positional)).toEqual({
+        type: 'fetch_attachments',
+        prompt_id: promptId,
+        seq: 1,
+        indices: [1],
+        supports_attachments_error: true,
+      })
+      const before = actor.getSnapshot().context
+      const file = {
+        name: 'snapshot.jpeg',
+        mimetype: 'image/jpeg',
+        data: [1, 2],
+        attachment_ref: older,
+      }
+      receive({
+        attachment_by_id: { attachment_id: olderId, role: 'server', file },
+      })
+      receive({
+        attachment_by_id_error: { attachment_id: firstId, detail: 'Try again' },
+      })
+      const after = actor.getSnapshot().context
+      expect(after.attachmentFetches).toMatchObject({
+        [getZookeeperAttachmentKey(first)]: {
+          status: 'error',
+          message: 'Try again',
+        },
+        [getZookeeperAttachmentKey(older)]: { status: 'loaded', file },
+        [getZookeeperAttachmentKey(positional)]: { status: 'loading' },
+      })
+      expect(after.conversation).toBe(before.conversation)
+      expect(after.awaitingResponse).toBe(before.awaitingResponse)
+    }
+  )
+
+  it.each(['json', 'msgpack'] as const)(
     'loads older history over %s without applying historical edits',
     async (format) => {
       const { actor, socket, receive, finishSetup } = await connect(format)
@@ -3142,9 +3415,14 @@ describe('mirrored conversation messages', () => {
       receive(user('Make it brown'))
       expect(actor.getSnapshot().context.awaitingResponse).toBe(true)
       receive(reasoning)
-      const active = actor.getSnapshot().context.conversation?.exchanges.at(-1)
+      const beforeActivity = actor.getSnapshot().context.conversation
+      receive(activity)
+      const afterActivity = actor.getSnapshot().context.conversation
+      expect(afterActivity).not.toBe(beforeActivity)
+      expect(beforeActivity?.exchanges.at(-1)?.responses).toEqual([reasoning])
+      const active = afterActivity?.exchanges.at(-1)
       expect(active?.request).toMatchObject({ content: 'Make it brown' })
-      expect(active?.responses).toEqual([reasoning])
+      expect(active?.responses).toEqual([reasoning, activity])
       receive(toolOutput)
       expect(actor.getSnapshot().context.cloudProjectChange).toEqual({
         callId: 'peer-write',
@@ -3153,7 +3431,7 @@ describe('mirrored conversation messages', () => {
       })
       expect(
         actor.getSnapshot().context.conversation?.exchanges.at(-1)?.responses
-      ).toEqual([reasoning, toolOutput])
+      ).toEqual([reasoning, activity, toolOutput])
       receive({ delta: { delta: 'Finished.' } })
       receive(final)
 
@@ -3167,7 +3445,7 @@ describe('mirrored conversation messages', () => {
       )
       expect(context.conversation?.exchanges[1]).toMatchObject({
         request: user('Make it brown'),
-        responses: [reasoning, toolOutput, final],
+        responses: [reasoning, activity, toolOutput, final],
         deltasAggregated: 'Finished.',
       })
       expect(context.awaitingResponse).toBe(false)
@@ -3182,11 +3460,12 @@ describe('mirrored conversation messages', () => {
   )
 
   it.each(['json', 'msgpack'] as const)(
-    'buffers reflected user messages and reasoning during %s setup',
+    'buffers reflected user messages, reasoning, and activity during %s setup',
     async (format) => {
       const { actor, receive, finishSetup } = await connect(format)
       receive(user('Make it brown'))
       receive(reasoning)
+      receive(activity)
       receive({ delta: { delta: 'Finished.' } })
       receive(final)
       await finishSetup()
@@ -3194,7 +3473,7 @@ describe('mirrored conversation messages', () => {
         [
           {
             request: user('Make it brown'),
-            responses: [reasoning, final],
+            responses: [reasoning, activity, final],
             deltasAggregated: 'Finished.',
           },
         ]

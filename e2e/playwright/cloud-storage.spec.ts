@@ -8,27 +8,272 @@ import {
   pauseAppClock,
   openLayoutPanes,
 } from '@e2e/playwright/lib/appTestUtils'
-import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
+import {
+  DefaultLayoutPaneID,
+  defaultLayoutConfig,
+} from '@src/lib/layout/configs/default'
+import { setZookeeperConversationInProjectTomlContents } from '@src/lib/projectTomlMetadata'
 import { expect, test } from '@e2e/playwright/base-test'
 import {
   mockClientErrorReports,
   setup,
   waitForAppLoad,
-} from '@e2e/playwright/test-utils'
+} from '@e2e/playwright/lib/appSetup'
 import { mockCloudStorage } from '@e2e/playwright/lib/cloudStorageFixture'
-import { cloudProjectResponse } from '@e2e/playwright/lib/cloudProjectTestUtils'
-import type * as BrowserTestUtils from '@e2e/playwright/lib/browserTestUtils'
-import { browserTestUtilsPath } from '@e2e/playwright/lib/browserTestUtilsPath'
+import {
+  CLOUD_ENVIRONMENT,
+  cloudProjectResponse,
+  projectToml,
+  zipProject,
+} from '@e2e/playwright/lib/cloudProjectTestUtils'
+import type { ConversationResultsPage } from '@kittycad/lib'
 import { decode } from '@msgpack/msgpack'
+import type { Page } from '@playwright/test'
 
 const projectId = '12902000-0000-4000-8000-000000000091'
 
+test.describe(
+  'Modeling project drawer',
+  { tag: ['@web', '@zookeeper'] },
+  () => {
+    const otherProjectId = '12902000-0000-4000-8000-000000000093'
+    const drawer = (page: Page) =>
+      page.getByRole('complementary', { name: 'Project drawer' })
+    const otherProject = (page: Page) =>
+      drawer(page).getByRole('button', { name: 'Open Gear rack' })
+
+    test.beforeEach(async ({ context, page }, testInfo) => {
+      const conversationId = '12902000-0000-4000-8000-000000000094'
+      const title = 'Gear rack'
+      const prompt = 'Add relief holes'
+      const settings = setZookeeperConversationInProjectTomlContents(
+        projectToml(title),
+        CLOUD_ENVIRONMENT,
+        conversationId
+      )
+      if (settings instanceof Error) throw settings
+      await mockClientErrorReports(context)
+      await mockCloudStorage(context, {
+        additionalProjects: [
+          {
+            id: otherProjectId,
+            title,
+            revision: '1',
+            files: {
+              'main.kcl': '@settings(kclVersion = 3.0)\n',
+              'project.toml': settings,
+            },
+          },
+        ],
+      })
+      await context.route('**/user/project-libraries**', (route) =>
+        route.fulfill({ json: { items: [], next_page: null } })
+      )
+      await page.route('**/ml/conversations?**', (route) =>
+        route.fulfill({
+          json: {
+            items: [
+              {
+                id: conversationId,
+                first_prompt: prompt,
+                created_at: '2026-01-01T00:00:00Z',
+                updated_at: '2026-01-01T00:00:00Z',
+                user_id: '12902000-0000-4000-8000-000000000001',
+              },
+            ],
+          } satisfies ConversationResultsPage,
+        })
+      )
+      await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+      await setup(context, page, testInfo, [], { reload: false })
+
+      const file = encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)
+      await page.goto(`/file/${file}`)
+      await showProjectDrawer(page)
+      await expectSavedChat(page)
+    })
+
+    async function showProjectDrawer(page: Page) {
+      await expect(page.getByTestId('stream')).toBeVisible({ timeout: 20_000 })
+      await page.waitForFunction(() =>
+        window.app.settings.actor.getSnapshot().matches('idle')
+      )
+      // The shared test layout places Zookeeper in the left toolbar.
+      await page.evaluate(
+        (layout) => window.app.layout.set(layout),
+        defaultLayoutConfig
+      )
+    }
+    async function expectSavedChat(page: Page) {
+      await expect(otherProject(page)).toBeVisible({ timeout: 15_000 })
+      await otherProject(page).focus()
+      await expect(
+        drawer(page).getByRole('button', {
+          name: /Gear rack: Add relief holes/,
+        })
+      ).toBeVisible()
+    }
+
+    test('shows another cloud project’s saved chat after reload', async ({
+      page,
+    }) => {
+      await page.reload()
+      await showProjectDrawer(page)
+      await expectSavedChat(page)
+    })
+
+    test('File units can be selected where the menu overlaps a project card', async ({
+      page,
+    }) => {
+      // Use a short viewport to put the project card behind the open menu.
+      await page.setViewportSize({ width: 1100, height: 450 })
+      const unitsMenu = page.getByRole('button', { name: 'File units' })
+      await unitsMenu.click()
+      const feet = page.getByRole('button', { name: 'Feet', exact: true })
+      await expect(feet).toBeVisible()
+
+      const card = await otherProject(page).boundingBox()
+      const option = await feet.boundingBox()
+      if (!card || !option) {
+        throw new Error('Expected the card and units option')
+      }
+      const left = Math.max(card.x, option.x)
+      const right = Math.min(card.x + card.width, option.x + option.width)
+      const top = Math.max(card.y, option.y)
+      const bottom = Math.min(card.y + card.height, option.y + option.height)
+      expect(right, 'horizontal overlap').toBeGreaterThan(left)
+      expect(bottom, 'vertical overlap').toBeGreaterThan(top)
+
+      await feet.click({
+        position: {
+          x: (left + right) / 2 - option.x,
+          y: (top + bottom) / 2 - option.y,
+        },
+      })
+      await expect(
+        page.getByText('Updated per-file units to ft.')
+      ).toBeVisible()
+    })
+
+    test('restores another project’s saved chat when its settings request fails after reload', async ({
+      context,
+      page,
+    }) => {
+      await page.clock.install()
+      const releaseSettingsFailure = Promise.withResolvers<undefined>()
+      let settingsReadStarted = false
+      await context.route(
+        (url) =>
+          url.pathname.startsWith(`/user/projects/${otherProjectId}/`) &&
+          url.pathname.endsWith('/download') &&
+          url.searchParams.has('file_ids'),
+        async (route) => {
+          settingsReadStarted = true
+          await releaseSettingsFailure.promise
+          return route.fulfill({
+            status: 503,
+            json: { message: 'Unavailable' },
+          })
+        },
+        { times: 1 }
+      )
+
+      try {
+        await page.reload()
+        await showProjectDrawer(page)
+        await expect(
+          drawer(page).getByRole('button', {
+            name: 'New chat in Cloud memory model',
+          })
+        ).toBeVisible()
+        await expect.poll(() => settingsReadStarted).toBe(true)
+        await expect(otherProject(page)).toBeHidden()
+        // Polling can refresh the catalog and hide a failure to retry the read.
+        await pauseAppClock(page)
+        releaseSettingsFailure.resolve(undefined)
+        await expectSavedChat(page)
+      } finally {
+        releaseSettingsFailure.resolve(undefined)
+      }
+    })
+  }
+)
+
+test(
+  'imports a dropped ZIP into the cloud library shown on Home',
+  { tag: ['@web', '@browsers'] },
+  async ({ context, page }, testInfo) => {
+    test.setTimeout(180_000)
+    await mockClientErrorReports(context)
+    const remote = await mockCloudStorage(context)
+    const library = {
+      id: '12902000-0000-4000-8000-000000000092',
+      name: 'Shared Designs',
+      source: 'zds',
+    }
+    await context.route('**/user/project-libraries**', (route) =>
+      route.fulfill({
+        json: { items: [library], next_page: null },
+      })
+    )
+    await setup(context, page, testInfo)
+    await page.goto('/home')
+    await page
+      .getByRole('link', { name: 'Open Shared Designs library' })
+      .click({ timeout: 90_000 })
+    await expect(
+      page.getByRole('heading', { name: 'Shared Designs' })
+    ).toBeVisible()
+
+    const code = '@settings(kclVersion = 3.0)\n'
+    const zip = await zipProject({ 'Bracket/main.kcl': code })
+    const dataTransfer = await page.evaluateHandle(
+      (bytes) => {
+        const data = new DataTransfer()
+        data.items.add(new File([new Uint8Array(bytes)], 'Dropped Bracket.zip'))
+        return data
+      },
+      [...zip]
+    )
+    try {
+      await page
+        .getByTestId('home-section')
+        .dispatchEvent('drop', { dataTransfer })
+    } finally {
+      await dataTransfer.dispose()
+    }
+    await expect(
+      page.getByText(
+        'Import "Dropped Bracket.zip" into "Shared Designs (Personal)"?'
+      )
+    ).toBeVisible()
+    expect(remote.creates).toHaveLength(0)
+    await page.getByTestId('command-bar-submit').click()
+    await expect
+      .poll(() => remote.creates)
+      .toMatchObject([
+        {
+          title: 'Dropped Bracket',
+          files: { 'main.kcl': code },
+          metadata: {
+            library_id: library.id,
+            project_toml_path: 'project.toml',
+          },
+        },
+      ])
+  }
+)
+
 test(
   'opens a read-only cloud project without initializing project metadata',
-  { tag: ['@web', '@browsers'] },
+  { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
+    let zookeeperConnections = 0
+    await page.routeWebSocket('**/ws/ml/copilot**', () => {
+      zookeeperConnections += 1
+    })
     remote.project.files['project.toml'] =
       'default_file = "main.kcl"\n[settings.modeling]\nbase_unit = "cm"\n'
     const originalFiles = { ...remote.project.files }
@@ -62,13 +307,99 @@ test(
     await setup(context, page, testInfo)
     await page.goto('/home')
     await waitForAppLoad(page)
+    await expect(
+      page.getByTestId('project-status-badge').filter({ hasText: 'View-only' })
+    ).toBeVisible()
+    await expect(page.getByTestId('project-link')).toHaveAccessibleDescription(
+      'You have view-only access to this project since you are not the author. Duplicate as your own to get edit access.'
+    )
     await page.getByText(remote.project.title, { exact: true }).dblclick()
     await expect(page.locator('.cm-content').first()).toBeVisible()
     await expect(
-      page.getByRole('button', { name: 'Create an editable copy' })
+      page
+        .getByTestId('app-header')
+        .getByRole('button', { name: 'Create an editable copy' })
     ).toBeVisible()
+
+    await openLayoutPanes(page, DefaultLayoutPaneID.Zookeeper)
+    const zookeeper = page.locator(`#${DefaultLayoutPaneID.Zookeeper}-pane`)
+    const notice = zookeeper.getByRole('status')
+    await expect(notice.getByText('This project is view-only')).toBeVisible()
+    await expect(zookeeper.getByRole('alert')).toHaveCount(0)
+    await expect(
+      zookeeper.getByTestId('ml-ephant-conversation-input')
+    ).toBeHidden()
+    await notice
+      .getByRole('button', { name: 'Create an editable copy' })
+      .click()
+    await expect(
+      page
+        .getByTestId('command-bar-wrapper')
+        .getByRole('option', { name: 'Personal Cloud', exact: true })
+    ).toBeVisible()
+
+    expect(zookeeperConnections).toBe(0)
     expect(remote.uploads).toEqual([])
     expect(remote.project.files).toEqual(originalFiles)
+  }
+)
+
+test(
+  'shows ready cloud projects before the last page loads',
+  { tag: ['@web', '@browsers'] },
+  async ({ context, page }, testInfo) => {
+    await mockClientErrorReports(context)
+    const { project } = await mockCloudStorage(context)
+    const laterProject = {
+      ...project,
+      id: '12902000-0000-4000-8000-000000000095',
+      title: 'Later cloud project',
+    }
+    const lastPage = Promise.withResolvers<undefined>()
+    await context.route('**/user/project-libraries**', (route) =>
+      route.fulfill({ json: { items: [], next_page: null } })
+    )
+    await context.route('**/user/projects**', async (route) => {
+      const url = new URL(route.request().url())
+      if (url.pathname !== '/user/projects') return route.fallback()
+      if (url.searchParams.get('page_token') === 'last') {
+        await lastPage.promise
+        return route.fulfill({
+          json: {
+            items: [cloudProjectResponse(laterProject)],
+            next_page: null,
+          },
+        })
+      }
+      return route.fulfill({
+        json: { items: [cloudProjectResponse(project)], next_page: 'last' },
+      })
+    })
+    await setup(context, page, testInfo)
+
+    try {
+      await page.goto('/home')
+      const firstProject = page.getByText(project.title, { exact: true })
+      const loading = page.getByRole('status', { name: 'Loading projects' })
+      await expect(firstProject).toBeVisible({ timeout: 20_000 })
+      await expect(loading).toBeVisible()
+      await page
+        .getByRole('link', { name: 'Open Personal Cloud library' })
+        .click()
+      await expect(firstProject).toBeVisible()
+      await expect(loading).toBeVisible()
+      await expect(
+        page.getByText(laterProject.title, { exact: true })
+      ).toBeHidden()
+
+      lastPage.resolve(undefined)
+      await expect(
+        page.getByText(laterProject.title, { exact: true })
+      ).toBeVisible()
+      await expect(loading).toBeHidden()
+    } finally {
+      lastPage.resolve(undefined)
+    }
   }
 )
 
@@ -79,6 +410,21 @@ for (const startEmpty of [false, true]) {
     async ({ context, page }, testInfo) => {
       await mockClientErrorReports(context)
       await mockCloudStorage(context, { startEmpty })
+      await context.route('**/user/project-libraries**', (route) =>
+        route.fulfill({
+          json: {
+            items: [
+              {
+                id: '12902000-0000-4000-8000-000000000092',
+                name: 'Shared Designs',
+                org_id: '12902000-0000-4000-8000-000000000002',
+                source: 'zds',
+              },
+            ],
+            next_page: null,
+          },
+        })
+      )
       await setup(context, page, testInfo)
       let release = Promise.withResolvers<undefined>()
       await context.route('**/user/projects**', async (route) => {
@@ -90,14 +436,30 @@ for (const startEmpty of [false, true]) {
         await page.goto('/home')
         await waitForAppLoad(page)
         const loading = page.getByRole('status', { name: 'Loading projects' })
+        const cloudLibraries = page.getByRole('region', {
+          name: 'Cloud Libraries',
+        })
         await expect(loading).toBeVisible()
+        await expect(cloudLibraries).toBeHidden()
         release.resolve(undefined)
         const refresh = page.getByRole('button', { name: 'Refresh projects' })
         await expect(refresh).toHaveAttribute('aria-busy', 'false')
         await expect(loading).toHaveCount(0)
+        await expect(
+          cloudLibraries
+            .getByRole('region', {
+              name: 'Shared Designs library',
+              exact: true,
+            })
+            .getByTestId('project-library-empty')
+        ).toBeVisible()
+        const personalCloud = cloudLibraries.getByRole('region', {
+          name: 'Personal Cloud library',
+          exact: true,
+        })
         const contents = startEmpty
-          ? page.getByTestId('projects-none')
-          : page.getByText('Cloud memory model', { exact: true })
+          ? personalCloud.getByTestId('project-library-empty')
+          : personalCloud.getByText('Cloud memory model', { exact: true })
         await expect(contents).toBeVisible()
         release = Promise.withResolvers<undefined>()
         await refresh.click()
@@ -172,6 +534,7 @@ test(
     await setup(context, page, testInfo)
     const root = `/__zoo_cloud__/${projectId}`
     await page.goto(`/file/${encodeURIComponent(`${root}/main.kcl`)}`)
+    await waitForAppLoad(page)
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     await openLayoutPanes(page, DefaultLayoutPaneID.Files)
     await installPausedClock(page)
@@ -380,11 +743,9 @@ test(
       `/file/${encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)}`
     )
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
-    const promptState = await page.evaluateHandle(async (modulePath) => {
-      const { zookeeperPromptRunningSignal }: typeof BrowserTestUtils =
-        await import(modulePath)
-      return zookeeperPromptRunningSignal
-    }, browserTestUtilsPath)
+    const promptState = await page.evaluateHandle(
+      () => window.zookeeperPromptRunningSignal
+    )
     await promptState.evaluate((state) => {
       state.value = true
     })
@@ -445,6 +806,7 @@ for (const kind of ['file', 'directory']) {
       await setup(context, page, testInfo)
       const root = `/__zoo_cloud__/${projectId}`
       await page.goto(`/file/${encodeURIComponent(`${root}/main.kcl`)}`)
+      await waitForAppLoad(page)
       await page.locator('.cm-content').first().waitFor({ state: 'visible' })
       await openLayoutPanes(page, DefaultLayoutPaneID.Files)
       const parts = page.getByRole('treeitem', { name: 'parts', exact: true })
@@ -634,15 +996,17 @@ test(
     await expect(page.getByTestId('home-header')).toBeVisible({
       timeout: 30_000,
     })
-    const heading = page.getByRole('heading', { level: 1 })
-    await expect(heading).toHaveText(
-      /^(Project Libraries|Personal Cloud|Projects)$/
-    )
-    if ((await heading.innerText()) === 'Project Libraries') {
-      await page
-        .getByRole('link', { name: 'Open Personal Cloud library', exact: true })
-        .click()
-    }
+    await expect(
+      page
+        .getByRole('region', { name: 'Cloud Libraries' })
+        .getByRole('button', { name: 'Create cloud library' })
+    ).toBeVisible()
+    await page
+      .getByRole('link', { name: 'Open Personal Cloud library', exact: true })
+      .click()
+    await expect(
+      page.getByRole('button', { name: 'Create cloud library' })
+    ).toHaveCount(0)
     await page.evaluate(async (id) => {
       const root = '/documents/legacy-cloud-mirror'
       await window.fsZds.mkdir(root, { recursive: true })

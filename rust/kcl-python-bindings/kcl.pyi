@@ -66,6 +66,8 @@ __all__ = [
     "StlImportOptions",
     "StlStorage",
     "System",
+    "TessellationMode",
+    "TessellationOptions",
     "UnitAngle",
     "UnitArea",
     "UnitDensity",
@@ -547,6 +549,11 @@ class KclSession:
         Get 3D files containing this model.
         It is NOT safe to concurrently call methods on this object. Only call one of measure, export, etc at a time.
         """
+    async def export_sldprt(self) -> builtins.list[RawFile]:
+        r"""
+        Export the executed KCL project to a native SolidWorks part.
+        SolidWorks export must be enabled for the authenticated account or organization.
+        """
 
 @typing.final
 class NamedView:
@@ -866,6 +873,16 @@ class System:
     ...
 
 @typing.final
+class TessellationOptions:
+    r"""
+    Controls mesh generation for mesh exports.
+    """
+    def __new__(cls) -> TessellationOptions:
+        r"""
+        Set the options to their defaults.
+        """
+
+@typing.final
 class Axis(enum.Enum):
     r"""
     Co-ordinate axis specifier.
@@ -1159,6 +1176,20 @@ class StlStorage(enum.Enum):
     Binary STL encoding.
     
     This is the default setting.
+    """
+
+@typing.final
+class TessellationMode(enum.Enum):
+    r"""
+    Selects the purpose of the generated mesh.
+    """
+    Visual = ...
+    r"""
+    Generate a mesh for visualization.
+    """
+    Accurate = ...
+    r"""
+    Generate a mesh with the accurate tessellation settings.
     """
 
 @typing.final

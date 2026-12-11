@@ -590,7 +590,6 @@ fn parse_test(test: &Test) {
             match node {
                 Node::Program(node) => assert!(node.non_code_meta.comment_start_is_accurate(input)),
                 Node::PipeExpression(node) => assert!(node.non_code_meta.comment_start_is_accurate(input)),
-                Node::SketchBlock(node) => assert!(node.non_code_meta.comment_start_is_accurate(input)),
                 Node::Block(node) => assert!(node.non_code_meta.comment_start_is_accurate(input)),
                 Node::CallExpressionKw(node) => assert!(node.non_code_meta.comment_start_is_accurate(input)),
                 Node::ArrayExpression(node) => assert!(node.non_code_meta.comment_start_is_accurate(input)),
@@ -10501,6 +10500,27 @@ mod sketch_block_compatibility_nested_sketch {
 }
 mod sketch_block_compatibility_engine_restriction {
     const TEST_NAME: &str = "sketch_block_compatibility_engine_restriction";
+
+    /// Test parsing KCL.
+    #[test]
+    fn parse() {
+        super::parse(TEST_NAME)
+    }
+
+    /// Test that parsing and unparsing KCL produces the original KCL input.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn unparse() {
+        super::unparse(TEST_NAME).await
+    }
+
+    /// Test that KCL is executed correctly.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn kcl_test_execute() {
+        super::execute(TEST_NAME).await
+    }
+}
+mod extrude_nested_pattern {
+    const TEST_NAME: &str = "extrude_nested_pattern";
 
     /// Test parsing KCL.
     #[test]

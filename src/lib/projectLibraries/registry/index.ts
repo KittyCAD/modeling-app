@@ -7,13 +7,12 @@ import {
 } from '@src/lib/fileSystem/operationErrors'
 import fsZds from '@src/lib/fs-zds'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import type { Project } from '@src/lib/project'
 import { duplicateProjectInDirectory } from '@src/lib/projectDuplication'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
-  DEFAULT_PROJECT_LIBRARY_TITLE,
   DIRECTORY_PROJECT_LIBRARY_TYPE,
   getDefaultProjectLibrarySettings,
-  NEW_PROJECT_LIBRARY_TITLE,
   type ProjectLibrary,
   projectLibrariesFromSettings,
 } from '@src/lib/projectLibraries'
@@ -30,7 +29,6 @@ import {
   readProjectLibraryRealizationsInvalidation,
 } from '@src/lib/projectLibraries/registry/invalidation'
 import projectLibrariesRegistryService from '@src/lib/projectLibraries/registry/service'
-import { DirectoryProjectLibrarySettingsDetails } from '@src/lib/projectLibraries/settings/ProjectLibrariesSettingInput'
 import { projectLibrariesSettingsContribution } from '@src/lib/projectLibraries/settings/setting'
 import { reportRejection } from '@src/lib/trap'
 import { uuidv4 } from '@src/lib/utils'
@@ -64,25 +62,6 @@ import {
   provide,
   type Factory,
 } from 'plankton'
-function areProjectLibrariesEqual(
-  left: readonly ProjectLibrary[],
-  right: readonly ProjectLibrary[]
-) {
-  return (
-    left.length === right.length &&
-    left.every((library, index) => {
-      const otherLibrary = right[index]
-      return (
-        otherLibrary !== undefined &&
-        library.id === otherLibrary.id &&
-        library.title === otherLibrary.title &&
-        library.path === otherLibrary.path &&
-        library.type === otherLibrary.type &&
-        library.order === otherLibrary.order
-      )
-    })
-  )
-}
 type ProjectLibraryInvalidationGeneration = {
   global: number
   library: number
@@ -91,7 +70,7 @@ type ProjectLibraryInvalidationGeneration = {
 /** Inputs whose change requires one configured library to be rediscovered. */
 type ConfiguredProjectLibraryScanInput = {
   library: ProjectLibrary
-  libraryType?: ProjectLibraryTypeContribution
+  readRealizations?: ProjectLibraryTypeContribution['readRealizations']
   invalidation: ProjectLibraryInvalidationGeneration
 }
 type ConfiguredProjectLibraryScanState = {
@@ -104,22 +83,29 @@ function configuredProjectLibraryScanInputIsEqual(
   left: ConfiguredProjectLibraryScanInput | undefined,
   right: ConfiguredProjectLibraryScanInput
 ) {
-  return Boolean(
-    left &&
-      left.libraryType === right.libraryType &&
-      left.invalidation.global === right.invalidation.global &&
-      left.invalidation.library === right.invalidation.library &&
-      areProjectLibrariesEqual([left.library], [right.library])
+  return (
+    left !== undefined &&
+    left.invalidation.global === right.invalidation.global &&
+    left.invalidation.library === right.invalidation.library &&
+    configuredProjectLibrarySourceIsEqual(left, right)
   )
 }
 function configuredProjectLibrarySourceIsEqual(
   left: ConfiguredProjectLibraryScanInput | undefined,
   right: ConfiguredProjectLibraryScanInput
 ) {
-  return Boolean(
-    left &&
-      left.libraryType === right.libraryType &&
-      areProjectLibrariesEqual([left.library], [right.library])
+  if (!left) return false
+  const previous = left.library
+  const library = right.library
+  return (
+    left.readRealizations === right.readRealizations &&
+    previous.id === library.id &&
+    previous.title === library.title &&
+    previous.path === library.path &&
+    previous.type === library.type &&
+    previous.source === library.source &&
+    previous.order === library.order &&
+    previous.organizationId === library.organizationId
   )
 }
 function warnMissingProjectLibraryTypeHandler(
@@ -142,30 +128,28 @@ function warnMissingProjectLibraryTypeHandler(
  */
 async function readConfiguredProjectLibraryRealizations({
   library,
-  libraryType,
-  warnedMissingTypeLibraryIds,
+  readRealizations,
   signal,
+  onProgress,
 }: {
   library: ProjectLibrary
-  libraryType?: ProjectLibraryTypeContribution
-  warnedMissingTypeLibraryIds: Set<string>
+  readRealizations: NonNullable<
+    ProjectLibraryTypeContribution['readRealizations']
+  >
   signal: AbortSignal
-}): Promise<ProjectLibraryRealizationContribution[]> {
-  const readRealizations = libraryType?.readRealizations
-  if (!readRealizations) {
-    warnMissingProjectLibraryTypeHandler(library, warnedMissingTypeLibraryIds)
-    return []
-  }
+  onProgress?: (realizations: ProjectLibraryRealizationContribution[]) => void
+}): Promise<ProjectLibraryRealizationContribution[] | undefined> {
   try {
     return await readRealizations({
       library,
       signal,
+      onProgress,
     })
   } catch (error) {
     if (!signal.aborted) {
       reportRejection(error)
     }
-    return []
+    return undefined
   }
 }
 const PROJECT_LIBRARY_WATCH_DEBOUNCE_MS = 750
@@ -372,7 +356,7 @@ const configuredProjectLibraryRealizations: Factory = defineFactory({
     }
     const scanLibrary = (
       library: ProjectLibrary,
-      libraryType: ProjectLibraryTypeContribution | undefined,
+      readRealizations: ProjectLibraryTypeContribution['readRealizations'],
       invalidation: ProjectLibraryRealizationsInvalidationSnapshot
     ) => {
       /**
@@ -385,7 +369,7 @@ const configuredProjectLibraryRealizations: Factory = defineFactory({
       const cachedScan = scanStates.get(library.id)
       const input: ConfiguredProjectLibraryScanInput = {
         library,
-        libraryType,
+        readRealizations,
         invalidation: readProjectLibraryRealizationInvalidationForLibrary(
           invalidation,
           library.id
@@ -395,7 +379,6 @@ const configuredProjectLibraryRealizations: Factory = defineFactory({
         return
       }
       cachedScan?.abortController?.abort()
-      const readRealizations = libraryType?.readRealizations
       if (!readRealizations) {
         warnMissingProjectLibraryTypeHandler(
           library,
@@ -420,22 +403,27 @@ const configuredProjectLibraryRealizations: Factory = defineFactory({
         realizations: sameSource ? (cachedScan?.realizations ?? []) : [],
       }
       scanStates.set(library.id, state)
+      const isCurrent = () =>
+        !disposed &&
+        !abortController.signal.aborted &&
+        state.abortController === abortController &&
+        scanStates.get(library.id) === state
       void readConfiguredProjectLibraryRealizations({
         library,
-        libraryType,
-        warnedMissingTypeLibraryIds,
+        readRealizations,
         signal: abortController.signal,
+        onProgress: state.realizations.length
+          ? undefined
+          : (observations) => {
+              if (!isCurrent()) return
+              state.realizations = observations
+              updateRealizations()
+            },
       }).then((nextRealizations) => {
-        if (
-          disposed ||
-          abortController.signal.aborted ||
-          scanStates.get(library.id) !== state
-        ) {
-          return
-        }
+        if (!isCurrent()) return
         state.abortController = undefined
         state.settled = true
-        state.realizations = nextRealizations
+        state.realizations = nextRealizations ?? state.realizations
         updateRealizations()
       })
     }
@@ -462,7 +450,11 @@ const configuredProjectLibraryRealizations: Factory = defineFactory({
             }
           }
           libraries.forEach((library) => {
-            scanLibrary(library, typeById.get(library.type), invalidation)
+            scanLibrary(
+              library,
+              typeById.get(library.type)?.readRealizations,
+              invalidation
+            )
           })
           updateRealizations()
         }),
@@ -771,24 +763,12 @@ const directoryProjectLibraryType: Factory = defineFactory({
       title: 'Directory',
       icon: 'folder',
       order: 0,
-      defaultSetting: {
-        title: DEFAULT_PROJECT_LIBRARY_TITLE,
-        path: 'projects',
-        type: DIRECTORY_PROJECT_LIBRARY_TYPE,
-      },
-      newLibrarySetting: {
-        title: NEW_PROJECT_LIBRARY_TITLE,
-        path: 'projects',
-        type: DIRECTORY_PROJECT_LIBRARY_TYPE,
-      },
-      settingsDetails: DirectoryProjectLibrarySettingsDetails,
-      hideInSettingsOnPlatform: 'web',
       /**
        * Directory libraries return concrete folders on disk. Any cloud
        * project ID found in project metadata is carried as an observation,
        * not used here to merge or discard local realizations.
        */
-      readRealizations: async ({ library, signal }) => {
+      readRealizations: async ({ library, signal, onProgress }) => {
         const wasmInstancePromise = getWasmPromise()
         if (wasmInstancePromise instanceof Error) {
           return Promise.reject(wasmInstancePromise)
@@ -797,16 +777,19 @@ const directoryProjectLibraryType: Factory = defineFactory({
           operation: 'list projects',
           risk: 'read',
           run: async () => {
+            const toRealization = (project: Project) =>
+              projectLibraryRealizationFromProject(project, library)
             const projects = await readProjectsFromProjectDirectory({
               fileOperations: fileOperations(),
               projectDirectoryPath: library.path,
               wasmInstancePromise,
               signal,
+              onProgress: onProgress
+                ? (projects) => onProgress(projects.map(toRealization))
+                : undefined,
               onProjectStatFailures: reportDirectoryProjectStatFailures,
             })
-            return projects.map((project) =>
-              projectLibraryRealizationFromProject(project, library)
-            )
+            return projects.map(toRealization)
           },
         })
       },

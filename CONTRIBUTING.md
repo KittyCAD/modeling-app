@@ -59,6 +59,8 @@ npm run build:wasm:windows
 
 That will build the Wasm binary and put in the `public` dir (though gitignored).
 
+During development, use `npm run build:wasm:dev:only` to only rebuild the Wasm package and copy its binary into `public/`, with no other effects.
+
 Finally, to build the desktop app locally, pointing to our production zoo.dev infrastructure, accessible to everyone, run:
 
 ```
@@ -67,12 +69,30 @@ npm run tronb:package:prod
 
 This will use electron-builder to generate runnable artifacts in the `out` directory (eg. `Zoo Design Studio.app` on macOS and `Zoo Design Studio.exe` on Windows). The regular sign-in flow should work as expected.
 
+#### Optional Rust build cache
+
+[sccache](https://github.com/mozilla/sccache) can reuse eligible Rust
+compilation results across builds and worktrees. After installing it, you can
+enable it for your user by adding the following to `~/.cargo/config.toml`:
+
+```toml
+[build]
+rustc-wrapper = "sccache"
+```
+
+This applies to all Cargo projects for your user, including `npm run build:wasm`.
+Cargo looks for `sccache` on your PATH, and builds will fail if it is not
+available. Run `watch -n1 sccache --show-stats` to see cache activity. Cache
+reuse depends on the build configuration and paths; incremental compilations
+and linking are not always cacheable. See the [sccache Rust
+documentation](https://github.com/mozilla/sccache/blob/main/docs/Rust.md) for
+details.
+
 ## Shipping releases
 
 Create a new issue using the **Release** issue template: https://github.com/KittyCAD/modeling-app/issues/new?template=release.md
 
 Follow the embedded instructions to facilitate changelog discussions and release testing.
-
 
 ## Developing locally
 
@@ -136,15 +156,15 @@ Use these commands to compare against existing expected results. Existing
 formatting and update commands remain available for making changes and reviewing
 their diffs.
 
-| Check | Verification command | Apply changes or update expected results |
-| --- | --- | --- |
-| Formatting, TypeScript types, and ESLint | `make verify` | `make check` |
-| Formatting only | `make format-check` | `make format` |
-| Rust tests and snapshots, from `rust/` | `just verify` | Existing snapshot update commands below and in `rust/justfile` |
-| One simulation test, from `rust/` | `just verify simulation_tests::foo_bar::` | `just overwrite-sim-test foo_bar` |
-| Generated stdlib Markdown, from `rust/` | `just verify docs::gen_std_tests::test_generate_stdlib` | `just redo-kcl-stdlib-docs-no-imgs` |
-| TypeScript bindings | `npm run bindings:verify` | `npm run bindings:update` |
-| Browser snapshots | `npm run test:snapshots:verify` | `npm run test:snapshots -- --update-snapshots` |
+| Check                                    | Verification command                                    | Apply changes or update expected results                       |
+| ---------------------------------------- | ------------------------------------------------------- | -------------------------------------------------------------- |
+| Formatting, TypeScript types, and ESLint | `make verify`                                           | `make check`                                                   |
+| Formatting only                          | `make format-check`                                     | `make format`                                                  |
+| Rust tests and snapshots, from `rust/`   | `just verify`                                           | Existing snapshot update commands below and in `rust/justfile` |
+| One simulation test, from `rust/`        | `just verify simulation_tests::foo_bar::`               | `just overwrite-sim-test foo_bar`                              |
+| Generated stdlib Markdown, from `rust/`  | `just verify docs::gen_std_tests::test_generate_stdlib` | `just redo-kcl-stdlib-docs-no-imgs`                            |
+| TypeScript bindings                      | `npm run bindings:verify`                               | `npm run bindings:update`                                      |
+| Browser snapshots                        | `npm run test:snapshots:verify`                         | `npm run test:snapshots -- --update-snapshots`                 |
 
 Run commands from the repository root unless the table specifies `rust/`.
 Prepare dependencies and the Wasm build separately using the setup instructions
@@ -316,6 +336,7 @@ then run tests that target the KCL language:
 ```
 npm run test:e2e:kcl
 ```
+
 Note that the `TS-RS` typescript bindings generation runs as a series of "test" jobs alongside other Rust tests and under the multithreaded conditions of this command these jobs are expected to result in failures or flakiness. You may disregard test failures whose names start with `export_bindings`.
 
 ### Fuzzing the parser
@@ -357,6 +378,7 @@ If you improve the baseline, run the overwrite command and commit the new smalle
 These baselines are to hold us to higher standards and help implement automated testing against the repository
 
 #### Output result to stdout
+
 - `npm run circular-deps`
 
 - create a `<name>.sh` file that will run the static checker then output the result to `stdout`
@@ -372,7 +394,8 @@ If the application needs to overwrite the known file on disk use this pattern. T
 These commands will write a /tmp/ file on disk and compare it to the known file in the repository. This command will also be used in the CI CD pipeline for automated checks
 
 - create a `diff-<name>.sh` file that is the script to diff your tmp file to the baseline
-e.g. `diff-circular-deps.sh`
+  e.g. `diff-circular-deps.sh`
+
 ```bash
 #!/bin/bash
 set -euo pipefail

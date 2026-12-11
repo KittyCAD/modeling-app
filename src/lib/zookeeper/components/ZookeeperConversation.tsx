@@ -16,9 +16,11 @@ import { dataUrlToFile } from '@src/lib/screenshot'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
 import { err, reportRejection } from '@src/lib/trap'
 import { isNonNullable } from '@src/lib/utils'
+import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { ZookeeperConnectionErrorBanner } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
+import { submitPromptOnEnter } from '@src/lib/zookeeper/components/promptKeyboard'
 import type { QueuedMessage } from '@src/lib/zookeeper/registry/controller'
 import {
   type Conversation,
@@ -43,7 +45,6 @@ import {
   useState,
 } from 'react'
 
-const noop = () => {}
 const MAX_INLINE_PASTE_LENGTH = 5_000
 
 export const SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN = true
@@ -62,8 +63,8 @@ export interface ZookeeperConversationProps {
     attachments: File[]
   ) => void
   onCancel: () => void
-  onClickClearChat: () => void
   onReconnect: () => void
+  onNewChat?: () => void
   onCheckBilling?: () => void
   onOpenBilling?: () => void
   interruptedTurnAwaitingResume?: boolean
@@ -73,7 +74,6 @@ export interface ZookeeperConversationProps {
   accessDeniedCode?: MlCopilotAccessDeniedCode
   connectionFailed?: boolean
   showManualConnect?: boolean
-  canClearChat?: boolean
   isClearingChat?: boolean
   loadingMessage?: string
   disabled?: boolean
@@ -632,6 +632,7 @@ export const ZookeeperConversationInput = (
         <textarea
           {...noAutofillInputProps}
           data-testid="ml-ephant-conversation-input"
+          enterKeyHint="send"
           onChange={(e) => setValue(e.target.value)}
           value={value}
           ref={refDiv}
@@ -642,14 +643,7 @@ export const ZookeeperConversationInput = (
                 ? ''
                 : 'Create a gear with 10 teeth and use sensible defaults for everything else...'
           }
-          onKeyDown={(e) => {
-            const isOnlyEnter =
-              e.key === 'Enter' && !(e.shiftKey || e.metaKey || e.ctrlKey)
-            if (isOnlyEnter) {
-              e.preventDefault()
-              onClick()
-            }
-          }}
+          onKeyDown={(event) => submitPromptOnEnter(event, onClick)}
           onPaste={handlePaste}
           className="bg-transparent outline-none w-full text-sm overflow-auto"
           style={{ height: '3lh' }}
@@ -746,6 +740,7 @@ export const ZookeeperConversationInput = (
 
 export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const refScroll = useRef<HTMLDivElement>(null)
+  const shouldFollowActivityRef = useRef(true)
   const exchangesLength = props.conversation?.exchanges.length ?? 0
   const hasMessages = exchangesLength > 0
   const lastExchange = exchangesLength
@@ -754,8 +749,18 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const isEndOfStream =
     hasMessages &&
     !hasBeenInterruptedOnLast(props.conversation?.exchanges ?? [])
+  const lastResponseCount = lastExchange?.responses.length ?? 0
+  const hasStructuredActivity =
+    lastExchange?.responses.some(
+      (response) => parseZookeeperActivity(response) !== undefined
+    ) ?? false
 
-  const previousScrollState = useRef({ length: 0, isEndOfStream: false })
+  const previousScrollState = useRef({
+    length: 0,
+    isEndOfStream: false,
+    lastResponseCount: 0,
+    hasStructuredActivity: false,
+  })
   const historyAnchor = useRef<
     | {
         element?: Element
@@ -769,7 +774,12 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
 
   useLayoutEffect(() => {
     const previous = previousScrollState.current
-    previousScrollState.current = { length: exchangesLength, isEndOfStream }
+    previousScrollState.current = {
+      length: exchangesLength,
+      isEndOfStream,
+      lastResponseCount,
+      hasStructuredActivity,
+    }
     const scroll = refScroll.current
     if (!scroll || exchangesLength === 0) {
       historyAnchor.current = undefined
@@ -791,11 +801,25 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
       exchangesLength !== previous.length ||
       (isEndOfStream && !previous.isEndOfStream)
     ) {
+      if (exchangesLength !== previous.length) {
+        shouldFollowActivityRef.current = true
+      }
       scroll.scrollTo({ top: scroll.scrollHeight, behavior: 'instant' })
+    } else if (
+      hasStructuredActivity &&
+      !isEndOfStream &&
+      shouldFollowActivityRef.current &&
+      (lastResponseCount !== previous.lastResponseCount ||
+        hasStructuredActivity !== previous.hasStructuredActivity ||
+        isEndOfStream !== previous.isEndOfStream)
+    ) {
+      scroll.scrollTo({ top: scroll.scrollHeight, behavior: 'auto' })
     }
   }, [
     exchangesLength,
     isEndOfStream,
+    lastResponseCount,
+    hasStructuredActivity,
     props.conversation,
     props.isLoadingOlderMessages,
   ])
@@ -831,7 +855,6 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             {...exchange}
             userAvatar={props.userAvatarSrc}
             isLastResponse={isLastResponse}
-            onClickClearChat={isLastResponse ? props.onClickClearChat : noop}
             attachmentFetches={props.attachmentFetches}
             onFetchAttachment={props.onFetchAttachment}
           />
@@ -853,6 +876,15 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                   : 'min-h-0 overflow-auto'
               }
               ref={refScroll}
+              data-testid="zookeeper-conversation-scroll"
+              onScroll={(event) => {
+                const element = event.currentTarget
+                shouldFollowActivityRef.current =
+                  element.scrollHeight -
+                    element.scrollTop -
+                    element.clientHeight <
+                  64
+              }}
             >
               {props.showManualConnect ? (
                 <ConnectionRecovery
@@ -866,12 +898,11 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                 <ZookeeperConnectionErrorBanner
                   connectionError={props.connectionError}
                   accessDeniedCode={props.accessDeniedCode}
-                  canClearChat={props.canClearChat}
                   isClearingChat={props.isClearingChat}
                   onReconnect={props.onReconnect}
+                  onNewChat={props.onNewChat}
                   onCheckBilling={props.onCheckBilling}
                   onOpenBilling={props.onOpenBilling}
-                  onClickClearChat={props.onClickClearChat}
                 />
               ) : props.isLoading === false ? (
                 <>

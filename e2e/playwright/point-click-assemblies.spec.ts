@@ -9,11 +9,11 @@ import type { ModelingDialogFixture } from '@e2e/playwright/fixtures/modelingDia
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import type { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
+import { doAndWaitForImageDiff } from '@e2e/playwright/lib/imageAssertions'
 import {
-  doAndWaitForImageDiff,
   executorInputPath,
   testsInputPath,
-} from '@e2e/playwright/test-utils'
+} from '@e2e/playwright/lib/testPaths'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { BrowserContext, Page } from '@playwright/test'
 import { isStepFile } from '@src/lib/fileExtensions'
@@ -257,7 +257,7 @@ test.describe(
       const selectedObjects = selectionType === 'scene' ? '1 path' : '1 other'
       async function selectBracket() {
         if (selectionType === 'scene') {
-          if (test.info().tags.includes('@localRenderer')) {
+          if (!test.info().tags.includes('@streamRenderer')) {
             // Give the dialog room to move away from the projected face.
             await toolbar.closePane(DefaultLayoutPaneID.Code)
             await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
@@ -328,7 +328,7 @@ test.describe(
       })
 
       // The local camera still frames the empty assembly after inserting a part.
-      if (test.info().tags.includes('@localRenderer')) {
+      if (!test.info().tags.includes('@streamRenderer')) {
         await expect(page.getByTestId('local-renderer-loading')).toBeHidden({
           timeout: 30_000,
         })
@@ -490,9 +490,20 @@ test.describe(
       })
     }
 
-    for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-      test(`Import the bracket part into an assembly and transform it (scene selection) ${rendererTag}`, async ({
-        fs,
+    test(`Import the bracket part into an assembly and transform it (scene selection)`, async ({
+      fs,
+      context,
+      page,
+      homePage,
+      scene,
+      editor,
+      toolbar,
+      cmdBar,
+      modelingDialog,
+      folderSetupFn,
+    }) => {
+      test.slow()
+      await testBracketInsertionThenTransformsThenDeletion(
         context,
         page,
         homePage,
@@ -501,28 +512,15 @@ test.describe(
         toolbar,
         cmdBar,
         modelingDialog,
+        'scene',
         folderSetupFn,
-      }) => {
-        test.slow()
-        await testBracketInsertionThenTransformsThenDeletion(
-          context,
-          page,
-          homePage,
-          scene,
-          editor,
-          toolbar,
-          cmdBar,
-          modelingDialog,
-          'scene',
-          folderSetupFn,
-          fs
-        )
-      })
-    }
+        fs
+      )
+    })
 
     test(
       `Import foreign parts into assembly and delete them`,
-      { tag: ['@skipLocalEngine', '@localRenderer'] },
+      { tag: '@skipLocalEngine' },
       async ({
         fs,
         folderSetupFn,
@@ -532,6 +530,7 @@ test.describe(
         editor,
         toolbar,
         cmdBar,
+        fileTree,
       }) => {
         const complexPlmFileName = 'cube_Complex-PLM_Name_-001.sldprt'
         const camelCasedSolidworksFileName = 'cubeComplexPLMName001'
@@ -569,18 +568,16 @@ test.describe(
 
         await test.step('Import step part as module', async () => {
           await toolbar.openPane(DefaultLayoutPaneID.Files)
-          await toolbar.openFile('cube.step')
-          await expect(
-            page.getByText('Text files larger than 1 MiB cannot be edited.', {
-              exact: false,
-            })
-          ).toBeVisible()
+          await fileTree.openFile('cube.step')
           await expect(
             page.locator('#code-pane').getByRole('button', {
               name: 'Import in current file',
               exact: true,
             })
           ).toBeVisible()
+          await expect(
+            page.getByText('Failed to open cube.step:', { exact: false })
+          ).not.toBeVisible()
           await insertPartIntoAssembly(
             'cube.step',
             'cube',
@@ -604,7 +601,7 @@ test.describe(
 
         await test.step('Import second foreign part from the binary-file preview', async () => {
           await toolbar.openPane(DefaultLayoutPaneID.Files)
-          await toolbar.expectFileTreeState([
+          await fileTree.expectFileTreeState([
             'folder.prt',
             complexPlmFileName,
             'cube.step',
@@ -625,7 +622,7 @@ test.describe(
           await expect(importAction).not.toBeVisible()
           await page.keyboard.press('Escape')
 
-          await toolbar.openFile(complexPlmFileName)
+          await fileTree.openFile(complexPlmFileName)
           await page
             .locator('#code-pane')
             .getByRole('button', {

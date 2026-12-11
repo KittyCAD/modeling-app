@@ -8,64 +8,60 @@ sketch001 = sketch(on = XY) {
 region001 = region(segments = [sketch001.circle1])`
 
 test.describe('Modeling dialogs', { tag: '@web' }, () => {
-  for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-    test(`Submits with Enter after scene selection ${rendererTag}`, async ({
-      page,
-      homePage,
-      scene,
-      editor,
-      toolbar,
-      modelingDialog,
-    }) => {
-      const code = `@settings(kclVersion = 3.0)
+  test(`Submits with Enter after scene selection`, async ({
+    page,
+    homePage,
+    scene,
+    editor,
+    toolbar,
+    modelingDialog,
+  }) => {
+    const code = `@settings(kclVersion = 3.0)
 sketch001 = sketch(on = XZ) {
   circle1 = circle(start = [var 20mm, var 0mm], center = [var 0mm, var 0mm])
 }`
-      await homePage.goToModelingScene()
-      await scene.settled()
-      await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
-      await scene.moveCameraTo({ x: 0, y: -100, z: 0 })
-      await editor.selectText('sketch(on = XZ)')
-      await toolbar.extrudeButton.click()
-      await expect(modelingDialog.selection('Profiles')).toBeFocused()
-      await expect(modelingDialog.selection('Profiles')).toHaveText(
-        'Select in the scene'
-      )
-      await expect(modelingDialog.submitButton).toBeDisabled()
-      // Reproduce the reported sticky-Shift flow: clicking a region can retain
-      // the editor's sketch selection, which Extrude Profiles must reject.
-      await editor.selectText('sketch(on = XZ)')
-      // The Extrude tooltip can cover the upper part of this region in WebKit.
-      const [selectProfile] = await scene.makeSelectionHelpers({
-        kind: 'face',
-        index: 0,
-        stream: { x: 0.38, y: 0.6, format: 'ratio' },
-      })
-      await page.keyboard.down('Shift')
-      try {
-        await selectProfile()
-        await expect(modelingDialog.selection('Profiles')).toHaveText(
-          '1 region'
-        )
-      } finally {
-        await page.keyboard.up('Shift')
-      }
-      await expect(modelingDialog.submitButton).toBeEnabled()
-      await expect(modelingDialog.selection('Profiles')).not.toBeFocused()
-      await scene.waitForExecutionDoneAfter(async () => {
-        await page.keyboard.press('Enter')
-        await expect(modelingDialog.locator).not.toBeAttached()
-      })
-      await editor.expectEditor.toContain('extrude(region001, length = 5)')
-      await expect(editor.activeLine).toHaveText(
-        'extrude001 = extrude(region001, length = 5)'
-      )
+    await homePage.goToModelingScene()
+    await scene.settled()
+    await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
+    await scene.moveCameraTo({ x: 0, y: -100, z: 0 })
+    await editor.selectText('sketch(on = XZ)')
+    await toolbar.extrudeButton.click()
+    await expect(modelingDialog.selection('Profiles')).toBeFocused()
+    await expect(modelingDialog.selection('Profiles')).toHaveText(
+      'Select in the scene'
+    )
+    await expect(modelingDialog.submitButton).toBeDisabled()
+    // Reproduce the reported sticky-Shift flow: clicking a region can retain
+    // the editor's sketch selection, which Extrude Profiles must reject.
+    await editor.selectText('sketch(on = XZ)')
+    // The Extrude tooltip can cover the upper part of this region in WebKit.
+    const [selectProfile] = await scene.makeSelectionHelpers({
+      kind: 'face',
+      index: 0,
+      stream: { x: 0.38, y: 0.6, format: 'ratio' },
     })
-  }
+    await page.keyboard.down('Shift')
+    try {
+      await selectProfile()
+      await expect(modelingDialog.selection('Profiles')).toHaveText('1 region')
+    } finally {
+      await page.keyboard.up('Shift')
+    }
+    await expect(modelingDialog.submitButton).toBeEnabled()
+    await expect(modelingDialog.selection('Profiles')).not.toBeFocused()
+    await scene.waitForExecutionDoneAfter(async () => {
+      await page.keyboard.press('Enter')
+      await expect(modelingDialog.locator).not.toBeAttached()
+    })
+    await editor.expectEditor.toContain('extrude(region001, length = 5)')
+    await expect(editor.activeLine).toHaveText(
+      'extrude001 = extrude(region001, length = 5)'
+    )
+  })
 
   test(
     'Command palette opens Extrude dialog with variable and optional inputs',
-    { tag: '@localRenderer' },
+    { tag: '@vcr' },
     async ({ homePage, scene, editor, cmdBar, modelingDialog }) => {
       await homePage.goToModelingScene()
       await scene.settled()
@@ -111,7 +107,7 @@ sketch001 = sketch(on = XZ) {
 
   test(
     'Can cancel a modeling dialog with an unfinished optional input',
-    { tag: '@localRenderer' },
+    { tag: '@vcr' },
     async ({ homePage, scene, editor, cmdBar, modelingDialog }) => {
       await homePage.goToModelingScene()
       await scene.settled()
@@ -139,7 +135,7 @@ sketch001 = sketch(on = XZ) {
 
   test(
     'Preserves an Extrude draft while hiding an obstruction',
-    { tag: '@localRenderer' },
+    { tag: '@vcr' },
     async ({ page, homePage, scene, editor, toolbar, modelingDialog }) => {
       const code = `@settings(kclVersion = 3.0)
 sketch001 = sketch(on = XY) {
@@ -197,7 +193,7 @@ obstruction = extrude(region002, length = 20mm)`
 
   test(
     'Uses dialogs for supported modeling commands',
-    { tag: '@localRenderer' },
+    { tag: '@vcr' },
     async ({ page, homePage, scene, editor, toolbar, modelingDialog }) => {
       await homePage.goToModelingScene()
       await scene.settled()
@@ -281,7 +277,7 @@ obstruction = extrude(region002, length = 20mm)`
 
   test(
     'Keeps Boolean target and tool selections when switching collectors',
-    { tag: '@localRenderer' },
+    { tag: '@vcr' },
     async ({ homePage, scene, editor, toolbar, modelingDialog }) => {
       const bodiesCode = `${profileCode}
 body001 = extrude(region001, length = 10mm)
@@ -314,7 +310,7 @@ body002 = clone(body001)
 
   test(
     'Creates and edits Extrude without losing collapsed fields or selection drafts',
-    { tag: '@localRenderer' },
+    { tag: '@vcr' },
     async ({ page, homePage, scene, editor, toolbar, modelingDialog }) => {
       await page.setBodyDimensions({ width: 1200, height: 1000 })
       await homePage.goToModelingScene()

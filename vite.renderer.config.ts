@@ -10,8 +10,8 @@ import {
   createCustomLogger,
   indexHtmlCsp,
   isIgnoredWatchPath,
-  pluginExposeRenderer,
 } from './vite.base.config'
+import { wasmFactory } from './vite.wasm-factory'
 
 // https://vitejs.dev/config
 export default defineConfig((env) => {
@@ -53,14 +53,14 @@ export default defineConfig((env) => {
         'vite-plugin-node-polyfills/shims/global',
         'vite-plugin-node-polyfills/shims/process',
       ],
-      esbuildOptions: { target: 'es2022' },
+      rolldownOptions: { platform: 'browser', transform: { target: 'es2022' } },
     },
     plugins: [
+      wasmFactory(),
       nodePolyfills({
         include: ['path'],
       }),
       indexHtmlCsp(mode !== 'development'),
-      pluginExposeRenderer(name),
       viteTsconfigPaths(),
       lezer(),
       // Needed for electron-builder (in npm run tronb:vite scripts)
@@ -72,7 +72,8 @@ export default defineConfig((env) => {
       }),
     ],
     worker: {
-      plugins: () => [viteTsconfigPaths()],
+      format: 'es',
+      plugins: () => [wasmFactory(), viteTsconfigPaths()],
     },
     resolve: {
       preserveSymlinks: true,

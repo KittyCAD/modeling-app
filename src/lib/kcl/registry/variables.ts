@@ -8,7 +8,7 @@ import { executionContext } from '@src/lib/executors/context'
 import type { ExecutorsService } from '@src/lib/executors/registry/contract'
 import type { KclExecutionCapability } from '@src/lib/kcl/execution/executor'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
-import { evaluateVariables } from '@src/lib/kcl/variables/evaluate'
+import { evaluateVariables } from '@src/lib/kcl/execution/runtime'
 import {
   VariablesEditorView,
   type VariablesState,

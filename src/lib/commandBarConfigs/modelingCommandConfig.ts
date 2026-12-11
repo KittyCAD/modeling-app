@@ -4,9 +4,11 @@ import type {
   OutputFormat3d,
   UnitLength,
 } from '@kittycad/lib'
+import type { Export3dFormat } from '@rust/kcl-lib/bindings/ModelingCmd'
 
 import { angleLengthInfo } from '@src/components/Toolbar/angleLengthInfo'
 import { findUniqueName } from '@src/lang/create'
+import { validateGdtText } from '@src/lib/gdtTextValidation'
 import { createModelingCodemodReviewValidation } from '@src/lang/modifyAst/modelingCodemod'
 import { validateSolidEdgeSelections } from '@src/lang/modifyAst/validateSolidEdgeSelections'
 import { transformAstSketchLines } from '@src/lang/std/sketchcombos'
@@ -24,6 +26,7 @@ import {
 } from '@src/lib/commandBarConfigs/modelingCommandStdLibCommands'
 import type {
   CommandArgumentConfig,
+  CommandArgumentOption,
   KclCommandValue,
   StateMachineCommandSetConfig,
 } from '@src/lib/commandTypes'
@@ -80,29 +83,14 @@ export type { HelixModes } from '@src/lib/commandBarConfigs/modelingCommandStdLi
 
 type OutputFormat = OutputFormat3d
 type OutputTypeKey = OutputFormat['type']
+type ExportType = Export3dFormat['type']
 type ExtractStorageTypes<T> = T extends { storage?: infer U }
   ? NonNullable<U>
   : never
 type StorageUnion = ExtractStorageTypes<OutputFormat>
-type ExportOptionalArg = 'up' | 'scale'
 
-const exportOptionalArgSupportByType: Partial<
-  Record<OutputTypeKey, Partial<Record<ExportOptionalArg, boolean>>>
-> = {
-  gltf: {
-    up: false,
-    scale: false,
-  },
-}
-
-function isExportOptionalArgSupported(
-  exportType: unknown,
-  arg: ExportOptionalArg
-): boolean {
-  if (typeof exportType !== 'string') return true
-  const supportByArg =
-    exportOptionalArgSupportByType[exportType as OutputTypeKey]
-  return supportByArg?.[arg] ?? true
+function supportsExportOrientationAndScale(exportType: unknown): boolean {
+  return exportType !== 'gltf' && exportType !== 'sldprt'
 }
 
 export const EXTRUSION_RESULTS = [
@@ -265,7 +253,7 @@ const isEditingNodeSelection = (context: {
 export type ModelingCommandSchema = {
   'Enter sketch': { forceNewSketch?: boolean }
   Export: {
-    type: OutputTypeKey
+    type: ExportType
     storage?: StorageUnion
     schema?: StepSchema
     up?: AxisDirectionPair['axis']
@@ -478,14 +466,24 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         inputType: 'options',
         defaultValue: 'gltf',
         required: true,
-        options: [
-          { name: 'glTF', isCurrent: true, value: 'gltf' },
-          { name: 'OBJ', isCurrent: false, value: 'obj' },
-          { name: 'STL', isCurrent: false, value: 'stl' },
-          { name: 'STEP', isCurrent: false, value: 'step' },
-          { name: 'PLY', isCurrent: false, value: 'ply' },
-          { name: '3DM', isCurrent: false, value: 'rhino' },
-        ],
+        options: (_, context) => {
+          const options: CommandArgumentOption<ExportType>[] = [
+            { name: 'glTF', isCurrent: true, value: 'gltf' },
+            { name: 'OBJ', isCurrent: false, value: 'obj' },
+            { name: 'STL', isCurrent: false, value: 'stl' },
+            { name: 'STEP', isCurrent: false, value: 'step' },
+            { name: 'PLY', isCurrent: false, value: 'ply' },
+            { name: '3DM', isCurrent: false, value: 'rhino' },
+          ]
+          if (context?.canExportSolidWorks?.()) {
+            options.push({
+              name: 'SLDPRT',
+              isCurrent: false,
+              value: 'sldprt',
+            })
+          }
+          return options
+        },
       },
       storage: {
         inputType: 'options',
@@ -575,9 +573,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         required: false,
         prepopulate: true,
         hidden: (commandContext) =>
-          !isExportOptionalArgSupported(
-            commandContext.argumentsToSubmit.type,
-            'up'
+          !supportsExportOrientationAndScale(
+            commandContext.argumentsToSubmit.type
           ),
         defaultValue: 'z',
         options: (commandContext) => {
@@ -599,9 +596,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         required: false,
         prepopulate: true,
         hidden: (commandContext) =>
-          !isExportOptionalArgSupported(
-            commandContext.argumentsToSubmit.type,
-            'scale'
+          !supportsExportOrientationAndScale(
+            commandContext.argumentsToSubmit.type
           ),
         defaultValue: (commandContext) => {
           const machineContext =
@@ -2076,6 +2072,10 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             hidden: isEditingNodeSelection,
           },
           name: {
+            validation: ({ data }) =>
+              validateGdtText({
+                data: typeof data === 'string' ? data : data.name,
+              }),
             defaultValue: (_, modelingContext) =>
               modelingContext
                 ? getNextAvailableDatumName(modelingContext.kclManager.ast)
@@ -2156,7 +2156,14 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
-            selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
+            selectionTypes: [
+              'cap',
+              'wall',
+              'edgeCut',
+              'segment',
+              'sweepEdge',
+              'enginePrimitiveEdge',
+            ],
             multiple: true,
             required: true,
             hidden: isEditingNodeSelection,
@@ -2167,6 +2174,11 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             defaultValue: undefined,
           },
           ...gdtFrameArgOverrides,
+          framePosition: { defaultValue: undefined },
+          framePlane: {
+            ...gdtFrameDisplayArgOverrides.framePlane,
+            defaultValue: undefined,
+          },
         },
       }
     ),
@@ -2356,6 +2368,10 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           },
           annotation: {
             inputType: 'text',
+            validation: ({ data }) =>
+              validateGdtText({
+                data: typeof data === 'string' ? data : data.annotation,
+              }),
             defaultValue: 'BREAK ALL SHARP EDGES',
           },
           ...gdtFrameDisplayArgOverrides,
@@ -2376,6 +2392,10 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         overrides: {
           note: {
             inputType: 'text',
+            validation: ({ data }) =>
+              validateGdtText({
+                data: typeof data === 'string' ? data : data.note,
+              }),
             defaultValue: 'Note:',
           },
           framePosition: gdtFrameDisplayArgOverrides.framePosition,
@@ -2474,3 +2494,10 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
 }
 
 // TODO: update modelingMachineCommandConfig with satisfies?
+
+/** Both machine hosts apply the same machine-API visibility policy. */
+export function modelingCommandsForMachineApi(enabled: boolean) {
+  if (enabled) return modelingMachineCommandConfig
+  const { Make: _make, ...commands } = modelingMachineCommandConfig
+  return commands
+}

@@ -8,6 +8,7 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import type {
   EditorTabIndicator,
   EditorsService,
+  EditorNaming,
 } from '@src/lib/editors/registry/contract'
 import { EditorView } from '@src/lib/editors/EditorView'
 import { TabViewPicker } from '@src/components/TabViewPicker'
@@ -17,6 +18,8 @@ import type { AreaTypeComponentProps } from '@src/lib/layout'
 import { useEffect, useRef, useState } from 'react'
 import styles from './EditorsPane.module.css'
 
+import { EditorPathInput } from '@src/lib/editors/EditorPathInput'
+
 /**
  * The registry owns the views; each tab owns a view instance, while its backing document can be shared.
  * TODO: Consolidate this pane with `LayoutType.Panes` once it supports labeled tabs
@@ -25,16 +28,19 @@ import styles from './EditorsPane.module.css'
 export function EditorsPane({
   editors: service,
   indicators,
+  naming,
   layout,
   onClose,
   onOpenEditor,
 }: Pick<AreaTypeComponentProps, 'layout' | 'onClose'> & {
+  naming?: EditorNaming
   editors: EditorsService
   indicators?: ReadonlySignal<readonly EditorTabIndicator[]>
   onOpenEditor?: () => void
 }) {
   useSignals()
   const views = service.views.value
+  const viewToReveal = service.viewToReveal.value
   const previousViews = useRef(views)
   const [activeId, setActiveId] = useState<symbol | null>(
     () => views.at(-1)?.id ?? null
@@ -56,6 +62,14 @@ export function EditorsPane({
       )
     })
   }, [views])
+
+  useEffect(() => {
+    if (
+      viewToReveal &&
+      service.views.peek().some(({ id }) => id === viewToReveal.id)
+    )
+      setActiveId(viewToReveal.id)
+  }, [service, viewToReveal])
 
   const tabIndicators = [...(indicators?.value ?? [])].sort(
     (a, b) => (a.order ?? 0) - (b.order ?? 0)
@@ -83,7 +97,7 @@ export function EditorsPane({
               onClick={() => {
                 const editor = service.createEditor()
                 if (trap(editor)) return
-                const view = service.createView(editor, 'editors.code')
+                const view = service.createView(editor)
                 if (trap(view)) service.closeEditor(editor.id)
               }}
             >
@@ -123,6 +137,9 @@ export function EditorsPane({
         onChange={setActiveId}
         items={views.map((instance) => {
           const editor = instance.editor
+          const request = naming?.state(editor).value
+          const namingViewId =
+            request?.viewId ?? views.find((view) => view.editor === editor)?.id
           return {
             id: instance.id,
             label: (
@@ -133,10 +150,32 @@ export function EditorsPane({
                     : 'Untitled'}
                 </span>
                 {tabIndicators.map(({ id, component: Indicator }) => (
-                  <Indicator key={id} editor={editor} />
+                  <Indicator key={id} editor={editor} instance={instance} />
                 ))}
               </span>
             ),
+            onFocus: () => naming?.focus(editor, instance.id),
+            onDoubleClick: naming
+              ? () => {
+                  trap(naming.rename(editor, instance.id))
+                }
+              : undefined,
+            labelEditor:
+              naming && request && namingViewId === instance.id ? (
+                <EditorPathInput
+                  editor={editor}
+                  naming={naming}
+                  onFinish={() => {
+                    const codeView = instance.codeView.peek()
+                    if (
+                      codeView &&
+                      instance.element.peek()?.contains(codeView.dom)
+                    )
+                      codeView.focus()
+                    else instance.element.peek()?.focus()
+                  }}
+                />
+              ) : undefined,
             title: editor.src.value ?? 'Untitled',
             accessory: (
               <TabViewPicker

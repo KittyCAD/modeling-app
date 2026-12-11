@@ -10,9 +10,6 @@ import { PROJECT_THUMBNAIL_SIZE } from '@src/lib/screenshot'
 import type { PlaneVisibilityMap } from '@src/machines/modelingSharedTypes'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
-// The default planes are shown or hidden about 200 ms after an execution, so
-// the thumbnail waits for them, like the streamed one does.
-const THUMBNAIL_DELAY_MS = 500
 // How often the pending command count is read, as the status bar's tooltip does.
 const PENDING_COMMAND_POLL_MS = 100
 
@@ -44,6 +41,7 @@ export const LocalWebGPUSceneView = ({
   } = props
   const containerRef = useRef<HTMLDivElement>(null)
   const rendererRef = useRef<LocalRenderer | null>(null)
+  const thumbnailFrame = useRef<number | undefined>(undefined)
   const latestPropsRef = useRef(props)
   const isExecuting = host.executing.value
   const [isAwaitingModel, setIsAwaitingModel] = useState(false)
@@ -65,21 +63,41 @@ export const LocalWebGPUSceneView = ({
     }
   }, [isExecuting, host])
 
+  const cancelThumbnail = useCallback(() => {
+    if (thumbnailFrame.current !== undefined) {
+      cancelAnimationFrame(thumbnailFrame.current)
+      thumbnailFrame.current = undefined
+    }
+  }, [])
+
   const handleModelLoadSettled = useCallback(
     (isNewModel?: boolean) => {
       if (!host.executing.value) {
         setIsAwaitingModel(false)
       }
+      cancelThumbnail()
       const renderer = rendererRef.current
       const captureThumbnail = host.captureThumbnail
-      if (isNewModel && renderer && captureThumbnail) {
-        setTimeout(() => {
-          if (rendererRef.current !== renderer) return
+      if (!isNewModel || !renderer || !captureThumbnail) return
+
+      const generation = host.sceneGeneration.peek()
+      // The renderer has queued its viewport frame. Give the browser a paint
+      // before doing the synchronous thumbnail draw and readback.
+      thumbnailFrame.current = requestAnimationFrame(() => {
+        thumbnailFrame.current = requestAnimationFrame(() => {
+          thumbnailFrame.current = undefined
+          if (
+            rendererRef.current !== renderer ||
+            host.executing.peek() ||
+            host.sceneGeneration.peek() !== generation ||
+            host.captureThumbnail !== captureThumbnail
+          )
+            return
           renderer.readFrame(captureThumbnail, PROJECT_THUMBNAIL_SIZE)
-        }, THUMBNAIL_DELAY_MS)
-      }
+        })
+      })
     },
-    [host]
+    [cancelThumbnail, host]
   )
 
   useEffect(() => {
@@ -97,6 +115,7 @@ export const LocalWebGPUSceneView = ({
     host.sceneInfra.localRenderer = renderer
 
     return () => {
+      cancelThumbnail()
       if (rendererRef.current === renderer) {
         rendererRef.current = null
       }
@@ -105,7 +124,7 @@ export const LocalWebGPUSceneView = ({
       }
       renderer.dispose()
     }
-  }, [handleModelLoadSettled, host])
+  }, [cancelThumbnail, handleModelLoadSettled, host])
 
   useEffect(() => {
     rendererRef.current?.setTheme(theme)

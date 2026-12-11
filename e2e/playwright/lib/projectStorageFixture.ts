@@ -14,7 +14,7 @@ import {
   mockClientErrorReports,
   setup,
   waitForAppLoad,
-} from '@e2e/playwright/test-utils'
+} from '@e2e/playwright/lib/appSetup'
 import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
 import {
   getDefaultCloudProjectLibrarySetting,

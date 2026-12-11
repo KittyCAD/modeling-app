@@ -10,7 +10,7 @@ const test = appTest.extend({
 
 test.describe(
   'browser filesystem path resolution',
-  { tag: ['@web', '@browsers', '@localRenderer'] },
+  { tag: ['@web', '@browsers'] },
   () => {
     test('keeps top-level and overlapping directory names distinct', async ({
       fs,

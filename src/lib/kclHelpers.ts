@@ -12,10 +12,17 @@ import {
 import type { KclExpression } from '@src/lib/commandTypes'
 import type RustContext from '@src/lib/rustContext'
 import { err } from '@src/lib/trap'
-import { roundOff } from '@src/lib/utils'
 import type { Vector2 } from 'three'
 
 export const DUMMY_VARIABLE_NAME = '__result__'
+
+/** Command input evaluation needs model memory and WASM, not ownership of the modeling runtime. */
+export type KclExpressionRuntime = Pick<
+  RustContext,
+  | 'wasmInstancePromise'
+  | 'evaluateExpression'
+  | 'waitForAllEngineModelingCommands'
+>
 
 // Type guard for number value items
 type KclNumber<T = KclValueView> = T extends { type: 'Number' } ? T : never
@@ -37,7 +44,7 @@ function isStringValueItem(item: KclValueView): item is KclString {
  */
 export async function getCalculatedKclExpressionValue(
   value: string,
-  rustContext: RustContext,
+  rustContext: KclExpressionRuntime,
   options?: {
     allowArrays?: boolean
     allowStringArrays?: boolean
@@ -152,7 +159,7 @@ export async function getCalculatedKclExpressionValue(
 
 export async function stringToKclExpression(
   value: string,
-  providedRustContext: RustContext,
+  providedRustContext: KclExpressionRuntime,
   options?: {
     allowArrays?: boolean
     allowStringArrays?: boolean
@@ -201,12 +208,12 @@ export function applyVectorToPoint2D(
   return {
     x: {
       type: 'Var',
-      value: roundOff(xValue.value + vector.x),
+      value: xValue.value + vector.x,
       units: forceSuffix(xValue.units),
     },
     y: {
       type: 'Var',
-      value: roundOff(yValue.value + vector.y),
+      value: yValue.value + vector.y,
       units: forceSuffix(yValue.units),
     },
   }

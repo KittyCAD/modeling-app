@@ -4,12 +4,14 @@ import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import {
   createKclRuntime,
+  evaluateVariables,
   type KclRuntime,
 } from '@src/lib/kcl/execution/runtime'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import * as wasmRuntime from '@src/lib/wasmRuntime'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 
 let wasm: ModuleType
@@ -22,6 +24,7 @@ beforeAll(async () => {
 })
 afterEach(async () => {
   await Promise.all(runtimes.splice(0).map((runtime) => runtime.dispose()))
+  vi.restoreAllMocks()
 })
 function snapshot(code: string, imports: Record<string, string> = {}) {
   return {
@@ -46,6 +49,7 @@ async function runtime(
 ) {
   const engine = {
     engineSessionId: undefined,
+    geometryOnly: false,
     startNewSession: vi.fn(async () => {}),
     trackExecution: () => () => {},
     waitForAllModelingCommands: async () => [],
@@ -141,25 +145,30 @@ it('serializes native exports with execution and waits for borrowed memory befor
   const execution = Promise.withResolvers<undefined>()
   const exporting = Promise.withResolvers<undefined>()
   const events: string[] = []
-  class Context extends wasm.Context {
-    async execute(
-      ...args: Parameters<InstanceType<ModuleType['Context']>['execute']>
-    ) {
-      events.push('execute')
-      await execution.promise
-      return super.execute(...args)
+  const create = wasmRuntime.createNativeContext
+  vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
+    (...args) => {
+      const context = create(...args)
+      const execute = context.execute.bind(context)
+      const free = context.free.bind(context)
+      vi.spyOn(context, 'execute').mockImplementation(async (...args) => {
+        events.push('execute')
+        await execution.promise
+        return execute(...args)
+      })
+      vi.spyOn(context, 'export').mockImplementation(async () => {
+        events.push('export')
+        await exporting.promise
+        return []
+      })
+      vi.spyOn(context, 'free').mockImplementation(() => {
+        events.push('free')
+        free()
+      })
+      return context
     }
-    async export() {
-      events.push('export')
-      await exporting.promise
-      return []
-    }
-    free() {
-      events.push('free')
-      super.free()
-    }
-  }
-  const model = await runtime({ ...wasm, Context })
+  )
+  const model = await runtime()
   const run = model.execute(
     snapshot('@settings(kclVersion = 3.0)\nanswer = 42')
   )
@@ -237,24 +246,48 @@ it('reapplies streamed backface settings without changing the native scene gener
   expect(model.state.peek().engineSceneGeneration).toBe(generation)
 })
 
+it('publishes file units and execution timing independently for each scene', async () => {
+  const first = await runtime(),
+    second = await runtime()
+  await first.execute(
+    snapshot('@settings(kclVersion = 3.0, defaultLengthUnit = in)\nanswer = 42')
+  )
+  await second.execute(
+    snapshot('@settings(kclVersion = 3.0, defaultLengthUnit = mm)\nanswer = 5')
+  )
+  expect(first.fileSettings.peek().defaultLengthUnit).toBe('in')
+  expect(second.fileSettings.peek().defaultLengthUnit).toBe('mm')
+  expect(first.ast.peek()).not.toBeNull()
+  expect(first.executionElapsedMs.peek()).toBeGreaterThanOrEqual(0)
+  expect(first.executing.peek()).toBe(false)
+  await first.execute(snapshot('@settings(kclVersion = 3.0)\nanswer = 43'))
+  expect(first.fileSettings.peek().defaultLengthUnit).toBe('mm')
+  expect(first.executionRevision.peek()).toBe(2)
+  expect(second.executionRevision.peek()).toBe(1)
+})
+
 it.each(['execute', 'drain'] as const)(
   'preserves a rejected Error from %s, releases tracking, and accepts the next run',
   async (stage) => {
     const failure = new Error('The engine operation failed')
     let failNext = true
-    class Context extends wasm.Context {
-      async execute(
-        ...args: Parameters<InstanceType<ModuleType['Context']>['execute']>
-      ) {
-        if (stage === 'execute' && failNext) {
-          failNext = false
-          throw failure
-        }
-        return super.execute(...args)
-      }
-    }
     const stopTracking = vi.fn()
-    const model = await runtime({ ...wasm, Context }, createSettings(), [], {
+    const create = wasmRuntime.createNativeContext
+    vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
+      (...args) => {
+        const context = create(...args)
+        const execute = context.execute.bind(context)
+        vi.spyOn(context, 'execute').mockImplementation(async (...args) => {
+          if (stage === 'execute' && failNext) {
+            failNext = false
+            throw failure
+          }
+          return execute(...args)
+        })
+        return context
+      }
+    )
+    const model = await runtime(wasm, createSettings(), [], {
       trackExecution: () => stopTracking,
       waitForAllModelingCommands: async () => {
         if (stage === 'drain' && failNext) {
@@ -317,24 +350,29 @@ it('waits for native execution and command draining before closing, without publ
   const execution = Promise.withResolvers<undefined>()
   const commands = Promise.withResolvers<undefined>()
   const calls: string[] = []
-  class Context extends wasm.Context {
-    async execute(
-      ...args: Parameters<InstanceType<ModuleType['Context']>['execute']>
-    ) {
-      calls.push('execute')
-      await execution.promise
-      return super.execute(...args)
+  const create = wasmRuntime.createNativeContext
+  vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
+    (...args) => {
+      const context = create(...args)
+      const execute = context.execute.bind(context)
+      const free = context.free.bind(context)
+      vi.spyOn(context, 'execute').mockImplementation(async (...args) => {
+        calls.push('execute')
+        await execution.promise
+        return execute(...args)
+      })
+      vi.spyOn(context, 'export').mockImplementation(async () => {
+        calls.push('export')
+        return []
+      })
+      vi.spyOn(context, 'free').mockImplementation(() => {
+        calls.push('free')
+        free()
+      })
+      return context
     }
-    async export() {
-      calls.push('export')
-      return []
-    }
-    free() {
-      calls.push('free')
-      super.free()
-    }
-  }
-  const model = await runtime({ ...wasm, Context }, createSettings(), [], {
+  )
+  const model = await runtime(wasm, createSettings(), [], {
     trackExecution: () => () => calls.push('stop'),
     waitForAllModelingCommands: async () => {
       calls.push('drain')
@@ -371,4 +409,286 @@ it('waits for native execution and command draining before closing, without publ
     execution.resolve(undefined)
     commands.resolve(undefined)
   }
+})
+
+it('captures native settings before waiting behind an earlier execution', async () => {
+  const settings = createSettings()
+  settings.modeling.defaultUnit.user = 'mm'
+  const pending = Promise.withResolvers<undefined>()
+  const configurations: object[] = []
+  const create = wasmRuntime.createNativeContext
+  vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
+    (...args) => {
+      const context = create(...args)
+      const execute = context.execute.bind(context)
+      vi.spyOn(context, 'execute').mockImplementation(async (...args) => {
+        configurations.push(JSON.parse(args[2]))
+        if (configurations.length === 1) await pending.promise
+        return execute(...args)
+      })
+      return context
+    }
+  )
+  const model = await runtime(wasm, settings)
+  const source = snapshot('@settings(kclVersion = 3.0)\nanswer = 42')
+  const first = model.execute(source)
+  await vi.waitFor(() => expect(configurations).toHaveLength(1))
+  settings.modeling.defaultUnit.user = 'in'
+  const queued = model.execute(source)
+  settings.modeling.defaultUnit.user = 'mm'
+  pending.resolve(undefined)
+  await Promise.all([first, queued])
+  expect(configurations).toMatchObject([
+    { settings: { modeling: { base_unit: 'mm' } } },
+    { settings: { modeling: { base_unit: 'in' } } },
+  ])
+})
+
+it('evaluates Variables from captured imports without exposing a native context', async () => {
+  const settings = createTestKclExecutionSettings(() => createSettings())
+  const input = snapshot(
+    '@settings(kclVersion = 3.0)\nimport width from "dimensions.kcl"\nanswer = width * 2',
+    {
+      '/model/dimensions.kcl': '@settings(kclVersion = 3.0)\nexport width = 21',
+    }
+  )
+  expect(Reflect.has(wasm, 'Context')).toBe(false)
+  const evaluate = () =>
+    evaluateVariables(
+      input,
+      Promise.resolve(wasm),
+      settings.configuration.peek(),
+      new AbortController().signal
+    )
+  const first = await evaluate()
+  if (first instanceof Error) return expect.fail(first.message)
+  expect(first.variables.answer).toMatchObject({ type: 'Number', value: 42 })
+  input.files.set(
+    '/model/dimensions.kcl',
+    new TextEncoder().encode('@settings(kclVersion = 3.0)\nexport width = 22')
+  )
+  const second = await evaluate()
+  if (second instanceof Error) return expect.fail(second.message)
+  expect(second.variables.answer).toMatchObject({ type: 'Number', value: 44 })
+})
+
+it('waits for borrowed legacy work before freeing the native context and rejects later borrows', async () => {
+  const freed = vi.fn()
+  const create = wasmRuntime.createNativeContext
+  vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
+    (...args) => {
+      const context = create(...args)
+      const free = context.free.bind(context)
+      vi.spyOn(context, 'free').mockImplementation(() => {
+        freed()
+        free()
+      })
+      return context
+    }
+  )
+  const model = await runtime()
+  const started = Promise.withResolvers<undefined>(),
+    release = Promise.withResolvers<undefined>()
+  const work = model.nativeContextHost.run(async () => {
+    started.resolve(undefined)
+    await release.promise
+  })
+  await started.promise
+  const closing = model.dispose()
+  expect(freed).not.toHaveBeenCalled()
+  release.resolve(undefined)
+  await work
+  await closing
+  expect(freed).toHaveBeenCalledOnce()
+  await expect(model.nativeContextHost.create()).rejects.toThrow('closed')
+  await expect(model.nativeContextHost.run(async () => {})).rejects.toThrow(
+    'closed'
+  )
+})
+
+it('delivers replies during queued work and waits for pending replies before freeing native memory', async () => {
+  const freed = vi.fn()
+  const create = wasmRuntime.createNativeContext
+  vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
+    (...args) => {
+      const context = create(...args)
+      const free = context.free.bind(context)
+      vi.spyOn(context, 'free').mockImplementation(() => {
+        freed()
+        free()
+      })
+      return context
+    }
+  )
+  const model = await runtime()
+  const operationStarted = Promise.withResolvers<undefined>()
+  const releaseOperation = Promise.withResolvers<undefined>()
+  const releaseResponse = Promise.withResolvers<undefined>()
+  const responseStarted = Promise.withResolvers<undefined>()
+  const work = model.nativeContextHost.run(async () => {
+    operationStarted.resolve(undefined)
+    await releaseOperation.promise
+  })
+  try {
+    await operationStarted.promise
+    const closing = model.dispose()
+    const response = model.nativeContextHost.deliverResponse(async () => {
+      responseStarted.resolve(undefined)
+      await releaseResponse.promise
+    })
+    await responseStarted.promise
+    expect(freed).not.toHaveBeenCalled()
+    releaseOperation.resolve(undefined)
+    await work
+    expect(freed).not.toHaveBeenCalled()
+    releaseResponse.resolve(undefined)
+    await Promise.all([response, closing])
+    expect(freed).toHaveBeenCalledOnce()
+    await expect(
+      model.nativeContextHost.deliverResponse(async () => {})
+    ).rejects.toThrow('closed')
+  } finally {
+    releaseOperation.resolve(undefined)
+    releaseResponse.resolve(undefined)
+  }
+})
+
+it('skips acknowledged machine edits but waits for their owner before executing changed imports', async () => {
+  const execute = vi.fn()
+  const create = wasmRuntime.createNativeContext
+  vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
+    (...args) => {
+      const context = create(...args)
+      const run = context.execute.bind(context)
+      vi.spyOn(context, 'execute').mockImplementation((...args) => {
+        execute()
+        return run(...args)
+      })
+      return context
+    }
+  )
+  const model = await runtime()
+  const code =
+    '@settings(kclVersion = 3.0)\nimport width from "dimensions.kcl"\nanswer = width * 3'
+  await model.execute(
+    snapshot(code, {
+      '/model/dimensions.kcl': '@settings(kclVersion = 3.0)\nexport width = 7',
+    })
+  )
+  const release = Promise.withResolvers<undefined>()
+  let releaseLease = () => {}
+  const invalidated = vi.fn(async () => {
+    await release.promise
+    releaseLease()
+  })
+  const lease = model.borrowModel(invalidated)
+  if (lease instanceof Error) throw lease
+  releaseLease = lease.release
+  try {
+    const edited = code.replace('width * 3', 'width * 4')
+    lease.source(edited)
+    await model.execute(
+      snapshot(edited, {
+        '/model/dimensions.kcl':
+          '@settings(kclVersion = 3.0)\nexport width = 7',
+      })
+    )
+    expect(execute).toHaveBeenCalledOnce()
+    const rerun = model.execute(
+      snapshot(edited, {
+        '/model/dimensions.kcl':
+          '@settings(kclVersion = 3.0)\nexport width = 21',
+      })
+    )
+    await vi.waitFor(() => expect(invalidated).toHaveBeenCalledOnce())
+    expect(execute).toHaveBeenCalledOnce()
+    release.resolve(undefined)
+    expect((await rerun).variables.answer).toMatchObject({
+      type: 'Number',
+      value: 84,
+    })
+    lease.source('stale source')
+    expect(
+      new TextDecoder().decode(
+        model.sources.peek()?.files.get('/model/main.kcl')
+      )
+    ).toBe(edited)
+  } finally {
+    release.resolve(undefined)
+    lease.release()
+  }
+})
+
+it('uses a retained configuration when deciding whether an editing owner can reuse its native model', async () => {
+  const settings = createSettings()
+  settings.modeling.defaultUnit.user = 'mm'
+  const configurations: object[] = []
+  const create = wasmRuntime.createNativeContext
+  vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
+    (...args) => {
+      const context = create(...args)
+      const run = context.execute.bind(context)
+      vi.spyOn(context, 'execute').mockImplementation((...args) => {
+        configurations.push(JSON.parse(args[2]))
+        return run(...args)
+      })
+      return context
+    }
+  )
+  const model = await runtime(wasm, settings)
+  const source = snapshot('@settings(kclVersion = 3.0)\nanswer = 42')
+  const millimeters = createTestKclExecutionSettings(
+    () => settings
+  ).configuration.peek()
+  await model.execute(source, millimeters)
+  settings.modeling.defaultUnit.user = 'in'
+  let release = () => {}
+  const invalidated = vi.fn(async () => release())
+  const lease = model.borrowModel(invalidated)
+  if (lease instanceof Error) throw lease
+  release = lease.release
+  // A refresh can retain the previous configuration while newer preferences exist.
+  await model.execute(source, millimeters)
+  expect(invalidated).not.toHaveBeenCalled()
+  expect(configurations).toHaveLength(1)
+  const inches = createTestKclExecutionSettings(
+    () => settings
+  ).configuration.peek()
+  await model.execute(source, inches)
+  expect(invalidated).toHaveBeenCalledOnce()
+  expect(configurations).toMatchObject([
+    { settings: { modeling: { base_unit: 'mm' } } },
+    { settings: { modeling: { base_unit: 'in' } } },
+  ])
+})
+
+it('releases a borrowed native context once when disposal is requested concurrently', async () => {
+  const freed = vi.fn()
+  const create = wasmRuntime.createNativeContext
+  vi.spyOn(wasmRuntime, 'createNativeContext').mockImplementationOnce(
+    (...args) => {
+      const context = create(...args)
+      const free = context.free.bind(context)
+      vi.spyOn(context, 'free').mockImplementation(() => {
+        freed()
+        if (freed.mock.calls.length === 1) free()
+      })
+      return context
+    }
+  )
+  const model = await runtime()
+  const pending = Promise.withResolvers<undefined>()
+  let release = () => {}
+  const lease = model.borrowModel(async () => {
+    await pending.promise
+    release()
+  })
+  if (lease instanceof Error) throw lease
+  release = lease.release
+  const first = model.dispose()
+  const second = model.dispose()
+  expect(freed).not.toHaveBeenCalled()
+  pending.resolve(undefined)
+  await Promise.all([first, second])
+  expect(freed).toHaveBeenCalledOnce()
 })

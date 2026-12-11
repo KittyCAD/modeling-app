@@ -1,34 +1,33 @@
-import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
-import { isNonNullable } from '@src/lib/utils'
-import toast from 'react-hot-toast'
 import type { ExecState } from '@src/lang/wasm'
-import { ZOOKEEPER_PROJECT_SIZE_WARNING_BYTES } from '@src/lib/zookeeper/constants'
-import { FILE_EXT } from '@src/lib/constants'
-import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
-import type { Project } from '@src/lib/project'
-import type { FileMeta } from '@src/lib/types'
-import { isErr } from '@src/lib/trap'
 import {
   isExcludedProjectPath,
   normalizeRelativePath as normalizeUploadRelativePath,
 } from '@src/lib/cloudProjects/runtime/paths'
-
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
-
-import fsZds from '@src/lib/fs-zds'
+import { FILE_EXT } from '@src/lib/constants'
+import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
+import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
-
+import fsZds from '@src/lib/fs-zds'
 import {
   appendGitignoreForDirectoryWithFs,
   createInitialGitignoreStackWithFs,
   fileOperationsGitignoreFs,
+  type GitignoreFs,
   type GitignoreStackEntry,
   isPathIgnoredByGitignore,
 } from '@src/lib/gitignore'
-
+import type { Project } from '@src/lib/project'
+import { isErr } from '@src/lib/trap'
+import type { FileMeta } from '@src/lib/types'
+import { isNonNullable } from '@src/lib/utils'
+import { ZOOKEEPER_PROJECT_SIZE_WARNING_BYTES } from '@src/lib/zookeeper/constants'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import toast from 'react-hot-toast'
 
-async function walkProjectFiles(
+export class ProjectFileWalkLimitError extends Error {}
+
+export async function walkProjectFiles(
   fileOperations: FileOperationsRegistryService,
   projectRoot: string,
   visit: (path: string, relativePath: string) => void | Promise<void>,
@@ -37,6 +36,10 @@ async function walkProjectFiles(
     normalize?: (path: string) => string
     skipMissing?: boolean
     includeIgnored?: boolean
+    gitignoreFs?: GitignoreFs
+    maxDepth?: number
+    maxEntries?: number
+    skipSymlinks?: boolean
   } = {}
 ) {
   await assertProjectPathWithoutSymlinks(
@@ -44,31 +47,63 @@ async function walkProjectFiles(
     projectRoot,
     projectRoot
   )
-  const gitignoreFs = fileOperationsGitignoreFs(fileOperations)
+  const gitignoreFs =
+    options.gitignoreFs ?? fileOperationsGitignoreFs(fileOperations)
   const normalize = options.normalize ?? normalizeRelativePath
-  const walk = async (directory: string, stack: GitignoreStackEntry[]) => {
+  let visitedEntries = 0
+  const walk = async (
+    directory: string,
+    stack: GitignoreStackEntry[],
+    depth: number
+  ) => {
     for (const entry of await fileOperations.readDirectory(directory)) {
-      if (options.exclude?.(entry)) continue
+      visitedEntries += 1
+      if (
+        options.maxEntries !== undefined &&
+        visitedEntries > options.maxEntries
+      ) {
+        return Promise.reject(
+          new ProjectFileWalkLimitError('Project has too many entries.')
+        )
+      }
+      if (options.exclude?.(entry)) {
+        continue
+      }
+      if (options.maxDepth !== undefined && depth + 1 > options.maxDepth) {
+        continue
+      }
       const path = fsZds.join(directory, entry)
       const relativePath = normalize(fsZds.relative(projectRoot, path))
       let isDirectory: boolean
       try {
-        const stat = await fileOperations.stat(path, { followSymlinks: false })
-        if (stat.kind === 'symlink')
+        const stat = await fileOperations.stat(path, {
+          followSymlinks: false,
+        })
+        if (stat.kind === 'symlink') {
+          if (options.skipSymlinks) {
+            continue
+          }
           return Promise.reject(
             new Error('Project files cannot traverse symbolic links.')
           )
+        }
         isDirectory = stat.kind === 'directory'
       } catch (error) {
-        if (options.skipMissing && error instanceof FileNotFound) continue
+        if (options.skipMissing && error instanceof FileNotFound) {
+          continue
+        }
         return Promise.reject(error)
       }
       if (
         !options.includeIgnored &&
         isPathIgnoredByGitignore(stack, relativePath, isDirectory)
-      )
+      ) {
         continue
+      }
       if (isDirectory) {
+        if (options.maxDepth !== undefined && depth + 1 >= options.maxDepth) {
+          continue
+        }
         await walk(
           path,
           await appendGitignoreForDirectoryWithFs(
@@ -76,7 +111,8 @@ async function walkProjectFiles(
             stack,
             path,
             projectRoot
-          )
+          ),
+          depth + 1
         )
       } else {
         await visit(path, relativePath)
@@ -85,7 +121,8 @@ async function walkProjectFiles(
   }
   await walk(
     projectRoot,
-    await createInitialGitignoreStackWithFs(gitignoreFs, projectRoot)
+    await createInitialGitignoreStackWithFs(gitignoreFs, projectRoot),
+    0
   )
 }
 
@@ -144,7 +181,9 @@ export async function collectProjectFilesForClone({
       projectRoot,
       editor.path
     )
-    if (!relative || isExcludedProjectPath(relative)) continue
+    if (!relative || isExcludedProjectPath(relative)) {
+      continue
+    }
     const relativePath = normalizeUploadRelativePath(relative)
     byPath.set(relativePath, {
       relativePath,
@@ -215,7 +254,9 @@ export const collectProjectFiles = async (args: {
         )
       : undefined
     const isSelectedFilePath = (absolutePath: string) => {
-      if (!args.selectedFilePath) return false
+      if (!args.selectedFilePath) {
+        return false
+      }
 
       return (
         normalizePathForComparison(absolutePath) === selectedAbsolutePath ||

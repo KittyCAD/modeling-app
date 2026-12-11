@@ -1,9 +1,11 @@
 import {
   closeOnboardingModalIfPresent,
   waitForAuthentication,
-} from '@e2e/playwright/test-utils'
+} from '@e2e/playwright/lib/appSetup'
 import type { Locator, Page } from '@playwright/test'
 import { expect } from '@playwright/test'
+import { goToHomePageFromModeling } from '@e2e/playwright/lib/projectSupport'
+import { getDefaultDirectoryProjectLibrarySetting } from '@src/lib/projectLibraries'
 
 interface ProjectCardState {
   title: string
@@ -73,19 +75,16 @@ export class HomePageFixture {
   private _serialiseProjectCards = async (): Promise<
     Array<ProjectCardState>
   > => {
-    const projectCards = await this.projectCard.all()
-    const projectCardStates: Array<ProjectCardState> = []
-    for (const projectCard of projectCards) {
-      const [title, fileCount] = await Promise.all([
-        projectCard.locator(this.projectCardTitle).textContent(),
-        projectCard.locator(this.projectCardFile).textContent(),
-      ])
-      projectCardStates.push({
-        title: title || '',
-        fileCount: Number(fileCount),
-      })
-    }
-    return projectCardStates
+    return this.projectCard.evaluateAll((cards) =>
+      cards.map((card) => ({
+        title:
+          card.querySelector('[data-testid="project-title"]')?.textContent ||
+          '',
+        fileCount: Number(
+          card.querySelector('[data-testid="project-file-count"]')?.textContent
+        ),
+      }))
+    )
   }
 
   /**
@@ -96,8 +95,10 @@ export class HomePageFixture {
     await this.projectsLoaded()
     await expect.poll(this._serialiseSortBy).toEqual(expectedState.sortBy)
 
-    for (const projectCard of expectedState.projectCards) {
-      await expect.poll(this._serialiseProjectCards).toContainEqual(projectCard)
+    if (expectedState.projectCards.length > 0) {
+      await expect
+        .poll(this._serialiseProjectCards)
+        .toEqual(expect.arrayContaining(expectedState.projectCards))
     }
   }
 
@@ -115,22 +116,38 @@ export class HomePageFixture {
     await this.page.waitForFunction(() =>
       window.app?.settings.actor.getSnapshot().matches('idle')
     )
+    const libraries = await this.page.evaluate(
+      () =>
+        window.app.settings.actor.getSnapshot().context?.app.libraries.current
+    )
+    const directory = getDefaultDirectoryProjectLibrarySetting(libraries)
     const libraryLink = this.page
-      .getByRole('link', { name: /^Open .+ library$/ })
+      .getByRole('link', {
+        name: directory
+          ? `Open ${directory.title} library`
+          : /^Open .+ library$/,
+        exact: Boolean(directory),
+      })
       .first()
-    const projectLink = this.page.getByTestId('project-link').first()
-    const noProjects = this.page.getByTestId('projects-none')
+    // Cloud cards in the overview can appear while the test directory is loading.
+    const grid = directory
+      ? this.page.locator('body').filter({
+          hasNot: this.page.getByTestId('home-header').getByRole('heading', {
+            name: 'Project Libraries',
+            exact: true,
+          }),
+        })
+      : this.page
+    const projects = grid
+      .getByTestId('project-link')
+      .or(grid.getByTestId('projects-none'))
     // Initial listing is I/O readiness; use the configured action budget.
-    await projectLink.or(noProjects).or(libraryLink).first().waitFor({
-      state: 'visible',
-    })
-    // A single library may be selected automatically while this fixture runs.
-    // Query and activate the link in one browser turn, before it can disappear.
-    await libraryLink.evaluateAll((links) => {
-      const link = links[0]
+    await libraryLink.or(projects).first().waitFor({ state: 'visible' })
+    // Activate the link in one browser turn in case the grid has already opened.
+    await libraryLink.evaluateAll(([link]) => {
       if (link instanceof HTMLAnchorElement) link.click()
     })
-    await projectLink.or(noProjects).first().waitFor({ state: 'visible' })
+    await projects.first().waitFor({ state: 'visible' })
     // Cached cards can be visible before the current refresh completes.
     await this.page
       .getByRole('button', { name: 'Refresh projects', includeHidden: true })
@@ -168,4 +185,6 @@ export class HomePageFixture {
       'true'
     )
   }
+
+  goToHomePageFromModeling = () => goToHomePageFromModeling(this.page)
 }

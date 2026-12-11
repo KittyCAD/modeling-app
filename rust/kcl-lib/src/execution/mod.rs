@@ -9,6 +9,9 @@ use std::sync::atomic::Ordering;
 use anyhow::Result;
 pub use artifact::ArtifactCommand;
 pub(crate) use artifact::EntityCloneInfo;
+pub(crate) use artifact::artifact_plane_info;
+#[cfg(test)]
+pub(crate) use artifact::gdt_definition_for_tests;
 pub(crate) use artifact::named_view_artifact;
 pub(crate) use artifact::sketch_block_constraint_type;
 pub use cache::Cache;
@@ -116,6 +119,7 @@ use crate::modules::ModuleSource;
 use crate::named_views::values as named_views;
 use crate::parsing::ast::types::Expr;
 use crate::parsing::ast::types::ImportPath;
+use crate::parsing::ast::types::NodePathFormat;
 use crate::parsing::ast::types::NodeRef;
 
 #[derive(Debug, Clone, Serialize, ts_rs::TS, PartialEq, Default)]
@@ -169,6 +173,7 @@ pub(crate) mod exec_ast;
 pub mod fn_call;
 #[cfg(test)]
 mod freedom_analysis_tests;
+pub(crate) mod gdt_transforms;
 mod geometry;
 #[cfg(test)]
 mod hide_id_contract_kcl_test_pins;
@@ -987,6 +992,7 @@ pub struct ExecutorContext {
     pub settings: ExecutorSettings,
     pub context_type: ContextType,
     pub execution_callbacks: Option<Arc<dyn ExecutionCallbacks>>,
+    node_path_format: NodePathFormat,
     /// Call-depth limit for the machine executor's runaway-recursion guard.
     /// Crate-internal policy, not user configuration.
     pub(crate) machine_call_depth_limit: usize,
@@ -1230,8 +1236,36 @@ impl ExecutorContext {
         self
     }
 
-    /// Create a new live executor context from an engine and file manager.
+    /// Create a live executor with the legacy sketch paths used by
+    /// `ExecKclProject`. The engine calls this constructor directly. Released
+    /// CLI and Python clients deserialize the entire response, including paths
+    /// in partial results on error.
     pub fn new_with_engine_and_fs(
+        engine: Arc<EngineManager>,
+        fs: FileSystemHandle,
+        settings: ExecutorSettings,
+    ) -> Self {
+        let mut ctxt = Self::new_with_indexed_result_paths(engine, fs, settings);
+
+        // Use the sketch paths that older `ExecKclProject` clients can decode.
+        //
+        // Released Python and CLI clients decode the entire response. An
+        // unknown path step can make the response unreadable even when
+        // execution succeeds. The server opts in per request because local
+        // executors also use the `engine` Cargo feature.
+        //
+        // Retire this mode once all supported remote clients can decode and
+        // traverse indexed sketch paths.
+        ctxt.node_path_format = NodePathFormat::LegacySketch;
+
+        ctxt
+    }
+
+    /// Create a live executor whose result paths index the caller's parsed AST.
+    ///
+    /// IMPORTANT: This should not be used for server-side responses since old
+    /// clients will fail to deserialize new enum variants.
+    pub fn new_with_indexed_result_paths(
         engine: Arc<EngineManager>,
         fs: FileSystemHandle,
         settings: ExecutorSettings,
@@ -1244,6 +1278,7 @@ impl ExecutorContext {
             settings,
             context_type: ContextType::Live,
             execution_callbacks: Default::default(),
+            node_path_format: NodePathFormat::Current,
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -1259,6 +1294,7 @@ impl ExecutorContext {
             settings: self.settings.clone(),
             context_type: self.context_type.clone(),
             execution_callbacks: self.execution_callbacks.clone(),
+            node_path_format: self.node_path_format,
             machine_call_depth_limit: self.machine_call_depth_limit,
             configure_engine_render: true,
             needs_oit: self.needs_oit.clone(),
@@ -1268,7 +1304,7 @@ impl ExecutorContext {
     /// Create a new live executor context from an engine using the local file manager.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn new_with_engine(engine: Arc<EngineManager>, settings: ExecutorSettings) -> Self {
-        Self::new_with_engine_and_fs(engine, crate::fs::new_file_system_handle(FileManager::new()), settings)
+        Self::new_with_indexed_result_paths(engine, crate::fs::new_file_system_handle(FileManager::new()), settings)
     }
 
     /// Toggle on engine graphics.
@@ -1380,7 +1416,7 @@ impl ExecutorContext {
 
     #[cfg(target_arch = "wasm32")]
     pub fn new(engine: Arc<EngineManager>, fs: FileSystemHandle, settings: ExecutorSettings) -> Self {
-        Self::new_with_engine_and_fs(engine, fs, settings)
+        Self::new_with_indexed_result_paths(engine, fs, settings)
     }
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -1393,6 +1429,7 @@ impl ExecutorContext {
             settings: settings.unwrap_or_default(),
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -1409,6 +1446,7 @@ impl ExecutorContext {
             settings,
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -1432,6 +1470,7 @@ impl ExecutorContext {
             settings,
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -1448,6 +1487,7 @@ impl ExecutorContext {
             settings: Default::default(),
             context_type: ContextType::MockCustomForwarded,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -2349,6 +2389,7 @@ impl ExecutorContext {
             .map_err(|err| exec_state.error_with_outputs(err, None, default_planes.clone()))?
             .into_iter()
         {
+            // Imports own mutable state while sharing parsed modules and completed results.
             #[cfg(not(target_arch = "wasm32"))]
             let mut set = tokio::task::JoinSet::new();
 
@@ -2390,7 +2431,7 @@ impl ExecutorContext {
                                 )
                                 .await;
 
-                            result.map(|val| ModuleRepr::Kcl(program.clone(), Some(val)))
+                            result.map(|val| ModuleRepr::Kcl(program.clone(), Some(Arc::new(val))))
                         }
                         ModuleRepr::Foreign(geom, _) => {
                             // The concurrent executor starts from a clone of the root module state.
@@ -2565,7 +2606,7 @@ impl ExecutorContext {
         let root_imports = import_graph::import_universe(
             self,
             &ModulePath::Main,
-            &ModuleRepr::Kcl(program.ast.clone(), None),
+            &ModuleRepr::Kcl(Arc::new(program.ast.clone()), None),
             &mut universe,
             exec_state,
         )
@@ -2693,6 +2734,19 @@ impl ExecutorContext {
         // Don't early return!  We need to build other outputs regardless of
         // whether execution failed.
 
+        // Scene objects copy paths from the AST during execution. The caller
+        // supplies a parsed entry point, so rebuild paths on a copy in legacy
+        // mode to preserve the caller's indexed paths. `open_module` applies
+        // the request's path format when it parses imports.
+        let mut legacy_program;
+        let program = if self.node_path_format == NodePathFormat::LegacySketch {
+            legacy_program = program.clone();
+            crate::parsing::ast::types::fill_node_paths_in_format(&mut legacy_program, self.node_path_format);
+            &legacy_program
+        } else {
+            program
+        };
+
         // Because of execution caching, we may start with operations from a
         // previous run.
         let start_op = exec_state.global.root_module_artifacts.operations.len();
@@ -2731,8 +2785,10 @@ impl ExecutorContext {
                 (err, env_ref)
             });
 
-        // Fill in NodePath for operations.
-        let programs = &exec_state.build_program_lookup(program.clone());
+        // Use the same source-range lookup for operation paths and artifact
+        // code references so both follow the request's path format, even when a
+        // KCL error leaves partial outputs.
+        let programs = &exec_state.build_program_lookup(program.clone(), self.node_path_format);
         let cached_body_items = exec_state.global.artifacts.cached_body_items();
         for op in exec_state
             .global
@@ -2745,7 +2801,7 @@ impl ExecutorContext {
         }
         for module in exec_state.global.module_infos.values_mut() {
             if let ModuleRepr::Kcl(_, Some(outcome)) = &mut module.repr {
-                for op in &mut outcome.artifacts.operations {
+                for op in &mut Arc::make_mut(outcome).artifacts.operations {
                     op.fill_node_paths(programs, cached_body_items);
                 }
             }
@@ -2767,7 +2823,7 @@ impl ExecutorContext {
         // and should be dropped.
         self.engine.clear_queues(&self.engine_batch).await;
 
-        match exec_state.build_artifact_graph(&self.engine, program).await {
+        match exec_state.build_artifact_graph(&self.engine, program, programs).await {
             Ok(_) => exec_result,
             Err(err) => exec_result.and_then(|env_ref| Err((err, Some(env_ref)))),
         }
@@ -2858,16 +2914,30 @@ impl ExecutorContext {
         format: kittycad_modeling_cmds::format::OutputFormat3d,
         compression: Option<kittycad_modeling_cmds::shared::CompressionType>,
     ) -> Result<Vec<kittycad_modeling_cmds::websocket::RawFile>, KclError> {
+        self.export_with_source(format.into(), None, compression).await
+    }
+
+    /// Export with an optional KCL project, required for native KCL export formats.
+    pub async fn export_with_source(
+        &self,
+        format: kittycad_modeling_cmds::format::Export3dFormat,
+        kcl_source: Option<kittycad_modeling_cmds::kcl_project::KclProject>,
+        compression: Option<kittycad_modeling_cmds::shared::CompressionType>,
+    ) -> Result<Vec<kittycad_modeling_cmds::websocket::RawFile>, KclError> {
+        // The provider consumes its own source snapshot across a standalone command.
+        let source_batch =
+            matches!(format, kittycad_modeling_cmds::format::Export3dFormat::Kcl(_)).then(|| self.engine_batch.fresh());
         let resp = self
             .engine
             .send_modeling_cmd(
-                &self.engine_batch,
+                source_batch.as_ref().unwrap_or(&self.engine_batch),
                 uuid::Uuid::new_v4(),
                 crate::SourceRange::default(),
                 &kittycad_modeling_cmds::ModelingCmd::Export3d(
                     kittycad_modeling_cmds::Export3d::builder()
                         .entity_ids(vec![])
                         .maybe_compression(compression)
+                        .maybe_kcl_source(kcl_source)
                         .format(format)
                         .build(),
                 ),
@@ -2949,6 +3019,7 @@ pub(crate) fn new_mock_executor_context(project_directory: Option<TypedPath>) ->
         },
         context_type: ContextType::Mock,
         execution_callbacks: Default::default(),
+        node_path_format: Default::default(),
         machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
         configure_engine_render: true,
         needs_oit: Default::default(),
@@ -3026,12 +3097,11 @@ impl ExecTestResults {
 /// but because KCL modules can import each other, we need to traverse multiple programs.
 /// This stores multiple programs, keyed by their module ID for quick access.
 pub struct ProgramLookup {
-    programs: IndexMap<ModuleId, crate::parsing::ast::types::Node<crate::parsing::ast::types::Program>>,
+    pub(crate) node_path_format: NodePathFormat,
+    programs: IndexMap<ModuleId, Arc<crate::parsing::ast::types::Node<crate::parsing::ast::types::Program>>>,
 }
 
 impl ProgramLookup {
-    // TODO: Could this store a reference to KCL programs instead of owning them?
-    // i.e. take &state::ModuleInfoMap instead?
     pub fn new(
         current: crate::parsing::ast::types::Node<crate::parsing::ast::types::Program>,
         module_infos: state::ModuleInfoMap,
@@ -3042,15 +3112,18 @@ impl ProgramLookup {
                 programs.insert(id, program);
             }
         }
-        programs.insert(ModuleId::default(), current);
-        Self { programs }
+        programs.insert(ModuleId::default(), Arc::new(current));
+        Self {
+            programs,
+            node_path_format: NodePathFormat::Current,
+        }
     }
 
     pub fn program_for_module(
         &self,
         module_id: ModuleId,
     ) -> Option<&crate::parsing::ast::types::Node<crate::parsing::ast::types::Program>> {
-        self.programs.get(&module_id)
+        self.programs.get(&module_id).map(Arc::as_ref)
     }
 }
 
@@ -3595,6 +3668,7 @@ appearance(body, color = "#dba09a", opacity = {opacity})
             },
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -4875,6 +4949,53 @@ sketch(on = XY) {
                 .as_f64()
                 .unwrap()
         );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn test_math_logarithms_same_bits_on_every_platform() {
+        // Before libm, each of these differed in the last bit between macOS, Linux and Wasm.
+        let cases = [
+            ("ln(95.97)", 0x401241928f3b7d22_u64),
+            ("ln(46.07)", 0x400ea42bf6afb55a),
+            ("ln(1.09)", 0x3fb60fbdd2fffc36),
+            ("log2(403.24)", 0x40214f9d0897b657),
+            ("log2(6.33)", 0x40054c3265a1f2f0),
+            ("log2(1.06)", 0x3fb5853c54075e4c),
+            ("log10(21.92)", 0x3ff5741538698394),
+            ("log10(1.02)", 0x3f819cf783a8cb1d),
+            ("log10(1.43)", 0x3fc3e20d2066bded),
+            ("log(127.17, base = 10)", 0x4000d5c7a16b14d4),
+            ("log(65.35, base = 10)", 0x3ffd0b3ef637d639),
+            ("log(1.38, base = 10)", 0x3fc1e78ed2be6bf0),
+        ];
+        for (expr, bits) in cases {
+            let code = format!("@settings(kclVersion = \"4.0-preview\")\nmyVar = {expr}");
+            let result = parse_execute(&code).await.unwrap();
+            let actual = mem_get_json(result.exec_state.stack(), result.mem_env, "myVar")
+                .as_f64()
+                .unwrap();
+            assert_eq!(actual.to_bits(), bits, "{expr} gave {actual}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    #[expect(clippy::disallowed_methods, reason = "checks the pre-4.0 results are unchanged")]
+    async fn test_math_logarithms_unchanged_before_kcl_4() {
+        let cases: [(&str, f64); 4] = [
+            ("ln(46.07)", 46.07_f64.ln()),
+            ("log2(6.33)", 6.33_f64.log2()),
+            ("log10(21.92)", 21.92_f64.log10()),
+            ("log(127.17, base = 10)", 127.17_f64.log(10.0)),
+        ];
+        for header in ["", "@settings(kclVersion = 3.0)\n"] {
+            for (expr, expected) in cases {
+                let result = parse_execute(&format!("{header}myVar = {expr}")).await.unwrap();
+                let actual = mem_get_json(result.exec_state.stack(), result.mem_env, "myVar")
+                    .as_f64()
+                    .unwrap();
+                assert_eq!(actual.to_bits(), expected.to_bits(), "{header}{expr} gave {actual}");
+            }
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -6688,6 +6809,7 @@ face = disc()
             },
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),
@@ -7166,7 +7288,8 @@ face = disc()
     #[tokio::test(flavor = "multi_thread")]
     async fn never_type_resolution_rejects_an_unvalidated_v2_ast() {
         let source = "@settings(kclVersion = 2.0)\nfn stop(): never {}\n";
-        let (kcl_version, ast, _) = crate::parsing::parse_str_syntax(source, ModuleId::default()).unwrap();
+        let (kcl_version, ast, _) =
+            crate::parsing::parse_str_syntax(source, ModuleId::default(), Default::default()).unwrap();
         let program = crate::Program {
             kcl_version,
             ast,
@@ -7363,6 +7486,45 @@ face = disc()
         let main = "@settings(kclVersion = \"3.0-preview\", experimentalFeatures = allow)\nimport QUARTER_TURN from \"std::turns\"\nx = QUARTER_TURN\n";
         run_versioned_modules(main, &[]).await.unwrap();
         run_versioned_modules_mock(main, &[]).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn assembly_prelude_export_requires_kcl_four() {
+        let kcl_three = "@settings(kclVersion = 3.0)";
+        let kcl_four = "@settings(kclVersion = \"4.0-preview\")";
+        let lookup = "value = assembly::missing";
+
+        run_versioned_modules(&format!("{kcl_three}\nvalue = 2mm"), &[])
+            .await
+            .unwrap();
+        let error = run_versioned_modules(&format!("{kcl_three}\n{lookup}"), &[])
+            .await
+            .unwrap_err();
+        assert_eq!(
+            error.message(),
+            "`assembly` is not defined; it was added in KCL 4.0, but this program uses KCL 3.0"
+        );
+
+        let error = run_versioned_modules(&format!("{kcl_four}\n{lookup}"), &[])
+            .await
+            .unwrap_err();
+        assert_eq!(error.message(), "`missing` is not defined");
+    }
+
+    #[tokio::test]
+    async fn explicit_assembly_import_requires_kcl_four() {
+        let source = |version: &str| {
+            format!(
+                "@no_std\n@settings(kclVersion = {version}, experimentalFeatures = allow)\nimport \"std::assembly\""
+            )
+        };
+
+        let error = run_versioned_modules(&source("3.0"), &[]).await.unwrap_err();
+        assert_eq!(
+            error.message(),
+            "The `std::assembly` module requires KCL 4.0-preview, but this program uses KCL 3.0."
+        );
+        run_versioned_modules(&source("\"4.0-preview\""), &[]).await.unwrap();
     }
 
     /// When execution was started without a file path, the message still
@@ -8925,6 +9087,7 @@ type Color { | Red | Green | Red }
             },
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),

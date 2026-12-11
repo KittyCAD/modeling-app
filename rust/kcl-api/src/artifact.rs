@@ -602,7 +602,7 @@ pub struct ImportedGeometryArtifact {
     pub consumed: bool,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, Eq, ts_rs::TS)]
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
 #[ts(export_to = "Artifact.ts")]
 #[serde(rename_all = "camelCase")]
 pub struct GdtAnnotationArtifact {
@@ -610,6 +610,183 @@ pub struct GdtAnnotationArtifact {
     pub code_ref: CodeRef,
     #[serde(default)]
     pub consumed: bool,
+    /// The annotation KCL asked the engine to create. Absent in artifact graphs
+    /// from engines whose KCL predates this field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub definition: Option<Box<GdtAnnotationDefinition>>,
+}
+
+/// A GD&T annotation as KCL sent it to the engine: evaluated arguments with
+/// defaults applied. Lengths are in millimeters unless noted.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct GdtAnnotationDefinition {
+    /// The frame plane. Its axes orient the annotation, which the engine places
+    /// relative to its attachment point rather than the plane's origin.
+    pub plane: ArtifactPlaneInfo,
+    /// Offset from the attachment point along the plane's X and Y axes.
+    pub offset: [f64; 2],
+    /// Text scale. At 1, a line of text is 8 mm tall.
+    pub font_scale: f64,
+    /// Resolution of the engine's text texture, in points.
+    pub font_point_size: u32,
+    /// The program's length unit when the annotation was created. Tolerances
+    /// use this unit.
+    pub units: UnitLength,
+    pub kind: GdtAnnotationKind,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum GdtAnnotationKind {
+    /// A leader from a face or edge to a feature control frame, a datum label
+    /// or a note.
+    FeatureControl(GdtFeatureControl),
+    /// Text in the frame plane, such as a free note.
+    FeatureTag(GdtFeatureTag),
+    /// A dimension measured between two features.
+    Dimension(GdtDimension),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct GdtFeatureControl {
+    pub target: GdtTarget,
+    pub leader_position: GdtLeaderPosition,
+    pub leader_type: GdtLeaderType,
+    /// Size of the leader symbol, as the engine receives it.
+    pub leader_scale: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub control_frame: Option<GdtControlFrame>,
+    /// The label of the datum this annotation defines.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub defined_datum: Option<char>,
+    /// Text shown before the control frame.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub prefix: Option<String>,
+    /// Decimal places for tolerance values.
+    pub precision: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct GdtFeatureTag {
+    pub target: GdtTarget,
+    pub leader_position: GdtLeaderPosition,
+    pub leader_type: GdtLeaderType,
+    /// Size of the leader symbol, as the engine receives it.
+    pub leader_scale: f64,
+    pub key: String,
+    pub value: String,
+    pub show_key: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct GdtDimension {
+    pub from: GdtDimensionEnd,
+    pub to: GdtDimensionEnd,
+    /// Tolerance in the definition's units. Absent when zero, which the engine
+    /// does not draw.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tolerance: Option<f64>,
+    /// Decimal places for tolerance values.
+    pub precision: u32,
+    pub arrow_scale: f64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct GdtDimensionEnd {
+    pub target: GdtTarget,
+    pub position: GdtLeaderPosition,
+}
+
+/// The feature an annotation points to.
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum GdtTarget {
+    /// A face, edge or plane, by its ID.
+    Entity { id: ArtifactId },
+    /// An edge identified by the faces around it.
+    Edge(GdtEdgeTarget),
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct GdtEdgeTarget {
+    pub side_faces: Vec<ArtifactId>,
+    /// Picks one edge when several lie between the side faces.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub end_faces: Vec<ArtifactId>,
+    /// Picks one edge when several match. When absent, the engine uses the
+    /// first matching edge.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub index: Option<u32>,
+}
+
+/// Where on its target the leader attaches.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum GdtLeaderPosition {
+    /// A position in the target's parameter range, from 0 to 1.
+    NormalizedPos { x: f64, y: f64 },
+    /// The target's center, such as a cylinder's axis.
+    Centroid,
+    /// The previous dimension end projected onto this planar target.
+    StepFrom,
+    /// Chosen by the engine from the target's shape.
+    Auto,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(rename_all = "camelCase")]
+pub enum GdtLeaderType {
+    None,
+    Arrow,
+    Dot,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, JsonSchema, PartialEq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct GdtControlFrame {
+    pub characteristic: GdtCharacteristic,
+    /// Whether the tolerance zone is a diameter.
+    pub diameter: bool,
+    /// Tolerance in the definition's units.
+    pub tolerance: f64,
+    /// Datum references, primary first.
+    pub datums: Vec<char>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq, ts_rs::TS)]
+#[ts(export_to = "Artifact.ts")]
+#[serde(rename_all = "camelCase")]
+pub enum GdtCharacteristic {
+    Flatness,
+    Straightness,
+    Circularity,
+    Cylindricity,
+    Concentricity,
+    Symmetry,
+    Runout,
+    ProfileLine,
+    ProfileSurface,
+    Position,
+    Angularity,
+    Perpendicularity,
+    Parallelism,
 }
 
 /// A named view declared in KCL by `view::named`: a display name, camera intent
@@ -629,8 +806,6 @@ pub struct NamedViewArtifact {
     /// the views declared by the same module.
     pub name: String,
     /// Defining module id -- the module that calls `view::named`.
-    // TODO: Expose this field when TypeScript adopts the Rust named-view resolver.
-    #[ts(skip)]
     pub declaring_module_id: ModuleId,
     pub camera: ArtifactCameraView,
     /// Whether objects start visible or hidden, which decides which of the two
@@ -836,5 +1011,15 @@ mod tests {
             serde_json::to_string(&ArtifactSweepMethod::Merge).unwrap(),
             r#""merge""#
         );
+    }
+
+    #[test]
+    fn gdt_annotation_without_definition_decodes() {
+        // Engines running older KCL send GD&T artifacts without a definition.
+        let json = r#"{"type":"gdtAnnotation","id":"00000000-0000-0000-0000-000000000000","codeRef":{"range":[0,0,0],"nodePath":{"steps":[]}},"consumed":false}"#;
+        let Artifact::GdtAnnotation(annotation) = serde_json::from_str::<Artifact>(json).unwrap() else {
+            panic!("expected a GD&T annotation");
+        };
+        assert!(annotation.definition.is_none());
     }
 }

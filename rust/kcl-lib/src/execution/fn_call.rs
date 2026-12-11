@@ -1,6 +1,7 @@
 use indexmap::IndexMap;
 use kcl_api::Group;
 use kcl_api::OpArg;
+use kittycad_modeling_cmds::KclVersion;
 
 use crate::CompilationIssue;
 use crate::NodePath;
@@ -960,6 +961,36 @@ fn resolved_signature_type<'a>(
     })
 }
 
+/// Coerce the input argument to the type declared for `@input`.
+fn coerce_input_arg(
+    fn_name: Option<&str>,
+    fn_def: &FunctionSource,
+    ty: Option<&Type>,
+    mut arg: Arg,
+    exec_state: &mut ExecState,
+) -> Result<Arg, KclError> {
+    let Some(ty) = ty else {
+        return Ok(arg);
+    };
+    let rty = resolved_signature_type(fn_def.resolved_input_ty.as_ref(), ty, arg.source_range)?;
+    arg.value = arg
+        .value
+        .coerce(rty, CoercionMode::implicit(), exec_state)
+        .map_err(|_| {
+            KclError::new_argument(KclErrorDetails::new(
+                format!(
+                    "The input argument of {} requires {}",
+                    fn_name
+                        .map(|n| format!("`{n}`"))
+                        .unwrap_or_else(|| "this function".to_owned()),
+                    type_err_str(ty, &arg.value, &arg.source_range, exec_state),
+                ),
+                vec![arg.source_range],
+            ))
+        })?;
+    Ok(arg)
+}
+
 fn type_check_params_kw(
     fn_name: Option<&str>,
     fn_def: &FunctionSource,
@@ -1018,6 +1049,11 @@ fn type_check_params_kw(
 
             if let Some(pipe) = args.pipe_value {
                 // But there is a pipeline
+                let pipe = if exec_state.entry_point_version_at_least(KclVersion::V4Preview) {
+                    coerce_input_arg(fn_name, fn_def, ty.as_ref(), pipe, exec_state)?
+                } else {
+                    pipe
+                };
                 result.unlabeled = vec![(None, pipe)];
             } else if let Some(arg) = args.labeled.swap_remove(name) {
                 // Mistakenly labelled
@@ -1041,25 +1077,7 @@ fn type_check_params_kw(
         } else if args.unlabeled.len() == 1
             && let Some(unlabeled_arg) = args.unlabeled.pop()
         {
-            let mut arg = unlabeled_arg.1;
-            if let Some(ty) = ty {
-                let rty = resolved_signature_type(fn_def.resolved_input_ty.as_ref(), ty, arg.source_range)?;
-                arg.value = arg
-                    .value
-                    .coerce(rty, CoercionMode::implicit(), exec_state)
-                    .map_err(|_| {
-                        KclError::new_argument(KclErrorDetails::new(
-                            format!(
-                                "The input argument of {} requires {}",
-                                fn_name
-                                    .map(|n| format!("`{n}`"))
-                                    .unwrap_or_else(|| "this function".to_owned()),
-                                type_err_str(ty, &arg.value, &arg.source_range, exec_state),
-                            ),
-                            vec![arg.source_range],
-                        ))
-                    })?;
-            }
+            let arg = coerce_input_arg(fn_name, fn_def, ty.as_ref(), unlabeled_arg.1, exec_state)?;
             result.unlabeled = vec![(None, arg)]
         } else {
             // Multiple unlabelled args
@@ -1558,6 +1576,7 @@ mod test {
                 settings: Default::default(),
                 context_type: ContextType::Mock,
                 execution_callbacks: Default::default(),
+                node_path_format: Default::default(),
                 machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
                 configure_engine_render: true,
                 needs_oit: Default::default(),
@@ -1597,6 +1616,52 @@ msg2 = makeMessage(prefix = 1, suffix = 3)"#;
             err.message(),
             "prefix requires a value with type `string`, but found a value with type `number`.\nThe found value is a number but has incomplete units information. You can probably fix this error by specifying the units using type ascription, e.g., `len: mm` or `(a * b): deg`."
         )
+    }
+
+    const ECHO_STRING: &str = r#"fn echoString(@value: string): any {
+  return value
+}"#;
+
+    const ARRAY_CALLS: &str = r#"direct = echoString(["hello"])
+piped = ["hello"] |> echoString()"#;
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn piped_input_is_preserved_before_kcl_4() {
+        for version in ["1.0", "2.0", "3.0-preview", "3.0"] {
+            let decl = format!("@settings(kclVersion = \"{version}\")\n{ECHO_STRING}");
+            let program = format!("{decl}\n{ARRAY_CALLS}\npipedBool = true |> echoString()");
+            let result = parse_execute(&program).await.unwrap();
+            assert_eq!(get_var(&result, "direct").as_str(), Some("hello"), "KCL {version}");
+            let piped = get_var(&result, "piped");
+            let Some([item]) = piped.as_slice() else {
+                panic!("expected a single-element array in KCL {version}");
+            };
+            assert_eq!(item.as_str(), Some("hello"), "KCL {version}");
+            assert_eq!(get_var(&result, "pipedBool").as_bool(), Some(true), "KCL {version}");
+
+            let direct_err = parse_execute(&format!("{decl}\nx = echoString(true)"))
+                .await
+                .unwrap_err();
+            assert!(matches!(direct_err, KclError::Argument { .. }), "KCL {version}");
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn piped_input_is_coerced_like_direct_input_in_kcl_4() {
+        let decl = format!("@settings(kclVersion = \"4.0-preview\")\n{ECHO_STRING}");
+        let result = parse_execute(&format!("{decl}\n{ARRAY_CALLS}")).await.unwrap();
+        for name in ["direct", "piped"] {
+            assert_eq!(get_var(&result, name).as_str(), Some("hello"), "{name}");
+        }
+
+        let direct_err = parse_execute(&format!("{decl}\nx = echoString(true)"))
+            .await
+            .unwrap_err();
+        assert!(matches!(direct_err, KclError::Argument { .. }));
+        let piped_err = parse_execute(&format!("{decl}\nx = true |> echoString()"))
+            .await
+            .unwrap_err();
+        assert_eq!(piped_err.message(), direct_err.message());
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -2763,6 +2828,7 @@ plane = startSketchOn(XY)
             settings: Default::default(),
             context_type: ContextType::Mock,
             execution_callbacks: Default::default(),
+            node_path_format: Default::default(),
             machine_call_depth_limit: crate::execution::machine::DEFAULT_MACHINE_CALL_DEPTH_LIMIT,
             configure_engine_render: true,
             needs_oit: Default::default(),

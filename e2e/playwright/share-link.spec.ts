@@ -1,7 +1,7 @@
 import {
   waitForAppLoad,
   waitForWebKitBillingToSettle,
-} from '@e2e/playwright/test-utils'
+} from '@e2e/playwright/lib/appSetup'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
 
@@ -26,7 +26,7 @@ function getToastError(page: Page) {
 test.describe('Share link tests', () => {
   test(
     `Open in desktop app with 2000-long code works non-Windows`,
-    { tag: ['@web', '@browsers', '@macos', '@linux', '@localRenderer'] },
+    { tag: ['@web', '@browsers', '@macos', '@linux'] },
     async ({ page }) => {
       test.skip(process.platform === 'win32')
 
@@ -62,7 +62,7 @@ test.describe('Share link tests', () => {
 
   test(
     'should prefill demo project name on web',
-    { tag: ['@web', '@browsers', '@localRenderer'] },
+    { tag: ['@web', '@browsers'] },
     async ({ page }) => {
       await waitForWebKitBillingToSettle(page)
 

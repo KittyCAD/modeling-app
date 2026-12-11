@@ -24,6 +24,8 @@ export interface ProjectDeletion extends StorageDeletion {
 /** Storage behavior captured for one project, independent of its presentation or backing. */
 export interface ProjectStorage {
   readonly root: string
+  /** Project permissions, independent of temporary write availability. */
+  readonly readOnly?: ReadonlySignal<boolean>
   readonly writeAvailability: ReadonlySignal<ProjectWriteAvailability>
   /** The revision of the mounted files when cloud storage has acknowledged all writes. */
   savedRevision?: () => string | undefined

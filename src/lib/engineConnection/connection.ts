@@ -53,9 +53,7 @@ export class Connection extends EventTarget {
   // connection url for the new Websocket()
   readonly url: string
   readonly geometryOnly: boolean
-  get webrtc(): boolean {
-    return !this.geometryOnly
-  }
+  readonly webrtc: boolean
   // Authorization bearer token for headers on websocket
   private readonly _token: string | undefined
   private _pingPongSpan: {
@@ -125,6 +123,7 @@ export class Connection extends EventTarget {
     handleMessage,
     getCloudProjectId,
     geometryOnly = false,
+    receiveVideo = !geometryOnly,
     onReconnectRequested = (connection: Connection) =>
       connection.closeForReconnect(),
   }: {
@@ -140,6 +139,7 @@ export class Connection extends EventTarget {
     handleMessage: (event: MessageEvent<any>) => void
     getCloudProjectId: () => string | undefined
     geometryOnly?: boolean
+    receiveVideo?: boolean
     onReconnectRequested?: (connection: Connection) => void
   }) {
     markOnce('code/startInitialEngineConnect')
@@ -152,6 +152,7 @@ export class Connection extends EventTarget {
     })
     this.url = url
     this.geometryOnly = geometryOnly
+    this.webrtc = !geometryOnly && receiveVideo
     this._token = token
     this.handleOnDataChannelMessage = handleOnDataChannelMessage
     this.recordShutdownTrigger = recordShutdownTrigger

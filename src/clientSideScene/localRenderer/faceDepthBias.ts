@@ -58,33 +58,8 @@ export function applyFaceDepthBias(
   planes?: ReadonlyMap<Mesh, Plane>
 ) {
   for (const _step of faceDepthBiasSteps(root, planes)) {
-    // Synchronous entry point for callers that do not need to yield.
+    // Runs all the steps at once.
   }
-}
-
-// Yield after the first frame, then keep triangle processing in short tasks so
-// navigation and painting can continue while large models are being measured.
-export async function applyFaceDepthBiasDeferred(
-  root: Object3D,
-  isCurrent: () => boolean,
-  yieldToBrowser = () => new Promise<void>((resolve) => setTimeout(resolve, 0)),
-  planes?: ReadonlyMap<Mesh, Plane>
-): Promise<boolean> {
-  await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
-  await yieldToBrowser()
-  if (!isCurrent()) return false
-  const steps = faceDepthBiasSteps(root, planes)
-  let sliceStart = performance.now()
-  while (isCurrent()) {
-    const step = steps.next()
-    if (step.done) return step.value
-    if (performance.now() - sliceStart >= 4) {
-      await yieldToBrowser()
-      sliceStart = performance.now()
-    }
-  }
-  steps.return(false)
-  return false
 }
 
 function* faceDepthBiasSteps(

@@ -5,7 +5,7 @@ import {
   expectKeybindingsSettingsVisible,
   openSettingsExpectLocator,
   openSettingsExpectText,
-} from '@e2e/playwright/test-utils'
+} from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
 
@@ -34,7 +34,7 @@ async function expectModelingNativeMenuReady(page: Page) {
 
 test.describe(
   'Native menu window routing',
-  { tag: ['@desktop', '@macos', '@windows', '@localRenderer'] },
+  { tag: ['@desktop', '@macos', '@windows'] },
   () => {
     test('View menu opens the code pane without closing it on repeated selection', async ({
       page,
@@ -113,7 +113,7 @@ test.describe(
  */
 test.describe(
   'Native file menu',
-  { tag: ['@desktop', '@macos', '@windows', '@localRenderer'] },
+  { tag: ['@desktop', '@macos', '@windows'] },
   () => {
     test('Home page', async ({
       tronApp,

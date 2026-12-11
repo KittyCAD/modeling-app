@@ -14,6 +14,7 @@ import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
 import { removeDragPreviewElement, setDragPreview } from '@src/lib/dragPreview'
 import fsZds from '@src/lib/fs-zds'
+import { isDesktop } from '@src/lib/isDesktop'
 import type { MaybePressOrBlur, SubmitByPressOrBlur } from '@src/lib/types'
 import { uuidv4 } from '@src/lib/utils'
 import type {
@@ -204,12 +205,17 @@ function FileExplorerRowContextMenu({
         >
           Paste
         </ContextMenuItem>,
-        <ContextMenuItem
-          data-testid="context-menu-open-in-new-window"
-          onClick={onOpenInNewWindow}
-        >
-          Open in new window
-        </ContextMenuItem>,
+        ...(isDesktop()
+          ? [
+              <ContextMenuItem
+                key="open-in-new-window"
+                data-testid="context-menu-open-in-new-window"
+                onClick={onOpenInNewWindow}
+              >
+                Open in new window
+              </ContextMenuItem>,
+            ]
+          : []),
         ...extensionItems,
       ]}
     />
@@ -224,6 +230,22 @@ function RenameForm({
   onSubmit: SubmitByPressOrBlur
 }) {
   const inputRef = useRef<HTMLInputElement>(null)
+
+  useEffect(() => {
+    let cancelled = false
+    queueMicrotask(() => {
+      if (cancelled || !inputRef.current) {
+        return
+      }
+
+      inputRef.current.focus()
+      inputRef.current.select()
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   function handleRenameSubmit(e: NonNullable<MaybePressOrBlur>) {
     if ('key' in e && e.key !== 'Enter') {
@@ -259,9 +281,11 @@ function RenameForm({
           data-testid="file-rename-field"
           ref={inputRef}
           type="text"
-          autoFocus
+          defaultValue={formattedPlaceHolder}
           placeholder={formattedPlaceHolder}
           className="p-1 overflow-hidden whitespace-nowrap text-ellipsis py-1 bg-transparent outline outline-primary -outline-offset-4 text-chalkboard-100 placeholder:text-chalkboard-70 dark:text-chalkboard-10 dark:placeholder:text-chalkboard-50 focus:ring-0"
+          onClick={(event) => event.stopPropagation()}
+          onDoubleClick={(event) => event.stopPropagation()}
           onKeyDown={handleKeyDown}
           onBlur={onSubmit}
         />
