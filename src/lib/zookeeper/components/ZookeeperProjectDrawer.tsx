@@ -1,5 +1,7 @@
 import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
+import { CustomIcon } from '@src/components/CustomIcon'
+import Tooltip from '@src/components/Tooltip'
 import { useApp } from '@src/lib/boot'
 import {
   getHomeProjectDisplayName,
@@ -32,6 +34,8 @@ import {
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
 import styles from './ZookeeperProjectDrawer.module.css'
 
+const projectChatsVisibleKey = 'zoo.zookeeper.projectChatsVisible'
+
 export function ZookeeperProjectDrawer({
   paneToggle,
   session,
@@ -59,6 +63,13 @@ export function ZookeeperProjectDrawer({
   const projectActions = app.registry.required(homeProjectActionsService)
   const projects = app.registry.observe(homeProjectEntriesFacet).value
   const railRef = useRef<HTMLElement>(null)
+  const [showProjectChats, setShowProjectChats] = useState(() => {
+    try {
+      return window.localStorage.getItem(projectChatsVisibleKey) !== 'false'
+    } catch {
+      return true
+    }
+  })
   const [expanded, setExpanded] = useState(false)
   const railHovered = useRef(false)
   const { preview, setPreview, keep, close, dismiss } = useConversationPreview<{
@@ -96,7 +107,7 @@ export function ZookeeperProjectDrawer({
   const conversations = new Map<string, RailConversation>()
   const sortByModified = getSortFunction<HomeProjectEntry>('modified:desc')
   const modificationTimes = projectModificationTimes.value
-  const visibleRows = drawerProjects
+  const visibleRows = (showProjectChats ? drawerProjects : [])
     .toSorted((a, b) => {
       const modified = (project: HomeProjectEntry) =>
         Math.max(
@@ -168,9 +179,26 @@ export function ZookeeperProjectDrawer({
     void openProject(project).catch(reportRejection)
   }
 
+  const projectChatsLabel = showProjectChats
+    ? 'Hide project chats'
+    : 'Show project chats'
+  const toggleProjectChats = () => {
+    const next = !showProjectChats
+    setShowProjectChats(next)
+    if (!next) {
+      dismiss()
+      setExpanded(false)
+    }
+    try {
+      window.localStorage.setItem(projectChatsVisibleKey, String(next))
+    } catch {}
+  }
+
   return (
     <>
-      <div className="relative w-[5.5rem] shrink-0">
+      <div
+        className={`relative shrink-0 ${showProjectChats ? 'w-[5.5rem]' : 'w-10'}`}
+      >
         <aside
           ref={railRef}
           aria-label="Project drawer"
@@ -188,7 +216,21 @@ export function ZookeeperProjectDrawer({
           }}
         >
           <div className="flex h-full min-w-0 flex-col overflow-hidden">
-            <div className={styles.paneToggle}>{paneToggle}</div>
+            <div
+              className={`${styles.paneToggle} ${showProjectChats ? styles.neutralPaneToggle : ''}`}
+            >
+              {paneToggle}
+            </div>
+            <button
+              type="button"
+              aria-label={projectChatsLabel}
+              aria-expanded={showProjectChats}
+              className="m-0 flex h-9 w-full shrink-0 items-center justify-center rounded-none border-0 border-b b-4 bg-transparent p-1 text-2 hover:bg-2 hover:text-default focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary aria-expanded:text-default"
+              onClick={toggleProjectChats}
+            >
+              <CustomIcon name="sidebarRight" aria-hidden className="size-5" />
+              <Tooltip position="left">{projectChatsLabel}</Tooltip>
+            </button>
             <ProjectConversationList
               rows={visibleRows}
               fileOperations={app.fileOperations}

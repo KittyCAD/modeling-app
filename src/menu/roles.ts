@@ -18,6 +18,7 @@ type HeaderLabel =
 type FileRoleLabel =
   | 'Open Project'
   | 'Create Project'
+  | 'Import Project'
   | 'Duplicate Project'
   | 'New Window'
   | 'Import File from URL'

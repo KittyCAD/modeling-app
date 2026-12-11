@@ -3,10 +3,14 @@
 }
 
 .paneToggle [role="switch"] {
-  @apply flex h-9 w-full items-center justify-center bg-transparent p-1 hover:bg-2;
+  @apply flex h-9 w-full items-center justify-center p-1;
 }
 
-:global(.dark) .paneToggle [role="switch"] {
+.neutralPaneToggle [role="switch"] {
+  @apply bg-transparent hover:bg-2;
+}
+
+:global(.dark) .neutralPaneToggle [role="switch"] {
   @apply !text-inherit;
 }
 

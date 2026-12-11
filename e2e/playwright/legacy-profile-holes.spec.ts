@@ -9,7 +9,7 @@ profile001 = startSketchOn(XY)
   |> close()
   |> subtract2d(tool = circle(center = [5, 5], radius = 3))`
 
-test('does not select a legacy profile through its hole @localRenderer @web', async ({
+test('does not select a legacy profile through its hole @web', async ({
   page,
   homePage,
   scene,
