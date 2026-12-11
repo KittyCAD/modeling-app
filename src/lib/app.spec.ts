@@ -17,6 +17,11 @@ import { createProjectForTest } from '@src/lib/projectTestUtils'
 import { loadHomeProjects } from '@src/lib/routeLoaderUtils'
 import { rustContextService } from '@src/lib/rustContext/registry/contract'
 import { getChangedSettingsAtLevel } from '@src/lib/settings/settingsUtils'
+import type { StepConversion } from '@src/lib/stepConversion'
+import {
+  importStepConversionToMain,
+  saveStepConversionResult,
+} from '@src/lib/stepConversionResult'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { notifyActiveWasmInstance } from '@src/lib/wasmLifecycle'
 import { zookeeperEditPatchHistoryEvent } from '@src/lib/zookeeper/editorPlugin'
@@ -1145,6 +1150,68 @@ describe('project system', () => {
         recursive: true,
         force: true,
       })
+    }
+  })
+  it('imports a converted STEP into unsaved main.kcl exactly once', async () => {
+    const projectPath = fsZds.resolve(
+      '/tmp',
+      `app-step-import-${crypto.randomUUID()}`
+    )
+    const mainPath = fsZds.join(projectPath, 'main.kcl')
+    const saved = '@settings(kclVersion = 3.0)\nwidth = 12mm\n'
+    const unsaved = saved + 'height = width * 2\n'
+    const files = {
+      'main.kcl': 'import length from "support/dimensions.kcl"\nlength\n',
+      'support/dimensions.kcl': 'export length = 3mm\n',
+    }
+    const job: StepConversion = {
+      id: crypto.randomUUID(),
+      ownerId: 'test',
+      source: new globalThis.File(['STEP'], 'bracket.step'),
+      status: 'completed',
+      attempts: 1,
+      projectPath,
+      files,
+    }
+    const app = createAppForTest()
+    try {
+      await writeText(mainPath, saved)
+      const project = await app.openProject(
+        createProjectForTest(projectPath, {
+          kcl_file_count: 1,
+          children: [{ name: 'main.kcl', path: mainPath, children: null }],
+        })
+      )
+      const editor = await project.openEditor(mainPath)
+      editor.updateCodeEditor(unsaved, {
+        shouldExecute: false,
+        shouldSyncRust: false,
+        shouldWriteToDisk: false,
+      })
+      expect(editor.hasUnsavedLocalChanges()).toBe(true)
+      await expect(fsZds.readFile(mainPath, 'utf8')).resolves.toBe(saved)
+
+      const savedPath = await saveStepConversionResult(job, app.projectSession)
+      const savedJob = { ...job, savedPath }
+      const directory = fsZds.dirname(savedPath)
+      const expected =
+        unsaved +
+        `\nimport "${fsZds.basename(directory)}/main.kcl" as convertedBracket\nconvertedBracket\n`
+      await importStepConversionToMain(savedJob, app.projectSession)
+      expect(editor.code).toBe(expected)
+      await expect(fsZds.readFile(mainPath, 'utf8')).resolves.toBe(expected)
+
+      await importStepConversionToMain(savedJob, app.projectSession)
+      expect(editor.code).toBe(expected)
+      await expect(fsZds.readFile(mainPath, 'utf8')).resolves.toBe(expected)
+      for (const [name, code] of Object.entries(files)) {
+        await expect(
+          fsZds.readFile(fsZds.join(directory, name), 'utf8')
+        ).resolves.toBe(code)
+      }
+    } finally {
+      await app.dispose()
+      await fsZds.rm(projectPath, { recursive: true, force: true })
     }
   })
   it('rebuilds cloud dependencies before executing and preserves cloud identity on folder refresh', async () => {

@@ -1,3 +1,4 @@
+import path from 'node:path'
 import { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import type { NativeMenuFixture } from '@e2e/playwright/fixtures/nativeMenuFixture'
 import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
@@ -115,6 +116,62 @@ test.describe(
   'Native file menu',
   { tag: ['@desktop', '@macos', '@windows'] },
   () => {
+    test('STEP conversion is available from native and project File menus', async ({
+      tronApp,
+      nativeMenu,
+      page,
+      homePage,
+      scene,
+    }) => {
+      if (!tronApp) {
+        throwTronAppMissing()
+        return
+      }
+
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await scene.connectionEstablished()
+      await scene.isNativeFileMenuCreated()
+
+      const itemId = 'File.Import STEP as editable KCL'
+      expect(await nativeMenu.getItem(itemId, page)).toMatchObject({
+        label: 'Convert',
+      })
+
+      const projectMenuToggle = page.getByTestId('project-sidebar-toggle')
+      await projectMenuToggle.click()
+      const convertButton = page
+        .getByTestId('project-sidebar-menu')
+        .getByRole('button', { name: 'Convert', exact: true })
+      await expect(convertButton).toBeVisible()
+      await expect(convertButton).toHaveAccessibleName('Convert')
+      await projectMenuToggle.click()
+
+      const stepFileName = 'cube.step'
+      await tronApp.electron.evaluate(
+        ({ dialog }, sourcePath) => {
+          const original = dialog.showOpenDialog.bind(dialog)
+          dialog.showOpenDialog = () => {
+            dialog.showOpenDialog = original
+            return Promise.resolve({ canceled: false, filePaths: [sourcePath] })
+          }
+        },
+        path.resolve('rust/kcl-lib/tests/inputs', stepFileName)
+      )
+      await nativeMenu.click(itemId, page)
+      const confirmation = page.getByRole('dialog', {
+        name: 'Convert file to editable KCL',
+      })
+      await expect(confirmation).toBeVisible()
+      await expect(
+        confirmation.getByText(
+          /sends this STEP file to Zookeeper and uses reasoning credits/i
+        )
+      ).toBeVisible()
+      await expect(page.getByText(stepFileName, { exact: true })).toBeVisible()
+      await confirmation.getByRole('button', { name: 'Cancel' }).click()
+      await expect(confirmation).not.toBeVisible()
+    })
     test('Home page', async ({
       tronApp,
       cmdBar,

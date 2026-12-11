@@ -9,6 +9,7 @@ import {
   defaultLocalStatusBarItems,
 } from '@src/components/StatusBar/defaultStatusBarItems'
 import { StatusBar } from '@src/components/StatusBar/StatusBar'
+import { useStepConversionJobs } from '@src/components/StepConversions'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
 import { UndoRedoButtons } from '@src/components/UndoRedoButtons'
 import { WasmErrToast } from '@src/components/WasmErrToast'
@@ -55,6 +56,7 @@ export function OpenedProject() {
   }, [app.fileOperations])
   const { auth, billing, settings, layout, project, registry } = app
   const { kclManager } = useSingletons()
+  const jobs = useStepConversionJobs()
   const defaultAreaLibrary = useDefaultAreaLibrary()
   const defaultActionLibrary = useDefaultActionLibrary()
   const { state: modelingState } = useModelingContext()
@@ -200,6 +202,7 @@ export function OpenedProject() {
           />
         </section>
         <StatusBar
+          jobs={jobs}
           activeFileRoutePath={activeFileRoutePath}
           globalItems={[
             networkHealthStatus,

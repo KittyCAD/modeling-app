@@ -25,7 +25,43 @@ export type DeviceFlowAuthorization = {
   verificationUri: string
 }
 
+export type StepFallbackInput = 'blank' | 'kangaroo_partial' | 'search_pending'
+export type StepCreditRequest = {
+  needsCredits: true
+  fallbackInput?: StepFallbackInput
+}
+export type StepCascadeMode =
+  | boolean
+  | 'verify-native'
+  | 'check-native-repair'
+  | 'repair-native'
+export type StepRepairCheck = {
+  repairState: 'available' | 'recoverable' | 'unavailable'
+  error?: string
+}
+
 export interface IElectronAPI {
+  stepCascade?: {
+    requiresNativeValidation: boolean
+    requiresDesktopValidation?: boolean
+    run: (
+      id: string,
+      attempt: number,
+      mode: StepCascadeMode,
+      source: Uint8Array,
+      expectedFiles?: Record<string, string>
+    ) => Promise<
+      | StepCreditRequest
+      | StepRepairCheck
+      | {
+          files: Record<string, string>
+          summary: string
+          nativeVerified?: boolean
+          desktopVerified?: boolean
+        }
+    >
+    cancel: (id: string) => Promise<void>
+  }
   drainElectronLifecycleReports: () => Promise<ElectronLifecycleReport[]>
   onElectronLifecycleReportAvailable: (callback: () => void) => () => void
   resizeWindow: (width: number, height: number) => Promise<void>

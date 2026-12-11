@@ -1,6 +1,10 @@
 import { Popover } from '@headlessui/react'
 import { ActionButton } from '@src/components/ActionButton'
 import { ActionIcon } from '@src/components/ActionIcon'
+import {
+  JobTracker,
+  type TrackedJob,
+} from '@src/components/StatusBar/JobTracker'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
 import Tooltip, { type TooltipProps } from '@src/components/Tooltip'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: status-bar links receive router location (useLocation).
@@ -10,10 +14,12 @@ import type { ReactNode } from 'react'
 
 export function StatusBar({
   globalItems,
+  jobs,
   localItems,
   activeFileRoutePath,
 }: {
   globalItems: StatusBarItemType[]
+  jobs: readonly TrackedJob[]
   localItems: StatusBarItemType[]
   activeFileRoutePath?: string
 }) {
@@ -37,6 +43,7 @@ export function StatusBar({
         ))}
       </menu>
       <menu id="statusbar-locals" className="flex items-stretch">
+        <JobTracker jobs={jobs} className={defaultStatusBarItemClassNames} />
         {localItems.map((item, index, arr) => (
           <Fragment key={item.id}>
             <StatusBarItem

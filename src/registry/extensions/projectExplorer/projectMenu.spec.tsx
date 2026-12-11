@@ -209,6 +209,7 @@ describe('project explorer project menu', () => {
     const showInFolder = vi.fn()
     window.electron = {
       showInFolder,
+      menuOn: () => () => {},
       platform: 'darwin',
       os: {
         isMac: false,
