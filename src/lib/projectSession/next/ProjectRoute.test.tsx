@@ -1,4 +1,4 @@
-import { AppHeaderView } from '@src/lib/appHeader/AppHeaderView'
+import { AppHeader } from '@src/lib/appHeader/AppHeader'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
@@ -349,7 +349,7 @@ describe('project screen', () => {
     openProject('Bracket')
     render(
       <MemoryRouter>
-        <AppHeaderView />
+        <AppHeader />
       </MemoryRouter>
     )
 

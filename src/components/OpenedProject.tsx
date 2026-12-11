@@ -166,7 +166,7 @@ export function OpenedProject() {
       <div className="relative flex flex-1 flex-col">
         <div className="relative flex items-center flex-col">
           <AppHeader
-            enableMenu={true}
+            showAppTitle={false}
             nativeFileMenuCreated={nativeFileMenuCreated}
           />
         </div>

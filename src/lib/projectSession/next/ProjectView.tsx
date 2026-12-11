@@ -1,5 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { AppHeaderView } from '@src/lib/appHeader/AppHeaderView'
+import { AppHeader } from '@src/lib/appHeader/AppHeader'
 import { ProjectMenuSessionContext } from '@src/lib/projectSession/next/projectMenu'
 import { StatusBar } from '@src/components/StatusBar/StatusBar'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
@@ -69,7 +69,7 @@ export function ProjectView({ session }: { session: OpenProjectSession }) {
   return (
     <div className="flex h-screen flex-col bg-default text-default">
       <ProjectMenuSessionContext.Provider value={session}>
-        <AppHeaderView />
+        <AppHeader showAppTitle={false} />
       </ProjectMenuSessionContext.Provider>
       <main aria-label="Editor views" className="flex min-h-0 flex-1 flex-col">
         <LayoutRootNode

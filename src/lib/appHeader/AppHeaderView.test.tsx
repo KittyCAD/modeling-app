@@ -1,34 +1,62 @@
+import { AppHeader } from '@src/lib/appHeader/AppHeader'
+import { lspService, type LspService } from '@src/lang/lsp/registry/contract'
+import { APP_NAME } from '@src/lib/constants'
+import { MemoryRouter } from 'react-router-dom'
 import { AppHeaderView } from '@src/lib/appHeader/AppHeaderView'
 import {
   appHeaderStartItemsFacet,
   appHeaderEndItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
 import { act, cleanup, render, screen, within } from '@testing-library/react'
-import { Registry, contribute, slot } from 'plankton'
+import { Registry, contribute, provide, slot } from 'plankton'
 import { afterEach, expect, it, vi } from 'vitest'
 
-let registry: Registry
-vi.mock('@src/lib/boot', () => ({ useApp: () => ({ registry }) }))
+let registry: Registry | undefined
+vi.mock('@src/lib/boot', () => ({
+  useApp: () => ({ registry }),
+  useSingletons: () => ({}),
+}))
 afterEach(async () => {
   cleanup()
-  await registry.dispose()
+  await registry?.dispose()
+  registry = undefined
+})
+
+it('lays out the supplied header content without registry providers', () => {
+  render(
+    <AppHeaderView
+      start={<span>Project title</span>}
+      end={<button>Help</button>}
+    />
+  )
+  expect(
+    within(screen.getByTestId('app-header-start')).getByText('Project title')
+  ).toBeVisible()
+  expect(
+    within(screen.getByTestId('app-header-end')).getByRole('button', {
+      name: 'Help',
+    })
+  ).toBeVisible()
 })
 
 it('updates both header zones when extensions are installed and removed', async () => {
   registry = new Registry()
   const contributions = slot([])
-  await registry.configure([contributions])
+  await registry.configure([
+    contributions,
+    provide(lspService, {} as LspService),
+  ])
   render(
-    <AppHeaderView
-      startItems={[{ id: 'title', content: <span>Project title</span> }]}
-    />
+    <MemoryRouter>
+      <AppHeader />
+    </MemoryRouter>
   )
   const start = within(screen.getByTestId('app-header-start'))
   const end = within(screen.getByTestId('app-header-end'))
   const StartItem = () => <span>Projects</span>
   const EndItem = () => <button>Account</button>
   await act(async () => {
-    await registry.replace(contributions, [
+    await registry!.replace(contributions, [
       contribute(appHeaderStartItemsFacet, () => ({
         id: 'navigation',
         order: -100,
@@ -41,16 +69,18 @@ it('updates both header zones when extensions are installed and removed', async 
     ])
   })
   expect(
-    start.getAllByText(/Projects|Project title/).map((item) => item.textContent)
-  ).toEqual(['Projects', 'Project title'])
+    [...start.getByText('Projects').parentElement!.children].map(
+      (item) => item.textContent
+    )
+  ).toEqual(['Projects', APP_NAME])
   expect(end.getByRole('button', { name: 'Account' })).toBeInTheDocument()
   expect(
     start.queryByRole('button', { name: 'Account' })
   ).not.toBeInTheDocument()
   await act(async () => {
-    await registry.replace(contributions, [])
+    await registry!.replace(contributions, [])
   })
   expect(start.queryByText('Projects')).not.toBeInTheDocument()
-  expect(start.getByText('Project title')).toBeVisible()
+  expect(start.getByText(APP_NAME)).toBeVisible()
   expect(end.queryByRole('button', { name: 'Account' })).not.toBeInTheDocument()
 })

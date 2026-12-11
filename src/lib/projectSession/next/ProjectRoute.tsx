@@ -1,6 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { AppHeaderView } from '@src/lib/appHeader/AppHeaderView'
-import { APP_NAME } from '@src/lib/constants'
+import { AppHeader } from '@src/lib/appHeader/AppHeader'
 import { Spinner } from '@src/components/Spinner'
 import { useApp } from '@src/lib/boot'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
@@ -18,18 +17,7 @@ export function ProjectRoute() {
   // Keep chrome visible during that gap without rendering disposed project views.
   return (
     <div className="flex h-screen flex-col bg-default text-default">
-      <AppHeaderView
-        startItems={[
-          {
-            id: 'app.title',
-            content: (
-              <span className="hidden self-center px-2 text-sm lg:block">
-                {APP_NAME}
-              </span>
-            ),
-          },
-        ]}
-      />
+      <AppHeader />
       <div
         role="status"
         className="flex flex-1 items-center justify-center gap-2"
