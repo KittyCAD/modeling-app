@@ -33,7 +33,7 @@ export function mountLayout(
 
   const stop = effect(() => {
     const workspace = catalog.current.value
-    const editable = !catalog.transient.value
+    const editable = catalog.editable.value
     const types = new Map([...registered.value].filter(([, type]) => !type.scope || type.scope === workspace.scope))
     if (workspace.id !== workspaceId) {
       for (const area of mounted.values()) release(area)

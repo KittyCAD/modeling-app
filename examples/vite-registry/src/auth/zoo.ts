@@ -78,6 +78,15 @@ export const zooIdentity: IdentityProvider = {
             throw new Error('Zoo sign-in was declined or timed out. Start again to retry.')
           }
           const token = result.access_token
+          const request = (path: string, signal: AbortSignal) => {
+            const url = endpoint(path)
+            if (!path.startsWith('/') || url.origin !== endpoint('/').origin) {
+              throw new Error('Zoo requests must stay on the configured API origin.')
+            }
+            return fetch(url, {
+              headers: { Authorization: `Bearer ${token}` }, signal, cache: 'no-store', redirect: 'error',
+            })
+          }
           const revoke = async () => {
             const revoked = await fetch(endpoint('/oauth2/token/revoke'), {
               method: 'POST',
@@ -88,14 +97,12 @@ export const zooIdentity: IdentityProvider = {
             if (!revoked.ok) throw new Error('Signed out here, but Zoo could not revoke the session.')
           }
           try {
-            const profile = await fetch(endpoint('/user'), {
-              headers: { Authorization: `Bearer ${token}` }, signal, cache: 'no-store',
-            })
+            const profile = await request('/user', signal)
             const user = await payload(profile)
             if (!profile.ok || typeof user.id !== 'string') throw new Error('Could not load the Zoo account.')
             const email = typeof user.email === 'string' ? user.email : undefined
             const name = typeof user.name === 'string' && user.name.trim() ? user.name : email ?? 'Zoo account'
-            return { identity: { provider: 'zoo', id: user.id, name, email }, revoke }
+            return { identity: { provider: 'zoo', id: user.id, name, email }, request, revoke }
           } catch (error) {
             void revoke().catch(() => {})
             throw error

@@ -5,6 +5,7 @@ export function createAuthService(): AuthService {
   const state = signal<AuthState>({ status: 'signed-out' })
   let pending: AbortController | undefined
   let session: IdentitySession | undefined
+  let access: AbortController | undefined
 
   function cancel() {
     if (!pending) return
@@ -31,6 +32,7 @@ export function createAuthService(): AuthService {
         }
         pending = undefined
         session = next
+        access = new AbortController()
         state.value = { status: 'signed-in', identity: next.identity }
       } catch (error) {
         if (pending !== attempt) return
@@ -39,10 +41,18 @@ export function createAuthService(): AuthService {
       }
     },
     cancel,
+    async request(provider, path, signal) {
+      if (session?.identity.provider !== provider || !session.request || !access) {
+        throw new Error('Sign in with Zoo to browse your cloud libraries.')
+      }
+      return session.request(path, AbortSignal.any([signal, access.signal]))
+    },
     async signOut() {
       cancel()
       const previous = session
       session = undefined
+      access?.abort()
+      access = undefined
       state.value = { status: 'signed-out' }
       await previous?.revoke()
     },

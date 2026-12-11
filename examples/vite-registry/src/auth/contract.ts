@@ -10,6 +10,7 @@ export interface Identity {
 
 export interface IdentitySession {
   readonly identity: Identity
+  request?: (path: string, signal: AbortSignal) => Promise<Response>
   revoke: () => Promise<void>
 }
 
@@ -36,6 +37,7 @@ export interface AuthService {
   signIn: (provider: IdentityProvider) => Promise<void>
   cancel: () => void
   signOut: () => Promise<void>
+  request: (provider: string, path: string, signal: AbortSignal) => Promise<Response>
 }
 
 export const authService = service<AuthService>('Auth')

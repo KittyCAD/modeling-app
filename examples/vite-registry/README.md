@@ -26,8 +26,16 @@ between **Recents** and **Sign in**. Recents holds the last ten distinct opens.
 The browser file and folder pickers record local selections, and future
 cloud-project openers can call the same service. Entries are plain list items.
 Recents persist as metadata in local storage and stay out of shared URLs.
-Signing in switches to the selected named workspace, and signing out restores
-the guest layout.
+Signing in opens Homebase, and signing out restores the guest layout.
+
+## Homebase
+
+Homebase is the built-in Global workspace. Its Cloud libraries area pages
+through personal libraries and libraries in the active Zoo organization.
+Select a library to browse its projects. Search matches names and descriptions
+in batches of up to three API pages. **Continue search** picks up where an
+empty batch ended. Requests stop when the area closes or the session ends.
+Project rows show metadata for browsing.
 
 ## Opening the workspace
 
@@ -46,7 +54,7 @@ Later URL changes do not drive view selection.
 
 ## Global workspaces
 
-The last header item switches between named Global workspaces and can
+The workspace dropdown switches between named Global workspaces and can
 create, rename, or delete them. Each has its own layout tree in local
 storage. A tree combines nested splits, tabs, and leaf areas. The starter
 workspace includes a split and a tab group.

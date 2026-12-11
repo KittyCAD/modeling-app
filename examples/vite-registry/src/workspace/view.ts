@@ -1,10 +1,11 @@
 import staticExtensions from 'virtual:static-contributions'
-import { computed } from '@preact/signals-core'
+import { computed, effect } from '@preact/signals-core'
 import type { AuthService } from '../auth/contract.ts'
 import { createAuthExtension } from '../auth/extension.ts'
 import { zooIdentity } from '../auth/zoo.ts'
 import '../auth/style.css'
 import { contribute, factory } from '../core/architecture.ts'
+import { createCloudLibrariesExtension } from '../cloud-libraries/extension.ts'
 import { createRecentsExtension } from '../recents/extension.ts'
 import type { Recents } from '../recents/model.ts'
 import type { GlobalWorkspace } from '../layout/model.ts'
@@ -22,6 +23,7 @@ import { createExtensionApi } from './extension-api.ts'
 import { createLeaveControl } from './header.ts'
 import { createLayoutControls } from './layout-controls.ts'
 import type { WorkspaceLayoutState } from './layout-state.ts'
+import { homebase } from './homebase.ts'
 import { mountWorkspace } from './shell.ts'
 
 const signedOutWorkspace: GlobalWorkspace = {
@@ -48,7 +50,7 @@ export function mount(host: HTMLElement, {
 }) {
   const settings = createSettings()
   const guest = computed(() => auth.state.value.status === 'signed-in' ? undefined : signedOutWorkspace)
-  const catalog = createWorkspaceCatalog(undefined, guest)
+  const catalog = createWorkspaceCatalog(undefined, guest, homebase)
   let report: (error: unknown) => void = () => {}
   const api = createExtensionApi(settings)
   let controls: ReturnType<typeof mountControlDialogs> | undefined
@@ -63,6 +65,7 @@ export function mount(host: HTMLElement, {
     }),
     createDemoControls(runtime),
     createLayoutExtension(catalog),
+    createCloudLibrariesExtension(auth),
     createRecentsExtension(recents),
     factory({
       create: () => ({ exports: undefined, items: [contribute(workspace.identityProviders, zooIdentity)] }),
@@ -72,6 +75,9 @@ export function mount(host: HTMLElement, {
     createLeaveControl(leave),
   ])
 
+  const stopHomebase = effect(() => {
+    if (auth.state.value.status === 'signed-in') catalog.openDefault()
+  })
   let unmountLayout: (() => void) | undefined
   let unmountShell: (() => void) | undefined
   try {
@@ -88,6 +94,7 @@ export function mount(host: HTMLElement, {
     host.replaceChildren(layout.root)
     layout.header.querySelector('button')?.focus()
     return () => {
+      stopHomebase()
       controls?.dispose()
       unmountLayout?.()
       unmountShell?.()
@@ -96,6 +103,7 @@ export function mount(host: HTMLElement, {
       registry.dispose()
     }
   } catch (error) {
+    stopHomebase()
     controls?.dispose()
     unmountLayout?.()
     unmountShell?.()

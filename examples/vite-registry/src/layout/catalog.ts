@@ -34,7 +34,7 @@ function parseNode(value: unknown, ids: Set<string>, depth = 0): LayoutNode {
   throw new Error('Invalid layout node')
 }
 
-function restore(snapshot: string | null): WorkspaceCatalog {
+function restore(snapshot: string | null): WorkspaceCatalog | undefined {
   try {
     const saved = record(snapshot === null ? null : JSON.parse(snapshot))
     if (saved?.version !== 1 || !Array.isArray(saved.workspaces) || !saved.workspaces.length) {
@@ -50,7 +50,7 @@ function restore(snapshot: string | null): WorkspaceCatalog {
     })
     return { workspaces, active: workspaces.find(({ id }) => id === saved.active)?.id ?? workspaces[0].id }
   } catch {
-    return { active: 'default', workspaces: [starterWorkspace('default', 'Default')] }
+    return undefined
   }
 }
 
@@ -63,12 +63,17 @@ export function createWorkspaceCatalog(storage = {
     }
   },
   write(snapshot: string) { localStorage.setItem(key, snapshot) },
-}, transient?: ReadonlySignal<GlobalWorkspace | undefined>) {
-  const state = signal(restore(storage.read()))
+}, transient?: ReadonlySignal<GlobalWorkspace | undefined>, builtIn?: GlobalWorkspace) {
+  const restored = restore(storage.read())
+  const initial = builtIn
+    ? { active: builtIn.id, workspaces: [builtIn, ...(restored?.workspaces ?? []).filter(({ id }) => id !== builtIn.id)] }
+    : restored ?? { active: 'default', workspaces: [starterWorkspace('default', 'Default')] }
+  const state = signal<WorkspaceCatalog>(initial)
   const current = computed(() => transient?.value ?? state.value.workspaces.find(({ id }) => id === state.value.active)!)
 
   function save(next: WorkspaceCatalog) {
-    storage.write(JSON.stringify({ version: 1, ...next }))
+    const workspaces = next.workspaces.filter(({ id }) => id !== builtIn?.id)
+    storage.write(JSON.stringify({ version: 1, active: next.active, workspaces }))
     state.value = next
   }
 
@@ -81,6 +86,11 @@ export function createWorkspaceCatalog(storage = {
   return {
     state: computed(() => state.value),
     transient: computed(() => transient?.value !== undefined),
+    editable: computed(() => !transient?.value && current.value.id !== builtIn?.id),
+    openDefault() {
+      const previous = state.peek()
+      if (builtIn && previous.active !== builtIn.id) state.value = { ...previous, active: builtIn.id }
+    },
     current,
     select(id: string) {
       const existing = state.peek()
@@ -93,19 +103,20 @@ export function createWorkspaceCatalog(storage = {
       save({ active: item.id, workspaces: [...state.peek().workspaces, item] })
     },
     rename(id: string, name: string) {
+      if (id === builtIn?.id) return
       const existing = state.peek()
       const nextName = requireName(name)
       save({ ...existing, workspaces: existing.workspaces.map((item) => item.id === id ? { ...item, name: nextName } : item) })
     },
     delete(id: string) {
       const previous = state.peek()
-      if (previous.workspaces.length <= 1) return
+      if (id === builtIn?.id || previous.workspaces.length <= 1) return
       const workspaces = previous.workspaces.filter((item) => item.id !== id)
       save({ workspaces, active: previous.active === id ? workspaces[0].id : previous.active })
     },
     edit(workspace: string, update: (root: LayoutNode) => LayoutNode | undefined) {
       const existing = state.peek()
-      if (transient?.peek() || existing.active !== workspace) return
+      if (transient?.peek() || workspace === builtIn?.id || existing.active !== workspace) return
       const item = current.peek()
       const root = update(item.root)
       if (!root || root === item.root) return

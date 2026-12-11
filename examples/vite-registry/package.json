@@ -7,7 +7,7 @@
     "build": "npm run check && vite build",
     "preview": "vite preview",
     "check": "tsc --noEmit",
-    "test": "node --test src/core/registry.test.ts src/navigation/url-contract.test.ts src/workspace/layout-state.test.ts src/commands/palette-machine.test.ts src/keymap/keymap.test.ts src/settings/settings.test.ts src/layout/model.test.ts src/layout/catalog.test.ts src/auth/service.test.ts src/recents/model.test.ts"
+    "test": "node --test src/core/registry.test.ts src/navigation/url-contract.test.ts src/workspace/layout-state.test.ts src/commands/palette-machine.test.ts src/keymap/keymap.test.ts src/settings/settings.test.ts src/layout/model.test.ts src/layout/catalog.test.ts src/auth/service.test.ts src/recents/model.test.ts src/cloud-libraries/pager.test.ts"
   },
   "dependencies": {
     "@preact/signals-core": "1.14.4",

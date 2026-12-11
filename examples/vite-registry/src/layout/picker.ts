@@ -81,12 +81,16 @@ export function createWorkspacePicker(catalog: LayoutCatalog) {
     const remove = menuButton('Delete workspace', () => {
       if (window.confirm(`Delete “${active.name}”?`)) change(() => catalog.delete(active.id))
     })
+    const editable = catalog.editable.value
     remove.disabled = workspaces.length < 2
     panel.replaceChildren(
       title, ...choices, document.createElement('hr'),
       menuButton('New workspace', () => nameForm('Create workspace', catalog.create)),
-      menuButton('Rename workspace', () => nameForm('Save name', (name) => catalog.rename(active.id, name), active.name)),
-      remove, error,
+      ...(editable ? [
+        menuButton('Rename workspace', () => nameForm('Save name', (name) => catalog.rename(active.id, name), active.name)),
+        remove,
+      ] : []),
+      error,
     )
   })
 

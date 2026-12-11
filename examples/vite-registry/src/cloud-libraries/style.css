@@ -1,0 +1,41 @@
+.cloud-browser {
+  width: min(100%, 55rem);
+  margin-inline: auto;
+  padding: clamp(var(--space-4), 4vw, 3rem);
+}
+
+.cloud-collection h2 {
+  margin: 0 0 var(--space-4);
+  font-size: clamp(1.4rem, 3vw, 2rem);
+  letter-spacing: -.03em;
+}
+
+.cloud-search, .cloud-pagination {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.cloud-search input {
+  width: min(100%, 22rem);
+  min-width: 0;
+  min-height: 2rem;
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--input);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--foreground);
+  font: inherit;
+}
+.cloud-search input:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+.cloud-notice { color: var(--muted-foreground); font-size: var(--text-sm); }
+.cloud-notice:empty { margin: 0; }
+.cloud-results { margin: var(--space-4) 0; padding: 0; list-style: none; }
+.cloud-results li { border-bottom: 1px solid var(--border); }
+.cloud-results li:first-child { border-top: 1px solid var(--border); }
+.cloud-library-row { width: 100%; justify-content: flex-start; padding: var(--space-2) var(--space-3); text-align: start; }
+.cloud-results li > .cloud-summary { padding: var(--space-2) var(--space-3); }
+.cloud-summary { display: grid; min-width: 0; gap: var(--space-1); overflow-wrap: anywhere; }
+.cloud-summary small, .cloud-pagination span { color: var(--muted-foreground); font-size: var(--text-sm); }
+.cloud-browser > button { margin-block-end: var(--space-4); }
+.cloud-browser [hidden] { display: none; }
