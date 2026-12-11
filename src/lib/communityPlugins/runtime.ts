@@ -58,12 +58,22 @@ const bootstrap = `
   });
   const exports = {};
   const module = { exports };
+  const ownProperty = Object.getOwnPropertyDescriptor;
+  const hasOwn = Object.hasOwn;
+  const apply = Reflect.apply;
+  function ownValue(object, name) {
+    const descriptor = ownProperty(object, name);
+    return descriptor && hasOwn(descriptor, 'value') ? descriptor.value : undefined;
+  }
   return {
     activate(code) {
       const entry = new Function('exports', 'module', code);
       entry(exports, module);
-      if (typeof module.exports.default !== 'function') throw new Error('Export a default activation function');
-      const result = module.exports.default(zds);
+      const plugin = ownValue(module.exports, 'default');
+      if (!plugin || typeof plugin !== 'object') throw new Error('Export a default plugin object');
+      const activate = ownValue(plugin, 'activate');
+      if (typeof activate !== 'function') throw new Error('The plugin must define an activate function');
+      const result = apply(activate, plugin, [zds]);
       activating = false;
       if (result && typeof result.then === 'function') throw new Error('Async activation is not supported yet');
       return callbackCount;

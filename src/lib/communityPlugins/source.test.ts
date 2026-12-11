@@ -4,52 +4,81 @@ import {
 } from '@src/lib/communityPlugins/source'
 import { describe, expect, it } from 'vitest'
 
+const metadata = (fields = 'apiVersion: 1, permissions: []') =>
+  `{ id: 'hello', name: 'Hello', ${fields} }`
+
+const plugin = (fields?: string) =>
+  `export default { metadata: ${metadata(fields)}, activate() {} }`
+
 describe('plugin source inspection', () => {
-  it('reads TOML without executing the source', () => {
-    const result = parsePluginManifest(`/* @zds-plugin
-id = "hello"
-name = "Hello"
-api_version = 1
-permissions = []
-*/
-throw new Error('must not run')`)
-    expect(result).toEqual({
-      id: 'hello',
-      name: 'Hello',
-      apiVersion: 1,
-      permissions: [],
+  it('reads the default object without executing the module', async () => {
+    const result = await compilePlugin(`
+const helper = () => { throw new Error('must not run') }
+helper()
+${plugin()}
+`)
+    expect(result).toMatchObject({
+      manifest: {
+        id: 'hello',
+        name: 'Hello',
+        apiVersion: 1,
+        permissions: [],
+      },
     })
-  })
-  it.each([
-    'api_version = 2',
-    'api_version = 1\npermissions = "network"',
-    'api_version = 1\npermissions = []\npermission = "network"',
-  ])('rejects unsupported or misspelled declarations: %s', (fields) => {
-    expect(
-      parsePluginManifest(
-        `/* @zds-plugin\nid = "test"\nname = "Test"\n${fields}\n*/`
-      )
-    ).toBeInstanceOf(Error)
-  })
-  it('reports TypeScript syntax errors without producing executable output', async () => {
-    expect(
-      await compilePlugin(
-        '/* @zds-plugin\nid = "test"\nname = "Test"\napi_version = 1\npermissions = []\n*/\nexport default ('
-      )
-    ).toBeInstanceOf(Error)
   })
 
-  it('accepts a plain-text description and trims its surrounding whitespace', () => {
-    const value = parsePluginManifest(
-      '/* @zds-plugin\nid = "hello"\nname = "Hello"\ndescription = "  A useful local tool.  "\napi_version = 1\npermissions = []\n*/'
-    )
-    expect(value).toEqual({
+  it('accepts JS string escapes, comments, and trailing commas', () => {
+    const source = String.raw`export default {
+  metadata: {
+    'id': "hello",
+    name: 'Zoo\'s \u{1f98a}',
+    description: '  One\nTwo */  ',
+    apiVersion: 1,
+    permissions: [/* required */ 'ui.notify',],
+  },
+  activate() {},
+}`
+    expect(parsePluginManifest(source)).toEqual({
       id: 'hello',
-      name: 'Hello',
-      description: 'A useful local tool.',
+      name: "Zoo's 🦊",
+      description: 'One\nTwo */',
       apiVersion: 1,
-      permissions: [],
+      permissions: ['ui.notify'],
     })
+  })
+
+  it.each([
+    'apiVersion: 2, permissions: []',
+    'apiVersion: 1, permissions: "network"',
+    'apiVersion: 1, permissions: [], permission: "network"',
+    'apiVersion: 1, permissions: [, "document.read"]',
+    'apiVersion: 1, permissions: [...grants]',
+    'apiVersion: 1, permissions: getGrants()',
+    "apiVersion: 1, ['permissions']: []",
+    'apiVersion: 1, get permissions() { return [] }',
+    "apiVersion: 1, permissions: [], 'name': 'Other'",
+    'apiVersion: 1, permissions: [], ...details',
+  ])('rejects invalid metadata: %s', (fields) => {
+    expect(parsePluginManifest(plugin(fields))).toBeInstanceOf(Error)
+  })
+
+  it.each([
+    `// ${plugin()}\nexport default () => {}`,
+    `${plugin()}\n${plugin()}`,
+    `export default { get metadata() { return ${metadata()} }, activate() {} }`,
+    `export default { ['metadata']: ${metadata()}, activate() {} }`,
+    `export default { metadata: ${metadata()}, activate() {}, ...override }`,
+    `export default { metadata: ${metadata()}, metadata: {}, activate() {} }`,
+    `export default { metadata: ${metadata()}, get activate() { return () => {} } }`,
+    `export default { metadata: ${metadata()} }`,
+  ])('rejects ambiguous default exports: %s', (source) => {
+    expect(parsePluginManifest(source)).toBeInstanceOf(Error)
+  })
+
+  it('reports TypeScript syntax errors without producing executable output', async () => {
+    expect(await compilePlugin(plugin() + '\nconst broken = (')).toBeInstanceOf(
+      Error
+    )
   })
 
   it.each(['true', '42', '[]', JSON.stringify('a'.repeat(2001))])(
@@ -57,7 +86,7 @@ throw new Error('must not run')`)
     (description) => {
       expect(
         parsePluginManifest(
-          `/* @zds-plugin\nid = "hello"\nname = "Hello"\ndescription = ${description}\napi_version = 1\npermissions = []\n*/`
+          plugin(`apiVersion: 1, permissions: [], description: ${description}`)
         )
       ).toBeInstanceOf(Error)
     }

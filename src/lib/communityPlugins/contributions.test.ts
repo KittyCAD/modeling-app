@@ -9,13 +9,15 @@ import { describe, expect, it, vi } from 'vitest'
 
 describe('community contribution adapters', () => {
   it('lets a core feature adapt its own shape and guest callback', async () => {
-    const source = await compilePlugin(`/* @zds-plugin
-id = "custom"
-name = "Custom"
-api_version = 1
-permissions = ["ui.notify"]
-*/
-export default zds => zds.contribute('example', { label: 'Custom feature', onSelect: () => zds.ui.notify('Selected') })`)
+    const source = await compilePlugin(`export default {
+  metadata: {
+    id: "custom",
+    name: "Custom",
+    apiVersion: 1,
+    permissions: ["ui.notify"],
+  },
+  activate: zds => zds.contribute('example', { label: 'Custom feature', onSelect: () => zds.ui.notify('Selected') }),
+}`)
     if (source instanceof Error) throw source
     const messages: string[] = []
     const runtime = await createPluginRuntime(
