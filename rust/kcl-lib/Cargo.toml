@@ -145,6 +145,7 @@ web-sys = { version = "0.3.107", features = ["console"] }
 approx = "0.5"
 base64 = "0.23.0"
 criterion = { version = "0.8.2", features = ["async_tokio"] }
+cpu-renderer = { path = "../cpu-renderer" }
 expectorate = "1.2.0"
 handlebars = "6.4.1"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
