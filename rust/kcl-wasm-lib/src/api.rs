@@ -25,6 +25,14 @@ use crate::Context;
 use crate::TRUE_BUG;
 use crate::context::ExecutionMode;
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AddSegmentInput {
+    #[serde(flatten)]
+    segment: kcl_api::SegmentCtor,
+    coordinate_decimals: Option<u8>,
+}
+
 #[derive(serde::Serialize)]
 struct TrimOutcome {
     source_delta: SourceDelta,
@@ -392,7 +400,6 @@ impl Context {
         label: Option<String>,
         settings: &str,
         create_checkpoint: bool,
-        coordinate_decimals: Option<u8>,
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
@@ -400,8 +407,10 @@ impl Context {
             serde_json::from_str(version_json).map_err(|e| format!("Could not deserialize Version: {e}"))?;
         let sketch: kcl_api::ObjectId =
             serde_json::from_str(sketch_json).map_err(|e| format!("Could not deserialize ObjectId: {e}"))?;
-        let segment: kcl_api::SegmentCtor =
-            serde_json::from_str(segment_json).map_err(|e| format!("Could not deserialize SegmentCtor: {e}"))?;
+        let AddSegmentInput {
+            segment,
+            coordinate_decimals,
+        } = serde_json::from_str(segment_json).map_err(|e| format!("Could not deserialize SegmentCtor: {e}"))?;
 
         let (mut guard, ctx) = self
             .executor_for_operation(settings, None, ExecutionMode::Mock)

@@ -873,11 +873,10 @@ class RustContext {
         } = await instance.add_segment(
           JSON.stringify(version),
           JSON.stringify(sketch),
-          JSON.stringify(segment),
+          JSON.stringify({ ...segment, coordinateDecimals: decimals }),
           label,
           JSON.stringify(configuration),
-          createCheckpoint,
-          decimals
+          createCheckpoint
         )
         const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
         if (checkpointId instanceof Error) {
