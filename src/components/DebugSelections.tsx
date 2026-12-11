@@ -9,7 +9,7 @@ import {
   getOperationsForModule,
 } from '@src/lang/wasm'
 import type { ArtifactGraph, SourceRange } from '@src/lang/wasm'
-import { useSingletons } from '@src/lib/boot'
+import type { KclManager } from '@src/lang/KclManager'
 import {
   filterOperations,
   groupOperationTypeStreaks,
@@ -22,9 +22,25 @@ import type { Selections } from '@src/machines/modelingSharedTypes'
 import { useMemo, useState } from 'react'
 import { use } from 'react'
 
-type SingletonDeps = Pick<ReturnType<typeof useSingletons>, 'kclManager'>
+type DebugSelectionModel = Pick<
+  KclManager,
+  | 'artifactGraph'
+  | 'artifactIndex'
+  | 'ast'
+  | 'engineCommandManager'
+  | 'errors'
+  | 'execState'
+  | 'highlightRange'
+  | 'isShiftDown'
+  | 'lastSuccessfulOperations'
+  | 'sceneEntitiesManager'
+  | 'selectRange'
+  | 'setHighlightRange'
+  | 'wasmInstancePromise'
+>
+type SelectionDeps = { kclManager: DebugSelectionModel }
 
-async function clearSceneSelection(deps: SingletonDeps) {
+async function clearSceneSelection(deps: SelectionDeps) {
   await deps.kclManager.engineCommandManager.sendSceneCommand({
     type: 'modeling_cmd_req',
     cmd: {
@@ -35,7 +51,7 @@ async function clearSceneSelection(deps: SingletonDeps) {
 }
 
 // Pass in a list of scene ids to select in the 3d scene
-async function sceneSelection(ids: string[], deps: SingletonDeps) {
+async function sceneSelection(ids: string[], deps: SelectionDeps) {
   await deps.kclManager.engineCommandManager.sendSceneCommand({
     cmd_id: uuidv4(),
     type: 'modeling_cmd_req',
@@ -49,7 +65,7 @@ async function sceneSelection(ids: string[], deps: SingletonDeps) {
 function formatArtifactGraph(
   artifactGraph: ArtifactGraph,
   wasmInstance: ModuleType,
-  deps: SingletonDeps
+  deps: SelectionDeps
 ) {
   const idsWithTypes = Array.from(artifactGraph).map(([_, artifact]) => {
     const type = artifact.type
@@ -93,12 +109,12 @@ function formatArtifactGraph(
   return idsWithTypes
 }
 
-async function selectionFromId(id: string, deps: SingletonDeps) {
+async function selectionFromId(id: string, deps: SelectionDeps) {
   await clearSceneSelection(deps)
   await sceneSelection([id], deps)
 }
 
-async function selectCodeMirrorRange(range: SourceRange, deps: SingletonDeps) {
+async function selectCodeMirrorRange(range: SourceRange, deps: SelectionDeps) {
   if (!range) return
   await clearSceneSelection(deps)
   const selections: Selections = {
@@ -118,7 +134,7 @@ async function selectCodeMirrorRange(range: SourceRange, deps: SingletonDeps) {
 function codeRangeToIds(
   range: SourceRange,
   wasmInstance: ModuleType,
-  deps: SingletonDeps
+  deps: SelectionDeps
 ): string[] {
   if (!range) return []
 
@@ -177,7 +193,7 @@ function getEntityIdsFromCmds(
   })
 }
 
-function idToCodeRange(id: string, deps: SingletonDeps) {
+function idToCodeRange(id: string, deps: SelectionDeps) {
   const { kclManager } = deps
   if (id) {
     const codeRefs = getCodeRefsByArtifactId(id, kclManager.artifactGraph)
@@ -195,7 +211,7 @@ function idToCodeRange(id: string, deps: SingletonDeps) {
 }
 
 // Ported from the feature tree codebase
-function generateOperationList(deps: SingletonDeps) {
+function generateOperationList(deps: SelectionDeps) {
   const { kclManager } = deps
   // If there are parse errors we show the last successful operations
   // and overlay a message on top of the pane
@@ -231,7 +247,7 @@ function generateOperationList(deps: SingletonDeps) {
 function computeOperationList(
   operationList: Operation[],
   wasmInstance: ModuleType,
-  deps: SingletonDeps
+  deps: SelectionDeps
 ) {
   const idsWithTypes = operationList.map((operation) => {
     let codeRefToIds: string[] = []
@@ -244,9 +260,8 @@ function computeOperationList(
   return idsWithTypes
 }
 
-export function DebugSelections() {
-  const { kclManager } = useSingletons()
-  const singletonDeps: SingletonDeps = useMemo(
+export function DebugSelections({ kclManager }: SelectionDeps) {
+  const deps: SelectionDeps = useMemo(
     () => ({
       kclManager,
     }),
@@ -266,20 +281,12 @@ export function DebugSelections() {
   const highlightMinor = 'bg-red-200 dark:bg-red-950'
   const highlightMajor = 'bg-red-100 dark:bg-red-800'
   const artifactGraphTree = useMemo(() => {
-    return formatArtifactGraph(
-      kclManager.artifactGraph,
-      wasmInstance,
-      singletonDeps
-    )
+    return formatArtifactGraph(kclManager.artifactGraph, wasmInstance, deps)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
   }, [kclManager.artifactGraph])
 
   const operationList = useMemo(() => {
-    return computeOperationList(
-      generateOperationList(singletonDeps),
-      wasmInstance,
-      singletonDeps
-    )
+    return computeOperationList(generateOperationList(deps), wasmInstance, deps)
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
   }, [kclManager.artifactGraph])
   return (
@@ -297,9 +304,7 @@ export function DebugSelections() {
                   role="button"
                   tabIndex={0}
                   onClick={() => {
-                    selectionFromId(artifact.id, singletonDeps).catch(
-                      reportRejection
-                    )
+                    selectionFromId(artifact.id, deps).catch(reportRejection)
                     setSelectedId(artifact.id)
                   }}
                 >
@@ -312,10 +317,9 @@ export function DebugSelections() {
                   tabIndex={0}
                   onClick={() => {
                     if (artifact.range) {
-                      selectCodeMirrorRange(
-                        artifact.range,
-                        singletonDeps
-                      ).catch(reportRejection)
+                      selectCodeMirrorRange(artifact.range, deps).catch(
+                        reportRejection
+                      )
                       const rangeString = artifact.range.join(',')
                       setSelectedRange(rangeString)
                     }
@@ -337,7 +341,7 @@ export function DebugSelections() {
                         const codeRef = {
                           range: range,
                         }
-                        selectCodeMirrorRange(range, singletonDeps).catch(
+                        selectCodeMirrorRange(range, deps).catch(
                           reportRejection
                         )
                         const rangeString = codeRef.range.join(',')
@@ -356,10 +360,9 @@ export function DebugSelections() {
                   tabIndex={0}
                   onClick={() => {
                     if (artifact.range) {
-                      selectCodeMirrorRange(
-                        artifact.range,
-                        singletonDeps
-                      ).catch(reportRejection)
+                      selectCodeMirrorRange(artifact.range, deps).catch(
+                        reportRejection
+                      )
                       const rangeString = artifact.range.join(',')
                       setSelectedRange(rangeString)
                     }
@@ -375,9 +378,7 @@ export function DebugSelections() {
                       role="button"
                       tabIndex={0}
                       onClick={() => {
-                        selectionFromId(id, singletonDeps).catch(
-                          reportRejection
-                        )
+                        selectionFromId(id, deps).catch(reportRejection)
                         setSelectedId(id)
                       }}
                     >
@@ -410,7 +411,7 @@ export function DebugSelections() {
                           role="button"
                           tabIndex={0}
                           onClick={() => {
-                            selectCodeMirrorRange(range, singletonDeps).catch(
+                            selectCodeMirrorRange(range, deps).catch(
                               reportRejection
                             )
                             const rangeString = range.join(',')
@@ -428,9 +429,7 @@ export function DebugSelections() {
                             role="button"
                             tabIndex={0}
                             onClick={() => {
-                              selectionFromId(id, singletonDeps).catch(
-                                reportRejection
-                              )
+                              selectionFromId(id, deps).catch(reportRejection)
                               setSelectedId(id)
                             }}
                           >
@@ -468,9 +467,7 @@ export function DebugSelections() {
                   role="button"
                   tabIndex={0}
                   onClick={() => {
-                    selectCodeMirrorRange(range, singletonDeps).catch(
-                      reportRejection
-                    )
+                    selectCodeMirrorRange(range, deps).catch(reportRejection)
                     const rangeString = range.join(',')
                     setSelectedRange(rangeString)
                   }}
@@ -486,7 +483,7 @@ export function DebugSelections() {
                     role="button"
                     tabIndex={0}
                     onClick={() => {
-                      selectionFromId(id, singletonDeps).catch(reportRejection)
+                      selectionFromId(id, deps).catch(reportRejection)
                       setSelectedId(id)
                     }}
                   >

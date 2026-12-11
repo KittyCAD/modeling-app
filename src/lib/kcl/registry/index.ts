@@ -1,3 +1,4 @@
+import { createDebugEditorView } from '@src/lib/kcl/debug/editorView'
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
@@ -154,6 +155,17 @@ export const kclEditorsExtension = factory({
       nativeSettings,
       attachRender: render.attach,
     })
+    const debug = createDebugEditorView(
+      () =>
+        settingsInput.settingsService.current.value?.current.value.debug
+          .showPanel.currentSignal.value ?? false,
+      (instance) => {
+        const result = editorsInput.editorsService
+          .required()
+          .setView(instance.id, 'kcl.modeling')
+        if (isErr(result)) reportRejection(result)
+      }
+    )
     const modelingView = defineEditorView(({ editor, instance, onDispose }) => {
       const behaviorProvider = modelingInput.modelingBehaviorService.required()
       const executors = executorsInput.executorsService.required()
@@ -325,6 +337,7 @@ export const kclEditorsExtension = factory({
       onDispose(() => {
         behavior.dispose().catch(reportRejection)
       })
+      onDispose(debug.attach(instance, behavior))
       const stopRecovery = effect(() => {
         const state = context.session.state.value
         if (state.type === 'connecting' || state.type === 'error') {
@@ -352,6 +365,7 @@ export const kclEditorsExtension = factory({
         ),
         contribute(executorCapabilityFacet, () => execution.capability),
         contribute(editorViewsFacet, () => modelingView),
+        contribute(editorViewsFacet, () => debug.contribution),
         contribute(editorViewsFacet, () => variablesView),
         withUserFeature(
           contribute(editorViewsFacet, () => drawingsView),
