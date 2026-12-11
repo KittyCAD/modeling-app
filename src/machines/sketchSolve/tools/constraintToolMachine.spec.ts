@@ -5,6 +5,8 @@ import {
   fixedConstraintTool,
   horizontalConstraintTool,
   parallelConstraintTool,
+  patternTool,
+  mirrorConstraintTool,
   tangentConstraintTool,
 } from '@src/machines/sketchSolve/tools/constraintToolMachine'
 import {
@@ -31,9 +33,9 @@ type ParentEvent =
   | {
       type: 'update selected ids'
       data: {
-        selectedIds: SketchSolveSelectionId[]
-        duringAreaSelectIds: number[]
-        replaceExistingSelection: true
+        selectedIds?: SketchSolveSelectionId[]
+        duringAreaSelectIds?: number[]
+        replaceExistingSelection?: true
       }
     }
   | {
@@ -57,14 +59,17 @@ function createHarness({
   childMachine,
   selectedIds = [],
   objects = [],
+  shiftHeld = false,
 }: {
   childMachine: ConstraintToolActorLogic
   selectedIds?: SketchSolveSelectionId[]
   objects?: ApiObject[]
+  shiftHeld?: boolean
 }) {
   const sceneInfra = createMockSceneInfra()
   const rustContext = createMockRustContext()
   const kclManager = createMockKclManager()
+  Object.defineProperty(kclManager, 'isShiftDown', { value: shiftHeld })
   const events: Array<{ type: string; data?: Record<string, unknown> }> = []
   const sceneGraphDelta = createSceneGraphDelta(objects)
 
@@ -85,7 +90,7 @@ function createHarness({
         }
 
         return {
-          selectedIds: event.data.selectedIds,
+          selectedIds: event.data.selectedIds ?? context.selectedIds,
         }
       }),
       'record hovered id': ({ event }) => {
@@ -158,6 +163,217 @@ function createHarness({
 }
 
 describe('constraintToolMachine', () => {
+  it('keeps preselected sources while editing count and applies a guide click in one checkpoint', async () => {
+    const objects = [
+      createPointApiObject({ id: 1 }),
+      createLineApiObject({ id: 10, start: 2, end: 3 }),
+    ]
+    const { actor, child, rustContext, events } = createHarness({
+      childMachine: patternTool,
+      selectedIds: [1],
+      objects,
+    })
+    try {
+      const apply = vi.spyOn(rustContext, 'patternSegments').mockResolvedValue({
+        kclSource: { text: 'pattern' },
+        sceneGraphDelta: createSceneGraphDelta(objects),
+        checkpointId: 7,
+      })
+      const click = {
+        type: 'click selection' as const,
+        currentSelectionIds: [1],
+        clickedSelectionId: 10,
+        objects: createSceneGraphDelta(objects).new_graph.objects,
+        modifierKeepSelection: false,
+      }
+      child.send({ type: 'set pattern count', value: '' })
+      expect(apply).not.toHaveBeenCalled()
+      expect(actor.getSnapshot().context.selectedIds).toEqual([1])
+      child.send({ type: 'set pattern count', value: '5' })
+      expect(actor.getSnapshot().context.selectedIds).toEqual([1])
+      child.send(click)
+      child.send(click)
+      await waitFor(
+        child,
+        (snapshot) =>
+          snapshot.matches('active') &&
+          events.some((event) => event.type === 'update sketch outcome')
+      )
+      expect(apply).toHaveBeenCalledExactlyOnceWith(
+        0,
+        0,
+        [1],
+        10,
+        5,
+        expect.anything(),
+        true
+      )
+      expect(vi.spyOn(rustContext, 'addConstraint')).not.toHaveBeenCalled()
+      expect(events).toContainEqual(
+        expect.objectContaining({
+          type: 'update sketch outcome',
+          data: expect.objectContaining({ checkpointId: 7 }),
+        })
+      )
+    } finally {
+      actor.stop()
+    }
+  })
+
+  it('starts empty, accumulates Ctrl-click and area sources like Mirror, then applies a guide', async () => {
+    const objects = [
+      createPointApiObject({ id: 1 }),
+      createPointApiObject({ id: 2 }),
+      createLineApiObject({ id: 10, start: 3, end: 4 }),
+      createLineApiObject({ id: 20, start: 5, end: 6 }),
+    ]
+    const { actor, child, rustContext } = createHarness({
+      childMachine: patternTool,
+      selectedIds: [],
+      objects,
+    })
+    try {
+      const apply = vi.spyOn(rustContext, 'patternSegments').mockResolvedValue({
+        kclSource: { text: 'pattern' },
+        sceneGraphDelta: createSceneGraphDelta(objects),
+        checkpointId: 7,
+      })
+      const currentObjects = createSceneGraphDelta(objects).new_graph.objects
+      const click = (id: number, keep = false) =>
+        child.send({
+          type: 'click selection',
+          currentSelectionIds: actor.getSnapshot().context.selectedIds,
+          clickedSelectionId: id,
+          objects: currentObjects,
+          modifierKeepSelection: keep,
+        })
+      click(1)
+      click(10, true)
+      expect(actor.getSnapshot().context.selectedIds).toEqual([1, 10])
+      child.send({
+        type: 'commit area selection',
+        currentSelectionIds: [1, 10],
+        candidateSelectionIds: [2],
+        objects: currentObjects,
+        modifierKeepSelection: false,
+      })
+      expect(actor.getSnapshot().context.selectedIds).toEqual([1, 10, 2])
+      expect(apply).not.toHaveBeenCalled()
+      click(20)
+      await waitFor(child, (snapshot) => snapshot.matches('active'))
+      expect(apply).toHaveBeenCalledExactlyOnceWith(
+        0,
+        0,
+        [1, 10, 2],
+        20,
+        3,
+        expect.anything(),
+        true
+      )
+      expect(actor.getSnapshot().context.selectedIds).toEqual([])
+    } finally {
+      actor.stop()
+    }
+  })
+
+  it('keeps only sources selected when guide application fails', async () => {
+    const objects = [
+      createPointApiObject({ id: 1 }),
+      createLineApiObject({ id: 10, start: 2, end: 3 }),
+    ]
+    const { actor, child, rustContext } = createHarness({
+      childMachine: patternTool,
+      selectedIds: [1],
+      objects,
+    })
+    try {
+      vi.spyOn(rustContext, 'patternSegments').mockRejectedValue(
+        new Error('Cannot create pattern')
+      )
+      child.send({
+        type: 'click selection',
+        currentSelectionIds: [1],
+        clickedSelectionId: 10,
+        objects: createSceneGraphDelta(objects).new_graph.objects,
+        modifierKeepSelection: false,
+      })
+      await waitFor(child, (snapshot) => snapshot.matches('active'))
+      expect(actor.getSnapshot().context.selectedIds).toEqual([1])
+    } finally {
+      actor.stop()
+    }
+  })
+
+  it.each([
+    ['Mirror', mirrorConstraintTool],
+    ['Pattern', patternTool],
+  ] as const)(
+    '%s collects Shift-clicked axis-shaped sources and applies only after release',
+    async (name, machine) => {
+      const objects = [
+        createPointApiObject({ id: 1 }),
+        createLineApiObject({ id: 10, start: 2, end: 3 }),
+        createLineApiObject({ id: 20, start: 4, end: 5 }),
+        createLineApiObject({ id: 30, start: 6, end: 7 }),
+      ]
+      const { actor, child, rustContext } = createHarness({
+        childMachine: machine,
+        selectedIds: [],
+        objects,
+        shiftHeld: true,
+      })
+      const currentObjects = createSceneGraphDelta(objects).new_graph.objects
+      const click = (id: number) =>
+        child.send({
+          type: 'click selection',
+          currentSelectionIds: actor.getSnapshot().context.selectedIds,
+          clickedSelectionId: id,
+          objects: currentObjects,
+          modifierKeepSelection: false,
+        })
+      try {
+        const apply =
+          name === 'Mirror'
+            ? vi.spyOn(rustContext, 'mirrorSegments')
+            : vi.spyOn(rustContext, 'patternSegments')
+        apply.mockResolvedValue({
+          kclSource: { text: 'created' },
+          sceneGraphDelta: createSceneGraphDelta(objects),
+          checkpointId: 9,
+        })
+        expect(child.getSnapshot().context.shiftHeld).toBe(true)
+        click(1)
+        click(10)
+        expect(actor.getSnapshot().context.selectedIds).toEqual([1, 10])
+        expect(apply).not.toHaveBeenCalled()
+        window.dispatchEvent(
+          new KeyboardEvent('keyup', { key: 'Shift', shiftKey: false })
+        )
+        expect(child.getSnapshot().context.shiftHeld).toBe(false)
+        window.dispatchEvent(
+          new KeyboardEvent('keydown', { key: 'Shift', shiftKey: true })
+        )
+        click(20)
+        expect(actor.getSnapshot().context.selectedIds).toEqual([1, 10, 20])
+        expect(apply).not.toHaveBeenCalled()
+        window.dispatchEvent(
+          new KeyboardEvent('keyup', { key: 'Shift', shiftKey: false })
+        )
+        click(30)
+        await waitFor(child, (snapshot) => snapshot.matches('active'))
+        expect(apply).toHaveBeenCalledOnce()
+        expect(apply.mock.calls[0]?.slice(0, 4)).toEqual([
+          0,
+          0,
+          [1, 10, 20],
+          30,
+        ])
+      } finally {
+        actor.stop()
+      }
+    }
+  )
+
   it('normalizes the inherited selection when a tool is equipped', async () => {
     const point1 = createPointApiObject({ id: 1 })
     const dimension = {

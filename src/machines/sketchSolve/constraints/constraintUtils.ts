@@ -39,6 +39,40 @@ export function canBreakMirrorSelection(
   )
 }
 
+export function canBreakPatternSelection(
+  selectedIds: readonly SketchSolveSelectionId[],
+  objects: readonly ApiObject[]
+): boolean {
+  return (
+    selectedIds.length > 0 &&
+    selectedIds.every((id) => {
+      const object = typeof id === 'number' ? objects[id] : undefined
+      return (
+        object?.kind.type === 'Constraint' &&
+        object.kind.constraint.type === 'Pattern'
+      )
+    })
+  )
+}
+
+export function getSelectedPattern(
+  selectedIds: readonly SketchSolveSelectionId[],
+  objects: readonly ApiObject[]
+): { id: number; count: number } | undefined {
+  if (selectedIds.length !== 1) return
+  const id = selectedIds[0]
+  const object = typeof id === 'number' ? objects[id] : undefined
+  if (
+    object?.kind.type === 'Constraint' &&
+    object.kind.constraint.type === 'Pattern'
+  ) {
+    return {
+      id: object.id,
+      count: object.kind.constraint.input[0]?.length ?? 0,
+    }
+  }
+}
+
 export function isPointSegment(
   obj: ApiObject | undefined | null
 ): obj is PointSegment {
@@ -976,6 +1010,106 @@ export function exprToNumber(expr: Expr): number | null {
   return expr.type === 'Number' || expr.type === 'Var' ? expr.value : null
 }
 
+function getPointRoleIds(object: ApiObject | undefined): number[] {
+  if (object?.kind.type !== 'Segment') return []
+  const segment = object.kind.segment
+  switch (segment.type) {
+    case 'Point':
+      return [object.id]
+    case 'Line':
+      return [segment.start, segment.end]
+    case 'Arc':
+      return [segment.start, segment.end, segment.center]
+    case 'Circle':
+      return [segment.start, segment.center]
+    case 'ControlPointSpline':
+      return segment.controls
+  }
+}
+
+function getPatternCoincidentCluster(
+  pointId: number,
+  objects: ApiObject[],
+  inputs: number[][][]
+): number[] {
+  const parents = new Map<number, number>()
+  const root = (id: number): number => {
+    const parent = parents.get(id)
+    if (parent === undefined) return id
+    const result = root(parent)
+    parents.set(id, result)
+    return result
+  }
+  const join = (a: number, b: number): boolean => {
+    const first = root(a),
+      second = root(b)
+    if (first === second) return false
+    parents.set(second, first)
+    return true
+  }
+  for (const object of objects) {
+    if (!isConstraint(object, 'Coincident')) continue
+    const points = getCoincidentSegmentIds(object.kind.constraint).filter(
+      (id) => isPointSegment(objects[id])
+    )
+    for (const point of points.slice(1)) join(points[0], point)
+  }
+  const instances: Array<Array<[number, number]>> = []
+  for (const input of inputs) {
+    for (let instance = 1; instance < (input[0]?.length ?? 0); instance++) {
+      const pairs: Array<[number, number]> = []
+      for (const row of input) {
+        const source = objects[row[0]],
+          copy = objects[row[instance]]
+        if (
+          source?.kind.type !== 'Segment' ||
+          copy?.kind.type !== 'Segment' ||
+          source.kind.segment.type !== copy.kind.segment.type
+        )
+          continue
+        const originalPoints = getPointRoleIds(source),
+          copiedPoints = getPointRoleIds(copy)
+        if (
+          originalPoints.length !== copiedPoints.length ||
+          [...originalPoints, ...copiedPoints].some(
+            (id) => !isPointSegment(objects[id])
+          )
+        )
+          continue
+        originalPoints.forEach((id, index) =>
+          pairs.push([id, copiedPoints[index]])
+        )
+      }
+      instances.push(pairs)
+    }
+  }
+  let changed = true
+  while (changed) {
+    changed = false
+    for (const instance of instances) {
+      const copies = new Map<number, number>()
+      for (const [source, copy] of instance) {
+        const sourceRoot = root(source),
+          first = copies.get(sourceRoot)
+        if (first === undefined) copies.set(sourceRoot, copy)
+        else changed = join(first, copy) || changed
+      }
+    }
+  }
+  const target = root(pointId)
+  return [
+    pointId,
+    ...objects
+      .filter(
+        (object) =>
+          isPointSegment(object) &&
+          object.id !== pointId &&
+          root(object.id) === target
+      )
+      .map((object) => object.id),
+  ]
+}
+
 /**
  * Returns all points that are in the same coincident constraint as the given point,
  * or points that are in a coincident constraint with those point transitively.
@@ -989,6 +1123,11 @@ export function getCoincidentCluster(
   pointId: number,
   objects: ApiObject[]
 ): number[] {
+  const patterns = objects.flatMap((object) =>
+    isConstraint(object, 'Pattern') ? [object.kind.constraint.input] : []
+  )
+  if (patterns.length && isPointSegment(objects[pointId]))
+    return getPatternCoincidentCluster(pointId, objects, patterns)
   const connectedPointIds = new Set<number>([pointId])
   const pendingPointIds = [pointId]
 

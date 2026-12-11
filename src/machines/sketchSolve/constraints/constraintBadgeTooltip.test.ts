@@ -15,6 +15,8 @@ describe('constraint badge tooltip content', () => {
       'Midpoint',
       'Mirror',
       'Parallel',
+      'Pattern',
+      'PatternMate',
       'Perpendicular',
       'Symmetric',
       'Tangent',

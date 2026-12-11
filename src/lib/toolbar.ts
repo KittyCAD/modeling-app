@@ -511,6 +511,12 @@ const sketchSolveConstraintItems: ToolbarItem[] = [
     icon: 'mirror',
   }),
   createSketchSolveConstraintDropdownItem({
+    id: 'pattern',
+    command: TOOLBAR_COMMAND_IDS.sketchSolve.pattern,
+    toolName: 'patternTool',
+    icon: 'patternLinear2d',
+  }),
+  createSketchSolveConstraintDropdownItem({
     id: 'vertical',
     command: TOOLBAR_COMMAND_IDS.sketchSolve.vertical,
     toolName: 'verticalConstraintTool',

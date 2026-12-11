@@ -41,6 +41,8 @@ export type InvisibleConstraint = Extract<
       | 'Tangent'
       | 'Symmetric'
       | 'Mirror'
+      | 'Pattern'
+      | 'PatternMate'
   }
 >
 
@@ -82,6 +84,8 @@ export function isInvisibleConstraintObject(
     case 'Tangent':
     case 'Symmetric':
     case 'Mirror':
+    case 'Pattern':
+    case 'PatternMate':
       return true
     case 'Distance':
     case 'Angle':
@@ -146,6 +150,13 @@ export function getInvisibleConstraintAnchor(
     case 'Mirror':
       return averageVectors(
         [...constraint.input.flat(), constraint.axis]
+          .map((objectId) => getObjectAnchor(objectId, objects))
+          .filter(isVector3)
+      )
+    case 'Pattern':
+    case 'PatternMate':
+      return averageVectors(
+        [...constraint.input.flat(), constraint.guide]
           .map((objectId) => getObjectAnchor(objectId, objects))
           .filter(isVector3)
       )
@@ -258,6 +269,12 @@ export function findSegmentsForInvisibleConstraint(
           ...constraint.kind.constraint.input.flat(),
           constraint.kind.constraint.axis,
         ]
+      case 'Pattern':
+      case 'PatternMate':
+        return [
+          ...constraint.kind.constraint.input.flat(),
+          constraint.kind.constraint.guide,
+        ]
     }
   })()
 
@@ -271,9 +288,12 @@ export function getInvisibleConstraintSegmentHoverColor(
   constraint: InvisibleConstraintObject | null
 ): number | undefined {
   if (
-    (constraint?.kind.constraint.type === 'Symmetric' ||
+    ((constraint?.kind.constraint.type === 'Symmetric' ||
       constraint?.kind.constraint.type === 'Mirror') &&
-    constraint.kind.constraint.axis === segmentId
+      constraint.kind.constraint.axis === segmentId) ||
+    ((constraint?.kind.constraint.type === 'Pattern' ||
+      constraint?.kind.constraint.type === 'PatternMate') &&
+      constraint.kind.constraint.guide === segmentId)
   ) {
     return SKETCH_HIGHLIGHT_SECONDARY_COLOR
   }
@@ -286,9 +306,12 @@ export function isInvisibleConstraintSegmentSecondaryHovered(
   constraint: InvisibleConstraintObject | null
 ): boolean {
   return (
-    (constraint?.kind.constraint.type === 'Symmetric' ||
+    ((constraint?.kind.constraint.type === 'Symmetric' ||
       constraint?.kind.constraint.type === 'Mirror') &&
-    constraint.kind.constraint.axis === segmentId
+      constraint.kind.constraint.axis === segmentId) ||
+    ((constraint?.kind.constraint.type === 'Pattern' ||
+      constraint?.kind.constraint.type === 'PatternMate') &&
+      constraint.kind.constraint.guide === segmentId)
   )
 }
 
@@ -413,6 +436,12 @@ export function isConstrainingSegment(
         (isLineSegment(segment) || isArcLikeSegment(segment)) &&
         constraint.kind.constraint.input.includes(segment.id)
       )
+    case 'Pattern':
+    case 'PatternMate':
+      return (
+        constraint.kind.constraint.input.flat().includes(segment.id) ||
+        constraint.kind.constraint.guide === segment.id
+      )
   }
 }
 
@@ -443,6 +472,11 @@ function isConstrainingPointCluster(
         isConstraintSegmentId(constraint.kind.constraint.point) &&
         pointIds.includes(constraint.kind.constraint.point)
       )
+    case 'Pattern':
+    case 'PatternMate':
+      return constraint.kind.constraint.input
+        .flat()
+        .some((id) => pointIds.includes(id))
     case 'EqualRadius':
     case 'LinesEqualLength':
     case 'Parallel':

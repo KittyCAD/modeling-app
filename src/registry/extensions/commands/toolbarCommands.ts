@@ -399,6 +399,11 @@ export function createToolbarCommands(
       tool: 'mirrorConstraintTool',
     }),
     createSketchSolveConstraintToolCommand({
+      id: TOOLBAR_COMMAND_IDS.sketchSolve.pattern,
+      icon: 'patternLinear2d',
+      tool: 'patternTool',
+    }),
+    createSketchSolveConstraintToolCommand({
       id: TOOLBAR_COMMAND_IDS.sketchSolve.vertical,
       icon: 'vertical',
       tool: 'verticalConstraintTool',

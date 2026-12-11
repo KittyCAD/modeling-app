@@ -93,6 +93,7 @@ import {
   removeSelectionBox,
   updateSelectionBox,
 } from '@src/machines/sketchSolve/tools/moveTool/areaSelectUtils'
+import { createDragPreviewQueue } from '@src/machines/sketchSolve/tools/moveTool/dragPreviewQueue'
 import type { ConstraintSegment } from '@src/machines/sketchSolve/types'
 import { Group, type Object3D, Vector2, Vector3 } from 'three'
 import type { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
@@ -1092,15 +1093,20 @@ export function createOnDragEndCallback({
   getDraggedEntityId,
   setDraggedEntityId,
   invalidateDragSession,
+  getDragSessionId = () => 0,
+  isCurrentOwner = () => true,
   onComplete,
 }: {
   getDraggedEntityId: () => number | null
   setDraggedEntityId: (entityId: number | null) => void
   invalidateDragSession: () => void
+  getDragSessionId?: () => number
+  isCurrentOwner?: () => boolean
   onComplete: (data: {
     draggedEntityId: number | null
     intersectionPoint?: Partial<{ twoD: Vector2; threeD: Vector3 }>
     mouseEvent: MouseEvent
+    isCurrent: () => boolean
   }) => Promise<unknown>
 }): (arg: {
   intersectionPoint?: Partial<{ twoD: Vector2; threeD: Vector3 }>
@@ -1111,15 +1117,18 @@ export function createOnDragEndCallback({
   return async ({ intersectionPoint, mouseEvent }) => {
     const draggedEntityId = getDraggedEntityId()
     invalidateDragSession()
+    const sessionId = getDragSessionId()
+    const isCurrent = () => isCurrentOwner() && getDragSessionId() === sessionId
     setDraggedEntityId(null)
     try {
       await onComplete({
         draggedEntityId,
         intersectionPoint,
         mouseEvent,
+        isCurrent,
       })
     } finally {
-      setDraggedEntityId(null)
+      if (isCurrent()) setDraggedEntityId(null)
     }
   }
 }
@@ -1645,6 +1654,9 @@ export function createOnDragCallback({
       const objects = sceneGraphDelta.new_graph.objects
       const draggedObject =
         entityUnderCursorId === null ? undefined : objects[entityUnderCursorId]
+      const draggedJointIds = new Set(
+        isPointSegment(draggedObject) ? coincidentClusterPointIds : []
+      )
       const isGridSnap = snappingCandidate?.target.type === GRID_TARGET
       const dragTarget = isGridSnap
         ? new Vector2(...snappingCandidate.position)
@@ -1685,6 +1697,7 @@ export function createOnDragCallback({
             (id): id is number =>
               id !== null &&
               objects[id]?.kind.type === 'Segment' &&
+              (id === entityUnderCursorId || !draggedJointIds.has(id)) &&
               !dragAnchorIds.has(id)
           )
         )
@@ -1701,7 +1714,8 @@ export function createOnDragCallback({
           continue
         }
 
-        const isEntityUnderCursor = id === entityUnderCursorId
+        const isEntityUnderCursor =
+          id === entityUnderCursorId || draggedJointIds.has(id)
 
         const ctor = buildSegmentCtorWithDrag({
           objUnderCursor: obj,
@@ -1834,7 +1848,22 @@ export function setUpOnDragAndSelectionClickCallbacks({
   // Closure-scoped mutex to prevent concurrent async editSegment operations.
   // Not in XState context since it's purely an implementation detail for race condition prevention.
   const [getIsSolveInProgress, setIsSolveInProgress] = createGetSet(false)
-  const [getIsDragActive, setIsDragActive] = createGetSet(false)
+  const [getDragActive, setIsDragActive] = createGetSet(false)
+  let installedPreview: SceneInfra['onDragCallback'] | undefined
+  let dragStartCode: string | undefined
+  const pathAtSetup = context.kclManager.path
+  const isCurrentOwner = () => {
+    const snapshot = self.getSnapshot()
+    return (
+      snapshot.status === 'active' &&
+      snapshot.matches('move and select') &&
+      snapshot.context.sketchId === context.sketchId &&
+      context.kclManager.path === pathAtSetup &&
+      context.sceneInfra.onDragCallback === installedPreview &&
+      context.kclManager.code === dragStartCode
+    )
+  }
+  const getIsDragActive = () => getDragActive() && isCurrentOwner()
   const [getLastSuccessfulDragFromPoint, setLastSuccessfulDragFromPoint] =
     createGetSet<Vector2>(new Vector2())
   const [getDraggedEntityId, setDraggedEntityId] = createGetSet<number | null>(
@@ -1973,6 +2002,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
   }
 
   const beginDragSession = () => {
+    dragStartCode = context.kclManager.code
     setIsDragActive(true)
     const nextDragSessionId = getActiveDragSessionId() + 1
     setActiveDragSessionId(nextDragSessionId)
@@ -2031,7 +2061,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
     constraintHoverPopupState.entries.push(entry)
   }
 
-  context.sceneInfra.setCallbacks({
+  const callbacks = {
     // This fires on raycast-object changes, including crossing the popup gap.
     // onMove owns dismissal using the source-to-badge corridor.
     onMouseLeave: () => {},
@@ -2064,18 +2094,23 @@ export function setUpOnDragAndSelectionClickCallbacks({
       getDraggedEntityId,
       setDraggedEntityId,
       invalidateDragSession,
+      getDragSessionId: getActiveDragSessionId,
+      isCurrentOwner,
       // Send the last up-to-date state from the frontend to Rust. It doesn't know
       // about this last feedback loop yet!
       onComplete: async ({
         draggedEntityId,
         intersectionPoint,
         mouseEvent,
+        isCurrent,
       }) => {
         try {
+          if (!isCurrent()) return
           const pendingPreviewSolve = getInFlightPreviewSolve()
           if (pendingPreviewSolve) {
             await pendingPreviewSolve.promise
           }
+          if (!isCurrent()) return
 
           clearDragSnappingState()
           sendHoveredState(null)
@@ -2109,6 +2144,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
                 true
               )
 
+            if (!isCurrent()) return
             self.send({
               type: 'update sketch outcome',
               data: {
@@ -2502,6 +2538,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
           }
 
           // Send the event to update the sketch outcome
+          if (!isCurrent()) return
           self.send({
             type: 'update sketch outcome',
             data: {
@@ -2511,6 +2548,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
             },
           })
         } catch (err) {
+          if (!isCurrent()) return
           console.error('error in onDragEnd sketchExecuteMock', err)
           toastSketchSolveError(err)
         }
@@ -2574,6 +2612,7 @@ export function setUpOnDragAndSelectionClickCallbacks({
         )
       },
       onNewSketchOutcome: (outcome) => {
+        dragStartCode = outcome.kclSource.text
         self.send({
           type: 'update sketch outcome',
           data: {
@@ -2881,5 +2920,16 @@ export function setUpOnDragAndSelectionClickCallbacks({
         })
       }
     },
+  } satisfies Parameters<SceneInfra['setCallbacks']>[0]
+
+  const dragPreviewQueue = createDragPreviewQueue({
+    isActive: getIsDragActive,
+    getSessionId: getActiveDragSessionId,
+  })
+  installedPreview = dragPreviewQueue.wrapPreview(callbacks.onDrag)
+  context.sceneInfra.setCallbacks({
+    ...callbacks,
+    onDrag: installedPreview,
+    onDragEnd: dragPreviewQueue.wrapEnd(callbacks.onDragEnd),
   })
 }

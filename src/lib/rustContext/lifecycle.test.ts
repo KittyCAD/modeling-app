@@ -62,6 +62,8 @@ function runtime(
     add_segment = vi
       .fn<NativeContextContract['add_segment']>()
       .mockRejectedValue(new Error('Native sketch boundary reached'))
+    pattern_segments = vi.fn<NativeContextContract['pattern_segments']>()
+    set_pattern_count = vi.fn<NativeContextContract['set_pattern_count']>()
     chain_segment = vi
       .fn<NativeContextContract['chain_segment']>()
       .mockRejectedValue(new Error('Native sketch boundary reached'))
@@ -123,6 +125,79 @@ function planeOwner() {
   const parse = () => context.parseForExecution('', {})
   return { first, manager, context, notification, parse }
 }
+
+describe('RustContext guide pattern requests', () => {
+  it('sends guide identity and total count to one checkpointed native mutation', async () => {
+    const native = runtime('pattern')
+    const context = owner(Promise.resolve(native.module))
+    try {
+      await context.sendOpenProject(null, [])
+      const mutation = native.instances[0].pattern_segments
+      const result = {
+        sourceDelta: { text: 'pattern' },
+        sceneGraphDelta: {},
+        checkpointId: 7,
+      }
+      mutation.mockResolvedValue(result)
+      const outcome = await context.patternSegments(
+        0,
+        5,
+        [10, 11],
+        20,
+        6,
+        {},
+        true
+      )
+      expect(mutation).toHaveBeenCalledExactlyOnceWith(
+        '0',
+        '5',
+        '[10,11]',
+        '20',
+        6,
+        '{}',
+        true
+      )
+      expect(outcome).toEqual({
+        kclSource: result.sourceDelta,
+        sceneGraphDelta: result.sceneGraphDelta,
+        checkpointId: 7,
+      })
+    } finally {
+      context.destroy()
+    }
+  })
+
+  it('updates a selected group count in one checkpointed native mutation', async () => {
+    const native = runtime('pattern count')
+    const context = owner(Promise.resolve(native.module))
+    try {
+      await context.sendOpenProject(null, [])
+      const mutation = native.instances[0].set_pattern_count
+      const result = {
+        sourceDelta: { text: 'pattern([first], guide = guide, count = 6)' },
+        sceneGraphDelta: {},
+        checkpointId: 8,
+      }
+      mutation.mockResolvedValue(result)
+      const outcome = await context.setPatternCount(0, 5, 20, 6, {}, true)
+      expect(mutation).toHaveBeenCalledExactlyOnceWith(
+        '0',
+        '5',
+        '20',
+        6,
+        '{}',
+        true
+      )
+      expect(outcome).toEqual({
+        kclSource: result.sourceDelta,
+        sceneGraphDelta: result.sceneGraphDelta,
+        checkpointId: 8,
+      })
+    } finally {
+      context.destroy()
+    }
+  })
+})
 
 describe('RustContext plane notifications', () => {
   it('suppresses only an unchanged owned scene, not recreated planes with the same IDs', async () => {

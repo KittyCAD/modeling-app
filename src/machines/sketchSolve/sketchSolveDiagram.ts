@@ -26,6 +26,7 @@ import type {
 import {
   buildCircularSizeDimensionConstraintInput,
   getLinePoints,
+  getSelectedPattern,
   isArcSegment,
   isCircleSegment,
   isControlPointSplineSegment,
@@ -67,7 +68,10 @@ import {
   updateSketchOutcome,
 } from '@src/machines/sketchSolve/sketchSolveImpl'
 import { applyOrEquipConstraintToolFromToolbar } from '@src/machines/sketchSolve/tools/constraintToolbarAction'
-import { getConstraintToolPreparedApply } from '@src/machines/sketchSolve/tools/constraintToolHelpers'
+import {
+  getConstraintToolPreparedApply,
+  isValidPatternCount,
+} from '@src/machines/sketchSolve/tools/constraintToolHelpers'
 import {
   type ConstraintToolName,
   constraintToolNames,
@@ -76,7 +80,15 @@ import { buildDraftLineConstraintPlan } from '@src/machines/sketchSolve/tools/dr
 import { setUpOnDragAndSelectionClickCallbacks } from '@src/machines/sketchSolve/tools/moveTool/moveTool'
 import { resolveToolPickerSelection } from '@src/machines/sketchSolve/tools/toolPicker'
 import type { ConstraintSegment } from '@src/machines/sketchSolve/types'
-import { assertEvent, assign, createMachine, sendParent, setup } from 'xstate'
+import {
+  assertEvent,
+  assign,
+  createMachine,
+  fromPromise,
+  raise,
+  sendParent,
+  setup,
+} from 'xstate'
 
 const DEFAULT_DISTANCE_FALLBACK = 5
 const constraintToolNameSet = new Set<string>(constraintToolNames)
@@ -456,6 +468,26 @@ export const sketchSolveMachine = setup({
   },
   actors: {
     tearDownSketchSolve,
+    setPatternCount: fromPromise(
+      ({
+        input,
+      }: {
+        input: {
+          rustContext: SketchSolveContext['rustContext']
+          sketchId: number
+          patternId: number
+          count: number
+        }
+      }) =>
+        input.rustContext.setPatternCount(
+          SKETCH_FILE_VERSION,
+          input.sketchId,
+          input.patternId,
+          input.count,
+          jsAppSettings(input.rustContext.settingsActor),
+          true
+        )
+    ),
     moveToolActor: createMachine({
       /* ... */
     }),
@@ -988,6 +1020,20 @@ export const sketchSolveMachine = setup({
     'move and select': {
       entry: ['setUpOnDragAndSelectionClickCallbacks'],
       on: {
+        'set pattern count': {
+          guard: ({ context, event }) => {
+            const pattern = getSelectedPattern(
+              context.selectedIds,
+              context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects ?? []
+            )
+            return (
+              pattern?.id === event.data.patternId &&
+              pattern.count !== event.data.count &&
+              isValidPatternCount(event.data.count)
+            )
+          },
+          target: 'setting pattern count',
+        },
         'equip tool': [
           {
             guard: ({ context, event }) => {
@@ -1047,6 +1093,60 @@ export const sketchSolveMachine = setup({
       },
       description:
         'The base state of sketch mode is to all the user to move around the scene and select geometry.',
+    },
+
+    'setting pattern count': {
+      entry: 'clear hover callbacks',
+      on: {
+        'update sketch outcome': {
+          target: 'move and select',
+          actions: raise(({ event }) => event),
+        },
+        'sketch source changed': {
+          target: 'move and select',
+          actions: raise(({ event }) => event),
+        },
+        'delete selected': {},
+        construction: {},
+        Dimension: {},
+        'pick hovered tool': {},
+        'equip tool': {},
+      },
+      invoke: {
+        src: 'setPatternCount',
+        input: ({ context, event }) => {
+          assertEvent(event, 'set pattern count')
+          return {
+            rustContext: context.rustContext,
+            sketchId: context.sketchId,
+            ...event.data,
+          }
+        },
+        onDone: {
+          target: 'move and select',
+          actions: ({ self, event }) => {
+            sendToolbarConstraintOutcome(self, event.output)
+            const { new_graph, new_objects } = event.output.sceneGraphDelta
+            sendToActorIfActive(self, {
+              type: 'update selected ids',
+              data: {
+                selectedIds: new_objects.filter((id) => {
+                  const object = new_graph.objects[id]
+                  return (
+                    object?.kind.type === 'Constraint' &&
+                    object.kind.constraint.type === 'Pattern'
+                  )
+                }),
+                duringAreaSelectIds: [],
+              },
+            })
+          },
+        },
+        onError: {
+          target: 'move and select',
+          actions: 'toast sketch solve error',
+        },
+      },
     },
 
     'using tool': {

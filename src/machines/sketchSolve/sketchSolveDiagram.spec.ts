@@ -299,6 +299,142 @@ describe('sketchSolveMachine selection clearing', () => {
   })
 })
 
+describe('selected pattern count', () => {
+  function pattern(id = 1, count = 3): ApiObject {
+    return {
+      id,
+      kind: {
+        type: 'Constraint',
+        constraint: {
+          type: 'Pattern',
+          input: [Array.from({ length: count }, (_, index) => index + 3)],
+          guide: 5,
+        },
+      },
+      label: '',
+      comments: '',
+      artifact_id: '0',
+      source: { type: 'Simple', range: [0, 0, 0], node_path: null },
+    }
+  }
+
+  function harness() {
+    const sketch = createSketchApiObject({ id: 0, segments: [] })
+    const objects = [sketch, pattern()]
+    const harness = createSketchSolveHarness(objects)
+    harness.actor.send({
+      type: 'update selected ids',
+      data: { selectedIds: [1] },
+    })
+    return { ...harness, objects }
+  }
+
+  it('applies one count mutation with one checkpoint and ignores repeated commits while busy', async () => {
+    const { actor, rustContext, kclManager, objects } = harness()
+    const delta = createSceneGraphDelta([
+      objects[0],
+      createPointApiObject({ id: 1 }),
+      pattern(2, 6),
+    ])
+    delta.new_objects = [2]
+    delta.invalidates_ids = true
+    const update = vi.spyOn(rustContext, 'setPatternCount').mockResolvedValue({
+      kclSource: { text: 'updated pattern count' },
+      sceneGraphDelta: delta,
+      checkpointId: 8,
+    })
+    actor.send({ type: 'set pattern count', data: { patternId: 1, count: 6 } })
+    expect(actor.getSnapshot().matches('setting pattern count')).toBe(true)
+    actor.send({ type: 'set pattern count', data: { patternId: 1, count: 7 } })
+    await vi.waitFor(() => {
+      expect(actor.getSnapshot().matches('move and select')).toBe(true)
+    })
+    expect(update).toHaveBeenCalledExactlyOnceWith(
+      0,
+      0,
+      1,
+      6,
+      expect.anything(),
+      true
+    )
+    expect(actor.getSnapshot().context.selectedIds).toEqual([2])
+    expect(kclManager.updateCodeEditor).toHaveBeenCalledWith(
+      'updated pattern count',
+      expect.objectContaining({ shouldAddToHistory: true }),
+      expect.objectContaining({ sketchCheckpointId: 8 })
+    )
+  })
+
+  it('rejects invalid counts, stale group IDs, multiple selections, and unchanged counts before mutation', () => {
+    const { actor, rustContext } = harness()
+    const update = vi.spyOn(rustContext, 'setPatternCount')
+    for (const count of [1, 101, 2.5, NaN, 3]) {
+      actor.send({ type: 'set pattern count', data: { patternId: 1, count } })
+    }
+    actor.send({ type: 'set pattern count', data: { patternId: 8, count: 6 } })
+    actor.send({
+      type: 'update selected ids',
+      data: { selectedIds: [1, 2] },
+    })
+    actor.send({ type: 'set pattern count', data: { patternId: 1, count: 6 } })
+    expect(actor.getSnapshot().matches('move and select')).toBe(true)
+    expect(update).not.toHaveBeenCalled()
+  })
+
+  it('keeps the original source and selection when the native edit fails', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined)
+    const { actor, rustContext, kclManager } = harness()
+    vi.spyOn(rustContext, 'setPatternCount').mockRejectedValue(
+      new Error('Referenced instance cannot be removed')
+    )
+    actor.send({ type: 'set pattern count', data: { patternId: 1, count: 2 } })
+    await vi.waitFor(() => {
+      expect(actor.getSnapshot().matches('move and select')).toBe(true)
+    })
+    expect(actor.getSnapshot().context.selectedIds).toEqual([1])
+    expect(kclManager.updateCodeEditor).not.toHaveBeenCalled()
+  })
+
+  it('does not publish a completed mutation after sketch mode has stopped', async () => {
+    const { actor, rustContext, kclManager, objects } = harness()
+    vi.spyOn(rustContext, 'setPatternCount').mockResolvedValue({
+      kclSource: { text: 'late count edit' },
+      sceneGraphDelta: createSceneGraphDelta(objects),
+      checkpointId: 8,
+    })
+    actor.send({ type: 'set pattern count', data: { patternId: 1, count: 6 } })
+    actor.stop()
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(kclManager.updateCodeEditor).not.toHaveBeenCalled()
+  })
+
+  it('does not overwrite newer editor source while a count edit is pending', async () => {
+    const { actor, rustContext, kclManager, objects } = harness()
+    vi.spyOn(rustContext, 'setPatternCount').mockResolvedValue({
+      kclSource: { text: 'stale count edit' },
+      sceneGraphDelta: createSceneGraphDelta(objects),
+      checkpointId: 8,
+    })
+    actor.send({ type: 'set pattern count', data: { patternId: 1, count: 6 } })
+    actor.send({
+      type: 'update sketch outcome',
+      data: {
+        sourceDelta: { text: 'newer editor source' },
+        sceneGraphDelta: createSceneGraphDelta(objects),
+        updateEditor: false,
+      },
+    })
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(actor.getSnapshot().matches('move and select')).toBe(true)
+    expect(
+      actor.getSnapshot().context.sketchExecOutcome?.sourceDelta.text
+    ).toBe('newer editor source')
+    expect(kclManager.updateCodeEditor).not.toHaveBeenCalled()
+  })
+})
+
 describe('sketchSolveMachine hovered tool picker', () => {
   it('equips the point tool over a standalone point', () => {
     const objects = [

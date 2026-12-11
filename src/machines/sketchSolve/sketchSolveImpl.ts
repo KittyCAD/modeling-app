@@ -162,6 +162,10 @@ export type SketchSolveMachineEvent =
   | UpdateSketchOutcomeEvent
   | { type: 'delete selected' }
   | {
+      type: 'set pattern count'
+      data: { patternId: number; count: number }
+    }
+  | {
       type: 'set draft entities'
       data: {
         segmentIds: Array<number>
