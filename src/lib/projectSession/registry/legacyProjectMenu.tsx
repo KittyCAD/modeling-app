@@ -1,5 +1,4 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { lspService } from '@src/lang/lsp/registry/contract'
 import { getFileRoute, PATHS } from '@src/lib/paths'
 import { appHeaderLeftItemsFacet } from '@src/registry/contracts/appHeader'
 import { sendAddFileToProjectCommandForCurrentProject } from '@src/lib/commandBarConfigs/applicationCommandConfig'
@@ -25,7 +24,6 @@ export default factory({
   dependencies: {
     session: observeService(projectSession),
     router: observeService(routerService),
-    lsp: observeService(lspService),
     commands: observeService(commandSystemService),
     settings: observeService(settingsService),
     keymap: observeService(keymapService),
@@ -37,7 +35,6 @@ export default factory({
   create: ({
     session,
     router,
-    lsp,
     commands,
     settings,
     keymap,
@@ -57,7 +54,6 @@ export default factory({
       if (!project || !commandSystem || !settingsState) return null
 
       const file = project.executingFileEntry.value
-      const editor = project.executingEditor.value
       const shortcuts = {
         keymap: keymap.current.value,
         keymapScopes: keymapScopes.value,
@@ -74,11 +70,7 @@ export default factory({
                 PATHS.SETTINGS_PROJECT
             )
           }
-          onGoHome={() => {
-            lsp.current.value?.onProjectClose(file ?? null, project.path, true)
-            void routing.navigate(PATHS.HOME)
-            editor?.resetForFileSwitch()
-          }}
+          onGoHome={() => void routing.navigate(PATHS.HOME)}
           commands={commandSystem}
           machineApiEnabled={settingsState.current.value.app.machineApi.current}
           machineCount={machines.current.value?.manager.machines.length ?? 0}

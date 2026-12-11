@@ -1,11 +1,13 @@
 import { AppHeader } from '@src/lib/appHeader/AppHeader'
 import { App } from '@src/lib/app'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { PATHS } from '@src/lib/paths'
+import { closeLegacyProjectOnRouteExit } from '@src/lib/projectSession/legacyRouteLifecycle'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import { routerService } from '@src/registry/contracts/router'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
 import { createTestWasmRegistryItem, loadWasm } from '@src/unitTestUtils'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { createMemoryRouter, Outlet, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 
@@ -25,8 +27,8 @@ afterEach(async () => {
   await app?.disposeAsync()
 })
 
-it.each(['logo', 'menu'] as const)(
-  'opens the legacy header and navigates Home via the %s',
+it.each(['logo', 'menu', 'Back'] as const)(
+  'cleans up the legacy project when leaving via %s',
   async (via) => {
     app = App.fromProvided({
       registryOverrides: [createTestWasmRegistryItem(wasm)],
@@ -79,7 +81,9 @@ it.each(['logo', 'menu'] as const)(
             ),
             children: [
               {
+                id: PATHS.FILE,
                 path: '/file/:id',
+                children: [{ path: 'settings' }],
                 element: <AppHeader enableMenu nativeFileMenuCreated={false} />,
               },
               {
@@ -94,27 +98,46 @@ it.each(['logo', 'menu'] as const)(
             ],
           },
         ],
-        { initialEntries: ['/file/project'] }
+        { initialEntries: [PATHS.HOME, '/file/project'] }
       )
-      render(<RouterProvider router={router} />)
-      expect(screen.getByTestId('app-header-undo-redo')).toBeVisible()
-      fireEvent.click(screen.getByTestId('project-sidebar-toggle'))
-      expect(await screen.findByText('Project settings')).toBeVisible()
-      fireEvent.click(
-        via === 'logo'
-          ? screen.getByTestId('app-logo')
-          : screen.getByRole('button', { name: 'Go to Home' })
+      const unsubscribe = closeLegacyProjectOnRouteExit(router, () =>
+        app.closeLegacyProject()
       )
-      expect(await screen.findByText('Project library')).toBeVisible()
-      expect(resetEditor).toHaveBeenCalledOnce()
-      fireEvent.click(screen.getByRole('link', { name: 'Projects' }))
-      expect(resetEditor).toHaveBeenCalledOnce()
-      expect(
-        screen.queryByTestId('project-sidebar-toggle')
-      ).not.toBeInTheDocument()
-      expect(
-        screen.queryByTestId('app-header-undo-redo')
-      ).not.toBeInTheDocument()
+      const { unmount } = render(<RouterProvider router={router} />)
+      try {
+        await act(() =>
+          router.navigate('/file/project/settings', { replace: true })
+        )
+        expect(app.project).toBe(project)
+        expect(resetEditor).not.toHaveBeenCalled()
+        expect(screen.getByTestId('app-header-undo-redo')).toBeVisible()
+        fireEvent.click(screen.getByTestId('project-sidebar-toggle'))
+        expect(await screen.findByText('Project settings')).toBeVisible()
+        if (via === 'Back') {
+          await act(() => router.navigate(-1))
+        } else {
+          fireEvent.click(
+            via === 'logo'
+              ? screen.getByTestId('app-logo')
+              : screen.getByRole('button', { name: 'Go to Home' })
+          )
+        }
+        expect(await screen.findByText('Project library')).toBeVisible()
+        expect(app.project).toBeUndefined()
+        expect(resetEditor).toHaveBeenCalledOnce()
+        fireEvent.click(screen.getByRole('link', { name: 'Projects' }))
+        expect(resetEditor).toHaveBeenCalledOnce()
+        expect(
+          screen.queryByTestId('project-sidebar-toggle')
+        ).not.toBeInTheDocument()
+        expect(
+          screen.queryByTestId('app-header-undo-redo')
+        ).not.toBeInTheDocument()
+      } finally {
+        unsubscribe()
+        unmount()
+        router.dispose()
+      }
     } finally {
       app.closeProject()
       await fsZds.rm(path, { recursive: true, force: true })

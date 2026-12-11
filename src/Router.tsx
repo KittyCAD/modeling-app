@@ -14,6 +14,7 @@ import { createFileRouteRevalidation } from '@src/lib/fileRouteRevalidation'
 import { TestLayout } from '@src/lib/layout/TestLayout'
 import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
 import { PATHS } from '@src/lib/paths'
+import { closeLegacyProjectOnRouteExit } from '@src/lib/projectSession/legacyRouteLifecycle'
 import {
   baseLoader,
   fileLoader,
@@ -28,7 +29,7 @@ import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
 import SignIn from '@src/routes/SignIn'
 import { Telemetry } from '@src/routes/Telemetry'
 import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
-import { Suspense, useMemo } from 'react'
+import { Suspense, useEffect, useMemo } from 'react'
 import {
   Outlet,
   RouterProvider,
@@ -211,6 +212,10 @@ export const Router = () => {
         },
       ]),
     [app]
+  )
+  useEffect(
+    () => closeLegacyProjectOnRouteExit(router, () => app.closeLegacyProject()),
+    [app, router]
   )
 
   return (

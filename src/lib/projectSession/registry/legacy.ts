@@ -1,4 +1,3 @@
-import { beforeAppLogoNavigateFacet } from '@src/lib/appLogo/registry/contract'
 import legacyProjectHistory from '@src/lib/projectSession/registry/legacyProjectHistory'
 import legacyProjectMenu from '@src/lib/projectSession/registry/legacyProjectMenu'
 import saveStatusHeaderItem from '@src/lib/projectSession/registry/saveStatus'
@@ -31,7 +30,7 @@ import {
   flushActiveTextFileWrite,
   adoptStorageTextSnapshot,
 } from '@src/lib/activeTextFile'
-import { contribute, factory as defineFactory, provide } from 'plankton'
+import { factory as defineFactory, provide } from 'plankton'
 import { computed, signal } from '@preact/signals-core'
 import {
   observations as projectStorageObservations,
@@ -417,23 +416,7 @@ export const projectSessionExtension = defineFactory({
       },
     }
     return {
-      items: [
-        provide(projectSession, serviceImpl),
-        contribute(beforeAppLogoNavigateFacet, () => () => {
-          const pathname =
-            routerInputs.routerService.current.value?.location.value.pathname
-          if (!pathname?.startsWith(`${PATHS.FILE}/`)) return
-          const current = project.value
-          if (!current) return
-
-          lspInputs.lspService.current.value?.onProjectClose(
-            current.executingFileEntry.value,
-            current.path,
-            false
-          )
-          current.executingEditor.value?.resetForFileSwitch()
-        }),
-      ],
+      items: [provide(projectSession, serviceImpl)],
       dispose: () => {
         for (const stop of watchers.values()) stop()
         watchers.clear()
