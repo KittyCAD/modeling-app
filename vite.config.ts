@@ -104,6 +104,14 @@ export default defineConfig(({ command, mode }) => {
         },
         { find: '@rust', replacement: '/rust' },
         { find: '@e2e', replacement: '/e2e' },
+        ...(mode === 'development'
+          ? []
+          : [
+              {
+                find: /^@src\/lib\/localModelingCommand$/,
+                replacement: '/src/lib/localModelingCommandDisabled.ts',
+              },
+            ]),
         { find: '@src', replacement: '/src' },
         { find: '@public', replacement: '/public' },
         { find: '@root', replacement: '/' },

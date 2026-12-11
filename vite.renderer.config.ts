@@ -80,6 +80,12 @@ export default defineConfig((env) => {
       alias: {
         '@kittycad/codemirror-lsp-client':
           '/packages/codemirror-lsp-client/src',
+        ...(mode === 'development'
+          ? {}
+          : {
+              '@src/lib/localModelingCommand':
+                '/src/lib/localModelingCommandDisabled.ts',
+            }),
       },
     },
     clearScreen: false,

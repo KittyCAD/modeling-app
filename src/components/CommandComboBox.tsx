@@ -1,6 +1,6 @@
 import { Combobox } from '@headlessui/react'
 import Fuse from 'fuse.js'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 
 import { CustomIcon } from '@src/components/CustomIcon'
 import { noAutofillInputProps } from '@src/lib/autofill'
@@ -12,6 +12,8 @@ import {
 } from '@src/lib/commandPaletteUsage'
 import type { Command } from '@src/lib/commandTypes'
 import { sortCommands } from '@src/lib/commandUtils'
+import { isDesktop } from '@src/lib/isDesktop'
+import type { LocalModelingResult } from '@src/lib/localModelingCommand'
 import { getActorNextEvents } from '@src/lib/utils'
 
 function CommandComboBox({
@@ -22,8 +24,16 @@ function CommandComboBox({
   placeholder?: string
 }) {
   const [query, setQuery] = useState('')
+  const [modelResult, setModelResult] = useState<LocalModelingResult>()
+  const [modelPending, setModelPending] = useState(false)
+  const [modelDownloadPercent, setModelDownloadPercent] = useState<number>()
+  const modelRequest = useRef<AbortController | null>(null)
   const { commands } = useApp()
   const usageHistory = useMemo(() => readCommandPaletteUsage(), [])
+  const localModelEnabled =
+    import.meta.env.MODE === 'development' && isDesktop()
+
+  useEffect(() => () => modelRequest.current?.abort(), [])
 
   const defaultOption =
     options.find((o) => 'isCurrent' in o && o.isCurrent) || null
@@ -68,6 +78,89 @@ function CommandComboBox({
     commands.send({ type: 'Select command', data: { command } })
   }
 
+  function handleQueryChange(value: string) {
+    modelRequest.current?.abort()
+    setQuery(value)
+    setModelResult(undefined)
+    setModelPending(false)
+    setModelDownloadPercent(undefined)
+  }
+
+  async function suggestModelingCommand() {
+    if (import.meta.env.MODE !== 'development' || !localModelEnabled) return
+    modelRequest.current?.abort()
+    const request = new AbortController()
+    modelRequest.current = request
+    setModelPending(true)
+    setModelResult(undefined)
+    setModelDownloadPercent(undefined)
+    try {
+      const { suggestLocalModelingCommand } = await import(
+        '@src/lib/localModelingCommand'
+      )
+      if (request.signal.aborted) return
+      const result = await suggestLocalModelingCommand(
+        query,
+        request.signal,
+        (percent) => {
+          if (!request.signal.aborted) setModelDownloadPercent(percent)
+        }
+      )
+      if (request.signal.aborted) return
+      if (
+        result.status === 'suggested' &&
+        !options.some(
+          (command) =>
+            command.groupId === 'modeling' &&
+            command.name === result.suggestion.command &&
+            !optionIsDisabled(command)
+        )
+      ) {
+        setModelResult({
+          status: 'unsupported',
+          reason: 'That command is unavailable in the current context.',
+        })
+      } else {
+        setModelResult(result)
+      }
+    } catch {
+      if (!request.signal.aborted) {
+        setModelResult({
+          status: 'unavailable',
+          reason: 'The local model could not run.',
+        })
+      }
+    } finally {
+      if (!request.signal.aborted) {
+        setModelPending(false)
+        setModelDownloadPercent(undefined)
+      }
+    }
+  }
+
+  function openModelSuggestion() {
+    if (modelResult?.status !== 'suggested') return
+    const { command: name, argument, expression } = modelResult.suggestion
+    const command = options.find(
+      (option) =>
+        option.groupId === 'modeling' &&
+        option.name === name &&
+        !optionIsDisabled(option)
+    )
+    if (!command) {
+      setModelResult({
+        status: 'unsupported',
+        reason: 'That command is unavailable in the current context.',
+      })
+      return
+    }
+    recordCommandPaletteUsage(command)
+    commands.send({
+      type: 'Select command',
+      data: { command, argDefaultValues: { [argument]: expression } },
+    })
+  }
+
   return (
     <Combobox defaultValue={defaultOption} onChange={handleSelection}>
       <div className="flex items-center gap-2 px-4 pb-2 border-solid border-0 border-b border-b-chalkboard-20 dark:border-b-chalkboard-80">
@@ -78,7 +171,7 @@ function CommandComboBox({
         <Combobox.Input
           {...noAutofillInputProps}
           data-testid="cmd-bar-search"
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => handleQueryChange(event.target.value)}
           className="w-full bg-transparent focus:outline-none selection:bg-primary/20 dark:selection:bg-primary/40 dark:focus:outline-none"
           onKeyDown={(event) => {
             if (
@@ -153,6 +246,43 @@ function CommandComboBox({
         <p className="px-4 pt-2 text-chalkboard-60 dark:text-chalkboard-50">
           No results found
         </p>
+      )}
+      {localModelEnabled && query.trim() && (
+        <div className="px-4 py-3 border-t b-4 text-sm">
+          <button
+            type="button"
+            disabled={modelPending}
+            className="px-3 py-1 rounded bg-2 hover:bg-3"
+            onClick={() => void suggestModelingCommand()}
+          >
+            {modelPending
+              ? modelDownloadPercent !== undefined
+                ? `Loading model ${modelDownloadPercent}%`
+                : 'Suggesting...'
+              : 'Suggest modeling command'}
+          </button>
+          {modelResult?.status === 'suggested' && (
+            <div role="status" className="mt-2 flex items-center gap-3">
+              <span className="flex-1">
+                {modelResult.suggestion.command}:{' '}
+                {modelResult.suggestion.argument}{' '}
+                {modelResult.suggestion.expression}
+              </span>
+              <button
+                type="button"
+                className="px-3 py-1 rounded bg-2 hover:bg-3"
+                onClick={openModelSuggestion}
+              >
+                Open command
+              </button>
+            </div>
+          )}
+          {modelResult && modelResult.status !== 'suggested' && (
+            <p role="status" className="mt-2">
+              {modelResult.reason}
+            </p>
+          )}
+        </div>
       )}
     </Combobox>
   )
