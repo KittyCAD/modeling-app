@@ -33,6 +33,7 @@ import {
   type DoneActorEvent,
   type ProvidedActor,
 } from 'xstate'
+import { placementSettings } from '@src/lib/rustContext/sketchWriteSettings'
 
 export const TOOL_ID = 'Line tool'
 export const CONFIRMING_DIMENSIONS = 'Confirming dimensions'
@@ -186,7 +187,7 @@ export function animateDraftSegmentListener({ self, context }: ToolActionArgs) {
                 },
               },
             ],
-            settings
+            placementSettings(settings, snappingCandidate?.target)
           )
           const sendData: SketchSolveMachineEvent = {
             type: 'update sketch outcome',

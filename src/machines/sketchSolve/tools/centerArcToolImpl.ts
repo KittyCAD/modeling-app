@@ -35,6 +35,7 @@ import {
   updateToolSnappingPreview,
 } from '@src/machines/sketchSolve/tools/toolSnappingUtils'
 import { type ActionArgs, type AssignArgs, type ProvidedActor } from 'xstate'
+import { placementSettings } from '@src/lib/rustContext/sketchWriteSettings'
 
 export const TOOL_ID = 'Center arc tool'
 export const SHOWING_RADIUS_PREVIEW = 'Showing radius preview'
@@ -356,7 +357,7 @@ export function animateArcEndPointListener({ self, context }: ToolActionArgs) {
                 },
               },
             ],
-            settings,
+            placementSettings(settings, snappingCandidate?.target),
             false,
             [],
             false
@@ -670,6 +671,7 @@ export async function createArcActor({
         centerPoint: [number, number]
         startPoint: [number, number]
         centerSnapTarget?: SnapTarget
+        startSnapTarget?: SnapTarget
         rustContext: RustContext
         kclManager: KclManager
         sketchId: number
@@ -729,7 +731,7 @@ export async function createArcActor({
       sketchId,
       segmentCtor,
       'arc-segment',
-      settings
+      placementSettings(settings, centerSnapTarget, input.startSnapTarget)
     )
 
     const arcObjId = result.sceneGraphDelta.new_objects.find((objId) => {
@@ -974,7 +976,7 @@ export async function finalizeArcActor({
           ctor: segmentCtor,
         },
       ],
-      settings,
+      placementSettings(settings, startSnapTarget, endSnapTarget),
       !hasSnapConstraints,
       finalDragAnchorSegmentIds
     )

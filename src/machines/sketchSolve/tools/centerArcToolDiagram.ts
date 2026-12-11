@@ -151,6 +151,7 @@ export const machine = setup({
             centerPoint: context.centerPoint,
             startPoint: event.data,
             centerSnapTarget: context.centerSnapTarget,
+            startSnapTarget: event.snapTarget,
             rustContext: context.rustContext,
             kclManager: context.kclManager,
             sketchId: context.sketchId,

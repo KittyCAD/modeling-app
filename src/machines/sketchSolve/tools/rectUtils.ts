@@ -19,6 +19,7 @@ import {
 } from '@src/machines/sketchSolve/snapping'
 import { MIN_DRAFT_GEOMETRY_DELTA_MM } from '@src/machines/sketchSolve/tools/draftGeometryPolicy'
 import type { RectOriginMode } from '@src/machines/sketchSolve/tools/rectTool'
+import { placementSettings } from '@src/lib/rustContext/sketchWriteSettings'
 
 type AppSettings = Awaited<ReturnType<typeof jsAppSettings>>
 type NumericSuffix = ReturnType<typeof baseUnitToNumericSuffix>
@@ -133,6 +134,7 @@ export async function createDraftRectangle({
   const centerPoint =
     mode === 'center'
       ? await makeDraftPoint({
+          snapTarget,
           units,
           rustContext,
           sketchId,
@@ -142,6 +144,7 @@ export async function createDraftRectangle({
       : null
 
   const line1 = await makeDraftLine({
+    snapTarget,
     units,
     rustContext,
     sketchId,
@@ -150,6 +153,7 @@ export async function createDraftRectangle({
     end: draftCorners.start2,
   })
   const line2 = await makeDraftLine({
+    snapTarget,
     units,
     rustContext,
     sketchId,
@@ -158,6 +162,7 @@ export async function createDraftRectangle({
     end: draftCorners.start3,
   })
   const line3 = await makeDraftLine({
+    snapTarget,
     units,
     rustContext,
     sketchId,
@@ -166,6 +171,7 @@ export async function createDraftRectangle({
     end: draftCorners.start4,
   })
   const line4 = await makeDraftLine({
+    snapTarget,
     units,
     rustContext,
     sketchId,
@@ -288,6 +294,7 @@ export async function createDraftRectangle({
 
   if (mode === 'center' && centerPoint) {
     const diagonal1 = await makeDraftLine({
+      snapTarget,
       units,
       rustContext,
       sketchId,
@@ -297,6 +304,7 @@ export async function createDraftRectangle({
       end: draftCorners.start3,
     })
     const diagonal2 = await makeDraftLine({
+      snapTarget,
       units,
       rustContext,
       sketchId,
@@ -457,6 +465,7 @@ export async function createDraftRectangle({
 // Updates draft rectangle for center and corner rectangles.
 export async function updateDraftRectangleAligned({
   rustContext,
+  snapTarget,
   kclManager,
   sketchId,
   draft,
@@ -465,6 +474,7 @@ export async function updateDraftRectangleAligned({
   currentPoint,
 }: {
   rustContext: RustContext
+  snapTarget?: SnapTarget
   kclManager: KclManager
   sketchId: number
   draft: RectDraftIds
@@ -481,6 +491,7 @@ export async function updateDraftRectangleAligned({
   const settings = jsAppSettings(rustContext.settingsActor)
 
   return updateDraftRectangleFromCorners({
+    snapTarget,
     rustContext,
     sketchId,
     settings,
@@ -586,6 +597,7 @@ function getInitialDraftRectangleCorners(
 // Updates draft rectangle for angled (rotated) rectangle
 export async function updateDraftRectangleAngled({
   rustContext,
+  snapTarget,
   kclManager,
   sketchId,
   draft,
@@ -594,6 +606,7 @@ export async function updateDraftRectangleAngled({
   p3,
 }: {
   rustContext: RustContext
+  snapTarget?: SnapTarget
   kclManager: KclManager
   sketchId: number
   draft: RectDraftIds
@@ -610,6 +623,7 @@ export async function updateDraftRectangleAngled({
   const settings = jsAppSettings(rustContext.settingsActor)
 
   return updateDraftRectangleFromCorners({
+    snapTarget,
     rustContext,
     sketchId,
     settings,
@@ -701,6 +715,7 @@ export function getSeededAngledRectangleThirdPoint(
 
 async function updateDraftRectangleFromCorners({
   rustContext,
+  snapTarget,
   sketchId,
   settings,
   draft,
@@ -708,6 +723,7 @@ async function updateDraftRectangleFromCorners({
   corners,
 }: {
   rustContext: RustContext
+  snapTarget?: SnapTarget
   sketchId: number
   settings: AppSettings
   draft: RectDraftIds
@@ -770,7 +786,12 @@ async function updateDraftRectangleFromCorners({
     )
   }
 
-  return rustContext.editSegments(0, sketchId, edits, settings)
+  return rustContext.editSegments(
+    0,
+    sketchId,
+    edits,
+    placementSettings(settings, snapTarget)
+  )
 }
 
 function makeVarExpr(value: number, units: NumericSuffix) {
@@ -819,6 +840,7 @@ function makePointSegmentCtor(
 async function makeDraftLine({
   units,
   rustContext,
+  snapTarget,
   sketchId,
   settings,
   start,
@@ -827,6 +849,7 @@ async function makeDraftLine({
 }: {
   units: NumericSuffix
   rustContext: RustContext
+  snapTarget?: SnapTarget
   sketchId: number
   settings: AppSettings
   start?: Coords2d
@@ -850,7 +873,7 @@ async function makeDraftLine({
     sketchId,
     ctor,
     'rectangle-segment',
-    settings
+    placementSettings(settings, snapTarget)
   )
   const line = getLineFromDelta(result.sceneGraphDelta)
   if (line instanceof Error) return Promise.reject(line)
@@ -863,12 +886,14 @@ async function makeDraftLine({
 async function makeDraftPoint({
   units,
   rustContext,
+  snapTarget,
   sketchId,
   settings,
   position,
 }: {
   units: NumericSuffix
   rustContext: RustContext
+  snapTarget?: SnapTarget
   sketchId: number
   settings: AppSettings
   position: Coords2d
@@ -882,7 +907,7 @@ async function makeDraftPoint({
     sketchId,
     makePointSegmentCtor(position, units),
     'rectangle-center-point',
-    settings
+    placementSettings(settings, snapTarget)
   )
   const point = getPointFromDelta(result.sceneGraphDelta)
   if (point instanceof Error) return Promise.reject(point)

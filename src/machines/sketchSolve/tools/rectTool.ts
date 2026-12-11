@@ -247,6 +247,7 @@ export const machine = setup({
                 ) {
                   isEditInProgress = true
                   result = await updateDraftRectangleAngled({
+                    snapTarget: snappingCandidate?.target,
                     rustContext: context.rustContext,
                     kclManager: context.kclManager,
                     sketchId: context.sketchId,
@@ -290,6 +291,7 @@ export const machine = setup({
                   }
 
                   result = await updateDraftRectangleAligned({
+                    snapTarget: snappingCandidate?.target,
                     rustContext: context.rustContext,
                     kclManager: context.kclManager,
                     sketchId: context.sketchId,
@@ -422,6 +424,7 @@ export const machine = setup({
 
               isEditInProgress = true
               const result = await updateDraftRectangleAngled({
+                snapTarget: snappingCandidate?.target,
                 rustContext: context.rustContext,
                 kclManager: context.kclManager,
                 sketchId: context.sketchId,

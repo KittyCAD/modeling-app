@@ -392,6 +392,7 @@ impl Context {
         label: Option<String>,
         settings: &str,
         create_checkpoint: bool,
+        coordinate_decimals: Option<u8>,
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
@@ -408,6 +409,7 @@ impl Context {
             .map_err(|error| js_value_from_serde(&error))?;
 
         let (source_delta, scene_graph_delta) = guard
+            .with_coordinate_precision(coordinate_decimals)
             .add_segment(&ctx, version, sketch, segment, label)
             .await
             .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
@@ -445,6 +447,7 @@ impl Context {
         drag_anchors_json: &str,
         commit_solver_results: bool,
         constraint_label_edits_json: &str,
+        coordinate_decimals: Option<u8>,
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
@@ -472,6 +475,7 @@ impl Context {
             .map_err(|error| js_value_from_serde(&error))?;
 
         let (source_delta, scene_graph_delta) = guard
+            .with_coordinate_precision(coordinate_decimals)
             .edit_segments_with_options(
                 &ctx,
                 version,

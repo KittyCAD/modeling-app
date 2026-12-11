@@ -48,6 +48,7 @@ import {
   sendStoredResultToParent,
   storePendingSketchOutcome,
 } from '@src/machines/sketchSolve/tools/lineToolImpl'
+import { placementSettings } from '@src/lib/rustContext/sketchWriteSettings'
 
 // This might seem a bit redundant, but this xstate visualizer stops working
 // when TOOL_ID and constants are imported directly
@@ -138,7 +139,7 @@ export const machine = setup({
             sketchId, // sketchId from context
             segmentCtor,
             'line-segment', // label
-            settings
+            placementSettings(settings, snapTarget)
           )
 
           const startPointId = result.sceneGraphDelta.new_objects.find(
@@ -264,7 +265,7 @@ export const machine = setup({
                 ctor: segmentCtor,
               },
             ],
-            settings,
+            placementSettings(settings, snapTarget),
             coincidentSegments === null
           )
 
