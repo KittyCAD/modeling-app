@@ -3,6 +3,10 @@ name: Build Wasm
 on:
   workflow_call:
     inputs:
+      use_runson:
+        description: Build on an 8-vCPU RunsOn runner.
+        type: boolean
+        default: false
       skip_wasm_opt:
         description: Use '--no-opt' for callers that do not run the app.
         type: boolean
@@ -18,7 +22,7 @@ permissions:
 jobs:
   build-wasm:
     # Keep host-user Cargo outputs separate from the root-run MUSL build.
-    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-rust-host-v2
+    runs-on: ${{ inputs.use_runson && format('runs-on={0}/env=v3/runner=8cpu-linux-x64/image=ubuntu24-full-x64', github.run_id) || 'namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-rust-host-v2' }}
     steps:
       - uses: actions/checkout@v7.0.1
         with:
@@ -32,7 +36,8 @@ jobs:
       - name: Install Rust
         uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
         with:
-          cache: false # configured below
+          cache: ${{ inputs.use_runson }}
+          cache-workspaces: rust
           rustflags: '' # use .cargo/config.toml
 
       - name: Install Wasm pack
@@ -41,6 +46,7 @@ jobs:
           tool: wasm-pack
 
       - name: Cache Rust artifacts
+        if: ${{ !inputs.use_runson }}
         uses: namespacelabs/nscloud-cache-action@v1
         with:
           path: |

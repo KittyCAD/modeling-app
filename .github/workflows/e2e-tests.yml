@@ -148,13 +148,15 @@ jobs:
   build-wasm:
     needs: [track-setup]
     uses: ./.github/workflows/build-wasm.yml
+    with:
+      use_runson: ${{ github.repository == 'KittyCAD/modeling-app' }}
     secrets:
       TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
 
   build-web:
     needs: [build-wasm]
     if: ${{ !cancelled() && needs.build-wasm.result == 'success' && !inputs.grep }}
-    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
+    runs-on: &linux-general ${{ github.repository == 'KittyCAD/modeling-app' && format('runs-on={0}/env=v3/runner=8cpu-linux-x64/image=ubuntu24-full-x64', github.run_id) || 'namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2' }}
     steps:
       - uses: actions/create-github-app-token@v3
         id: app-token
@@ -343,7 +345,7 @@ jobs:
         shardIndex: [1, 2, 3, 4, 5]
         shardTotal: [5]
         config:
-          - os: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
+          - os: *linux-general
             label: chrome
             test_command: npm run test:e2e:web
             playwright_cache_path: ~/.cache/ms-playwright
@@ -351,7 +353,7 @@ jobs:
           - shardIndex: 1
             shardTotal: 1
             config:
-              os: namespace-profile-ubuntu-8-cores
+              os: &linux-plain ${{ github.repository == 'KittyCAD/modeling-app' && format('runs-on={0}/env=v3/runner=8cpu-linux-x64/image=ubuntu24-full-x64', github.run_id) || 'namespace-profile-ubuntu-8-cores' }}
               label: firefox
               test_command: xvfb-run --auto-servernum --server-args="-screen 0 1280x960x24" -- npm run test:e2e:web:firefox
               playwright_cache_path: ~/.cache/ms-playwright
@@ -578,7 +580,7 @@ jobs:
       fail-fast: false
       matrix:
         os:
-          - namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
+          - *linux-general
         shardIndex: [1, 2, 3, 4, 5, 6]
         shardTotal: [6]
         playwright_cache_path:
@@ -718,7 +720,7 @@ jobs:
   custom:
     name: e2e:web (custom)
     if: ${{ inputs.grep }}
-    runs-on: namespace-profile-ubuntu-8-cores
+    runs-on: *linux-plain
     env:
       VERCEL_BASE_URL: ${{ inputs.url }}
 
