@@ -41,6 +41,7 @@ default = ["cli", "engine", "artifact-graph"]
 artifact-graph = []
 benchmark-execution = []
 cli = ["dep:clap", "kittycad/clap"]
+cpu-renderer = ["dep:cpu-renderer"]
 dhat-heap = ["dep:dhat"]
 # For the lsp server, when run with stdout for rpc we want to disable println.
 # This is used for editor extensions that use the lsp server.
@@ -64,6 +65,7 @@ clap = { version = "4.6.1", default-features = false, optional = true, features 
   "derive",
 ] }
 convert_case = "0.12.0"
+cpu-renderer = { path = "../cpu-renderer", optional = true }
 csscolorparser = "0.9.0"
 dhat = { version = "0.3", optional = true }
 form_urlencoded = "1.2.2"
@@ -143,8 +145,8 @@ web-sys = { version = "0.3.107", features = ["console"] }
 approx = "0.5"
 base64 = "0.23.0"
 criterion = { version = "0.8.2", features = ["async_tokio"] }
+cpu-renderer = { path = "../cpu-renderer" }
 expectorate = "1.2.0"
-glb-render = { path = "../glb-render" }
 handlebars = "6.4.1"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 insta = { version = "1.47.0", features = ["json", "filters", "redactions"] }

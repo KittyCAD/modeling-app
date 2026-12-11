@@ -805,6 +805,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7f8f80099a98041a3d1622845c271458a2d73e688351bf3cb999266764b81d48"
 
 [[package]]
+name = "cpu-renderer"
+version = "0.1.0"
+dependencies = [
+ "gltf",
+ "image",
+ "libm",
+ "nalgebra",
+ "serde_json",
+]
+
+[[package]]
 name = "cpubits"
 version = "0.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1850,17 +1861,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8fb167719045debebe9f532320accc7b5c993c5a3b813f5696a11d5ca7bdc57b"
 
 [[package]]
-name = "glb-render"
-version = "0.1.0"
-dependencies = [
- "gltf",
- "image",
- "libm",
- "nalgebra",
- "serde_json",
-]
-
-[[package]]
 name = "globset"
 version = "0.4.22"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2772,6 +2772,7 @@ dependencies = [
  "clap",
  "console_error_panic_hook",
  "convert_case",
+ "cpu-renderer",
  "criterion",
  "csscolorparser",
  "dhat",
@@ -2780,7 +2781,6 @@ dependencies = [
  "form_urlencoded",
  "futures",
  "futures-lite",
- "glb-render",
  "gloo-utils",
  "gltf-json 1.4.1",
  "handlebars",

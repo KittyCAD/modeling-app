@@ -167,7 +167,9 @@ pub mod lsp_support {
         }
     }
 }
-
+#[cfg(feature = "cpu-renderer")]
+pub use cpu_renderer;
+#[cfg(feature = "cli")]
 pub use engine::AsyncTasks;
 pub use engine::EngineBatchContext;
 pub use engine::EngineStats;
