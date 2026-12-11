@@ -29,7 +29,7 @@ vi.mock('@src/lib/publishing/publication', () => ({
 vi.mock('@src/lib/desktop', () => ({
   writeProjectTitleToProjectToml: mockState.writeProjectTitleToProjectToml,
 }))
-vi.mock('@src/lib/publishing/PublishDialog', () => ({
+vi.mock('@src/components/PublishDialog', () => ({
   PublishDialog: (props: PublishDialogTestProps) => {
     mockState.publishDialogProps = props
     return <div data-testid="publish-dialog" />

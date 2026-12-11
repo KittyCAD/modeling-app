@@ -3,7 +3,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { getProjectHeaderButtonClasses } from '@src/components/actionButtonStyles'
 import { getAquariumStatusBadge } from '@src/components/AquariumStatusBadge'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
-import { PublishDialog } from '@src/lib/publishing/PublishDialog'
+import { PublishDialog } from '@src/components/PublishDialog'
 import {
   type ProjectStatus,
   useProjectStatus,

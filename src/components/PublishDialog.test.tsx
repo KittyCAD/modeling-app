@@ -1,6 +1,6 @@
 import { Popover } from '@headlessui/react'
 import type { MarkdownEditorActions } from '@kittycad/ui-components'
-import { PublishDialog } from '@src/lib/publishing/PublishDialog'
+import { PublishDialog } from '@src/components/PublishDialog'
 import type { CurrentProjectPublicationDetails } from '@src/lib/publishing/publication'
 
 import { fireEvent, render, screen, waitFor } from '@testing-library/react'
