@@ -4,6 +4,7 @@ import {
   SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
 } from '@src/lib/constants'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
+import { reportRejection } from '@src/lib/trap'
 import { ZookeeperConversation } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
@@ -191,6 +192,11 @@ export const ZookeeperConversationPane = (props: {
         }
         controller.reconnect()
       }}
+      onNewChat={
+        setupFailed && conversationId !== undefined
+          ? () => void controller.startConversation().catch(reportRejection)
+          : undefined
+      }
       onCheckBilling={checkBillingAccess}
       onOpenBilling={onOpenBilling}
       connectionError={
@@ -199,7 +205,6 @@ export const ZookeeperConversationPane = (props: {
       connectionFailed={setupFailed}
       accessDeniedCode={accessDeniedCode}
       showManualConnect={showManualConnect}
-      canClearChat={setupFailed && conversationId !== undefined}
       isClearingChat={isClearingChat}
       loadingMessage={
         isSettingUp
