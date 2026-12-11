@@ -1776,6 +1776,7 @@ sketch001 = sketch(on = YZ) {
           codeRef: sketchBlockCodeRef,
           planeId: 'plane-1',
           sketchId: 7,
+          visualEditingDisabled: false,
         }
         const path: Artifact = {
           type: 'path',

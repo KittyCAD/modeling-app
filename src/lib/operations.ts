@@ -3745,6 +3745,7 @@ export function getOperationCalculatedDisplay(op: OpKclValue): string {
     case 'KclNone':
     case 'Uuid':
     case 'ImportedGeometry':
+    case 'Block':
     case 'Function':
     case 'Module':
     case 'Type':
@@ -4309,6 +4310,7 @@ function artifactIdsInOpValue(value: OpKclValue): string[] {
     case 'Enum':
     case 'SketchVar':
     case 'CameraView':
+    case 'Block':
     case 'Function':
     case 'Module':
     case 'Type':

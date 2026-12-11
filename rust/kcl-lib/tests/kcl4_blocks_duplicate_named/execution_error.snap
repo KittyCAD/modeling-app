@@ -1,0 +1,24 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_blocks_duplicate_named.kcl
+---
+KCL Argument error
+
+  × argument: Argument `first` was supplied twice, including the trailing
+  │ block.
+   ╭─[5:22]
+ 4 │ saved = save() {}
+ 5 │ save(first = saved) {}
+   ·                      ▲
+   ·                      ╰── tests/kcl4_blocks_duplicate_named/input.kcl
+   ╰────
+  ╰─▶ KCL Argument error
+      
+        × argument: Argument `first` was supplied twice, including the
+        │ trailing block.
+         ╭─[5:1]
+       4 │ saved = save() {}
+       5 │ save(first = saved) {}
+         · ───────────┬──────────
+         ·            ╰── tests/kcl4_blocks_duplicate_named/input.kcl
+         ╰────

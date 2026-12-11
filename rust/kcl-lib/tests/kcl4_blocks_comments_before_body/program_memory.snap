@@ -1,0 +1,29 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Variables in memory after executing kcl4_blocks_comments_before_body.kcl
+---
+{
+  "f": {
+    "type": "Function"
+  },
+  "plain": {
+    "type": "KclNone"
+  },
+  "x": {
+    "type": "Block"
+  },
+  "y": {
+    "type": "Block"
+  },
+  "z": {
+    "type": "Number",
+    "value": 3.0,
+    "ty": {
+      "type": "Default",
+      "value": {
+        "len": "mm",
+        "angle": "degrees"
+      }
+    }
+  }
+}

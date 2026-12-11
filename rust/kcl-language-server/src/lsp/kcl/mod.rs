@@ -281,11 +281,10 @@ impl Backend {
         let in_sketch_block = Cell::new(false);
         let _ = crate::walk::walk(&ast.ast, |node| {
             if let crate::walk::Node::CallExpressionKw(call) = node
-                && let Some(block) = call.sketch_block()
-                && SourceRange::from(block).contains(position)
+                && let Some(block) = &call.block
+                && block.as_source_range().contains(position)
             {
-                in_sketch_block.set(true);
-                return Ok::<bool, anyhow::Error>(false);
+                in_sketch_block.set(call.sketch_block().is_some());
             }
 
             Ok::<bool, anyhow::Error>(true)
@@ -298,11 +297,15 @@ impl Backend {
         &'a self,
         ast: &crate::Program,
         position: usize,
-    ) -> &'a HashMap<String, CompletionItem> {
-        if Self::is_in_sketch_block(ast, position) {
+    ) -> StdlibItems<'a, CompletionItem> {
+        let items = if Self::is_in_sketch_block(ast, position) {
             &self.sketch_block_stdlib_completions
         } else {
             &self.stdlib_completions
+        };
+        StdlibItems {
+            items,
+            version: ast.kcl_version,
         }
     }
 
@@ -310,11 +313,15 @@ impl Backend {
         &'a self,
         ast: &crate::Program,
         position: usize,
-    ) -> &'a HashMap<String, SignatureHelp> {
-        if Self::is_in_sketch_block(ast, position) {
+    ) -> StdlibItems<'a, SignatureHelp> {
+        let items = if Self::is_in_sketch_block(ast, position) {
             &self.sketch_block_stdlib_signatures
         } else {
             &self.stdlib_signatures
+        };
+        StdlibItems {
+            items,
+            version: ast.kcl_version,
         }
     }
 
@@ -322,11 +329,15 @@ impl Backend {
         &'a self,
         ast: &crate::Program,
         position: usize,
-    ) -> &'a HashMap<String, HashMap<String, LspArgData>> {
-        if Self::is_in_sketch_block(ast, position) {
+    ) -> StdlibItems<'a, HashMap<String, LspArgData>> {
+        let items = if Self::is_in_sketch_block(ast, position) {
             &self.sketch_block_stdlib_args
         } else {
             &self.stdlib_args
+        };
+        StdlibItems {
+            items,
+            version: ast.kcl_version,
         }
     }
 
@@ -781,7 +792,9 @@ impl Backend {
                                         None => token_type_index,
                                     };
 
-                                    if self.stdlib_completions.contains_key(&call_expr.callee.name.name) {
+                                    if block_builtin_available(&call_expr.callee.name.name, ast.kcl_version)
+                                        && self.stdlib_completions.contains_key(&call_expr.callee.name.name)
+                                    {
                                         // This is a stdlib function.
                                         return get_modifier(vec![SemanticTokenModifier::DEFAULT_LIBRARY]);
                                     }
@@ -1393,7 +1406,14 @@ impl LanguageServer for Backend {
             .ast_map
             .get(params.text_document_position.text_document.uri.as_ref())
         else {
-            completions.extend(self.stdlib_completions.values().cloned());
+            completions.extend(
+                StdlibItems {
+                    items: &self.stdlib_completions,
+                    version: Default::default(),
+                }
+                .values()
+                .cloned(),
+            );
             completions.extend(self.kcl_keywords.values().cloned());
             return Ok(Some(CompletionResponse::Array(completions)));
         };
@@ -1477,7 +1497,10 @@ impl LanguageServer for Backend {
         let stdlib_signatures = ast
             .as_ref()
             .map(|ast| self.stdlib_signatures_for_position(ast, pos))
-            .unwrap_or(&self.stdlib_signatures);
+            .unwrap_or(StdlibItems {
+                items: &self.stdlib_signatures,
+                version: Default::default(),
+            });
 
         // Get the character at the position.
         let Some(ch) = current_code.chars().nth(pos) else {
@@ -1811,6 +1834,34 @@ impl LanguageServer for Backend {
         };
 
         Ok(vec![presentation])
+    }
+}
+
+// Older sketches have their own syntax. Offering the KCL 4 function's
+// signature there would suggest passing a named Block argument.
+fn block_builtin_available(name: &str, version: kcl_lib::KclVersion) -> bool {
+    version >= kcl_lib::KclVersion::V4Preview || !matches!(name, "sketch" | "Block")
+}
+
+struct StdlibItems<'a, T> {
+    items: &'a HashMap<String, T>,
+    version: kcl_lib::KclVersion,
+}
+
+impl<'a, T> StdlibItems<'a, T> {
+    fn get(&self, name: &str) -> Option<&'a T> {
+        if block_builtin_available(name, self.version) {
+            self.items.get(name)
+        } else {
+            None
+        }
+    }
+
+    fn values(&self) -> impl Iterator<Item = &'a T> {
+        self.items
+            .iter()
+            .filter(|(name, _)| block_builtin_available(name, self.version))
+            .map(|(_, item)| item)
     }
 }
 
@@ -2398,6 +2449,55 @@ return 42"#;
             !completions.contains_key("solver::coincident"),
             "solver-only functions should NOT appear for old sketch blocks"
         );
+    }
+
+    #[test]
+    fn kcl4_block_builtin_completions_follow_program_version() {
+        let stdlib = crate::docs::kcl_doc::walk_stdlib();
+        let completions = get_completions_from_stdlib(&stdlib).unwrap();
+        for version in [kcl_lib::KclVersion::V3, kcl_lib::KclVersion::V4Preview] {
+            let entries = StdlibItems {
+                items: &completions,
+                version,
+            };
+            for name in ["Block", "sketch"] {
+                assert_eq!(entries.get(name).is_some(), version == kcl_lib::KclVersion::V4Preview);
+            }
+        }
+    }
+
+    #[test]
+    fn kcl4_direct_sketch_completion_context() {
+        let source = r#"@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+import "std::sketch"
+import sketch as draw from "std::sketch"
+import * from "dimensions.kcl"
+sketch(on = XY) {
+  bare = 1
+  wrapper() { wrapped = 2 }
+}
+sketch::sketch(on = XY) { qualified = 3 }
+draw(on = XY) { aliased = 4 }
+fn useSketch(sketch) { return sketch() { parameter = 5 } }
+fn sketch(code: Block) { return code }
+import * from "materials.kcl"
+sketch() { shadowed = 6 }
+"#;
+        let program = Program::parse_no_errs(source).unwrap();
+        for (name, expected) in [
+            ("bare", true),
+            ("wrapped", false),
+            ("qualified", true),
+            ("aliased", false),
+            ("parameter", false),
+            ("shadowed", false),
+        ] {
+            assert_eq!(
+                Backend::is_in_sketch_block(&program, source.find(name).unwrap()),
+                expected,
+                "{name}"
+            );
+        }
     }
 
     #[test]

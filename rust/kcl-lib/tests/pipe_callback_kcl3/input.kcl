@@ -1,0 +1,6 @@
+@settings(kclVersion = 3.0)
+
+fn save(callback) { return callback }
+saved = 7 |> save(callback = fn() { return abs(%) })
+answer = 8 |> saved()
+assert(answer, isEqualTo = 8)

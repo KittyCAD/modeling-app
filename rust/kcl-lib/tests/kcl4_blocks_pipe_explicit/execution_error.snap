@@ -1,0 +1,17 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_blocks_pipe_explicit.kcl
+---
+KCL Semantic error
+
+  × semantic: cannot use % outside a pipe expression
+   ╭─[4:31]
+ 3 │ fn save(code: Block) { return code }
+ 4 │ saved = 7 |> save() { n = abs(%) }
+   ·                               ┬
+   ·                               ╰── tests/kcl4_blocks_pipe_explicit/input.kcl
+ 5 │ // A Block cannot be called directly. Use sketch to evaluate it inside a different pipeline.
+ 6 │ 8 |> sketch(on = XY, block = saved)
+   ·      ───────────────┬──────────────
+   ·                     ╰── tests/kcl4_blocks_pipe_explicit/input.kcl
+   ╰────

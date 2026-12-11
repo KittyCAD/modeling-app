@@ -6850,6 +6850,16 @@ face = disc()
         format!("@settings(kclVersion = {version})\nexport width = 10\n")
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn imported_module_syntax_error_precedes_version_mismatch() {
+        let dep = "@settings(kclVersion = \"4.0-preview\")\nexport width = if sketch(on = XY) { valid = true }.valid { 1 } else { 0 }\n";
+        let error = run_versioned_modules(V3_STABLE_MAIN_IMPORTING_DEP, &[("dep.kcl", dep)])
+            .await
+            .unwrap_err();
+        assert!(matches!(error, KclError::Syntax { .. }), "{error:#?}");
+        assert_eq!(error.message(), "Unexpected token: valid");
+    }
+
     /// The error a mismatch between `main.kcl` and `dep.kcl` must produce,
     /// with `expected_dep_version` as the imported file's version.
     #[track_caller]
@@ -9040,6 +9050,115 @@ type Color { | Red | Green | Red }
         }
 
         parse_execute_with_project_dir(main, Some(crate::TypedPath(tmpdir.path().into()))).await
+    }
+
+    // Simulation snapshots omit non-fatal diagnostics. Inspect the severity and source range directly.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn experimental_features_in_forwarded_sketch_use_lexical_policy() {
+        for (defining, consuming, expected) in [
+            ("deny", "allow", Some(Severity::Error)),
+            ("warn", "deny", Some(Severity::Warning)),
+            ("allow", "deny", None),
+        ] {
+            let library = format!(
+                r#"@settings(experimentalFeatures = {defining})
+fn save(body: Block) {{ return body }}
+export fn make() {{
+  return save() {{
+    x = var
+    x == 1mm
+    spline = controlPointSpline(points = [[0mm, 0mm], [1mm, 1mm], [2mm, 0mm]])
+  }}
+}}
+"#
+            );
+            let main = format!(
+                r#"@settings(kclVersion = "4.0-preview", experimentalFeatures = {consuming})
+import make from "lib.kcl"
+saved = make()
+sketch(on = XY, block = saved)
+"#
+            );
+            let result = execute_with_modules(&main, &[("lib.kcl", &library)]).await.unwrap();
+            for (feature, expression) in [
+                ("sketch var without initial value", "var"),
+                ("scalar fixed constraint", "x == 1mm"),
+                (
+                    "`controlPointSpline`",
+                    "controlPointSpline(points = [[0mm, 0mm], [1mm, 1mm], [2mm, 0mm]])",
+                ),
+            ] {
+                let message = format!("Use of {feature} is experimental and may change or be removed.");
+                let mut issues = result.issues().iter().filter(|issue| issue.message == message);
+                let issue = issues.next();
+                assert_eq!(
+                    issue.map(|i| i.severity),
+                    expected,
+                    "{feature}: library={defining}, consumer={consuming}"
+                );
+                if let Some(issue) = issue {
+                    let range = issue.source_range;
+                    let source = &result.exec_state.global.id_to_source[&range.module_id()].source;
+                    assert_eq!(source, &library);
+                    assert_eq!(&source[range.start()..range.end()], expression);
+                }
+                assert!(issues.next().is_none());
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn experimental_features_in_imported_helper_switch_to_lexical_policy_in_v4() {
+        let library = r#"@settings(experimentalFeatures = warn)
+@(experimental = true)
+export fn feature(@value, @(experimental = true) label?) { return value }
+@(experimental = true)
+type Width = number(mm)
+@(experimental = true)
+type Color { | Red }
+fn pair(@values: [number; 2]) { return values }
+export fn helper(@input) {
+  width = input: Width
+  color = Color::Red
+  values = pair(3, 4)
+  return feature(width, label = "inner")
+}
+"#;
+        for (version, helper_severity) in [("3.0", Severity::Error), ("4.0-preview", Severity::Warning)] {
+            let main = format!(
+                r#"@settings(kclVersion = "{version}", experimentalFeatures = deny)
+import helper, feature from "lib.kcl"
+helper(1mm)
+feature(2mm, label = "outer")
+"#
+            );
+            let result = execute_with_modules(&main, &[("lib.kcl", library)]).await.unwrap();
+            let uses: Vec<_> = result
+                .issues()
+                .iter()
+                .filter(|i| i.message.contains(" is experimental"))
+                .map(|i| {
+                    let range = i.source_range;
+                    let source = &result.exec_state.global.id_to_source[&range.module_id()].source;
+                    (&source[range.start()..range.end()], i.severity)
+                })
+                .collect();
+            // Before KCL 4 the type ascription was diagnosed at the input value's origin.
+            let type_location = if version == "3.0" { "1mm" } else { "Width" };
+            assert_eq!(
+                uses,
+                [
+                    (type_location, helper_severity),
+                    ("Red", helper_severity),
+                    ("3, 4", helper_severity),
+                    ("feature(width, label = \"inner\")", helper_severity),
+                    ("\"inner\"", helper_severity),
+                    ("feature(2mm, label = \"outer\")", Severity::Error),
+                    ("\"outer\"", Severity::Error),
+                ],
+                "KCL {version}"
+            );
+        }
     }
 
     /// Like [`execute_with_modules`], with hints enabled for user declarations;

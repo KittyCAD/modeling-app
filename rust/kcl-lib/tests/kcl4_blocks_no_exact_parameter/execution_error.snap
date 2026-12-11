@@ -1,0 +1,24 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_blocks_no_exact_parameter.kcl
+---
+KCL Argument error
+
+  × argument: This function has no parameter of type Block for the trailing
+  │ block.
+   ╭─[4:11]
+ 3 │ fn choose(a: any, b?: Block | none) { return 1 }
+ 4 │ choose() {}
+   ·           ▲
+   ·           ╰── tests/kcl4_blocks_no_exact_parameter/input.kcl
+   ╰────
+  ╰─▶ KCL Argument error
+      
+        × argument: This function has no parameter of type Block for the
+        │ trailing block.
+         ╭─[4:1]
+       3 │ fn choose(a: any, b?: Block | none) { return 1 }
+       4 │ choose() {}
+         · ─────┬─────
+         ·      ╰── tests/kcl4_blocks_no_exact_parameter/input.kcl
+         ╰────

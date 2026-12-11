@@ -439,6 +439,10 @@ pub struct SketchBlock {
     pub code_ref: CodeRef,
     /// The sketch ID (ObjectId) for the sketch scene object.
     pub sketch_id: ObjectId,
+    /// Sketch Solve requires a trailing block on a statically recognized
+    /// builtin sketch call.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub visual_editing_disabled: bool,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, JsonSchema, PartialEq, Eq, ts_rs::TS)]

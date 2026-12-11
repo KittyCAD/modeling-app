@@ -1849,7 +1849,7 @@ impl TryFrom<Expr> for BinaryPart {
             Expr::Literal(n) => Ok(BinaryPart::Literal(n)),
             Expr::Name(n) => Ok(BinaryPart::Name(n)),
             Expr::BinaryExpression(n) => Ok(BinaryPart::BinaryExpression(n)),
-            Expr::CallExpressionKw(n) if n.sketch_block().is_none() => Ok(BinaryPart::CallExpressionKw(n)),
+            Expr::CallExpressionKw(n) => Ok(BinaryPart::CallExpressionKw(n)),
             Expr::UnaryExpression(n) => Ok(BinaryPart::UnaryExpression(n)),
             Expr::MemberExpression(n) => Ok(BinaryPart::MemberExpression(n)),
             Expr::ArrayExpression(n) => Ok(BinaryPart::ArrayExpression(n)),
@@ -1914,6 +1914,22 @@ impl AscribedExpression {
     }
 }
 
+#[derive(Debug, Default, Clone, Copy, Deserialize, Serialize, PartialEq, Eq, ts_rs::TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum StaticBlockContext {
+    #[default]
+    ByCalleeName,
+    General,
+    Sketch,
+}
+
+impl StaticBlockContext {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 #[derive(Debug, Default, Clone, Deserialize, Serialize, PartialEq, ts_rs::TS)]
 #[ts(export)]
 #[serde(tag = "type")]
@@ -1921,6 +1937,13 @@ pub struct Block {
     /// Sketch preview stops execution after evaluating the block under edit.
     #[serde(skip)]
     pub is_being_edited: bool,
+    // Editor classification when lexical resolution differs from the bare spelling.
+    #[serde(
+        default,
+        rename = "staticContext",
+        skip_serializing_if = "StaticBlockContext::is_default"
+    )]
+    pub static_context: StaticBlockContext,
     pub items: Vec<BodyItem>,
     #[serde(default, skip_serializing_if = "NonCodeMeta::is_empty")]
     pub non_code_meta: NonCodeMeta,
@@ -1937,6 +1960,7 @@ impl From<Program> for Block {
         Block {
             items: program.body,
             is_being_edited: false,
+            static_context: StaticBlockContext::default(),
             non_code_meta: program.non_code_meta,
             inner_attrs: program.inner_attrs,
             digest: None,
@@ -2776,8 +2800,21 @@ impl CallExpressionKw {
         !self.callee.abs_path && self.callee.path.is_empty() && self.callee.name.name == Self::SKETCH_NAME
     }
 
+    fn is_direct_sketch(&self) -> bool {
+        match self
+            .block
+            .as_ref()
+            .map(|block| block.static_context)
+            .unwrap_or_default()
+        {
+            StaticBlockContext::ByCalleeName => self.has_sketch_callee(),
+            StaticBlockContext::General => false,
+            StaticBlockContext::Sketch => true,
+        }
+    }
+
     pub fn sketch_block(&self) -> Option<&Node<Block>> {
-        if self.has_sketch_callee() {
+        if self.is_direct_sketch() {
             self.block.as_deref()
         } else {
             None
@@ -2785,7 +2822,7 @@ impl CallExpressionKw {
     }
 
     pub fn sketch_block_mut(&mut self) -> Option<&mut Node<Block>> {
-        if self.has_sketch_callee() {
+        if self.is_direct_sketch() {
             self.block.as_deref_mut()
         } else {
             None
@@ -4800,6 +4837,23 @@ mod tests {
     #[track_caller]
     fn parse(code: &str) -> Node<Program> {
         crate::parsing::top_level_parse(code).unwrap()
+    }
+
+    #[test]
+    fn static_block_context_round_trips() {
+        for (context, serialized) in [
+            (StaticBlockContext::ByCalleeName, None),
+            (StaticBlockContext::General, Some("general")),
+            (StaticBlockContext::Sketch, Some("sketch")),
+        ] {
+            let block = Block {
+                static_context: context,
+                ..Block::default()
+            };
+            let json = serde_json::to_value(block).unwrap();
+            assert_eq!(json.get("staticContext").and_then(|value| value.as_str()), serialized);
+            assert_eq!(serde_json::from_value::<Block>(json).unwrap().static_context, context);
+        }
     }
 
     #[test]

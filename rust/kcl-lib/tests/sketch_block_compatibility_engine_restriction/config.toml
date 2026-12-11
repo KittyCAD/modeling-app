@@ -1,2 +1,2 @@
-kcl_versions = ["1.0", "2.0", "3.0"]
+kcl_versions = ["1.0", "2.0", "3.0", "4.0-preview"]
 test_graphics = "ExportAndRender"

@@ -72,3 +72,45 @@ Program(ExpressionStatement(CallExpression(VariableName,
                                                         LabeledArgument(ArgumentLabel,
                                                                         Equals,
                                                                         VariableName)))))
+
+# Trailing block on a qualified call
+
+@settings(kclVersion = "4.0-preview")
+library::draw() { width = 4mm }
+
+==>
+
+Program(
+  Annotation(AnnotationName, AnnotationList(AnnotationProperty(PropertyName, Equals, String))),
+  ExpressionStatement(CallExpression(VariableName, ArgumentList,
+    Body(VariableDeclaration(VariableDefinition, Equals, Number)))))
+
+# Call in an if condition followed by a block call in the arm
+
+@settings(kclVersion = "4.0-preview")
+if check(code = saved) { draw() {} } else { 0 }
+
+==>
+
+Program(
+  Annotation(AnnotationName, AnnotationList(AnnotationProperty(PropertyName, Equals, String))),
+  ExpressionStatement(IfExpression(if,
+    CallExpression(VariableName, ArgumentList(LabeledArgument(ArgumentLabel, Equals, VariableName))),
+    Body(ExpressionStatement(CallExpression(VariableName, ArgumentList, Body))),
+    else, Body(ExpressionStatement(Number)))))
+
+# Trailing block in the arm of an if nested inside a condition
+
+@settings(kclVersion = "4.0-preview")
+if (if true { f() { x = 1 } } else { false }) { 1 } else { 0 }
+
+==>
+
+Program(
+  Annotation(AnnotationName, AnnotationList(AnnotationProperty(PropertyName, Equals, String))),
+  ExpressionStatement(IfExpression(if,
+    ParenthesizedExpression(IfExpression(if, true,
+      Body(ExpressionStatement(CallExpression(VariableName, ArgumentList,
+        Body(VariableDeclaration(VariableDefinition, Equals, Number))))),
+      else, Body(ExpressionStatement(false)))),
+    Body(ExpressionStatement(Number)), else, Body(ExpressionStatement(Number)))))

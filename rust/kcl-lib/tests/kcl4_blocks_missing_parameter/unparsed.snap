@@ -1,0 +1,11 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_blocks_missing_parameter.kcl
+---
+@settings(kclVersion = "4.0-preview")
+
+fn both(code: Block, another: Block) {
+  return code
+}
+both() {
+}

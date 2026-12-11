@@ -1,0 +1,17 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_blocks_snapshot.kcl
+---
+KCL UndefinedValue error
+
+  × undefined value: `later` is not defined
+   ╭─[4:27]
+ 3 │ fn save(body: Block) { return body }
+ 4 │ saved = save() { result = later }
+   ·                           ──┬──
+   ·                             ╰── tests/kcl4_blocks_snapshot/input.kcl
+ 5 │ later = 8
+ 6 │ sketch(on = XY, block = saved)
+   · ───────────────┬──────────────
+   ·                ╰── tests/kcl4_blocks_snapshot/input.kcl
+   ╰────

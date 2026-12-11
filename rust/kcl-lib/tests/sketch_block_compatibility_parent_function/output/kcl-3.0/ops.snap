@@ -205,6 +205,9 @@ description: Operations executed sketch_block_compatibility_parent_function.kcl
           },
           {
             "type": "VariableDeclarationInit"
+          },
+          {
+            "type": "MemberExpressionObject"
           }
         ]
       },

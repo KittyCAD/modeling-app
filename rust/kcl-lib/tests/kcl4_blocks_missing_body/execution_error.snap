@@ -1,0 +1,22 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_blocks_missing_body.kcl
+---
+KCL Argument error
+
+  × argument: Expected a Block for `block`.
+   ╭─[3:1]
+ 2 │ 
+ 3 │ sketch(on = XY)
+   · ───────┬───────
+   ·        ╰── tests/kcl4_blocks_missing_body/input.kcl
+   ╰────
+  ╰─▶ KCL Argument error
+      
+        × argument: Expected a Block for `block`.
+         ╭─[3:1]
+       2 │
+       3 │ sketch(on = XY)
+         · ───────┬───────
+         ·        ╰── tests/kcl4_blocks_missing_body/input.kcl
+         ╰────

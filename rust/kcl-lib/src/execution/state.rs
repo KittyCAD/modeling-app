@@ -674,9 +674,23 @@ impl ExecState {
         self.global.issues.push(e);
     }
 
-    pub fn warn_experimental(&mut self, feature_name: &str, source_range: SourceRange) {
-        let Some(severity) = self.mod_local.settings.experimental_features.severity() else {
-            return;
+    pub fn warn_experimental(&mut self, feature_name: &str, source_range: SourceRange) -> Result<(), KclError> {
+        let module_id = source_range.module_id();
+        let lexical_policy = self.entry_point_version_at_least(KclVersion::V4Preview);
+        let level = if lexical_policy && module_id != self.mod_local.module_id {
+            let Some(ModuleRepr::Kcl(program, _)) = self.global.module_infos.get(&module_id).map(|info| &info.repr)
+            else {
+                return Err(KclError::new_internal(KclErrorDetails::new(
+                    "Missing source module for experimental feature".to_owned(),
+                    vec![source_range],
+                )));
+            };
+            program.meta_settings()?.unwrap_or_default().experimental_features
+        } else {
+            self.mod_local.settings.experimental_features
+        };
+        let Some(severity) = level.severity() else {
+            return Ok(());
         };
         let error = CompilationIssue {
             source_range,
@@ -687,6 +701,7 @@ impl ExecState {
         };
 
         self.global.issues.push(error);
+        Ok(())
     }
 
     pub fn clear_units_warnings(&mut self, source_range: &SourceRange) {
@@ -702,6 +717,19 @@ impl ExecState {
 
     pub fn issues(&self) -> &[CompilationIssue] {
         &self.global.issues
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn error_from_issue(&self, issue: &CompilationIssue) -> KclErrorWithOutputs {
+        let mut error = KclErrorWithOutputs::no_outputs(KclError::new_semantic(issue.clone().into()));
+        let module_id = issue.source_range.module_id();
+        // The diagnostic renderer receives the entry point's text separately.
+        if !module_id.is_top_level()
+            && let Some(source) = self.global.get_source(module_id)
+        {
+            error.source_files.insert(module_id, source.clone());
+        }
+        error
     }
 
     pub(crate) fn deprecation_version(&self) -> &str {
