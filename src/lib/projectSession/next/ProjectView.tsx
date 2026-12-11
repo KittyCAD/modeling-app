@@ -1,6 +1,6 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { AppHeader } from '@src/lib/appHeader/registry/AppHeader'
-import { ProjectMenuSessionContext } from '@src/lib/projectSession/next/projectMenu'
+import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
 import { StatusBar } from '@src/components/StatusBar/StatusBar'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
 import { useApp } from '@src/lib/boot'
@@ -76,9 +76,9 @@ export function ProjectView({ session }: { session: OpenProjectSession }) {
       data-testid="native-file-menu"
       data-native-file-menu={nativeFileMenuCreated}
     >
-      <ProjectMenuSessionContext.Provider value={session}>
+      <ProjectHeaderSessionContext.Provider value={session}>
         <AppHeader showAppTitle={false} />
-      </ProjectMenuSessionContext.Provider>
+      </ProjectHeaderSessionContext.Provider>
       <main aria-label="Editor views" className="flex min-h-0 flex-1 flex-col">
         <LayoutRootNode
           layout={layout}

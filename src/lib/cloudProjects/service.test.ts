@@ -8,9 +8,21 @@ import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
 import { createFileOperationsServices } from '@src/registry/extensions/fileOperations'
 import * as api from '@src/lib/cloudProjects/runtime/api'
 import nodefs from '@src/lib/fs-zds/nodefs'
-import { publishCurrentProject } from '@src/lib/publishing/publication'
+import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import {
+  publishCurrentProject,
+  publishProjectFiles,
+} from '@src/lib/publishing/publication'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from 'vitest'
 
 vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
   CloudApiError: (await original<typeof api>()).CloudApiError,
@@ -25,6 +37,7 @@ vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
 }))
 vi.mock('@src/lib/publishing/publication', () => ({
   publishCurrentProject: vi.fn(),
+  publishProjectFiles: vi.fn(),
 }))
 vi.mock('@src/lib/cloudProjects/runtime/archive', async (original) => ({
   ...(await original<typeof ArchiveModule>()),
@@ -47,6 +60,9 @@ const remote = {
     { id: 'toml-1', relative_path: 'project.toml', byte_size: 24 },
   ],
 }
+beforeAll(() =>
+  moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+)
 const schedulers: { dispose: () => Promise<void> }[] = []
 beforeEach(() => {
   vi.mocked(parseProjectArchive).mockResolvedValue([
@@ -82,6 +98,7 @@ const setup = (accountId?: () => string) => {
   const paths = { ...nodefs.impl, ...posix, writeFile: diskWrite }
   const services = createCloudProjectsServices(paths, () => ({
     enabled: true,
+    token: 'token',
     accountId: accountId?.(),
   }))
   const files = createFileOperationsServices(paths, undefined, () => [
@@ -721,4 +738,86 @@ it('watches only the captured subtree and stops delivering changes after disposa
   stop()
   await storage.operations.writeFile(`${root}/parts/main.kcl`, 'later')
   expect(changes).toEqual([`${root}/parts/main.kcl`])
+})
+
+it.each([
+  { uploaded: true as const, published: { remoteProjectId: 'one' } },
+  { uploaded: true as const, published: false as const },
+])(
+  'uses the uploaded revision for a queued edit when the publication result is $published',
+  async (result) => {
+    const { storage } = setup()
+    const root = await storage.openProject('one')
+    await storage.renameProject('one', 'Published')
+    const started = Promise.withResolvers<undefined>()
+    const gate = Promise.withResolvers<undefined>()
+    vi.mocked(publishProjectFiles).mockImplementationOnce(async (args) => {
+      expect(args.expectedRevision).toBe('2')
+      expect(args.remoteProjectId).toBe('one')
+      expect(args.deletedPaths).toEqual([])
+      started.resolve(undefined)
+      await gate.promise
+      expect(
+        new TextDecoder().decode(
+          args.files.find((file) => file.relativePath === 'main.kcl')?.data
+        )
+      ).toBe('original')
+      return result
+    })
+    const publication = storage.publishProject({
+      projectId: 'one',
+      token: 'token',
+      submission: {
+        title: 'Published',
+        description: '',
+        categoryIds: ['hardware'],
+      },
+      validate: async () => undefined,
+    })
+    await started.promise
+    let written = false
+    const write = storage.operations
+      .writeFile(posix.join(root, 'main.kcl'), 'later edit')
+      .then(() => {
+        written = true
+      })
+    vi.useFakeTimers()
+    await vi.advanceTimersByTimeAsync(7_000)
+    expect(written).toBe(false)
+    vi.mocked(api.getRemoteProject).mockResolvedValueOnce({
+      ...remote,
+      revision: '3',
+    })
+    gate.resolve(undefined)
+    await expect(publication).resolves.toEqual(result.published)
+    await write
+    expect(
+      await readTextFile(storage.operations, posix.join(root, 'main.kcl'))
+    ).toBe('later edit')
+    expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
+      expect.objectContaining({ expectedRevision: '3' })
+    )
+  }
+)
+
+it('does not publish an invalid or retitled snapshot', async () => {
+  const { storage } = setup()
+  await storage.openProject('one')
+  await storage.renameProject('one', 'Published')
+  const failure = new Error('Invalid KCL')
+  const args = {
+    projectId: 'one',
+    token: 'token',
+    submission: { title: 'Published', description: '', categoryIds: [] },
+    validate: async () => failure,
+  }
+  await expect(storage.publishProject(args)).resolves.toBe(failure)
+  await expect(
+    storage.publishProject({
+      ...args,
+      submission: { ...args.submission, title: 'Other title' },
+      validate: async () => undefined,
+    })
+  ).resolves.toBeInstanceOf(Error)
+  expect(publishProjectFiles).not.toHaveBeenCalled()
 })

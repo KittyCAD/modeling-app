@@ -2,6 +2,7 @@ import legacyProjectSession from '@src/lib/projectSession/registry/legacy'
 import { useSignals } from '@preact/signals-react/runtime'
 import { createElement, useContext } from 'react'
 import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
+import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
 import { ProjectSessionMenu } from '@src/lib/projectSession/next/ProjectSessionMenu'
 import { observe } from '@src/registry/inputs'
 import { projectMenuCommands } from '@src/lib/projectSession/registry/menuCommands'
@@ -14,7 +15,6 @@ import { createProjectSessionService } from '@src/lib/projectSession/next/sessio
 import { ProjectHomeMenuItem } from '@src/lib/projectSession/next/ProjectHomeMenuItem'
 import {
   projectMenuItemsFacet,
-  ProjectMenuSessionContext,
   type ProjectMenuItem,
 } from '@src/lib/projectSession/next/projectMenu'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -39,7 +39,7 @@ export const createProjectSessionExtension = (
       create: ({ files, menuItems }) => {
         const service = createProjectSessionService(files.operations)
         function ProjectMenuHeaderItem() {
-          const session = useContext(ProjectMenuSessionContext)
+          const session = useContext(ProjectHeaderSessionContext)
           useSignals()
           if (!session || service.currentSession.value !== session) return null
           return createElement(ProjectSessionMenu, {
