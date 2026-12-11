@@ -1,0 +1,115 @@
+import { computed, signal } from '@preact/signals-core'
+import { clampRatio, starterWorkspace } from './model.ts'
+import type { GlobalWorkspace, LayoutNode, WorkspaceCatalog } from './model.ts'
+
+const key = 'plankton.workspaces.global'
+
+function record(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? value as Record<string, unknown> : undefined
+}
+
+function parseNode(value: unknown, ids: Set<string>, depth = 0): LayoutNode {
+  const node = record(value)
+  if (!node || typeof node.id !== 'string' || !node.id || ids.has(node.id) || depth > 32) {
+    throw new Error('Invalid layout node')
+  }
+  ids.add(node.id)
+  if (node.kind === 'area' && typeof node.areaType === 'string') {
+    return { kind: 'area', id: node.id, areaType: node.areaType }
+  }
+  if (node.kind === 'split' && (node.orientation === 'horizontal' || node.orientation === 'vertical')
+    && typeof node.ratio === 'number' && Number.isFinite(node.ratio)) {
+    return {
+      kind: 'split', id: node.id, orientation: node.orientation, ratio: clampRatio(node.ratio),
+      ...(node.collapsed === 'first' || node.collapsed === 'second' ? { collapsed: node.collapsed } : {}),
+      first: parseNode(node.first, ids, depth + 1), second: parseNode(node.second, ids, depth + 1),
+    }
+  }
+  if (node.kind === 'tabs' && Array.isArray(node.children) && node.children.length > 0) {
+    const children = node.children.map((child) => parseNode(child, ids, depth + 1))
+    return { kind: 'tabs', id: node.id, active: children.find((child) => child.id === node.active)?.id ?? children[0].id, children }
+  }
+  throw new Error('Invalid layout node')
+}
+
+function restore(snapshot: string | null): WorkspaceCatalog {
+  try {
+    const saved = record(snapshot === null ? null : JSON.parse(snapshot))
+    if (saved?.version !== 1 || !Array.isArray(saved.workspaces) || !saved.workspaces.length) {
+      throw new Error('No saved workspaces')
+    }
+    const ids = new Set<string>()
+    const workspaces = saved.workspaces.map((value): GlobalWorkspace => {
+      const item = record(value)
+      if (item?.scope !== 'global' || typeof item.id !== 'string' || ids.has(item.id)
+        || typeof item.name !== 'string' || !item.name.trim()) throw new Error('Invalid workspace')
+      ids.add(item.id)
+      return { id: item.id, name: item.name, scope: 'global', root: parseNode(item.root, new Set()) }
+    })
+    return { workspaces, active: workspaces.find(({ id }) => id === saved.active)?.id ?? workspaces[0].id }
+  } catch {
+    return { active: 'default', workspaces: [starterWorkspace('default', 'Default')] }
+  }
+}
+
+export function createWorkspaceCatalog(storage = {
+  read() {
+    try {
+      return localStorage.getItem(key)
+    } catch {
+      return null
+    }
+  },
+  write(snapshot: string) { localStorage.setItem(key, snapshot) },
+}) {
+  const state = signal(restore(storage.read()))
+  const current = computed(() => state.value.workspaces.find(({ id }) => id === state.value.active)!)
+
+  function save(next: WorkspaceCatalog) {
+    storage.write(JSON.stringify({ version: 1, ...next }))
+    state.value = next
+  }
+
+  function requireName(name: string) {
+    const trimmed = name.trim()
+    if (!trimmed || trimmed.length > 60) throw new Error('Enter a workspace name of 1–60 characters.')
+    return trimmed
+  }
+
+  return {
+    state: computed(() => state.value),
+    current,
+    select(id: string) {
+      const existing = state.peek()
+      if (existing.active !== id && existing.workspaces.some((item) => item.id === id)) {
+        save({ ...existing, active: id })
+      }
+    },
+    create(name: string) {
+      const item = starterWorkspace(crypto.randomUUID(), requireName(name))
+      save({ active: item.id, workspaces: [...state.peek().workspaces, item] })
+    },
+    rename(id: string, name: string) {
+      const existing = state.peek()
+      const nextName = requireName(name)
+      save({ ...existing, workspaces: existing.workspaces.map((item) => item.id === id ? { ...item, name: nextName } : item) })
+    },
+    delete(id: string) {
+      const previous = state.peek()
+      if (previous.workspaces.length <= 1) return
+      const workspaces = previous.workspaces.filter((item) => item.id !== id)
+      save({ workspaces, active: previous.active === id ? workspaces[0].id : previous.active })
+    },
+    edit(workspace: string, update: (root: LayoutNode) => LayoutNode | undefined) {
+      const existing = state.peek()
+      if (existing.active !== workspace) return
+      const item = current.peek()
+      const root = update(item.root)
+      if (!root || root === item.root) return
+      save({ ...existing, workspaces: existing.workspaces.map((entry) => entry.id === workspace ? { ...entry, root } : entry) })
+    },
+  }
+}
+
+export type LayoutCatalog = ReturnType<typeof createWorkspaceCatalog>
