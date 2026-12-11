@@ -16,7 +16,7 @@ permissions:
 
 jobs:
   ruff:
-    runs-on: namespace-profile-ubuntu-2-cores
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: astral-sh/ruff-action@v4.1.0
