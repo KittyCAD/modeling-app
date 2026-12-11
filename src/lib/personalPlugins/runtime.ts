@@ -4,12 +4,12 @@ import {
   type QuickJSContext,
   type QuickJSHandle,
 } from 'quickjs-emscripten-core'
-import type { PluginSource } from '@src/lib/communityPlugins/source'
+import type { PluginSource } from '@src/lib/personalPlugins/source'
 import { isErr } from '@src/lib/trap'
 import {
   readPluginSetting,
   type ReadPluginSetting,
-} from '@src/lib/communityPlugins/settings/schema'
+} from '@src/lib/personalPlugins/settings/schema'
 
 /** JSON messages are inspected by host adapters before any application contribution is installed. */
 export interface GuestContribution {

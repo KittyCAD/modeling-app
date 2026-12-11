@@ -4,15 +4,15 @@ import type { SettingDefinition, SettingValue } from '@zoo/zds-plugin'
 import type {
   InstalledPlugin,
   PluginInstallations,
-} from '@src/lib/communityPlugins/installations'
+} from '@src/lib/personalPlugins/installations'
 import {
   acceptsSettingValue,
   settingValue,
-} from '@src/lib/communityPlugins/settings/schema'
+} from '@src/lib/personalPlugins/settings/schema'
 import {
   pluginButton,
   pluginQuietButton,
-} from '@src/lib/communityPlugins/presentation'
+} from '@src/lib/personalPlugins/presentation'
 import { reportRejection } from '@src/lib/trap'
 import { SettingsSection } from '@src/components/Settings/SettingsSection'
 import { settingsPageFieldId } from '@src/registry/contracts/settingsPages'

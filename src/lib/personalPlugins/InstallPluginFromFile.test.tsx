@@ -17,12 +17,12 @@ import { Registry } from 'plankton'
 import { PluginsList } from '@src/components/PluginList'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { editorViewsFacet } from '@src/lib/editors/registry/contract'
-import { createCommunityPluginsExtension } from '@src/lib/communityPlugins/registry'
-import { communityPluginsService } from '@src/lib/communityPlugins/registry/contract'
+import { createPersonalPluginsExtension } from '@src/lib/personalPlugins/registry'
+import { personalPluginsService } from '@src/lib/personalPlugins/registry/contract'
 import {
   helloPlugin,
   pluginStorageFixture,
-} from '@src/lib/communityPlugins/testSupport'
+} from '@src/lib/personalPlugins/testSupport'
 
 let registry: Registry | undefined
 afterEach(async () => {
@@ -34,8 +34,8 @@ it('reads a project file only for review and saves the reviewed contents after a
   const fixture = pluginStorageFixture()
   const host = new Registry()
   registry = host
-  await host.configure([createCommunityPluginsExtension(fixture.storage)])
-  const manager = host.required(communityPluginsService)
+  await host.configure([createPersonalPluginsExtension(fixture.storage)])
+  const manager = host.required(personalPluginsService)
   await manager.settled()
 
   const pending = Promise.withResolvers<string>()
@@ -112,8 +112,8 @@ it('reviews access and installs the selected snapshot from legacy Settings', asy
   async function startLegacyHost() {
     const host = new Registry()
     registry = host
-    await host.configure([createCommunityPluginsExtension(fixture.storage)])
-    await host.required(communityPluginsService).settled()
+    await host.configure([createPersonalPluginsExtension(fixture.storage)])
+    await host.required(personalPluginsService).settled()
     return host
   }
   const host = await startLegacyHost()
@@ -142,7 +142,7 @@ it('reviews access and installs the selected snapshot from legacy Settings', asy
     review().getByRole('button', { name: 'Approve and install snapshot' })
   )
   await screen.findByRole('article', { name: 'Hello' })
-  await host.required(communityPluginsService).settled()
+  await host.required(personalPluginsService).settled()
   expect(host.get(commandsFacet).map(({ displayName }) => displayName)).toEqual(
     ['Hello: Say hello']
   )
@@ -150,7 +150,7 @@ it('reviews access and installs the selected snapshot from legacy Settings', asy
   cleanup()
   await host.dispose()
   const restarted = await startLegacyHost()
-  const [entry] = restarted.required(communityPluginsService).entries.value
+  const [entry] = restarted.required(personalPluginsService).entries.value
   expect(entry.installation.source).toEqual({
     kind: 'snapshot',
     contents: source,

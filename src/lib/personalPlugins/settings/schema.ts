@@ -3,7 +3,7 @@ import type {
   SettingValue,
   SettingsContribution,
 } from '@zoo/zds-plugin'
-import type { GuestContribution } from '@src/lib/communityPlugins/runtime'
+import type { GuestContribution } from '@src/lib/personalPlugins/runtime'
 import { isRecord } from '@src/lib/utils'
 import { isErr } from '@src/lib/trap'
 

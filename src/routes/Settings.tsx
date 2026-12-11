@@ -8,9 +8,9 @@ import { SettingsSearchBar } from '@src/components/Settings/SettingsSearchBar'
 import { SettingsSectionsList } from '@src/components/Settings/SettingsSectionsList'
 import { SettingsTabs } from '@src/components/Settings/SettingsTabs'
 import { useApp } from '@src/lib/boot'
-import { matchesPluginSource } from '@src/lib/communityPlugins/source'
-import { communityPluginsService } from '@src/lib/communityPlugins/registry/contract'
-import { PluginSettings } from '@src/lib/communityPlugins/settings/PluginSettings'
+import { matchesPluginSource } from '@src/lib/personalPlugins/source'
+import { personalPluginsService } from '@src/lib/personalPlugins/registry/contract'
+import { PluginSettings } from '@src/lib/personalPlugins/settings/PluginSettings'
 import fsZds from '@src/lib/fs-zds'
 import { PATHS } from '@src/lib/paths'
 import { listImportableProjectFiles } from '@src/lib/projectSession/projectTree'
@@ -68,7 +68,7 @@ export const Settings = () => {
         ? requestedTab
         : defaultTab
   const searchParamTab = requestedSettingsTab
-  const pluginManager = app.registry.optional(communityPluginsService)
+  const pluginManager = app.registry.optional(personalPluginsService)
   const activePluginSettings = (pluginManager?.entries.value ?? []).flatMap(
     (entry) => {
       const page = entry.installation.enabled
@@ -84,7 +84,7 @@ export const Settings = () => {
   } catch {
     // A malformed fragment has no matching setting.
   }
-  const isPluginTarget = targetId.startsWith('community.installed-')
+  const isPluginTarget = targetId.startsWith('personal.installed-')
   const pluginTargetAvailable = pluginPages.some(
     (page) =>
       page.id === targetId ||
@@ -229,9 +229,9 @@ export const Settings = () => {
                       </p>
                     )}
                     {activePluginSettings.length > 0 && (
-                      <section aria-label="Community plugins">
+                      <section aria-label="Personal plugins">
                         <h2 className="mt-6 text-xl font-bold">
-                          Community plugins
+                          Personal plugins
                         </h2>
                         {activePluginSettings.map(({ entry, page }) => (
                           <PluginSettings

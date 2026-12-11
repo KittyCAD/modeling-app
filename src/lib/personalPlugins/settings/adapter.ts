@@ -1,10 +1,10 @@
-import { declaredSettings } from '@src/lib/communityPlugins/settings/schema'
-import type { CommunityContributionAdapter } from '@src/lib/communityPlugins/contributions'
+import { declaredSettings } from '@src/lib/personalPlugins/settings/schema'
+import type { PersonalContributionAdapter } from '@src/lib/personalPlugins/contributions'
 import { settingsPagesFacet } from '@src/registry/contracts/settingsPages'
 import { isErr } from '@src/lib/trap'
 import { contribute } from 'plankton'
 
-export const settingsContributionAdapter: CommunityContributionAdapter = {
+export const settingsContributionAdapter: PersonalContributionAdapter = {
   kind: 'settings',
   requiredPermissions: [],
   prepare: (_value, { namespace, manifest, owner, contributions }) => {

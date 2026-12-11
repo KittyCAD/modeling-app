@@ -1,6 +1,6 @@
-# Community contributions and authority are independent
+# Personal plugin contributions and authority are independent
 
-Community plugins must be able to contribute tools, layout areas, executors, and
+Personal plugins must be able to contribute tools, layout areas, executors, and
 editor modes without implicitly obtaining access to design data or authority to
 change it. Registering a contribution grants no data access or privileged action;
 trusted host adapters mediate operations using separately declared and granted
@@ -19,7 +19,7 @@ view must never redirect an existing handle to the newly active resource. An
 operation must reject a handle that has been revoked or whose resource lifetime
 has ended; execution-bound authority must also reject a superseded execution.
 
-Keep community code in a runtime without ambient browser, filesystem, network, or
+Keep personal plugin code in a runtime without ambient browser, filesystem, network, or
 application-service access. A restricted SDK in the application's own JavaScript
 realm would leave independent routes to those capabilities. Any future network
 access must therefore be an explicit host operation checked against a scoped

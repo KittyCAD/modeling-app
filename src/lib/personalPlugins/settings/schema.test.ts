@@ -3,10 +3,10 @@ import {
   declaredSettings,
   parseSettingsContribution,
   readPluginSetting,
-} from '@src/lib/communityPlugins/settings/schema'
+} from '@src/lib/personalPlugins/settings/schema'
 import { describe, expect, it } from 'vitest'
 
-describe('community settings schemas', () => {
+describe('personal settings schemas', () => {
   const definition = {
     fields: {
       greeting: {

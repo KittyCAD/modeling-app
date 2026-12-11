@@ -3,30 +3,30 @@ vi.mock('react-hot-toast', () => ({ default: vi.fn(), toast: vi.fn() }))
 import toast from 'react-hot-toast'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { Registry } from 'plankton'
-import helloSource from '@root/examples/community-plugins/hello.zds.ts?raw'
-import { createCommunityPluginsExtension } from '@src/lib/communityPlugins/registry'
-import { communityPluginsService } from '@src/lib/communityPlugins/registry/contract'
-import { PluginSettings } from '@src/lib/communityPlugins/settings/PluginSettings'
+import helloSource from '@root/examples/personal-plugins/hello.zds.ts?raw'
+import { createPersonalPluginsExtension } from '@src/lib/personalPlugins/registry'
+import { personalPluginsService } from '@src/lib/personalPlugins/registry/contract'
+import { PluginSettings } from '@src/lib/personalPlugins/settings/PluginSettings'
 import {
   pluginStorageFixture,
   helloPlugin,
-} from '@src/lib/communityPlugins/testSupport'
-import { compilePlugin } from '@src/lib/communityPlugins/source'
+} from '@src/lib/personalPlugins/testSupport'
+import { compilePlugin } from '@src/lib/personalPlugins/source'
 import {
   createPluginRuntime,
   type PluginRuntime,
-} from '@src/lib/communityPlugins/runtime'
+} from '@src/lib/personalPlugins/runtime'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { settingsPagesFacet } from '@src/registry/contracts/settingsPages'
 import { requireSuccess } from '@src/lib/editors/testViews'
 
-describe('community plugin settings', () => {
+describe('personal plugin settings', () => {
   const registries: Registry[] = []
   const runtimes: PluginRuntime[] = []
   afterEach(async () => {
     cleanup()
     for (const registry of registries.splice(0)) {
-      await registry.required(communityPluginsService).settled()
+      await registry.required(personalPluginsService).settled()
       await registry.dispose()
     }
     for (const runtime of runtimes.splice(0)) runtime.dispose()
@@ -35,8 +35,8 @@ describe('community plugin settings', () => {
   const open = async (fixture = pluginStorageFixture()) => {
     const registry = new Registry()
     registries.push(registry)
-    await registry.configure([createCommunityPluginsExtension(fixture.storage)])
-    const manager = registry.required(communityPluginsService)
+    await registry.configure([createPersonalPluginsExtension(fixture.storage)])
+    const manager = registry.required(personalPluginsService)
     await manager.settled()
     return { registry, manager, fixture }
   }
@@ -58,7 +58,7 @@ describe('community plugin settings', () => {
   const command = (registry: Registry, id: string) =>
     registry
       .get(commandsFacet)
-      .find((command) => command.groupId === `community.installed-${id}`)!
+      .find((command) => command.groupId === `personal.installed-${id}`)!
 
   it('uses the hello setting immediately and retains it through disable and restart', async () => {
     const h = await open()
@@ -82,7 +82,7 @@ describe('community plugin settings', () => {
     requireSuccess(await next.manager.setEnabled(id, true))
     expect(next.registry.get(settingsPagesFacet)[0].id).toBe(pageId)
     expect(next.registry.get(settingsPagesFacet)[0].owner).toEqual({
-      kind: 'community',
+      kind: 'personal',
       installationId: id,
     })
     command(next.registry, id).onSubmit()

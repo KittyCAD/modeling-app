@@ -7,7 +7,7 @@ export interface SettingsPage {
   title: string
   owner:
     | { kind: 'extension'; id: string }
-    | { kind: 'community'; installationId: string }
+    | { kind: 'personal'; installationId: string }
   parentId?: string
   fields: Readonly<Record<string, SettingDefinition>>
 }

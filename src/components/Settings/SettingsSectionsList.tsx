@@ -54,13 +54,8 @@ export function SettingsSectionsList({
         </button>
       ))}
       {pluginPages.length > 0 && (
-        <nav
-          aria-label="Community plugins"
-          className="flex flex-col gap-2 px-1"
-        >
-          <span className="text-xs font-semibold text-2">
-            Community plugins
-          </span>
+        <nav aria-label="Personal plugins" className="flex flex-col gap-2 px-1">
+          <span className="text-xs font-semibold text-2">Personal plugins</span>
           {pluginPages.map((page) => (
             <Link
               key={page.id}

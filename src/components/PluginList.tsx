@@ -2,8 +2,8 @@ import type { Feature } from '@kittycad/lib'
 import { Toggle } from '@src/components/Toggle/Toggle'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useSignals } from '@preact/signals-react/runtime'
-import { InstalledPluginsSection } from '@src/lib/communityPlugins/InstalledPlugins'
-import type { PluginProjectFiles } from '@src/lib/communityPlugins/InstallPluginFromFile'
+import { InstalledPluginsSection } from '@src/lib/personalPlugins/InstalledPlugins'
+import type { PluginProjectFiles } from '@src/lib/personalPlugins/InstallPluginFromFile'
 import { useApp } from '@src/lib/boot'
 import type { Setting } from '@src/lib/settings/Setting'
 import type { DynamicBooleanSetEvent } from '@src/lib/settings/settingsTypes'
@@ -77,8 +77,7 @@ export const PluginsList = forwardRef(
             <div className="min-w-0">
               <h1 className="text-2xl font-semibold tracking-tight">Plugins</h1>
               <p className="mt-2 text-sm leading-6 text-2">
-                Manage built-in features and the community plugins you have
-                installed.
+                Manage built-in features and your installed personal plugins.
               </p>
             </div>
           </header>

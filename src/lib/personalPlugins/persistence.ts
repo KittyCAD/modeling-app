@@ -8,7 +8,7 @@ import type { SettingValue } from '@zoo/zds-plugin'
 import {
   isSettingKey,
   isSettingValue,
-} from '@src/lib/communityPlugins/settings/schema'
+} from '@src/lib/personalPlugins/settings/schema'
 
 export const supportedPluginPermissions = ['ui.notify'] as const
 export type PluginPermission = (typeof supportedPluginPermissions)[number]
@@ -207,7 +207,7 @@ export function createFilePluginStorage(
   path: string
 ): PluginStorage {
   const sender = crypto.randomUUID()
-  const channelName = `zds.communityPlugins:${path}`
+  const channelName = `zds.personalPlugins:${path}`
   const read = async (): Promise<string | null | Error> => {
     try {
       return new TextDecoder().decode(await operations.readFile(path))
@@ -269,7 +269,7 @@ export function createFilePluginStorage(
       }
       // Same-origin windows serialize the compare/write pair; the token also detects external edits.
       return globalThis.navigator?.locks
-        ? navigator.locks.request(`zds.communityPlugins:${path}`, write)
+        ? navigator.locks.request(`zds.personalPlugins:${path}`, write)
         : write()
     },
   }

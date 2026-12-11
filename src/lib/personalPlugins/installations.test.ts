@@ -1,17 +1,17 @@
 import {
   createPluginInstallations,
   type PluginInstallations,
-} from '@src/lib/communityPlugins/installations'
+} from '@src/lib/personalPlugins/installations'
 import {
   compiledHello,
   helloPlugin,
   pluginStorageFixture,
-} from '@src/lib/communityPlugins/testSupport'
+} from '@src/lib/personalPlugins/testSupport'
 import { requireSuccess } from '@src/lib/editors/testViews'
-import type { PluginRuntime } from '@src/lib/communityPlugins/runtime'
-import { createFilePluginStorage } from '@src/lib/communityPlugins/persistence'
-import { serializePluginPreferences } from '@src/lib/communityPlugins/persistence'
-import { compilePlugin } from '@src/lib/communityPlugins/source'
+import type { PluginRuntime } from '@src/lib/personalPlugins/runtime'
+import { createFilePluginStorage } from '@src/lib/personalPlugins/persistence'
+import { serializePluginPreferences } from '@src/lib/personalPlugins/persistence'
+import { compilePlugin } from '@src/lib/personalPlugins/source'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
 describe('retained plugin installations', () => {
@@ -386,7 +386,7 @@ describe('retained plugin installations', () => {
     const id = await install(first)
     const otherStorage = createFilePluginStorage(
       first.fixture.operations,
-      '/user/community-plugins.toml'
+      '/user/personal-plugins.toml'
     )
     const second = harness({ ...first.fixture, storage: otherStorage })
     requireSuccess(await second.manager.restore())

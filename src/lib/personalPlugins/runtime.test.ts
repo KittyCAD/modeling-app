@@ -1,8 +1,8 @@
-import { compilePlugin } from '@src/lib/communityPlugins/source'
+import { compilePlugin } from '@src/lib/personalPlugins/source'
 import {
   createPluginRuntime,
   type PluginRuntime,
-} from '@src/lib/communityPlugins/runtime'
+} from '@src/lib/personalPlugins/runtime'
 import { afterEach, describe, expect, it } from 'vitest'
 
 const metadata = `{

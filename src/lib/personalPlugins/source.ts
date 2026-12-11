@@ -4,7 +4,7 @@ import type { PluginMetadata } from '@zoo/zds-plugin'
 import {
   findPluginMetadata,
   readPluginMetadata,
-} from '@src/lib/communityPlugins/metadata'
+} from '@src/lib/personalPlugins/metadata'
 
 export type PluginManifest = PluginMetadata
 

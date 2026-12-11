@@ -1,10 +1,10 @@
 import { signal } from '@preact/signals-core'
-import type { PluginSource } from '@src/lib/communityPlugins/source'
+import type { PluginSource } from '@src/lib/personalPlugins/source'
 import {
   createPluginRuntime,
   type PluginRuntime,
-} from '@src/lib/communityPlugins/runtime'
-import type { ReadPluginSetting } from '@src/lib/communityPlugins/settings/schema'
+} from '@src/lib/personalPlugins/runtime'
+import type { ReadPluginSetting } from '@src/lib/personalPlugins/settings/schema'
 import { isErr } from '@src/lib/trap'
 
 /** Own one runtime generation at a time, retaining the previous instance when replacement fails. */

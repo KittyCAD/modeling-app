@@ -1,7 +1,7 @@
 import {
   compilePlugin,
   parsePluginManifest,
-} from '@src/lib/communityPlugins/source'
+} from '@src/lib/personalPlugins/source'
 import { describe, expect, it } from 'vitest'
 
 const metadata = (fields = 'apiVersion: 1, permissions: []') =>

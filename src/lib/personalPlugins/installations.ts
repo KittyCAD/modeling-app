@@ -12,22 +12,22 @@ import {
   type PluginPreferences,
   type PluginPreferencesSnapshot,
   type PluginStorage,
-} from '@src/lib/communityPlugins/persistence'
+} from '@src/lib/personalPlugins/persistence'
 import {
   createPluginSession,
   type PluginSession,
-} from '@src/lib/communityPlugins/session'
+} from '@src/lib/personalPlugins/session'
 import {
   compilePlugin,
   type PluginSource,
-} from '@src/lib/communityPlugins/source'
-import type { PluginRuntime } from '@src/lib/communityPlugins/runtime'
+} from '@src/lib/personalPlugins/source'
+import type { PluginRuntime } from '@src/lib/personalPlugins/runtime'
 import type { SettingValue } from '@zoo/zds-plugin'
 import type { SettingsPage } from '@src/registry/contracts/settingsPages'
 import {
   acceptsSettingValue,
   readPluginSetting,
-} from '@src/lib/communityPlugins/settings/schema'
+} from '@src/lib/personalPlugins/settings/schema'
 import { isErr, reportRejection } from '@src/lib/trap'
 
 export interface InstalledPlugin {

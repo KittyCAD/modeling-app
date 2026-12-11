@@ -1,17 +1,17 @@
 import type {
   PluginRuntime,
   GuestContribution,
-} from '@src/lib/communityPlugins/runtime'
-import type { PluginManifest } from '@src/lib/communityPlugins/source'
+} from '@src/lib/personalPlugins/runtime'
+import type { PluginManifest } from '@src/lib/personalPlugins/source'
 import { isErr } from '@src/lib/trap'
 import { Facet, type Extension } from 'plankton'
 
-export type CommunityContributionOwner =
+export type PersonalContributionOwner =
   | { kind: 'preview' }
-  | { kind: 'community'; installationId: string }
+  | { kind: 'personal'; installationId: string }
 
 /** Trusted core features own parsing and adaptation of each public contribution point. */
-export interface CommunityContributionAdapter {
+export interface PersonalContributionAdapter {
   kind: string
   requiredPermissions: readonly string[]
   prepare: (
@@ -21,24 +21,24 @@ export interface CommunityContributionAdapter {
       manifest: PluginManifest
       invoke: PluginRuntime['invoke']
       hasCallback: PluginRuntime['hasCallback']
-      owner: CommunityContributionOwner
+      owner: PersonalContributionOwner
       contributions: readonly GuestContribution[]
     }
   ) => Extension | Error
 }
 
-export const communityContributionAdaptersFacet = new Facet<
-  CommunityContributionAdapter,
-  readonly CommunityContributionAdapter[]
->('communityPlugins.contributionAdapters', (values) => values)
+export const personalContributionAdaptersFacet = new Facet<
+  PersonalContributionAdapter,
+  readonly PersonalContributionAdapter[]
+>('personalPlugins.contributionAdapters', (values) => values)
 
 export function prepareContributions(
   runtime: PluginRuntime,
   manifest: PluginManifest,
   namespace: string,
   grants: ReadonlySet<string>,
-  adapters: readonly CommunityContributionAdapter[],
-  owner: CommunityContributionOwner = { kind: 'preview' }
+  adapters: readonly PersonalContributionAdapter[],
+  owner: PersonalContributionOwner = { kind: 'preview' }
 ): Extension[] | Error {
   const items: Extension[] = []
   for (const contribution of runtime.contributions) {
