@@ -8,7 +8,7 @@ import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { ComponentProps } from 'react'
-import type { PublishDialog } from '@src/components/PublishDialog'
+import type { PublishDialog } from '@src/lib/publishing/PublishDialog'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import type { Project } from '@src/lib/projectSession/next/types'
 import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
@@ -35,7 +35,7 @@ const bindings = vi.hoisted(() => ({ workflow: vi.fn() }))
 vi.mock('@src/lib/publishing/projectSessionWorkflow', () => ({
   createProjectSessionPublicationWorkflow: bindings.workflow,
 }))
-vi.mock('@src/components/PublishDialog', () => ({
+vi.mock('@src/lib/publishing/PublishDialog', () => ({
   PublishDialog: ({ onSubmit }: ComponentProps<typeof PublishDialog>) => (
     <button
       onClick={() => {
