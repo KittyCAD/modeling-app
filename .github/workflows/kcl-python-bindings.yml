@@ -111,16 +111,13 @@ jobs:
           # limit.
           args: --release --out dist --strip -i python3.11 python3.12 python3.13 python3.14
           # Off so the volume above is used instead of the GitHub cache. That
-          # also means the container has no sccache, so before-script installs
-          # one.
+          # also means the container has no sccache, so install it from PyPI.
           sccache: 'false'
           # Maturin selects a cross-compilation container for aarch64. Both
           # containers run on x86_64, so they use the same sccache binary.
           manylinux: auto
           before-script-linux: |
-            curl -fsSL https://github.com/mozilla/sccache/releases/download/v0.10.0/sccache-v0.10.0-x86_64-unknown-linux-musl.tar.gz \
-              | tar -xz -C /tmp
-            install -m 0755 /tmp/sccache-v0.10.0-x86_64-unknown-linux-musl/sccache /usr/local/bin/sccache
+            uv tool install --no-build 'sccache==0.10.0'
             sccache --version
       - name: sccache cache contents
         # sccache ran inside the container and its server exited with
