@@ -250,6 +250,35 @@ describe('openActiveTextFile', () => {
       text: 'B contents',
     })
   })
+
+  it('selects a file for import immediately without reading it', async () => {
+    const opened = mod.openActiveTextFile(fileOperations, '/proj/part.step', {
+      importOnly: true,
+    })
+    expect(mod.activeTextFileSignal.value).toMatchObject({
+      path: '/proj/part.step',
+      status: 'import',
+    })
+    await opened
+    expect(mocks.stat).not.toHaveBeenCalled()
+    expect(mocks.readFile).not.toHaveBeenCalled()
+  })
+
+  it('keeps the import selection through a cloud snapshot until its file is removed', async () => {
+    await mod.openActiveTextFile(fileOperations, '/proj/part.step', {
+      importOnly: true,
+    })
+    const selection = mod.activeTextFileSignal.value
+
+    mod.adoptStorageTextSnapshot(
+      '/proj',
+      new Map([['/proj/part.step', new Uint8Array([0xff])]])
+    )
+    expect(mod.activeTextFileSignal.value).toBe(selection)
+
+    mod.adoptStorageTextSnapshot('/proj', new Map())
+    expect(mod.activeTextFileSignal.value).toBeNull()
+  })
 })
 
 describe('scheduleActiveTextFileWrite', () => {

@@ -544,11 +544,7 @@ test.describe(
               fs.mkdir(await fs.join(bracketDir, 'folder.prt')),
               fs.writeFile(
                 await fs.join(bracketDir, 'cube.step'),
-                // Valid trailing whitespace pushes the STEP file beyond the editor's size limit.
-                new TextEncoder().encode(
-                  (await fsp.readFile(testsInputPath('cube.step'), 'utf-8')) +
-                    ' '.repeat(1024 * 1024)
-                )
+                Uint8Array.from(await fsp.readFile(testsInputPath('cube.step')))
               ),
               fs.writeFile(
                 await fs.join(bracketDir, complexPlmFileName),
@@ -599,7 +595,7 @@ test.describe(
           await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
         })
 
-        await test.step('Import second foreign part from the binary-file preview', async () => {
+        await test.step('Import second foreign part from the Code pane', async () => {
           await toolbar.openPane(DefaultLayoutPaneID.Files)
           await fileTree.expectFileTreeState([
             'folder.prt',
