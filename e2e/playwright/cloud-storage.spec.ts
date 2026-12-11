@@ -952,7 +952,9 @@ test(
     let thumbnailAuthenticated = false
     page.on('response', (response) => {
       if (
-        response.url().endsWith(`/user/projects/${projectId}/thumbnail`) &&
+        response
+          .url()
+          .endsWith(`/user/projects/${projectId}/versions/1/thumbnail`) &&
         response.status() === 200
       )
         thumbnailAuthenticated = Boolean(

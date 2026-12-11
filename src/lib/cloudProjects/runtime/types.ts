@@ -46,4 +46,5 @@ export type CloudApiConfig = {
   token?: string
   baseUrl?: string
   accountId?: string
+  organizationId?: string
 }
