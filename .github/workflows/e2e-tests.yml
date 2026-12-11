@@ -104,17 +104,7 @@ jobs:
     outputs:
       url: ${{ steps.wait-for-vercel-preview.outputs.url || steps.wait-for-vercel-staging.outputs.url }}
     steps:
-      - uses: actions/create-github-app-token@v3
-        id: app-token
-        with:
-          app-id: ${{ secrets.MODELING_APP_GH_APP_ID }}
-          private-key: ${{ secrets.MODELING_APP_GH_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-
       - uses: actions/checkout@v7.0.1
-        with:
-          repository: kittycad/modeling-app # required for 'workflow_call'
-          token: ${{ steps.app-token.outputs.token }}
 
       - name: Wait for Vercel (preview)
         uses: patrickedqvist/wait-for-vercel-preview@v1.3.3
@@ -227,7 +217,6 @@ jobs:
 
       - uses: actions/checkout@v7.0.1
         with:
-          repository: kittycad/modeling-app # required for 'workflow_call'
           token: ${{ steps.app-token.outputs.token }}
 
       - uses: actions/setup-node@v7.1.0
@@ -516,45 +505,6 @@ jobs:
           retention-days: 7
           overwrite: true
 
-      # Run once against an isolated fault build, never the prepared shipping Wasm.
-
-      - name: Use Rust toolchain for Wasm recovery
-        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
-        run: cp rust/rust-toolchain.toml rust-toolchain.toml
-
-      - name: Install Rust for Wasm recovery
-        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
-        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
-        with:
-          cache: false
-          rustflags: ''
-
-      - name: Install Wasm pack for recovery
-        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
-        uses: taiki-e/install-action@c30ba1cbe2face7f695d394a2c95af204d417b29
-        with:
-          tool: wasm-pack
-
-      - name: Build isolated Wasm recovery app
-        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
-        run: bash scripts/build-wasm-fault-injection.sh
-
-      - name: Test genuine Wasm panic recovery
-        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
-        run: npx playwright test --config=playwright.wasm-recovery.config.ts
-        env:
-          NODE_ENV: development
-          VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
-
-      - name: Upload Wasm recovery evidence
-        if: ${{ !cancelled() && matrix.config.label == 'chrome' && matrix.shardIndex == 1 }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: playwright-wasm-recovery-${{ github.sha }}
-          path: test-results/wasm-recovery/
-          include-hidden-files: true
-          retention-days: 30
-
       - name: Track teardown (web)
         if: always()
         shell: bash
@@ -566,6 +516,74 @@ jobs:
           CI_PR_NUMBER: ${{ github.event.pull_request.number }}
           CI_SUITE: e2e:web
           CI_STEP: teardown
+
+  wasm:
+    name: e2e:wasm
+    needs: [build-wasm]
+    if: github.repository == 'kittycad/modeling-app'
+    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: prepared-ts-rs-bindings
+          path: prepared-ts-rs-bindings
+
+      - name: Copy prepared ts-rs bindings
+        run: |
+          ls -R prepared-ts-rs-bindings
+          mkdir rust/kcl-lib/bindings
+          cp -r prepared-ts-rs-bindings/* rust/kcl-lib/bindings/
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download browser cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+
+      - name: Install browsers
+        run: npm run playwright install --with-deps
+
+      - name: Use Rust toolchain for Wasm recovery
+        run: cp rust/rust-toolchain.toml rust-toolchain.toml
+
+      - name: Install Rust for Wasm recovery
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        with:
+          cache: false
+          rustflags: ''
+
+      - name: Install Wasm pack for recovery
+        uses: taiki-e/install-action@c30ba1cbe2face7f695d394a2c95af204d417b29
+        with:
+          tool: wasm-pack
+
+      - name: Build isolated Wasm recovery app
+        run: bash scripts/build-wasm-fault-injection.sh
+
+      - name: Test genuine Wasm panic recovery
+        run: npx playwright test --config=playwright.wasm-recovery.config.ts
+        env:
+          NODE_ENV: development
+          VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
+
+      - name: Upload Wasm recovery evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-wasm-recovery-${{ github.sha }}
+          path: test-results/wasm-recovery/
+          include-hidden-files: true
+          retention-days: 30
 
   desktop:
     name: e2e:desktop (${{ contains(matrix.os, 'ubuntu') && 'ubuntu' || (contains(matrix.os, 'windows') && 'windows' || 'macos') }}, shard ${{ matrix.shardIndex }})
