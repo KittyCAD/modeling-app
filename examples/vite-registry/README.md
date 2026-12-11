@@ -66,6 +66,31 @@ size. The area header menu changes the area type, splits right or down, or
 closes the area. Area types come from the `workspace.areaTypes` facet.
 The demo extension contributes an area while it is loaded.
 
+## Folder and file workspaces
+
+Use **Open local folder** or **Open local files** in the command palette, or
+use the pickers in Recents. Browse a folder's children and open one to enter
+its workspace. **Back** returns to the previous workspace. **Open as** on a
+folder overrides automatic selection for the current visit.
+
+Extensions contribute a matcher and starting layout to either
+`workspace.folderWorkspaces` or `workspace.fileWorkspaces`. Higher-priority
+matches run first. A folder matcher receives its title and can list and read
+paths within that folder. File matchers accept a wildcard, a case-insensitive
+extension, or a source predicate, as in ZDS editor capabilities. Text reads
+for previews and matchers are capped at 256 KiB. The separate Zoo extension
+recognizes KCL files and project folders.
+
+The browser supplies a read-only selection backing. Each opened resource
+carries its filesystem, so other openers can supply a different backing.
+[`mountFsZds`](src/file-system/fs-zds.ts) adapts the fs-zds read methods from
+a bounded backing such as NodeFS or ElectronFS to a selected root.
+
+Area eligibility follows the workspace scope. Global areas are available
+everywhere, Folder areas are available in Folder and File workspaces, and
+File areas are available in File workspaces. Area instances will get their
+resource bindings separately.
+
 ## Sharing a layout
 
 The [state-slice facet](src/core/state-slice.ts) coordinates durable restore

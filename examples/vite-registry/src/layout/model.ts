@@ -1,3 +1,5 @@
+import type { Resource } from '../file-system/contract.ts'
+
 export type Orientation = 'horizontal' | 'vertical'
 export type Side = 'first' | 'second'
 
@@ -32,6 +34,19 @@ export interface GlobalWorkspace {
   readonly scope: 'global'
   readonly root: LayoutNode
 }
+
+export interface ResourceWorkspace {
+  readonly id: string
+  readonly name: string
+  readonly scope: 'folder' | 'file'
+  readonly type: string
+  readonly typeLabel: string
+  readonly resource: Resource
+  readonly root: LayoutNode
+}
+
+export type WorkspaceInstance = GlobalWorkspace | ResourceWorkspace
+export type WorkspaceScope = WorkspaceInstance['scope']
 
 export interface WorkspaceCatalog {
   readonly active: string

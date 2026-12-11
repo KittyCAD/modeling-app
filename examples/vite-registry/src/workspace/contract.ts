@@ -1,5 +1,7 @@
 import { authService, identityProviders } from '../auth/contract.ts'
 import { recentsService } from '../recents/model.ts'
+import { fileOperationsService, fileSystemService } from '../file-system/contract.ts'
+import { fileWorkspaces, folderWorkspaces, resourceWorkspaces } from '../resource-workspaces/contract.ts'
 import { commands } from '../commands/contract.ts'
 import { areaTypes } from '../layout/contract.ts'
 import { keybindings } from '../keymap/keymap.ts'
@@ -47,6 +49,11 @@ function ordered<Item extends OrderedItem>(items: readonly Item[]): readonly Ite
 export const workspace = contract({
   commands,
   areaTypes,
+  fileSystemService,
+  fileOperationsService,
+  fileWorkspaces,
+  folderWorkspaces,
+  resourceWorkspaces,
   authService,
   identityProviders,
   recentsService,

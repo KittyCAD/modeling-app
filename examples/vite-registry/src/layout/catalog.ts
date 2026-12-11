@@ -1,7 +1,7 @@
 import type { ReadonlySignal } from '@preact/signals-core'
 import { computed, signal } from '@preact/signals-core'
 import { clampRatio, starterWorkspace } from './model.ts'
-import type { GlobalWorkspace, LayoutNode, WorkspaceCatalog } from './model.ts'
+import type { GlobalWorkspace, LayoutNode, WorkspaceCatalog, WorkspaceInstance } from './model.ts'
 
 const key = 'plankton.workspaces.global'
 
@@ -63,7 +63,7 @@ export function createWorkspaceCatalog(storage = {
     }
   },
   write(snapshot: string) { localStorage.setItem(key, snapshot) },
-}, transient?: ReadonlySignal<GlobalWorkspace | undefined>, builtIn?: GlobalWorkspace) {
+}, transient?: ReadonlySignal<WorkspaceInstance | undefined>, builtIn?: GlobalWorkspace) {
   const restored = restore(storage.read())
   const initial = builtIn
     ? { active: builtIn.id, workspaces: [builtIn, ...(restored?.workspaces ?? []).filter(({ id }) => id !== builtIn.id)] }

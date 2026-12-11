@@ -2,6 +2,7 @@ import { effect, untracked } from '@preact/signals-core'
 import type { ReadonlySignal } from '@preact/signals-core'
 import { buttonVariants } from '../ui/button.ts'
 import type { LayoutCatalog } from './catalog.ts'
+import { allowsAreaScope } from './contract.ts'
 import type { AreaType } from './contract.ts'
 import { createPopover, menuButton } from './menu.ts'
 import { clampRatio, closeArea, splitArea, updateNode } from './model.ts'
@@ -34,7 +35,7 @@ export function mountLayout(
   const stop = effect(() => {
     const workspace = catalog.current.value
     const editable = catalog.editable.value
-    const types = new Map([...registered.value].filter(([, type]) => !type.scope || type.scope === workspace.scope))
+    const types = new Map([...registered.value].filter(([, type]) => allowsAreaScope(workspace.scope, type.scope)))
     if (workspace.id !== workspaceId) {
       for (const area of mounted.values()) release(area)
       mounted.clear()
@@ -73,7 +74,7 @@ export function mountLayout(
         if (!type) body.textContent = `Area type unavailable: ${area.areaType}`
         let dispose: void | (() => void) = undefined
         try {
-          dispose = untracked(() => type?.mount(body))
+          dispose = untracked(() => type?.mount(body, workspace))
         } catch (error) {
           body.textContent = 'Could not open this area.'
           report(error)

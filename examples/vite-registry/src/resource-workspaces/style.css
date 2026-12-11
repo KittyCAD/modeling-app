@@ -1,0 +1,37 @@
+.resource-panel {
+  width: min(100%, 55rem);
+  margin-inline: auto;
+  padding: clamp(var(--space-4), 4vw, 3rem);
+}
+
+.resource-panel h2 { margin: 0; overflow-wrap: anywhere; }
+.resource-panel p, .resource-entries small { color: var(--muted-foreground); font-size: var(--text-sm); }
+.resource-actions { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
+.resource-actions label { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
+.resource-actions select {
+  min-height: 2rem;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--input);
+  border-radius: var(--radius-sm);
+  color: var(--foreground);
+  background: var(--surface);
+  font: inherit;
+}
+.resource-actions :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+
+.resource-entries { margin: var(--space-4) 0; padding: 0; list-style: none; }
+.resource-entries li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--border);
+}
+.resource-entries button { justify-content: start; text-align: start; overflow-wrap: anywhere; min-width: 0; }
+.resource-panel pre {
+  overflow: auto;
+  padding: var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}

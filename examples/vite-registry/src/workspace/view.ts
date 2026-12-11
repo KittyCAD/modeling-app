@@ -9,6 +9,10 @@ import { createCloudLibrariesExtension } from '../cloud-libraries/extension.ts'
 import { createRecentsExtension } from '../recents/extension.ts'
 import type { Recents } from '../recents/model.ts'
 import type { GlobalWorkspace } from '../layout/model.ts'
+import { createFileSystemExtension } from '../file-system/extension.ts'
+import { createResourceWorkspaceExtension } from '../resource-workspaces/extension.ts'
+import { createResourceNavigation } from '../resource-workspaces/navigation.ts'
+import { zooProjectExtension } from '../zoo-project/extension.ts'
 import { createPluginRuntime } from '../core/plugin-runtime.ts'
 import { createRegistry } from '../core/registry.ts'
 import { createWorkspaceCatalog } from '../layout/catalog.ts'
@@ -49,8 +53,18 @@ export function mount(host: HTMLElement, {
   recents: Recents
 }) {
   const settings = createSettings()
-  const guest = computed(() => auth.state.value.status === 'signed-in' ? undefined : signedOutWorkspace)
-  const catalog = createWorkspaceCatalog(undefined, guest, homebase)
+  function requiredOperations() {
+    const operations = registry.read(workspace.fileOperationsService)
+    if (!operations) throw new Error('File operations are unavailable.')
+    return operations
+  }
+  const resources = createResourceNavigation(() => ({
+    files: registry.read(workspace.fileWorkspaces),
+    folders: registry.read(workspace.folderWorkspaces),
+  }), requiredOperations, recents)
+  const active = computed(() => resources.current.value
+    ?? (auth.state.value.status === 'signed-in' ? undefined : signedOutWorkspace))
+  const catalog = createWorkspaceCatalog(undefined, active, homebase)
   let report: (error: unknown) => void = () => {}
   const api = createExtensionApi(settings)
   let controls: ReturnType<typeof mountControlDialogs> | undefined
@@ -66,7 +80,14 @@ export function mount(host: HTMLElement, {
     createDemoControls(runtime),
     createLayoutExtension(catalog),
     createCloudLibrariesExtension(auth),
-    createRecentsExtension(recents),
+    createFileSystemExtension(),
+    createResourceWorkspaceExtension(resources, requiredOperations),
+    zooProjectExtension,
+    createRecentsExtension(recents, () => {
+      const filesystem = registry.read(workspace.fileSystemService)
+      if (!filesystem) throw new Error('The file system is unavailable.')
+      return filesystem
+    }, resources.service, (error) => report(error)),
     factory({
       create: () => ({ exports: undefined, items: [contribute(workspace.identityProviders, zooIdentity)] }),
     }),
@@ -98,6 +119,7 @@ export function mount(host: HTMLElement, {
       controls?.dispose()
       unmountLayout?.()
       unmountShell?.()
+      resources.dispose()
       runtime.cancelPending()
       auth.cancel()
       registry.dispose()
@@ -107,6 +129,7 @@ export function mount(host: HTMLElement, {
     controls?.dispose()
     unmountLayout?.()
     unmountShell?.()
+    resources.dispose()
     registry.dispose()
     throw error
   }
