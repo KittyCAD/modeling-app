@@ -2,7 +2,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import {
   EditableCopyButton,
   getEditableCopyAction,
-} from '@src/lib/cloudProjects/CreateEditableCopyButton'
+} from '@src/lib/cloudProjects/EditableCopyButton'
 import { FileSaveStatus } from '@src/lib/projectSession/FileSaveStatus'
 import { findHomeProjectByPath } from '@src/lib/homeProjects'
 import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
