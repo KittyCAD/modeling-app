@@ -7,7 +7,10 @@ import {
 } from '@src/lib/personalPlugins/presentation'
 import { personalPluginsService } from '@src/lib/personalPlugins/registry/contract'
 import type { PluginInstallations } from '@src/lib/personalPlugins/installations'
-import { isPluginPermission } from '@src/lib/personalPlugins/persistence'
+import {
+  isPluginPermission,
+  pluginPermissionLabels,
+} from '@src/lib/personalPlugins/persistence'
 import { Link } from 'react-router-dom'
 import {
   InstallPluginFromFile,
@@ -198,8 +201,14 @@ export function InstalledPlugins({
                   Permissions
                 </h4>
                 <p className="mt-2 text-sm text-2">
-                  {entry.granted.value.includes('ui.notify')
-                    ? 'Can show notifications in ZDS.'
+                  {entry.granted.value.length
+                    ? entry.granted.value
+                        .map((permission) =>
+                          permission === 'ui.notify'
+                            ? 'Can show notifications in ZDS.'
+                            : pluginPermissionLabels[permission].description
+                        )
+                        .join(' ')
                     : 'No permissions approved.'}
                 </p>
                 {review &&

@@ -34,10 +34,70 @@ export interface SettingsContribution {
   fields: Readonly<Record<string, SettingDefinition>>
 }
 
+export type JsonValue =
+  | null
+  | boolean
+  | number
+  | string
+  | readonly JsonValue[]
+  | { readonly [key: string]: JsonValue }
+
+/** A snapshot of the document authorized by the user's action in the current view. */
+export interface DocumentSnapshot {
+  readonly text: string
+  readonly revision: string
+}
+
+export interface ExecutorContribution {
+  id: string
+  matches: `.${string}`
+  run: (document: DocumentSnapshot) => JsonValue
+}
+
+export interface DocumentViewInput {
+  readonly document: DocumentSnapshot
+  readonly result: JsonValue
+  /** Zero-based index of the currently displayed page. */
+  readonly page: number
+}
+
+export interface DocumentViewContent {
+  pages: readonly {
+    blocks: readonly (
+      | { kind: 'heading' | 'text' | 'code'; text: string }
+      // Ordered, nonoverlapping UTF-16 ranges in the authorized snapshot.
+      | { kind: 'markdown'; from: number; to: number }
+    )[]
+  }[]
+}
+
+export interface DocumentPatch {
+  revision: string
+  /** Ordered, nonoverlapping UTF-16 ranges in DocumentSnapshot.text. */
+  changes: readonly { from: number; to: number; insert: string }[]
+}
+
+export interface EditorViewContribution {
+  id: string
+  title: string
+  matches: `.${string}`
+  /** Optional executor contributed by the same plugin, run on the same snapshot. */
+  executor?: string
+  /** Requires document.runAutomatically. Runs while this view is active. */
+  runAutomatically?: boolean
+  render: (input: DocumentViewInput) => DocumentViewContent
+  /** Requires document.write and an explicit Apply action in the view. */
+  edit?: { title: string; run: (input: DocumentViewInput) => DocumentPatch }
+}
+
 /** Each supported contribution point has a host adapter. Future SDK entry points extend this map. */
 export interface Contributions {
   command: CommandContribution
   settings: SettingsContribution
+  /** Requires document.read and an authorized run against a specific document. */
+  executor: ExecutorContribution
+  /** Requires document.read. All UI is rendered by the host. */
+  editorView: EditorViewContribution
 }
 
 /** API version 1. Register during activation; command handlers run only on host invocation. */

@@ -23,6 +23,8 @@ import {
   type PersonalContributionOwner,
 } from '@src/lib/personalPlugins/contributions'
 import { readCommandContribution } from '@src/lib/personalPlugins/commandContribution'
+import { createPersonalDocumentAdapters } from '@src/lib/personalPlugins/documentContributions'
+import { observations as projectObservations } from '@src/lib/projectSession/next/contract'
 import { pluginCompiler } from '@src/lib/personalPlugins/executor'
 import { PluginBuilder } from '@src/lib/personalPlugins/PluginBuilder'
 import {
@@ -45,6 +47,7 @@ import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { isErr, reportRejection, trap } from '@src/lib/trap'
 import {
   GLOBAL_COMMAND_SCOPES,
+  observations as commandObservations,
   provideCommand,
 } from '@src/registry/contracts/commands'
 import { factory, contribute, slot, provide, type Extension } from 'plankton'
@@ -79,11 +82,14 @@ export const createPersonalPluginsExtension = (storage?: PluginStorage) =>
     dependencies: {
       executors: executorsObservations,
       files: filesObservations,
+      projects: projectObservations,
+      commands: commandObservations,
     },
-    create: ({ executors, files }, scope) => {
+    create: ({ executors, files, projects, commands }, scope) => {
       const content = slot([])
       const adapters = scope.observe(personalContributionAdaptersFacet)
       const settingsPages = scope.observe(settingsPagesFacet)
+      const capabilities = scope.observe(executorCapabilityFacet)
       const sessions = new Map<Editor, PluginSession>()
       const retiring = new Set<Promise<void>>()
       const installed = new Map<string, readonly Extension[]>()
@@ -254,7 +260,7 @@ export const createPersonalPluginsExtension = (storage?: PluginStorage) =>
       return {
         start: () => {
           let started = false
-          return effect(() => {
+          const stopRestore = effect(() => {
             if (
               started ||
               (!storage && !files.fileOperationsService.current.value)
@@ -263,6 +269,7 @@ export const createPersonalPluginsExtension = (storage?: PluginStorage) =>
             started = true
             void installations.restore().catch(reportRejection)
           })
+          return stopRestore
         },
         items: [
           content,
@@ -285,6 +292,13 @@ export const createPersonalPluginsExtension = (storage?: PluginStorage) =>
           contribute(
             personalContributionAdaptersFacet,
             () => settingsContributionAdapter
+          ),
+          ...createPersonalDocumentAdapters({
+            capabilities: () => capabilities.peek(),
+            executors: () => executors.executorsService.required(),
+            projects: () => projects.projectSessionService.current.peek(),
+          }).map((adapter) =>
+            contribute(personalContributionAdaptersFacet, () => adapter)
           ),
           withProjectShellFeature(
             [

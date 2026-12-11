@@ -5,6 +5,7 @@ import {
 } from '@src/lib/personalPlugins/contributions'
 import { createPluginRuntime } from '@src/lib/personalPlugins/runtime'
 import { compilePlugin } from '@src/lib/personalPlugins/source'
+import { createPersonalDocumentAdapters } from '@src/lib/personalPlugins/documentContributions'
 import { contribute, Facet, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -83,6 +84,7 @@ describe('personal contribution adapters', () => {
       hasCallback: () => false,
       observedPermissions: signal(new Map()),
       invoke: () => undefined,
+      invokeData: () => ({ value: null }),
       dispose: () => {},
     }
     const manifest = {
@@ -104,5 +106,82 @@ describe('personal contribution adapters', () => {
       prepareContributions(runtime, manifest, 'test', new Set(), [adapter])
     ).toBeInstanceOf(Error)
     expect(prepare).not.toHaveBeenCalled()
+  })
+
+  it('requires separate grants to run a document view automatically or edit its buffer', async () => {
+    const plugin = `export default {
+  metadata: {
+    id: "viewer",
+    name: "Viewer",
+    apiVersion: 1,
+    permissions: ["document.read", "document.runAutomatically", "document.write"],
+  },
+  activate: zds => zds.contribute('editorView', {
+  id: 'view',
+  title: 'View',
+  matches: '.md',
+  render: () => ({ pages: [] }),
+  edit: { title: 'Replace text', run: () => ({ revision: '', changes: [] }) },
+}),
+}`
+    const readOnly = await compilePlugin(plugin.replace(/^  edit:.*\n/m, ''))
+    const editable = await compilePlugin(plugin)
+    const automatic = await compilePlugin(
+      plugin.replace(/^  edit:.*$/m, '  runAutomatically: true,')
+    )
+    if (readOnly instanceof Error) throw readOnly
+    if (editable instanceof Error) throw editable
+    if (automatic instanceof Error) throw automatic
+    const read = new Set(['document.read'])
+    const adapters = createPersonalDocumentAdapters({
+      capabilities: () => [],
+      executors: vi.fn(),
+      projects: () => undefined,
+    })
+    const readRuntime = await createPluginRuntime(readOnly, read, vi.fn())
+    const writeRuntime = await createPluginRuntime(editable, read, vi.fn())
+    const automaticRuntime = await createPluginRuntime(automatic, read, vi.fn())
+    if (readRuntime instanceof Error) throw readRuntime
+    if (writeRuntime instanceof Error) throw writeRuntime
+    if (automaticRuntime instanceof Error) throw automaticRuntime
+    try {
+      expect(
+        prepareContributions(
+          readRuntime,
+          readOnly.manifest,
+          'test',
+          read,
+          adapters
+        )
+      ).toHaveLength(1)
+      expect(
+        prepareContributions(
+          writeRuntime,
+          editable.manifest,
+          'test',
+          read,
+          adapters
+        )
+      ).toEqual(
+        new Error('Permission denied for editor view edits: document.write')
+      )
+      expect(
+        prepareContributions(
+          automaticRuntime,
+          automatic.manifest,
+          'test',
+          read,
+          adapters
+        )
+      ).toEqual(
+        new Error(
+          'Permission denied for automatic editor view runs: document.runAutomatically'
+        )
+      )
+    } finally {
+      readRuntime.dispose()
+      writeRuntime.dispose()
+      automaticRuntime.dispose()
+    }
   })
 })
