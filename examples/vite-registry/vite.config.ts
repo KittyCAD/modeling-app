@@ -10,8 +10,8 @@ const registryId = 'virtual:static-contributions'
 
 export default defineConfig({
   css: { postcss: {} },
-  server: { headers: isolationHeaders },
-  preview: { headers: isolationHeaders },
+  server: { host: 'localhost', port: 3000, strictPort: true, headers: isolationHeaders },
+  preview: { host: 'localhost', port: 3000, strictPort: true, headers: isolationHeaders },
   optimizeDeps: { exclude: ['@rolldown/browser'] },
   plugins: [demoSourceAssets(), {
     name: 'static-contributions',

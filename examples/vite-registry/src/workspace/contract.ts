@@ -1,3 +1,5 @@
+import { authService, identityProviders } from '../auth/contract.ts'
+import { recentsService } from '../recents/model.ts'
 import { commands } from '../commands/contract.ts'
 import { areaTypes } from '../layout/contract.ts'
 import { keybindings } from '../keymap/keymap.ts'
@@ -45,6 +47,9 @@ function ordered<Item extends OrderedItem>(items: readonly Item[]): readonly Ite
 export const workspace = contract({
   commands,
   areaTypes,
+  authService,
+  identityProviders,
+  recentsService,
   keybindings,
   settings: settingsDefinitions,
   layout: facet((layouts: readonly WorkspaceLayout[]) => layouts.at(0)),

@@ -13,10 +13,26 @@ Vite sets these headers for local development and preview. They allow Rolldown's
 threaded WASM to use shared memory. The browser downloads the compiler only when
 the extension is loaded.
 
+## Guest access and Zoo sign-in
+
+Run the prototype at `http://localhost:3000` to use the Zoo development API
+for device sign-in. **Sign in with Zoo** displays a temporary code and opens
+Zoo in a separate tab. After authorization, the account menu shows the
+verified identity. The session stays in memory for the life of the page.
+`VITE_ZOO_AUTH_API` can point a build to a Zoo API that allows its web origin.
+
+The default signed-out view is a hidden Global workspace with a 50/50 split
+between **Recents** and **Sign in**. Recents holds the last ten distinct opens.
+The browser file and folder pickers record local selections, and future
+cloud-project openers can call the same service. Entries are plain list items.
+Recents persist as metadata in local storage and stay out of shared URLs.
+Signing in switches to the selected named workspace, and signing out restores
+the guest layout.
+
 ## Opening the workspace
 
-The landing view imports a small view descriptor. **Open Workspace** calls its
-loader, which fetches the workspace chunk and creates the registry for that
+The entry point imports a small view descriptor. Startup and **Open Workspace**
+call its loader, which fetches the workspace chunk and creates the registry for that
 visit. The workspace factory declares the layout as a dependency, and the
 layout declares the canvas. **Leave Workspace** disposes the workspace
 registry, including any live plugins. Code already fetched can stay cached

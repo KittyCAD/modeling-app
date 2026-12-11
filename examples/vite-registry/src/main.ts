@@ -1,3 +1,5 @@
+import { createAuthService } from './auth/service.ts'
+import { createRecents } from './recents/model.ts'
 import { createRegistry } from './core/registry.ts'
 import { statePersistence } from './core/state-slice.ts'
 import { viewUrl } from './navigation/url-contract.ts'
@@ -13,7 +15,9 @@ const landing = document.querySelector<HTMLElement>('.landing')!
 const open = document.querySelector<HTMLButtonElement>('#open-workspace')!
 const notice = document.querySelector<HTMLElement>('#landing-notice')!
 const layout = createWorkspaceLayoutState()
-const navigation = createRegistry({ ...viewUrl, ...statePersistence }, [workspaceUrl, layout.extension])
+const recents = createRecents()
+const auth = createAuthService()
+const navigation = createRegistry({ ...viewUrl, ...statePersistence }, [workspaceUrl, layout.extension, recents.persistence])
 const slices = navigation.read(statePersistence.slices)
 const initialUrl = new URL(location.href)
 const initialView = navigation.read(viewUrl.loaders)(initialUrl)
@@ -48,7 +52,7 @@ async function openWorkspace() {
   notice.hidden = true
   try {
     const view = await workspaceView.load()
-    closeWorkspace = view.mount(app, { leave: leaveWorkspace, layout, copyFullShareLink })
+    closeWorkspace = view.mount(app, { leave: leaveWorkspace, layout, copyFullShareLink, auth, recents })
     publishView(workspaceView.id)
   } catch (error) {
     notice.textContent = error instanceof Error ? error.message : String(error)
@@ -61,4 +65,4 @@ async function openWorkspace() {
 }
 
 open.addEventListener('click', openWorkspace)
-if (initialView === workspaceView.id) void openWorkspace()
+if (initialView === workspaceView.id || !initialUrl.hash) void openWorkspace()

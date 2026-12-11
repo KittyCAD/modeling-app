@@ -1,3 +1,4 @@
+import type { ReadonlySignal } from '@preact/signals-core'
 import { computed, signal } from '@preact/signals-core'
 import { clampRatio, starterWorkspace } from './model.ts'
 import type { GlobalWorkspace, LayoutNode, WorkspaceCatalog } from './model.ts'
@@ -62,9 +63,9 @@ export function createWorkspaceCatalog(storage = {
     }
   },
   write(snapshot: string) { localStorage.setItem(key, snapshot) },
-}) {
+}, transient?: ReadonlySignal<GlobalWorkspace | undefined>) {
   const state = signal(restore(storage.read()))
-  const current = computed(() => state.value.workspaces.find(({ id }) => id === state.value.active)!)
+  const current = computed(() => transient?.value ?? state.value.workspaces.find(({ id }) => id === state.value.active)!)
 
   function save(next: WorkspaceCatalog) {
     storage.write(JSON.stringify({ version: 1, ...next }))
@@ -79,6 +80,7 @@ export function createWorkspaceCatalog(storage = {
 
   return {
     state: computed(() => state.value),
+    transient: computed(() => transient?.value !== undefined),
     current,
     select(id: string) {
       const existing = state.peek()
@@ -103,7 +105,7 @@ export function createWorkspaceCatalog(storage = {
     },
     edit(workspace: string, update: (root: LayoutNode) => LayoutNode | undefined) {
       const existing = state.peek()
-      if (existing.active !== workspace) return
+      if (transient?.peek() || existing.active !== workspace) return
       const item = current.peek()
       const root = update(item.root)
       if (!root || root === item.root) return

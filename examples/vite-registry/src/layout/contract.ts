@@ -3,6 +3,7 @@ import { facet } from '../core/architecture.ts'
 export interface AreaType {
   readonly id: string
   readonly label: string
+  readonly scope?: 'global'
   readonly mount: (host: HTMLElement) => void | (() => void)
 }
 

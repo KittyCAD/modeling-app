@@ -77,7 +77,7 @@
   background: var(--surface);
   border-bottom: 1px solid var(--border);
 }
-.layout-area-header { justify-content: space-between; }
+.layout-area-header { justify-content: space-between; min-height: 2rem; font-size: var(--text-sm); }
 .layout-tablist { overflow: auto; }
 .layout-tablist > button { flex: none; }
 .layout-tablist > button[aria-selected='true'] { color: var(--foreground); background: var(--accent); }

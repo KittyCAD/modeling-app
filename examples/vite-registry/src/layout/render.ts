@@ -33,7 +33,8 @@ export function mountLayout(
 
   const stop = effect(() => {
     const workspace = catalog.current.value
-    const types = registered.value
+    const editable = !catalog.transient.value
+    const types = new Map([...registered.value].filter(([, type]) => !type.scope || type.scope === workspace.scope))
     if (workspace.id !== workspaceId) {
       for (const area of mounted.values()) release(area)
       mounted.clear()
@@ -86,6 +87,13 @@ export function mountLayout(
       section.setAttribute('aria-label', title(area))
       const header = document.createElement('header')
       header.className = 'layout-area-header'
+      if (!editable) {
+        const label = document.createElement('span')
+        label.textContent = title(area)
+        header.append(label)
+        section.append(header, instance.body)
+        return section
+      }
       const { panel, open, close } = createPopover()
       panel.setAttribute('aria-label', `${title(area)} area actions`)
       const trigger = menuButton(`${title(area)} ▾`, () => open(trigger))
@@ -197,7 +205,7 @@ export function mountLayout(
       const divider = document.createElement('div')
       divider.className = 'layout-divider'
       divider.dataset.layoutFocus = `split:${split.id}`
-      if (!split.collapsed) {
+      if (editable && !split.collapsed) {
         divider.tabIndex = 0
         divider.setAttribute('role', 'separator')
         divider.setAttribute('aria-label', `Resize ${title(split.first)} and ${title(split.second)}`)
