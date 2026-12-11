@@ -9,6 +9,8 @@ import { SettingsSectionsList } from '@src/components/Settings/SettingsSectionsL
 import { SettingsTabs } from '@src/components/Settings/SettingsTabs'
 import { useApp } from '@src/lib/boot'
 import { matchesPluginSource } from '@src/lib/personalPlugins/source'
+import { personalPluginsService } from '@src/lib/personalPlugins/registry/contract'
+import { PluginSettings } from '@src/lib/personalPlugins/settings/PluginSettings'
 import fsZds from '@src/lib/fs-zds'
 import { PATHS } from '@src/lib/paths'
 import { listImportableProjectFiles } from '@src/lib/projectSession/projectTree'
@@ -21,8 +23,10 @@ import {
   keymapService,
 } from '@src/registry/contracts/keymap'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
+import { settingsPageFieldId } from '@src/registry/contracts/settingsPages'
 import { plugins } from 'plankton'
 import { useCallback, useEffect, useRef } from 'react'
+import { Link } from 'react-router-dom'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: query-based tabs and hash-based scrolling (useLocation, useNavigate, useSearchParams).
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 
@@ -64,6 +68,32 @@ export const Settings = () => {
         ? requestedTab
         : defaultTab
   const searchParamTab = requestedSettingsTab
+  const pluginManager = app.registry.optional(personalPluginsService)
+  const activePluginSettings = (pluginManager?.entries.value ?? []).flatMap(
+    (entry) => {
+      const page = entry.installation.enabled
+        ? entry.settingsPage.value
+        : undefined
+      return page ? [{ entry, page }] : []
+    }
+  )
+  const pluginPages = activePluginSettings.map(({ page }) => page)
+  let targetId = location.hash.slice(1)
+  try {
+    targetId = decodeURIComponent(targetId)
+  } catch {
+    // A malformed fragment has no matching setting.
+  }
+  const isPluginTarget = targetId.startsWith('personal.installed-')
+  const pluginTargetAvailable = pluginPages.some(
+    (page) =>
+      page.id === targetId ||
+      Object.keys(page.fields).some(
+        (key) => settingsPageFieldId(page.id, key) === targetId
+      )
+  )
+  const unavailablePluginTarget =
+    isPluginTarget && pluginManager?.ready.value && !pluginTargetAvailable
   const projectTree =
     searchParamTab === 'plugins' && isFileSettings
       ? project?.projectIORefSignal.value
@@ -88,15 +118,19 @@ export const Settings = () => {
   const setScrollContainer = useCallback(
     (element: HTMLDivElement | null) => {
       scrollRef.current = element
-      if (!element || !location.hash) return
-      const target = element.ownerDocument.getElementById(
-        decodeURIComponent(location.hash.slice(1))
+      if (
+        !element ||
+        !targetId ||
+        (isPluginTarget && !pluginTargetAvailable && !unavailablePluginTarget)
       )
+        return
+      const target = element.ownerDocument.getElementById(targetId)
       if (!target || !element.contains(target)) return
       target.scrollIntoView({ block: 'center', behavior: 'instant' })
-      target.querySelector<HTMLElement>('input, select, textarea')?.focus()
+      if (unavailablePluginTarget) target.querySelector('a')?.focus()
+      else target.querySelector<HTMLElement>('input, select, textarea')?.focus()
     },
-    [location.hash]
+    [targetId, isPluginTarget, pluginTargetAvailable, unavailablePluginTarget]
   )
   const settingsSearchKeybinding = keymapKeystrokesDisplay(
     keymap
@@ -141,6 +175,7 @@ export const Settings = () => {
             <SettingsSearchBar
               keybinding={settingsSearchKeybinding}
               hasOpenProject={hasOpenProject}
+              pluginPages={pluginPages}
             />
             <button
               type="button"
@@ -172,12 +207,45 @@ export const Settings = () => {
               <SettingsSectionsList
                 searchParamTab={searchParamTab}
                 scrollRef={scrollRef}
+                pluginPages={
+                  searchParamTab === 'user' ? pluginPages : undefined
+                }
               />
               <AllSettingsFields
                 searchParamTab={searchParamTab}
                 isFileSettings={isFileSettings}
                 ref={setScrollContainer}
-              />
+              >
+                {searchParamTab === 'user' && pluginManager && (
+                  <>
+                    {unavailablePluginTarget && (
+                      <p
+                        id={targetId}
+                        role="status"
+                        className="rounded border b-4 p-3"
+                      >
+                        These plugin settings are unavailable.{' '}
+                        <Link to="?tab=plugins">Open Plugins</Link>
+                      </p>
+                    )}
+                    {activePluginSettings.length > 0 && (
+                      <section aria-label="Personal plugins">
+                        <h2 className="mt-6 text-xl font-bold">
+                          Personal plugins
+                        </h2>
+                        {activePluginSettings.map(({ entry, page }) => (
+                          <PluginSettings
+                            key={page.id}
+                            entry={entry}
+                            manager={pluginManager}
+                            busy={pluginManager.busy.value}
+                          />
+                        ))}
+                      </section>
+                    )}
+                  </>
+                )}
+              </AllSettingsFields>
             </>
           ) : searchParamTab === 'keybindings' ? (
             <AllKeybindingsFields ref={setScrollContainer} />

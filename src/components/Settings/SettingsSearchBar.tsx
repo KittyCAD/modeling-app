@@ -27,12 +27,17 @@ import Fuse from 'fuse.js'
 import { useCallback, useMemo, useRef, useState } from 'react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: settings search publishes tab and hash (useNavigate).
 import { useNavigate } from 'react-router-dom'
+import {
+  settingsPageFieldId,
+  type SettingsPage,
+} from '@src/registry/contracts/settingsPages'
 
 type ExtendedSettingsLevel = SettingsLevel | 'keybindings'
 
 interface SettingsSearchBarProps {
   keybinding?: string
   hasOpenProject: boolean
+  pluginPages: readonly SettingsPage[]
 }
 
 export type SettingsSearchItem = {
@@ -46,6 +51,7 @@ export type SettingsSearchItem = {
 export function SettingsSearchBar({
   keybinding,
   hasOpenProject,
+  pluginPages,
 }: SettingsSearchBarProps) {
   useSignals()
   const { settings, registry, userFeatures } = useApp()
@@ -102,6 +108,15 @@ export function SettingsSearchBar({
               }))
           })
       ),
+      ...pluginPages.flatMap((page) =>
+        Object.entries(page.fields).map(([key, field]) => ({
+          name: settingsPageFieldId(page.id, key),
+          displayName: field.title,
+          description: field.description ?? '',
+          category: page.title,
+          level: 'user' as const,
+        }))
+      ),
       ...keybindingRows.map(
         (keybinding) =>
           ({
@@ -116,7 +131,14 @@ export function SettingsSearchBar({
           }) satisfies SettingsSearchItem
       ),
     ],
-    [settingsValues, keybindingRows, commandScopes, hasOpenProject, hasFeature]
+    [
+      settingsValues,
+      pluginPages,
+      keybindingRows,
+      commandScopes,
+      hasOpenProject,
+      hasFeature,
+    ]
   )
   const fuse = useMemo(
     () =>

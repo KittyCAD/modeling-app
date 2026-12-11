@@ -197,7 +197,7 @@ export function InstallPluginFromFile({
           </div>
           <p className="text-2">
             {replaces
-              ? 'ZDS will replace and enable the installed plugin.'
+              ? 'ZDS will replace and enable the installed plugin, keeping its settings.'
               : 'ZDS will save and enable this snapshot.'}
           </p>
           <div className="flex flex-wrap gap-2">

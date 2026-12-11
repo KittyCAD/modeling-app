@@ -8,6 +8,7 @@ import {
 import { personalPluginsService } from '@src/lib/personalPlugins/registry/contract'
 import type { PluginInstallations } from '@src/lib/personalPlugins/installations'
 import { isPluginPermission } from '@src/lib/personalPlugins/persistence'
+import { Link } from 'react-router-dom'
 import {
   InstallPluginFromFile,
   type PluginProjectFiles,
@@ -55,7 +56,7 @@ export function InstalledPlugins({
             </span>
           </div>
           <p className="mt-1 text-sm leading-6 text-2">
-            Your local plugins and their approved access.
+            Your local plugins, saved settings, and approved access.
           </p>
         </div>
         <button
@@ -107,6 +108,7 @@ export function InstalledPlugins({
       {manager.entries.value.map((entry) => {
         const installation = entry.installation
         const review = entry.review.value
+        const page = installation.enabled ? entry.settingsPage.value : undefined
         return (
           <article
             key={installation.id}
@@ -171,7 +173,7 @@ export function InstalledPlugins({
                     <span className="mt-0.5 block text-xs text-2">
                       {installation.enabled
                         ? 'Available across ZDS sessions.'
-                        : 'Disabled plugins stay installed.'}
+                        : 'Settings are kept while this plugin is disabled.'}
                     </span>
                   </span>
                 </label>
@@ -260,6 +262,22 @@ export function InstalledPlugins({
                   )}
                 </div>
               </div>
+              {page && (
+                <Link
+                  className={`${pluginButton} self-start`}
+                  to={`?tab=user#${encodeURIComponent(page.id)}`}
+                >
+                  Open settings
+                </Link>
+              )}
+              {entry.status.value === 'Running' &&
+                !entry.settingsPage.value && (
+                  <p className="border-t b-4 pt-3 text-xs leading-5 text-2">
+                    This version does not declare settings.
+                    {installation.source.kind === 'snapshot' &&
+                      ' Snapshots keep the source from installation; install an updated copy to pick up new settings.'}
+                  </p>
+                )}
             </div>
             <footer className="flex flex-wrap items-center justify-between gap-2 border-t b-4 bg-2/50 px-5 py-3">
               <button

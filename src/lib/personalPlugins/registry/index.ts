@@ -1,5 +1,7 @@
 import toast from 'react-hot-toast'
 import { effect } from '@preact/signals-core'
+import { settingsPagesFacet } from '@src/registry/contracts/settingsPages'
+import { settingsContributionAdapter } from '@src/lib/personalPlugins/settings/adapter'
 import { createPluginInstallations } from '@src/lib/personalPlugins/installations'
 import {
   createFilePluginStorage,
@@ -16,6 +18,7 @@ import {
   personalContributionAdaptersFacet,
   prepareContributions,
   type PersonalContributionAdapter,
+  type PersonalContributionOwner,
 } from '@src/lib/personalPlugins/contributions'
 import { isErr, reportRejection, trap } from '@src/lib/trap'
 import {
@@ -75,6 +78,7 @@ export const createPersonalPluginsExtension = (storage?: PluginStorage) =>
     create: ({ files }, scope) => {
       const content = slot([])
       const adapters = scope.observe(personalContributionAdaptersFacet)
+      const settingsPages = scope.observe(settingsPagesFacet)
       const installed = new Map<string, readonly Extension[]>()
       let pending = Promise.resolve()
       let disposed = false
@@ -82,7 +86,8 @@ export const createPersonalPluginsExtension = (storage?: PluginStorage) =>
         namespace: string,
         runtime: PluginRuntime | undefined,
         source?: PluginSource,
-        grants?: ReadonlySet<string>
+        grants?: ReadonlySet<string>,
+        owner: PersonalContributionOwner = { kind: 'preview' }
       ) => {
         const update = pending.then(async () => {
           if (disposed)
@@ -94,7 +99,8 @@ export const createPersonalPluginsExtension = (storage?: PluginStorage) =>
                   source.manifest,
                   namespace,
                   grants,
-                  adapters.value
+                  adapters.value,
+                  owner
                 )
               : []
           if (isErr(items)) return items
@@ -139,7 +145,15 @@ export const createPersonalPluginsExtension = (storage?: PluginStorage) =>
         readSource: (path) =>
           readTextFile(files.fileOperationsService.required(), path),
         publish: (id, runtime, source, grants) =>
-          publish(`personal.installed-${id}`, runtime, source, grants),
+          publish(`personal.installed-${id}`, runtime, source, grants, {
+            kind: 'personal',
+            installationId: id,
+          }),
+        getSettingsPage: (id) =>
+          settingsPages.value.find(
+            (page) =>
+              page.owner.kind === 'personal' && page.owner.installationId === id
+          ),
         notify: (message) => {
           toast(message)
         },
@@ -171,6 +185,10 @@ export const createPersonalPluginsExtension = (storage?: PluginStorage) =>
             },
           }),
           contribute(personalContributionAdaptersFacet, () => commandAdapter),
+          contribute(
+            personalContributionAdaptersFacet,
+            () => settingsContributionAdapter
+          ),
         ],
         dispose: async () => {
           disposed = true
