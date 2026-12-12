@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Open engine assembly in Zoo Design Studio</title>
+  <p role="status">Opening the engine project in Zoo Design Studio…</p>
+  <script type="module">
+    import { moduleFsViaObject, StorageName } from "/src/lib/fs-zds/index.ts";
+    import { parse } from "smol-toml";
+    import { PATHS } from "/src/lib/paths.ts";
+
+    async function openProject() {
+      const fs = await moduleFsViaObject({
+        type: StorageName.OPFS,
+        options: {},
+      });
+      const guide = new URL(location.href).searchParams.get("guide") || "engine";
+      if (!/^[a-z][a-z0-9-]*$/.test(guide)) throw new Error("Invalid guide name.");
+      const guideDir = "./instructions/" + guide + "/";
+      const dir = guide === "engine"
+        ? "/local-examples/open-frame-engine-json"
+        : "/local-examples/open-frame-" + guide;
+      const files = import.meta.glob(
+        ["./*.kcl", "./project.toml", "./instructions/*/*.json", "./instructions/*/*.js"],
+        { query: "?raw", import: "default", eager: true },
+      );
+      if (!Object.hasOwn(files, guideDir + "guide.json")) throw new Error("Unknown guide.");
+      await fs.mkdir(fs.join(dir, "instructions", guide), {
+        recursive: true,
+      });
+      let newProject = false;
+      for (const [name, source] of Object.entries(files)) {
+        if (name.startsWith("./instructions/") && !name.startsWith(guideDir)) continue;
+        const contents = name === "./project.toml" && guide !== "engine"
+          ? source.replace("instructions/engine/guide.json", "instructions/" + guide + "/guide.json")
+          : source;
+        try {
+          await fs.writeFile(
+            fs.join(dir, name),
+            new TextEncoder().encode(contents),
+            { flag: "wx" },
+          );
+          if (name === "./project.toml") newProject = true;
+        } catch (error) {
+          if (error !== "EEXIST") throw error;
+        }
+      }
+      // A saved setting equal to the default can disappear from TOML. Seed this browser project once.
+      if (Object.hasOwn(files, guideDir + "assembly.js")) {
+        const marker = fs.join(fs.dirname(dir), "." + fs.basename(dir) + "-javascript-page-seeded");
+        let seeded;
+        try {
+          seeded = await fs.stat(marker);
+        } catch (error) {
+          if (error !== "ENOENT") throw error;
+        }
+        if (newProject || !seeded) {
+          const config = fs.join(dir, "project.toml");
+          const existing = new TextDecoder().decode(await fs.readFile(config));
+          if (parse(existing).settings?.plugins?.javascriptPages === undefined) {
+            // Preserve settings, comments, and explicit choices in older demo projects.
+            const section = /^([ \t]*\[settings\.plugins\][ \t]*(?:#.*)?$)/m;
+            const next = section.test(existing)
+              ? existing.replace(section, "$1\njavascriptPages = true")
+              : existing + "\n[settings.plugins]\njavascriptPages = true\n";
+            parse(next);
+            await fs.writeFile(config, new TextEncoder().encode(next));
+          }
+          await fs.writeFile(marker, new Uint8Array());
+        }
+      }
+      const ui = new URL(location.href).searchParams.get("ui");
+      if (ui === "page") {
+        const page = "instructions/" + guide + "/assembly.js";
+        location.replace(PATHS.FILE + "/" + encodeURIComponent(fs.join(dir, "engine.kcl")) + "#" + new URLSearchParams({page}));
+      } else if (ui === "legacy") {
+        const manifest = "instructions/" + guide + "/guide.json";
+        const guideData = JSON.parse(files[guideDir + "guide.json"]);
+        const assembly = fs.join(dir, "instructions", guide, guideData.assembly);
+        location.replace(PATHS.FILE + "/" + encodeURIComponent(assembly) + "#" + new URLSearchParams({ guide: manifest }));
+      } else {
+        location.replace(PATHS.LOCAL + "/" + encodeURIComponent(dir));
+      }
+    }
+    openProject().catch((error) => {
+      document.querySelector("[role=status]").textContent =
+        "Could not open the engine project. " + String(error);
+    });
+  </script>
+</html>

@@ -20,7 +20,10 @@ import { loadHomeProjects } from '@src/lib/routeLoaderUtils'
 import { getOnboardingChildRoute } from '@src/lib/routeLoaderNavigation'
 import { loadAndValidateSettings } from '@src/lib/settings/settingsUtils'
 import type { HomeLoaderData } from '@src/lib/types'
-import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import {
+  fileOperationsService,
+  type FileOperationsRegistryService,
+} from '@src/registry/contracts/fileOperations'
 import {
   projectLibrarySettingDefaultPoliciesFacet,
   projectLibrarySettingDefaultsFacet,
@@ -35,7 +38,12 @@ import {
 } from '@src/lib/projectSession/next/feature'
 import { waitForUserFeaturesSettled } from '@src/machines/userFeaturesMachine'
 import { readProject } from '@src/lib/projectSession/next/utils'
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import type { Project } from '@src/lib/projectSession/next/types'
+import { projectSettingsService } from '@src/lib/settings/registry/contract'
+import {
+  projectSessionService,
+  type ProjectSessionService,
+} from '@src/lib/projectSession/next/contract'
 import { openInitialProjectEditor } from '@src/lib/projectSession/next/initialEditor'
 import { isErr } from '@src/lib/trap'
 import { isDesktop } from '@src/lib/isDesktop'
@@ -140,34 +148,28 @@ export const projectLoader =
       signal: request.signal,
       library,
     })
-    request.signal.throwIfAborted()
-    if (!ownsServices()) return redirect(PATHS.HOME)
-    // Retire the other route's poller before selecting this opening.
-    app.closeProject()
-    const session = projects.openProject({
-      ...project,
-      storage: { type: 'cloud', projectId: id },
-      metadata: {
-        ...project.metadata,
-        title:
-          cloud.projects.peek().find((item) => item.id === id)?.title ||
-          project.metadata.title,
-      },
-    })
-    const error = await openInitialProjectEditor(
+    return enterProjectShell(
       app,
-      session,
+      projects,
+      {
+        ...project,
+        storage: { type: 'cloud', projectId: id },
+        metadata: {
+          ...project.metadata,
+          title:
+            cloud.projects.peek().find((item) => item.id === id)?.title ||
+            project.metadata.title,
+        },
+      },
       request.signal,
+      ownsServices,
       fileOperations
     )
-    if (isErr(error)) return Promise.reject(error)
-    return session
   }
 
 /**
  * Open the directory identified by `/local/:path` and its initial editor.
- * Reading assembles the full tree and optional TOML metadata without creating files
- * or applying project settings. Files are rejected rather than promoted to their
+ * Discovery reads the tree and optional TOML metadata without creating files. Files are rejected rather than promoted to their
  * parent directory. Failed or cancelled discovery leaves the selection intact.
  */
 export const localLoader =
@@ -198,19 +200,57 @@ export const localLoader =
       signal: request.signal,
       library,
     })
-    assertCurrent()
-    if (!ownsSession()) return redirect(PATHS.HOME)
-    // Consumers retain this session instead of resolving the global selection again.
-    const session = projectSessions.openProject(project)
-    const error = await openInitialProjectEditor(
+    return enterProjectShell(
       app,
-      session,
+      projectSessions,
+      project,
       request.signal,
+      ownsSession,
       fileOperations
     )
-    if (isErr(error)) return Promise.reject(error)
-    return session
   }
+
+async function enterProjectShell(
+  app: App,
+  projects: ProjectSessionService,
+  project: Project,
+  signal: AbortSignal,
+  ownsServices: () => boolean,
+  fileOperations: FileOperationsRegistryService
+) {
+  signal.throwIfAborted()
+  if (!ownsServices()) return redirect(PATHS.HOME)
+  const prepared = project.metadata.hasSettings
+    ? await app.registry.required(projectSettingsService).prepare(
+        {
+          name: project.metadata.title,
+          path: project.contents.path,
+          readWriteAccess: project.metadata.readWriteAccess,
+          cloudProjectId: project.storage?.projectId,
+        },
+        signal
+      )
+    : undefined
+  signal.throwIfAborted()
+  if (!ownsServices()) return redirect(PATHS.HOME)
+  if (project.storage?.type === 'cloud') app.closeProject()
+  const session = projects.openProject(project)
+  if (prepared) {
+    const error = prepared.applyToSession(session.signal)
+    if (error) return Promise.reject(error)
+    await app.registryReady
+    signal.throwIfAborted()
+    session.signal.throwIfAborted()
+  }
+  const error = await openInitialProjectEditor(
+    app,
+    session,
+    signal,
+    fileOperations
+  )
+  if (isErr(error)) return Promise.reject(error)
+  return session
+}
 
 export const fileLoader =
   ({ app }: { app: App }): LoaderFunction =>

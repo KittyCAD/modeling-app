@@ -122,39 +122,32 @@ export async function createKclRuntime(
     }
     return true
   }
+  const openSnapshot = async (snapshot: KclSourceSnapshot) => {
+    const path = fsZds.join(snapshot.src)
+    entrypoint = path
+    files = new Map(
+      [...snapshot.files].map(([key, bytes]) => [
+        fsZds.join(key),
+        bytes.slice(),
+      ])
+    )
+    const bytes = files.get(path)
+    if (!bytes)
+      return Promise.reject(
+        new Error('The KCL entrypoint is missing from its snapshot')
+      )
+    const text = new TextDecoder().decode(bytes)
+    await native.open_project(0, JSON.stringify([{ id: 0, path, text }]), 0)
+    return text
+  }
   const executionProgram = (
     snapshot: KclSourceSnapshot,
     configuration: string
   ) =>
     Effect.gen(function* () {
       sources.value = undefined
-      const path = fsZds.join(snapshot.src)
-      entrypoint = path
-      files = new Map(
-        [...snapshot.files].map(([path, bytes]) => [
-          fsZds.join(path),
-          bytes.slice(),
-        ])
-      )
-      yield* fromPromise(() =>
-        native.open_project(
-          0,
-          JSON.stringify([
-            {
-              id: 0,
-              path,
-              text: new TextDecoder().decode(files.get(path)),
-            },
-          ]),
-          0
-        )
-      )
-      const source = files.get(fsZds.join(snapshot.src))
-      if (!source)
-        return yield* Effect.fail(
-          new Error('The KCL entrypoint is missing from its snapshot')
-        )
-      const ast = parse(new TextDecoder().decode(source), wasm)
+      const source = yield* fromPromise(() => openSnapshot(snapshot))
+      const ast = parse(source, wasm)
       if (isErr(ast)) return yield* Effect.fail(ast)
       if (!resultIsOk(ast))
         return yield* Effect.fail(new Error('Fix KCL syntax before executing'))
@@ -338,6 +331,25 @@ export async function createKclRuntime(
       }
       return execute(snapshot, configuration)
     },
+    executePreview: (
+      snapshot: KclSourceSnapshot,
+      configuration: object = getSettings()
+    ): Promise<[boolean, Record<string, string[]>]> =>
+      enqueue(async () => {
+        const source = await openSnapshot(snapshot)
+        const stopTracking = engine.trackExecution()
+        try {
+          const result = await native.executePreview(
+            source,
+            snapshot.src,
+            JSON.stringify(configuration)
+          )
+          await engine.waitForAllModelingCommands()
+          return result
+        } finally {
+          stopTracking()
+        }
+      }),
     exportModel: (
       format: Parameters<LocalRendererHost['exportModel']>[0]
     ): ReturnType<LocalRendererHost['exportModel']> =>

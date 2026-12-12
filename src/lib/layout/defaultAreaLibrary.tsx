@@ -1,3 +1,4 @@
+import { LegacyGuideArea } from '@src/lib/assemblyInstructions/LegacyGuideArea'
 import { useSignals } from '@preact/signals-react/runtime'
 import { DEFAULT_SKETCH_SOLVE_DIMMING } from '@src/clientSideScene/sceneUtils'
 import { ConnectionStream } from '@src/components/ConnectionStream'
@@ -52,19 +53,21 @@ function ModelingArea() {
   )
 
   return (
-    <div className="relative z-0 min-w-64 min-h-64 flex flex-col flex-1 items-center overflow-hidden">
-      <ConnectionStream
-        authToken={authToken}
-        sketchSolveDimming={sketchSolveDimming}
-        streamClassName={streamClassName || undefined}
-        streamLayers={engineSceneStreamLayers}
-        streamLayerProps={engineSceneContext}
-      />
-      <EngineSceneViewExtensionOverlay
-        extensions={engineSceneViewExtensions}
-        {...engineSceneContext}
-      />
-    </div>
+    <LegacyGuideArea>
+      <div className="relative z-0 min-w-64 min-h-64 flex flex-col flex-1 items-center overflow-hidden">
+        <ConnectionStream
+          authToken={authToken}
+          sketchSolveDimming={sketchSolveDimming}
+          streamClassName={streamClassName || undefined}
+          streamLayers={engineSceneStreamLayers}
+          streamLayerProps={engineSceneContext}
+        />
+        <EngineSceneViewExtensionOverlay
+          extensions={engineSceneViewExtensions}
+          {...engineSceneContext}
+        />
+      </div>
+    </LegacyGuideArea>
   )
 }
 

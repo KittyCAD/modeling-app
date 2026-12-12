@@ -292,6 +292,38 @@ impl Context {
         ctx.run_mock(&program, &mock_config).await
     }
 
+    /// Evaluate an entry point for a visual export without building or serializing the editable frontend scene.
+    #[wasm_bindgen(js_name = executePreview)]
+    pub async fn execute_preview(&self, source: &str, path: &str, settings: &str) -> Result<JsValue, String> {
+        use kcl_api::artifact::Artifact;
+
+        let program = Program::parse_no_errs(source)
+            .map_err(|error| error.to_string())?
+            .fill_node_paths();
+        let (_owner, ctx) = self
+            .executor_for_operation(settings, Some(path), ExecutionMode::Engine)
+            .await
+            .map_err(|error| error.error.to_string())?;
+        let outcome = ctx
+            .run_with_caching(program)
+            .await
+            .map_err(|error| error.error.to_string())?;
+        let has_geometry = outcome
+            .artifact_graph
+            .values()
+            .any(|a| !matches!(a, Artifact::Plane(_) | Artifact::NamedView(_)));
+        drop(outcome);
+        let members = self.cache.module_solid_ids().await;
+        JsValue::from_serde(&(has_geometry, members)).map_err(|error| error.to_string())
+    }
+
+    /// Look up part ownership for an already executed assembly.
+    #[wasm_bindgen(js_name = currentAssembly)]
+    pub async fn current_assembly(&self, path: &str, generation: usize) -> Result<JsValue, String> {
+        let result = self.cache.current_assembly(&path.into(), generation).await;
+        JsValue::from_serde(&result).map_err(|error| error.to_string())
+    }
+
     /// Export a scene or KCL project to a file.
     #[wasm_bindgen]
     pub async fn export(

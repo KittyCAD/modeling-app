@@ -1,3 +1,4 @@
+import type * as GuideStorage from '@src/lib/assemblyInstructions/saveGuide'
 import {
   readEditorCode,
   holdFileRead,
@@ -1366,5 +1367,56 @@ test(
     ).toBe(false)
     expect(remote.downloads).toHaveLength(downloadsBeforeDeletion)
     expect(remote.uploads).toHaveLength(initialUploads)
+  }
+)
+
+test(
+  'saves guide modules together and preserves existing step files in a cloud project',
+  { tag: '@web' },
+  async ({ context, page }, testInfo) => {
+    await mockClientErrorReports(context)
+    const remote = await mockCloudStorage(context)
+    remote.project.files['instructions/steps/01.js'] = '// existing step'
+    await setup(context, page, testInfo)
+    const root = `/__zoo_cloud__/${projectId}`
+    await page.goto(`/file/${encodeURIComponent(`${root}/main.kcl`)}`)
+    await waitForAppLoad(page)
+    await page.locator('.cm-content').first().waitFor({ state: 'visible' })
+    await page.evaluate(async (modulePath) => {
+      const { saveAssemblyGuide }: typeof GuideStorage = await import(
+        modulePath
+      )
+      const app = window.app
+      const project = app.project
+      if (!project) throw new Error('The cloud project must be open.')
+      const storage = app.projectSession.storageFor(project.path)
+      await saveAssemblyGuide(
+        storage,
+        'main.kcl',
+        {
+          title: 'Engine guide',
+          steps: [
+            {
+              title: 'Fit the pin',
+              text: 'Seat the pin.',
+              scene: { parts: [{ part: 'pin.kcl' }] },
+            },
+          ],
+        },
+        new AbortController().signal
+      )
+    }, '/src/lib/assemblyInstructions/saveGuide.ts')
+    await expect
+      .poll(() => remote.project.files['instructions/assembly.js'])
+      .toContain('Engine guide')
+    const entry = remote.project.files['instructions/assembly.js']
+    const step = /from "\.\/steps\/([^"]+)"/.exec(entry.toString())?.[1]
+    expect(step).toBeTruthy()
+    expect(remote.project.files[`instructions/steps/${step}`]).toContain(
+      'Seat the pin.'
+    )
+    expect(remote.project.files['instructions/steps/01.js']).toBe(
+      '// existing step'
+    )
   }
 )

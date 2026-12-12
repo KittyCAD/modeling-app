@@ -1,0 +1,11 @@
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+import crankcase from "crankcase.kcl"
+import mainBearing from "main-bearing.kcl"
+import crankshaft from "crankshaft.kcl"
+import connectingRod from "connecting-rod.kcl"
+import piston from "piston.kcl"
+import wristPin from "wrist-pin.kcl"
+import cylinder from "cylinder.kcl"
+
+export engine = flatten([crankcase, mainBearing, crankshaft, connectingRod, piston, wristPin, cylinder])

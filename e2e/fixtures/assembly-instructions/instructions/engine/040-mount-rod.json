@@ -1,0 +1,33 @@
+{
+  "title": "Fit the rod onto the crankpin",
+  "blocks": [
+    {
+      "text": "Bring the pinned piston and rod to the open side of the crankcase. Guide the rod through the slot at the front of the deck and slide its large eye onto the offset crankpin. Move all three pieces together so the wrist pin stays seated."
+    },
+    {
+      "scene": {
+        "parts": [
+          "crankcase.kcl",
+          "main-bearing.kcl",
+          "crankshaft.kcl",
+          {
+            "part": "connecting-rod.kcl",
+            "from": [0, -27, 0]
+          },
+          {
+            "part": "piston.kcl",
+            "from": [0, -27, 0]
+          },
+          {
+            "part": "wrist-pin.kcl",
+            "from": [0, -27, 0]
+          }
+        ],
+        "camera": [1.5, -2, 0.85]
+      }
+    },
+    {
+      "text": "The piston now sits directly above the opening in the deck."
+    }
+  ]
+}

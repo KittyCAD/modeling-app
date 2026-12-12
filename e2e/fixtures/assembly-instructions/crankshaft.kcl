@@ -1,0 +1,11 @@
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+import roundY from "stock.kcl"
+
+web = roundY([0mm, 4mm, 22mm], r = 16mm, length = 7mm)
+journal = roundY([0mm, 19mm, 22mm], r = 4.9mm, length = 25mm)
+pin = roundY([-5mm, -6mm, 33mm], r = 4mm, length = 14mm)
+balance1 = roundY([7mm, 4mm, 31mm], r = 4.1mm, length = 12mm)
+balance2 = roundY([-10mm, 4mm, 26mm], r = 2.8mm, length = 12mm)
+export crankshaft = subtract(union([web, journal, pin]), tools = [balance1, balance2])
+  |> appearance(color = "#7e8b94", roughness = 35)

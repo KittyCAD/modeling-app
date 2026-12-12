@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use indexmap::IndexMap;
+use indexmap::IndexSet;
 use itertools::EitherOrBoth;
 use itertools::Itertools;
 use kcl_api::Object;
@@ -33,11 +34,18 @@ use crate::execution::state::NotYetAdded;
 use crate::execution::state::{self as exec_state};
 use crate::modules::ModuleId;
 use crate::modules::ModulePath;
+use crate::modules::ModuleRepr;
 use crate::modules::ModuleSource;
 use crate::parsing::ast::types::Annotation;
 use crate::parsing::ast::types::Node;
 use crate::parsing::ast::types::Program;
 use crate::walk::Node as WalkNode;
+
+#[derive(serde::Serialize)]
+pub struct AssemblySources {
+    hashes: IndexMap<crate::TypedPath, [u8; 32]>,
+    members: IndexMap<crate::TypedPath, IndexSet<uuid::Uuid>>,
+}
 
 #[derive(Debug, Default)]
 struct CacheInner {
@@ -147,6 +155,115 @@ impl Cache {
 
     fn owns(&self, inner: &CacheInner) -> bool {
         self.owner.is_none() || self.owner == inner.owner
+    }
+
+    /// Engine solid IDs returned or exported by each evaluated project module.
+    /// Read the retained execution by reference so an assembly view can share one scene export.
+    pub async fn module_solid_ids(&self) -> IndexMap<crate::TypedPath, IndexSet<uuid::Uuid>> {
+        let inner = self.storage.inner().read().await;
+        inner
+            .old_ast
+            .as_ref()
+            .filter(|_| self.owns(&inner))
+            .map(Self::collect_module_solid_ids)
+            .unwrap_or_default()
+    }
+
+    /// Identify the files and solids used by this exact live scene, without executing KCL again.
+    pub async fn current_assembly(&self, path: &crate::TypedPath, generation: usize) -> Option<AssemblySources> {
+        use sha2::Digest;
+        use sha2::Sha256;
+
+        let inner = self.storage.inner().read().await;
+        let state = inner.old_ast.as_ref()?;
+        if !self.owns(&inner)
+            || inner.engine_scene_generation != generation
+            || inner.owner.as_ref()?.current_file.as_ref()? != path
+        {
+            return None;
+        }
+        let mut hashes = IndexMap::new();
+        for module in state.exec_state.module_infos.values() {
+            let ModulePath::Local { value: path, .. } = &module.path else {
+                continue;
+            };
+            match &module.repr {
+                ModuleRepr::Kcl(..) => {
+                    let source = &state.exec_state.id_to_source.get(&module.id)?.source;
+                    hashes.insert(path.clone(), Sha256::digest(source.as_bytes()).into());
+                }
+                ModuleRepr::Foreign(asset, _) => {
+                    let dir = path.parent()?;
+                    for (name, bytes) in asset.source_files() {
+                        hashes.insert(dir.join(name), Sha256::digest(bytes).into());
+                    }
+                }
+                ModuleRepr::Root => {}
+                ModuleRepr::Dummy => return None,
+            }
+        }
+        Some(AssemblySources {
+            hashes,
+            members: Self::collect_module_solid_ids(state),
+        })
+    }
+
+    fn collect_module_solid_ids(state: &GlobalState) -> IndexMap<crate::TypedPath, IndexSet<uuid::Uuid>> {
+        fn collect(value: &KclValue, ids: &mut IndexSet<uuid::Uuid>) {
+            match value {
+                KclValue::Solid { value } => {
+                    ids.insert(value.id);
+                }
+                KclValue::ImportedGeometry(value) => {
+                    ids.insert(value.id);
+                }
+                KclValue::Tuple { value, .. } | KclValue::HomArray { value, .. } => {
+                    for item in value {
+                        collect(item, ids);
+                    }
+                }
+                KclValue::Object { value, .. } => {
+                    for (_, item) in value.iter().sorted_by(|(left, _), (right, _)| left.cmp(right)) {
+                        collect(item, ids);
+                    }
+                }
+                _ => {}
+            }
+        }
+        let mut result = IndexMap::new();
+        let memory = &state.main.exec_state.stack.memory;
+        for module in state.exec_state.module_infos.values() {
+            let ModulePath::Local { value: path, .. } = &module.path else {
+                continue;
+            };
+            let mut ids = IndexSet::new();
+            match &module.repr {
+                ModuleRepr::Kcl(_, Some(outcome)) => {
+                    if let Some(value) = &outcome.last_expr {
+                        collect(value, &mut ids);
+                    }
+                    let mut complete = true;
+                    for name in &outcome.exports {
+                        match memory.get_from_owned(name, outcome.environment, SourceRange::default(), 0) {
+                            Ok(value) => collect(&value, &mut ids),
+                            Err(_) => {
+                                complete = false;
+                                break;
+                            }
+                        }
+                    }
+                    // An unexported top-level modeling operation can still draw when the file is opened alone.
+                    // Leave its membership unknown so the map can evaluate that file as an entry point.
+                    if !complete || (ids.is_empty() && !outcome.artifacts.commands.is_empty()) {
+                        continue;
+                    }
+                }
+                ModuleRepr::Foreign(_, Some((Some(value), _))) => collect(value, &mut ids),
+                _ => continue,
+            }
+            result.insert(path.clone(), ids);
+        }
+        result
     }
 
     /// Read the old AST state from the cache.

@@ -498,6 +498,19 @@ class RustContext {
     })
   }
 
+  /** Retained import fingerprints and solid IDs for one completed engine scene. */
+  currentAssembly(
+    path: string,
+    generation: number
+  ): Promise<{
+    hashes: Record<string, number[]>
+    members: Record<string, string[]>
+  } | null> {
+    return this.withContext((context) =>
+      context.currentAssembly(path, generation)
+    )
+  }
+
   /** Export a scene to a file. */
   async export(
     format: DeepPartial<OutputFormat3d>,

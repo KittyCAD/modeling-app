@@ -1,0 +1,14 @@
+{
+  "title": "Open-frame teaching engine assembly",
+  "assembly": "../../engine.kcl",
+  "introduction": "Install the bearing and crankshaft in the open frame, join the piston and rod on the bench, then slide the linkage in through the slotted side before lowering the cylinder. The animations show nominal placement based on the supplied sources. The shared stock.kcl was not supplied, so the insertion paths were not verified in CAD.",
+  "steps": [
+    "seat-main-bearing.json",
+    "install-crankshaft.json",
+    "fit-rod-to-piston.json",
+    "insert-wrist-pin.json",
+    "fit-linkage.json",
+    "lower-cylinder.json",
+    "check-cutaway.json"
+  ]
+}

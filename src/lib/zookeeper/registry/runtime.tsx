@@ -1,3 +1,4 @@
+import { waitFor } from 'xstate'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { Spinner } from '@src/components/Spinner'
@@ -982,6 +983,41 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       prompt: string
       fromKey: string
     }>()
+    function openFileController(file: string) {
+      const project =
+        projectSessionInputs.projectSession.current.value?.project.value
+      const controller = runtime.session.value
+      if (
+        controller &&
+        controller.projectPath === project?.path &&
+        project.executingFileEntry.value?.path === file &&
+        project.executingEditor.value?.path === file
+      )
+        return controller
+    }
+    function openFileStatus(file: string) {
+      const controller = openFileController(file)
+      if (!controller || controller.showManualConnect.value)
+        return 'unavailable'
+      const id = controller.currentConversationId.value
+      if (
+        controller.isClearingChat.value ||
+        controller.queue.value.length ||
+        (id &&
+          controller.conversationDetails.value.get(id)?.status === 'working')
+      )
+        return 'busy'
+      return 'ready'
+    }
+    function sendOpenPrompt(
+      controller: ZookeeperSessionController,
+      prompt: string
+    ) {
+      layout.peek()?.openPane(DefaultLayoutPaneID.Zookeeper)
+      const mode = settingsInputs.settingsService.current.peek()?.current.peek()
+        .app.zookeeperMode
+      controller.sendOrQueue(prompt, mode?.project ?? mode?.user, [])
+    }
     const areaLibrary = computed(() => {
       return {
         [AreaType.Zookeeper]: {
@@ -1029,15 +1065,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             return
           }
           pendingPrompt.value = undefined
-          layout.peek()?.openPane(DefaultLayoutPaneID.Zookeeper)
-          const mode = settingsInputs.settingsService.current
-            .peek()
-            ?.current.peek().app.zookeeperMode
-          controller.sendOrQueue(
-            request.prompt,
-            mode?.project ?? mode?.user,
-            []
-          )
+          sendOpenPrompt(controller, request.prompt)
         })
         stopCatalog = effect(refreshCatalog)
         stopOverviews = effect(() => {
@@ -1104,6 +1132,55 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           Component: ProjectDrawer,
         })),
         provide(zookeeperQuickPromptService, {
+          openFileStatus,
+          async requestFromOpenFile(file, prompt, signal) {
+            const controller = openFileController(file)
+            if (!controller || openFileStatus(file) !== 'ready')
+              return new Error(
+                'Zookeeper is not ready for this assembly. Check the project conversation and try again.'
+              )
+            signal.throwIfAborted()
+            const actor = controller.actor
+            const before = actor.getSnapshot().context
+            const count = before.conversation?.exchanges.length ?? 0
+            const conversationId = before.conversationId
+            sendOpenPrompt(controller, prompt)
+            let result: string | Error | undefined
+            await waitFor(
+              actor,
+              ({ context }) => {
+                if (
+                  context.setupFailed ||
+                  (conversationId && context.conversationId !== conversationId)
+                ) {
+                  result = new Error(
+                    'The Zookeeper conversation changed or disconnected.'
+                  )
+                  return true
+                }
+                const exchange = context.conversation?.exchanges
+                  .slice(count)
+                  .find(
+                    (item) =>
+                      item.request?.type === 'user' &&
+                      item.request.content === prompt
+                  )
+                const response = exchange?.responses.findLast(
+                  (item) => 'end_of_stream' in item || 'error' in item
+                )
+                if (response && 'error' in response)
+                  result = new Error(response.error.detail)
+                if (response && 'end_of_stream' in response)
+                  result =
+                    response.end_of_stream.whole_response ||
+                    exchange?.deltasAggregated ||
+                    new Error('Zookeeper returned an empty response.')
+                return result !== undefined
+              },
+              { signal, timeout: 300_000 }
+            )
+            return result ?? new Error('No guide response was received.')
+          },
           async openWithPrompt(file, prompt) {
             const router = routerInputs.routerService.required()
             const request = {
