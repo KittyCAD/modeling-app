@@ -1330,6 +1330,32 @@ const CustomIconMap = Object.freeze({
       />
     </svg>
   ),
+  gridView: (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      aria-label="grid view"
+    >
+      <rect x="2.5" y="2.5" width="6" height="6" rx="1" />
+      <rect x="11.5" y="2.5" width="6" height="6" rx="1" />
+      <rect x="2.5" y="11.5" width="6" height="6" rx="1" />
+      <rect x="11.5" y="11.5" width="6" height="6" rx="1" />
+    </svg>
+  ),
+  listView: (
+    <svg
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.5"
+      strokeLinecap="round"
+      aria-label="list view"
+    >
+      <path d="M3 4h1 M7 4h10 M3 10h1 M7 10h10 M3 16h1 M7 16h10" />
+    </svg>
+  ),
   layout: (
     <svg
       viewBox="0 0 20 20"
