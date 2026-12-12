@@ -369,12 +369,12 @@ blend005 = blend([
 })
 
 describe('addPlanarSurface', () => {
-  const circle = `@settings(experimentalFeatures = allow, kclVersion = 3.0)
+  const circle = `@settings(kclVersion = 3.0)
 sketch001 = sketch(on = XY) {
   circle1 = circle(start = [10mm, 0mm], center = [0mm, 0mm])
 }`
 
-  const regionsSketch = `@settings(experimentalFeatures = allow, kclVersion = 3.0)
+  const regionsSketch = `@settings(kclVersion = 3.0)
 sketch001 = sketch(on = XY) {
   circle1 = circle(start = [10mm, 0mm], center = [0mm, 0mm])
   circle2 = circle(start = [40mm, 0mm], center = [30mm, 0mm])
