@@ -89,6 +89,14 @@ to_entity_pos?: Point2d<number> | null,
  */
 dimension: AnnotationMbdBasicDimension, 
 /**
+ * Prefix text which will appear before the basic dimension (a newline can be used to position text above)
+ */
+prefix?: string | null, 
+/**
+ * Suffix text which will appear after the basic dimension (a newline can be used to position text below)
+ */
+suffix?: string | null, 
+/**
  * Orientation plane.  The annotation will lie in this plane which is positioned about the leader position as its origin.
  */
 plane_id: string, 
@@ -152,11 +160,11 @@ control_frame: AnnotationMbdControlFrame | null,
  */
 defined_datum: string | null, 
 /**
- * Prefix text which will appear before the basic dimension
+ * Prefix text which will appear before the basic dimension (a newline can be used to position text above)
  */
 prefix: string | null, 
 /**
- * Suffix text which will appear after the basic dimension
+ * Suffix text which will appear after the basic dimension (a newline can be used to position text below)
  */
 suffix: string | null, 
 /**
@@ -275,9 +283,26 @@ symbol: MbdSymbol | null,
  */
 dimension: number | null, 
 /**
- * The tolerance of the dimension
+ * Deprecated; please use `tolerances` instead for both asymmetric and symmetric tolerance needs
  */
-tolerance?: number | null, };
+tolerance?: number | null, 
+/**
+ * Tolerance magnitudes in `[plus_magnitude, minus_magnitude]` order for either display mode.
+ * Both values must be nonnegative. Use two identical values for a symmetric tolerance.
+ * If provided, this field takes precedence over `tolerance`.
+ *
+ * For a nominal dimension of `10.00`, `[0.10, 0.05]` allows `+0.10` and `-0.05`,
+ * giving a lower limit of `9.95` and an upper limit of `10.10`.
+ */
+tolerances?: [number, number] | null, 
+/**
+ * Tolerance display type, defaults to PlusMinus
+ */
+tolerance_display?: AnnotationMbdToleranceDisplay, 
+/**
+ *If provided, all content within the basic dimension is overridden by the given text.
+ */
+override_text?: string | null, };
 
 /**
  * Parameters for defining an MBD Geometric control frame
@@ -321,6 +346,11 @@ export type AnnotationMbdLeaderPosition = { "normalized_pos": {
  * The position
  */
 pos: Point2d<number>, } } | { "centroid": Record<symbol, never> } | { "step_from": Record<symbol, never> } | { "auto": Record<symbol, never> };
+
+/**
+ * Parameters for defining how a symmetric or asymmetric tolerance value is displayed within an AnnotationMbdBasicDimension
+ */
+export type AnnotationMbdToleranceDisplay = "plus_minus" | "limits";
 
 /**
  * Options for annotations
@@ -790,16 +820,14 @@ resolution?: number | null,
 tolerance?: number | null, };
 
 /**
- * Create a planar surface bounded by the connection of various paths and curves.
- * 'CreatePlanarSurface' modeling command.
+ * Create one planar surface from a closed, coplanar loop of body edges.
+ * The surface ID is the ID of this command.
  */
 export type CreatePlanarSurface = { 
 /**
- * Which curves to create the planar surface(s) from.
- * Curves must be provided in the order they are connected to each other
- * They must form a closed loop, either by themselves or in a group
+ * Geometry that bounds the surface.
  */
-curve_ids: Array<string>, 
+target: PlanarSurfaceTarget, 
 /**
  * Tolerance for the planar surface creation. Must be positive (i.e. greater than zero).
  */
@@ -2173,6 +2201,53 @@ selected_at_window: Point2d<number>,
 sequence: number | null, };
 
 /**
+ * Options for exporting IGES format.
+ */
+export type IgesExportOptions = { 
+/**
+ * Coordinate system of output data.
+ *
+ * Defaults to the [KittyCAD coordinate system].
+ *
+ * [KittyCAD coordinate system]: ../coord/constant.KITTYCAD.html
+ */
+coords: System, 
+/**
+ * Export length unit.
+ *
+ * Defaults to meters.
+ */
+units: UnitLength, };
+
+/**
+ * Options for importing IGES format.
+ */
+export type IgesImportOptions = { 
+/**
+ * Coordinate system of input data.
+ *
+ * Defaults to the [KittyCAD coordinate system].
+ *
+ * [KittyCAD coordinate system]: ../coord/constant.KITTYCAD.html
+ */
+coords: System, 
+/**
+ * Splits all closed faces into two open faces.
+ *
+ * Defaults to `false` but is implicitly `true` when importing into the engine.
+ */
+split_closed_faces: boolean, 
+/**
+ * What representation should be used for this file after it's imported?
+ */
+target_representation: IgesImportTargetRepresentation, };
+
+/**
+ * After importing, how should this model's data be represented?
+ */
+export type IgesImportTargetRepresentation = "mesh" | "brep";
+
+/**
  * Enum containing the variety of image formats snapshots may be exported to.
  */
 export type ImageFormat = "png" | "jpeg";
@@ -2212,7 +2287,7 @@ format: InputFormat3d, };
 /**
  * Input format specifier.
  */
-export type InputFormat3d = { "type": "acis" } & AcisImportOptions | { "type": "catia" } & CatiaImportOptions | { "type": "creo" } & CreoImportOptions | { "type": "fbx" } & FbxImportOptions | { "type": "gltf" } & GltfImportOptions | { "type": "inventor" } & InventorImportOptions | { "type": "nx" } & NxImportOptions | { "type": "obj" } & ObjImportOptions | { "type": "parasolid" } & ParasolidImportOptions | { "type": "ply" } & PlyImportOptions | { "type": "sldprt" } & SldprtImportOptions | { "type": "step" } & StepImportOptions | { "type": "stl" } & StlImportOptions | { "type": "rhino" } & RhinoImportOptions;
+export type InputFormat3d = { "type": "acis" } & AcisImportOptions | { "type": "catia" } & CatiaImportOptions | { "type": "creo" } & CreoImportOptions | { "type": "fbx" } & FbxImportOptions | { "type": "gltf" } & GltfImportOptions | { "type": "iges" } & IgesImportOptions | { "type": "inventor" } & InventorImportOptions | { "type": "nx" } & NxImportOptions | { "type": "obj" } & ObjImportOptions | { "type": "parasolid" } & ParasolidImportOptions | { "type": "ply" } & PlyImportOptions | { "type": "sldprt" } & SldprtImportOptions | { "type": "step" } & StepImportOptions | { "type": "stl" } & StlImportOptions | { "type": "rhino" } & RhinoImportOptions;
 
 /**
  *Options for importing Autodesk Inventor part format.
@@ -2716,7 +2791,7 @@ export type OutputFormat2d = { "type": "dxf" } & DxfExportOptions;
 /**
  * Output 3D format specifier.
  */
-export type OutputFormat3d = { "type": "fbx" } & FbxExportOptions | { "type": "gltf" } & GltfExportOptions | { "type": "obj" } & ObjExportOptions | { "type": "ply" } & PlyExportOptions | { "type": "step" } & StepExportOptions | { "type": "stl" } & StlExportOptions | { "type": "rhino" } & RhinoExportOptions;
+export type OutputFormat3d = { "type": "fbx" } & FbxExportOptions | { "type": "gltf" } & GltfExportOptions | { "type": "iges" } & IgesExportOptions | { "type": "obj" } & ObjExportOptions | { "type": "ply" } & PlyExportOptions | { "type": "step" } & StepExportOptions | { "type": "stl" } & StlExportOptions | { "type": "rhino" } & RhinoExportOptions;
 
 /**
  *Options for importing Parasolid part format.
@@ -3026,6 +3101,15 @@ x_axis: Point3d<number>,
  * Dimensionless unit vector for the frame's positive Y direction.
  */
 y_axis: Point3d<number>, };
+
+/**
+ * Geometry that bounds a planar surface.
+ */
+export type PlanarSurfaceTarget = { "edge": { 
+/**
+ * Face API references for the edges in the loop.
+ */
+specifier: Array<EdgeSpecifier>, } };
 
 /**
  * Utility method. Performs both a ray cast and projection to plane-local coordinates.
