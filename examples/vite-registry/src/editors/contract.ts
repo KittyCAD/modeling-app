@@ -1,6 +1,8 @@
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { Extension, TransactionSpec } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
+import { service } from '../core/architecture.ts'
+import type { FileResource } from '../file-system/contract.ts'
 import { matcherFacet } from '../core/matching.ts'
 
 export interface EditorSource {
@@ -50,3 +52,5 @@ export function matchesEditor(matcher: EditorMatcher, source: EditorSource) {
 export const editorCapabilities = matcherFacet<EditorCapability>()
 export const codeEditorExtensions = matcherFacet<CodeEditorExtension>()
 export const editorLanguages = matcherFacet<EditorLanguage>()
+
+export const editorBuffers = service<{ open(file: FileResource): Promise<Editor> }>('Editor buffers')

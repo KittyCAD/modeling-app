@@ -18,6 +18,7 @@ export interface AreaType {
   readonly label: string
   readonly icon?: () => HTMLElement | SVGElement
   readonly scope?: string
+  readonly matches?: (binding: AreaBinding) => boolean
   readonly mount: (host: HTMLElement, context: AreaContext) => void | (() => void)
 }
 
@@ -69,6 +70,10 @@ export function resolveAreaBinding(
   if (!kind) return
   const binding = pin ?? kind.resolve(workspace, global)
   return binding && bindingKind(binding) === kind.id ? binding : undefined
+}
+
+export function acceptsAreaBinding(type: AreaType | undefined, binding: AreaBinding | undefined): binding is AreaBinding {
+  return !!type && !!binding && (type.matches?.(binding) ?? true)
 }
 
 export function sameBinding(left?: AreaBinding, right?: AreaBinding) {

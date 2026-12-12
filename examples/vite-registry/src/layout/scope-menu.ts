@@ -1,4 +1,4 @@
-import { bindArea, bindingKind, resolveAreaBinding } from './contract.ts'
+import { acceptsAreaBinding, bindArea, bindingKind, resolveAreaBinding } from './contract.ts'
 import type { AreaBinding, AreaType, ScopeKind } from './contract.ts'
 import { appendBindingPicker } from '../file-system/binding-picker.ts'
 import type { FileOperations, FileSystemService } from '../file-system/contract.ts'
@@ -76,7 +76,8 @@ interface MenuOptions {
 export function createScopeMenu({ workspace, global, types, scopes, area, binding, choose, setPin, picker }: MenuOptions) {
   const currentType = types.get(area.areaType)
   const kind = currentType && scopes.get(currentType.scope ?? 'global')
-  const followed = resolveAreaBinding(kind, workspace, global)
+  const candidate = resolveAreaBinding(kind, workspace, global)
+  const followed = acceptsAreaBinding(currentType, candidate) ? candidate : undefined
   const menu = createBindingMenu('Area scope', binding, scopes)
   if (setPin && kind) {
     const commit = (pin?: AreaBinding) => {
@@ -113,7 +114,7 @@ export function createScopeMenu({ workspace, global, types, scopes, area, bindin
     const candidateBinding = area.pin && !binding ? undefined
       : resolveAreaBinding(definition, workspace, global, area.pin ? binding : undefined)
     if (!candidateBinding) continue
-    const choices = [...types.values()].filter((type) => (type.scope ?? 'global') === definition.id)
+    const choices = [...types.values()].filter((type) => (type.scope ?? 'global') === definition.id && acceptsAreaBinding(type, candidateBinding))
     if (!choices.length) continue
     const group = document.createElement('div')
     group.className = 'scope-menu-group'

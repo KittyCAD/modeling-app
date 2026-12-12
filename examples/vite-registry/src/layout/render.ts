@@ -2,7 +2,7 @@ import { effect, untracked } from '@preact/signals-core'
 import type { ReadonlySignal } from '@preact/signals-core'
 import { buttonVariants } from '../ui/button.ts'
 import type { LayoutCatalog } from './catalog.ts'
-import { resolveAreaBinding, sameBinding } from './contract.ts'
+import { acceptsAreaBinding, resolveAreaBinding, sameBinding } from './contract.ts'
 import type { AreaBinding, AreaType, ScopeKind } from './contract.ts'
 import { menuButton, openAfterContextClick } from './menu.ts'
 import { createScopeMenu, describeBinding, labelArea } from './scope-menu.ts'
@@ -83,9 +83,11 @@ export function mountLayout(
     function renderArea(area: Area, collapse?: () => void) {
       const type = contributions.get(area.areaType)
       const kind = type && scopeDefinitions.get(type.scope ?? 'global')
-      const following = resolveAreaBinding(kind, workspace, global)
+      const candidate = resolveAreaBinding(kind, workspace, global)
+      const following = acceptsAreaBinding(type, candidate) ? candidate : undefined
       const saved = pins.resolve(area.pin, globalContexts, workspace)
-      const binding = area.pin && !saved.binding ? undefined : resolveAreaBinding(kind, workspace, global, saved.binding)
+      const pinned = area.pin && saved.binding ? resolveAreaBinding(kind, workspace, global, saved.binding) : undefined
+      const binding = area.pin ? (acceptsAreaBinding(type, pinned) ? pinned : undefined) : following
       let instance = mounted.get(area.id)
       if (!instance || instance.type !== type || instance.requestedType !== area.areaType || !sameBinding(instance.binding, binding)) {
         if (instance) release(instance)

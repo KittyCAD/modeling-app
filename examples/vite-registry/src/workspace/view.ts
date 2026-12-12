@@ -16,6 +16,7 @@ import { createResourceWorkspaceExtension } from '../resource-workspaces/extensi
 import { createResourceNavigation } from '../resource-workspaces/navigation.ts'
 import { createWorkspaceTabs } from '../resource-workspaces/tabs.ts'
 import { createZookeeperExtension } from '../zookeeper/extension.ts'
+import { createModelingExtension } from '../modeling/extension.ts'
 import { zooProjectExtension } from '../zoo-project/extension.ts'
 import { createPluginRuntime } from '../core/plugin-runtime.ts'
 import { createRegistry } from '../core/registry.ts'
@@ -104,6 +105,11 @@ export function mount(host: HTMLElement, {
     }), (error) => report(error)),
     createResourceWorkspaceExtension(resources, requiredOperations),
     zooProjectExtension,
+    createModelingExtension(auth, (file) => {
+      const buffers = registry.read(workspace.editorBuffers)
+      if (!buffers) return Promise.reject(new Error('The editor buffer service is unavailable.'))
+      return buffers.open(file)
+    }),
     createZookeeperExtension(auth, requiredOperations),
     createRecentsExtension(recents, requiredFileSystem, resources.service, (error) => report(error)),
     factory({

@@ -23,7 +23,7 @@ export default defineConfig({
     dedupe: ['@codemirror/state', '@codemirror/view', '@codemirror/language', '@lezer/highlight', '@lezer/lr'],
   },
   optimizeDeps: {
-    exclude: ['@rolldown/browser', 'virtual:prototype-kcl'],
+    exclude: ['@kittycad/kcl-wasm-lib', '@rolldown/browser', 'virtual:prototype-kcl'],
     include: [
       'codemirror', '@codemirror/state', '@codemirror/view', '@codemirror/commands', '@codemirror/language',
       '@codemirror/lang-javascript', '@codemirror/lang-markdown', '@codemirror/lang-python', '@codemirror/lang-rust',

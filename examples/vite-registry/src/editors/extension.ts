@@ -94,7 +94,7 @@ export function createCodeEditorExtension(
             })
             return () => { disposed = true; clean?.() }
           },
-        })],
+        }), contribute(workspace.editorBuffers, { open: async (file) => (await open(file)).editor })],
         dispose() { stop(); release(false) },
       }
     },

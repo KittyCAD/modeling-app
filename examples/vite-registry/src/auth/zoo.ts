@@ -88,16 +88,14 @@ export const zooIdentity: IdentityProvider = {
               headers: { Authorization: `Bearer ${token}` }, signal, cache: 'no-store', redirect: 'error',
             })
           }
-          const openConversation = (id: string, signal: AbortSignal) => {
+          const openSocket = (path: string, parameters: URLSearchParams, signal: AbortSignal) => {
             signal.throwIfAborted()
-            const url = endpoint('/ws/ml/copilot')
+            const url = endpoint(path)
             if (url.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
-              throw new Error('Zookeeper requires a secure Zoo connection.')
+              throw new Error('Zoo WebSocket services require a secure connection.')
             }
             url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
-            url.search = new URLSearchParams({
-              conversation_id: id, replay: 'true', replay_pagination: 'true', replay_attachment_mode: 'metadata_only',
-            }).toString()
+            url.search = parameters.toString()
             const socket = new WebSocket(url)
             socket.binaryType = 'arraybuffer'
             const close = () => socket.close()
@@ -107,6 +105,15 @@ export const zooIdentity: IdentityProvider = {
             signal.addEventListener('abort', close, { once: true })
             socket.addEventListener('close', () => signal.removeEventListener('abort', close), { once: true })
             return socket
+          }
+          const openConversation = (id: string, signal: AbortSignal) => openSocket('/ws/ml/copilot',
+            new URLSearchParams({
+              conversation_id: id, replay: 'true', replay_pagination: 'true', replay_attachment_mode: 'metadata_only',
+            }), signal)
+          const openModeling = (version: string | undefined, signal: AbortSignal) => {
+            const parameters = new URLSearchParams({ geometry_only: 'true', webrtc: 'false' })
+            if (version) parameters.set('kcl_version', version)
+            return openSocket('/ws/modeling/commands', parameters, signal)
           }
           const revoke = async () => {
             const revoked = await fetch(endpoint('/oauth2/token/revoke'), {
@@ -123,7 +130,7 @@ export const zooIdentity: IdentityProvider = {
             if (!profile.ok || typeof user.id !== 'string') throw new Error('Could not load the Zoo account.')
             const email = typeof user.email === 'string' ? user.email : undefined
             const name = typeof user.name === 'string' && user.name.trim() ? user.name : email ?? 'Zoo account'
-            return { identity: { provider: 'zoo', id: user.id, name, email }, request, openConversation, revoke }
+            return { identity: { provider: 'zoo', id: user.id, name, email }, request, openConversation, openModeling, revoke }
           } catch (error) {
             void revoke().catch(() => {})
             throw error

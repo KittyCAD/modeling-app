@@ -46,7 +46,12 @@ test('a declared nested entrypoint opens one File workspace with both panes boun
   assert.equal(fileWorkspace.root.kind, 'split')
   if (fileWorkspace.root.kind !== 'split') return
   assert.equal(fileWorkspace.root.first.kind, 'area')
-  assert.equal(fileWorkspace.root.second.kind, 'area')
+  const editing = fileWorkspace.root.second
+  assert.equal(editing.kind, 'split')
+  if (editing.kind === 'split') {
+    assert.equal(editing.first.kind === 'area' && editing.first.areaType, 'code-editor')
+    assert.equal(editing.second.kind === 'area' && editing.second.areaType, 'kcl-modeling')
+  }
   const folder = bindArea(fileWorkspace, global, 'folder')
   const file = bindArea(fileWorkspace, global, 'file')
   assert.equal(folder?.scope === 'folder' && folder.resource, project)

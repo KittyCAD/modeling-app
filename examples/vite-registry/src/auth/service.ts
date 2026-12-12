@@ -47,6 +47,12 @@ export function createAuthService(): AuthService {
       }
       return session.request(path, AbortSignal.any([signal, access.signal]))
     },
+    openModeling(version, signal) {
+      if (session?.identity.provider !== 'zoo' || !session.openModeling || !access) {
+        throw new Error('Sign in with Zoo to run KCL.')
+      }
+      return session.openModeling(version, AbortSignal.any([signal, access.signal]))
+    },
     openConversation(id, signal) {
       if (session?.identity.provider !== 'zoo' || !session.openConversation || !access) {
         throw new Error('Sign in with Zoo to read a conversation.')

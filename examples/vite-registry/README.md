@@ -138,6 +138,18 @@ conversations** uses the IDs linked in the project's `project.toml`
 for the current Zoo environment. Select a conversation to read its
 transcript and load older messages. The Zookeeper areas browse history.
 
+## KCL modeling
+
+File workspaces for `.kcl` files open with a code editor and a modeling
+viewport. Files opened from a project also show its file tree. Sign in with
+Zoo and choose **Run KCL** to execute the current editor buffer, including
+unsaved changes. KCL is parsed in the browser and Zoo's geometry engine
+generates the model. The browser renders the returned GLB locally.
+
+Drag to orbit, scroll to zoom, or choose **Fit view** to reset the camera.
+Click a surface to highlight it and see its CAD face ID when the export
+includes one.
+
 ## Sharing a layout
 
 The [state-slice facet](src/core/state-slice.ts) coordinates durable restore

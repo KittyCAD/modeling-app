@@ -1,0 +1,185 @@
+import {
+  AmbientLight, Box3, BufferGeometry, DirectionalLight, DoubleSide, Float32BufferAttribute, GridHelper,
+  Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, Scene, Sphere, Vector2, Vector3, WebGLRenderer,
+} from 'three'
+import type { Material, Object3D, Intersection } from 'three'
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { cadFace } from './geometry.ts'
+import type { FaceReference } from './geometry.ts'
+
+function disposeObject(root: Object3D) {
+  root.traverse((object) => {
+    if (!(object instanceof Mesh)) return
+    object.geometry.dispose()
+    const materials: Material[] = Array.isArray(object.material) ? object.material : [object.material]
+    for (const material of materials) material.dispose()
+  })
+}
+
+export function createModelViewport(host: HTMLElement, announce: (selection: string) => void) {
+  const renderer = new WebGLRenderer({ alpha: true, antialias: true })
+  const canvas = renderer.domElement
+  canvas.setAttribute('aria-label', 'KCL model viewport')
+  host.append(canvas)
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
+  const scene = new Scene()
+  const camera = new PerspectiveCamera(42, 1, 0.001, 1000)
+  const controls = new OrbitControls(camera, canvas)
+  const light = new DirectionalLight(0xfff6e6, 3)
+  light.position.set(1, 2, 1.5)
+  const fill = new DirectionalLight(0xcfe4ff, 1.1)
+  fill.position.set(-1, .5, -1)
+  scene.add(light, fill, new AmbientLight(0xffffff, .65))
+  const picked = new MeshBasicMaterial({
+    color: 0x4f82ff, transparent: true, opacity: .58, side: DoubleSide,
+    polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, depthWrite: false,
+  })
+  const faces = new WeakMap<Object3D, FaceReference>()
+  const ray = new Raycaster()
+  let model: Object3D | undefined
+  let grid: GridHelper | undefined
+  let selection: { overlay: Mesh; owned: boolean } | undefined
+  let width = 0
+  let height = 0
+  let disposed = false
+
+  function draw() {
+    if (!disposed && width && height) renderer.render(scene, camera)
+  }
+  const observer = new ResizeObserver(([entry]) => {
+    width = entry.contentRect.width
+    height = entry.contentRect.height
+    if (!width || !height) return
+    camera.aspect = width / height
+    camera.updateProjectionMatrix()
+    renderer.setSize(width, height, false)
+    draw()
+  })
+  observer.observe(host)
+  controls.addEventListener('change', draw)
+
+  function clearSelection() {
+    if (!selection) return
+    selection.overlay.removeFromParent()
+    if (selection.owned) selection.overlay.geometry.dispose()
+    selection = undefined
+  }
+  function clearModel() {
+    clearSelection()
+    if (model) {
+      model.removeFromParent()
+      disposeObject(model)
+      model = undefined
+    }
+    if (grid) {
+      grid.removeFromParent()
+      grid.dispose()
+      grid = undefined
+    }
+  }
+
+  function fit() {
+    if (!model) return
+    const bounds = new Box3().setFromObject(model)
+    if (bounds.isEmpty()) return
+    const { center, radius } = bounds.getBoundingSphere(new Sphere())
+    const size = Math.max(radius, .0001)
+    const vertical = camera.fov * Math.PI / 360
+    const limit = Math.min(vertical, Math.atan(Math.tan(vertical) * camera.aspect))
+    const distance = size / Math.sin(Math.max(.05, limit)) * 1.12
+    camera.near = Math.max(.00001, size / 1000)
+    camera.far = distance + size * 150
+    camera.position.copy(center).addScaledVector(new Vector3(1, .75, 1.3).normalize(), distance)
+    controls.target.copy(center)
+    controls.maxDistance = distance * 20
+    controls.update()
+    camera.updateProjectionMatrix()
+    draw()
+  }
+
+  function highlight(hit: Intersection<Object3D>) {
+    if (!(hit.object instanceof Mesh) || !hit.face) return
+    const source = hit.object
+    const face = faces.get(source)
+    let geometry = source.geometry
+    if (!face) {
+      const position = source.geometry.getAttribute('position')
+      const points = [hit.face.a, hit.face.b, hit.face.c].flatMap((index) =>
+        [position.getX(index), position.getY(index), position.getZ(index)])
+      geometry = new BufferGeometry()
+      geometry.setAttribute('position', new Float32BufferAttribute(points, 3))
+    }
+    const overlay = new Mesh(geometry, picked)
+    overlay.matrixAutoUpdate = false
+    overlay.matrix.copy(source.matrixWorld)
+    overlay.renderOrder = 1
+    scene.add(overlay)
+    selection = { overlay, owned: !face }
+    announce(face?.id ? `Face ${face.id}` : face ? `Body ${face.body + 1} · Face ${face.face + 1}`
+      : `Triangle ${(hit.faceIndex ?? 0) + 1}`)
+  }
+
+  let pointer: { id: number; x: number; y: number } | undefined
+  canvas.addEventListener('pointerdown', (event) => {
+    pointer = event.button === 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : undefined
+  })
+  canvas.addEventListener('pointercancel', () => { pointer = undefined })
+  canvas.addEventListener('pointerup', (event) => {
+    const start = pointer
+    pointer = undefined
+    if (!model || start?.id !== event.pointerId || Math.hypot(start.x - event.clientX, start.y - event.clientY) > 4) return
+    const rect = canvas.getBoundingClientRect()
+    if (!rect.width || !rect.height) return
+    ray.setFromCamera(new Vector2(
+      (event.clientX - rect.left) / rect.width * 2 - 1,
+      1 - (event.clientY - rect.top) / rect.height * 2,
+    ), camera)
+    const hit = ray.intersectObject(model, true).find(({ object }) => object instanceof Mesh)
+    clearSelection()
+    if (hit) highlight(hit)
+    else announce('')
+    draw()
+  })
+
+  return {
+    fit,
+    async load(bytes: ArrayBuffer, signal: AbortSignal) {
+      const gltf = await new GLTFLoader().parseAsync(bytes, '')
+      if (disposed || signal.aborted) {
+        disposeObject(gltf.scene)
+        return
+      }
+      const bounds = new Box3().setFromObject(gltf.scene)
+      if (bounds.isEmpty()) {
+        disposeObject(gltf.scene)
+        throw new Error('This run did not produce a surface model.')
+      }
+      const boundary = gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
+      gltf.scene.traverse((object) => {
+        if (!(object instanceof Mesh)) return
+        const association = gltf.parser.associations.get(object) as { meshes?: number; primitives?: number } | undefined
+        const face = cadFace(gltf.parser.json, boundary, association?.meshes, association?.primitives)
+        if (face) faces.set(object, face)
+      })
+      clearModel()
+      model = gltf.scene
+      const center = bounds.getCenter(new Vector3())
+      const span = bounds.getSize(new Vector3()).length()
+      grid = new GridHelper(Math.max(span * 2, .0002), 16, 0x65738b, 0x47566b)
+      grid.position.set(center.x, bounds.min.y - span * .004, center.z)
+      scene.add(model, grid)
+      announce('')
+      fit()
+    },
+    dispose() {
+      disposed = true
+      observer.disconnect()
+      controls.dispose()
+      clearModel()
+      picked.dispose()
+      renderer.dispose()
+      canvas.remove()
+    },
+  }
+}
