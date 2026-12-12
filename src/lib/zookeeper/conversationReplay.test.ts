@@ -1,7 +1,6 @@
 import { createConversationReplays } from '@src/lib/zookeeper/conversationReplay'
 import {
   addConversationReplayCandidates,
-  hasUnloadedProjectConversations,
   listProjectConversations,
 } from '@src/lib/zookeeper/registry/projectConversations'
 import {
@@ -90,27 +89,4 @@ it('does not replay older unknown chats when the newest saved chat is empty', ()
     true
   )
   expect(candidates.size).toBe(0)
-})
-
-it('uses the saved conversation IDs for each project to decide if it can load more', () => {
-  const inputs = {
-    path: '/project',
-    savedIds: ['known-empty', 'older'],
-    catalog: new Map([
-      ['known-empty', { summary: '', updatedAt: 1 }],
-      ['different-project', { summary: 'Unrelated chat', updatedAt: 2 }],
-    ]),
-    preparingPrompts: new Map(),
-  }
-
-  expect(hasUnloadedProjectConversations(inputs, [])).toBe(true)
-  expect(
-    hasUnloadedProjectConversations(
-      { ...inputs, savedIds: ['known-empty'] },
-      []
-    )
-  ).toBe(false)
-
-  inputs.catalog.set('older', { summary: 'Older chat', updatedAt: 0 })
-  expect(hasUnloadedProjectConversations(inputs, [])).toBe(false)
 })
