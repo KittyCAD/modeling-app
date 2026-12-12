@@ -8,11 +8,11 @@ import { isDesktop } from '@src/lib/isDesktop'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { ZookeeperConversation } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
-import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import {
-  routeZookeeperPrompt,
   type LocalModelingPanelState,
+  routeZookeeperPrompt,
 } from '@src/lib/zookeeper/localModelingRoute'
+import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import type { MlCopilotModeId } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import {
   hasBeenInterruptedOnLast,
@@ -26,9 +26,27 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: query-driven prompt initialization (useSearchParams).
 import { useSearchParams } from 'react-router-dom'
 
+function selectionKey(
+  selection: ModelingMachineContext['selectionRanges']
+): string {
+  return JSON.stringify({
+    graph: selection.graphSelections.map((item) => ({
+      target:
+        item.engineEntityId ??
+        item.entityRef ??
+        item.artifact?.id ??
+        item.codeRef?.range,
+      patternIndex: item.patternIndex,
+    })),
+    other: selection.otherSelections,
+  })
+}
+
 export const ZookeeperConversationPane = (props: {
   controller: ZookeeperSessionController
   selectionRanges: ModelingMachineContext['selectionRanges']
+  getCurrentCode: () => string
+  getCurrentFilePath: () => string
   zookeeperMode: SettingsType['app']['zookeeperMode']
   userAvatarSrc?: string
   onMlCopilotModeChange?: (mode: MlCopilotModeId | undefined) => void
@@ -39,6 +57,8 @@ export const ZookeeperConversationPane = (props: {
   const [localModelingState, setLocalModelingState] =
     useState<LocalModelingPanelState>()
   const localModelingRequest = useRef<AbortController | null>(null)
+  const latestSelection = useRef(props.selectionRanges)
+  latestSelection.current = props.selectionRanges
   const [searchParams, setSearchParams] = useSearchParams()
   const controller = props.controller
   const actor = controller.actor
@@ -82,6 +102,16 @@ export const ZookeeperConversationPane = (props: {
       return
     }
 
+    const codeAtRequest = props.getCurrentCode()
+    const fileAtRequest = props.getCurrentFilePath()
+    const selectionAtRequest = selectionKey(props.selectionRanges)
+    const getContextChange = () => {
+      if (props.getCurrentFilePath() !== fileAtRequest) return 'file' as const
+      if (props.getCurrentCode() !== codeAtRequest) return 'code' as const
+      if (selectionKey(latestSelection.current) !== selectionAtRequest)
+        return 'selection' as const
+      return undefined
+    }
     const request = new AbortController()
     localModelingRequest.current = request
     setLocalModelingState({ status: 'loading', request: route.prompt })
@@ -104,11 +134,24 @@ export const ZookeeperConversationPane = (props: {
             }
           }
         )
+        const application =
+          result.status === 'suggested' && !request.signal.aborted
+            ? await import('@src/lib/localModelingApply').then(
+                ({ applyLocalModelingSuggestion }) =>
+                  applyLocalModelingSuggestion(
+                    result.suggestion,
+                    props.selectionRanges,
+                    request.signal,
+                    getContextChange
+                  )
+              )
+            : undefined
         if (!request.signal.aborted) {
           setLocalModelingState({
             status: 'complete',
             request: route.prompt,
             result,
+            ...(application ? { application } : {}),
           })
         }
       } catch {

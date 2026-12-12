@@ -1,12 +1,12 @@
-import { expect, test } from '@e2e/playwright/zoo-test'
 import { resetView } from '@e2e/playwright/lib/sceneSupport'
-import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
+import { expect, test } from '@e2e/playwright/zoo-test'
 import {
   adversarialSupported,
   adversarialUnsupported,
   supported,
   unsupported,
 } from '@root/scripts/local-modeling-command-corpus.mjs'
+import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 
 const filletCode = `@settings(kclVersion = 3.0, defaultLengthUnit = mm)
 sketch001 = sketch(on = XY) {
@@ -48,6 +48,141 @@ test.describe(
     )
     test.describe.configure({ mode: 'default' })
 
+    test('applies a Fillet to selected edges from one mini prompt', async ({
+      page,
+      homePage,
+      scene,
+      editor,
+      toolbar,
+      copilot,
+      modelingDialog,
+    }) => {
+      test.setTimeout(300_000)
+      await page.setBodyDimensions({ width: 1000, height: 500 })
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await editor.openPane()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', filletCode)
+      )
+      await editor.closePane()
+      await resetView(scene)
+      const [clickEdge] = await scene.makeSelectionHelpers({
+        kind: 'edge',
+        index: 4,
+        stream: { x: 600, y: 205, format: 'pixels' },
+      })
+      await clickEdge()
+      await expect(toolbar.selectionStatus).toContainText('1 edge')
+
+      await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
+      await copilot.conversationInput.fill('mini: Round these edges by 2 mm')
+      await copilot.submitButton.click()
+
+      const result = page.getByTestId('local-modeling-suggestion')
+      await expect(result).toContainText('Fillet: radius 2mm', {
+        timeout: 300_000,
+      })
+      await expect(result).toContainText(
+        'Command submitted for the selected geometry.'
+      )
+      await expect(
+        result.getByRole('button', { name: 'Open command' })
+      ).toHaveCount(0)
+      await editor.expectEditor.toContain('fillet001 = fillet(')
+      await expect(modelingDialog.locator).toHaveCount(0)
+    })
+
+    test('applies a Shell to a selected face from one mini prompt', async ({
+      page,
+      homePage,
+      scene,
+      editor,
+      toolbar,
+      copilot,
+      modelingDialog,
+    }) => {
+      test.setTimeout(300_000)
+      await page.setBodyDimensions({ width: 1000, height: 500 })
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await editor.openPane()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', shellCode)
+      )
+      await editor.closePane()
+      await resetView(scene)
+      const capId = await page.evaluate(() => {
+        const caps = [
+          ...window.app.singletons.kclManager.artifactGraph.values(),
+        ].filter(
+          (artifact) => artifact.type === 'cap' && artifact.subType === 'end'
+        )
+        if (caps.length !== 1) {
+          throw new Error(
+            `Expected one extrusion end cap, found ${caps.length}`
+          )
+        }
+        return caps[0].id
+      })
+      const [clickFace] = await scene.makeSelectionHelpers({
+        kind: 'bodyFace',
+        id: capId,
+        stream: { x: 575, y: 200, format: 'pixels' },
+      })
+      await clickFace()
+      await expect(toolbar.selectionStatus).toContainText('1 face')
+
+      await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
+      await copilot.conversationInput.fill(
+        'mini: Hollow this with 1.5 mm walls'
+      )
+      await copilot.submitButton.click()
+
+      const result = page.getByTestId('local-modeling-suggestion')
+      await expect(result).toContainText('Shell: thickness 1.5mm', {
+        timeout: 300_000,
+      })
+      await expect(result).toContainText(
+        'Command submitted for the selected geometry.'
+      )
+      await editor.expectEditor.toContain('shell001 = shell(')
+      await expect(modelingDialog.locator).toHaveCount(0)
+    })
+
+    test('extrudes a selected profile from one mini prompt', async ({
+      homePage,
+      scene,
+      editor,
+      toolbar,
+      copilot,
+      modelingDialog,
+      page,
+    }) => {
+      test.setTimeout(300_000)
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await editor.openPane()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', extrudeCode)
+      )
+      await editor.selectText('region001 = region')
+
+      await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
+      await copilot.conversationInput.fill('mini: Extrude this sketch 20 mm')
+      await copilot.submitButton.click()
+
+      const result = page.getByTestId('local-modeling-suggestion')
+      await expect(result).toContainText('Extrude: length 20mm', {
+        timeout: 300_000,
+      })
+      await expect(result).toContainText(
+        'Command submitted for the selected geometry.'
+      )
+      await editor.expectEditor.toContain('extrude001 = extrude(')
+      await expect(modelingDialog.locator).toHaveCount(0)
+    })
+
     for (const commandName of ['Fillet', 'Shell', 'Extrude'] as const) {
       const cases = supportedPrompts.filter(
         ([, command]) => command === commandName
@@ -87,10 +222,11 @@ test.describe(
             )
             await editor.closePane()
             await resetView(scene)
-            const [clearSelection] = scene.makeMouseHelpers(0.05, 0.05, {
+            const [clearSelection] = scene.makeMouseHelpers(0.8, 0.8, {
               format: 'ratio',
             })
             await clearSelection()
+            await expect(toolbar.selectionStatus).toContainText('No selection')
 
             await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
             await expect(copilot.conversationInput).toBeEnabled()

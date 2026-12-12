@@ -1,6 +1,6 @@
 import { useApp } from '@src/lib/boot'
-import type { Command } from '@src/lib/commandTypes'
 import { recordCommandPaletteUsage } from '@src/lib/commandPaletteUsage'
+import type { Command } from '@src/lib/commandTypes'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
 import { getActorNextEvents } from '@src/lib/utils'
 import type { LocalModelingPanelState } from '@src/lib/zookeeper/localModelingRoute'
@@ -31,7 +31,11 @@ export function LocalModelingSuggestionCard({
   useEffect(() => setOpenError(undefined), [state])
 
   function openCommand() {
-    if (state.status !== 'complete' || state.result.status !== 'suggested')
+    if (
+      state.status !== 'complete' ||
+      state.result.status !== 'suggested' ||
+      state.application?.status === 'submitted'
+    )
       return
     const { command: name, argument, expression } = state.result.suggestion
     const snapshot = commands.actor.getSnapshot()
@@ -76,16 +80,28 @@ export function LocalModelingSuggestionCard({
           </button>
         </div>
       ) : state.result.status === 'suggested' ? (
-        <div className="flex items-center justify-between gap-2">
-          <p role="status">
-            {state.result.suggestion.command}:{' '}
-            {state.result.suggestion.argument}{' '}
-            {state.result.suggestion.expression}
-          </p>
-          <button type="button" onClick={openCommand}>
-            Open command
-          </button>
-        </div>
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <p role="status">
+              {state.result.suggestion.command}:{' '}
+              {state.result.suggestion.argument}{' '}
+              {state.result.suggestion.expression}
+            </p>
+            {state.application?.status !== 'submitted' &&
+              state.application?.status !== 'unavailable' && (
+                <button type="button" onClick={openCommand}>
+                  Open command
+                </button>
+              )}
+          </div>
+          {state.application?.status === 'submitted' ? (
+            <p>
+              Command submitted for the selected geometry. Undo is available.
+            </p>
+          ) : state.application ? (
+            <p role="alert">{state.application.reason}</p>
+          ) : null}
+        </>
       ) : (
         <p role="status">{state.result.reason}</p>
       )}

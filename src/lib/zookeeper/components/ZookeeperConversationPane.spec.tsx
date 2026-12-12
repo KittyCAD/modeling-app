@@ -6,9 +6,14 @@ import { beforeEach, describe, expect, test, vi } from 'vitest'
 
 const conversationRender = vi.hoisted(() => vi.fn())
 const suggestLocalModelingCommand = vi.hoisted(() => vi.fn())
+const applyLocalModelingSuggestion = vi.hoisted(() => vi.fn())
 
 vi.mock('@src/lib/localModelingCommand', () => ({
   suggestLocalModelingCommand,
+}))
+
+vi.mock('@src/lib/localModelingApply', () => ({
+  applyLocalModelingSuggestion,
 }))
 
 vi.mock('@src/lib/isDesktop', () => ({ isDesktop: () => true }))
@@ -211,6 +216,8 @@ const createPaneProps = (
     graphSelections: [],
     otherSelections: [],
   },
+  getCurrentCode: () => 'current code',
+  getCurrentFilePath: () => '/project/main.kcl',
   zookeeperMode: {
     project: undefined,
     user: undefined,
@@ -230,6 +237,7 @@ const LocationProbe = () => {
 beforeEach(() => {
   conversationRender.mockClear()
   suggestLocalModelingCommand.mockReset()
+  applyLocalModelingSuggestion.mockReset()
 })
 
 describe('ZookeeperConversationPane', () => {
@@ -255,6 +263,10 @@ describe('ZookeeperConversationPane', () => {
   test('routes mini-prefixed prompts to the local suggestion path', async () => {
     vi.stubEnv('MODE', 'development')
     try {
+      applyLocalModelingSuggestion.mockResolvedValue({
+        status: 'needs-selection',
+        reason: 'Select the edges to use, then retry or open the command.',
+      })
       suggestLocalModelingCommand.mockResolvedValue({
         status: 'suggested',
         suggestion: {
@@ -289,6 +301,10 @@ describe('ZookeeperConversationPane', () => {
               expression: '2mm',
             },
           },
+          application: {
+            status: 'needs-selection',
+            reason: 'Select the edges to use, then retry or open the command.',
+          },
         })
       })
       expect(suggestLocalModelingCommand).toHaveBeenCalledWith(
@@ -297,6 +313,139 @@ describe('ZookeeperConversationPane', () => {
         expect.any(Function)
       )
       expect(fake.sendOrQueue).not.toHaveBeenCalled()
+      expect(applyLocalModelingSuggestion).toHaveBeenCalledWith(
+        { command: 'Fillet', argument: 'radius', expression: '2mm' },
+        { graphSelections: [], otherSelections: [] },
+        expect.any(AbortSignal),
+        expect.any(Function)
+      )
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('does not apply a mini command after the selection changes', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      let finishSuggestion: (value: unknown) => void = () => {}
+      suggestLocalModelingCommand.mockReturnValue(
+        new Promise((resolve) => {
+          finishSuggestion = resolve
+        })
+      )
+      applyLocalModelingSuggestion.mockImplementation(
+        async (_suggestion, _selection, _signal, getContextChange) =>
+          getContextChange() === 'selection'
+            ? {
+                status: 'unavailable',
+                reason:
+                  'The selection changed while this request was running. Send it again.',
+              }
+            : { status: 'submitted' }
+      )
+      const fake = createFakeController()
+      const props = createPaneProps(fake.controller)
+      const { rerender } = render(
+        <MemoryRouter>
+          <ZookeeperConversationPane {...props} />
+        </MemoryRouter>
+      )
+
+      act(() =>
+        latestConversationProps().onProcess(
+          'mini: Round this edge by 2 mm',
+          'auto',
+          []
+        )
+      )
+      rerender(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...props}
+            selectionRanges={{
+              graphSelections: [{ engineEntityId: 'changed-selection' }],
+              otherSelections: [],
+            }}
+          />
+        </MemoryRouter>
+      )
+      await act(async () => {
+        finishSuggestion({
+          status: 'suggested',
+          suggestion: {
+            command: 'Fillet',
+            argument: 'radius',
+            expression: '2mm',
+          },
+        })
+      })
+      await waitFor(() => {
+        expect(latestConversationProps().localModelingState).toMatchObject({
+          status: 'complete',
+          application: { status: 'unavailable' },
+        })
+      })
+      expect(applyLocalModelingSuggestion.mock.calls[0][3]()).toBe('selection')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('does not apply a mini command after the active file changes', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      let finishSuggestion: (value: unknown) => void = () => {}
+      suggestLocalModelingCommand.mockReturnValue(
+        new Promise((resolve) => {
+          finishSuggestion = resolve
+        })
+      )
+      applyLocalModelingSuggestion.mockImplementation(
+        async (_suggestion, _selection, _signal, getContextChange) =>
+          getContextChange() === 'file'
+            ? {
+                status: 'unavailable',
+                reason:
+                  'The active file changed while this request was running. Send it again.',
+              }
+            : { status: 'submitted' }
+      )
+      let activeFile = '/project/main.kcl'
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller)}
+            getCurrentFilePath={() => activeFile}
+          />
+        </MemoryRouter>
+      )
+
+      act(() =>
+        latestConversationProps().onProcess(
+          'mini: Round this edge by 2 mm',
+          'auto',
+          []
+        )
+      )
+      activeFile = '/project/other.kcl'
+      await act(async () => {
+        finishSuggestion({
+          status: 'suggested',
+          suggestion: {
+            command: 'Fillet',
+            argument: 'radius',
+            expression: '2mm',
+          },
+        })
+      })
+      await waitFor(() => {
+        expect(latestConversationProps().localModelingState).toMatchObject({
+          status: 'complete',
+          application: { status: 'unavailable' },
+        })
+      })
+      expect(applyLocalModelingSuggestion.mock.calls[0][3]()).toBe('file')
     } finally {
       vi.unstubAllEnvs()
     }

@@ -17,7 +17,8 @@ export function ZookeeperConversationPaneWrapper(
     controller: ZookeeperSessionController
   }
 ) {
-  const { auth, settings } = useApp()
+  const app = useApp()
+  const { auth, settings } = app
   const settingsValues = settings.useSettings()
   const user = auth.useUser()
   const { context: contextModeling } = useModelingContext()
@@ -39,6 +40,8 @@ export function ZookeeperConversationPaneWrapper(
       <ZookeeperConversationPane
         controller={controller}
         selectionRanges={contextModeling.selectionRanges}
+        getCurrentCode={() => app.singletons.kclManager.codeSignal.value}
+        getCurrentFilePath={() => app.singletons.kclManager.path}
         zookeeperMode={settingsValues.app.zookeeperMode}
         userAvatarSrc={user?.image}
         onMlCopilotModeChange={(mode) => {

@@ -1,8 +1,14 @@
+import type { LocalModelingApplication } from '@src/lib/localModelingApply'
 import type { LocalModelingResult } from '@src/lib/localModelingCommand'
 
 export type LocalModelingPanelState =
   | { status: 'loading'; request: string; progress?: number }
-  | { status: 'complete'; request: string; result: LocalModelingResult }
+  | {
+      status: 'complete'
+      request: string
+      result: LocalModelingResult
+      application?: LocalModelingApplication
+    }
 
 export function routeZookeeperPrompt(
   request: string,
