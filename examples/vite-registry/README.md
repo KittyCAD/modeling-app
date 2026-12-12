@@ -153,7 +153,9 @@ File workspaces for `.kcl` files open with a code editor and a modeling
 viewport. Files opened from a project also show its file tree. Sign in with
 Zoo and choose **Run KCL** to execute the current editor buffer, including
 unsaved changes. KCL is parsed in the browser and Zoo's geometry engine
-generates the model. The browser renders the returned GLB locally.
+generates the model. The browser renders the returned GLB locally. A
+recent preview stays available when switching files. The viewport marks
+it as out of date after an edit.
 
 With the Zoo controls, right-drag to orbit and scroll to zoom. Choose
 **Fit view** to frame the model. The geometry picker switches between

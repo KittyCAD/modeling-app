@@ -2,7 +2,7 @@
   min-height: 16rem;
   height: 100%;
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
   background: var(--canvas);
 }
 .modeling-toolbar { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-1) var(--space-2); background: var(--surface); border-bottom: 1px solid var(--border); }
