@@ -3732,6 +3732,55 @@ hole001 = hole::hole(
     })
   })
 
+  test('Creates a planar surface from an existing surface rim', async ({
+    page,
+    homePage,
+    scene,
+    editor,
+    toolbar,
+    modelingDialog,
+  }) => {
+    const code = `@settings(experimentalFeatures = allow, kclVersion = 3.0)
+sketch001 = sketch(on = XY) {
+  circle1 = circle(start = [5mm, 0mm], center = [0mm, 0mm])
+}
+hide(sketch001)
+region001 = region(segments = [sketch001.circle1])
+body001 = extrude(region001, length = 5mm, tagEnd = $top)
+cap = planarSurface([{ sideFaces = [body001.sketch.tags.circle1], endFaces = [body001.faces.top] }])
+hide(body001)`
+
+    await homePage.goToModelingScene()
+    await scene.settled()
+    await toolbar.openPane(DefaultLayoutPaneID.Code)
+    await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
+    await resetView(scene)
+    await toolbar.selectSurface('planar-surface')
+    await modelingDialog.selection('Edges').click()
+
+    const [clickRim] = await scene.findEntity('edge', 0)
+    await clickRim()
+
+    await expect(modelingDialog.selection('Edges')).toContainText(/1 edge/i)
+    await expect(modelingDialog.submitButton).toBeEnabled()
+    await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
+    await editor.expectEditor.toContain('surface001 = planarSurface([')
+    await editor.expectEditor.toContain('sideFaces = [faceId(cap, index = 0)]')
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            [...window.app.singletons.kclManager.artifactGraph.values()].filter(
+              (artifact) =>
+                artifact.type === 'sweep' &&
+                artifact.subType === 'planarSurface' &&
+                artifact.surfaceIds.length > 0
+            ).length
+        )
+      )
+      .toBe(2)
+  })
+
   test('Selects objects and annotations from the feature tree for Named View exceptions', async ({
     page,
     homePage,

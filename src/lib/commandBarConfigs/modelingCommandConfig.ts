@@ -2405,6 +2405,30 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
       }
     ),
   },
+  'Planar Surface': {
+    description: 'Fill a closed loop of body edges with a surface.',
+    icon: 'planarSurface',
+    status: modelingStdLibCommandStatus('Planar Surface'),
+    needsReview: true,
+    reviewValidation: createModelingCodemodReviewValidation(
+      modelingCommandCodemods['Planar Surface']
+    ),
+    args: modelingStdLibCommandArgs<ModelingCommandSchema['Planar Surface']>(
+      'Planar Surface',
+      {
+        overrides: {
+          curves: {
+            inputType: 'selection',
+            displayName: 'Edges',
+            description: 'Select a closed loop of coplanar body edges.',
+            selectionTypes: ['segment', 'sweepEdge'],
+            selectionFilter: ['edge'],
+            multiple: true,
+          },
+        },
+      }
+    ),
+  },
   'Flip Surface': {
     icon: 'flipSurface',
     needsReview: true,
