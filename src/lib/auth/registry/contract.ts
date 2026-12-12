@@ -32,6 +32,7 @@ export type AuthRegistryService = {
   user: ReadonlySignal<UserResponse | undefined>
   isLoggedIn: ReadonlySignal<boolean>
   organization: AuthOrganizationState
+  hasMultipleSignedInEnvironments: () => Promise<boolean>
   sessionExpiredNotice: ReadonlySignal<SessionExpiredNotice | undefined>
   clearSessionExpiredNotice: () => void
   useAuthState: () => SnapshotFrom<typeof authMachine>

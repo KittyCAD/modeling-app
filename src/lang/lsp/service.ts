@@ -25,7 +25,7 @@ import {
 import type { FileEntry } from '@src/lib/project'
 import { err, reportRejection } from '@src/lib/trap'
 import { withAPIBaseURL } from '@src/lib/withBaseURL'
-import type { AuthRegistryService } from '@src/registry/contracts/auth'
+import type { AuthRegistryService } from '@src/lib/auth/registry/contract'
 import type { UserFeaturesRegistryService } from '@src/registry/contracts/userFeatures'
 import type * as LSP from 'vscode-languageserver-protocol'
 import { URI } from 'vscode-uri'

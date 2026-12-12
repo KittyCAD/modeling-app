@@ -5,7 +5,7 @@ import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import {
   authService,
   type AuthRegistryService,
-} from '@src/registry/contracts/auth'
+} from '@src/lib/auth/registry/contract'
 import { expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/fs-zds', async () => ({

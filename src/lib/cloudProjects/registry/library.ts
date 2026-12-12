@@ -74,7 +74,7 @@ import {
   appHeaderItemsFacet,
   type AppHeaderItemProps,
 } from '@src/registry/contracts/appHeader'
-import { observations as authObservations } from '@src/registry/contracts/auth'
+import { observations as authObservations } from '@src/lib/auth/registry/contract'
 import {
   commandsFacet,
   observations as commandsObservations,
