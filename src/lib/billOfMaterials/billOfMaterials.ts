@@ -161,7 +161,6 @@ export function billOfMaterials(program: Node<Program>) {
         return referencedInstances(expr)
       case 'IfExpression':
       case 'ObjectExpression':
-      case 'SketchBlock':
         return unknown([...piped, ...referencedInstances(expr)])
       case 'BinaryExpression':
       case 'UnaryExpression':
