@@ -7593,7 +7593,7 @@ export default {
     "moduleName": "sketch",
     "returnType": "[Solid; 1+]",
     "addedIn": null,
-    "summary": "Creates a planar surface bounded by body edges.",
+    "summary": "Fills closed regions to make planar surfaces contained by their boundaries.",
     "deprecated": false,
     "deprecatedSince": null,
     "experimental": true,
@@ -7601,8 +7601,8 @@ export default {
     "args": [
       {
         "name": "curves",
-        "ty": "[any; 1+]",
-        "docs": "Face API edge selectors (`{ sideFaces, endFaces?, index? }`) enclosing one planar surface.",
+        "ty": "Sketch | [any; 1+]",
+        "docs": "Regions created with `region(...)`, or Face API edge selectors (`{ sideFaces, endFaces?, index? }`) enclosing one planar surface.",
         "required": true,
         "special": true,
         "experimental": false,
