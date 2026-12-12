@@ -70,7 +70,7 @@ export function StatusBarFrame({
     <footer
       id={id}
       aria-label={label}
-      className={`relative z-10 flex min-h-8 shrink-0 items-stretch justify-between border-t ${className}`}
+      className={`relative z-40 flex min-h-8 shrink-0 items-stretch justify-between border-t ${className}`}
     >
       {children}
     </footer>
