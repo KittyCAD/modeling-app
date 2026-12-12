@@ -1,4 +1,7 @@
-import type { EnvironmentConfigurationRuntime } from '@src/lib/constants'
+import {
+  type EnvironmentConfigurationRuntime,
+  ZOO_DOMAIN_STAGING,
+} from '@src/lib/constants'
 
 export function generateDomainsFromBaseDomain(baseDomain: string | undefined) {
   const normalizedBaseDomain = baseDomain ?? ''
@@ -65,6 +68,78 @@ function notifyEnvironmentDomainChange() {
   }
 }
 
+export function normalizeApiSubdomainOverride(
+  requestedValue: string,
+  baseDomain: string
+) {
+  let hostname = requestedValue.trim().toLowerCase()
+  if (!hostname) return ''
+
+  if (hostname.includes('://')) {
+    try {
+      hostname = new URL(hostname).hostname
+    } catch {
+      return new Error('Invalid API subdomain override')
+    }
+  }
+
+  const suffix = `.${baseDomain.toLowerCase()}`
+  const subdomain = hostname.endsWith(suffix)
+    ? hostname.slice(0, -suffix.length)
+    : hostname
+  if (!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(subdomain)) {
+    return new Error('Invalid API subdomain override')
+  }
+  return subdomain
+}
+
+const BROWSER_API_OVERRIDE_KEY = 'zds-api-subdomain-override'
+
+export function getBrowserApiOverrideDomain() {
+  if (typeof window === 'undefined' || !window.location || window.electron)
+    return undefined
+  const { hostname, protocol } = window.location
+  if (
+    hostname === 'localhost' ||
+    hostname === '127.0.0.1' ||
+    (protocol === 'https:' &&
+      (hostname === `app.${ZOO_DOMAIN_STAGING}` ||
+        hostname.endsWith(`.vercel.${ZOO_DOMAIN_STAGING}`)))
+  ) {
+    return ZOO_DOMAIN_STAGING
+  }
+}
+
+export function readBrowserApiSubdomain() {
+  const domain = getBrowserApiOverrideDomain()
+  if (!domain) return ''
+  try {
+    const subdomain = normalizeApiSubdomainOverride(
+      window.localStorage.getItem(BROWSER_API_OVERRIDE_KEY) ?? '',
+      domain
+    )
+    return typeof subdomain === 'string' ? subdomain : ''
+  } catch {
+    return ''
+  }
+}
+
+export function saveBrowserApiSubdomain(value: string) {
+  const domain = getBrowserApiOverrideDomain()
+  if (!domain) return new Error('API overrides are unavailable on this site.')
+  const subdomain = normalizeApiSubdomainOverride(value, domain)
+  if (subdomain instanceof Error) return subdomain
+  try {
+    if (subdomain) {
+      window.localStorage.setItem(BROWSER_API_OVERRIDE_KEY, subdomain)
+    } else {
+      window.localStorage.removeItem(BROWSER_API_OVERRIDE_KEY)
+    }
+  } catch {
+    return new Error('Your browser could not save the API override.')
+  }
+}
+
 /** Update the runtime environment */
 export const updateEnvironment = (environment: string | null) => {
   if (environment === '') {
@@ -76,6 +151,9 @@ export const updateEnvironment = (environment: string | null) => {
     ENVIRONMENT = null
   } else {
     if (ENVIRONMENT) {
+      if (ENVIRONMENT.domain !== environment) {
+        ENVIRONMENT.apiSubdomain = undefined
+      }
       ENVIRONMENT.domain = environment
     } else {
       ENVIRONMENT = {
@@ -97,6 +175,17 @@ export const updateEnvironmentKittycadWebSocketUrl = (
   }
 }
 
+export const updateEnvironmentApiSubdomain = (
+  environmentName: string,
+  apiSubdomain: string
+) => {
+  if (!ENVIRONMENT || ENVIRONMENT.domain !== environmentName) return
+  const subdomain = apiSubdomain || undefined
+  if (ENVIRONMENT.apiSubdomain === subdomain) return
+  ENVIRONMENT.apiSubdomain = subdomain
+  notifyEnvironmentDomainChange()
+}
+
 export const updateEnvironmentZookeeperWebSocketUrl = (
   environmentName: string,
   zookeeperWebSocketUrl: string
@@ -112,6 +201,7 @@ const getEnvironmentFromThisFile = (baseDomain: string | undefined) => {
   return (
     ENVIRONMENT || {
       domain: baseDomain ?? '',
+      apiSubdomain: undefined,
       kittycadWebSocketUrl: undefined,
       zookeeperWebSocketUrl: undefined,
       mlephantWebSocketUrl: undefined,
@@ -169,7 +259,10 @@ export default (): EnvironmentVariables => {
       ? environmentVariablesSource.VITE_ZOO_API_BASE_URL
       : undefined
 
-  let BASE_DOMAIN = environmentVariablesSource.VITE_ZOO_BASE_DOMAIN
+  const browserApiSubdomain = readBrowserApiSubdomain()
+  let BASE_DOMAIN = browserApiSubdomain
+    ? ZOO_DOMAIN_STAGING
+    : environmentVariablesSource.VITE_ZOO_BASE_DOMAIN
   let {
     API_URL,
     SITE_URL,
@@ -222,6 +315,12 @@ export default (): EnvironmentVariables => {
         : undefined
   if (envZookeeperWebSocketUrl) {
     ZOOKEEPER_WEBSOCKET_URL = envZookeeperWebSocketUrl
+  }
+
+  if (browserApiSubdomain) {
+    API_URL = `https://${browserApiSubdomain}.${ZOO_DOMAIN_STAGING}`
+  } else if (environment.apiSubdomain) {
+    API_URL = `https://${environment.apiSubdomain}.${environment.domain || BASE_DOMAIN}`
   }
 
   // Allow the in-app settings to override local WebSocket URLs

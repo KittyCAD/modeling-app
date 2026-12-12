@@ -146,6 +146,11 @@ export function indexHtmlCsp(enabled: boolean): Plugin {
           key: 'Content-Security-Policy',
           value:
             csp
+              .map((directive) =>
+                directive.startsWith('connect-src ')
+                  ? `${directive} https://*.dev.zoo.dev`
+                  : directive
+              )
               .concat(vercelCspBase)
               .concat([
                 // vercel.live is used for feedback scripts in preview deployments.
