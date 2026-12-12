@@ -1,5 +1,4 @@
-import type { App } from '@src/lib/app'
-import { appHeaderLeftItemsFacet } from '@src/registry/contracts/appHeader'
+import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
 import type { ZDSProject } from '@src/lib/projectSession'
@@ -129,9 +128,8 @@ async function createProjectMenu() {
     provide(commandSystemService, commands as unknown as CommandSystemService),
   ])
   return {
-    app: { registry } as App,
     Menu: registry
-      .get(appHeaderLeftItemsFacet)
+      .get(appHeaderStartItemsFacet)
       .find((item) => item.id === 'project.menu')!.Component,
     dispose: async () => {
       commandsActor.stop()
@@ -142,9 +140,9 @@ async function createProjectMenu() {
 describe('project explorer project menu', () => {
   test('shows the contributed desktop app link on web', async () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Chrome')
-    const { app, Menu, dispose } = await createProjectMenu()
+    const { Menu, dispose } = await createProjectMenu()
     try {
-      renderWithRouter(<Menu app={app} className="" />)
+      renderWithRouter(<Menu className="" />)
       fireEvent.click(screen.getByTestId('project-sidebar-toggle'))
       const downloadLink = await screen.findByTestId(
         'project-menu-get-desktop-app'
@@ -163,9 +161,9 @@ describe('project explorer project menu', () => {
   })
   test('hides the contributed desktop app link on desktop', async () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Electron')
-    const { app, Menu, dispose } = await createProjectMenu()
+    const { Menu, dispose } = await createProjectMenu()
     try {
-      renderWithRouter(<Menu app={app} className="" />)
+      renderWithRouter(<Menu className="" />)
       fireEvent.click(screen.getByTestId('project-sidebar-toggle'))
       expect(
         screen.queryByTestId('project-menu-get-desktop-app')
@@ -178,9 +176,9 @@ describe('project explorer project menu', () => {
     'omits Duplicate project from the modeling-view menu in %s',
     async (userAgent) => {
       vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent)
-      const { app, Menu, dispose } = await createProjectMenu()
+      const { Menu, dispose } = await createProjectMenu()
       try {
-        renderWithRouter(<Menu app={app} className="" />)
+        renderWithRouter(<Menu className="" />)
         fireEvent.click(screen.getByTestId('project-sidebar-toggle'))
         expect(
           screen.getByRole('button', { name: /Project settings/ })
@@ -203,9 +201,9 @@ describe('project explorer project menu', () => {
         isMac: false,
       },
     } as unknown as Window['electron']
-    const { app, Menu, dispose } = await createProjectMenu()
+    const { Menu, dispose } = await createProjectMenu()
     try {
-      renderWithRouter(<Menu app={app} className="" />)
+      renderWithRouter(<Menu className="" />)
       fireEvent.click(screen.getByTestId('project-sidebar-toggle'))
       fireEvent.click(
         await screen.findByTestId('project-sidebar-reveal-in-file-explorer')

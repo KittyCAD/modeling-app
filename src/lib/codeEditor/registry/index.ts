@@ -5,8 +5,7 @@ import usePlatform from '@src/hooks/usePlatform'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import { defineBooleanExtensionSetting } from '@src/lib/settings/extensionSettings'
 import { reportRejection } from '@src/lib/trap'
-import type { AppHeaderItemProps } from '@src/registry/contracts/appHeader'
-import { appHeaderItemsFacet } from '@src/registry/contracts/appHeader'
+import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import {
   findKeymapItemForCommand,
   type KeymapDocument,
@@ -19,12 +18,20 @@ import {
   MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
   MODE_SKETCHING_KEYMAP_SCOPE,
 } from '@src/registry/contracts/keymap'
-import { projectSession } from '@src/registry/contracts/projectSession'
-import { settingsFacet } from '@src/registry/contracts/settings'
+import {
+  projectSession,
+  type ExecutingEditor,
+} from '@src/registry/contracts/projectSession'
+import {
+  settingsFacet,
+  settingsService,
+  type SettingsRegistryService,
+} from '@src/registry/contracts/settings'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { useSelector } from '@xstate/react'
-import { contribute, type InputOf } from 'plankton'
+import { observe, observeService } from '@src/registry/inputs'
+import { contribute, factory, type InputOf } from 'plankton'
 import { createElement } from 'react'
 
 const RENDER_HOTKEY = 'mod+s'
@@ -46,32 +53,23 @@ const codeEditorKeymap: KeymapDocument = {
     },
   ],
 }
-function RenderHeaderItem({ app }: AppHeaderItemProps) {
+function RenderButton({
+  executionService,
+  settings,
+  keystrokes,
+}: {
+  executionService: ExecutingEditor
+  settings: SettingsRegistryService
+  keystrokes: readonly string[] | undefined
+}) {
   useSignals()
-  const platform = usePlatform()
-  const currentProject = app.projectSignal.value
-  const automaticallyRenderEnabled = useSelector(app.settings.actor, (state) =>
+  const renderHotkeyLabel = keymapKeystrokesDisplay(keystrokes, usePlatform())
+  const automaticallyRenderEnabled = useSelector(settings.actor, (state) =>
     getAutomaticallyRenderEnabledFromSettings(state.context)
   )
-  const executionService =
-    app.registry.optional(projectSession)?.executingEditor.value
   const hasEditsSinceLastExecution =
-    executionService?.hasEditsSinceLastExecution.value ?? false
-  const keymap = app.registry.optional(keymapService)
-  const renderHotkeyLabel = keymapKeystrokesDisplay(
-    keymap
-      ? findKeymapItemForCommand(
-          keymap.keymap.value,
-          APP_COMMAND_IDS.editor.render,
-          keymap.getCurrentScopes(),
-          app.registry.observe(keymapScopesFacet).value
-        )?.keystrokes
-      : [RENDER_HOTKEY],
-    platform
-  )
-  if (!currentProject || automaticallyRenderEnabled || !executionService) {
-    return null
-  }
+    executionService.hasEditsSinceLastExecution.value
+  if (automaticallyRenderEnabled) return null
   const tooltipText = hasEditsSinceLastExecution ? 'Render' : 'Up to date'
   const iconName = hasEditsSinceLastExecution ? 'play' : 'checkmark'
   const buttonClassName = `flex gap-1 items-center justify-center py-0 px-0.5 m-0 text-primary dark:text-inherit bg-chalkboard-10/80 dark:bg-chalkboard-100/50 hover:bg-chalkboard-10 dark:hover:bg-chalkboard-100 border border-solid border-primary/50 hover:border-primary active:border-primary ${hasEditsSinceLastExecution ? '!border-primary !bg-primary/10 !text-primary dark:!bg-primary/20 dark:!text-primary' : 'disabled:cursor-default disabled:opacity-70 disabled:hover:border-primary/50'}`
@@ -144,15 +142,46 @@ const renderHeaderItem = [
   contribute(keymapFacet, () => codeEditorKeymap, {
     key: codeEditorKeymap.source,
   }),
-  contribute(
-    appHeaderItemsFacet,
-    () =>
-      ({
-        id: 'code-editor.render',
-        order: 5,
-        Component: RenderHeaderItem,
-      }) satisfies InputOf<typeof appHeaderItemsFacet>
-  ),
+  factory({
+    dependencies: {
+      project: observeService(projectSession),
+      settings: observeService(settingsService),
+      keymap: observeService(keymapService),
+      scopes: observe(keymapScopesFacet),
+    },
+    create: ({ project, settings, keymap, scopes }) => {
+      function RenderHeaderItem() {
+        useSignals()
+        const session = project.current.value
+        const executionService = session?.executingEditor.value
+        const preferences = settings.current.value
+        if (!session?.project.value || !executionService || !preferences)
+          return null
+        const shortcuts = keymap.current.value
+        return createElement(RenderButton, {
+          executionService,
+          settings: preferences,
+          keystrokes: shortcuts
+            ? findKeymapItemForCommand(
+                shortcuts.keymap.value,
+                APP_COMMAND_IDS.editor.render,
+                shortcuts.getCurrentScopes(),
+                scopes.value
+              )?.keystrokes
+            : [RENDER_HOTKEY],
+        })
+      }
+      return {
+        items: [
+          contribute(appHeaderEndItemsFacet, () => ({
+            id: 'code-editor.render',
+            order: 5,
+            Component: RenderHeaderItem,
+          })),
+        ],
+      }
+    },
+  }),
 ]
 const codeEditor = createZdsPlugin({
   id: 'code-editor',

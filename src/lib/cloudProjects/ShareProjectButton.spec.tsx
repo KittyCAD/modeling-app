@@ -1,29 +1,5 @@
-import { signal } from '@preact/signals-core'
-import type { App } from '@src/lib/app'
 import { ShareProjectButton } from '@src/lib/cloudProjects/ShareProjectButton'
-import {
-  cloudStorageService,
-  type CloudStorageService,
-} from '@src/lib/cloudProjects/registry/contract'
-import {
-  projectSessionService,
-  type ProjectSessionService,
-} from '@src/lib/projectSession/next/contract'
-import { PATHS } from '@src/lib/routePaths'
-import {
-  authService,
-  type AuthRegistryService,
-} from '@src/lib/auth/registry/contract'
-import {
-  routerService,
-  type RouterRegistryService,
-} from '@src/registry/contracts/router'
-import {
-  runtimeService,
-  type RuntimeRegistryService,
-} from '@src/registry/contracts/runtime'
 import { fireEvent, render, screen, within } from '@testing-library/react'
-import { provide, Registry } from 'plankton'
 import { expect, it, vi } from 'vitest'
 
 it.each([
@@ -38,47 +14,36 @@ it.each([
     const projectId = 'project-id'
     const open = vi.fn(() => document.activeElement)
     const getMoveAction = vi.fn(() => open)
-    await using registry = new Registry()
-    await registry.configure([
-      provide(routerService, {
-        location: signal({
-          pathname: isCloud
-            ? `${PATHS.PROJECT}/${projectId}`
-            : `${PATHS.LOCAL}/project-route`,
-        }),
-      } as unknown as RouterRegistryService),
-      provide(authService, {
-        isLoggedIn: signal(true),
-        user: signal({ id: 'user' }),
-        organization: { current: signal({ id: 'organization' }) },
-      } as unknown as AuthRegistryService),
-      provide(projectSessionService, {
-        currentProject: signal(
-          isCloud
-            ? { storage: { type: 'cloud', projectId } }
-            : { contents: { path: '/projects/local-project' } }
-        ),
-      } as unknown as ProjectSessionService),
-      provide(runtimeService, {
-        current: signal({ appUrl: 'https://app.test' }),
-      } as unknown as RuntimeRegistryService),
-      provide(cloudStorageService, {
-        getProjectSharingInfo: async () => ({
-          access: {
-            scope: projectType === 'organization' ? 'organization' : 'personal',
-            can_edit: canEdit,
-            organization_id:
-              projectType === 'organization' ? 'organization' : undefined,
-          },
-        }),
-      } as unknown as CloudStorageService),
-    ])
-    const app = { registry, projectSignal: signal(undefined) } as unknown as App
     const view = render(
       <ShareProjectButton
-        app={app}
-        className=""
+        projectKey={projectId}
+        organization={{ id: 'organization' }}
+        getLibraryTitle={() => undefined}
         getMoveAction={getMoveAction}
+        sharing={
+          isCloud
+            ? {
+                projectId,
+                url: 'https://app.test/project/project-id',
+                getProjectSharingInfo: async () => ({
+                  access: {
+                    scope:
+                      projectType === 'organization'
+                        ? 'organization'
+                        : 'personal',
+                    can_edit: canEdit,
+                    can_delete: false,
+                    can_manage_organization: false,
+                    organization_id:
+                      projectType === 'organization'
+                        ? 'organization'
+                        : undefined,
+                  },
+                  libraryId: undefined,
+                }),
+              }
+            : undefined
+        }
       />
     )
 

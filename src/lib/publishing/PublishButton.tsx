@@ -8,26 +8,27 @@ import {
   type ProjectStatus,
   useProjectStatus,
 } from '@src/hooks/useProjectStatus'
-import type { App } from '@src/lib/app'
+import type { KclManager } from '@src/lang/KclManager'
 import {
   cloneOpenedProjectToCloudLibrary,
   updateProjectTitleForPublication,
 } from '@src/lib/cloudProjects/cloneOpenedProjectToCloudLibrary'
-import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
+import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import fsZds from '@src/lib/fs-zds'
 import type { Project } from '@src/lib/project'
 import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
 import { type CurrentProjectPublicationDetails } from '@src/lib/publishing/publication'
 import { err } from '@src/lib/trap'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
-import {
-  homeProjectActionsService,
-  homeProjectEntriesFacet,
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import type {
+  HomeProjectActionsService,
+  HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
-import { keymapService } from '@src/registry/contracts/keymap'
+import type { KeymapService } from '@src/registry/contracts/keymap'
 import {
   MARKDOWN_EDITOR_FOCUSED_KEYMAP_SCOPE,
-  markdownEditorService,
+  type MarkdownEditorService,
 } from '@src/registry/contracts/markdownEditor'
 import {
   type ComponentProps,
@@ -42,48 +43,72 @@ import toast from 'react-hot-toast'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: publish workflow navigation (useNavigate).
 import { useNavigate } from 'react-router-dom'
 
-type PublishButtonProps = {
-  app: App
+export interface PublishButtonProps {
+  project: Project
+  editor: Pick<
+    KclManager,
+    | 'astSignal'
+    | 'isAstBodyEmpty'
+    | 'hasErrors'
+    | 'wasmInstancePromise'
+    | 'writeToFile'
+    | 'path'
+    | 'code'
+  >
+  token: string
+  username?: string
+  isCheckingUser: boolean
+  cloudStorage: Pick<
+    CloudStorageService,
+    | 'getProjectStatus'
+    | 'getCurrentProjectPublicationDetails'
+    | 'idFor'
+    | 'publishCurrentProject'
+  >
+  fileOperations: FileOperationsRegistryService
+  homeActions?: Pick<
+    HomeProjectActionsService,
+    | 'getDuplicateToLibraryTargets'
+    | 'duplicateToLibrary'
+    | 'canRename'
+    | 'rename'
+  >
+  homeEntries: readonly HomeProjectEntry[]
+  keymap?: Pick<KeymapService, 'focusScope'>
+  markdownEditor?: MarkdownEditorService
 }
-export const PublishButton = memo(function PublishButton({
-  app,
-}: PublishButtonProps) {
-  useSignals()
-  const project = app.projectSignal.value?.projectIORefSignal.value
+
+export const PublishButton = memo(function PublishButton(
+  props: PublishButtonProps
+) {
   return (
     <Popover className="relative hidden sm:flex">
-      {(popover) => (
-        <PublishPopoverContent
-          app={app}
-          project={project}
-          open={popover.open}
-        />
-      )}
+      {({ open }) => <PublishPopoverContent {...props} open={open} />}
     </Popover>
   )
 })
+
 function PublishPopoverContent({
-  app,
   project,
+  editor,
   open,
-}: {
-  app: App
-  project: Project | undefined
-  open: boolean
-}) {
+  token,
+  username,
+  isCheckingUser,
+  cloudStorage,
+  fileOperations,
+  homeActions,
+  homeEntries,
+  keymap,
+  markdownEditor,
+}: PublishButtonProps & { open: boolean }) {
   useSignals()
-  const { auth } = app
-  const { kclManager } = app.singletons
   const navigate = useNavigate()
-  const ast = kclManager.astSignal.value
-  const kclEmpty = kclManager.isAstBodyEmpty(ast)
-  const hasKclErrors = kclManager.hasErrors()
-  const authState = auth.useAuthState()
-  const token = auth.useToken()
-  const user = auth.useUser()
+  const kclEmpty = editor.isAstBodyEmpty(editor.astSignal.value)
+  const hasKclErrors = editor.hasErrors()
   const fetchedProjectStatus = useProjectStatus(
-    app.registry.required(cloudStorageService),
-    project?.cloudProjectId,
+    cloudStorage,
+    project.cloudProjectId,
     token
   )
   const [submittedProjectStatus, setSubmittedProjectStatus] = useState<{
@@ -94,25 +119,18 @@ function PublishPopoverContent({
     useState<CurrentProjectPublicationDetails | null>(null)
   const [isLoadingPublicationDetails, setIsLoadingPublicationDetails] =
     useState(false)
-  const username = user?.username?.trim() || ''
-  const isCheckingUser = authState.matches('checkIfLoggedIn') && !!token
-  const publishRequiresUsername = !isCheckingUser && !!token && !username
+  const publishRequiresUsername =
+    !isCheckingUser && !!token && !username?.trim()
   const accountUrl = withSiteBaseURL('/account')
   const buttonDisabled = kclEmpty || hasKclErrors
-  const cloudStorage = app.registry.optional(cloudStorageService)
-  const willCloneProjectToCloud = Boolean(
-    cloudStorage &&
-      project &&
-      project.libraryType !== CLOUD_PROJECT_LIBRARY_TYPE
-  )
+  const willCloneProjectToCloud =
+    project.libraryType !== CLOUD_PROJECT_LIBRARY_TYPE
   const projectStatus =
     submittedProjectStatus &&
-    submittedProjectStatus.projectId === project?.cloudProjectId
+    submittedProjectStatus.projectId === project.cloudProjectId
       ? submittedProjectStatus.status
       : fetchedProjectStatus
   const buttonPresentation = getPublishButtonPresentation(projectStatus)
-  const keymap = app.registry.optional(keymapService)
-  const markdownEditor = app.registry.optional(markdownEditorService)
   const markdownEditorKeymap = useMemo(
     () =>
       keymap && markdownEditor
@@ -125,26 +143,24 @@ function PublishPopoverContent({
   )
   const fetchPublicationDetails = useCallback(
     async (remoteProjectId?: string) => {
-      if (!token || !project) {
+      if (!token) {
         return null
       }
-      const wasmInstance = await kclManager.wasmInstancePromise
-      const details = await app.registry
-        .required(cloudStorageService)
-        .getCurrentProjectPublicationDetails({
-          fileOperations: app.fileOperations,
-          token,
-          project,
-          wasmInstance,
-          remoteProjectId,
-        })
+      const wasmInstance = await editor.wasmInstancePromise
+      const details = await cloudStorage.getCurrentProjectPublicationDetails({
+        fileOperations,
+        token,
+        project,
+        wasmInstance,
+        remoteProjectId,
+      })
       if (err(details)) {
         console.error('Failed to load project publication details', details)
         return null
       }
       return details
     },
-    [app.fileOperations, app.registry, kclManager, project, token]
+    [cloudStorage, fileOperations, editor, project, token]
   )
   useEffect(() => {
     let isCancelled = false
@@ -170,26 +186,23 @@ function PublishPopoverContent({
     Required<ComponentProps<typeof PublishDialog>>['onSubmit']
   >(
     async (submission) => {
-      const wasmInstance = await kclManager.wasmInstancePromise
-      const saved = await kclManager.writeToFile(kclManager.code)
+      const wasmInstance = await editor.wasmInstancePromise
+      const saved = await editor.writeToFile(editor.code)
       if (err(saved)) {
-        return false
-      }
-      if (!project) {
         return false
       }
       const publicationTitle = submission.title.trim()
       let publicationProject = project
-      let publicationFilePath = kclManager.path
-      let publicationFileContents = kclManager.code
+      let publicationFilePath = editor.path
+      let publicationFileContents = editor.code
       if (willCloneProjectToCloud) {
         const relativeFilePath = fsZds.relative(
           project.path,
           publicationFilePath
         )
         const created = await cloneOpenedProjectToCloudLibrary({
-          actions: app.registry.optional(homeProjectActionsService),
-          entries: app.registry.get(homeProjectEntriesFacet),
+          actions: homeActions,
+          entries: homeEntries,
           projectPath: project.path,
           navigate,
           title: publicationTitle,
@@ -206,7 +219,7 @@ function PublishPopoverContent({
         }
         publicationFilePath = fsZds.join(created.projectPath, relativeFilePath)
         publicationFileContents = new TextDecoder().decode(
-          await app.fileOperations.readFile(publicationFilePath)
+          await fileOperations.readFile(publicationFilePath)
         )
         publicationProject = {
           ...project,
@@ -219,8 +232,8 @@ function PublishPopoverContent({
         }
       } else {
         const updatedTitle = await updateProjectTitleForPublication({
-          actions: app.registry.optional(homeProjectActionsService),
-          entries: app.registry.get(homeProjectEntriesFacet),
+          actions: homeActions,
+          entries: homeEntries,
           projectPath: project.path,
           title: publicationTitle,
         })
@@ -237,21 +250,19 @@ function PublishPopoverContent({
         }
       }
       let remoteProjectId: string | undefined
-      if (willCloneProjectToCloud && cloudStorage) {
+      if (willCloneProjectToCloud) {
         remoteProjectId = cloudStorage.idFor(publicationProject.path)
       }
-      const published = await app.registry
-        .required(cloudStorageService)
-        .publishCurrentProject({
-          fileOperations: app.fileOperations,
-          token,
-          project: publicationProject,
-          currentFilePath: publicationFilePath,
-          currentFileContents: publicationFileContents,
-          wasmInstance,
-          submission,
-          remoteProjectId,
-        })
+      const published = await cloudStorage.publishCurrentProject({
+        fileOperations,
+        token,
+        project: publicationProject,
+        currentFilePath: publicationFilePath,
+        currentFileContents: publicationFileContents,
+        wasmInstance,
+        submission,
+        remoteProjectId,
+      })
       if (!published) {
         return false
       }
@@ -273,11 +284,13 @@ function PublishPopoverContent({
       return true
     },
     [
-      app,
+      fileOperations,
+      homeActions,
+      homeEntries,
       cloudStorage,
       fetchPublicationDetails,
       fetchedProjectStatus,
-      kclManager,
+      editor,
       navigate,
       project,
       token,

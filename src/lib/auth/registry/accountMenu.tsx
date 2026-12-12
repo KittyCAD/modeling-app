@@ -2,7 +2,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import UserSidebarMenu from '@src/lib/auth/UserSidebarMenu'
 import { isDesktop } from '@src/lib/isDesktop'
 import { reportRejection } from '@src/lib/trap'
-import { appHeaderItemsFacet } from '@src/registry/contracts/appHeader'
+import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import {
   accountSettingsNavigation,
   type AccountSettingsSection,
@@ -66,7 +66,7 @@ export default factory({
     }
     return {
       items: [
-        contribute(appHeaderItemsFacet, () => ({
+        contribute(appHeaderEndItemsFacet, () => ({
           id: 'account.menu',
           order: 1000,
           Component: AccountMenuItem,
