@@ -107,6 +107,7 @@ export async function readProject(
     contents,
     metadata: {
       title: metadata.title ?? contents.name,
+      ...(metadata.hasSettings ? { hasSettings: true as const } : {}),
       ...(metadata.defaultFile ? { defaultFile: metadata.defaultFile } : {}),
       library,
       readWriteAccess,

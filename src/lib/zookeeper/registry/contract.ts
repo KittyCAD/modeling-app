@@ -45,5 +45,11 @@ export const zookeeperHomeContract = contract({
 export const { zookeeperHomeService } = zookeeperHomeContract
 
 export const zookeeperQuickPromptService = service<{
+  openFileStatus: (file: string) => 'ready' | 'busy' | 'unavailable'
+  requestFromOpenFile: (
+    file: string,
+    prompt: string,
+    signal: AbortSignal
+  ) => Promise<string | Error>
   openWithPrompt: (file: string, prompt: string) => Promise<void>
 }>('zookeeper.quickPrompt')

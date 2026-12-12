@@ -118,6 +118,23 @@ it('executes current KCL and resolves imports from the captured project bytes', 
   )
   expect(updated.variables.answer).toMatchObject({ value: 44 })
 })
+it('returns preview membership for evaluated imports and only the current entrypoint', async () => {
+  const model = await runtime()
+  const entry = snapshot(
+    '@settings(kclVersion = 3.0)\nimport width from "dimensions.kcl"\nanswer = width',
+    {
+      '/model/dimensions.kcl': '@settings(kclVersion = 3.0)\nexport width = 21',
+    }
+  )
+  expect(await model.executePreview(entry)).toEqual([
+    false,
+    { '/model/dimensions.kcl': [] },
+  ])
+  expect(
+    await model.executePreview({ ...entry, src: '/model/dimensions.kcl' })
+  ).toEqual([false, {}])
+})
+
 it('keeps models independent and recovers after invalid source', async () => {
   const first = await runtime()
   const second = await runtime()

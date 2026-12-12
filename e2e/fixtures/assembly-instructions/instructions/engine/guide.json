@@ -1,0 +1,12 @@
+{
+  "title": "Open-frame engine",
+  "assembly": "../../engine.kcl",
+  "introduction": "Assemble a single-cylinder teaching model from the open crankcase up to the finned cylinder. See the [assembly KCL](../../engine.kcl) for the seven installed parts.",
+  "steps": [
+    "010-seat-bearing.json",
+    "020-install-crank.json",
+    "030-pin-piston.json",
+    "040-mount-rod.json",
+    "050-fit-cylinder.json"
+  ]
+}

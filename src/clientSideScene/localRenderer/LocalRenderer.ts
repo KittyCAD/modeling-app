@@ -1,3 +1,8 @@
+import { createLocalModelLoader } from '@src/clientSideScene/localRenderer/localModelLoader'
+import {
+  disposeObject3D,
+  visualGltfFormat,
+} from '@src/clientSideScene/localRenderer/modelExport'
 import { fitOrthographicDepthRange } from '@src/clientSideScene/localRenderer/orthographicDepth'
 import {
   applyFaceDepthBias,
@@ -49,7 +54,11 @@ import { artifactToEntityRef } from '@src/lang/queryAst'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { DprDetector } from '@src/lib/DprDetector'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
-import { type ResolvedTheme, getThemeBackgroundColor } from '@src/lib/theme'
+import {
+  type ResolvedTheme,
+  getSystemTheme,
+  getThemeBackgroundColor,
+} from '@src/lib/theme'
 import { isModelingResponse } from '@src/lib/kcSdkGuards'
 import { reportRejection, trap } from '@src/lib/trap'
 import { isArray, isNonNullable, uuidv4 } from '@src/lib/utils'
@@ -57,12 +66,8 @@ import type { PlaneVisibilityMap } from '@src/machines/modelingSharedTypes'
 import toast from 'react-hot-toast'
 import {
   Box3,
-  BufferGeometry,
   type Camera,
-  Color,
-  DoubleSide,
   Group,
-  Material,
   MathUtils,
   Mesh,
   NeutralToneMapping,
@@ -71,46 +76,23 @@ import {
   PerspectiveCamera,
   type Plane,
   Scene,
-  Texture,
+  type Texture,
   Vector2,
   Vector3,
 } from 'three'
-import {
-  GLTFLoader,
-  type GLTFLoaderPlugin,
-  type GLTFParser,
-  type GLTFReference,
-} from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { type GLTFReference } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type DenoiseNode from 'three/examples/jsm/tsl/display/DenoiseNode.js'
 import { denoise } from 'three/examples/jsm/tsl/display/DenoiseNode.js'
 import type GTAONode from 'three/examples/jsm/tsl/display/GTAONode.js'
 import { ao } from 'three/examples/jsm/tsl/display/GTAONode.js'
+import { mrt, normalView, output, pass, vec3, vec4 } from 'three/tsl'
 import {
-  diffuseColor,
-  frontFacing,
-  mrt,
-  normalView,
-  output,
-  pass,
-  renderGroup,
-  select,
-  uniform,
-  vec3,
-  vec4,
-} from 'three/tsl'
-import {
-  MeshStandardNodeMaterial,
-  type MeshStandardNodeMaterialParameters,
   type Node,
-  type NodeBuilder,
   type PassNode,
   RenderPipeline,
   WebGPURenderer,
 } from 'three/webgpu'
-import type {
-  KITTYCAD_GLTF,
-  KITTYCAD_GLTF_BREP,
-} from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
+import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 
 const ENGINE_MILLIMETERS_TO_GLTF_METERS = 1 / 1000
 
@@ -206,16 +188,18 @@ type DisposableGpuDevice = {
   destroy: () => void
 }
 /** Created together by initialize(), once the renderer is ready. */
-type GpuResources = {
+type SceneSurface = {
   renderer: WebGPURenderer
   device: DisposableGpuDevice | null
   scene: Scene
   envMapLoader: EnvMapLoader
+  selectionHighlightRenderer: SelectionHighlightRenderer
+}
+type GpuResources = SceneSurface & {
   edgeRenderer: EdgeRenderer
   sketchLineRenderer: EdgeRenderer
   planeRenderer: PlaneRenderer
   integerIdPicker: IntegerIdPicker
-  selectionHighlightRenderer: SelectionHighlightRenderer
   mbdRenderer: MbdRenderer
 }
 /** What LocalWebGPUScene last passed in, through the constructor or a setter. */
@@ -250,9 +234,22 @@ export interface LocalRendererProps {
   onRendererFailed?: (failure: LocalRendererFailure) => void
 }
 
+/** A caller-owned model and camera, independent of an active modeling session. */
+interface LocalComposition {
+  model: Object3D
+  camera: OrthographicCamera | PerspectiveCamera
+  stencil: boolean
+  bounds: Box3
+}
+
 export class LocalRenderer {
   private readonly container: HTMLDivElement
-  private readonly host: LocalRendererHost
+  private readonly source: LocalRendererHost | LocalComposition
+  private compositionSurface: SceneSurface | null = null
+
+  private get host() {
+    return 'model' in this.source ? undefined : this.source
+  }
   private readonly settings: RendererSettings
   private readonly onModelLoadSettled: LocalRendererProps['onModelLoadSettled']
   private readonly onRendererFailed: LocalRendererProps['onRendererFailed']
@@ -267,12 +264,13 @@ export class LocalRenderer {
    */
   private drawnModel: Group | null = null
   private drawnFaces: DrawnFaces | null = null
+  private modelBytes?: WeakRef<Uint8Array>
+
+  getCurrentModelBytes() {
+    return this.isLoadedSceneCurrent() ? this.modelBytes?.deref() : undefined
+  }
   private readonly modelBounds = new Box3()
-  private readonly gltfLoader = new GLTFLoader()
-  // Shared by all model materials, so a new color doesn't rebuild their shaders.
-  // In renderGroup, which is updated in every render: three.js skips unchanged
-  // meshes, so they would miss a new color.
-  private readonly backfaceColor = uniform(new Color()).setGroup(renderGroup)
+  private readonly modelLoader = createLocalModelLoader()
   /** Bumped when an execution starts. Async work started before it is stale. */
   private executionVersion = 0
   /** The execution whose model has settled; see settle(). */
@@ -309,29 +307,56 @@ export class LocalRenderer {
   private hoverRequestVersion = 0
   private pointerOverCanvas = false
 
+  /** Render a composed model with the same device, materials environment and frame loop as the editor. */
+  static forComposition(
+    container: HTMLDivElement,
+    composition: LocalComposition,
+    onRendererFailed: (failure: LocalRendererFailure) => void
+  ) {
+    const view = new LocalRenderer(container, composition, { onRendererFailed })
+    return {
+      redraw: () => view.invalidateBaseRender(),
+      setEnableSSAO: (enabled: boolean) => view.setEnableSSAO(enabled),
+      dispose: () => view.dispose(),
+    }
+  }
+
   constructor(
     container: HTMLDivElement,
-    host: LocalRendererHost,
+    source: LocalRendererHost,
     props: LocalRendererProps
+  )
+  constructor(
+    container: HTMLDivElement,
+    source: LocalComposition,
+    props: Pick<LocalRendererProps, 'onRendererFailed'>
+  )
+  constructor(
+    container: HTMLDivElement,
+    source: LocalRendererHost | LocalComposition,
+    props: Partial<LocalRendererProps>
   ) {
     this.container = container
-    this.host = host
+    this.source = source
     this.settings = {
-      theme: props.theme,
-      enableSSAO: props.enableSSAO,
-      shouldHighlightEdges: props.shouldHighlightEdges,
-      fixedSizeGrid: props.fixedSizeGrid,
+      theme: props.theme ?? getSystemTheme(),
+      enableSSAO: props.enableSSAO ?? false,
+      shouldHighlightEdges: props.shouldHighlightEdges ?? false,
+      fixedSizeGrid: props.fixedSizeGrid ?? false,
       pickingEnabled: false,
       defaultPlaneVisibility: { xy: true, xz: true, yz: true },
     }
     this.onModelLoadSettled = props.onModelLoadSettled
     this.onRendererFailed = props.onRendererFailed
-    this.backfaceColor.value.set(props.backfaceColor)
-    const backfacePlugin = backfaceColorPlugin(this.backfaceColor)
-    this.gltfLoader.register(() => backfacePlugin)
-    this.gltfLoader.register(sharedMaterialsPlugin)
 
     this.container.style.opacity = '0'
+    if ('model' in source) {
+      void this.initialize().catch(this.handleInitializationError)
+      return
+    }
+    if (props.backfaceColor)
+      this.modelLoader.setBackfaceColor(props.backfaceColor)
+    const host = source
     host.executionEvents.addEventListener(
       SceneExecutionEvents.ExecutionDone,
       this.onExecutionDone
@@ -445,7 +470,7 @@ export class LocalRenderer {
   // Refresh everything that depends on what's pickable when the model or filter changes.
   private rebuildSelectionTargets() {
     const { gpu } = this
-    if (!gpu) return
+    if (!gpu || !this.host) return
     const { planeRenderer, edgeRenderer, sketchLineRenderer } = gpu
     planeRenderer.updateDefaultPlanes(this.host.defaultPlanes())
     planeRenderer.setDefaultVisibility(this.settings.defaultPlaneVisibility)
@@ -538,7 +563,7 @@ export class LocalRenderer {
     if (this.gpu?.planeRenderer.planes.has(entityId)) {
       return { type: 'plane' as const, plane_id: entityId }
     }
-    const artifact = this.host.artifacts().get(entityId)
+    const artifact = this.host?.artifacts().get(entityId)
     if (!artifact) {
       return undefined
     }
@@ -561,7 +586,7 @@ export class LocalRenderer {
       return cached
     }
     const version = this.executionVersion
-    const response = await this.host.commands.sendSceneCommand({
+    const response = await this.host?.commands.sendSceneCommand({
       type: 'modeling_cmd_req',
       cmd_id: uuidv4(),
       cmd: { type: 'query_entity_type', entity_id: entityId },
@@ -597,7 +622,7 @@ export class LocalRenderer {
     if (version !== this.selectionRequestVersion) {
       return
     }
-    const response = await this.host.commands.sendSceneCommand({
+    const response = await this.host?.commands.sendSceneCommand({
       type: 'modeling_cmd_req',
       cmd_id: uuidv4(),
       cmd: { type: 'select_get' },
@@ -620,7 +645,7 @@ export class LocalRenderer {
 
   private readonly handleLocalSelectionCommand: LocalSelectionCommandHandler =
     async (command, { streamDimensions }) => {
-      if (command.type !== 'modeling_cmd_req') return null
+      if (!this.host || command.type !== 'modeling_cmd_req') return null
       const { cmd } = command
       if (
         cmd.type !== 'highlight_set_entity' &&
@@ -631,7 +656,7 @@ export class LocalRenderer {
       const controls = this.host.sceneInfra.camControls
       if (
         !this.settings.pickingEnabled ||
-        this.host.executing.peek() ||
+        this.host?.executing.peek() ||
         // The old model stays on screen until the new one has loaded,
         // but don't allow hover/picking if the new model is already downloading.
         (this.currentModel !== null && !this.isLoadedSceneCurrent()) ||
@@ -659,7 +684,7 @@ export class LocalRenderer {
       if (
         this.disposed ||
         !this.settings.pickingEnabled ||
-        this.host.executing.peek() ||
+        this.host?.executing.peek() ||
         executionVersion !== this.executionVersion ||
         result?.stale ||
         (isHover && requestVersion !== this.hoverRequestVersion)
@@ -759,7 +784,7 @@ export class LocalRenderer {
     return (
       this.disposed ||
       this.initializationFailed ||
-      (!this.host.executing.peek() &&
+      (!this.host?.executing.peek() &&
         this.settledVersion === this.executionVersion &&
         this.facesPickable)
     )
@@ -782,8 +807,9 @@ export class LocalRenderer {
    */
   isLoadedSceneCurrent() {
     return (
+      !!this.host &&
       this.loadedSceneGeneration ===
-      (this.host.currentSceneGeneration() ?? this.host.sceneGeneration.peek())
+        (this.host.currentSceneGeneration() ?? this.host.sceneGeneration.peek())
     )
   }
 
@@ -824,7 +850,7 @@ export class LocalRenderer {
   }
 
   setBackfaceColor(backfaceColor: string) {
-    this.backfaceColor.value.set(backfaceColor)
+    this.modelLoader.setBackfaceColor(backfaceColor)
     this.invalidateBaseRender()
   }
 
@@ -853,20 +879,25 @@ export class LocalRenderer {
       gpu.edgeRenderer.dispose()
       gpu.sketchLineRenderer.dispose()
       gpu.integerIdPicker.dispose()
-      gpu.selectionHighlightRenderer.dispose()
       gpu.mbdRenderer.dispose()
-      gpu.envMapLoader.dispose()
-      gpu.renderer.domElement.remove()
+    }
+    const surface = gpu ?? this.compositionSurface
+    this.compositionSurface = null
+    if (surface) {
+      surface.selectionHighlightRenderer.dispose()
+      surface.envMapLoader.dispose()
+      surface.renderer.domElement.remove()
       // The renderer frees its resources asynchronously, so the device has to outlive that.
-      gpu.renderer
+      surface.renderer
         .dispose()
-        .then(() => gpu.device?.destroy())
+        .then(() => surface.device?.destroy())
         .catch(reportRejection)
     }
     this.camera = null
   }
 
   private readonly syncPlaneScale = () => {
+    if (!this.host) return
     const { camControls, baseUnitMultiplier } = this.host.sceneInfra
     // Match the engine's fixed grid: ten file units, expressed in decimeters.
     // baseUnitMultiplier converts one file unit to mm; 100 mm = one dm.
@@ -880,6 +911,7 @@ export class LocalRenderer {
   }
 
   private readonly updateLocalCamera = () => {
+    if (!this.host) return
     const cameraControls = this.host.sceneInfra.camControls
     if (cameraControls.isDragging) {
       // Dragging should clear hover, but mouse scroll shouldn't (to avoid flickering when over a plane)
@@ -1034,7 +1066,7 @@ export class LocalRenderer {
   // Before drawing or picking.
   private prepareDepth() {
     const { camera, gpu } = this
-    if (camera && gpu) {
+    if (camera && gpu && this.host) {
       // Before the depth range is fitted, which includes the annotations
       // where they are drawn. The shared camera, because fitting an
       // orthographic depth range moves this one.
@@ -1060,10 +1092,11 @@ export class LocalRenderer {
   // Draws at the viewport's size, or at the given size in device pixels.
   private render(size?: FrameSize) {
     const { camera, gpu } = this
-    if (!camera || !gpu) {
+    const surface = gpu ?? this.compositionSurface
+    if (!camera || !surface) {
       return
     }
-    const { renderer, scene, selectionHighlightRenderer } = gpu
+    const { renderer, scene } = surface
     const width = size?.width ?? this.container.clientWidth
     const height = size?.height ?? this.container.clientHeight
     if (width === 0 || height === 0) {
@@ -1078,6 +1111,7 @@ export class LocalRenderer {
       renderer.setDrawingBufferSize(width, height, pixelRatio)
     }
 
+    const { selectionHighlightRenderer } = surface
     this.prepareDepth()
 
     const baseRendered = selectionHighlightRenderer.beginFrame(
@@ -1085,7 +1119,7 @@ export class LocalRenderer {
     )
     if (baseRendered) {
       if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) {
-        gpu.planeRenderer.updateMatrixWorld()
+        gpu?.planeRenderer.updateMatrixWorld()
       }
       // Thumbnails are drawn without SSAO. Its scene, AO and denoise passes
       // draw into textures that three.js redraws only once per animation
@@ -1110,6 +1144,7 @@ export class LocalRenderer {
           // using MSAA, but this intermediate pass must be single-sampled.
           const scenePass = pass(scene, camera, {
             samples: 0,
+            stencilBuffer: renderer.stencil,
           })
           if (LOCAL_WEBGPU_GTAO_USE_NORMAL_MRT) {
             scenePass.setMRT(
@@ -1192,7 +1227,7 @@ export class LocalRenderer {
       !currentModel ||
       !this.isLoadedSceneCurrent() ||
       !this.facesPickable ||
-      this.host.executing.peek()
+      this.host?.executing.peek()
     ) {
       return null
     }
@@ -1231,7 +1266,7 @@ export class LocalRenderer {
           camera.projectionMatrix.equals(projection) &&
           this.executionVersion === executionVersion &&
           this.currentModel === currentModel &&
-          !this.host.executing.peek() &&
+          !this.host?.executing.peek() &&
           this.isLoadedSceneCurrent()
         )
       },
@@ -1258,7 +1293,7 @@ export class LocalRenderer {
       !this.currentModel ||
       !this.isLoadedSceneCurrent() ||
       !this.facesPickable ||
-      this.host.executing.peek() ||
+      this.host?.executing.peek() ||
       limit <= 0
     )
       return []
@@ -1418,6 +1453,7 @@ export class LocalRenderer {
   private clearModel() {
     const { gpu } = this
     this.modelBounds.makeEmpty()
+    this.modelBytes = undefined
     this.loadedSceneGeneration = null
     this.engineEntityReferences.clear()
     this.bodyFacesById.clear()
@@ -1479,8 +1515,8 @@ export class LocalRenderer {
   }
 
   private async initialize() {
-    const { host } = this
-    const { container } = this
+    const { source, container } = this
+    const composition = 'model' in source ? source : null
 
     const hasNavigatorGpu = typeof navigator !== 'undefined' && !!navigator.gpu
     const adapter = hasNavigatorGpu
@@ -1493,6 +1529,11 @@ export class LocalRenderer {
     const device = adapter
       ? await adapter
           .requestDevice({
+            requiredFeatures:
+              composition?.stencil &&
+              adapter.features.has('depth32float-stencil8')
+                ? ['depth32float-stencil8']
+                : [],
             requiredLimits: {
               // TODO: Chunk geometry so large models work on
               // adapters with lower per-buffer limits.
@@ -1511,9 +1552,13 @@ export class LocalRenderer {
 
     const renderer = new WebGPURenderer({
       antialias: true,
-      alpha: false,
-      // Match the engine; Three also selects floating-point depth attachments.
-      reversedDepthBuffer: true,
+      alpha: !!composition,
+      stencil: composition?.stencil ?? false,
+      // Reversed depth with a stencil needs an optional WebGPU texture format.
+      // Use the portable depth24plus-stencil8 format when it is unavailable.
+      reversedDepthBuffer:
+        !composition?.stencil ||
+        !!device?.features.has('depth32float-stencil8'),
       device,
     })
     // Covers both backends: a lost WebGPU device and a lost WebGL 2 context.
@@ -1523,7 +1568,12 @@ export class LocalRenderer {
       defaultOnDeviceLost(info)
       this.handleDeviceLost(info)
     }
-    await renderer.init()
+    try {
+      await renderer.init()
+    } catch (error) {
+      device?.destroy()
+      return Promise.reject(error)
+    }
     if (this.disposed) {
       await renderer.dispose()
       device?.destroy()
@@ -1532,8 +1582,9 @@ export class LocalRenderer {
     renderer.toneMapping = NeutralToneMapping
     renderer.toneMappingExposure = 1
     renderer.setPixelRatio(window.devicePixelRatio)
-    renderer.domElement.className =
-      'absolute inset-0 h-full w-full pointer-events-none'
+    renderer.domElement.className = composition
+      ? 'block h-full w-full'
+      : 'absolute inset-0 h-full w-full pointer-events-none'
     container.appendChild(renderer.domElement)
 
     const scene = new Scene()
@@ -1542,7 +1593,8 @@ export class LocalRenderer {
     // models, and the model never moves. The model updates its matrices once when
     // it loads, and render() updates the planes, which scale with zoom.
     // Anything else added to this scene must update its own matrices.
-    scene.matrixWorldAutoUpdate = !LOCAL_WEBGPU_FREEZE_SCENE_MATRICES
+    scene.matrixWorldAutoUpdate =
+      !!composition || !LOCAL_WEBGPU_FREEZE_SCENE_MATRICES
     const envMapLoader = new EnvMapLoader(renderer, device)
     const hdrEnvMapUrl = HDR_ENV_MAP_URL?.trim()
     if (hdrEnvMapUrl) {
@@ -1562,6 +1614,28 @@ export class LocalRenderer {
       return
     }
 
+    const surface: SceneSurface = {
+      renderer,
+      device: device ?? null,
+      scene,
+      envMapLoader,
+      selectionHighlightRenderer: new SelectionHighlightRenderer(
+        renderer,
+        this.backgroundColor,
+        !!composition
+      ),
+    }
+    if ('model' in source) {
+      this.compositionSurface = surface
+      scene.add(source.model)
+      this.updateAmbientOcclusionScale(source.bounds)
+      renderer.setClearColor(0x000000, 0)
+      this.camera = source.camera
+      container.style.opacity = '1'
+      this.scheduleRender()
+      return
+    }
+    const host = source
     const { theme, shouldHighlightEdges } = this.settings
     // Keep reference planes separate from the GLB and its fit-to-model bounds.
     const planeRenderer = new PlaneRenderer(theme)
@@ -1572,10 +1646,7 @@ export class LocalRenderer {
     const mbdRenderer = new MbdRenderer(theme)
     mbdRenderer.addTo(scene)
     this.gpu = {
-      renderer,
-      device: device ?? null,
-      scene,
-      envMapLoader,
+      ...surface,
       edgeRenderer: new EdgeRenderer(shouldHighlightEdges),
       sketchLineRenderer: new EdgeRenderer(
         true,
@@ -1584,10 +1655,6 @@ export class LocalRenderer {
       ),
       planeRenderer,
       integerIdPicker,
-      selectionHighlightRenderer: new SelectionHighlightRenderer(
-        renderer,
-        this.backgroundColor
-      ),
       mbdRenderer,
     }
 
@@ -1657,7 +1724,7 @@ export class LocalRenderer {
   }
 
   private readonly onExecutionDone = (event: Event) => {
-    if (this.disposed || this.host.executing.peek()) return
+    if (this.disposed || !this.host || this.host.executing.peek()) return
 
     const { detail } = event as CustomEvent<SceneExecutionDoneDetail>
     if (!detail.successful) {
@@ -1685,6 +1752,7 @@ export class LocalRenderer {
   }
 
   private async refreshModel() {
+    if (!this.host) return
     // Loads only start between executions, so two loads never overlap without
     // an execution starting in between.
     const version = this.executionVersion
@@ -1710,10 +1778,7 @@ export class LocalRenderer {
     this.rebuildSelectionTargets()
     try {
       const files = await this.host.exportModel({
-        type: 'gltf',
-        storage: 'binary',
-        presentation: 'compact',
-        tessellation: { mode: 'visual' },
+        ...visualGltfFormat,
         // UUIDs link the exported geometry to the artifact graph.
         extras: ['geometry_uuids', 'sketches', 'regions'],
       })
@@ -1727,15 +1792,7 @@ export class LocalRenderer {
         return
       }
 
-      const bytes = file.contents
-      const gltf = (await this.gltfLoader.parseAsync(
-        bytes.byteLength === bytes.buffer.byteLength
-          ? bytes.buffer
-          : bytes.slice().buffer,
-        ''
-      )) as KITTYCAD_GLTF
-      gltf.scene ??= new Group() // A sketch-only model has no scene
-      fillEmptyBrepArrays(gltf)
+      const gltf = await this.modelLoader.parse(file.contents)
 
       if (!isCurrent()) {
         // This is an outdated load, a new one is in progress already.
@@ -1746,6 +1803,7 @@ export class LocalRenderer {
       this.clearModel()
 
       const facePlanes = assignFaceUuids(gltf)
+      this.modelBytes = new WeakRef(file.contents)
       this.currentModel = gltf.scene
       for (const mesh of createRegionMeshes(gltf, this.host.artifacts())) {
         gltf.scene.add(mesh)
@@ -1868,14 +1926,15 @@ export class LocalRenderer {
     const framing = this.cameraFraming
     const frameInitialModel =
       framing.phase === 'initial-load' &&
-      (this.host.claimInitialCameraFrame?.() ?? true)
+      (this.host?.claimInitialCameraFrame?.() ?? true)
     this.cameraFraming = { phase: 'subsequent-loads', reset: 'preserve' }
     if (framing.reset === 'requested' || frameInitialModel) {
       return this.resetCamera()
     }
   }
 
-  private resetCamera() {
+  private async resetCamera() {
+    if (!this.host) return
     return resetCameraPosition({
       sceneInfra: this.host.sceneInfra,
       settingsActor: this.host.settingsActor,
@@ -1883,130 +1942,11 @@ export class LocalRenderer {
   }
 }
 
-// The glTF materials are single-sided, but the engine draws the backs of faces
-// in the backface color, which shows on open surfaces.
-// This makes GLTFLoader build double-sided materials.
-function backfaceColorPlugin(backfaceColor: Node<'color'>): GLTFLoaderPlugin {
-  return {
-    name: 'zoo_backface_color',
-    getMaterialType: () => ModelMaterial,
-    extendMaterialParams: (_materialIndex, params) => {
-      params.side = DoubleSide
-      params.backfaceColor = backfaceColor
-      return null
-    },
-  }
-}
-
-// The engine exports a material for each solid, even if they are all the same.
-// This makes GLTFLoader create only one material for each distinct definition.
-function sharedMaterialsPlugin(parser: GLTFParser): GLTFLoaderPlugin {
-  const firstIndexByDefinition = new Map<string, number>()
-  return {
-    name: 'zoo_shared_materials',
-    loadMaterial: (materialIndex) => {
-      const definition = JSON.stringify(parser.json.materials[materialIndex])
-      const firstIndex = firstIndexByDefinition.get(definition) ?? materialIndex
-      firstIndexByDefinition.set(definition, firstIndex)
-      // Returning null makes GLTFLoader load the material as usual.
-      return firstIndex === materialIndex
-        ? null
-        : parser.getDependency('material', firstIndex)
-    },
-  }
-}
-
-type ModelMaterialParameters = MeshStandardNodeMaterialParameters & {
-  backfaceColor?: Node<'color'> | null
-}
-
-class ModelMaterial extends MeshStandardNodeMaterial {
-  // If any property of a material holds a node, such as colorNode, three.js
-  // updates all its meshes in every frame, even if they haven't changed. That is
-  // slow on models with thousands of faces. Its check loops over the material's
-  // properties with for...in, which skips # fields but not TypeScript "private"
-  // ones, so the backface color node is using # instead of private.
-  #backfaceColor: Node<'color'> | null
-
-  constructor({
-    backfaceColor = null,
-    ...parameters
-  }: ModelMaterialParameters = {}) {
-    super(parameters)
-    this.#backfaceColor = backfaceColor
-  }
-
-  // Part of the shader cache key, so it has to differ from the base class.
-  static get type() {
-    return 'ModelMaterial'
-  }
-
-  copy(source: this) {
-    super.copy(source)
-    this.#backfaceColor = source.#backfaceColor
-    return this
-  }
-
-  setupDiffuseColor(builder: NodeBuilder) {
-    super.setupDiffuseColor(builder)
-    if (this.#backfaceColor) {
-      diffuseColor.rgb.assign(
-        select(frontFacing, diffuseColor.rgb, this.#backfaceColor)
-      )
-    }
-  }
-}
-
-function disposeObject3D(root: Object3D) {
-  // GLTFLoader can share these resources between multiple nodes.
-  const geometries = new Set<BufferGeometry>()
-  const materials = new Set<Material>()
-  const textures = new Set<Texture>()
-  root.traverse((object) => {
-    if ('geometry' in object && object.geometry instanceof BufferGeometry) {
-      geometries.add(object.geometry)
-    }
-
-    if (!('material' in object)) return
-    const objectMaterials = (
-      isArray(object.material) ? object.material : [object.material]
-    ).filter((material): material is Material => material instanceof Material)
-    for (const material of objectMaterials) {
-      materials.add(material)
-      for (const value of Object.values(material)) {
-        if (value instanceof Texture) textures.add(value)
-      }
-    }
-  })
-  geometries.forEach((geometry) => geometry.dispose())
-  textures.forEach((texture) => texture.dispose())
-  materials.forEach((material) => material.dispose())
-}
-
 function convertEngineWorldVectorToGltfWorld(
   vector: Vector3,
   scale = 1
 ): Vector3 {
   return new Vector3(vector.x * scale, vector.z * scale, -vector.y * scale)
-}
-
-/** The engine omits empty B-rep arrays, e.g. solids in a sketch-only model. */
-function fillEmptyBrepArrays(gltf: KITTYCAD_GLTF) {
-  const extensions = gltf.userData.gltfExtensions
-  const brep: Partial<KITTYCAD_GLTF_BREP> | undefined =
-    extensions?.KITTYCAD_boundary_representation
-  if (!extensions || !brep) return
-  extensions.KITTYCAD_boundary_representation = {
-    solids: [],
-    shells: [],
-    faces: [],
-    loops: [],
-    edges: [],
-    vertices: [],
-    surfaces: [],
-    curves3D: [],
-    ...brep,
-  }
 }
 
 // Label rectangles carry their annotation's ID.

@@ -71,6 +71,10 @@ export function createTestKclRuntime() {
     executing: signal(false),
     failed: signal(false),
     execute: vi.fn<KclRuntime['execute']>(async () => emptyExecState()),
+    executePreview: vi
+      .fn<KclRuntime['executePreview']>()
+      .mockResolvedValue([false, {}]),
+
     exportModel: vi
       .fn<KclRuntime['exportModel']>()
       .mockResolvedValue(undefined),

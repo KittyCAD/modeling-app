@@ -1,0 +1,12 @@
+.button.button {
+  @apply inline-flex shrink-0 items-center gap-2 rounded border border-primary bg-primary/10 px-3 py-1.5 text-sm text-inherit shadow-none;
+}
+.button.button:enabled:hover {
+  @apply bg-primary/20;
+}
+.button:focus-visible {
+  @apply outline outline-2 outline-offset-2 outline-primary;
+}
+.button.button:disabled {
+  @apply cursor-not-allowed opacity-60;
+}

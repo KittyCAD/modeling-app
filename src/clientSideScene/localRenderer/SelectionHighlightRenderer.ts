@@ -89,14 +89,18 @@ export class SelectionHighlightRenderer {
   private frameOutputTarget: RenderTarget | null = null
   private frameAutoClear = true
 
-  constructor(renderer: WebGPURenderer, backgroundColor: string) {
+  constructor(
+    renderer: WebGPURenderer,
+    backgroundColor: string,
+    transparentBackground = false
+  ) {
     this.renderer = renderer
     this.backgroundColorNode.value.set(backgroundColor)
     this.baseHdrTarget = new RenderTarget(1, 1, {
       type: renderer.getOutputBufferType(),
       colorSpace: LinearSRGBColorSpace,
       depthBuffer: true,
-      stencilBuffer: false,
+      stencilBuffer: renderer.stencil,
       samples: renderer.samples,
     })
     this.baseHdrTarget.texture.name = 'local-renderer-base-hdr'
@@ -131,9 +135,18 @@ export class SelectionHighlightRenderer {
       mix(this.backgroundColorNode, toneMappedBase.rgb, coverage),
       1
     )
+    const displayColor = renderOutput(
+      transparentBackground
+        ? vec4(toneMappedBase.rgb, coverage)
+        : compositedBase,
+      NoToneMapping,
+      renderer.outputColorSpace
+    )
     this.cacheBasePipeline = new RenderPipeline(
       renderer,
-      renderOutput(compositedBase, NoToneMapping, renderer.outputColorSpace)
+      transparentBackground
+        ? vec4(displayColor.rgb.mul(coverage), coverage)
+        : displayColor
     )
     this.cacheBasePipeline.outputColorTransform = false
 

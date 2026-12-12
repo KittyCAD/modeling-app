@@ -1,0 +1,182 @@
+.reader {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  color: var(--foreground);
+  container-type: inline-size;
+}
+.sidebar {
+  width: 15rem;
+  flex-shrink: 0;
+  padding: 1.4rem 1rem;
+  overflow: auto;
+  border-right: 1px solid color-mix(in srgb, currentColor 16%, transparent);
+}
+.sidebar strong {
+  display: block;
+  font-size: 1.05rem;
+  line-height: 1.35;
+  margin-bottom: 1.5rem;
+}
+.sidebar nav {
+  display: grid;
+  gap: 0.3rem;
+}
+.reader button {
+  padding: 0.4rem 0.6rem;
+  border-radius: 0.35rem;
+  cursor: pointer;
+  font: inherit;
+}
+.reader button:hover,
+.reader button:focus-visible {
+  background: color-mix(in srgb, currentColor 10%, transparent);
+}
+.sidebar nav button {
+  text-align: left;
+  border: 0;
+  background: transparent;
+  display: flex;
+  align-items: baseline;
+  gap: 0.65rem;
+  font-size: 0.85rem;
+}
+.sidebar nav span {
+  opacity: 0.65;
+  font-variant-numeric: tabular-nums;
+}
+.sidebar nav [aria-current="step"] {
+  background: color-mix(in srgb, currentColor 9%, transparent);
+  font-weight: 650;
+}
+.page {
+  flex: 1;
+  min-width: 0;
+  overflow: auto;
+}
+.page article {
+  margin: 0 auto;
+  max-width: 54rem;
+  padding: clamp(1.1rem, 4cqw, 3.5rem);
+}
+.page small {
+  letter-spacing: 0.11em;
+  font-size: 0.72rem;
+  opacity: 0.7;
+}
+.page h1 {
+  font-family: Georgia, serif;
+  font-weight: 500;
+  font-size: clamp(1.8rem, 4cqw, 2.8rem);
+  line-height: 1.08;
+  margin: 0.45rem 0 1rem;
+}
+.prose {
+  line-height: 1.6;
+  max-width: 65ch;
+  margin: 1rem 0;
+  overflow-wrap: anywhere;
+}
+.prose p {
+  margin: 0.75rem 0;
+}
+.prose a {
+  text-decoration: underline;
+}
+.figure {
+  margin: 1.5rem 0 2rem;
+}
+.stage {
+  height: clamp(15rem, 40cqw, 25rem);
+  background: transparent;
+}
+.stage canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+.controls,
+.page footer {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  flex-wrap: wrap;
+  padding: 0.45rem 0;
+  font-size: 0.82rem;
+}
+.controls label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.controls input[type="range"] {
+  width: clamp(3.5rem, 10cqw, 8rem);
+}
+.page footer {
+  justify-content: space-between;
+  padding: 1rem 0;
+}
+.page footer button {
+  border: 1px solid color-mix(in srgb, currentColor 24%, transparent);
+}
+.page button:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+@container (max-width: 620px) {
+  .sidebar {
+    width: 8.2rem;
+    padding: 0.8rem 0.4rem;
+  }
+  .sidebar strong {
+    font-size: 0.9rem;
+  }
+  .sidebar nav button {
+    font-size: 0.78rem;
+    gap: 0.35rem;
+  }
+}
+
+.controls {
+  justify-content: center;
+  gap: 0.9rem;
+}
+.controls button,
+.controls button:hover {
+  color: inherit;
+  background: transparent;
+  border: 0;
+  padding: 0.25rem 0;
+}
+.controls button:hover {
+  text-decoration: underline;
+}
+.controls label,
+.controls button {
+  opacity: 0.82;
+}
+.controls label:hover,
+.controls button:hover {
+  opacity: 1;
+}
+
+.stepPicker {
+  position: relative;
+  display: inline-block;
+  padding: 0.25rem 0;
+  font-size: 0.85rem;
+}
+.stepPicker select {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.stepPicker:focus-within {
+  outline: 2px solid currentColor;
+  outline-offset: 2px;
+}

@@ -1,0 +1,23 @@
+{
+  "title": "Seat the main bearing",
+  "blocks": [
+    {
+      "text": "Start with the open crankcase. Face the tall journal support toward the back. Slide the bronze bush into its bore from the crank side, leaving the lip against the support."
+    },
+    {
+      "scene": {
+        "parts": [
+          "crankcase.kcl",
+          {
+            "part": "main-bearing.kcl",
+            "from": [0, -32, 0]
+          }
+        ],
+        "camera": [1, -2, 1.15]
+      }
+    },
+    {
+      "text": "Look through the bush. Its bore establishes the axis for the crankshaft."
+    }
+  ]
+}

@@ -1,0 +1,18 @@
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+import roundZ, plate from "stock.kcl"
+
+flange = plate([0mm, -9.5mm, 64mm], size = [49mm, 43mm, 4mm], edgeCut = 3mm)
+liner = roundZ([0mm, -9.5mm, 80mm], r = 15.5mm, length = 36mm)
+fn fin(@index): Solid {
+  return plate([0mm, -9.5mm, 68mm + index * 4.4mm],
+    size = [40mm + index * 0.55mm, 37mm + index * 0.55mm, 1.9mm], edgeCut = 3mm)
+}
+casting = union([flange, liner, fin(0), fin(1), fin(2), fin(3), fin(4), fin(5), fin(6)])
+bore = roundZ([0mm, -9.5mm, 80mm], r = 12.3mm, length = 50mm)
+mount1 = roundZ([-19.5mm, -25mm, 64mm], r = 2.4mm, length = 9mm)
+mount2 = roundZ([19.5mm, -25mm, 64mm], r = 2.4mm, length = 9mm)
+mount3 = roundZ([-19.5mm, 6mm, 64mm], r = 2.4mm, length = 9mm)
+mount4 = roundZ([19.5mm, 6mm, 64mm], r = 2.4mm, length = 9mm)
+export cylinder = subtract(casting, tools = [bore, mount1, mount2, mount3, mount4])
+  |> appearance(color = "#57646a", roughness = 50)
