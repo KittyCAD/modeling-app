@@ -28,7 +28,6 @@ export interface ProjectConversationRow {
   project: HomeProjectEntry
   path: string
   active: boolean
-  hasMoreHistory: boolean
   pendingQuestion?: RailConversation
   conversations: readonly RailConversation[]
 }
@@ -53,8 +52,6 @@ interface ProjectConversationListProps {
   onQuestionLeave: () => void
   onThumbnailEnter: () => void
   onNewConversation: (row: ProjectConversationRow) => void
-  onLoadMoreConversations: () => void
-  loadingHistory: boolean
   compact: boolean
   paneOpen: boolean
   onOpenProject: (row: ProjectConversationRow) => void
@@ -74,8 +71,6 @@ function ProjectRow({
   onQuestionLeave,
   onThumbnailEnter,
   onNewConversation,
-  onLoadMoreConversations,
-  loadingHistory,
   compact,
   paneOpen,
   onOpenProject,
@@ -86,7 +81,6 @@ function ProjectRow({
   const { project, path, pendingQuestion } = row
   const title = getHomeProjectDisplayName(project)
   const hasConversations = row.conversations.length > 0
-  const hasConversationList = hasConversations || row.hasMoreHistory
   const emphasizeNewChat = !hasConversations && !(row.active && paneOpen)
   const newChatLabel = `New chat in ${title}`
   const thumbnail = useProjectThumbnailUrl(
@@ -100,10 +94,8 @@ function ProjectRow({
   const [showAll, setShowAll] = useState(false)
   const conversationList = useRef<HTMLDivElement>(null)
   const hasHiddenRows = !showAll && row.conversations.length > 3
-  const hasMore = hasHiddenRows || row.hasMoreHistory
-  const waitingForPage = !hasHiddenRows && loadingHistory
   const rowHeight =
-    !compact && hasMore
+    !compact && hasHiddenRows
       ? 'grid-rows-[1.25rem_6rem]'
       : 'grid-rows-[1.25rem_4.5rem]'
   useLayoutEffect(() => {
@@ -156,9 +148,9 @@ function ProjectRow({
           onMouseEnter={(event) => {
             if (pendingQuestion)
               onPreview(pendingQuestion, event.currentTarget, 'thumbnail')
-            else if (hasConversationList) onThumbnailEnter()
+            else if (hasConversations) onThumbnailEnter()
           }}
-          onFocus={hasConversationList ? onThumbnailEnter : undefined}
+          onFocus={hasConversations ? onThumbnailEnter : undefined}
           onMouseLeave={() => {
             if (pendingQuestion) onQuestionLeave()
           }}
@@ -204,7 +196,7 @@ function ProjectRow({
       </div>
       <div
         ref={conversationList}
-        className={`col-start-1 row-start-2 min-w-0 overflow-x-hidden ${hasMore ? 'overflow-y-scroll' : 'overflow-y-auto'} ${compact ? 'invisible' : ''}`}
+        className={`col-start-1 row-start-2 min-w-0 overflow-x-hidden overflow-y-auto ${compact ? 'invisible' : ''}`}
         aria-hidden={compact}
         inert={compact}
       >
@@ -236,18 +228,12 @@ function ProjectRow({
             onResume={() => onResume(conversation)}
           />
         ))}
-        {hasMore && (
+        {hasHiddenRows && (
           <button
             type="button"
             aria-label={`More conversations in ${title}`}
-            aria-disabled={waitingForPage}
-            aria-busy={waitingForPage}
-            onClick={() => {
-              if (waitingForPage) return
-              setShowAll(true)
-              if (!hasHiddenRows) onLoadMoreConversations()
-            }}
-            className="m-0 h-6 px-1 py-0 text-xs text-primary hover:underline aria-disabled:opacity-50"
+            onClick={() => setShowAll(true)}
+            className="m-0 h-6 px-1 py-0 text-xs text-primary hover:underline"
           >
             More
           </button>

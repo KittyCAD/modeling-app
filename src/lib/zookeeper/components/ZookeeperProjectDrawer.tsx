@@ -16,10 +16,7 @@ import {
   type ZookeeperHomeService,
 } from '@src/lib/zookeeper/registry/contract'
 import { reportRejection, trap } from '@src/lib/trap'
-import {
-  conversationProjectPath,
-  type ProjectConversationSummary,
-} from '@src/lib/zookeeper/registry/projectConversations'
+import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
 import {
   ProjectConversationList,
   type ConversationPreviewSource,
@@ -53,10 +50,7 @@ export function ZookeeperProjectDrawer({
   currentProject: ReadonlySignal<Project | undefined>
   projectModificationTimes: ReadonlySignal<ReadonlyMap<string, number>>
   history: {
-    hasMore(
-      project: HomeProjectEntry,
-      summaries: readonly ProjectConversationSummary[]
-    ): boolean
+    hasMore: ReadonlySignal<boolean>
     loading: ReadonlySignal<boolean>
     loadMore(): Promise<Error | undefined>
   }
@@ -141,7 +135,6 @@ export function ZookeeperProjectDrawer({
           path,
           active: isActive,
           conversations: items,
-          hasMoreHistory: history.hasMore(project, summaries),
           pendingQuestion: items.find(
             ({ status, question }) => status === 'question' && question
           ),
@@ -152,6 +145,7 @@ export function ZookeeperProjectDrawer({
     (row, index) => index < projectCount || row.active
   )
   const hasMoreProjects = visibleRows.length < rows.length
+  const waitingForPage = !hasMoreProjects && history.loading.value
   const conversations = new Map<string, RailConversation>()
   for (const row of visibleRows) {
     for (const item of row.conversations) conversations.set(item.key, item)
@@ -270,32 +264,34 @@ export function ZookeeperProjectDrawer({
               onQuestionLeave={close}
               onThumbnailEnter={() => setExpanded(true)}
               onNewConversation={startNew}
-              loadingHistory={history.loading.value}
-              onLoadMoreConversations={() => {
-                if (history.loading.peek()) return
-                void history
-                  .loadMore()
-                  .then((error) =>
-                    trap(error, {
-                      altErr: new Error(
-                        'Could not load more conversations. Try again.'
-                      ),
-                    })
-                  )
-                  .catch(reportRejection)
-              }}
             >
-              {hasMoreProjects && (
+              {(hasMoreProjects || history.hasMore.value) && (
                 <div className="flex justify-center p-1">
                   <button
                     type="button"
-                    className="rounded px-2 py-1 text-xs text-2 hover:bg-2"
-                    aria-label="More projects"
-                    onClick={() =>
-                      setProjectCount((count) => count + PROJECT_PAGE_SIZE)
-                    }
+                    className="rounded px-2 py-1 text-xs text-2 hover:bg-2 aria-disabled:opacity-50"
+                    aria-label={hasMoreProjects ? 'More projects' : undefined}
+                    aria-disabled={waitingForPage}
+                    aria-busy={waitingForPage}
+                    onClick={() => {
+                      if (hasMoreProjects) {
+                        setProjectCount((count) => count + PROJECT_PAGE_SIZE)
+                        return
+                      }
+                      if (history.loading.peek()) return
+                      void history
+                        .loadMore()
+                        .then((error) =>
+                          trap(error, {
+                            altErr: new Error(
+                              'Could not load more conversations. Try again.'
+                            ),
+                          })
+                        )
+                        .catch(reportRejection)
+                    }}
                   >
-                    More
+                    {hasMoreProjects ? 'More' : 'Load older chats'}
                   </button>
                 </div>
               )}

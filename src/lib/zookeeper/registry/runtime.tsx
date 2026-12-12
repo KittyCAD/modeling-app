@@ -46,7 +46,6 @@ import {
   addConversationReplayCandidates,
   conversationProjectPath,
   createProjectConversationOverviews,
-  hasUnloadedProjectConversations,
   listProjectConversations,
 } from '@src/lib/zookeeper/registry/projectConversations'
 import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
@@ -910,6 +909,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         layout.peek()?.togglePane(DefaultLayoutPaneID.Zookeeper)
       },
     }
+    let stopHomeCatalog: (() => void) | undefined
     let stopOverviews: (() => void) | undefined
     let stopReplays: (() => void) | undefined
     let stopSelection: (() => void) | undefined
@@ -982,17 +982,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           history={{
             loading: catalog.loading,
             loadMore: catalog.loadMore,
-            hasMore(project, summaries) {
-              const path = conversationProjectPath(project)
-              return Boolean(
-                path &&
-                  catalog.hasMore.value &&
-                  hasUnloadedProjectConversations(
-                    projectConversationInputs(path),
-                    summaries
-                  )
-              )
-            },
+            hasMore: catalog.hasMore,
           }}
           home={home}
           open={isPaneOpen}
@@ -1074,6 +1064,20 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             includeAllProjects: runtime.currentProject.value !== undefined,
           })
         })
+        stopHomeCatalog = effect(() => {
+          if (runtime.currentProject.value !== undefined) return
+          const projects = overviews.entries.value
+          const ids = [...overviews.visibleProjects.value.keys()].flatMap(
+            (path) => projects.get(path) ?? []
+          )
+          // The API pages by creation time. An older chat can have the latest update.
+          void catalog
+            .loadMoreFor(ids)
+            .then((error) => {
+              if (error) reportRejection(error)
+            })
+            .catch(reportRejection)
+        })
         stopReplays = effect(() => {
           const auth = authInputs.authService.current.value
           const account = accountId.value
@@ -1150,6 +1154,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       dispose: () => {
         stopCatalog?.()
         stopEnvironment?.()
+        stopHomeCatalog?.()
         stopOverviews?.()
         stopReplays?.()
         stopSelection?.()

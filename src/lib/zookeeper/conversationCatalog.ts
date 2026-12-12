@@ -69,6 +69,13 @@ export function createConversationCatalog() {
     loading,
     clear,
     loadMore,
+    async loadMoreFor(ids: Iterable<string>) {
+      if (!hasMore.value) return
+      const loaded = entries.value
+      for (const id of ids) {
+        if (!loaded.has(id)) return loadMore()
+      }
+    },
     load(token: string) {
       clear()
       const abort = new AbortController()

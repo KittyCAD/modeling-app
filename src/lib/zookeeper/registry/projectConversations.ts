@@ -46,17 +46,6 @@ function savedConversationIds({
   return liveIds?.length ? liveIds : (savedIds ?? [])
 }
 
-export function hasUnloadedProjectConversations(
-  inputs: ProjectConversationInputs,
-  shown: readonly ProjectConversationSummary[]
-) {
-  const known = new Set(shown.map(({ id }) => id))
-  const currentId = inputs.controller?.currentConversationId.value
-  return savedConversationIds(inputs).some(
-    (id) => id !== currentId && !known.has(id) && !inputs.catalog.has(id)
-  )
-}
-
 function conversationRows(
   inputs: ProjectConversationInputs,
   discoveryLimit = 0,
