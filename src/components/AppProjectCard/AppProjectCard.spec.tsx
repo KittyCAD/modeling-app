@@ -847,10 +847,35 @@ describe('ProjectCard', () => {
     expect(screen.getByTestId('project-card-context-delete')).toHaveTextContent(
       'Delete project'
     )
-    expect(screen.getByRole('button', { name: /Move project/ })).toBeDisabled()
+    const moveProject = screen.getByRole('button', { name: /Move project/ })
+    expect(moveProject).toHaveAttribute('aria-disabled', 'true')
+    expect(moveProject).toHaveAccessibleDescription(
+      'Only available for Cloud projects.'
+    )
+    const tooltip = within(moveProject).getByRole('tooltip', { hidden: true })
+    const showTooltip = vi.fn()
+    Object.defineProperty(tooltip, 'showPopover', { value: showTooltip })
+
+    fireEvent.mouseEnter(moveProject)
+    expect(showTooltip).toHaveBeenCalledTimes(1)
+    fireEvent.mouseLeave(moveProject)
+    moveProject.focus()
+    expect(moveProject).toHaveFocus()
+    expect(showTooltip).toHaveBeenCalledTimes(2)
+
     expect(
       screen.queryByTestId('project-card-context-review-duplicate-copies')
     ).not.toBeInTheDocument()
+  })
+
+  test('omits the local-project tooltip when a Cloud project cannot move', () => {
+    renderProjectCard({ project: cardProject('cloud') })
+
+    fireEvent.contextMenu(screen.getByTestId('project-link'))
+
+    const moveProject = screen.getByRole('button', { name: /Move project/ })
+    expect(moveProject).toBeDisabled()
+    expect(moveProject).not.toHaveAccessibleDescription()
   })
 
   test('opens the destination pickers from Duplicate and Move', () => {
