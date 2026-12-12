@@ -183,6 +183,7 @@ import { isCodeTheSame, normalizeLineEndings } from '@src/lib/codeEditor'
 import { isPathNotFoundError } from '@src/lib/desktop'
 import { bracket } from '@src/lib/exampleKcl'
 import { setKclVersion } from '@src/lib/kclVersion'
+import { isCloudProjectPath } from '@src/lib/paths'
 import { resetCameraAfterExecution } from '@src/lib/resetCameraPosition'
 import { createProjectThumbnail } from '@src/lib/screenshot'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
@@ -220,7 +221,7 @@ interface DeferredEditorExecution extends EditorExecutionRequest {
 interface ExecuteArgs {
   ast?: Node<Program>
   executionId?: number
-  updateThumbnail?: boolean
+  updateThumbnail?: true
   frameScene?: () => Promise<void>
 }
 
@@ -2582,28 +2583,21 @@ export class KclManager extends File {
       markOnce('code/endExecuteAst')
       completion = 'completed'
 
-      // Cloud thumbnails join the next editor save or flush after inactivity.
-      const project = this.systemDeps.project.peek()
-      const isCurrentEntrypoint = () =>
+      const projectPath = this.systemDeps.projectPath.peek()
+      const ownsCapture = () =>
         isCurrent() &&
         this.engineCommandManager.connection === connection &&
         this.code === codeThatExecuted &&
-        this.systemDeps.project.peek()?.path === project?.path &&
-        pathThatExecuted === this.systemDeps.project.peek()?.default_file
-      // View-owned managers receive naming metadata, not thumbnail ownership.
-      // Project-level capture is separate from the legacy file-route workflow.
+        this.canCaptureLocalThumbnail(projectPath)
       if (
-        !this.viewHost &&
-        args.updateThumbnail !== false &&
-        (sourceChanged || args.updateThumbnail === true) &&
+        (sourceChanged || args.updateThumbnail) &&
         !isInterrupted &&
         errors.length === 0 &&
-        project &&
-        isCurrentEntrypoint()
+        ownsCapture()
       ) {
         this.captureProjectThumbnail = (renderedCanvas) => {
-          if (isCurrentEntrypoint())
-            this.requestProjectThumbnail(project.path, renderedCanvas)
+          if (ownsCapture())
+            this.requestProjectThumbnail(projectPath, renderedCanvas)
         }
       }
 
@@ -2668,7 +2662,6 @@ export class KclManager extends File {
         if (completedExecution && isCurrent()) {
           try {
             // Request any local camera reset before the renderer loads the model.
-            // Streamed resets finish here before the engine snapshot is requested.
             if (
               args.frameScene &&
               this.engineCommandManager.connection === connection
@@ -2693,13 +2686,30 @@ export class KclManager extends File {
     }
   }
 
-  /** The editor owns pending frame capture across execution, close and file switches. */
+  private canCaptureLocalThumbnail(directory: string) {
+    const project = this.systemDeps.project.peek()
+    if (
+      this.viewHost ||
+      !directory ||
+      project?.path !== directory ||
+      project.default_file !== this.path ||
+      this.systemDeps.projectPath.peek() !== directory ||
+      !this.sceneSettingsActive.peek() ||
+      isCloudProjectPath(directory)
+    )
+      return false
+
+    const storage = this.storage
+    return (
+      storage?.externalChanges === 'files' &&
+      storage.writeAvailability.peek().writable
+    )
+  }
+
   private requestProjectThumbnail(
     directory: string,
     renderedCanvas?: HTMLCanvasElement
   ) {
-    const projectPath = this.systemDeps.projectPath.peek()
-    if (!directory || directory !== projectPath) return
     this.cancelThumbnailCapture?.()
     const path = this.path
     const code = this.code
@@ -2709,21 +2719,18 @@ export class KclManager extends File {
     const localRenderer = this.sceneInfra.localRenderer
     this.cancelThumbnailCapture = createProjectThumbnail({
       fileOperations: this.systemDeps.fileOperations,
-      projectDirectoryWithoutEndingSlash: directory,
-      writeThumbnail: this.systemDeps.projectSession?.writeThumbnail,
+      projectPath: directory,
       source:
         renderedCanvas ?? (() => this.engineCommandManager.takeSceneSnapshot()),
       isCurrent: () =>
         !this.closed &&
         !this.isExecuting &&
+        this._engineSceneGeneration.value === generation &&
         this.engineCommandManager.connection === connection &&
-        this.sceneSettingsActive.peek() &&
+        this.engineCommandManager.engineSessionId === session &&
         this.path === path &&
         this.code === code &&
-        this.systemDeps.project.peek()?.default_file === path &&
-        this.systemDeps.projectPath.peek() === projectPath &&
-        this.engineCommandManager.engineSessionId === session &&
-        this._engineSceneGeneration.value === generation &&
+        this.canCaptureLocalThumbnail(directory) &&
         (!renderedCanvas ||
           (this.sceneInfra.localRenderer === localRenderer &&
             localRenderer?.isLoadedSceneCurrent() === true)),

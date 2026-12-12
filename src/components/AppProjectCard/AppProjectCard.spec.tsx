@@ -1,4 +1,5 @@
 import { withHomeProjectActionStatus } from '@src/lib/homeProjectActions'
+import { markProjectThumbnailWritten } from '@src/lib/projectThumbnailRevision'
 import AppProjectCard from '@src/components/AppProjectCard/AppProjectCard'
 import { PATHS } from '@src/lib/paths'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
@@ -516,6 +517,37 @@ describe('ProjectCard', () => {
     expect(projectActions.watchRemoteThumbnail).not.toHaveBeenCalled()
     expect(fileOperations.readFile).toHaveBeenCalledTimes(1)
     expect(createObjectURLMock).toHaveBeenCalledTimes(1)
+  })
+
+  test('shows a legacy local thumbnail until the generated artifact is available', async () => {
+    const projectPath = '/projects/old-cloud-title'
+    const artifactPath = `${projectPath}/.zoo/artifacts/thumbnail.png`
+    fileOperations.readFile
+      .mockRejectedValueOnce(new Error('ENOENT'))
+      .mockResolvedValue(new Uint8Array([1, 2, 3]))
+    createObjectURLMock
+      .mockReturnValueOnce('blob:legacy')
+      .mockReturnValueOnce('blob:artifact')
+    renderProjectCard({ project: cardProject('local') })
+
+    const image = await screen.findByRole('presentation')
+    expect(image).toHaveAttribute('src', 'blob:legacy')
+    expect(fileOperations.readFile).toHaveBeenNthCalledWith(1, artifactPath)
+    expect(fileOperations.readFile).toHaveBeenNthCalledWith(
+      2,
+      `${projectPath}/thumbnail.png`
+    )
+
+    act(() => markProjectThumbnailWritten(projectPath))
+
+    await waitFor(() =>
+      expect(screen.getByRole('presentation')).toHaveAttribute(
+        'src',
+        'blob:artifact'
+      )
+    )
+    expect(fileOperations.readFile).toHaveBeenNthCalledWith(3, artifactPath)
+    expect(revokeObjectURLMock).toHaveBeenCalledWith('blob:legacy')
   })
 
   test('requests a cold remote thumbnail and displays it when it arrives', () => {

@@ -3,9 +3,11 @@ import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import {
   createNewProjectDirectory,
   overwriteProjectTomlWithNewSettings,
+  writeLocalProjectThumbnail,
 } from '@src/lib/desktop'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { projectThumbnailRevision } from '@src/lib/projectThumbnailRevision'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
@@ -42,7 +44,7 @@ describe('createNewProjectDirectory', () => {
     createdProjectDirectoryPaths.length = 0
   })
 
-  it('creates project.toml title metadata for new projects', async () => {
+  it('creates project metadata and a default artifact ignore rule for new projects', async () => {
     const projectDirectoryPath = createTempDirectoryPath()
     createdProjectDirectoryPaths.push(projectDirectoryPath)
 
@@ -68,6 +70,11 @@ describe('createNewProjectDirectory', () => {
     expect(project.title).toBe('Human Project')
     expect(projectToml).toContain('default_file = "main.kcl"')
     expect(projectToml).toContain('title = "Human Project"')
+    expect(
+      await fsZds.readFile(fsZds.join(project.path, '.gitignore'), {
+        encoding: 'utf-8',
+      })
+    ).toBe('.zoo/artifacts\n')
   })
 
   it('can create project directories with separate project titles', async () => {
@@ -327,4 +334,43 @@ describe('createNewProjectDirectory', () => {
     )
     expect(writeFile).not.toHaveBeenCalled()
   })
+})
+
+it('writes a current local thumbnail without replacing existing Git ignore rules', async () => {
+  const projectPath = createTempDirectoryPath()
+  const thumbnail = fsZds.join(
+    projectPath,
+    '.zoo',
+    'artifacts',
+    'thumbnail.png'
+  )
+  const gitignore = fsZds.join(projectPath, '.gitignore')
+  const bytes = new Uint8Array([1, 2, 3])
+  await fsZds.mkdir(projectPath)
+  try {
+    const isCurrent = vi.fn(() => false).mockReturnValueOnce(true)
+    await writeLocalProjectThumbnail(
+      testFileOperations,
+      bytes,
+      projectPath,
+      isCurrent
+    )
+    expect(await fsZds.readFile(gitignore, { encoding: 'utf-8' })).toBe(
+      '.zoo/artifacts\n'
+    )
+    expect(await testFileOperations.exists(thumbnail)).toBe(false)
+    expect(projectThumbnailRevision(projectPath)).toBeUndefined()
+
+    await testFileOperations.writeFile(gitignore, '*.step\n')
+    await writeLocalProjectThumbnail(testFileOperations, bytes, projectPath)
+    expect(
+      Uint8Array.from(await testFileOperations.readFile(thumbnail))
+    ).toEqual(bytes)
+    expect(await fsZds.readFile(gitignore, { encoding: 'utf-8' })).toBe(
+      '*.step\n'
+    )
+    expect(projectThumbnailRevision(projectPath)).toBe(1)
+  } finally {
+    await fsZds.rm(projectPath, { recursive: true, force: true })
+  }
 })

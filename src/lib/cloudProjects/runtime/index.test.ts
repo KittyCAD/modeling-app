@@ -4,6 +4,7 @@ import { CLOUD_DIRECTORIES_FILE } from '@src/lib/cloudProjects/runtime/directori
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import { posix, win32 } from '@chainner/node-path'
 import * as api from '@src/lib/cloudProjects/runtime/api'
+import type * as Archive from '@src/lib/cloudProjects/runtime/archive'
 import { parseProjectArchive } from '@src/lib/cloudProjects/runtime/archive'
 import { createCloudProjectRuntime } from '@src/lib/cloudProjects/runtime'
 import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
@@ -23,7 +24,8 @@ vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
   createRemoteProject: vi.fn(),
   deleteRemoteProject: vi.fn(),
 }))
-vi.mock('@src/lib/cloudProjects/runtime/archive', () => ({
+vi.mock('@src/lib/cloudProjects/runtime/archive', async (original) => ({
+  ...(await original<typeof Archive>()),
   parseProjectArchive: vi.fn(),
 }))
 const remote = {
@@ -584,6 +586,72 @@ describe.each([
     )
   })
 
+  it('excludes the root preview from saves and publish deletion intent while retaining nested images', async () => {
+    const { fs } = setup()
+    const preview = new Uint8Array([1])
+    const nestedImage = new Uint8Array([2])
+    vi.mocked(parseProjectArchive).mockResolvedValueOnce([
+      { relativePath: 'main.kcl', data: encoder.encode('original') },
+      { relativePath: 'thumbnail.png', data: preview },
+      { relativePath: 'nested/thumbnail.png', data: nestedImage },
+    ])
+    const root = await fs.openProject('one')
+    const previewPath = paths.join(root, 'thumbnail.png')
+    expect(await fs.readFile(previewPath)).toEqual(preview)
+
+    await fs.withProject('one', async ({ backing }) => {
+      await backing.rm(previewPath)
+    })
+    await fs.withProject('one', async ({ backing, deletedPaths }) => {
+      expect(deletedPaths).toEqual([])
+      await backing.writeFile(previewPath, preview)
+    })
+
+    await fs.writeFile(paths.join(root, 'main.kcl'), encoder.encode('edited'))
+    expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        files: [
+          { relativePath: 'main.kcl', data: encoder.encode('edited') },
+          { relativePath: 'nested/thumbnail.png', data: nestedImage },
+        ],
+        deletedPaths: [],
+      })
+    )
+    await fs.rm(paths.join(root, 'nested/thumbnail.png'))
+    expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
+      expect.objectContaining({ deletedPaths: ['nested/thumbnail.png'] })
+    )
+  })
+
+  it('creates and mounts only the files included in the cloud upload', async () => {
+    const { fs } = setup()
+    vi.mocked(api.createRemoteProject).mockResolvedValueOnce(
+      remote as unknown as Awaited<ReturnType<typeof api.createRemoteProject>>
+    )
+    const main = { relativePath: 'main.kcl', data: encoder.encode('original') }
+    const nested = {
+      relativePath: 'nested/thumbnail.png',
+      data: new Uint8Array([2]),
+    }
+    const { path: root } = await fs.createProject('Local project', [
+      main,
+      { relativePath: 'thumbnail.png', data: new Uint8Array([1]) },
+      nested,
+    ])
+    expect(api.createRemoteProject).toHaveBeenCalledWith(
+      expect.anything(),
+      'Local project',
+      [main, nested, expect.objectContaining({ relativePath: 'project.toml' })],
+      {}
+    )
+    await expect(
+      fs.readFile(paths.join(root, 'thumbnail.png'))
+    ).rejects.toThrow('ENOENT')
+    expect(await fs.readFile(paths.join(root, 'nested/thumbnail.png'))).toEqual(
+      nested.data
+    )
+  })
+
   it('polls metadata without downloading unchanged project files', async () => {
     const { fs } = setup()
     await fs.openProject('one')
@@ -886,151 +954,6 @@ describe.each([
     expect(api.updateRemoteProject).toHaveBeenCalledOnce()
   })
 
-  it('includes a staged thumbnail in the next file save without another PUT', async () => {
-    const { fs } = setup()
-    const root = await fs.openProject('one')
-    vi.useFakeTimers()
-    const thumbnail = new Uint8Array([1, 2])
-    await fs.stageThumbnail(root, thumbnail)
-    thumbnail.fill(9)
-    expect(api.updateRemoteProject).not.toHaveBeenCalled()
-    await fs.writeFile(paths.join(root, 'main.kcl'), encoder.encode('edited'))
-    expect(api.updateRemoteProject).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        files: expect.arrayContaining([
-          { relativePath: 'thumbnail.png', data: new Uint8Array([1, 2]) },
-          { relativePath: 'main.kcl', data: encoder.encode('edited') },
-        ]),
-      })
-    )
-    await vi.advanceTimersByTimeAsync(3_000)
-    expect(api.updateRemoteProject).toHaveBeenCalledOnce()
-    expect(await fs.readFile(paths.join(root, 'thumbnail.png'))).toEqual(
-      new Uint8Array([1, 2])
-    )
-  })
-
-  it('defers the newest thumbnail until three seconds after typing stops', async () => {
-    const { fs } = setup()
-    const root = await fs.openProject('one')
-    vi.useFakeTimers()
-    await fs.stageThumbnail(root, new Uint8Array([1]))
-    await fs.stageThumbnail(root, new Uint8Array([2]))
-    await vi.advanceTimersByTimeAsync(2_000)
-    fs.editorChanged(paths.join(root, 'main.kcl'))
-    await vi.advanceTimersByTimeAsync(2_999)
-    expect(api.updateRemoteProject).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(1)
-    expect(api.updateRemoteProject).toHaveBeenCalledExactlyOnceWith(
-      expect.objectContaining({
-        files: expect.arrayContaining([
-          { relativePath: 'thumbnail.png', data: new Uint8Array([2]) },
-        ]),
-      })
-    )
-  })
-
-  it('keeps a thumbnail generated during an in-flight save for the next save', async () => {
-    const { fs } = setup()
-    const root = await fs.openProject('one')
-    vi.useFakeTimers()
-    const gate = Promise.withResolvers<typeof remote>()
-    vi.mocked(api.updateRemoteProject).mockReturnValueOnce(gate.promise)
-    await fs.stageThumbnail(root, new Uint8Array([1]))
-    const saving = fs.writeFile(
-      paths.join(root, 'main.kcl'),
-      encoder.encode('edited')
-    )
-    await vi.advanceTimersByTimeAsync(0)
-    expect(api.updateRemoteProject).toHaveBeenCalledOnce()
-    await fs.stageThumbnail(root, new Uint8Array([2]))
-    await vi.advanceTimersByTimeAsync(7_000)
-    expect(api.updateRemoteProject).toHaveBeenCalledOnce()
-    expect(fs.pending()).toBeGreaterThan(0)
-    gate.resolve({ ...remote, revision: '2' })
-    await saving
-    await vi.advanceTimersByTimeAsync(3_000)
-    expect(api.updateRemoteProject).toHaveBeenCalledTimes(2)
-    expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        files: expect.arrayContaining([
-          { relativePath: 'thumbnail.png', data: new Uint8Array([2]) },
-        ]),
-      })
-    )
-  })
-
-  it('does not upload again when the idle timer fires during a save that includes its thumbnail', async () => {
-    const { fs } = setup()
-    const root = await fs.openProject('one')
-    vi.useFakeTimers()
-    const gate = Promise.withResolvers<typeof remote>()
-    vi.mocked(api.updateRemoteProject).mockReturnValueOnce(gate.promise)
-    await fs.stageThumbnail(root, new Uint8Array([1]))
-    const saving = fs.writeFile(
-      paths.join(root, 'main.kcl'),
-      encoder.encode('edited')
-    )
-    await vi.advanceTimersByTimeAsync(7_000)
-    expect(api.updateRemoteProject).toHaveBeenCalledOnce()
-    gate.resolve({ ...remote, revision: '2' })
-    await saving
-    await vi.advanceTimersByTimeAsync(0)
-    expect(fs.pending()).toBe(0)
-    expect(api.updateRemoteProject).toHaveBeenCalledOnce()
-  })
-
-  it('cancels delayed thumbnail uploads before deleting a cloud project', async () => {
-    const { fs } = setup()
-    const root = await fs.openProject('one')
-    vi.useFakeTimers()
-    const gate = Promise.withResolvers<undefined>()
-    vi.mocked(api.deleteRemoteProject).mockReturnValueOnce(gate.promise)
-    await fs.stageThumbnail(root, new Uint8Array([1]))
-    const deleted = vi.fn()
-    const deleting = fs.deleteProject('one').then(deleted)
-    await vi.advanceTimersByTimeAsync(7_000)
-    expect(api.deleteRemoteProject).toHaveBeenCalledOnce()
-    expect(api.updateRemoteProject).not.toHaveBeenCalled()
-    expect(deleted).not.toHaveBeenCalled()
-    gate.resolve(undefined)
-    await deleting
-    expect(deleted).toHaveBeenCalledOnce()
-  })
-
-  it('flushes a pending thumbnail and cancels its timer when storage is disposed', async () => {
-    const { fs } = setup()
-    const root = await fs.openProject('one')
-    vi.useFakeTimers()
-    await fs.stageThumbnail(root, new Uint8Array([1]))
-    await fs.detach()
-    expect(api.updateRemoteProject).toHaveBeenCalledOnce()
-    await vi.advanceTimersByTimeAsync(3_000)
-    expect(api.updateRemoteProject).toHaveBeenCalledOnce()
-  })
-
-  it('retains a failed thumbnail upload for explicit retry', async () => {
-    const { fs } = setup()
-    const root = await fs.openProject('one')
-    vi.useFakeTimers()
-    await fs.stageThumbnail(root, new Uint8Array([3]))
-    vi.mocked(api.updateRemoteProject).mockRejectedValueOnce(
-      new Error('Offline')
-    )
-    await vi.advanceTimersByTimeAsync(3_000)
-    expect(fs.saves.value.get('one')?.state).toBe('failed')
-    await fs.retry('one')
-    expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        files: expect.arrayContaining([
-          { relativePath: 'thumbnail.png', data: new Uint8Array([3]) },
-        ]),
-      })
-    )
-    await vi.advanceTimersByTimeAsync(3_000)
-    expect(api.updateRemoteProject).toHaveBeenCalledTimes(2)
-  })
-
   it('persists nested directory operations and exact deletion intent through raw fs-zds calls', async () => {
     const { fs, diskRemove } = setup()
     const root = await fs.openProject('one')
@@ -1116,58 +1039,42 @@ describe.each([
     expect(fs.pending()).toBe(0)
   })
 
-  it.each([false, true])(
-    'acknowledges an identical rejected upload without discarding the next edit (thumbnail: %s)',
-    async (thumbnail) => {
-      vi.useFakeTimers()
-      const { fs } = setup()
-      const root = await fs.openProject('one')
-      const file = paths.join(root, 'main.kcl')
-      const gate = Promise.withResolvers<typeof remote>()
-      vi.mocked(api.updateRemoteProject)
-        .mockReturnValueOnce(gate.promise)
-        .mockResolvedValue({ ...remote, revision: '4' })
-      const reconciled = vi.fn()
-      fs.subscribeReconciled(reconciled)
-      if (thumbnail)
-        await fs.stageThumbnail(root, new Uint8Array([0, 255, 128]))
-      const first = fs.writeFile(file, encoder.encode('first committed shape'))
-      const next = fs.writeFile(file, encoder.encode('newer committed shape'))
-      await vi.advanceTimersByTimeAsync(7_000)
-      expect(api.updateRemoteProject).toHaveBeenCalledTimes(1)
-      vi.mocked(api.getRemoteProject).mockResolvedValue({
-        ...remote,
-        revision: '3',
-      })
-      vi.mocked(parseProjectArchive).mockResolvedValue([
-        {
-          relativePath: 'main.kcl',
-          data: encoder.encode('first committed shape'),
-        },
-        ...(thumbnail
-          ? [
-              {
-                relativePath: 'thumbnail.png',
-                data: new Uint8Array([0, 255, 128]),
-              },
-            ]
-          : []),
-      ])
-      gate.reject(new api.CloudApiError(409, 'Already uploaded'))
-      await Promise.all([first, next])
-      await vi.advanceTimersByTimeAsync(0)
-      expect(reconciled).not.toHaveBeenCalled()
-      if (thumbnail)
-        expect(await fs.readFile(paths.join(root, 'thumbnail.png'))).toEqual(
-          new Uint8Array([0, 255, 128])
-        )
-      expect(await fs.readFile(file, 'utf8')).toBe('newer committed shape')
-      expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
-        expect.objectContaining({ expectedRevision: '3' })
-      )
-      expect(fs.saves.value.get('one')?.state).toBe('saved')
-    }
-  )
+  it('acknowledges a saved revision with a server preview without discarding the next edit', async () => {
+    vi.useFakeTimers()
+    const { fs } = setup()
+    const root = await fs.openProject('one')
+    const file = paths.join(root, 'main.kcl')
+    const gate = Promise.withResolvers<typeof remote>()
+    vi.mocked(api.updateRemoteProject)
+      .mockReturnValueOnce(gate.promise)
+      .mockResolvedValue({ ...remote, revision: '4' })
+    const reconciled = vi.fn()
+    fs.subscribeReconciled(reconciled)
+    const first = fs.writeFile(file, encoder.encode('first committed shape'))
+    const next = fs.writeFile(file, encoder.encode('newer committed shape'))
+    await vi.advanceTimersByTimeAsync(7_000)
+    expect(api.updateRemoteProject).toHaveBeenCalledTimes(1)
+    vi.mocked(api.getRemoteProject).mockResolvedValue({
+      ...remote,
+      revision: '3',
+    })
+    vi.mocked(parseProjectArchive).mockResolvedValue([
+      {
+        relativePath: 'main.kcl',
+        data: encoder.encode('first committed shape'),
+      },
+      { relativePath: 'thumbnail.png', data: new Uint8Array([1]) },
+    ])
+    gate.reject(new api.CloudApiError(409, 'Already uploaded'))
+    await Promise.all([first, next])
+    await vi.advanceTimersByTimeAsync(0)
+    expect(reconciled).not.toHaveBeenCalled()
+    expect(await fs.readFile(file, 'utf8')).toBe('newer committed shape')
+    expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
+      expect.objectContaining({ expectedRevision: '3' })
+    )
+    expect(fs.saves.value.get('one')?.state).toBe('saved')
+  })
 
   it.each(['same', 'different'] as const)(
     'adopts the cloud snapshot after a lost acknowledgement and conflict (%s contents)',
@@ -1190,8 +1097,8 @@ describe.each([
       vi.mocked(parseProjectArchive).mockResolvedValue([
         { relativePath: 'main.kcl', data: encoder.encode(cloudCode) },
         {
-          relativePath: 'nested/new.kcl',
-          data: encoder.encode('remote addition'),
+          relativePath: 'nested/thumbnail.png',
+          data: new Uint8Array([7]),
         },
       ])
       const gate = Promise.withResolvers<typeof remote>()
@@ -1206,17 +1113,13 @@ describe.each([
       await vi.waitFor(() =>
         expect(api.updateRemoteProject).toHaveBeenCalledTimes(2)
       )
-      vi.useFakeTimers()
-      await fs.stageThumbnail(root, new Uint8Array([99]))
-      await vi.advanceTimersByTimeAsync(7_000)
       gate.reject(new api.CloudApiError(409, 'Revision changed'))
       await retry
       await canceled
-      await vi.advanceTimersByTimeAsync(7_000)
       expect(await fs.readFile(file, 'utf8')).toBe(cloudCode)
       expect(
-        await fs.readFile(paths.join(root, 'nested/new.kcl'), 'utf8')
-      ).toBe('remote addition')
+        await fs.readFile(paths.join(root, 'nested/thumbnail.png'))
+      ).toEqual(new Uint8Array([7]))
       expect(fs.saves.value.get('one')?.state).toBe('saved')
       expect(reconciled).toHaveBeenCalledOnce()
       expect(api.updateRemoteProject).toHaveBeenCalledTimes(2)
@@ -1224,7 +1127,6 @@ describe.each([
         expect.objectContaining({ expectedRevision: '1' })
       )
       expect(diskWrite).not.toHaveBeenCalled()
-      vi.useRealTimers()
       await fs.writeFile(file, encoder.encode('fresh edit after recovery'))
       expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
         expect.objectContaining({ expectedRevision: '3' })
@@ -1232,7 +1134,7 @@ describe.each([
     }
   )
 
-  it('does not stage stale thumbnails while a conflict snapshot is downloading', async () => {
+  it('rejects edits while a conflict snapshot is downloading', async () => {
     const { fs } = setup()
     const root = await fs.openProject('one')
     const gate = Promise.withResolvers<ArrayBuffer>()
@@ -1249,20 +1151,14 @@ describe.each([
     await vi.waitFor(() =>
       expect(api.downloadRemoteProjectArchive).toHaveBeenCalledTimes(2)
     )
-    await expect(fs.stageThumbnail(root, new Uint8Array([99]))).rejects.toThrow(
-      'being reconciled'
-    )
     await expect(
       fs.writeFile(
         paths.join(root, 'main.kcl'),
         encoder.encode('typed during recovery')
       )
     ).rejects.toThrow('Retry before editing')
-    vi.useFakeTimers()
-    await vi.advanceTimersByTimeAsync(7_000)
     gate.resolve(new ArrayBuffer(0))
     await saving
-    await vi.advanceTimersByTimeAsync(7_000)
     expect(api.updateRemoteProject).toHaveBeenCalledOnce()
   })
 

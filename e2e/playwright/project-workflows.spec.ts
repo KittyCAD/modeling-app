@@ -11,7 +11,6 @@ import { expect, test as appTest } from '@e2e/playwright/zoo-test'
 import { test as browserTest } from '@e2e/playwright/base-test'
 import { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
 import { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
-import { applyTestSceneMode } from '@e2e/playwright/fixtures/fixtureSetup'
 import { doAndWaitForImageDiff } from '@e2e/playwright/lib/imageAssertions'
 import { waitForAppLoad } from '@e2e/playwright/lib/appSetup'
 import { uploadedProject } from '@e2e/playwright/lib/cloudStorageFixture'
@@ -24,8 +23,6 @@ import {
   pauseAppClock,
 } from '@e2e/playwright/lib/appTestUtils'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
-import { IS_PLAYWRIGHT_KEY } from '@src/lib/constants'
-import { PNG } from 'pngjs'
 
 const test = process.env.TARGET === 'web' ? browserTest : appTest
 
@@ -44,33 +41,6 @@ async function openExistingSketch(toolbar: ToolbarFixture, name: string) {
   await toolbar.openFeatureTreePane()
   await (await toolbar.getFeatureTreeOperation(name, 0)).dblclick()
   await expect(toolbar.exitSketchBtn).toBeEnabled()
-}
-
-async function flushEditorAndThumbnailSaves(page: Page) {
-  await page.evaluate(() => window.app.singletons.kclManager.flushWriteToFile())
-  await installPausedClock(page)
-  await page.clock.runFor(7_000)
-  await page.clock.resume()
-  await expect(
-    page
-      .getByTestId('app-header')
-      .getByRole('status')
-      .filter({ hasText: 'Saving...' })
-  ).not.toBeAttached()
-}
-
-async function expectStoredThumbnail(
-  storage: Awaited<ReturnType<typeof prepareStorage>>,
-  root: string
-) {
-  await expect
-    .poll(() =>
-      storage.read(root, 'thumbnail.png').then(
-        (contents) => Boolean(contents),
-        () => false
-      )
-    )
-    .toBe(true)
 }
 
 async function createThroughHome(
@@ -108,75 +78,6 @@ async function expectEditor(page: Page, code: string) {
   await expect(page.locator('.cm-content').first()).toHaveText(code, {
     useInnerText: true,
   })
-}
-
-for (const localRenderer of [false, true]) {
-  test(
-    `frames the thumbnail after reopening with ${localRenderer ? 'local rendering' : 'streaming'}`,
-    {
-      tag: localRenderer ? '@web' : ['@web', '@streamRenderer'],
-    },
-    async ({ page, context }, testInfo) => {
-      const storage = await prepareStorage('cloud', page, context, testInfo, {
-        modeling: true,
-      })
-      const scene = new SceneFixture(page, localRenderer)
-      const title = 'Thumbnail framing'
-      const root = await storage.seed(title, solidCode)
-      await storage.refresh()
-      const cardThumbnail = storage.home.projectCard
-        .filter({ hasText: title })
-        .locator('img')
-      await expect(cardThumbnail).toHaveJSProperty('naturalWidth', 1)
-      await applyTestSceneMode(page, localRenderer)
-      await storage.home.openProject(title)
-      const project = storage.remote.projects.find(({ id }) =>
-        root.endsWith(id)
-      )
-      if (!project) throw new Error('Missing project')
-      await scene.waitForModelReady()
-      const editedCode = `${solidCode}appearance(body, color = "#ff00dd")\n`
-      await editThroughUI(page, editedCode)
-      await expect.poll(() => storage.read(root)).toBe(editedCode)
-      await flushEditorAndThumbnailSaves(page)
-      await expectStoredThumbnail(storage, root)
-      await storage.goHome()
-      const revisionBeforeReopening = project.revision
-
-      // Exercise the same projection and isometric fit as a normal reopen.
-      // The fixture's usual zoom-only path fits the local camera synchronously.
-      await page.evaluate(
-        (key) => localStorage.removeItem(key),
-        IS_PLAYWRIGHT_KEY
-      )
-      await storage.home.openProject(title)
-      await scene.waitForModelReady()
-      await expect
-        .poll(() => project.revision, { timeout: 15_000 })
-        .not.toBe(revisionBeforeReopening)
-      await storage.goHome()
-
-      const thumbnail = project.files['thumbnail.png']
-      if (!Buffer.isBuffer(thumbnail)) throw new Error('Missing reopened PNG')
-      await expect(cardThumbnail).toHaveAttribute(
-        'src',
-        `data:image/png;base64,${thumbnail.toString('base64')}`
-      )
-      await expect(cardThumbnail).toHaveJSProperty('naturalWidth', 1280)
-      const image = PNG.sync.read(thumbnail)
-      expect([image.width, image.height]).toEqual([1280, 720])
-      let bodyPixels = 0
-      for (let index = 0; index < image.data.length; index += 4) {
-        const red = image.data[index]
-        const green = image.data[index + 1]
-        const blue = image.data[index + 2]
-        const alpha = image.data[index + 3]
-        // Magenta identifies the solid through shading in either renderer.
-        if (alpha > 0 && red - green > 30 && blue - green > 30) bodyPixels++
-      }
-      expect(bodyPixels / (image.width * image.height)).toBeGreaterThan(0.08)
-    }
-  )
 }
 
 for (const cached of [false, true]) {
@@ -801,8 +702,6 @@ for (const kind of storageKinds) {
         )
         await scene.settled()
         await openExistingSketch(toolbar, 'profile')
-        await flushEditorAndThumbnailSaves(page)
-        await expectStoredThumbnail(storage, root)
         const savedBefore = await storage.read(root)
         const uploadsBefore = storage.remote.uploads.length
         const revisionBefore = storage.remote.projects.find((project) =>
@@ -988,15 +887,10 @@ for (const kind of storageKinds) {
           initialCode
         )
         await scene.settled()
-        await flushEditorAndThumbnailSaves(page)
-        // Prove thumbnail generation is working before asserting that a refresh skips it.
-        await expectStoredThumbnail(storage, root)
         await openExistingSketch(toolbar, 'profile')
         await expect(
           page.locator('[data-handle="sketch-point-handle"]')
         ).toHaveCount(2)
-        // Drain initial rendering and thumbnail work before measuring a refresh.
-        await flushEditorAndThumbnailSaves(page)
         const uploadsBefore = storage.remote.uploads.length
         const updatedCode = initialCode.replace(
           '\n}',
@@ -1020,8 +914,7 @@ for (const kind of storageKinds) {
         await expect(toolbar.exitSketchBtn).toBeEnabled()
         // No re-entering the sketch and no new insertion should be required.
         await expect.poll(() => storage.read(root)).toBe(updatedCode)
-        // A read-only refresh must not generate another cloud revision by
-        // uploading a thumbnail after the capture and save debounce timers.
+        // A read-only refresh must not create another cloud revision.
         await pauseAppClock(page)
         await page.clock.runFor(7_000)
         await expect(

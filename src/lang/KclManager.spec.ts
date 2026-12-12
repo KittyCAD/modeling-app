@@ -2,6 +2,7 @@ import type { SettingsActorType } from '@src/machines/settingsMachine'
 import { effect, signal } from '@preact/signals-core'
 import { createProjectForTest, loadWasm } from '@src/unitTestUtils'
 import * as screenshot from '@src/lib/screenshot'
+import { CLOUD_PROJECT_ROOT } from '@src/lib/cloudProjects/runtime/paths'
 import * as desktop from '@src/lib/desktop'
 import * as wasmRuntime from '@src/lib/wasmRuntime'
 import { projectFsManager } from '@src/lang/std/fileSystemManager'
@@ -1666,7 +1667,7 @@ describe('KclManager live operation updates', () => {
       await project.reloadFilesFromStorage(() => app.project === project)
       expect(editor.code).toBe('width = 2')
       expect(open).toHaveBeenCalledOnce()
-      expect(schedule).toHaveBeenCalledWith(false, { updateThumbnail: false })
+      expect(schedule).toHaveBeenCalledWith(false)
       expect(execute).toHaveBeenCalledOnce()
       expect(write).not.toHaveBeenCalled()
     } finally {
@@ -1735,10 +1736,7 @@ describe('KclManager live operation updates', () => {
           ])
         )
         expect(editor.code).toBe(dirty ? 'local draft' : 'downloaded source')
-        if (connected)
-          expect(execute).toHaveBeenCalledWith(editor.code, {
-            updateThumbnail: false,
-          })
+        if (connected) expect(execute).toHaveBeenCalledWith(editor.code)
         else expect(execute).not.toHaveBeenCalled()
         expect(write).not.toHaveBeenCalled()
       } finally {
@@ -1751,13 +1749,21 @@ describe('KclManager live operation updates', () => {
   )
 
   it.each([
-    { cloud: false, localRenderer: false },
-    { cloud: true, localRenderer: false },
-    { cloud: false, localRenderer: true },
-    { cloud: true, localRenderer: true },
-  ])(
-    'routes generated thumbnails through the project session (cloud: $cloud, local renderer: $localRenderer)',
-    async ({ cloud, localRenderer }) => {
+    { storage: 'files', localRenderer: false, cloudPath: false },
+    { storage: 'files', localRenderer: true, cloudPath: false },
+    { storage: 'snapshot', localRenderer: false, cloudPath: false },
+    { storage: 'files', localRenderer: true, cloudPath: true },
+  ] as const)(
+    'captures foreground thumbnails only for local storage ($storage, local renderer: $localRenderer, cloud path: $cloudPath)',
+    async ({ storage, localRenderer, cloudPath }) => {
+      const originalFs = { ...fsZds }
+      Object.assign(fsZds, {
+        resolve: posix.resolve.bind(posix),
+        join: posix.join.bind(posix),
+        relative: posix.relative.bind(posix),
+        dirname: posix.dirname.bind(posix),
+        sep: posix.sep,
+      })
       const { app } = createKclManagerTestHarness()
       const originalDirectory = projectFsManager.dir
       const thumbnail = vi
@@ -1767,10 +1773,9 @@ describe('KclManager live operation updates', () => {
         .spyOn(app.projectSession.textFileIO, 'read')
         .mockResolvedValue('')
       try {
-        const metadata = {
-          ...createProjectForTest('/project'),
-          cloudProjectId: cloud ? 'remote' : undefined,
-        }
+        const metadata = createProjectForTest(
+          cloudPath ? `${CLOUD_PROJECT_ROOT}/project` : '/project'
+        )
         const project = await app.openProject(metadata)
         const editor = await project.openEditor(
           metadata.default_file,
@@ -1778,11 +1783,12 @@ describe('KclManager live operation updates', () => {
           '',
           false
         )
-        const writeThumbnail = vi.fn(async () => {})
         editor.systemDeps.projectSession = {
-          storageFor: (path) => app.projectSession.storageFor(path),
+          storageFor: (path) => ({
+            ...app.projectSession.storageFor(path),
+            externalChanges: storage,
+          }),
           editorChanged: vi.fn(),
-          writeThumbnail,
         }
         projectFsManager.dir = metadata.path
         editor.engineCommandManager.started = true
@@ -1800,21 +1806,18 @@ describe('KclManager live operation updates', () => {
           renderer.isLoadedSceneCurrent.mockReturnValue(true)
           editor.sceneInfra.localRenderer = renderer
         }
-        const edit = (code: string) => setEditorBuffer(editor, code)
-        const onExecutionDone = vi.fn(() => {
-          expect(editor.isExecuting).toBe(false)
-        })
-        editor.addEventListener('execution-done', onExecutionDone)
-        edit('@settings(kclVersion = 3.0)\nwidth = 1\n')
+
+        setEditorBuffer(editor, '@settings(kclVersion = 3.0)\nwidth = 1\n')
         const framingStarted = Promise.withResolvers<undefined>()
         const framing = Promise.withResolvers<undefined>()
         const frameScene = vi.fn(() => {
           framingStarted.resolve(undefined)
           return framing.promise
         })
+        const canCapture = storage === 'files' && !cloudPath
         const execution = editor.executeAst({
           ast: createEmptyAst(),
-          executionId: 101,
+          updateThumbnail: canCapture ? undefined : true,
           frameScene,
         })
         try {
@@ -1825,51 +1828,43 @@ describe('KclManager live operation updates', () => {
           framing.resolve(undefined)
           await execution
         }
-        expect(onExecutionDone).toHaveBeenCalledOnce()
-        const capture = editor.captureProjectThumbnail
-        expect(capture).toEqual(expect.any(Function))
+
+        if (!canCapture) {
+          expect(editor.captureProjectThumbnail).toBeUndefined()
+          expect(thumbnail).not.toHaveBeenCalled()
+          return
+        }
+
         if (localRenderer) {
           expect(thumbnail).not.toHaveBeenCalled()
-          capture?.(document.createElement('canvas'))
+          editor.captureProjectThumbnail?.(document.createElement('canvas'))
         }
         expect(thumbnail).toHaveBeenCalledExactlyOnceWith(
-          expect.objectContaining({ writeThumbnail: expect.any(Function) })
+          expect.objectContaining({ projectPath: metadata.path })
         )
-        const { isCurrent, writeThumbnail: capturedWriter } =
-          thumbnail.mock.calls[0][0]
-        const image = new Uint8Array([0, 128, 255])
-        await capturedWriter?.(metadata.path, image)
-        expect(writeThumbnail).toHaveBeenCalledWith(metadata.path, image)
+        const { isCurrent } = thumbnail.mock.calls[0][0]
         expect(isCurrent()).toBe(true)
+
         thumbnail.mockClear()
         await editor.executeAst({ ast: createEmptyAst() })
         expect(thumbnail).not.toHaveBeenCalled()
         expect(editor.captureProjectThumbnail).toBeUndefined()
-        edit('@settings(kclVersion = 3.0)\nwidth = 2\n')
         await editor.executeAst({
           ast: createEmptyAst(),
-          updateThumbnail: false,
+          updateThumbnail: true,
         })
-        expect(thumbnail).not.toHaveBeenCalled()
-        expect(editor.captureProjectThumbnail).toBeUndefined()
-        editor.path = '/project/other.kcl'
-        expect(isCurrent()).toBe(false)
-        await editor.executeAst({ ast: createEmptyAst() })
-        expect(thumbnail).not.toHaveBeenCalled()
-        project.projectIORefSignal.value = {
-          ...metadata,
-          default_file: editor.path,
-        }
-        edit('@settings(kclVersion = 3.0)\nwidth = 3\n')
-        await editor.executeAst({ ast: createEmptyAst() })
         if (localRenderer)
           editor.captureProjectThumbnail?.(document.createElement('canvas'))
         expect(thumbnail).toHaveBeenCalledOnce()
+
+        editor.path = '/project/other.kcl'
+        expect(isCurrent()).toBe(false)
       } finally {
         projectFsManager.dir = originalDirectory
         thumbnail.mockRestore()
         read.mockRestore()
         await app.dispose()
+        Object.assign(fsZds, originalFs)
       }
     }
   )
@@ -2883,15 +2878,13 @@ describe('KclManager diagnostics', () => {
       shouldResetCamera: false,
       shouldWriteToDisk: false,
     })
-    kclManager.scheduleCurrentCodeExecution(false, { updateThumbnail: false })
+    kclManager.scheduleCurrentCodeExecution(false)
 
     await vi.advanceTimersByTimeAsync(999)
     expect(executeCodeSpy).not.toHaveBeenCalled()
 
     await vi.advanceTimersByTimeAsync(1)
-    expect(executeCodeSpy).toHaveBeenCalledExactlyOnceWith('latest', {
-      updateThumbnail: false,
-    })
+    expect(executeCodeSpy).toHaveBeenCalledExactlyOnceWith('latest', {})
   })
 
   it('flushes a pending direct editor execution before starting a sketch', async () => {
@@ -3766,7 +3759,6 @@ describe('KclManager diagnostics', () => {
       const storage = app.projectSession.storageFor('/tmp/project')
       kclManager.systemDeps.projectSession = {
         editorChanged: app.projectSession.editorChanged,
-        writeThumbnail: app.projectSession.writeThumbnail,
         storageFor: () => ({
           ...storage,
           externalChanges: snapshotStorage ? 'snapshot' : 'files',
@@ -3798,7 +3790,6 @@ describe('KclManager diagnostics', () => {
     const storage = app.projectSession.storageFor('/project')
     kclManager.systemDeps.projectSession = {
       editorChanged: app.projectSession.editorChanged,
-      writeThumbnail: app.projectSession.writeThumbnail,
       storageFor: () => ({
         ...storage,
         writeAvailability: signal({ writable: false, reason: 'Read only' }),

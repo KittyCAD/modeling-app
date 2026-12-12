@@ -55,7 +55,6 @@ function createProjectSession(
     deleteEntry: vi.fn(async () => undefined),
     applyStorageSnapshot: vi.fn(async () => {}),
     editorChanged: vi.fn(),
-    writeThumbnail: vi.fn(async () => {}),
     refreshProject: vi.fn(async () => undefined),
     openFile: vi.fn(async () => undefined),
     rename: vi.fn(async () => undefined),

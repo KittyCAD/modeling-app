@@ -42,7 +42,6 @@ vi.mock('@src/lib/fs-zds', () => ({
 }))
 vi.mock('@src/lib/desktop', () => ({
   getProjectInfo: vi.fn(),
-  writeProjectThumbnailFile: vi.fn(async () => {}),
 }))
 vi.mock('@src/lib/activeTextFile', () => ({
   flushActiveTextFileWrite: vi.fn(async () => {}),
@@ -292,22 +291,14 @@ describe('direct project session file actions', () => {
       }
     }
   )
-  it('stages cloud thumbnails and forwards editor activity without file writes', async () => {
-    const stageThumbnail = vi.fn(async () => {})
+  it('forwards editor activity only for cloud projects', async () => {
     const editorChanged = vi.fn()
     const s = await setup({
       root: '/cloud',
-      stageThumbnail,
       editorChanged,
     } as unknown as CloudStorageService)
-    const bytes = new Uint8Array([1, 2])
-    await s.session.writeThumbnail('/cloud/project', bytes)
     s.session.editorChanged('/cloud/project/main.kcl')
     s.session.editorChanged('/local/main.kcl')
-    expect(stageThumbnail).toHaveBeenCalledExactlyOnceWith(
-      '/cloud/project',
-      bytes
-    )
     expect(editorChanged).toHaveBeenCalledExactlyOnceWith(
       '/cloud/project/main.kcl'
     )
@@ -609,7 +600,6 @@ function storageForTest(): ProjectStorage {
     refresh: vi.fn(async () => undefined),
     retry: vi.fn(async () => {}),
     editorChanged: vi.fn(),
-    writeThumbnail: vi.fn(async () => {}),
   }
 }
 it('releases captured watchers when a watch is replaced, removed, or the session is disposed', async () => {

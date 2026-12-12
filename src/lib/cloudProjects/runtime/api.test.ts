@@ -68,10 +68,11 @@ function projectResponse(projectId: string, revision: string) {
 
 describe('cloud upload HTTP contract (mocked fetch)', () => {
   test.each(['create', 'update'] as const)(
-    'uploads %s project files as octet-stream with their paths and bytes intact',
+    'uploads %s project files as octet-stream, excluding the root thumbnail',
     async (operation) => {
       const files = [
         ...projectFiles(),
+        projectFile('assets/thumbnail.png', 'user attachment'),
         ...['png', 'jpg', 'jpeg', 'webp', 'step', 'unknown'].map(
           (extension) => ({
             relativePath: `assets/part.${extension}`,
@@ -84,9 +85,13 @@ describe('cloud upload HTTP contract (mocked fetch)', () => {
       )
       vi.stubGlobal('fetch', fetchMock)
       const config = { enabled: true, baseUrl: 'https://api.dev.zoo.dev' }
+      const sourceFiles = [
+        ...files,
+        projectFile('.\\thumbnail.png', 'previous preview'),
+      ]
 
       if (operation === 'create') {
-        await createRemoteProject(config, '/projects/bracket', files)
+        await createRemoteProject(config, '/projects/bracket', sourceFiles)
       } else {
         await updateRemoteProject({
           config,
@@ -96,7 +101,7 @@ describe('cloud upload HTTP contract (mocked fetch)', () => {
             description: '',
             category_ids: [],
           },
-          files,
+          files: sourceFiles,
         })
       }
 
@@ -351,7 +356,10 @@ describe('cloud upload HTTP contract (mocked fetch)', () => {
     }
   )
 
-  test('omits deletion intent when no deleted paths are provided', async () => {
+  test.each([
+    { name: 'no deleted paths', deletedPaths: [] },
+    { name: 'only a root thumbnail', deletedPaths: ['.\\thumbnail.png'] },
+  ])('omits deletion intent for $name', async ({ deletedPaths }) => {
     let uploadedBody: Record<string, unknown> | undefined
     vi.stubGlobal(
       'fetch',
@@ -371,7 +379,7 @@ describe('cloud upload HTTP contract (mocked fetch)', () => {
       },
       files: projectFiles(),
       expectedRevision: 'rev-1',
-      deletedPaths: [],
+      deletedPaths,
     })
 
     expect(uploadedBody).not.toHaveProperty('deleted_paths')
@@ -397,12 +405,19 @@ describe('cloud upload HTTP contract (mocked fetch)', () => {
       },
       files: projectFiles(),
       expectedRevision: 'rev-1',
-      deletedPaths: ['old/part.kcl', 'obsolete.kcl', 'obsolete.kcl'],
+      deletedPaths: [
+        'old/part.kcl',
+        'obsolete.kcl',
+        'obsolete.kcl',
+        'thumbnail.png',
+        'old\\thumbnail.png',
+      ],
     })
 
     expect(uploadedBody?.deleted_paths).toEqual([
       'obsolete.kcl',
       'old/part.kcl',
+      'old/thumbnail.png',
     ])
   })
 })

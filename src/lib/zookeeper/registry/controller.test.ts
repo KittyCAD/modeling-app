@@ -1,4 +1,5 @@
 import { createProjectForTest } from '@src/lib/projectTestUtils'
+import { posix } from '@chainner/node-path'
 import fsZds from '@src/lib/fs-zds'
 import { waitFor } from '@testing-library/react'
 import { signal, type Signal } from '@preact/signals-core'
@@ -8,6 +9,8 @@ import type { ZookeeperManagerActor } from '@src/lib/zookeeper/zookeeperManagerM
 import type { BulkFileWriteProgress } from '@src/lib/zookeeper/projectFiles'
 import { parseCloudProjectToolChange } from '@src/lib/zookeeper/cloudProjectTools'
 import type * as ProjectFilesModule from '@src/lib/projectSession/projectFiles'
+import type * as DesktopModule from '@src/lib/desktop'
+import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import { S } from '@src/machines/utils'
 import toast from 'react-hot-toast'
 import { NIL as uuidNIL } from 'uuid'
@@ -22,6 +25,10 @@ const projectFilesMocks = vi.hoisted(() => ({
   collect: vi.fn(),
 }))
 
+const thumbnailMocks = vi.hoisted(() => ({
+  write: vi.fn(async () => {}),
+}))
+
 const workerMocks = vi.hoisted(() => ({
   histories: [] as Array<{
     dispose: ReturnType<typeof vi.fn>
@@ -33,6 +40,7 @@ const workerMocks = vi.hoisted(() => ({
     hasPendingRequests: boolean
     fileWriteProgress: Signal<BulkFileWriteProgress | undefined>
     onQueueIdle: () => void
+    onDetachedThumbnailNeeded: () => void
     dispose: ReturnType<typeof vi.fn>
     handleActorSnapshot: ReturnType<typeof vi.fn>
     reset: ReturnType<typeof vi.fn>
@@ -53,6 +61,11 @@ vi.mock(
 vi.mock('@src/lib/projectSession/projectFiles', async (importOriginal) => ({
   ...(await importOriginal<typeof ProjectFilesModule>()),
   collectProjectFiles: projectFilesMocks.collect,
+}))
+
+vi.mock('@src/lib/desktop', async (importOriginal) => ({
+  ...(await importOriginal<typeof DesktopModule>()),
+  writeLocalProjectThumbnail: thumbnailMocks.write,
 }))
 
 vi.mock('@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory', () => ({
@@ -77,12 +90,17 @@ vi.mock(
         undefined
       )
       readonly onQueueIdle: () => void
+      readonly onDetachedThumbnailNeeded: () => void
       readonly dispose = vi.fn(async () => undefined)
       readonly handleActorSnapshot = vi.fn()
       readonly reset = vi.fn(async () => undefined)
 
-      constructor(deps: { onQueueIdle: () => void }) {
+      constructor(deps: {
+        onQueueIdle: () => void
+        onDetachedThumbnailNeeded: () => void
+      }) {
         this.onQueueIdle = deps.onQueueIdle
+        this.onDetachedThumbnailNeeded = deps.onDetachedThumbnailNeeded
         workerMocks.processors.push(this)
       }
     },
@@ -204,6 +222,7 @@ function createHarness({
   initialProjectId = projectId,
   storeGet = Promise.resolve(undefined),
   cloudProjectId,
+  renderBackgroundThumbnail,
 }: {
   actorState?: TestState
   actorContext?: Partial<SnapshotContext>
@@ -211,6 +230,7 @@ function createHarness({
   initialProjectId?: string | undefined
   storeGet?: Promise<string | undefined>
   cloudProjectId?: string
+  renderBackgroundThumbnail?: ZookeeperSessionControllerDependencies['renderBackgroundThumbnail']
 } = {}) {
   const actor = new TestActor()
   actor.setSnapshot(actorState, actorContext)
@@ -267,8 +287,12 @@ function createHarness({
   const readFolders = vi.fn(async () => undefined)
   const fileExists = vi.fn(async () => true)
   const navigateToFile = vi.fn(async (_data: unknown) => undefined)
+  const externalChanges = signal<ProjectStorage['externalChanges']>(
+    cloudProjectId ? 'snapshot' : 'files'
+  )
   const dependencies = {
     apiToken,
+    renderBackgroundThumbnail,
     billing: { send: billingSend },
     conversationStore,
     fileOperations: {
@@ -283,6 +307,8 @@ function createHarness({
       refreshProject: readFolders,
       openFile: navigateToFile,
       storageFor: () => ({
+        externalChanges: externalChanges.peek(),
+        writeAvailability: signal({ writable: true }),
         refresh: (isCurrent: () => boolean, revision?: string) =>
           refreshProject(cloudProjectId!, isCurrent, revision),
       }),
@@ -303,6 +329,7 @@ function createHarness({
     controller,
     conversationStore,
     executingEditor,
+    externalChanges,
     kclManager,
     project,
     projectSignal,
@@ -370,6 +397,48 @@ describe('Zookeeper session controller', () => {
       expect(workerMocks.histories[0].handleActorSnapshot).toHaveBeenCalled()
       expect(workerMocks.processors[0].handleActorSnapshot).toHaveBeenCalled()
       expect(h.refreshProject).not.toHaveBeenCalled()
+    }
+  )
+
+  it.each(['local', 'cloud', 'changed backing'] as const)(
+    'renders thumbnails only while the edited project has local storage (%s)',
+    async (scenario) => {
+      vi.spyOn(fsZds, 'resolve').mockImplementation((path) =>
+        posix.resolve(path)
+      )
+      vi.spyOn(fsZds, 'relative').mockImplementation((root, path) =>
+        posix.relative(root, path)
+      )
+      const bytes = new Uint8Array([1, 2])
+      const gate = Promise.withResolvers<Uint8Array>()
+      const render = vi.fn(() => gate.promise)
+      const h = createHarness({
+        cloudProjectId: scenario === 'cloud' ? 'remote-one' : undefined,
+        renderBackgroundThumbnail: render,
+      })
+      const processor = workerMocks.processors[0]
+      processor.hasPendingRequests = true
+      processor.onDetachedThumbnailNeeded()
+      h.actor.emit('ready', { lastMessageType: 'end_of_stream' })
+      expect(render).not.toHaveBeenCalled()
+
+      processor.hasPendingRequests = false
+      processor.onQueueIdle()
+      expect(render).toHaveBeenCalledTimes(scenario === 'cloud' ? 0 : 1)
+
+      if (scenario === 'changed backing') h.externalChanges.value = 'snapshot'
+      gate.resolve(bytes)
+      await flushPromises()
+      if (scenario === 'local') {
+        expect(thumbnailMocks.write).toHaveBeenCalledExactlyOnceWith(
+          expect.anything(),
+          bytes,
+          projectPath,
+          expect.any(Function)
+        )
+      } else {
+        expect(thumbnailMocks.write).not.toHaveBeenCalled()
+      }
     }
   )
 

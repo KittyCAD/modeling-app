@@ -102,6 +102,7 @@ test('strips the enclosing folder from a project ZIP', async () => {
   const zip = new JSZip()
   zip.file('Bracket/project.toml', toml)
   zip.file('Bracket/main.kcl', code)
+  zip.file('Bracket/.zoo/artifacts/thumbnail.png', 'generated thumbnail')
   const archive = await zip.generateAsync({ type: 'arraybuffer' })
   const file = new File([archive], 'Bracket.zip')
   const encode = new TextEncoder()

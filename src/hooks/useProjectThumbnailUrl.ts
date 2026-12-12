@@ -1,4 +1,4 @@
-import { PROJECT_IMAGE_NAME } from '@src/lib/constants'
+import { LOCAL_PROJECT_THUMBNAIL_PATH } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
 import { projectThumbnailRevision } from '@src/lib/projectThumbnailRevision'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -24,35 +24,42 @@ export function useProjectThumbnailUrl(
   }, [remoteId, watch])
 
   const [imageUrl, setImageUrl] = useState('')
-  const revision = projectThumbnailRevision(projectPath)
   const remoteUrl = thumbnail?.type === 'remote' ? thumbnail.url : undefined
   const localThumbnailPath =
-    thumbnail?.type === 'local'
-      ? thumbnail.path
-      : !thumbnail && projectPath && revision
-        ? fsZds.join(projectPath, PROJECT_IMAGE_NAME)
-        : undefined
+    thumbnail?.type === 'local' ? thumbnail.path : undefined
+  const artifactPath =
+    localThumbnailPath && projectPath
+      ? fsZds.join(projectPath, LOCAL_PROJECT_THUMBNAIL_PATH)
+      : undefined
+  const revision = projectThumbnailRevision(
+    artifactPath ? projectPath : undefined
+  )
 
   useEffect(() => {
     setImageUrl('')
     if (!localThumbnailPath) return
 
-    const thumbnailPath = localThumbnailPath
+    const paths =
+      artifactPath && artifactPath !== localThumbnailPath
+        ? [artifactPath, localThumbnailPath]
+        : [localThumbnailPath]
     let disposed = false
     let createdImageUrl: string | undefined
 
     async function setupImageUrl() {
-      try {
-        const imageData = await fileOperations.readFile(thumbnailPath)
-        if (disposed || imageData.byteLength === 0) return
+      for (const path of paths) {
+        const imageData = await fileOperations
+          .readFile(path)
+          .catch(() => undefined)
+        if (disposed) return
+        if (!imageData?.byteLength) continue
         const blob = new Blob([new Uint8Array(imageData)], {
           type: 'image/png',
         })
 
         createdImageUrl = URL.createObjectURL(blob)
         setImageUrl(createdImageUrl)
-      } catch (e: unknown) {
-        console.log(e)
+        return
       }
     }
 
@@ -64,7 +71,7 @@ export function useProjectThumbnailUrl(
         URL.revokeObjectURL(createdImageUrl)
       }
     }
-  }, [fileOperations, localThumbnailPath, revision])
+  }, [fileOperations, localThumbnailPath, artifactPath, revision])
 
   return remoteUrl ?? imageUrl
 }

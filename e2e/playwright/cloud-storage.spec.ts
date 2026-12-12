@@ -1004,6 +1004,7 @@ test(
     await page
       .getByRole('link', { name: 'Open Personal Cloud library', exact: true })
       .click()
+    await expect(page).toHaveURL(/\/library\/cloud-personal$/)
     await expect(
       page.getByRole('button', { name: 'Create cloud library' })
     ).toHaveCount(0)
@@ -1080,18 +1081,16 @@ test(
 )
 
 test(
-  'combines cloud editor saves with thumbnails and flushes idle thumbnails',
+  'coalesces cloud editor saves while typing',
   { tag: '@web' },
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
     await setup(context, page, testInfo)
-    await page.goto('/home')
-    await page
-      .getByTestId('project-link')
-      .filter({ has: page.getByText('Cloud memory model', { exact: true }) })
-      .click()
-    await expect(page).toHaveURL(/__zoo_cloud__.*main\.kcl/)
+    const file = encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)
+    await page.goto(`/file/${file}`)
+    await waitForAppLoad(page)
+    await expect(page.locator('.cm-content').first()).toBeVisible()
     await expect
       .poll(() => page.evaluate(() => window.app.fileOperations.pending()))
       .toBe(0)
@@ -1112,12 +1111,6 @@ test(
         )
       }, comment)
     await edit('first')
-    await page.evaluate(async () => {
-      await window.app.projectSession.writeThumbnail(
-        window.app.project!.path,
-        new TextEncoder().encode('first thumbnail')
-      )
-    })
     await page.clock.runFor(1_000)
     expect(remote.uploads).toHaveLength(uploadsBeforeEditing)
     await edit('latest')
@@ -1132,21 +1125,6 @@ test(
       .poll(() => page.evaluate(() => window.app.fileOperations.pending()))
       .toBe(0)
     expect(remote.uploads).toHaveLength(uploadsBeforeEditing + 1)
-    expect(remote.project.files['thumbnail.png']).toBe('first thumbnail')
-    await page.evaluate(async () => {
-      await window.app.projectSession.writeThumbnail(
-        window.app.project!.path,
-        new TextEncoder().encode('idle thumbnail')
-      )
-    })
-    await page.clock.runFor(2_999)
-    expect(remote.uploads).toHaveLength(uploadsBeforeEditing + 1)
-    await page.clock.runFor(1)
-    await expect
-      .poll(() => remote.project.files['thumbnail.png'])
-      .toBe('idle thumbnail')
-    expect(remote.uploads).toHaveLength(uploadsBeforeEditing + 2)
-    expect(remote.project.files['.gitignore']).toBeUndefined()
   }
 )
 

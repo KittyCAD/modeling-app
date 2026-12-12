@@ -1,8 +1,8 @@
 # Cloud project runtime
 
 This runtime owns account-backed project state: remote project listings, open
-project records, revision-checked save queues, reconciliation, thumbnail staging,
-and in-flight refreshes. Its filesystem facade lets the application mount these
+project records, revision-checked save queues, reconciliation, and in-flight
+refreshes. Its filesystem facade lets the application mount these
 projects alongside directory storage without exposing that state to file callers.
 
 The runtime uses `fs-zds/memory` for owned bytes and directory entries and implements
@@ -47,9 +47,10 @@ removing the decompression bounds.
 
 Project creation and updates apply the same 1 GiB total file-content budget and
 10,000-file cap before copying files into multipart Blobs or sending a request.
-All project files count, including project.toml, previews, and empty files. Uploads
-send raw files, so there is no compressed ZIP size to check on that path; multipart
-metadata is not included in the project-content budget.
+All attachments count, including `project.toml` and empty files. The API renders
+the project preview. The root `thumbnail.png` is excluded from uploads and from
+`deleted_paths`. The project-content budget covers raw attachment bytes and
+excludes multipart metadata.
 
 Boundary tests use small configurable ZIP byte budgets, shared upload buffers,
 and empty files for the entry limit, so they do not need gigabyte-sized fixtures.

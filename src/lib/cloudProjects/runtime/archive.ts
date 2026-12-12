@@ -1,6 +1,9 @@
 import { posix as archivePaths } from '@chainner/node-path'
 import { withCloudFailureContext } from '@src/lib/cloudProjects/runtime/failureContext'
-import { normalizeRelativePath } from '@src/lib/cloudProjects/runtime/paths'
+import {
+  isRootProjectThumbnailPath,
+  normalizeRelativePath,
+} from '@src/lib/cloudProjects/runtime/paths'
 import type {
   ProjectArchiveFile,
   ProjectUploadBody,
@@ -19,6 +22,7 @@ import {
 import {
   firstExistingProjectFile,
   readProjectZip,
+  validateProjectUpload,
 } from '@src/lib/cloudProjects/runtime/archiveContents'
 
 type PrepareProjectFilesForCloudUploadOptions = {
@@ -36,7 +40,14 @@ export function prepareProjectFilesForCloudUpload(
   files: ProjectArchiveFile[],
   options: PrepareProjectFilesForCloudUploadOptions = {}
 ) {
-  const normalizedFiles = normalizeProjectArchiveFiles(files)
+  // The API reuses a supplied root thumbnail instead of rendering the revision.
+  const uploadFiles = files.filter(
+    (file) => !isRootProjectThumbnailPath(file.relativePath)
+  )
+  const error = validateProjectUpload(uploadFiles)
+  // eslint-disable-next-line suggest-no-throw/suggest-no-throw
+  if (error) throw error
+  const normalizedFiles = normalizeProjectArchiveFiles(uploadFiles)
   const entrypointPath = getUploadEntrypointPath(
     normalizedFiles,
     options.entrypointPath
@@ -65,10 +76,11 @@ export function prepareProjectFilesForCloudUpload(
   if (options.expectedRevision) {
     body.expected_revision = options.expectedRevision
   }
-  if (options.deletedPaths?.length) {
-    body.deleted_paths = Array.from(
-      new Set(options.deletedPaths.map(normalizeRelativePath))
-    ).sort()
+  const deletedPaths = options.deletedPaths
+    ?.filter((path) => !isRootProjectThumbnailPath(path))
+    .map(normalizeRelativePath)
+  if (deletedPaths?.length) {
+    body.deleted_paths = [...new Set(deletedPaths)].sort()
   }
 
   return {

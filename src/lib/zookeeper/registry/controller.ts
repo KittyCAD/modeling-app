@@ -9,11 +9,12 @@ import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabiliti
 import { type ZDSProject } from '@src/lib/projectSession'
 import { BillingTransition } from '@src/lib/billing'
 import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
+import { writeLocalProjectThumbnail } from '@src/lib/desktop'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import fsZds from '@src/lib/fs-zds'
-import { getParentAbsolutePath } from '@src/lib/paths'
+import { getParentAbsolutePath, isCloudProjectPath } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
-import { beginProjectThumbnailGeneration } from '@src/lib/projectThumbnailRevision'
+import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
 import { reportRejection } from '@src/lib/trap'
 import { createProjectReferenceCommands } from '@src/lib/zookeeper/projectReferenceCommands'
 import { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
@@ -394,7 +395,7 @@ class SessionController implements ZookeeperSessionController {
       projectOperations: deps.projectOperations,
       onProjectFilesChanged: () => this.thumbnailRender?.abort(),
       onDetachedThumbnailNeeded: () => {
-        this.thumbnailEditPending = true
+        if (this.canUpdateLocalThumbnail()) this.thumbnailEditPending = true
       },
       onQueueIdle: () => {
         const snapshot = this.actor.getSnapshot()
@@ -432,6 +433,7 @@ class SessionController implements ZookeeperSessionController {
       return
     }
     this.apiToken = apiToken
+    this.thumbnailRender?.abort()
     this.actor.send({
       type: ZookeeperManagerTransitions.AuthTokenChanged,
       apiToken,
@@ -729,6 +731,7 @@ class SessionController implements ZookeeperSessionController {
     }
 
     this.thumbnailEditPending = false
+    this.thumbnailRender?.abort()
     this.isClearingChatSignal.value = true
     this.activeSubmission = undefined
     this.continueCheckGeneration += 1
@@ -804,8 +807,8 @@ class SessionController implements ZookeeperSessionController {
       return this.disposal ?? Promise.resolve()
     }
 
-    this.thumbnailRender?.abort()
     this.active = false
+    this.thumbnailRender?.abort()
     this.lifetime.abort()
     this.clearOperationGeneration += 1
     this.continueCheckGeneration += 1
@@ -1097,6 +1100,22 @@ class SessionController implements ZookeeperSessionController {
     this.flushQueue(snapshot)
   }
 
+  private canUpdateLocalThumbnail() {
+    const project = this.getProject()
+    if (
+      !this.active ||
+      project.path !== this.projectPath ||
+      project.libraryType === CLOUD_PROJECT_LIBRARY_TYPE ||
+      isCloudProjectPath(this.projectPath)
+    )
+      return false
+    const storage = this.deps.session.storageFor(this.projectPath)
+    return (
+      storage.externalChanges === 'files' &&
+      storage.writeAvailability.peek().writable
+    )
+  }
+
   private refreshDetachedThumbnail(snapshot: ZookeeperSnapshot) {
     if (
       !this.thumbnailEditPending ||
@@ -1113,29 +1132,36 @@ class SessionController implements ZookeeperSessionController {
     )
       return
     this.thumbnailEditPending = false
-    if (!this.deps.renderBackgroundThumbnail) return
+    const render = this.deps.renderBackgroundThumbnail
+    if (!render || !this.canUpdateLocalThumbnail()) return
 
     this.thumbnailRender?.abort()
     const job = new AbortController()
     this.thumbnailRender = job
-    const finish = beginProjectThumbnailGeneration(this.projectPath)
-    void this.deps
-      .renderBackgroundThumbnail(this.projectPath, this.apiToken, job.signal)
+    const token = this.apiToken
+    const isCurrent = () =>
+      !job.signal.aborted &&
+      this.thumbnailRender === job &&
+      this.apiToken === token &&
+      this.canUpdateLocalThumbnail()
+    void render(this.projectPath, token, job.signal)
       .then(async (bytes) => {
-        if (!bytes || job.signal.aborted) return
-        await this.deps.session
-          .storageFor(this.projectPath)
-          .writeThumbnail(bytes)
+        if (!bytes || !isCurrent()) return
+        await writeLocalProjectThumbnail(
+          this.deps.fileOperations,
+          bytes,
+          this.projectPath,
+          isCurrent
+        )
       })
       .catch((error: unknown) => {
-        if (!job.signal.aborted)
+        if (isCurrent())
           console.warn(
             'Could not refresh the Zookeeper project thumbnail.',
             error
           )
       })
       .finally(() => {
-        finish()
         if (this.thumbnailRender === job) this.thumbnailRender = undefined
       })
   }

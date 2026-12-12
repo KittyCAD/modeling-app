@@ -53,7 +53,6 @@ export interface ProjectStorage {
   ) => Promise<{ readonly refreshed: boolean } | undefined>
   retry: () => Promise<void>
   editorChanged: (path: string) => void
-  writeThumbnail: (bytes: Uint8Array) => Promise<void>
 }
 export const projectStorageProvidersFacet = new Facet<
   (path: string) => ProjectStorage | undefined,
