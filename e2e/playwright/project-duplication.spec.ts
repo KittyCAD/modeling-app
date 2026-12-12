@@ -11,6 +11,7 @@ import {
   uploadedProject,
 } from '@e2e/playwright/lib/cloudStorageFixture'
 import { projectToml } from '@e2e/playwright/lib/cloudProjectTestUtils'
+import { createProject } from '@e2e/playwright/lib/projectSupport'
 import {
   mockClientErrorReports,
   setup,
@@ -23,6 +24,119 @@ import type { BrowserContext, Page, TestInfo } from '@playwright/test'
 const web = process.env.TARGET === 'web'
 const test = web ? browserTest : appTest
 if (!web) appTest.use({ userFeatures: [PROJECT_SHELL_FEATURE] })
+
+appTest.describe('desktop duplication on the file route', () => {
+  appTest.use({ userFeatures: [] })
+
+  appTest(
+    'opens a cloud duplicate at its project root when main.kcl is nested',
+    { tag: '@desktop' },
+    async ({ context, page, fileTree, nativeMenu }) => {
+      const remote = await mockCloudStorage(context)
+      await page.reload()
+      await waitForAppLoad(page)
+      // The file route must recognize the cloud copy even when settings only
+      // list a directory library.
+      expect(
+        await page.evaluate(() =>
+          window.app.settings
+            .get()
+            .app.libraries.current.map(({ type }) => type)
+        )
+      ).toEqual(['directory'])
+      await createProject({ name: 'Nested entrypoint', page })
+      await expect(page).toHaveURL(/\/file\/.*main\.kcl/)
+      await fileTree.openPane()
+
+      const tree = page.getByTestId('file-pane-scroll-container')
+      const row = (name: string) =>
+        tree.getByRole('treeitem', { name, exact: true })
+      const ready = (name: string) =>
+        expect(row(name)).toHaveAttribute('aria-disabled', 'false')
+      await fileTree.createFolder('Projects')
+      await ready('Projects')
+      await fileTree.createFolder('docs')
+      await ready('docs')
+      await row('docs').click({ button: 'right' })
+      await page.getByTestId('context-menu-create-file').click()
+      const field = page.getByTestId('file-rename-field')
+      await field.fill('README.md')
+      await field.press('Enter')
+      await ready('README.md')
+      await row('main.kcl').dragTo(row('Projects'))
+      await expect(page).toHaveURL(/Projects%2Fmain\.kcl|Projects%5Cmain\.kcl/i)
+      await ready('Projects')
+      const source = await page.evaluate(async () => {
+        const path = window.app.project?.executingPath
+        if (!path) throw new Error('No local entrypoint is open')
+        return new TextDecoder().decode(
+          await window.app.fileOperations.readFile(path)
+        )
+      })
+
+      await nativeMenu.click('File.Duplicate project', page)
+      await page
+        .getByRole('option', { name: 'Personal Cloud', exact: true })
+        .click()
+      await page.getByTestId('command-bar-submit').click()
+      await expect.poll(() => remote.creates.length).toBe(1)
+      const copy = remote.creates[0]
+      const root = await page.evaluate(
+        (id) => window.fsZds.resolve('/__zoo_cloud__', id),
+        copy.id
+      )
+      const entrypoint = await page.evaluate(
+        (root) => window.fsZds.join(root, 'Projects', 'main.kcl'),
+        root
+      )
+      const expectOpenCopy = async () => {
+        await expect(page).toHaveURL((url) =>
+          url.hash.includes(`/file/${encodeURIComponent(entrypoint)}`)
+        )
+        await expect
+          .poll(() =>
+            page.evaluate(() => ({
+              path: window.app.project?.path,
+              file: window.app.project?.executingPath,
+              libraryType:
+                window.app.project?.projectIORefSignal.value.libraryType,
+            }))
+          )
+          .toEqual({ path: root, file: entrypoint, libraryType: 'cloud' })
+        await fileTree.openPane()
+        await expect(row('Projects')).toBeVisible()
+        await expect(row('docs')).toBeVisible()
+        await fileTree.ensureFolderOpen(row('docs'), true)
+        await expect(row('README.md')).toBeVisible()
+      }
+      expect(copy.files['project.toml']).toContain(
+        'default_file = "Projects/main.kcl"'
+      )
+      expect(copy.files['Projects/main.kcl']).toBe(source)
+      expect(copy.files['docs/README.md']).toBe('')
+      await expectOpenCopy()
+      await page.reload()
+      await expectOpenCopy()
+
+      const other = await page.evaluate(
+        (id) => window.fsZds.resolve('/__zoo_cloud__', id),
+        remote.project.id
+      )
+      await navigateToAppRoute(page, `/file/${encodeURIComponent(other)}`)
+      await expect
+        .poll(() => page.evaluate(() => window.app.project?.path))
+        .toBe(other)
+      await navigateToAppRoute(page, `/file/${encodeURIComponent(entrypoint)}`)
+      await expectOpenCopy()
+      expect(
+        Object.keys(copy.files)
+          .filter((path) => /\.(kcl|toml)$/.test(path))
+          .sort()
+      ).toEqual(['Projects/main.kcl', 'project.toml'])
+      expect(remote.uploads).toEqual([])
+    }
+  )
+})
 
 type Kind = 'local' | 'cloud'
 const originalId = '12902000-0000-4000-8000-000000000099'
