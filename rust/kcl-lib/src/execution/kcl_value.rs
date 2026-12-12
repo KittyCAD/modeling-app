@@ -3,6 +3,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use indexmap::IndexMap;
+use kcl_api::ArtifactId;
 use kcl_api::UnitLength;
 use serde::Serialize;
 use serde::Serializer;
@@ -66,6 +67,7 @@ pub type KclObjectFields = HashMap<String, KclValue>;
 pub enum KclObjectKind {
     #[default]
     Default,
+    SketchWithoutPath(ArtifactId),
     SketchTags {
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         deprecated_solid_tag_names: Vec<String>,
@@ -73,16 +75,16 @@ pub enum KclObjectKind {
 }
 
 impl KclObjectKind {
-    pub(crate) fn is_default(&self) -> bool {
+    pub(crate) fn skip_serializing(&self) -> bool {
         match self {
-            KclObjectKind::Default => true,
+            KclObjectKind::Default | KclObjectKind::SketchWithoutPath(_) => true,
             KclObjectKind::SketchTags { .. } => false,
         }
     }
 
     pub(crate) fn deprecated_solid_tag_names(&self) -> &[String] {
         match self {
-            Self::Default => &[],
+            Self::Default | Self::SketchWithoutPath(_) => &[],
             Self::SketchTags {
                 deprecated_solid_tag_names,
             } => deprecated_solid_tag_names,
@@ -139,7 +141,7 @@ pub enum KclValue {
     Object {
         value: KclObjectFields,
         constrainable: bool,
-        #[serde(default, skip_serializing_if = "KclObjectKind::is_default")]
+        #[serde(default, skip_serializing_if = "KclObjectKind::skip_serializing")]
         object_kind: KclObjectKind,
         #[serde(skip)]
         meta: Vec<Metadata>,
@@ -477,6 +479,20 @@ impl FunctionSource {
                 )
                 .await?,
             );
+        }
+
+        // Visibility belongs to the sketch block even when it has no engine path.
+        // Keep the normal Sketch requirement for operations that need geometry.
+        if self
+            .std_props
+            .as_ref()
+            .is_some_and(|props| props.name == "std::transform::hide")
+        {
+            for ty in [&mut self.resolved_input_ty, &mut self.resolved_return_ty] {
+                if let Some(RuntimeType::Union(types)) = ty {
+                    types.push(RuntimeType::hideable_sketches());
+                }
+            }
         }
 
         Ok(())

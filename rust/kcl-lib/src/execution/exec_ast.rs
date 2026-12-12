@@ -2835,6 +2835,11 @@ impl Node<CallExpressionKw> {
             }
         }
 
+        let object_kind = if sketch.is_none() {
+            KclObjectKind::SketchWithoutPath(sketch_block_artifact_id)
+        } else {
+            KclObjectKind::Default
+        };
         let properties = self.sketch_properties(sketch, variables);
         let metadata = Metadata {
             source_range: SourceRange::from(self),
@@ -2842,7 +2847,7 @@ impl Node<CallExpressionKw> {
         let return_value = KclValue::Object {
             value: properties,
             constrainable: Default::default(),
-            object_kind: KclObjectKind::Default,
+            object_kind,
             meta: vec![metadata],
         };
         Ok(return_value)

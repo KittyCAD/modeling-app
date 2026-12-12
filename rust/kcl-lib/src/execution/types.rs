@@ -18,6 +18,7 @@ use crate::errors::KclErrorDetails;
 use crate::exec::PlaneKind;
 use crate::execution::ExecState;
 use crate::execution::ExecutorContext;
+use crate::execution::KclObjectKind;
 use crate::execution::KclVersion;
 use crate::execution::Plane;
 use crate::execution::PlaneInfo;
@@ -198,6 +199,16 @@ impl RuntimeType {
     pub fn sketches() -> Self {
         RuntimeType::Array(
             Box::new(RuntimeType::Primitive(PrimitiveType::Sketch)),
+            ArrayLen::Minimum(1),
+        )
+    }
+
+    pub(crate) fn hideable_sketches() -> Self {
+        Self::Array(
+            Box::new(Self::Union(vec![
+                Self::sketch(),
+                Self::Primitive(PrimitiveType::SketchWithoutPath),
+            ])),
             ArrayLen::Minimum(1),
         )
     }
@@ -631,6 +642,7 @@ pub enum PrimitiveType {
     GdtAnnotation,
     Segment,
     Sketch,
+    SketchWithoutPath,
     Constraint,
     Solid,
     Plane,
@@ -659,7 +671,7 @@ impl PrimitiveType {
             PrimitiveType::Boolean => "bools".to_owned(),
             PrimitiveType::GdtAnnotation => "GD&T Annotations".to_owned(),
             PrimitiveType::Segment => "Segments".to_owned(),
-            PrimitiveType::Sketch => "Sketches".to_owned(),
+            PrimitiveType::Sketch | PrimitiveType::SketchWithoutPath => "Sketches".to_owned(),
             PrimitiveType::Constraint => "Constraints".to_owned(),
             PrimitiveType::Solid => "Solids".to_owned(),
             PrimitiveType::Plane => "Planes".to_owned(),
@@ -709,7 +721,7 @@ impl std::fmt::Display for PrimitiveType {
             PrimitiveType::TaggedFace => write!(f, "tagged face"),
             PrimitiveType::GdtAnnotation => write!(f, "GD&T Annotation"),
             PrimitiveType::Segment => write!(f, "Segment"),
-            PrimitiveType::Sketch => write!(f, "Sketch"),
+            PrimitiveType::Sketch | PrimitiveType::SketchWithoutPath => write!(f, "Sketch"),
             PrimitiveType::Constraint => write!(f, "Constraint"),
             PrimitiveType::Solid => write!(f, "Solid"),
             PrimitiveType::Plane => write!(f, "Plane"),
@@ -1609,6 +1621,13 @@ impl KclValue {
             },
             PrimitiveType::Segment => match self {
                 KclValue::Segment { .. } => Ok(self.clone()),
+                _ => Err(self.into()),
+            },
+            PrimitiveType::SketchWithoutPath => match self {
+                KclValue::Object {
+                    object_kind: KclObjectKind::SketchWithoutPath(_),
+                    ..
+                } => Ok(self.clone()),
                 _ => Err(self.into()),
             },
             PrimitiveType::Sketch => match self {
