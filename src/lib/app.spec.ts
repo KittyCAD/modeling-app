@@ -2,11 +2,13 @@ import { executorsService } from '@src/lib/executors/registry/contract'
 import '@src/lib/projectSession/next/testFeature'
 import type { Feature } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
+import { createEmptyAst } from '@src/editor/plugins/ast'
 import type { KclManager } from '@src/lang/KclManager'
 import { App } from '@src/lib/app'
 import * as cloudPolling from '@src/lib/cloudProjects/polling'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
+import { EXECUTE_AST_INTERRUPT_ERROR_MESSAGE } from '@src/lib/constants'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -700,6 +702,47 @@ describe('project system', () => {
       }
     } finally {
       read.mockRestore()
+      await app.dispose()
+    }
+  })
+  it('interrupts the outgoing model and lets it finish unwinding before replacing the project', async () => {
+    const app = createAppForTest()
+    const editor = app.singletons.kclManager
+    const engine = editor.engineCommandManager
+    const outgoing = Promise.withResolvers<typeof editor.execState>()
+    const execute = vi
+      .spyOn(editor.rustContext, 'execute')
+      .mockReturnValue(outgoing.promise)
+    const rejectCommands = vi.spyOn(engine, 'rejectAllModelingCommands')
+    let rendering: Promise<void> | undefined
+    let switching: Promise<unknown> | undefined
+    try {
+      const first = await app.openProject(mockProject)
+      await first.openEditor(fsZds.join(first.path, 'main.kcl'), editor, '')
+      engine.started = true
+      rendering = editor.executeAst({ ast: createEmptyAst() })
+      await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce())
+
+      const destination = '/some-dir/destination'
+      switching = app.openProject(createProjectForTest(destination))
+      await vi.waitFor(() =>
+        expect(rejectCommands).toHaveBeenCalledWith(
+          EXECUTE_AST_INTERRUPT_ERROR_MESSAGE
+        )
+      )
+      expect(app.project?.path).toBe(first.path)
+      expect(engine.executionIsStale).toBe(true)
+
+      outgoing.resolve(editor.execState)
+      await rendering
+      await switching
+      expect(app.project?.path).toBe(destination)
+      expect(engine.executionIsStale).toBe(false)
+    } finally {
+      outgoing.resolve(editor.execState)
+      await Promise.allSettled([rendering, switching])
+      rejectCommands.mockRestore()
+      execute.mockRestore()
       await app.dispose()
     }
   })
