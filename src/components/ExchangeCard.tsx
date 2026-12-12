@@ -265,7 +265,7 @@ function MessageSnippet({ label, text }: { label: string; text: string }) {
       <summary className="cursor-pointer rounded-sm font-medium focus-visible:outline-primary">
         {label}
       </summary>
-      <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words text-xs text-2">
+      <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words hyphens-none text-xs text-2">
         {text}
       </pre>
     </details>
@@ -426,7 +426,7 @@ export const ResponsesCard = (props: ResponsesCardProp) => {
   const maybeError = props.items.filter((r) => 'error' in r)[0]
   const isComplete = isExchangeComplete(props.items)
 
-  const completedResponse = getEndOfStreamResponse(props.items)
+  const completedResponse = props.snippet && getEndOfStreamResponse(props.items)
   const completedText = completedResponse
     ? completedResponse.end_of_stream.whole_response || props.deltasAggregated
     : undefined
