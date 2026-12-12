@@ -1,5 +1,9 @@
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { ExchangeCard } from '@src/components/ExchangeCard'
+import type { ZookeeperSnippetProvider } from '@src/lib/zookeeper/registry/exchangeSnippets'
+import {
+  ExchangeCard,
+  type ExchangeCardProps,
+} from '@src/components/ExchangeCard'
 import type { ZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
@@ -743,4 +747,64 @@ describe('ExchangeCard activity after replay', () => {
     ).toBeInTheDocument()
     expect(vi.getTimerCount()).toBe(0)
   })
+})
+
+const snippetRequest = {
+  type: 'user',
+  content: 'Inspect the part list.',
+} satisfies NonNullable<ExchangeCardProps['request']>
+const snippetProvider: ZookeeperSnippetProvider = (prompt) =>
+  prompt === snippetRequest.content
+    ? {
+        requestLabel: 'Inspect parts',
+        responseLabel: (text) =>
+          text === undefined ? 'Part data' : 'Inspection result',
+      }
+    : undefined
+
+test('keeps the original request and streamed response inside independent disclosures', () => {
+  const props: ExchangeCardProps = {
+    request: snippetRequest,
+    responses: [],
+    deltasAggregated: '{"parts":',
+    isLastResponse: true,
+    snippetProviders: [snippetProvider],
+  }
+  const { rerender } = render(<ExchangeCard {...props} />)
+  const request = screen.getByText('Inspect parts')
+  const response = screen.getByText('Part data')
+  expect(request.closest('details')).not.toHaveAttribute('open')
+  expect(response.closest('details')).not.toHaveAttribute('open')
+  fireEvent.click(request)
+  expect(request.closest('details')).toHaveAttribute('open')
+  expect(screen.getByText(snippetRequest.content)).toBeVisible()
+  fireEvent.click(response)
+  expect(screen.getByText('{"parts":')).toBeVisible()
+
+  const body = '{"parts":["<b>pin</b>"]}'
+  rerender(
+    <ExchangeCard
+      {...props}
+      responses={[{ end_of_stream: { whole_response: body } }]}
+      deltasAggregated=""
+    />
+  )
+  expect(
+    screen.getByText('Inspection result').closest('details')
+  ).toHaveAttribute('open')
+  expect(screen.getByText(body)).toBeVisible()
+  fireEvent.click(screen.getByText('Inspection result'))
+  expect(
+    screen.getByText('Inspection result').closest('details')
+  ).not.toHaveAttribute('open')
+
+  rerender(
+    <ExchangeCard
+      {...props}
+      request={{ type: 'user', content: 'Another request' }}
+    />
+  )
+  expect(screen.getByText('Another request')).toBeVisible()
+  expect(screen.queryByText('Inspect parts')).toBeNull()
+  expect(screen.queryByText('Part data')).toBeNull()
 })
