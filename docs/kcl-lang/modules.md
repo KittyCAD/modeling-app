@@ -28,7 +28,7 @@ export fn increment(@x) {
 ```
 
 Other files in the project can now import functions that have been exported.
-This makes them available to use in another file.
+Variables follow the same rule. Declare `export width = 20mm` in `util.kcl` and use `import width from "util.kcl"` in the other file.
 
 ```kcl,norun
 // main.kcl
