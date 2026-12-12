@@ -1,3 +1,4 @@
+import { pickNativeFiles, pickNativeFolder } from './handles.ts'
 import { checkedPath, FileTooLarge } from './contract.ts'
 import type { Entry, FileSystemService, ReadableFileSystem } from './contract.ts'
 
@@ -22,6 +23,8 @@ function access(files: ReadonlyMap<string, File>, directories: ReadonlyMap<strin
 }
 
 export const browserFileSystem: FileSystemService = {
+  pickFiles: pickNativeFiles,
+  pickFolder: pickNativeFolder,
   file(file) {
     return {
       kind: 'file', id: `local-file:${file.name}:${file.size}:${file.lastModified}`,

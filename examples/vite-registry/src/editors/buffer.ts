@@ -14,8 +14,31 @@ export function createEditorBuffer(
   report: (error: unknown) => void,
 ) {
   const lifetime = new AbortController()
-  const contents = signal(initial)
   let state = EditorState.create({ doc: initial, extensions: history() })
+  const contents = signal(state.doc.toString())
+  const saved = signal(contents.peek())
+  const saving = signal(false)
+  const dirty = computed(() => contents.value !== saved.value)
+  const lineEnd = initial.includes('\r\n') && !/(^|[^\r])\n/.test(initial) ? '\r\n' : '\n'
+  let diskContents = initial
+
+  function documentText() {
+    return contents.peek().replaceAll('\n', lineEnd)
+  }
+
+  const save = file.fs.replaceText && (async () => {
+    if (saving.peek() || !dirty.peek()) return
+    const revision = contents.peek()
+    const text = documentText()
+    saving.value = true
+    try {
+      await file.fs.replaceText!(file.path, diskContents, text, lifetime.signal)
+      diskContents = text
+      saved.value = revision
+    } finally {
+      saving.value = false
+    }
+  })
   const src = file.path.join('/')
   const source = computed<EditorSource>(() => ({ src, contents: contents.value, mediaType: file.mediaType }))
   const languageId = computed(() => languages.value.find(({ matches }) => matchesEditor(matches, source.value))?.id)
@@ -67,7 +90,7 @@ export function createEditorBuffer(
   return {
     editor,
     classification,
-    initial,
+    dirty, saving, save, documentText,
     subscribe(listener: (transaction: Transaction) => void) {
       subscribers.add(listener)
       return () => { subscribers.delete(listener) }

@@ -125,12 +125,17 @@ layout renderer.
 ## File and conversation areas
 
 **File tree** uses Web Awesome's expandable tree and opens a file on
-selection. **Code editor** uses CodeMirror with a shared, session-only
-buffer and undo history for each opened file. Editor language descriptors
+selection. **Code editor** uses CodeMirror with a shared buffer and undo
+history for each opened file. Editor language descriptors
 classify files before capabilities and CodeMirror extensions match them.
 Capabilities belong to the buffer. Native CodeMirror extensions belong
 to the mounted view. The built-in KCL extension uses the same grammar
 as ZDS.
+
+For a local file opened through the browser's native picker, use **Save**
+or Cmd/Ctrl+S to write edits back to disk. **Download copy** saves a new
+copy of the editor contents, including edits to cloud files and to files
+opened through a browser's upload picker.
 
 Homebase's **Zookeeper · All conversations** area pages through the
 signed-in Zoo account's conversation history. **Zookeeper · Project
@@ -146,9 +151,14 @@ Zoo and choose **Run KCL** to execute the current editor buffer, including
 unsaved changes. KCL is parsed in the browser and Zoo's geometry engine
 generates the model. The browser renders the returned GLB locally.
 
-Drag to orbit, scroll to zoom, or choose **Fit view** to reset the camera.
-Click a surface to highlight it and see its CAD face ID when the export
-includes one.
+With the Zoo controls, right-drag to orbit and scroll to zoom. Choose
+**Fit view** to frame the model. The geometry picker switches between
+faces, edges, and bodies. Edge and body picking require CAD topology
+in the export.
+
+Open **Settings** and look under **Modeling** to choose mouse controls,
+camera projection, orbit mode, and touch controls. Changes apply to the
+current viewport and are saved in the browser.
 
 ## Sharing a layout
 

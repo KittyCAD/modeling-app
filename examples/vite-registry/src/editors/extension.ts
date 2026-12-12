@@ -3,6 +3,8 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import type { FileOperations, FileResource } from '../file-system/contract.ts'
 import type { AuthService } from '../auth/contract.ts'
 import { contribute, factory } from '../core/architecture.ts'
+import { downloadText } from './download.ts'
+import { menuButton } from '../layout/menu.ts'
 import { layoutIcon } from '../layout/icons.ts'
 import { workspace } from '../workspace/contract.ts'
 import type { createEditorBuffer } from './buffer.ts'
@@ -78,7 +80,9 @@ export function createCodeEditorExtension(
             const status = document.createElement('span')
             status.setAttribute('role', 'status')
             status.textContent = 'Loading file…'
-            toolbar.append(name, status)
+            const actions = document.createElement('div')
+            actions.className = 'code-area-actions'
+            toolbar.append(name, status, actions)
             const editor = document.createElement('div')
             editor.className = 'code-area-surface'
             panel.append(toolbar, editor)
@@ -87,7 +91,23 @@ export function createCodeEditorExtension(
             let clean: (() => void) | undefined
             void Promise.all([open(binding.resource), import('./surface.ts')]).then(([buffer, { mountCodeSurface }]) => {
               if (!disposed && !buffer.editor.signal.aborted) {
-                clean = mountCodeSurface(editor, status, buffer, contributions().extensions, report)
+                const download = () => downloadText(binding.resource.name, buffer.documentText())
+                const save = () => {
+                  if (buffer.save) {
+                    void buffer.save().catch((error) => {
+                      if (!disposed) status.textContent = error instanceof Error ? error.message : String(error)
+                    })
+                  } else download()
+                }
+                const copy = menuButton('Download copy', download)
+                const saveButton = menuButton('Save', save)
+                if (buffer.save) actions.append(saveButton)
+                actions.append(copy)
+                const stopActions = effect(() => {
+                  saveButton.disabled = buffer.saving.value || !buffer.dirty.value
+                })
+                const detachSurface = mountCodeSurface(editor, status, buffer, contributions().extensions, report, save)
+                clean = () => { stopActions(); detachSurface() }
               }
             }).catch((error) => {
               if (!disposed) status.textContent = error instanceof Error ? error.message : String(error)

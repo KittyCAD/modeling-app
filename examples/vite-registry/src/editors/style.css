@@ -2,3 +2,5 @@
 .code-area-toolbar { display: flex; align-items: baseline; justify-content: space-between; gap: var(--space-3); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border); }
 .code-area-toolbar span { color: var(--muted-foreground); font-size: var(--text-xs); }
 .code-area-surface { min-width: 0; min-height: 0; overflow: hidden; }
+.code-area-toolbar { flex-wrap: wrap; }
+.code-area-actions { display: flex; gap: var(--space-2); margin-left: auto; }

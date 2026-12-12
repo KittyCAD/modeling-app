@@ -10,6 +10,7 @@ import type { CodeEditorExtension } from './contract.ts'
 export function mountCodeSurface(
   parent: HTMLElement, status: HTMLElement, buffer: ReturnType<typeof createEditorBuffer>,
   extensions: ReadonlySignal<readonly CodeEditorExtension[]>, report: (error: unknown) => void,
+  save: () => void,
 ) {
   const compartment = new Compartment()
   let localUpdate = false
@@ -21,6 +22,7 @@ export function mountCodeSurface(
         basicSetup,
         compartment.of([]),
         Prec.highest(keymap.of([
+          { key: 'Mod-s', run: () => { save(); return true } },
           { key: 'Mod-z', run: buffer.editor.undo },
           { key: 'Mod-Shift-z', run: buffer.editor.redo },
           { key: 'Mod-y', run: buffer.editor.redo },
@@ -77,8 +79,8 @@ export function mountCodeSurface(
     })
   })
   const stopStatus = effect(() => {
-    const dirty = buffer.editor.contents.value !== buffer.initial
-    status.textContent = dirty ? 'Edited in this session' : buffer.editor.languageId.value ?? 'Plain text'
+    status.textContent = buffer.saving.value ? 'Saving…' : buffer.dirty.value ? 'Unsaved changes'
+      : buffer.editor.languageId.value ?? 'Plain text'
   })
   function close() {
     if (closed) return

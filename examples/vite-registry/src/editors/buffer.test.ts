@@ -28,3 +28,35 @@ test('editor capabilities follow document classification and release resources o
   buffer.dispose()
   assert.equal(buffer.editor.signal.aborted, true)
 })
+
+test('saving commits only the in-flight revision and retains edits typed while saving', async () => {
+  let disk = 'first\r\n'
+  let completeSave!: () => void
+  const saved = new Promise<void>((resolve) => { completeSave = resolve })
+  const buffer = createEditorBuffer({
+    kind: 'file', id: 'script', name: 'script.kcl', path: ['script.kcl'],
+    fs: {
+      async list() { return [] },
+      async read() { return new TextEncoder().encode(disk) },
+      async replaceText(_path, expected, next) {
+        assert.equal(disk, expected)
+        await saved
+        disk = next
+      },
+    },
+  }, disk, signal([]), signal([]), (error) => { throw error })
+  assert.equal(buffer.dirty.value, false)
+  buffer.editor.dispatch({ changes: { from: 0, to: 5, insert: 'second' } })
+  const saving = buffer.save!()
+  buffer.editor.dispatch({ changes: { from: 0, to: 6, insert: 'third' } })
+
+  completeSave()
+  await saving
+  assert.equal(disk, 'second\r\n')
+  assert.equal(buffer.editor.contents.value, 'third\n')
+  assert.equal(buffer.dirty.value, true)
+  await buffer.save!()
+  assert.equal(disk, 'third\r\n')
+  assert.equal(buffer.dirty.value, false)
+  buffer.dispose()
+})

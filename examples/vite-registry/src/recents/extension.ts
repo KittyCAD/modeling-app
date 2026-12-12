@@ -2,7 +2,7 @@ import { layoutIcon } from '../layout/icons.ts'
 import { effect } from '@preact/signals-core'
 import { contribute, factory } from '../core/architecture.ts'
 import { menuButton } from '../layout/menu.ts'
-import type { FileSystemService } from '../file-system/contract.ts'
+import type { FileSystemService, Resource } from '../file-system/contract.ts'
 import type { ResourceWorkspaceService } from '../resource-workspaces/contract.ts'
 import type { AreaType } from '../layout/contract.ts'
 import { workspace } from '../workspace/contract.ts'
@@ -29,11 +29,21 @@ export function createRecentsExtension(
   pickers.hidden = true
   pickers.append(files, folder)
 
+  function openSelection(selected: readonly Resource[]) {
+    for (const resource of selected.slice(1)) recents.recordOpen(resource)
+    if (selected[0]) return resources.open(selected[0])
+  }
+
+  function pickerError(error: unknown, fallback: () => void) {
+    if (error instanceof DOMException && error.name === 'AbortError') return
+    if (error instanceof DOMException && error.name === 'SecurityError') fallback()
+    else report(error)
+  }
+
   files.addEventListener('change', () => {
     try {
       const selected = Array.from(files.files ?? [], (file) => getFileSystem().file(file))
-      for (const resource of selected.slice(1)) recents.recordOpen(resource)
-      if (selected[0]) void resources.open(selected[0]).catch(report)
+      void openSelection(selected)?.catch(report)
     } catch (error) {
       report(error)
     } finally {
@@ -50,8 +60,16 @@ export function createRecentsExtension(
       folder.value = ''
     }
   })
-  const openFiles = () => files.click()
-  const openFolder = () => folder.click()
+  function openFiles() {
+    const native = getFileSystem().pickFiles?.(window)
+    if (native) void native.then(openSelection).catch((error) => pickerError(error, () => files.click()))
+    else files.click()
+  }
+  function openFolder() {
+    const native = getFileSystem().pickFolder?.(window)
+    if (native) void native.then((resource) => resources.open(resource)).catch((error) => pickerError(error, () => folder.click()))
+    else folder.click()
+  }
 
   const area: AreaType = {
     id: 'recent-resources',

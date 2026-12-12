@@ -7,6 +7,7 @@ export interface Entry { readonly name: string; readonly kind: EntryKind }
 export interface ReadableFileSystem {
   list(path: RelativePath, signal: AbortSignal): Promise<readonly Entry[]>
   read(path: RelativePath, maxBytes: number, signal: AbortSignal): Promise<Uint8Array>
+  replaceText?(path: RelativePath, expected: string, text: string, signal: AbortSignal): Promise<void>
 }
 
 interface ResourceBase {
@@ -28,6 +29,8 @@ export type Resource = FolderResource | FileResource
 export interface FileSystemService {
   file(file: File): FileResource
   folder(files: readonly File[]): FolderResource | undefined
+  pickFiles?(win: Window): Promise<readonly FileResource[]> | undefined
+  pickFolder?(win: Window): Promise<FolderResource> | undefined
 }
 
 export interface FileOperations {
