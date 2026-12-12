@@ -15,12 +15,19 @@ import { getProjectLibraryIconName } from '@src/routes/projectLibraryIcons'
 import { type HTMLProps, type ReactNode, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 
+const projectViews = [
+  { name: 'Grid view', icon: 'gridView', list: false },
+  { name: 'List view', icon: 'listView', list: true },
+] as const
+
 type ReadWriteProjectState = {
   value: boolean
   error: unknown
 }
 
 interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
+  listView: boolean
+  onListViewChange: (list: boolean) => void
   title: string
   onRefresh?: () => void
   isRefreshing?: boolean
@@ -37,6 +44,8 @@ interface HomeHeaderProps extends HTMLProps<HTMLDivElement> {
 }
 
 export function HomeHeader({
+  listView,
+  onListViewChange,
   title,
   onRefresh,
   isRefreshing = false,
@@ -67,7 +76,7 @@ export function HomeHeader({
 
   return (
     <section {...rest}>
-      <div className="flex flex-col md:flex-row gap-4 justify-between md:items-center select-none">
+      <div className="flex flex-col md:flex-row flex-wrap gap-4 justify-between md:items-center select-none">
         <div className={isOverview ? 'sr-only' : 'flex gap-8 items-center'}>
           <div className="flex flex-col gap-1">
             {library && showLibraryBackLink && (
@@ -102,7 +111,7 @@ export function HomeHeader({
           </div>
         </div>
         <div
-          className={`flex flex-col gap-2 sm:flex-row sm:items-center ${
+          className={`flex flex-col flex-wrap gap-2 sm:flex-row sm:items-center ${
             isOverview ? 'w-full sm:justify-end' : ''
           }`}
         >
@@ -110,7 +119,7 @@ export function HomeHeader({
             setQuery={setQuery}
             keybinding={projectSearchKeybinding}
           />
-          <div className="flex gap-2 items-center">
+          <div className="flex flex-wrap gap-2 items-center">
             <small>Sort by</small>
             <ActionButton
               Element="button"
@@ -152,6 +161,25 @@ export function HomeHeader({
             >
               Last Modified
             </ActionButton>
+            <div
+              role="group"
+              aria-label="Project view"
+              className="inline-flex rounded border b-4"
+            >
+              {projectViews.map(({ name, icon, list }) => (
+                <button
+                  key={name}
+                  type="button"
+                  aria-label={name}
+                  aria-pressed={listView === list}
+                  onClick={() => onListViewChange(list)}
+                  className="m-0 rounded-none border-0 bg-transparent p-1 text-2 first:rounded-l last:rounded-r hover:bg-2 aria-pressed:bg-primary/15 aria-pressed:text-primary focus-visible:outline focus-visible:outline-primary"
+                >
+                  <CustomIcon name={icon} className="h-4 w-4" aria-hidden />
+                  <Tooltip position="bottom">{name}</Tooltip>
+                </button>
+              ))}
+            </div>
             {onRefresh && (
               <ActionButton
                 Element="button"

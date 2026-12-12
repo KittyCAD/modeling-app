@@ -40,6 +40,7 @@ export interface ProjectLibraryDragController {
 }
 
 interface ProjectLibraryPreviewRowProps {
+  listView?: boolean
   library: ProjectLibrary
   projects: HomeProjectEntry[]
   query: string
@@ -72,6 +73,7 @@ export function ProjectLibraryMenuSlot({
 }
 
 export function ProjectLibraryPreviewRow({
+  listView,
   library,
   projects,
   query,
@@ -170,7 +172,7 @@ export function ProjectLibraryPreviewRow({
           projectShellEnabled={projectShellEnabled}
           onDuplicateToLibrary={onDuplicateToLibrary}
           projectLibraryDrag={projectLibraryDrag}
-          density="compact"
+          density={listView ? 'list' : 'compact'}
           className="grid w-full grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6"
         />
       ) : (
@@ -193,7 +195,7 @@ interface ProjectCardListProps {
   projectShellEnabled?: boolean
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
-  density?: 'default' | 'compact'
+  density?: 'default' | 'compact' | 'list'
   className?: string
 }
 
@@ -209,7 +211,9 @@ export function ProjectCardList({
   className = 'grid w-full sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4',
 }: ProjectCardListProps) {
   return (
-    <ul className={className}>
+    <ul
+      className={density === 'list' ? 'flex w-full flex-col gap-1' : className}
+    >
       {projects.map((project) => {
         const projectDragProps =
           projectLibraryDrag?.getProjectCardDragProps(project)

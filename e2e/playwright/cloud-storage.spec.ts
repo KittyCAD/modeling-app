@@ -200,6 +200,64 @@ test.describe(
 )
 
 test(
+  'switches between grid and list on Home and inside a library',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ context, page }, testInfo) => {
+    await mockClientErrorReports(context)
+    const title =
+      'Planetary gearbox mounting bracket for the left drive assembly'
+    await mockCloudStorage(context, {
+      additionalProjects: [
+        {
+          id: '12902000-0000-4000-8000-000000000095',
+          title,
+          revision: '1',
+          files: {
+            'main.kcl': '@settings(kclVersion = 3.0)\n',
+            'project.toml': projectToml(title),
+          },
+        },
+      ],
+    })
+    await context.route('**/user/project-libraries**', (route) =>
+      route.fulfill({ json: { items: [], next_page: null } })
+    )
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto('/home')
+
+    const grid = page.getByRole('button', { name: 'Grid view' })
+    const list = page.getByRole('button', { name: 'List view' })
+    const projects = page.getByTestId('project-link')
+    const sameRow = () =>
+      projects.evaluateAll(
+        ([a, b]) =>
+          a.getBoundingClientRect().top === b.getBoundingClientRect().top
+      )
+    await expect(projects).toHaveCount(2, { timeout: 20_000 })
+    await expect(grid).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(sameRow).toBe(true)
+    await list.click()
+    await expect.poll(sameRow).toBe(false)
+    const name = projects.getByText(title, { exact: true })
+    await expect(name).toBeVisible()
+    expect(await name.evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(
+      true
+    )
+    await page
+      .getByRole('link', { name: 'Open Personal Cloud library', exact: true })
+      .click()
+    await expect(
+      page.getByRole('link', { name: 'All libraries' })
+    ).toBeVisible()
+    await expect(list).toHaveAttribute('aria-pressed', 'true')
+    await expect(projects).toHaveCount(2)
+    await expect.poll(sameRow).toBe(false)
+    await grid.click()
+    await expect.poll(sameRow).toBe(true)
+  }
+)
+
+test(
   'imports a dropped ZIP into the cloud library shown on Home',
   { tag: ['@web', '@browsers'] },
   async ({ context, page }, testInfo) => {
