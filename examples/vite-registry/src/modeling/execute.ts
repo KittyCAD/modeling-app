@@ -1,10 +1,10 @@
-import init, { Context, kcl_language_version, parse_wasm } from '@kittycad/kcl-wasm-lib'
+import { Context, kcl_language_version } from '@kittycad/kcl-wasm-lib'
 import type { AuthService } from '../auth/contract.ts'
 import { checkedPath } from '../file-system/contract.ts'
 import type { FileResource } from '../file-system/contract.ts'
+import { parseKcl } from '../kcl/runtime.ts'
 import { openGeometryEngine } from './engine.ts'
 
-let initialized: ReturnType<typeof init> | undefined
 const rootPath = '/workspace'
 const assetLimit = 32 * 1024 * 1024
 
@@ -70,11 +70,8 @@ export function modelingError(error: unknown): string {
 }
 
 export async function executeKcl(auth: AuthService, file: FileResource, code: string, canceled: AbortSignal) {
-  initialized ??= init().catch((error) => { initialized = undefined; throw error })
-  await initialized
-  canceled.throwIfAborted()
-  const [program, issues] = parse_wasm(code)
-  const errors = Array.isArray(issues) ? issues.filter((issue) => issue.severity !== 'Warning') : []
+  const { program, issues } = await parseKcl(code, canceled)
+  const errors = issues.filter((issue) => issue.severity !== 'Warning')
   if (!program || errors.length) throw new Error(errors.map(modelingError).join('\n') || 'Could not parse this KCL file.')
   const signal = AbortSignal.any([canceled, AbortSignal.timeout(90_000)])
   const programJson = JSON.stringify(program)

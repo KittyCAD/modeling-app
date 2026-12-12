@@ -13,7 +13,6 @@ export const editorLanguageExtension = factory({
   create: () => ({
     exports: undefined,
     items: [
-      ...language('KCL', '.kcl', () => import('virtual:prototype-kcl').then(({ kcl }) => kcl())),
       ...language('Markdown', '.md', () => import('@codemirror/lang-markdown').then(({ markdown }) => markdown())),
       ...language('JavaScript', '.js', () => import('@codemirror/lang-javascript').then(({ javascript }) => javascript())),
       ...language('TypeScript', '.ts', () => import('@codemirror/lang-javascript').then(({ javascript }) => javascript({ typescript: true }))),

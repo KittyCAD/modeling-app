@@ -16,6 +16,7 @@ import { createResourceWorkspaceExtension } from '../resource-workspaces/extensi
 import { createResourceNavigation } from '../resource-workspaces/navigation.ts'
 import { createWorkspaceTabs } from '../resource-workspaces/tabs.ts'
 import { createZookeeperExtension } from '../zookeeper/extension.ts'
+import { kclEditorExtension } from '../kcl/editor.ts'
 import { createModelingExtension } from '../modeling/extension.ts'
 import { zooProjectExtension } from '../zoo-project/extension.ts'
 import { createPluginRuntime } from '../core/plugin-runtime.ts'
@@ -98,6 +99,7 @@ export function mount(host: HTMLElement, {
     requiredOperations, requiredFileSystem, (error) => report(error)),
     createFileSystemExtension(),
     editorLanguageExtension,
+    kclEditorExtension,
     createCodeEditorExtension(auth, requiredOperations, () => ({
       languages: registry.observe(workspace.editorLanguages),
       capabilities: registry.observe(workspace.editorCapabilities),
