@@ -7,7 +7,7 @@ import {
   type UserFeaturesRegistryService,
   userFeaturesService,
 } from '@src/registry/contracts/userFeatures'
-import projectSessionRegistryItem from '@src/registry/extensions/projectSession'
+import projectSessionRegistryItem from '@src/lib/projectSession/registry/legacy'
 import { type Extension, provide, Registry } from 'plankton'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 

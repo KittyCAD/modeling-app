@@ -8,7 +8,7 @@ These are principles we try to follow as a team working on this product. Anyone 
 
 3. Never allow circular imports. Run `npm run circular-deps:diff` to verify none are introduced: it's run in CI too.
 
-4. Use the registry pattern (see `./src/registry`) to encapsulate capabilities in a composable manner. If what you are building requires services or state that is not available through the registry yet, consider breaking out a refactor branch ahead of your current work to make it so. We want to improve the code base as we build.
+4. Package application code by concern under `src/lib/<concern>/`. Keep components with their concern and place Plankton wiring in its `registry/` directory. See [Application architecture](docs/app/architecture.md#package-code-by-concern).
 
 5. Know and document the life cycle of the data you are working with
     - How does data get populated?

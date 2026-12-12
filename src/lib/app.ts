@@ -427,6 +427,9 @@ export class App implements AppSubsystems {
   }
   closeProject() {
     this.registry.optional(projectSessionService)?.closeProject()
+    this.closeLegacyProject()
+  }
+  closeLegacyProject() {
     this.disposeProjectHistoryExtensions?.()
     this.disposeProjectHistoryExtensions = undefined
     this.project?.close()
