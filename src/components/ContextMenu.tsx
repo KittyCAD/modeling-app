@@ -180,7 +180,7 @@ export function ContextMenuItem(props: ContextMenuItemProps) {
       aria-disabled={disabledReason ? true : undefined}
       aria-describedby={disabledReason ? tooltipId : undefined}
       data-testid={props['data-testid']}
-      className="flex items-center gap-2 py-1 px-2 cursor-pointer hover:bg-chalkboard-20 dark:hover:bg-chalkboard-80 border-none text-left aria-disabled:cursor-not-allowed aria-disabled:bg-chalkboard-20/50 aria-disabled:text-chalkboard-60 dark:aria-disabled:bg-chalkboard-90 dark:aria-disabled:text-chalkboard-40"
+      className="flex items-center gap-2 py-1 px-2 cursor-pointer hover:bg-2 border-none text-left aria-disabled:cursor-not-allowed aria-disabled:bg-2/50 aria-disabled:text-2"
       onClick={(event) => {
         if (disabled) {
           event.stopPropagation()
