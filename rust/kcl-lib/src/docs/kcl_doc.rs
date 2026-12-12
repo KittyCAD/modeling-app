@@ -744,28 +744,29 @@ impl FnData {
                 self.preferred_name
             );
         } else if self.name == "loft" {
-            return "loft([${0:sketch000}, ${1:sketch001}])".to_owned();
+            return "loft([${1:sketch000}, ${2:sketch001}])".to_owned();
         } else if self.name == "union" {
-            return "union([${0:extrude001}, ${1:extrude002}])".to_owned();
+            return "union([${1:extrude001}, ${2:extrude002}])".to_owned();
         } else if self.name == "split" {
-            return "split([${0:extrude001}], tools = [${1:extrude002}])".to_owned();
+            return "split([${1:extrude001}], tools = [${2:extrude002}])".to_owned();
         } else if self.name == "subtract" {
-            return "subtract([${0:extrude001}], tools = [${1:extrude002}])".to_owned();
+            return "subtract([${1:extrude001}], tools = [${2:extrude002}])".to_owned();
         } else if self.name == "subtract2d" {
-            return "subtract2d(tool = ${0:profileToSubtract})".to_owned();
+            return "subtract2d(tool = ${1:profileToSubtract})".to_owned();
         } else if self.name == "intersect" {
-            return "intersect([${0:extrude001}, ${1:extrude002}])".to_owned();
+            return "intersect([${1:extrude001}, ${2:extrude002}])".to_owned();
         } else if self.name == "clone" {
-            return "clone(${0:part001})".to_owned();
+            return "clone(${1:part001})".to_owned();
         } else if self.name == "hole" {
-            return "hole(${0:holeSketch}, ${1:%})".to_owned();
+            return "hole(${1:holeSketch}, ${2:%})".to_owned();
         } else if self.name == "extrude" {
-            return "extrude(length = ${0:10})".to_owned();
+            return "extrude(length = ${1:10})".to_owned();
         } else if self.name == "translate" {
-            return "translate(x = ${0:0}, y = ${1:0}, z = ${2:0})".to_owned();
+            return "translate(x = ${1:0}, y = ${2:0}, z = ${3:0})".to_owned();
         }
         let mut args = Vec::new();
-        let mut index = 0;
+        // LSP reserves tab stop 0 for the final cursor position.
+        let mut index = 1;
         for arg in self.args.iter() {
             if let Some((i, arg_str)) = arg.get_autocomplete_snippet(index) {
                 index = i + 1;
