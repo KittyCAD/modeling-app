@@ -1,4 +1,4 @@
-import { effect } from '@preact/signals-core'
+import { effect, computed } from '@preact/signals-core'
 import type { AuthService } from '../auth/contract.ts'
 import { contribute, factory } from '../core/architecture.ts'
 import type { Editor } from '../editors/contract.ts'
@@ -8,13 +8,16 @@ import { layoutIcon } from '../layout/icons.ts'
 import { menuButton } from '../layout/menu.ts'
 import { workspace } from '../workspace/contract.ts'
 import type { createModelViewport, SelectionMode } from './viewport.ts'
+import type { createSettings } from '../settings/settings.ts'
+import { cameraDefinitions, readCameraSettings } from './camera-settings.ts'
 import './style.css'
 
 export function matchesKcl(binding: AreaBinding) {
   return binding.scope === 'file' && binding.resource.name.toLowerCase().endsWith('.kcl')
 }
 
-export function createModelingExtension(auth: AuthService, openEditor: (file: FileResource) => Promise<Editor>) {
+export function createModelingExtension(auth: AuthService, openEditor: (file: FileResource) => Promise<Editor>, settings: ReturnType<typeof createSettings>) {
+  const camera = computed(() => readCameraSettings(settings))
   return factory({
     create: () => ({
       exports: undefined,
@@ -72,6 +75,11 @@ export function createModelingExtension(auth: AuthService, openEditor: (file: Fi
             updateButton()
           })
 
+          const stopCamera = effect(() => {
+            const value = camera.value
+            viewport?.updateCamera(value)
+          })
+
           async function regenerate() {
             if (!signedIn || active) return
             const controller = new AbortController()
@@ -89,7 +97,7 @@ export function createModelingExtension(auth: AuthService, openEditor: (file: Fi
               signal.throwIfAborted()
               const { createModelViewport } = await import('./viewport.ts')
               signal.throwIfAborted()
-              viewport ??= createModelViewport(drawing, (message) => { selection.textContent = message })
+              viewport ??= createModelViewport(drawing, camera.peek(), (message) => { selection.textContent = message })
               const available = await viewport.load(bytes, signal)
               signal.throwIfAborted()
               if (!available) return
@@ -99,7 +107,7 @@ export function createModelingExtension(auth: AuthService, openEditor: (file: Fi
               viewport.setSelectionMode(pick.value as SelectionMode)
               pick.disabled = false
               fit.disabled = false
-              status.textContent = 'Drag to orbit. Click geometry to select.'
+              status.textContent = 'Click geometry to select. Scroll to zoom.'
             } catch (error) {
               if (!controller.signal.aborted) status.textContent = error instanceof Error ? error.message : String(error)
             } finally {
@@ -110,11 +118,12 @@ export function createModelingExtension(auth: AuthService, openEditor: (file: Fi
 
           return () => {
             stop()
+            stopCamera()
             active?.abort()
             viewport?.dispose()
           }
         },
-      })],
+      }), ...cameraDefinitions.map((definition) => contribute(workspace.settings, definition))],
     }),
   })
 }

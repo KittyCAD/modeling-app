@@ -1,10 +1,11 @@
 import {
   AmbientLight, Box3, BufferGeometry, DirectionalLight, DoubleSide, Float32BufferAttribute, GridHelper,
-  Mesh, MeshBasicMaterial, PerspectiveCamera, Raycaster, Scene, Sphere, Vector2, Vector3, WebGLRenderer,
+  Mesh, MeshBasicMaterial, Raycaster, Scene, Sphere, Vector2, Vector3, WebGLRenderer,
 } from 'three'
 import type { Material, Object3D, Intersection } from 'three'
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js'
-import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
+import { createModelCamera } from './camera.ts'
+import type { CameraSettings } from './camera-settings.ts'
 import { cadFace, solidFaces } from './geometry.ts'
 import { createCadEdges } from './edges.ts'
 import type { FaceReference } from './geometry.ts'
@@ -20,15 +21,13 @@ function disposeObject(root: Object3D) {
 
 export type SelectionMode = 'face' | 'edge' | 'body'
 
-export function createModelViewport(host: HTMLElement, announce: (selection: string) => void) {
+export function createModelViewport(host: HTMLElement, cameraSettings: CameraSettings, announce: (selection: string) => void) {
   const renderer = new WebGLRenderer({ alpha: true, antialias: true })
   const canvas = renderer.domElement
   canvas.setAttribute('aria-label', 'KCL model viewport')
   host.append(canvas)
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2))
   const scene = new Scene()
-  const camera = new PerspectiveCamera(42, 1, 0.001, 1000)
-  const controls = new OrbitControls(camera, canvas)
   const light = new DirectionalLight(0xfff6e6, 3)
   light.position.set(1, 2, 1.5)
   const fill = new DirectionalLight(0xcfe4ff, 1.1)
@@ -52,20 +51,19 @@ export function createModelViewport(host: HTMLElement, announce: (selection: str
   let disposed = false
 
   function draw() {
-    if (!disposed && width && height) renderer.render(scene, camera)
+    if (!disposed && width && height) renderer.render(scene, camera.active)
   }
+  const camera = createModelCamera(canvas, cameraSettings, draw)
+  camera.update(cameraSettings)
   const observer = new ResizeObserver(([entry]) => {
     width = entry.contentRect.width
     height = entry.contentRect.height
     if (!width || !height) return
-    camera.aspect = width / height
-    camera.updateProjectionMatrix()
     renderer.setSize(width, height, false)
     edges?.resize(width, height)
-    draw()
+    camera.resize(width, height)
   })
   observer.observe(host)
-  controls.addEventListener('change', draw)
 
   function clearSelection() {
     for (const { overlay, owned } of selection) {
@@ -97,18 +95,7 @@ export function createModelViewport(host: HTMLElement, announce: (selection: str
     const bounds = new Box3().setFromObject(model)
     if (bounds.isEmpty()) return
     const { center, radius } = bounds.getBoundingSphere(new Sphere())
-    const size = Math.max(radius, .0001)
-    const vertical = camera.fov * Math.PI / 360
-    const limit = Math.min(vertical, Math.atan(Math.tan(vertical) * camera.aspect))
-    const distance = size / Math.sin(Math.max(.05, limit)) * 1.12
-    camera.near = Math.max(.00001, size / 1000)
-    camera.far = distance + size * 150
-    camera.position.copy(center).addScaledVector(new Vector3(1, .75, 1.3).normalize(), distance)
-    controls.target.copy(center)
-    controls.maxDistance = distance * 20
-    controls.update()
-    camera.updateProjectionMatrix()
-    draw()
+    camera.fit(center, radius)
   }
 
   function highlight(hit: Intersection<Object3D>) {
@@ -139,7 +126,7 @@ export function createModelViewport(host: HTMLElement, announce: (selection: str
 
   let pointer: { id: number; x: number; y: number } | undefined
   canvas.addEventListener('pointerdown', (event) => {
-    pointer = event.button === 0 ? { id: event.pointerId, x: event.clientX, y: event.clientY } : undefined
+    pointer = event.button === 0 && !event.shiftKey && !event.ctrlKey && !event.altKey && !event.metaKey && event.pointerType !== 'touch' ? { id: event.pointerId, x: event.clientX, y: event.clientY } : undefined
   })
   canvas.addEventListener('pointercancel', () => { pointer = undefined })
   canvas.addEventListener('pointerup', (event) => {
@@ -151,13 +138,13 @@ export function createModelViewport(host: HTMLElement, announce: (selection: str
     ray.setFromCamera(new Vector2(
       (event.clientX - rect.left) / rect.width * 2 - 1,
       1 - (event.clientY - rect.top) / rect.height * 2,
-    ), camera)
+    ), camera.active)
     const hit = ray.intersectObject(model, true).find(({ object }) => object instanceof Mesh)
     clearSelection()
     announce('')
     if (mode === 'edge') {
       const distance = hit?.distance ?? Infinity
-      const tolerance = (hit?.distance ?? controls.getDistance()) * 16 * Math.tan(camera.fov * Math.PI / 360) / rect.height
+      const tolerance = camera.unitsPerPixel(hit?.distance) * 8
       const edge = edges?.pick(ray, distance, tolerance)
       if (edge) announce(`Edge ${edge}`)
     } else if (mode === 'body' && hit?.object instanceof Mesh) {
@@ -172,6 +159,7 @@ export function createModelViewport(host: HTMLElement, announce: (selection: str
 
   return {
     fit,
+    updateCamera: camera.update,
     setSelectionMode(value: SelectionMode) {
       mode = value
       clearSelection()
@@ -219,7 +207,7 @@ export function createModelViewport(host: HTMLElement, announce: (selection: str
     dispose() {
       disposed = true
       observer.disconnect()
-      controls.dispose()
+      camera.dispose()
       clearModel()
       picked.dispose()
       renderer.dispose()

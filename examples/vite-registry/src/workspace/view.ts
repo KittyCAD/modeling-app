@@ -109,7 +109,7 @@ export function mount(host: HTMLElement, {
       const buffers = registry.read(workspace.editorBuffers)
       if (!buffers) return Promise.reject(new Error('The editor buffer service is unavailable.'))
       return buffers.open(file)
-    }),
+    }, settings),
     createZookeeperExtension(auth, requiredOperations),
     createRecentsExtension(recents, requiredFileSystem, resources.service, (error) => report(error)),
     factory({
