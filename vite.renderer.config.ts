@@ -85,8 +85,7 @@ export default defineConfig((env) => {
         ...(mode === 'development'
           ? {}
           : {
-              '@src/lib/localModelingCommand':
-                '/src/lib/localModelingCommandDisabled.ts',
+              '@src/lib/localKclEdit': '/src/lib/localKclEditDisabled.ts',
             }),
       },
     },

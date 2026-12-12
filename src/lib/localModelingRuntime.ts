@@ -1,31 +1,17 @@
 import { Wllama } from '@wllama/wllama'
 import wasmUrl from '@wllama/wllama/esm/wasm/wllama.wasm?url'
+import adapterUrl from '@src/lib/models/local-kcl-lora.gguf?url'
+import systemPrompt from '@src/lib/localKclEditPrompt.txt?raw'
 
 const modelUrl =
-  'https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF/resolve/41ba88dbac95fed2528c92514c131d73eb5a174b/Qwen2.5-0.5B-Instruct-Q4_K_M.gguf'
+  'https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/f86cb2c1fa58255f8052cc32aeede1b7482d4361/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf'
 
 const outputSchema = {
   type: 'object',
-  properties: {
-    command: {
-      type: 'string',
-      enum: ['Fillet', 'Shell', 'Extrude', 'unsupported'],
-    },
-  },
-  required: ['command'],
+  properties: { append: { type: 'string' } },
+  required: ['append'],
   additionalProperties: false,
 }
-
-const systemPrompt = `Classify a short CAD modeling request into exactly one native command. Fillet rounds edges with a radius. Shell hollows a body with wall thickness. Extrude pulls a sketch or profile into a solid. Return unsupported for every other operation, questions, or text without an action. Do not treat similar operations as interchangeable. Examples:
-"Round selected edges by 3 mm" -> Fillet
-"Hollow this part with 4 mm walls" -> Shell
-"Pull this profile 5 cm" -> Extrude
-"Bevel this edge 2 mm" -> unsupported
-"Drill a 2 mm hole" -> unsupported
-"Move this part 2 mm" -> unsupported
-"What is a 2 mm fillet?" -> unsupported
-"2 mm" -> unsupported
-Classify intent only; never invent a dimension or choose geometry. Reply using the required JSON schema.`
 
 let modelPromise: Promise<Wllama> | undefined
 let downloadPercent: number | undefined
@@ -43,15 +29,23 @@ function loadModel(): Promise<Wllama> {
       { suppressNativeLog: true, allowOffline: true }
     )
     reportProgress(0)
-    modelPromise = model
-      .loadModelFromUrl(modelUrl, {
-        n_gpu_layers: 0,
-        n_ctx: 1024,
-        useCache: true,
-        progressCallback: ({ loaded, total }) => {
-          if (total > 0) reportProgress(Math.round((loaded / total) * 100))
-        },
+    modelPromise = fetch(adapterUrl)
+      .then((response) => {
+        if (!response.ok)
+          return Promise.reject(new Error('Could not load the KCL adapter.'))
+        return response.blob()
       })
+      .then((blob) =>
+        model.loadModelFromUrl(modelUrl, {
+          n_gpu_layers: 0,
+          n_ctx: 4096,
+          useCache: true,
+          lora_adapters: [{ blob }],
+          progressCallback: ({ loaded, total }) => {
+            if (total > 0) reportProgress(Math.round((loaded / total) * 100))
+          },
+        })
+      )
       .then(() => {
         reportProgress(undefined)
         return model
@@ -66,8 +60,8 @@ function loadModel(): Promise<Wllama> {
   return modelPromise
 }
 
-export async function classifyLocalModelingIntent(
-  input: string,
+export async function generateLocalKclEdit(
+  input: { code: string; selection: string; prompt: string },
   signal?: AbortSignal,
   onProgress?: (percent: number | undefined) => void
 ): Promise<string> {
@@ -81,13 +75,16 @@ export async function classifyLocalModelingIntent(
     const response = await model.createChatCompletion({
       messages: [
         { role: 'system', content: systemPrompt },
-        { role: 'user', content: input },
+        {
+          role: 'user',
+          content: `CURRENT KCL:\n${input.code}\n\nSELECTION:\n${input.selection}\n\nREQUEST:\n${input.prompt}`,
+        },
       ],
       temperature: 0,
-      max_tokens: 32,
+      max_tokens: 180,
       response_format: {
         type: 'json_schema',
-        json_schema: { name: 'command', schema: outputSchema, strict: true },
+        json_schema: { name: 'kcl_edit', schema: outputSchema, strict: true },
       },
       abortSignal: signal,
     })

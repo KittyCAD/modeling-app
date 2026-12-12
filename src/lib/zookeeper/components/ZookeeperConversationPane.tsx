@@ -4,6 +4,7 @@ import {
   LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
   SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
 } from '@src/lib/constants'
+import { app } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { ZookeeperConversation } from '@src/lib/zookeeper/components/ZookeeperConversation'
@@ -117,12 +118,27 @@ export const ZookeeperConversationPane = (props: {
     setLocalModelingState({ status: 'loading', request: route.prompt })
     void (async () => {
       try {
-        const { suggestLocalModelingCommand } = await import(
-          '@src/lib/localModelingCommand'
+        const { describeLocalKclSelection } = await import(
+          '@src/lib/localKclSelectionContext'
         )
         if (request.signal.aborted) return
-        const result = await suggestLocalModelingCommand(
-          route.prompt,
+        const selection = await describeLocalKclSelection({
+          selections: props.selectionRanges,
+          kclManager: app.singletons.kclManager,
+          engineCommandManager: app.engineCommandManager,
+        })
+        if (request.signal.aborted) return
+        if (selection instanceof Error) {
+          setLocalModelingState({
+            status: 'complete',
+            request: route.prompt,
+            result: { status: 'unavailable', reason: selection.message },
+          })
+          return
+        }
+        const { suggestLocalKclEdit } = await import('@src/lib/localKclEdit')
+        const result = await suggestLocalKclEdit(
+          { code: codeAtRequest, selection, prompt: route.prompt },
           request.signal,
           (progress) => {
             if (!request.signal.aborted) {
@@ -135,12 +151,12 @@ export const ZookeeperConversationPane = (props: {
           }
         )
         const application =
-          result.status === 'suggested' && !request.signal.aborted
-            ? await import('@src/lib/localModelingApply').then(
-                ({ applyLocalModelingSuggestion }) =>
-                  applyLocalModelingSuggestion(
-                    result.suggestion,
-                    props.selectionRanges,
+          result.status === 'generated' && !request.signal.aborted
+            ? await import('@src/lib/localKclApply').then(
+                ({ applyLocalKclAppend }) =>
+                  applyLocalKclAppend(
+                    result.append,
+                    codeAtRequest,
                     request.signal,
                     getContextChange
                   )

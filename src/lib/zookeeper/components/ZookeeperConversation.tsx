@@ -20,7 +20,7 @@ import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { ZookeeperConnectionErrorBanner } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
-import { LocalModelingSuggestionCard } from '@src/lib/zookeeper/components/LocalModelingSuggestionCard'
+import { LocalKclEditCard } from '@src/lib/zookeeper/components/LocalKclEditCard'
 import type { LocalModelingPanelState } from '@src/lib/zookeeper/localModelingRoute'
 import { routeZookeeperPrompt } from '@src/lib/zookeeper/localModelingRoute'
 import type { QueuedMessage } from '@src/lib/zookeeper/registry/controller'
@@ -1077,7 +1077,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             </div>
           )}
           {props.localModelingState && props.onCancelLocalModeling && (
-            <LocalModelingSuggestionCard
+            <LocalKclEditCard
               state={props.localModelingState}
               onCancel={props.onCancelLocalModeling}
             />

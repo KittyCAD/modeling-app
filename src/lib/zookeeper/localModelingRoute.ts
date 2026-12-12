@@ -1,13 +1,13 @@
-import type { LocalModelingApplication } from '@src/lib/localModelingApply'
-import type { LocalModelingResult } from '@src/lib/localModelingCommand'
+import type { LocalKclApplication } from '@src/lib/localKclApply'
+import type { LocalKclEditResult } from '@src/lib/localKclEdit'
 
 export type LocalModelingPanelState =
   | { status: 'loading'; request: string; progress?: number }
   | {
       status: 'complete'
       request: string
-      result: LocalModelingResult
-      application?: LocalModelingApplication
+      result: LocalKclEditResult
+      application?: LocalKclApplication
     }
 
 export function routeZookeeperPrompt(

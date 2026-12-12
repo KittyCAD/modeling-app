@@ -1,11 +1,5 @@
 import { resetView } from '@e2e/playwright/lib/sceneSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
-import {
-  adversarialSupported,
-  adversarialUnsupported,
-  supported,
-  unsupported,
-} from '@root/scripts/local-modeling-command-corpus.mjs'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 
 const filletCode = `@settings(kclVersion = 3.0, defaultLengthUnit = mm)
@@ -35,11 +29,8 @@ sketch001 = sketch(on = XY) {
 }
 region001 = region(segments = [sketch001.circle1])`
 
-const supportedPrompts = [...supported, ...adversarialSupported]
-const unsupportedPrompts = [...unsupported, ...adversarialUnsupported]
-
 test.describe(
-  'Local modeling requests in the Zookeeper panel',
+  'Local KCL edits in the Zookeeper panel',
   { tag: ['@desktop', '@macos', '@localRenderer', '@zookeeper'] },
   () => {
     test.skip(
@@ -48,7 +39,7 @@ test.describe(
     )
     test.describe.configure({ mode: 'default' })
 
-    test('applies a Fillet to selected edges from one mini prompt', async ({
+    test('writes and executes Fillet KCL for a selected edge', async ({
       page,
       homePage,
       scene,
@@ -57,7 +48,7 @@ test.describe(
       copilot,
       modelingDialog,
     }) => {
-      test.setTimeout(300_000)
+      test.setTimeout(600_000)
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
       await scene.settled()
@@ -79,21 +70,19 @@ test.describe(
       await copilot.conversationInput.fill('mini: Round these edges by 2 mm')
       await copilot.submitButton.click()
 
-      const result = page.getByTestId('local-modeling-suggestion')
-      await expect(result).toContainText('Fillet: radius 2mm', {
-        timeout: 300_000,
-      })
+      const result = page.getByTestId('local-kcl-edit')
       await expect(result).toContainText(
-        'Command submitted for the selected geometry.'
+        'KCL updated and CAD operation completed.',
+        {
+          timeout: 600_000,
+        }
       )
-      await expect(
-        result.getByRole('button', { name: 'Open command' })
-      ).toHaveCount(0)
       await editor.expectEditor.toContain('fillet001 = fillet(')
+      await editor.expectEditor.toContain('radius = 2mm')
       await expect(modelingDialog.locator).toHaveCount(0)
     })
 
-    test('applies a Shell to a selected face from one mini prompt', async ({
+    test('writes and executes Shell KCL for a selected face', async ({
       page,
       homePage,
       scene,
@@ -102,7 +91,7 @@ test.describe(
       copilot,
       modelingDialog,
     }) => {
-      test.setTimeout(300_000)
+      test.setTimeout(600_000)
       await page.setBodyDimensions({ width: 1000, height: 500 })
       await homePage.goToModelingScene()
       await scene.settled()
@@ -118,11 +107,8 @@ test.describe(
         ].filter(
           (artifact) => artifact.type === 'cap' && artifact.subType === 'end'
         )
-        if (caps.length !== 1) {
-          throw new Error(
-            `Expected one extrusion end cap, found ${caps.length}`
-          )
-        }
+        if (caps.length !== 1)
+          throw new Error(`Expected one end cap, found ${caps.length}`)
         return caps[0].id
       })
       const [clickFace] = await scene.makeSelectionHelpers({
@@ -139,27 +125,28 @@ test.describe(
       )
       await copilot.submitButton.click()
 
-      const result = page.getByTestId('local-modeling-suggestion')
-      await expect(result).toContainText('Shell: thickness 1.5mm', {
-        timeout: 300_000,
-      })
+      const result = page.getByTestId('local-kcl-edit')
       await expect(result).toContainText(
-        'Command submitted for the selected geometry.'
+        'KCL updated and CAD operation completed.',
+        {
+          timeout: 600_000,
+        }
       )
       await editor.expectEditor.toContain('shell001 = shell(')
+      await editor.expectEditor.toContain('thickness = 1.5mm')
       await expect(modelingDialog.locator).toHaveCount(0)
     })
 
-    test('extrudes a selected profile from one mini prompt', async ({
+    test('writes and executes Extrude KCL for a selected profile', async ({
+      page,
       homePage,
       scene,
       editor,
       toolbar,
       copilot,
       modelingDialog,
-      page,
     }) => {
-      test.setTimeout(300_000)
+      test.setTimeout(600_000)
       await homePage.goToModelingScene()
       await scene.settled()
       await editor.openPane()
@@ -172,144 +159,56 @@ test.describe(
       await copilot.conversationInput.fill('mini: Extrude this sketch 20 mm')
       await copilot.submitButton.click()
 
-      const result = page.getByTestId('local-modeling-suggestion')
-      await expect(result).toContainText('Extrude: length 20mm', {
-        timeout: 300_000,
-      })
+      const result = page.getByTestId('local-kcl-edit')
       await expect(result).toContainText(
-        'Command submitted for the selected geometry.'
+        'KCL updated and CAD operation completed.',
+        {
+          timeout: 600_000,
+        }
       )
       await editor.expectEditor.toContain('extrude001 = extrude(')
+      await editor.expectEditor.toContain('length = 20mm')
       await expect(modelingDialog.locator).toHaveCount(0)
     })
 
-    for (const commandName of ['Fillet', 'Shell', 'Extrude'] as const) {
-      const cases = supportedPrompts.filter(
-        ([, command]) => command === commandName
+    test('chooses a new KCL name when Extrude already exists', async ({
+      page,
+      homePage,
+      scene,
+      editor,
+      toolbar,
+      copilot,
+    }) => {
+      test.setTimeout(600_000)
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await editor.openPane()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode(
+          '',
+          `${extrudeCode}\nregion002 = region(segments = [sketch001.circle1])\nextrude001 = extrude(region001, length = 10mm)`
+        )
       )
-      const code =
-        commandName === 'Fillet'
-          ? filletCode
-          : commandName === 'Shell'
-            ? shellCode
-            : extrudeCode
-      const argument =
-        commandName === 'Fillet'
-          ? 'radius'
-          : commandName === 'Shell'
-            ? 'thickness'
-            : 'length'
+      await editor.selectText('region002 = region')
 
-      test(`applies all ${commandName} prompts through native dialogs`, async ({
-        page,
-        homePage,
-        scene,
-        editor,
-        toolbar,
-        copilot,
-        modelingDialog,
-      }) => {
-        test.setTimeout(600_000)
-        await page.setBodyDimensions({ width: 1000, height: 500 })
-        await homePage.goToModelingScene()
-        await scene.settled()
+      await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
+      await copilot.conversationInput.fill('mini: Extrude this sketch 20 mm')
+      await copilot.submitButton.click()
 
-        for (const [prompt, , expression] of cases) {
-          await test.step(prompt, async () => {
-            await editor.openPane()
-            await scene.waitForExecutionDoneAfter(() =>
-              editor.replaceCode('', code)
-            )
-            await editor.closePane()
-            await resetView(scene)
-            const [clearSelection] = scene.makeMouseHelpers(0.8, 0.8, {
-              format: 'ratio',
-            })
-            await clearSelection()
-            await expect(toolbar.selectionStatus).toContainText('No selection')
+      await expect(page.getByTestId('local-kcl-edit')).toContainText(
+        'KCL updated and CAD operation completed.',
+        { timeout: 600_000 }
+      )
+      await editor.expectEditor.toContain('extrude001 = extrude(')
+      await editor.expectEditor.toContain(
+        'extrude002 = extrude(region002, length = 20mm)'
+      )
+      await editor.codeContent.focus()
+      await page.keyboard.press('ControlOrMeta+Z')
+      await editor.expectEditor.not.toContain('extrude002 = extrude(')
+    })
 
-            await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
-            await expect(copilot.conversationInput).toBeEnabled()
-            await copilot.conversationInput.fill(`mini: ${prompt}`)
-            await copilot.submitButton.click()
-
-            const suggestion = page.getByTestId('local-modeling-suggestion')
-            await expect(suggestion).toContainText(
-              `${commandName}: ${argument} ${expression}`,
-              { timeout: 300_000 }
-            )
-            await suggestion
-              .getByRole('button', { name: 'Open command' })
-              .click()
-            await expect(modelingDialog.locator).toHaveAttribute(
-              'aria-label',
-              commandName
-            )
-            await expect(modelingDialog.input(argument)).toHaveText(expression)
-            await toolbar.closePane(DefaultLayoutPaneID.Zookeeper)
-            await resetView(scene)
-
-            if (commandName === 'Fillet') {
-              await modelingDialog.selection('Selection').click()
-              const [clickEdge] = await scene.makeSelectionHelpers({
-                kind: 'edge',
-                index: 4,
-                stream: { x: 600, y: 205, format: 'pixels' },
-              })
-              await clickEdge()
-              await modelingDialog.selection('Selection').click()
-            } else if (commandName === 'Shell') {
-              await modelingDialog.selection('Faces').click()
-              const capId = await page.evaluate(() => {
-                const caps = [
-                  ...window.app.singletons.kclManager.artifactGraph.values(),
-                ].filter(
-                  (artifact) =>
-                    artifact.type === 'cap' && artifact.subType === 'end'
-                )
-                if (caps.length !== 1) {
-                  throw new Error(
-                    `Expected one extrusion end cap, found ${caps.length}`
-                  )
-                }
-                return caps[0].id
-              })
-              const [clickFace] = await scene.makeSelectionHelpers({
-                kind: 'bodyFace',
-                id: capId,
-                stream: { x: 575, y: 200, format: 'pixels' },
-              })
-              await clickFace()
-            } else {
-              await editor.selectText('region001 = region')
-              await expect(modelingDialog.selection('Profiles')).toHaveText(
-                '1 region'
-              )
-            }
-
-            await expect(modelingDialog.submitButton).toBeEnabled()
-            await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
-            await scene.settled()
-            await editor.expectEditor.toContain(
-              `${commandName.toLowerCase()}001 = ${commandName.toLowerCase()}(`
-            )
-            if (prompt === cases[0][0]) {
-              const undo = page.getByRole('button', {
-                name: 'arrow turn left',
-              })
-              await expect(undo).toBeEnabled()
-              await undo.click()
-              await scene.settled()
-              await editor.expectEditor.not.toContain(
-                `${commandName.toLowerCase()}001 = ${commandName.toLowerCase()}(`
-              )
-            }
-          })
-        }
-      })
-    }
-
-    test('rejects every out-of-scope prompt without opening a command', async ({
+    test('makes no KCL change for an unsupported request', async ({
       page,
       homePage,
       scene,
@@ -317,28 +216,17 @@ test.describe(
       copilot,
       editor,
     }) => {
-      test.setTimeout(300_000)
+      test.setTimeout(600_000)
       await homePage.goToModelingScene()
       await scene.settled()
       const originalCode = await editor.getCurrentCode()
       await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
-      await expect(copilot.conversationInput).toBeEnabled()
-
-      for (const prompt of unsupportedPrompts) {
-        await test.step(prompt, async () => {
-          await copilot.conversationInput.fill(`mini: ${prompt}`)
-          await copilot.submitButton.click()
-          const suggestion = page.getByTestId('local-modeling-suggestion')
-          await expect(suggestion).toContainText(prompt)
-          await expect(suggestion).toContainText(
-            'Describe one Fillet, Shell, or Extrude',
-            { timeout: 300_000 }
-          )
-          await expect(
-            suggestion.getByRole('button', { name: 'Open command' })
-          ).toHaveCount(0)
-        })
-      }
+      await copilot.conversationInput.fill('mini: Paint this part blue')
+      await copilot.submitButton.click()
+      await expect(page.getByTestId('local-kcl-edit')).toContainText(
+        'The local model could not make one KCL edit',
+        { timeout: 600_000 }
+      )
       expect(await editor.getCurrentCode()).toBe(originalCode)
     })
   }

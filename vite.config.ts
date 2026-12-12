@@ -120,8 +120,8 @@ export default defineConfig(({ command, mode }) => {
           ? []
           : [
               {
-                find: /^@src\/lib\/localModelingCommand$/,
-                replacement: '/src/lib/localModelingCommandDisabled.ts',
+                find: /^@src\/lib\/localKclEdit$/,
+                replacement: '/src/lib/localKclEditDisabled.ts',
               },
             ]),
         { find: '@src', replacement: '/src' },
