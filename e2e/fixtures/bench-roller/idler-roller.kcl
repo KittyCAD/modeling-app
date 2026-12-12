@@ -1,0 +1,27 @@
+// Idler roller
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+profile = sketch(on = XZ) {
+  edge1 = line(start = [var -23mm, var 4mm], end = [var 23mm, var 4mm])
+  edge2 = line(start = [var 23mm, var 4mm], end = [var 23mm, var 14mm])
+  edge3 = line(start = [var 23mm, var 14mm], end = [var 21mm, var 16mm])
+  edge4 = line(start = [var 21mm, var 16mm], end = [var -21mm, var 16mm])
+  edge5 = line(start = [var -21mm, var 16mm], end = [var -23mm, var 14mm])
+  edge6 = line(start = [var -23mm, var 14mm], end = [var -23mm, var 4mm])
+  fixed([edge1.start, [-23mm, 4mm]])
+  fixed([edge1.end, [23mm, 4mm]])
+  fixed([edge2.start, [23mm, 4mm]])
+  fixed([edge2.end, [23mm, 14mm]])
+  fixed([edge3.start, [23mm, 14mm]])
+  fixed([edge3.end, [21mm, 16mm]])
+  fixed([edge4.start, [21mm, 16mm]])
+  fixed([edge4.end, [-21mm, 16mm]])
+  fixed([edge5.start, [-21mm, 16mm]])
+  fixed([edge5.end, [-23mm, 14mm]])
+  fixed([edge6.start, [-23mm, 14mm]])
+  fixed([edge6.end, [-23mm, 4mm]])
+}
+outline = region(segments = [profile.edge1, profile.edge2])
+hide(profile)
+finished = revolve(outline, axis = X, angle = 360deg)
+  |> appearance(color = "#CA7137")
