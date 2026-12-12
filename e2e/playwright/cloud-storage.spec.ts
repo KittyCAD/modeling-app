@@ -976,7 +976,7 @@ test(
 
 test(
   'reveals the full project name on Home card hover and focus',
-  { tag: ['@web', '@browsers'] },
+  { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
     const { project } = await mockCloudStorage(context)
@@ -996,9 +996,19 @@ test(
       )
     await expect(card).toBeVisible({ timeout: 20_000 })
     await expect.poll(clipped).toBe(true)
+    const prompt = page.getByRole('textbox', {
+      name: /Prompt for PlanetaryGearbox/,
+    })
+    async function hoverPrompt() {
+      const before = await prompt.boundingBox()
+      await prompt.hover()
+      expect(await prompt.boundingBox()).toEqual(before)
+    }
+    await hoverPrompt()
     await card.hover()
     await expect.poll(clipped).toBe(false)
     await expect(name).toHaveText(project.title)
+    await hoverPrompt()
     await page.mouse.move(0, 0)
     await expect.poll(clipped).toBe(true)
     await card.focus()
