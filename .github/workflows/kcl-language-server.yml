@@ -58,6 +58,9 @@ jobs:
       - name: Select Rust toolchain
         shell: bash
         run: cp rust/rust-toolchain.toml rust-toolchain.toml
+      - name: Update Homebrew
+        if: runner.os == 'macOS'
+        run: brew update
       - name: Install Rust
         uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
         with:
@@ -128,6 +131,9 @@ jobs:
         shell: bash
         run: |
           rm rust/rust-toolchain.toml
+      - name: Update Homebrew
+        if: runner.os == 'macOS'
+        run: brew update
       - name: Install rust
         uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
         with:
