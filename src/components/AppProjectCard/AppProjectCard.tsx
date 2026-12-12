@@ -110,6 +110,7 @@ function AppProjectCard({
   const navigate = useNavigate()
   useHotkeys('esc', () => setIsEditing(false))
   const [isEditing, setIsEditing] = useState(false)
+  const [showFullName, setShowFullName] = useState(false)
   const [isOpening, setIsOpening] = useState(false)
   const pendingAction =
     projectActions.pendingActions.value.get(project.id) ??
@@ -516,9 +517,17 @@ function AppProjectCard({
     <UiProjectCard
       {...props}
       rootRef={cardRef}
+      onMouseLeave={(event) => {
+        setShowFullName(false)
+        props.onMouseLeave?.(event)
+      }}
       title={
         <span className="flex items-center gap-2">
-          <span className="min-w-0 flex-1 truncate">{projectName}</span>
+          <span
+            className={`min-w-0 flex-1 [overflow-wrap:anywhere] group-focus/project:whitespace-normal ${showFullName ? 'whitespace-normal' : 'truncate'}`}
+          >
+            {displayedProject.title || displayedProject.name}
+          </span>
           <span className="inline-flex h-4 w-4 shrink-0 items-center justify-center text-chalkboard-60 dark:text-chalkboard-30">
             {pendingAction && (
               <span
@@ -532,7 +541,6 @@ function AppProjectCard({
           </span>
         </span>
       }
-      titleText={projectName}
       canOpen={canOpen && !isBusy}
       aria-busy={isBusy}
       isEditing={isEditing}
@@ -655,6 +663,8 @@ function AppProjectCard({
       renderOpenLink={({ href: _href, children, ...linkProps }) => (
         <Link
           {...linkProps}
+          className={`${linkProps.className} group/project`}
+          onMouseEnter={() => setShowFullName(true)}
           to={openHref}
           aria-description={readOnlyProjectDescription}
           aria-disabled={!canOpen || isBusy}
