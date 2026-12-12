@@ -11,7 +11,7 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 
 const registry = vi.hoisted(() => ({
   observe: vi.fn(),
@@ -21,6 +21,8 @@ const registry = vi.hoisted(() => ({
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({ registry, fileOperations: { readFile: vi.fn() } }),
 }))
+
+afterEach(() => window.localStorage.clear())
 
 const project: Project = {
   name: 'bracket',
@@ -343,4 +345,84 @@ it('loads older chats even when their project has no drawer row yet', async () =
     screen.getByRole('group', { name: 'History conversations' })
   ).toBeVisible()
   expect(screen.queryByRole('button', { name: 'Load older chats' })).toBeNull()
+})
+
+it('remembers hidden projects and keeps the chat pane available', () => {
+  registry.required.mockReturnValue({})
+  registry.observe.mockReturnValue(signal([entry, historyProject]))
+  const open = signal(true)
+  const home: ZookeeperHomeService = {
+    watchProject: vi.fn(),
+    conversationsFor: (project) =>
+      project.id === historyProject.id
+        ? [
+            {
+              id: 'pending-chat',
+              label: 'Pending chat',
+              status: 'question',
+              question: 'Which face?',
+              summaryLoading: false,
+              preparing: false,
+              queuedPromptCount: 0,
+              updatedAt: 1,
+            },
+          ]
+        : [],
+    isPreviewLoading: () => false,
+    cancelConversation: vi.fn(),
+    runConversationAction: vi.fn(),
+    selectConversation: vi.fn(),
+    setPaneOpen: vi.fn(),
+  }
+  const drawer = (
+    <ZookeeperProjectDrawer
+      paneToggle={
+        <button type="button" onClick={() => (open.value = !open.value)}>
+          Zookeeper
+        </button>
+      }
+      session={signal(undefined)}
+      currentProject={signal(project)}
+      projectModificationTimes={signal(new Map())}
+      history={{
+        hasMore: signal(true),
+        loading: signal(false),
+        loadMore: vi.fn(),
+      }}
+      home={home}
+      open={open}
+      openProject={vi.fn()}
+      selectedKey={signal(undefined)}
+    />
+  )
+  const { unmount } = render(drawer)
+  const history = () => screen.queryByRole('button', { name: 'Open History' })
+  const loadOlder = () =>
+    screen.queryByRole('button', { name: 'Load older chats' })
+  const preview = () =>
+    screen.queryByRole('dialog', { name: 'Question from History' })
+  fireEvent.mouseEnter(screen.getByRole('button', { name: 'Open History' }))
+  expect(preview()).toBeVisible()
+
+  const hide = screen.getByRole('button', { name: 'Hide project chats' })
+  fireEvent.click(hide)
+  expect(hide).toHaveAttribute('aria-expanded', 'false')
+  expect(history()).not.toBeInTheDocument()
+  expect(loadOlder()).not.toBeInTheDocument()
+  expect(preview()).not.toBeInTheDocument()
+  expect(open.value).toBe(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Zookeeper' }))
+  expect(open.value).toBe(false)
+
+  unmount()
+  render(drawer)
+  expect(history()).not.toBeInTheDocument()
+  expect(loadOlder()).not.toBeInTheDocument()
+  const show = screen.getByRole('button', { name: 'Show project chats' })
+  fireEvent.click(show)
+  expect(show).toHaveAttribute('aria-expanded', 'true')
+  expect(history()).toBeVisible()
+  expect(loadOlder()).toBeVisible()
+  expect(preview()).not.toBeInTheDocument()
+  expect(open.value).toBe(false)
 })

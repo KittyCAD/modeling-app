@@ -1343,6 +1343,15 @@ const CustomIconMap = Object.freeze({
       />
     </svg>
   ),
+  sidebarRight: (
+    <svg viewBox="0 0 20 20" fill="none" aria-label="right sidebar">
+      <path
+        d="M4 5.5h12v9H4zM12 5.5v9"
+        stroke="currentColor"
+        strokeWidth="1.25"
+      />
+    </svg>
+  ),
   line: (
     <svg
       viewBox="0 0 20 20"
