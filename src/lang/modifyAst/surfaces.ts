@@ -8,10 +8,12 @@ import {
 } from '@src/lang/create'
 import {
   createVariableExpressionsArray,
+  insertRegionVariablesAndOffsetPathToNode,
   insertVariableAndOffsetPathToNode,
   pathsReferToSamePipe,
   setCallInAst,
 } from '@src/lang/modifyAst'
+import { addHideCallsForRegionSketches } from '@src/lang/modifyAst/sweeps'
 import {
   createEdgeRefObjectExpression,
   entityReferenceToEdgeRefPayload,
@@ -33,6 +35,7 @@ import { KCL_DEFAULT_CONSTANT_PREFIXES } from '@src/lib/constants'
 import {
   getBodySelectionFromPrimitiveParentEntityId,
   getEngineTopologyFallbackNormalized,
+  isEngineRegionSelection,
 } from '@src/lib/selections'
 import { err, isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -206,40 +209,108 @@ export function addPlanarSurface({
   wasmInstance: ModuleType
 }): Error | { modifiedAst: Node<Program>; pathToNode: PathToNode } {
   const { graphSelections, otherSelections } = curves
-  if (otherSelections.length || graphSelections.length === 0) {
-    return new Error('Select Face API edges from the viewport.')
+  const selectionCount = graphSelections.length + otherSelections.length
+  if (selectionCount === 0) {
+    return new Error('Select sketch regions or body edges.')
   }
 
   let modifiedAst = structuredClone(ast)
   let pathIfPipe: PathToNode | undefined
-  const edges: Expr[] = []
-  for (const selection of graphSelections) {
-    const edge = getPlanarBodyEdgeExpression({
-      selection,
-      modifiedAst,
-      artifactGraph,
-      wasmInstance,
+  let curvesExpr: Expr
+  const engineRegions = otherSelections.filter(isEngineRegionSelection)
+  const onlyRegions =
+    engineRegions.length === otherSelections.length &&
+    graphSelections.every((selection) => {
+      if (selection.entityRef?.type === 'edge') return false
+      const artifact = resolveToCodeRef(selection, artifactGraph)?.artifact
+      const path =
+        artifact?.type === 'solid2d'
+          ? artifactGraph.get(artifact.pathId)
+          : artifact
+      return path?.type === 'path' && path.subType === 'region'
     })
-    if (isErr(edge)) return edge
-    if (edge.pathIfPipe) {
-      if (
-        pathIfPipe &&
-        !hasSamePathToNode(pathIfPipe, edge.pathIfPipe) &&
-        !pathsReferToSamePipe(pathIfPipe, edge.pathIfPipe)
-      ) {
-        return new Error(
-          'Assign variables to the selected bodies before combining their edges.'
-        )
-      }
-      pathIfPipe = edge.pathIfPipe
+  if (onlyRegions) {
+    const regions = getVariableExprsFromSelection(
+      { graphSelections, otherSelections: [] },
+      artifactGraph,
+      modifiedAst,
+      wasmInstance,
+      undefined,
+      { preservePathInput: true }
+    )
+    if (isErr(regions)) return regions
+    if (regions.exprs.length !== graphSelections.length) {
+      return new Error('Could not resolve the selected regions in code.')
     }
-    modifiedAst = edge.modifiedAst
-    edges.push(edge.expr)
+    if (
+      regions.exprs.filter((expr) => expr.type === 'PipeSubstitution').length >
+      1
+    ) {
+      return new Error(
+        'Assign variables to the selected regions before combining them.'
+      )
+    }
+    pathIfPipe = regions.pathIfPipe
+    if (engineRegions.length > 0) {
+      const hidden = addHideCallsForRegionSketches({
+        engineRegions,
+        modifiedAst,
+        artifactGraph,
+        wasmInstance,
+      })
+      if (isErr(hidden)) return hidden
+      modifiedAst = hidden
+      const insertedRegions = insertRegionVariablesAndOffsetPathToNode({
+        engineRegions,
+        modifiedAst,
+        artifactGraph,
+        wasmInstance,
+      })
+      if (isErr(insertedRegions)) return insertedRegions
+      regions.exprs.push(...insertedRegions)
+    }
+    curvesExpr =
+      regions.exprs.length === 1
+        ? regions.exprs[0]
+        : createArrayExpression(regions.exprs)
+  } else if (
+    otherSelections.length === 0 &&
+    graphSelections[0].entityRef?.type === 'edge'
+  ) {
+    const edges: Expr[] = []
+    for (const selection of graphSelections) {
+      const edge = getPlanarBodyEdgeExpression({
+        selection,
+        modifiedAst,
+        artifactGraph,
+        wasmInstance,
+      })
+      if (isErr(edge)) return edge
+      if (edge.pathIfPipe) {
+        if (
+          pathIfPipe &&
+          !hasSamePathToNode(pathIfPipe, edge.pathIfPipe) &&
+          !pathsReferToSamePipe(pathIfPipe, edge.pathIfPipe)
+        ) {
+          return new Error(
+            'Assign variables to the selected bodies before combining their edges.'
+          )
+        }
+        pathIfPipe = edge.pathIfPipe
+      }
+      modifiedAst = edge.modifiedAst
+      edges.push(edge.expr)
+    }
+    curvesExpr = createArrayExpression(edges)
+  } else {
+    return new Error(
+      'Select sketch regions or a list of Face API edges from the viewport.'
+    )
   }
 
   const call = createCallExpressionStdLibKw(
     modelingStdLibCommandName('Planar Surface'),
-    createArrayExpression(edges),
+    curvesExpr,
     []
   )
   const pipeIndex = pathIfPipe?.[1]?.[0]

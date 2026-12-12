@@ -42,7 +42,12 @@ import {
   getConstraintType,
 } from '@src/lang/std/sketchcombos'
 import type { ToolTip } from '@src/lang/toolTips'
-import { findKwArg, isSketchBlock, topLevelRange } from '@src/lang/util'
+import {
+  findKwArg,
+  isLiteralValueNumber,
+  isSketchBlock,
+  topLevelRange,
+} from '@src/lang/util'
 import type {
   ArrayExpression,
   Artifact,
@@ -1391,6 +1396,7 @@ export function getVariableExprsFromSelection(
       artifactTypeFilter,
       preservePathInput
     )
+    if (err(splitOutputExpr)) return splitOutputExpr
     if (splitOutputExpr) {
       const key = splitOutputExprKey(splitOutputExpr)
       if (pushedNames[key]) {
@@ -1602,11 +1608,53 @@ export function getVariableExprsFromSelection(
       }
 
       // Pointing to different variable case
-      if (pushedNames[name]) {
+      let expr: Expr = createLocalName(name)
+      const region =
+        artifact?.type === 'solid2d'
+          ? artifactGraph.get(artifact.pathId)
+          : artifact
+      if (
+        preservePathInput &&
+        region?.type === 'path' &&
+        region.subType === 'region' &&
+        variable.node.declaration.init.type === 'ArrayExpression'
+      ) {
+        const range = region.codeRef.range
+        let element: Expr = variable.node.declaration.init
+        while (element.type === 'ArrayExpression') {
+          const index = element.elements.findIndex((item) =>
+            rangeContains([item.start, item.end, item.moduleId], range)
+          )
+          if (index < 0) {
+            return new Error(
+              'Could not locate the selected region in the array.'
+            )
+          }
+          expr = createMemberExpression(
+            expr,
+            createLiteral(index, wasmInstance),
+            true
+          )
+          element = element.elements[index]
+        }
+        const result =
+          element.type === 'PipeExpression' ? element.body.at(-1) : element
+        if (
+          result?.start !== range[0] ||
+          result.end !== range[1] ||
+          result.moduleId !== range[2]
+        ) {
+          return new Error(
+            'Assign the selected region to its own variable first.'
+          )
+        }
+      }
+      const key = splitOutputExprKey(expr)
+      if (pushedNames[key]) {
         continue
       }
-      exprs.push(createLocalName(name))
-      pushedNames[name] = true
+      exprs.push(expr)
+      pushedNames[key] = true
       continue
     } else if (variable.node.type === 'CallExpressionKw') {
       // no variable assignment in that call and not a pipe yet, we'll need to create it
@@ -1724,7 +1772,7 @@ function getSplitOutputExprFromSelection(
   artifactGraph: ArtifactGraph,
   artifactTypeFilter?: Array<Artifact['type']>,
   preservePathInput = false
-): Expr | null {
+): Expr | Error | null {
   if (
     artifactTypeFilter &&
     !artifactTypeFilter.includes('compositeSolid') &&
@@ -1761,14 +1809,16 @@ function getSplitOutputExprFromSelection(
     }
   }
   const inferredOutputIndex =
-    artifact?.type === 'sweep' && artifact.subType === 'extrusion'
-      ? getMultiRegionExtrudeOutputIndex(
-          artifact,
-          ast,
-          wasmInstance,
-          artifactGraph
-        )
-      : null
+    artifact?.type === 'sweep' && artifact.subType === 'planarSurface'
+      ? getPlanarSurfaceOutputIndex(artifact, artifactGraph)
+      : artifact?.type === 'sweep' && artifact.subType === 'extrusion'
+        ? getMultiRegionExtrudeOutputIndex(
+            artifact,
+            ast,
+            wasmInstance,
+            artifactGraph
+          )
+        : null
   const outputIndex = artifact?.outputIndex ?? inferredOutputIndex
 
   if (
@@ -1797,8 +1847,31 @@ function getSplitOutputExprFromSelection(
     return null
   }
 
+  const { id, init } = directLookup.node.declaration
+  if (artifact?.subType === 'planarSurface') {
+    const input = init.type === 'PipeExpression' ? init.body[0] : init
+    if (
+      input?.type === 'MemberExpression' &&
+      input.computed &&
+      input.object.start === codeRef.range[0] &&
+      input.object.end === codeRef.range[1] &&
+      input.object.moduleId === codeRef.range[2]
+    ) {
+      if (
+        input.property.type === 'Literal' &&
+        isLiteralValueNumber(input.property.value) &&
+        input.property.value.value === outputIndex
+      ) {
+        return createLocalName(id.name)
+      }
+      return new Error(
+        'Assign the full planar surface result to a variable first.'
+      )
+    }
+  }
+
   return createMemberExpression(
-    directLookup.node.declaration.id.name,
+    id.name,
     createLiteral(outputIndex, wasmInstance),
     true
   )
@@ -1851,6 +1924,23 @@ function getMultiOutputExtrudeInputExprFromPath(
   }
 
   return null
+}
+
+function getPlanarSurfaceOutputIndex(
+  artifact: Extract<Artifact, { type: 'sweep' }>,
+  artifactGraph: ArtifactGraph
+): number | null {
+  // Planar surface artifacts follow the order of the regions in the call.
+  const surfaces = [...artifactGraph.values()].filter(
+    (candidate) =>
+      candidate.type === 'sweep' &&
+      candidate.subType === 'planarSurface' &&
+      candidate.codeRef.range.every(
+        (value, index) => value === artifact.codeRef.range[index]
+      )
+  )
+  const index = surfaces.findIndex((surface) => surface.id === artifact.id)
+  return surfaces.length > 1 && index >= 0 ? index : null
 }
 
 function getMultiRegionExtrudeOutputIndex(
@@ -1940,6 +2030,7 @@ function getExtrudeOutputSweepForPath(
 }
 
 function splitOutputExprKey(expr: Expr): string {
+  if (expr.type === 'Name') return expr.name.name
   if (
     expr.type === 'MemberExpression' &&
     expr.object.type === 'Name' &&
