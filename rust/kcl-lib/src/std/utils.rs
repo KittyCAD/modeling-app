@@ -100,7 +100,7 @@ pub(crate) fn intersect_lines_2d(line0: (Coords2d, Coords2d), line1: (Coords2d, 
     let q = line1.0;
     let s = vec2_sub(line1.1, line1.0);
     let denom = vec2_cross(r, s);
-    if denom.abs() <= LINE_INTERSECTION_EPSILON {
+    if denom.abs() <= LINE_INTERSECTION_EPSILON * vec2_len(r) * vec2_len(s) {
         return None;
     }
 
@@ -308,6 +308,7 @@ mod tests {
     use super::calculate_circle_center;
     use super::get_x_component;
     use super::get_y_component;
+    use super::intersect_lines_2d;
     use crate::util::MathExt;
 
     static EACH_QUAD: [(i32, [i32; 2]); 12] = [
@@ -324,6 +325,18 @@ mod tests {
         (585, [-1, -1]),
         (675, [1, -1]),
     ];
+
+    #[test]
+    fn line_intersection_is_independent_of_length_units() {
+        for scale in [1.0, 0.001] {
+            let length = 0.01 * scale;
+            let horizontal = ([0.0, 0.0], [length, 0.0]);
+            let vertical = ([0.0, 0.0], [0.0, length]);
+            assert_eq!(intersect_lines_2d(horizontal, vertical), Some([0.0, 0.0]));
+            assert_eq!(intersect_lines_2d(horizontal, horizontal), None);
+            assert_eq!(intersect_lines_2d(horizontal, ([0.0; 2], [0.0; 2])), None);
+        }
+    }
 
     #[test]
     fn test_get_y_component() {
