@@ -1392,6 +1392,20 @@ export class KclManager extends File {
   private editorOwnershipVersion = 0
   private cancelThumbnailCapture: (() => void) | undefined
   private scenePreferencesChangedDuringExecution = false
+
+  /** Release the shared engine and Rust context before reusing this editor. */
+  async stopExecutionForProjectSwitch(): Promise<void> {
+    ++this.editorOwnershipVersion
+    this.executeIsStale = null
+    if (!this.isExecuting) return
+    this.cancelAllExecutions()
+    this.engineCommandManager.executionIsStale = true
+    this.engineCommandManager.rejectAllModelingCommands(
+      EXECUTE_AST_INTERRUPT_ERROR_MESSAGE
+    )
+    await this.waitForExecutionQueueToIdle()
+  }
+
   private scheduleEditorExecution(request: EditorExecutionRequest) {
     if (this.closed) return
     if (
@@ -2035,6 +2049,7 @@ export class KclManager extends File {
     // TODO: remove all this once the app can handle an undefined currently-executing editor
     if (!options.backgroundSave)
       await providedEditor.flushWriteToFile({ suppressConflictToast: true })
+    options.assertCurrent?.()
     providedEditor.editorStatesByPath.set(
       providedEditor.path,
       providedEditor.editorView.state
@@ -2803,10 +2818,12 @@ export class KclManager extends File {
     options: Pick<ExecuteArgs, 'updateThumbnail' | 'frameScene'> = {}
   ): Promise<void> {
     const version = this._userDocumentVersion
+    const ownership = this.editorOwnershipVersion
     const path = this.path
     const isCurrent = () =>
       !this.closed &&
       this.path === path &&
+      this.editorOwnershipVersion === ownership &&
       this._userDocumentVersion === version
     await this.systemDeps.modelingReady?.()
     if (!isCurrent()) return
