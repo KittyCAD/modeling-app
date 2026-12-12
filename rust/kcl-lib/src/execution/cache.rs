@@ -223,7 +223,7 @@ impl Cache {
                     }
                 }
                 KclValue::Object { value, .. } => {
-                    for item in value.values() {
+                    for (_, item) in value.iter().sorted_by(|(left, _), (right, _)| left.cmp(right)) {
                         collect(item, ids);
                     }
                 }
