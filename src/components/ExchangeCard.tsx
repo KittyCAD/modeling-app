@@ -22,6 +22,10 @@ import {
   isMlCopilotUserRequest,
   type ZookeeperAttachmentFetchState,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
+import type {
+  ZookeeperExchangeSnippet,
+  ZookeeperSnippetProvider,
+} from '@src/lib/zookeeper/registry/exchangeSnippets'
 import ms from 'ms'
 import {
   type ReactElement,
@@ -34,6 +38,7 @@ import {
 import toast from 'react-hot-toast'
 
 export type ExchangeCardProps = Exchange & {
+  snippetProviders?: readonly ZookeeperSnippetProvider[]
   userAvatar?: string
   isLastResponse: boolean
   attachmentFetches?: Record<string, ZookeeperAttachmentFetchState>
@@ -207,6 +212,7 @@ export const AvatarUser = (props: { src?: string }) => {
 }
 
 type RequestCardProps = Exchange['request'] & {
+  snippetLabel?: string
   userAvatar?: ReactNode
   attachmentFetches?: Record<string, ZookeeperAttachmentFetchState>
   onFetchAttachment?: (attachmentRef: AttachmentRef) => void
@@ -253,6 +259,19 @@ export const ChatBubble = (props: {
   )
 }
 
+function MessageSnippet({ label, text }: { label: string; text: string }) {
+  return (
+    <details className="min-w-0">
+      <summary className="cursor-pointer rounded-sm font-medium focus-visible:outline-primary">
+        {label}
+      </summary>
+      <pre className="mt-2 max-h-72 overflow-auto whitespace-pre-wrap break-words hyphens-none text-xs text-2">
+        {text}
+      </pre>
+    </details>
+  )
+}
+
 export const RequestCard = (props: RequestCardProps) => {
   const [showAllAttachments, setShowAllAttachments] = useState(false)
 
@@ -274,7 +293,11 @@ export const RequestCard = (props: RequestCardProps) => {
         dataTestId="ml-request-chat-bubble"
         className="pt-2 pb-2"
       >
-        {props.content}
+        {props.snippetLabel ? (
+          <MessageSnippet label={props.snippetLabel} text={props.content} />
+        ) : (
+          props.content
+        )}
       </ChatBubble>
       {additionalFiles.length > 0 && (
         <div className="flex justify-end pr-9">
@@ -354,6 +377,7 @@ export const RequestCard = (props: RequestCardProps) => {
 }
 
 type ResponsesCardProp = {
+  snippet?: ZookeeperExchangeSnippet
   items: Exchange['responses']
   deltasAggregated: Exchange['deltasAggregated']
   isLastResponse: boolean
@@ -402,15 +426,24 @@ export const ResponsesCard = (props: ResponsesCardProp) => {
   const maybeError = props.items.filter((r) => 'error' in r)[0]
   const isComplete = isExchangeComplete(props.items)
 
-  const deltasAggregatedMarkdown = useMemo(() => {
-    return props.deltasAggregated !== '' ? (
+  const completedResponse = props.snippet && getEndOfStreamResponse(props.items)
+  const completedText = completedResponse
+    ? completedResponse.end_of_stream.whole_response || props.deltasAggregated
+    : undefined
+  const responseBody = useMemo(() => {
+    const label = props.snippet?.responseLabel?.(completedText)
+    const text = completedText ?? props.deltasAggregated
+    if (label && text)
+      return <MessageSnippet key="response" label={label} text={text} />
+    const markdown = props.snippet ? text : props.deltasAggregated
+    return markdown ? (
       <MarkdownText
         key="response"
-        text={props.deltasAggregated}
+        text={markdown}
         className="whitespace-normal"
       />
     ) : null
-  }, [props.deltasAggregated])
+  }, [props.deltasAggregated, props.snippet, completedText])
 
   const exportDownloadFiles = props.items.flatMap((response) =>
     'files' in response ? response.files.files.filter(isExportDownloadFile) : []
@@ -418,7 +451,7 @@ export const ResponsesCard = (props: ResponsesCardProp) => {
 
   const children = [
     maybeError ? <MaybeError key="error" maybeError={maybeError} /> : null,
-    deltasAggregatedMarkdown,
+    responseBody,
     exportDownloadFiles.length > 0 ? (
       <ExportDownloadFiles
         key="downloads"
@@ -479,6 +512,14 @@ export const ResponsesCard = (props: ResponsesCardProp) => {
 export const ExchangeCard = (props: ExchangeCardProps) => {
   let [startedAt] = useState<Date>(props.startedAt ?? new Date())
   const [updatedAt, setUpdatedAt] = useState<Date | undefined>(undefined)
+
+  const snippet = useMemo(() => {
+    if (!isMlCopilotUserRequest(props.request)) return
+    for (const present of props.snippetProviders ?? []) {
+      const match = present(props.request.content)
+      if (match) return match
+    }
+  }, [props.request, props.snippetProviders])
 
   const [showActivity, setShowActivity] = useState(false)
   const [showFullReasoning, setShowFullReasoning] = useState(true)
@@ -586,6 +627,7 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
       {isMlCopilotUserRequest(props.request) && (
         <RequestCard
           {...props.request}
+          snippetLabel={snippet?.requestLabel}
           userAvatar={<AvatarUser src={props.userAvatar} />}
           attachmentFetches={props.attachmentFetches}
           onFetchAttachment={props.onFetchAttachment}
@@ -720,6 +762,7 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
         </div>
       )}
       <ResponsesCard
+        snippet={snippet}
         items={props.responses}
         deltasAggregated={props.deltasAggregated}
         isLastResponse={props.isLastResponse}

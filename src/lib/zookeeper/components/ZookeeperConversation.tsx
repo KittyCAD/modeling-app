@@ -3,6 +3,8 @@ import type { AttachmentRef, MlCopilotAccessDeniedCode } from '@kittycad/lib'
 import { ActionButton } from '@src/components/ActionButton'
 import { ConnectionRecovery } from '@src/components/ConnectionRecovery'
 import { CustomIcon } from '@src/components/CustomIcon'
+import { useSignals } from '@preact/signals-react/runtime'
+import { zookeeperExchangeSnippetsFacet } from '@src/lib/zookeeper/registry/exchangeSnippets'
 import { ExchangeCard } from '@src/components/ExchangeCard'
 import { isExternalFileDrag } from '@src/components/Explorer/utils'
 import Loading from '@src/components/Loading'
@@ -739,6 +741,10 @@ export const ZookeeperConversationInput = (
 }
 
 export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
+  useSignals()
+  const snippetProviders = useApp().registry.observe(
+    zookeeperExchangeSnippetsFacet
+  ).value
   const refScroll = useRef<HTMLDivElement>(null)
   const shouldFollowActivityRef = useRef(true)
   const exchangesLength = props.conversation?.exchanges.length ?? 0
@@ -853,6 +859,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
         <div key={key} data-zookeeper-exchange>
           <ExchangeCard
             {...exchange}
+            snippetProviders={snippetProviders}
             userAvatar={props.userAvatarSrc}
             isLastResponse={isLastResponse}
             attachmentFetches={props.attachmentFetches}
