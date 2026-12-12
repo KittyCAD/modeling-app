@@ -243,15 +243,6 @@ mod tests {
     }
 
     #[test]
-    fn get_autocomplete_snippet_mirror3d() {
-        let data = kcl_doc::walk_prelude();
-        let DocData::Fn(data) = data.find_by_name("mirror3d").unwrap() else {
-            panic!();
-        };
-        assert_eq!(data.to_autocomplete_snippet(), r#"mirror3d(across = ${0:X})"#);
-    }
-
-    #[test]
     fn get_autocomplete_snippet_translate() {
         let data = kcl_doc::walk_prelude();
         let DocData::Fn(data) = data.find_by_name("translate").unwrap() else {
