@@ -1,6 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
-import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import type { ProjectConversationSummary } from '@src/lib/zookeeper/registry/projectConversations'
 import type {
   HomeProjectActionsService,
@@ -74,7 +73,7 @@ function ProjectRow({
 }) {
   useSignals()
   const { project, path, pendingQuestion } = row
-  const title = getHomeProjectDisplayName(project)
+  const title = project.title || project.name
   const hasConversations = row.conversations.length > 0
   const emphasizeNewChat = !hasConversations && !(row.active && paneOpen)
   const newChatLabel = `New chat in ${title}`
@@ -112,24 +111,26 @@ function ProjectRow({
       role="group"
       aria-label={`${title} conversations`}
       data-testid={row.active ? 'zookeeper-active-project' : undefined}
-      className={`grid grid-cols-[minmax(0,1fr)_4.5rem] grid-rows-[1.25rem_4.5rem] gap-y-1 border-b b-4 px-1.5 py-2 last:border-transparent ${compact ? '' : 'gap-x-2'} ${row.active ? 'bg-primary/10' : ''}`}
+      className={`group/project grid grid-cols-[minmax(0,1fr)_4.5rem] grid-rows-[auto_4.5rem] gap-y-1 border-b b-4 px-1.5 py-2 last:border-transparent ${compact ? '' : 'gap-x-2'} ${row.active ? 'bg-primary/10' : ''}`}
     >
-      <h3
-        className="col-start-2 row-start-1 h-4 self-center truncate text-xs font-semibold leading-4"
-        title={title}
-      >
-        {title}
-      </h3>
-      {!compact && hasConversations && (
-        <button
-          type="button"
-          aria-label={newChatLabel}
-          onClick={() => onNewConversation(row)}
-          className="col-start-1 row-start-1 m-0 h-5 justify-self-start whitespace-nowrap rounded border b-4 bg-white px-1.5 py-0 text-[11px] font-medium leading-4 text-black hover:bg-white/90 focus-visible:outline focus-visible:outline-primary"
+      <div className="col-span-2 flex min-h-5 items-center gap-2">
+        <h3
+          className={`order-last ml-auto min-w-[4.5rem] text-xs font-semibold leading-4 [overflow-wrap:anywhere] ${compact ? 'truncate group-has-[:focus-visible]/project:whitespace-normal' : 'text-right'}`}
+          onMouseEnter={onThumbnailEnter}
         >
-          New chat
-        </button>
-      )}
+          {title}
+        </h3>
+        {!compact && hasConversations && (
+          <button
+            type="button"
+            aria-label={newChatLabel}
+            onClick={() => onNewConversation(row)}
+            className="m-0 h-5 shrink-0 whitespace-nowrap rounded border b-4 bg-white px-1.5 py-0 text-[11px] font-medium leading-4 text-black hover:bg-white/90 focus-visible:outline focus-visible:outline-primary"
+          >
+            New chat
+          </button>
+        )}
+      </div>
       <div className="relative col-start-2 row-start-2 aspect-square self-start rounded-md">
         <button
           type="button"
