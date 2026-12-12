@@ -9,6 +9,9 @@ import { menuButton } from '../layout/menu.ts'
 import { workspace } from '../workspace/contract.ts'
 import type { createModelViewport, SelectionMode } from './viewport.ts'
 import type { createSettings } from '../settings/settings.ts'
+import { downloadFile } from '../ui/download.ts'
+import { modelExports } from './export-formats.ts'
+import type { ModelExport } from './export-formats.ts'
 import { cameraDefinitions, readCameraSettings } from './camera-settings.ts'
 import './style.css'
 
@@ -30,7 +33,7 @@ export function createModelingExtension(auth: AuthService, openEditor: (file: Fi
           region.className = 'modeling-area'
           const toolbar = document.createElement('div')
           toolbar.className = 'modeling-toolbar'
-          const run = menuButton('Run KCL', () => { void regenerate() })
+          const run = menuButton('Run KCL', () => { void generate() })
           const fit = menuButton('Fit view', () => viewport?.fit())
           fit.disabled = true
           const status = document.createElement('p')
@@ -50,14 +53,21 @@ export function createModelingExtension(auth: AuthService, openEditor: (file: Fi
           pick.append(faceOption, edgeOption, bodyOption)
           pick.disabled = true
           pick.addEventListener('change', () => viewport?.setSelectionMode(pick.value as SelectionMode))
-          toolbar.append(run, fit, pick)
+          const format = document.createElement('select')
+          format.className = 'modeling-pick'
+          format.setAttribute('aria-label', 'Export format')
+          for (const [value, { label }] of Object.entries(modelExports)) format.add(new Option(label, value))
+          const exportButton = menuButton('Export model', () => { void generate(format.value as ModelExport) })
+          toolbar.append(run, fit, pick, format, exportButton)
           region.append(toolbar, drawing, status, selection)
           host.append(region)
 
           let viewport: ReturnType<typeof createModelViewport> | undefined
           let active: AbortController | undefined
           let signedIn = false
-          function updateButton() { run.disabled = !signedIn || !!active }
+          function updateButtons() {
+            run.disabled = exportButton.disabled = !signedIn || !!active
+          }
 
           const stop = effect(() => {
             const state = auth.state.value
@@ -72,7 +82,7 @@ export function createModelingExtension(auth: AuthService, openEditor: (file: Fi
               selection.textContent = ''
             }
             status.textContent = signedIn ? 'Run KCL to generate the model.' : 'Sign in with Zoo to run KCL.'
-            updateButton()
+            updateButtons()
           })
 
           const stopCamera = effect(() => {
@@ -80,25 +90,30 @@ export function createModelingExtension(auth: AuthService, openEditor: (file: Fi
             viewport?.updateCamera(value)
           })
 
-          async function regenerate() {
+          async function generate(download?: ModelExport) {
             if (!signedIn || active) return
             const controller = new AbortController()
             active = controller
-            updateButton()
+            updateButtons()
             status.textContent = 'Preparing KCL…'
             try {
-              const [editor, { executeKcl, modelingError }] = await Promise.all([openEditor(file), import('./execute.ts')])
+              const [editor, { exportKcl, modelingError }] = await Promise.all([openEditor(file), import('./execute.ts')])
               controller.signal.throwIfAborted()
               const signal = AbortSignal.any([controller.signal, editor.signal])
-              status.textContent = 'Generating geometry…'
-              const bytes = await executeKcl(auth, file, editor.contents.peek(), signal).catch((error) => {
+              status.textContent = download ? `Exporting ${modelExports[download].label}…` : 'Generating geometry…'
+              const output = await exportKcl(auth, file, editor.contents.peek(), signal, download ?? 'glb').catch((error) => {
                 throw new Error(modelingError(error))
               })
               signal.throwIfAborted()
+              if (download) {
+                downloadFile(output.name, new Blob([output.bytes], { type: modelExports[download].mimeType }))
+                status.textContent = `Downloaded ${output.name}`
+                return
+              }
               const { createModelViewport } = await import('./viewport.ts')
               signal.throwIfAborted()
               viewport ??= createModelViewport(drawing, camera.peek(), (message) => { selection.textContent = message })
-              const available = await viewport.load(bytes, signal)
+              const available = await viewport.load(output.bytes, signal)
               signal.throwIfAborted()
               if (!available) return
               edgeOption.disabled = !available.edge
@@ -112,7 +127,7 @@ export function createModelingExtension(auth: AuthService, openEditor: (file: Fi
               if (!controller.signal.aborted) status.textContent = error instanceof Error ? error.message : String(error)
             } finally {
               if (active === controller) active = undefined
-              updateButton()
+              updateButtons()
             }
           }
 

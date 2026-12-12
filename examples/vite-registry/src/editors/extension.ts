@@ -3,7 +3,7 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import type { FileOperations, FileResource } from '../file-system/contract.ts'
 import type { AuthService } from '../auth/contract.ts'
 import { contribute, factory } from '../core/architecture.ts'
-import { downloadText } from './download.ts'
+import { downloadFile } from '../ui/download.ts'
 import { menuButton } from '../layout/menu.ts'
 import { layoutIcon } from '../layout/icons.ts'
 import { workspace } from '../workspace/contract.ts'
@@ -91,7 +91,7 @@ export function createCodeEditorExtension(
             let clean: (() => void) | undefined
             void Promise.all([open(binding.resource), import('./surface.ts')]).then(([buffer, { mountCodeSurface }]) => {
               if (!disposed && !buffer.editor.signal.aborted) {
-                const download = () => downloadText(binding.resource.name, buffer.documentText())
+                const download = () => downloadFile(binding.resource.name, new Blob([buffer.documentText()], { type: 'text/plain;charset=utf-8' }))
                 const save = () => {
                   if (buffer.save) {
                     void buffer.save().catch((error) => {

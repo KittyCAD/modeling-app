@@ -3,6 +3,8 @@ import type { AuthService } from '../auth/contract.ts'
 import { checkedPath } from '../file-system/contract.ts'
 import type { FileResource } from '../file-system/contract.ts'
 import { parseKcl } from '../kcl/runtime.ts'
+import { modelExports, selectModelExport } from './export-formats.ts'
+import type { ModelExport } from './export-formats.ts'
 import { openGeometryEngine } from './engine.ts'
 
 const rootPath = '/workspace'
@@ -69,7 +71,7 @@ export function modelingError(error: unknown): string {
   return 'KCL execution failed.'
 }
 
-export async function executeKcl(auth: AuthService, file: FileResource, code: string, canceled: AbortSignal) {
+export async function exportKcl(auth: AuthService, file: FileResource, code: string, canceled: AbortSignal, kind: ModelExport) {
   const { program, issues } = await parseKcl(code, canceled)
   const errors = issues.filter((issue) => issue.severity !== 'Warning')
   if (!program || errors.length) throw new Error(errors.map(modelingError).join('\n') || 'Could not parse this KCL file.')
@@ -86,14 +88,10 @@ export async function executeKcl(auth: AuthService, file: FileResource, code: st
     const settings = '{}'
     await context.execute(programJson, files.entrypoint, settings)
     signal.throwIfAborted()
-    const exported: readonly { name: string; contents: Uint8Array }[] = await context.export(JSON.stringify({
-      type: 'gltf', storage: 'binary', presentation: 'compact',
-      tessellation: { mode: 'visual' }, extras: ['geometry_uuids'],
-    }), settings)
+    const exported: readonly { name: string; contents: Uint8Array }[] =
+      await context.export(JSON.stringify(modelExports[kind].format), settings)
     signal.throwIfAborted()
-    const model = exported.find(({ name }) => name.toLowerCase().endsWith('.glb'))
-    if (!model) throw new Error('The engine returned no surface model.')
-    return Uint8Array.from(model.contents).buffer
+    return selectModelExport(kind, file.name, exported)
   } catch (error) {
     if (signal.aborted && !canceled.aborted) throw new Error('The modeling engine timed out.')
     throw error

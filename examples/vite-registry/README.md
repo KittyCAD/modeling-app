@@ -154,7 +154,8 @@ generates the model. The browser renders the returned GLB locally.
 With the Zoo controls, right-drag to orbit and scroll to zoom. Choose
 **Fit view** to frame the model. The geometry picker switches between
 faces, edges, and bodies. Edge and body picking require CAD topology
-in the export.
+in the export. To download a model from the current editor buffer, choose
+GLB, STEP, or STL and select **Export model**.
 
 Open **Settings** and look under **Modeling** to choose mouse controls,
 camera projection, orbit mode, and touch controls. Changes apply to the
