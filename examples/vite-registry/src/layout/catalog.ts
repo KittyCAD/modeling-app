@@ -1,6 +1,6 @@
 import type { ReadonlySignal } from '@preact/signals-core'
 import { computed, signal } from '@preact/signals-core'
-import { clampRatio, clearCloudPins, starterWorkspace } from './model.ts'
+import { clampRatio, clearCloudPins, starterWorkspace, updateNode } from './model.ts'
 import type { GlobalWorkspace, LayoutNode, WorkspaceCatalog, WorkspaceInstance } from './model.ts'
 
 const key = 'plankton.workspaces.global'
@@ -136,6 +136,13 @@ export function createWorkspaceCatalog(storage = {
       if (id === builtIn?.id || previous.workspaces.length <= 1) return
       const workspaces = previous.workspaces.filter((item) => item.id !== id)
       save({ workspaces, active: previous.active === id ? workspaces[0].id : previous.active })
+    },
+    selectBuiltInTab(workspace: string, tabs: string, child: string) {
+      const existing = state.peek()
+      if (workspace !== builtIn?.id || existing.active !== workspace) return
+      state.value = { ...existing, workspaces: existing.workspaces.map((item) => item.id === workspace
+        ? { ...item, root: updateNode(item.root, tabs, (node) => node.kind === 'tabs' && node.children.some(({ id }) => id === child)
+          ? { ...node, active: child } : node) } : item) }
     },
     edit(workspace: string, update: (root: LayoutNode) => LayoutNode | undefined) {
       const existing = state.peek()

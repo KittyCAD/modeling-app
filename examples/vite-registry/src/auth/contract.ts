@@ -11,6 +11,7 @@ export interface Identity {
 export interface IdentitySession {
   readonly identity: Identity
   request?: (path: string, signal: AbortSignal) => Promise<Response>
+  openConversation?: (id: string, signal: AbortSignal) => WebSocket
   revoke: () => Promise<void>
 }
 
@@ -38,6 +39,7 @@ export interface AuthService {
   cancel: () => void
   signOut: () => Promise<void>
   request: (provider: string, path: string, signal: AbortSignal) => Promise<Response>
+  openConversation: (id: string, signal: AbortSignal) => WebSocket
 }
 
 export const authService = service<AuthService>('Auth')

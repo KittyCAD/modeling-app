@@ -118,6 +118,22 @@ kind defines how to resolve a binding for a workspace. Layout areas refer to
 the kind by ID, so an extension can add an area scope without modifying the
 layout renderer.
 
+## File and conversation areas
+
+**File tree** uses Web Awesome's expandable tree and opens a file on
+selection. **Code editor** uses CodeMirror with a shared, session-only
+buffer and undo history for each opened file. Editor language descriptors
+classify files before capabilities and CodeMirror extensions match them.
+Capabilities belong to the buffer. Native CodeMirror extensions belong
+to the mounted view. The built-in KCL extension uses the same grammar
+as ZDS.
+
+Homebase's **Zookeeper · All conversations** area pages through the
+signed-in Zoo account's conversation history. **Zookeeper · Project
+conversations** uses the IDs linked in the project's `project.toml`
+for the current Zoo environment. Select a conversation to read its
+transcript and load older messages. The Zookeeper areas browse history.
+
 ## Sharing a layout
 
 The [state-slice facet](src/core/state-slice.ts) coordinates durable restore

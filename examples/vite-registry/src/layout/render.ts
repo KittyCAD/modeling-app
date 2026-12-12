@@ -198,7 +198,8 @@ export function mountLayout(
       panel.setAttribute('role', 'tabpanel')
       panel.setAttribute('aria-labelledby', `tab-${selected.id}`)
       const activate = (id: string) => {
-        change(tabs.id, (node) => node.kind === 'tabs' ? { ...node, active: id } : node)
+        if (editable) change(tabs.id, (node) => node.kind === 'tabs' ? { ...node, active: id } : node)
+        else catalog.selectBuiltInTab(workspace.id, tabs.id, id)
         Array.from(host.querySelectorAll<HTMLElement>('[role="tab"]'))
           .find((tab) => tab.id === `tab-${id}`)?.focus()
       }

@@ -1,0 +1,10 @@
+.zookeeper-area { padding: var(--space-4); }
+.zookeeper-area h2 { margin: 0 0 var(--space-3); font-size: var(--text-lg); }
+.zookeeper-area ul, .zookeeper-area ol { list-style: none; margin: var(--space-2) 0; padding: 0; }
+.zookeeper-area li { border-bottom: 1px solid var(--border); }
+.zookeeper-area li > button { width: 100%; text-align: start; justify-content: start; }
+.zookeeper-area p { overflow-wrap: anywhere; white-space: pre-wrap; }
+.zookeeper-history li { padding: var(--space-2); }
+.zookeeper-history li p { margin: var(--space-1) 0; }
+.zookeeper-area [role="status"] { color: var(--muted-foreground); font-size: var(--text-sm); }
+.zookeeper-area [role="status"]:empty { display: none; }

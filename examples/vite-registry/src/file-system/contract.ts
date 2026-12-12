@@ -17,7 +17,7 @@ interface ResourceBase {
   readonly origin?: 'zoo-cloud'
 }
 
-export type FolderResource = ResourceBase & { readonly kind: 'folder' }
+export type FolderResource = ResourceBase & { readonly kind: 'folder'; readonly projectTomlPath?: RelativePath; readonly projectRoot?: FolderResource }
 export type FileResource = ResourceBase & {
   readonly kind: 'file'
   readonly mediaType?: string

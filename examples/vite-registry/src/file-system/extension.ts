@@ -12,7 +12,8 @@ export const fileOperations: FileOperations = {
   child(folder, entry) {
     const path = [...folder.path, ...checkedPath([entry.name])]
     const base = { id: `${folder.id}/${entry.name}`, name: entry.name, path, fs: folder.fs, origin: folder.origin }
-    return entry.kind === 'folder' ? { ...base, kind: 'folder' } : { ...base, kind: 'file', folder }
+    const projectRoot = folder.projectRoot ?? (folder.origin === 'zoo-cloud' && !folder.path.length ? folder : undefined)
+    return entry.kind === 'folder' ? { ...base, kind: 'folder', projectRoot } : { ...base, kind: 'file', folder }
   },
   async readText(resource, path, signal) {
     if (resource.kind === 'file' && path.length) throw new Error('An opened file does not contain child entries.')

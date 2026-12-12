@@ -5,7 +5,7 @@
 }
 
 .resource-panel h2 { margin: 0; overflow-wrap: anywhere; }
-.resource-panel p, .resource-entries small { color: var(--muted-foreground); font-size: var(--text-sm); }
+.resource-panel p { color: var(--muted-foreground); font-size: var(--text-sm); }
 .resource-actions { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
 .resource-actions label { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
 .resource-actions select {
@@ -19,15 +19,7 @@
 }
 .resource-actions :focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
-.resource-entries { margin: var(--space-4) 0; padding: 0; list-style: none; }
-.resource-entries li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-2);
-  border-bottom: 1px solid var(--border);
-}
-.resource-entries button { justify-content: start; text-align: start; overflow-wrap: anywhere; min-width: 0; }
+
 .resource-panel pre {
   overflow: auto;
   padding: var(--space-3);
@@ -36,10 +28,6 @@
   background: var(--surface);
 }
 
-.resource-entries details { flex: 1; min-width: 0; }
-.resource-entries summary { cursor: pointer; padding-block: var(--space-2); }
-.resource-entries details > ul { margin: 0 0 var(--space-2) var(--space-4); }
-.resource-entries details > ul > li:last-child { border-bottom: 0; }
 
 .workspace-tabs { display: flex; min-width: 0; gap: var(--space-1); overflow-x: auto; }
 .workspace-tabs[hidden] { display: none; }
@@ -49,4 +37,21 @@
 .workspace-tab-close { padding-inline: var(--space-2); }
 
 .resource-panel--tree { padding: var(--space-4); }
-.resource-entries button[aria-current] { background: var(--accent); color: var(--foreground); }
+
+.file-tree {
+  margin-block: var(--space-3);
+  --indent-size: 1rem;
+  --indent-guide-color: var(--border);
+  --indent-guide-width: 1px;
+  --wa-space-xs: var(--space-1);
+  --wa-space-s: var(--space-2);
+  --wa-space-m: var(--space-3);
+  --wa-color-text-normal: var(--foreground);
+  --wa-color-text-quiet: var(--muted-foreground);
+  --wa-color-surface-border: var(--border);
+  --wa-color-brand-fill-quiet: var(--accent);
+  --wa-focus-ring-color: var(--ring);
+}
+.file-tree wa-tree-item::part(item) { min-height: 1.9rem; }
+.file-tree wa-tree-item::part(label) { overflow-wrap: anywhere; }
+.file-tree wa-tree-item[selected]::part(item) { background: var(--accent); }

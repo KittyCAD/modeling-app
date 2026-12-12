@@ -3,6 +3,7 @@ import type { IdentityProvider } from './contract.ts'
 const clientId = '2af127fb-e14e-400a-9c57-a9ed08d1a5b7'
 const api = import.meta.env.VITE_ZOO_AUTH_API ?? 'https://api.dev.zoo.dev'
 const endpoint = (path: string) => new URL(path, api)
+export const zooEnvironment = endpoint('/').hostname.replace(/^api\./, '')
 
 function object(value: unknown): Record<string, unknown> {
   return value && typeof value === 'object' ? value as Record<string, unknown> : {}
@@ -87,6 +88,26 @@ export const zooIdentity: IdentityProvider = {
               headers: { Authorization: `Bearer ${token}` }, signal, cache: 'no-store', redirect: 'error',
             })
           }
+          const openConversation = (id: string, signal: AbortSignal) => {
+            signal.throwIfAborted()
+            const url = endpoint('/ws/ml/copilot')
+            if (url.protocol !== 'https:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
+              throw new Error('Zookeeper requires a secure Zoo connection.')
+            }
+            url.protocol = url.protocol === 'https:' ? 'wss:' : 'ws:'
+            url.search = new URLSearchParams({
+              conversation_id: id, replay: 'true', replay_pagination: 'true', replay_attachment_mode: 'metadata_only',
+            }).toString()
+            const socket = new WebSocket(url)
+            socket.binaryType = 'arraybuffer'
+            const close = () => socket.close()
+            socket.addEventListener('open', () => {
+              socket.send(JSON.stringify({ type: 'headers', headers: { Authorization: `Bearer ${token}` } }))
+            }, { once: true, signal })
+            signal.addEventListener('abort', close, { once: true })
+            socket.addEventListener('close', () => signal.removeEventListener('abort', close), { once: true })
+            return socket
+          }
           const revoke = async () => {
             const revoked = await fetch(endpoint('/oauth2/token/revoke'), {
               method: 'POST',
@@ -102,7 +123,7 @@ export const zooIdentity: IdentityProvider = {
             if (!profile.ok || typeof user.id !== 'string') throw new Error('Could not load the Zoo account.')
             const email = typeof user.email === 'string' ? user.email : undefined
             const name = typeof user.name === 'string' && user.name.trim() ? user.name : email ?? 'Zoo account'
-            return { identity: { provider: 'zoo', id: user.id, name, email }, request, revoke }
+            return { identity: { provider: 'zoo', id: user.id, name, email }, request, openConversation, revoke }
           } catch (error) {
             void revoke().catch(() => {})
             throw error

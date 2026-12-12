@@ -77,12 +77,16 @@ export async function openCloudProject(auth: AuthService, item: CloudProject, si
   const metadata = object(await (await request(auth, endpoint, signal)).json())
   if (typeof metadata.revision !== 'string' || !metadata.revision) throw new Error('Zoo returned a project without a version.')
   const version = `${endpoint}/versions/${encodeURIComponent(metadata.revision)}`
-  const files = parseFiles(metadata.files ?? object(await (await request(auth, version, signal)).json()).files)
+  const details = metadata.files === undefined ? object(await (await request(auth, version, signal)).json()) : metadata
+  const files = parseFiles(details.files)
+  const manifest = details.project_toml_path ?? metadata.project_toml_path
+  const projectTomlPath = typeof manifest === 'string' && files.some(({ path }) => path === manifest)
+    ? manifest.split('/') : undefined
   const fs = mountProject(files, async (file, maxBytes, readSignal) => {
     const params = new URLSearchParams({ format: 'zip', file_ids: file.id })
     const response = await request(auth, `${version}/download?${params}`, readSignal)
     const { readFileArchive } = await import('./file-archive.ts')
     return readFileArchive(response, file.path, maxBytes, readSignal)
   })
-  return { id: `cloud-project:${item.id}`, kind: 'folder', origin: 'zoo-cloud', name: item.name, path: [], fs }
+  return { id: `cloud-project:${item.id}`, kind: 'folder', origin: 'zoo-cloud', name: item.name, path: [], fs, projectTomlPath }
 }

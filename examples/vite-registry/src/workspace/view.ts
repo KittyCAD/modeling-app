@@ -9,10 +9,13 @@ import { createCloudLibrariesExtension } from '../cloud-libraries/extension.ts'
 import { createRecentsExtension } from '../recents/extension.ts'
 import type { Recents } from '../recents/model.ts'
 import type { GlobalWorkspace } from '../layout/model.ts'
+import { createCodeEditorExtension } from '../editors/extension.ts'
+import { editorLanguageExtension } from '../editors/languages.ts'
 import { createFileSystemExtension } from '../file-system/extension.ts'
 import { createResourceWorkspaceExtension } from '../resource-workspaces/extension.ts'
 import { createResourceNavigation } from '../resource-workspaces/navigation.ts'
 import { createWorkspaceTabs } from '../resource-workspaces/tabs.ts'
+import { createZookeeperExtension } from '../zookeeper/extension.ts'
 import { zooProjectExtension } from '../zoo-project/extension.ts'
 import { createPluginRuntime } from '../core/plugin-runtime.ts'
 import { createRegistry } from '../core/registry.ts'
@@ -91,8 +94,15 @@ export function mount(host: HTMLElement, {
       : { workspace: signedOutWorkspace, alwaysVisible: false },
     requiredOperations, requiredFileSystem, (error) => report(error)),
     createFileSystemExtension(),
+    editorLanguageExtension,
+    createCodeEditorExtension(auth, requiredOperations, () => ({
+      languages: registry.observe(workspace.editorLanguages),
+      capabilities: registry.observe(workspace.editorCapabilities),
+      extensions: registry.observe(workspace.codeEditorExtensions),
+    }), (error) => report(error)),
     createResourceWorkspaceExtension(resources, requiredOperations),
     zooProjectExtension,
+    createZookeeperExtension(auth, requiredOperations),
     createRecentsExtension(recents, requiredFileSystem, resources.service, (error) => report(error)),
     factory({
       create: () => ({ exports: undefined, items: [contribute(workspace.identityProviders, zooIdentity)] }),

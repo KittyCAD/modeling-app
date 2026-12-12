@@ -47,6 +47,12 @@ export function createAuthService(): AuthService {
       }
       return session.request(path, AbortSignal.any([signal, access.signal]))
     },
+    openConversation(id, signal) {
+      if (session?.identity.provider !== 'zoo' || !session.openConversation || !access) {
+        throw new Error('Sign in with Zoo to read a conversation.')
+      }
+      return session.openConversation(id, AbortSignal.any([signal, access.signal]))
+    },
     async signOut() {
       cancel()
       const previous = session

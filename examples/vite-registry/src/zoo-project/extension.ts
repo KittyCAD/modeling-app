@@ -6,7 +6,7 @@ import { projectManifest, projectMetadata } from './metadata/extension.ts'
 
 const kcl: FileWorkspaceType = {
   id: 'zoo-kcl', label: 'KCL file', priority: 20, matches: '.kcl',
-  layout: { kind: 'area', id: 'kcl-source', areaType: 'file-preview' },
+  layout: { kind: 'area', id: 'kcl-source', areaType: 'code-editor' },
 }
 
 export const zooProjectExtension = factory({
