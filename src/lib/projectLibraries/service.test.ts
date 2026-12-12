@@ -1,5 +1,6 @@
 import { signal } from '@preact/signals-core'
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
+import type { Project } from '@src/lib/project'
 import { createProjectLibraries } from '@src/lib/projectLibraries/service'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -10,10 +11,9 @@ vi.mock('@src/lib/fs-zds', async () => ({
 
 function setup() {
   const project = {
-    projectIORefSignal: signal<{ path: string; libraryPath?: string }>({
-      path: '/outside/part',
-      libraryPath: undefined,
-    }),
+    projectIORefSignal: signal<
+      Pick<Project, 'path' | 'libraryPath' | 'libraryType'>
+    >({ path: '/outside/part' }),
   }
   let current: typeof project | undefined = project
   const dependencies = {
@@ -62,6 +62,18 @@ describe('project library selection and refresh', () => {
     const { service, dependencies } = setup()
     await service.refreshProjects()
     expect(dependencies.listProjects).toHaveBeenCalledWith('/outside')
+    expect(dependencies.refreshProject).toHaveBeenCalledOnce()
+  })
+
+  it('refreshes a cloud project without scanning its mount as a directory library', async () => {
+    const { project, dependencies, service } = setup()
+    project.projectIORefSignal.value = {
+      path: '/__zoo_cloud__/part',
+      libraryPath: '/__zoo_cloud__',
+      libraryType: 'cloud',
+    }
+    await service.refreshProjects()
+    expect(dependencies.listProjects).not.toHaveBeenCalled()
     expect(dependencies.refreshProject).toHaveBeenCalledOnce()
   })
 

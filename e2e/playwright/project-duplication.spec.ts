@@ -25,7 +25,7 @@ const web = process.env.TARGET === 'web'
 const test = web ? browserTest : appTest
 if (!web) appTest.use({ userFeatures: [PROJECT_SHELL_FEATURE] })
 
-appTest.describe('desktop duplication on the file route', () => {
+appTest.describe('desktop project opening on the file route', () => {
   appTest.use({ userFeatures: [] })
 
   appTest(
@@ -122,10 +122,34 @@ appTest.describe('desktop duplication on the file route', () => {
         (id) => window.fsZds.resolve('/__zoo_cloud__', id),
         remote.project.id
       )
-      await navigateToAppRoute(page, `/file/${encodeURIComponent(other)}`)
+      await page.getByTestId('app-logo').click()
+      await openProjectLibrary(page, 'Personal Cloud')
+      await page
+        .getByTestId('project-link')
+        .filter({ hasText: remote.project.title })
+        .click()
       await expect
         .poll(() => page.evaluate(() => window.app.project?.path))
         .toBe(other)
+      expect(
+        await page.evaluate(async (root) => {
+          const fs = window.app.fileOperations
+          return Promise.all(
+            ['main.kcl', 'docs/main.kcl', 'Projects/project.toml'].map((path) =>
+              fs.exists(window.fsZds.join(root, path))
+            )
+          )
+        }, root)
+      ).toEqual([false, false, false])
+      // Switch projects without reloading to exercise the root redirect with
+      // an existing session and a bookmark that uses lowercase escapes.
+      await page.evaluate(
+        (route) => {
+          window.location.hash = route
+        },
+        `/file/${encodeURIComponent(root).replace(/%[0-9A-F]{2}/g, (escape) => escape.toLowerCase())}`
+      )
+      await expectOpenCopy()
       await navigateToAppRoute(page, `/file/${encodeURIComponent(entrypoint)}`)
       await expectOpenCopy()
       expect(
@@ -133,7 +157,75 @@ appTest.describe('desktop duplication on the file route', () => {
           .filter((path) => /\.(kcl|toml)$/.test(path))
           .sort()
       ).toEqual(['Projects/main.kcl', 'project.toml'])
+      expect(copy.files['Projects/main.kcl']).toBe(source)
+    }
+  )
+
+  appTest(
+    'stops opening a cloud project without an entrypoint without creating files',
+    { tag: '@desktop' },
+    async ({ context, page }) => {
+      await mockClientErrorReports(context)
+      const remote = await mockCloudStorage(context)
+      remote.project.files = { 'docs/README.md': '' }
+      const root = await page.evaluate(
+        (id) => window.fsZds.resolve('/__zoo_cloud__', id),
+        remote.project.id
+      )
+      const metadataBefore = remote.reads.metadata
+      await page.evaluate(
+        (route) => {
+          window.location.hash = route
+        },
+        `/file/${encodeURIComponent(root)}`
+      )
+      await expect(page.getByTestId('unexpected-error-home')).toBeVisible()
+      expect(remote.reads.metadata - metadataBefore).toBe(1)
+      expect(
+        await page.evaluate(async (root) => {
+          const files = window.app.fileOperations
+          return {
+            root: await files.readDirectory(root),
+            docs: await files.readDirectory(window.fsZds.join(root, 'docs')),
+          }
+        }, root)
+      ).toEqual({ root: ['docs'], docs: ['README.md'] })
       expect(remote.uploads).toEqual([])
+    }
+  )
+
+  appTest(
+    'opens main.kcl when local discovery creates the requested file',
+    { tag: '@desktop' },
+    async ({ page }) => {
+      const { root, entrypoint } = await page.evaluate(async () => {
+        const root = window.fsZds.join(
+          window.app.projectLibraries.projectDirectoryPath,
+          'empty-local-project'
+        )
+        await window.fsZds.mkdir(root, { recursive: true })
+        return { root, entrypoint: window.fsZds.join(root, 'main.kcl') }
+      })
+      await page.evaluate(
+        (route) => {
+          window.location.hash = route
+        },
+        `/file/${encodeURIComponent(entrypoint)}`
+      )
+      await expect
+        .poll(() =>
+          page.evaluate(() => ({
+            path: window.app.project?.path,
+            file: window.app.project?.executingPath,
+          }))
+        )
+        .toEqual({ path: root, file: entrypoint })
+      expect(
+        await page.evaluate(
+          (path) => window.app.fileOperations.exists(path),
+          entrypoint
+        )
+      ).toBe(true)
     }
   )
 })

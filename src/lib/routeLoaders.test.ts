@@ -201,8 +201,18 @@ describe('fileLoader legacy web bookmarks', () => {
     vi.spyOn(app.registry, 'required').mockReturnValue({
       root: '/__zoo_cloud__',
       idFor: () => 'one',
+      pathFor: () => '/__zoo_cloud__/one',
       refreshProject,
       openProject,
+      stat: vi.fn(async () => ({ kind: 'file' })),
+    })
+    Object.defineProperty(app, 'projectSession', {
+      value: {
+        storageFor: () => ({
+          createMissingEntrypoint: false,
+          writeAvailability: signal({ writable: true }),
+        }),
+      },
     })
     const id = '/__zoo_cloud__/one/parts/main.kcl'
     const loading = fileLoader({
@@ -227,6 +237,11 @@ describe('fileLoader legacy web bookmarks', () => {
     refreshed.resolve(undefined)
     await finished
     expect(openProject).not.toHaveBeenCalled()
+    expect(loadAndValidateSettings).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      expect.anything(),
+      expect.objectContaining({ projectPath: '/__zoo_cloud__/one' })
+    )
   })
 })
 describe('local directory loader', () => {

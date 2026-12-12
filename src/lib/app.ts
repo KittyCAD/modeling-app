@@ -4,6 +4,7 @@ import { buildFSHistoryExtension } from '@src/editor/plugins/fs'
 import { KclManager } from '@src/lang/KclManager'
 import { lspService } from '@src/lang/lsp/registry/contract'
 import { type BillingRegistryService, billingService } from '@src/lib/billing'
+import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { createAuthCommands } from '@src/lib/commandBarConfigs/authCommandConfig'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { createProjectCommands } from '@src/lib/homeProjects/commands'
@@ -14,7 +15,10 @@ import { layoutService } from '@src/lib/layout/registry/contract'
 import type { LayoutService } from '@src/lib/layout/types'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { Project } from '@src/lib/project'
-import { projectLibrariesFromSettings } from '@src/lib/projectLibraries'
+import {
+  CLOUD_PROJECT_LIBRARY_TYPE,
+  projectLibrariesFromSettings,
+} from '@src/lib/projectLibraries'
 import { projectWithLibraryOwnership } from '@src/lib/projectLibraryOwnership'
 import { ZDSProject } from '@src/lib/projectSession'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
@@ -348,10 +352,21 @@ export class App implements AppSubsystems {
     projectIORef: Project,
     assertCurrent: () => void = () => {}
   ) {
-    const ownedProject = await projectWithLibraryOwnership(
-      projectIORef,
-      this.settings.get().app.libraries.current
-    )
+    const cloud = this.registry.optional(cloudStorageService)
+    const cloudId = projectIORef.cloudProjectId
+    // A cloud project can open before its library is listed in settings.
+    // Use the storage identity so refresh never treats the mount as local.
+    const ownedProject =
+      cloud && cloudId && cloud.pathFor(cloudId) === projectIORef.path
+        ? {
+            ...projectIORef,
+            libraryPath: cloud.root,
+            libraryType: CLOUD_PROJECT_LIBRARY_TYPE,
+          }
+        : await projectWithLibraryOwnership(
+            projectIORef,
+            this.settings.get().app.libraries.current
+          )
     assertCurrent()
     const outgoingEditor = this.project?.executingEditor.peek()
     if (outgoingEditor) {

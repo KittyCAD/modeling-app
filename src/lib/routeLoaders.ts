@@ -16,10 +16,10 @@ import { FILE_EXT, PROJECT_ENTRYPOINT } from '@src/lib/constants'
 import { getProjectInfo, isPathNotFoundError } from '@src/lib/desktop'
 import {
   getFileRoute,
+  getRelativePathIfContained,
   getRouterSearchFromRequestUrl,
   PATHS,
   parseProjectRoute,
-  safeEncodeForRouterPaths,
 } from '@src/lib/paths'
 import { getProjectLibraryOwnership } from '@src/lib/projectLibraryOwnership'
 import { loadHomeProjects } from '@src/lib/routeLoaderUtils'
@@ -300,7 +300,7 @@ export const fileLoader =
       const location = await resolveProjectLocation(params.id, cloud.exists)
       assertCurrent()
       if (location.type === 'cloud') {
-        const path = fsZds.join(cloud.root, location.id)
+        const path = cloud.pathFor(location.id)
         return redirect(
           `${PATHS.FILE}/${encodeURIComponent(path)}${new URL(routerData.request.url).search}`
         )
@@ -310,10 +310,16 @@ export const fileLoader =
     }
 
     const cloudStorage = app.registry.required(cloudStorageService)
+    let cloudProject: { id: string; root: string } | undefined
     if (params.id?.startsWith(`${cloudStorage.root}${fsZds.sep}`)) {
       await waitForCloudAuth()
       const id = cloudStorage.idFor(params.id)
-      if (current?.path !== fsZds.join(cloudStorage.root, id)) {
+      const root = cloudStorage.pathFor(id)
+      if (getRelativePathIfContained(root, params.id) === undefined) {
+        return Promise.reject(new Error('Path is outside its cloud project.'))
+      }
+      cloudProject = { id, root }
+      if (current?.path !== root) {
         await cloudStorage.refreshProject(
           id,
           () => !routerData.request.signal.aborted
@@ -330,37 +336,37 @@ export const fileLoader =
     // Resolve the project root before loading project settings. Loading project
     // settings from a selected file's parent folder creates project.toml in
     // nested folders and makes them look like project roots.
-    const appSettings = await loadRouteSettings(app, wasmInstance)
-    assertCurrent()
-    const currentProjectPath = app.project?.projectIORefSignal.value.path
-    const targetLibraryPath = params.id
-      ? (
-          await getProjectLibraryOwnership(
-            appSettings.settings.app.libraries?.current ?? [],
-            params.id
-          )
-        )?.libraryPath
-      : undefined
-    const projectPathData = params.id
-      ? parseProjectRoute(appSettings.configuration, params.id, {
-          activeProjectPath: currentProjectPath,
-          candidateProjectDirectories: targetLibraryPath
-            ? [targetLibraryPath]
-            : [],
-        })
-      : undefined
-
-    if (!projectPathData) {
+    const id = params.id
+    if (!id) {
       return Promise.reject(
         new Error('bug: projectPathData undefined, early return')
       )
     }
 
-    await loadRouteSettings(app, wasmInstance, projectPathData.projectPath)
+    let projectPathData
+    if (cloudProject) {
+      // Use the storage root even when the Cloud library is absent from
+      // settings. Otherwise a nested file's parent can become the project root.
+      projectPathData = parseProjectRoute({}, id, {
+        activeProjectPath: cloudProject.root,
+      })
+    } else {
+      const appSettings = await loadRouteSettings(app, wasmInstance)
+      assertCurrent()
+      const library = await getProjectLibraryOwnership(
+        appSettings.settings.app.libraries?.current ?? [],
+        id
+      )
+      projectPathData = parseProjectRoute(appSettings.configuration, id, {
+        activeProjectPath: app.project?.projectIORefSignal.value.path,
+        candidateProjectDirectories: library ? [library.libraryPath] : [],
+      })
+    }
     assertCurrent()
 
     const { projectName, projectPath, currentFileName, currentFilePath } =
       projectPathData
+    const fileOperations = app.registry.required(fileOperationsService)
     const storage = app.projectSession.storageFor(projectPath)
     const projectInfoOptions = {
       createMissingEntrypoint: storage.createMissingEntrypoint,
@@ -369,83 +375,83 @@ export const fileLoader =
 
     const urlObj = new URL(routerData.request.url)
 
-    if (!urlObj.pathname.endsWith('/settings')) {
+    const isFile = async (path: string) => {
+      try {
+        return (await fileOperations.stat(path)).kind === 'file'
+      } catch (error) {
+        if (isPathNotFoundError(error)) return false
+        return Promise.reject(error)
+      }
+    }
+    if (
+      !urlObj.pathname.endsWith('/settings') &&
+      (!currentFileName ||
+        !currentFilePath ||
+        !projectName ||
+        !(await isFile(currentFilePath)))
+    ) {
+      assertCurrent()
       const fallbackFile = (
         await getProjectInfo(
-          app.registry.required(fileOperationsService),
+          fileOperations,
           projectPath,
           wasmInstance,
           projectInfoOptions
         )
       ).default_file
-      let fileExists = true
-      if (currentFilePath && fileExists) {
-        try {
-          await app.registry
-            .required(fileOperationsService)
-            .stat(currentFilePath)
-        } catch (e) {
-          if (isPathNotFoundError(e)) {
-            fileExists = false
-          }
+      // Cloud discovery does not create missing files. Stop rather than
+      // redirecting to a fallback that would fail the same check again.
+      if (!fallbackFile || !(await isFile(fallbackFile))) {
+        assertCurrent()
+        return Promise.reject(new Error('No usable project entrypoint found.'))
+      }
+      assertCurrent()
+
+      // If discovery created the requested local main.kcl, continue in this
+      // loader instead of redirecting back to the same file.
+      if (fsZds.resolve(fallbackFile) !== fsZds.resolve(id)) {
+        // Replace the route segment, not the encoded ID: percent escapes in
+        // a bookmark can have different casing. Keep the child route intact.
+        if (!currentFileName) {
+          urlObj.pathname = urlObj.pathname.replace(
+            /^\/file\/[^/]+/i,
+            getFileRoute(fallbackFile)
+          )
+          return redirect(urlObj.toString())
         }
-      }
 
-      // If we are navigating to the project and want to navigate to its
-      // default file, redirect to it keeping everything else in the URL the same.
-      if (projectPath && !currentFileName && fileExists && params.id) {
-        const encodedId = safeEncodeForRouterPaths(params.id)
-        const requestUrlWithDefaultFile = routerData.request.url.replace(
-          encodedId,
-          safeEncodeForRouterPaths(fallbackFile)
-        )
-        return redirect(requestUrlWithDefaultFile)
-      }
-
-      if (!fileExists || !currentFileName || !currentFilePath || !projectName) {
         const routerSearch = getRouterSearchFromRequestUrl(
           routerData.request.url,
           Boolean(window.electron)
         )
-        const onboardingChildRoute = params.id
-          ? getOnboardingChildRoute(routerData.request.url, params.id)
-          : ''
+        const onboardingChildRoute = getOnboardingChildRoute(
+          routerData.request.url,
+          id
+        )
         return redirect(
-          `${PATHS.FILE}/${encodeURIComponent(
-            fallbackFile
-          )}${onboardingChildRoute}${routerSearch}`
+          `${getFileRoute(fallbackFile)}${onboardingChildRoute}${routerSearch}`
         )
       }
     }
+
+    assertCurrent()
+    await loadRouteSettings(app, wasmInstance, projectPath)
+    assertCurrent()
 
     // Set the file system manager to the project path
     // So that WASM gets an updated path for operations
     projectFsManager.setOperations(app.fileOperations)
     projectFsManager.dir = projectPath
 
-    const defaultProjectData = {
-      name: projectName || 'unnamed',
-      path: projectPath,
-      children: [],
-      kcl_file_count: 0,
-      directory_count: 0,
-      metadata: null,
-      default_file: projectPath,
-      readWriteAccess: true,
-    }
-
-    const maybeProjectInfo = await getProjectInfo(
-      app.registry.required(fileOperationsService),
+    const project = await getProjectInfo(
+      fileOperations,
       projectPath,
       wasmInstance,
       projectInfoOptions
     )
     assertCurrent()
 
-    const project = maybeProjectInfo ?? defaultProjectData
-    const cloud = app.registry.required(cloudStorageService)
-    if (projectPath.startsWith(`${cloud.root}${fsZds.sep}`))
-      project.cloudProjectId = cloud.idFor(projectPath)
+    if (cloudProject) project.cloudProjectId = cloudProject.id
 
     // Fire off the event to load the project settings
     // once we know it's idle.
