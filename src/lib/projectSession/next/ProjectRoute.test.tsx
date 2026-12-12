@@ -1,13 +1,33 @@
+import { AppHeader } from '@src/lib/appHeader/registry/AppHeader'
+import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
+import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
+import { projectOperationsService } from '@src/registry/contracts/fileOperations'
+import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { routerService } from '@src/registry/contracts/router'
+import {
+  projectMenuItemsFacet,
+  type ProjectMenuItem,
+} from '@src/lib/projectSession/next/projectMenu'
+import { buildDialogReturnUrl, PATHS } from '@src/lib/routePaths'
+// eslint-disable-next-line zds/no-react-router-hooks -- The dialog stub exercises real route-close navigation.
+import { useNavigate, useLocation } from 'react-router-dom'
+import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
 import '@src/lib/projectSession/next/testFeature'
-import { codeSurface } from '@src/lib/editors/testViews'
+import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
+import accountMenu from '@src/lib/auth/registry/accountMenu'
+import appLogoExtension from '@src/lib/appLogo/registry'
 import { signal } from '@preact/signals-core'
-import { factory, Registry, provide } from 'plankton'
+import { contribute, factory, Registry, provide, slot } from 'plankton'
 import { OPEN_EDITOR_COMMAND } from '@src/lib/editors/commands'
 import editorsExtension from '@src/lib/editors/registry'
 import markdownExtension from '@src/lib/markdown/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import {
+  authService,
+  type AuthRegistryService,
+} from '@src/lib/auth/registry/contract'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { createProjectSessionExtension } from '@src/lib/projectSession/registry'
 import type { Project } from '@src/lib/projectSession/next/types'
@@ -15,8 +35,20 @@ import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { ProjectRoute } from '@src/lib/projectSession/next/ProjectRoute'
 import { ProjectView } from '@src/lib/projectSession/next/ProjectView'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
+import {
+  createMemoryRouter,
+  MemoryRouter,
+  Outlet,
+  RouterProvider,
+} from 'react-router-dom'
 import {
   afterEach,
   beforeAll,
@@ -43,6 +75,33 @@ vi.mock('@src/lib/boot', () => ({
     commands,
   }),
 }))
+vi.mock('@src/components/CommandBar/CommandBar', () => ({
+  CommandBar: () => null,
+}))
+vi.mock('@src/lib/settings/ProjectSettings', () => ({
+  ProjectSettings: SettingsDialog,
+}))
+function SettingsDialog() {
+  const navigate = useNavigate()
+  const location = useLocation()
+  return (
+    <section role="dialog" aria-label="Settings">
+      <button
+        onClick={() =>
+          void navigate(
+            buildDialogReturnUrl(
+              location.pathname,
+              PATHS.SETTINGS,
+              location.search
+            )
+          )
+        }
+      >
+        Close settings
+      </button>
+    </section>
+  )
+}
 function createSession(
   title: string,
   children: Project['contents']['children'] = []
@@ -65,6 +124,14 @@ function createSession(
 }
 describe('project screen', () => {
   let services: Registry
+  const openProject = (
+    title: string,
+    files?: Project['contents']['children']
+  ) =>
+    services
+      .required(projectSessionService)
+      .openProject(createSession(title, files).project.value)
+  let menuEntries: ReturnType<typeof slot>
   const readFile = vi.fn(async (_src: string) =>
     new TextEncoder().encode('loaded contents')
   )
@@ -77,9 +144,25 @@ describe('project screen', () => {
   beforeEach(async () => {
     vi.clearAllMocks()
     services = new Registry()
+    menuEntries = slot([])
     await services.configure([
+      menuEntries,
       editorsExtension,
+      accountMenu,
+      appLogoExtension,
       markdownExtension,
+      provide(routerService, createRouterRegistryService()),
+      provide(authService, {
+        useUser: () => undefined,
+        send: vi.fn(),
+      } as unknown as AuthRegistryService),
+      provide(
+        projectOperationsService,
+        createProjectOperations({
+          operations: testFileOperations,
+          wasm: () => new Promise(() => {}),
+        })
+      ),
       createProjectSessionExtension(
         factory({
           create: () => {
@@ -105,9 +188,224 @@ describe('project screen', () => {
     cleanup()
     await services.dispose()
   })
-  it('installs editor-owned native history when the new project shell opens', async () => {
+  it.each([
+    '/project/cloud-id',
+    '/local/%2Fprojects%2FBracket',
+    '/project/cloud-id?pool=existing',
+    '/local/%2Fprojects%2FBracket?pool=existing',
+  ])(
+    'keeps the project, editor, and history when account settings opens in %s',
+    async (path) => {
+      const initial = new URL(path, 'https://app.zoo.dev')
+      const projects = services.required(projectSessionService)
+      const loader = vi.fn(() =>
+        projects.openProject(createSession('Bracket').project.value)
+      )
+      const router = createMemoryRouter(
+        [
+          {
+            element: (
+              <>
+                <RouterServiceSync router={services.required(routerService)} />
+                <Outlet />
+              </>
+            ),
+            children: createProjectShellRoutes({
+              project: loader,
+              local: loader,
+            }),
+          },
+          {
+            path: '/home/settings',
+            loader: () => {
+              projects.closeProject()
+              return null
+            },
+            element: <p>Home settings</p>,
+          },
+        ],
+        { initialEntries: [path] }
+      )
+      render(<RouterProvider router={router} />)
+      await screen.findByTestId('user-sidebar-toggle')
+      const opening = projects.currentSession.value
+      const editors = services.required(editorsService)
+      const editor = requireSuccess(editors.openEditor(undefined, 'original'))
+      editor.dispatch({ changes: { from: 0, to: 8, insert: 'unsaved' } })
+      const view = codeSurface(editors, editor)
+      const destroy = vi.spyOn(view, 'destroy')
+      try {
+        for (const [item, tab] of [
+          ['User settings', 'user'],
+          ['Keyboard shortcuts', 'keybindings'],
+        ] as const) {
+          fireEvent.click(screen.getByTestId('user-sidebar-toggle'))
+          fireEvent.click(
+            screen.getByRole('button', { name: new RegExp(item) })
+          )
+          expect(
+            await screen.findByRole('dialog', { name: 'Settings' })
+          ).toBeVisible()
+          expect(router.state.location.pathname).toBe(
+            initial.pathname + '/settings'
+          )
+          expect(
+            new URLSearchParams(router.state.location.search).get('pool')
+          ).toBe(initial.searchParams.get('pool'))
+          expect(
+            new URLSearchParams(router.state.location.search).get('tab')
+          ).toBe(tab)
+          expect(projects.currentSession.value).toBe(opening)
+          expect(opening?.signal.aborted).toBe(false)
+          fireEvent.click(
+            screen.getByRole('button', { name: 'Close settings' })
+          )
+          await vi.waitFor(() =>
+            expect(
+              router.state.location.pathname + router.state.location.search
+            ).toBe(path)
+          )
+        }
+        expect(loader).toHaveBeenCalledTimes(1)
+        expect(destroy).not.toHaveBeenCalled()
+        expect(editor.contents.value).toBe('unsaved')
+        expect(editor.undo()).toBe(true)
+        expect(editor.contents.value).toBe('original')
+      } finally {
+        router.dispose()
+      }
+    }
+  )
+  it.each(['/local/%2Fprojects%2FBracket', '/project/cloud-id'])(
+    'opens project settings within %s and preserves routing options',
+    (path) => {
+      const navigation = services.required(routerService)
+      const navigate = vi.fn()
+      navigation.setNavigate(navigate)
+      navigation.setLocation({
+        pathname: path,
+        search: '?pool=existing&tab=user',
+        hash: '',
+        state: null,
+        key: 'menu',
+      })
+      render(
+        <MemoryRouter>
+          <ProjectView session={openProject('Bracket')} />
+        </MemoryRouter>
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Bracket' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Project settings' }))
+      expect(navigate).toHaveBeenCalledWith(
+        path + '/settings?pool=existing&tab=project',
+        undefined
+      )
+      expect(
+        screen.queryByTestId('project-sidebar-menu')
+      ).not.toBeInTheDocument()
+    }
+  )
+  it('omits hidden contributions before deciding which menu groups need separators', async () => {
+    const visible = signal(false)
+    await services.replace(menuEntries, [
+      contribute(
+        projectMenuItemsFacet,
+        (): ProjectMenuItem => ({
+          id: 'project.restricted',
+          group: 'project',
+          isVisible: () => visible.value,
+          Component: ({ className, close }) => (
+            <li>
+              <button className={className} onClick={close}>
+                Restricted action
+              </button>
+            </li>
+          ),
+        })
+      ),
+    ])
+    render(
+      <MemoryRouter>
+        <ProjectView session={openProject('Bracket')} />
+      </MemoryRouter>
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Bracket' }))
+    const menu = within(screen.getByTestId('project-sidebar-menu'))
+    expect(
+      menu.queryByRole('button', { name: 'Restricted action' })
+    ).not.toBeInTheDocument()
+    expect(menu.getAllByRole('separator')).toHaveLength(2)
+    act(() => {
+      visible.value = true
+    })
+    expect(
+      menu.getByRole('button', { name: 'Restricted action' })
+    ).toBeVisible()
+    expect(menu.getAllByRole('separator')).toHaveLength(3)
+    fireEvent.click(menu.getByRole('button', { name: 'Restricted action' }))
+    expect(screen.queryByTestId('project-sidebar-menu')).not.toBeInTheDocument()
+  })
+  it('keeps the project menu out of a header outside the project view', () => {
+    openProject('Bracket')
+    render(
+      <MemoryRouter>
+        <AppHeader />
+      </MemoryRouter>
+    )
+
+    expect(screen.getByRole('link', { name: 'Projects' })).toBeVisible()
+    expect(
+      screen.queryByRole('button', { name: 'Bracket' })
+    ).not.toBeInTheDocument()
+  })
+  it('keeps a retired shell from showing another project’s menu', () => {
+    const session = openProject('First')
+    render(
+      <MemoryRouter>
+        <ProjectView session={session} />
+      </MemoryRouter>
+    )
+    expect(screen.getByRole('button', { name: 'First' })).toBeVisible()
+    act(() => {
+      openProject('Second')
+    })
+    expect(
+      screen.queryByRole('button', { name: 'First' })
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Second' })
+    ).not.toBeInTheDocument()
+  })
+  it('opens the project and account menus without a legacy modeling context', () => {
+    render(
+      <MemoryRouter>
+        <ProjectView session={openProject('Bracket')} />
+      </MemoryRouter>
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Bracket' }))
+    const menu = within(screen.getByTestId('project-sidebar-menu'))
+    expect(menu.getAllByRole('separator')).toHaveLength(2)
+    expect(menu.getByRole('link', { name: 'Go to Home' })).toHaveAttribute(
+      'href',
+      '/home'
+    )
+    expect(
+      menu.queryByRole('button', { name: 'Open editor' })
+    ).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Bracket' }))
+    expect(screen.queryByTestId('project-sidebar-menu')).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('user-sidebar-toggle'))
+    expect(
+      screen.getByRole('button', { name: /User settings/ })
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('link', { name: /Manage Zoo account/ })
+    ).toBeInTheDocument()
+  })
+  it('marks the project view ready after the native editor menu installs', async () => {
     const original = window.electron
-    const createEditorPageMenu = vi.fn(async () => {})
+    const menu = Promise.withResolvers<undefined>()
+    const createEditorPageMenu = vi.fn(() => menu.promise)
     window.electron = {
       os: {
         isMac: true,
@@ -118,18 +416,21 @@ describe('project screen', () => {
     try {
       render(
         <MemoryRouter>
-          <ProjectView session={createSession('Bracket')} />
+          <ProjectView session={openProject('Bracket')} />
         </MemoryRouter>
       )
-      await vi.waitFor(() =>
-        expect(createEditorPageMenu).toHaveBeenCalledOnce()
-      )
+      const marker = screen.getByTestId('native-file-menu')
+      expect(createEditorPageMenu).toHaveBeenCalledOnce()
+      expect(marker).toHaveAttribute('data-native-file-menu', 'false')
+
+      await act(async () => menu.resolve(undefined))
+      expect(marker).toHaveAttribute('data-native-file-menu', 'true')
     } finally {
       window.electron = original
     }
   })
   it('shows the captured project without reading or writing files', () => {
-    const session = createSession('Bracket', [
+    const session = openProject('Bracket', [
       {
         name: 'main.kcl',
         path: '/projects/Bracket/main.kcl',
@@ -141,6 +442,8 @@ describe('project screen', () => {
         children: [],
       },
     ])
+    const read = vi.spyOn(session.files, 'read')
+    const write = vi.spyOn(session.files, 'write')
     render(
       <MemoryRouter>
         <ProjectView session={session} />
@@ -161,30 +464,61 @@ describe('project screen', () => {
         name: 'Projects',
       })
     ).toHaveAttribute('href', '/home')
-    expect(session.files.read).not.toHaveBeenCalled()
-    expect(session.files.write).not.toHaveBeenCalled()
+    expect(read).not.toHaveBeenCalled()
+    expect(write).not.toHaveBeenCalled()
     expect(readFile).not.toHaveBeenCalled()
   })
+  it('keeps the header visible while Home navigation closes a cloud session', async () => {
+    const projects = services.required(projectSessionService)
+    const project = createSession('Cloud project').project.value
+    projects.openProject({
+      ...project,
+      storage: { type: 'cloud', projectId: 'cloud-id' },
+    })
+    let finishHome!: () => void
+    const homeReady = new Promise<void>((resolve) => {
+      finishHome = resolve
+    })
+    const router = createMemoryRouter(
+      [
+        { path: '/project/:id', element: <ProjectRoute /> },
+        {
+          path: '/home',
+          loader: () => {
+            projects.closeProject()
+            return homeReady
+          },
+          element: <h1>Project library</h1>,
+        },
+      ],
+      { initialEntries: ['/project/cloud-id'] }
+    )
+    render(<RouterProvider router={router} />)
+    await act(async () => {
+      fireEvent.click(screen.getByRole('link', { name: 'Projects' }))
+    })
+    expect(projects.currentSession.value).toBeUndefined()
+    expect(router.state.navigation.state).toBe('loading')
+    expect(screen.getByTestId('app-header')).toBeVisible()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Loading Design Studio...'
+    )
+    expect(
+      screen.queryByTestId('project-sidebar-toggle')
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('main', { name: 'Editor views' })
+    ).not.toBeInTheDocument()
+    await act(async () => {
+      finishHome()
+    })
+    expect(
+      screen.getByRole('heading', { name: 'Project library' })
+    ).toBeVisible()
+    expect(screen.queryByRole('status')).not.toBeInTheDocument()
+  })
   it('shows the workspace and follows the project session selection', () => {
-    const first = createSession('First')
-    const second = createSession('Second')
-    const currentSession = signal<OpenProjectSession | undefined>(first)
-    registry.required.mockImplementation((service) =>
-      service === projectSessionService
-        ? {
-            currentSession,
-            listFiles: () => [],
-          }
-        : services.required(service)
-    )
-    registry.optional.mockImplementation((service) =>
-      service === projectSessionService
-        ? {
-            currentSession,
-            listFiles: () => [],
-          }
-        : services.optional(service)
-    )
+    openProject('First')
     render(
       <MemoryRouter>
         <ProjectRoute />
@@ -202,7 +536,7 @@ describe('project screen', () => {
       })
     ).toBeInTheDocument()
     act(() => {
-      currentSession.value = second
+      openProject('Second')
     })
     expect(
       screen.getByRole('heading', {

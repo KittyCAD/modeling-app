@@ -5,6 +5,7 @@ import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSour
 import { observations as projectsInput } from '@src/lib/projectSession/next/contract'
 import { createModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { machineBehaviorExtension } from '@src/lib/kcl/registry/machineBehavior'
+import { modelingProjectMenuActions } from '@src/lib/kcl/registry/projectMenu'
 import { streamedSketchPresentation } from '@src/lib/kcl/sketch/streamPresentation'
 import {
   modelingInteractionViewsFacet,
@@ -379,6 +380,7 @@ export default [
     [
       kclEditorsExtension,
       machineBehaviorExtension,
+      modelingProjectMenuActions,
       ...defaultModelingStatusItems.map((item) =>
         contribute(modelingStatusItemsFacet, () => item)
       ),

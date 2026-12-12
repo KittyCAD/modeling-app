@@ -1,6 +1,6 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
-import { Logo } from '@src/components/Logo'
+import { AppHeader } from '@src/lib/appHeader/registry/AppHeader'
+import { ProjectMenuSessionContext } from '@src/lib/projectSession/next/projectMenu'
 import { StatusBar } from '@src/components/StatusBar/StatusBar'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
 import { useApp } from '@src/lib/boot'
@@ -17,11 +17,9 @@ import {
   type Layout,
   LayoutType,
 } from '@src/lib/layout/types'
-import { PATHS } from '@src/lib/paths'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { reportRejection } from '@src/lib/trap'
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
 
 /**
  * Just a temp layout while we build up parity with the old one.
@@ -33,37 +31,16 @@ const tempLayout: Layout = {
   areaType: 'editors',
 }
 
-/** Minimal project chrome while the new route takes shape. */
-function ProjectHeader({ title }: { title: string }) {
-  useSignals()
-  const { registry } = useApp()
-  const items = registry.get(appHeaderEndItemsFacet)
-  return (
-    <header
-      className={`flex shrink-0 select-none items-center gap-3 border-b b-4 py-2 [-webkit-app-region:drag] ${window.electron?.os.isMac ? 'pl-24 pr-3' : 'px-3'}`}
-    >
-      <Link to={PATHS.HOME} aria-label="Projects">
-        <Logo className="h-4 w-auto" />
-      </Link>
-      <h1 className="truncate text-sm font-semibold">{title}</h1>
-      <div className="ml-auto flex shrink-0 items-center gap-2 [-webkit-app-region:no-drag]">
-        {items.map(({ id, Component }) => (
-          <Component
-            key={id}
-            className="inline-flex h-6 items-center gap-1.5 rounded border b-4 bg-2 px-2 text-xs text-default"
-          />
-        ))}
-      </div>
-    </header>
-  )
-}
-
 /** Show the captured project without legacy modeling providers. */
 export function ProjectView({ session }: { session: OpenProjectSession }) {
   useSignals()
   const { registry, commands } = useApp()
+  const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   useEffect(() => {
-    void window.electron?.createEditorPageMenu?.().catch(reportRejection)
+    void window.electron
+      ?.createEditorPageMenu?.()
+      .then(() => setNativeFileMenuCreated(true))
+      .catch(reportRejection)
   }, [])
   const editors = registry.required(editorsService)
   const { contents, metadata } = session.project.value
@@ -94,8 +71,14 @@ export function ProjectView({ session }: { session: OpenProjectSession }) {
     [editors, commands, registry]
   )
   return (
-    <div className="flex h-screen flex-col bg-default text-default">
-      <ProjectHeader title={metadata.title} />
+    <div
+      className="flex h-screen flex-col bg-default text-default"
+      data-testid="native-file-menu"
+      data-native-file-menu={nativeFileMenuCreated}
+    >
+      <ProjectMenuSessionContext.Provider value={session}>
+        <AppHeader showAppTitle={false} />
+      </ProjectMenuSessionContext.Provider>
       <main aria-label="Editor views" className="flex min-h-0 flex-1 flex-col">
         <LayoutRootNode
           layout={layout}

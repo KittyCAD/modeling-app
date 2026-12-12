@@ -36,11 +36,15 @@ it('keeps the most recently activated live view through focus and disposal seque
             service.clear()
             active = undefined
           }
+          expect(
+            service.registrations.peek().map(({ source }) => source)
+          ).toEqual(sources.filter((_, index) => !retired.has(index)))
           expect(service.active.peek()).toBe(
             active === undefined ? undefined : sources[active]
           )
         }
         service.dispose()
+        expect(service.registrations.peek()).toEqual([])
         for (const handle of handles) handle.activate()
         expect(service.active.peek()).toBeUndefined()
       }

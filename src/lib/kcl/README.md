@@ -78,3 +78,10 @@ Changes from Code, imports, or execution settings retire the view’s editing ow
 before a full runtime execution. This can close an active sketch or dialog.
 Keeping a sketch open across those changes is separate follow-up work; native
 operations still drain before the old editing owner releases its model.
+
+The project menu uses each Modeling view’s existing Export and Make commands.
+When several views have models, the menu asks which view to use, including when
+they display the same file. Closing the chosen view requires choosing another;
+the action never switches to a different model silently. The machine adapter
+registers these commands while its editing owner is ready and withdraws them
+when that owner closes.

@@ -37,7 +37,10 @@ import {
 import { requireSuccess } from '@src/lib/editors/testViews'
 import saveExtension from '@src/lib/save/registry'
 import { editorSaveService } from '@src/lib/save/registry/contract'
-import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import {
+  fileOperationsService,
+  projectOperationsService,
+} from '@src/registry/contracts/fileOperations'
 vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
   ...(await original<typeof api>()),
   getRemoteProject: vi.fn(),
@@ -121,6 +124,7 @@ async function setup(bridge = false) {
     ...(bridge ? [routerExtension, nextSessionExtension] : []),
     [
       provide(fileOperationsService, fileServices.operations),
+      provide(projectOperationsService, fileServices.projects),
       provide(cloudStorageService, cloudServices.cloud),
     ],
   ])

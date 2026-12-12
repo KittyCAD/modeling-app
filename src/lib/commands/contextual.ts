@@ -1,11 +1,22 @@
-import { signal, type ReadonlySignal } from '@preact/signals-core'
+import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
 
 /** A view's command definitions and the scopes to apply while it is active. */
 export interface ContextualCommandSource {
   commands: ReadonlySignal<readonly Command[]>
   scopes: ReadonlySignal<readonly string[]>
+  document?: {
+    readonly projectLifetime: AbortSignal
+    readonly path: string | undefined
+  }
 }
+
+export interface ContextualCommandRegistration {
+  readonly id: string
+  readonly source: ContextualCommandSource
+  readonly activate: () => void
+}
+
 /**
  * Choose the view whose commands the shared command palette and keymap use.
  * The commands extension combines the active source with commandsFacet; the
@@ -27,36 +38,56 @@ export interface ContextualCommandSource {
  * handling of contextual definitions and scopes can be removed.
  */
 export function createContextualCommands() {
-  const active = signal<ContextualCommandSource | undefined>(undefined)
+  const activeRegistration = signal<ContextualCommandRegistration | undefined>()
+  const active = computed(() => activeRegistration.value?.source)
+  const liveRegistrations = signal<readonly ContextualCommandRegistration[]>([])
+  const registrations: ReadonlySignal<
+    readonly ContextualCommandRegistration[]
+  > = liveRegistrations
+  let nextId = 0
   let disposed = false
   return {
     active,
+    registrations,
     clear: () => {
-      active.value = undefined
+      activeRegistration.value = undefined
     },
     register(source: ContextualCommandSource) {
       let closed = false
-      const deactivate = () => {
-        if (active.peek() === source) active.value = undefined
-      }
-      return {
+      const registration: ContextualCommandRegistration = {
+        id: String(++nextId),
+        source,
         activate: () => {
-          if (!closed && !disposed) active.value = source
+          if (!closed && !disposed) activeRegistration.value = registration
         },
+      }
+      const deactivate = () => {
+        if (activeRegistration.peek() === registration)
+          activeRegistration.value = undefined
+      }
+      if (!disposed)
+        liveRegistrations.value = [...liveRegistrations.peek(), registration]
+      return {
+        ...registration,
         deactivate,
         dispose: () => {
+          if (closed) return
           closed = true
+          liveRegistrations.value = liveRegistrations
+            .peek()
+            .filter((item) => item !== registration)
           deactivate()
         },
       }
     },
     dispose: () => {
       disposed = true
-      active.value = undefined
+      liveRegistrations.value = []
+      activeRegistration.value = undefined
     },
   }
 }
 export type ContextualCommandsService = Pick<
   ReturnType<typeof createContextualCommands>,
-  'register' | 'clear'
+  'register' | 'clear' | 'registrations'
 >

@@ -1,5 +1,5 @@
 import { APP_NAME } from '@src/lib/constants'
-import { AppHeader } from '@src/lib/appHeader/AppHeader'
+import { AppHeader } from '@src/lib/appHeader/registry/AppHeader'
 import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
 import accountMenu from '@src/lib/auth/registry/accountMenu'
 import appLogoExtension from '@src/lib/appLogo/registry'

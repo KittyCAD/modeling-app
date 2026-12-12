@@ -34,25 +34,25 @@ function renderAppHeaderItems(
 
 interface AppHeaderProps {
   className?: string
-  enableMenu?: boolean
+  showAppTitle?: boolean
   style?: React.CSSProperties
 }
 
 export const AppHeader = ({
   className = '',
   style,
-  enableMenu = false,
+  showAppTitle = true,
 }: AppHeaderProps) => {
   useSignals()
-  const app = useApp()
+  const { registry } = useApp()
   return (
     <AppHeaderView
       start={renderAppHeaderItems(
-        app.registry.observe(appHeaderStartItemsFacet).value,
+        registry.observe(appHeaderStartItemsFacet).value,
         [
           {
             id: 'app.title',
-            content: !enableMenu && (
+            content: showAppTitle && (
               <span className="hidden self-center px-2 text-sm lg:block">
                 {APP_NAME}
               </span>
@@ -61,7 +61,7 @@ export const AppHeader = ({
         ]
       )}
       end={renderAppHeaderItems(
-        app.registry.observe(appHeaderEndItemsFacet).value,
+        registry.observe(appHeaderEndItemsFacet).value,
         []
       )}
       className={className}

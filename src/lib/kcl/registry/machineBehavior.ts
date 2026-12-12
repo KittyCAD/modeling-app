@@ -54,6 +54,7 @@ export const machineBehaviorExtension = factory({
           )
           return createMachineBehavior(context, {
             commands: commandsInput.commandSystemService.required(),
+            projectLifetime: opening?.signal,
             contextualCommands:
               commandsInput.contextualCommandsService.required(),
             kclExecutionSettings: nativeSettings,
