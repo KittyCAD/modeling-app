@@ -1,5 +1,5 @@
 import { checkedPath, FileTooLarge } from './contract.ts'
-import type { FileResource, FolderResource, ReadableFileSystem, RelativePath } from './contract.ts'
+import type { EntryKind, FileResource, FolderResource, ReadableFileSystem, RelativePath } from './contract.ts'
 
 interface NativeFilePickers {
   showOpenFilePicker?(options: { multiple: boolean }): Promise<FileSystemFileHandle[]>
@@ -46,6 +46,35 @@ async function descend(root: FileSystemDirectoryHandle, path: RelativePath) {
   return directory
 }
 
+interface WritableDirectoryHandle extends FileSystemDirectoryHandle {
+  requestPermission?(options: { mode: 'readwrite' }): Promise<PermissionState>
+}
+
+async function createEntry(root: WritableDirectoryHandle, path: RelativePath, kind: EntryKind, signal: AbortSignal) {
+  const name = checkedPath(path).at(-1)
+  if (!name) throw new Error('Enter a name for the new entry.')
+  signal.throwIfAborted()
+  const permission = await root.requestPermission?.({ mode: 'readwrite' })
+  if (permission && permission !== 'granted') throw new Error('Allow write access to create a file or folder here.')
+  const parent = await descend(root, path.slice(0, -1))
+  const create = async () => {
+    signal.throwIfAborted()
+    let exists = true
+    try {
+      await parent.getFileHandle(name)
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'NotFoundError') exists = false
+      else if (!(error instanceof DOMException && error.name === 'TypeMismatchError')) throw error
+    }
+    if (exists) throw new Error(`An entry named “${name}” already exists.`)
+    signal.throwIfAborted()
+    if (kind === 'file') await parent.getFileHandle(name, { create: true })
+    else await parent.getDirectoryHandle(name, { create: true })
+  }
+  if (navigator.locks) await navigator.locks.request(`plankton-create:${path.join('/')}`, { signal }, create)
+  else await create()
+}
+
 export function mountDirectoryHandle(root: FileSystemDirectoryHandle): ReadableFileSystem {
   async function open(path: RelativePath, signal: AbortSignal) {
     signal.throwIfAborted()
@@ -68,8 +97,13 @@ export function mountDirectoryHandle(root: FileSystemDirectoryHandle): ReadableF
       return checkedRead(await open(path, signal), maxBytes, signal)
     },
     async replaceText(path, expected, text, signal) {
+      const writable = root as WritableDirectoryHandle
+      signal.throwIfAborted()
+      const permission = await writable.requestPermission?.({ mode: 'readwrite' })
+      if (permission && permission !== 'granted') throw new Error('Allow write access to save changes in this folder.')
       return replaceHandleText(await open(path, signal), expected, text, signal)
     },
+    createEntry: (path, kind, signal) => createEntry(root, path, kind, signal),
   }
 }
 

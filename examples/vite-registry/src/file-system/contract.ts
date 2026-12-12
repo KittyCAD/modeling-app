@@ -7,6 +7,7 @@ export interface Entry { readonly name: string; readonly kind: EntryKind }
 export interface ReadableFileSystem {
   list(path: RelativePath, signal: AbortSignal): Promise<readonly Entry[]>
   read(path: RelativePath, maxBytes: number, signal: AbortSignal): Promise<Uint8Array>
+  createEntry?(path: RelativePath, kind: EntryKind, signal: AbortSignal): Promise<void>
   replaceText?(path: RelativePath, expected: string, text: string, signal: AbortSignal): Promise<void>
 }
 

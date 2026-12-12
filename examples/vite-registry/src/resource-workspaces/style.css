@@ -8,7 +8,7 @@
 .resource-panel p { color: var(--muted-foreground); font-size: var(--text-sm); }
 .resource-actions { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
 .resource-actions label { display: grid; gap: var(--space-1); font-size: var(--text-sm); }
-.resource-actions select {
+.resource-actions select, .resource-actions input {
   min-height: 2rem;
   padding: var(--space-1) var(--space-2);
   border: 1px solid var(--input);
@@ -55,3 +55,6 @@
 .file-tree wa-tree-item::part(item) { min-height: 1.9rem; }
 .file-tree wa-tree-item::part(label) { overflow-wrap: anywhere; }
 .file-tree wa-tree-item[selected]::part(item) { background: var(--accent); }
+
+.resource-create { margin-block: var(--space-2); }
+.resource-create [hidden], .resource-create p:empty { display: none; }

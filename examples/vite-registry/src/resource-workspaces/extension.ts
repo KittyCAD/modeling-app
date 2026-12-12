@@ -6,6 +6,7 @@ import type { LayoutNode } from '../layout/model.ts'
 import { menuButton } from '../layout/menu.ts'
 import { workspace } from '../workspace/contract.ts'
 import { fileWorkspaces, folderWorkspaces, resourceWorkspaces } from './contract.ts'
+import { createNewEntryControl } from './new-entry.ts'
 import type { createResourceNavigation } from './navigation.ts'
 import './style.css'
 
@@ -66,21 +67,29 @@ export function createResourceWorkspaceExtension(
       }
 
       const activeFile = instance.scope !== 'global' && instance.resource.kind === 'file' ? instance.resource : undefined
-      let expanded = expandedFolders.get(resource.fs)
-      if (!expanded) {
-        expanded = new Set()
-        expandedFolders.set(resource.fs, expanded)
-      }
-      notice.textContent = 'Loading folder…'
-      void import('./file-tree.ts').then(({ createFileTree }) => createFileTree({
-        folder: resource, selected: activeFile, operations: operations(), expanded,
-        open: (file) => { void service.open(file).catch(report) },
-        report, signal: controller.signal, label: resource.origin === 'zoo-cloud' ? 'Project files' : 'Folder contents',
-      })).then(({ tree, count }) => {
+      const expanded = expandedFolders.get(resource.fs) ?? new Set<string>()
+      expandedFolders.set(resource.fs, expanded)
+      let tree: HTMLElement | undefined
+      const loadTree = async () => {
+        notice.textContent = 'Loading folder…'
+        const { createFileTree } = await import('./file-tree.ts')
+        const result = await createFileTree({
+          folder: resource, selected: activeFile, operations: operations(), expanded,
+          open: (file) => { void service.open(file).catch(report) },
+          report, signal: controller.signal, label: resource.origin === 'zoo-cloud' ? 'Project files' : 'Folder contents',
+        })
         if (controller.signal.aborted) return
-        notice.textContent = count ? '' : 'This folder is empty.'
+        notice.textContent = result.count ? '' : 'This folder is empty.'
+        tree?.remove()
+        tree = result.tree
         panel.append(tree)
-      }).catch(report)
+      }
+      const newEntry = createNewEntryControl(resource, (entry) => {
+        if (entry.kind === 'file') void service.open(operations().child(resource, entry)).catch(report)
+        else void loadTree().catch(report)
+      }, controller.signal)
+      if (newEntry) panel.append(newEntry)
+      void loadTree().catch(report)
     } else {
       notice.textContent = 'Loading file…'
       void operations().readText(resource, [], controller.signal).then((contents) => {

@@ -139,7 +139,8 @@ and the **Format code** command.
 For a local file opened through the browser's native picker, use **Save**
 or Cmd/Ctrl+S to write edits back to disk. **Download copy** saves a new
 copy of the editor contents, including edits to cloud files and to files
-opened through a browser's upload picker.
+opened through a browser's upload picker. In a folder opened with the
+native picker, use **New file** or **New folder** in the file tree.
 
 Homebase's **Zookeeper · All conversations** area pages through the
 signed-in Zoo account's conversation history. **Zookeeper · Project
