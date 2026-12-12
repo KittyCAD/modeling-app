@@ -2,7 +2,7 @@ import { authService, identityProviders } from '../auth/contract.ts'
 import { recentsService } from '../recents/model.ts'
 import { fileOperationsService, fileSystemService } from '../file-system/contract.ts'
 import { fileWorkspaces, folderWorkspaces, resourceWorkspaces } from '../resource-workspaces/contract.ts'
-import { codeEditorExtensions, editorBuffers, editorCapabilities, editorLanguages } from '../editors/contract.ts'
+import { codeEditorExtensions, editorBuffers, editorCapabilities, editorFormatters, editorLanguages } from '../editors/contract.ts'
 import { commands } from '../commands/contract.ts'
 import { areaTypes, scopeKinds } from '../layout/contract.ts'
 import { keybindings } from '../keymap/keymap.ts'
@@ -54,6 +54,7 @@ export const workspace = contract({
   codeEditorExtensions,
   editorBuffers,
   editorCapabilities,
+  editorFormatters,
   editorLanguages,
   scopeKinds,
   fileSystemService,

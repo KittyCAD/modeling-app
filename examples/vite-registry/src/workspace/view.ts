@@ -106,7 +106,11 @@ export function mount(host: HTMLElement, {
       languages: registry.observe(workspace.editorLanguages),
       capabilities: registry.observe(workspace.editorCapabilities),
       extensions: registry.observe(workspace.codeEditorExtensions),
-    }), (error) => report(error)),
+      formatters: registry.observe(workspace.editorFormatters),
+    }), (error) => report(error), () => {
+      const instance = resources.current.value
+      return instance?.scope === 'file' && instance.resource.kind === 'file' ? instance.resource : undefined
+    }),
     createResourceWorkspaceExtension(resources, requiredOperations),
     zooProjectExtension,
     createModelingExtension(auth, (file) => {

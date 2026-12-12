@@ -5,6 +5,10 @@ export const kclEditorExtension = factory({
   create: () => ({
     exports: undefined,
     items: [
+      contribute(workspace.editorFormatters, {
+        id: 'kcl-format', matches: '.kcl',
+        format: (text, signal) => import('./runtime.ts').then(({ formatKcl }) => formatKcl(text, signal)),
+      }),
       contribute(workspace.editorLanguages, { id: 'KCL', matches: '.kcl' }),
       contribute(workspace.codeEditorExtensions, {
         id: 'kcl-language', matches: (source) => source.languageId === 'KCL',

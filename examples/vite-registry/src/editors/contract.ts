@@ -49,6 +49,13 @@ export function matchesEditor(matcher: EditorMatcher, source: EditorSource) {
   return matcher === '*' || (offset > 0 && basename.slice(offset).toLowerCase() === matcher.toLowerCase())
 }
 
+export interface EditorFormatter {
+  readonly id: string
+  readonly matches: EditorMatcher
+  format(text: string, signal: AbortSignal): Promise<string>
+}
+
+export const editorFormatters = matcherFacet<EditorFormatter>()
 export const editorCapabilities = matcherFacet<EditorCapability>()
 export const codeEditorExtensions = matcherFacet<CodeEditorExtension>()
 export const editorLanguages = matcherFacet<EditorLanguage>()

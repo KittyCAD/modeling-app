@@ -11,6 +11,7 @@ export function mountCodeSurface(
   parent: HTMLElement, status: HTMLElement, buffer: ReturnType<typeof createEditorBuffer>,
   extensions: ReadonlySignal<readonly CodeEditorExtension[]>, report: (error: unknown) => void,
   save: () => void,
+  format: () => boolean,
 ) {
   const compartment = new Compartment()
   let localUpdate = false
@@ -22,6 +23,7 @@ export function mountCodeSurface(
         basicSetup,
         compartment.of([]),
         Prec.highest(keymap.of([
+          { key: 'Alt-Shift-f', run: format },
           { key: 'Mod-s', run: () => { save(); return true } },
           { key: 'Mod-z', run: buffer.editor.undo },
           { key: 'Mod-Shift-z', run: buffer.editor.redo },

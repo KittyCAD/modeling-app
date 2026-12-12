@@ -133,7 +133,8 @@ history for each opened file. Editor language descriptors
 classify files before capabilities and CodeMirror extensions match them.
 Capabilities belong to the buffer. Native CodeMirror extensions belong
 to the mounted view. The built-in KCL extension uses the same grammar
-as ZDS.
+as ZDS. The KCL editor underlines syntax errors and provides **Format**
+and the **Format code** command.
 
 For a local file opened through the browser's native picker, use **Save**
 or Cmd/Ctrl+S to write edits back to disk. **Download copy** saves a new

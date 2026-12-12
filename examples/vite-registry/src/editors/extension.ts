@@ -2,13 +2,15 @@ import { effect } from '@preact/signals-core'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { FileOperations, FileResource } from '../file-system/contract.ts'
 import type { AuthService } from '../auth/contract.ts'
-import { contribute, factory } from '../core/architecture.ts'
+import { contribute, contributeFrom, factory } from '../core/architecture.ts'
 import { downloadFile } from '../ui/download.ts'
 import { menuButton } from '../layout/menu.ts'
 import { layoutIcon } from '../layout/icons.ts'
 import { workspace } from '../workspace/contract.ts'
 import type { createEditorBuffer } from './buffer.ts'
-import type { CodeEditorExtension, EditorCapability, EditorLanguage } from './contract.ts'
+import { matchesEditor } from './contract.ts'
+import { formatEditor } from './format.ts'
+import type { CodeEditorExtension, EditorCapability, EditorFormatter, EditorLanguage, EditorSource } from './contract.ts'
 import './style.css'
 
 export function createCodeEditorExtension(
@@ -18,8 +20,10 @@ export function createCodeEditorExtension(
     languages: ReadonlySignal<readonly EditorLanguage[]>
     capabilities: ReadonlySignal<readonly EditorCapability[]>
     extensions: ReadonlySignal<readonly CodeEditorExtension[]>
+    formatters: ReadonlySignal<readonly EditorFormatter[]>
   },
   report: (error: unknown) => void,
+  activeFile: () => FileResource | undefined,
 ) {
   return factory({
     create() {
@@ -65,6 +69,10 @@ export function createCodeEditorExtension(
         if (auth.state.value.status === 'signed-out') release(true)
       })
 
+      function formatterFor(source: EditorSource) {
+        return contributions().formatters.value.find(({ matches }) => matchesEditor(matches, source))
+      }
+
       return {
         exports: undefined,
         items: [contribute(workspace.areaTypes, {
@@ -102,11 +110,21 @@ export function createCodeEditorExtension(
                 const copy = menuButton('Download copy', download)
                 const saveButton = menuButton('Save', save)
                 if (buffer.save) actions.append(saveButton)
-                actions.append(copy)
+                const format = () => {
+                  const formatter = formatterFor(buffer.classification.peek())
+                  if (!formatter) return false
+                  void formatEditor(buffer.editor, formatter).catch((error) => {
+                    if (!disposed) status.textContent = error instanceof Error ? error.message : String(error)
+                  })
+                  return true
+                }
+                const formatButton = menuButton('Format', format)
+                actions.append(formatButton, copy)
                 const stopActions = effect(() => {
                   saveButton.disabled = buffer.saving.value || !buffer.dirty.value
+                  formatButton.hidden = !formatterFor(buffer.classification.value)
                 })
-                const detachSurface = mountCodeSurface(editor, status, buffer, contributions().extensions, report, save)
+                const detachSurface = mountCodeSurface(editor, status, buffer, contributions().extensions, report, save, format)
                 clean = () => { stopActions(); detachSurface() }
               }
             }).catch((error) => {
@@ -114,7 +132,23 @@ export function createCodeEditorExtension(
             })
             return () => { disposed = true; clean?.() }
           },
-        }), contribute(workspace.editorBuffers, { open: async (file) => (await open(file)).editor })],
+        }), contribute(workspace.editorBuffers, { open: async (file) => (await open(file)).editor }),
+        contributeFrom(workspace.commands, () => {
+          const file = activeFile()
+          const hasFormatter = file && contributions().formatters.value.some(({ matches }) =>
+            typeof matches === 'function' || matchesEditor(matches, { src: file.path.join('/'), contents: '', mediaType: file.mediaType }))
+          return {
+            id: 'editor.format', title: 'Format code', hidden: !hasFormatter,
+            async run() {
+              if (!file || activeFile() !== file) return
+              const buffer = await open(file)
+              if (activeFile() !== file) return
+              const current = formatterFor(buffer.classification.peek())
+              if (!current) throw new Error('No formatter is available for this file.')
+              await formatEditor(buffer.editor, current)
+            },
+          }
+        })],
         dispose() { stop(); release(false) },
       }
     },
