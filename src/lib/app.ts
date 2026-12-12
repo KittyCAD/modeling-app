@@ -353,6 +353,11 @@ export class App implements AppSubsystems {
       this.settings.get().app.libraries.current
     )
     assertCurrent()
+    const outgoingEditor = this.project?.executingEditor.peek()
+    if (outgoingEditor) {
+      await outgoingEditor.stopExecutionForProjectSwitch()
+      assertCurrent()
+    }
     const projectIORefSignal = signal(ownedProject)
     const nextProject = await ZDSProject.open(projectIORefSignal, this)
     assertCurrent()
