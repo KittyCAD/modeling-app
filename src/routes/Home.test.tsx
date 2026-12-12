@@ -110,7 +110,7 @@ describe('HomeHeader', () => {
     renderHomeHeader({ onRefresh })
     const button = screen.getByRole('button', { name: 'Refresh projects' })
     fireEvent.click(button)
-    expect(button).toBeDisabled()
+    expect(button).toHaveAttribute('aria-disabled', 'true')
     expect(button).toHaveAttribute('aria-busy', 'false')
     await act(() => vi.advanceTimersByTime(4_999))
     fireEvent.click(button)
@@ -127,7 +127,7 @@ describe('HomeHeader', () => {
     await act(() => vi.advanceTimersByTime(5_000))
     expect(
       screen.getByRole('button', { name: 'Refresh projects' })
-    ).toBeDisabled()
+    ).toHaveAttribute('aria-disabled', 'true')
   })
 
   it.each([false, true])(
@@ -137,7 +137,7 @@ describe('HomeHeader', () => {
       renderHomeHeader({ onRefresh, isRefreshing })
       const button = screen.getByRole('button', { name: 'Refresh projects' })
       expect(button).toHaveAttribute('aria-busy', String(isRefreshing))
-      if (isRefreshing) expect(button).toBeDisabled()
+      if (isRefreshing) expect(button).toHaveAttribute('aria-disabled', 'true')
       else expect(button).toBeEnabled()
       fireEvent.click(button)
       expect(onRefresh).toHaveBeenCalledTimes(isRefreshing ? 0 : 1)

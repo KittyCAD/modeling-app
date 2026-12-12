@@ -1,10 +1,11 @@
 import type { ForwardedRef } from 'react'
-import React, { forwardRef } from 'react'
+import React, { forwardRef, useId } from 'react'
 import type { LinkProps } from 'react-router-dom'
 import { Link } from 'react-router-dom'
 
 import type { ActionIconProps } from '@src/components/ActionIcon'
 import { ActionIcon } from '@src/components/ActionIcon'
+import Tooltip from '@src/components/Tooltip'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { PATHS } from '@src/lib/routePaths'
@@ -22,6 +23,7 @@ type ActionButtonAsButton = BaseActionButtonProps &
     keyof BaseActionButtonProps
   > & {
     Element: 'button'
+    disabledReason?: string
   }
 
 type ActionButtonAsLink = BaseActionButtonProps &
@@ -50,6 +52,7 @@ export type ActionButtonProps =
   | ActionButtonAsElement
 
 export const ActionButton = forwardRef((props: ActionButtonProps, ref) => {
+  const tooltipId = useId()
   const classNames = getActionButtonClasses({
     hasIconStart: Boolean(props.iconStart),
     hasIconEnd: Boolean(props.iconEnd),
@@ -66,20 +69,45 @@ export const ActionButton = forwardRef((props: ActionButtonProps, ref) => {
         iconStart,
         iconEnd,
         children,
+        disabled,
+        disabledReason,
+        onClick,
         className: _className,
         ...rest
       } = props
+      const reason = disabled ? disabledReason : undefined
+      const describedBy = [rest['aria-describedby'], reason && tooltipId]
+        .filter(Boolean)
+        .join(' ')
       return (
         <button
           ref={ref as ForwardedRef<HTMLButtonElement>}
-          className={classNames}
+          className={
+            reason ? `${classNames} cursor-not-allowed text-2` : classNames
+          }
           htmlFor={props.htmlFor}
-          tabIndex={-1}
           {...rest}
+          disabled={disabled && !reason}
+          aria-disabled={reason ? true : rest['aria-disabled']}
+          aria-describedby={describedBy || undefined}
+          tabIndex={rest.tabIndex ?? (reason ? 0 : -1)}
+          onClick={
+            reason
+              ? (event) => {
+                  event.preventDefault()
+                  event.stopPropagation()
+                }
+              : onClick
+          }
         >
           {iconStart && <ActionIcon {...iconStart} />}
           {children}
           {iconEnd && <ActionIcon {...iconEnd} />}
+          {reason && (
+            <Tooltip id={tooltipId} aria-hidden="true">
+              {reason}
+            </Tooltip>
+          )}
         </button>
       )
     }

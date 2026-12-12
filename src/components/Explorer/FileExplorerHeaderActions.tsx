@@ -26,12 +26,18 @@ export const FileExplorerHeaderActions = ({
   onDownloadProject?: () => void
   readOnly?: boolean
 }) => {
+  const createAvailability = {
+    disabled: readOnly,
+    disabledReason: readOnly ? 'This project is read-only.' : undefined,
+  }
+
   return (
     <>
       <ActionButton
         Element="button"
         data-testid="create-file-button"
-        disabled={readOnly}
+        aria-label="New file"
+        {...createAvailability}
         iconStart={{
           icon: 'filePlus',
           iconClassName: '!text-current',
@@ -40,13 +46,14 @@ export const FileExplorerHeaderActions = ({
         className="!p-0 !bg-transparent hover:text-primary border-transparent hover:border-primary !outline-none"
         onClick={onCreateFile}
       >
-        <Tooltip position="bottom-right">New File...</Tooltip>
+        {!readOnly && <Tooltip position="bottom-right">New File...</Tooltip>}
       </ActionButton>
 
       <ActionButton
         Element="button"
         data-testid="create-folder-button"
-        disabled={readOnly}
+        aria-label="New folder"
+        {...createAvailability}
         iconStart={{
           icon: 'folderPlus',
           iconClassName: '!text-current',
@@ -55,7 +62,7 @@ export const FileExplorerHeaderActions = ({
         className="!p-0 !bg-transparent hover:text-primary border-transparent hover:border-primary !outline-none"
         onClick={onCreateFolder}
       >
-        <Tooltip position="bottom-right">New Folder...</Tooltip>
+        {!readOnly && <Tooltip position="bottom-right">New Folder...</Tooltip>}
       </ActionButton>
 
       <ActionButton

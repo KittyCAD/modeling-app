@@ -1,3 +1,4 @@
+import { DisabledControlTooltip } from '@src/components/DisabledControlTooltip'
 import { Popover } from '@headlessui/react'
 import type { ProjectAccessResponse } from '@kittycad/lib'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -89,14 +90,21 @@ export function ShareProjectButton({
     >
       {(popover) => (
         <>
-          <Popover.Button
-            type="button"
-            disabled={!projectKey}
-            className={`${getProjectHeaderButtonClasses()} disabled:cursor-default disabled:opacity-50`}
+          <DisabledControlTooltip
+            label="Share"
+            reason={
+              !projectKey ? 'Open a saved project to share it.' : undefined
+            }
           >
-            <CustomIcon name="link" className="h-5 w-5" aria-hidden="true" />
-            Share
-          </Popover.Button>
+            <Popover.Button
+              type="button"
+              disabled={!projectKey}
+              className={`${getProjectHeaderButtonClasses()} disabled:cursor-default disabled:opacity-50`}
+            >
+              <CustomIcon name="link" className="h-5 w-5" aria-hidden="true" />
+              Share
+            </Popover.Button>
+          </DisabledControlTooltip>
           {popover.open && projectKey && (
             <ShareProjectDialog
               sharing={sharing}
