@@ -7,7 +7,7 @@ import type { AreaBinding } from '../layout/contract.ts'
 import { layoutIcon } from '../layout/icons.ts'
 import { menuButton } from '../layout/menu.ts'
 import { workspace } from '../workspace/contract.ts'
-import type { createModelViewport } from './viewport.ts'
+import type { createModelViewport, SelectionMode } from './viewport.ts'
 import './style.css'
 
 export function matchesKcl(binding: AreaBinding) {
@@ -38,7 +38,16 @@ export function createModelingExtension(auth: AuthService, openEditor: (file: Fi
           const selection = document.createElement('small')
           selection.className = 'modeling-selection'
           selection.setAttribute('aria-live', 'polite')
-          toolbar.append(run, fit)
+          const pick = document.createElement('select')
+          pick.className = 'modeling-pick'
+          pick.setAttribute('aria-label', 'Select geometry')
+          const faceOption = new Option('Faces', 'face')
+          const edgeOption = new Option('Edges', 'edge')
+          const bodyOption = new Option('Bodies', 'body')
+          pick.append(faceOption, edgeOption, bodyOption)
+          pick.disabled = true
+          pick.addEventListener('change', () => viewport?.setSelectionMode(pick.value as SelectionMode))
+          toolbar.append(run, fit, pick)
           region.append(toolbar, drawing, status, selection)
           host.append(region)
 
@@ -56,6 +65,7 @@ export function createModelingExtension(auth: AuthService, openEditor: (file: Fi
               viewport?.dispose()
               viewport = undefined
               fit.disabled = true
+              pick.disabled = true
               selection.textContent = ''
             }
             status.textContent = signedIn ? 'Run KCL to generate the model.' : 'Sign in with Zoo to run KCL.'
@@ -80,8 +90,14 @@ export function createModelingExtension(auth: AuthService, openEditor: (file: Fi
               const { createModelViewport } = await import('./viewport.ts')
               signal.throwIfAborted()
               viewport ??= createModelViewport(drawing, (message) => { selection.textContent = message })
-              await viewport.load(bytes, signal)
+              const available = await viewport.load(bytes, signal)
               signal.throwIfAborted()
+              if (!available) return
+              edgeOption.disabled = !available.edge
+              bodyOption.disabled = !available.body
+              if (pick.selectedOptions[0]?.disabled) pick.value = 'face'
+              viewport.setSelectionMode(pick.value as SelectionMode)
+              pick.disabled = false
               fit.disabled = false
               status.textContent = 'Drag to orbit. Click geometry to select.'
             } catch (error) {
