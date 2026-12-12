@@ -21,7 +21,7 @@ test('project folders come from inventory and only the selected versioned file i
     throw new Error(`Unexpected request ${path}`)
   }
   const signal = AbortSignal.timeout(2000)
-  const project = await openCloudProject({ request } as AuthService, { id: 'bracket', name: 'Bracket', description: '' }, signal)
+  const project = await openCloudProject({ request } as AuthService, { id: 'bracket', name: 'Bracket' }, signal)
   assert.deepEqual(await project.fs.list([], signal), [
     { kind: 'file', name: 'model.step' }, { kind: 'folder', name: 'parts' },
   ])
@@ -39,6 +39,6 @@ test('a downloaded archive cannot substitute a different project file', async ()
     ? new Response(zip)
     : Response.json({ revision: 'version', files: [{ id: 'main', relative_path: 'main.kcl', byte_size: 10 }] })
   const signal = AbortSignal.timeout(2000)
-  const project = await openCloudProject({ request } as AuthService, { id: 'bracket', name: 'Bracket', description: '' }, signal)
+  const project = await openCloudProject({ request } as AuthService, { id: 'bracket', name: 'Bracket' }, signal)
   await assert.rejects(project.fs.read(['main.kcl'], 1024, signal), /did not return the requested/)
 })

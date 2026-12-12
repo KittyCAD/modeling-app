@@ -84,7 +84,7 @@ test('a scope change keeps both pinned and following areas in place', async () =
   const { navigation } = fixture()
   await navigation.service.open({ ...file, folder: project })
   const id = navigation.current.peek()!.id
-  const pin = { scope: 'file', resource: file } as const
+  const pin = { binding: { scope: 'file', resource: file } } as const
   navigation.editLayout(id, (root) => root.kind === 'split'
     ? { ...root, second: { kind: 'area', id: 'pinned-file', areaType: 'file-preview', pin } }
     : root)

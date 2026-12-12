@@ -2,7 +2,7 @@ import staticExtensions from 'virtual:static-contributions'
 import { batch, computed, effect, untracked } from '@preact/signals-core'
 import type { AuthService } from '../auth/contract.ts'
 import { createAuthExtension } from '../auth/extension.ts'
-import { zooIdentity } from '../auth/zoo.ts'
+import { zooEnvironment, zooIdentity } from '../auth/zoo.ts'
 import '../auth/style.css'
 import { contribute, factory } from '../core/architecture.ts'
 import { createCloudLibrariesExtension } from '../cloud-libraries/extension.ts'
@@ -21,6 +21,8 @@ import { createPluginRuntime } from '../core/plugin-runtime.ts'
 import { createRegistry } from '../core/registry.ts'
 import { createWorkspaceCatalog } from '../layout/catalog.ts'
 import { createLayoutExtension } from '../layout/extension.ts'
+import { createPinContexts, signedInCloudAccount } from '../layout/pin-contexts.ts'
+import { createResourceLayouts } from '../layout/resource-layouts.ts'
 import { mountLayout } from '../layout/render.ts'
 import '../layout/style.css'
 import { createDemoControls } from '../plugins/demo/controller.ts'
@@ -70,7 +72,7 @@ export function mount(host: HTMLElement, {
   const resources = createResourceNavigation(() => ({
     files: registry.read(workspace.fileWorkspaces),
     folders: registry.read(workspace.folderWorkspaces),
-  }), requiredOperations, recents)
+  }), requiredOperations, recents, createResourceLayouts(() => signedInCloudAccount(auth, zooEnvironment)))
   const active = computed(() => resources.current.value
     ?? (auth.state.value.status === 'signed-in' ? undefined : signedOutWorkspace))
   const catalog = createWorkspaceCatalog(undefined, active, homebase, resources)
@@ -119,6 +121,7 @@ export function mount(host: HTMLElement, {
       catalog.clearCloudPins()
     }))
   })
+  const pins = createPinContexts(auth, zooEnvironment, requiredOperations)
   let unmountLayout: (() => void) | undefined
   let unmountShell: (() => void) | undefined
   try {
@@ -131,7 +134,7 @@ export function mount(host: HTMLElement, {
     }
     unmountLayout = mountLayout(
       layout.layoutHost, catalog, registry.observe(workspace.areaTypes), registry.observe(workspace.scopeKinds),
-      { operations: requiredOperations, filesystem: requiredFileSystem, report },
+      { operations: requiredOperations, filesystem: requiredFileSystem, report }, pins,
     )
     controls = mountControlDialogs(layout.root, layout.notice, registry, settings)
 
@@ -141,6 +144,7 @@ export function mount(host: HTMLElement, {
       stopHomebase()
       controls?.dispose()
       unmountLayout?.()
+      pins.dispose()
       unmountShell?.()
       resources.dispose()
       runtime.cancelPending()
@@ -151,6 +155,7 @@ export function mount(host: HTMLElement, {
     stopHomebase()
     controls?.dispose()
     unmountLayout?.()
+    pins.dispose()
     unmountShell?.()
     resources.dispose()
     registry.dispose()

@@ -1,7 +1,6 @@
 import type { AuthService } from '../auth/contract.ts'
 import { checkedPath, FileTooLarge } from '../file-system/contract.ts'
 import type { Entry, FolderResource, ReadableFileSystem } from '../file-system/contract.ts'
-import type { CloudProject } from './api.ts'
 
 interface RemoteFile {
   readonly id: string
@@ -72,7 +71,7 @@ function mountProject(
   }
 }
 
-export async function openCloudProject(auth: AuthService, item: CloudProject, signal: AbortSignal): Promise<FolderResource> {
+export async function openCloudProject(auth: AuthService, item: { readonly id: string; readonly name?: string }, signal: AbortSignal): Promise<FolderResource> {
   const endpoint = `/user/projects/${encodeURIComponent(item.id)}`
   const metadata = object(await (await request(auth, endpoint, signal)).json())
   if (typeof metadata.revision !== 'string' || !metadata.revision) throw new Error('Zoo returned a project without a version.')
@@ -88,5 +87,5 @@ export async function openCloudProject(auth: AuthService, item: CloudProject, si
     const { readFileArchive } = await import('./file-archive.ts')
     return readFileArchive(response, file.path, maxBytes, readSignal)
   })
-  return { id: `cloud-project:${item.id}`, kind: 'folder', origin: 'zoo-cloud', name: item.name, path: [], fs, projectTomlPath }
+  return { id: `cloud-project:${item.id}`, kind: 'folder', origin: 'zoo-cloud', name: item.name ?? (typeof metadata.title === 'string' ? metadata.title : 'Zoo project'), path: [], fs, projectTomlPath }
 }

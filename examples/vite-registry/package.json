@@ -7,7 +7,7 @@
     "build": "npm run check && vite build",
     "preview": "vite preview",
     "check": "tsc --noEmit",
-    "test": "node --test src/core/registry.test.ts src/navigation/url-contract.test.ts src/workspace/layout-state.test.ts src/commands/palette-machine.test.ts src/keymap/keymap.test.ts src/settings/settings.test.ts src/layout/model.test.ts src/layout/catalog.test.ts src/auth/service.test.ts src/recents/model.test.ts src/cloud-libraries/pager.test.ts src/resource-workspaces/matching.test.ts src/file-system/fs-zds.test.ts src/resource-workspaces/navigation.test.ts src/cloud-libraries/project-files.test.ts src/zoo-project/entrypoint.test.ts src/layout/scope-kinds.test.ts src/editors/buffer.test.ts src/zookeeper/conversations.test.ts"
+    "test": "node --test src/core/registry.test.ts src/navigation/url-contract.test.ts src/workspace/layout-state.test.ts src/commands/palette-machine.test.ts src/keymap/keymap.test.ts src/settings/settings.test.ts src/layout/model.test.ts src/layout/catalog.test.ts src/auth/service.test.ts src/recents/model.test.ts src/cloud-libraries/pager.test.ts src/resource-workspaces/matching.test.ts src/file-system/fs-zds.test.ts src/resource-workspaces/navigation.test.ts src/cloud-libraries/project-files.test.ts src/zoo-project/entrypoint.test.ts src/layout/scope-kinds.test.ts src/editors/buffer.test.ts src/zookeeper/conversations.test.ts src/layout/pin-persistence.test.ts"
   },
   "dependencies": {
     "@awesome.me/webawesome": "3.16.0",

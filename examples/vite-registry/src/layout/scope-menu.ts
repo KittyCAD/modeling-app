@@ -67,16 +67,16 @@ interface MenuOptions {
   readonly types: ReadonlyMap<string, AreaType>
   readonly scopes: ReadonlyMap<string, ScopeKind>
   readonly area: Area
+  readonly binding?: AreaBinding
   readonly choose?: (type: AreaType) => void
   readonly setPin?: (binding?: AreaBinding) => void
   readonly picker: PinPicker
 }
 
-export function createScopeMenu({ workspace, global, types, scopes, area, choose, setPin, picker }: MenuOptions) {
+export function createScopeMenu({ workspace, global, types, scopes, area, binding, choose, setPin, picker }: MenuOptions) {
   const currentType = types.get(area.areaType)
   const kind = currentType && scopes.get(currentType.scope ?? 'global')
   const followed = resolveAreaBinding(kind, workspace, global)
-  const binding = resolveAreaBinding(kind, workspace, global, area.pin)
   const menu = createBindingMenu('Area scope', binding, scopes)
   if (setPin && kind) {
     const commit = (pin?: AreaBinding) => {
@@ -110,7 +110,8 @@ export function createScopeMenu({ workspace, global, types, scopes, area, choose
 
   if (!choose) return menu
   for (const definition of scopes.values()) {
-    const candidateBinding = resolveAreaBinding(definition, workspace, global, area.pin)
+    const candidateBinding = area.pin && !binding ? undefined
+      : resolveAreaBinding(definition, workspace, global, area.pin ? binding : undefined)
     if (!candidateBinding) continue
     const choices = [...types.values()].filter((type) => (type.scope ?? 'global') === definition.id)
     if (!choices.length) continue

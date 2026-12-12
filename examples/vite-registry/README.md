@@ -74,8 +74,8 @@ a workspace tab to manage its binding. **Clear binding** steps back from
 a file to its parent folder or project, and from a folder to Global scope.
 Browse a bound folder or choose a local resource to rebind the same tab.
 Area choices are grouped by the scopes available in that workspace. Editable
-workspaces can also split or close areas. Resource layout edits last while
-the tab is open. Area types and their optional icon factories come from
+workspaces can also split or close areas. Cloud resource layout edits restore when the same account reopens the resource.
+Local resource tabs keep their layout while open. Area types and their optional icon factories come from
 the `workspace.areaTypes` facet.
 The demo extension contributes an area while it is loaded.
 
@@ -111,7 +111,11 @@ to pin the current context or choose a different file or folder. A banner
 marks a pin when it differs from the workspace's context. Clear the pin
 to follow the workspace again. Rebinding a workspace keeps its layout.
 An area that loses its context stays in place and asks for an assignment.
-Pins last for the app session, and signing out clears cloud pins.
+Saved layouts store pin references. Global pins resolve by workspace ID.
+Cloud pins resolve by project and path after sign-in to the same Zoo account
+and environment. Browser-local pins keep their label and ask for a file or
+folder assignment after a reload. Extension bindings stay in the current
+session unless they have a built-in reference.
 
 Extensions contribute scope kinds through `workspace.scopeKinds`. A scope
 kind defines how to resolve a binding for a workspace. Layout areas refer to

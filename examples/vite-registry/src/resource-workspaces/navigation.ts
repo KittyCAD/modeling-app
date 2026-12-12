@@ -1,6 +1,7 @@
 import { computed, signal } from '@preact/signals-core'
 import type { FileOperations, Resource } from '../file-system/contract.ts'
 import { fileInFolder } from '../file-system/extension.ts'
+import type { ResourceLayouts } from '../layout/resource-layouts.ts'
 import { clearCloudPins } from '../layout/model.ts'
 import type { LayoutNode, ResourceWorkspace, WorkspaceInstance } from '../layout/model.ts'
 import type { Recents } from '../recents/model.ts'
@@ -26,6 +27,7 @@ export function createResourceNavigation(
   definitions: () => { folders: readonly FolderWorkspaceType[]; files: readonly FileWorkspaceType[] },
   operations: () => FileOperations,
   recents: Recents,
+  layouts?: ResourceLayouts,
 ) {
   const state = signal<OpenWorkspaces>({ instances: [] })
   const current = computed(() => state.value.instances.find(({ id }) => id === state.value.active))
@@ -86,11 +88,13 @@ export function createResourceNavigation(
         return
       }
 
+      const restored = replace === undefined ? layouts?.read(target) : undefined
+      const root = restored ?? layoutFor(target, type.layout, replace && !ascribed ? existingTarget?.root : undefined)
       const instance: ResourceWorkspace = {
         id: existingTarget?.id ?? crypto.randomUUID(), name: target.name, scope: target.kind,
-        type: type.id, typeLabel: type.label, resource: target,
-        root: layoutFor(target, type.layout, replace && !ascribed ? existingTarget?.root : undefined),
+        type: type.id, typeLabel: type.label, resource: target, root,
       }
+      if (replace !== undefined) layouts?.write(target, root)
       if (resource.kind === 'folder' && resource.origin === 'zoo-cloud') {
         recents.recordOpen({ id: resource.id, name: resource.name, kind: 'cloud-project' })
       }
@@ -149,6 +153,7 @@ export function createResourceNavigation(
       if (!instance) return
       const root = update(instance.root)
       if (root && root !== instance.root) {
+        if (instance.scope !== 'global') layouts?.write(instance.resource, root)
         state.value = { active, instances: instances.map((item) => item === instance ? { ...item, root } : item) }
       }
     },
