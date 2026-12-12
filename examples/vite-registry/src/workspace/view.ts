@@ -1,4 +1,3 @@
-import type { FileResource } from '../file-system/contract.ts'
 import staticExtensions from 'virtual:static-contributions'
 import { batch, computed, effect, untracked } from '@preact/signals-core'
 import type { AuthService } from '../auth/contract.ts'
@@ -13,6 +12,7 @@ import type { Recents } from '../recents/model.ts'
 import type { GlobalWorkspace } from '../layout/model.ts'
 import { createCodeEditorExtension } from '../editors/extension.ts'
 import { editorLanguageExtension } from '../editors/languages.ts'
+import type { FileResource } from '../file-system/contract.ts'
 import { createFileSystemExtension } from '../file-system/extension.ts'
 import { createResourceWorkspaceExtension } from '../resource-workspaces/extension.ts'
 import { createResourceNavigation } from '../resource-workspaces/navigation.ts'
@@ -32,7 +32,7 @@ import { mountLayout } from '../layout/render.ts'
 import '../layout/style.css'
 import { createDemoControls } from '../plugins/demo/controller.ts'
 import { workspace } from './contract.ts'
-import { createSettings } from '../settings/settings.ts'
+import type { createSettings } from '../settings/settings.ts'
 import { createControlCommands, mountControlDialogs } from './control-dialogs.ts'
 import { createExtensionApi } from './extension-api.ts'
 import { createLeaveControl } from './header.ts'
@@ -56,14 +56,15 @@ export function mount(host: HTMLElement, {
   copyFullShareLink,
   auth,
   recents,
+  settings,
 }: {
   leave: () => void
   layout: WorkspaceLayoutState
   copyFullShareLink: () => Promise<void>
   auth: AuthService
   recents: Recents
+  settings: ReturnType<typeof createSettings>
 }) {
-  const settings = createSettings()
   function requiredOperations() {
     const operations = registry.read(workspace.fileOperationsService)
     if (!operations) throw new Error('File operations are unavailable.')

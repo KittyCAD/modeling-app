@@ -1,4 +1,6 @@
 import { createAuthService } from './auth/service.ts'
+import { createSettings } from './settings/settings.ts'
+import { mountAppTheme } from './ui/theme.ts'
 import { createRecents } from './recents/model.ts'
 import { createRegistry } from './core/registry.ts'
 import { statePersistence } from './core/state-slice.ts'
@@ -15,6 +17,8 @@ const landing = document.querySelector<HTMLElement>('.landing')!
 const open = document.querySelector<HTMLButtonElement>('#open-workspace')!
 const notice = document.querySelector<HTMLElement>('#landing-notice')!
 const layout = createWorkspaceLayoutState()
+const settings = createSettings()
+mountAppTheme(document.documentElement, settings)
 const recents = createRecents()
 const auth = createAuthService()
 const navigation = createRegistry({ ...viewUrl, ...statePersistence }, [workspaceUrl, layout.extension, recents.persistence])
@@ -52,7 +56,7 @@ async function openWorkspace() {
   notice.hidden = true
   try {
     const view = await workspaceView.load()
-    closeWorkspace = view.mount(app, { leave: leaveWorkspace, layout, copyFullShareLink, auth, recents })
+    closeWorkspace = view.mount(app, { leave: leaveWorkspace, layout, copyFullShareLink, auth, recents, settings })
     publishView(workspaceView.id)
   } catch (error) {
     notice.textContent = error instanceof Error ? error.message : String(error)

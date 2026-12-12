@@ -1,9 +1,12 @@
+@import '@radix-ui/colors/slate.css';
+@import '@radix-ui/colors/orange.css';
+@import '@radix-ui/colors/tomato.css';
 @import '@radix-ui/colors/slate-dark.css';
 @import '@radix-ui/colors/orange-dark.css';
 @import '@radix-ui/colors/tomato-dark.css';
 
 :root {
-  color-scheme: dark;
+  color-scheme: light;
 
   --background: var(--slate-1);
   --foreground: var(--slate-12);
@@ -43,3 +46,5 @@
   --radius-full: 999px;
   --shell-gutter: clamp(var(--space-3), 2.8vw, 2.5rem);
 }
+
+:root.dark { color-scheme: dark; }
