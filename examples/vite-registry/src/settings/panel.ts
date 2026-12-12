@@ -1,12 +1,12 @@
 import { effect } from '@preact/signals-core'
 import type { ReadonlySignal } from '@preact/signals-core'
 import { createDialog } from '../ui/dialog.ts'
-import type { ToggleSetting } from './contract.ts'
+import type { Setting } from './contract.ts'
 import type { createSettings } from './settings.ts'
 
 export function mountSettings(
   host: HTMLElement,
-  definitions: ReadonlySignal<readonly ToggleSetting[]>,
+  definitions: ReadonlySignal<readonly Setting[]>,
   settings: ReturnType<typeof createSettings>,
 ) {
   const dialog = createDialog('Settings', close)
@@ -20,7 +20,7 @@ export function mountSettings(
   host.append(dialog)
 
   const stop = effect(() => {
-    const focused = content.querySelector<HTMLInputElement>('input:focus')?.name
+    const focused = content.querySelector<HTMLInputElement | HTMLSelectElement>('input:focus, select:focus')?.name
     const groups = new Map<string, HTMLFieldSetElement>()
     for (const definition of definitions.value) {
       let group = groups.get(definition.group)
@@ -41,16 +41,22 @@ export function mountSettings(
         text.append(description)
       }
 
-      const input = document.createElement('input')
-      input.type = 'checkbox'
+      const input = definition.options ? document.createElement('select') : document.createElement('input')
       input.name = definition.id
-      input.checked = settings.read(definition)
+      if (input instanceof HTMLInputElement) input.type = 'checkbox'
+      else for (const option of definition.options ?? []) input.add(new Option(option.label, option.value))
+      function refresh() {
+        const value = settings.read(definition)
+        if (input instanceof HTMLInputElement) input.checked = value === true
+        else input.value = String(value)
+      }
+      refresh()
       input.addEventListener('change', () => {
         notice.hidden = true
         try {
-          settings.set(definition, input.checked)
+          settings.set(definition, input instanceof HTMLInputElement ? input.checked : input.value)
         } catch (error) {
-          input.checked = settings.read(definition)
+          refresh()
           notice.textContent = error instanceof Error ? error.message : String(error)
           notice.hidden = false
         }
@@ -60,7 +66,7 @@ export function mountSettings(
     }
     if (groups.size) content.replaceChildren(...groups.values())
     else content.textContent = 'No settings contributed'
-    Array.from(content.querySelectorAll('input')).find((input) => input.name === focused)?.focus()
+    Array.from(content.querySelectorAll<HTMLInputElement | HTMLSelectElement>('input, select')).find((input) => input.getAttribute('name') === focused)?.focus()
   })
 
   function close() {

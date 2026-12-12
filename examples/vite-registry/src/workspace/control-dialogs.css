@@ -107,3 +107,11 @@
 }
 
 .ui-dialog .ui-notice { margin-block-start: var(--space-2); }
+
+.settings-fields select {
+  background: var(--surface);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: var(--space-1) var(--space-2);
+}
