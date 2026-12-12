@@ -574,6 +574,11 @@ function AppProjectCard({
               key="change-library"
               icon="cloud"
               disabled={!project.changeLibrary || isBusy}
+              disabledReason={
+                project.source === 'local' && !project.changeLibrary
+                  ? 'Only available for Cloud projects.'
+                  : undefined
+              }
               onClick={project.changeLibrary}
             >
               Move project

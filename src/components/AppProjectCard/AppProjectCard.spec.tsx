@@ -847,7 +847,11 @@ describe('ProjectCard', () => {
     expect(screen.getByTestId('project-card-context-delete')).toHaveTextContent(
       'Delete project'
     )
-    expect(screen.getByRole('button', { name: /Move project/ })).toBeDisabled()
+    const moveProject = screen.getByRole('button', { name: /Move project/ })
+    expect(moveProject).toHaveAttribute('aria-disabled', 'true')
+    expect(moveProject).toHaveAccessibleDescription(
+      'Only available for Cloud projects.'
+    )
     expect(
       screen.queryByTestId('project-card-context-review-duplicate-copies')
     ).not.toBeInTheDocument()
