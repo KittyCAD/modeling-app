@@ -1,15 +1,21 @@
+import { effect } from '@preact/signals-core'
 import { createConversationCatalog } from '@src/lib/zookeeper/conversationCatalog'
+import { addConversationReplayCandidates } from '@src/lib/zookeeper/registry/projectConversations'
 import { afterEach, expect, it, vi } from 'vitest'
 
 afterEach(() => vi.unstubAllGlobals())
 
-function page(id: string, nextPage: string | null) {
+function page(
+  id: string,
+  nextPage: string | null,
+  updatedAt = '2026-12-01T00:00:00Z'
+) {
   return Response.json({
     items: [
       {
         id,
         first_prompt: id,
-        updated_at: '2026-12-01T00:00:00Z',
+        updated_at: updatedAt,
       },
     ],
     next_page: nextPage,
@@ -81,4 +87,45 @@ it('does not add a page from a previous account after switching accounts', async
 
   expect([...catalog.entries.value.keys()]).toEqual(['new account'])
   expect(catalog.hasMore.value).toBe(false)
+})
+
+it('finds the Home replay candidate when an older thread was updated more recently', async () => {
+  const fetch = vi
+    .fn<typeof globalThis.fetch>()
+    .mockResolvedValueOnce(page('newer chat', 'page-2'))
+    .mockResolvedValueOnce(page('another project', 'page-3'))
+    .mockResolvedValueOnce(
+      page('reopened chat', 'page-4', '2026-12-02T00:00:00Z')
+    )
+  vi.stubGlobal('fetch', fetch)
+  const catalog = createConversationCatalog()
+  const savedIds = ['reopened chat', 'newer chat']
+
+  await catalog.load('token')
+  expect(fetch).toHaveBeenCalledTimes(1)
+
+  const stop = effect(() => {
+    void catalog.loadMoreFor(savedIds)
+  })
+  try {
+    await vi.waitFor(() => {
+      const candidates = new Map<string, number>()
+      addConversationReplayCandidates(
+        candidates,
+        {
+          path: '/projects/bracket',
+          savedIds,
+          catalog: catalog.entries.peek(),
+          preparingPrompts: new Map(),
+        },
+        1,
+        true
+      )
+      expect([...candidates.keys()]).toEqual(['reopened chat'])
+    })
+    expect(fetch).toHaveBeenCalledTimes(3)
+    expect(catalog.hasMore.value).toBe(true)
+  } finally {
+    stop()
+  }
 })
