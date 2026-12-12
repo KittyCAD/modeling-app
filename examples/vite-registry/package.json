@@ -7,7 +7,7 @@
     "build": "npm run check && vite build",
     "preview": "vite preview",
     "check": "tsc --noEmit",
-    "test": "node --test src/core/registry.test.ts src/navigation/url-contract.test.ts src/workspace/layout-state.test.ts src/commands/palette-machine.test.ts src/keymap/keymap.test.ts src/settings/settings.test.ts src/layout/model.test.ts src/layout/catalog.test.ts src/auth/service.test.ts src/recents/model.test.ts src/cloud-libraries/pager.test.ts src/resource-workspaces/matching.test.ts src/file-system/fs-zds.test.ts src/file-system/handles.test.ts src/resource-workspaces/navigation.test.ts src/cloud-libraries/project-files.test.ts src/zoo-project/entrypoint.test.ts src/layout/scope-kinds.test.ts src/editors/buffer.test.ts src/zookeeper/conversations.test.ts src/layout/pin-persistence.test.ts src/modeling/geometry.test.ts src/kcl/diagnostics.test.ts src/modeling/preview-cache.test.ts"
+    "test": "node --test src/core/registry.test.ts src/navigation/url-contract.test.ts src/workspace/layout-state.test.ts src/commands/palette-machine.test.ts src/keymap/keymap.test.ts src/settings/settings.test.ts src/layout/model.test.ts src/layout/catalog.test.ts src/auth/service.test.ts src/recents/model.test.ts src/cloud-libraries/pager.test.ts src/resource-workspaces/matching.test.ts src/file-system/fs-zds.test.ts src/file-system/handles.test.ts src/resource-workspaces/navigation.test.ts src/cloud-libraries/project-files.test.ts src/zoo-project/entrypoint.test.ts src/layout/scope-kinds.test.ts src/editors/buffer.test.ts src/zookeeper/conversations.test.ts src/layout/pin-persistence.test.ts src/modeling/geometry.test.ts src/kcl/diagnostics.test.ts src/modeling/preview-cache.test.ts src/markdown/render.test.ts"
   },
   "dependencies": {
     "@awesome.me/webawesome": "3.16.0",
@@ -29,11 +29,13 @@
     "codemirror": "6.0.2",
     "fzstd": "0.1.1",
     "jszip": "3.10.2",
+    "markdown-it": "14.3.3",
     "smol-toml": "1.9.0",
     "three": "0.187.0"
   },
   "devDependencies": {
     "@lezer/generator": "1.8.1",
+    "@types/markdown-it": "14.1.2",
     "@types/node": "24.19.5",
     "@types/three": "0.187.0",
     "typescript": "5.9.3",

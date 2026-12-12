@@ -115,7 +115,6 @@ export function createResourceWorkspaceExtension(
         contribute(resourceWorkspaces, service),
         contribute(folderWorkspaces, { id: 'folder', label: 'Folder', matches: '*', layout: folderLayout }),
         contribute(fileWorkspaces, { id: 'file', label: 'File', matches: '*', layout: fileLayout }),
-        contribute(fileWorkspaces, { id: 'markdown', label: 'Markdown', matches: '.md', priority: 10, layout: fileLayout }),
         contribute(workspace.areaTypes, {
           id: 'folder-browser', label: 'File tree', icon: layoutIcon('folder'), scope: 'folder',
           mount(host, instance) {

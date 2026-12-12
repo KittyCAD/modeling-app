@@ -1,3 +1,4 @@
+import type { FileResource } from '../file-system/contract.ts'
 import staticExtensions from 'virtual:static-contributions'
 import { batch, computed, effect, untracked } from '@preact/signals-core'
 import type { AuthService } from '../auth/contract.ts'
@@ -17,6 +18,7 @@ import { createResourceWorkspaceExtension } from '../resource-workspaces/extensi
 import { createResourceNavigation } from '../resource-workspaces/navigation.ts'
 import { createWorkspaceTabs } from '../resource-workspaces/tabs.ts'
 import { createZookeeperExtension } from '../zookeeper/extension.ts'
+import { createMarkdownExtension } from '../markdown/extension.ts'
 import { kclEditorExtension } from '../kcl/editor.ts'
 import { createModelingExtension } from '../modeling/extension.ts'
 import { zooProjectExtension } from '../zoo-project/extension.ts'
@@ -72,6 +74,11 @@ export function mount(host: HTMLElement, {
     if (!filesystem) throw new Error('The file system is unavailable.')
     return filesystem
   }
+  function openEditor(file: FileResource) {
+    const buffers = registry.read(workspace.editorBuffers)
+    if (!buffers) return Promise.reject(new Error('The editor buffer service is unavailable.'))
+    return buffers.open(file)
+  }
   const cloudAccount = () => signedInCloudAccount(auth, zooEnvironment)
   const resources = createResourceNavigation(() => ({
     files: registry.read(workspace.fileWorkspaces),
@@ -113,11 +120,8 @@ export function mount(host: HTMLElement, {
     }),
     createResourceWorkspaceExtension(resources, requiredOperations),
     zooProjectExtension,
-    createModelingExtension(auth, (file) => {
-      const buffers = registry.read(workspace.editorBuffers)
-      if (!buffers) return Promise.reject(new Error('The editor buffer service is unavailable.'))
-      return buffers.open(file)
-    }, settings),
+    createModelingExtension(auth, openEditor, settings),
+    createMarkdownExtension(openEditor, requiredOperations, resources.service),
     createZookeeperExtension(auth, requiredOperations),
     createRecentsExtension(recents, requiredFileSystem, resources.service, (error) => report(error), cloudAccount, async (entry, signal) => {
       const account = cloudAccount()

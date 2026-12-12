@@ -148,6 +148,11 @@ conversations** uses the IDs linked in the project's `project.toml`
 for the current Zoo environment. Select a conversation to read its
 transcript and load older messages. The Zookeeper areas browse history.
 
+## Markdown preview
+
+Markdown files open with a source editor and a preview. Edits show up
+without saving. Relative links and images resolve within the opened folder.
+
 ## KCL modeling
 
 File workspaces for `.kcl` files open with a code editor and a modeling

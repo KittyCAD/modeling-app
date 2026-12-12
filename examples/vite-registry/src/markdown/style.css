@@ -1,0 +1,18 @@
+.markdown-preview {
+  height: 100%;
+  overflow: auto;
+  padding: 1.25rem clamp(1rem, 4vw, 2.5rem);
+}
+.markdown-preview article {
+  max-width: 68ch;
+  margin-inline: auto;
+  overflow-wrap: anywhere;
+}
+.markdown-preview article h1:first-child { margin-top: 0; }
+.markdown-preview article img { max-width: 100%; height: auto; }
+.markdown-preview article pre { overflow: auto; padding: .75rem; background: var(--muted); border-radius: var(--radius-sm); }
+.markdown-preview article blockquote { margin-inline: 0; border-inline-start: 3px solid var(--border); padding-inline-start: 1rem; }
+.markdown-preview article table { border-collapse: collapse; }
+.markdown-preview article th, .markdown-preview article td { padding: .4rem .65rem; border: 1px solid var(--border); }
+.markdown-notice { color: var(--muted-foreground); }
+.markdown-notice:empty { display: none; }
