@@ -59,7 +59,7 @@ jobs:
       - run: echo "E2E is enabled for this event"
 
   track-setup:
-    needs: [e2e-enabled]
+    needs: e2e-enabled
     if: ${{ !inputs.grep }}
     runs-on: namespace-profile-ubuntu-2-cores
     steps:
@@ -98,23 +98,13 @@ jobs:
           CI_STEP: setup
 
   vercel:
-    needs: [track-setup]
+    needs: track-setup
     if: github.repository == 'kittycad/modeling-app'
-    runs-on: ubuntu-latest
+    runs-on: namespace-profile-ubuntu-2-cores
     outputs:
       url: ${{ steps.wait-for-vercel-preview.outputs.url || steps.wait-for-vercel-staging.outputs.url }}
     steps:
-      - uses: actions/create-github-app-token@v3
-        id: app-token
-        with:
-          app-id: ${{ secrets.MODELING_APP_GH_APP_ID }}
-          private-key: ${{ secrets.MODELING_APP_GH_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-
       - uses: actions/checkout@v7.0.1
-        with:
-          repository: kittycad/modeling-app # required for 'workflow_call'
-          token: ${{ steps.app-token.outputs.token }}
 
       - name: Wait for Vercel (preview)
         uses: patrickedqvist/wait-for-vercel-preview@v1.3.3
@@ -146,75 +136,14 @@ jobs:
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
 
   build-wasm:
-    needs: [track-setup]
+    needs: track-setup
     uses: ./.github/workflows/build-wasm.yml
     secrets:
       TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
 
-  build-web:
-    needs: [build-wasm]
-    if: ${{ !cancelled() && needs.build-wasm.result == 'success' && !inputs.grep }}
-    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
-    steps:
-      - uses: actions/create-github-app-token@v3
-        id: app-token
-        with:
-          app-id: ${{ secrets.MODELING_APP_GH_APP_ID }}
-          private-key: ${{ secrets.MODELING_APP_GH_APP_PRIVATE_KEY }}
-          owner: ${{ github.repository_owner }}
-
-      - uses: actions/checkout@v7.0.1
-        with:
-          repository: kittycad/modeling-app # required for 'workflow_call'
-          token: ${{ steps.app-token.outputs.token }}
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: prepared-wasm
-          path: prepared-wasm
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: prepared-ts-rs-bindings
-          path: prepared-ts-rs-bindings
-
-      - name: Copy prepared Wasm
-        run: |
-          ls -R prepared-wasm
-          cp prepared-wasm/kcl_wasm_lib_bg.wasm public
-          mkdir rust/kcl-wasm-lib/pkg
-          cp prepared-wasm/kcl_wasm_lib* rust/kcl-wasm-lib/pkg
-
-      # build:wasm generates these ignored ts-rs files in rust/kcl-lib/bindings.
-      # Restore them here because StdLibCommands is imported as a runtime value.
-      - name: Copy prepared ts-rs bindings
-        run: |
-          ls -R prepared-ts-rs-bindings
-          mkdir rust/kcl-lib/bindings
-          cp -r prepared-ts-rs-bindings/* rust/kcl-lib/bindings/
-
-      - uses: actions/setup-node@v7.1.0
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build web app
-        run: npm run build:e2e:web
-
-      - uses: actions/upload-artifact@v7
-        with:
-          name: prepared-web-app
-          path: build/
-          if-no-files-found: error
-          retention-days: 7
-          overwrite: true
-
   snapshots:
     name: e2e:snapshots
-    needs: [vercel]
+    needs: vercel
     runs-on: namespace-profile-macos-8-cores
 
     steps:
@@ -227,7 +156,6 @@ jobs:
 
       - uses: actions/checkout@v7.0.1
         with:
-          repository: kittycad/modeling-app # required for 'workflow_call'
           token: ${{ steps.app-token.outputs.token }}
 
       - uses: actions/setup-node@v7.1.0
@@ -330,12 +258,14 @@ jobs:
 
   web:
     name: e2e:web (${{ matrix.config.label }}, shard ${{ matrix.shardIndex }})
-    needs: [build-web]
-    if: ${{ !cancelled() && needs.build-web.result == 'success' && !inputs.grep }}
+    needs: [track-setup, vercel]
+    if: >-
+      !cancelled() &&
+      needs.track-setup.result == 'success' &&
+      (needs.vercel.result == 'success' || needs.vercel.result == 'skipped')
     runs-on: ${{ matrix.config.os }}
     continue-on-error: ${{ matrix.config.optional == true && github.repository != 'kittycad/modeling-app' }}
     env:
-      E2E_USE_PREBUILT_APP: '1'
       OS_NAME: ${{ contains(matrix.config.os, 'ubuntu') && 'ubuntu' || (contains(matrix.config.os, 'windows') && 'windows' || 'macos') }}
     strategy:
       fail-fast: false
@@ -376,36 +306,6 @@ jobs:
         with:
           repository: kittycad/modeling-app # required for 'workflow_call'
           token: ${{ steps.app-token.outputs.token }}
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: prepared-wasm
-          path: prepared-wasm
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: prepared-ts-rs-bindings
-          path: prepared-ts-rs-bindings
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: prepared-web-app
-          path: build
-
-      - name: Copy prepared Wasm
-        run: |
-          ls -R prepared-wasm
-          cp prepared-wasm/kcl_wasm_lib_bg.wasm public
-          mkdir rust/kcl-wasm-lib/pkg
-          cp prepared-wasm/kcl_wasm_lib* rust/kcl-wasm-lib/pkg
-
-      # build:wasm generates these ignored ts-rs files in rust/kcl-lib/bindings.
-      # Restore them here because StdLibCommands is imported as a runtime value.
-      - name: Copy prepared ts-rs bindings
-        run: |
-          ls -R prepared-ts-rs-bindings
-          mkdir rust/kcl-lib/bindings
-          cp -r prepared-ts-rs-bindings/* rust/kcl-lib/bindings/
 
       - uses: actions/setup-node@v7.1.0
         with:
@@ -453,6 +353,8 @@ jobs:
           ZDS_VCR_DIR: ${{ steps.engine-cassettes.outputs.directory }}
           ZDS_VCR_RECORDINGS: ${{ steps.engine-cassettes.outputs.recordings }}
           ZDS_VCR_LIVE: ${{ steps.engine-cassettes.outputs.live }}
+          VERCEL_BASE_URL: ${{ needs.vercel.outputs.url || inputs.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
           TAB_API_URL: ${{ vars.TAB_API_URL }}
           TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
@@ -477,6 +379,8 @@ jobs:
         env:
           ZDS_VCR_DIR: ${{ steps.engine-cassettes.outputs.recordings }}
           ZDS_VCR_VERIFY: 'true'
+          VERCEL_BASE_URL: ${{ needs.vercel.outputs.url || inputs.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
           TAB_API_URL: ${{ vars.TAB_API_URL }}
           TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
@@ -516,45 +420,6 @@ jobs:
           retention-days: 7
           overwrite: true
 
-      # Run once against an isolated fault build, never the prepared shipping Wasm.
-
-      - name: Use Rust toolchain for Wasm recovery
-        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
-        run: cp rust/rust-toolchain.toml rust-toolchain.toml
-
-      - name: Install Rust for Wasm recovery
-        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
-        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
-        with:
-          cache: false
-          rustflags: ''
-
-      - name: Install Wasm pack for recovery
-        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
-        uses: taiki-e/install-action@c30ba1cbe2face7f695d394a2c95af204d417b29
-        with:
-          tool: wasm-pack
-
-      - name: Build isolated Wasm recovery app
-        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
-        run: bash scripts/build-wasm-fault-injection.sh
-
-      - name: Test genuine Wasm panic recovery
-        if: matrix.config.label == 'chrome' && matrix.shardIndex == 1
-        run: npx playwright test --config=playwright.wasm-recovery.config.ts
-        env:
-          NODE_ENV: development
-          VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
-
-      - name: Upload Wasm recovery evidence
-        if: ${{ !cancelled() && matrix.config.label == 'chrome' && matrix.shardIndex == 1 }}
-        uses: actions/upload-artifact@v7
-        with:
-          name: playwright-wasm-recovery-${{ github.sha }}
-          path: test-results/wasm-recovery/
-          include-hidden-files: true
-          retention-days: 30
-
       - name: Track teardown (web)
         if: always()
         shell: bash
@@ -567,10 +432,77 @@ jobs:
           CI_SUITE: e2e:web
           CI_STEP: teardown
 
+  wasm:
+    name: e2e:wasm
+    needs: build-wasm
+    if: github.repository == 'kittycad/modeling-app'
+    runs-on: namespace-profile-ubuntu-8-cores;overrides.cache-tag=modeling-app-general-v2
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: prepared-ts-rs-bindings
+          path: prepared-ts-rs-bindings
+
+      - name: Copy prepared ts-rs bindings
+        run: |
+          ls -R prepared-ts-rs-bindings
+          mkdir rust/kcl-lib/bindings
+          cp -r prepared-ts-rs-bindings/* rust/kcl-lib/bindings/
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Download browser cache
+        uses: actions/cache@v6.1.0
+        with:
+          path: ~/.cache/ms-playwright
+          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
+
+      - name: Install browsers
+        run: npm run playwright install --with-deps
+
+      - name: Use Rust toolchain for Wasm recovery
+        run: cp rust/rust-toolchain.toml rust-toolchain.toml
+
+      - name: Install Rust for Wasm recovery
+        uses: actions-rust-lang/setup-rust-toolchain@v2.0.1
+        with:
+          cache: false
+          rustflags: ''
+
+      - name: Install Wasm pack for recovery
+        uses: taiki-e/install-action@c30ba1cbe2face7f695d394a2c95af204d417b29
+        with:
+          tool: wasm-pack
+
+      - name: Build isolated Wasm recovery app
+        run: bash scripts/build-wasm-fault-injection.sh
+
+      - name: Test genuine Wasm panic recovery
+        run: npx playwright test --config=playwright.wasm-recovery.config.ts
+        env:
+          NODE_ENV: development
+          VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
+
+      - name: Upload Wasm recovery evidence
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright-wasm-recovery-${{ github.sha }}
+          path: test-results/wasm-recovery/
+          include-hidden-files: true
+          retention-days: 30
+
   desktop:
     name: e2e:desktop (${{ contains(matrix.os, 'ubuntu') && 'ubuntu' || (contains(matrix.os, 'windows') && 'windows' || 'macos') }}, shard ${{ matrix.shardIndex }})
-    needs: [build-wasm]
-    if: ${{ !cancelled() && needs.build-wasm.result == 'success' && !inputs.grep }}
+    needs: build-wasm
     runs-on: ${{ matrix.os }}
     env:
       OS_NAME: ${{ contains(matrix.os, 'ubuntu') && 'ubuntu' || (contains(matrix.os, 'windows') && 'windows' || 'macos') }}

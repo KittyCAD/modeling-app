@@ -49,6 +49,15 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
           ref: ${{ github.sha }}
+      - name: Track setup
+        run: .github/ci-cd-scripts/track-step.sh
+        env:
+          TAB_API_URL: ${{ vars.TAB_API_URL }}
+          TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
+          CI_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          CI_PR_NUMBER: ${{ github.event.pull_request.number }}
+          CI_SUITE: interaction-performance
+          CI_STEP: setup
       - uses: actions/setup-node@v7.1.0
         with:
           node-version-file: .nvmrc
@@ -120,6 +129,11 @@ jobs:
     runs-on: namespace-profile-macos-8-cores;overrides.cache-tag=modeling-app-interaction-macos-measure-v1
     timeout-minutes: 15
     steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ github.sha }}
+          path: .performance-pipeline
       - name: Require both instrumented builds
         env:
           PLAN_RESULT: ${{ needs.resolve.result }}
@@ -136,11 +150,6 @@ jobs:
           persist-credentials: false
           ref: ${{ needs.resolve.outputs.candidate_commit }}
           path: apps/candidate
-      - uses: actions/checkout@v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.sha }}
-          path: .performance-pipeline
       - uses: ./.performance-pipeline/.github/actions/interaction-measure
         with:
           base-commit: ${{ needs.resolve.outputs.base_commit }}
@@ -153,3 +162,13 @@ jobs:
           zoo-api-token: ${{ secrets.ZOO_API_TOKEN }}
           tab-api-url: ${{ vars.TAB_API_URL }}
           tab-api-key: ${{ secrets.TAB_API_KEY }}
+      - name: Track teardown
+        if: always()
+        run: .performance-pipeline/.github/ci-cd-scripts/track-step.sh
+        env:
+          TAB_API_URL: ${{ vars.TAB_API_URL }}
+          TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
+          CI_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          CI_PR_NUMBER: ${{ github.event.pull_request.number }}
+          CI_SUITE: interaction-performance
+          CI_STEP: teardown

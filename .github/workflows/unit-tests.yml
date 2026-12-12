@@ -23,7 +23,27 @@ jobs:
     steps:
       - uses: actions/checkout@v7.0.1
 
-      - name: Track setup
+      - name: Track setup (unit)
+        run: .github/ci-cd-scripts/track-step.sh
+        env:
+          TAB_API_URL: ${{ vars.TAB_API_URL }}
+          TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
+          CI_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          CI_PR_NUMBER: ${{ github.event.pull_request.number }}
+          CI_SUITE: unit
+          CI_STEP: setup
+
+      - name: Track setup (ui-components)
+        run: .github/ci-cd-scripts/track-step.sh
+        env:
+          TAB_API_URL: ${{ vars.TAB_API_URL }}
+          TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
+          CI_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          CI_PR_NUMBER: ${{ github.event.pull_request.number }}
+          CI_SUITE: ui-components
+          CI_STEP: setup
+
+      - name: Track setup (integration)
         run: .github/ci-cd-scripts/track-step.sh
         env:
           TAB_API_URL: ${{ vars.TAB_API_URL }}
@@ -40,6 +60,7 @@ jobs:
       TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
 
   npm-test-unit:
+    needs: [track-setup]
     runs-on: namespace-profile-ubuntu-2-cores
     steps:
       - uses: actions/checkout@v7.0.1
@@ -60,8 +81,17 @@ jobs:
       - name: Download all artifacts
         uses: actions/download-artifact@v8
 
+      - name: Track start (unit)
+        run: .github/ci-cd-scripts/track-step.sh
+        env:
+          TAB_API_URL: ${{ vars.TAB_API_URL }}
+          TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
+          CI_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          CI_PR_NUMBER: ${{ github.event.pull_request.number }}
+          CI_SUITE: unit
+          CI_STEP: start
+
       - name: npm run test:unit
-        if: ${{ github.event_name != 'release' && github.event_name != 'schedule' }}
         run: |-
           npm run test:unit || true # let TAB determine failure
           .github/ci-cd-scripts/upload-results.sh
@@ -72,11 +102,31 @@ jobs:
           CI_PR_NUMBER: ${{ github.event.pull_request.number }}
           CI_SUITE: unit
 
+      - name: Track teardown (unit)
+        if: always()
+        run: .github/ci-cd-scripts/track-step.sh
+        env:
+          TAB_API_URL: ${{ vars.TAB_API_URL }}
+          TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
+          CI_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          CI_PR_NUMBER: ${{ github.event.pull_request.number }}
+          CI_SUITE: unit
+          CI_STEP: teardown
+
       # Keep workspace tests inside the existing required npm-test-unit check.
       # They have their own TAB suites so UI failures and history stay separate.
 
+      - name: Track start (ui-components)
+        run: .github/ci-cd-scripts/track-step.sh
+        env:
+          TAB_API_URL: ${{ vars.TAB_API_URL }}
+          TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
+          CI_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          CI_PR_NUMBER: ${{ github.event.pull_request.number }}
+          CI_SUITE: ui-components
+          CI_STEP: start
+
       - name: npm run test --workspace=@kittycad/ui-components
-        if: ${{ !cancelled() && github.event_name != 'schedule' }}
         run: |-
           rm -f test-results/junit.xml
           npm run test --workspace=@kittycad/ui-components -- --reporter=default --reporter=junit --outputFile=../../test-results/junit.xml || true # let TAB determine failure
@@ -89,7 +139,6 @@ jobs:
           CI_SUITE: ui-components
 
       - name: npm run test:browser --workspace=@kittycad/ui-components
-        if: ${{ !cancelled() && github.event_name != 'schedule' }}
         run: |-
           npm exec -- playwright install --with-deps chromium
           rm -f test-results/junit.xml
@@ -102,6 +151,17 @@ jobs:
           CI_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
           CI_PR_NUMBER: ${{ github.event.pull_request.number }}
           CI_SUITE: ui-components
+
+      - name: Track teardown (ui-components)
+        if: always()
+        run: .github/ci-cd-scripts/track-step.sh
+        env:
+          TAB_API_URL: ${{ vars.TAB_API_URL }}
+          TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
+          CI_COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          CI_PR_NUMBER: ${{ github.event.pull_request.number }}
+          CI_SUITE: ui-components
+          CI_STEP: teardown
 
   npm-test-integration:
     runs-on: namespace-profile-ubuntu-8-cores
@@ -146,7 +206,6 @@ jobs:
           CI_STEP: start
 
       - name: npm run test:integration
-        if: ${{ github.event_name != 'release' }}
         run: |-
           xvfb-run -a npm run test:integration || true # let TAB determine failure
           .github/ci-cd-scripts/upload-results.sh
