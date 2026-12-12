@@ -302,6 +302,7 @@ it('loads older chats even when their project has no drawer row yet', async () =
   const loadMore = vi.fn(async () => {
     olderChat.value = true
     hasMore.value = false
+    return undefined
   })
   render(
     <ZookeeperProjectDrawer
