@@ -11,6 +11,7 @@ import { MarkdownText } from '@src/components/MarkdownText'
 import { PlaceholderLine } from '@src/components/PlaceholderLine'
 import { isImageMimetype } from '@src/lib/mimeTypes'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
+import { ZookeeperAttachmentImage } from '@src/lib/zookeeper/components/ZookeeperAttachmentImage'
 import {
   type ReactNode,
   type ReactElement,
@@ -675,7 +676,7 @@ const ImageFileItem = (props: {
         file={props.file}
         className="m-0 w-fit max-w-full cursor-zoom-in overflow-hidden rounded border b-4 bg-transparent p-0 text-left hover:opacity-80"
       >
-        <img
+        <ZookeeperAttachmentImage
           src={props.url}
           alt={props.file.name}
           className="block h-auto max-w-full"
