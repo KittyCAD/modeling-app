@@ -1077,6 +1077,7 @@ impl ArgData {
             | Some("Axis2d | Edge | Segment")
             | Some("Axis3d | Edge | Segment")
             | Some("Axis2d | Edge | Segment | any")
+            | Some("Edge | Plane | Axis3d | Segment | any")
             | Some("Axis3d | Edge | Segment | any") => Some((index, format!(r#"{label}${{{index}:X}}"#))),
             Some("Sketch") | Some("Sketch | Helix") | Some("Sketch | Helix | [Segment; 1+]") => {
                 Some((index, format!(r#"{label}${{{index}:sketch000}}"#)))
