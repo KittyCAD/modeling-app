@@ -1,6 +1,8 @@
+import { isolateHistory } from '@codemirror/commands'
 import type { ImportStatement } from '@rust/kcl-lib/bindings/ImportStatement'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type {
+  Group,
   OpArg,
   OpKclValue,
   Operation,
@@ -8,7 +10,15 @@ import type {
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { KclManager } from '@src/lang/KclManager'
 import { toUtf16 } from '@src/lang/errors'
-import { updateModelingState } from '@src/lang/modelingWorkflows'
+import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
+import {
+  editFunctionCall,
+  type FunctionCallArgumentEdit,
+} from '@src/lang/modifyAst/functions'
+import {
+  updateModelingState,
+  mockExecAstAndReportErrors,
+} from '@src/lang/modelingWorkflows'
 import {
   deleteTermFromUnlabeledArgumentArray,
   deleteTopLevelStatement,
@@ -39,6 +49,7 @@ import {
   getSketchVariableNameFromNodePath,
   getVariableNameFromNodePath,
   retrieveSelectionsFromOpArg,
+  valueOrVariable,
 } from '@src/lang/queryAst'
 import type { StdLibCallOp } from '@src/lang/queryAst'
 import type { Artifact } from '@src/lang/std/artifactGraph'
@@ -51,13 +62,19 @@ import {
   type CallExpressionKw,
   type OperationsByModule,
   type Program,
+  type Expr,
+  recast,
   pathToNodeFromRustNodePath,
 } from '@src/lang/wasm'
 import type {
   HelixModes,
   ModelingCommandSchema,
 } from '@src/lib/commandBarConfigs/modelingCommandConfig'
-import type { KclCommandValue, KclExpression } from '@src/lib/commandTypes'
+import type {
+  Command,
+  KclCommandValue,
+  KclExpression,
+} from '@src/lib/commandTypes'
 import {
   EXECUTION_TYPE_REAL,
   KCL_DEFAULT_CONSTANT_PREFIXES,
@@ -67,6 +84,8 @@ import {
   type KclPreludeExtrudeMethod,
   LEGACY_SKETCH_MODE_REMOVED_MESSAGE,
 } from '@src/lib/constants'
+import { isKclCommandValue } from '@src/lib/commandUtils'
+import { FILE_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import { getStringValue, stringToKclExpression } from '@src/lib/kclHelpers'
 import { isDefaultPlaneStr } from '@src/lib/planes'
 import type RustContext from '@src/lib/rustContext'
@@ -105,6 +124,166 @@ interface StdLibCallInfo {
   supportsTranslate?: boolean
   supportsRotate?: boolean
   supportsScale?: boolean
+}
+
+type FunctionCallOperation = Extract<Operation, { type: 'GroupBegin' }> & {
+  group: Extract<Group, { type: 'FunctionCall' }>
+}
+
+export function isFunctionCallOperation(
+  operation: Operation
+): operation is FunctionCallOperation {
+  return (
+    operation.type === 'GroupBegin' && operation.group.type === 'FunctionCall'
+  )
+}
+
+export async function prepareToEditFunctionCall({
+  operation,
+  kclManager,
+}: {
+  operation: FunctionCallOperation
+  kclManager: KclManager
+}): Promise<CommandBarMachineEvent | Error> {
+  const code = kclManager.code
+  const path = kclManager.path
+  const ast = kclManager.ast
+  const wasmInstance = await kclManager.wasmInstancePromise
+  const isCurrent = () => kclManager.code === code && kclManager.path === path
+  const staleError = () =>
+    new Error(
+      'The code changed. Close this dialog and reopen the function to edit it.'
+    )
+  if (!isCurrent()) return staleError()
+  if (operation.sourceRange[2] !== 0) {
+    return new Error(
+      'Open the file containing this function call to edit its arguments.'
+    )
+  }
+  const nodeToEdit = getNodePathFromSourceRange(ast, operation.sourceRange)
+  const result = getNodeFromPath<Node<CallExpressionKw>>(
+    ast,
+    nodeToEdit,
+    wasmInstance,
+    'CallExpressionKw'
+  )
+  if (isErr(result)) return result
+  const call = result.node
+  if (
+    call.start !== operation.sourceRange[0] ||
+    call.end !== operation.sourceRange[1]
+  ) {
+    return staleError()
+  }
+
+  const args: {
+    key: string
+    name: string | null
+    source: string
+  }[] = []
+  const commandArgs: NonNullable<Command['args']> = {}
+  const argDefaultValues: Record<string, unknown> = {}
+  function addArgument(
+    name: string | null,
+    expression: Expr,
+    runtime?: OpArg | null
+  ) {
+    if (
+      !runtime ||
+      !['Number', 'Bool', 'String'].includes(runtime.value.type) ||
+      expression.type === 'PipeSubstitution'
+    )
+      return
+    const key = `argument${args.length}`
+    const source = code.slice(
+      toUtf16(expression.start, code),
+      toUtf16(expression.end, code)
+    )
+    args.push({ key, name, source })
+    commandArgs[key] = {
+      inputType: 'kcl',
+      displayName: name ?? 'Input',
+      required: true,
+      allowUncalculated: true,
+      createVariable: 'disallow',
+    }
+    argDefaultValues[key] = source
+  }
+  if (call.unlabeled) {
+    addArgument(null, call.unlabeled, operation.group.unlabeledArg)
+  }
+  for (const arg of call.arguments) {
+    if (arg.label) {
+      addArgument(
+        arg.label.name,
+        arg.arg,
+        operation.group.labeledArgs[arg.label.name]
+      )
+    }
+  }
+  if (!args.length) {
+    return new Error(
+      'This call has no editable number, boolean, or string arguments.'
+    )
+  }
+
+  const buildEdit = (values: Record<string, unknown>) => {
+    if (!isCurrent()) return staleError()
+    const edits: FunctionCallArgumentEdit[] = []
+    for (const arg of args) {
+      const value = values[arg.key]
+      if (!isKclCommandValue(value)) {
+        return new Error(`Enter ${arg.name ?? 'Input'}.`)
+      }
+      if (value.valueText !== arg.source) {
+        edits.push({ name: arg.name, value: valueOrVariable(value) })
+      }
+    }
+    if (!edits.length) return
+    return editFunctionCall({
+      ast,
+      nodeToEdit,
+      arguments: edits,
+      wasmInstance,
+    })
+  }
+
+  const command: Command = {
+    name: 'Edit Function Call',
+    displayName: `Edit ${operation.group.name ?? 'function'}`,
+    groupId: 'modeling',
+    scopes: FILE_COMMAND_SCOPES,
+    useModelingDialog: true,
+    needsReview: true,
+    args: commandArgs,
+    reviewValidation: async ({ argumentsToSubmit }) => {
+      const edit = buildEdit(argumentsToSubmit)
+      if (!edit || isErr(edit)) return edit
+      const error = await mockExecAstAndReportErrors(
+        edit.modifiedAst,
+        kclManager.rustContext
+      )
+      if (!isCurrent()) return staleError()
+      return error
+    },
+    onSubmit: (values: Record<string, unknown> | undefined) => {
+      if (!values) return new Error('No function arguments provided.')
+      const edit = buildEdit(values)
+      if (!edit || isErr(edit)) return edit
+      const code = recast(edit.modifiedAst, wasmInstance)
+      if (isErr(code)) return code
+      kclManager.updateCodeEditor(
+        code,
+        {
+          shouldExecute: true,
+          shouldWriteToDisk: true,
+          shouldAddToHistory: true,
+        },
+        { annotations: [isolateHistory.of('full')] }
+      )
+    },
+  }
+  return { type: 'Select command', data: { command, argDefaultValues } }
 }
 
 function retrieveUnlabeledSelectionsForEdit(
