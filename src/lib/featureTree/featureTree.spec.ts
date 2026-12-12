@@ -1,10 +1,12 @@
 import type { Operation, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { Artifact, ArtifactGraph, SourceRange } from '@src/lang/wasm'
-import { defaultNodePath } from '@src/lang/wasm'
+import { assertParse, defaultNodePath, getAllOperations } from '@src/lang/wasm'
 import {
   type FeatureTreeVisibilityState,
   resolveFeatureTreeVisibility,
 } from '@src/lib/featureTree'
+import { enginelessExecutor } from '@src/lib/testHelpers'
+import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import { describe, expect, it } from 'vitest'
 
 function range(start: number, end: number, moduleId = 0): SourceRange {
@@ -115,6 +117,37 @@ function expectHidden(
 }
 
 describe('resolveFeatureTreeVisibility', () => {
+  it('keeps a sketch hidden when its last line is removed and redrawn', async () => {
+    const { instance, rustContext } = await buildTheWorldAndNoEngineConnection()
+    const line = 'line1 = line(start = [0mm, 0mm], end = [10mm, 0mm])'
+
+    for (const body of [line, '', line]) {
+      const code = `@settings(kclVersion = 3.0)
+sketch003 = sketch(on = YZ) {
+  ${body}
+}
+hidden003 = hide(sketch003)`
+      const result = await enginelessExecutor(
+        assertParse(code, instance),
+        rustContext,
+        false
+      )
+      const operations = getAllOperations(result.operations)
+      const item = operations.find(
+        (op) => op.type === 'GroupBegin' && op.group.type === 'SketchBlock'
+      )
+      if (!item) throw new Error('Missing sketch operation')
+
+      const visibility = resolveFeatureTreeVisibility({
+        item,
+        operations,
+        artifactGraph: result.artifactGraph,
+      })
+      expect(visibility.canToggleVisibility).toBe(true)
+      expectHidden(visibility)
+    }
+  })
+
   it('resolves sketch visibility via artifact-id hide matching', () => {
     const sketchDeclaration = 'sketch001 = sketch(on = XY) {}'
     const code = `${sketchDeclaration}\nhide(sketch001)`
