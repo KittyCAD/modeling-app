@@ -1,6 +1,8 @@
 import { computed, signal } from '@preact/signals-core'
 import type { FileOperations, Resource } from '../file-system/contract.ts'
 import { fileInFolder } from '../file-system/extension.ts'
+import { cloudReference } from '../layout/pin-reference.ts'
+import type { CloudAccount } from '../layout/pin-reference.ts'
 import type { ResourceLayouts } from '../layout/resource-layouts.ts'
 import { clearCloudPins } from '../layout/model.ts'
 import type { LayoutNode, ResourceWorkspace, WorkspaceInstance } from '../layout/model.ts'
@@ -28,6 +30,7 @@ export function createResourceNavigation(
   operations: () => FileOperations,
   recents: Recents,
   layouts?: ResourceLayouts,
+  cloudAccount: () => CloudAccount | undefined = () => undefined,
 ) {
   const state = signal<OpenWorkspaces>({ instances: [] })
   const current = computed(() => state.value.instances.find(({ id }) => id === state.value.active))
@@ -83,6 +86,19 @@ export function createResourceNavigation(
       }) : instances.find((item) => item.id === replace)
       if (replace !== undefined && !existingTarget) return
       const oldResource = existingTarget && boundResource(existingTarget)
+      const account = cloudAccount()
+      function recordOpened(item: Resource) {
+        if (item.origin !== 'zoo-cloud') {
+          recents.recordOpen(item, item)
+          return
+        }
+        const cloud = cloudReference(item, account)
+        if (cloud) recents.recordOpen({
+          id: item.id, name: item.name, kind: item.kind === 'folder' && !item.path.length ? 'cloud-project' : item.kind, cloud,
+        })
+      }
+      if (target !== resource) recordOpened(resource)
+      recordOpened(target)
       if (existingTarget && ascribed === undefined && oldResource?.kind === target.kind && oldResource.id === target.id) {
         state.value = { instances, active: existingTarget.id }
         return
@@ -95,10 +111,6 @@ export function createResourceNavigation(
         type: type.id, typeLabel: type.label, resource: target, root,
       }
       if (replace !== undefined) layouts?.write(target, root)
-      if (resource.kind === 'folder' && resource.origin === 'zoo-cloud') {
-        recents.recordOpen({ id: resource.id, name: resource.name, kind: 'cloud-project' })
-      }
-      if (target.kind !== 'folder' || target.origin !== 'zoo-cloud') recents.recordOpen(target)
       state.value = {
         instances: existingTarget
           ? instances.map((item) => item === existingTarget ? instance : item)

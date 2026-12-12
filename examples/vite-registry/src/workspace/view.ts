@@ -5,6 +5,7 @@ import { createAuthExtension } from '../auth/extension.ts'
 import { zooEnvironment, zooIdentity } from '../auth/zoo.ts'
 import '../auth/style.css'
 import { contribute, factory } from '../core/architecture.ts'
+import { openCloudProject } from '../cloud-libraries/project-files.ts'
 import { createCloudLibrariesExtension } from '../cloud-libraries/extension.ts'
 import { createRecentsExtension } from '../recents/extension.ts'
 import type { Recents } from '../recents/model.ts'
@@ -23,7 +24,7 @@ import { createPluginRuntime } from '../core/plugin-runtime.ts'
 import { createRegistry } from '../core/registry.ts'
 import { createWorkspaceCatalog } from '../layout/catalog.ts'
 import { createLayoutExtension } from '../layout/extension.ts'
-import { createPinContexts, signedInCloudAccount } from '../layout/pin-contexts.ts'
+import { createPinContexts, locateCloudBinding, signedInCloudAccount } from '../layout/pin-contexts.ts'
 import { createResourceLayouts } from '../layout/resource-layouts.ts'
 import { mountLayout } from '../layout/render.ts'
 import '../layout/style.css'
@@ -71,10 +72,11 @@ export function mount(host: HTMLElement, {
     if (!filesystem) throw new Error('The file system is unavailable.')
     return filesystem
   }
+  const cloudAccount = () => signedInCloudAccount(auth, zooEnvironment)
   const resources = createResourceNavigation(() => ({
     files: registry.read(workspace.fileWorkspaces),
     folders: registry.read(workspace.folderWorkspaces),
-  }), requiredOperations, recents, createResourceLayouts(() => signedInCloudAccount(auth, zooEnvironment)))
+  }), requiredOperations, recents, createResourceLayouts(cloudAccount), cloudAccount)
   const active = computed(() => resources.current.value
     ?? (auth.state.value.status === 'signed-in' ? undefined : signedOutWorkspace))
   const catalog = createWorkspaceCatalog(undefined, active, homebase, resources)
@@ -113,7 +115,16 @@ export function mount(host: HTMLElement, {
       return buffers.open(file)
     }, settings),
     createZookeeperExtension(auth, requiredOperations),
-    createRecentsExtension(recents, requiredFileSystem, resources.service, (error) => report(error)),
+    createRecentsExtension(recents, requiredFileSystem, resources.service, (error) => report(error), cloudAccount, async (entry, signal) => {
+      const account = cloudAccount()
+      if (account?.accountId !== entry.accountId || account.environment !== entry.environment) {
+        throw new Error('Sign in with the Zoo account that opened this item.')
+      }
+      const project = await openCloudProject(auth, { id: entry.projectId, name: entry.path.length ? undefined : entry.name }, signal)
+      const match = await locateCloudBinding(project, entry, requiredOperations(), signal)
+      if (!match || (match.scope !== 'file' && match.scope !== 'folder')) throw new Error('This item is no longer in the project.')
+      return match.resource
+    }),
     factory({
       create: () => ({ exports: undefined, items: [contribute(workspace.identityProviders, zooIdentity)] }),
     }),

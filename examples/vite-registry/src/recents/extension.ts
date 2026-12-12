@@ -6,7 +6,9 @@ import type { FileSystemService, Resource } from '../file-system/contract.ts'
 import type { ResourceWorkspaceService } from '../resource-workspaces/contract.ts'
 import type { AreaType } from '../layout/contract.ts'
 import { workspace } from '../workspace/contract.ts'
-import type { Recents } from './model.ts'
+import type { CloudAccount } from '../layout/pin-reference.ts'
+import { visibleRecent } from './model.ts'
+import type { OpenedResource, Recents } from './model.ts'
 
 const kinds = { file: 'File', folder: 'Folder', 'cloud-project': 'Cloud project' }
 
@@ -15,6 +17,8 @@ export function createRecentsExtension(
   getFileSystem: () => FileSystemService,
   resources: ResourceWorkspaceService,
   report: (error: unknown) => void,
+  account: () => CloudAccount | undefined,
+  reopenCloud: (item: NonNullable<OpenedResource['cloud']>, signal: AbortSignal) => Promise<Resource>,
 ) {
   const files = document.createElement('input')
   files.type = 'file'
@@ -30,7 +34,7 @@ export function createRecentsExtension(
   pickers.append(files, folder)
 
   function openSelection(selected: readonly Resource[]) {
-    for (const resource of selected.slice(1)) recents.recordOpen(resource)
+    for (const resource of selected.slice(1)) recents.recordOpen(resource, resource)
     if (selected[0]) return resources.open(selected[0])
   }
 
@@ -90,12 +94,18 @@ export function createRecentsExtension(
       host.append(panel)
 
       return effect(() => {
-        const entries = recents.items.value
+        const current = account()
+        const entries = recents.items.value.filter((entry) => visibleRecent(entry, current))
         empty.hidden = entries.length > 0
         list.replaceChildren(...entries.map((entry) => {
           const item = document.createElement('li')
-          const name = document.createElement('span')
-          name.textContent = entry.name
+          const itemResource = recents.localResource(entry)
+          const cloud = entry.cloud
+          const open = cloud
+            ? () => { void resources.openFrom((signal) => reopenCloud(cloud, signal)).catch(report) }
+            : itemResource ? () => { void resources.open(itemResource).catch(report) } : undefined
+          const name = open ? menuButton(entry.name, open) : document.createElement('span')
+          if (!open) name.textContent = entry.name
           const kind = document.createElement('small')
           kind.textContent = kinds[entry.kind]
           item.append(name, kind)

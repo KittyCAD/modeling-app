@@ -9,7 +9,7 @@ import { createResourceNavigation } from './navigation.ts'
 const layout: LayoutNode = { kind: 'area', id: 'preview', areaType: 'file-preview' }
 const fs = { async list() { return [] }, async read() { return new Uint8Array() } }
 const project: FolderResource = { kind: 'folder', id: 'cloud-project:bracket', origin: 'zoo-cloud', name: 'Bracket', path: [], fs }
-const file: FileResource = { kind: 'file', id: 'cloud-project:bracket/main.kcl', origin: 'zoo-cloud', name: 'main.kcl', path: ['main.kcl'], fs }
+const file: FileResource = { kind: 'file', id: 'cloud-project:bracket/main.kcl', origin: 'zoo-cloud', name: 'main.kcl', path: ['main.kcl'], fs, folder: project }
 const local: FileResource = { kind: 'file', id: 'local:notes.md', name: 'notes.md', path: ['notes.md'], fs }
 
 function fixture() {
@@ -17,7 +17,7 @@ function fixture() {
   const navigation = createResourceNavigation(() => ({
     folders: [{ id: 'project', label: 'Project', matches: '*', layout }],
     files: [{ id: 'file', label: 'File', matches: '*', layout }],
-  }), () => fileOperations, recents)
+  }), () => fileOperations, recents, undefined, () => ({ accountId: 'alice', environment: 'test' }))
   return { navigation, recents }
 }
 

@@ -1,14 +1,20 @@
 import { service } from '../core/architecture.ts'
 import { createStateSlice } from '../core/state-slice.ts'
+import type { Resource } from '../file-system/contract.ts'
+import { parsePinReference } from '../layout/pin-reference.ts'
+import type { CloudAccount, PinReference } from '../layout/pin-reference.ts'
 import type { SnapshotStorage } from '../core/state-slice.ts'
+
+type CloudReference = Extract<PinReference, { source: 'cloud' }>
 
 export interface OpenedResource {
   readonly kind: 'file' | 'folder' | 'cloud-project'
   readonly id: string
   readonly name: string
+  readonly cloud?: CloudReference
 }
 
-interface Recent extends OpenedResource {
+export interface Recent extends OpenedResource {
   readonly openedAt: number
 }
 
@@ -23,10 +29,19 @@ function isRecent(value: unknown): value is Recent {
     && typeof item.openedAt === 'number' && Number.isFinite(item.openedAt)
 }
 
+function recentKey(item: OpenedResource) {
+  return JSON.stringify([item.cloud?.environment, item.cloud?.accountId, item.kind, item.id])
+}
+
+export function visibleRecent(item: OpenedResource, account: CloudAccount | undefined) {
+  if (item.cloud) return item.cloud.accountId === account?.accountId && item.cloud.environment === account.environment
+  return !item.id.startsWith('cloud-project:')
+}
+
 function normalize(items: readonly Recent[]) {
   const unique = new Map<string, Recent>()
   for (const item of [...items].sort((a, b) => b.openedAt - a.openedAt)) {
-    const id = `${item.kind}:${item.id}`
+    const id = recentKey(item)
     if (!unique.has(id)) unique.set(id, item)
     if (unique.size === limit) break
   }
@@ -37,7 +52,11 @@ function decode(snapshot: string): readonly Recent[] | undefined {
   try {
     const parsed = JSON.parse(snapshot)
     if (parsed?.version !== 1 || !Array.isArray(parsed.items)) return
-    return normalize(parsed.items.filter(isRecent).map(({ id, kind, name, openedAt }: Recent) => ({ id, kind, name, openedAt })))
+    return normalize(parsed.items.filter(isRecent).flatMap(({ id, kind, name, openedAt, cloud: raw }: Recent) => {
+      const cloud = parsePinReference(raw)
+      if (raw !== undefined && cloud?.source !== 'cloud') return []
+      return [{ id, kind, name, openedAt, cloud: cloud?.source === 'cloud' ? cloud : undefined }]
+    }))
   } catch {
     return undefined
   }
@@ -58,11 +77,18 @@ export function createRecents(storage: SnapshotStorage = {
     encode: (items) => JSON.stringify({ version: 1, items }),
     storage,
   })
+  const local = new Map<string, Resource>()
   return {
     items: saved.value,
     persistence: saved.extension,
-    recordOpen({ id, kind, name }: OpenedResource) {
-      saved.set(normalize([{ id, kind, name, openedAt: Date.now() }, ...saved.value.peek()]))
+    localResource(item: OpenedResource) { return local.get(recentKey(item)) },
+    recordOpen({ id, kind, name, cloud }: OpenedResource, resource?: Resource) {
+      const item = { id, kind, name, cloud, openedAt: Date.now() }
+      const next = normalize([item, ...saved.value.peek()])
+      if (resource?.origin !== 'zoo-cloud' && resource) local.set(recentKey(item), resource)
+      const visible = new Set(next.map(recentKey))
+      for (const key of local.keys()) if (!visible.has(key)) local.delete(key)
+      saved.set(next)
     },
   }
 }

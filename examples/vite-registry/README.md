@@ -23,9 +23,8 @@ verified identity. The session stays in memory for the life of the page.
 
 The default signed-out view is a hidden Global workspace with a 50/50 split
 between **Recents** and **Sign in**. Recents holds the last ten distinct opens.
-The browser file and folder pickers record local selections, and future
-cloud-project openers can call the same service. Entries are plain list items.
-Recents persist as metadata in local storage and stay out of shared URLs.
+Local files, folders, and Zoo cloud projects contribute to the list.
+Recents stay in browser storage and are excluded from shared URLs.
 Signing in opens Homebase, and signing out restores the guest layout.
 
 ## Homebase
@@ -80,6 +79,10 @@ the `workspace.areaTypes` facet.
 The demo extension contributes an area while it is loaded.
 
 ## Folder and file workspaces
+
+Use **Recents** in Homebase to reopen a cloud project or a file from the
+same Zoo account and environment. Local selections can be reopened from
+Recents while the browser session is open.
 
 Use **Open local folder** or **Open local files** in the command palette, or
 use the pickers in Recents. Browse a folder's children and open one to enter
