@@ -2,6 +2,8 @@
   annotation
   member
   call
+  ascription
+  prefix
   exp @left
   mult @left
   add @left
@@ -58,7 +60,8 @@ expression[@isGroup=Expression] {
     expression !comp CompOp expression |
     expression !logic LogicOp expression
   } |
-  UnaryExpression { UnaryOp expression } |
+  UnaryExpression { UnaryOp !prefix expression } |
+  AscribedExpression { expression !ascription ":" type } |
   ParenthesizedExpression { "(" expression ")" } |
   IfExpression { kw<"if"> expression Body kw<"else"> Body } |
   SketchBlockExpression { kw<"sketch"> ArgumentList Body } |
