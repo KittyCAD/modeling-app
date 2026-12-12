@@ -36,6 +36,8 @@ import {
 } from '@src/lib/featureTree/featureTreeOperationTree'
 import {
   getHideOperations,
+  isFunctionCallOperation,
+  prepareToEditFunctionCall,
   getOperationCalculatedDisplay,
   getOperationIcon,
   getOperationLabel,
@@ -932,6 +934,16 @@ async function prepareFeatureTreeEditCommand({
 }) {
   await selectOperation()
 
+  if (isFunctionCallOperation(operation)) {
+    const command = await prepareToEditFunctionCall({
+      operation,
+      kclManager: systemDeps.kclManager,
+    })
+    if (isErr(command)) return Promise.reject(command)
+    commandBarActor.send(command)
+    return
+  }
+
   let operationToEdit: Operation | undefined = operation
   if (
     operation.type === 'StdLibCall' &&
@@ -1117,6 +1129,7 @@ export const OperationItem = ({
     if (
       item.type === 'StdLibCall' ||
       item.type === 'VariableDeclaration' ||
+      isFunctionCallOperation(item) ||
       (item.type === 'GroupBegin' && item.group.type === 'SketchBlock')
     ) {
       const artifact =
@@ -1362,6 +1375,7 @@ export const OperationItem = ({
           : []),
         ...(item.type === 'StdLibCall' ||
         item.type === 'VariableDeclaration' ||
+        isFunctionCallOperation(item) ||
         (item.type === 'GroupBegin' && item.group.type === 'SketchBlock')
           ? [
               <ContextMenuItem

@@ -4,6 +4,7 @@ import type { OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import { topLevelRange } from '@src/lang/util'
+import * as modelingWorkflows from '@src/lang/modelingWorkflows'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { Selections } from '@src/machines/modelingSharedTypes'
@@ -31,11 +32,13 @@ import {
   groupNestedOperations,
   groupOperationTypeStreaks,
   indexHideOperations,
+  isFunctionCallOperation,
+  prepareToEditFunctionCall,
 } from '@src/lib/operations'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
-import { enginelessExecutor } from '@src/lib/testHelpers'
+import { enginelessExecutor, getKclCommandValue } from '@src/lib/testHelpers'
 import { isErr } from '@src/lib/trap'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -238,6 +241,66 @@ function moduleBegin(name: string): Operation {
 }
 
 describe('operations.test.ts', () => {
+  it('rejects a function edit when its file or source changes during the dialog', async () => {
+    const world = await buildTheWorldAndNoEngineConnection()
+    const { kclManager, rustContext, instance } = world
+    const path = kclManager.path
+    const code = `@settings(kclVersion = 3.0)
+@(feature_tree = true)
+fn part(size) { return size }
+result = part(size = 10mm)
+`
+    try {
+      const ast = assertParse(code, instance)
+      const executed = await enginelessExecutor(ast, rustContext)
+      const operation = getAllOperations(executed.operations).find(
+        isFunctionCallOperation
+      )
+      if (!operation) throw new Error('Expected a function call')
+      const source = vi.spyOn(kclManager, 'code', 'get').mockReturnValue(code)
+      vi.spyOn(kclManager, 'ast', 'get').mockReturnValue(ast)
+      const update = vi
+        .spyOn(kclManager, 'updateCodeEditor')
+        .mockImplementation(() => {})
+      const event = await prepareToEditFunctionCall({ operation, kclManager })
+      if (isErr(event)) throw event
+      if (event.type !== 'Select command')
+        throw new Error('Expected an edit command')
+      const command = event.data.command
+      const key = Object.keys(command.args ?? {})[0]
+      const values = {
+        [key]: await getKclCommandValue('20mm', instance, rustContext),
+      }
+      const pending = Promise.withResolvers<undefined>()
+      const validate = vi
+        .spyOn(modelingWorkflows, 'mockExecAstAndReportErrors')
+        .mockReturnValue(pending.promise)
+      const validation = command.reviewValidation?.({
+        ...world.commandBarActor.getSnapshot().context,
+        argumentsToSubmit: values,
+      })
+      expect(validate).toHaveBeenCalledOnce()
+      kclManager.path = 'another-file.kcl'
+      pending.resolve(undefined)
+      const stale = new Error(
+        'The code changed. Close this dialog and reopen the function to edit it.'
+      )
+      expect(await validation).toEqual(stale)
+      expect(command.onSubmit(values)).toEqual(stale)
+      kclManager.path = path
+      source.mockReturnValue(`${code}\nnewValue = 1`)
+      expect(command.onSubmit(values)).toEqual(stale)
+      expect(update).not.toHaveBeenCalled()
+    } finally {
+      kclManager.path = path
+      vi.restoreAllMocks()
+      world.engineCommandManager.tearDown({
+        route: 'user-requested',
+        initiatedBy: 'client',
+      })
+    }
+  })
+
   describe('body visibility operations', () => {
     it('finds a hide operation by direct artifact id', () => {
       const artifact = compositeSolidArtifact('body-artifact', [0, 10, 0])

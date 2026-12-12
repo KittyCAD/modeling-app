@@ -46,6 +46,14 @@ three = add(1, delta = 2)
 
 ## Point-and-click editability
 
+Double-click a custom function call in the feature tree, or choose **Edit**
+from its context menu, to edit its supplied number, boolean, and string
+arguments. The dialog preserves KCL expressions and units. Applying changes
+updates that call and regenerates the model; cancelling leaves the code alone.
+This also works for calls to imported functions in the current file. Omitted
+default arguments and geometry, array, or object arguments must be edited in
+the code editor.
+
 Custom functions are useful when the same parameterized feature needs to be
 reused with different inputs. However, Zoo Design Studio's point-and-click
 tools cannot currently edit sketches inside a custom function body.
