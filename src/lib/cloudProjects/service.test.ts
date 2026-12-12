@@ -7,6 +7,7 @@ import { posix } from '@chainner/node-path'
 import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
 import { createFileOperationsServices } from '@src/registry/extensions/fileOperations'
 import * as api from '@src/lib/cloudProjects/runtime/api'
+import { listenForProjectEvents } from '@src/lib/cloudProjects/runtime/projectEvents'
 import nodefs from '@src/lib/fs-zds/nodefs'
 import { publishCurrentProject } from '@src/lib/publishing/publication'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -22,6 +23,9 @@ vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
   deleteRemoteProject: vi.fn(),
   listRemoteProjects: vi.fn(),
   getRemoteProjectThumbnailUrl: vi.fn(),
+}))
+vi.mock('@src/lib/cloudProjects/runtime/projectEvents', () => ({
+  listenForProjectEvents: vi.fn(),
 }))
 vi.mock('@src/lib/publishing/publication', () => ({
   publishCurrentProject: vi.fn(),
@@ -49,6 +53,12 @@ const remote = {
 }
 const schedulers: { dispose: () => Promise<void> }[] = []
 beforeEach(() => {
+  vi.mocked(listenForProjectEvents).mockImplementation(
+    (_config, signal) =>
+      new Promise((resolve) =>
+        signal.addEventListener('abort', () => resolve(), { once: true })
+      )
+  )
   vi.mocked(parseProjectArchive).mockResolvedValue([
     { relativePath: 'main.kcl', data: new TextEncoder().encode('original') },
     {
@@ -433,6 +443,117 @@ describe('memory cloud storage', () => {
     expect(api.getRemoteProjectThumbnailUrl).toHaveBeenCalledOnce()
     stopThird()
     expect(diskWrite).not.toHaveBeenCalled()
+  })
+
+  it('checks watched project thumbnails when the event stream is ready or metadata changes', async () => {
+    vi.useFakeTimers()
+    const { storage } = setup(() => 'account')
+    const getProject = vi.mocked(api.getRemoteProject)
+    const pending = { ...remote, preview_status: 'pending' } as const
+    const ready = { ...remote, preview_status: 'ready' } as const
+    vi.mocked(api.listRemoteProjects).mockResolvedValueOnce([
+      pending,
+      { ...pending, id: 'offscreen' },
+    ])
+    await storage.listProjects()
+    expect(listenForProjectEvents).not.toHaveBeenCalled()
+
+    const stopFirst = storage.watchThumbnail('one')
+    const stopSecond = storage.watchThumbnail('one')
+    expect(listenForProjectEvents).toHaveBeenCalledOnce()
+    const [, signal, onEvent] = vi.mocked(listenForProjectEvents).mock.calls[0]
+    expect(api.getRemoteProjectThumbnailUrl).not.toHaveBeenCalled()
+
+    getProject.mockResolvedValueOnce(ready)
+    onEvent({ type: 'ready' })
+    await vi.waitFor(() =>
+      expect(storage.thumbnails.value.has('one')).toBe(true)
+    )
+    expect(getProject).toHaveBeenCalledOnce()
+
+    getProject.mockResolvedValueOnce({ ...pending, revision: '2' })
+    onEvent({ type: 'project_changed', projectId: 'one' })
+    await vi.waitFor(() =>
+      expect(
+        storage.projects.value.find(({ id }) => id === 'one')?.revision
+      ).toBe('2')
+    )
+    expect(api.getRemoteProjectThumbnailUrl).toHaveBeenCalledOnce()
+
+    const failedRead = Promise.withResolvers<typeof ready>()
+    getProject
+      .mockReturnValueOnce(failedRead.promise)
+      .mockResolvedValueOnce({ ...ready, revision: '2' })
+    vi.mocked(api.getRemoteProjectThumbnailUrl).mockResolvedValueOnce(
+      'data:image/png;base64,c2Vjb25k'
+    )
+    onEvent({ type: 'project_metadata_changed', projectId: 'one' })
+    await vi.waitFor(() => expect(getProject).toHaveBeenCalledTimes(3))
+    onEvent({ type: 'project_metadata_changed', projectId: 'one' })
+    failedRead.reject(new Error('Metadata request failed'))
+    await vi.waitFor(() =>
+      expect(storage.thumbnails.value.get('one')).toBe(
+        'data:image/png;base64,c2Vjb25k'
+      )
+    )
+    expect(getProject).toHaveBeenCalledTimes(4)
+    expect(api.getRemoteProjectThumbnailUrl).toHaveBeenCalledTimes(2)
+
+    getProject.mockResolvedValueOnce({ ...ready, id: 'offscreen' })
+    const keepWatching = storage.watchThumbnail('offscreen')
+    await vi.waitFor(() =>
+      expect(storage.thumbnails.value.has('offscreen')).toBe(true)
+    )
+    stopFirst()
+    stopSecond()
+    expect(signal.aborted).toBe(false)
+
+    const stopAgain = storage.watchThumbnail('one')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(getProject).toHaveBeenCalledTimes(5)
+    stopAgain()
+
+    onEvent({ type: 'project_metadata_changed', projectId: 'one' })
+    await vi.advanceTimersByTimeAsync(0)
+    expect(getProject).toHaveBeenCalledTimes(5)
+    getProject.mockResolvedValueOnce({ ...ready, revision: '3' })
+    const stopUpdated = storage.watchThumbnail('one')
+    await vi.waitFor(() =>
+      expect(
+        storage.projects.value.find(({ id }) => id === 'one')?.revision
+      ).toBe('3')
+    )
+    expect(getProject).toHaveBeenCalledTimes(6)
+    stopUpdated()
+    keepWatching()
+    expect(signal.aborted).toBe(true)
+  })
+
+  it('polls pending previews while reconnecting the event stream', async () => {
+    vi.useFakeTimers()
+    const { storage } = setup(() => 'account')
+    const pending = { ...remote, preview_status: 'pending' } as const
+    vi.mocked(api.listRemoteProjects).mockResolvedValueOnce([pending])
+    vi.mocked(api.getRemoteProject).mockResolvedValueOnce(pending)
+    const stream = Promise.withResolvers<undefined>()
+    vi.mocked(listenForProjectEvents).mockReturnValueOnce(stream.promise)
+    await storage.listProjects()
+    const stop = storage.watchThumbnail('one')
+    expect(listenForProjectEvents).toHaveBeenCalledOnce()
+    const [, , onEvent] = vi.mocked(listenForProjectEvents).mock.calls[0]
+    onEvent({ type: 'ready' })
+    await vi.waitFor(() => expect(api.getRemoteProject).toHaveBeenCalledOnce())
+    expect(api.getRemoteProjectThumbnailUrl).not.toHaveBeenCalled()
+
+    vi.mocked(api.getRemoteProject).mockResolvedValueOnce({
+      ...remote,
+      preview_status: 'ready',
+    })
+    stream.resolve(undefined)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(storage.thumbnails.value.has('one')).toBe(true)
+    expect(listenForProjectEvents).toHaveBeenCalledTimes(2)
+    stop()
   })
 
   it.each([false, true])(

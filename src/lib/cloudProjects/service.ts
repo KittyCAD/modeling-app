@@ -1,4 +1,4 @@
-import { effect, signal } from '@preact/signals-core'
+import { computed, effect, signal } from '@preact/signals-core'
 import type * as Publication from '@src/lib/publishing/publication'
 import type { PublishCurrentProjectArgs } from '@src/lib/publishing/publication'
 import type {
@@ -6,13 +6,22 @@ import type {
   RemoteProjectSummary,
 } from '@src/lib/cloudProjects/runtime/types'
 import { createCloudProjectRuntime } from '@src/lib/cloudProjects/runtime'
+import { CloudApiError } from '@src/lib/cloudProjects/runtime/api'
+import { listenForProjectEvents } from '@src/lib/cloudProjects/runtime/projectEvents'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import type { FileOperationsMount } from '@src/lib/fileSystem/mounts'
 import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
+import { isOffline } from '@src/lib/networkStatus'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { reportRejection } from '@src/lib/trap'
 
 const loadPublication = () => import('@src/lib/publishing/publication')
+
+type PreviewCheck = {
+  signal?: AbortSignal
+  repeat: boolean
+  result: Promise<boolean>
+}
 
 /** Owns cloud persistence, revision acknowledgments, and the mounted file adapter. */
 export function createCloudProjectsServices(
@@ -29,6 +38,17 @@ export function createCloudProjectsServices(
   })
   const thumbnails = signal<ReadonlyMap<string, string>>(new Map())
   const thumbnailWatches = signal<ReadonlyMap<string, number>>(new Map())
+  const hasThumbnailWatches = computed(() => thumbnailWatches.value.size > 0)
+  const offline = signal(isOffline())
+  const updateNetwork = () => {
+    offline.value = isOffline()
+  }
+  globalThis.window?.addEventListener('online', updateNetwork)
+  globalThis.window?.addEventListener('offline', updateNetwork)
+  let previewEventScope: AbortController | undefined
+  let previewEventsReady = false
+  const observedPreviews = new Set<string>()
+  const previewChecks = new Map<string, PreviewCheck>()
   const thumbnailVersions = new Map<
     string,
     { version: string; owner?: string }
@@ -90,6 +110,108 @@ export function createCloudProjectsServices(
     clearTimeout(pendingPreviews.get(id)?.timer)
     pendingPreviews.delete(id)
   }
+  const checkPreview = (id: string, invalidated = false): Promise<boolean> => {
+    const signal = previewEventScope?.signal
+    const running = previewChecks.get(id)
+    if (running && running.signal === signal) {
+      if (invalidated) running.repeat = true
+      return running.result
+    }
+    const check: PreviewCheck = {
+      signal,
+      repeat: false,
+      result: Promise.resolve().then(async () => {
+        try {
+          for (;;) {
+            if (
+              disposed ||
+              signal?.aborted ||
+              offline.peek() ||
+              !thumbnailWatches.peek().has(id)
+            )
+              return false
+            check.repeat = false
+            try {
+              const pending = await fileSystem.checkThumbnailPreview(id, signal)
+              if (!check.repeat) return pending
+            } catch (error) {
+              // An event received during a failed read still needs a fresh read.
+              if (!check.repeat) return Promise.reject(error)
+            }
+          }
+        } finally {
+          if (previewChecks.get(id) === check) previewChecks.delete(id)
+        }
+      }),
+    }
+    previewChecks.set(id, check)
+    return check.result
+  }
+  const refreshWatchedPreview = (id: string) => {
+    if (!thumbnailWatches.peek().has(id)) {
+      observedPreviews.delete(id)
+      return
+    }
+    observedPreviews.add(id)
+    const scope = previewEventScope
+    void checkPreview(id, true).catch((error: unknown) => {
+      if (previewEventScope !== scope) return
+      observedPreviews.delete(id)
+      reportRejection(error)
+    })
+  }
+  const stopPreviewEvents = effect(() => {
+    if (!hasThumbnailWatches.value || offline.value) return
+    const requestConfig = config()
+    if (
+      !requestConfig.enabled ||
+      !(requestConfig.accountId || requestConfig.token)
+    )
+      return
+
+    const scope = new AbortController()
+    previewEventScope = scope
+    const { signal } = scope
+    let reconnect: ReturnType<typeof setTimeout> | undefined
+    let retryDelay = 1_000
+    const connect = async () => {
+      try {
+        await listenForProjectEvents(requestConfig, signal, (event) => {
+          if (signal.aborted) return
+          if (event.type === 'ready') {
+            previewEventsReady = true
+            retryDelay = 1_000
+            // The stream does not replay events missed before subscribing.
+            observedPreviews.clear()
+            for (const id of thumbnailWatches.peek().keys())
+              refreshWatchedPreview(id)
+          } else if (previewEventsReady) {
+            refreshWatchedPreview(event.projectId)
+          }
+        })
+      } catch (error) {
+        if (signal.aborted) return
+        if (
+          error instanceof CloudApiError &&
+          [401, 403, 404].includes(error.status)
+        )
+          return
+      } finally {
+        if (!signal.aborted) previewEventsReady = false
+      }
+      if (signal.aborted) return
+      reconnect = setTimeout(() => void connect(), retryDelay)
+      retryDelay = Math.min(30_000, retryDelay * 2)
+    }
+    void connect()
+    return () => {
+      previewEventsReady = false
+      previewEventScope = undefined
+      observedPreviews.clear()
+      clearTimeout(reconnect)
+      scope.abort()
+    }
+  })
   const pollPendingPreview = (project: RemoteProjectSummary) => {
     const version = thumbnailVersion(project)
     if (pendingPreviews.get(project.id)?.version === version) return
@@ -101,15 +223,14 @@ export function createCloudProjectsServices(
       !disposed &&
       pendingPreviews.get(project.id) === pending &&
       thumbnailWatches.peek().has(project.id)
-    // The version endpoint can report pending before the preview asset exists.
-    // Retry only for observed cards and stop after a bounded wait.
+    // Wait for the event when connected, then check in case it was missed.
+    // Poll only for observed cards and stop after a bounded wait.
     const schedule = (attempt: number) => {
       if (!stillWatching() || attempt >= 8) return
       pending.timer = setTimeout(
         () => {
           if (!stillWatching()) return
-          void fileSystem
-            .checkThumbnailPreview(project)
+          void checkPreview(project.id)
             .then((isPending) => {
               if (isPending) schedule(attempt + 1)
             })
@@ -119,7 +240,7 @@ export function createCloudProjectsServices(
               schedule(attempt + 1)
             })
         },
-        Math.min(1_000 * 2 ** attempt, 10_000)
+        previewEventsReady ? 10_000 : Math.min(1_000 * 2 ** attempt, 10_000)
       )
     }
     schedule(0)
@@ -130,6 +251,7 @@ export function createCloudProjectsServices(
     stopThumbnailWatcher = effect(() => {
       const watched = thumbnailWatches.value
       const visible = new Set(projects.value.map((project) => project.id))
+      const disconnected = offline.value
       for (const id of thumbnails.peek().keys())
         if (
           !visible.has(id) ||
@@ -141,7 +263,9 @@ export function createCloudProjectsServices(
           thumbnailVersions.delete(id)
         }
       for (const id of pendingPreviews.keys())
-        if (!watched.has(id) || !visible.has(id)) clearPendingPreview(id)
+        if (disconnected || !watched.has(id) || !visible.has(id))
+          clearPendingPreview(id)
+      if (disconnected) return
       for (const project of projects.value) {
         if (!watched.has(project.id)) continue
         if (project.preview_status === 'pending') {
@@ -173,6 +297,8 @@ export function createCloudProjectsServices(
         id,
         (thumbnailWatches.peek().get(id) ?? 0) + 1
       )
+      if (previewEventsReady && !observedPreviews.has(id))
+        refreshWatchedPreview(id)
       let watching = true
       return () => {
         if (!watching) return
@@ -281,7 +407,10 @@ export function createCloudProjectsServices(
     mount,
     dispose: async () => {
       disposed = true
+      stopPreviewEvents()
       stopThumbnailWatcher()
+      globalThis.window?.removeEventListener('online', updateNetwork)
+      globalThis.window?.removeEventListener('offline', updateNetwork)
       for (const id of pendingPreviews.keys()) clearPendingPreview(id)
       await fileSystem.detach()
       await scheduler.dispose()

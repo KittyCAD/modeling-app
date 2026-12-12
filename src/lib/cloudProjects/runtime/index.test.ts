@@ -834,6 +834,86 @@ describe.each([
     expect(await fs.readFile(file, 'utf8')).toBe('revision three')
   })
 
+  it('merges thumbnail updates without replacing fresh listing metadata or restoring missing projects', async () => {
+    const { fs } = setup()
+    const listed = { ...remote, title: 'Before', library_id: 'old-library' }
+    const removed = { ...remote, id: 'removed' }
+    vi.mocked(api.listRemoteProjects).mockResolvedValueOnce([listed, removed])
+    await fs.listProjects()
+
+    const gate = Promise.withResolvers<(typeof listed)[]>()
+    vi.mocked(api.listRemoteProjects).mockReturnValueOnce(gate.promise)
+    const listing = fs.listProjects()
+    vi.mocked(api.getRemoteProject)
+      .mockResolvedValueOnce({ ...listed, preview_status: 'ready' })
+      .mockResolvedValueOnce({ ...removed, preview_status: 'ready' })
+    await fs.checkThumbnailPreview(listed.id)
+    await fs.checkThumbnailPreview(removed.id)
+
+    const current = { ...listed, title: 'After', library_id: 'new-library' }
+    gate.resolve([current])
+    await listing
+    expect(fs.projects.peek()).toEqual([
+      { ...current, preview_status: 'ready' },
+    ])
+  })
+
+  it('accepts a preview update after the listing refreshes the same revision', async () => {
+    const { fs } = setup()
+    const listed = {
+      ...remote,
+      title: 'Before',
+      preview_status: 'ready' as const,
+    }
+    vi.mocked(api.listRemoteProjects).mockResolvedValueOnce([listed])
+    await fs.listProjects()
+
+    const gate =
+      Promise.withResolvers<Awaited<ReturnType<typeof api.getRemoteProject>>>()
+    vi.mocked(api.getRemoteProject).mockReturnValueOnce(gate.promise)
+    const reading = fs.checkThumbnailPreview(remote.id)
+
+    const current = { ...listed, title: 'After' }
+    vi.mocked(api.listRemoteProjects).mockResolvedValueOnce([current])
+    await fs.listProjects()
+    gate.resolve({ ...listed, revision: '2' })
+    await reading
+
+    expect(fs.projects.peek()).toEqual([{ ...current, revision: '2' }])
+  })
+
+  it('refreshes the card revision without adopting the snapshot and ignores a probe superseded by a save', async () => {
+    const { fs } = setup()
+    const root = await fs.openProject(remote.id)
+    const next = {
+      ...remote,
+      revision: '2',
+      preview_status: 'pending' as const,
+    }
+    vi.mocked(api.getRemoteProject).mockResolvedValueOnce(next)
+    await expect(fs.checkThumbnailPreview(remote.id)).resolves.toBe(true)
+    expect(fs.projects.peek()[0]).toMatchObject(next)
+    expect(api.downloadRemoteProjectArchive).toHaveBeenCalledOnce()
+
+    const gate =
+      Promise.withResolvers<Awaited<ReturnType<typeof api.getRemoteProject>>>()
+    vi.mocked(api.getRemoteProject).mockReturnValueOnce(gate.promise)
+    const stale = fs.checkThumbnailPreview(remote.id)
+    const saved = { ...next, revision: '3' }
+    vi.mocked(api.updateRemoteProject).mockResolvedValueOnce(saved)
+    await fs.writeFile(
+      paths.join(root, 'main.kcl'),
+      encoder.encode('local edit')
+    )
+    expect(api.updateRemoteProject).toHaveBeenCalledWith(
+      expect.objectContaining({ expectedRevision: '1' })
+    )
+
+    gate.resolve({ ...next, preview_status: 'ready' })
+    await expect(stale).resolves.toBe(true)
+    expect(fs.projects.peek()).toEqual([saved])
+  })
+
   it('does not overwrite a failed save while polling', async () => {
     const { fs } = setup()
     const root = await fs.openProject('one')
