@@ -1595,6 +1595,57 @@ export default {
       }
     ]
   },
+  "drawing::project": {
+    "name": "project",
+    "preferredName": "drawing::project",
+    "qualName": "std::drawing::project",
+    "moduleName": "drawing",
+    "returnType": "Projection",
+    "addedIn": "4.0",
+    "summary": "Compute the projected curves of a body in the coordinate system of a plane.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": false,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "body",
+        "ty": "Solid",
+        "docs": "The body to project.",
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "plane",
+        "ty": "Plane",
+        "docs": "The model-space origin and axes of the projection.",
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "includeHidden",
+        "ty": "bool",
+        "docs": "Whether to include curves obscured by the body.",
+        "required": false,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
   "drawing::standardSheet": {
     "name": "standardSheet",
     "preferredName": "drawing::standardSheet",

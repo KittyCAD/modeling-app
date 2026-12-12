@@ -120,6 +120,7 @@ pub fn op_from_kcl_value(value: &KclValue) -> OpKclValue {
         // a dedicated representation later is additive.
         KclValue::NamedView { .. } => OpKclValue::KclNone {},
         KclValue::Sheet { .. } => OpKclValue::KclNone {},
+        KclValue::Projection { .. } => OpKclValue::KclNone {},
         KclValue::ImportedGeometry(imported_geometry) => OpKclValue::ImportedGeometry {
             artifact_id: ArtifactId::new(imported_geometry.id),
         },

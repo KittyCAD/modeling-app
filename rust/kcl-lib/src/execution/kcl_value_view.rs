@@ -402,6 +402,7 @@ impl From<KclValue> for KclValueView {
             KclValue::Sheet { value } => Self::Sheet {
                 value: Box::new(sheet_view(&value)),
             },
+            KclValue::Projection { value } => Self::Projection { value: value.view() },
             KclValue::Plane { value } => Self::Plane {
                 value: Box::new(plane_view(*value)),
             },
