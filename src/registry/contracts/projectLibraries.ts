@@ -24,7 +24,7 @@ import type {
   HomeProjectEntry,
   HomeProjectOpenResult,
 } from '@src/registry/contracts/homeProjects'
-import type { ComponentType, RefObject } from 'react'
+import type { ComponentType } from 'react'
 export type ProjectLibrarySettingDefaultContribution =
   | ProjectLibrarySetting
   | readonly ProjectLibrarySetting[]
@@ -217,10 +217,8 @@ export interface ProjectLibraryHomeDetailProps {
   registry: Registry
 }
 
-export interface ProjectLibraryHomeContextMenuProps {
+export interface ProjectLibraryHomeMenuProps {
   library: ProjectLibrary
-  projects: readonly HomeProjectEntry[]
-  menuTargetElement: RefObject<HTMLElement | null>
 }
 
 /**
@@ -250,7 +248,7 @@ export interface ProjectLibraryTypeContribution {
     /** Keep the overview accessible when this action is available. */
     CreateButton?: ComponentType<{ registry: Registry }>
   }
-  homeContextMenu?: ComponentType<ProjectLibraryHomeContextMenuProps>
+  homeMenu?: ComponentType<ProjectLibraryHomeMenuProps>
   /** Policies assigning provider relationships to specific libraries. */
   relationshipMembershipPolicies?: readonly ProjectLibraryRelationshipMembershipPolicy[]
   operations?: ProjectLibraryTypeOperations
@@ -262,6 +260,8 @@ export interface ProjectLibraryTypeContribution {
   readRealizations?: (input: {
     library: ProjectLibrary
     signal: AbortSignal
+    /** Publish the observations gathered so far during discovery. */
+    onProgress?: (realizations: ProjectLibraryRealizationContribution[]) => void
   }) => Promise<ProjectLibraryRealizationContribution[]>
 }
 export function getProjectLibraryRealizationsForLibrary(

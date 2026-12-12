@@ -1,3 +1,6 @@
+import { projectSettingsService } from '@src/lib/settings/registry/contract'
+import { prepareProjectSettings } from '@src/lib/settings/project'
+import { readAndValidateSettings } from '@src/lib/settings/settingsUtils'
 import { signal } from '@preact/signals-core'
 import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
 import { PATHS, webSafeJoin } from '@src/lib/paths'
@@ -112,7 +115,36 @@ export const createSettingsExtension = ({
       }
       return {
         exports: serviceImpl,
-        items: [provide(settingsService, serviceImpl)],
+        items: [
+          provide(settingsService, serviceImpl),
+          provide(projectSettingsService, {
+            prepare: (target, signal) =>
+              prepareProjectSettings(
+                ensureActor(),
+                target,
+                async () =>
+                  (
+                    await readAndValidateSettings(
+                      files.operations,
+                      getWasmPromise(),
+                      {
+                        defaultProjectLibraries:
+                          projectLibrariesInputs
+                            .projectLibrarySettingDefaultsFacet.value,
+                        projectLibrarySettingDefaultPolicies:
+                          projectLibrariesInputs
+                            .projectLibrarySettingDefaultPoliciesFacet.value,
+                        extensionSettings: settingsInputs.settingsFacet.value,
+                        projectPath: target.path,
+                        projectReadOnly: !target.readWriteAccess,
+                        projectSignal: signal,
+                      }
+                    )
+                  ).settings,
+                signal
+              ),
+          }),
+        ],
         dispose: () => {
           settingsSubscription?.unsubscribe()
           settingsActor?.stop()

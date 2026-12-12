@@ -27,6 +27,7 @@ import { DEFAULT_DEFAULT_LENGTH_UNIT, FILE_EXT } from '@src/lib/constants'
 import { isPathNotFoundError } from '@src/lib/desktop'
 import { getNextFileName, sortFilesAndDirectories } from '@src/lib/desktopFS'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
+import { readDroppedDirectoryEntries } from '@src/lib/fileSystem/readDroppedDirectoryEntries'
 import fsZds from '@src/lib/fs-zds'
 import {
   desktopSafePathJoin,
@@ -95,22 +96,6 @@ const rowPathMatchesTreeParent = (
   const expectedParentPath = joinOSPaths(project.path, ...relativeParentParts)
   return getParentAbsolutePath(row.path) === expectedParentPath
 }
-const readAllDirectoryEntriesRecursively = async (
-  dirEntry: FileSystemDirectoryEntry
-): Promise<FileSystemEntry[]> => {
-  const directoryReader = dirEntry.createReader()
-  const entries: FileSystemEntry[] = []
-  let readEntries = await new Promise<FileSystemEntry[]>((resolve) =>
-    directoryReader.readEntries(resolve)
-  )
-  while (readEntries.length > 0) {
-    entries.push(...readEntries)
-    readEntries = await new Promise<FileSystemEntry[]>((resolve) =>
-      directoryReader.readEntries(resolve)
-    )
-  }
-  return entries
-}
 const collectDroppedFiles = async (
   entry: FileSystemEntry,
   basePath: string
@@ -134,13 +119,13 @@ const collectDroppedFiles = async (
       relativePath: basePath,
     })
   } else if (entry.isDirectory) {
-    const entries = await readAllDirectoryEntriesRecursively(
+    const entries = readDroppedDirectoryEntries(
       entry as FileSystemDirectoryEntry
     )
     const newBasePath = basePath
       ? joinOSPaths(basePath, entry.name)
       : entry.name
-    for (const childEntry of entries) {
+    for await (const childEntry of entries) {
       const result = await collectDroppedFiles(childEntry, newBasePath)
       supported.push(...result.supported)
     }

@@ -153,7 +153,8 @@ input {
 
 /* Share editor styling between the legacy wrapper and editor-mode instances. */
 code,
-:is(#code-mirror-override, .code-mirror-override) .cm-content {
+:is(#code-mirror-override, .code-mirror-override) .cm-content,
+:is(#code-mirror-override, .code-mirror-override) .cm-gutters {
   font-family:
     "Source Code VF", Menlo, Monaco, Consolas, "Courier New", monospace;
 }
@@ -506,10 +507,24 @@ code,
     @apply inline;
   }
 
+  .parsed-markdown :where(h1, h2, h3, h4, h5, h6) {
+    @apply mb-1 mt-2 font-semibold;
+  }
+
+  .parsed-markdown > :where(h1, h2, h3, h4, h5, h6):first-child {
+    @apply mt-0;
+  }
+
+  .parsed-markdown :where(pre) {
+    @apply my-2 overflow-x-auto bg-2 p-2;
+  }
+
   .parsed-markdown code {
-    @apply px-1 py-0.5 rounded-sm;
-    @apply bg-chalkboard-20 text-chalkboard-80;
-    @apply dark:bg-chalkboard-80 dark:text-chalkboard-30;
+    @apply text-chalkboard-80 dark:text-chalkboard-30;
+  }
+
+  .parsed-markdown code:where(:not(pre *)) {
+    @apply rounded-sm bg-chalkboard-20 px-1 py-0.5 dark:bg-chalkboard-80;
   }
 
   button.reset {

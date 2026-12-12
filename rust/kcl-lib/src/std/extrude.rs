@@ -55,6 +55,7 @@ use crate::execution::SolidCreator;
 use crate::execution::TagEngineInfo;
 use crate::execution::TagIdentifier;
 use crate::execution::annotations;
+use crate::execution::gdt_transforms;
 use crate::execution::types::ArrayLen;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
@@ -1436,6 +1437,8 @@ pub(crate) async fn do_post_extrude<'a>(
         edge_cuts: vec![],
         pending_edge_cut_ids: vec![],
     };
+
+    gdt_transforms::record_extruded_edges(exec_state, &solid);
 
     if matches!(being_extruded, BeingExtruded::SketchSegments) {
         let geometry = Geometry::Solid(solid.clone());

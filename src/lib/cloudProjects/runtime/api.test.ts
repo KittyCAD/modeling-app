@@ -408,6 +408,34 @@ describe('cloud upload HTTP contract (mocked fetch)', () => {
 })
 
 describe('cloud thumbnail HTTP contract (mocked fetch)', () => {
+  test('reads the new thumbnail after a project revision changes', async () => {
+    let storedThumbnail = new Uint8Array([1])
+    let cachedThumbnail: typeof storedThumbnail | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn<typeof fetch>(async (_url, init) => {
+        if (!cachedThumbnail || init?.cache === 'reload') {
+          cachedThumbnail = storedThumbnail
+        }
+        return new Response(cachedThumbnail, {
+          headers: {
+            'content-type': 'image/png',
+            'cache-control': 'private, max-age=60, stale-while-revalidate=600',
+          },
+        })
+      })
+    )
+    const config = { enabled: true, baseUrl: 'https://api.dev.zoo.dev' }
+    const project = { id: 'project', revision: '1' }
+    await expect(getRemoteProjectThumbnailUrl(config, project)).resolves.toBe(
+      'data:image/png;base64,AQ=='
+    )
+    storedThumbnail = new Uint8Array([2])
+    await expect(
+      getRemoteProjectThumbnailUrl(config, { ...project, revision: '2' })
+    ).resolves.toBe('data:image/png;base64,Ag==')
+  })
+
   test('fetches protected Zoo thumbnail URLs with cloud auth', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => {
       return new Response(new Uint8Array([1, 2, 3]), {
@@ -492,13 +520,7 @@ describe('cloud project inventory contract (SDK with mocked fetch)', () => {
         Response.json({ items: inventory.slice(100), next_page: null })
       )
     vi.stubGlobal('fetch', fetchMock)
-    const beforeRequest = vi.fn(async () =>
-      expect(fetchMock).not.toHaveBeenCalled()
-    )
-    await expect(listRemoteProjects(config, beforeRequest)).resolves.toEqual(
-      inventory
-    )
-    expect(beforeRequest).toHaveBeenCalledOnce()
+    await expect(listRemoteProjects(config)).resolves.toEqual(inventory)
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       'https://example.test/user/projects',
       'https://example.test/user/projects?page_token=remaining',
@@ -511,7 +533,7 @@ describe('cloud project inventory contract (SDK with mocked fetch)', () => {
     ).toBe('Bearer test-token')
   })
 
-  test('does not publish a partial inventory when a later page fails', async () => {
+  test('reports a ready page and rejects the inventory when a later page fails', async () => {
     vi.stubGlobal(
       'fetch',
       vi
@@ -523,9 +545,11 @@ describe('cloud project inventory contract (SDK with mocked fetch)', () => {
           Response.json({ message: 'Unavailable' }, { status: 503 })
         )
     )
-    await expect(listRemoteProjects(config)).rejects.toMatchObject({
+    const onPage = vi.fn()
+    await expect(listRemoteProjects(config, { onPage })).rejects.toMatchObject({
       status: 503,
     })
+    expect(onPage).toHaveBeenCalledExactlyOnceWith([{ id: 'one' }])
   })
 
   test.each(['success', 'failure'] as const)(

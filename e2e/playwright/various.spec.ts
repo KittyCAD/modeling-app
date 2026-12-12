@@ -3,38 +3,34 @@ import { doExport } from '@e2e/playwright/lib/exportSupport'
 import { expectKeybindingsSettingsVisible } from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
-test(
-  'Units menu',
-  { tag: ['@desktop', '@localRenderer'] },
-  async ({ page, homePage, scene }) => {
-    await page.setBodyDimensions({ width: 1200, height: 500 })
-    await scene.waitForExecutionDoneAfter(() => homePage.goToModelingScene())
+test('Units menu', { tag: '@desktop' }, async ({ page, homePage, scene }) => {
+  await page.setBodyDimensions({ width: 1200, height: 500 })
+  await scene.waitForExecutionDoneAfter(() => homePage.goToModelingScene())
 
-    const unitsMenuButton = page.getByTestId('units-menu')
-    await expect(unitsMenuButton).toBeVisible()
-    await expect(unitsMenuButton).toContainText('in')
+  const unitsMenuButton = page.getByTestId('units-menu')
+  await expect(unitsMenuButton).toBeVisible()
+  await expect(unitsMenuButton).toContainText('in')
 
-    await unitsMenuButton.click()
-    const millimetersButton = page.getByRole('button', { name: 'Millimeters' })
+  await unitsMenuButton.click()
+  const millimetersButton = page.getByRole('button', { name: 'Millimeters' })
 
-    await expect(millimetersButton).toBeVisible()
-    const toastMessage = page.getByText('Updated per-file units to mm.')
-    await scene.waitForExecutionDoneAfter(async () => {
-      await millimetersButton.click()
-      await expect(toastMessage).toBeVisible()
-    })
+  await expect(millimetersButton).toBeVisible()
+  const toastMessage = page.getByText('Updated per-file units to mm.')
+  await scene.waitForExecutionDoneAfter(async () => {
+    await millimetersButton.click()
+    await expect(toastMessage).toBeVisible()
+  })
 
-    // Verify that the popover has closed
-    await expect(millimetersButton).not.toBeAttached()
+  // Verify that the popover has closed
+  await expect(millimetersButton).not.toBeAttached()
 
-    // Verify that the button label has updated
-    await expect(unitsMenuButton).toContainText('mm')
-  }
-)
+  // Verify that the button label has updated
+  await expect(unitsMenuButton).toContainText('mm')
+})
 
 test(
   'Successful export shows a success toast',
-  { tag: ['@desktop', '@skipLocalEngine', '@localRenderer'] },
+  { tag: ['@desktop', '@skipLocalEngine'] },
   async (
     { page, homePage, cmdBar, tronApp, debug: debugFixture },
     testInfo
@@ -106,7 +102,7 @@ part001 = startSketchOn(-XZ)
 
 test(
   'Paste should not work unless an input is focused',
-  { tag: ['@desktop', '@localRenderer'] },
+  { tag: '@desktop' },
   async ({ page, homePage }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.goToModelingScene()
@@ -150,7 +146,7 @@ test(
 
 test(
   'Keyboard shortcuts can be viewed through the help menu',
-  { tag: ['@desktop', '@localRenderer'] },
+  { tag: '@desktop' },
   async ({ page, homePage }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.goToModelingScene()
@@ -174,7 +170,7 @@ test(
 
 test(
   'Delete key does not navigate back',
-  { tag: ['@desktop', '@localRenderer'] },
+  { tag: '@desktop' },
   async ({ page, homePage }) => {
     await page.setBodyDimensions({ width: 1200, height: 500 })
     await homePage.goToModelingScene()

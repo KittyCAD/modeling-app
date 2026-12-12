@@ -63,7 +63,7 @@ export function ZookeeperConversationPaneWrapper(
         <div className="max-h-full self-end overflow-y-auto">
           <ZookeeperNotice
             role="status"
-            title="This project is read-only"
+            title="This project is view-only"
             description="Zookeeper needs edit access to the open project."
           >
             <CreateEditableCopyButton

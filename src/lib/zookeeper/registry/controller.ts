@@ -1,18 +1,28 @@
 import {
+  computed,
   effect,
   type ReadonlySignal,
   signal,
   untracked,
 } from '@preact/signals-core'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
 import { type ZDSProject } from '@src/lib/projectSession'
 import { BillingTransition } from '@src/lib/billing'
 import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
+import { readTextFile } from '@src/lib/fileSystem/readTextFile'
+import fsZds from '@src/lib/fs-zds'
 import { getParentAbsolutePath } from '@src/lib/paths'
+import type { FileEntry, Project } from '@src/lib/project'
+import { beginProjectThumbnailGeneration } from '@src/lib/projectThumbnailRevision'
+import { reportRejection } from '@src/lib/trap'
 import { createProjectReferenceCommands } from '@src/lib/zookeeper/projectReferenceCommands'
-import type { Project } from '@src/lib/project'
-import { reportRejection, trap } from '@src/lib/trap'
 import { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
+import {
+  getConversationState,
+  getConversationPromptSummary,
+  summarizePrompt,
+  type ConversationStatus,
+} from '@src/lib/zookeeper/conversationStatus'
 import { ZookeeperFileRequestProcessor } from '@src/lib/zookeeper/registry/legacy/ZookeeperFileRequestProcessor'
 import type { ZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import {
@@ -29,24 +39,48 @@ import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPrompt
 import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
 import { S } from '@src/machines/utils'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
+import type { ConversationAction } from '@src/lib/zookeeper/registry/contract'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { CloudProjectToolChange } from '@src/lib/zookeeper/cloudProjectTools'
 import toast from 'react-hot-toast'
 import { NIL as uuidNIL } from 'uuid'
-import type { SnapshotFrom, Subscription } from 'xstate'
+import { waitFor, type SnapshotFrom, type Subscription } from 'xstate'
+
+interface ConversationDetails {
+  status?: ConversationStatus
+  question?: string
+  summary?: string
+  updatedAt?: number
+  exchangeCount?: number
+}
+
+interface PendingTurn extends QuickPromptPreview {
+  messageId: string
+  exchangeCount: number
+  sending?: boolean
+}
 
 export interface ZookeeperSessionControllerDependencies {
   apiToken: string
+  renderBackgroundThumbnail?: (
+    projectPath: string,
+    token: string,
+    signal: AbortSignal
+  ) => Promise<Uint8Array | undefined>
+  background?: {
+    conversationId: string
+    history: readonly string[]
+  }
   billing: BillingRegistryService
   conversationStore: ZookeeperConversationStore
   fileOperations: FileOperationsRegistryService
   libraryProjects?: ReadonlySignal<readonly HomeProjectEntry[]>
-  kclManager: KclManager
+  kclManager: ZookeeperSessionEditor
   project: ReadonlySignal<ZDSProject | undefined>
   projectId: string | undefined
-  projectPath: string
+  projectReference: Project
   session: Pick<
     ProjectSessionService,
     'refreshProject' | 'openFile' | 'storageFor'
@@ -61,20 +95,68 @@ export interface QueuedMessage {
   attachments: File[]
 }
 
+interface QueuedPrompt extends QueuedMessage {
+  context?: QueuedProjectContext
+  quickConversationId?: string
+  preparationFailed?: boolean
+}
+
+type QueuedProjectContext = {
+  project: Project
+  file: FileEntry
+  code?: string
+  path: string
+  editor: ZookeeperSessionEditor
+  fileNames: ZookeeperSessionEditor['execState']['filenames']
+}
+
+function projectContextFor(
+  project: ZDSProject,
+  editor: ZookeeperSessionEditor
+): QueuedProjectContext {
+  return {
+    project: project.projectIORefSignal.value,
+    file: project.executingFileEntry.value,
+    code: editor.codeSignal?.value ?? editor.code,
+    path: editor.path,
+    editor,
+    fileNames: { ...editor.execState.filenames },
+  }
+}
+
+interface QuickPromptPreview {
+  conversationId: string
+  summary: string | undefined
+}
+
 export interface ZookeeperSessionController {
   readonly actor: ZookeeperManagerActor
+  readonly conversationIds: ReadonlySignal<readonly string[]>
+  readonly currentConversationId: ReadonlySignal<string | undefined>
+  readonly quickPromptPreview: ReadonlySignal<QuickPromptPreview | undefined>
+  readonly conversationDetails: ReadonlySignal<
+    ReadonlyMap<string, ConversationDetails>
+  >
   readonly isClearingChat: ReadonlySignal<boolean>
   readonly isResumingInterruptedTurn: ReadonlySignal<boolean>
   readonly projectPath: string
   readonly queue: ReadonlySignal<readonly QueuedMessage[]>
+  readonly queuedPromptCounts: ReadonlySignal<ReadonlyMap<string, number>>
   readonly showManualConnect: ReadonlySignal<boolean>
   cancel(): void
+  cancelQueuedQuickPrompt(conversationId: string): boolean
   checkBillingAccess(): void
-  clearConversation(): Promise<void>
+  startConversation(): Promise<void>
+  openConversation(conversationId: string): Promise<void>
   dispose(): Promise<void>
   reconnect(): void
+  rebindEditor(kclManager: ZookeeperSessionEditor): Promise<void>
   removeQueued(id: string): void
   resumeInterruptedTurn(): void
+  runConversationAction(
+    conversationId: string,
+    action: ConversationAction
+  ): Error | undefined
   sendOrQueue(
     prompt: string,
     mode: MlCopilotModeId | undefined,
@@ -85,12 +167,80 @@ export interface ZookeeperSessionController {
 }
 
 type ZookeeperSnapshot = SnapshotFrom<ZookeeperManagerActor>
+const runningByBilling = new Map<BillingRegistryService, number>()
 
 class SessionController implements ZookeeperSessionController {
   readonly actor: ZookeeperManagerActor
   readonly projectPath: string
 
-  private readonly queueSignal = signal<QueuedMessage[]>([])
+  private readonly conversationIdsSignal = signal<readonly string[]>([])
+  readonly conversationIds: ReadonlySignal<readonly string[]> =
+    this.conversationIdsSignal
+  private readonly currentConversationIdSignal = signal<string | undefined>(
+    undefined
+  )
+  readonly currentConversationId: ReadonlySignal<string | undefined> =
+    this.currentConversationIdSignal
+  private readonly liveConversationDetails = signal<
+    ReadonlyMap<string, ConversationDetails>
+  >(new Map())
+  private readonly pendingTurn = signal<PendingTurn>()
+  readonly conversationDetails = computed(() => {
+    const details = this.liveConversationDetails.value
+    const id = this.currentConversationIdSignal.value
+    if (!id) return details
+
+    const queued = this.queueSignal.value.findLast(
+      ({ quickConversationId, preparationFailed }) =>
+        !preparationFailed && !quickConversationId
+    )
+    const pending = this.pendingTurn.value
+    const isPreparing = pending?.conversationId === id
+    const summary =
+      (queued && summarizePrompt(queued.text)) ??
+      (isPreparing ? pending.summary : undefined)
+    if (!summary && !isPreparing) return details
+
+    const current = details.get(id)
+    return new Map(details).set(id, {
+      ...current,
+      summary: summary ?? current?.summary,
+      status: isPreparing ? 'working' : current?.status,
+      question: isPreparing ? undefined : current?.question,
+    })
+  })
+
+  private readonly queueSignal = signal<QueuedPrompt[]>([])
+  readonly queuedPromptCounts = computed(() => {
+    const counts = new Map<string, number>()
+    const currentId = this.currentConversationIdSignal.value
+    const pendingId = this.pendingTurn.value?.messageId
+    for (const message of this.queueSignal.value) {
+      const conversationId = message.quickConversationId ?? currentId
+      if (
+        !conversationId ||
+        message.preparationFailed ||
+        message.id === pendingId
+      )
+        continue
+      counts.set(conversationId, (counts.get(conversationId) ?? 0) + 1)
+    }
+    return counts
+  })
+  private readonly switchingQuickPrompt = signal<QuickPromptPreview>()
+  readonly quickPromptPreview = computed(() => {
+    const queued = this.queueSignal.value.findLast(
+      (message) => message.quickConversationId
+    )
+    if (queued?.quickConversationId) {
+      return {
+        conversationId: queued.quickConversationId,
+        summary: summarizePrompt(queued.text),
+      }
+    }
+    return this.switchingQuickPrompt.value
+  })
+  private lastReadyProjectContext: QueuedProjectContext | undefined
   readonly queue: ReadonlySignal<readonly QueuedMessage[]> = this.queueSignal
 
   private readonly isClearingChatSignal = signal(false)
@@ -109,6 +259,7 @@ class SessionController implements ZookeeperSessionController {
   private apiToken: string
   private active = true
   private readonly projectId: string | undefined
+  private projectReference: Project
   private actorSubscription: Subscription | undefined
   private clearSubscription: Subscription | undefined
   private clearOperationGeneration = 0
@@ -124,29 +275,47 @@ class SessionController implements ZookeeperSessionController {
   private autoResumeAfterDisconnect = false
   private autoResumeAttemptedForTurn = false
   private resumeInterruptedTurnPending = false
+  private requestedResumeId?: string
   private userStoppedTurn = false
   private savedConversationId: string | undefined
   private readonly savingConversationIds = new Set<string>()
   private steeredId: string | null = null
   private stopProjectEffect: (() => void) | undefined
   private stopFileWriteProgressEffect: (() => void) | undefined
+  private readonly lifetime = new AbortController()
+  private rebindInFlight: Promise<void> | undefined
   private readonly fileWriteToastId =
     `zookeeper-file-write:${crypto.randomUUID()}`
   private wasPromptRunning = false
 
-  private cloudRefreshQueue: Promise<void> = Promise.resolve()
-  private pendingCloudRefreshes = 0
-  private cloudChangeGeneration = 0
+  private thumbnailEditPending = false
+  private thumbnailRender?: AbortController
+  private cloudRefreshQueue?: Promise<void>
   private lastCloudChange?: CloudProjectToolChange
   private readonly cloudToolCalls = new Set<string>()
 
-  private readonly legacyHistory: ZookeeperEditPatchHistory
-  private readonly legacyFileRequestProcessor: ZookeeperFileRequestProcessor
+  private legacyHistory: ZookeeperEditPatchHistory
+  private legacyFileRequestProcessor: ZookeeperFileRequestProcessor
 
   constructor(private readonly deps: ZookeeperSessionControllerDependencies) {
     this.apiToken = deps.apiToken
     this.projectId = deps.projectId
-    this.projectPath = deps.projectPath
+    this.projectPath = deps.projectReference.path
+    this.projectReference = deps.projectReference
+    if (deps.background) {
+      const project = deps.projectReference
+      this.lastReadyProjectContext = {
+        project,
+        file: {
+          path: project.default_file,
+          name: fsZds.basename(project.default_file),
+          children: null,
+        },
+        path: project.default_file,
+        editor: deps.kclManager,
+        fileNames: {},
+      }
+    }
     const clientCommands = deps.libraryProjects
       ? createProjectReferenceCommands({
           entries: deps.libraryProjects,
@@ -155,50 +324,9 @@ class SessionController implements ZookeeperSessionController {
         })
       : undefined
     this.actor = createZookeeperManagerActor(deps.apiToken, clientCommands)
-    this.legacyHistory = new ZookeeperEditPatchHistory(
-      deps.kclManager,
-      deps.fileOperations
-    )
-    this.legacyFileRequestProcessor = new ZookeeperFileRequestProcessor({
-      getProject: () => this.getProject(),
-      history: this.legacyHistory,
-      isEditorCurrent: () => {
-        const editor = this.getZdsProject()?.executingEditor.value
-        return (
-          editor === deps.kclManager ||
-          (this.active && (editor === null || editor === undefined))
-        )
-      },
-      isSessionCurrent: () => this.active && this.getZdsProject() !== undefined,
-      kclManager: deps.kclManager,
-      session: deps.session,
-      projectOperations: deps.projectOperations,
-      onQueueIdle: () => {
-        const snapshot = this.actor.getSnapshot()
-        this.continueCheck(snapshot, this.resumeInterruptedTurnPending)
-        this.flushQueue(snapshot)
-      },
-      onEditApplied: (response) => {
-        this.actor.send({
-          type: ZookeeperManagerTransitions.EditApplied,
-          response,
-        })
-      },
-    })
-
-    this.stopFileWriteProgressEffect = effect(() => {
-      const progress = this.legacyFileRequestProcessor.fileWriteProgress.value
-      if (!progress) {
-        toast.dismiss(this.fileWriteToastId)
-        return
-      }
-      toast.loading(
-        progress.total > 0
-          ? `${progress.written} of ${progress.total} files written`
-          : 'Updating project files...',
-        { id: this.fileWriteToastId, position: 'bottom-center' }
-      )
-    })
+    this.legacyHistory = this.createEditHistory()
+    this.legacyFileRequestProcessor = this.createFileRequestProcessor()
+    this.startFileWriteProgressEffect()
 
     this.actorSubscription = this.actor.subscribe((snapshot) => {
       this.handleSnapshot(snapshot)
@@ -216,24 +344,87 @@ class SessionController implements ZookeeperSessionController {
     this.loadConversationId()
 
     this.stopProjectEffect = effect(() => {
-      const project = this.getZdsProject()
-      const editor = project?.executingEditor.value
-      const executingFilePath = project?.executingFileEntry.value.path
-      const isReady =
-        editor === deps.kclManager && executingFilePath === deps.kclManager.path
-
-      if (!isReady) {
-        return
+      const project = this.getReadyZdsProject()
+      if (project) {
+        this.lastReadyProjectContext = projectContextFor(
+          project,
+          deps.kclManager
+        )
       }
 
       untracked(() => {
         const snapshot = this.actor.getSnapshot()
-        this.continueCheck(snapshot, this.resumeInterruptedTurnPending)
+        if (project)
+          this.continueCheck(snapshot, this.resumeInterruptedTurnPending)
         this.flushQueue(snapshot)
       })
     })
 
     this.handleSnapshot(this.actor.getSnapshot())
+  }
+
+  private createEditHistory() {
+    return new ZookeeperEditPatchHistory(
+      this.deps.kclManager,
+      this.deps.fileOperations,
+      (path) =>
+        this.getReadyZdsProject()?.projectIORefSignal.value.path === path
+    )
+  }
+
+  private createFileRequestProcessor(initialLastMessageId?: number) {
+    const deps = this.deps
+    return new ZookeeperFileRequestProcessor({
+      initialLastMessageId,
+      getProject: () => this.getProject(),
+      history: this.legacyHistory,
+      isEditorCurrent: () => {
+        const project = this.getZdsProject()
+        const editor = project?.executingEditor.value
+        return (
+          project !== undefined &&
+          (editor === deps.kclManager ||
+            (this.active && (editor === null || editor === undefined)))
+        )
+      },
+      isBackground: () => this.getReadyZdsProject() === undefined,
+      isSessionCurrent: () => this.active,
+      kclManager: deps.kclManager,
+      session: deps.session,
+      projectOperations: deps.projectOperations,
+      onProjectFilesChanged: () => this.thumbnailRender?.abort(),
+      onDetachedThumbnailNeeded: () => {
+        this.thumbnailEditPending = true
+      },
+      onQueueIdle: () => {
+        const snapshot = this.actor.getSnapshot()
+        this.refreshDetachedThumbnail(snapshot)
+        this.continueCheck(snapshot, this.resumeInterruptedTurnPending)
+        this.flushQueue(snapshot)
+      },
+      onEditApplied: (response) => {
+        this.actor.send({
+          type: ZookeeperManagerTransitions.EditApplied,
+          response,
+        })
+      },
+    })
+  }
+
+  private startFileWriteProgressEffect() {
+    this.stopFileWriteProgressEffect = effect(() => {
+      const progress = this.legacyFileRequestProcessor.fileWriteProgress.value
+      if (!progress) {
+        toast.dismiss(this.fileWriteToastId)
+        return
+      }
+      toast.loading(
+        progress.total > 0
+          ? `${progress.written} of ${progress.total} files written`
+          : 'Updating project files...',
+        { id: this.fileWriteToastId, position: 'bottom-center' }
+      )
+    })
   }
 
   updateAuthToken(apiToken: string) {
@@ -247,26 +438,165 @@ class SessionController implements ZookeeperSessionController {
     })
   }
 
+  async rebindEditor(kclManager: ZookeeperSessionEditor): Promise<void> {
+    if (!this.active || this.deps.kclManager === kclManager) {
+      return
+    }
+    if (this.rebindInFlight) {
+      await this.rebindInFlight
+      return this.rebindEditor(kclManager)
+    }
+
+    const rebind = this.performRebind(kclManager)
+    this.rebindInFlight = rebind
+    try {
+      await rebind
+    } finally {
+      if (this.rebindInFlight === rebind) {
+        this.rebindInFlight = undefined
+      }
+    }
+  }
+
+  private async performRebind(
+    kclManager: ZookeeperSessionEditor
+  ): Promise<void> {
+    if (this.actor.getSnapshot().context.awaitingResponse) {
+      await waitFor(
+        this.actor,
+        (snapshot) => !snapshot.context.awaitingResponse,
+        {
+          signal: this.lifetime.signal,
+          timeout: Infinity,
+        }
+      ).catch((error: unknown) => {
+        if (this.active) return Promise.reject(error)
+      })
+    }
+    if (!this.active) {
+      return
+    }
+    await this.legacyFileRequestProcessor.dispose()
+    if (!this.active) {
+      return
+    }
+    this.stopFileWriteProgressEffect?.()
+    this.legacyHistory.finishPending()
+    this.legacyHistory.dispose()
+    this.deps.kclManager = kclManager
+    this.projectReference =
+      this.getZdsProject()?.projectIORefSignal.value ?? this.projectReference
+    this.legacyHistory = this.createEditHistory()
+    this.legacyFileRequestProcessor = this.createFileRequestProcessor(
+      this.actor.getSnapshot().context.lastMessageId
+    )
+    this.startFileWriteProgressEffect()
+    const snapshot = this.actor.getSnapshot()
+    this.continueCheck(snapshot, this.resumeInterruptedTurnPending)
+    this.flushQueue(snapshot)
+  }
+
+  runConversationAction(
+    conversationId: string,
+    action: ConversationAction
+  ): Error | undefined {
+    if (!this.active || this.isClearingChatSignal.peek())
+      return new Error('The conversation is changing. Try again shortly.')
+
+    const snapshot = this.actor.getSnapshot()
+    const currentId =
+      snapshot.context.conversationId ?? this.savedConversationId
+    if (currentId === conversationId) {
+      if (action.type === 'resume')
+        this.resumeCurrentConversation(conversationId, snapshot)
+      else this.enqueuePrompt(action.prompt, undefined, [], conversationId)
+      return
+    }
+
+    if (!this.conversationIdsSignal.peek().includes(conversationId))
+      return new Error('This conversation is not available in the project.')
+    if (!this.isReadyForPrompt(snapshot) || this.queueSignal.peek().length)
+      return new Error(
+        action.type === 'resume'
+          ? 'Another conversation in this project is busy.'
+          : 'Another conversation in this project is busy. Try again shortly.'
+      )
+
+    void this.switchConversation(conversationId, () => {
+      if (action.type === 'resume') {
+        this.requestedResumeId = conversationId
+      } else if (
+        this.switchingQuickPrompt.peek()?.conversationId === conversationId
+      ) {
+        this.enqueuePrompt(action.prompt, undefined, [], conversationId)
+        this.switchingQuickPrompt.value = undefined
+      }
+    })
+    if (action.type === 'prompt') {
+      this.switchingQuickPrompt.value = {
+        conversationId,
+        summary: summarizePrompt(action.prompt),
+      }
+    }
+  }
+
+  cancelQueuedQuickPrompt(conversationId: string): boolean {
+    if (this.quickPromptPreview.peek()?.conversationId !== conversationId)
+      return false
+    const message = this.queueSignal
+      .peek()
+      .find(({ quickConversationId }) => quickConversationId === conversationId)
+    if (message) this.removeQueued(message.id)
+    else this.switchingQuickPrompt.value = undefined
+    return true
+  }
+
   sendOrQueue(
     prompt: string,
     mode: MlCopilotModeId | undefined,
     attachments: File[]
   ) {
+    this.enqueuePrompt(prompt, mode, attachments)
+  }
+
+  private enqueuePrompt(
+    prompt: string,
+    mode: MlCopilotModeId | undefined,
+    attachments: File[],
+    quickConversationId?: string
+  ) {
     if (!this.active || this.isClearingChatSignal.peek()) {
       return
     }
 
-    const message: QueuedMessage = {
+    const project = this.getReadyZdsProject()
+    const message: QueuedPrompt = {
       id: crypto.randomUUID(),
       text: prompt,
       mode,
       attachments,
+      quickConversationId,
+      context: project
+        ? projectContextFor(project, this.deps.kclManager)
+        : this.lastReadyProjectContext,
     }
     this.queueSignal.value = [...this.queueSignal.peek(), message]
-    this.flushQueue(this.actor.getSnapshot())
+    const snapshot = this.actor.getSnapshot()
+    const conversation = snapshot.context.conversation
+    if (
+      !this.pendingTurn.peek() &&
+      conversation &&
+      this.snapshotConversationState(snapshot, conversation).status !==
+        'working'
+    ) {
+      this.markPendingTurn(snapshot, message)
+    }
+    this.flushQueue(snapshot)
   }
 
   removeQueued(id: string) {
+    if (this.pendingTurn.peek()?.messageId === id)
+      this.pendingTurn.value = undefined
     if (this.activeSubmission?.messageId === id) {
       this.activeSubmission = undefined
     }
@@ -276,6 +606,7 @@ class SessionController implements ZookeeperSessionController {
     this.queueSignal.value = this.queueSignal
       .peek()
       .filter((message) => message.id !== id)
+    this.updateConversationSignals(this.actor.getSnapshot())
     this.flushQueue(this.actor.getSnapshot())
   }
 
@@ -291,11 +622,14 @@ class SessionController implements ZookeeperSessionController {
   cancel() {
     if (this.active) {
       this.stopPendingResume()
+      const pending = this.pendingTurn.peek()
+      if (pending) this.removeQueued(pending.messageId)
       this.actor.send({ type: ZookeeperManagerTransitions.Cancel })
     }
   }
 
   private stopPendingResume() {
+    this.requestedResumeId = undefined
     this.userStoppedTurn = true
     this.autoResumeAfterDisconnect = false
     this.resumeInterruptedTurnPending = false
@@ -323,22 +657,13 @@ class SessionController implements ZookeeperSessionController {
     this.showManualConnectSignal.value = false
     const snapshot = this.actor.getSnapshot()
     const actorConversationId = snapshot.context.conversationId
-    const actorConversationMatchesProject =
-      this.projectPath === this.getProject()?.path
-
-    if (
-      (!actorConversationMatchesProject || actorConversationId === undefined) &&
-      !this.lookupLoaded
-    ) {
+    if (actorConversationId === undefined && !this.lookupLoaded) {
       this.reconnectAfterLookup = true
       return
     }
 
     this.reconnectAfterLookup = false
-    const conversationId =
-      actorConversationMatchesProject && actorConversationId !== undefined
-        ? actorConversationId
-        : this.savedConversationId
+    const conversationId = actorConversationId ?? this.savedConversationId
     if (conversationId === uuidNIL) {
       return
     }
@@ -367,11 +692,43 @@ class SessionController implements ZookeeperSessionController {
     this.continueCheck(snapshot, true)
   }
 
-  async clearConversation() {
+  private resumeCurrentConversation(
+    conversationId: string,
+    snapshot: ZookeeperSnapshot
+  ) {
+    if (snapshot.matches(ZookeeperManagerStates.WaitForContinueCheck)) {
+      this.resumeInterruptedTurn()
+    } else if (
+      snapshot.context.abruptlyClosed ||
+      snapshot.context.setupFailed
+    ) {
+      this.requestedResumeId = conversationId
+      this.reconnect()
+    } else if (!snapshot.matches(ZookeeperManagerStates.Ready)) {
+      this.requestedResumeId = conversationId
+    }
+  }
+
+  startConversation() {
+    return this.switchConversation(undefined)
+  }
+
+  openConversation(conversationId: string) {
+    if (!this.conversationIdsSignal.peek().includes(conversationId)) {
+      return Promise.resolve()
+    }
+    return this.switchConversation(conversationId)
+  }
+
+  private async switchConversation(
+    conversationId: string | undefined,
+    onSwitched?: () => void
+  ) {
     if (!this.active || this.isClearingChatSignal.peek()) {
       return
     }
 
+    this.thumbnailEditPending = false
     this.isClearingChatSignal.value = true
     this.activeSubmission = undefined
     this.continueCheckGeneration += 1
@@ -380,6 +737,7 @@ class SessionController implements ZookeeperSessionController {
     this.autoResumeAttemptedForTurn = false
     this.resumeInterruptedTurnPending = false
     this.isResumingInterruptedTurnSignal.value = false
+    this.requestedResumeId = undefined
     this.reconnectAfterLookup = false
     this.reconcileReconnect(this.actor.getSnapshot())
     const generation = ++this.clearOperationGeneration
@@ -387,36 +745,18 @@ class SessionController implements ZookeeperSessionController {
       this.active &&
       this.clearOperationGeneration === generation &&
       this.isClearingChatSignal.peek()
-    const projectId = this.projectId
-
-    try {
-      if (projectId !== undefined && projectId !== uuidNIL) {
-        await this.trackPersistence(
-          this.deps.conversationStore.deleteProjectConversationId(projectId)
-        )
-      }
-    } catch (error: unknown) {
-      if (!isCurrentOperation()) {
-        return
-      }
-      this.isClearingChatSignal.value = false
-      const snapshot = this.actor.getSnapshot()
-      this.reconcileReconnect(snapshot)
-      this.flushQueue(snapshot)
-      trap(error instanceof Error ? error : new Error(String(error)), {
-        altErr: new Error('Could not clear chat. Please try again.'),
-      })
-      return
-    }
-
     if (!isCurrentOperation()) {
       return
     }
 
     this.steeredId = null
     this.queueSignal.value = []
+    this.switchingQuickPrompt.value = undefined
+    this.pendingTurn.value = undefined
     this.lookupLoaded = true
-    this.savedConversationId = undefined
+    this.savedConversationId = conversationId
+    this.lastSavedConversationId = conversationId
+    this.currentConversationIdSignal.value = conversationId
 
     let startingFreshConversation = false
     const startFreshConversation = () => {
@@ -438,10 +778,11 @@ class SessionController implements ZookeeperSessionController {
         this.actor.send({
           type: ZookeeperManagerTransitions.CacheSetupAndConnect,
           refParentSend: this.actor.send,
-          conversationId: undefined,
+          conversationId,
         })
         this.isClearingChatSignal.value = false
         this.reconcileReconnect(this.actor.getSnapshot())
+        onSwitched?.()
       })
     }
 
@@ -463,7 +804,9 @@ class SessionController implements ZookeeperSessionController {
       return this.disposal ?? Promise.resolve()
     }
 
+    this.thumbnailRender?.abort()
     this.active = false
+    this.lifetime.abort()
     this.clearOperationGeneration += 1
     this.continueCheckGeneration += 1
     this.clearReconnectTimer()
@@ -479,15 +822,7 @@ class SessionController implements ZookeeperSessionController {
       window.removeEventListener('online', this.handleOnline)
     }
 
-    if (this.wasPromptRunning) {
-      this.wasPromptRunning = false
-      this.deps.billing.send({ type: BillingTransition.UsageEnded })
-      this.deps.billing.send({
-        type: BillingTransition.Update,
-        apiToken: this.apiToken,
-      })
-    }
-    zookeeperPromptRunningSignal.value = false
+    this.updateBilling(false)
     this.legacyHistory.finishPending()
     const workerDisposal = this.legacyFileRequestProcessor
       .dispose()
@@ -521,53 +856,74 @@ class SessionController implements ZookeeperSessionController {
       : undefined
   }
 
-  private getProject(): Project | undefined {
-    return this.getZdsProject()?.projectIORefSignal.value
+  private getProject(): Project {
+    return (
+      this.getZdsProject()?.projectIORefSignal.value ?? this.projectReference
+    )
+  }
+
+  private projectInputs(fallback?: QueuedProjectContext) {
+    const live = this.getReadyZdsProject()
+    if (live) return { ...projectContextFor(live, this.deps.kclManager), live }
+    if (fallback && !this.getZdsProject())
+      return { ...fallback, live: undefined }
+  }
+
+  private collectFiles(
+    { project, path, fileNames }: QueuedProjectContext,
+    contents: string
+  ) {
+    return collectProjectFiles({
+      fileOperations: this.deps.fileOperations,
+      selectedFileContents: contents,
+      selectedFilePath: path,
+      fileNames,
+      projectContext: project,
+    })
   }
 
   private async process(
-    prompt: string,
-    mode: MlCopilotModeId | undefined,
-    attachments: File[],
-    isCurrent = () => true
+    message: QueuedPrompt,
+    isCurrent: () => boolean
   ): Promise<boolean> {
-    const zdsProject = this.getReadyZdsProject()
-    if (!zdsProject) {
-      return false
-    }
-    const project = zdsProject.projectIORefSignal.value
-    const loaderFile = zdsProject.executingFileEntry.value
-
-    const kclManager = this.deps.kclManager
-    const editorCode = kclManager.code
-    const editorPath = kclManager.path
-    const selections = kclManager.modelingState?.context.selectionRanges ?? null
+    const context = this.projectInputs(message.context)
+    if (!context) return false
+    const { text: prompt, mode, attachments, quickConversationId } = message
+    const {
+      live: zdsProject,
+      project,
+      file: loaderFile,
+      editor: kclManager,
+      path: editorPath,
+      code: capturedCode,
+    } = context
+    let editorCode = capturedCode ?? ''
+    const selections = zdsProject
+      ? (kclManager.modelingState?.context.selectionRanges ?? null)
+      : null
+    const isValidContext = () =>
+      (zdsProject &&
+        this.isProjectEpochCurrent(
+          zdsProject,
+          loaderFile.path,
+          editorPath,
+          editorCode
+        )) ||
+      (!this.getZdsProject() && message.context !== undefined)
     let projectFiles: Awaited<ReturnType<typeof collectProjectFiles>>
-    let wasmInstance: Awaited<KclManager['wasmInstancePromise']>
+    let wasmInstance: Awaited<ZookeeperSessionEditor['wasmInstancePromise']>
     try {
+      if (!zdsProject) {
+        editorCode = await readTextFile(this.deps.fileOperations, editorPath)
+      }
       const promptInputs = await Promise.all([
-        collectProjectFiles({
-          fileOperations: this.deps.fileOperations,
-          selectedFileContents: editorCode,
-          selectedFilePath: editorPath,
-          fileNames: kclManager.execState.filenames,
-          projectContext: project,
-        }),
+        this.collectFiles(context, editorCode),
         kclManager.wasmInstancePromise,
       ])
       projectFiles = promptInputs[0]
       wasmInstance = promptInputs[1]
     } catch (error: unknown) {
-      if (
-        !this.active ||
-        !isCurrent() ||
-        !this.isProjectEpochCurrent(
-          zdsProject,
-          loaderFile.path,
-          editorPath,
-          editorCode
-        )
-      ) {
+      if (!this.active || !isCurrent() || !isValidContext()) {
         return false
       }
       return Promise.reject(error)
@@ -576,17 +932,21 @@ class SessionController implements ZookeeperSessionController {
     if (
       !this.active ||
       !isCurrent() ||
-      !this.isProjectEpochCurrent(
-        zdsProject,
-        loaderFile.path,
-        editorPath,
-        editorCode
-      ) ||
+      !isValidContext() ||
       !this.isReadyForPrompt(snapshot)
     ) {
       return false
     }
 
+    if (
+      quickConversationId &&
+      snapshot.context.conversationId !== quickConversationId
+    ) {
+      return Promise.reject(
+        new Error('The quick prompt conversation has changed.')
+      )
+    }
+    this.markPendingTurn(snapshot, message)
     this.userStoppedTurn = false
     this.autoResumeAttemptedForTurn = false
     this.actor.send({
@@ -599,8 +959,8 @@ class SessionController implements ZookeeperSessionController {
         content: editorCode,
       },
       projectFiles,
-      selections,
-      artifactGraph: kclManager.artifactGraph,
+      selections: this.getReadyZdsProject() === zdsProject ? selections : null,
+      artifactGraph: zdsProject ? kclManager.artifactGraph : new Map(),
       kclManager,
       engineCommandManager: kclManager.engineCommandManager,
       wasmInstance,
@@ -610,12 +970,102 @@ class SessionController implements ZookeeperSessionController {
     return true
   }
 
+  private markPendingTurn(snapshot: ZookeeperSnapshot, message: QueuedMessage) {
+    const { conversationId, conversation } = snapshot.context
+    if (!conversationId || !conversation) return
+    this.pendingTurn.value = {
+      messageId: message.id,
+      conversationId,
+      exchangeCount: conversation.exchanges.length,
+      summary: summarizePrompt(message.text),
+    }
+    this.updateConversationSignals(snapshot)
+  }
+
+  private updateConversationSignals(snapshot: ZookeeperSnapshot) {
+    if (this.isClearingChatSignal.peek()) return
+
+    const {
+      conversationId: id,
+      conversation,
+      setupFailed,
+      abruptlyClosed,
+    } = snapshot.context
+    this.currentConversationIdSignal.value = id
+    const pending = this.pendingTurn.peek()
+    if (pending) {
+      const sending = snapshot.matches({
+        [ZookeeperManagerStates.Ready]: {
+          [ZookeeperManagerStates.Request]:
+            ZookeeperManagerTransitions.MessageSend,
+        },
+      })
+      if (
+        id !== pending.conversationId ||
+        (conversation &&
+          conversation.exchanges.length > pending.exchangeCount) ||
+        setupFailed ||
+        abruptlyClosed ||
+        (pending.sending && !sending)
+      ) {
+        this.pendingTurn.value = undefined
+      } else if (sending && !pending.sending) {
+        this.pendingTurn.value = { ...pending, sending: true }
+      }
+    }
+    if (!id || !conversation) return
+
+    const details = this.liveConversationDetails.peek()
+    const previous = details.get(id)
+    const { status, question } = this.snapshotConversationState(
+      snapshot,
+      conversation
+    )
+    const prompt = getConversationPromptSummary(conversation)
+    const summary = prompt ?? previous?.summary
+    const exchangeCount = conversation.exchanges.length
+    if (
+      status !== previous?.status ||
+      question !== previous.question ||
+      summary !== previous.summary ||
+      exchangeCount !== previous.exchangeCount
+    ) {
+      this.liveConversationDetails.value = new Map(details).set(id, {
+        status,
+        question,
+        summary,
+        exchangeCount,
+        updatedAt: prompt ? Date.now() : previous?.updatedAt,
+      })
+    }
+  }
+
+  private snapshotConversationState(
+    snapshot: ZookeeperSnapshot,
+    conversation: NonNullable<ZookeeperSnapshot['context']['conversation']>
+  ) {
+    const state = getConversationState(conversation)
+    if (
+      state.status === 'working' &&
+      (snapshot.context.abruptlyClosed ||
+        snapshot.matches(ZookeeperManagerStates.WaitForContinueCheck))
+    ) {
+      state.status = 'interrupted'
+    }
+    return state
+  }
+
   private handleSnapshot(snapshot: ZookeeperSnapshot) {
     if (!this.active) {
       return
     }
+    this.updateConversationSignals(snapshot)
 
     if (snapshot.context.setupFailed) {
+      this.requestedResumeId = undefined
+      for (const message of this.queueSignal.peek()) {
+        if (message.quickConversationId) this.removeQueued(message.id)
+      }
       this.autoResumeAfterDisconnect = false
     } else if (
       snapshot.context.abruptlyClosed &&
@@ -630,12 +1080,64 @@ class SessionController implements ZookeeperSessionController {
     this.refreshCloudProjectFromSnapshot(snapshot)
 
     this.handleLegacyContentUpdates(snapshot)
+    this.refreshDetachedThumbnail(snapshot)
     this.updateBilling(snapshot.context.awaitingResponse)
     this.saveConversationId(snapshot)
+    if (
+      this.requestedResumeId &&
+      snapshot.context.conversationId === this.requestedResumeId &&
+      snapshot.matches(ZookeeperManagerStates.WaitForContinueCheck)
+    ) {
+      this.requestedResumeId = undefined
+      this.resumeInterruptedTurn()
+    }
     this.continueCheck(snapshot)
     this.tryConnectWhenIdle(snapshot)
     this.reconcileReconnect(snapshot)
     this.flushQueue(snapshot)
+  }
+
+  private refreshDetachedThumbnail(snapshot: ZookeeperSnapshot) {
+    if (
+      !this.thumbnailEditPending ||
+      this.legacyFileRequestProcessor.hasPendingRequests
+    )
+      return
+    if (snapshot.context.lastMessageType === 'error') {
+      this.thumbnailEditPending = false
+      return
+    }
+    if (
+      snapshot.context.awaitingResponse ||
+      snapshot.context.lastMessageType !== 'end_of_stream'
+    )
+      return
+    this.thumbnailEditPending = false
+    if (!this.deps.renderBackgroundThumbnail) return
+
+    this.thumbnailRender?.abort()
+    const job = new AbortController()
+    this.thumbnailRender = job
+    const finish = beginProjectThumbnailGeneration(this.projectPath)
+    void this.deps
+      .renderBackgroundThumbnail(this.projectPath, this.apiToken, job.signal)
+      .then(async (bytes) => {
+        if (!bytes || job.signal.aborted) return
+        await this.deps.session
+          .storageFor(this.projectPath)
+          .writeThumbnail(bytes)
+      })
+      .catch((error: unknown) => {
+        if (!job.signal.aborted)
+          console.warn(
+            'Could not refresh the Zookeeper project thumbnail.',
+            error
+          )
+      })
+      .finally(() => {
+        finish()
+        if (this.thumbnailRender === job) this.thumbnailRender = undefined
+      })
   }
 
   /** Remove this path with registry/legacy after the Zookeeper tool rollout. */
@@ -653,37 +1155,31 @@ class SessionController implements ZookeeperSessionController {
   }
 
   private refreshCloudProjectFromSnapshot(snapshot: ZookeeperSnapshot) {
-    const projectId = this.getProject()?.cloudProjectId
     const project = this.getProject()
-    if (!projectId || !project) return
-    const storage = this.deps.session.storageFor(project.path)
     const change = snapshot.context.cloudProjectChange
-    let refresh = false
-    if (change && change !== this.lastCloudChange) {
-      this.lastCloudChange = change
-      if (
-        change.projectId === projectId &&
-        !this.cloudToolCalls.has(change.callId)
-      ) {
-        this.cloudToolCalls.add(change.callId)
-        refresh = true
-      }
-    }
-    if (!refresh) return
-    const cloudChangeGeneration = ++this.cloudChangeGeneration
+    if (!project.cloudProjectId || !change || change === this.lastCloudChange)
+      return
+    this.lastCloudChange = change
+    if (
+      change.projectId !== project.cloudProjectId ||
+      this.cloudToolCalls.has(change.callId)
+    )
+      return
+
+    this.cloudToolCalls.add(change.callId)
     const generation = this.clearOperationGeneration
     const isCurrent = () =>
       this.active &&
-      this.cloudChangeGeneration === cloudChangeGeneration &&
+      this.cloudRefreshQueue === refresh &&
       this.clearOperationGeneration === generation &&
-      this.getProject()?.cloudProjectId === projectId
-    this.pendingCloudRefreshes += 1
+      this.getProject().cloudProjectId === change.projectId
+    const storage = this.deps.session.storageFor(project.path)
     let filesRefreshed = false
-    this.cloudRefreshQueue = this.cloudRefreshQueue
+    const refresh: Promise<void> = (this.cloudRefreshQueue ?? Promise.resolve())
       .catch(reportRejection)
       .then(async () => {
         if (!isCurrent()) return
-        await storage.refresh(isCurrent, change?.revision)
+        await storage.refresh(isCurrent, change.revision)
         filesRefreshed = true
         if (!isCurrent()) return
         const project = this.getReadyZdsProject()
@@ -694,7 +1190,7 @@ class SessionController implements ZookeeperSessionController {
           !(await this.deps.fileOperations.exists(this.deps.kclManager.path))
         ) {
           const currentProject = this.getProject()
-          if (!isCurrent() || !currentProject) return
+          if (!isCurrent()) return
           if (
             !(await this.deps.fileOperations.exists(
               currentProject.default_file
@@ -717,31 +1213,33 @@ class SessionController implements ZookeeperSessionController {
         )
       })
       .finally(() => {
-        this.pendingCloudRefreshes -= 1
-        if (!this.active || this.pendingCloudRefreshes) return
+        if (this.cloudRefreshQueue !== refresh) return
+        this.cloudRefreshQueue = undefined
+        if (!this.active) return
         const current = this.actor.getSnapshot()
         this.continueCheck(current, this.resumeInterruptedTurnPending)
         this.flushQueue(current)
       })
+    this.cloudRefreshQueue = refresh
   }
 
   private updateBilling(isPromptRunning: boolean) {
-    zookeeperPromptRunningSignal.value = isPromptRunning
     if (isPromptRunning === this.wasPromptRunning) {
       return
     }
 
     this.wasPromptRunning = isPromptRunning
-    if (isPromptRunning) {
-      this.deps.billing.send({ type: BillingTransition.UsageStarted })
-      return
+    const { billing } = this.deps
+    const previous = runningByBilling.get(billing) ?? 0
+    const running = previous + (isPromptRunning ? 1 : -1)
+    if (running) runningByBilling.set(billing, running)
+    else runningByBilling.delete(billing)
+    zookeeperPromptRunningSignal.value = runningByBilling.size > 0
+    if (!previous) billing.send({ type: BillingTransition.UsageStarted })
+    else if (!running) {
+      billing.send({ type: BillingTransition.UsageEnded })
+      billing.send({ type: BillingTransition.Update, apiToken: this.apiToken })
     }
-
-    this.deps.billing.send({ type: BillingTransition.UsageEnded })
-    this.deps.billing.send({
-      type: BillingTransition.Update,
-      apiToken: this.apiToken,
-    })
   }
 
   private saveConversationId(snapshot: ZookeeperSnapshot) {
@@ -763,6 +1261,12 @@ class SessionController implements ZookeeperSessionController {
       .saveProjectConversationId({ projectId, conversationId })
       .then(() => {
         this.lastSavedConversationId = conversationId
+        if (!this.conversationIdsSignal.peek().includes(conversationId)) {
+          this.conversationIdsSignal.value = [
+            ...this.conversationIdsSignal.peek(),
+            conversationId,
+          ]
+        }
       }, reportRejection)
       .finally(() => this.savingConversationIds.delete(conversationId))
     void this.trackPersistence(operation)
@@ -803,17 +1307,24 @@ class SessionController implements ZookeeperSessionController {
       return
     }
 
-    const lookup = this.deps.conversationStore
-      .getProjectConversationId(projectId)
-      .then(finish)
-      .catch((error: unknown) => {
-        if (!this.active || this.lookupLoaded) {
-          return
-        }
-        reportRejection(error)
-        finish(undefined)
-      })
-    void this.trackPersistence(lookup)
+    const applyHistory = (ids: readonly string[]) => {
+      if (!this.active || this.lookupLoaded) return
+      this.conversationIdsSignal.value = ids
+      finish(this.deps.background?.conversationId ?? ids.at(-1))
+    }
+    if (this.deps.background) {
+      applyHistory(this.deps.background.history)
+      return
+    }
+    void this.trackPersistence(
+      this.deps.conversationStore
+        .readHistory(projectId)
+        .then(applyHistory, (error: unknown) => {
+          if (!this.active || this.lookupLoaded) return
+          reportRejection(error)
+          finish(undefined)
+        })
+    )
   }
 
   private tryConnectWhenIdle(snapshot: ZookeeperSnapshot) {
@@ -838,8 +1349,7 @@ class SessionController implements ZookeeperSessionController {
     if (
       !isIdle ||
       snapshot.context.conversation !== undefined ||
-      snapshot.context.abruptlyClosed ||
-      this.getProject() === undefined
+      snapshot.context.abruptlyClosed
     ) {
       return
     }
@@ -883,7 +1393,7 @@ class SessionController implements ZookeeperSessionController {
     if (
       this.continueCheckInFlight ||
       this.legacyFileRequestProcessor.hasPendingRequests ||
-      this.pendingCloudRefreshes > 0
+      this.cloudRefreshQueue
     ) {
       return
     }
@@ -891,9 +1401,6 @@ class SessionController implements ZookeeperSessionController {
     if (!interrupted) {
       this.autoResumeAfterDisconnect = false
       const project = this.getProject()
-      if (!project) {
-        return
-      }
       this.actor.send({
         type: ZookeeperManagerStates.ContinueCheck,
         projectName: project.name,
@@ -908,35 +1415,32 @@ class SessionController implements ZookeeperSessionController {
       return
     }
 
-    const zdsProject = this.getReadyZdsProject()
-    if (!zdsProject) {
-      return
-    }
-    const project = zdsProject.projectIORefSignal.value
+    const context = this.projectInputs(this.lastReadyProjectContext)
+    if (!context) return
+    const { live: zdsProject, project, file, path, editor } = context
+    const isCurrentProject = () =>
+      zdsProject
+        ? this.isProjectEpochCurrent(
+            zdsProject,
+            file.path,
+            path,
+            context.code ?? ''
+          )
+        : this.getZdsProject() === undefined
     this.continueCheckInFlight = true
     const generation = ++this.continueCheckGeneration
-    const loaderFile = zdsProject.executingFileEntry.value
-    const kclManager = this.deps.kclManager
-    const editorCode = kclManager.code
-    const editorPath = kclManager.path
     this.isResumingInterruptedTurnSignal.value = true
-    void collectProjectFiles({
-      fileOperations: this.deps.fileOperations,
-      selectedFileContents: editorCode,
-      selectedFilePath: editorPath,
-      fileNames: kclManager.execState.filenames,
-      projectContext: project,
-    })
+    const files = zdsProject
+      ? this.collectFiles(context, context.code ?? '')
+      : readTextFile(this.deps.fileOperations, path).then((code) =>
+          this.collectFiles(context, code)
+        )
+    void files
       .then((projectFiles) => {
         if (
           !this.active ||
           this.continueCheckGeneration !== generation ||
-          !this.isProjectEpochCurrent(
-            zdsProject,
-            loaderFile.path,
-            editorPath,
-            editorCode
-          ) ||
+          !isCurrentProject() ||
           !this.actor
             .getSnapshot()
             .matches(ZookeeperManagerStates.WaitForContinueCheck)
@@ -951,9 +1455,11 @@ class SessionController implements ZookeeperSessionController {
             ? `cloud:${project.cloudProjectId}`
             : `local:${project.projectId ?? project.path}`,
           projectFiles,
-          engineApiCallId: kclManager.engineCommandManager.apiCallId,
+          engineApiCallId: zdsProject
+            ? editor.engineCommandManager.apiCallId
+            : undefined,
           activeFile: activeFileRelativeToProject({
-            currentFileEntry: loaderFile,
+            currentFileEntry: file,
             applicationProjectDirectory: getParentAbsolutePath(project.path),
           }),
         })
@@ -962,16 +1468,7 @@ class SessionController implements ZookeeperSessionController {
         if (!this.active || this.continueCheckGeneration !== generation) {
           return
         }
-        if (
-          !this.isProjectEpochCurrent(
-            zdsProject,
-            loaderFile.path,
-            editorPath,
-            editorCode
-          )
-        ) {
-          return
-        }
+        if (!isCurrentProject()) return
         this.resumeInterruptedTurnPending = false
         this.continueCheckInFlight = false
         reportRejection(error)
@@ -995,7 +1492,7 @@ class SessionController implements ZookeeperSessionController {
   private isReadyForPrompt(snapshot: ZookeeperSnapshot) {
     return (
       !this.legacyFileRequestProcessor.hasPendingRequests &&
-      this.pendingCloudRefreshes === 0 &&
+      !this.cloudRefreshQueue &&
       snapshot.matches({
         [ZookeeperManagerStates.Ready]: {
           [ZookeeperManagerStates.Request]: S.Await,
@@ -1025,7 +1522,6 @@ class SessionController implements ZookeeperSessionController {
       !this.isReadyForPrompt(snapshot) ||
       this.isClearingChatSignal.peek() ||
       this.activeSubmission !== undefined ||
-      this.getReadyZdsProject() === undefined ||
       this.queueSignal.peek().length === 0
     ) {
       return
@@ -1038,6 +1534,8 @@ class SessionController implements ZookeeperSessionController {
         : queue.findIndex((message) => message.id === this.steeredId)
     const nextIndex = steeredIndex === -1 ? 0 : steeredIndex
     const next = queue[nextIndex]
+    if (!this.getReadyZdsProject() && (this.getZdsProject() || !next.context))
+      return
     const submission = {
       messageId: next.id,
     }
@@ -1045,9 +1543,7 @@ class SessionController implements ZookeeperSessionController {
     let processingFailed = false
 
     void this.process(
-      next.text,
-      next.mode,
-      next.attachments,
+      next,
       () =>
         this.activeSubmission === submission &&
         !this.isClearingChatSignal.peek() &&
@@ -1066,6 +1562,20 @@ class SessionController implements ZookeeperSessionController {
       })
       .catch((error: unknown) => {
         processingFailed = true
+        if (next.quickConversationId) this.removeQueued(next.id)
+        else {
+          this.queueSignal.value = this.queueSignal
+            .peek()
+            .map((message) =>
+              message.id === next.id
+                ? { ...message, preparationFailed: true }
+                : message
+            )
+        }
+        if (this.pendingTurn.peek()?.messageId === next.id) {
+          this.pendingTurn.value = undefined
+          this.updateConversationSignals(this.actor.getSnapshot())
+        }
         reportRejection(error)
       })
       .finally(() => {

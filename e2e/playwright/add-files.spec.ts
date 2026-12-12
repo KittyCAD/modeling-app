@@ -5,7 +5,7 @@ import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 
 test(
   'Home: creates a sample project from the command palette',
-  { tag: ['@web', '@localRenderer'] },
+  { tag: '@web' },
   async ({ page, homePage, cmdBar, editor, toolbar }) => {
     await homePage.projectsLoaded()
     await page.keyboard.press('ControlOrMeta+k')
@@ -24,7 +24,7 @@ test(
   }
 )
 
-test.describe('Local Drive picker', { tag: '@localRenderer' }, () => {
+test.describe('Local Drive picker', () => {
   test(
     'Web: opens the picker and adds a local file',
     { tag: ['@web', '@browsers'] },

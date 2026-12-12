@@ -13,7 +13,6 @@ import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
 import type { EntityType } from '@kittycad/lib'
 import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
-import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import {
   artifactAnnotationsEvent,
@@ -36,7 +35,7 @@ import {
   traverse,
 } from '@src/lang/queryAst'
 import { CommandLogType } from '@src/lang/std/commandLog'
-import { isTopLevelModule, topLevelRange } from '@src/lang/util'
+import { isSketchBlock, isTopLevelModule, topLevelRange } from '@src/lang/util'
 import type {
   ArtifactGraph,
   ExecCallbacks,
@@ -170,10 +169,6 @@ import {
   requestSkipExecution,
 } from '@src/editor/plugins/execution'
 import { fsHistoryExtension } from '@src/editor/plugins/fs'
-import {
-  operationsAnnotation,
-  setOperationsEffect,
-} from '@src/editor/plugins/operations'
 import { sketchCheckpointHistoryEffect } from '@src/editor/plugins/sketchCheckpoints'
 import {
   appSettingsThemeEffect,
@@ -226,6 +221,7 @@ interface ExecuteArgs {
   ast?: Node<Program>
   executionId?: number
   updateThumbnail?: boolean
+  frameScene?: () => Promise<void>
 }
 
 interface EditorFileSave {
@@ -809,7 +805,6 @@ export class KclManager extends File {
     this.execState = emptyState
     this.lastSuccessfulOperations = emptyState.operations
     this.endLiveOperationUpdates()
-    this.dispatchUpdateOperations([])
     this.setArtifactGraphState(emptyState.artifactGraph)
     this.lastExecutedCode = ''
     this.lastSuccessfulCode = ''
@@ -850,13 +845,6 @@ export class KclManager extends File {
     this.lastSuccessfulCode = code
     this.markCodeAsExecuted(code)
     this.setArtifactGraphState(state.artifactGraph)
-    this.dispatchUpdateOperations(
-      getOperationsForCurrentFile({
-        operationsByModule: state.operations,
-        filenames: state.filenames,
-        currentPath: this.path,
-      })
-    )
     this.rustContext
       .adoptExecutedProject(state.defaultPlanes, state.engineSceneGeneration)
       .catch(reportRejection)
@@ -879,7 +867,6 @@ export class KclManager extends File {
     this._liveActiveModuleId.value = null
     this._liveLatestOperationKey.value = null
     this._showLiveOperationsByModule.value = true
-    this.dispatchUpdateOperations([])
   }
 
   private endLiveOperationUpdates() {
@@ -916,13 +903,6 @@ export class KclManager extends File {
             }
           )
           this._liveOperationsByModule.value = operationsByModule
-          this.dispatchUpdateOperations(
-            getOperationsForCurrentFile({
-              operationsByModule,
-              filenames: this.execState.filenames,
-              currentPath: this.path,
-            })
-          )
         } catch (error) {
           // An exception escaping into WASM can strand its async execution.
           // Stop progressive updates for this run and let finalization continue.
@@ -1118,13 +1098,6 @@ export class KclManager extends File {
     this.lastSuccessfulOperations = execState.operations
     this.lastSuccessfulCode = code
     this.markCodeAsExecuted(code)
-    this.dispatchUpdateOperations(
-      getOperationsForCurrentFile({
-        operationsByModule: execState.operations,
-        filenames: execState.filenames,
-        currentPath: this.path,
-      })
-    )
     void this.updateArtifactGraph(execState.artifactGraph)
   }
 
@@ -1515,7 +1488,7 @@ export class KclManager extends File {
             enter: (node) => {
               if (
                 node.type === 'VariableDeclaration' &&
-                node.declaration.init.type === 'SketchBlock'
+                isSketchBlock(node.declaration.init)
               )
                 sketchNames.push(node.declaration.id.name)
             },
@@ -1580,14 +1553,18 @@ export class KclManager extends File {
           })
         }
       } else {
-        await this.executeCode(newCode, executionOptions)
-        if (!isCurrent()) return
-        if (shouldResetCamera) {
-          await resetCameraAfterExecution({
-            sceneInfra: this.sceneInfra,
-            settingsActor: this.systemDeps.settings,
-          })
-        }
+        await this.executeCode(newCode, {
+          ...executionOptions,
+          ...(shouldResetCamera && {
+            frameScene: async () => {
+              if (!isCurrent()) return
+              await resetCameraAfterExecution({
+                sceneInfra: this.sceneInfra,
+                settingsActor: this.systemDeps.settings,
+              })
+            },
+          }),
+        })
       }
     } catch (error) {
       console.error('Error when updating Rust state after user edit:', error)
@@ -2307,18 +2284,6 @@ export class KclManager extends File {
   }
 
   /**
-   */
-  private dispatchUpdateOperations(newOperations: Operation[]) {
-    this.editorView.dispatch({
-      effects: [setOperationsEffect.of(newOperations)],
-      annotations: [
-        operationsAnnotation.of(true),
-        Transaction.addToHistory.of(false),
-      ],
-    })
-  }
-
-  /**
    * Dispatches a CodeMirror state effect to update the AST
    * stored on the current EditorView.
    *
@@ -2483,7 +2448,6 @@ export class KclManager extends File {
     const path = this.path
     let completion: ExecutionCompletionStatus = 'cleanup'
     let completedExecution: KclExecutionDoneDetail | undefined
-    let thumbnailDirectory: string | undefined
     this.scenePreferencesChangedDuringExecution = false
 
     try {
@@ -2599,13 +2563,6 @@ export class KclManager extends File {
       if (execState.engineSceneGeneration !== null) {
         this._engineSceneGeneration.value = execState.engineSceneGeneration
       }
-      this.dispatchUpdateOperations(
-        getOperationsForCurrentFile({
-          operationsByModule: execState.operations,
-          filenames: execState.filenames,
-          currentPath: this.path,
-        })
-      )
 
       if (!isInterrupted) {
         this.sceneInfra.modelingSend({
@@ -2628,8 +2585,8 @@ export class KclManager extends File {
       // Cloud thumbnails join the next editor save or flush after inactivity.
       const project = this.systemDeps.project.peek()
       const isCurrentEntrypoint = () =>
-        !this.closed &&
-        this.path === pathThatExecuted &&
+        isCurrent() &&
+        this.engineCommandManager.connection === connection &&
         this.code === codeThatExecuted &&
         this.systemDeps.project.peek()?.path === project?.path &&
         pathThatExecuted === this.systemDeps.project.peek()?.default_file
@@ -2638,7 +2595,7 @@ export class KclManager extends File {
       if (
         !this.viewHost &&
         args.updateThumbnail !== false &&
-        sourceChanged &&
+        (sourceChanged || args.updateThumbnail === true) &&
         !isInterrupted &&
         errors.length === 0 &&
         project &&
@@ -2648,8 +2605,6 @@ export class KclManager extends File {
           if (isCurrentEntrypoint())
             this.requestProjectThumbnail(project.path, renderedCanvas)
         }
-        if (!this.engineCommandManager.geometryOnly)
-          thumbnailDirectory = project.path
       }
 
       completedExecution = {
@@ -2711,29 +2666,35 @@ export class KclManager extends File {
         this.notifyExecutionCompletion(completion)
         finishExecution()
         if (completedExecution && isCurrent()) {
-          // The local renderer only loads a completed scene while execution is idle.
-          this.dispatchEvent(
-            new CustomEvent<KclExecutionDoneDetail>(
-              KclManagerEvents.ExecutionDone,
-              {
-                detail: completedExecution,
-              }
-            )
-          )
+          try {
+            // Request any local camera reset before the renderer loads the model.
+            // Streamed resets finish here before the engine snapshot is requested.
+            if (
+              args.frameScene &&
+              this.engineCommandManager.connection === connection
+            ) {
+              await args.frameScene()
+            }
+          } finally {
+            if (isCurrent()) {
+              this.dispatchEvent(
+                new CustomEvent<KclExecutionDoneDetail>(
+                  KclManagerEvents.ExecutionDone,
+                  { detail: completedExecution }
+                )
+              )
+            }
+          }
         }
       }
     }
-    if (
-      thumbnailDirectory &&
-      this.path === path &&
-      this.engineCommandManager.connection === connection
-    ) {
+    if (!this.engineCommandManager.geometryOnly && isCurrent()) {
       this.captureProjectThumbnail?.()
     }
   }
 
   /** The editor owns pending frame capture across execution, close and file switches. */
-  requestProjectThumbnail(
+  private requestProjectThumbnail(
     directory: string,
     renderedCanvas?: HTMLCanvasElement
   ) {
@@ -2742,6 +2703,7 @@ export class KclManager extends File {
     this.cancelThumbnailCapture?.()
     const path = this.path
     const code = this.code
+    const connection = this.engineCommandManager.connection
     const session = this.engineCommandManager.engineSessionId
     const generation = this._engineSceneGeneration.value
     const localRenderer = this.sceneInfra.localRenderer
@@ -2749,10 +2711,12 @@ export class KclManager extends File {
       fileOperations: this.systemDeps.fileOperations,
       projectDirectoryWithoutEndingSlash: directory,
       writeThumbnail: this.systemDeps.projectSession?.writeThumbnail,
-      renderedCanvas,
+      source:
+        renderedCanvas ?? (() => this.engineCommandManager.takeSceneSnapshot()),
       isCurrent: () =>
         !this.closed &&
         !this.isExecuting &&
+        this.engineCommandManager.connection === connection &&
         this.sceneSettingsActive.peek() &&
         this.path === path &&
         this.code === code &&
@@ -2836,7 +2800,7 @@ export class KclManager extends File {
   }
   async executeCode(
     newCode = this.codeSignal.value,
-    options: Pick<ExecuteArgs, 'updateThumbnail'> = {}
+    options: Pick<ExecuteArgs, 'updateThumbnail' | 'frameScene'> = {}
   ): Promise<void> {
     const version = this._userDocumentVersion
     const path = this.path
@@ -2868,6 +2832,7 @@ export class KclManager extends File {
       // By clearing the AST we indicate to our callers that there was an issue with execution and
       // the pre-execution state should be restored.
       this.clearAst()
+      await options.frameScene?.()
       return
     }
     clearTimeout(this.executionTimeoutId)

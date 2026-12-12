@@ -727,6 +727,26 @@ export class SceneFixture {
         )
         .toBe(this.expectedLocalRenderer)
     }
+    await this.waitForLocalModelSettled()
+  }
+
+  /**
+   * Waits until the local renderer has loaded the last execution's model and
+   * its faces can be picked. Without the local renderer, there's nothing to
+   * wait for.
+   */
+  private waitForLocalModelSettled = async () => {
+    await expect
+      .poll(
+        () =>
+          this.page.evaluate(
+            () =>
+              window.app.singletons.kclManager.sceneInfra.localRenderer
+                ?.isModelSettled ?? true
+          ),
+        { timeout: 30_000 }
+      )
+      .toBe(true)
   }
 
   /** Wait for a non-empty model to finish execution and initial camera fitting. */
@@ -749,6 +769,7 @@ export class SceneFixture {
         timeout: 30_000,
       })
     }
+    await this.waitForLocalModelSettled()
   }
 
   waitForExecutionDoneAfter = async (
@@ -770,6 +791,7 @@ export class SceneFixture {
         { timeout }
       )
       .toBe(true)
+    await this.waitForLocalModelSettled()
   }
 
   expectPixelColor = async (

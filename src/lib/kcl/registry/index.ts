@@ -1,6 +1,8 @@
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
+import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
+import { observations as projectsInput } from '@src/lib/projectSession/next/contract'
 import { createModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { machineBehaviorExtension } from '@src/lib/kcl/registry/machineBehavior'
 import { streamedSketchPresentation } from '@src/lib/kcl/sketch/streamPresentation'
@@ -51,13 +53,17 @@ import {
   type KclViewExecution,
 } from '@src/lib/kcl/modeling/viewExecution'
 import { createKclExecution } from '@src/lib/kcl/execution/executor'
+import { defineDrawingsView } from '@src/lib/kcl/drawings/registry'
 import { defineVariablesView } from '@src/lib/kcl/registry/variables'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { openKclScene } from '@src/lib/kcl/scene/open'
 import { createKclSession } from '@src/lib/kcl/modeling/session'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
-import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
+import {
+  withProjectShellFeature,
+  withUserFeature,
+} from '@src/lib/projectSession/next/feature'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
@@ -84,6 +90,7 @@ export const kclEditorsExtension = factory({
     render: renderCommands,
     nativeSettings: kclExecutionSettingsFactory,
     sources: projectSourcesExtension,
+    projectsInput,
     settingsInput: settingsInputs,
     auth: authInputs,
     wasmInput: wasmInputs,
@@ -97,6 +104,7 @@ export const kclEditorsExtension = factory({
     render,
     nativeSettings,
     sources,
+    projectsInput,
     settingsInput,
     auth,
     wasmInput,
@@ -136,6 +144,15 @@ export const kclEditorsExtension = factory({
           settingsInput.settingsService.current.value?.current.value.app.theme
             .currentSignal.value ?? Themes.System
         ),
+    })
+    const drawingsView = defineDrawingsView({
+      capability: execution.capability,
+      getExecutors: () => executorsInput.executorsService.required(),
+      getSettings: () => settingsInput.settingsService.required(),
+      getWasm,
+      getToken: () => auth.authService.current.value?.token.peek(),
+      nativeSettings,
+      attachRender: render.attach,
     })
     const modelingView = defineEditorView(({ editor, instance, onDispose }) => {
       const behaviorProvider = modelingInput.modelingBehaviorService.required()
@@ -294,6 +311,13 @@ export const kclEditorsExtension = factory({
             return getWasm()
           },
           render: requestRender,
+          revealSource: createModelingSourceNavigation({
+            editor,
+            editors: editorsInput.editorsService.required(),
+            projects: projectsInput.projectSessionService.current.peek(),
+            files: context.fileOperations,
+            onDispose,
+          }),
           interactions: context.interactions,
         },
         behaviorProvider
@@ -329,6 +353,10 @@ export const kclEditorsExtension = factory({
         contribute(executorCapabilityFacet, () => execution.capability),
         contribute(editorViewsFacet, () => modelingView),
         contribute(editorViewsFacet, () => variablesView),
+        withUserFeature(
+          contribute(editorViewsFacet, () => drawingsView),
+          'drawings'
+        ),
         contribute(editorLanguagesFacet, () => ({
           id: 'kcl',
           matches: '.kcl' as const,
