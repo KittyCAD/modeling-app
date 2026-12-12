@@ -1048,7 +1048,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
                 fileOperations={fileOperations}
               />
             )}
-            <Spinner aria-hidden="true" className="relative" />
+            <Spinner aria-hidden="true" className="relative size-8" />
           </div>
         )
       },
