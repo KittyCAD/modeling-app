@@ -929,7 +929,7 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
       await expect(page.locator('.cm-content')).toHaveText(
         `@settings(defaultLengthUnit = in, kclVersion = 3.0)
 sketch001 = startSketchOn(XZ)
-    |> startProfile(at = [0, 12])
+    |> startProfile(at = [12, 0])
     |> xLine(length = 5) // lin`.replaceAll('\n', '')
       )
 
@@ -1001,7 +1001,7 @@ sketch001 = startSketchOn(XZ)
       await expect(page.locator('.cm-content')).toHaveText(
         `@settings(defaultLengthUnit = in, kclVersion = 3.0)
 sketch001 = startSketchOn(XZ)
-    |> startProfile(at = [0, 12])
+    |> startProfile(at = [12, 0])
     |> xLine(length = 5) // lin`.replaceAll('\n', '')
       )
     })
