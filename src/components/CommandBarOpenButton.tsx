@@ -50,7 +50,7 @@ export const CommandBarOpenButton = memo(function CommandBarOpenButton({
       data-expect-interaction-ms={interactions.commandPaletteOpen.budgetMs}
       data-onboarding-id="command-bar-open-button"
     >
-      <CustomIcon name="command" className="w-5 h-5" />
+      <CustomIcon name="search" className="w-5 h-5" />
       <span>Commands</span>
       {commandPaletteKeybinding && (
         <kbd className="hidden sm:block dark:bg-chalkboard-80 font-mono rounded-sm text-primary/70 dark:text-inherit inline-block px-1">
