@@ -162,11 +162,6 @@ export function HomeHeader({
                   onRefresh()
                 }}
                 disabled={isRefreshing || refreshCoolingDown}
-                disabledReason={
-                  isRefreshing
-                    ? 'Projects are refreshing.'
-                    : 'Wait a moment before refreshing again.'
-                }
                 aria-label="Refresh projects"
                 aria-busy={isRefreshing}
                 className="ml-auto w-6 shrink-0 justify-center border-primary/10 !p-0"
@@ -176,9 +171,7 @@ export function HomeHeader({
                   iconClassName: isRefreshing ? 'animate-spin' : '',
                 }}
               >
-                {!isRefreshing && !refreshCoolingDown && (
-                  <Tooltip position="bottom-right">Refresh projects</Tooltip>
-                )}
+                <Tooltip position="bottom-right">Refresh projects</Tooltip>
               </ActionButton>
             )}
           </div>
