@@ -765,6 +765,8 @@ impl FnData {
             return "extrude(length = ${1:10})".to_owned();
         } else if self.name == "translate" {
             return "translate(x = ${1:0}, y = ${2:0}, z = ${3:0})".to_owned();
+        } else if self.name == "patternCircular3d" {
+            return "patternCircular3d(instances = ${1:4}, axis = [${2:0}, ${3:0}, ${4:1}], center = [${5:0}, ${6:0}, ${7:0}])".to_owned();
         }
         let mut args = Vec::new();
         // LSP reserves tab stop 0 for the final cursor position.
