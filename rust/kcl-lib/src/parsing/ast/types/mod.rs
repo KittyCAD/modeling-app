@@ -2483,7 +2483,7 @@ impl Node<ImportItem> {
                     self.alias = Some(Identifier::new(new_name));
                 }
                 // Return implicit name.
-                Some(self.identifier().to_owned())
+                Some(self.name.name.to_owned())
             }
         }
     }
@@ -5672,6 +5672,25 @@ startSketchOn(XY)
 
 // Above Code
 5
+"#
+        );
+    }
+
+    #[test]
+    fn test_rename_named_import_adds_alias_and_updates_uses() {
+        let code = r#"import height as panelHeight, width from "panel.kcl"
+area = width * panelHeight
+halfWidth = width / 2
+"#;
+        let mut program = parse(code);
+        let pos = code.find("width").unwrap() + 1;
+
+        assert!(program.rename_symbol("span", pos));
+        assert_eq!(
+            program.recast_top(&Default::default(), 0),
+            r#"import height as panelHeight, width as span from "panel.kcl"
+area = span * panelHeight
+halfWidth = span / 2
 "#
         );
     }
