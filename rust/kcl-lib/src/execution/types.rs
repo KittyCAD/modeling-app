@@ -1262,6 +1262,9 @@ impl NumericTypeExt for NumericType {
             }
 
             // Known but incompatible.
+            (Known(UnitType::Count), Known(UnitType::GenericLength)) => {
+                Err(CoercionError::from(val).with_explicit("mm".to_owned()))
+            }
             (Known(_), Known(_)) => Err(val.into()),
 
             // Known and unknown => we assume the rhs, possibly with adjustment
