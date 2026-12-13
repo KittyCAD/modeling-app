@@ -15,7 +15,7 @@ Program(FunctionDeclaration(fn,
 # anonymous function inside a named function
 
 fn outer() {
-  return apply(f = fn() { return 1 })
+  return apply(f = fn() { return value() })
 }
 
 ==>
@@ -23,4 +23,5 @@ fn outer() {
 Program(FunctionDeclaration(fn, VariableDefinition, ParamList,
   Body(ReturnStatement(return, CallExpression(VariableName,
     ArgumentList(LabeledArgument(ArgumentLabel, Equals,
-      FunctionExpression(fn, ParamList, Body(ReturnStatement(return, Number))))))))))
+      FunctionExpression(fn, ParamList, Body(ReturnStatement(return,
+        CallExpression(VariableName, ArgumentList)))))))))))
