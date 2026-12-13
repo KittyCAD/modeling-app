@@ -1764,7 +1764,7 @@ fn function_expr(i: &mut TokenSlice) -> ModalResult<Expr> {
     ignore_whitespace(i);
     let name = opt(binding_name).parse_next(i)?;
     ignore_whitespace(i);
-    let mut result = function_decl.parse_next(i)?;
+    let mut result = function_decl(i, fn_tok.is_some())?;
     // Make the function expression aware of its name.
     result.name = name;
     if fn_tok.is_none() {
@@ -1779,7 +1779,7 @@ fn function_expr(i: &mut TokenSlice) -> ModalResult<Expr> {
 //     const x = arg0 + arg1;
 //     return x
 // }
-fn function_decl(i: &mut TokenSlice) -> ModalResult<Node<FunctionExpression>> {
+fn function_decl(i: &mut TokenSlice, has_fn_keyword: bool) -> ModalResult<Node<FunctionExpression>> {
     let _nesting_guard = ParseContext::enter_nesting(i.as_source_range())?;
 
     fn return_type(i: &mut TokenSlice) -> ModalResult<Node<Type>> {
@@ -1790,7 +1790,7 @@ fn function_decl(i: &mut TokenSlice) -> ModalResult<Node<FunctionExpression>> {
 
     let open = open_paren(i)?;
     let start = open.start;
-    let params = parameters(i)?;
+    let params = parameters(i, has_fn_keyword)?;
     ignore_whitespace(i);
     close_paren(i)?;
     ignore_whitespace(i);
@@ -2914,7 +2914,7 @@ fn declaration(i: &mut TokenSlice) -> ModalResult<BoxNode<VariableDeclaration>> 
             let eq = opt(equals).parse_next(i)?;
             ignore_whitespace(i);
 
-            let val = function_decl
+            let val = (|i: &mut _| function_decl(i, true))
                 .map(|mut func| {
                     // Make the function expression aware of its name.
                     func.name = Some(id.clone());
@@ -4165,12 +4165,12 @@ fn parameter(i: &mut TokenSlice) -> ModalResult<ParamDescription> {
 }
 
 /// Parameters are declared in a function signature, and used within a function.
-fn parameters(i: &mut TokenSlice) -> ModalResult<Vec<Parameter>> {
+fn parameters(i: &mut TokenSlice, has_fn_keyword: bool) -> ModalResult<Vec<Parameter>> {
     // Get all tokens until the next ), because that ends the parameter list.
     let candidates: Vec<_> = separated(0.., parameter, comma_sep)
         .context(expected("function parameters"))
         .parse_next(i)?;
-    opt(comma_sep).parse_next(i)?;
+    let trailing_comma = opt(comma_sep).parse_next(i)?;
 
     // Make sure all those tokens are valid parameters.
     let params: Vec<Parameter> = candidates
@@ -4336,6 +4336,16 @@ fn parameters(i: &mut TokenSlice) -> ModalResult<Vec<Parameter>> {
         )
         .collect::<Result<_, _>>()
         .map_err(|e: CompilationIssue| ErrMode::Backtrack(ContextError::from(e)))?;
+
+    if has_fn_keyword
+        && trailing_comma.is_none()
+        && let Some(mark) = i.first().filter(|t| t.token_type == TokenType::QuestionMark)
+        && params.last().is_some_and(|p| !p.optional() && p.param_type.is_none())
+    {
+        return Err(ErrMode::Cut(
+            CompilationIssue::fatal(mark.as_source_range(), "Place `?` directly after the parameter name.").into(),
+        ));
+    }
 
     // Make sure the only unlabeled parameter is the first one.
     if let Some(param) = params.iter().skip(1).find(|param| !param.labeled) {
@@ -5031,7 +5041,7 @@ e
             return 1
         }"#;
         let tokens = crate::parsing::token::lex(test_program, ModuleId::default()).unwrap();
-        let expr = in_ctx(|| function_decl.parse_next(&mut tokens.as_slice())).unwrap();
+        let expr = in_ctx(|| function_decl(&mut tokens.as_slice(), true)).unwrap();
         assert_eq!(expr.params, vec![]);
         let comment_start = expr.body.body[0].get_comments();
         let comment0 = expr.body.body[1].get_comments();
@@ -5048,7 +5058,7 @@ e
 comment */
 }"#;
         let tokens = crate::parsing::token::lex(test_program, ModuleId::default()).unwrap();
-        let expr = in_ctx(|| function_decl.parse_next(&mut tokens.as_slice())).unwrap();
+        let expr = in_ctx(|| function_decl(&mut tokens.as_slice(), true)).unwrap();
         let comment0 = &expr.body.non_code_meta.non_code_nodes.get(&0).unwrap()[0];
         assert_eq!(comment0.value(), "block\ncomment");
     }
@@ -5106,7 +5116,7 @@ mySk1 = startSketchOn(XY)
             return sg
           }"#;
         let tokens = crate::parsing::token::lex(test_program, ModuleId::default()).unwrap();
-        let _expr = in_ctx(|| function_decl.parse_next(&mut tokens.as_slice())).unwrap();
+        let _expr = in_ctx(|| function_decl(&mut tokens.as_slice(), true)).unwrap();
     }
 
     #[test]
@@ -5117,7 +5127,7 @@ mySk1 = startSketchOn(XY)
             }";
         let module_id = ModuleId::from_usize(1);
         let tokens = crate::parsing::token::lex(test_program, module_id).unwrap();
-        let expr = in_ctx(|| function_decl.parse_next(&mut tokens.as_slice())).unwrap();
+        let expr = in_ctx(|| function_decl(&mut tokens.as_slice(), true)).unwrap();
         assert_eq!(
             expr.body.non_code_meta.start_nodes,
             vec![Node::new(
@@ -5648,7 +5658,7 @@ mySk1 = startSketchOn(XY)
         let test_fn = "(let) => { return 1 }";
         let module_id = ModuleId::from_usize(2);
         let tokens = crate::parsing::token::lex(test_fn, module_id).unwrap();
-        let err = in_ctx(|| function_decl.parse(tokens.as_slice()))
+        let err = in_ctx(|| (|i: &mut _| function_decl(i, true)).parse(tokens.as_slice()))
             .unwrap_err()
             .into_inner();
         let cause = err.cause.unwrap();
@@ -5715,7 +5725,7 @@ mySk1 = startSketchOn(XY)
         ];
         for (i, (input, expected)) in tests.into_iter().enumerate() {
             let tokens = crate::parsing::token::lex(input, ModuleId::default()).unwrap();
-            let actual = in_ctx(|| parameters.parse(tokens.as_slice()));
+            let actual = in_ctx(|| (|i: &mut _| parameters(i, true)).parse(tokens.as_slice()));
             assert!(actual.is_ok(), "could not parse test {i}");
             let actual_ids: Vec<_> = actual.unwrap().into_iter().map(|p| p.identifier.inner.name).collect();
             assert_eq!(actual_ids, expected);
@@ -5729,7 +5739,7 @@ mySk1 = startSketchOn(XY)
         }";
 
         let tokens = crate::parsing::token::lex(input, ModuleId::default()).unwrap();
-        let actual = in_ctx(|| function_decl.parse(tokens.as_slice()));
+        let actual = in_ctx(|| (|i: &mut _| function_decl(i, true)).parse(tokens.as_slice()));
         assert!(actual.is_ok(), "could not parse test function");
     }
 
@@ -6266,6 +6276,20 @@ height = [obj["a"] -1, 0]"#;
         let code = r#"fn foo(x?: string = "default" ) {}"#;
 
         crate::parsing::top_level_parse(code).unwrap();
+    }
+
+    #[test]
+    fn test_misplaced_optional_parameter_marker() {
+        let hint = "Place `?` directly after the parameter name.";
+        for (code, message) in [
+            ("fn foo(x, y, z ? = 12) { return z }", hint),
+            ("f = fn(z ?: number) { return z }", hint),
+            ("out = (x ?)", "Unexpected token: ?"),
+            ("fn foo(x, ? = 12) {}", "Unexpected token: ?"),
+        ] {
+            let mark = code.find('?').unwrap();
+            assert_single_fatal(code, message, mark, mark + 1);
+        }
     }
 
     #[test]
