@@ -87,7 +87,7 @@ export function OpenInDesktopApp({
                   hasIconEnd: true,
                   className:
                     buttonClasses +
-                    ' text-sm border-transparent justify-center dark:bg-transparent',
+                    ' !text-base border-transparent justify-center dark:bg-transparent',
                 })}
                 href={downloadUrl}
                 onClick={openExternalBrowserIfDesktop(downloadUrl)}
