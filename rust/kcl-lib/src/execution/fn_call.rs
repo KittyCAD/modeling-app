@@ -1098,7 +1098,7 @@ fn type_check_params_kw(
                 }
 
                 let source_range = SourceRange::merge(args.unlabeled.iter().map(|(_, a)| a.source_range));
-                exec_state.warn_experimental("array input arguments", source_range);
+                exec_state.warn_experimental("separate arguments instead of a single array", source_range);
                 result.unlabeled = vec![(
                     None,
                     Arg {
