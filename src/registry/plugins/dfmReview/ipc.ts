@@ -8,6 +8,7 @@ export interface DfmCancelRequest {
 
 export interface DfmRunRequest extends DfmCancelRequest {
   archive: string
+  cutterDiameterMm?: number
 }
 
 export interface DfmFaceProvenance {
@@ -24,5 +25,6 @@ export type DfmRunResult =
       featureReport: unknown
       dfmReport: unknown
       faceProvenance: DfmFaceProvenance
+      archiveSha256?: string
     }
   | { ok: false; error: string }

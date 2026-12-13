@@ -157,15 +157,22 @@ test('returns the validated reports and removes the private workspace', async ()
   child.install(writeBundle)
   const invoke = invokeHandlers()
   const sender = new Sender()
-  await expect(invoke(DFM_RUN_CHANNEL, sender, request)).resolves.toEqual({
+  await expect(
+    invoke(DFM_RUN_CHANNEL, sender, { ...request, cutterDiameterMm: 1.5 })
+  ).resolves.toEqual({
     ok: true,
     featureReport,
     dfmReport,
     faceProvenance: { faces },
+    archiveSha256: hash(archive),
   })
-  expect(spawnRunner).toHaveBeenCalledWith(runner, expect.any(Array), {
-    stdio: ['ignore', 'ignore', 'pipe'],
-  })
+  expect(spawnRunner).toHaveBeenCalledWith(
+    runner,
+    [expect.any(String), expect.any(String), '--cutter-diameter-mm=1.5'],
+    {
+      stdio: ['ignore', 'ignore', 'pipe'],
+    }
+  )
   const [input] = spawnRunner.mock.calls[0][1] ?? []
   expect(existsSync(dirname(input))).toBe(false)
   expect(sender.listenerCount('destroyed')).toBe(0)

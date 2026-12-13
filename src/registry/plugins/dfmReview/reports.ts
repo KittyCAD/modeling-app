@@ -104,7 +104,9 @@ export interface ReportRow {
 }
 
 export interface ReviewReports {
+  featureReport: Record<string, unknown>
   dfmReport: Record<string, unknown>
+  faceMap: ReadonlyMap<number, string>
   rows: Record<ReportTab, ReportRow[]>
   summary: Record<ReportTab, string>
   partCoverage: string
@@ -393,6 +395,8 @@ export function parseReviewReports(
   const reported = findingRows.filter((row) => row.category !== ok.label)
   const passed = findingRows.filter((row) => row.category === ok.label)
   return {
+    featureReport,
+    faceMap,
     dfmReport,
     rows: {
       features: [...featureRows, ...coverageRows],

@@ -124,7 +124,10 @@ async function readReports(
     manifest.sha256[DFM_FILE] !== dfmDigest ||
     manifest.face_provenance_sha256 !== sha256(provenanceBytes)
   ) {
-    return { ok: false, error: 'DfM report contents differ from the manifest.' }
+    return {
+      ok: false,
+      error: 'DfM report contents differ from the manifest.',
+    }
   }
 
   const provenance = parseJson(provenanceBytes)
@@ -152,6 +155,7 @@ async function readReports(
     featureReport: parseJson(featureReport),
     dfmReport: parseJson(dfmReport),
     faceProvenance: { faces },
+    archiveSha256: archiveDigest,
   }
 }
 
@@ -159,10 +163,15 @@ function runNative(
   runner: string,
   input: string,
   output: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  cutterDiameterMm?: number
 ): Promise<Error | undefined> {
   return new Promise((resolve) => {
-    const child = spawn(runner, [input, output], {
+    const args = [input, output]
+    if (cutterDiameterMm !== undefined) {
+      args.push(`--cutter-diameter-mm=${cutterDiameterMm}`)
+    }
+    const child = spawn(runner, args, {
       stdio: ['ignore', 'ignore', 'pipe'],
     })
     const stderr = Buffer.alloc(MAX_STDERR_BYTES)
@@ -202,7 +211,8 @@ function runNative(
 async function runDfm(
   runner: string,
   encodedArchive: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  cutterDiameterMm?: number
 ): Promise<DfmRunResult> {
   let work: string | undefined
   let result: DfmRunResult
@@ -219,7 +229,13 @@ async function runDfm(
     const output = join(work, 'reports')
     await writeFile(input, archive, { mode: 0o600, signal })
     signal.throwIfAborted()
-    const failure = await runNative(runner, input, output, signal)
+    const failure = await runNative(
+      runner,
+      input,
+      output,
+      signal,
+      cutterDiameterMm
+    )
     signal.throwIfAborted()
     result = failure
       ? { ok: false, error: failure.message }
@@ -288,6 +304,16 @@ export function register({
       if (!id || !isRecord(request) || typeof request.archive !== 'string') {
         return { ok: false, error: 'Invalid DfM analysis request.' }
       }
+      const cutter = request.cutterDiameterMm
+      if (
+        cutter !== undefined &&
+        (typeof cutter !== 'number' || !Number.isFinite(cutter) || cutter <= 0)
+      ) {
+        return {
+          ok: false,
+          error: 'Cutter diameter must be positive millimeters.',
+        }
+      }
       if (sender.isDestroyed()) {
         return { ok: false, error: 'DfM analysis canceled.' }
       }
@@ -310,7 +336,7 @@ export function register({
       const controller = new AbortController()
       active.runs.set(id, controller)
       try {
-        return await runDfm(runner, request.archive, controller.signal)
+        return await runDfm(runner, request.archive, controller.signal, cutter)
       } finally {
         active.runs.delete(id)
         if (!active.runs.size) {

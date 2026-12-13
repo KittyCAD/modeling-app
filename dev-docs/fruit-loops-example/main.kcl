@@ -1,0 +1,32 @@
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+stockHeight = 14mm
+pocketFloor = 7mm
+
+stockSketch = sketch(on = XY) {
+  e1 = line(start = [var 0mm, var 0mm], end = [var 40mm, var 0mm])
+  e2 = line(start = [var 40mm, var 0mm], end = [var 40mm, var 30mm])
+  e3 = line(start = [var 40mm, var 30mm], end = [var 0mm, var 30mm])
+  e4 = line(start = [var 0mm, var 30mm], end = [var 0mm, var 0mm])
+  coincident([e1.end, e2.start])
+  coincident([e2.end, e3.start])
+  coincident([e3.end, e4.start])
+  coincident([e4.end, e1.start])
+}
+stock = extrude(region(point = [20mm, 15mm], sketch = stockSketch), length = stockHeight)
+
+pocketSketch = sketch(on = offsetPlane(XY, offset = pocketFloor)) {
+  e1 = line(start = [var 10mm, var 8mm], end = [var 30mm, var 8mm])
+  e2 = line(start = [var 30mm, var 8mm], end = [var 30mm, var 22mm])
+  e3 = line(start = [var 30mm, var 22mm], end = [var 10mm, var 22mm])
+  e4 = line(start = [var 10mm, var 22mm], end = [var 10mm, var 8mm])
+  coincident([e1.end, e2.start])
+  coincident([e2.end, e3.start])
+  coincident([e3.end, e4.start])
+  coincident([e4.end, e1.start])
+}
+pocketTool = extrude(region(point = [20mm, 15mm], sketch = pocketSketch), length = 10mm)
+pocketBody = subtract(stock, tools = pocketTool)
+
+hide(stockSketch)
+hide(pocketSketch)

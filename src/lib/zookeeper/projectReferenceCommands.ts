@@ -1,4 +1,5 @@
 import type { ReadonlySignal } from '@preact/signals-core'
+import type { LocalClientCommand } from '@src/lib/zookeeper/localClientCommands'
 import { FILE_EXT, PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
@@ -312,7 +313,8 @@ function projectIdForRequest(
 }
 
 export function createProjectReferenceCommands(deps: {
-  entries: ReadonlySignal<readonly HomeProjectEntry[]>
+  entries?: ReadonlySignal<readonly HomeProjectEntry[]>
+  localCommands?: readonly LocalClientCommand[]
   fileOperations: FileOperationsRegistryService
   getApiToken: () => string
 }): ProjectReferenceCommandTransport {
@@ -320,6 +322,8 @@ export function createProjectReferenceCommands(deps: {
   const projectKeys = new Map<string, string>()
   const revision = 1
   let activeSocket: WebSocket | undefined
+  let localRequests: AbortController | undefined
+  const localCommands = deps.localCommands ?? []
   const gitignoreFs = {
     ...fileOperationsGitignoreFs({
       async readFile(path) {
@@ -338,7 +342,10 @@ export function createProjectReferenceCommands(deps: {
         type: 'update_client_command_schema',
         protocol_version: 1,
         revision,
-        commands,
+        commands: [
+          ...(deps.entries ? commands : []),
+          ...localCommands.map(({ definition }) => definition),
+        ],
       })
     )
   }
@@ -348,7 +355,7 @@ export function createProjectReferenceCommands(deps: {
     if (!key) {
       return undefined
     }
-    return deps.entries.value.find(
+    return deps.entries?.value.find(
       (entry) => entry.id === key && Boolean(entry.localProjectPath)
     )
   }
@@ -356,7 +363,7 @@ export function createProjectReferenceCommands(deps: {
   async function search(args: CommandArgumentsById['projects.search']) {
     const offset = args.offset
     const query = args.query.trim().toLocaleLowerCase()
-    const matches = deps.entries.value.filter(
+    const matches = (deps.entries?.value ?? []).filter(
       (entry) =>
         entry.localProjectPath &&
         (!query ||
@@ -578,9 +585,84 @@ export function createProjectReferenceCommands(deps: {
   return {
     advertise(ws) {
       activeSocket = ws
+      if (localCommands.length) {
+        localRequests?.abort()
+        const requests = new AbortController()
+        localRequests = requests
+        ws.addEventListener('close', () => requests.abort(), { once: true })
+      }
       sendCatalog(ws)
     },
     handleRequest(ws, message) {
+      const frame = isRecord(message) ? message.client_command_request : null
+      if (isRecord(frame)) {
+        const command = localCommands.find(
+          ({ definition }) => definition.id === frame.command_id
+        )
+        if (command) {
+          const signal = localRequests?.signal
+          const token = deps.getApiToken()
+          if (
+            !signal ||
+            activeSocket !== ws ||
+            typeof frame.request_id !== 'string' ||
+            !frame.request_id.length ||
+            frame.request_id.length > 200 ||
+            !Number.isSafeInteger(frame.catalog_revision)
+          ) {
+            return true
+          }
+          const reply = (status: 'succeeded' | 'rejected', data: object) => {
+            if (!signal.aborted && ws.readyState === WebSocket.OPEN) {
+              ws.send(
+                JSON.stringify({
+                  type: 'client_command_response',
+                  request_id: frame.request_id,
+                  catalog_revision: frame.catalog_revision,
+                  ...data,
+                  status,
+                })
+              )
+            }
+          }
+          const run = async () => {
+            if (
+              frame.catalog_revision !== revision ||
+              !isRecord(frame.arguments)
+            ) {
+              return Promise.reject(
+                new Error(
+                  'Use the current command catalog and object arguments.'
+                )
+              )
+            }
+            const result = await command.execute(frame.arguments, signal)
+            if (token !== deps.getApiToken()) {
+              return Promise.reject(
+                new Error('The account changed. Run the command again.')
+              )
+            }
+            if (
+              new TextEncoder().encode(JSON.stringify(result)).byteLength >
+              24 * 1024
+            ) {
+              return Promise.reject(
+                new Error('The result is too large. Request a smaller page.')
+              )
+            }
+            reply('succeeded', { result })
+          }
+          void run().catch((error: unknown) =>
+            reply('rejected', {
+              error:
+                error instanceof Error
+                  ? error.message.slice(0, 1000)
+                  : 'Local command failed.',
+            })
+          )
+          return true
+        }
+      }
       const parsed = parseRequest(message)
       if (!parsed) {
         return false

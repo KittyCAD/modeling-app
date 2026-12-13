@@ -44,6 +44,7 @@ import type { ProjectSessionService } from '@src/registry/contracts/projectSessi
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { CloudProjectToolChange } from '@src/lib/zookeeper/cloudProjectTools'
+import { createFruitLoopsClientCommands } from '@src/registry/plugins/dfmReview/clientCommands'
 import toast from 'react-hot-toast'
 import { NIL as uuidNIL } from 'uuid'
 import { waitFor, type SnapshotFrom, type Subscription } from 'xstate'
@@ -316,13 +317,33 @@ class SessionController implements ZookeeperSessionController {
         fileNames: {},
       }
     }
-    const clientCommands = deps.libraryProjects
-      ? createProjectReferenceCommands({
-          entries: deps.libraryProjects,
-          fileOperations: deps.fileOperations,
-          getApiToken: () => this.apiToken,
-        })
-      : undefined
+    const localCommands =
+      !deps.background &&
+      import.meta.env.VITE_ZDS_DFM_RUNNER &&
+      typeof window !== 'undefined' &&
+      window.electron?.pluginIpc
+        ? createFruitLoopsClientCommands({
+            projectRoot: this.projectPath,
+            getEditor: () => {
+              if (
+                !this.active ||
+                this.legacyFileRequestProcessor?.hasPendingRequests ||
+                this.cloudRefreshQueue
+              )
+                return
+              return this.getReadyZdsProject()?.executingEditor.value
+            },
+          })
+        : undefined
+    const clientCommands =
+      deps.libraryProjects || localCommands
+        ? createProjectReferenceCommands({
+            entries: deps.libraryProjects,
+            localCommands,
+            fileOperations: deps.fileOperations,
+            getApiToken: () => this.apiToken,
+          })
+        : undefined
     this.actor = createZookeeperManagerActor(deps.apiToken, clientCommands)
     this.legacyHistory = this.createEditHistory()
     this.legacyFileRequestProcessor = this.createFileRequestProcessor()
