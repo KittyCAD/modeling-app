@@ -1778,7 +1778,8 @@ pub async fn coincident(exec_state: &mut ExecState, args: Args) -> Result<KclVal
                                     Ok(KclValue::none())
                                 }
                                 (UnsolvedExpr::Known(p1_x), UnsolvedExpr::Known(p1_y)) => {
-                                    if *p0_x != *p1_x || *p0_y != *p1_y {
+                                    if !fixed_points_match(&[p0_x.clone(), p0_y.clone()], &[p1_x.clone(), p1_y.clone()])
+                                    {
                                         return Err(KclError::new_semantic(KclErrorDetails::new(
                                             "Coincident constraint between two fixed points failed since coordinates differ"
                                                 .to_owned(),
@@ -2512,7 +2513,9 @@ struct CoincidentPointInput {
 }
 
 fn fixed_points_match(a: &[TyF64; 2], b: &[TyF64; 2]) -> bool {
-    a[0].unwrap_to_mm() == b[0].unwrap_to_mm() && a[1].unwrap_to_mm() == b[1].unwrap_to_mm()
+    a.iter().zip(b).all(|(x, y)| {
+        (x.unwrap_to_mm() - y.unwrap_to_mm()).abs() <= super::solver::POINT_POINT_2D_COINCIDENT_CHEBYSHEV_TOLERANCE_MM
+    })
 }
 
 fn ty_f64_to_kcl_value(value: TyF64, source_range: crate::SourceRange) -> KclValue {
@@ -5571,6 +5574,58 @@ mod tests {
             .unwrap_or_else(|e| panic!("expected to run, got {e:?} for:\n{code}"));
         assert_close(&solved_line_ends_in_mm(&result, lines, code), expected, code);
         assert_close(&engine_line_ends_in_mm(&result), expected, code);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn coincident_fixed_points_allow_unit_conversion_roundoff() {
+        for (y, same) in [("0mm", true), ("0.000000005mm", true), ("0.00000002mm", false)] {
+            let code = format!(
+                "@settings(kclVersion = 3.0, defaultLengthUnit = mm)
+s = sketch(on = XY) {{
+  a = point(at = [1ft, 0mm])
+  b = point(at = [304.8mm, {y}])
+  p = point(at = [var 304.8mm, var 0mm])
+  coincident([a, b, p])
+}}"
+            );
+            let result = parse_execute(&code).await;
+            if same {
+                result.unwrap();
+            } else {
+                assert!(
+                    result
+                        .err()
+                        .unwrap()
+                        .message()
+                        .contains("at most one fixed point location")
+                );
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn coincident_fixed_pair_compares_physical_positions() {
+        for (order, x, other_x, y, same) in [
+            ("a, b", "1in", "25.4mm", "50.8mm", true),
+            ("b, a", "1in", "25.4mm", "50.8mm", true),
+            ("a, b", "1ft", "304.8mm", "50.8mm", true),
+            ("a, b", "1in", "25.4mm", "51mm", false),
+        ] {
+            let code = format!(
+                "@settings(kclVersion = 3.0, defaultLengthUnit = mm)
+sketch(on = XY) {{
+  a = point(at = [{x}, 2in])
+  b = point(at = [{other_x}, {y}])
+  coincident([{order}])
+}}"
+            );
+            let result = parse_execute(&code).await;
+            if same {
+                result.unwrap();
+            } else {
+                assert!(result.err().unwrap().message().contains("coordinates differ"));
+            }
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]

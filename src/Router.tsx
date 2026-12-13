@@ -1,5 +1,6 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import RootLayout from '@src/Root'
+import { ActionButton } from '@src/components/ActionButton'
 import { CommandBar } from '@src/components/CommandBar/CommandBar'
 import { ErrorPage } from '@src/components/ErrorPage'
 import Loading from '@src/components/Loading'
@@ -227,6 +228,17 @@ export const Router = () => {
                   },
                 ]
               : []),
+            {
+              path: '*',
+              element: (
+                <main className="flex h-screen flex-col items-center justify-center gap-4">
+                  <h1 className="text-4xl font-bold">Page not found</h1>
+                  <ActionButton Element="link" to={PATHS.HOME}>
+                    Go Home
+                  </ActionButton>
+                </main>
+              ),
+            },
           ],
         },
       ]),
