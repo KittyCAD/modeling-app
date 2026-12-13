@@ -2549,7 +2549,7 @@ export fn profileStartY(
   @profile: Sketch,
 ): number(Length) {}
 
-/// Extend the current sketch with a new involute circular curve.
+/// Sketch the curve traced by the end of a taut string unwinding from a base circle, such as the flank of an involute gear tooth.
 ///
 /// This is part of sketch v1 and is deprecated in favor of
 /// [sketch-solve](/docs/kcl-std/modules/std-solver) and the
