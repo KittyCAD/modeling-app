@@ -400,6 +400,11 @@ body002 = clone(body001)
       const initialHeight = await dialog.evaluate(
         (element) => element.getBoundingClientRect().height
       )
+      const more = modelingDialog.advanced
+      await more.click()
+      const expandedHeight = (await dialog.boundingBox())?.height
+      expect(expandedHeight).toBeGreaterThan(initialHeight)
+      await more.click()
       await length.fill('1deg')
       await expect(submit).toBeEnabled()
       await submit.click()
@@ -428,8 +433,8 @@ body002 = clone(body001)
           dialog.evaluate((element) => element.getBoundingClientRect().height)
         )
         .toBeCloseTo(initialHeight)
-      const more = modelingDialog.advanced
       await more.click()
+      expect((await dialog.boundingBox())?.height).toBe(expandedHeight)
       await expect(submit).toBeInViewport()
       await expect(modelingDialog.cancelButton).toBeInViewport()
       await expect(tagStart).toHaveAttribute('placeholder', 'None')
