@@ -6,11 +6,13 @@ export function DisabledControlTooltip({
   label,
   children,
   className,
+  contentClassName,
 }: {
   reason?: string
-  label: string
+  label?: string
   children: ReactNode
   className?: string
+  contentClassName?: string
 }) {
   const id = useId()
 
@@ -27,7 +29,7 @@ export function DisabledControlTooltip({
         {children}
       </div>
       {reason && (
-        <Tooltip id={id} aria-hidden="true">
+        <Tooltip id={id} aria-hidden="true" contentClassName={contentClassName}>
           {reason}
         </Tooltip>
       )}

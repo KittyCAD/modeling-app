@@ -24,6 +24,9 @@ import type {
 } from '@src/registry/contracts/projectExplorer'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
+export const fileOperationPendingReason =
+  'Wait for the current file operation to finish.'
+
 export const StatusDot = () => {
   return <span className="text-primary hue-rotate-90">•</span>
 }
@@ -553,9 +556,7 @@ export const FileExplorerRowElement = ({
       <div style={{ width: '0.5rem' }}></div>
       {Spacer(row.level)}
       {isInteractionDisabled && (
-        <Tooltip position="right">
-          Wait for the current file operation to finish.
-        </Tooltip>
+        <Tooltip position="right">{fileOperationPendingReason}</Tooltip>
       )}
       <CustomIcon
         name={row.icon}

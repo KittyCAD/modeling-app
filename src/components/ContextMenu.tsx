@@ -5,7 +5,6 @@ import {
   memo,
   useCallback,
   useEffect,
-  useId,
   useLayoutEffect,
   useRef,
   useState,
@@ -15,7 +14,7 @@ import { useHotkeys } from 'react-hotkeys-hook'
 
 import type { ActionIconProps } from '@src/components/ActionIcon'
 import { ActionIcon } from '@src/components/ActionIcon'
-import Tooltip from '@src/components/Tooltip'
+import { DisabledControlTooltip } from '@src/components/DisabledControlTooltip'
 import usePlatform from '@src/hooks/usePlatform'
 import { hotkeyDisplay, type HotkeySequence } from '@src/lib/hotkeys'
 
@@ -171,35 +170,27 @@ interface ContextMenuItemProps {
 export function ContextMenuItem(props: ContextMenuItemProps) {
   const { children, icon, onClick, hotkey, disabled } = props
   const platform = usePlatform()
-  const tooltipId = useId()
   const disabledReason = disabled ? props.disabledReason : undefined
 
   return (
-    <button
-      disabled={disabled && !disabledReason}
-      aria-disabled={disabledReason ? true : undefined}
-      aria-describedby={disabledReason ? tooltipId : undefined}
-      data-testid={props['data-testid']}
-      className="flex items-center gap-2 py-1 px-2 cursor-pointer hover:bg-2 border-none text-left aria-disabled:cursor-not-allowed aria-disabled:bg-2/50 aria-disabled:text-2"
-      onClick={(event) => {
-        if (disabled) {
-          event.stopPropagation()
-          return
-        }
-        onClick?.()
-      }}
+    <DisabledControlTooltip
+      label={typeof children === 'string' ? children : undefined}
+      reason={disabledReason}
+      contentClassName="max-w-44 whitespace-normal"
     >
-      {icon && <ActionIcon icon={icon} bgClassName="!bg-transparent" />}
-      <div className="flex-1">{children}</div>
-      {hotkey && (
-        <kbd className="hotkey">{hotkeyDisplay(hotkey, platform)}</kbd>
-      )}
-      {disabledReason && (
-        <Tooltip id={tooltipId} aria-hidden="true">
-          {disabledReason}
-        </Tooltip>
-      )}
-    </button>
+      <button
+        disabled={disabled}
+        data-testid={props['data-testid']}
+        className="flex w-full items-center gap-2 py-1 px-2 cursor-pointer hover:bg-2 border-none text-left"
+        onClick={disabled ? undefined : onClick}
+      >
+        {icon && <ActionIcon icon={icon} bgClassName="!bg-transparent" />}
+        <div className="flex-1">{children}</div>
+        {hotkey && (
+          <kbd className="hotkey">{hotkeyDisplay(hotkey, platform)}</kbd>
+        )}
+      </button>
+    </DisabledControlTooltip>
   )
 }
 

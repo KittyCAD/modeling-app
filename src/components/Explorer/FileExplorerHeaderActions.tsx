@@ -1,3 +1,4 @@
+import { DisabledControlTooltip } from '@src/components/DisabledControlTooltip'
 import { ActionButton } from '@src/components/ActionButton'
 import Tooltip from '@src/components/Tooltip'
 import {
@@ -26,44 +27,49 @@ export const FileExplorerHeaderActions = ({
   onDownloadProject?: () => void
   readOnly?: boolean
 }) => {
-  const createAvailability = {
-    disabled: readOnly,
-    disabledReason: readOnly ? 'This project is read-only.' : undefined,
-  }
+  const createDisabledReason = readOnly
+    ? 'This project is read-only.'
+    : undefined
 
   return (
     <>
-      <ActionButton
-        Element="button"
-        data-testid="create-file-button"
-        aria-label="New file"
-        {...createAvailability}
-        iconStart={{
-          icon: 'filePlus',
-          iconClassName: '!text-current',
-          bgClassName: 'bg-transparent',
-        }}
-        className="!p-0 !bg-transparent hover:text-primary border-transparent hover:border-primary !outline-none"
-        onClick={onCreateFile}
-      >
-        {!readOnly && <Tooltip position="bottom-right">New File...</Tooltip>}
-      </ActionButton>
+      <DisabledControlTooltip label="New file" reason={createDisabledReason}>
+        <ActionButton
+          Element="button"
+          data-testid="create-file-button"
+          aria-label="New file"
+          disabled={readOnly}
+          iconStart={{
+            icon: 'filePlus',
+            iconClassName: '!text-current',
+            bgClassName: 'bg-transparent',
+          }}
+          className="!p-0 !bg-transparent hover:text-primary border-transparent hover:border-primary !outline-none"
+          onClick={onCreateFile}
+        >
+          {!readOnly && <Tooltip position="bottom-right">New File...</Tooltip>}
+        </ActionButton>
+      </DisabledControlTooltip>
 
-      <ActionButton
-        Element="button"
-        data-testid="create-folder-button"
-        aria-label="New folder"
-        {...createAvailability}
-        iconStart={{
-          icon: 'folderPlus',
-          iconClassName: '!text-current',
-          bgClassName: 'bg-transparent',
-        }}
-        className="!p-0 !bg-transparent hover:text-primary border-transparent hover:border-primary !outline-none"
-        onClick={onCreateFolder}
-      >
-        {!readOnly && <Tooltip position="bottom-right">New Folder...</Tooltip>}
-      </ActionButton>
+      <DisabledControlTooltip label="New folder" reason={createDisabledReason}>
+        <ActionButton
+          Element="button"
+          data-testid="create-folder-button"
+          aria-label="New folder"
+          disabled={readOnly}
+          iconStart={{
+            icon: 'folderPlus',
+            iconClassName: '!text-current',
+            bgClassName: 'bg-transparent',
+          }}
+          className="!p-0 !bg-transparent hover:text-primary border-transparent hover:border-primary !outline-none"
+          onClick={onCreateFolder}
+        >
+          {!readOnly && (
+            <Tooltip position="bottom-right">New Folder...</Tooltip>
+          )}
+        </ActionButton>
+      </DisabledControlTooltip>
 
       <ActionButton
         Element="button"
