@@ -183,6 +183,16 @@ mod tests {
     }
 
     #[test]
+    fn get_autocomplete_snippet_shell() {
+        let docs = kcl_doc::walk_prelude();
+        let item = docs.find_by_name("shell").unwrap().to_completion_item().unwrap();
+        assert_eq!(
+            item.insert_text.as_deref(),
+            Some("shell(${1:extrude001}, thickness = ${2:0.5mm}, faces = [${3:END}])")
+        );
+    }
+
+    #[test]
     fn get_autocomplete_snippet_union() {
         let data = kcl_doc::walk_prelude();
         let DocData::Fn(data) = data.find_by_name("union").unwrap() else {
