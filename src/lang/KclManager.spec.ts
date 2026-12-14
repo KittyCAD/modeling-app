@@ -49,9 +49,13 @@ const toastMocks = vi.hoisted(() => ({
 // Headless editor tests must not bootstrap the global browser App.
 vi.mock('@src/lib/boot', () => ({ useApp: vi.fn(), useSingletons: vi.fn() }))
 
-vi.mock('@src/lib/fileSystem/operationErrors', () => ({
-  reportFileOperationError: clientErrorMocks.reportFileOperationError,
-}))
+vi.mock(
+  import('@src/lib/fileSystem/operationErrors'),
+  async (importOriginal) => ({
+    ...(await importOriginal()),
+    reportFileOperationError: clientErrorMocks.reportFileOperationError,
+  })
+)
 vi.mock('react-hot-toast', () => ({
   default: toastMocks,
 }))
