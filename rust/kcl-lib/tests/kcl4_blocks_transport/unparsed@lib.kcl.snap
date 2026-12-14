@@ -1,0 +1,10 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing tests/kcl4_blocks_transport/lib.kcl
+---
+@settings(kclVersion = "4.0-preview")
+
+export type Code = Block
+export fn score(body: Code) {
+  return 2
+}

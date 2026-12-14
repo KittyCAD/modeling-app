@@ -789,6 +789,12 @@ export async function constructZookeeperUserPromptRequest({
     }
   }
 
+  selections = projectFiles.some(
+    (file) => file.type === 'kcl' && file.fileContents.length > 0
+  )
+    ? selections
+    : { graphSelections: [], otherSelections: [] }
+
   const ranges: SourceRangePrompt[] = []
   const selectionReferencePrompt = await buildSelectionReferencePrompt({
     selections,

@@ -1,6 +1,8 @@
+import Tooltip from '@src/components/Tooltip'
 import { ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
 import { CustomIcon } from '@src/components/CustomIcon'
 import {
+  FILE_EXPLORER_DRAG_TYPE,
   type FileExplorerDropData,
   type FileExplorerEntry,
   type FileExplorerRender,
@@ -8,12 +10,14 @@ import {
   type FileExplorerRowContextMenuProps,
   isExternalFileDrag,
   isRowFake,
+  readFileExplorerDropData,
   shouldDroppedEntryBeMoved,
 } from '@src/components/Explorer/utils'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
 import { removeDragPreviewElement, setDragPreview } from '@src/lib/dragPreview'
 import fsZds from '@src/lib/fs-zds'
+import { isDesktop } from '@src/lib/isDesktop'
 import type { MaybePressOrBlur, SubmitByPressOrBlur } from '@src/lib/types'
 import { uuidv4 } from '@src/lib/utils'
 import type {
@@ -21,6 +25,9 @@ import type {
   ProjectExplorerRowContextMenuItemContext,
 } from '@src/registry/contracts/projectExplorer'
 import { useCallback, useEffect, useRef, useState } from 'react'
+
+export const fileOperationPendingReason =
+  'Wait for the current file operation to finish.'
 
 export const StatusDot = () => {
   return <span className="text-primary hue-rotate-90">•</span>
@@ -165,6 +172,11 @@ function FileExplorerRowContextMenu({
         key={item.id}
         data-testid={item.dataTestId}
         disabled={disabled}
+        disabledReason={
+          typeof item.disabledReason === 'function'
+            ? item.disabledReason(context)
+            : item.disabledReason
+        }
         onClick={() => item.onSelect(context)}
       >
         {item.label}
@@ -199,17 +211,23 @@ function FileExplorerRowContextMenu({
         </ContextMenuItem>,
         <ContextMenuItem
           disabled={!isCopying}
+          disabledReason="Copy a file or folder before pasting."
           data-testid="context-menu-paste"
           onClick={onPaste}
         >
           Paste
         </ContextMenuItem>,
-        <ContextMenuItem
-          data-testid="context-menu-open-in-new-window"
-          onClick={onOpenInNewWindow}
-        >
-          Open in new window
-        </ContextMenuItem>,
+        ...(isDesktop()
+          ? [
+              <ContextMenuItem
+                key="open-in-new-window"
+                data-testid="context-menu-open-in-new-window"
+                onClick={onOpenInNewWindow}
+              >
+                Open in new window
+              </ContextMenuItem>,
+            ]
+          : []),
         ...extensionItems,
       ]}
     />
@@ -360,14 +378,28 @@ export const FileExplorerRowElement = ({
   }, [dragPreviewId])
 
   const openingRowRef = useRef<string | null>(null)
+  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const cancelOpening = useCallback(() => {
+    if (openTimerRef.current !== null) {
+      clearTimeout(openTimerRef.current)
+      openTimerRef.current = null
+    }
+    openingRowRef.current = null
+  }, [])
 
   // Clean up any missed drag preview elements
   useEffect(() => {
     return () => {
       removeDragPreviewElem()
-      openingRowRef.current = null
+      cancelOpening()
     }
-  }, [removeDragPreviewElem])
+  }, [cancelOpening, removeDragPreviewElem])
+
+  useEffect(() => {
+    if (row.isOpen || isInteractionDisabled) {
+      cancelOpening()
+    }
+  }, [cancelOpening, isInteractionDisabled, row.isOpen])
 
   const rowElementRef = useRef(null)
   const isSelected =
@@ -411,7 +443,7 @@ export const FileExplorerRowElement = ({
       aria-label={row.name}
       aria-selected={isSelected}
       aria-level={row.level + 1}
-      aria-expanded={row.isFolder && row.isOpen}
+      aria-expanded={row.isFolder ? row.isOpen : undefined}
       onClick={() => {
         if (isInteractionDisabled) {
           return
@@ -450,10 +482,11 @@ export const FileExplorerRowElement = ({
             row.isFolder &&
             openingRowRef.current !== row.key
           ) {
-            // Native dragover repeats before React publishes the opened row.
-            // Opening is a toggle, so the current gesture must issue it once.
             openingRowRef.current = row.key
-            row.onOpen()
+            openTimerRef.current = setTimeout(() => {
+              openTimerRef.current = null
+              row.onOpen()
+            }, 700)
           }
           event.dataTransfer.dropEffect = 'move'
           event.currentTarget.classList.add('bg-primary/10')
@@ -478,7 +511,7 @@ export const FileExplorerRowElement = ({
 
         // Handle internal drag (existing behavior)
         event.currentTarget.classList.remove('bg-primary/10')
-        openingRowRef.current = null
+        cancelOpening()
       }}
       onDragStart={(event) => {
         if (isInteractionDisabled) {
@@ -487,7 +520,7 @@ export const FileExplorerRowElement = ({
         }
         event.dataTransfer.effectAllowed = 'move'
         event.dataTransfer.setData(
-          'json',
+          FILE_EXPLORER_DRAG_TYPE,
           JSON.stringify({
             name: row.name,
             path: row.path,
@@ -501,11 +534,11 @@ export const FileExplorerRowElement = ({
         })
       }}
       onDragEnd={() => {
-        openingRowRef.current = null
+        cancelOpening()
         removeDragPreviewElem()
       }}
       onDrop={(event) => {
-        openingRowRef.current = null
+        cancelOpening()
         if (isInteractionDisabled) {
           return
         }
@@ -516,21 +549,11 @@ export const FileExplorerRowElement = ({
           return
         }
 
-        // Handle internal drag (existing behavior)
-        let droppedData: FileExplorerDropData
-        try {
-          droppedData = JSON.parse(event.dataTransfer.getData('json'))
-          if (!('name' in droppedData) || !('path' in droppedData)) {
-            console.error('malformed drop data: ' + JSON.stringify(droppedData))
-            return
-          }
-        } catch (e) {
-          console.error('invalid JSON in drop event', e)
-          return
-        }
-
-        // Now move the thing!
-        if (shouldDroppedEntryBeMoved(droppedData, row, fsZds.sep)) {
+        const droppedData = readFileExplorerDropData(event.dataTransfer)
+        if (
+          droppedData &&
+          shouldDroppedEntryBeMoved(droppedData, row, fsZds.sep)
+        ) {
           row.onDrop({ src: droppedData })
         }
 
@@ -539,6 +562,9 @@ export const FileExplorerRowElement = ({
     >
       <div style={{ width: '0.5rem' }}></div>
       {Spacer(row.level)}
+      {isInteractionDisabled && (
+        <Tooltip position="right">{fileOperationPendingReason}</Tooltip>
+      )}
       <CustomIcon
         name={row.icon}
         className="inline-block w-4 text-current mr-1"

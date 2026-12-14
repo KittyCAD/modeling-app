@@ -1,3 +1,5 @@
+import legacyProjectSession from '@src/lib/projectSession/registry/legacy'
+import { projectRouteCommands } from '@src/lib/projectSession/registry/routeCommands'
 import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
@@ -19,7 +21,10 @@ export const createProjectSessionExtension = (
       create: ({ files }) => {
         const service = createProjectSessionService(files.operations)
         return {
-          items: [provide(projectSessionService, service)],
+          items: [
+            provide(projectSessionService, service),
+            projectRouteCommands(service),
+          ],
           dispose: service.closeProject,
         }
       },
@@ -28,6 +33,7 @@ export const createProjectSessionExtension = (
   )
 
 export default [
+  legacyProjectSession,
   createProjectSessionExtension(),
   withProjectShellFeature(projectSourcesExtension, 'project-sources'),
 ]
