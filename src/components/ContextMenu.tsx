@@ -134,7 +134,7 @@ export const ContextMenu = memo(function ContextMenu({
         <Dialog.Backdrop className="fixed z-10 inset-0" />
         <Dialog.Panel
           ref={dialogRef}
-          className={`w-52 max-w-full max-h-screen overflow-y-auto fixed bg-chalkboard-10 dark:bg-chalkboard-90
+          className={`w-52 max-w-full max-h-screen overflow-x-hidden overflow-y-auto fixed bg-chalkboard-10 dark:bg-chalkboard-90
           border border-solid border-chalkboard-10 dark:border-chalkboard-90 rounded
           shadow-lg backdrop:fixed backdrop:inset-0 backdrop:bg-primary ${className}`}
           style={{
