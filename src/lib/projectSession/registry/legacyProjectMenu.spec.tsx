@@ -9,7 +9,7 @@ import {
 } from '@src/registry/contracts/projectSession'
 import type { Project } from '@src/lib/project'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
-import getDesktopAppExtension from '@src/registry/extensions/getDesktopApp'
+import getDesktopAppExtension from '@src/lib/getDesktopApp/registry'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { contribute, provide, Registry, type InputOf } from 'plankton'
 import { signal } from '@preact/signals-core'

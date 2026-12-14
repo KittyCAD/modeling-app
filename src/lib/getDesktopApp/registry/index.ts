@@ -8,7 +8,7 @@ import {
   HomeGetDesktopApp,
   ProjectMenuGetDesktopApp,
   ProjectMenuOpenInDesktopApp,
-} from './GetDesktopApp'
+} from '@src/lib/getDesktopApp/GetDesktopApp'
 
 const isWeb = () => !isDesktop()
 const getDesktopAppExtension = [
