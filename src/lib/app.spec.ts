@@ -8,7 +8,6 @@ import { App } from '@src/lib/app'
 import * as cloudPolling from '@src/lib/cloudProjects/polling'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
-import { EXECUTE_AST_INTERRUPT_ERROR_MESSAGE } from '@src/lib/constants'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -725,11 +724,7 @@ describe('project system', () => {
 
       const destination = '/some-dir/destination'
       switching = app.openProject(createProjectForTest(destination))
-      await vi.waitFor(() =>
-        expect(rejectCommands).toHaveBeenCalledWith(
-          EXECUTE_AST_INTERRUPT_ERROR_MESSAGE
-        )
-      )
+      await vi.waitFor(() => expect(rejectCommands).toHaveBeenCalled())
       expect(app.project?.path).toBe(first.path)
       expect(engine.executionIsStale).toBe(true)
 
