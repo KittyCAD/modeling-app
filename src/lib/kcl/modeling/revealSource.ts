@@ -1,10 +1,10 @@
 import { waitForCodeView } from '@src/lib/editors/waitForCodeView'
 import { effect } from '@preact/signals-core'
-import { EditorSelection } from '@codemirror/state'
+import { EditorSelection, type TransactionSpec } from '@codemirror/state'
+import type { EditorView } from '@codemirror/view'
 import { sourceRangeToUtf16 } from '@src/lang/errors'
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
 import type { Editor, EditorsService } from '@src/lib/editors/registry/contract'
-import type { EditorView } from '@codemirror/view'
 import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
 import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
 import { isErr, trap } from '@src/lib/trap'
@@ -109,20 +109,12 @@ export function createModelingSourceNavigation({
             : editors.areaState(instance).value.selected?.id === 'editors.code'
       )
       if (!code?.dom.isConnected || request.signal.aborted) return
-      if (!code.state.doc.eq(code.state.toText(source))) {
+      if (!revealKclSourceRange(code, { range, source })) {
         trap(
           new Error('Render the model again to locate the current KCL source.')
         )
         return
       }
-      const [from, to] = sourceRangeToUtf16(range, source)
-      code.dispatch({
-        selection: EditorSelection.range(
-          code.state.toText(source.slice(0, from)).length,
-          code.state.toText(source.slice(0, to)).length
-        ),
-        scrollIntoView: true,
-      })
       if (
         apply &&
         !request.signal.aborted &&
@@ -135,4 +127,23 @@ export function createModelingSourceNavigation({
       if (pending === request) pending = undefined
     }
   }
+}
+
+export function revealKclSourceRange(
+  editor: EditorView,
+  { range, source }: Pick<ModelingSourceLocation, 'range' | 'source'>,
+  annotations?: TransactionSpec['annotations']
+) {
+  const { state } = editor
+  if (!state.doc.eq(state.toText(source))) return false
+  const [from, to] = sourceRangeToUtf16(range, source)
+  editor.dispatch({
+    selection: EditorSelection.range(
+      state.toText(source.slice(0, from)).length,
+      state.toText(source.slice(0, to)).length
+    ),
+    scrollIntoView: true,
+    annotations,
+  })
+  return true
 }

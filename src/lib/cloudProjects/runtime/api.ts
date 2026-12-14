@@ -28,6 +28,7 @@ import type {
   Revision,
 } from '@src/lib/cloudProjects/runtime/types'
 import { isArray } from '@src/lib/utils'
+import { validate as isUuid } from 'uuid'
 
 /** HTTP failure returned by the cloud API request boundary. */
 export class CloudApiError extends CloudStorageError {
@@ -292,6 +293,48 @@ export async function getRemoteProjectVersion(
         ? sceneForRevision(version.scene, version.id)
         : undefined,
   }
+}
+
+export async function downloadRemoteProjectScene(
+  config: CloudApiConfig,
+  projectId: string,
+  scene: RemoteProjectScene,
+  signal: AbortSignal
+) {
+  const { version_id, glb_artifact_id, artifact_graph_id } = scene
+  if (
+    ![projectId, version_id, glb_artifact_id, artifact_graph_id].every(isUuid)
+  )
+    return Promise.reject(new Error('Invalid saved scene artifact IDs.'))
+
+  // One cancellation owns both HTTP bodies, including on a partial failure.
+  const download = new AbortController()
+  const requestSignal = AbortSignal.any([signal, download.signal])
+  return cloudCall(
+    config,
+    async (client) => {
+      const read = (artifact_id: string) =>
+        projects.download_project_artifact({
+          client,
+          id: projectId,
+          version_id,
+          artifact_id,
+        })
+      try {
+        const [glb, graph] = await Promise.all([
+          read(glb_artifact_id).then((response) => response.arrayBuffer()),
+          read(artifact_graph_id).then(
+            async (response): Promise<unknown> => response.json()
+          ),
+        ])
+        requestSignal.throwIfAborted()
+        return { glb, graph }
+      } finally {
+        download.abort()
+      }
+    },
+    { signal: requestSignal }
+  )
 }
 
 export async function getRemoteProjectThumbnailUrl(

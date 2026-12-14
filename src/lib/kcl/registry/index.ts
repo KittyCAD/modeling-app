@@ -19,10 +19,18 @@ const EmptyViewer = lazy(async () => ({
 }))
 
 import { kcl } from '@kittycad/codemirror-lang-kcl'
-import { computed, effect, signal } from '@preact/signals-core'
+import {
+  batch,
+  computed,
+  effect,
+  signal,
+  untracked,
+} from '@preact/signals-core'
 import { editorKclHighlight } from '@src/editor/plugins/theme'
+import { getKclVersion } from '@src/lang/wasm'
 import { observations as authInputs } from '@src/lib/auth/registry/contract'
 import { isAdoptedCloudSource } from '@src/lib/cloudProjects/next/session'
+import { observations as cloudInput } from '@src/lib/cloudProjects/registry/contract'
 import { diagnosticSources } from '@src/lib/editorProblems/registry/contract'
 import { defineEditorArea } from '@src/lib/editors/areas'
 import {
@@ -53,6 +61,7 @@ import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { hasPreviewTools, modelingPreview } from '@src/lib/kcl/modeling/preview'
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
+import { openSavedKclScene } from '@src/lib/kcl/modeling/savedScene'
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { defaultModelingStatusItems } from '@src/lib/kcl/modeling/statusItems'
@@ -124,6 +133,7 @@ export const kclEditorsExtension = factory({
     sources: projectSourcesExtension,
     projectsInput,
     storageInput,
+    cloudInput,
     settingsInput: settingsInputs,
     auth: authInputs,
     wasmInput: wasmInputs,
@@ -146,6 +156,7 @@ export const kclEditorsExtension = factory({
     sources,
     projectsInput,
     storageInput,
+    cloudInput,
     settingsInput,
     auth,
     wasmInput,
@@ -237,8 +248,13 @@ export const kclEditorsExtension = factory({
         diagnostics: ReadonlySignal<readonly FileDiagnostic[]>
       }[]
     >([])
-    function openKclView(host: EditorAreaHost) {
-      const scene = openScene(host, execution.capability)
+    function openKclView(host: EditorAreaHost, needsLiveModel?: () => boolean) {
+      const scene = openScene(
+        host,
+        execution.capability,
+        undefined,
+        needsLiveModel
+      )
       if (isErr(scene)) {
         return scene
       }
@@ -281,14 +297,52 @@ export const kclEditorsExtension = factory({
     const modelingView = defineEditorArea((host) => {
       const { editor, instance, onDispose } = host
       const behaviorProvider = modelingInput.modelingBehaviorService.required()
-      const scene = openKclView(host)
+      const editors = editorsInput.editorsService.required()
+      const opening = editors.openingFor(editor)
+      const projectId = opening?.project.peek().storage?.projectId
+      const cloud = cloudInput.cloudStorageService.current.peek()
+      const source = editor.src.peek()
+      const account = auth.authService.current.peek()?.user.peek()?.id
+      const settings = settingsInput.settingsService.required()
+      const usesLocalRenderer = () =>
+        settings.current.value.modeling.useLocalRenderer.currentSignal.value
+      const savedScene =
+        opening && projectId && cloud && source && untracked(usesLocalRenderer)
+          ? openSavedKclScene({
+              cloud,
+              projectId,
+              source,
+              projectSignal: opening.signal,
+              readInput: () => [
+                cloudInput.cloudStorageService.current.value,
+                auth.authService.current.value?.user.value?.id,
+                editor.src.value,
+                editor.contents.value,
+                sources.revision.value,
+                nativeSettings.legacyExecuteRevision.value,
+                usesLocalRenderer(),
+              ],
+              getLibraryVersion: async () => getKclVersion(await getWasm()),
+              canReuse: () =>
+                Promise.resolve().then(() => isAdoptedCloudSource(editor)),
+              canRetain: () =>
+                !opening.signal.aborted &&
+                cloudInput.cloudStorageService.current.value === cloud &&
+                auth.authService.current.value?.user.value?.id === account &&
+                editor.src.value === source &&
+                usesLocalRenderer(),
+            })
+          : undefined
+      if (savedScene) onDispose(savedScene.dispose)
+      const scene = openKclView(
+        host,
+        () => !savedScene || savedScene.state.value.type === 'live'
+      )
       if (isErr(scene)) {
+        savedScene?.dispose()
         return scene
       }
-      const { executor, settings, session, viewExecution } = scene
-      const opening = editorsInput.editorsService.current
-        .peek()
-        ?.openingFor(editor)
+      const { executor, session, viewExecution, preferences } = scene
       if (opening) {
         const thumbnail = thumbnails.get(opening) ?? {}
         thumbnails.set(opening, thumbnail)
@@ -334,12 +388,19 @@ export const kclEditorsExtension = factory({
         measurement.close()
         physicalAnalysis.close()
       })
-      const requestRender = () => executor.run(execution.capability)
+      const requestRender = () => {
+        if (savedScene?.isCurrent()) return Promise.resolve()
+        return batch(() => {
+          const requested = executor.run(execution.capability)
+          savedScene?.fallBack()
+          return requested
+        })
+      }
       onDispose(render.attach(editor, requestRender))
       const fileOperations = filesInput.fileOperationsService.required()
       const revealSource = createModelingSourceNavigation({
         editor,
-        editors: editorsInput.editorsService.required(),
+        editors,
         projects: projectsInput.projectSessionService.current.peek(),
         files: fileOperations,
         onDispose,
@@ -381,6 +442,9 @@ export const kclEditorsExtension = factory({
           }
         },
         viewExecution,
+        savedScene: savedScene
+          ? { opening: savedScene, preferences, revealSource }
+          : undefined,
         render: requestRender,
         attachCameraViewport: camera.attach,
         cameraShortcuts: camera.shortcuts,

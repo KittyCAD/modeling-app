@@ -27,9 +27,14 @@ const loadPublication = () => import('@src/lib/publishing/publication')
 /** Owns cloud persistence, revision acknowledgments, and the mounted file adapter. */
 export function createCloudProjectsServices(
   paths: IZooDesignStudioFS,
-  config: () => CloudApiConfig
+  config: () => CloudApiConfig,
+  savedSceneLibraryVersion?: () => Promise<string | undefined>
 ) {
-  const fileSystem = createCloudProjectRuntime(paths, config)
+  const fileSystem = createCloudProjectRuntime(
+    paths,
+    config,
+    savedSceneLibraryVersion
+  )
   const history = createCloudVersions(paths, config)
   const { projects } = fileSystem
   const remoteChanges = new Set<(projectId: string) => void>()

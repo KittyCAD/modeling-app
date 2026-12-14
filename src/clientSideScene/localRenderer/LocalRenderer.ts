@@ -46,7 +46,11 @@ import { IntegerIdPicker } from '@src/clientSideScene/localRenderer/IntegerIdPic
 import { HDR_ENV_MAP_URL } from '@src/clientSideScene/localRenderer/maps'
 import { SelectionHighlightRenderer } from '@src/clientSideScene/localRenderer/SelectionHighlightRenderer'
 import { MbdRenderer } from '@src/clientSideScene/localRenderer/mbd/MbdRenderer'
-import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
+import type {
+  LocalRendererHost,
+  LocalSavedModel,
+} from '@src/clientSideScene/localRenderer/host'
+import type { ArtifactGraph } from '@src/lang/wasm'
 import {
   SceneExecutionEvents,
   type SceneExecutionDoneDetail,
@@ -293,6 +297,7 @@ export interface LocalRendererProps {
   backfaceColor: string
   /** isNewModel: the result of a finished execution is now in the scene. */
   onModelLoadSettled?: (isNewModel?: boolean) => void
+  onModelPresented?: () => void
   onRendererFailed?: (failure: LocalRendererFailure) => void
 }
 
@@ -301,6 +306,7 @@ export class LocalRenderer {
   private readonly host: LocalRendererHost
   private readonly settings: RendererSettings
   private readonly onModelLoadSettled: LocalRendererProps['onModelLoadSettled']
+  private readonly onModelPresented: LocalRendererProps['onModelPresented']
   private readonly onRendererFailed: LocalRendererProps['onRendererFailed']
   private gpu: GpuResources | null = null
   /** Undo what this renderer registered elsewhere; dispose() runs them. */
@@ -371,6 +377,9 @@ export class LocalRenderer {
   private initializationFailed = false
   /** The engine scene generation of the model on screen, once it has loaded. */
   private loadedSceneGeneration: number | null = null
+  private requestedSavedModel: LocalSavedModel | undefined
+  private displayedSavedModel: LocalSavedModel | undefined
+  private displayedLiveModel = false
   private modelLoad: Promise<void> | undefined
   private cameraFraming: CameraFraming = {
     phase: 'initial-load',
@@ -422,6 +431,7 @@ export class LocalRenderer {
       defaultPlaneVisibility: { xy: true, xz: true, yz: true },
     }
     this.onModelLoadSettled = props.onModelLoadSettled
+    this.onModelPresented = props.onModelPresented
     this.onRendererFailed = props.onRendererFailed
     this.backfaceColor.value.set(props.backfaceColor)
     const materialPlugin = modelMaterialPlugin(this.backfaceColor, {
@@ -520,6 +530,49 @@ export class LocalRenderer {
     if (!enabled) this.clearHover()
   }
 
+  setSavedModel(saved: LocalSavedModel | undefined) {
+    if (saved === this.requestedSavedModel) return
+    this.requestedSavedModel = saved
+    if (this.displayedSavedModel && this.displayedSavedModel !== saved) {
+      this.clearModel()
+      this.rebuildSelectionTargets()
+    }
+    this.tryLoadSavedModel()
+  }
+
+  private tryLoadSavedModel() {
+    const saved = this.requestedSavedModel
+    if (!saved || !this.gpu || this.displayedLiveModel || this.disposed) return
+    const isCurrent = () =>
+      !this.disposed &&
+      this.requestedSavedModel === saved &&
+      !this.displayedLiveModel
+    void (async () => {
+      const gltf = await this.parseModel(saved.glb)
+      if (!isCurrent()) {
+        disposeObject3D(gltf.scene)
+        return
+      }
+      this.installModel(gltf, saved.artifacts)
+      this.displayedSavedModel = saved
+      await this.frameCamera(false).catch(reportRejection)
+      if (!isCurrent()) return
+      await this.updateModelAnnotations(gltf.scene, saved.artifacts, {})
+      if (!isCurrent()) return
+      const stop = this.subscribeFrames(() => {
+        stop()
+        if (isCurrent()) saved.onFirstFrame()
+      })
+      this.scheduleRender()
+    })().catch((error: unknown) => {
+      if (!isCurrent()) return
+      console.warn('[LocalRenderer] Saved GLB model load failed', error)
+      this.clearModel()
+      this.rebuildSelectionTargets()
+      saved.onFinished()
+    })
+  }
+
   setDefaultPlaneVisibility(visibility: PlaneVisibilityMap) {
     this.settings.defaultPlaneVisibility = { ...visibility }
     this.gpu?.planeRenderer.setDefaultVisibility(visibility)
@@ -598,6 +651,70 @@ export class LocalRenderer {
       return this.getBodyFaces(target)
     }
     return this.targetsByEntityId.get(target.userData.faceUuid) ?? [target]
+  }
+
+  private highlightTarget(target: Mesh | null, filter: readonly EntityType[]) {
+    if (this.hoveredTarget === target) return
+    this.hoveredTarget = target
+    this.gpu?.selectionHighlightRenderer.setHover(
+      this.getHoverTargets(target, filter)
+    )
+    if (this.gpu?.mbdRenderer.setHovered(annotationIdOf(target) ?? null)) {
+      this.invalidateBaseRender()
+    }
+    this.scheduleRender()
+  }
+
+  /** Inspect the cached model without routing interaction through engine commands. */
+  async inspectSavedModel(
+    point: Pick<PointerEvent, 'clientX' | 'clientY'>,
+    hover: boolean
+  ) {
+    const saved = this.displayedSavedModel
+    const camera = this.camera
+    const controls = this.host.sceneInfra.camControls
+    if (
+      !saved?.onSelect ||
+      !camera ||
+      !this.settings.pickingEnabled ||
+      !this.facesPickable ||
+      controls.isDragging ||
+      (hover ? controls.hoverPickingDisabled : controls.wasDragging)
+    )
+      return
+    const { left, top, width, height } = this.container.getBoundingClientRect()
+    if (width <= 0 || height <= 0) return
+    const hoverVersion = hover ? ++this.hoverRequestVersion : 0
+    const selectionVersion = hover ? 0 : ++this.selectionRequestVersion
+    const filter = this.host.selectionFilter.peek()
+    this.prepareDepth()
+    const result = await this.gpu?.integerIdPicker.pick({
+      x: point.clientX - left,
+      y: point.clientY - top,
+      streamWidth: width,
+      streamHeight: height,
+      camera,
+    })
+    if (
+      this.disposed ||
+      this.displayedSavedModel !== saved ||
+      !this.settings.pickingEnabled ||
+      result?.stale ||
+      filter !== this.host.selectionFilter.peek() ||
+      (hover
+        ? hoverVersion !== this.hoverRequestVersion
+        : selectionVersion !== this.selectionRequestVersion)
+    )
+      return
+    const target = result?.target ?? null
+    if (hover) {
+      this.highlightTarget(target, filter)
+      return
+    }
+    const entityId = annotationIdOf(target) ?? geometryIdOf(target) ?? null
+    this.selectedEntityIds = entityId ? [entityId] : []
+    this.updateSelection()
+    saved.onSelect(entityId)
   }
 
   // Refresh everything that depends on what's pickable when the model or filter changes.
@@ -829,24 +946,12 @@ export class LocalRenderer {
       const annotationId = annotationIdOf(target)
       const entityId =
         annotationId ||
-        (typeof target?.userData.edgeUuid === 'string' &&
-          target.userData.edgeUuid) ||
-        (typeof target?.userData.faceUuid === 'string' &&
-          target.userData.faceUuid) ||
+        geometryIdOf(target) ||
         (target && this.gpu?.planeRenderer.planes.has(target.name)
           ? target.name
           : null)
       if (isHover) {
-        if (this.hoveredTarget !== target) {
-          this.hoveredTarget = target
-          this.gpu?.selectionHighlightRenderer.setHover(
-            this.getHoverTargets(target, filter)
-          )
-          if (this.gpu?.mbdRenderer.setHovered(annotationId ?? null)) {
-            this.invalidateBaseRender()
-          }
-          this.scheduleRender()
-        }
+        this.highlightTarget(target, filter)
         return {
           unreliableModelingResponse: {
             type: 'highlight_set_entity',
@@ -935,6 +1040,21 @@ export class LocalRenderer {
   /** Reports that the execution's model has loaded. */
   private settle(isNewModel?: boolean) {
     this.settledVersion = this.executionVersion
+    const presented = this.onModelPresented
+    if (isNewModel !== undefined && presented) {
+      const version = this.executionVersion
+      const stop = this.subscribeFrames(() => {
+        stop()
+        if (
+          !this.disposed &&
+          this.executionVersion === version &&
+          this.isLoadedSceneCurrent() &&
+          !this.host.executing.peek()
+        )
+          presented()
+      })
+      this.scheduleRender()
+    }
     this.onModelLoadSettled?.(isNewModel)
   }
 
@@ -1009,6 +1129,7 @@ export class LocalRenderer {
    */
   isLoadedSceneCurrent() {
     return (
+      !this.displayedSavedModel &&
       this.activeFilePath === this.host.filePath?.() &&
       this.loadedSceneGeneration ===
         (this.host.currentSceneGeneration() ?? this.host.sceneGeneration.peek())
@@ -1295,14 +1416,14 @@ export class LocalRenderer {
   private render(size?: FrameSize) {
     const { camera, gpu } = this
     if (!camera || !gpu) {
-      return
+      return false
     }
     const { renderer, scene, selectionHighlightRenderer } = gpu
     const pixelRatio = size ? 1 : window.devicePixelRatio
     const { width, height } =
       size ?? viewportSize(renderer.domElement, pixelRatio)
     if (width === 0 || height === 0) {
-      return
+      return false
     }
     if (
       renderer.domElement.width !== Math.floor(width * pixelRatio) ||
@@ -1425,6 +1546,7 @@ export class LocalRenderer {
     }
 
     selectionHighlightRenderer.render(camera, !this.executionPreviewModel)
+    return true
   }
 
   subscribeFrames(listener: () => void) {
@@ -1615,8 +1737,7 @@ export class LocalRenderer {
         return
       }
 
-      this.render()
-      this.frameListeners.forEach((listener) => listener())
+      if (this.render()) this.frameListeners.forEach((listener) => listener())
     })
   }
 
@@ -1782,6 +1903,7 @@ export class LocalRenderer {
           ? [command.cmd]
           : []
     if (
+      this.displayedSavedModel ||
       this.executionPreviewEnded ||
       this.host.commands.executionIsStale ||
       this.previewExportUnsupported ||
@@ -2036,6 +2158,8 @@ export class LocalRenderer {
     const { gpu } = this
     this.modelBounds.makeEmpty()
     this.loadedSceneGeneration = null
+    if (this.displayedSavedModel?.onSelect) this.selectedEntityIds = []
+    this.displayedSavedModel = undefined
     this.engineEntityReferences.clear()
     this.bodyFacesById.clear()
     gpu?.integerIdPicker.clearModel()
@@ -2259,6 +2383,7 @@ export class LocalRenderer {
     this.scheduleRender()
 
     this.container.style.opacity = '1'
+    this.tryLoadSavedModel()
     // Models load on ExecutionDone, which this renderer misses if the execution
     // finished before it was created or while initialize() waited for the GPU.
     // So load the current file's finished execution here, in case ExecutionDone
@@ -2350,6 +2475,11 @@ export class LocalRenderer {
       generation !== null && generation !== this.previousSceneGeneration
     this.previousSceneGeneration = generation
     if (!detail.successful) {
+      if (this.displayedSavedModel) {
+        this.clearExecutionPreview()
+        this.settle()
+        return
+      }
       if (sceneChanged) {
         this.gpu?.planeRenderer.updateOffsetPlanes(this.host.artifacts())
         this.syncPlaneScale()
@@ -2452,6 +2582,7 @@ export class LocalRenderer {
     // An empty execution has no GLB to export, but must clear the old model.
     if (this.host.artifacts().size === 0) {
       if (this.nativePreviewBusy) this.stopNativePreviewWorker()
+      this.finishSavedModel()
       this.clearModel()
       this.pickingSuspendedForPreview = false
       this.rebuildSelectionTargets()
@@ -2484,14 +2615,11 @@ export class LocalRenderer {
       }
 
       const bytes = file.contents
-      const gltf = (await this.gltfLoader.parseAsync(
+      const gltf = await this.parseModel(
         bytes.byteLength === bytes.buffer.byteLength
           ? bytes.buffer
-          : bytes.slice().buffer,
-        ''
-      )) as KITTYCAD_GLTF
-      gltf.scene ??= new Group() // A sketch-only model has no scene
-      fillEmptyBrepArrays(gltf)
+          : bytes.slice().buffer
+      )
 
       if (!isCurrent()) {
         // This is an outdated load, a new one is in progress already.
@@ -2501,84 +2629,101 @@ export class LocalRenderer {
 
       if (this.nativePreviewBusy) this.stopNativePreviewWorker()
       const previewFrame = this.capturePreviewFrame()
-      this.clearModel()
-
-      const facePlanes = assignFaceUuids(gltf)
-      this.currentModel = gltf.scene
-      for (const mesh of createRegionMeshes(gltf, this.host.artifacts())) {
-        gltf.scene.add(mesh)
-      }
-      // Before anything is drawn or picked, all at once: coplanar faces get
-      // their own materials, which the batches are made by.
-      try {
-        applyFaceDepthBias(gltf.scene, facePlanes)
-      } catch (error) {
-        // Coplanar faces may flicker, but everything is still drawn.
-        reportRejection(error)
-      }
-      const { gpu } = this
-      const drawnModel = LOCAL_WEBGPU_BATCH_FACES ? new Group() : gltf.scene
-      if (LOCAL_WEBGPU_BATCH_FACES) {
-        drawnModel.name = 'drawn_model'
-        this.drawnModel = drawnModel
-      }
-      gpu?.scene.add(drawnModel)
-
-      gpu?.edgeRenderer.buildEdges(gltf, getBodyEdges(gltf))
-      gpu?.edgeRenderer.addTo(drawnModel)
-      gpu?.sketchLineRenderer.buildEdges(gltf, getSketchSegmentEdges(gltf))
-      gpu?.sketchLineRenderer.addTo(drawnModel)
-      if (LOCAL_WEBGPU_BATCH_FACES) {
-        // The batches are in world space, so the model needs its matrices.
-        gltf.scene.updateMatrixWorld(true)
-        this.mergeFaces()
-      }
-      if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) {
-        // The scene doesn't update matrices in each frame. The model never moves.
-        drawnModel.updateMatrixWorld(true)
-      }
-      // When a new GLB is accepted: build the face lookup from the B-rep.
-      gpu?.mbdRenderer.setGeometry(gltf)
-
-      this.rebuildSelectionTargets()
-      const bounds = new Box3().setFromObject(gltf.scene)
-      // Edges and sketch lines are only in the drawn model.
-      if (drawnModel !== gltf.scene) {
-        bounds.union(new Box3().setFromObject(drawnModel))
-      }
-      this.modelBounds.copy(bounds)
-      this.updateAmbientOcclusionScale(bounds)
+      this.finishSavedModel()
+      const artifacts = this.host.artifacts()
+      this.installModel(gltf, artifacts)
       this.startPreviewCrossfade(previewFrame)
-      this.invalidateBaseRender()
       this.pickingSuspendedForPreview = false
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
       this.nativeFinalModelVersion = version
       const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       if (!isCurrent()) return
-      const model = gltf.scene
-      // Read the annotations, find their anchors in that lookup, lay them out
-      // and build the meshes. Awaited so the project thumbnail includes them.
-      await gpu?.mbdRenderer.update(
-        this.host.artifacts(),
+      await this.updateModelAnnotations(
+        gltf.scene,
+        artifacts,
         this.host.defaultView()
       )
-      // The annotations' label rectangles are pick targets. A cache hit since
-      // this load started keeps the model, so check the model instead of the
-      // execution.
-      if (
-        !this.disposed &&
-        this.currentModel === model &&
-        gpu?.mbdRenderer.getPickTargets().length
-      ) {
-        this.rebuildSelectionTargets()
-        this.invalidateBaseRender()
-      }
       // A newer execution settles its own load.
       if (isCurrent()) {
         this.settle(framed)
       }
     } catch (error) {
       if (isCurrent()) this.handleModelLoadError(error)
+    }
+  }
+
+  private finishSavedModel() {
+    this.displayedLiveModel = true
+    const saved = this.requestedSavedModel
+    this.requestedSavedModel = undefined
+    saved?.onFinished()
+  }
+
+  private async parseModel(bytes: ArrayBuffer) {
+    const gltf = (await this.gltfLoader.parseAsync(bytes, '')) as KITTYCAD_GLTF
+    gltf.scene ??= new Group() // A sketch-only model has no scene
+    fillEmptyBrepArrays(gltf)
+    return gltf
+  }
+
+  private installModel(gltf: KITTYCAD_GLTF, artifacts: ArtifactGraph) {
+    this.clearModel()
+    const facePlanes = assignFaceUuids(gltf)
+    this.currentModel = gltf.scene
+    for (const mesh of createRegionMeshes(gltf, artifacts)) {
+      gltf.scene.add(mesh)
+    }
+    // Before batching, give coplanar faces their own materials.
+    try {
+      applyFaceDepthBias(gltf.scene, facePlanes)
+    } catch (error) {
+      reportRejection(error)
+    }
+    const { gpu } = this
+    const drawnModel = LOCAL_WEBGPU_BATCH_FACES ? new Group() : gltf.scene
+    if (LOCAL_WEBGPU_BATCH_FACES) {
+      drawnModel.name = 'drawn_model'
+      this.drawnModel = drawnModel
+    }
+    gpu?.scene.add(drawnModel)
+
+    gpu?.edgeRenderer.buildEdges(gltf, getBodyEdges(gltf))
+    gpu?.edgeRenderer.addTo(drawnModel)
+    gpu?.sketchLineRenderer.buildEdges(gltf, getSketchSegmentEdges(gltf))
+    gpu?.sketchLineRenderer.addTo(drawnModel)
+    if (LOCAL_WEBGPU_BATCH_FACES) {
+      // The batches use world-space matrices.
+      gltf.scene.updateMatrixWorld(true)
+      this.mergeFaces()
+    }
+    if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) drawnModel.updateMatrixWorld(true)
+    gpu?.mbdRenderer.setGeometry(gltf)
+
+    this.rebuildSelectionTargets()
+    const bounds = new Box3().setFromObject(gltf.scene)
+    if (drawnModel !== gltf.scene) {
+      bounds.union(new Box3().setFromObject(drawnModel))
+    }
+    this.modelBounds.copy(bounds)
+    this.updateAmbientOcclusionScale(bounds)
+    this.invalidateBaseRender()
+  }
+
+  private async updateModelAnnotations(
+    model: Object3D,
+    artifacts: ArtifactGraph,
+    defaultView: Record<string, boolean>
+  ) {
+    const { gpu } = this
+    await gpu?.mbdRenderer.update(artifacts, defaultView)
+    // A native cache hit can keep the model alive across executions.
+    if (
+      !this.disposed &&
+      this.currentModel === model &&
+      gpu?.mbdRenderer.getPickTargets().length
+    ) {
+      this.rebuildSelectionTargets()
+      this.invalidateBaseRender()
     }
   }
 
@@ -2589,7 +2734,7 @@ export class LocalRenderer {
       this.gpu?.integerIdPicker.clearModel()
       this.gpu?.selectionHighlightRenderer.clearModel()
       this.invalidateBaseRender()
-    } else {
+    } else if (!this.displayedSavedModel) {
       this.clearModel()
     }
     this.rebuildSelectionTargets()
@@ -2892,6 +3037,12 @@ function fillEmptyBrepArrays(gltf: KITTYCAD_GLTF) {
 function annotationIdOf(target: Mesh | null) {
   const id = target?.userData.annotationId
   return typeof id === 'string' ? id : undefined
+}
+
+function geometryIdOf(target: Mesh | null) {
+  const data = target?.userData
+  if (typeof data?.edgeUuid === 'string') return data.edgeUuid
+  if (typeof data?.faceUuid === 'string') return data.faceUuid
 }
 
 /** Attach B-rep face IDs to the corresponding glTF primitive meshes. */

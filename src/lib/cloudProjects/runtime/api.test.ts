@@ -10,6 +10,7 @@ import {
   createRemoteProjectLibrary,
   deleteRemoteProjectLibrary,
   downloadRemoteProjectArchive,
+  downloadRemoteProjectScene,
   getRemoteProject,
   getRemoteProjectVersion,
   deleteRemoteProject,
@@ -996,5 +997,74 @@ describe('saved project scenes', () => {
     )
     expect(older.revision).toBe('older-version')
     expect(older.scene).toBeUndefined()
+  })
+
+  const projectId = '00000000-0000-4000-8000-000000000001'
+  const descriptor = {
+    ...scene,
+    version_id: '00000000-0000-4000-8000-000000000002',
+    glb_artifact_id: '00000000-0000-4000-8000-000000000003',
+    artifact_graph_id: '00000000-0000-4000-8000-000000000004',
+  }
+
+  test('downloads both artifacts in parallel from the scene version with the project credentials', async () => {
+    const model = Promise.withResolvers<Response>()
+    const graph = Promise.withResolvers<Response>()
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockReturnValueOnce(model.promise)
+      .mockReturnValueOnce(graph.promise)
+    vi.stubGlobal('fetch', fetchMock)
+    const pending = downloadRemoteProjectScene(
+      config,
+      projectId,
+      descriptor,
+      new AbortController().signal
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const prefix = `${config.baseUrl}/user/projects/${projectId}/versions/${descriptor.version_id}/artifacts`
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      `${prefix}/${descriptor.glb_artifact_id}/contents`,
+      `${prefix}/${descriptor.artifact_graph_id}/contents`,
+    ])
+    for (const [, request] of fetchMock.mock.calls) {
+      expect(request).toMatchObject({ method: 'GET', credentials: 'include' })
+      expect(new Headers(request?.headers).get('authorization')).toBe(
+        'Bearer project-read-token'
+      )
+    }
+    const glb = new Uint8Array([1, 2, 3])
+    model.resolve(new Response(glb))
+    graph.resolve(Response.json({ map: {}, itemCount: 0 }))
+    await expect(pending).resolves.toEqual({
+      glb: glb.buffer,
+      graph: { map: {}, itemCount: 0 },
+    })
+  })
+
+  test('cancels the remaining artifact when one artifact is unavailable', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(
+        async (_url, request) =>
+          new Promise((_, reject) => {
+            request?.signal?.addEventListener(
+              'abort',
+              () => reject(request.signal?.reason),
+              { once: true }
+            )
+          })
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(
+      downloadRemoteProjectScene(
+        config,
+        projectId,
+        descriptor,
+        new AbortController().signal
+      )
+    ).rejects.toMatchObject({ status: 404 })
+    expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true)
   })
 })

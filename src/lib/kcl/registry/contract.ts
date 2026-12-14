@@ -22,6 +22,9 @@ import type { KclViewExecution } from '@src/lib/kcl/modeling/viewExecution'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
+import type { SavedKclSceneOpening } from '@src/lib/kcl/modeling/savedScene'
+import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
+import type { ScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
@@ -108,6 +111,11 @@ export interface ModelingViewRuntime extends ModelingViewContext {
   viewExecution: KclViewExecution
   interactions: ReturnType<typeof createModelingInteractions>
   behavior: Pick<ModelingBehaviorHost, 'presentation' | 'error'>
+  savedScene?: {
+    opening: SavedKclSceneOpening
+    preferences: ScenePresentationPreferences
+    revealSource: (location: ModelingSourceLocation) => Promise<void>
+  }
 }
 export type ModelingStatusItem = {
   id: string
