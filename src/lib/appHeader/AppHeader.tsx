@@ -1,6 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { APP_NAME } from '@src/lib/constants'
-import UserSidebarMenu from '@src/components/UserSidebarMenu'
 import { useApp } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
 import {
@@ -9,7 +8,7 @@ import {
 } from '@src/registry/contracts/appHeader'
 import styles from './AppHeader.module.css'
 
-interface AppHeaderProps extends React.PropsWithChildren {
+interface AppHeaderProps {
   className?: string
   enableMenu?: boolean
   style?: React.CSSProperties
@@ -17,7 +16,6 @@ interface AppHeaderProps extends React.PropsWithChildren {
 }
 
 export const AppHeader = ({
-  children,
   className = '',
   style,
   enableMenu = false,
@@ -25,8 +23,6 @@ export const AppHeader = ({
 }: AppHeaderProps) => {
   useSignals()
   const app = useApp()
-  const { auth } = app
-  const user = auth.useUser()
   const trafficLightsOffset = window.electron?.os.isMac ? 'ml-20' : ''
   const appHeaderItems = app.registry.observe(appHeaderItemsFacet).value
   const leftItems = [
@@ -72,11 +68,9 @@ export const AppHeader = ({
           .map(({ content }) => content)}
       </div>
       <div className="flex items-center gap-2 py-1.5 ml-auto">
-        {children ||
-          appHeaderItems.map(({ id, Component }) => (
-            <Component key={id} app={app} className={appHeaderItemClassName} />
-          ))}
-        <UserSidebarMenu user={user} />
+        {appHeaderItems.map(({ id, Component }) => (
+          <Component key={id} app={app} className={appHeaderItemClassName} />
+        ))}
       </div>
     </header>
   )

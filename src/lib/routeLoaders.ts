@@ -2,7 +2,7 @@ import { batch } from '@preact/signals-core'
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import type { Project as NextProject } from '@src/lib/projectSession/next/types'
 import fsZds from '@src/lib/fs-zds'
-import { authService } from '@src/registry/contracts/auth'
+import { authService } from '@src/lib/auth/registry/contract'
 import {
   cloudStorageService,
   type CloudStorageService,
