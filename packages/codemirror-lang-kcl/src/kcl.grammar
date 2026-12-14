@@ -62,6 +62,7 @@ expression[@isGroup=Expression] {
   ParenthesizedExpression { "(" expression ")" } |
   IfExpression { kw<"if"> expression Body kw<"else"> Body } |
   SketchBlockExpression { kw<"sketch"> ArgumentList Body } |
+  FunctionExpression { kw<"fn"> ParamList Body } |
   CallExpression { expression !call ArgumentList } |
   ArrayExpression { "[" commaSep<expression | IntegerRange { expression !range ".." expression }> "]" } |
   ObjectExpression { "{" commaSep<ObjectProperty> "}" } |
@@ -85,6 +86,7 @@ LabeledArgument { ArgumentLabel Equals expression }
 ArgumentList { "(" commaSep<LabeledArgument | expression> ")" }
 
 type[@isGroup=Type] {
+  UnionType[@dynamicPrecedence=1] { type !logic @extend<LogicOp, "|"> type } |
   TypeName { "::"? identifier ("::" identifier)* } |
   ArrayType { "[" type !member (";" Number "+"?)? "]" } |
   ObjectType { "{" commaSep<ObjectProperty { PropertyName ":" type }> "}" }
