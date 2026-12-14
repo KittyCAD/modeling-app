@@ -24,7 +24,7 @@ test(
   }
 )
 
-test.describe('Local Drive picker', () => {
+test.describe('Local file picker', () => {
   test(
     'Web: opens the picker and adds a local file',
     { tag: ['@web', '@browsers'] },
@@ -42,8 +42,13 @@ test.describe('Local Drive picker', () => {
       const content = await readFile(testsInputPath(fileName), 'utf8')
       await cmdBar.openCmdBar()
       await cmdBar.chooseCommand('Add file to project')
+      const localFileOption = cmdBar.selectOption({
+        name: 'Choose a file from your computer',
+        exact: true,
+      })
+      await expect(localFileOption).toHaveAttribute('aria-selected', 'true')
       const chooserPromise = page.waitForEvent('filechooser')
-      await cmdBar.selectOption({ name: 'Local Drive', exact: true }).click()
+      await cmdBar.currentArgumentInput.press('Enter')
       const chooser = await chooserPromise
       await chooser.setFiles({
         name: fileName,
@@ -95,11 +100,13 @@ test.describe('Local Drive picker', () => {
         )
       )
       await toolbar.openPane(DefaultLayoutPaneID.Code)
-      const code = '@settings(kclVersion = 3.0)\n// Selected from Local Drive\n'
+      const code = '@settings(kclVersion = 3.0)\n// Picked from disk\n'
 
       await toolbar.loadButton.click()
       const chooserPromise = page.waitForEvent('filechooser')
-      await cmdBar.selectOption({ name: 'Local Drive', exact: true }).click()
+      await cmdBar
+        .selectOption({ name: 'Choose a file from your computer', exact: true })
+        .click()
       const chooser = await chooserPromise
       await chooser.setFiles({
         name: 'picked.kcl',
@@ -109,7 +116,7 @@ test.describe('Local Drive picker', () => {
       await expect(cmdBar.currentArgumentInput).toHaveValue('picked.kcl')
       await cmdBar.progressCmdBar()
       await expect(page).toHaveURL(/picked\.kcl$/, { timeout: 15_000 })
-      await editor.expectEditor.toContain('Selected from Local Drive')
+      await editor.expectEditor.toContain('Picked from disk')
     }
   )
 
@@ -128,7 +135,9 @@ test.describe('Local Drive picker', () => {
 
       await page.keyboard.press('ControlOrMeta+k')
       await cmdBar.chooseCommand('Add file to project')
-      await cmdBar.selectOption({ name: 'Local Drive', exact: true }).click()
+      await cmdBar
+        .selectOption({ name: 'Choose a file from your computer', exact: true })
+        .click()
       await tronApp.electron.evaluate(({ dialog }, selectedPath) => {
         const originalOpenDialog = dialog.showOpenDialog.bind(dialog)
         dialog.showOpenDialog = async () => {
