@@ -4717,7 +4717,7 @@ export const modelingMachine = setup({
               direction: 'positive',
             },
           },
-          storage: 'ascii',
+          storage: 'binary',
           // Convert all units to mm since that is what the slicer expects.
           units: 'mm',
           selection: { type: 'default_scene' },
