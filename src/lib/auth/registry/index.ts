@@ -1,4 +1,6 @@
 import { computed, signal } from '@preact/signals-core'
+import accountMenu from '@src/lib/auth/registry/accountMenu'
+import { listAllEnvironmentsWithTokens } from '@src/lib/desktop'
 import {
   clearSessionExpiredNotice,
   sessionExpiredNotice,
@@ -11,10 +13,10 @@ import {
   type AuthSessionExpiredListener,
   authService,
   authSessionExpiredListenersFacet,
-} from '@src/registry/contracts/auth'
+} from '@src/lib/auth/registry/contract'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { runtimeService } from '@src/registry/contracts/runtime'
-import { createAuthOrganizationState } from '@src/registry/extensions/auth/organization'
+import { createAuthOrganizationState } from '@src/lib/auth/registry/organization'
 import { fileOperationsExtension } from '@src/registry/extensions/fileOperations'
 import { observeService } from '@src/registry/inputs'
 import { useSelector } from '@xstate/react'
@@ -71,6 +73,8 @@ export const createAuthExtension = (
         user,
         isLoggedIn,
         organization: organization.state,
+        hasMultipleSignedInEnvironments: async () =>
+          (await listAllEnvironmentsWithTokens(files.operations)).length > 1,
         sessionExpiredNotice,
         clearSessionExpiredNotice,
         useAuthState: () => useSelector(authActor, (state) => state),
@@ -117,4 +121,4 @@ export const createAuthExtension = (
     },
   }) satisfies Factory
 export const authExtension = createAuthExtension()
-export default [authExtension]
+export default [authExtension, accountMenu]
