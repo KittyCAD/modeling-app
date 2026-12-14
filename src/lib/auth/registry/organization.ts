@@ -10,7 +10,7 @@ import { isErr } from '@src/lib/trap'
 import type {
   AuthOrganizationState,
   AuthRegistryService,
-} from '@src/registry/contracts/auth'
+} from '@src/lib/auth/registry/contract'
 import type { RuntimeRegistryService } from '@src/registry/contracts/runtime'
 
 type OrganizationScope = {
