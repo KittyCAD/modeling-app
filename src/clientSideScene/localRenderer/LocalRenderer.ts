@@ -35,6 +35,7 @@ import {
   getSketchSegmentEdges,
 } from '@src/clientSideScene/localRenderer/EdgeRenderer'
 import {
+  getHiddenBodyMeshes,
   getHiddenEdges,
   hidesSameObjects,
 } from '@src/clientSideScene/localRenderer/objectVisibility'
@@ -306,20 +307,16 @@ export class LocalRenderer {
   // Several meshes, since periodic surfaces can be split with one face ID.
   private readonly targetsByEntityId = new Map<string, Mesh[]>()
   private readonly facesByBodyMesh = new Map<number, Mesh[]>()
-  // Filled in by clicks, since the GLB doesn't have the solids' UUIDs: the engine
-  // writes them, but the format crate loses them when it tessellates through
-  // HOOPS (map_topology_uuids only restores edges and faces). Once the GLB has
-  // them, this can go and faces can be matched to their body by that UUID.
+  // Filled in by clicks. The GLB now names the body of each solid (see
+  // getHiddenBodyMeshes), so this could go: a body's faces can be looked up by
+  // that UUID instead.
   private readonly bodyFacesById = new Map<string, Mesh[]>()
   // What is hidden, by engine ID; true means hidden. See showActiveView.
   private hiddenById: Readonly<Record<string, boolean>> = {}
-  // The GLB of currentModel, which edges are rebuilt from when visibility changes.
+  // The GLB of currentModel, which names its bodies and which edges are rebuilt
+  // from when visibility changes.
   private loadedGltf: KITTYCAD_GLTF | null = null
-  // The engine ID of each body of currentModel, by its glTF mesh index. Null
-  // until something is hidden: only then is the engine asked, see getBodyIds.
-  private bodyIds: ReadonlyMap<number, string> | null = null
   private visibilityVersion = 0
-  private visibilityUpdate?: Promise<void>
   private hoveredTarget: Mesh | null = null
   private hoverRequestVersion = 0
   private pointerOverCanvas = false
@@ -1399,14 +1396,7 @@ export class LocalRenderer {
   }
 
   /** Bounds of the visible model geometry and planes, in Z-up millimeters. */
-  async getFitBounds(): Promise<Box3 | undefined> {
-    // A named view can frame the model while its body IDs are still being resolved.
-    const update = this.visibilityUpdate
-    if (update) {
-      await update
-      if (update !== this.visibilityUpdate) return undefined
-    }
-
+  getFitBounds(): Box3 | undefined {
     const modelBounds = new Box3()
     const meshBounds = new Box3()
     for (const root of [this.currentModel, this.drawnModel]) {
@@ -1455,8 +1445,6 @@ export class LocalRenderer {
     this.engineEntityReferences.clear()
     this.bodyFacesById.clear()
     this.loadedGltf = null
-    this.bodyIds = null
-    this.visibilityUpdate = undefined
     gpu?.integerIdPicker.clearModel()
     gpu?.selectionHighlightRenderer.clearModel()
     gpu?.mbdRenderer.clear()
@@ -1532,17 +1520,13 @@ export class LocalRenderer {
     return this.hiddenById[id] === true
   }
 
-  private hasHiddenObjects() {
-    return Object.values(this.hiddenById).some(Boolean)
-  }
-
   // After the active named view changes: shows only what it doesn't hide.
   private showActiveView() {
     const hiddenById = this.host.hiddenById()
     // Unknown after a failed run: the engine also keeps what it shows.
     if (hiddenById && !hidesSameObjects(hiddenById, this.hiddenById)) {
       this.hiddenById = hiddenById
-      this.visibilityUpdate = this.refreshVisibility().catch(reportRejection)
+      this.refreshVisibility().catch(reportRejection)
     }
   }
 
@@ -1551,41 +1535,6 @@ export class LocalRenderer {
       this.host.artifacts(),
       this.hiddenById
     )
-  }
-
-  /**
-   * The engine ID of each body of the model, by its glTF mesh index. The GLB
-   * doesn't have them yet (see bodyFacesById), so the engine is asked which body
-   * one face of each is on.
-   */
-  private async getBodyIds(model: Object3D) {
-    const faceIdByBody = new Map<number, string>()
-    model.traverse(({ userData }) => {
-      const { bodyMeshIndex, faceUuid } = userData
-      if (
-        typeof bodyMeshIndex === 'number' &&
-        typeof faceUuid === 'string' &&
-        !faceIdByBody.has(bodyMeshIndex)
-      ) {
-        faceIdByBody.set(bodyMeshIndex, faceUuid)
-      }
-    })
-    const bodies = [...faceIdByBody]
-    const references = await Promise.allSettled(
-      bodies.map(([, faceId]) => this.getEngineEntityReference(faceId))
-    )
-    const bodyIds = new Map<number, string>()
-    references.forEach((result, index) => {
-      if (result.status === 'rejected') {
-        reportRejection(result.reason)
-      } else if (
-        result.value?.type === 'face' &&
-        result.value.topology_fallback
-      ) {
-        bodyIds.set(bodies[index][0], result.value.topology_fallback.parent_id)
-      }
-    })
-    return bodyIds
   }
 
   /**
@@ -1598,12 +1547,7 @@ export class LocalRenderer {
     if (!gpu || !currentModel || !gltf) {
       return
     }
-    const hiddenBodies = new Set<number>()
-    for (const [bodyMeshIndex, id] of this.bodyIds ?? []) {
-      if (this.isHidden(id)) {
-        hiddenBodies.add(bodyMeshIndex)
-      }
-    }
+    const hiddenBodies = getHiddenBodyMeshes(gltf, this.hiddenById)
     currentModel.traverse((object) => {
       const { isSketchRegion, sketchId, bodyMeshIndex } = object.userData
       if (object instanceof Mesh && isSketchRegion) {
@@ -1640,13 +1584,6 @@ export class LocalRenderer {
     }
     this.updateOffsetPlanes()
     this.syncPlaneScale()
-    if (model && this.bodyIds === null && this.hasHiddenObjects()) {
-      const bodyIds = await this.getBodyIds(model)
-      if (version !== this.visibilityVersion || model !== this.currentModel) {
-        return
-      }
-      this.bodyIds = bodyIds
-    }
     this.applyModelVisibility()
     this.rebuildSelectionTargets()
     this.invalidateBaseRender()
@@ -1925,12 +1862,6 @@ export class LocalRenderer {
       )) as KITTYCAD_GLTF
       gltf.scene ??= new Group() // A sketch-only model has no scene
       fillEmptyBrepArrays(gltf)
-      const facePlanes = assignFaceUuids(gltf)
-      // Asked for before the old model goes, so hidden bodies never show.
-      const bodyIds =
-        isCurrent() && this.hasHiddenObjects()
-          ? await this.getBodyIds(gltf.scene)
-          : null
 
       if (!isCurrent()) {
         // This is an outdated load, a new one is in progress already.
@@ -1940,9 +1871,9 @@ export class LocalRenderer {
 
       this.clearModel()
 
+      const facePlanes = assignFaceUuids(gltf)
       this.currentModel = gltf.scene
       this.loadedGltf = gltf
-      this.bodyIds = bodyIds
       for (const mesh of createRegionMeshes(gltf, this.host.artifacts())) {
         gltf.scene.add(mesh)
       }
@@ -1983,10 +1914,6 @@ export class LocalRenderer {
       this.updateAmbientOcclusionScale(bounds)
       this.invalidateBaseRender()
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
-      if (this.bodyIds === null && this.hasHiddenObjects()) {
-        // Something was hidden while the model loaded.
-        this.visibilityUpdate = this.refreshVisibility().catch(reportRejection)
-      }
       const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       if (!isCurrent()) return
       const model = gltf.scene

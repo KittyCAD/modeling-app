@@ -84,6 +84,7 @@ type RendererInternals = {
   scheduleRender(): void
   gpu: FakeGpu | null
   currentModel: Group | null
+  loadedGltf: KITTYCAD_GLTF | null
   drawnFaces: DrawnFaces | null
   targetsByEntityId: Map<string, Mesh[]>
   loadedSceneGeneration: number | null
@@ -702,11 +703,28 @@ describe('local GLB loading', () => {
       throw new Error('Missing face')
     }
     const near = far.clone()
-    near.userData = { bodyMeshIndex: 1, faceUuid: 'near-face' }
-    far.userData.faceUuid = 'far-face'
+    near.userData = { bodyMeshIndex: 1 }
     far.position.x = 100
     model.add(near)
     model.updateMatrixWorld(true)
+    const brep =
+      f.state.loadedGltf?.userData.gltfExtensions
+        ?.KITTYCAD_boundary_representation
+    if (!brep) {
+      throw new Error('Missing B-rep')
+    }
+    brep.solids = [
+      {
+        shells: [],
+        mesh: 0,
+        extras: { KITTYCAD: { material: 0, uuid: 'far' } },
+      },
+      {
+        shells: [],
+        mesh: 1,
+        extras: { KITTYCAD: { material: 0, uuid: 'near' } },
+      },
+    ]
     Object.assign(f.manager.execState, {
       namedViews: {
         batch: {
@@ -726,44 +744,16 @@ describe('local GLB loading', () => {
         filenames: {},
       },
     })
-    const lookup = Promise.withResolvers<undefined>()
-    f.manager.engineCommandManager.sendSceneCommand.mockImplementation(
-      async ({ cmd }) => {
-        await lookup.promise
-        return {
-          resp: {
-            type: 'modeling',
-            data: {
-              modeling_response: {
-                type: 'query_entity_type',
-                data: {
-                  reference: {
-                    type: 'face',
-                    face_id: cmd.entity_id,
-                    topology_fallback: {
-                      parent_id: cmd.entity_id === 'far-face' ? 'far' : 'near',
-                      primitive_index: 0,
-                    },
-                  },
-                },
-              },
-            },
-          },
-        }
-      }
-    )
 
     activeViewSignal.value = { name: 'Front', moduleKey: 'Main' }
-    const fit = controls.zoomToFit({ padding: 0 })
-    lookup.resolve(undefined)
-    await fit
+    await controls.zoomToFit({ padding: 0 })
     expect(controls.target.x).toBe(500)
     const nearDistance = controls.camera.position.distanceTo(controls.target)
     expect(far.visible).toBe(false)
     expect(f.state.drawnFaces?.faces).toEqual([near])
 
     activeViewSignal.value = { name: 'Empty', moduleKey: 'Main' }
-    expect(await f.renderer.getFitBounds()).toBeUndefined()
+    expect(f.renderer.getFitBounds()).toBeUndefined()
     expect(f.state.drawnFaces?.faces).toEqual([])
 
     activeViewSignal.value = 'kclDefault'
@@ -948,11 +938,11 @@ describe('local GLB loading', () => {
     if (!model) throw new Error('Missing model')
     model.scale.setScalar(0.001)
 
-    const boundsWithPlanes = await f.renderer.getFitBounds()
+    const boundsWithPlanes = f.renderer.getFitBounds()
     expect(f.renderer.hasVisibleDefaultPlanes).toBe(true)
     f.renderer.setDefaultPlaneVisibility({ xy: false, xz: false, yz: false })
     expect(f.renderer.hasVisibleDefaultPlanes).toBe(false)
-    const modelBounds = await f.renderer.getFitBounds()
+    const modelBounds = f.renderer.getFitBounds()
     expect(modelBounds?.getSize(new Vector3()).length()).toBeLessThan(
       boundsWithPlanes?.getSize(new Vector3()).length() ?? 0
     )

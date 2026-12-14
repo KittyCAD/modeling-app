@@ -12,6 +12,23 @@ export function hidesSameObjects(
   )
 }
 
+// The glTF meshes of hidden bodies. Each body has its own mesh, which its B-rep
+// solid names along with the body's engine ID.
+export function getHiddenBodyMeshes(
+  gltf: KITTYCAD_GLTF,
+  hiddenById: Readonly<Record<string, boolean>>
+) {
+  const hidden = new Set<number>()
+  const brep = gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
+  for (const { mesh, extras } of brep?.solids ?? []) {
+    const id = extras?.KITTYCAD?.uuid
+    if (id && hiddenById[id] === true) {
+      hidden.add(mesh)
+    }
+  }
+  return hidden
+}
+
 /**
  * Returns the indices of the B-rep edges that belong to hidden bodies and hidden sketches, so they can be left out when the edge lines are rebuilt.
  *

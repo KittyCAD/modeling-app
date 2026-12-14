@@ -53,6 +53,8 @@ type KITTYCAD_GLTF_SOLID = {
   extras: {
     KITTYCAD: {
       material: number
+      // The body's engine ID.
+      uuid: string
     }
   }
 }
