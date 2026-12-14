@@ -1,3 +1,4 @@
+import { modelActionMetadata } from '@src/lib/kcl/modeling/modelActions'
 import type {
   AxisDirectionPair,
   EntityType,
@@ -33,8 +34,6 @@ import type {
 import { isKclCommandValue } from '@src/lib/commandUtils'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
-  EXPORT_MODEL_ICON,
-  EXPORT_MODEL_LABEL,
   KCL_AXIS_X,
   KCL_AXIS_Y,
   KCL_AXIS_Z,
@@ -456,10 +455,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     },
   ],
   Export: {
-    displayName: EXPORT_MODEL_LABEL,
+    ...modelActionMetadata.Export,
     forceCommandBar: true,
-    description: 'Export the current model.',
-    icon: EXPORT_MODEL_ICON,
     needsReview: true,
     args: {
       type: {
@@ -635,10 +632,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
   },
   Make: {
     hide: 'web',
-    displayName: 'Make',
-    description:
-      'Export the current part and send to a 3D printer on the network.',
-    icon: 'printer3d',
+    ...modelActionMetadata.Make,
     needsReview: true,
     args: {
       machine: {
