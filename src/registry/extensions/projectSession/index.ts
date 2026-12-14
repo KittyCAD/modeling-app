@@ -10,7 +10,6 @@ import {
   PROJECT_SETTINGS_FILE_NAME,
   ASK_TO_OPEN_QUERY_PARAM,
   PROJECT_ID_QUERY_PARAM,
-  EXECUTE_AST_INTERRUPT_ERROR_MESSAGE,
 } from '@src/lib/constants'
 import {
   PATHS,
@@ -286,9 +285,7 @@ export const projectSessionExtension = defineFactory({
           path,
           options.projectPath ?? current?.path ?? fsZds.dirname(path)
         )
-        engineConnectionInputs.engineConnectionService.current.value?.manager.rejectAllModelingCommands(
-          EXECUTE_AST_INTERRUPT_ERROR_MESSAGE
-        )
+        engineConnectionInputs.engineConnectionService.current.value?.manager.rejectAllModelingCommands()
         if (editor) {
           if (editor.path && editor.path !== path) editor.resetForFileSwitch()
           editor.isExecuting = false

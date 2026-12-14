@@ -1,3 +1,4 @@
+import { isExecutionInterruption } from '@src/lang/executionInterruption'
 import type { NativeContextHost } from '@src/lib/rustContext/nativeHost'
 import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
@@ -8,7 +9,6 @@ import { KCLError } from '@src/lang/errors'
 import {
   executionDiagnosticMessages,
   executionWarningMessages,
-  isInterruptedKclExecution,
 } from '@src/lib/kcl/logs/diagnosticMessages'
 import { getSettingsAnnotation } from '@src/lang/queryAst'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
@@ -176,7 +176,11 @@ export async function createKclRuntime(
         // Unexpected command-drain rejections use the legacy Logs fallback.
         Effect.tapError((error) =>
           Effect.sync(() => {
-            if (!disposed && !(error instanceof KCLError))
+            if (
+              !disposed &&
+              !(error instanceof KCLError) &&
+              !isExecutionInterruption(error)
+            )
               logs.value = [String(error)]
           })
         )
@@ -205,6 +209,10 @@ export async function createKclRuntime(
         Effect.suspend(() => {
           const failure = Cause.squash(cause)
           if (isErr(failure)) return Effect.fail(failure)
+          if (isExecutionInterruption(failure))
+            return Effect.fail(
+              new DOMException('Modeling execution interrupted', 'AbortError')
+            )
           const error = errFromErrWithOutputs(failure)
           if (!disposed)
             state.value = {
@@ -221,7 +229,7 @@ export async function createKclRuntime(
           if (
             !disposed &&
             error instanceof KCLError &&
-            !isInterruptedKclExecution(error)
+            !isExecutionInterruption(error)
           )
             logs.value = executionDiagnosticMessages([error])
         })
@@ -257,6 +265,9 @@ export async function createKclRuntime(
           ({ stopTracking, started }, exit) =>
             Effect.sync(() => {
               const successful = Exit.isSuccess(exit)
+              const isInterrupted =
+                Exit.isFailure(exit) &&
+                isExecutionInterruption(Cause.squash(exit.cause))
               clearInterval(elapsedTimer)
               executionElapsedMs.value = performance.now() - started
               if (!disposed) failed.value = !successful
@@ -269,8 +280,8 @@ export async function createKclRuntime(
                     {
                       detail: {
                         successful,
-                        isInterrupted: false,
-                        hasErrors: !successful,
+                        isInterrupted,
+                        hasErrors: !successful && !isInterrupted,
                       },
                     }
                   )

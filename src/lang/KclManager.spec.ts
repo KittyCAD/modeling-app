@@ -26,7 +26,6 @@ import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import fsZds from '@src/lib/fs-zds'
 import { posix } from '@chainner/node-path'
 import { KCLError } from '@src/lang/errors'
-import { EXECUTE_AST_INTERRUPT_ERROR_MESSAGE } from '@src/lib/constants'
 import { Connection } from '@src/lib/engineConnection/connection'
 import { File } from '@src/lib/projectSession'
 import { EDITOR_SAVE_DEBOUNCE_MS } from '@src/lib/constants'
@@ -283,7 +282,9 @@ async function startInterruptibleEditorExecution() {
           await unwind.promise
           const partial = emptyExecState()
           throw new KCLError(
-            'engine',
+            failure instanceof DOMException && failure.name === 'AbortError'
+              ? 'execution_interrupted'
+              : 'engine',
             String(failure),
             [0, 0, 0],
             [],
@@ -317,7 +318,7 @@ async function startInterruptibleEditorExecution() {
     publishedGenerations,
     maximumActive: () => maximumActive,
     async dispose() {
-      manager.rejectAllModelingCommands(EXECUTE_AST_INTERRUPT_ERROR_MESSAGE)
+      manager.rejectAllModelingCommands()
       unwind.resolve(undefined)
       latest.resolve(finalState)
       await Promise.allSettled([
@@ -2007,6 +2008,37 @@ describe('KclManager resolved views', () => {
       codeRef: { range: [0, 0, 0], nodePath: { steps: [] }, pathToNode: [] },
     }
   }
+
+  it('leaves edited code unexecuted when pending engine commands lose their connection', async () => {
+    const done = vi.fn()
+    kclManager.addEventListener(KclManagerEvents.ExecutionDone, done)
+    setEditorBuffer(kclManager, 'answer = 42')
+    vi.spyOn(nativeContext, 'execute').mockResolvedValueOnce(
+      createSceneGraphDelta([])
+    )
+    vi.spyOn(
+      kclManager.rustContext,
+      'waitForAllEngineModelingCommands'
+    ).mockRejectedValueOnce([
+      {
+        success: false,
+        errors: [
+          {
+            error_code: 'connection_problem',
+            message: 'Socket closed during execution',
+          },
+        ],
+      },
+    ])
+    await kclManager.executeAst({ ast: createEmptyAst() })
+    expect(kclManager.lastSuccessfulCode).not.toBe('answer = 42')
+    expect(kclManager.logs).toEqual([])
+    expect(done.mock.calls[0][0].detail).toMatchObject({
+      successful: false,
+      isInterrupted: true,
+      hasErrors: false,
+    })
+  })
 
   it('notifies renderer consumers only after execution becomes idle', async () => {
     const executionStates: boolean[] = []

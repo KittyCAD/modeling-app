@@ -43,7 +43,9 @@ async function runtime(
   hooks: Partial<
     Pick<
       Parameters<typeof createKclRuntime>[1],
-      'trackExecution' | 'waitForAllModelingCommands'
+      | 'trackExecution'
+      | 'waitForAllModelingCommands'
+      | 'sendModelingCommandFromWasm'
     >
   > = {}
 ) {
@@ -345,6 +347,41 @@ it.each(['execute', 'drain'] as const)(
     })
   }
 )
+
+it('reports a transport abort as an interrupted execution without a KCL diagnostic', async () => {
+  const model = await runtime(wasm, createSettings(), [], {
+    sendModelingCommandFromWasm: async () => {
+      throw new DOMException('Disconnected', 'AbortError')
+    },
+  })
+  const done = vi.fn()
+  model.events.addEventListener(SceneExecutionEvents.ExecutionDone, done)
+  await expect(
+    model.execute(snapshot('@settings(kclVersion = 3.0)\nanswer = 1'))
+  ).rejects.toMatchObject({
+    kind: 'execution_interrupted',
+  })
+  expect(model.logs.peek()).toEqual([])
+  expect(done.mock.calls[0][0].detail).toMatchObject({
+    successful: false,
+    isInterrupted: true,
+    hasErrors: false,
+  })
+})
+
+it('shows an unexpected transport failure even when its message mentions teardown', async () => {
+  const model = await runtime(wasm, createSettings(), [], {
+    sendModelingCommandFromWasm: async () => {
+      throw new Error(
+        'no connection to send on, connection manager called tearDown()'
+      )
+    },
+  })
+  await expect(
+    model.execute(snapshot('@settings(kclVersion = 3.0)\nanswer = 1'))
+  ).rejects.toMatchObject({ kind: 'engine' })
+  expect(model.logs.peek()).toEqual([expect.stringContaining('tearDown')])
+})
 
 it('retains partial native error output while releasing execution tracking', async () => {
   const stopTracking = vi.fn()
