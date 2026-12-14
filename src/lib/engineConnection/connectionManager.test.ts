@@ -1,4 +1,3 @@
-import { previewFormat } from '@src/lang/std/artifactGraph'
 const reportClientError = vi.hoisted(() => vi.fn())
 
 vi.mock('@src/lib/clientErrors', async (importOriginal) => {
@@ -7,7 +6,6 @@ vi.mock('@src/lib/clientErrors', async (importOriginal) => {
 })
 
 import type { ModelingCmdReq } from '@kittycad/lib'
-import type RustContext from '@src/lib/rustContext'
 import type * as ClientErrorsModule from '@src/lib/clientErrors'
 import type {
   BatchResponse,
@@ -247,24 +245,6 @@ function pendingWasmCommand(manager: ConnectionManager, requestId: string) {
 
 describe('ConnectionManager', () => {
   it.each([false, true])(
-    'opts into parallel exports when a preview scheduler is attached (%s)',
-    async (preview) => {
-      const manager = createConnectionManager()
-      const send = vi.fn()
-      addConnectedState(manager).send = send
-      if (preview) manager.executionBatchPreview = vi.fn()
-      const { response, acknowledgement } = pendingWasmCommand(manager, 'begin')
-      expect(send.mock.calls[0][0].cmd).toEqual({
-        type: 'begin_execution',
-        enable_render: true,
-        ...(preview ? { enable_parallel_export: true } : {}),
-      })
-      manager.createMessageHandler()(acknowledgement)
-      await response
-    }
-  )
-
-  it.each([false, true])(
     'retains ordinary exports but releases ephemeral native snapshots (native=%s)',
     async (native) => {
       const manager = createConnectionManager()
@@ -273,13 +253,19 @@ describe('ConnectionManager', () => {
       const cmd = {
         type: 'export' as const,
         entity_ids: [],
-        format: previewFormat,
+        format: {
+          type: 'gltf',
+          storage: 'binary',
+          presentation: 'compact',
+          include_uuids: true,
+        } as const,
       }
       const result = manager.sendCommand(
         'snapshot',
         {
-          isPreview: native,
-          command: { type: 'modeling_cmd_req', cmd_id: 'snapshot', cmd },
+          command: native
+            ? { type: 'preview_export', request_id: 'snapshot' }
+            : { type: 'modeling_cmd_req', cmd_id: 'snapshot', cmd },
           range: [0, 0, 0],
           idToRangeMap: {},
         },
@@ -302,9 +288,7 @@ describe('ConnectionManager', () => {
           },
         }),
       })
-      const handleMessage = manager.createMessageHandler(
-        rust as unknown as RustContext
-      )
+      const handleMessage = manager.createMessageHandler(rust)
       handleMessage(response)
       await result
       if (native) handleMessage(response)
@@ -1608,16 +1592,7 @@ describe('ConnectionManager', () => {
       .sendCommand(
         'native-timeout',
         {
-          isPreview: true,
-          command: {
-            type: 'modeling_cmd_req',
-            cmd_id: 'native-timeout',
-            cmd: {
-              type: 'export',
-              entity_ids: [],
-              format: previewFormat,
-            },
-          },
+          command: { type: 'preview_export', request_id: 'native-timeout' },
           range: [0, 0, 0],
           idToRangeMap: {},
         },

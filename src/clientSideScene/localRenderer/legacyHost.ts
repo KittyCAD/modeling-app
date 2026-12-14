@@ -8,7 +8,8 @@ export function legacyLocalRendererHost(
 ): LocalRendererHost {
   return {
     filePath: () => manager.path,
-    onDiagnosticsChanged: (listener) => manager.diagnosticsSignal.subscribe(listener),
+    onDiagnosticsChanged: (listener) =>
+      manager.diagnosticsSignal.subscribe(listener),
     executionEvents: manager,
     executing: manager.isExecutingSignal,
     sceneGeneration: manager.engineSceneGenerationSignal,

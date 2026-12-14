@@ -1138,6 +1138,9 @@ export class Connection extends EventTarget {
       ) {
         this.rejectPendingCommand({ cmdId: message.cmd_id })
       }
+      if (message.type === 'preview_export') {
+        this.rejectPendingCommand({ cmdId: message.request_id })
+      }
       return
     }
 

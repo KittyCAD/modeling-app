@@ -1,8 +1,4 @@
-import type {
-  ModelingCmd,
-  OkWebSocketResponseData,
-  WebSocketRequest,
-} from '@kittycad/lib'
+import type { OkWebSocketResponseData, WebSocketRequest } from '@kittycad/lib'
 
 import type {
   Cap,
@@ -79,25 +75,15 @@ export interface WallArtifactRich extends BaseArtifact {
   faceCodeRef: CodeRef
 }
 
-// This branch's SDK predates Rhino export options.
-export const previewFormat = {
-  type: 'rhino',
-  coords: {
-    forward: { axis: 'y', direction: 'negative' },
-    up: { axis: 'z', direction: 'positive' },
-  },
-  units: 'mm',
-} as const
-
-type ExportCommand = Extract<ModelingCmd, { type: 'export' | 'export3d' }>
-type UnreleasedExportRequest = Omit<
-  Extract<WebSocketRequest, { type: 'modeling_cmd_req' }>,
-  'cmd'
-> & {
-  cmd: Omit<ExportCommand, 'format'> & { format: typeof previewFormat }
+// Remove when the SDK includes the dedicated preview request.
+type PreviewExportRequest = {
+  type: 'preview_export'
+  max_bytes?: number
+  request_id: string
+  entity_ids?: string[]
 }
 
-export type EngineCommand = WebSocketRequest | UnreleasedExportRequest
+export type EngineCommand = WebSocketRequest | PreviewExportRequest
 
 export interface ResponseMap {
   [commandId: string]: OkWebSocketResponseData

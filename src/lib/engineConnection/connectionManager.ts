@@ -1189,7 +1189,6 @@ export class ConnectionManager extends EventTarget {
   async sendCommand(
     id: string,
     message: {
-      isPreview?: boolean
       command: PendingMessage['command']
       range: PendingMessage['range']
       idToRangeMap: PendingMessage['idToRangeMap']
@@ -1248,7 +1247,6 @@ export class ConnectionManager extends EventTarget {
       range: message.range,
       idToRangeMap: message.idToRangeMap,
       isSceneCommand,
-      isPreview: message.isPreview,
     }
 
     // Final exports can be slow; only optional snapshots use the command timeout.
@@ -1256,7 +1254,7 @@ export class ConnectionManager extends EventTarget {
     if (message.command.type === 'modeling_cmd_req') {
       const commandName = message.command.cmd.type
       if (commandName.includes('export')) {
-        timeoutPendingCommand = message.isPreview === true
+        timeoutPendingCommand = false
       }
     }
 
@@ -1282,17 +1280,7 @@ export class ConnectionManager extends EventTarget {
     ) {
       delete message.command.cmd.compression
     }
-    const outgoing = message.command
-    if (
-      outgoing.type === 'modeling_cmd_req' &&
-      outgoing.cmd.type === 'begin_execution' &&
-      this.executionBatchPreview
-    ) {
-      const cmd = { ...outgoing.cmd, enable_parallel_export: true }
-      this.connection.send({ ...outgoing, cmd })
-    } else {
-      this.connection.send(outgoing)
-    }
+    this.connection.send(message.command)
 
     return promise
   }
@@ -1350,7 +1338,7 @@ export class ConnectionManager extends EventTarget {
         message.resp.data.files.some((file) => file.name.endsWith('.3dm'))
       )
         return
-      const isNativePreview = pending?.isPreview
+      const isNativePreview = pending?.command.type === 'preview_export'
       if (
         message.success &&
         pending?.isSceneCommand !== false &&

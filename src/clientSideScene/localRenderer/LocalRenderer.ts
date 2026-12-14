@@ -13,7 +13,10 @@ import type {
   EntityType,
   OkModelingCmdResponse,
 } from '@kittycad/lib'
-import type { TessellationResponse } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
+import {
+  MAX_PREVIEW_BYTES,
+  type TessellationResponse,
+} from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
 import type { LocalSelectionCommandHandler } from '@src/clientSideScene/localSelectionCommandProxy'
 import {
   LOCAL_WEBGPU_BATCH_FACES,
@@ -47,14 +50,14 @@ import {
   type SceneExecutionDoneDetail,
 } from '@src/lib/kcl/scene/execution'
 import { artifactToEntityRef } from '@src/lang/queryAst'
-import { type EngineCommand, previewFormat } from '@src/lang/std/artifactGraph'
+import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { DprDetector } from '@src/lib/DprDetector'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
 import { type ResolvedTheme, getThemeBackgroundColor } from '@src/lib/theme'
 import { isModelingResponse } from '@src/lib/kcSdkGuards'
 import { reportRejection, trap } from '@src/lib/trap'
-import { isArray, isNonNullable, uuidv4 } from '@src/lib/utils'
+import { isArray, isNonNullable, isRecord, uuidv4 } from '@src/lib/utils'
 import type { PlaneVisibilityMap } from '@src/machines/modelingSharedTypes'
 import toast from 'react-hot-toast'
 import {
@@ -271,13 +274,13 @@ export class LocalRenderer {
   private nativePreviewBusy = false
   private nativeFinalExportFailed = false
   private nativePreviewUnavailable = false
+  private previewSizeLimitReached = false
   private unsupportedPreviewConnectionId: string | undefined
 
   private get previewExportUnsupported() {
     return (
       this.unsupportedPreviewConnectionId !== undefined &&
-      this.unsupportedPreviewConnectionId ===
-        this.host.commands.connection?.id
+      this.unsupportedPreviewConnectionId === this.host.commands.connection?.id
     )
   }
   private nativePreviewFailures = 0
@@ -363,12 +366,10 @@ export class LocalRenderer {
     this.gltfLoader.register(() => backfacePlugin)
     this.gltfLoader.register(sharedMaterialsPlugin)
 
-    host.commands.executionBatchPreview =
-      this.captureExecutionPreview
+    host.commands.executionBatchPreview = this.captureExecutionPreview
     this.disposers.push(() => {
       if (
-        host.commands.executionBatchPreview ===
-        this.captureExecutionPreview
+        host.commands.executionBatchPreview === this.captureExecutionPreview
       ) {
         host.commands.executionBatchPreview = undefined
       }
@@ -392,10 +393,7 @@ export class LocalRenderer {
           this.onFileChanged
         ),
       host.onDiagnosticsChanged?.(() => {
-        if (
-          !host.executing.peek() &&
-          host.hasErrors()
-        ) {
+        if (!host.executing.peek() && host.hasErrors()) {
           this.failedPreviewVersion = this.executionVersion
           this.settleFailedPreview()
         }
@@ -416,6 +414,7 @@ export class LocalRenderer {
           this.executionVersion += 1
           this.stopNativePreviewWorker()
           this.nativePreviewUnavailable = false
+          this.previewSizeLimitReached = false
           this.nativePreviewFailures = 0
           this.executionPreviewInFlight = false
           this.clearExecutionPreview()
@@ -859,7 +858,7 @@ export class LocalRenderer {
     return (
       this.activeFilePath === this.host.filePath?.() &&
       this.loadedSceneGeneration ===
-      (this.host.currentSceneGeneration() ?? this.host.sceneGeneration.peek())
+        (this.host.currentSceneGeneration() ?? this.host.sceneGeneration.peek())
     )
   }
 
@@ -1545,7 +1544,7 @@ export class LocalRenderer {
         : command.type === 'modeling_cmd_req'
           ? [command.cmd]
           : []
-    if (this.previewExportUnsupported) return
+    if (this.previewExportUnsupported || this.previewSizeLimitReached) return
     if (
       !commands.some((cmd) =>
         /^(extrude|revolve|loft|sweep|boolean_|surface_blend|import_files|solid3d_(fillet|cut|shell|join)|entity_(linear_pattern|circular_pattern|mirror|clone))/.test(
@@ -1588,15 +1587,10 @@ export class LocalRenderer {
       const [response] = await this.host.commands.sendCommand(
         id,
         {
-          isPreview: true,
           command: {
-            type: 'modeling_cmd_req',
-            cmd_id: id,
-            cmd: {
-              type: 'export3d',
-              entity_ids: [],
-              format: previewFormat,
-            },
+            type: 'preview_export',
+            max_bytes: MAX_PREVIEW_BYTES,
+            request_id: id,
           },
           range: [0, 0, 0],
           idToRangeMap: {},
@@ -1622,7 +1616,25 @@ export class LocalRenderer {
       const snapshot = new Uint8Array(file.contents)
       this.submitNativePreview(snapshot, version)
     } catch (error) {
-      if (isCurrent()) this.failNativePreview(error, version)
+      if (isCurrent()) {
+        // The installed SDK predates the preview-specific error code.
+        if (
+          isArray(error) &&
+          error.some(
+            (response) =>
+              isRecord(response) &&
+              isArray(response.errors) &&
+              response.errors.some(
+                (e) => isRecord(e) && e.error_code === 'preview_too_large'
+              )
+          )
+        ) {
+          this.previewSizeLimitReached = true
+          this.cancelDeferredPreview()
+        } else {
+          this.failNativePreview(error, version)
+        }
+      }
     } finally {
       if (version === this.executionVersion) {
         this.executionPreviewInFlight = false
@@ -1702,7 +1714,7 @@ export class LocalRenderer {
       this.executionPreviewModel = model
       this.container.dataset.executionPreview = 'true'
       if (this.currentModel) this.currentModel.visible = false
-    if (this.drawnModel) this.drawnModel.visible = false
+      if (this.drawnModel) this.drawnModel.visible = false
       this.gpu?.scene.add(model)
       this.updateAmbientOcclusionScale(new Box3().setFromObject(model))
       this.invalidateBaseRender()
@@ -2078,7 +2090,7 @@ export class LocalRenderer {
   }
 
   private async refreshNativeModel(failed = false) {
-    if (this.previewExportUnsupported) {
+    if (this.previewExportUnsupported || this.previewSizeLimitReached) {
       if (!failed) this.modelLoad = this.refreshModel().catch(reportRejection)
       return
     }
@@ -2096,15 +2108,10 @@ export class LocalRenderer {
       const responsePromise = this.host.commands.sendCommand(
         id,
         {
-          isPreview: true,
           command: {
-            type: 'modeling_cmd_req',
-            cmd_id: id,
-            cmd: {
-              type: 'export3d',
-              entity_ids: [],
-              format: previewFormat,
-            },
+            type: 'preview_export',
+            max_bytes: MAX_PREVIEW_BYTES,
+            request_id: id,
           },
           range: [0, 0, 0],
           idToRangeMap: {},
@@ -2141,7 +2148,8 @@ export class LocalRenderer {
         if (failed) {
           this.settleFailedPreview()
         } else if (!finalModelStarted) {
-          if (!this.isLoadedSceneCurrent()) this.modelLoad = this.refreshModel().catch(reportRejection)
+          if (!this.isLoadedSceneCurrent())
+            this.modelLoad = this.refreshModel().catch(reportRejection)
           else this.settle()
         }
       }

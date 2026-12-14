@@ -181,7 +181,9 @@ function fixture(
 ) {
   const manager = Object.assign(new EventTarget(), {
     path: '/model.kcl',
-    hasErrors() { return this.diagnosticsSignal.peek().some(d => d.severity === 'error') },
+    hasErrors() {
+      return this.diagnosticsSignal.peek().some((d) => d.severity === 'error')
+    },
     diagnosticsSignal: signal<{ severity: string }[]>([]),
     artifactGraph: new Map([['triangle', { type: 'sweep' }]]),
     engineSceneGenerationSignal: signal(0),
@@ -1140,7 +1142,7 @@ describe('local GLB loading', () => {
     expect(f.state.executionPreviewModel).toBe(preview)
     expect(f.state.nativePreviewNotice?.textContent).toContain('Preview only')
     expect(f.renderer.isLoadedSceneCurrent()).toBe(false)
-    expect(f.onModelLoadSettled).toHaveBeenCalledWith()
+    expect(f.onModelLoadSettled).toHaveBeenCalledWith(undefined)
     f.manager.isExecutingSignal.value = true
     expect(f.state.nativePreviewNotice).toBeNull()
     expect(f.state.executionPreviewModel).toBeNull()
@@ -1176,6 +1178,33 @@ describe('local GLB loading', () => {
       f.renderer.dispose()
       vi.useRealTimers()
     }
+  })
+
+  it('stops requesting oversized previews until the next execution', async () => {
+    const worker = stubPreviewWorker()
+    const f = fixture()
+    const send = f.manager.engineCommandManager.sendCommand
+    f.manager.isExecutingSignal.value = true
+    f.state.nextExecutionPreviewAt = 0
+    send.mockRejectedValueOnce([
+      { success: false, errors: [{ error_code: 'preview_too_large' }] },
+    ])
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    expect(send).toHaveBeenCalledOnce()
+    expect(worker.postMessage).not.toHaveBeenCalled()
+
+    f.done()
+    await vi.waitFor(() => expect(f.renderer.isLoadedSceneCurrent()).toBe(true))
+    expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
+    expect(send).toHaveBeenCalledOnce()
+
+    f.manager.isExecutingSignal.value = true
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    expect(send).toHaveBeenCalledTimes(2)
+    f.renderer.dispose()
   })
 
   it('bounds the native worker queue without blocking execution, captures beyond two previews, and drops stale results', async () => {
@@ -1220,12 +1249,13 @@ describe('local GLB loading', () => {
       expect(f.state.executionPreviewModel).not.toBe(previous)
     }
     expect(worker.postMessage).toHaveBeenCalledTimes(3)
-    const previewCommand =
-      f.manager.engineCommandManager.sendCommand.mock.calls[0][1].command.cmd
-    expect(previewCommand).toMatchObject({
-      format: { type: 'rhino' },
+    expect(
+      f.manager.engineCommandManager.sendCommand.mock.calls[0][1].command
+    ).toEqual({
+      type: 'preview_export',
+      max_bytes: 32 * 1024 * 1024,
+      request_id: expect.any(String),
     })
-    expect(previewCommand).not.toHaveProperty('compression')
     const id = worker.postMessage.mock.calls[2][0].id as number
     const onmessage = worker.onmessage
     if (!onmessage) throw new Error('Missing worker callback')
