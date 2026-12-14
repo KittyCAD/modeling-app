@@ -1098,7 +1098,7 @@ fn type_check_params_kw(
                 }
 
                 let source_range = SourceRange::merge(args.unlabeled.iter().map(|(_, a)| a.source_range));
-                exec_state.warn_experimental("array input arguments", source_range);
+                exec_state.warn_experimental("separate arguments instead of a single array", source_range);
                 result.unlabeled = vec![(
                     None,
                     Arg {
@@ -1179,6 +1179,12 @@ fn type_check_params_kw(
                                         "{label} requires {}",
                                         type_err_str(ty, &arg.value, &arg.source_range, exec_state),
                                     );
+                                    if matches!(ty, Type::Named { name } if name.name.name == "Point2d")
+                                        && rty == &RuntimeType::point2d()
+                                        && matches!(arg.value.as_slice(), Some([KclValue::Number { .. }]))
+                                    {
+                                        message.push_str("\nA 2D point needs two coordinates separated by a comma, such as `[0, -5]`.");
+                                    }
                                     if let Some(ty) = e.explicit_coercion {
                                         // TODO if we have access to the AST for the argument we could choose which example to suggest.
                                         message = format!("{message}\n\nYou may need to add information about the type of the argument, for example:\n  using a numeric suffix: `42{ty}`\n  or using type ascription: `foo(): {ty}`");
@@ -1616,6 +1622,19 @@ msg2 = makeMessage(prefix = 1, suffix = 3)"#;
             err.message(),
             "prefix requires a value with type `string`, but found a value with type `number`.\nThe found value is a number but has incomplete units information. You can probably fix this error by specifying the units using type ascription, e.g., `len: mm` or `(a * b): deg`."
         )
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn single_coordinate_point_argument_suggests_a_comma() {
+        let call = r#"fn echo(at: Point2d) { return at }
+p = echo(at = [0 -5])"#;
+        let hint = "A 2D point needs two coordinates separated by a comma, such as `[0, -5]`.";
+        for (declaration, expect_hint) in [("", true), ("type Point2d = string", false)] {
+            let program = format!("@settings(kclVersion = \"3.0\")\n{declaration}\n{call}");
+            let err = parse_execute(&program).await.unwrap_err();
+            assert!(matches!(&err, KclError::Argument { .. }), "{err:?}");
+            assert_eq!(err.message().ends_with(hint), expect_hint, "{}", err.message());
+        }
     }
 
     const ECHO_STRING: &str = r#"fn echoString(@value: string): any {
