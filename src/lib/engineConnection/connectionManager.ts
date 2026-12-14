@@ -179,10 +179,7 @@ export class ConnectionManager extends EventTarget {
   private reconnectPreparation: AbortController | undefined
   private reconnectPreparationFinished = false
   private localSelectionCommandHandler: LocalSelectionCommandHandler | undefined
-  private readonly activeExecutions = new Map<
-    symbol,
-    (() => void) | undefined
-  >()
+  private readonly activeExecutions = new Set<symbol>()
   private readonly activeRecoveries = new Set<symbol>()
   private scaleGridUpdateGeneration = 0
   private themeUpdateGeneration = 0
@@ -269,9 +266,9 @@ export class ConnectionManager extends EventTarget {
     this.lastConnectionError = undefined
   }
 
-  trackExecution(onProgress?: () => void): () => void {
+  trackExecution(): () => void {
     const execution = Symbol('execution')
-    this.activeExecutions.set(execution, onProgress)
+    this.activeExecutions.add(execution)
 
     return () => {
       if (this.activeExecutions.delete(execution)) {
@@ -286,7 +283,7 @@ export class ConnectionManager extends EventTarget {
   captureFailedExecutionCleanup(): () => void {
     const recovery = Symbol('wasm recovery')
     this.activeRecoveries.add(recovery)
-    const failedExecutions = [...this.activeExecutions.keys()]
+    const failedExecutions = [...this.activeExecutions]
     const failedCommands = Object.entries(this.pendingCommands).filter(
       ([, pending]) => !pending.isSceneCommand
     )
@@ -1989,38 +1986,13 @@ export class ConnectionManager extends EventTarget {
     if (!isExecutionBoundaryCommand(command) && this.executionIsStale) {
       return Promise.reject(EXECUTE_AST_INTERRUPT_ERROR_MESSAGE)
     }
-    const tracked = [...this.activeExecutions].find(([, progress]) => progress)
     try {
-      const [response] = await this.sendCommand(id, {
+      const resp = await this.sendCommand(id, {
         command,
         range,
         idToRangeMap,
       })
-      if (
-        tracked &&
-        this.activeExecutions.has(tracked[0]) &&
-        response.success
-      ) {
-        if (
-          command.type === 'modeling_cmd_batch_req' &&
-          isModelingBatchResponse(response) &&
-          command.requests.length > 0 &&
-          command.requests.every(({ cmd_id }) => {
-            const ack = response.resp.data.responses[cmd_id]
-            return ack && 'response' in ack
-          })
-        ) {
-          tracked[1]?.()
-        } else if (
-          command.type === 'modeling_cmd_req' &&
-          !command.cmd.type.includes('export') &&
-          isModelingResponse(response)
-        ) {
-          // WASM sends a one-command batch as a single request.
-          tracked[1]?.()
-        }
-      }
-      return msgpackEncode(response)
+      return msgpackEncode(resp[0])
     } catch (e) {
       const isExecutionInterrupt =
         getResponseErrorMessage(e, '') === EXECUTE_AST_INTERRUPT_ERROR_MESSAGE

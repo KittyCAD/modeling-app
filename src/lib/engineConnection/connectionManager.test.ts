@@ -1004,52 +1004,6 @@ describe('ConnectionManager', () => {
     expect(manager.pendingCommands).toEqual({})
   })
 
-  it('reports execution progress only for acknowledged WASM modeling work', async () => {
-    vi.useFakeTimers()
-    const manager = createConnectionManager()
-    addConnectedState(manager).send = vi.fn()
-    const receive = manager.createMessageHandler()
-    const progress = vi.fn()
-    const stop = manager.trackExecution(progress)
-    const batch = sceneCameraBatch()
-    const ack = sceneCameraBatchResponse
-    const send = () =>
-      manager.sendModelingCommandFromWasm(
-        batch.batch_id,
-        '[0,0,0]',
-        JSON.stringify(batch),
-        '{}'
-      )
-
-    const partial = send()
-    receive(message({ success: true, resp: { type: 'pong', data: {} } }))
-    receive(message({ ...ack, request_id: 'unmatched-batch' }))
-    receive(
-      message({
-        ...ack,
-        resp: {
-          type: 'modeling_batch',
-          data: { responses: { enable: ack.resp.data.responses.enable } },
-        },
-      })
-    )
-    await partial
-    expect(progress).not.toHaveBeenCalled()
-
-    const retired = send()
-    stop()
-    const stopNext = manager.trackExecution(progress)
-    receive(message(ack))
-    await retired
-    expect(progress).not.toHaveBeenCalled()
-
-    const pending = send()
-    receive(message(ack))
-    await pending
-    expect(progress).toHaveBeenCalledOnce()
-    stopNext()
-  })
-
   it.each(['acknowledged', 'missing', 'failed'])(
     'waits for an %s object-visibility batch',
     async (outcome) => {

@@ -201,8 +201,7 @@ export async function createKclRuntime(
     )
   const execute = (
     snapshot: KclSourceSnapshot,
-    configuration: object = getSettings(),
-    onProgress?: () => void
+    configuration: object = getSettings()
   ) => {
     const capturedSettings = JSON.stringify(configuration)
     return enqueue(async () => {
@@ -213,7 +212,7 @@ export async function createKclRuntime(
       const exit = await Effect.runPromiseExit(
         Effect.acquireUseRelease(
           Effect.sync(() => {
-            const stopTracking = engine.trackExecution(onProgress)
+            const stopTracking = engine.trackExecution()
             executionRevision.value++
             executing.value = true
             const started = performance.now()
@@ -325,8 +324,7 @@ export async function createKclRuntime(
     events,
     execute: async (
       snapshot: KclSourceSnapshot,
-      configuration: object = getSettings(),
-      onProgress?: () => void
+      configuration: object = getSettings()
     ) => {
       if (disposed || disposing)
         return Promise.reject(new Error('The KCL scene closed'))
@@ -338,7 +336,7 @@ export async function createKclRuntime(
           return state.peek()
         await sketch.invalidate()
       }
-      return execute(snapshot, configuration, onProgress)
+      return execute(snapshot, configuration)
     },
     exportModel: (
       format: Parameters<LocalRendererHost['exportModel']>[0]
