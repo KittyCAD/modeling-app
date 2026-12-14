@@ -150,7 +150,12 @@ pub(super) async fn resolve_named_type_def(
     };
 
     if experimental && !suppress_warnings {
-        exec_state.warn_experimental(&format!("the type `{name}`"), source_range);
+        let usage = if exec_state.entry_point_version_at_least(KclVersion::V4Preview) {
+            name.as_source_range()
+        } else {
+            source_range
+        };
+        exec_state.warn_experimental(&format!("the type `{name}`"), usage)?;
     }
 
     Ok(value)
@@ -645,6 +650,7 @@ pub enum PrimitiveType {
     CameraView,
     NamedView,
     Sheet,
+    Block,
 }
 
 impl PrimitiveType {
@@ -676,6 +682,7 @@ impl PrimitiveType {
             PrimitiveType::TaggedFace => "tagged faces".to_owned(),
             PrimitiveType::CameraView => "camera views".to_owned(),
             PrimitiveType::NamedView => "named views".to_owned(),
+            PrimitiveType::Block => "blocks".to_owned(),
             PrimitiveType::Sheet => "drawing sheets".to_owned(),
         }
     }
@@ -723,6 +730,7 @@ impl std::fmt::Display for PrimitiveType {
             PrimitiveType::Function => write!(f, "fn"),
             PrimitiveType::CameraView => write!(f, "CameraView"),
             PrimitiveType::NamedView => write!(f, "NamedView"),
+            PrimitiveType::Block => write!(f, "Block"),
             PrimitiveType::Sheet => write!(f, "Sheet"),
         }
     }
@@ -1603,6 +1611,10 @@ impl KclValue {
                 KclValue::NamedView { .. } => Ok(self.clone()),
                 _ => Err(self.into()),
             },
+            PrimitiveType::Block => match self {
+                KclValue::Block { .. } => Ok(self.clone()),
+                _ => Err(self.into()),
+            },
             PrimitiveType::Sheet => match self {
                 KclValue::Sheet { .. } => Ok(self.clone()),
                 _ => Err(self.into()),
@@ -2005,6 +2017,7 @@ impl KclValue {
             KclValue::GdtAnnotation { .. } => Some(RuntimeType::Primitive(PrimitiveType::GdtAnnotation)),
             KclValue::CameraView { .. } => Some(RuntimeType::Primitive(PrimitiveType::CameraView)),
             KclValue::NamedView { .. } => Some(RuntimeType::Primitive(PrimitiveType::NamedView)),
+            KclValue::Block { .. } => Some(RuntimeType::Primitive(PrimitiveType::Block)),
             KclValue::Sheet { .. } => Some(RuntimeType::Primitive(PrimitiveType::Sheet)),
             KclValue::Plane { .. } => Some(RuntimeType::Primitive(PrimitiveType::Plane)),
             KclValue::Sketch { .. } => Some(RuntimeType::Primitive(PrimitiveType::Sketch)),
