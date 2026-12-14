@@ -1,3 +1,5 @@
+import { onTestFinished } from 'vitest'
+import type { ModelingMachineInput } from '@src/machines/modelingSharedTypes'
 import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
 import { getSettingsFromActorContext } from '@src/lib/settings/settingsUtils'
 import { signal } from '@preact/signals-core'
@@ -14,14 +16,17 @@ import { createArrayExpression } from '@src/lang/create'
 import { KclManager } from '@src/lang/KclManager'
 import { findKwArg, findKwArgAny } from '@src/lang/util'
 import type { CallExpressionKw, Expr } from '@src/lang/wasm'
-import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
+import {
+  initialiseWasmNode,
+  loadAndInitialiseWasmInstance,
+} from '@src/lang/wasmUtilsNode'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { EngineConnectionManagerEvents } from '@src/lib/engineConnection/utils'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { MachineManager } from '@src/lib/MachineManager'
 import { createTextFileIO } from '@src/lib/projectSession/textFileIO'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
-import RustContext from '@src/lib/rustContext'
+import { createRustContext } from '@src/lib/rustContext'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
@@ -100,8 +105,7 @@ export async function buildTheWorldAndConnectToEngine({
   geometryOnly?: boolean
   signal?: AbortSignal
 } = {}) {
-  const WASM_PATH = join(process.cwd(), 'public/kcl_wasm_lib_bg.wasm')
-  const instancePromise = loadAndInitialiseWasmInstance(WASM_PATH)
+  const instancePromise = initialiseWasmNode()
   const machineManager = new MachineManager()
   const commandBarActor = createActor(commandBarMachine, {
     input: {
@@ -124,7 +128,7 @@ export async function buildTheWorldAndConnectToEngine({
   const engineCommandManager = new ConnectionManager({
     settingsActor,
   })
-  const rustContext = new RustContext(
+  const rustContext = createRustContext(
     instancePromise,
     engineCommandManager,
     settingsActor
@@ -287,7 +291,7 @@ export async function buildTheWorldAndNoEngineConnection(
   const engineCommandManager = new ConnectionManager({
     settingsActor,
   })
-  const rustContext = new RustContext(
+  const rustContext = createRustContext(
     instancePromise,
     engineCommandManager,
     settingsActor
@@ -322,4 +326,17 @@ export async function buildTheWorldAndNoEngineConnection(
     settingsActor,
     machineManager,
   }
+}
+
+/** Complete legacy machine dependencies for integration tests without an engine connection. */
+export async function buildModelingMachineInput(): Promise<ModelingMachineInput> {
+  const world = await buildTheWorldAndNoEngineConnection()
+  onTestFinished(() => {
+    world.kclManager.close()
+    world.rustContext.destroy()
+    world.sceneInfra.dispose()
+    world.settingsActor.stop()
+    world.commandBarActor.stop()
+  })
+  return { ...world, wasmInstance: world.instance }
 }

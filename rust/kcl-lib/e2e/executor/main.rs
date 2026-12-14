@@ -2,6 +2,7 @@ mod cache;
 mod cache_contract;
 mod execution_order;
 mod render_settings_contract;
+mod result_paths;
 
 use kcl_lib::BacktraceItem;
 use kcl_lib::BacktraceItemKind;

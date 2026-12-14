@@ -681,7 +681,7 @@ it('reports offline write policy only for paths belonging to cloud storage', asy
   offline.value = true
   expect(project.writeAvailability.value).toEqual({
     writable: false,
-    reason: 'Offline. Cloud project is read-only.',
+    reason: 'Offline. Cloud project is view-only.',
   })
   offline.value = false
   expect(project.writeAvailability.value).toEqual({ writable: true })
@@ -702,7 +702,7 @@ it('reports a read-only cloud project through its storage handle', async () => {
   const project = storageFor(root)!
   expect(project.writeAvailability.value).toEqual({
     writable: false,
-    reason: 'Read-only project.',
+    reason: 'View-only project.',
   })
 })
 
@@ -721,4 +721,15 @@ it('watches only the captured subtree and stops delivering changes after disposa
   stop()
   await storage.operations.writeFile(`${root}/parts/main.kcl`, 'later')
   expect(changes).toEqual([`${root}/parts/main.kcl`])
+})
+
+it('does not create a project under an account selected during initialization', async () => {
+  let account = 'original'
+  const { storage } = setup(() => account)
+  const pending = storage.createProject('Published', [
+    { relativePath: 'main.kcl', data: new TextEncoder().encode('width = 2') },
+  ])
+  account = 'replacement'
+  await expect(pending).rejects.toThrow('Cloud account changed during creation')
+  expect(api.createRemoteProject).not.toHaveBeenCalled()
 })

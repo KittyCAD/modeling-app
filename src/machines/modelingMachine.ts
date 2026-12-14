@@ -1,3 +1,4 @@
+import { tryEnterSketchOnDoubleClickFromScene } from '@src/lib/kcl/scene/activateEntity'
 import toast from 'react-hot-toast'
 import { Mesh, Vector2, Vector3 } from 'three'
 import {
@@ -10,7 +11,7 @@ import {
 
 import {
   dummyInitSketchGraphDelta,
-  modelingMachineInitialInternalContext,
+  createModelingMachineInternalContext,
 } from '@src/machines/modelingSharedContext'
 import type {
   DefaultPlane,
@@ -169,10 +170,11 @@ import {
   PROJECT_ENTRYPOINT,
 } from '@src/lib/constants'
 import { exportMake } from '@src/lib/exportMake'
+import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
 import { exportSave } from '@src/lib/exportSave'
 import { toProjectRelativePath, webSafePathSplit } from '@src/lib/paths'
 import { toPlaneName } from '@src/lib/planes'
-import type { Project } from '@src/lib/project'
+import type { LegacyProjectMetadata } from '@src/lib/project'
 import { sanitizeProjectName } from '@src/lib/projectName'
 import type RustContext from '@src/lib/rustContext'
 import {
@@ -185,7 +187,6 @@ import {
   isEnginePrimitiveSelection,
   isEngineRegionSelection,
   selectionBodyFace,
-  tryEnterSketchOnDoubleClickFromScene,
   updateExtraSegments,
   updateSelections,
 } from '@src/lib/selections'
@@ -305,7 +306,7 @@ async function enterSketchSolveFromSketchBlockArtifact({
   kclManager: KclManager
   rustContext: RustContext
   engineCommandManager: ConnectionManager
-  projectRef?: { current: Project | undefined }
+  projectRef?: { current: LegacyProjectMetadata | undefined }
   wasmInstance: ModuleType
   signal?: AbortSignal
 }): Promise<{
@@ -313,6 +314,9 @@ async function enterSketchSolveFromSketchBlockArtifact({
   sketchSolveId: number
   initialSceneGraphDelta: SceneGraphDelta
 }> {
+  if (sketchBlockArtifact.visualEditingDisabled) {
+    return reject(new Error('This sketch can be edited in the code editor.'))
+  }
   if (typeof sketchBlockArtifact.sketchId !== 'number') {
     const errorMessage = 'SketchBlock does not have a sketchId'
     toast.error(errorMessage)
@@ -353,7 +357,7 @@ async function enterSketchSolveFromSketchBlockArtifact({
   kclManager.sceneInfra.camControls.syncDirection = 'clientToEngine'
 
   const project = projectRef?.current
-  if (!project) {
+  if (!project && !kclManager.hasDocumentHost) {
     console.warn('No project available for editSketch call')
   }
 
@@ -1034,12 +1038,9 @@ export const modelingMachine = setup({
       currentTool: ({ event }) =>
         event.type === 'change tool' ? event.data.tool || 'none' : 'none',
     }),
-    'reset selections': assign({
-      selectionRanges: {
-        otherSelections: [],
-        graphSelections: [],
-      },
-    }),
+    'reset selections': assign(() => ({
+      selectionRanges: { otherSelections: [], graphSelections: [] },
+    })),
     'set sketchMetadata from pathToNode': assign(
       ({ context: { sketchDetails } }) => {
         if (!sketchDetails?.sketchEntryNodePath || !sketchDetails) return {}
@@ -1062,7 +1063,7 @@ export const modelingMachine = setup({
       sketchEnginePathId: '',
       sketchPlaneId: '',
       showNonVisualConstraints: false,
-      initialSceneGraphDelta: dummyInitSketchGraphDelta,
+      initialSceneGraphDelta: () => structuredClone(dummyInitSketchGraphDelta),
     }),
     'reset camera position': ({ context: { engineCommandManager } }) => {
       // eslint-disable-next-line @typescript-eslint/no-floating-promises
@@ -1528,7 +1529,7 @@ export const modelingMachine = setup({
       sceneInfra.setCallbacks({
         onClick: (args) => {
           if (args?.mouseEvent?.detail === 2) {
-            void tryEnterSketchOnDoubleClickFromScene(
+            return tryEnterSketchOnDoubleClickFromScene(
               args,
               sceneInfra.renderer.domElement,
               {
@@ -1536,7 +1537,7 @@ export const modelingMachine = setup({
                 kclManager: context.kclManager,
                 sceneInfra,
               }
-            )
+            ).catch(reportRejection)
           }
         },
       })
@@ -1950,6 +1951,13 @@ export const modelingMachine = setup({
 
           kclManager.editorView.dispatch({
             selection: codeMirrorSelection,
+            effects: setSelections.scrollIntoView
+              ? [
+                  EditorView.scrollIntoView(codeMirrorSelection.ranges[0], {
+                    y: 'center',
+                  }),
+                ]
+              : [],
           })
 
           // This turns the selection into blue, needed when selecting with ctrl+A
@@ -3197,7 +3205,7 @@ export const modelingMachine = setup({
               rustContext: RustContext
               engineCommandManager: ConnectionManager
               wasmInstance: ModuleType
-              projectRef?: { current: Project | undefined }
+              projectRef?: { current: LegacyProjectMetadata | undefined }
             }
           | undefined
       }): Promise<{
@@ -3379,7 +3387,9 @@ export const modelingMachine = setup({
 
         // Call newSketch API
         const project = projectRef?.current
-        if (!project) {
+        // A view-owned native runtime has already opened its captured project.
+        // The file route still requires its legacy project owner.
+        if (!project && !kclManager.hasDocumentHost) {
           return reject(new Error('No active project to start a sketch in.'))
         }
 
@@ -3499,7 +3509,7 @@ export const modelingMachine = setup({
               kclManager: KclManager
               rustContext: RustContext
               engineCommandManager: ConnectionManager
-              projectRef?: { current: Project | undefined }
+              projectRef?: { current: LegacyProjectMetadata | undefined }
             }
           | undefined
       }): Promise<{
@@ -4505,6 +4515,7 @@ export const modelingMachine = setup({
     exportFromEngine: fromPromise(
       async ({
         input,
+        signal,
       }: {
         input?:
           | {
@@ -4515,6 +4526,7 @@ export const modelingMachine = setup({
               fileName: string
             }
           | undefined
+        signal: AbortSignal
       }) => {
         if (!input || !input.data) {
           return new Error(NO_INPUT_PROVIDED_MESSAGE)
@@ -4533,6 +4545,40 @@ export const modelingMachine = setup({
           return new Error(errorMessage)
         }
 
+        if (data.type === 'sldprt') {
+          const toastId = toast.loading(EXPORT_TOAST_MESSAGES.START)
+          try {
+            const source = await gatherKclProjectSource(kclManager)
+            signal.throwIfAborted()
+            const baseUnit = defaultUnit?.current ?? DEFAULT_DEFAULT_LENGTH_UNIT
+            const files = await rustContext.exportSolidWorks(
+              { type: 'sldprt', default_length_unit: baseUnit },
+              { settings: { modeling: { base_unit: baseUnit } } },
+              source
+            )
+            signal.throwIfAborted()
+            await exportSave({
+              fileOperations: kclManager.systemDeps.fileOperations,
+              files,
+              toastId,
+              fileName,
+            })
+          } catch (error) {
+            if (signal.aborted) {
+              toast.dismiss(toastId)
+              return
+            }
+            console.error(error)
+            toast.error(
+              error instanceof Error
+                ? error.message
+                : EXPORT_TOAST_MESSAGES.FAILED,
+              { id: toastId }
+            )
+          }
+          return
+        }
+
         const { up, scale, schema, ...formatData } = data
         const format = {
           ...formatData,
@@ -4546,8 +4592,7 @@ export const modelingMachine = setup({
         if (format.type === 'gltf' || format.type === 'step') {
           const { camControls } = kclManager.sceneInfra
           format.views = namedViewsForExport({
-            artifactGraph: kclManager.artifactGraph,
-            filenames: kclManager.execState.filenames,
+            namedViewResolution: kclManager.execState.namedViews,
             fallbackDistance: camControls.camera.position.distanceTo(
               camControls.target
             ),
@@ -4817,10 +4862,9 @@ export const modelingMachine = setup({
   id: 'Modeling',
 
   context: ({ input }) => ({
-    ...modelingMachineInitialInternalContext,
+    ...createModelingMachineInternalContext(),
     ...input,
     store: {
-      ...modelingMachineInitialInternalContext.store,
       ...input.store,
     },
   }),
@@ -5085,9 +5129,9 @@ export const modelingMachine = setup({
       },
 
       entry: [
-        'set modeling idle double-click callback',
         'restore modeling camera controls',
         'reset client scene mouse handlers',
+        'set modeling idle double-click callback',
       ],
 
       states: {
@@ -7798,7 +7842,7 @@ export const modelingMachine = setup({
               artifact,
               context.kclManager.artifactGraph
             )
-            if (sketchBlock?.id) {
+            if (sketchBlock?.id && !sketchBlock.visualEditingDisabled) {
               return {
                 artifactId: sketchBlock.id,
                 kclManager: context.kclManager,

@@ -3,7 +3,11 @@ import type { CameraViewState } from '@kittycad/lib'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import { effect, signal } from '@preact/signals-core'
 import type { ExecState } from '@src/lang/wasm'
-import type { KclSceneResource, OpenKclScene } from '@src/lib/kcl/scene/open'
+import type {
+  KclGeometryResource,
+  KclSceneResource,
+  OpenKclScene,
+} from '@src/lib/kcl/scene/open'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import { isErr, reportRejection } from '@src/lib/trap'
 
@@ -15,14 +19,14 @@ type KclConnectionState =
  * `replaceScene` replaces this object; `current` checks its identity before an async
  * callback can publish a resource or change the session's connection state.
  */
-function opening() {
+function opening<Resource>() {
   return {
     // Passed to `openKclScene`; aborting closes connection work and makes its
     // checks after WASM/SceneInfra startup reject late resources.
     lifetime: new AbortController(),
     // `execute` may arrive before a viewport attaches. `openAndAttachScene`
     // resolves this with the connection and runtime; `fail`/`dispose` resolve an `Error`.
-    ready: Promise.withResolvers<KclSceneResource | Error>(),
+    ready: Promise.withResolvers<Resource | Error>(),
     // Lets queued/running executions return an error immediately on connection
     // loss. The runtime's separate native queue still waits before freeing WASM.
     closed: Promise.withResolvers<Error>(),
@@ -36,12 +40,11 @@ function opening() {
 }
 
 /**
- * Owns one Modeling view's scene across presentation attachments and reconnects.
- * The view's mode context creates and disposes the session; `KclScene` attaches
- * its DOM element. Detaching that presentation preserves the connection, native
- * runtime, and camera for a later attachment.
+ * Owns one editor view's engine connection and native runtime across reconnects.
+ * `KclScene` attaches a Modeling viewport. Detaching it preserves the runtime
+ * and camera. Drawings opens its geometry-only connection on the first execution.
  *
- * The first attachment with usable dimensions begins opening the scene. `execute`
+ * The first Modeling attachment with usable dimensions opens the scene. `execute`
  * can arrive earlier: it captures the current opening attempt and waits for that
  * attempt's `ready` promise. Execution and preference updates share a session
  * queue; the native runtime separately serializes access to its WASM memory.
@@ -50,10 +53,13 @@ function opening() {
  * and saved camera. Callbacks check their captured attempt before publishing
  * results, so a retired connection cannot replace the current scene.
  */
-export function createKclSession(
-  open: OpenKclScene,
+export function createKclSession<
+  Resource extends KclSceneResource | KclGeometryResource,
+>(
+  open: OpenKclScene<Resource>,
   onSceneReplaced: () => void = () => {},
-  isBusy: () => boolean = () => false
+  isBusy: () => boolean = () => false,
+  sizeWithoutViewport?: { width: number; height: number }
 ) {
   const element = document.createElement('div')
   Object.assign(element.style, {
@@ -62,8 +68,8 @@ export function createKclSession(
     position: 'relative',
   })
   const state = signal<KclConnectionState>({ type: 'connecting' })
-  const resource = signal<KclSceneResource | undefined>(undefined)
-  let attempt = opening()
+  const resource = signal<Resource | undefined>(undefined)
+  let attempt = opening<Resource>()
   const observers = new Set<ResizeObserver>()
   const detachments = new Set<() => void>()
   let started = false
@@ -87,6 +93,7 @@ export function createKclSession(
     const active = resource.peek()
     if (
       active &&
+      active.presentation !== 'geometry-only' &&
       (attempt.framed || (active.presentation === 'local' && !savedCamera))
     )
       savedCamera = { view: active.snapshotCamera(), projection }
@@ -100,7 +107,11 @@ export function createKclSession(
     )
       return
     const container = element.parentElement
-    if (!container || document.visibilityState === 'hidden') return
+    if (
+      (!container && !sizeWithoutViewport) ||
+      document.visibilityState === 'hidden'
+    )
+      return
     retryTimer = setTimeout(
       () => {
         recover(container)
@@ -109,7 +120,7 @@ export function createKclSession(
       500 * (retryCount + 1)
     )
   }
-  const current = (owner: ReturnType<typeof opening>) =>
+  const current = (owner: typeof attempt) =>
     !disposed &&
     attempt === owner &&
     !owner.lifetime.signal.aborted &&
@@ -156,7 +167,7 @@ export function createKclSession(
   // a replacement. A result that arrives after cancellation still needs disposal.
   const openAndAttachScene = async (
     size: { width: number; height: number },
-    owner: ReturnType<typeof opening>
+    owner: typeof attempt
   ) => {
     try {
       if (retired) await retired
@@ -164,7 +175,7 @@ export function createKclSession(
       const opened = await open(size, owner.lifetime.signal, (error) =>
         fail(error, owner)
       )
-      if (isErr(opened)) {
+      if (opened instanceof Error) {
         fail(opened, owner)
         return
       }
@@ -173,11 +184,13 @@ export function createKclSession(
         return
       }
       clearTimeout(owner.timer)
-      element.appendChild(opened.element)
+      if (opened.presentation !== 'geometry-only')
+        element.appendChild(opened.element)
       resource.value = opened
       state.value = { type: 'ready' }
       lastInput = Date.now()
       owner.ready.resolve(opened)
+      if (opened.presentation === 'geometry-only') return
       stopSettings = effect(() => {
         void opened.preferences.camera.value
         void opened.preferences.appearance.value
@@ -215,7 +228,10 @@ export function createKclSession(
   }
   // A renderer change needs a new connection even when the old one is healthy.
   // Keep the session and camera, and settle calls waiting on the retired attempt.
-  const replaceScene = (projection: 'snapshot' | 'settings' = 'settings') => {
+  const replaceScene = (
+    projection: 'snapshot' | 'settings' = 'settings',
+    replayRetainedModel = true
+  ) => {
     if (disposed) return
     cancelRetry()
     rememberCamera(projection)
@@ -226,7 +242,7 @@ export function createKclSession(
     previous.ready.resolve(error)
     previous.closed.resolve(error)
     retire()
-    attempt = opening()
+    attempt = opening<Resource>()
     started = false
     state.value = { type: 'connecting' }
     const container = element.parentElement
@@ -235,16 +251,18 @@ export function createKclSession(
         width: container.clientWidth,
         height: container.clientHeight,
       })
-    onSceneReplaced()
+    else if (sizeWithoutViewport) beginOpeningAttempt(sizeWithoutViewport)
+    if (replayRetainedModel) onSceneReplaced()
   }
-  // Manual retry, viewport resize, and focus recovery use the same checks.
-  // Only an attached viewport with a usable size can replace a failed/stale resource.
-  const recover = (container: HTMLElement) => {
+  // Modeling recovers from an attached viewport; Drawings uses its fixed opening size.
+  const recover = (container: HTMLElement | null) => {
     if (
       disposed ||
-      element.parentElement !== container ||
-      container.clientWidth < 4 ||
-      container.clientHeight < 4
+      (!sizeWithoutViewport &&
+        (!container ||
+          element.parentElement !== container ||
+          container.clientWidth < 4 ||
+          container.clientHeight < 4))
     )
       return
     if (!canAutomaticallyRecoverEngine(retryCount + 1)) return
@@ -260,9 +278,20 @@ export function createKclSession(
     if (stale) fail(new Error('The scene connection expired'))
     replaceScene()
   }
+  const recoverWithoutViewport = () => {
+    if (document.visibilityState !== 'hidden') recover(null)
+  }
+  const onlineWithoutViewport = () => {
+    retryCount = 0
+    recoverWithoutViewport()
+  }
+  if (sizeWithoutViewport) {
+    window.addEventListener('online', onlineWithoutViewport)
+    document.addEventListener('visibilitychange', recoverWithoutViewport)
+  }
   const restoreSavedCamera = async (
     scene: KclSceneResource,
-    owner: ReturnType<typeof opening>
+    owner: typeof attempt
   ) => {
     const camera = savedCamera
     if (!camera) return false
@@ -283,14 +312,9 @@ export function createKclSession(
   }
   const idle = setInterval(() => {
     const active = resource.peek()
-    const timeout = active?.preferences.idleTimeout.peek()
-    if (
-      !active ||
-      active.presentation !== 'streamed' ||
-      !timeout ||
-      state.peek().type !== 'ready'
-    )
-      return
+    if (active?.presentation !== 'streamed') return
+    const timeout = active.preferences.idleTimeout.peek()
+    if (!timeout || state.peek().type !== 'ready') return
     if (active.runtime.executing.peek() || isBusy()) {
       lastInput = Date.now()
       return
@@ -312,19 +336,20 @@ export function createKclSession(
       retryCount = 0
       replaceScene('snapshot')
     },
-    /** Retry this mounted view; healthy, detached, and disposed sessions are left alone. */
+    /** Retry an active view's failed or stale engine connection. */
     reconnect: () => {
       const container = element.parentElement
       retryCount = 0
       const failed = state.peek()
       if (failed.type === 'error' && failed.error instanceof SceneDisconnected)
         state.value = { type: 'error', error: new Error(failed.error.message) }
-      if (container) recover(container)
+      recover(container)
     },
     /** Attach the viewport and its listeners. The returned detach function preserves the scene and model. */
     attach: (container: HTMLElement) => {
       container.appendChild(element)
-      resource.peek()?.resume()
+      const active = resource.peek()
+      if (active && active.presentation !== 'geometry-only') active.resume()
       const resized = () => {
         if (disposed || element.parentElement !== container) return
         const size = {
@@ -336,17 +361,18 @@ export function createKclSession(
         if (!started) beginOpeningAttempt(size)
         else if (state.peek().type === 'ready') {
           const owner = attempt
-          void resource
-            .peek()
-            ?.resize(size)
-            .catch((cause) =>
-              fail(
-                isErr(cause)
-                  ? cause
-                  : new Error('Unable to resize scene', { cause }),
-                owner
+          const scene = resource.peek()
+          if (scene && scene.presentation !== 'geometry-only')
+            void scene
+              .resize(size)
+              .catch((cause) =>
+                fail(
+                  isErr(cause)
+                    ? cause
+                    : new Error('Unable to resize scene', { cause }),
+                  owner
+                )
               )
-            )
         }
       }
       const focus = () => {
@@ -399,13 +425,21 @@ export function createKclSession(
     /** Run against the captured connection attempt; a reconnect cannot redirect queued old source into its replacement. */
     execute: (
       sources: KclSourceSnapshot,
-      signal: AbortSignal
+      signal: AbortSignal,
+      configuration?: object
     ): Promise<{ result: ExecState } | Error> => {
+      // A Render command can arrive from Code while this viewport is idle.
+      // This call supplies its requested model, so waking must not also replay
+      // the previous model through `onSceneReplaced`.
+      if (!signal.aborted && state.peek().type === 'idle')
+        replaceScene('settings', false)
+      if (!disposed && !signal.aborted && !started && sizeWithoutViewport)
+        beginOpeningAttempt(sizeWithoutViewport)
       const owner = attempt
       lastInput = Date.now()
       return enqueue(async () => {
         const scene = await owner.ready.promise
-        if (isErr(scene)) return scene
+        if (scene instanceof Error) return scene
         if (!current(owner) || signal.aborted)
           return new Error('KCL execution was cancelled')
         const timer = setTimeout(
@@ -420,10 +454,11 @@ export function createKclSession(
         )
         try {
           const work = async () => {
-            const result = await scene.runtime.execute(sources)
+            const result = await scene.runtime.execute(sources, configuration)
             if (!current(owner) || signal.aborted)
               return new Error('KCL execution was cancelled')
-            await scene.applySettings()
+            if (scene.presentation !== 'geometry-only')
+              await scene.applySettings()
             if (!owner.framed && scene.presentation === 'streamed') {
               if (!(await restoreSavedCamera(scene, owner)))
                 await scene.frameModel()
@@ -458,6 +493,10 @@ export function createKclSession(
       cancelRetry()
       clearInterval(idle)
       clearTimeout(attempt.timer)
+      if (sizeWithoutViewport) {
+        window.removeEventListener('online', onlineWithoutViewport)
+        document.removeEventListener('visibilitychange', recoverWithoutViewport)
+      }
       for (const detach of [...detachments]) detach()
       for (const observer of observers) observer.disconnect()
       observers.clear()
@@ -471,4 +510,4 @@ export function createKclSession(
     },
   }
 }
-export type KclSession = ReturnType<typeof createKclSession>
+export type KclSession = ReturnType<typeof createKclSession<KclSceneResource>>

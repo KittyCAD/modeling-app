@@ -70,7 +70,7 @@ TYPESCRIPT_SOURCES := tsconfig.* $(wildcard src/*.ts src/*/*.ts src/*/*/*.ts src
 VITE_SOURCES := .env* $(wildcard vite.*)
 
 .PHONY: build
-build: install public/kcl_wasm_lib_bg.wasm rust/display-tessellation/pkg/display_tessellation_bg.wasm public/kcl-samples/manifest.json .vite/build/main.js
+build: install public/kcl_wasm_lib_bg.wasm rust/display-tessellation/pkg/display_tessellation_bg.wasm public/kcl-samples/manifest.json .vite/build/main.cjs
 
 public/kcl_wasm_lib_bg.wasm: $(filter-out rust/display-tessellation/%,$(CARGO_SOURCES)) $(filter-out rust/display-tessellation/%,$(RUST_SOURCES))
 ifdef WINDOWS
@@ -88,7 +88,7 @@ ifndef WINDOWS
 	@ touch $@
 endif
 
-.vite/build/main.js: $(REACT_SOURCES) $(TYPESCRIPT_SOURCES) $(VITE_SOURCES) $(E2E_SOURCES)
+.vite/build/main.cjs: $(REACT_SOURCES) $(TYPESCRIPT_SOURCES) $(VITE_SOURCES) $(E2E_SOURCES)
 	npm run tronb:vite:dev
 
 ###############################################################################

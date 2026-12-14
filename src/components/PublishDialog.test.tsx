@@ -13,6 +13,17 @@ const category = {
   description: 'Robotics projects',
   sort_order: 1,
 }
+const archivedSpringId = '3bd6fb75-c6f6-413e-83f6-e93b6076ae0c'
+const retiredWinterId = 'retired-winter-makeathon'
+const activeMakeathon = {
+  id: 'current-makeathon',
+  slug: 'makeathon',
+  display_name: 'Makeathon',
+  description: 'Entries for the current event',
+  sort_order: 230,
+}
+const additionalCategoryMessage =
+  'Choose at least one additional category for your "Makeathon" submission.'
 
 function makePublicationDetails(
   publicationStatus: CurrentProjectPublicationDetails['publicationStatus']
@@ -268,29 +279,7 @@ describe('PublishDialog', () => {
     ).not.toBeInTheDocument()
   })
 
-  it('keeps Makeathon available only when it is already assigned', async () => {
-    render(
-      <Popover>
-        <PublishDialog
-          onSubmit={vi.fn()}
-          accountUrl="https://zoo.dev/account"
-          publicationDetails={{
-            projectId: 'project-id',
-            publicationStatus: 'published',
-            title: 'Makeathon project',
-            description: 'An existing entry.',
-            categoryIds: ['3bd6fb75-c6f6-413e-83f6-e93b6076ae0c'],
-            updatedAt: '2026-04-30T00:00:00Z',
-          }}
-        />
-      </Popover>
-    )
-
-    expect(await screen.findByText('Makeathon')).toBeVisible()
-    expect(screen.getByRole('checkbox', { name: /Makeathon/ })).toBeChecked()
-  })
-
-  it('allows an existing Makeathon category to be removed', async () => {
+  it('keeps the one-category minimum for ordinary submissions', async () => {
     const onSubmit = vi.fn().mockResolvedValue(true)
     render(
       <Popover>
@@ -298,58 +287,146 @@ describe('PublishDialog', () => {
           onSubmit={onSubmit}
           accountUrl="https://zoo.dev/account"
           publicationDetails={{
-            projectId: 'project-id',
-            publicationStatus: 'published',
-            title: 'Makeathon project',
-            description: 'An existing entry.',
-            categoryIds: ['3bd6fb75-c6f6-413e-83f6-e93b6076ae0c', category.id],
-            updatedAt: '2026-04-30T00:00:00Z',
+            ...makePublicationDetails('draft'),
+            categoryIds: [],
           }}
         />
       </Popover>
     )
 
-    await screen.findByText('Robotics')
-    fireEvent.click(screen.getByRole('checkbox', { name: /Makeathon/ }))
-    fireEvent.click(screen.getByRole('button', { name: 'Update submission' }))
+    const robotics = await screen.findByRole('checkbox', { name: /Robotics/ })
+    const submit = screen.getByRole('button', { name: 'Submit for review' })
+    fireEvent.click(submit)
+    expect(screen.getByText('Select at least one category.')).toBeVisible()
+    expect(onSubmit).not.toHaveBeenCalled()
 
-    await waitFor(() => {
-      expect(onSubmit).toHaveBeenCalledWith({
-        title: 'Makeathon project',
-        description: 'An existing entry.',
-        categoryIds: [category.id],
-      })
+    fireEvent.click(robotics)
+    fireEvent.click(submit)
+    expect(onSubmit).toHaveBeenCalledWith({
+      title: 'Bracket',
+      description: 'A mounting bracket.',
+      categoryIds: [category.id],
     })
+    await waitFor(() => expect(submit).toBeEnabled())
   })
 
-  it('does not resubmit inactive categories from an existing project', async () => {
-    const onSubmit = vi.fn().mockResolvedValue(true)
-    render(
-      <Popover>
-        <PublishDialog
-          onSubmit={onSubmit}
-          accountUrl="https://zoo.dev/account"
-          publicationDetails={{
-            projectId: 'project-id',
-            publicationStatus: 'published',
-            title: 'Existing project',
-            description: 'Existing description.',
-            categoryIds: ['retired-category', category.id],
-            updatedAt: '2026-04-30T00:00:00Z',
-          }}
-        />
-      </Popover>
-    )
+  it.each([
+    { entry: 'a new submission', categoryIds: [] },
+    {
+      entry: 'an archived Spring entry',
+      categoryIds: [archivedSpringId, retiredWinterId],
+    },
+  ])(
+    'requires another active category when $entry selects the current Makeathon',
+    async ({ categoryIds }) => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json({
+          items: [
+            category,
+            {
+              ...activeMakeathon,
+              id: archivedSpringId,
+              description: 'Entries from the archived Spring event',
+              sort_order: activeMakeathon.sort_order - 1,
+              is_active: false,
+            },
+            activeMakeathon,
+          ],
+          next_page: null,
+        })
+      )
+      const onSubmit = vi.fn().mockResolvedValue(true)
+      const publicationDetails = makePublicationDetails(
+        categoryIds.length ? 'published' : 'draft'
+      )
+      render(
+        <Popover>
+          <PublishDialog
+            onSubmit={onSubmit}
+            accountUrl="https://zoo.dev/account"
+            publicationDetails={{ ...publicationDetails, categoryIds }}
+          />
+        </Popover>
+      )
 
-    await screen.findByText('Robotics')
-    fireEvent.click(screen.getByRole('button', { name: 'Update submission' }))
-
-    await waitFor(() => {
-      expect(onSubmit).toHaveBeenCalledWith({
-        title: 'Existing project',
-        description: 'Existing description.',
-        categoryIds: [category.id],
+      const currentMakeathon = await screen.findByRole('checkbox', {
+        name: /Makeathon Entries for the current event/,
       })
-    })
-  })
+      expect(screen.getAllByRole('checkbox', { name: /Makeathon/ })).toEqual([
+        currentMakeathon,
+      ])
+      expect(currentMakeathon).not.toBeChecked()
+      const robotics = screen.getByRole('checkbox', { name: /Robotics/ })
+      const submit = screen.getByRole('button', {
+        name: /Submit for review|Update submission/,
+      })
+      fireEvent.click(currentMakeathon)
+      expect(screen.getByText(additionalCategoryMessage)).toBeVisible()
+      expect(submit).toBeDisabled()
+      expect(onSubmit).not.toHaveBeenCalled()
+
+      fireEvent.click(robotics)
+      expect(
+        screen.queryByText(additionalCategoryMessage)
+      ).not.toBeInTheDocument()
+      expect(submit).toBeEnabled()
+      fireEvent.click(submit)
+      expect(onSubmit).toHaveBeenCalledWith({
+        title: publicationDetails.title,
+        description: publicationDetails.description,
+        categoryIds: [...categoryIds, activeMakeathon.id, category.id],
+      })
+      await waitFor(() => expect(submit).toBeEnabled())
+
+      fireEvent.click(robotics)
+      expect(screen.getByText(additionalCategoryMessage)).toBeVisible()
+      expect(submit).toBeDisabled()
+      expect(onSubmit).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it.each([
+    { entry: 'archived Spring', retiredId: archivedSpringId },
+    { entry: 'retired Winter', retiredId: retiredWinterId },
+  ])(
+    'retains the $entry category on a title-only republish',
+    async ({ retiredId }) => {
+      vi.mocked(fetch).mockResolvedValueOnce(
+        Response.json({ items: [category, activeMakeathon], next_page: null })
+      )
+      const onSubmit = vi.fn().mockResolvedValue(true)
+      render(
+        <Popover>
+          <PublishDialog
+            onSubmit={onSubmit}
+            accountUrl="https://zoo.dev/account"
+            publicationDetails={{
+              ...makePublicationDetails('published'),
+              categoryIds: [retiredId],
+            }}
+          />
+        </Popover>
+      )
+
+      await screen.findByRole('checkbox', { name: /Robotics/ })
+      expect(
+        screen.getAllByRole('checkbox', { name: /Makeathon/ })
+      ).toHaveLength(1)
+      fireEvent.change(screen.getByRole('textbox', { name: /Title/ }), {
+        target: { value: 'Updated bracket' },
+      })
+      const submit = screen.getByRole('button', { name: 'Update submission' })
+      fireEvent.click(submit)
+
+      expect(
+        screen.queryByText(additionalCategoryMessage)
+      ).not.toBeInTheDocument()
+      expect(onSubmit).toHaveBeenCalledWith({
+        title: 'Updated bracket',
+        description: 'A mounting bracket.',
+        categoryIds: [retiredId],
+      })
+      await waitFor(() => expect(submit).toBeEnabled())
+    }
+  )
 })

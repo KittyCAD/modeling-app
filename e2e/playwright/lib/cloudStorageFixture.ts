@@ -155,14 +155,18 @@ export async function mockCloudStorage(
       ? versions.get(`${requestedProject.id}/${version}`)
       : requestedProject
     if (!snapshot) return route.fulfill({ status: 404 })
-    if (url.pathname.endsWith('/thumbnail'))
+    if (url.pathname.endsWith('/thumbnail')) {
+      const thumbnail = snapshot.files['thumbnail.png']
       return route.fulfill({
         contentType: 'image/png',
-        body: Buffer.from(
-          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j/1sAAAAASUVORK5CYII=',
-          'base64'
-        ),
+        body: Buffer.isBuffer(thumbnail)
+          ? thumbnail
+          : Buffer.from(
+              'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=',
+              'base64'
+            ),
       })
+    }
     if (url.pathname.endsWith('/download')) {
       reads.downloads += 1
       downloads.push(requestedProject.id)

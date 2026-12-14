@@ -1,0 +1,13 @@
+[package]
+name = "cli-compatibility"
+version = "0.1.0"
+edition = "2024"
+description = "Checks that KittyCAD/cli builds against local KCL crates"
+publish = false
+
+[dependencies]
+serde_json.workspace = true
+toml_edit = "0.25.12"
+
+[lints]
+workspace = true

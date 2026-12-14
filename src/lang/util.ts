@@ -1,3 +1,4 @@
+import type { KCLNode } from '@src/lang/queryAst'
 import { filterArtifacts, getFaceCodeRef } from '@src/lang/std/artifactGraph'
 import type {
   ArrayExpression,
@@ -14,6 +15,7 @@ import { isArray, isOverlap } from '@src/lib/utils'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 
 import type { Point3d } from '@rust/kcl-lib/bindings/ModelingCmd'
+import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
 
 export function forceSuffix(unitStr: string): NumericSuffix {
@@ -136,6 +138,25 @@ export function isCursorInSketchCommandRange(
     : [...overlappingEntries].find(
         ([, artifact]) => artifact.type === 'path'
       )?.[0] || false
+}
+
+export function isSketchBlock(expr: KCLNode): expr is Node<CallExpressionKw> & {
+  block: NonNullable<CallExpressionKw['block']>
+} {
+  if (expr.type !== 'CallExpressionKw' || expr.block === undefined) return false
+
+  switch (expr.block.staticContext ?? 'byCalleeName') {
+    case 'byCalleeName':
+      return (
+        expr.callee.name.name === 'sketch' &&
+        !expr.callee.abs_path &&
+        expr.callee.path.length === 0
+      )
+    case 'general':
+      return false
+    case 'sketch':
+      return true
+  }
 }
 
 export function isCallExpressionKw(e: any): e is CallExpressionKw {

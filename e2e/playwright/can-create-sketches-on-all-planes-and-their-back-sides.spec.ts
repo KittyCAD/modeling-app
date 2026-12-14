@@ -4,7 +4,7 @@ import type { EditorFixture } from '@e2e/playwright/fixtures/editorFixture'
 import type { HomePageFixture } from '@e2e/playwright/fixtures/homePageFixture'
 import type { SceneFixture } from '@e2e/playwright/fixtures/sceneFixture'
 import type { ToolbarFixture } from '@e2e/playwright/fixtures/toolbarFixture'
-import { escapeRegExp } from '@e2e/playwright/test-utils'
+import { escapeRegExp } from '@e2e/playwright/lib/textAssertions'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 test.use({ useTestSettings: true })
@@ -97,26 +97,24 @@ test.describe(
       },
     ]
 
-    for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-      for (const config of planeConfigs) {
-        test(`${config.plane} ${rendererTag}`, async ({
+    for (const config of planeConfigs) {
+      test(`${config.plane}`, async ({
+        page,
+        homePage,
+        scene,
+        toolbar,
+        editor,
+      }) => {
+        await sketchOnPlaneAndBackSideTest(
           page,
           homePage,
           scene,
           toolbar,
           editor,
-        }) => {
-          await sketchOnPlaneAndBackSideTest(
-            page,
-            homePage,
-            scene,
-            toolbar,
-            editor,
-            config.plane,
-            config.coords
-          )
-        })
-      }
+          config.plane,
+          config.coords
+        )
+      })
     }
   }
 )
@@ -248,26 +246,24 @@ yzPlane = offsetPlane(YZ, offset = 0.05)
       // },
     ]
 
-    for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-      for (const config of planeConfigs) {
-        test(`${config.plane} ${rendererTag}`, async ({
+    for (const config of planeConfigs) {
+      test(`${config.plane}`, async ({
+        page,
+        homePage,
+        scene,
+        toolbar,
+        editor,
+      }) => {
+        await sketchOnPlaneAndBackSideTest(
           page,
           homePage,
           scene,
           toolbar,
           editor,
-        }) => {
-          await sketchOnPlaneAndBackSideTest(
-            page,
-            homePage,
-            scene,
-            toolbar,
-            editor,
-            config.plane,
-            config.coords
-          )
-        })
-      }
+          config.plane,
+          config.coords
+        )
+      })
     }
   }
 )

@@ -1,6 +1,10 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import type { CustomIconName } from '@src/components/CustomIcon'
-import { FileExplorer, StatusDot } from '@src/components/Explorer/FileExplorer'
+import {
+  FileExplorer,
+  StatusDot,
+  fileOperationPendingReason,
+} from '@src/components/Explorer/FileExplorer'
 import type {
   FileExplorerEntry,
   FileExplorerRow,
@@ -9,22 +13,27 @@ import {
   CONTAINER_IS_SELECTED,
   constructPath,
   copyPasteSourceAndTarget,
+  FILE_EXPLORER_DRAG_TYPE,
   FILE_PLACEHOLDER_NAME,
   FOLDER_PLACEHOLDER_NAME,
   flattenProject,
   isExternalFileDrag,
   isPathWithinFileExplorerEntry,
   NOTHING_IS_SELECTED,
+  readFileExplorerDropData,
   STARTING_INDEX_TO_SELECT,
 } from '@src/components/Explorer/utils'
 import { fsFileDeletion, fsMoveFile } from '@src/editor/plugins/fs'
 import { kclErrorsByFilename } from '@src/lang/errors'
 import { newKclFile } from '@src/lang/project'
+import type { App } from '@src/lib/app'
 import { useApp, useSingletons } from '@src/lib/boot'
 import type { Command } from '@src/lib/commandTypes'
 import { DEFAULT_DEFAULT_LENGTH_UNIT, FILE_EXT } from '@src/lib/constants'
+import { isPathNotFoundError } from '@src/lib/desktop'
 import { getNextFileName, sortFilesAndDirectories } from '@src/lib/desktopFS'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
+import { readDroppedDirectoryEntries } from '@src/lib/fileSystem/readDroppedDirectoryEntries'
 import fsZds from '@src/lib/fs-zds'
 import {
   desktopSafePathJoin,
@@ -32,6 +41,8 @@ import {
   fileNameHasExtension,
   getParentAbsolutePath,
   joinOSPaths,
+  normalizeFilesystemPathForComparison,
+  PATHS,
   parentPathRelativeToApplicationDirectory,
 } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
@@ -47,9 +58,10 @@ import {
   type ProjectExplorerRowContextMenuItemContext,
   projectExplorerRowContextMenuItemsFacet,
 } from '@src/registry/contracts/projectExplorer'
+import { routerService } from '@src/registry/contracts/router'
 import { PROJECT_EXPLORER_COMMAND_IDS } from '@src/registry/extensions/keymap/defaultKeymap'
 import type { FocusEvent as ReactFocusEvent } from 'react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 
 const isFileExplorerEntryOpened = (
@@ -91,22 +103,6 @@ const rowPathMatchesTreeParent = (
   const expectedParentPath = joinOSPaths(project.path, ...relativeParentParts)
   return getParentAbsolutePath(row.path) === expectedParentPath
 }
-const readAllDirectoryEntriesRecursively = async (
-  dirEntry: FileSystemDirectoryEntry
-): Promise<FileSystemEntry[]> => {
-  const directoryReader = dirEntry.createReader()
-  const entries: FileSystemEntry[] = []
-  let readEntries = await new Promise<FileSystemEntry[]>((resolve) =>
-    directoryReader.readEntries(resolve)
-  )
-  while (readEntries.length > 0) {
-    entries.push(...readEntries)
-    readEntries = await new Promise<FileSystemEntry[]>((resolve) =>
-      directoryReader.readEntries(resolve)
-    )
-  }
-  return entries
-}
 const collectDroppedFiles = async (
   entry: FileSystemEntry,
   basePath: string
@@ -130,19 +126,34 @@ const collectDroppedFiles = async (
       relativePath: basePath,
     })
   } else if (entry.isDirectory) {
-    const entries = await readAllDirectoryEntriesRecursively(
+    const entries = readDroppedDirectoryEntries(
       entry as FileSystemDirectoryEntry
     )
     const newBasePath = basePath
       ? joinOSPaths(basePath, entry.name)
       : entry.name
-    for (const childEntry of entries) {
+    for await (const childEntry of entries) {
       const result = await collectDroppedFiles(childEntry, newBasePath)
       supported.push(...result.supported)
     }
   }
   return {
     supported,
+  }
+}
+
+// Go Home if the open project's folder is gone. Not every project has a
+// watcher that would notice, e.g. browser-local projects on web.
+async function refreshOpenProject(app: App) {
+  const project = app.project
+  try {
+    await app.projectSession.refreshProject()
+  } catch (error) {
+    if (project && app.project === project && isPathNotFoundError(error)) {
+      await app.registry.required(routerService).navigate(PATHS.HOME)
+    } else {
+      return Promise.reject(error)
+    }
   }
 }
 
@@ -242,6 +253,7 @@ export const ProjectExplorer = ({
   // Store a path to copy and paste! Works for folders and files
   const copyToClipBoard = useRef<FileEntry | null>(null)
 
+  const [isRootDragOver, setIsRootDragOver] = useState(false)
   // External file drag and drop state
   const [isExternalDragOver, setIsExternalDragOver] = useState<boolean>(false)
   const [dragOverTarget, setDragOverTarget] =
@@ -272,6 +284,7 @@ export const ProjectExplorer = ({
     undefined
   )
   onRowEnterRef.current = onRowEnter
+  const pendingFileOperationId = useId()
   const isFileTreeInteractionDisabled = isFileTreeMutationPending
   isFileTreeInteractionDisabledRef.current = isFileTreeInteractionDisabled
   const setFileTreeMutationPending = useCallback((isPending: boolean) => {
@@ -282,12 +295,55 @@ export const ProjectExplorer = ({
     setFileTreeMutationPending(true)
     try {
       await run()
-      await app.projectLibraries.refreshProjects()
+      await refreshOpenProject(app)
     } catch (error) {
       trap(error)
     } finally {
       setFileTreeMutationPending(false)
     }
+  }
+
+  function moveEntryToTarget(
+    src: FileEntry,
+    target: FileEntry,
+    parent?: FileEntry
+  ) {
+    const result = copyPasteSourceAndTarget(
+      target.children?.map((child) => child.path) || [],
+      parent?.children?.map((child) => child.path) || [],
+      src,
+      target,
+      '-copy-'
+    )
+    if (!result) {
+      toast.error('Failed to determine where to move the entry.')
+      return
+    }
+    const { src: sourcePath, target: targetPath } = result
+    void runFileTreeMutation(async () => {
+      const activePath = file?.path
+      await app.projectSession.rename(sourcePath, targetPath)
+      setLastRecursiveMoveTarget(targetPath)
+      if (
+        activePath &&
+        isPathWithinFileExplorerEntry(activePath, sourcePath) &&
+        canNavigate &&
+        app.project?.path === project.path
+      ) {
+        await app.projectSession.openFile(
+          fsZds.join(targetPath, fsZds.relative(sourcePath, activePath)),
+          { projectPath: project.path }
+        )
+      }
+      toast.success('Moved successfully')
+    })
+    kclManager.addGlobalHistoryEvent(
+      fsMoveFile({
+        src: sourcePath,
+        target: targetPath,
+        requestedProjectName: project.name,
+      })
+    )
   }
 
   // fake row is used for new files or folders, you should not be able to have multiple fake rows for creation
@@ -351,9 +407,7 @@ export const ProjectExplorer = ({
     if (refreshExplorerPressed <= 0) {
       return
     }
-    // TODO: Refresh only this path from the Project. This will refresh your entire application project directory
-    // It is correct but can be slow if there are many projects
-    app.projectLibraries.refreshProjects().catch(reportRejection)
+    refreshOpenProject(app).catch(reportRejection)
   }, [refreshExplorerPressed, app])
   useEffect(() => {
     if (collapsePressed <= 0) {
@@ -930,7 +984,7 @@ export const ProjectExplorer = ({
           isAnyParentClosed = isAnyParentClosed || !isOpened
           pathIterator.pop()
         }
-        const isOpen = openedRowsForRender[child.key]
+        const isOpen = openedRowsForRender[child.key] ?? false
         const render =
           (openedRowsForRender[child.parentPath] ||
             project.name === child.parentPath) &&
@@ -1046,65 +1100,12 @@ export const ProjectExplorer = ({
             copyToClipBoard.current = null
             setIsCopying(false)
           },
-          /**
-           * For now this mimics {onPaste} and does not destroy the previous location.
-           * Once we have absolute confidence in the system and rolling back, we will make this
-           * a true move behavior.
-           */
           onDrop: ({ src }) => {
-            if (src) {
-              const absoluteParentPath = getParentAbsolutePath(row.path)
-              const parentIndex = flattenedData.findIndex((entry) => {
-                return entry.path === absoluteParentPath
-              })
-              const parent =
-                parentIndex >= 0 ? flattenedData[parentIndex] : project
-              const result = copyPasteSourceAndTarget(
-                row.children?.map((child) => child.path) || [],
-                parent.children?.map((child) => child.path) || [],
-                {
-                  path: src.path,
-                  name: src.name,
-                  children: src.children,
-                },
-                {
-                  path: row.path,
-                  name: row.name,
-                  children: row.children,
-                },
-                '-copy-'
-              )
-              if (result && result.src && result.target) {
-                const { src, target } = result
-                void runFileTreeMutation(async () => {
-                  const activePath = file?.path
-                  await app.projectSession.rename(src, target)
-                  setLastRecursiveMoveTarget(target)
-                  if (
-                    activePath &&
-                    isPathWithinFileExplorerEntry(activePath, src) &&
-                    canNavigate &&
-                    app.project?.path === project.path
-                  )
-                    await app.projectSession.openFile(
-                      fsZds.join(target, fsZds.relative(src, activePath)),
-                      {
-                        projectPath: project.path,
-                      }
-                    )
-                  toast.success('Moved successfully')
-                })
-                kclManager.addGlobalHistoryEvent(
-                  fsMoveFile({
-                    src,
-                    target,
-                    requestedProjectName: project.name,
-                  })
-                )
-              } else {
-                toast.error('Failed to copy and paste the result is null.')
-              }
-            }
+            const parentPath = getParentAbsolutePath(row.path)
+            const parent = flattenedData.find(
+              (entry) => entry.path === parentPath
+            )
+            moveEntryToTarget(src, row, parent ?? project)
           },
           onRenameStart: () => {
             if (readOnly) {
@@ -1425,11 +1426,14 @@ export const ProjectExplorer = ({
       ref={projectExplorerRef}
     >
       <div
-        className={`overflow-auto absolute pb-12 inset-0 ${activeIndex === -1 ? 'border-sky-500' : ''} ${isExternalDragOver && !highlightedEntry ? 'ring-2 ring-inset ring-blue-500 bg-blue-500/5' : ''}`}
+        className={`overflow-auto absolute pb-12 inset-0 ${activeIndex === -1 ? 'border-sky-500' : ''} ${isRootDragOver ? 'ring-2 ring-inset ring-primary bg-primary/10' : ''} ${isExternalDragOver && !highlightedEntry ? 'ring-2 ring-inset ring-blue-500 bg-blue-500/5' : ''}`}
         data-testid="file-pane-scroll-container"
         tabIndex={0}
         role="tree"
         aria-label="Files Explorer"
+        aria-describedby={
+          isFileTreeInteractionDisabled ? pendingFileOperationId : undefined
+        }
         ref={fileExplorerContainer}
         onFocus={handleExplorerFocus}
         onBlur={handleExplorerBlur}
@@ -1458,9 +1462,26 @@ export const ProjectExplorer = ({
           }
           if (handleExternalDragEvent(e)) {
             e.dataTransfer.dropEffect = 'copy'
+          } else if (
+            !readOnly &&
+            e.dataTransfer.types.includes(FILE_EXPLORER_DRAG_TYPE)
+          ) {
+            // Rows already accept dragover; only the background targets the root.
+            const isOverBackground = !e.defaultPrevented
+            setIsRootDragOver(isOverBackground)
+            if (isOverBackground) {
+              e.preventDefault()
+              e.dataTransfer.dropEffect = 'move'
+            }
           }
         }}
         onDragLeave={(e) => {
+          if (
+            !(e.relatedTarget instanceof Node) ||
+            !e.currentTarget.contains(e.relatedTarget)
+          ) {
+            setIsRootDragOver(false)
+          }
           if (isFileTreeInteractionDisabled) {
             return
           }
@@ -1473,7 +1494,9 @@ export const ProjectExplorer = ({
             }
           }
         }}
+        onDragEnd={() => setIsRootDragOver(false)}
         onDrop={(e) => {
+          setIsRootDragOver(false)
           if (isFileTreeInteractionDisabled) {
             return
           }
@@ -1484,9 +1507,28 @@ export const ProjectExplorer = ({
               void handleExternalFileDrop(e.dataTransfer, dragOverTarget)
             }
             setDragOverTarget(null)
+          } else if (!readOnly && !e.defaultPrevented) {
+            const src = readFileExplorerDropData(e.dataTransfer)
+            if (!src) {
+              return
+            }
+            e.preventDefault()
+            const parentPath = getParentAbsolutePath(src.path)
+            if (
+              isPathWithinFileExplorerEntry(parentPath, project.path) &&
+              normalizeFilesystemPathForComparison(parentPath) !==
+                normalizeFilesystemPathForComparison(project.path)
+            ) {
+              moveEntryToTarget(src, project)
+            }
           }
         }}
       >
+        {isFileTreeInteractionDisabled && (
+          <span id={pendingFileOperationId} hidden>
+            {fileOperationPendingReason}
+          </span>
+        )}
         {project && (
           <FileExplorer
             rowsToRender={rowsToRender}

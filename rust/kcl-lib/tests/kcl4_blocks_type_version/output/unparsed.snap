@@ -1,0 +1,8 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_blocks_type_version.kcl
+---
+fn ignore(code?: Block) {
+  return 1
+}
+assert(ignore(), isEqualTo = 1)

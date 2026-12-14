@@ -52,6 +52,20 @@ export function createTestSettings() {
 
 export function createTestKclRuntime() {
   return {
+    nativeContextHost: {
+      create: () =>
+        Promise.reject(new Error('No native context in this fixture')),
+      run: <T>(work: () => Promise<T>) => work(),
+      deliverResponse: <T>(work: () => Promise<T>) => work(),
+    },
+    sources: signal<KclRuntime['sources']['value']>(undefined),
+    borrowModel: vi.fn<KclRuntime['borrowModel']>(
+      () => new Error('No native model in this fixture')
+    ),
+    ast: signal<KclRuntime['ast']['value']>(null),
+    fileSettings: signal<KclRuntime['fileSettings']['value']>({}),
+    executionRevision: signal(0),
+    executionElapsedMs: signal<number | null>(null),
     events: new EventTarget(),
     state: signal(emptyExecState()),
     executing: signal(false),
@@ -79,6 +93,13 @@ export function createTestKclScene(
   onTestFinished(selection.dispose)
   return {
     selection,
+    commands: {
+      sendSceneCommand: vi.fn<KclSceneResource['commands']['sendSceneCommand']>(
+        async () => null
+      ),
+      pendingCommands: {},
+    },
+    captureScreenshot: vi.fn(() => ''),
     element: document.createElement('div'),
     presentation,
     localHost: undefined,

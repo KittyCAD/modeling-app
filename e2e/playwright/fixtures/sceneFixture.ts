@@ -1,17 +1,25 @@
 import type { Locator, Page } from '@playwright/test'
-import type { ProjectedEntity } from '@src/clientSideScene/localRenderer/LocalRenderer'
+import type {
+  LocalRenderer,
+  ProjectedEntity,
+} from '@src/clientSideScene/localRenderer/LocalRenderer'
 import { isArray, uuidv4 } from '@src/lib/utils'
-
 import {
   closeDebugPanel,
-  closeOnboardingModalIfPresent,
-  doAndWaitForImageDiff,
-  getPixelRGBs,
   openAndClearDebugPanel,
   sendCustomCmd,
-  sendSceneCommand,
-} from '@e2e/playwright/test-utils'
-import { expect } from '@e2e/playwright/zoo-test'
+} from '@e2e/playwright/lib/debugSupport'
+import { closeOnboardingModalIfPresent } from '@e2e/playwright/lib/appSetup'
+import {
+  doAndWaitForImageDiff,
+  getPixelRGBs,
+} from '@e2e/playwright/lib/imageAssertions'
+import { sendSceneCommand } from '@e2e/playwright/lib/sceneSupport'
+import { expect } from '@playwright/test'
+import { convertPagePositionToStream } from '@e2e/playwright/lib/imageAssertions'
+import { waitForPageLoad } from '@e2e/playwright/lib/sceneSupport'
+import type { Protocol } from 'playwright-core/types/protocol'
+import { PNG } from 'pngjs'
 
 type EntityQueryKind = ProjectedEntity['kind'] | 'face'
 
@@ -21,6 +29,7 @@ type MouseParams = {
   shouldRightClick?: boolean
   delay?: number
 }
+type ProjectionOptions = Parameters<LocalRenderer['getProjectedEntities']>[0]
 type MouseDragToParams = MouseParams & {
   fromPoint: { x: number; y: number }
 }
@@ -140,13 +149,13 @@ export class SceneFixture {
     this.appHeader = this.page.getByTestId('app-header')
   }
   /** Read current CSS viewport coordinates; refresh after camera or model changes. */
-  getProjectedEntities = async () =>
-    this.page.evaluate(async () => {
+  getProjectedEntities = async (options?: ProjectionOptions) =>
+    this.page.evaluate(async (options) => {
       const view = window.app.singletons.kclManager.sceneInfra.localRenderer
       if (!view)
         throw new Error('Projected entities require the local renderer')
-      return view.getProjectedEntities()
-    })
+      return view.getProjectedEntities(options)
+    }, options)
 
   /**
    * Both modes share the same mouse actions; only the selection point differs.
@@ -201,15 +210,14 @@ export class SceneFixture {
       throw new Error('Entity index must be a non-negative integer')
     }
     const lookup = async () => {
-      const entities = (await this.getProjectedEntities()).filter(
-        (entity) =>
-          (kind === 'face'
-            ? entity.kind === 'bodyFace' || entity.kind === 'sketchFace'
-            : entity.kind === kind) && entity.visible === visible
-      )
-      return typeof indexOrId === 'number'
-        ? entities[indexOrId]
-        : entities.find((entity) => entity.id === indexOrId)
+      const entities = await this.getProjectedEntities({
+        kind,
+        visible,
+        ...(typeof indexOrId === 'number'
+          ? { limit: indexOrId + 1 }
+          : { id: indexOrId, limit: 1 }),
+      })
+      return entities[typeof indexOrId === 'number' ? indexOrId : 0]
     }
     // Pane resizing and camera updates can settle after the UI action completes.
     let entity: Awaited<ReturnType<typeof lookup>> | undefined
@@ -719,6 +727,26 @@ export class SceneFixture {
         )
         .toBe(this.expectedLocalRenderer)
     }
+    await this.waitForLocalModelSettled()
+  }
+
+  /**
+   * Waits until the local renderer has loaded the last execution's model and
+   * its faces can be picked. Without the local renderer, there's nothing to
+   * wait for.
+   */
+  private waitForLocalModelSettled = async () => {
+    await expect
+      .poll(
+        () =>
+          this.page.evaluate(
+            () =>
+              window.app.singletons.kclManager.sceneInfra.localRenderer
+                ?.isModelSettled ?? true
+          ),
+        { timeout: 30_000 }
+      )
+      .toBe(true)
   }
 
   /** Wait for a non-empty model to finish execution and initial camera fitting. */
@@ -741,6 +769,7 @@ export class SceneFixture {
         timeout: 30_000,
       })
     }
+    await this.waitForLocalModelSettled()
   }
 
   waitForExecutionDoneAfter = async (
@@ -762,6 +791,7 @@ export class SceneFixture {
         { timeout }
       )
       .toBe(true)
+    await this.waitForLocalModelSettled()
   }
 
   expectPixelColor = async (
@@ -861,6 +891,57 @@ export class SceneFixture {
       'data-native-file-menu',
       'true'
     )
+  }
+
+  waitForSketchButtonEnabled = () => waitForPageLoad(this.page)
+
+  getGreatestPixDiff = async (
+    coords: { x: number; y: number },
+    expected: [number, number, number]
+  ): Promise<number> => {
+    const transformedCoords = await convertPagePositionToStream(
+      coords.x,
+      coords.y,
+      this.page
+    )
+    const buffer = await this.page.screenshot({
+      fullPage: true,
+    })
+    const screenshot = PNG.sync.read(buffer)
+    const pixMultiplier: number = await this.page.evaluate(
+      'window.devicePixelRatio'
+    )
+    const index =
+      (screenshot.width * transformedCoords.y * pixMultiplier +
+        transformedCoords.x * pixMultiplier) *
+      4 // rbga is 4 channels
+    const maxDiff = Math.max(
+      Math.abs(screenshot.data[index] - expected[0]),
+      Math.abs(screenshot.data[index + 1] - expected[1]),
+      Math.abs(screenshot.data[index + 2] - expected[2])
+    )
+    if (maxDiff > 4) {
+      console.log(
+        `Expected: ${expected} Actual: [${screenshot.data[index]}, ${
+          screenshot.data[index + 1]
+        }, ${screenshot.data[index + 2]}]`
+      )
+    }
+    return maxDiff
+  }
+
+  doAndWaitForImageDiff = (
+    fn: () => Promise<unknown>,
+    diffCount = 200,
+    locator?: Locator
+  ) => doAndWaitForImageDiff(locator || this.page, fn, diffCount)
+
+  emulateNetworkConditions = async (
+    networkOptions: Protocol.Network.emulateNetworkConditionsParameters
+  ) => {
+    return networkOptions.offline
+      ? this.page.evaluate('window.engineCommandManager.offline()')
+      : this.page.evaluate('window.engineCommandManager.online()')
   }
 }
 

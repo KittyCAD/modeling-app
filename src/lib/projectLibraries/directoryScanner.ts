@@ -135,7 +135,8 @@ export async function readProjectsFromProjectDirectory({
     projects.push(project)
     if (
       canSendProgress &&
-      projects.length % PROJECT_FOLDER_PROGRESS_CHUNK_SIZE === 0
+      (projects.length === 1 ||
+        projects.length % PROJECT_FOLDER_PROGRESS_CHUNK_SIZE === 0)
     ) {
       sendProgress([...projects])
     }

@@ -38,15 +38,22 @@ impl ExecutorContext {
         program: &Program,
         state: &mut ExecState,
     ) -> Result<ExecOutcome, KclErrorWithOutputs> {
-        let mut project = UploadedProject::collect(self, program)
+        self.execute_remote_project_with_source(program, state)
+            .await
+            .map(|(outcome, _)| outcome)
+    }
+
+    /// Execute KCL on the engine and return the uploaded project for source-based commands.
+    pub async fn execute_remote_project_with_source(
+        &self,
+        program: &Program,
+        state: &mut ExecState,
+    ) -> Result<(ExecOutcome, KclProject), KclErrorWithOutputs> {
+        let project = UploadedProject::collect(self, program)
             .await
             .map_err(KclErrorWithOutputs::no_outputs)?;
         let id = uuid::Uuid::new_v4();
         let range = SourceRange::synthetic();
-        let request = KclProject::new(
-            std::mem::take(&mut project.request.files),
-            project.request.entrypoint.clone(),
-        );
         self.cache.bump_engine_scene_generation().await;
         let engine_scene_generation = self.cache.engine_scene_generation().await;
         let response = self
@@ -57,7 +64,7 @@ impl ExecutorContext {
                 range,
                 WebSocketRequest::exec_kcl_project(
                     id,
-                    request,
+                    project.request.clone(),
                     kittycad_modeling_cmds::exec_kcl::ExecKclParams::default(),
                 ),
                 Default::default(),
@@ -113,7 +120,7 @@ impl ExecutorContext {
                 .await
                 .map_err(|err| KclErrorWithOutputs::from_error_outcome(err, outcome.clone()))?;
         }
-        Ok(outcome)
+        Ok((outcome, project.request))
     }
 }
 
@@ -133,8 +140,8 @@ fn normalize(path: &Path) -> PathBuf {
 
 struct UploadedProject {
     request: KclProject,
-    /// Upload name -> original client filename and exact bytes sent to the engine.
-    files: IndexMap<String, (PathBuf, Vec<u8>)>,
+    /// Original client filenames in the same order as the upload files.
+    original_paths: IndexMap<String, PathBuf>,
     inline: bool,
 }
 
@@ -243,42 +250,49 @@ impl UploadedProject {
             .into_iter()
             .map(|(path, bytes)| Ok((relative(&path)?, (path, bytes))))
             .collect::<Result<_, KclError>>()?;
-        let request = KclProject::new(
-            files
-                .iter()
-                .map(|(name, (_, bytes))| Ok(KclFile::new(safe_path(name)?, bytes.clone())))
-                .collect::<Result<_, KclError>>()?,
-            entrypoint,
-        );
+        let mut original_paths = IndexMap::with_capacity(files.len());
+        let mut upload_files = Vec::with_capacity(files.len());
+        for (name, (path, bytes)) in files {
+            upload_files.push(KclFile::new(safe_path(&name)?, bytes));
+            original_paths.insert(name, path);
+        }
         Ok(Self {
-            request,
-            files,
+            request: KclProject::new(upload_files, entrypoint),
+            original_paths,
             inline: ctx.settings.current_file.is_none(),
         })
     }
 
+    fn file(&self, upload_name: &str) -> Option<(&Path, &[u8])> {
+        let (index, _, path) = self.original_paths.get_full(upload_name)?;
+        let file = self.request.files.get(index)?;
+        Some((path.as_path(), file.contents.as_slice()))
+    }
+
     fn sources(&self, filenames: &mut IndexMap<ModuleId, ModulePath>) -> IndexMap<ModuleId, ModuleSource> {
         let mut sources = IndexMap::new();
+        let entrypoint = self.request.entrypoint.to_string();
         for (id, path) in filenames {
             let source = if id.is_top_level() {
-                let (original, bytes) = &self.files[&self.request.entrypoint.to_string()];
-                *path = if self.inline {
-                    ModulePath::Main
-                } else {
-                    ModulePath::Local {
-                        value: TypedPath(original.clone()),
-                        original_import_path: None,
-                    }
-                };
-                Some(bytes.as_slice())
+                self.file(&entrypoint).map(|(original, bytes)| {
+                    *path = if self.inline {
+                        ModulePath::Main
+                    } else {
+                        ModulePath::Local {
+                            value: TypedPath(original.to_path_buf()),
+                            original_import_path: None,
+                        }
+                    };
+                    bytes
+                })
             } else {
                 match path {
-                    ModulePath::Main => Some(self.files[&self.request.entrypoint.to_string()].1.as_slice()),
+                    ModulePath::Main => self.file(&entrypoint).map(|(_, bytes)| bytes),
                     ModulePath::Local { value, .. } => {
                         let name = normalize(&value.0).to_string_lossy().replace('\\', "/");
-                        self.files.get(&name).map(|(original, bytes)| {
-                            *value = TypedPath(original.clone());
-                            bytes.as_slice()
+                        self.file(&name).map(|(original, bytes)| {
+                            *value = TypedPath(original.to_path_buf());
+                            bytes
                         })
                     }
                     ModulePath::Std { value } => crate::modules::read_std(value).map(str::as_bytes),
@@ -368,7 +382,10 @@ impl UploadedProject {
         let client_name = if self.inline {
             Cow::Borrowed("main")
         } else {
-            self.files[&upload_name].0.to_string_lossy()
+            self.original_paths
+                .get(&upload_name)
+                .map(|path| path.to_string_lossy())
+                .unwrap_or(Cow::Borrowed(&upload_name))
         };
         *message = message.replace(&format!("`{upload_name}`"), &format!("`{client_name}`"));
     }
@@ -392,6 +409,10 @@ fn safe_path(path: &str) -> Result<SafeFilepath, KclError> {
 mod tests {
     use std::sync::Arc;
 
+    use kittycad_modeling_cmds::ModelingCmd;
+    use kittycad_modeling_cmds::format::Export3dFormat;
+    use kittycad_modeling_cmds::format::KclExportFormat;
+    use kittycad_modeling_cmds::format::SldprtExportOptions;
     use kittycad_modeling_cmds::websocket::WebSocketResponse;
 
     use super::*;
@@ -453,7 +474,12 @@ mod tests {
         let (_, project) = project().await;
         assert_eq!(project.request.entrypoint.to_string(), "main.kcl");
         assert_eq!(
-            project.files.keys().map(String::as_str).collect::<Vec<_>>(),
+            project
+                .request
+                .files
+                .iter()
+                .map(|file| file.path.to_string())
+                .collect::<Vec<_>>(),
             ["main.kcl", "sub/main.kcl"]
         );
     }
@@ -555,7 +581,7 @@ mod tests {
         let project = UploadedProject::collect(&ctx, &Program::parse_no_errs(source).unwrap())
             .await
             .unwrap();
-        assert_eq!(project.files["buffer.bin"].1, [0, 255, 1, 2]);
+        assert_eq!(project.file("buffer.bin").unwrap().1, [0, 255, 1, 2]);
     }
 
     #[tokio::test]
@@ -617,14 +643,16 @@ mod tests {
             request: WebSocketRequest,
             _: std::collections::HashMap<uuid::Uuid, SourceRange>,
         ) -> Result<WebSocketResponse, KclError> {
-            let response = if matches!(request, WebSocketRequest::ExecKclProject { .. }) {
-                OkWebSocketResponseData::ExecKclProject {
+            let response = match &request {
+                WebSocketRequest::ExecKclProject { .. } => OkWebSocketResponseData::ExecKclProject {
                     result: Box::new(Ok(response())),
+                },
+                WebSocketRequest::ModelingCmdReq(request) if matches!(&request.cmd, ModelingCmd::Export3d(_)) => {
+                    OkWebSocketResponseData::Export { files: Vec::new() }
                 }
-            } else {
-                OkWebSocketResponseData::Modeling {
+                _ => OkWebSocketResponseData::Modeling {
                     modeling_response: kittycad_modeling_cmds::ok_response::OkModelingCmdResponse::Empty {},
-                }
+                },
             };
             self.requests.lock().await.push(request);
             Ok(WebSocketResponse::success(Some(id), response))
@@ -649,8 +677,8 @@ mod tests {
             },
         );
         let mut state = ExecState::new(&ctx);
-        let outcome = ctx
-            .execute_remote_project(
+        let (outcome, project) = ctx
+            .execute_remote_project_with_source(
                 &Program::parse_no_errs("@settings(kclVersion = 3.0)\nvalue = 1").unwrap(),
                 &mut state,
             )
@@ -667,12 +695,79 @@ mod tests {
             )
             .await
             .unwrap();
+        let format = Export3dFormat::Kcl(KclExportFormat::Sldprt(SldprtExportOptions::default()));
+        ctx.export_with_source(format.clone(), Some(project), None)
+            .await
+            .unwrap();
         assert_eq!(outcome.engine_scene_generation, 1);
         assert_eq!(ctx.cache.engine_scene_generation().await, 1);
         let requests = requests.lock().await;
-        assert_eq!(requests.len(), 2);
-        assert!(matches!(requests[0], WebSocketRequest::ExecKclProject { .. }));
-        assert!(matches!(requests[1], WebSocketRequest::ModelingCmdReq(_)));
+        let [
+            WebSocketRequest::ExecKclProject { project: upload, .. },
+            WebSocketRequest::ModelingCmdReq(followup),
+            export_request,
+        ] = requests.as_slice()
+        else {
+            panic!("expected an execution upload followed by two modeling commands");
+        };
+        assert!(matches!(&followup.cmd, ModelingCmd::ViewIsometric(_)));
+        let wire = kcl_engine_codec::serialize_request_json(export_request).unwrap();
+        let WebSocketRequest::ModelingCmdReq(request) = serde_json::from_str(&wire).unwrap() else {
+            panic!("expected a modeling command request");
+        };
+        let ModelingCmd::Export3d(export) = &request.cmd else {
+            panic!("expected Export3d");
+        };
+        assert_eq!(export.format, format);
+        assert_eq!(export.kcl_source.as_ref(), Some(upload));
         assert_ne!(state.next_uuid(), IdGenerator::new(None).next_uuid());
+    }
+
+    #[tokio::test]
+    async fn hosted_execution_retains_the_exact_upload_with_binary_imports() {
+        let directory = tempfile::tempdir().unwrap();
+        let entrypoint = directory.path().join("sub/main.kcl");
+        let asset = directory.path().join("model.glb");
+        let glb = include_bytes!("../../e2e/executor/inputs/cube.glb");
+        let code = "@settings(kclVersion = 3.0)\nimport \"../model.glb\" as model\n";
+        std::fs::create_dir(directory.path().join("sub")).unwrap();
+        std::fs::write(&entrypoint, code).unwrap();
+        std::fs::write(&asset, glb).unwrap();
+
+        let requests = Arc::new(tokio::sync::Mutex::new(Vec::new()));
+        let mut engine = EngineManager::new_mock();
+        engine.transport = Arc::new(Box::new(RecordingTransport {
+            requests: requests.clone(),
+        }));
+        let ctx = ExecutorContext::new_with_engine(
+            Arc::new(engine),
+            ExecutorSettings {
+                current_file: Some(TypedPath(entrypoint.clone())),
+                geometry_only: true,
+                ..Default::default()
+            },
+        );
+        let mut state = ExecState::new(&ctx);
+        let (_, project) = ctx
+            .execute_remote_project_with_source(&Program::parse_no_errs(code).unwrap(), &mut state)
+            .await
+            .unwrap();
+
+        std::fs::write(&entrypoint, "changed after execution").unwrap();
+        std::fs::remove_file(asset).unwrap();
+
+        let requests = requests.lock().await;
+        let [WebSocketRequest::ExecKclProject { project: upload, .. }] = requests.as_slice() else {
+            panic!("expected one execution upload");
+        };
+        assert_eq!(&project, upload);
+        assert_eq!(project.entrypoint.to_string(), "sub/main.kcl");
+        let binary_import = project
+            .files
+            .iter()
+            .find(|file| file.path.to_string() == "model.glb")
+            .unwrap();
+        std::str::from_utf8(&binary_import.contents).expect_err("fixture must contain non-UTF-8 bytes");
+        assert_eq!(binary_import.contents, glb.as_slice());
     }
 }

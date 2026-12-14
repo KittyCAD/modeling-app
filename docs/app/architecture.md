@@ -2,6 +2,12 @@
 
 Zoo Design Studio assembles features with [Plankton](../../packages/plankton/README.md). Features contribute commands, settings, editor modes, and other behavior through shared contracts. React renders those contributions; factories own the resources behind them. The browser and Electron shells use the same composition system, with different implementations for capabilities such as file access.
 
+## Package code by concern
+
+Keep each feature's domain code, components, and tests together under `src/lib/<concern>/`. Place its Plankton contracts, factories, and contributions under that concern's `registry/` directory. The app discovers the default export from `src/lib/<concern>/registry/index.ts` when it assembles the registry. The [Markdown extension](../../src/lib/markdown/registry/index.ts) follows this structure.
+
+Put shared contracts with the concern that defines the capability. Consumers can import that contract directly. Use `src/registry/` for existing app-wide composition infrastructure. Move feature code from its legacy directories there into the feature's package when reworking it.
+
 ## The composition algebra
 
 Plankton builds an application from a small set of types:
@@ -88,6 +94,8 @@ This uses the `panels` Facet from the first example. Configuring `outline` creat
 ## Consume contributions through contracts
 
 The Markdown example contributes to `editorLanguagesFacet`, which the editor system uses to discover language descriptors from installed features. Both import the same token. A Contract groups these shared tokens under names, giving producers and consumers a common set of contribution points.
+
+The [project libraries guide](../../src/lib/projectLibraries/README.md) shows how a built-in library type and a separate extension use the same contract to supply libraries and their operations to Home.
 
 Facets can collect many contributions, as `panels` does above. A contract can also declare a Service when consumers need one implementation of a capability, such as file access. A Service is a specialized Facet that reports an absent provider, selects one provider, or reports a conflict. `service<T>(name)` declares the token and `provide(token, implementation)` supplies a provider. After configuration, `registry.required(token)` requires one provider; `registry.optional(token)` permits absence. Both report conflicts rather than choosing by registration order.
 
