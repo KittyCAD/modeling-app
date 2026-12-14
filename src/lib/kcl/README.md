@@ -80,7 +80,6 @@ Keeping a sketch open across those changes is separate follow-up work; native
 operations still drain before the old editing owner releases its model.
 
 The project menu uses each Modeling view’s existing Export and Make commands.
-With several Modeling views open, the command bar asks for the view first, then
-opens that view’s Export or Make arguments. A single view is selected automatically.
-Palette and shortcut invocations use the focused view. Closing a view never
-redirects its command to another model.
+The menu uses the focused Modeling view when it can run the action, or selects
+the sole eligible view. If several eligible views remain and none has focus,
+the command bar asks which to use. The command keeps its target if focus changes.

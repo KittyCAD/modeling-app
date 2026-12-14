@@ -120,8 +120,17 @@ export const modelingViewActions = factory({
         function commandFor(view: EditorViewInstance) {
           if (!reasonFor(view)) return modelTarget(view)?.prepare(action)
         }
-        if (views.length === 1) {
-          const command = commandFor(views[0])
+        const eligible = views.filter((view) => !reasonFor(view))
+        const focused = contextual.current.value?.active.value?.view
+        const target =
+          focused && eligible.includes(focused)
+            ? focused
+            : eligible.length === 1
+              ? eligible[0]
+              : undefined
+        if (!eligible.length) return
+        if (target) {
+          const command = commandFor(target)
           if (!command) return
           select(command)
         } else {

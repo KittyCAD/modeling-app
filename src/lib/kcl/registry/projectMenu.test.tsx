@@ -175,6 +175,8 @@ it('uses the current project opening even when an earlier opening has the same p
   const { addView, show, close } = await setup()
   const matching = addView('/part/main.kcl')
   const previous = addView('/part/main.kcl', new AbortController().signal)
+  previous.focus()
+  addView('/part/loading.kcl').ready.value = false
   show()
   fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
   expect(matching.prepare).toHaveBeenCalledWith('Export')
@@ -186,7 +188,6 @@ it('exports the chosen view without changing which same-file view has command fo
   const { addView, show, contextual, commands } = await setup()
   const first = addView('/part/main.kcl')
   const second = addView('/part/main.kcl')
-  first.focus()
   const prior = contextual.active.peek()
   show()
   const button = screen.getByRole('button', { name: 'Export 3D model' })
@@ -201,14 +202,20 @@ it('exports the chosen view without changing which same-file view has command fo
   expect(first.exportModel).not.toHaveBeenCalled()
 })
 
-it.each(['shortcut', 'palette'] as const)(
+it.each(['shortcut', 'palette', 'project menu'] as const)(
   'keeps the view selected by the %s when focus later changes',
   async (entry) => {
-    const { addView, commands } = await setup()
+    const { addView, commands, show } = await setup()
     const first = addView('/part/main.kcl')
     const second = addView('/part/main.kcl')
     first.focus()
-    if (entry === 'shortcut') {
+    if (entry === 'project menu') {
+      show()
+      fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
+      expect(
+        commands.getSnapshot().context.selectedCommand?.args
+      ).not.toHaveProperty('view')
+    } else if (entry === 'shortcut') {
       commands.send({
         type: 'Find and select command',
         data: { name: 'Export', groupId: 'modeling' },
