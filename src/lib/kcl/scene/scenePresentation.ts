@@ -88,6 +88,7 @@ function createLocalPresentation({
       commands: manager,
       sceneInfra,
       settingsActor: settings.actor,
+      program: () => model.ast.peek(),
       artifacts: () => model.state.peek().artifactGraph,
       defaultView: () => model.state.peek().namedViews?.batch.defaultView ?? {},
       defaultPlanes: () => model.state.peek().defaultPlanes,

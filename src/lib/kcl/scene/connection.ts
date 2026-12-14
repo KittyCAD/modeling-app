@@ -54,7 +54,7 @@ export async function connectScene({
   receiveVideo?: boolean
   timeoutMs: number
   signal?: AbortSignal
-  rustContext?: RustContext
+  rustContext?: Pick<RustContext, 'sendResponse'>
   kclVersion?: KclVersion
   prepareForReconnect?: (signal: AbortSignal) => Promise<undefined | Error>
   onStreamReady?: (ready: boolean) => void

@@ -438,7 +438,7 @@ export class ConnectionManager extends EventTarget {
     callbackOnUnitTestingConnection?: (message: string) => void
     unitTestWebrtc?: boolean
     unitTestGeometryOnly?: boolean
-    rustContext?: RustContext
+    rustContext?: Pick<RustContext, 'sendResponse'>
     geometryOnly?: boolean
     receiveVideo?: boolean
     kclVersion?: KclVersion
@@ -1347,9 +1347,7 @@ export class ConnectionManager extends EventTarget {
         return
       }
 
-      // If the connection is started from WASM it doesn't need
-      // `sendResponse` at all, because the call is coming from
-      // inside the house, as it were, from WASM itself.
+      // Native execution waits for asynchronous responses such as file imports.
       rustContext?.sendResponse(message).catch((error) => {
         console.warn('Error sending response to rust', error)
         EngineDebugger.addLog({

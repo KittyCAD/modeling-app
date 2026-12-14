@@ -28,7 +28,8 @@ export function createModelingSourceNavigation({
     closed = true
     pending?.abort()
   })
-  return async ({ path, range, source, isCurrent }: ModelingSourceLocation) => {
+  return async (location?: ModelingSourceLocation) => {
+    const isCurrent = () => location?.isCurrent() ?? true
     if (closed || editor.signal.aborted || !isCurrent()) return
     pending?.abort()
     const request = new AbortController()
@@ -39,9 +40,9 @@ export function createModelingSourceNavigation({
     })
     try {
       if (request.signal.aborted) return
-      const target = path
+      const target = location?.path
         ? await loadProjectEditor(
-            path,
+            location.path,
             editors,
             () => projects,
             () => files,
@@ -72,7 +73,8 @@ export function createModelingSourceNavigation({
       if (request.signal.aborted) return
       editors.revealView(instance.id)
       const code = instance.codeView.peek()
-      if (!code) return
+      if (!code || !location) return
+      const { range, source } = location
       if (!code.state.doc.eq(code.state.toText(source))) {
         trap(
           new Error('Render the model again to locate the current KCL source.')

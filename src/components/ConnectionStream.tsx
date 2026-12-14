@@ -1,4 +1,6 @@
+import { useSignals } from '@preact/signals-react/runtime'
 import { activateSceneEntityAtPoint } from '@src/lib/kcl/scene/activateEntity'
+import { SceneExecutionWarning } from '@src/lib/kcl/scene/SceneExecutionWarning'
 import { useAppState } from '@src/AppState'
 import { ClientSideScene } from '@src/clientSideScene/ClientSideSceneComp'
 import { LocalWebGPUScene } from '@src/clientSideScene/localRenderer/LocalWebGPUScene'
@@ -21,11 +23,13 @@ import { useTryConnect } from '@src/hooks/network/useTryConnect'
 import { useModelingContext } from '@src/hooks/useModelingContext'
 import { useNetworkContext } from '@src/hooks/useNetworkContext'
 import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
+import { isExecutionInterruption } from '@src/lang/executionInterruption'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { btnName } from '@src/lib/cameraControls'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { NUMBER_OF_ENGINE_RETRIES } from '@src/lib/constants'
 import { EngineDebugger } from '@src/lib/debugger'
+import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { sendQueryEntityTypeWithPoint } from '@src/lib/selections'
 import { getResolvedTheme, getThemeBackgroundColor } from '@src/lib/theme'
 import { reportRejection } from '@src/lib/trap'
@@ -55,7 +59,8 @@ interface ConnectionStreamProps {
 }
 
 export const ConnectionStream = (props: ConnectionStreamProps) => {
-  const { settings, project, wasmPromise, commands } = useApp()
+  useSignals()
+  const { settings, project, wasmPromise, commands, layout } = useApp()
   const wasmInstance = use(wasmPromise)
   const { kclManager } = useSingletons()
   const engineCommandManager = kclManager.engineCommandManager
@@ -70,6 +75,28 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
     () => settingsValues.modeling.useLocalRenderer.current
   )
   const theme = getResolvedTheme(settingsValues.app.theme.current)
+  const diagnostic = kclManager.diagnosticsSignal.value.find(
+    (item) => item.severity === 'error'
+  )
+  const executionError =
+    diagnostic && kclManager.hasErrors() && !kclManager.isExecutingSignal.value
+      ? (kclManager.errorsSignal.value[0] ?? diagnostic.message)
+      : undefined
+  const executionWarning =
+    isSceneReady &&
+    !showManualConnect &&
+    executionError &&
+    !isExecutionInterruption(executionError) ? (
+      <SceneExecutionWarning
+        error={executionError}
+        program={kclManager.astSignal.value}
+        localRendering={isLocalRendering}
+        onShowCode={() => {
+          layout.openPane(DefaultLayoutPaneID.Code)
+          kclManager.scrollToFirstErrorDiagnosticIfExists()
+        }}
+      />
+    ) : undefined
   const { setAppState } = useAppState()
   const { overallState } = useNetworkContext()
   const { state: modelingMachineState, send: modelingSend } =
@@ -458,14 +485,17 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
       >
         No canvas support
       </canvas>
-      {isLocalRendering && (
+      {isLocalRendering ? (
         <LocalWebGPUScene
           theme={theme}
           enableSSAO={settingsValues.modeling.enableSSAO.current}
           shouldHighlightEdges={settingsValues.modeling.highlightEdges.current}
           fixedSizeGrid={settingsValues.modeling.fixedSizeGrid.current}
           backfaceColor={settingsValues.modeling.backfaceColor.current}
+          executionWarning={executionWarning}
         />
+      ) : (
+        executionWarning
       )}
       <ClientSideScene
         cameraControls={settingsValues.modeling.mouseControls.current}

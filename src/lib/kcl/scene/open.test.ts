@@ -1,3 +1,4 @@
+import type { WebSocketResponse } from '@kittycad/lib'
 import { createTestKclExecutionSettings } from '@src/lib/kcl/scene/executionSettingsTestUtils'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import { emptyExecState } from '@src/lang/wasm'
@@ -127,6 +128,14 @@ it.each(['local', 'streamed'] as const)(
     expect(connectScene).toHaveBeenCalledWith(
       expect.objectContaining({ presentation, manager: owned.managers[0] })
     )
+    const importFailure: WebSocketResponse = {
+      success: false,
+      request_id: '58931e67-9d63-44f1-b902-4ec93dc9d7af',
+      errors: [{ error_code: 'bad_request', message: 'Import failed' }],
+    }
+    const receiver = vi.mocked(connectScene).mock.calls[0][0].rustContext
+    await receiver?.sendResponse(importFailure)
+    expect(model.sendResponse).toHaveBeenCalledExactlyOnceWith(importFailure)
     expect(scene.element.querySelectorAll('video')).toHaveLength(
       presentation === 'streamed' ? 1 : 0
     )

@@ -101,10 +101,12 @@ export function modelingTestContext(
     session,
     viewExecution: {
       state: viewState,
+      sourceLocationForError: vi.fn(),
       run: vi.fn(),
       refresh: vi.fn(),
       dispose: vi.fn(),
     },
+    revealSource: vi.fn(async () => {}),
     render: vi.fn(async () => {}),
     cameraShortcuts: signal({}),
     attachCameraViewport: () => () => {},

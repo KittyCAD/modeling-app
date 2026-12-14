@@ -283,6 +283,14 @@ export const kclEditorsExtension = factory({
       })
       const requestRender = () => executor.run(execution.capability)
       onDispose(render.attach(editor, requestRender))
+      const fileOperations = filesInput.fileOperationsService.required()
+      const revealSource = createModelingSourceNavigation({
+        editor,
+        editors: editorsInput.editorsService.required(),
+        projects: projectsInput.projectSessionService.current.peek(),
+        files: fileOperations,
+        onDispose,
+      })
       let behavior: ReturnType<typeof createModelingBehavior>
       const context: ModelingViewRuntime = {
         settings,
@@ -302,13 +310,14 @@ export const kclEditorsExtension = factory({
         executor,
         session,
         viewExecution,
+        revealSource,
         render: requestRender,
         attachCameraViewport: camera.attach,
         cameraShortcuts: camera.shortcuts,
         get wasm() {
           return getWasm()
         },
-        fileOperations: filesInput.fileOperationsService.required(),
+        fileOperations,
         measurement,
         physicalAnalysis,
         statusItems: modelingInput.modelingStatusItemsFacet,
@@ -323,13 +332,7 @@ export const kclEditorsExtension = factory({
             return getWasm()
           },
           render: requestRender,
-          revealSource: createModelingSourceNavigation({
-            editor,
-            editors: editorsInput.editorsService.required(),
-            projects: projectsInput.projectSessionService.current.peek(),
-            files: context.fileOperations,
-            onDispose,
-          }),
+          revealSource,
           interactions: context.interactions,
         },
         behaviorProvider

@@ -5,9 +5,12 @@ import { useModelingContext } from '@src/hooks/useModelingContext'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { reportRejection } from '@src/lib/trap'
 import { useCallback, useMemo } from 'react'
+import type { ReactNode } from 'react'
 import { waitFor } from 'xstate'
 
-export const LocalWebGPUScene = (props: LocalRendererProps) => {
+export const LocalWebGPUScene = (
+  props: LocalRendererProps & { executionWarning?: ReactNode }
+) => {
   const { kclManager } = useSingletons()
   const host = useMemo(() => legacyLocalRendererHost(kclManager), [kclManager])
   const { settings } = useApp()

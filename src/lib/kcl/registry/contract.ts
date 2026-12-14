@@ -5,6 +5,7 @@ import { inputs, observe, observeService } from '@src/registry/inputs'
 import type {
   ModelingBehaviorFactory,
   ModelingBehaviorHost,
+  ModelingSourceLocation,
 } from '@src/lib/kcl/modeling/behavior'
 import type {
   createModelingInteractions,
@@ -91,6 +92,7 @@ export interface ModelingViewRuntime extends ModelingViewContext {
   executor: Executor
   session: KclSession
   viewExecution: KclViewExecution
+  revealSource: (location?: ModelingSourceLocation) => Promise<void>
   interactions: ReturnType<typeof createModelingInteractions>
   behavior: Pick<ModelingBehaviorHost, 'presentation' | 'error'>
 }

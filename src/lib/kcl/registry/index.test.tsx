@@ -439,7 +439,7 @@ it.each([false, true])(
   }
 )
 
-it('reports execution failures in the status bar of a ready scene', async () => {
+it('reports execution failures in a ready scene and its status bar', async () => {
   const view = modelingTestContext()
   view.viewState.value = {
     ...view.viewState.peek(),
@@ -450,7 +450,9 @@ it('reports execution failures in the status bar of a ready scene', async () => 
     expect(
       await screen.findByRole('status', { name: 'Model failed to execute' })
     ).toBeVisible()
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "The scene couldn't update"
+    )
   } finally {
     mounted.unmount()
     view.dispose()
