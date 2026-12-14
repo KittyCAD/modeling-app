@@ -157,6 +157,12 @@ export function modelingTestContext(
 export function modelingBehaviorTestContext(context: ModelingViewContext) {
   return {
     editor: context.executor.editor,
+    view: {
+      id: Symbol(),
+      editor: context.executor.editor,
+      element: signal<HTMLElement | undefined>(),
+      codeView: signal<undefined>(),
+    },
     scene: context.session.resource,
     sourceRunning: computed(() => context.executor.output.value.running),
     settings: context.settings,

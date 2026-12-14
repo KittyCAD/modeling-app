@@ -127,6 +127,19 @@ describe('editors extension', () => {
         readWriteAccess: true,
       },
     })
+  it('only lists views whose editor belongs to the requested project opening', () => {
+    const service = registry.required(editorsService)
+    const standalone = requireSuccess(service.createEditor())
+    const first = selectProject()
+    requireSuccess(service.createView(standalone))
+    const owned = requireSuccess(service.createEditor())
+    const view = requireSuccess(service.createView(owned))
+    expect(service.viewsForProject(first)).toEqual([view])
+    registry.required(projectSessionService).closeProject()
+    const reopened = selectProject()
+    expect(service.viewsForProject(first)).toEqual([])
+    expect(service.viewsForProject(reopened)).toEqual([])
+  })
   it('creates a fully populated view synchronously without reading storage', () => {
     const service = registry.required(editorsService)
     const editor = requireSuccess(

@@ -5,6 +5,7 @@ import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSour
 import { observations as projectsInput } from '@src/lib/projectSession/next/contract'
 import { createModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { machineBehaviorExtension } from '@src/lib/kcl/registry/machineBehavior'
+import { modelingViewActions } from '@src/lib/kcl/registry/projectMenu'
 import { streamedSketchPresentation } from '@src/lib/kcl/sketch/streamPresentation'
 import {
   modelingInteractionViewsFacet,
@@ -87,6 +88,7 @@ import { getResolvedTheme, Themes } from '@src/lib/theme'
 export const kclEditorsExtension = factory({
   key: 'kcl',
   dependencies: {
+    modelExportActions: modelingViewActions,
     camera: cameraCommands,
     render: renderCommands,
     nativeSettings: kclExecutionSettingsFactory,
@@ -101,6 +103,7 @@ export const kclEditorsExtension = factory({
     modelingInput,
   },
   create: ({
+    modelExportActions,
     camera,
     render,
     nativeSettings,
@@ -316,6 +319,7 @@ export const kclEditorsExtension = factory({
       behavior = createModelingBehavior(
         {
           editor,
+          view: instance,
           scene: session.resource,
           sourceRunning: computed(() => executor.output.value.running),
           settings,
@@ -334,6 +338,7 @@ export const kclEditorsExtension = factory({
         },
         behaviorProvider
       )
+      onDispose(modelExportActions.attach(instance, behavior))
       onDispose(() => {
         behavior.dispose().catch(reportRejection)
       })
