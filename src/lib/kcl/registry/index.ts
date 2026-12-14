@@ -157,7 +157,8 @@ export const kclEditorsExtension = factory({
       nativeSettings,
       attachRender: render.attach,
     })
-    const modelingView = defineEditorView(({ editor, instance, onDispose }) => {
+    const modelingView = defineEditorView((host) => {
+      const { editor, instance, onDispose, projectLifetime } = host
       const behaviorProvider = modelingInput.modelingBehaviorService.required()
       const executors = executorsInput.executorsService.required()
       const lease = executors.acquireExecutor(editor)
@@ -326,10 +327,10 @@ export const kclEditorsExtension = factory({
         },
         behaviorProvider
       )
-      const opening =
-        projectsInput.projectSessionService.current.value?.currentSession.peek()
-      if (opening)
-        onDispose(modelExportActions.attach(instance, opening.signal, behavior))
+      if (projectLifetime)
+        onDispose(
+          modelExportActions.attach(instance, projectLifetime, behavior)
+        )
       onDispose(() => {
         behavior.dispose().catch(reportRejection)
       })

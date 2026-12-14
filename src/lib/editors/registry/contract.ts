@@ -93,6 +93,8 @@ export interface EditorResourceHost {
 }
 /** Mode contexts are owned by this presentation rather than every view of the document. */
 export interface EditorViewHost extends EditorResourceHost {
+  /** The project opening that owns the editor, if it was opened in a project. */
+  readonly projectLifetime?: AbortSignal
   instance: EditorViewInstance
 }
 /** Only Code-surface contributions receive a native CodeMirror view. */

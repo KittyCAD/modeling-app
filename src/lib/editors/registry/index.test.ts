@@ -29,6 +29,7 @@ import { commandsFacet } from '@src/registry/contracts/commands'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createProjectSessionExtension } from '@src/lib/projectSession/registry'
 import {
+  editorViewsFacet,
   editorCapabilityFacet,
   codeEditorsExtensionFacet,
   editorsService,
@@ -127,6 +128,25 @@ describe('editors extension', () => {
         readWriteAccess: true,
       },
     })
+  it('binds a view to the project that owned its editor when it opened', () => {
+    const service = registry.required(editorsService)
+    const standalone = requireSuccess(service.createEditor())
+    const project = selectProject()
+    const owned = requireSuccess(service.createEditor())
+    const code = registry
+      .get(editorViewsFacet)
+      .find((view) => view.id === 'editors.code')!
+    const bind = vi.spyOn(code, 'bind')
+    try {
+      requireSuccess(service.createView(standalone, code.id))
+      expect(bind.mock.lastCall?.[0].projectLifetime).toBeUndefined()
+      requireSuccess(service.createView(owned, code.id))
+      expect(bind.mock.lastCall?.[0].projectLifetime).toBe(project.signal)
+      expect(bind).toHaveBeenCalledTimes(2)
+    } finally {
+      bind.mockRestore()
+    }
+  })
   it('creates a fully populated view synchronously without reading storage', () => {
     const service = registry.required(editorsService)
     const editor = requireSuccess(

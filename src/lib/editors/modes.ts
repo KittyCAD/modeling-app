@@ -14,7 +14,8 @@ import { isErr } from '@src/lib/trap'
 export function createEditorModes(
   presentation: EditorViewInstance,
   views: ReadonlySignal<readonly EditorViewContribution[]>,
-  contextBoundary = createEditorContextBoundary()
+  contextBoundary = createEditorContextBoundary(),
+  projectLifetime?: AbortSignal
 ) {
   const editor = presentation.editor
   const lifetime = createEditorCleanup()
@@ -63,6 +64,7 @@ export function createEditorModes(
             selected.bind({
               editor,
               instance: presentation,
+              projectLifetime,
               onDispose: (callback) =>
                 resources.onDispose(() => contextBoundary.run(callback)),
             })

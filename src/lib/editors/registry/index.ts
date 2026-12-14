@@ -53,6 +53,7 @@ import { createElement } from 'react'
 
 /** All resources for an editor share one owner, including while contributed code initializes it. */
 interface EditorRecord {
+  projectLifetime: AbortSignal | undefined
   editor: Editor
   language: ReturnType<typeof createEditorClassification>
   source: Signal<string | undefined>
@@ -124,7 +125,8 @@ const extension: Factory = defineFactory({
       createView: (editor, modeId) => {
         const blocked = contextBoundary.checkCanManageEditors()
         if (blocked) return blocked
-        if (!records.has(editor.id)) return new Error('The editor is closed')
+        const record = records.get(editor.id)
+        if (!record) return new Error('The editor is closed')
         const resources = createEditorCleanup()
         const instance: EditorViewInstance = {
           id: Symbol('editor-view'),
@@ -132,7 +134,12 @@ const extension: Factory = defineFactory({
           element: signal<HTMLElement | undefined>(undefined),
           codeView: signal<NativeEditorView | undefined>(undefined),
         }
-        const modes = createEditorModes(instance, views, contextBoundary)
+        const modes = createEditorModes(
+          instance,
+          views,
+          contextBoundary,
+          record.projectLifetime
+        )
         resources.onDispose(modes.dispose)
         presentationRecords.set(instance.id, {
           instance,
@@ -203,6 +210,7 @@ const extension: Factory = defineFactory({
         try {
           // Register before contributed code runs, so project shutdown can release partial initialization.
           records.set(editor.id, {
+            projectLifetime: lifetime,
             editor,
             source,
             language,
