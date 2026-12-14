@@ -745,6 +745,8 @@ impl FnData {
             );
         } else if self.name == "loft" {
             return "loft([${1:sketch000}, ${2:sketch001}])".to_owned();
+        } else if self.name == "shell" {
+            return "shell(${1:extrude001}, thickness = ${2:0.5mm}, faces = [${3:END}])".to_owned();
         } else if self.name == "union" {
             return "union([${1:extrude001}, ${2:extrude002}])".to_owned();
         } else if self.name == "split" {
