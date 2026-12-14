@@ -97,7 +97,7 @@ pub(crate) struct EntityCloneInfo {
     pub source_topology_id: ArtifactId,
 }
 
-pub(super) fn artifact_plane_info(info: &PlaneInfo) -> ArtifactPlaneInfo {
+pub(crate) fn artifact_plane_info(info: &PlaneInfo) -> ArtifactPlaneInfo {
     ArtifactPlaneInfo {
         origin: artifact_point3d(info.origin),
         x_axis: artifact_point3d(info.x_axis),
@@ -377,6 +377,7 @@ fn merge_gdt_annotation(old: &mut GdtAnnotationArtifact, new: Artifact) -> Optio
     };
     old.code_ref = new.code_ref;
     old.consumed = new.consumed;
+    old.definition = new.definition;
     None
 }
 
@@ -766,6 +767,61 @@ fn remap_id_for_clone(id: ArtifactId, entity_id_map: &AHashMap<ArtifactId, Artif
     entity_id_map.get(&id).copied().unwrap_or(id)
 }
 
+#[cfg(test)]
+pub(crate) fn gdt_definition_for_tests() -> GdtAnnotationDefinition {
+    let axis = |x, y, z| ArtifactPoint3d { x, y, z, units: None };
+    GdtAnnotationDefinition {
+        plane: ArtifactPlaneInfo {
+            origin: axis(0.0, 0.0, 0.0),
+            x_axis: axis(1.0, 0.0, 0.0),
+            y_axis: axis(0.0, 1.0, 0.0),
+            z_axis: axis(0.0, 0.0, 1.0),
+        },
+        offset: [100.0, 100.0],
+        font_scale: 1.0,
+        font_point_size: 36,
+        units: UnitLength::Millimeters,
+        kind: GdtAnnotationKind::FeatureTag(GdtFeatureTag {
+            target: GdtTarget::Entity {
+                id: ArtifactId::new(Uuid::nil()),
+            },
+            leader_position: GdtLeaderPosition::NormalizedPos { x: 0.0, y: 0.0 },
+            leader_type: GdtLeaderType::None,
+            leader_scale: 1.0,
+            key: String::new(),
+            value: "NOTE".to_owned(),
+            show_key: false,
+        }),
+    }
+}
+
+fn remap_gdt_definition_for_clone(
+    definition: &GdtAnnotationDefinition,
+    entity_id_map: &AHashMap<ArtifactId, ArtifactId>,
+) -> GdtAnnotationDefinition {
+    let mut definition = definition.clone();
+    match &mut definition.kind {
+        GdtAnnotationKind::FeatureControl(control) => remap_gdt_target_for_clone(&mut control.target, entity_id_map),
+        GdtAnnotationKind::FeatureTag(tag) => remap_gdt_target_for_clone(&mut tag.target, entity_id_map),
+        GdtAnnotationKind::Dimension(dimension) => {
+            remap_gdt_target_for_clone(&mut dimension.from.target, entity_id_map);
+            remap_gdt_target_for_clone(&mut dimension.to.target, entity_id_map);
+        }
+    }
+    definition
+}
+
+fn remap_gdt_target_for_clone(target: &mut GdtTarget, entity_id_map: &AHashMap<ArtifactId, ArtifactId>) {
+    match target {
+        GdtTarget::Entity { id } => *id = remap_id_for_clone(*id, entity_id_map),
+        GdtTarget::Edge(edge) => {
+            for id in edge.side_faces.iter_mut().chain(edge.end_faces.iter_mut()) {
+                *id = remap_id_for_clone(*id, entity_id_map);
+            }
+        }
+    }
+}
+
 fn remap_opt_id_for_clone(
     id: Option<ArtifactId>,
     entity_id_map: &AHashMap<ArtifactId, ArtifactId>,
@@ -1013,6 +1069,10 @@ fn remap_artifact_for_clone(
             id: remap_id_for_clone(source.id, entity_id_map),
             code_ref: clone_code_ref.clone(),
             consumed: source.consumed,
+            definition: source
+                .definition
+                .as_deref()
+                .map(|definition| Box::new(remap_gdt_definition_for_clone(definition, entity_id_map))),
         }),
         // A named view has no engine entity, so it can never appear in a
         // clone's id map, and `clone()` takes only a sketch, solid or imported

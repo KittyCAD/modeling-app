@@ -19,7 +19,7 @@ export async function sendSceneCommand(page: Page, cmd: EngineCommand) {
 
 // Restore the camera used when a model is initially loaded.
 export async function resetView(scene: SceneFixture) {
-  if (test.info().tags.includes('@localRenderer')) {
+  if (!test.info().tags.includes('@streamRenderer')) {
     // Keep the isometric framing used by the projected selections.
     // Plane hiding is deferred after execution. Wait for both the current model
     // and that visibility update so zoom-to-fit frames the model, not the planes.

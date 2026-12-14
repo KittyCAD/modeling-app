@@ -1,8 +1,12 @@
 import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
+import { CustomIcon } from '@src/components/CustomIcon'
+import Tooltip from '@src/components/Tooltip'
 import { useApp } from '@src/lib/boot'
-import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
-import { getFileRoute } from '@src/lib/paths'
+import {
+  getHomeProjectDisplayName,
+  homeProjectEntryFromProject,
+} from '@src/lib/homeProjects'
 import type { Project } from '@src/lib/project'
 import { getSortFunction } from '@src/lib/sorting'
 import {
@@ -13,7 +17,7 @@ import {
   conversationKey,
   type ZookeeperHomeService,
 } from '@src/lib/zookeeper/registry/contract'
-import { reportRejection } from '@src/lib/trap'
+import { reportRejection, trap } from '@src/lib/trap'
 import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
 import {
   ProjectConversationList,
@@ -27,33 +31,54 @@ import {
   homeProjectEntriesFacet,
   type HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
-import { routerService } from '@src/registry/contracts/router'
 import { type ReactNode, useLayoutEffect, useRef, useState } from 'react'
+import styles from './ZookeeperProjectDrawer.module.css'
+
+const PROJECT_PAGE_SIZE = 20
+const projectChatsVisibleKey = 'zoo.zookeeper.projectChatsVisible'
 
 export function ZookeeperProjectDrawer({
   paneToggle,
   session,
   currentProject,
   projectModificationTimes,
+  history,
   home,
   open,
+  openProject,
   selectedKey,
 }: {
   paneToggle: ReactNode
   session: ReadonlySignal<ZookeeperSessionEntry | undefined>
-  currentProject: ReadonlySignal<Pick<Project, 'path'> | undefined>
+  currentProject: ReadonlySignal<Project | undefined>
   projectModificationTimes: ReadonlySignal<ReadonlyMap<string, number>>
+  history: {
+    hasMore: ReadonlySignal<boolean>
+    loading: ReadonlySignal<boolean>
+    loadMore(): Promise<Error | undefined>
+  }
   home: ZookeeperHomeService
   open: ReadonlySignal<boolean>
+  openProject: (
+    project: HomeProjectEntry,
+    conversationId?: string
+  ) => Promise<void>
   selectedKey: ReadonlySignal<string | undefined>
 }) {
   useSignals()
   const app = useApp()
-  const navigate = app.registry.required(routerService).navigate
   const projectActions = app.registry.required(homeProjectActionsService)
   const projects = app.registry.observe(homeProjectEntriesFacet).value
   const railRef = useRef<HTMLElement>(null)
+  const [showProjectChats, setShowProjectChats] = useState(() => {
+    try {
+      return window.localStorage.getItem(projectChatsVisibleKey) !== 'false'
+    } catch {
+      return true
+    }
+  })
   const [expanded, setExpanded] = useState(false)
+  const [projectCount, setProjectCount] = useState(PROJECT_PAGE_SIZE)
   const railHovered = useRef(false)
   const { preview, setPreview, keep, close, dismiss } = useConversationPreview<{
     key: string
@@ -70,15 +95,26 @@ export function ZookeeperProjectDrawer({
     if (anchor) setPreview({ ...preview, anchor })
   }, [expanded, preview, setPreview])
   const active = session.value
-  const activePath = currentProject.value?.path
+  const activeProject = currentProject.value
+  const activePath = activeProject?.path
+  const drawerProjects =
+    activeProject &&
+    !projects.some((entry) => conversationProjectPath(entry) === activePath)
+      ? [
+          ...projects,
+          {
+            ...homeProjectEntryFromProject(activeProject),
+            id: activeProject.path,
+          },
+        ]
+      : projects
   const activeId =
     active?.projectPath === activePath
       ? active?.controller.currentConversationId.value
       : undefined
-  const conversations = new Map<string, RailConversation>()
   const sortByModified = getSortFunction<HomeProjectEntry>('modified:desc')
   const modificationTimes = projectModificationTimes.value
-  const visibleRows = projects
+  const rows = (showProjectChats ? drawerProjects : [])
     .toSorted((a, b) => {
       const modified = (project: HomeProjectEntry) =>
         Math.max(
@@ -95,19 +131,19 @@ export function ZookeeperProjectDrawer({
       const path = conversationProjectPath(project)
       if (!path) return []
       const summaries = home.conversationsFor(project)
-      if (summaries.length === 0) return []
+      const isActive = path === activePath
+      if (summaries.length === 0 && !isActive) return []
       const items = summaries.map((summary) => ({
         ...summary,
         key: conversationKey(path, summary.id),
         project,
         projectPath: path,
       }))
-      for (const item of items) conversations.set(item.key, item)
       return [
         {
           project,
           path,
-          active: path === activePath,
+          active: isActive,
           conversations: items,
           pendingQuestion: items.find(
             ({ status, question }) => status === 'question' && question
@@ -115,6 +151,16 @@ export function ZookeeperProjectDrawer({
         },
       ]
     })
+  const visibleRows = rows.filter(
+    (row, index) => index < projectCount || row.active
+  )
+  const hasMoreProjects = visibleRows.length < rows.length
+  const hasMoreHistory = showProjectChats && history.hasMore.value
+  const waitingForPage = !hasMoreProjects && history.loading.value
+  const conversations = new Map<string, RailConversation>()
+  for (const row of visibleRows) {
+    for (const item of row.conversations) conversations.set(item.key, item)
+  }
   const selected =
     conversations.get(selectedKey.value ?? '') ??
     conversations.get(conversationKey(activePath ?? '', activeId))
@@ -124,21 +170,6 @@ export function ZookeeperProjectDrawer({
   const leaveDrawer = () => {
     if (question) close()
     else setExpanded(false)
-  }
-
-  async function openProject(
-    project: HomeProjectEntry,
-    path: string,
-    conversationId?: string
-  ) {
-    if (path === activePath) {
-      home.selectConversation(path, conversationId)
-      return
-    }
-    const result = await projectActions.open(project)
-    if (!result?.defaultFile) return
-    home.selectConversation(result.localProjectPath ?? path, conversationId)
-    await navigate(getFileRoute(result.defaultFile))
   }
 
   const activate = (item: RailConversation) => {
@@ -156,19 +187,34 @@ export function ZookeeperProjectDrawer({
       home.setPaneOpen(false)
       return
     }
-    void openProject(item.project, item.projectPath, item.id).catch(
-      reportRejection
-    )
+    void openProject(item.project, item.id).catch(reportRejection)
   }
 
-  const startNew = ({ project, path }: ProjectConversationRow) => {
+  const startNew = ({ project }: ProjectConversationRow) => {
     setExpanded(false)
-    void openProject(project, path).catch(reportRejection)
+    void openProject(project).catch(reportRejection)
+  }
+
+  const projectChatsLabel = showProjectChats
+    ? 'Hide project chats'
+    : 'Show project chats'
+  const toggleProjectChats = () => {
+    const next = !showProjectChats
+    setShowProjectChats(next)
+    if (!next) {
+      dismiss()
+      setExpanded(false)
+    }
+    try {
+      window.localStorage.setItem(projectChatsVisibleKey, String(next))
+    } catch {}
   }
 
   return (
     <>
-      <div className="relative w-[5.5rem] shrink-0">
+      <div
+        className={`relative shrink-0 ${showProjectChats ? 'w-[5.5rem]' : 'w-10'}`}
+      >
         <aside
           ref={railRef}
           aria-label="Project drawer"
@@ -180,16 +226,27 @@ export function ZookeeperProjectDrawer({
             railHovered.current = false
             leaveDrawer()
           }}
-          onFocusCapture={(event) => {
-            if (event.currentTarget.contains(event.target)) setExpanded(true)
-          }}
           onBlurCapture={(event) => {
             if (!event.currentTarget.contains(event.relatedTarget))
               leaveDrawer()
           }}
         >
           <div className="flex h-full min-w-0 flex-col overflow-hidden">
-            <div hidden>{paneToggle}</div>
+            <div
+              className={`${styles.paneToggle} ${showProjectChats ? styles.neutralPaneToggle : ''}`}
+            >
+              {paneToggle}
+            </div>
+            <button
+              type="button"
+              aria-label={projectChatsLabel}
+              aria-expanded={showProjectChats}
+              className="m-0 flex h-9 w-full shrink-0 items-center justify-center rounded-none border-0 border-b b-4 bg-transparent p-1 text-2 hover:bg-2 hover:text-default focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary aria-expanded:text-default"
+              onClick={toggleProjectChats}
+            >
+              <CustomIcon name="sidebarRight" aria-hidden className="size-5" />
+              <Tooltip position="left">{projectChatsLabel}</Tooltip>
+            </button>
             <ProjectConversationList
               rows={visibleRows}
               fileOperations={app.fileOperations}
@@ -249,7 +306,38 @@ export function ZookeeperProjectDrawer({
               onQuestionLeave={close}
               onThumbnailEnter={() => setExpanded(true)}
               onNewConversation={startNew}
-            />
+            >
+              {(hasMoreProjects || hasMoreHistory) && (
+                <div className="flex justify-center p-1">
+                  <button
+                    type="button"
+                    className="rounded px-2 py-1 text-xs text-2 hover:bg-2 aria-disabled:opacity-50"
+                    aria-label={hasMoreProjects ? 'More projects' : undefined}
+                    aria-disabled={waitingForPage}
+                    aria-busy={waitingForPage}
+                    onClick={() => {
+                      if (hasMoreProjects) {
+                        setProjectCount((count) => count + PROJECT_PAGE_SIZE)
+                        return
+                      }
+                      if (history.loading.peek()) return
+                      void history
+                        .loadMore()
+                        .then((error) =>
+                          trap(error, {
+                            altErr: new Error(
+                              'Could not load more conversations. Try again.'
+                            ),
+                          })
+                        )
+                        .catch(reportRejection)
+                    }}
+                  >
+                    {hasMoreProjects ? 'More' : 'Load older chats'}
+                  </button>
+                </div>
+              )}
+            </ProjectConversationList>
           </div>
           {question && preview?.anchor && (
             <ConversationQuestionPreview

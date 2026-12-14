@@ -759,16 +759,16 @@ export function hasProperty<K extends string>(
 
 /**
  * Type guard to check if a value is a Record with string keys.
- * More strict than a simple object check - excludes arrays and ensures
- * the object has Object.prototype as its prototype.
+ * More strict than a simple object check - excludes arrays and class
+ * instances. Accepts plain objects and null-prototype dictionaries
+ * (for example tables returned by smol-toml >= 1.9).
  */
 export function isRecord(value: unknown): value is Record<string, unknown> {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    !isArray(value) &&
-    Object.getPrototypeOf(value) === Object.prototype
-  )
+  if (typeof value !== 'object' || value === null || isArray(value)) {
+    return false
+  }
+  const proto = Object.getPrototypeOf(value)
+  return proto === Object.prototype || proto === null
 }
 
 export function hexToRgba(hex: string): RgbaColor | null {

@@ -1,10 +1,16 @@
 import { join } from 'path'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import { createLiteral } from '@src/lang/create'
-import { getNodeFromPath, traverse } from '@src/lang/queryAst'
+import { moveValueIntoNewVariable } from '@src/lang/modifyAst'
+import {
+  getNodeFromPath,
+  getSketchVariableNameFromNodePath,
+  isNodeSafeToReplace,
+  traverse,
+} from '@src/lang/queryAst'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import { topLevelRange } from '@src/lang/util'
-import type { Expr, LabeledArg, Literal, Program } from '@src/lang/wasm'
+import type { Expr, Literal, Program } from '@src/lang/wasm'
 import {
   assertParse,
   nodePathFromRange,
@@ -36,7 +42,8 @@ second = sketch(on = XZ) {
 }
 `
 
-const bodySelections = [
+const selections = [
+  'planeArg',
   'arc(start = [var 1mm, 0mm], end = [0mm, var 2mm], center = [0mm, 0mm])',
   'var 1mm',
   'var 2mm',
@@ -72,7 +79,7 @@ function transportedAst(): Node<Program> {
 describe('sketch block application contracts', () => {
   // Check selected source ranges so AST fields and path steps can change
   // when blocks are generalized.
-  it.each(['planeArg', ...bodySelections])(
+  it.each(selections)(
     'resolves an editor selection after JSON transport: %s',
     (text) => {
       const ast = transportedAst()
@@ -100,7 +107,7 @@ describe('sketch block application contracts', () => {
     }
   )
 
-  it.each(bodySelections)(
+  it.each(selections)(
     'converts a Rust source path into a usable application path: %s',
     async (text) => {
       const ast = transportedAst()
@@ -115,27 +122,99 @@ describe('sketch block application contracts', () => {
     }
   )
 
-  // Rust source lookup returns the sketch's argument list. App lookup returns
-  // the argument expression. Test this separately from bodySelections, where
-  // each converted path must point to the selected expression.
-  it('converts the Rust argument-container path for a sketch surface selection', async () => {
+  it('resolves the sketch argument label to the argument list', async () => {
     const ast = transportedAst()
-    const rustPath = await nodePathFromRange(
+    const rustPath = await nodePathFromRange(ast, selection('on'), instance)
+    if (!rustPath) throw new Error('Missing sketch argument path')
+    const path = pathToNodeFromRustNodePath(rustPath)
+    const result = getNodeFromPath(ast, path, instance)
+    if (err(result)) throw result
+    expect(result.node).toMatchObject([
+      { label: { name: 'on' }, arg: { name: { name: 'XZ' } } },
+    ])
+  })
+
+  it('targets the call inside the selected sketch for a segment edit', () => {
+    const ast = transportedAst()
+    const path = getNodePathFromSourceRange(ast, selection('var 7mm'))
+    const result = getNodeFromPath<Node<Expr>>(
       ast,
-      selection('planeArg'),
-      instance
-    )
-    if (!rustPath) throw new Error('Missing argument path')
-    const result = getNodeFromPath<LabeledArg[]>(
-      ast,
-      pathToNodeFromRustNodePath(rustPath),
-      instance
+      path,
+      instance,
+      'CallExpressionKw',
+      true
     )
     if (err(result)) throw result
-    expect(result.node).toHaveLength(1)
-    expect(source.slice(result.node[0].arg.start, result.node[0].arg.end)).toBe(
-      'planeArg'
+    expect(source.slice(result.node.start, result.node.end)).toBe(
+      'point(at = [var 7mm, var 8mm])'
     )
+  })
+
+  it.each([
+    ['sketch(on = XZ)', 'CallExpressionKw', 'second'],
+    ['planeArg', 'Name', 'profile'],
+    ['7mm\n', 'Literal', 'second'],
+    ['var 7mm', 'CallExpressionKw', 'second'],
+    ['XY', 'Name', undefined],
+  ] as const)(
+    'distinguishes a call lookup from a sketch ancestor lookup for %s',
+    (text, type, sketchName) => {
+      const ast = transportedAst()
+      const path = getNodePathFromSourceRange(ast, selection(text))
+      const call = getNodeFromPath<Node<Expr>>(
+        ast,
+        path,
+        instance,
+        'CallExpressionKw',
+        true
+      )
+      if (err(call)) throw call
+      expect(call.node.type).toBe(type)
+      expect(getSketchVariableNameFromNodePath(path, ast, instance)).toBe(
+        sketchName
+      )
+    }
+  )
+
+  it('rejects converting a whole sketch that uses a function-local plane to a variable', () => {
+    const sketch = `sketch(on = localPlane) {
+    marker = point(at = [7mm, 0mm])
+  }`
+    const code = `@settings(kclVersion = "3.0")
+
+fn makeProfile() {
+  localPlane = XY
+  profile = ${sketch}
+  return profile
+}
+`
+    const ast = assertParse(code, instance)
+    const start = code.indexOf(sketch)
+    const range = topLevelRange(start, start + sketch.length)
+    expect(isNodeSafeToReplace(ast, range, instance)).toMatchObject({
+      isSafe: false,
+    })
+    const { modifiedAst } = moveValueIntoNewVariable(
+      ast,
+      {},
+      range,
+      'extracted',
+      instance
+    )
+    expect(recast(modifiedAst, instance)).toBe(code)
+  })
+
+  it('converts a literal inside a sketch to a variable', () => {
+    const { modifiedAst } = moveValueIntoNewVariable(
+      transportedAst(),
+      {},
+      selection('7mm\n'),
+      'width',
+      instance
+    )
+    const edited = recast(modifiedAst, instance)
+    expect(edited).toContain('width = 7mm')
+    expect(edited).toContain('size = width')
   })
 
   it('edits a selected binding without changing the other sketch or its comments', () => {

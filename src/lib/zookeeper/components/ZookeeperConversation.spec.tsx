@@ -141,6 +141,35 @@ describe('ZookeeperConversation', () => {
 
   afterEach(() => vi.restoreAllMocks())
 
+  test('submits the chat prompt with Enter after text composition finishes', () => {
+    const onProcess = vi.fn()
+    render(
+      <ZookeeperConversation
+        isLoading={false}
+        conversation={{ exchanges: [] }}
+        contexts={[]}
+        onProcess={onProcess}
+        onCancel={vi.fn()}
+        onReconnect={vi.fn()}
+        needsReconnect={false}
+        hasPromptCompleted={true}
+        isProcessing={false}
+        queue={[]}
+        onRemoveFromQueue={vi.fn()}
+        onSteer={vi.fn()}
+      />
+    )
+
+    const prompt = screen.getByTestId('ml-ephant-conversation-input')
+    fireEvent.change(prompt, { target: { value: 'Make a bracket' } })
+    fireEvent.keyDown(prompt, { key: 'Enter', shiftKey: true })
+    fireEvent.keyDown(prompt, { key: 'Enter', isComposing: true })
+    expect(onProcess).not.toHaveBeenCalled()
+
+    fireEvent.keyDown(prompt, { key: 'Enter' })
+    expect(onProcess.mock.calls).toEqual([['Make a bracket', undefined, []]])
+  })
+
   test('loads older messages without moving the visible exchange or resetting its card while activity arrives', () => {
     const latest: Conversation['exchanges'][number] = {
       request: { type: 'user', content: 'Latest question' },
@@ -607,12 +636,13 @@ describe('ZookeeperConversation', () => {
 
   test('shows recovery actions after conversation loading gives up', () => {
     const onReconnect = vi.fn()
+    const onNewChat = vi.fn()
     const recoveryProps = {
       isLoading: true,
       connectionError:
         "Zookeeper couldn't load this conversation after 3 attempts.",
       connectionFailed: true,
-      canClearChat: true,
+      onNewChat,
       onProcess: () => {},
       onReconnect,
       onCancel: () => {},
@@ -633,29 +663,31 @@ describe('ZookeeperConversation', () => {
     expect(screen.queryByTestId('loading')).not.toBeInTheDocument()
 
     const reconnectButton = screen.getByRole('button', { name: 'Reconnect' })
-    expect(
-      screen.queryByRole('button', { name: 'Clear chat' })
-    ).not.toBeInTheDocument()
+    const newChatButton = screen.getByRole('button', { name: 'New chat' })
 
     fireEvent.click(reconnectButton)
 
     expect(onReconnect).toHaveBeenCalledTimes(1)
+    expect(onNewChat).not.toHaveBeenCalled()
+    fireEvent.click(newChatButton)
+    expect(onNewChat).toHaveBeenCalledOnce()
 
     rerender(<ZookeeperConversation {...recoveryProps} isClearingChat={true} />)
 
     expect(screen.getByRole('button', { name: 'Reconnect' })).toBeDisabled()
+    expect(newChatButton).toBeDisabled()
 
     rerender(
       <ZookeeperConversation
         {...recoveryProps}
         connectionError="Zookeeper couldn't connect after 3 attempts."
-        canClearChat={false}
+        onNewChat={undefined}
       />
     )
 
     expect(screen.getByRole('button', { name: 'Reconnect' })).toBeEnabled()
     expect(
-      screen.queryByRole('button', { name: 'Clear chat' })
+      screen.queryByRole('button', { name: 'New chat' })
     ).not.toBeInTheDocument()
     expect(screen.getByRole('alert')).not.toHaveTextContent('a last resort')
   })
@@ -730,7 +762,7 @@ describe('ZookeeperConversation', () => {
     ).not.toBeInTheDocument()
   })
 
-  test('shows billing recovery without offering to clear the chat', () => {
+  test('shows billing recovery without offering a new chat', () => {
     const onCheckBilling = vi.fn()
     const onOpenBilling = vi.fn()
     const billingError = 'Update your payment method.'
@@ -741,7 +773,7 @@ describe('ZookeeperConversation', () => {
         connectionError={billingError}
         accessDeniedCode="payment_method_failed"
         connectionFailed={true}
-        canClearChat={true}
+        onNewChat={vi.fn()}
         onProcess={() => {}}
         onReconnect={() => {}}
         onCheckBilling={onCheckBilling}
@@ -763,7 +795,7 @@ describe('ZookeeperConversation', () => {
     expect(alert).toHaveTextContent('Your payment needs attention.')
     expect(alert).toHaveTextContent('Update or confirm your payment method')
     expect(
-      screen.queryByRole('button', { name: 'Clear chat' })
+      screen.queryByRole('button', { name: 'New chat' })
     ).not.toBeInTheDocument()
     const billingLink = screen.getByRole('link', { name: 'Update payment' })
     expect(billingLink).toHaveAttribute(

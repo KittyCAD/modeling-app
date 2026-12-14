@@ -170,6 +170,7 @@ describe('Zookeeper project reference commands', () => {
     }>
     expect(projects).toHaveLength(1)
     expect(projects.map((project) => project.source)).toEqual(['local'])
+    expect(response.result?.total).toBe(1)
     expect(JSON.stringify(projects)).not.toContain('/private/library')
     expect(JSON.stringify(projects)).not.toContain('cloud-123')
   })
@@ -324,12 +325,14 @@ describe('Zookeeper project reference commands', () => {
     }))
     const first = await request('projects.search', { query: 'TRUCK' })
     expect((first.result?.projects as unknown[]).length).toBe(20)
+    expect(first.result?.total).toBe(25)
     expect(first.result?.next_offset).toBe(20)
     const second = await request('projects.search', {
       query: 'TRUCK',
       offset: first.result?.next_offset,
     })
     expect((second.result?.projects as unknown[]).length).toBe(5)
+    expect(second.result?.total).toBe(25)
     expect(second.result?.next_offset).toBeNull()
   })
 

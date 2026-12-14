@@ -10,7 +10,12 @@ import type { FileOperationsRegistryService } from '@src/registry/contracts/file
 import { ConversationStatusMark } from '@src/lib/zookeeper/components/ConversationStatusMark'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { ProjectThumbnailProgress } from '@src/components/ProjectThumbnailProgress'
-import { useLayoutEffect, useRef, useState } from 'react'
+import {
+  type PropsWithChildren,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from 'react'
 import { ConversationSummaryRow } from '@src/lib/zookeeper/components/ConversationSummaryRow'
 
 export interface RailConversation extends ProjectConversationSummary {
@@ -75,17 +80,24 @@ function ProjectRow({
   useSignals()
   const { project, path, pendingQuestion } = row
   const title = getHomeProjectDisplayName(project)
+  const hasConversations = row.conversations.length > 0
+  const emphasizeNewChat = !hasConversations && !(row.active && paneOpen)
+  const newChatLabel = `New chat in ${title}`
   const thumbnail = useProjectThumbnailUrl(
-    project.thumbnail,
-    path,
+    hasConversations ? project.thumbnail : undefined,
+    hasConversations ? path : undefined,
     fileOperations,
-    project.source === 'remote' && project.remoteProjectId
+    hasConversations && project.source === 'remote' && project.remoteProjectId
       ? { id: project.remoteProjectId, watch: watchRemoteThumbnail }
       : undefined
   )
   const [showAll, setShowAll] = useState(false)
   const conversationList = useRef<HTMLDivElement>(null)
-  const hasMore = row.conversations.length > 3
+  const hasHiddenRows = !showAll && row.conversations.length > 3
+  const rowHeight =
+    !compact && hasHiddenRows
+      ? 'grid-rows-[1.25rem_6rem]'
+      : 'grid-rows-[1.25rem_4.5rem]'
   useLayoutEffect(() => {
     if (!showAll) return
     conversationList.current
@@ -109,7 +121,7 @@ function ProjectRow({
       role="group"
       aria-label={`${title} conversations`}
       data-testid={row.active ? 'zookeeper-active-project' : undefined}
-      className={`grid grid-cols-[minmax(0,1fr)_4.5rem] grid-rows-[1.25rem_4.5rem] gap-y-1 border-b b-4 px-1.5 py-2 last:border-transparent ${compact ? '' : 'gap-x-2'} ${row.active ? 'bg-primary/10' : ''}`}
+      className={`grid grid-cols-[minmax(0,1fr)_4.5rem] ${rowHeight} gap-y-1 border-b b-4 px-1.5 py-2 last:border-transparent ${compact ? '' : 'gap-x-2'} ${row.active ? 'bg-primary/10' : ''}`}
     >
       <h3
         className="col-start-2 row-start-1 h-4 self-center truncate text-xs font-semibold leading-4"
@@ -117,34 +129,44 @@ function ProjectRow({
       >
         {title}
       </h3>
-      {!compact && (
+      {!compact && hasConversations && (
         <button
           type="button"
-          aria-label={`New conversation in ${title}`}
+          aria-label={newChatLabel}
           onClick={() => onNewConversation(row)}
           className="col-start-1 row-start-1 m-0 h-5 justify-self-start whitespace-nowrap rounded border b-4 bg-white px-1.5 py-0 text-[11px] font-medium leading-4 text-black hover:bg-white/90 focus-visible:outline focus-visible:outline-primary"
         >
-          + New
+          New chat
         </button>
       )}
-      <div className="relative col-start-2 row-start-2 aspect-square self-start">
+      <div className="relative col-start-2 row-start-2 aspect-square self-start rounded-md">
         <button
           type="button"
-          aria-label={`Open ${title}`}
+          aria-label={hasConversations ? `Open ${title}` : newChatLabel}
           aria-current={row.active ? true : undefined}
           aria-pressed={row.active ? paneOpen : undefined}
           onMouseEnter={(event) => {
             if (pendingQuestion)
               onPreview(pendingQuestion, event.currentTarget, 'thumbnail')
-            else onThumbnailEnter()
+            else if (hasConversations) onThumbnailEnter()
           }}
+          onFocus={hasConversations ? onThumbnailEnter : undefined}
           onMouseLeave={() => {
             if (pendingQuestion) onQuestionLeave()
           }}
           onClick={() => onOpenProject(row)}
-          className="relative m-0 block aspect-square w-full overflow-hidden rounded-md border-2 border-transparent bg-3 p-0 aria-[current=true]:border-primary focus-visible:outline focus-visible:outline-primary"
+          className={`relative m-0 block aspect-square w-full overflow-hidden rounded-md border-2 border-transparent p-0 aria-[current=true]:border-primary focus-visible:outline focus-visible:outline-primary ${emphasizeNewChat ? 'bg-ml-green text-black hover:bg-ml-green/90' : 'bg-3'}`}
         >
-          {thumbnail ? (
+          {!hasConversations ? (
+            <span className="flex h-full w-full flex-col items-center justify-center gap-1 text-xs font-medium">
+              <CustomIcon
+                name="sparkles"
+                aria-hidden="true"
+                className="size-6"
+              />
+              New chat
+            </span>
+          ) : thumbnail ? (
             <img
               src={thumbnail}
               alt={title}
@@ -170,11 +192,11 @@ function ProjectRow({
             </span>
           )}
         </button>
-        <ProjectThumbnailProgress path={path} />
+        {hasConversations && <ProjectThumbnailProgress path={path} />}
       </div>
       <div
         ref={conversationList}
-        className={`col-start-1 row-start-2 min-w-0 overflow-x-hidden ${hasMore ? 'overflow-y-scroll' : 'overflow-y-auto'} ${compact ? 'invisible' : ''}`}
+        className={`col-start-1 row-start-2 min-w-0 overflow-x-hidden overflow-y-auto ${compact ? 'invisible' : ''}`}
         aria-hidden={compact}
         inert={compact}
       >
@@ -206,14 +228,14 @@ function ProjectRow({
             onResume={() => onResume(conversation)}
           />
         ))}
-        {hasMore && !showAll && (
+        {hasHiddenRows && (
           <button
             type="button"
-            aria-label="Show more conversations"
+            aria-label={`More conversations in ${title}`}
             onClick={() => setShowAll(true)}
             className="m-0 h-6 px-1 py-0 text-xs text-primary hover:underline"
           >
-            Show more
+            More
           </button>
         )}
       </div>
@@ -223,13 +245,15 @@ function ProjectRow({
 
 export function ProjectConversationList({
   rows,
+  children,
   ...rowProps
-}: ProjectConversationListProps) {
+}: PropsWithChildren<ProjectConversationListProps>) {
   return (
     <div className="scrollbar-hide h-full overflow-x-hidden overflow-y-auto">
       {rows.map((row) => (
-        <ProjectRow key={row.project.id} row={row} {...rowProps} />
+        <ProjectRow key={row.path} row={row} {...rowProps} />
       ))}
+      {children}
     </div>
   )
 }

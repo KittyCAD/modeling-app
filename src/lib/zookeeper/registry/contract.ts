@@ -1,7 +1,9 @@
-import type { KclManager } from '@src/lang/KclManager'
+import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { ProjectConversationSummary } from '@src/lib/zookeeper/registry/projectConversations'
 import { contract, service } from 'plankton'
+
+export const ZOOKEEPER_PROJECT_DRAWER = 'zookeeper.projectDrawer'
 
 export function conversationKey(projectPath: string, conversationId?: string) {
   return JSON.stringify([projectPath, conversationId])
@@ -29,7 +31,7 @@ export interface ZookeeperHomeService {
   runConversationAction(
     project: HomeProjectEntry,
     conversationId: string,
-    editor: KclManager,
+    editor: ZookeeperSessionEditor,
     action: ConversationAction
   ): Promise<Error | undefined>
   selectConversation(projectPath: string, conversationId?: string): void

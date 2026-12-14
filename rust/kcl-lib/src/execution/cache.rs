@@ -304,7 +304,10 @@ impl GlobalState {
             filenames,
             engine_scene_generation: ctx.cache.engine_scene_generation().await,
             operations,
-            artifact_graph: self.exec_state.artifacts.graph,
+            artifact_graph: self
+                .exec_state
+                .gdt_transforms
+                .apply_to_graph(self.exec_state.artifacts.graph),
             named_views: self.exec_state.named_views,
             scene_objects: self.exec_state.root_module_artifacts.scene_objects,
             source_range_to_object: self.exec_state.root_module_artifacts.source_range_to_object,

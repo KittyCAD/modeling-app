@@ -1,6 +1,6 @@
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import type { EditorState } from '@codemirror/state'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ZookeeperHistoryEditor } from '@src/lib/zookeeper/editorCapabilities'
 import { isCodeTheSame } from '@src/lib/codeEditor'
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
 import fsZds from '@src/lib/fs-zds'
@@ -54,7 +54,7 @@ type CompleteZookeeperHistoryWriteProps = {
 
 type ZookeeperManagerSnapshot = ReturnType<ZookeeperManagerActor['getSnapshot']>
 const recordingHistories = new WeakMap<
-  KclManager,
+  ZookeeperHistoryEditor,
   Set<ZookeeperEditPatchHistory>
 >()
 
@@ -67,7 +67,7 @@ export class ZookeeperEditPatchHistory {
   private disposed = false
 
   constructor(
-    private readonly kclManager: KclManager,
+    private readonly kclManager: ZookeeperHistoryEditor,
     private readonly fileOperations: Pick<
       FileOperationsRegistryService,
       'readFile'
@@ -537,7 +537,7 @@ async function captureZookeeperSnapshotPreviousContents({
   projectPath,
 }: {
   fileOperations: Pick<FileOperationsRegistryService, 'readFile'>
-  kclManager: KclManager
+  kclManager: ZookeeperHistoryEditor
   patch: ZookeeperEditPatch
   pending: PendingZookeeperHistory
   projectPath: string

@@ -1,6 +1,8 @@
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
+import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
+import { observations as projectsInput } from '@src/lib/projectSession/next/contract'
 import { createModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { machineBehaviorExtension } from '@src/lib/kcl/registry/machineBehavior'
 import { streamedSketchPresentation } from '@src/lib/kcl/sketch/streamPresentation'
@@ -88,6 +90,7 @@ export const kclEditorsExtension = factory({
     render: renderCommands,
     nativeSettings: kclExecutionSettingsFactory,
     sources: projectSourcesExtension,
+    projectsInput,
     settingsInput: settingsInputs,
     auth: authInputs,
     wasmInput: wasmInputs,
@@ -101,6 +104,7 @@ export const kclEditorsExtension = factory({
     render,
     nativeSettings,
     sources,
+    projectsInput,
     settingsInput,
     auth,
     wasmInput,
@@ -307,6 +311,13 @@ export const kclEditorsExtension = factory({
             return getWasm()
           },
           render: requestRender,
+          revealSource: createModelingSourceNavigation({
+            editor,
+            editors: editorsInput.editorsService.required(),
+            projects: projectsInput.projectSessionService.current.peek(),
+            files: context.fileOperations,
+            onDispose,
+          }),
           interactions: context.interactions,
         },
         behaviorProvider

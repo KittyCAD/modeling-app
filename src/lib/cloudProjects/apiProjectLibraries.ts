@@ -1,4 +1,5 @@
 import type { ProjectLibraryResponse } from '@kittycad/lib'
+import { describeCloudLibrary } from '@src/lib/cloudProjects/libraryPresentation'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
   type ProjectLibrary,
@@ -31,7 +32,7 @@ export function canManageCloudLibrary({
 export function apiProjectLibraries(
   libraries: readonly Pick<
     ProjectLibraryResponse,
-    'id' | 'name' | 'org_id' | 'source'
+    'id' | 'name' | 'org_id' | 'source' | 'description'
   >[]
 ): ProjectLibrary[] {
   return libraries
@@ -43,9 +44,14 @@ export function apiProjectLibraries(
       title: library.name,
       commandLabel: formatCloudLibraryLabel(library.name, library.org_id),
       type: CLOUD_PROJECT_LIBRARY_TYPE,
+      icon: library.org_id ? 'cloudShared' : undefined,
       source: `${API_LIBRARY_SOURCE_PREFIX}${library.id}`,
       path: `zoo://project-libraries/${library.id}`,
       hiddenByDefault: library.source === 'factory_portal',
       organizationId: library.org_id,
+      presentation: describeCloudLibrary(
+        { organizationId: library.org_id },
+        library.description
+      ),
     }))
 }

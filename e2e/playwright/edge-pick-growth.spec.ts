@@ -1,11 +1,15 @@
 import { expect, test } from '@e2e/playwright/base-test'
-import { browserTestUtilsPath } from '@e2e/playwright/lib/browserTestUtilsPath'
+import {
+  browserTestUtilsPath,
+  serveBrowserTestUtils,
+} from '@e2e/playwright/lib/browserTestUtilsPath'
 import type * as EdgePickingScene from '@e2e/playwright/lib/edgePickingScene'
 
 test(
   'picks the nearest visible line within the screen-space radius',
-  { tag: ['@web', '@browsers', '@localRenderer'] },
+  { tag: ['@web', '@browsers'] },
   async ({ page }) => {
+    await serveBrowserTestUtils(page)
     await page.route('**/__edge_picking__', (route) =>
       route.fulfill({
         contentType: 'text/html',

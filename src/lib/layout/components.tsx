@@ -12,6 +12,8 @@ import usePlatform from '@src/hooks/usePlatform'
 import type { ArtifactGraph } from '@src/lang/wasm'
 import { hotkeyDisplay } from '@src/lib/hotkeys'
 import { LayoutType } from '@src/lib/layout/types'
+import type { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
+import type { OutputOf } from 'plankton'
 import type {
   Action,
   ActionLibrary,
@@ -72,6 +74,7 @@ type WithoutRootLayout<T> = Omit<T, 'rootLayout'>
 interface LayoutState {
   areaLibrary: AreaLibrary
   actionLibrary: ActionLibrary
+  paneToolbars: OutputOf<typeof layoutPaneToolbarsFacet>
   updateSplitSizes: (props: WithoutRootLayout<IUpdateNodeSizes>) => void
   replaceLayoutNode: (props: WithoutRootLayout<IReplaceLayoutChildNode>) => void
   togglePane: (props: WithoutRootLayout<ITogglePane>) => void
@@ -91,10 +94,12 @@ const missingActionDefinition = {
 
 const nullAreaLibrary: AreaLibrary = {}
 const nullActionLibrary: ActionLibrary = {}
+const noPaneToolbars: LayoutState['paneToolbars'] = new Map()
 
 const LayoutStateContext = createContext<LayoutState>({
   areaLibrary: nullAreaLibrary,
   actionLibrary: nullActionLibrary,
+  paneToolbars: noPaneToolbars,
   updateSplitSizes: () => {},
   replaceLayoutNode: () => {},
   togglePane: () => {},
@@ -107,6 +112,7 @@ export const useLayoutState = () => useContext(LayoutStateContext)
 interface LayoutRootNodeProps {
   areaLibrary?: LayoutState['areaLibrary']
   actionLibrary?: LayoutState['actionLibrary']
+  paneToolbars?: LayoutState['paneToolbars']
   layout: Layout
   getLayout: () => Layout | undefined
   setLayout: (layout: Layout) => void
@@ -124,6 +130,7 @@ export const LayoutRootNode = memo(
   function LayoutRootNode({
     areaLibrary,
     actionLibrary,
+    paneToolbars = noPaneToolbars,
     layout,
     getLayout,
     setLayout,
@@ -170,6 +177,7 @@ export const LayoutRootNode = memo(
       () => ({
         areaLibrary: areaLibrary || nullAreaLibrary,
         actionLibrary: actionLibrary || nullActionLibrary,
+        paneToolbars,
         updateSplitSizes,
         replaceLayoutNode,
         togglePane,
@@ -182,6 +190,7 @@ export const LayoutRootNode = memo(
         enableContextMenus,
         areaLibrary,
         actionLibrary,
+        paneToolbars,
         togglePane,
         showDebugPanel,
         paneOpenBehavior,
@@ -198,6 +207,7 @@ export const LayoutRootNode = memo(
     isEqual(oldProps.layout, newProps.layout) &&
     oldProps.areaLibrary === newProps.areaLibrary &&
     oldProps.actionLibrary === newProps.actionLibrary &&
+    oldProps.paneToolbars === newProps.paneToolbars &&
     oldProps.enableContextMenus === newProps.enableContextMenus &&
     oldProps.showDebugPanel === newProps.showDebugPanel &&
     isEqual(oldProps.notifications, newProps.notifications) &&
@@ -366,8 +376,13 @@ function SplitLayoutContents({
  * the pane UI buttons and invoke fire-and-forget actions.
  */
 function PaneLayout({ layout }: { layout: PaneLayoutType }) {
-  const { togglePane, areaLibrary, enableContextMenus, replaceLayoutNode } =
-    useLayoutState()
+  const {
+    togglePane,
+    areaLibrary,
+    paneToolbars,
+    enableContextMenus,
+    replaceLayoutNode,
+  } = useLayoutState()
   const paneBarRef = useRef<HTMLUListElement>(null)
   const barBorderWidthProp = `border${orientationToReactCss(sideToOrientation(layout.side))}Width`
   const shouldHide = (l: PaneChild) => {
@@ -383,15 +398,12 @@ function PaneLayout({ layout }: { layout: PaneLayoutType }) {
       item: layout.children[itemIndex],
     }))
     .filter(({ item }) => item !== undefined && !shouldHide(item))
-  const [onlyPane] = layout.children
-  const RightToolbar =
-    layout.side === 'inline-end' &&
-    layout.children.length === 1 &&
-    !layout.actions?.length &&
-    onlyPane?.type === LayoutType.Simple &&
-    !shouldHide(onlyPane)
-      ? areaLibrary[onlyPane.areaType]?.RightToolbar
+  const { controlBar } = layout
+  const Toolbar =
+    controlBar.type === 'contributed'
+      ? paneToolbars.get(controlBar.id)
       : undefined
+  const actions = controlBar.type === 'standard' ? controlBar.actions : []
 
   const onToggleItem = (checked: boolean, targetNodeId: string) => {
     togglePane({
@@ -425,7 +437,7 @@ function PaneLayout({ layout }: { layout: PaneLayoutType }) {
   }, [activePanes, layout, replaceLayoutNode])
 
   const renderToolbar = () => {
-    if (RightToolbar) return <RightToolbar paneToggle={paneButtons[0]} />
+    if (Toolbar) return <Toolbar>{paneButtons}</Toolbar>
     return (
       <ul
         ref={paneBarRef}
@@ -434,12 +446,12 @@ function PaneLayout({ layout }: { layout: PaneLayoutType }) {
         data-pane-toolbar
       >
         {paneButtons}
-        {layout.children.length && layout.actions?.length ? (
+        {layout.children.length && actions.length ? (
           <hr
             className={`bg-3 border-none ${sideToSplitDirection(layout.side) === 'vertical' ? 'w-[1px] h-full' : 'h-[1px] w-full'}`}
           />
         ) : null}
-        {layout.actions?.map((action) => (
+        {actions.map((action) => (
           <ActionButton key={action.id} action={action} side={layout.side} />
         ))}
         {enableContextMenus ? (

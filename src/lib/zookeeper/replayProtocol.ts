@@ -7,8 +7,8 @@ import { binaryToUuid, isArray, isRecord, uuidv4 } from '@src/lib/utils'
 
 export type ReplayPage = Omit<
   Extract<MlCopilotServerMessage, { replay_page: unknown }>['replay_page'],
-  'messages'
-> & { messages: readonly unknown[] }
+  'messages' | 'attachment_ids'
+> & { messages: readonly unknown[]; attachment_ids?: unknown }
 
 export type ReplayPageError = Omit<
   Extract<
@@ -61,6 +61,7 @@ export function parseReplayResponse(
         next_cursor: readReplayUuid(next_cursor),
         request_id: request_id ?? undefined,
         messages,
+        attachment_ids: page.attachment_ids,
       },
     }
   }

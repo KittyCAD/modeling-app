@@ -1,5 +1,6 @@
 import { useSignalEffect } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
+import { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
 import { AppHeader } from '@src/components/AppHeader'
 import { useNetworkHealthStatus } from '@src/components/NetworkHealthIndicator'
 import { useNetworkMachineStatus } from '@src/components/NetworkMachineIndicator'
@@ -191,6 +192,7 @@ export function OpenedProject() {
             setLayout={layout.set}
             areaLibrary={defaultAreaLibrary}
             actionLibrary={defaultActionLibrary}
+            paneToolbars={registry.get(layoutPaneToolbarsFacet)}
             paneOpenBehavior={settingsValues.layout.paneOpenBehavior.current}
             showDebugPanel={settingsValues.debug.showPanel.current}
             notifications={notifications}

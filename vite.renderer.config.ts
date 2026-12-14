@@ -10,7 +10,6 @@ import {
   createCustomLogger,
   indexHtmlCsp,
   isIgnoredWatchPath,
-  pluginExposeRenderer,
 } from './vite.base.config'
 import { wasmFactory } from './vite.wasm-factory'
 
@@ -55,7 +54,7 @@ export default defineConfig((env) => {
       ],
       // Loads its .wasm relative to import.meta.url.
       exclude: ['@paddor/zrip'],
-      esbuildOptions: { target: 'es2022' },
+      rolldownOptions: { platform: 'browser', transform: { target: 'es2022' } },
     },
     plugins: [
       wasmFactory(),
@@ -63,7 +62,6 @@ export default defineConfig((env) => {
         include: ['path'],
       }),
       indexHtmlCsp(mode !== 'development'),
-      pluginExposeRenderer(name),
       viteTsconfigPaths(),
       lezer(),
       // Needed for electron-builder (in npm run tronb:vite scripts)

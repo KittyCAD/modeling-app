@@ -71,6 +71,7 @@ import {
   getArtifactOfTypes,
   getCapCodeRef,
   getCodeRefsByArtifactId,
+  getGdtAnnotationsFromRange,
   getOriginalSegmentArtifact,
   getSegmentArtifactForEdgeCut,
   getPatternArtifactForCopyId,
@@ -138,6 +139,7 @@ import type {
   Selections,
 } from '@src/machines/modelingSharedTypes'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import { getParentEntityIdForEntity } from '@src/lib/engineConnection/utils'
 import toast from 'react-hot-toast'
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
 export const X_AXIS_UUID = 'ad792545-7fd3-482a-a602-a93924e3055b'
@@ -169,24 +171,6 @@ type NormalizableVertexReference = Partial<
   sideFaces?: unknown
   /** Legacy alias accepted by older engine/API payloads. */
   faces?: unknown
-}
-
-async function getParentEntityIdForEntity(
-  entityId: string,
-  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
-): Promise<string | undefined> {
-  const parentResponse = await engineCommandManager.sendSceneCommand({
-    type: 'modeling_cmd_req',
-    cmd_id: uuidv4(),
-    cmd: {
-      type: 'entity_get_parent_id',
-      entity_id: entityId,
-    },
-  })
-  if (!isModelingResponse(parentResponse)) return undefined
-  const parentIdResponse = parentResponse.resp.data.modeling_response
-  if (parentIdResponse.type !== 'entity_get_parent_id') return undefined
-  return parentIdResponse.data.entity_id
 }
 
 /**
@@ -2892,7 +2876,8 @@ function findOverlappingArtifactsFromIndex(
 
   for (let i = 0; i < index.length; i++) {
     const { range, entry } = index[i]
-    if (isOverlap(range, selectionRange)) {
+    // Ranges in different files can share byte offsets.
+    if (range[2] === selectionRange[2] && isOverlap(range, selectionRange)) {
       results.push(entry)
     }
   }
@@ -2928,6 +2913,16 @@ function getBestCandidates(
   )
   if (sketchBlock) {
     return [sketchBlock]
+  }
+
+  // A gdt call can make several annotations, such as one per face, and a
+  // frame plane that would otherwise be picked below.
+  const overlappingAnnotations = entries.filter(
+    (entry) =>
+      entry.artifact.type === 'gdtAnnotation' && !entry.artifact.consumed
+  )
+  if (overlappingAnnotations.length) {
+    return overlappingAnnotations
   }
 
   for (const entry of entries) {
@@ -3013,6 +3008,25 @@ export function codeToIdSelections(
       }
 
       const resolved = resolveToCodeRef(selection, artifactGraph)
+      // A gdt call can make several annotations with the call's range, and
+      // the range lookup returns one of them. Select them all from code, like
+      // the feature tree does.
+      if (
+        resolved?.artifact?.type === 'gdtAnnotation' &&
+        !selection.artifact &&
+        !selection.entityRef
+      ) {
+        // A later delete() can consume them all. Keep the selected range then.
+        const annotations = getGdtAnnotationsFromRange(
+          resolved.codeRef.range,
+          artifactGraph
+        )
+        return annotations.length
+          ? annotations.map((annotation) =>
+              createSelectionToEngine(selection, annotation.id)
+            )
+          : [createSelectionToEngine(selection)]
+      }
       if (resolved?.artifact?.id) {
         const selectionWithArtifact = {
           ...selection,

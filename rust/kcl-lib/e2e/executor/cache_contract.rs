@@ -218,7 +218,7 @@ async fn kcl_test_cache_contract_anonymous_execution_cannot_replace_loaded_file(
         assert_eq!(ids.len(), 1);
         assert_volume(volume(ctx).await, 5.0);
 
-        let anonymous = ExecutorContext::new_with_engine_and_fs(
+        let anonymous = ExecutorContext::new_with_indexed_result_paths(
             ctx.engine.clone(),
             ctx.fs.clone(),
             ExecutorSettings {
