@@ -1,3 +1,4 @@
+import toast from 'react-hot-toast'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import { writeFileWithParents } from '@src/lib/fileSystem/writeFile'
 import type { UserResponse } from '@kittycad/lib'
@@ -1086,11 +1087,14 @@ const readPersistedAppSettingsFile = async (
       }
       return mergedConfig
     }
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  } catch (_e: unknown) {
-    console.log('creating default app settings')
+  } catch (error: unknown) {
+    if (!isPathNotFoundError(error)) {
+      toast.error(
+        `Could not load ${SETTINGS_FILE_NAME}. Using defaults.\n${String(error)}`,
+        { id: 'app-settings-load-error' }
+      )
+    }
 
-    // The file doesn't exist, create a new one.
     const defaultAppConfig = defaultAppSettings(wasmInstance)
     if (err(defaultAppConfig)) {
       return Promise.reject(defaultAppConfig)
