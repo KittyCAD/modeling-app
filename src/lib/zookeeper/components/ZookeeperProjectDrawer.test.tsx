@@ -63,6 +63,7 @@ it.each([
   async ({ libraryEntries }) => {
     registry.required.mockReturnValue({})
     const projects = signal([historyProject, ...libraryEntries])
+    const currentProject = signal(project)
     registry.observe.mockReturnValue(projects)
     const open = signal(false)
     const setPaneOpen = vi.fn((nextOpen: boolean) => {
@@ -96,8 +97,13 @@ it.each([
       <ZookeeperProjectDrawer
         paneToggle={null}
         session={signal(undefined)}
-        currentProject={signal(project)}
+        currentProject={currentProject}
         projectModificationTimes={signal(new Map())}
+        history={{
+          hasMore: signal(false),
+          loading: signal(false),
+          loadMore: vi.fn(),
+        }}
         home={home}
         open={open}
         openProject={vi.fn()}
@@ -147,6 +153,200 @@ it.each([
   }
 )
 
+function drawerHome(
+  conversationsFor: ZookeeperHomeService['conversationsFor']
+): ZookeeperHomeService {
+  return {
+    watchProject: vi.fn(),
+    conversationsFor,
+    isPreviewLoading: () => false,
+    cancelConversation: vi.fn(),
+    runConversationAction: vi.fn(),
+    selectConversation: vi.fn(),
+    setPaneOpen: vi.fn(),
+  }
+}
+
+function summary(id: string, label: string) {
+  return {
+    id,
+    label,
+    status: 'complete',
+    summaryLoading: false,
+    preparing: false,
+    queuedPromptCount: 0,
+    updatedAt: 1,
+  } as const
+}
+
+it('expands only the loaded chats with the project row’s More button', () => {
+  registry.required.mockReturnValue({})
+  registry.observe.mockReturnValue(signal([entry, historyProject]))
+  const loadMore = vi.fn(async () => undefined)
+  const home = drawerHome(({ id }) =>
+    id === historyProject.id
+      ? [
+          summary('chat-1', 'First chat'),
+          summary('chat-2', 'Second chat'),
+          summary('chat-3', 'Third chat'),
+          summary('chat-4', 'Fourth chat'),
+        ]
+      : [summary('chat-5', 'Bracket chat')]
+  )
+
+  render(
+    <ZookeeperProjectDrawer
+      paneToggle={null}
+      session={signal(undefined)}
+      currentProject={signal(project)}
+      projectModificationTimes={signal(new Map())}
+      history={{
+        hasMore: signal(true),
+        loading: signal(false),
+        loadMore,
+      }}
+      home={home}
+      open={signal(false)}
+      openProject={vi.fn()}
+      selectedKey={signal(undefined)}
+    />
+  )
+
+  fireEvent.focus(screen.getByRole('button', { name: 'Open History' }))
+  const history = screen.getByRole('group', { name: 'History conversations' })
+  const more = () =>
+    within(history).getByRole('button', {
+      name: 'More conversations in History',
+    })
+  expect(more()).toHaveTextContent(/^More$/)
+  expect(more().parentElement?.lastElementChild).toBe(more())
+  expect(
+    screen.queryByRole('button', { name: 'More conversations in Bracket' })
+  ).toBeNull()
+  expect(screen.queryByRole('button', { name: 'More projects' })).toBeNull()
+  expect(screen.queryByText('Fourth chat')).toBeNull()
+
+  fireEvent.click(more())
+  expect(screen.getByText('Fourth chat')).toBeVisible()
+  expect(loadMore).not.toHaveBeenCalled()
+
+  expect(
+    within(history).queryByRole('button', {
+      name: 'More conversations in History',
+    })
+  ).toBeNull()
+})
+
+it('shows project More at the bottom only when another project has conversations', () => {
+  registry.required.mockReturnValue({})
+  const eligible = Array.from(
+    { length: 21 },
+    (_, index): HomeProjectEntry => ({
+      ...historyProject,
+      id: `project-${index}`,
+      title: `Project ${index}`,
+      localProjectPath: `/projects/project-${index}`,
+      modified: 30 - index,
+    })
+  )
+  const empty = { ...historyProject, id: 'empty', title: 'Empty', modified: 31 }
+  registry.observe.mockReturnValue(signal([entry, empty, ...eligible]))
+  const loadMore = vi.fn()
+  render(
+    <ZookeeperProjectDrawer
+      paneToggle={null}
+      session={signal(undefined)}
+      currentProject={signal(project)}
+      projectModificationTimes={signal(new Map())}
+      history={{ hasMore: signal(false), loading: signal(false), loadMore }}
+      home={drawerHome(({ id }) =>
+        id.startsWith('project-') ? [summary(id, 'Project chat')] : []
+      )}
+      open={signal(false)}
+      openProject={vi.fn()}
+      selectedKey={signal(undefined)}
+    />
+  )
+
+  const drawer = screen.getByRole('complementary', { name: 'Project drawer' })
+  const more = within(drawer).getByRole('button', { name: 'More projects' })
+  expect(more).toHaveTextContent(/^More$/)
+  expect(more.parentElement?.parentElement?.lastElementChild).toBe(
+    more.parentElement
+  )
+  expect(
+    within(drawer).queryByRole('group', { name: 'Empty conversations' })
+  ).toBeNull()
+  expect(
+    within(drawer).queryByRole('group', { name: 'Project 20 conversations' })
+  ).toBeNull()
+  expect(
+    within(drawer).getByRole('group', { name: 'Bracket conversations' })
+  ).toBeVisible()
+
+  fireEvent.click(more)
+
+  expect(
+    within(drawer).getByRole('group', { name: 'Project 20 conversations' })
+  ).toBeVisible()
+  expect(
+    within(drawer).queryByRole('button', { name: 'More projects' })
+  ).toBeNull()
+  expect(loadMore).not.toHaveBeenCalled()
+})
+
+it('loads older chats even when their project has no drawer row yet', async () => {
+  registry.required.mockReturnValue({})
+  registry.observe.mockReturnValue(signal([entry, historyProject]))
+  const olderChat = signal(false)
+  const hasMore = signal(true)
+  const loading = signal(true)
+  const loadMore = vi.fn(async () => {
+    olderChat.value = true
+    hasMore.value = false
+    return undefined
+  })
+  render(
+    <ZookeeperProjectDrawer
+      paneToggle={null}
+      session={signal(undefined)}
+      currentProject={signal(project)}
+      projectModificationTimes={signal(new Map())}
+      history={{ hasMore, loading, loadMore }}
+      home={drawerHome(({ id }) => {
+        if (id === entry.id) return [summary('bracket-chat', 'Bracket chat')]
+        return olderChat.value ? [summary('older-chat', 'Older chat')] : []
+      })}
+      open={signal(false)}
+      openProject={vi.fn()}
+      selectedKey={signal(undefined)}
+    />
+  )
+
+  fireEvent.focus(screen.getByRole('button', { name: 'Open Bracket' }))
+  expect(
+    screen.queryByRole('button', { name: 'More conversations in Bracket' })
+  ).toBeNull()
+  expect(
+    screen.queryByRole('group', { name: 'History conversations' })
+  ).toBeNull()
+
+  const loadOlder = screen.getByRole('button', { name: 'Load older chats' })
+  expect(loadOlder).toHaveAttribute('aria-disabled', 'true')
+  fireEvent.click(loadOlder)
+  expect(loadMore).not.toHaveBeenCalled()
+
+  await act(async () => {
+    loading.value = false
+  })
+  fireEvent.click(loadOlder)
+
+  expect(
+    screen.getByRole('group', { name: 'History conversations' })
+  ).toBeVisible()
+  expect(screen.queryByRole('button', { name: 'Load older chats' })).toBeNull()
+})
+
 it('remembers hidden projects and keeps the chat pane available', () => {
   registry.required.mockReturnValue({})
   registry.observe.mockReturnValue(signal([entry, historyProject]))
@@ -184,6 +384,11 @@ it('remembers hidden projects and keeps the chat pane available', () => {
       session={signal(undefined)}
       currentProject={signal(project)}
       projectModificationTimes={signal(new Map())}
+      history={{
+        hasMore: signal(true),
+        loading: signal(false),
+        loadMore: vi.fn(),
+      }}
       home={home}
       open={open}
       openProject={vi.fn()}
@@ -192,6 +397,8 @@ it('remembers hidden projects and keeps the chat pane available', () => {
   )
   const { unmount } = render(drawer)
   const history = () => screen.queryByRole('button', { name: 'Open History' })
+  const loadOlder = () =>
+    screen.queryByRole('button', { name: 'Load older chats' })
   const preview = () =>
     screen.queryByRole('dialog', { name: 'Question from History' })
   fireEvent.mouseEnter(screen.getByRole('button', { name: 'Open History' }))
@@ -201,6 +408,7 @@ it('remembers hidden projects and keeps the chat pane available', () => {
   fireEvent.click(hide)
   expect(hide).toHaveAttribute('aria-expanded', 'false')
   expect(history()).not.toBeInTheDocument()
+  expect(loadOlder()).not.toBeInTheDocument()
   expect(preview()).not.toBeInTheDocument()
   expect(open.value).toBe(true)
   fireEvent.click(screen.getByRole('button', { name: 'Zookeeper' }))
@@ -209,10 +417,12 @@ it('remembers hidden projects and keeps the chat pane available', () => {
   unmount()
   render(drawer)
   expect(history()).not.toBeInTheDocument()
+  expect(loadOlder()).not.toBeInTheDocument()
   const show = screen.getByRole('button', { name: 'Show project chats' })
   fireEvent.click(show)
   expect(show).toHaveAttribute('aria-expanded', 'true')
   expect(history()).toBeVisible()
+  expect(loadOlder()).toBeVisible()
   expect(preview()).not.toBeInTheDocument()
   expect(open.value).toBe(false)
 })
