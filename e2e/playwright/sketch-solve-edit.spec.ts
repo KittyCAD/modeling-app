@@ -162,12 +162,16 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     })
 
     await test.step('Place cursor in sketch block and verify Edit Sketch button', async () => {
+      const startWidth = await page
+        .getByRole('button', { name: 'Start Sketch' })
+        .evaluate((button) => getComputedStyle(button).width)
       await editor.scrollToText('line(start = [var -0.88mm, var 0.54mm]')
       await page.getByText('line(start = [var -0.88mm, var 0.54mm]').click()
 
       await expect(
         page.getByRole('button', { name: 'Edit Sketch' })
       ).toBeVisible()
+      await expect(toolbar.startSketchBtn).toHaveCSS('width', startWidth)
     })
 
     await test.step('Open feature tree and enter sketch edit mode', async () => {

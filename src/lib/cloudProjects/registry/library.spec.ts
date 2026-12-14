@@ -16,7 +16,7 @@ import {
 import {
   authService,
   type AuthRegistryService,
-} from '@src/registry/contracts/auth'
+} from '@src/lib/auth/registry/contract'
 import {
   cloudStorageService,
   type CloudStorageService,

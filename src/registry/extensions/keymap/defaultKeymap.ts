@@ -5,7 +5,7 @@ import {
 } from '@src/lib/constants'
 import { createCameraKeymapItems } from '@src/lib/cameraViewCommands'
 import { isDesktop } from '@src/lib/isDesktop'
-import { getDeleteKeys } from '@src/lib/utils'
+import { getDeleteKeys, platform } from '@src/lib/utils'
 import {
   CODE_EDITOR_FOCUSED_KEYMAP_SCOPE,
   CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE,
@@ -281,6 +281,19 @@ export const defaultKeymap: KeymapDocument = {
       keystrokes: ['mod+backspace'],
       command: PROJECT_EXPLORER_COMMAND_IDS.delete,
     },
+    ...(platform() === 'linux'
+      ? [
+          {
+            id: 'project-explorer.delete.forward',
+            title: 'Delete selected project explorer row',
+            when: [PROJECT_EXPLORER_FOCUSED_KEYMAP_SCOPE],
+            keystrokes: ['mod+delete'],
+            command: PROJECT_EXPLORER_COMMAND_IDS.delete,
+            hidden: true,
+            userBindingCommand: PROJECT_EXPLORER_COMMAND_IDS.delete,
+          },
+        ]
+      : []),
     {
       id: 'project-explorer.copy',
       title: 'Copy selected project explorer row',
