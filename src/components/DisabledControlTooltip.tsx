@@ -7,12 +7,14 @@ export function DisabledControlTooltip({
   children,
   className,
   contentClassName,
+  stopClickPropagation = false,
 }: {
   reason?: string
   label?: string
   children: ReactNode
   className?: string
   contentClassName?: string
+  stopClickPropagation?: boolean
 }) {
   const id = useId()
 
@@ -24,12 +26,22 @@ export function DisabledControlTooltip({
       tabIndex={reason ? 0 : undefined}
       aria-label={reason ? label : undefined}
       aria-describedby={reason ? id : undefined}
+      onClick={
+        reason && stopClickPropagation
+          ? (event) => event.stopPropagation()
+          : undefined
+      }
     >
       <div className={reason ? 'pointer-events-none' : 'contents'}>
         {children}
       </div>
       {reason && (
-        <Tooltip id={id} aria-hidden="true" contentClassName={contentClassName}>
+        <Tooltip
+          id={id}
+          aria-hidden="true"
+          keepInViewport
+          contentClassName={contentClassName}
+        >
           {reason}
         </Tooltip>
       )}

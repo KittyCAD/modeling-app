@@ -42,6 +42,7 @@ export const ContextMenu = memo(function ContextMenu({
   ...props
 }: ContextMenuProps) {
   const dialogRef = useRef<HTMLDivElement>(null)
+  const initialFocus = useRef<HTMLElement | null>(null)
   const [open, setOpen] = useState(false)
   const [windowSize, setWindowSize] = useState({
     width: globalThis?.window?.innerWidth,
@@ -117,7 +118,12 @@ export const ContextMenu = memo(function ContextMenu({
   }, [menuTargetElement?.current, callback])
 
   return (
-    <Dialog open={open} onClose={onCloseDialog} onMouseUp={onDialogMouseUp}>
+    <Dialog
+      open={open}
+      onClose={onCloseDialog}
+      onMouseUp={onDialogMouseUp}
+      initialFocus={initialFocus}
+    >
       <div
         className="fixed inset-0 z-50 w-screen h-screen"
         onContextMenu={(e) => {
@@ -138,6 +144,12 @@ export const ContextMenu = memo(function ContextMenu({
         >
           <ul
             {...props}
+            ref={(menu) => {
+              initialFocus.current =
+                menu?.querySelector<HTMLElement>('button:not(:disabled)') ??
+                menu
+            }}
+            tabIndex={-1}
             className="relative flex flex-col gap-0.5 items-stretch content-stretch"
             onClick={() => setOpen(false)}
           >
@@ -177,6 +189,7 @@ export function ContextMenuItem(props: ContextMenuItemProps) {
       label={typeof children === 'string' ? children : undefined}
       reason={disabledReason}
       contentClassName="max-w-44 whitespace-normal"
+      stopClickPropagation
     >
       <button
         disabled={disabled}
