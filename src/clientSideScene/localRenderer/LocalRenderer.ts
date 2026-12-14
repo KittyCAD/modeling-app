@@ -120,9 +120,8 @@ import type {
 import {
   PHOSPHOR_EDGE_COLOR,
   RETRO_CAD_EDGE_COLOR,
-  phosphorMaterialOutput,
+  modelStyleOutput,
   phosphorOutput,
-  retroCadOutput,
 } from '@src/clientSideScene/localRenderer/viewportStyles'
 import type { ViewportRendering } from '@src/lib/settings/viewportRendering'
 
@@ -291,10 +290,8 @@ export class LocalRenderer {
   // In renderGroup, which is updated in every render: three.js skips unchanged
   // meshes, so they would miss a new color.
   private readonly backfaceColor = uniform(new Color()).setGroup(renderGroup)
-  // Shared by all model materials, so switching styles doesn't rebuild their
+  // Shared by all model materials, so a new model size doesn't rebuild their
   // shaders. In renderGroup for the same reason as backfaceColor.
-  private readonly retroCadAmount = uniform(0).setGroup(renderGroup)
-  private readonly phosphorAmount = uniform(0).setGroup(renderGroup)
   private readonly retroCadGridSpacing = uniform(0.01).setGroup(renderGroup)
   private phosphorPipeline: {
     camera: PerspectiveCamera | OrthographicCamera
@@ -357,13 +354,11 @@ export class LocalRenderer {
     this.onModelLoadSettled = props.onModelLoadSettled
     this.onRendererFailed = props.onRendererFailed
     this.backfaceColor.value.set(props.backfaceColor)
-    this.setStyleAmounts(props.viewportRendering)
-    const materialPlugin = modelMaterialPlugin(this.backfaceColor, (lit) =>
-      phosphorMaterialOutput(
-        this.phosphorAmount,
-        retroCadOutput(this.retroCadAmount, this.retroCadGridSpacing, lit)
-      )
-    )
+    const materialPlugin = modelMaterialPlugin(this.backfaceColor, {
+      current: () => this.settings.viewportRendering,
+      output: (style, lit) =>
+        modelStyleOutput(style, this.retroCadGridSpacing, lit),
+    })
     this.gltfLoader.register(() => materialPlugin)
     this.gltfLoader.register(sharedMaterialsPlugin)
 
@@ -831,9 +826,17 @@ export class LocalRenderer {
     this.gpu?.mbdRenderer.setTheme(theme)
   }
 
-  private setStyleAmounts(viewportRendering: ViewportRendering) {
-    this.retroCadAmount.value = viewportRendering === 'retrocad' ? 1 : 0
-    this.phosphorAmount.value = viewportRendering === 'phosphor' ? 1 : 0
+  /**
+   * Model materials compile the style into their shaders, so they need new
+   * ones. Every model material that is drawn is in the scene.
+   */
+  private rebuildModelShaders() {
+    this.gpu?.scene.traverse((object) => {
+      const { material } = object as Mesh
+      if (material instanceof ModelMaterial) {
+        material.needsUpdate = true
+      }
+    })
   }
 
   // Edges always show in the stylized modes, which draw them in their own color.
@@ -856,7 +859,7 @@ export class LocalRenderer {
   setViewportRendering(viewportRendering: ViewportRendering) {
     if (this.settings.viewportRendering === viewportRendering) return
     this.settings.viewportRendering = viewportRendering
-    this.setStyleAmounts(viewportRendering)
+    this.rebuildModelShaders()
     this.applyTheme()
     this.applyEdgeStyle()
     this.disposeAmbientOcclusionPipeline()
@@ -2001,10 +2004,10 @@ export class LocalRenderer {
 // The glTF materials are single-sided, but the engine draws the backs of faces
 // in the backface color, which shows on open surfaces.
 // This makes GLTFLoader build double-sided materials. It also gives them the
-// viewport style's output.
+// rendering style.
 function modelMaterialPlugin(
   backfaceColor: Node<'color'>,
-  styleOutput: StyleOutput
+  style: ModelStyle
 ): GLTFLoaderPlugin {
   return {
     name: 'zoo_model_material',
@@ -2012,7 +2015,7 @@ function modelMaterialPlugin(
     extendMaterialParams: (_materialIndex, params) => {
       params.side = DoubleSide
       params.backfaceColor = backfaceColor
-      params.styleOutput = styleOutput
+      params.style = style
       return null
     },
   }
@@ -2036,12 +2039,17 @@ function sharedMaterialsPlugin(parser: GLTFParser): GLTFLoaderPlugin {
   }
 }
 
-/** Turns a material's lit color into the viewport style's color. */
-type StyleOutput = (lit: Node<'vec4'>) => Node<'vec4'>
+/** The rendering style of model materials, shared by all of them. */
+type ModelStyle = {
+  /** The current style, read when a material's shader is built. */
+  current: () => ViewportRendering
+  /** Turns a material's lit color into the given style's color. */
+  output: (style: ViewportRendering, lit: Node<'vec4'>) => Node<'vec4'>
+}
 
 type ModelMaterialParameters = MeshStandardNodeMaterialParameters & {
   backfaceColor?: Node<'color'> | null
-  styleOutput?: StyleOutput | null
+  style?: ModelStyle | null
 }
 
 class ModelMaterial extends MeshStandardNodeMaterial {
@@ -2053,16 +2061,16 @@ class ModelMaterial extends MeshStandardNodeMaterial {
   // reason the style is applied in setupOutput() rather than set as outputNode:
   // three.js checks the material's properties while the shader is built.
   #backfaceColor: Node<'color'> | null
-  #styleOutput: StyleOutput | null
+  #style: ModelStyle | null
 
   constructor({
     backfaceColor = null,
-    styleOutput = null,
+    style = null,
     ...parameters
   }: ModelMaterialParameters = {}) {
     super(parameters)
     this.#backfaceColor = backfaceColor
-    this.#styleOutput = styleOutput
+    this.#style = style
   }
 
   // Part of the shader cache key, so it has to differ from the base class.
@@ -2070,17 +2078,25 @@ class ModelMaterial extends MeshStandardNodeMaterial {
     return 'ModelMaterial'
   }
 
+  // Each style is compiled into its own shader, so the default style's shader
+  // has none of the others' work. three.js reads this key again only after
+  // needsUpdate, which rebuildModelShaders() sets when the style changes.
+  customProgramCacheKey() {
+    return `${super.customProgramCacheKey()}:${this.#style?.current() ?? ''}`
+  }
+
   copy(source: this) {
     super.copy(source)
     this.#backfaceColor = source.#backfaceColor
-    this.#styleOutput = source.#styleOutput
+    this.#style = source.#style
     return this
   }
 
   setupOutput(builder: NodeBuilder, outputNode: Node<'vec4'>) {
+    const style = this.#style
     return super.setupOutput(
       builder,
-      this.#styleOutput ? this.#styleOutput(outputNode) : outputNode
+      style ? style.output(style.current(), outputNode) : outputNode
     )
   }
 

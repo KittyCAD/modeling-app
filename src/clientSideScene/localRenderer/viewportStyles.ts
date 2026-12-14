@@ -19,6 +19,7 @@ import {
   vec4,
 } from 'three/tsl'
 import type { Node, UniformNode } from 'three/webgpu'
+import type { ViewportRendering } from '@src/lib/settings/viewportRendering'
 
 // Colors matched to the engine's streamed Retro CAD style.
 const RETRO_CAD_VERTICAL_LINE = new Color(0x3cf0b0)
@@ -37,15 +38,30 @@ function gridLine(cells: Node<'float'>) {
 }
 
 /**
+ * The model material output for a rendering style. Each style is compiled into
+ * its own shader, so the default style's shader is the plain lit material.
+ */
+export function modelStyleOutput(
+  style: ViewportRendering,
+  gridSpacing: UniformNode<'float', number>,
+  lit: Node<'vec4'>
+): Node<'vec4'> {
+  switch (style) {
+    case 'default':
+      return lit
+    case 'retrocad':
+      return retroCadOutput(gridSpacing)
+    case 'phosphor':
+      return phosphorMaterialOutput()
+  }
+}
+
+/**
  * The material output for Retro CAD: black faces with a grid fixed to the model.
  * The renderer's world is glTF Y-up, so lines of constant Y run horizontally and the rest vertically.
  * A face skips the lines of its own normal axis, which would cover it entirely.
  */
-export function retroCadOutput(
-  amount: UniformNode<'float', number>,
-  spacing: UniformNode<'float', number>,
-  base: Node<'vec4'>
-) {
+function retroCadOutput(spacing: UniformNode<'float', number>) {
   const cells = positionWorld.div(spacing)
   const facing = abs(normalWorld)
   const skipFacing = (axis: Node<'float'>) => step(axis, float(0.9))
@@ -59,7 +75,7 @@ export function retroCadOutput(
     color(RETRO_CAD_HORIZONTAL_LINE),
     horizontal
   )
-  return mix(base, vec4(lines, 1), amount)
+  return vec4(lines, 1)
 }
 
 /** Width in device pixels of one phosphor column; the grille repeats every three. */
@@ -74,13 +90,10 @@ const PHOSPHOR_GAIN = 1.2
 
 /**
  * The material output for Phosphor: each face's own colour, unlit, as the
- * engine shows it. Without Phosphor, `base` passes through unchanged.
+ * engine shows it.
  */
-export function phosphorMaterialOutput(
-  amount: UniformNode<'float', number>,
-  base: Node<'vec4'>
-) {
-  return mix(base, vec4(diffuseColor.rgb, 1), amount)
+function phosphorMaterialOutput() {
+  return vec4(diffuseColor.rgb, 1)
 }
 
 /**
