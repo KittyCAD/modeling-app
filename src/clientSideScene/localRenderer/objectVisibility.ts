@@ -29,12 +29,10 @@ export function getHiddenBodyMeshes(
   return hidden
 }
 
-/**
- * Returns the indices of the B-rep edges that belong to hidden bodies and hidden sketches, so they can be left out when the edge lines are rebuilt.
- *
- * The B-rep edges that hidden bodies and sketches draw. Bodies are given by
- * their glTF mesh: each body has its own, with a primitive for each face.
- */
+// Edges aren't part of the bodies, they are drawn in one batched LineSegments2,
+// sketch lines in another batch.
+// Hiding a body only hides its faces, for hidden bodies this function
+// calculates which edge indices are hidden.
 export function getHiddenEdges(
   gltf: KITTYCAD_GLTF,
   hiddenBodyMeshes: ReadonlySet<number>,

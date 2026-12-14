@@ -28,7 +28,6 @@ import {
   projectEntityPoint,
 } from '@src/clientSideScene/localRenderer/projectEntityPoint'
 import {
-  type DrawnEdge,
   EdgeRenderer,
   getBodyEdges,
   getSketchLineColor,
@@ -1563,11 +1562,13 @@ export class LocalRenderer {
       }
     })
     const hiddenEdges = getHiddenEdges(gltf, hiddenBodies, this.hiddenById)
-    const isShown = ({ index }: DrawnEdge) => !hiddenEdges.has(index)
-    gpu.edgeRenderer.buildEdges(gltf, getBodyEdges(gltf).filter(isShown))
+    gpu.edgeRenderer.buildEdges(
+      gltf,
+      getBodyEdges(gltf).filter(({ index }) => !hiddenEdges.has(index))
+    )
     gpu.sketchLineRenderer.buildEdges(
       gltf,
-      getSketchSegmentEdges(gltf).filter(isShown)
+      getSketchSegmentEdges(gltf).filter(({ index }) => !hiddenEdges.has(index))
     )
     if (LOCAL_WEBGPU_BATCH_FACES) {
       this.mergeFaces()
