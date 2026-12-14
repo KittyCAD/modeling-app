@@ -11,10 +11,12 @@ cloud API access, and recovery lifecycle. It uses `fs-zds/memory` for file bytes
   thumbnail cache. It exposes a filesystem mount rather than constructing the
   application's local filesystem runtime.
 - `registry/extension.ts` wires authentication and contributes the mount and cloud
-  service. `registry/library.ts` contributes the Cloud library and its operations,
-  including project storage addresses and thumbnail watchers for Home entries.
-  Its refresh operation owns cloud connectivity and listing policy; Home invokes
-  the selected library's refresh capability for both cloud and directory storage.
+  service. `registry/library.ts` contributes the cloud libraries and their project
+  operations, along with project storage addresses and thumbnail watchers for Home
+  entries. It provides the **Cloud Libraries** section and a refresh operation
+  that reloads the cloud catalog and projects. See
+  [Project libraries](../projectLibraries/README.md) for how Home combines cloud
+  and directory libraries.
 - `storage.ts` binds a cloud path to a `ProjectStorage` handle. Editors consume
   write availability, save state, watch events, and refresh through that handle;
   they do not derive storage policy from a cloud ID or path prefix.
@@ -41,6 +43,19 @@ Cloud identity remains explicit where it is part of a user workflow or external
 protocol, such as library entries, routes, publishing, and Zookeeper tool results.
 Those boundaries can request operations on cloud projects without spreading
 cloud persistence policy into the editor or filesystem coordinator.
+
+**Move project** lists other cloud libraries visible on Home. The API checks
+permissions and uses the project's metadata revision to change the library.
+Moving a personal project to a library in the active organization transfers
+ownership first, then assigns the library using the revision from the transfer.
+If assignment fails, the project appears in **Unassigned projects** so its
+library can be selected again. Moving a project you created out of the active
+organization returns it to **Personal Cloud**. For a named personal library,
+the app then reads the new metadata revision and assigns that library. If
+assignment fails, retry from **Personal Cloud**. A move preserves the project ID
+and history.
+
+Share opens the same **Move project** picker for the current cloud project.
 
 ## Autosave and concurrent writes
 

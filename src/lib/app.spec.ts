@@ -2,11 +2,13 @@ import { executorsService } from '@src/lib/executors/registry/contract'
 import '@src/lib/projectSession/next/testFeature'
 import type { Feature } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
+import { createEmptyAst } from '@src/editor/plugins/ast'
 import type { KclManager } from '@src/lang/KclManager'
 import { App } from '@src/lib/app'
 import * as cloudPolling from '@src/lib/cloudProjects/polling'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
+import { EXECUTE_AST_INTERRUPT_ERROR_MESSAGE } from '@src/lib/constants'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -435,7 +437,6 @@ describe('project system', () => {
       const execute = vi
         .spyOn(first, 'executeCode')
         .mockResolvedValue(undefined)
-      const clear = vi.spyOn(first.rustContext, 'clearSceneAndBustCache')
       engine.connection = {
         connected: true,
         disconnectAll: () => {},
@@ -446,7 +447,6 @@ describe('project system', () => {
       expect(edges).not.toHaveBeenCalled()
       expect(backface).not.toHaveBeenCalled()
       expect(execute).not.toHaveBeenCalled()
-      expect(clear).not.toHaveBeenCalled()
       const setting = app.settings.get().modeling.highlightEdges
       setting.user = !setting.current
       expect(edges).toHaveBeenCalledExactlyOnceWith(
@@ -705,6 +705,47 @@ describe('project system', () => {
       await app.dispose()
     }
   })
+  it('interrupts the outgoing model and lets it finish unwinding before replacing the project', async () => {
+    const app = createAppForTest()
+    const editor = app.singletons.kclManager
+    const engine = editor.engineCommandManager
+    const outgoing = Promise.withResolvers<typeof editor.execState>()
+    const execute = vi
+      .spyOn(editor.rustContext, 'execute')
+      .mockReturnValue(outgoing.promise)
+    const rejectCommands = vi.spyOn(engine, 'rejectAllModelingCommands')
+    let rendering: Promise<void> | undefined
+    let switching: Promise<unknown> | undefined
+    try {
+      const first = await app.openProject(mockProject)
+      await first.openEditor(fsZds.join(first.path, 'main.kcl'), editor, '')
+      engine.started = true
+      rendering = editor.executeAst({ ast: createEmptyAst() })
+      await vi.waitFor(() => expect(execute).toHaveBeenCalledOnce())
+
+      const destination = '/some-dir/destination'
+      switching = app.openProject(createProjectForTest(destination))
+      await vi.waitFor(() =>
+        expect(rejectCommands).toHaveBeenCalledWith(
+          EXECUTE_AST_INTERRUPT_ERROR_MESSAGE
+        )
+      )
+      expect(app.project?.path).toBe(first.path)
+      expect(engine.executionIsStale).toBe(true)
+
+      outgoing.resolve(editor.execState)
+      await rendering
+      await switching
+      expect(app.project?.path).toBe(destination)
+      expect(engine.executionIsStale).toBe(false)
+    } finally {
+      outgoing.resolve(editor.execState)
+      await Promise.allSettled([rendering, switching])
+      rejectCommands.mockRestore()
+      execute.mockRestore()
+      await app.dispose()
+    }
+  })
   it('rebinds the legacy editor to the next owning project signal', async () => {
     const app = createAppForTest()
     const read = vi
@@ -868,6 +909,37 @@ describe('project system', () => {
       expect(nextWasmInstance.set_kcl_runtime_flags).toHaveBeenCalledWith(
         expectedRuntimeFlags()
       )
+      await expect(app.wasmPromise).resolves.toBe(nextWasmInstance)
+      expect(app.registry.get(wasmPromiseFacet)).toBe(app.wasmPromise)
+    } finally {
+      await app.dispose()
+    }
+  })
+
+  it('does not restore an obsolete startup module after a newer lifecycle announcement', async () => {
+    const userFeatures = createUserFeaturesForTest(new Set())
+    const initial = Promise.withResolvers<ModuleType>()
+    const initialWasmInstance = createRuntimeFlagsWasmInstance()
+    const nextWasmInstance = createRuntimeFlagsWasmInstance()
+    const app = createAppForTest({
+      userFeatures,
+      wasmPromise: initial.promise,
+      registryOverrides: [createTestWasmRegistryItem(initial.promise)],
+    })
+
+    try {
+      await notifyActiveWasmInstance(nextWasmInstance)
+      initial.resolve(initialWasmInstance)
+      await initial.promise
+      await expect(app.wasmPromise).resolves.toBe(nextWasmInstance)
+      await expect(app.registry.get(wasmPromiseFacet)).resolves.toBe(
+        nextWasmInstance
+      )
+      userFeatures.setFeatureIds(new Set())
+      expect(nextWasmInstance.set_kcl_runtime_flags).toHaveBeenCalledWith(
+        expectedRuntimeFlags()
+      )
+      expect(initialWasmInstance.set_kcl_runtime_flags).not.toHaveBeenCalled()
     } finally {
       await app.dispose()
     }
@@ -1259,9 +1331,13 @@ describe('project system', () => {
         `open:resolved:${alternatePath}`,
         `execute:${alternatePath}`,
       ])
-      expect(executeCode).toHaveBeenLastCalledWith('alternate = true\n')
+      expect(executeCode).toHaveBeenLastCalledWith('alternate = true\n', {
+        frameScene: expect.any(Function),
+      })
       await openedProject.openEditor(mainPath, kclManager)
-      expect(executeCode).toHaveBeenLastCalledWith('main = true\n')
+      expect(executeCode).toHaveBeenLastCalledWith('main = true\n', {
+        frameScene: expect.any(Function),
+      })
       expect(sendUpdateFile).not.toHaveBeenCalled()
     } finally {
       vi.useRealTimers()

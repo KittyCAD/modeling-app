@@ -6,7 +6,7 @@ import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
-import { uuidv4, isArray } from '@src/lib/utils'
+import { uuidv4 } from '@src/lib/utils'
 import { expect, it, onTestFinished } from 'vitest'
 
 it('updates existing streamed backfaces without rebuilding the native scene', async () => {
@@ -65,24 +65,9 @@ body = extrude(region(segments = [profile.perimeter]), length = 20mm)
     files: new Map([['/backfaces.kcl', new TextEncoder().encode(code)]]),
   }
   const capture = async () => {
-    const reply = await manager.sendSceneCommand({
-      type: 'modeling_cmd_req',
-      cmd_id: uuidv4(),
-      cmd: { type: 'take_snapshot', format: 'png' },
-    })
-    if (
-      !reply ||
-      isArray(reply) ||
-      !('resp' in reply) ||
-      reply.resp.type !== 'modeling' ||
-      reply.resp.data.modeling_response.type !== 'take_snapshot'
-    )
-      throw new Error('Missing snapshot response')
-    const contents = Buffer.from(
-      reply.resp.data.modeling_response.data.contents,
-      'base64'
-    )
-    const image = PNG.sync.read(contents)
+    const snapshot = await manager.takeSceneSnapshot()
+    if (!snapshot) throw new Error('Missing snapshot response')
+    const image = PNG.sync.read(Buffer.from(snapshot, 'base64'))
     let red = 0,
       green = 0
     for (let i = 0; i < image.data.length; i += 4) {

@@ -1,3 +1,5 @@
+import toast from 'react-hot-toast'
+import { markProjectThumbnailWritten } from '@src/lib/projectThumbnailRevision'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import { writeFileWithParents } from '@src/lib/fileSystem/writeFile'
 import type { UserResponse } from '@kittycad/lib'
@@ -43,6 +45,7 @@ import {
 import { isDesktop } from '@src/lib/isDesktop'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { createKCClient, kcCall } from '@src/lib/kcClient'
+import { getRelativePathIfContained } from '@src/lib/paths'
 import type { FileEntry, FileMetadata, Project } from '@src/lib/project'
 import {
   getDefaultDirectoryProjectLibraryPath,
@@ -50,6 +53,7 @@ import {
 } from '@src/lib/projectLibraries'
 import {
   getCloudProjectIdFromProjectTomlContents,
+  getProjectDefaultFileFromProjectTomlContents,
   getProjectIdFromProjectTomlContents,
   getProjectTitleFromProjectTomlContents,
   preserveProjectTomlMetadataInProjectSettingsContents,
@@ -134,6 +138,7 @@ async function readProjectTomlMetadata(
     const projectToml = await readTextFile(fileOperations, projectTomlPath)
     const environmentName = getEnvironmentNameFromEnv(env())
     return {
+      defaultFile: getProjectDefaultFileFromProjectTomlContents(projectToml),
       title: getProjectTitleFromProjectTomlContents(projectToml),
       projectId: getProjectIdFromProjectTomlContents(projectToml),
       cloudProjectId: getCloudProjectIdFromProjectTomlContents(
@@ -143,6 +148,7 @@ async function readProjectTomlMetadata(
     }
   } catch {
     return {
+      defaultFile: undefined,
       title: undefined,
       projectId: undefined,
       cloudProjectId: undefined,
@@ -730,21 +736,33 @@ export async function getProjectInfo(
     gitignoreStack
   )
 
+  const { defaultFile: configuredDefault, ...projectTomlMetadata } =
+    canReadWriteProjectPath
+      ? await readProjectTomlMetadata(fileOperations, projectPath)
+      : {}
+
   // If the projectPath does not have read write permissions, the default_file is empty string
   let default_file = ''
   if (canReadWriteProjectPath) {
-    // Create the default main.kcl file only if the project path has read write permissions
-    default_file = await getDefaultKclFileForDir(
-      fileOperations,
-      projectPath,
-      walked,
-      wasmInstance,
-      !options.readOnly && options.createMissingEntrypoint
-    )
+    if (configuredDefault) {
+      const configuredPath = fsZds.resolve(projectPath, configuredDefault)
+      if (getRelativePathIfContained(projectPath, configuredPath)) {
+        const configuredStat = await fileOperations
+          .stat(configuredPath)
+          .catch(() => undefined)
+        if (configuredStat?.kind === 'file') default_file = configuredPath
+      }
+    }
+    if (!default_file) {
+      default_file = await getDefaultKclFileForDir(
+        fileOperations,
+        projectPath,
+        walked,
+        wasmInstance,
+        !options.readOnly && options.createMissingEntrypoint
+      )
+    }
   }
-  const projectTomlMetadata = canReadWriteProjectPath
-    ? await readProjectTomlMetadata(fileOperations, projectPath)
-    : { title: undefined, projectId: undefined, cloudProjectId: undefined }
 
   const project = {
     ...walked,
@@ -769,8 +787,10 @@ export async function getProjectInfo(
 export async function overwriteProjectTomlWithNewSettings(
   fileOperations: FileOperationsRegistryService,
   projectPath: string,
-  tomlStr: string
+  tomlStr: string,
+  signal?: AbortSignal
 ): Promise<void> {
+  signal?.throwIfAborted()
   const projectSettingsFilePath = await getProjectSettingsFilePath(projectPath)
   if (err(tomlStr)) {
     return Promise.reject(tomlStr)
@@ -793,7 +813,11 @@ export async function overwriteProjectTomlWithNewSettings(
       return Promise.reject(error)
     }
   }
+  signal?.throwIfAborted()
   await ensureDirectory(fileOperations, projectPath)
+  // No await between this check and submitting the write. Already submitted
+  // filesystem writes can finish, but a closed session cannot start a new one.
+  signal?.throwIfAborted()
   return fileOperations.writeFile(projectSettingsFilePath, projectToml)
 }
 
@@ -1045,11 +1069,14 @@ const readPersistedAppSettingsFile = async (
       }
       return mergedConfig
     }
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  } catch (_e: unknown) {
-    console.log('creating default app settings')
+  } catch (error: unknown) {
+    if (!isPathNotFoundError(error)) {
+      toast.error(
+        `Could not load ${SETTINGS_FILE_NAME}. Using defaults.\n${String(error)}`,
+        { id: 'app-settings-load-error' }
+      )
+    }
 
-    // The file doesn't exist, create a new one.
     const defaultAppConfig = defaultAppSettings(wasmInstance)
     if (err(defaultAppConfig)) {
       return Promise.reject(defaultAppConfig)
@@ -1351,7 +1378,8 @@ export const writeProjectThumbnailFile = async (
     await fileOperations.writeFile(gitignorePath, `${PROJECT_IMAGE_NAME}\n`)
   }
 
-  return fileOperations.writeFile(filePath, pngBytes)
+  await fileOperations.writeFile(filePath, pngBytes)
+  markProjectThumbnailWritten(projectDirectoryPath)
 }
 
 export function getPathFilenameInVariableCase(targetPath: string) {

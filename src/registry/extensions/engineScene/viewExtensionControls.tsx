@@ -1,3 +1,4 @@
+import { SketchBackgroundOpacityControl } from '@src/components/SketchBackgroundOpacityControl'
 import { CustomIcon } from '@src/components/CustomIcon'
 import type { EngineSceneViewExtensionProps } from '@src/registry/contracts/engineScene'
 import { lazy, Suspense } from 'react'
@@ -48,28 +49,15 @@ export function EngineSceneGizmoViewExtension() {
 export function SketchBackgroundOpacityViewExtension({
   sketchSolveDimming,
   setSketchSolveDimming,
-}: EngineSceneViewExtensionProps) {
-  const renderVisibilityPercent = Math.round((1 - sketchSolveDimming) * 100)
-
+}: {
+  sketchSolveDimming: number
+  setSketchSolveDimming: (dimming: number) => void
+}) {
   return (
-    <div className="px-2 py-1 border border-chalkboard-20 dark:border-chalkboard-80 rounded bg-chalkboard-10/80 dark:bg-chalkboard-100/80 backdrop-blur-sm">
-      <div className="text-[10px] text-chalkboard-70 dark:text-chalkboard-40">
-        Background Opacity
-      </div>
-      <input
-        aria-label="Sketch background opacity"
-        type="range"
-        min="0"
-        max="100"
-        step="1"
-        value={renderVisibilityPercent}
-        onChange={(event) => {
-          const nextVisibilityPercent = Number(event.target.value)
-          setSketchSolveDimming((100 - nextVisibilityPercent) / 100)
-        }}
-        className="w-32 cursor-pointer"
-      />
-    </div>
+    <SketchBackgroundOpacityControl
+      dimming={sketchSolveDimming}
+      onDimmingChange={setSketchSolveDimming}
+    />
   )
 }
 

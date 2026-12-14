@@ -15,7 +15,7 @@ import {
   mockClientErrorReports,
   setup,
   waitForAppLoad,
-} from '@e2e/playwright/test-utils'
+} from '@e2e/playwright/lib/appSetup'
 import { getDefaultCloudProjectLibrarySetting } from '@src/lib/projectLibraries'
 import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import type { BrowserContext, Page, TestInfo } from '@playwright/test'
@@ -106,13 +106,7 @@ async function prepare(
     page,
     sameLibrary ? [sourceLibrary] : [sourceLibrary, destinationLibrary]
   )
-  if (sameLibrary && source === 'cloud') {
-    await expect(page.getByRole('heading', { level: 1 })).toHaveText(
-      sourceLibrary.title
-    )
-  } else {
-    await openProjectLibrary(page, sourceLibrary.title)
-  }
+  await openProjectLibrary(page, sourceLibrary.title)
   const card = page
     .getByTestId('project-link')
     .filter({ has: page.getByText('Original', { exact: true }) })

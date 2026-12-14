@@ -21,6 +21,14 @@ export const newWindowMenuItem = ({
   click: openNewWindow,
 })
 
+const importProjectMenuItem = (
+  mainWindow: BrowserWindow
+): ZooMenuItemConstructorOptions => ({
+  label: 'Import Project',
+  id: 'File.Import project',
+  click: sendMenuAction(mainWindow, 'File.Import project'),
+})
+
 export const projectFileRole = (
   mainWindow: BrowserWindow,
   actions: FileMenuActions
@@ -36,6 +44,7 @@ export const projectFileRole = (
         accelerator: 'CommandOrControl+N',
         click: sendMenuAction(mainWindow, 'File.Create project'),
       },
+      importProjectMenuItem(mainWindow),
       {
         label: 'Open Project',
         id: 'File.Open project',
@@ -107,6 +116,7 @@ export const modelingFileRole = (
         accelerator: 'CommandOrControl+N',
         click: sendMenuAction(mainWindow, 'File.Create project'),
       },
+      importProjectMenuItem(mainWindow),
       {
         label: 'Duplicate Project',
         id: 'File.Duplicate project',

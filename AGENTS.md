@@ -4,18 +4,14 @@
 
 This file applies to all work in this repository. More-specific `AGENTS.md` files supplement it with guidance for their directories.
 
+## Application code placement
+
+- Package application code by concern under `src/lib/<concern>/`. Keep the concern's components and tests there, and put its Plankton entrypoint, contracts, factories, and contributions in `src/lib/<concern>/registry/`.
+- Keep new feature code out of `src/registry/`. When reworking an existing feature there, move the feature code into its owning package. See [Application architecture](docs/app/architecture.md#package-code-by-concern).
+
 ## Code comments
 
 - Use the [code-comments skill](.agents/skills/code-comments/SKILL.md) only when explicitly requested.
-
-## Keyboard shortcuts
-
-- Implement application shortcuts as registered commands with keymap facet contributions. Add a keymap context when availability depends on focus, mode, or interaction state.
-- Route editor commands to the focused editor view through explicit dependencies.
-- Before adding a keyboard handler, inspect the existing keymap extension and reuse its dispatch and customization mechanisms.
-- Reserve direct keyboard handlers for intrinsic widget interactions, such as arrow-key navigation, Escape dismissal, and text editing. Do not use them to implement application shortcuts.
-- Cover focus routing, command availability, and user remapping when adding shortcuts.
-- See the [Modeling camera contributions](src/lib/kcl/registry/cameraCommands.ts) for command, scope, and keymap registration, and the [focus adapter](src/lib/kcl/modeling/cameraCommands.ts) for targeting a view.
 
 ## Verification
 

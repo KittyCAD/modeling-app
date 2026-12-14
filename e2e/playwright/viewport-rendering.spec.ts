@@ -1,11 +1,41 @@
 import { TEST_SETTINGS_KEY } from '@e2e/playwright/storageStates'
-import { settingsToToml, tomlToSettings } from '@e2e/playwright/test-utils'
+import {
+  settingsToToml,
+  tomlToSettings,
+} from '@e2e/playwright/lib/settingsSupport'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 test(
   'shared SSAO and cloud rendering styles persist across reloads',
   { tag: '@web' },
   async ({ page, folderSetupFn, fs, homePage, scene }) => {
+    // Web settings live in OPFS; localStorage alone cannot select the renderer.
+    // Start in stream mode with SSAO on; this test toggles local mid-run, so it
+    // cannot use @streamRenderer.
+    await page.evaluate(() => {
+      const actor = window.app.settings.actor
+      actor.send({
+        type: 'set.modeling.useLocalRenderer',
+        data: { level: 'user', value: false },
+      })
+      actor.send({
+        type: 'set.modeling.enableSSAO',
+        data: { level: 'user', value: true },
+      })
+      actor.send({
+        type: 'set.app.theme',
+        data: { level: 'user', value: 'light' },
+      })
+    })
+    await page.waitForFunction(() => {
+      const snapshot = window.app.settings.actor.getSnapshot()
+      return (
+        snapshot.matches('idle') &&
+        snapshot.context.modeling.useLocalRenderer.current === false &&
+        snapshot.context.modeling.enableSSAO.current === true
+      )
+    })
+
     // The shared fixture disables SSAO. Remove that override to test the default.
     const settings = tomlToSettings(
       await page.evaluate(
@@ -239,7 +269,7 @@ hide(profile)
 
 test(
   'local renderer keeps the dark background with SSAO on',
-  { tag: ['@web', '@localRenderer'] },
+  { tag: '@web' },
   async ({ page, folderSetupFn, fs, homePage, scene }) => {
     // With SSAO on, the background was white in dark mode. The web fixture's
     // seeded settings are not read, so set both explicitly.

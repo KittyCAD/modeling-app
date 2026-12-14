@@ -68,6 +68,7 @@ function setupProcessor(storage: 'local' | 'cloud') {
   const processor = new ZookeeperFileRequestProcessor({
     getProject: () => state.project,
     isEditorCurrent: () => state.editorCurrent,
+    isBackground: () => false,
     isSessionCurrent: () => state.sessionCurrent,
     kclManager: editor as unknown as KclManager,
     history: history as unknown as ZookeeperEditPatchHistory,
@@ -500,7 +501,8 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
         )
       else
         expect(s.editor.scheduleCurrentCodeExecution).toHaveBeenCalledWith(
-          mode !== 'Sketch'
+          mode !== 'Sketch',
+          { updateThumbnail: true }
         )
     }
   )

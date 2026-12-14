@@ -31,11 +31,12 @@ export function createCloudProjectStorageProvider(
     })
     const binding: ProjectStorage = {
       root,
+      readOnly,
       writeAvailability: computed<ProjectWriteAvailability>(() =>
         offline.value
-          ? { writable: false, reason: 'Offline. Cloud project is read-only.' }
+          ? { writable: false, reason: 'Offline. Cloud project is view-only.' }
           : readOnly.value
-            ? { writable: false, reason: 'Read-only project.' }
+            ? { writable: false, reason: 'View-only project.' }
             : { writable: true }
       ),
       saveState: computed(() => cloud.saves.value.get(id)),

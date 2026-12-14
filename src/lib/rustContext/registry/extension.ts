@@ -1,13 +1,13 @@
 import type { EngineConnectionService } from '@src/lib/engineConnection/registry/contract'
 import { engineConnectionExtension } from '@src/lib/engineConnection/registry/extension'
-import RustContext from '@src/lib/rustContext'
+import { createRustContext } from '@src/lib/rustContext'
 import {
   type RustContextRegistryService,
   rustContextService,
 } from '@src/lib/rustContext/registry/contract'
 import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
-import { settingsExtension } from '@src/registry/extensions/settings'
+import { settingsExtension } from '@src/lib/settings/registry'
 import { observations as wasmObservations } from '@src/registry/contracts/wasm'
 import { factory as defineFactory, provide, type Factory } from 'plankton'
 export const createRustContextExtension = ({
@@ -40,7 +40,7 @@ export const createRustContextExtension = ({
           wasmInputs.wasmPromiseFacet.value ??
           Promise.reject(new Error('Missing WASM promise registry value.'))
         service = {
-          context: new RustContext(
+          context: createRustContext(
             wasmPromise,
             engineConnection.manager,
             settings.actor,

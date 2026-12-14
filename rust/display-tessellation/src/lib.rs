@@ -1,18 +1,20 @@
 //! Experimental, GPU-independent display tessellation of B-rep snapshots.
 //! Inputs use the engine IR's surfaces, oriented faces and UV trim traces.
 
-pub use kittycad_modeling_cmds::format::native_brep::Brep;
-use kittycad_modeling_cmds::format::native_brep::Curve;
-#[cfg(test)]
-use kittycad_modeling_cmds::format::native_brep::Nurbs;
-use kittycad_modeling_cmds::format::native_brep::Point;
-pub use kittycad_modeling_cmds::format::native_brep::Snapshot;
-use kittycad_modeling_cmds::format::native_brep::Surface;
-use kittycad_modeling_cmds::format::native_brep::Uv;
-use kittycad_modeling_cmds::format::native_brep::VERSION;
+mod snapshot;
+
 #[cfg(test)]
 use serde::Deserialize;
 use serde::Serialize;
+pub use snapshot::Brep;
+use snapshot::Curve;
+#[cfg(test)]
+use snapshot::Nurbs;
+use snapshot::Point;
+pub use snapshot::Snapshot;
+use snapshot::Surface;
+use snapshot::Uv;
+use snapshot::VERSION;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -46,7 +48,7 @@ fn basis(knots: &[f64], count: usize, order: usize, t: f64) -> Result<Vec<f64>, 
         return Err("Invalid knot vector".into());
     }
     let (start, end) = (knots[order - 1], knots[count]);
-    let tolerance = 512.0 * f64::EPSILON * start.abs().max(end.abs()).max(1.0);
+    let tolerance = 512.0 * f64::EPSILON * libm::fmax(libm::fmax(start.abs(), end.abs()), 1.0);
     if t < start - tolerance || t > end + tolerance {
         return Err(format!(
             "Parameter {t} outside domain [{}, {}]",
@@ -148,8 +150,8 @@ impl SurfaceEvaluation for Surface {
                     let step = (max - min) * 1e-6;
                     let mut a = uv;
                     let mut b = uv;
-                    a[axis] = (uv[axis] - step).max(min);
-                    b[axis] = (uv[axis] + step).min(max);
+                    a[axis] = libm::fmax(uv[axis] - step, min);
+                    b[axis] = libm::fmin(uv[axis] + step, max);
                     let pa = self.evaluate(a)?;
                     let pb = self.evaluate(b)?;
                     *tangent = std::array::from_fn(|k| pb[k] - pa[k]);
@@ -238,11 +240,11 @@ impl CurveEvaluation for Curve {
         let mut max = [f64::NEG_INFINITY; 2];
         for p in &points {
             for k in 0..2 {
-                min[k] = min[k].min(p[k]);
-                max[k] = max[k].max(p[k]);
+                min[k] = libm::fmin(min[k], p[k]);
+                max[k] = libm::fmax(max[k], p[k]);
             }
         }
-        let tolerance2 = ((max[0] - min[0]).hypot(max[1] - min[1]) * 1e-4).max(1e-12).powi(2);
+        let tolerance2 = libm::fmax(libm::hypot(max[0] - min[0], max[1] - min[1]) * 1e-4, 1e-12).powi(2);
         let mut keep = vec![false; points.len()];
         let mut stack = vec![(0, points.len() - 1)];
         while let Some((start, end)) = stack.pop() {
@@ -288,10 +290,13 @@ impl CurveEvaluation for Curve {
                 line.origin[0] + t * line.direction[0],
                 line.origin[1] + t * line.direction[1],
             ],
-            Self::Circle { circle } => [
-                circle.origin[0] + circle.radius * (circle.x_axis[0] * t.cos() + circle.y_axis[0] * t.sin()),
-                circle.origin[1] + circle.radius * (circle.x_axis[1] * t.cos() + circle.y_axis[1] * t.sin()),
-            ],
+            Self::Circle { circle } => {
+                let (sin, cos) = libm::sincos(t);
+                [
+                    circle.origin[0] + circle.radius * (circle.x_axis[0] * cos + circle.y_axis[0] * sin),
+                    circle.origin[1] + circle.radius * (circle.x_axis[1] * cos + circle.y_axis[1] * sin),
+                ]
+            }
             Self::Nurbs { nurbs: n } => {
                 if !n.weights.is_empty() && n.weights.len() != n.control_points.len() {
                     return Err("Invalid curve weights".into());
@@ -329,20 +334,20 @@ fn curved_refinement(surface: &Surface, points: &[Uv], indices: &[usize], minimu
                 let actual = surface.evaluate(uv)?;
                 let mut distance = 0.0;
                 for i in 0..3 {
-                    low[i] = low[i].min(actual[i]);
-                    high[i] = high[i].max(actual[i]);
+                    low[i] = libm::fmin(low[i], actual[i]);
+                    high[i] = libm::fmax(high[i], actual[i]);
                     distance += (actual[i] - (pa[i] * (1.0 - fraction) + pb[i] * fraction)).powi(2);
                 }
-                error = error.max(distance.sqrt());
+                error = libm::fmax(error, distance.sqrt());
             }
         }
     }
     let scale = (0..3).map(|i| (high[i] - low[i]).powi(2)).sum::<f64>().sqrt();
     // Relative face tolerance keeps this independent of model units. Smooth
     // curve chord error falls approximately fourfold per subdivision level.
-    let tolerance = (scale * 0.001).max(1e-12);
+    let tolerance = libm::fmax(scale * 0.001, 1e-12);
     let estimated = if error > tolerance {
-        (error / tolerance).log(4.0).ceil() as u32
+        (libm::log2(error / tolerance) * 0.5).ceil() as u32
     } else {
         0
     };
@@ -427,15 +432,14 @@ fn surface_cuts(surface: &Surface) -> Result<[Vec<f64>; 2], String> {
                 uv[other] = other_start + (other_end - other_start) * i as f64 / 4.0;
                 *point = surface.evaluate(uv)?;
                 for k in 0..3 {
-                    low[k] = low[k].min(point[k]);
-                    high[k] = high[k].max(point[k]);
+                    low[k] = libm::fmin(low[k], point[k]);
+                    high[k] = libm::fmax(high[k], point[k]);
                 }
             }
             points.push(section);
         }
-        let tolerance2 = ((0..3).map(|k| (high[k] - low[k]).powi(2)).sum::<f64>().sqrt() * 0.001)
-            .max(1e-12)
-            .powi(2);
+        let scale = (0..3).map(|k| (high[k] - low[k]).powi(2)).sum::<f64>().sqrt();
+        let tolerance2 = libm::fmax(scale * 0.001, 1e-12).powi(2);
         let mut keep = vec![false; parameters.len()];
         let mut stack = vec![(0, parameters.len() - 1)];
         while let Some((start, end)) = stack.pop() {
@@ -514,9 +518,9 @@ fn triangle(
         return Ok(());
     }
     for axis in 0..2 {
-        let low = uv.iter().map(|p| p[axis]).fold(f64::INFINITY, f64::min);
-        let high = uv.iter().map(|p| p[axis]).fold(f64::NEG_INFINITY, f64::max);
-        let tolerance = 16.0 * f64::EPSILON * low.abs().max(high.abs()).max(1.0);
+        let low = uv.iter().map(|p| p[axis]).fold(f64::INFINITY, libm::fmin);
+        let high = uv.iter().map(|p| p[axis]).fold(f64::NEG_INFINITY, libm::fmax);
+        let tolerance = 16.0 * f64::EPSILON * libm::fmax(libm::fmax(low.abs(), high.abs()), 1.0);
         let middle = (low + high) / 2.0;
         if let Some(knot) = samples.cuts[axis]
             .iter()
@@ -850,7 +854,7 @@ mod tests {
                         .0
                         .iter()
                         .map(|point| (0..3).map(|i| (f64::from(point[i]) - corner[i]).powi(2)).sum::<f64>())
-                        .fold(f64::INFINITY, f64::min)
+                        .fold(f64::INFINITY, libm::fmin)
                         .sqrt();
                     assert!(distance < 1e-5, "Missing bend {corner:?}: {distance}, depth {depth}");
                 }
@@ -893,7 +897,7 @@ mod tests {
             "Redundant knots must not turn a straight extrusion into a dense grid"
         );
         for point in mesh.positions.as_chunks::<3>().0 {
-            assert!(((point[0] - 1.5).hypot(point[1]) - 1.0).abs() < 1e-6);
+            assert!((libm::hypotf(point[0] - 1.5, point[1]) - 1.0).abs() < 1e-6);
         }
     }
 
@@ -1138,7 +1142,7 @@ mod tests {
             [1., 0.],
         ];
         input.brep.surfaces[1] = Surface::Nurbs {
-            nurbs: Nurbs {
+            nurbs: Box::new(Nurbs {
                 closed: [true, false],
                 control_points: circle.into_iter().flat_map(|[x, y]| [[x, y, 0.], [x, y, 1.]]).collect(),
                 weights: (0..9)
@@ -1148,12 +1152,12 @@ mod tests {
                 num_control_points: [9, 2],
                 num_knots: [12, 4],
                 order: [3, 2],
-            },
+            }),
         };
         let mesh = tessellate(&input, 0).unwrap();
         assert!(!mesh.positions.is_empty());
         for point in mesh.positions.as_chunks::<3>().0 {
-            assert!((point[0].hypot(point[1]) - 1.).abs() < 1e-6);
+            assert!((libm::hypotf(point[0], point[1]) - 1.).abs() < 1e-6);
         }
         assert!(mesh.positions.as_chunks::<3>().0.iter().any(|p| p[0] < -0.99));
         assert!(mesh.positions.as_chunks::<3>().0.iter().any(|p| p[1] < -0.99));
@@ -1169,7 +1173,7 @@ mod tests {
             let x = (t[0] + t[3] + t[6]) / 3.0;
             let y = (t[1] + t[4] + t[7]) / 3.0;
             assert!(
-                x.hypot(y) > 0.98,
+                libm::hypotf(x, y) > 0.98,
                 "Tight scene budget must still preserve a round silhouette"
             );
         }
@@ -1177,7 +1181,10 @@ mod tests {
         for t in coarse.positions.as_chunks::<9>().0 {
             let x = (t[0] + t[3] + t[6]) / 3.0;
             let y = (t[1] + t[4] + t[7]) / 3.0;
-            assert!(x.hypot(y) > 0.99, "Fallback must preserve the circular silhouette");
+            assert!(
+                libm::hypotf(x, y) > 0.99,
+                "Fallback must preserve the circular silhouette"
+            );
         }
         assert!(
             coarse.positions.len() / 9 < 1024,
@@ -1195,7 +1202,7 @@ mod tests {
             let x = (triangle[0] + triangle[3] + triangle[6]) / 3.0 - 1.5;
             let y = (triangle[1] + triangle[4] + triangle[7]) / 3.0;
             assert!(
-                x.hypot(y) > 0.997,
+                libm::hypotf(x, y) > 0.997,
                 "A curved face must not become a chord through its body"
             );
         }

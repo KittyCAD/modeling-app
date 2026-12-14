@@ -2,7 +2,7 @@ import { expect, test } from '@e2e/playwright/zoo-test'
 
 test(
   'feature tree highlights follow selection without changing the program',
-  { tag: ['@web', '@localRenderer'] },
+  { tag: '@web' },
   async ({ page, homePage, scene, editor, toolbar }) => {
     await homePage.goToModelingScene()
     await scene.settled()

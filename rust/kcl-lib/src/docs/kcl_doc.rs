@@ -75,7 +75,8 @@ fn visit_module(name: &str, preferred_prefix: &str, names: WalkForNames) -> Resu
     let mut result = ModData::new(name, preferred_prefix);
 
     let source = crate::modules::read_std(name).unwrap();
-    let (_, parsed, never_type_ranges) = crate::parsing::parse_str_syntax(source, ModuleId::from_usize(0)).unwrap();
+    let (_, parsed, never_type_ranges) =
+        crate::parsing::parse_str_syntax(source, ModuleId::from_usize(0), Default::default()).unwrap();
     crate::parsing::validate_never_type_ranges(&never_type_ranges, crate::parsing::SyntaxSource::BundledStdlib)
         .unwrap();
 
@@ -703,7 +704,7 @@ impl FnData {
 
     fn to_completion_item(&self) -> CompletionItem {
         CompletionItem {
-            label: self.name.clone(),
+            label: self.preferred_name.clone(),
             label_details: Some(CompletionItemLabelDetails {
                 detail: Some(self.fn_signature()),
                 description: None,
@@ -743,28 +744,31 @@ impl FnData {
                 self.preferred_name
             );
         } else if self.name == "loft" {
-            return "loft([${0:sketch000}, ${1:sketch001}])".to_owned();
+            return "loft([${1:sketch000}, ${2:sketch001}])".to_owned();
+        } else if self.name == "shell" {
+            return "shell(${1:extrude001}, thickness = ${2:0.5mm}, faces = [${3:END}])".to_owned();
         } else if self.name == "union" {
-            return "union([${0:extrude001}, ${1:extrude002}])".to_owned();
+            return "union([${1:extrude001}, ${2:extrude002}])".to_owned();
         } else if self.name == "split" {
-            return "split([${0:extrude001}], tools = [${1:extrude002}])".to_owned();
+            return "split([${1:extrude001}], tools = [${2:extrude002}])".to_owned();
         } else if self.name == "subtract" {
-            return "subtract([${0:extrude001}], tools = [${1:extrude002}])".to_owned();
+            return "subtract([${1:extrude001}], tools = [${2:extrude002}])".to_owned();
         } else if self.name == "subtract2d" {
-            return "subtract2d(tool = ${0:profileToSubtract})".to_owned();
+            return "subtract2d(tool = ${1:profileToSubtract})".to_owned();
         } else if self.name == "intersect" {
-            return "intersect([${0:extrude001}, ${1:extrude002}])".to_owned();
+            return "intersect([${1:extrude001}, ${2:extrude002}])".to_owned();
         } else if self.name == "clone" {
-            return "clone(${0:part001})".to_owned();
+            return "clone(${1:part001})".to_owned();
         } else if self.name == "hole" {
-            return "hole(${0:holeSketch}, ${1:%})".to_owned();
+            return "hole(${1:holeSketch}, ${2:%})".to_owned();
         } else if self.name == "extrude" {
-            return "extrude(length = ${0:10})".to_owned();
+            return "extrude(length = ${1:10})".to_owned();
         } else if self.name == "translate" {
-            return "translate(x = ${0:0}, y = ${1:0}, z = ${2:0})".to_owned();
+            return "translate(x = ${1:0}, y = ${2:0}, z = ${3:0})".to_owned();
         }
         let mut args = Vec::new();
-        let mut index = 0;
+        // LSP reserves tab stop 0 for the final cursor position.
+        let mut index = 1;
         for arg in self.args.iter() {
             if let Some((i, arg_str)) = arg.get_autocomplete_snippet(index) {
                 index = i + 1;
@@ -1076,6 +1080,7 @@ impl ArgData {
             | Some("Axis2d | Edge | Segment")
             | Some("Axis3d | Edge | Segment")
             | Some("Axis2d | Edge | Segment | any")
+            | Some("Edge | Plane | Axis3d | Segment | any")
             | Some("Axis3d | Edge | Segment | any") => Some((index, format!(r#"{label}${{{index}:X}}"#))),
             Some("Sketch") | Some("Sketch | Helix") | Some("Sketch | Helix | [Segment; 1+]") => {
                 Some((index, format!(r#"{label}${{{index}:sketch000}}"#)))
@@ -1294,6 +1299,27 @@ impl TyData {
             data: None,
             tags: None,
         }
+    }
+
+    pub fn variant_completion_items(&self) -> impl Iterator<Item = CompletionItem> {
+        self.variants.iter().map(|variant| {
+            let label = format!("{}::{}", self.preferred_name, variant.name);
+            CompletionItem {
+                label: label.clone(),
+                kind: Some(CompletionItemKind::ENUM_MEMBER),
+                detail: Some(self.qual_name().to_owned()),
+                documentation: variant.docs.as_ref().map(|docs| {
+                    Documentation::MarkupContent(MarkupContent {
+                        kind: MarkupKind::Markdown,
+                        value: remove_md_links(docs),
+                    })
+                }),
+                deprecated: Some(self.properties.deprecated),
+                insert_text: Some(label),
+                insert_text_format: Some(InsertTextFormat::PLAIN_TEXT),
+                ..Default::default()
+            }
+        })
     }
 }
 
