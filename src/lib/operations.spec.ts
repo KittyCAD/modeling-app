@@ -2,7 +2,6 @@ import { join } from 'path'
 import type { NodePath } from '@rust/kcl-lib/bindings/NodePath'
 import type { OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { Operation } from '@rust/kcl-lib/bindings/Operation'
-import { addDistanceGdt } from '@src/lang/modifyAst/gdt'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import { topLevelRange } from '@src/lang/util'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
@@ -31,7 +30,6 @@ import {
   getOperationVariableName,
   groupNestedOperations,
   groupOperationTypeStreaks,
-  hiddenArtifactIdsFromOperations,
   indexHideOperations,
 } from '@src/lib/operations'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
@@ -40,7 +38,7 @@ import { stringToKclExpression } from '@src/lib/kclHelpers'
 import { enginelessExecutor } from '@src/lib/testHelpers'
 import { isErr } from '@src/lib/trap'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, onTestFinished, vi } from 'vitest'
 
 function stdlib(name: string): Operation {
   return {
@@ -425,26 +423,6 @@ describe('operations.test.ts', () => {
       })
 
       expect(getHideOpByArtifactId([hideOp], 'tagged-artifact')).toBeUndefined()
-    })
-  })
-
-  describe('hiddenArtifactIdsFromOperations', () => {
-    it('collects the ids of every hide call and nothing else', () => {
-      const operations = [
-        stdlib('extrude'),
-        hideOperation('solid-artifact'),
-        hideOperationOf({ type: 'Plane', artifact_id: 'plane-artifact' }),
-      ]
-
-      expect(hiddenArtifactIdsFromOperations(operations)).toEqual(
-        new Set(['solid-artifact', 'plane-artifact'])
-      )
-    })
-
-    it('reports nothing when the program hid nothing', () => {
-      expect(hiddenArtifactIdsFromOperations([stdlib('extrude')])).toEqual(
-        new Set()
-      )
     })
   })
 
@@ -1169,12 +1147,26 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
     )
 
     it('preserves, adds, and clears Distance tolerance across edits', async () => {
-      const { instance, rustContext } =
+      const { instance, rustContext, kclManager, engineCommandManager } =
         await buildTheWorldAndNoEngineConnection()
+      const query = vi
+        .spyOn(engineCommandManager, 'sendSceneCommand')
+        .mockResolvedValue(null)
+      onTestFinished(() => {
+        query.mockRestore()
+      })
       let code = 'annotation001 = gdt::distance(from = first, to = second)'
       const precision = await stringToKclExpression('3', rustContext)
-      if (isErr(precision) || 'errors' in precision) {
-        throw new Error('Failed to parse precision')
+      const framePosition = await stringToKclExpression('[0, 0]', rustContext, {
+        allowArrays: true,
+      })
+      if (
+        isErr(precision) ||
+        'errors' in precision ||
+        isErr(framePosition) ||
+        'errors' in framePosition
+      ) {
+        throw new Error('Failed to parse Distance style')
       }
 
       for (const toleranceText of [undefined, '0.1mm', undefined, '0mm']) {
@@ -1185,31 +1177,40 @@ gdt::annotation(faces = [treatmentFace], annotation = "yoyo", fontSize = 1.54mm)
         if (tolerance && (isErr(tolerance) || 'errors' in tolerance)) {
           throw new Error('Failed to parse tolerance')
         }
-        const result = addDistanceGdt({
+        const result = await modelingCommandCodemods['GDT Distance'].run({
           ast: assertParse(code, instance),
-          artifactGraph: new Map(),
-          nodeToEdit: [
-            ['body', ''],
-            [0, 'index'],
-            ['declaration', 'VariableDeclaration'],
-            ['init', 'VariableDeclarator'],
-          ],
-          precision,
-          tolerance,
+          kclManager,
           wasmInstance: instance,
+          args: {
+            objects: { graphSelections: [], otherSelections: [] },
+            nodeToEdit: [
+              ['body', ''],
+              [0, 'index'],
+              ['declaration', 'VariableDeclaration'],
+              ['init', 'VariableDeclarator'],
+            ],
+            precision,
+            tolerance,
+            framePosition,
+            framePlane: 'YZ',
+          },
         })
         if (isErr(result)) throw result
         const newCode = recast(result.modifiedAst, instance)
         if (isErr(newCode)) throw newCode
-        expect(newCode).toMatch(/from = first,\s+to = second/)
-        expect(newCode).toContain('precision = 3')
-        if (toleranceText === undefined) {
-          expect(newCode).not.toContain('tolerance =')
-        } else {
-          expect(newCode).toContain(`tolerance = ${toleranceText}`)
-        }
+        const toleranceArg =
+          toleranceText === undefined ? '' : `  tolerance = ${toleranceText},\n`
+        expect(newCode).toBe(`annotation001 = gdt::distance(
+  from = first,
+  to = second,
+${toleranceArg}  precision = 3,
+  framePlane = YZ,
+  framePosition = [0, 0],
+)
+`)
         code = newCode
       }
+      expect(query).not.toHaveBeenCalled()
     })
 
     it.each(['gdt::straightness', 'gdt::distance'])(
@@ -1786,6 +1787,45 @@ clone001 = clone(extrude001)`
   })
 
   describe('variable name of operations', () => {
+    it('uses the inner sketch binding when a function declared in the outer sketch runs later', async () => {
+      const { instance, rustContext } =
+        await buildTheWorldAndNoEngineConnection()
+      const code = `@settings(kclVersion = 3.0)
+outer = sketch(on = XY) {
+  fn makeInner() {
+    inner = sketch(on = XZ) {
+      marker = point(at = [3mm, 4mm])
+    }
+    return inner
+  }
+}
+makeSketch = outer.makeInner
+result = makeSketch()`
+      const ast = assertParse(code, instance)
+      const { operations } = await enginelessExecutor(ast, rustContext)
+      const sketches = getAllOperations(operations).filter(
+        (op) => op.type === 'GroupBegin' && op.group.type === 'SketchBlock'
+      )
+      expect(
+        sketches.map((op) => getOperationVariableName(op, ast, instance))
+      ).toEqual(['outer', 'inner'])
+    })
+
+    it('finds the sketch binding for a sketch group with a path inside a segment call', async () => {
+      const instance = await loadAndInitialiseWasmInstance(WASM_PATH)
+      const code = `@settings(kclVersion = "3.0")
+profile = sketch(on = XY) {
+  marker = point(at = [3mm, 4mm])
+}`
+      const op = {
+        ...sketchBlockBegin(),
+        nodePath: await buildNodePath(code, '3mm', instance),
+      }
+      expect(
+        getOperationVariableName(op, assertParse(code, instance), instance)
+      ).toBe('profile')
+    })
+
     it('finds the variable name with simple assignment', async () => {
       const instance = await loadAndInitialiseWasmInstance(WASM_PATH)
       const op = stdlib('gdt::note')

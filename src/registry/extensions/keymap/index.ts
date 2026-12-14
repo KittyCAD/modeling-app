@@ -1,10 +1,11 @@
+import { editorViewForTarget } from '@src/lib/editors/focus'
+import { observations as editorsObservations } from '@src/lib/editors/registry/contract'
 import { computed, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
 import type { Command, CommandScopes } from '@src/lib/commandTypes'
 import { selectCommand } from '@src/lib/commandUtils'
-import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
-import { PATHS, webSafeJoin } from '@src/lib/paths'
+import { PATHS, buildDialogUrl } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import {
@@ -16,6 +17,7 @@ import {
   commandScopesFacet,
   DEFAULT_COMMAND_SCOPES,
   EDITABLE_FOCUSED_COMMAND_SCOPE,
+  EDITOR_FOCUSED_COMMAND_SCOPE,
   GLOBAL_COMMAND_SCOPES,
   getEffectiveCommandScopeSet,
   isCommandAvailable,
@@ -66,12 +68,14 @@ const keymapExtension: Factory = defineFactory({
     fileOperations: fileOperationsObservations,
     keymap: keymapObservations,
     commands: commandsObservations,
+    editors: editorsObservations,
   },
   key: 'keymap-extension',
   create: ({
     fileOperations: fileOperationsInputs,
     keymap: keymapInputs,
     commands: commandsInputs,
+    editors: editorsInputs,
   }) => {
     const fileOperations = () =>
       fileOperationsInputs.fileOperationsService.required()
@@ -158,6 +162,7 @@ const keymapExtension: Factory = defineFactory({
       }),
     }
     const focusScopes = new Set([
+      EDITOR_FOCUSED_COMMAND_SCOPE,
       CODE_EDITOR_FOCUSED_KEYMAP_SCOPE,
       CODE_EDITOR_NOT_FOCUSED_KEYMAP_SCOPE,
       EDITABLE_FOCUSED_COMMAND_SCOPE,
@@ -174,18 +179,26 @@ const keymapExtension: Factory = defineFactory({
       } else if (isEventFromContentEditableTarget(target)) {
         nextFocusScope = EDITABLE_FOCUSED_COMMAND_SCOPE
       }
+      const editorFocused =
+        editorViewForTarget(
+          editorsInputs.editorsService.current.value?.views.peek() ?? [],
+          target
+        ) !== undefined
+      const nextFocusScopes = editorFocused
+        ? [nextFocusScope, EDITOR_FOCUSED_COMMAND_SCOPE]
+        : [nextFocusScope]
       const currentFocusScopes = activeScopes.value.filter((scope) =>
         focusScopes.has(scope)
       )
       if (
-        currentFocusScopes.length === 1 &&
-        currentFocusScopes[0] === nextFocusScope
+        currentFocusScopes.length === nextFocusScopes.length &&
+        nextFocusScopes.every((scope) => currentFocusScopes.includes(scope))
       ) {
         return
       }
       activeScopes.value = [
         ...activeScopes.value.filter((scope) => !focusScopes.has(scope)),
-        nextFocusScope,
+        ...nextFocusScopes,
       ]
     }
     const pendingKeystrokesBySource: Record<KeymapSource, string[]> = {
@@ -598,6 +611,9 @@ function shouldIgnoreKeyboardEvent(
   if (event.metaKey || event.ctrlKey || event.altKey || hasPendingKeystrokes) {
     return false
   }
+  if (/^f(?:[1-9]|1\d|2[0-4])$/.test(normalizeEventKey(event))) {
+    return false
+  }
   return (
     isEventFromFormControl(event.composedPath()[0] ?? event.target) ||
     isEventFromContentEditableTarget(event.composedPath()[0] ?? event.target)
@@ -637,12 +653,25 @@ function shouldPreserveFocusScope(target: EventTarget | null) {
   )
 }
 function openSettings() {
-  const pathname = getRouterPathname()
-  const settingsPath = pathname.includes(PATHS.SETTINGS)
-    ? pathname
-    : webSafeJoin([pathname, makeUrlPathRelative(PATHS.SETTINGS)])
+  const currentPath = getRouterPathname()
+  if (currentPath.endsWith(PATHS.SETTINGS)) return
+  const pathname = currentPath.endsWith(PATHS.TELEMETRY)
+    ? currentPath.slice(0, -PATHS.TELEMETRY.length)
+    : currentPath
+  const basePath = pathname.endsWith(PATHS.SETTINGS)
+    ? pathname.slice(0, -PATHS.SETTINGS.length)
+    : pathname
+  const search =
+    typeof window === 'undefined'
+      ? ''
+      : (getHashRouterPath()?.search ?? window.location.search)
   pushRouterPath(
-    `${settingsPath}${pathname.includes(PATHS.FILE) ? '?tab=project' : ''}`
+    buildDialogUrl(
+      basePath,
+      PATHS.SETTINGS,
+      search,
+      pathname.includes(PATHS.FILE) ? 'project' : undefined
+    )
   )
 }
 function updateSettingsTab(tab: SettingsKeymapTab) {

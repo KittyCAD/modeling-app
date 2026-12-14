@@ -9,6 +9,7 @@ vi.mock('@src/components/gizmo/GizmoView', () => ({
 
 import { CameraControls } from '@src/clientSideScene/CameraControls'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import type { ModelingSelectionActions } from '@src/lib/kcl/modeling/behavior'
 import { KclViewControls } from '@src/lib/kcl/modeling/KclViewControls'
 import {
   createTestKclScene,
@@ -57,11 +58,23 @@ function setup(id: string) {
   })
   return { resource, camera, axis, zoom, center, reset }
 }
-function View({ resource, id }: { resource: KclSceneResource; id: string }) {
+function View({
+  resource,
+  id,
+  selectionActions,
+}: {
+  resource: KclSceneResource
+  id: string
+  selectionActions?: ModelingSelectionActions
+}) {
   const target = useRef<HTMLDivElement>(null)
   return (
     <div ref={target} data-testid={id}>
-      <KclViewControls resource={resource} target={target} />
+      <KclViewControls
+        resource={resource}
+        target={target}
+        selectionActions={selectionActions}
+      />
     </div>
   )
 }
@@ -91,4 +104,33 @@ it('opens the shared camera menu on a right click, but not after an orbit drag',
     screen.getByRole('button', { name: /Center view on selection/ })
   )
   expect(center).toHaveBeenCalledOnce()
+})
+
+it('offers selection actions from the viewport that opened the menu', () => {
+  const first = setup('first')
+  const second = setup('second')
+  const revealSource = vi.fn(async () => {})
+  render(
+    <>
+      <View
+        resource={first.resource}
+        id="first"
+        selectionActions={{ revealSource }}
+      />
+      <View resource={second.resource} id="second" />
+    </>
+  )
+
+  fireEvent.mouseUp(screen.getByTestId('second'), { button: 2 })
+  expect(
+    screen.getByRole('button', { name: 'View KCL source code' })
+  ).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'Top view' }))
+
+  fireEvent.mouseUp(screen.getByTestId('first'), { button: 2 })
+  expect(
+    screen.getByRole('button', { name: 'Start sketch on selection' })
+  ).toBeDisabled()
+  fireEvent.click(screen.getByRole('button', { name: 'View KCL source code' }))
+  expect(revealSource).toHaveBeenCalledOnce()
 })

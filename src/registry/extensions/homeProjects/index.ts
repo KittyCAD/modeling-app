@@ -223,7 +223,7 @@ const homeProjectActions = defineFactory({
     const serviceImpl: Omit<HomeProjectActionsService, 'pendingActions'> = {
       watchRemoteThumbnail: (id) =>
         homeProjectsInputs.homeProjectEntriesFacet.value
-          .find((entry) => entry.remoteProjectId === id)
+          .find((entry) => entry.remoteProjectId === id && entry.watchThumbnail)
           ?.watchThumbnail?.(),
       canOpen: (project) =>
         Boolean(

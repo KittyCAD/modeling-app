@@ -1646,7 +1646,12 @@ describe('zookeeperManagerMachine', () => {
         kclManager,
         engineCommandManager,
         wasmInstance: instance,
-        additionalFiles: [new File(['reference'], 'reference.txt')],
+        additionalFiles: [
+          new File([new Uint8Array([0, 127, 128, 255])], 'reference.pdf', {
+            type: 'application/pdf',
+          }),
+          new File([], 'empty.bin'),
+        ],
       }
       const resume: Extract<
         ZookeeperManagerEvents,
@@ -1696,7 +1701,14 @@ describe('zookeeperManagerMachine', () => {
         )
       }
       expect(readBinary).toHaveBeenCalledTimes(cloudTools ? 0 : 2)
-      expect(requests[0].additional_files[0].name).toBe('reference.txt')
+      expect(requests[0].additional_files).toStrictEqual([
+        {
+          name: 'reference.pdf',
+          mimetype: 'application/pdf',
+          data: [0, 127, 128, 255],
+        },
+        { name: 'empty.bin', mimetype: 'application/octet-stream', data: [] },
+      ])
     }
   )
 
@@ -3205,6 +3217,101 @@ describe('mirrored conversation messages', () => {
         actor.stop()
         vi.useRealTimers()
       }
+    }
+  )
+
+  it.each(['json', 'msgpack'] as const)(
+    'fetches UUIDs advertised by both replay pages over %s and keeps positional fallback',
+    async (format) => {
+      const { actor, socket, receive, finishSetup } = await connect(format)
+      const firstId = '00000000-0000-4000-8000-000000000010'
+      const olderId = '00000000-0000-4000-8000-000000000011'
+      const promptId = '00000000-0000-4000-8000-000000000001'
+      const first = { prompt_id: promptId, seq: 2, index: 0 }
+      const older = { ...first, seq: 1 }
+      const positional = { ...older, index: 1 }
+      const wireRef = (ref: AttachmentRef) => ({
+        ...ref,
+        prompt_id:
+          format === 'msgpack' ? uuidParse(ref.prompt_id) : ref.prompt_id,
+      })
+      receive({
+        replay_page: {
+          conversation_id: 'conversation-id',
+          messages: [],
+          next_cursor: 'first-cursor',
+          attachment_ids: { [firstId]: wireRef(first) },
+        },
+      })
+      await finishSetup()
+      actor.send({
+        type: ZookeeperManagerStates.ContinueCheck,
+        projectName: 'demo',
+        projectFiles: [],
+      })
+      await waitFor(actor, (state) =>
+        state.matches(ZookeeperManagerStates.Ready)
+      )
+
+      actor.send({ type: ZookeeperManagerTransitions.ReplayPageFetch })
+      const requestId = actor.getSnapshot().context.replayPageRequestId
+      const olderPage = {
+        conversation_id: 'conversation-id',
+        messages: [],
+        attachment_ids: { [olderId]: wireRef(older) },
+      }
+      receive({ replay_page: { ...olderPage, request_id: 'stale-request' } })
+      expect(actor.getSnapshot().context.replayAttachmentIds).toEqual({
+        [getZookeeperAttachmentKey(first)]: firstId,
+      })
+      receive({ replay_page: { ...olderPage, request_id: requestId } })
+
+      const fetch = (attachmentRef: AttachmentRef) => {
+        actor.send({
+          type: ZookeeperManagerTransitions.AttachmentFetch,
+          attachmentRef,
+        })
+        return JSON.parse(socket.sentPayloads.at(-1) ?? '')
+      }
+      expect(fetch(first)).toEqual({
+        type: 'fetch_attachment_by_id',
+        attachment_id: firstId,
+      })
+      expect(fetch(older)).toEqual({
+        type: 'fetch_attachment_by_id',
+        attachment_id: olderId,
+      })
+      expect(fetch(positional)).toEqual({
+        type: 'fetch_attachments',
+        prompt_id: promptId,
+        seq: 1,
+        indices: [1],
+        supports_attachments_error: true,
+      })
+      const before = actor.getSnapshot().context
+      const file = {
+        name: 'snapshot.jpeg',
+        mimetype: 'image/jpeg',
+        data: [1, 2],
+        attachment_ref: older,
+      }
+      receive({
+        attachment_by_id: { attachment_id: olderId, role: 'server', file },
+      })
+      receive({
+        attachment_by_id_error: { attachment_id: firstId, detail: 'Try again' },
+      })
+      const after = actor.getSnapshot().context
+      expect(after.attachmentFetches).toMatchObject({
+        [getZookeeperAttachmentKey(first)]: {
+          status: 'error',
+          message: 'Try again',
+        },
+        [getZookeeperAttachmentKey(older)]: { status: 'loaded', file },
+        [getZookeeperAttachmentKey(positional)]: { status: 'loading' },
+      })
+      expect(after.conversation).toBe(before.conversation)
+      expect(after.awaitingResponse).toBe(before.awaitingResponse)
     }
   )
 

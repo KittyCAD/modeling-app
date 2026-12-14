@@ -1948,6 +1948,13 @@ export const modelingMachine = setup({
 
           kclManager.editorView.dispatch({
             selection: codeMirrorSelection,
+            effects: setSelections.scrollIntoView
+              ? [
+                  EditorView.scrollIntoView(codeMirrorSelection.ranges[0], {
+                    y: 'center',
+                  }),
+                ]
+              : [],
           })
 
           // This turns the selection into blue, needed when selecting with ctrl+A
@@ -4582,8 +4589,7 @@ export const modelingMachine = setup({
         if (format.type === 'gltf' || format.type === 'step') {
           const { camControls } = kclManager.sceneInfra
           format.views = namedViewsForExport({
-            artifactGraph: kclManager.artifactGraph,
-            filenames: kclManager.execState.filenames,
+            namedViewResolution: kclManager.execState.namedViews,
             fallbackDistance: camControls.camera.position.distanceTo(
               camControls.target
             ),

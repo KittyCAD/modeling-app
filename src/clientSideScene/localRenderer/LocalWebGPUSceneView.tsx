@@ -41,6 +41,7 @@ export const LocalWebGPUSceneView = ({
   } = props
   const containerRef = useRef<HTMLDivElement>(null)
   const rendererRef = useRef<LocalRenderer | null>(null)
+  const thumbnailFrame = useRef<number | undefined>(undefined)
   const latestPropsRef = useRef(props)
   const isExecuting = host.executing.value
   const [isAwaitingModel, setIsAwaitingModel] = useState(false)
@@ -62,18 +63,41 @@ export const LocalWebGPUSceneView = ({
     }
   }, [isExecuting, host])
 
+  const cancelThumbnail = useCallback(() => {
+    if (thumbnailFrame.current !== undefined) {
+      cancelAnimationFrame(thumbnailFrame.current)
+      thumbnailFrame.current = undefined
+    }
+  }, [])
+
   const handleModelLoadSettled = useCallback(
     (isNewModel?: boolean) => {
       if (!host.executing.value) {
         setIsAwaitingModel(false)
       }
+      cancelThumbnail()
       const renderer = rendererRef.current
       const captureThumbnail = host.captureThumbnail
-      if (isNewModel && renderer && captureThumbnail) {
-        renderer.readFrame(captureThumbnail, PROJECT_THUMBNAIL_SIZE)
-      }
+      if (!isNewModel || !renderer || !captureThumbnail) return
+
+      const generation = host.sceneGeneration.peek()
+      // The renderer has queued its viewport frame. Give the browser a paint
+      // before doing the synchronous thumbnail draw and readback.
+      thumbnailFrame.current = requestAnimationFrame(() => {
+        thumbnailFrame.current = requestAnimationFrame(() => {
+          thumbnailFrame.current = undefined
+          if (
+            rendererRef.current !== renderer ||
+            host.executing.peek() ||
+            host.sceneGeneration.peek() !== generation ||
+            host.captureThumbnail !== captureThumbnail
+          )
+            return
+          renderer.readFrame(captureThumbnail, PROJECT_THUMBNAIL_SIZE)
+        })
+      })
     },
-    [host]
+    [cancelThumbnail, host]
   )
 
   useEffect(() => {
@@ -91,6 +115,7 @@ export const LocalWebGPUSceneView = ({
     host.sceneInfra.localRenderer = renderer
 
     return () => {
+      cancelThumbnail()
       if (rendererRef.current === renderer) {
         rendererRef.current = null
       }
@@ -99,7 +124,7 @@ export const LocalWebGPUSceneView = ({
       }
       renderer.dispose()
     }
-  }, [handleModelLoadSettled, host])
+  }, [cancelThumbnail, handleModelLoadSettled, host])
 
   useEffect(() => {
     rendererRef.current?.setTheme(theme)

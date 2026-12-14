@@ -1,4 +1,5 @@
 import { type Signal, signal } from '@preact/signals-core'
+import { LayoutRootNode } from '@src/lib/layout/components'
 import {
   DefaultLayoutPaneID,
   DefaultLayoutToolbarID,
@@ -12,9 +13,14 @@ import {
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import {
   layoutAreaLibraryFacet,
+  layoutPaneToolbarsFacet,
   layoutService,
 } from '@src/registry/contracts/layout'
+import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
 import { statusBarLocalItemsFacet } from '@src/registry/contracts/statusBar'
+import { render, screen } from '@testing-library/react'
+import { createElement } from 'react'
+import { HotkeysProvider } from 'react-hotkeys-hook'
 import { plugins, provide, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -25,15 +31,21 @@ vi.mock(
   })
 )
 
+vi.mock('@src/lib/zookeeper/components/ZookeeperProjectDrawer', () => ({
+  ZookeeperProjectDrawer: () =>
+    createElement('aside', { 'aria-label': 'Project drawer' }),
+}))
+
 vi.mock('@src/components/ZookeeperCreditsMenu', () => ({
   ZookeeperCreditsMenu: () => null,
 }))
 
-function zookeeperPaneLayout(activeIndices: number[] = [0]): Layout {
+function zookeeperPaneLayout(activeIndices: number[] = [0]) {
   return {
     id: DefaultLayoutToolbarID.Right,
     label: DefaultLayoutToolbarID.Right,
     type: LayoutType.Panes,
+    controlBar: { type: 'standard', actions: [] },
     side: 'inline-end',
     activeIndices,
     sizes: [100],
@@ -47,7 +59,7 @@ function zookeeperPaneLayout(activeIndices: number[] = [0]): Layout {
         icon: 'sparkles',
       },
     ],
-  }
+  } satisfies Extract<Layout, { type: LayoutType.Panes }>
 }
 
 function createTestLayoutServiceRegistryItem(layoutSignal: Signal<Layout>) {
@@ -66,9 +78,54 @@ function createTestLayoutServiceRegistryItem(layoutSignal: Signal<Layout>) {
 }
 
 describe('zookeeper plugin', () => {
+  it('shows the project drawer when the layout names it, even with the pane closed', async () => {
+    const { default: zookeeper } = await import('.')
+    await using registry = new Registry()
+    await registry.configure([zookeeper])
+
+    const standard = zookeeperPaneLayout([])
+    const drawer: Layout = {
+      ...standard,
+      controlBar: { type: 'contributed', id: ZOOKEEPER_PROJECT_DRAWER },
+    }
+    const areaLibrary = registry.get(layoutAreaLibraryFacet)
+    const renderLayout = (layout: Layout) =>
+      createElement(HotkeysProvider, {
+        initiallyActiveScopes: ['modeling'],
+        children: createElement(LayoutRootNode, {
+          layout,
+          getLayout: () => layout,
+          setLayout: vi.fn(),
+          areaLibrary,
+          paneToolbars: registry.get(layoutPaneToolbarsFacet),
+          showDebugPanel: false,
+          notifications: [],
+          artifactGraph: new Map(),
+        }),
+      })
+
+    const { rerender } = render(renderLayout(standard))
+    expect(
+      screen.queryByRole('complementary', { name: 'Project drawer' })
+    ).toBeNull()
+    expect(screen.getByRole('switch', { name: 'Zookeeper' })).toBeVisible()
+
+    rerender(renderLayout(drawer))
+    expect(
+      await screen.findByRole('complementary', { name: 'Project drawer' })
+    ).toBeVisible()
+
+    await registry.configure([])
+    rerender(renderLayout(drawer))
+    expect(
+      screen.queryByRole('complementary', { name: 'Project drawer' })
+    ).toBeNull()
+    expect(screen.getByRole('switch', { name: 'Zookeeper' })).toBeVisible()
+  })
+
   it('contributes the conversation pane, running indicator, and credits', async () => {
     const { default: zookeeper } = await import('.')
-    const layoutSignal = signal(zookeeperPaneLayout())
+    const layoutSignal = signal<Layout>(zookeeperPaneLayout())
     const registry = new Registry()
     await registry.configure([
       zookeeper,
@@ -116,7 +173,7 @@ describe('zookeeper plugin', () => {
 
   it('removes and restores zookeeper contributions when toggled', async () => {
     const { default: zookeeper } = await import('.')
-    const layoutSignal = signal(zookeeperPaneLayout())
+    const layoutSignal = signal<Layout>(zookeeperPaneLayout())
     const registry = new Registry()
     await registry.configure([
       zookeeper,

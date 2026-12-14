@@ -1,11 +1,15 @@
+import { base64ToBytes } from '@src/lib/base64'
 import type { KclViewControlHost } from '@src/lib/kcl/modeling/KclViewControls'
-import { uuidv4 } from '@src/lib/utils'
+import { engineStreamZoomToFit, uuidv4 } from '@src/lib/utils'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
 import { createKclSceneSelection } from '@src/lib/kcl/scene/sceneSelection'
 import type { SceneSelectionController } from '@src/lib/kcl/scene/selection'
 import { computed, effect } from '@preact/signals-core'
 import type { CameraViewState } from '@kittycad/lib'
-import { captureViewportScreenshot } from '@src/lib/screenshot'
+import {
+  captureViewportScreenshot,
+  PROJECT_THUMBNAIL_SIZE,
+} from '@src/lib/screenshot'
 import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import { SceneInfra } from '@src/clientSideScene/sceneInfra'
@@ -33,6 +37,7 @@ import {
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { isErr } from '@src/lib/trap'
 import { isRecord } from '@src/lib/utils'
+import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
@@ -261,6 +266,62 @@ export async function openKclScene({
     return isErr(cause)
       ? cause
       : new Error('Unable to open the KCL scene', { cause })
+  }
+}
+
+export async function captureDetachedKclThumbnail({
+  settings,
+  token,
+  wasm,
+  signal,
+  kclVersion,
+  src,
+  files,
+}: {
+  settings: SettingsRegistryService
+  token: string
+  wasm: Promise<ModuleType>
+  signal: AbortSignal
+  kclVersion: KclVersion
+  src: string
+  files: ReadonlyMap<string, Uint8Array>
+}): Promise<Uint8Array | undefined> {
+  const manager = new ConnectionManager({ settingsActor: settings.actor })
+  const scene = await connectScene({
+    manager,
+    token,
+    size: PROJECT_THUMBNAIL_SIZE,
+    presentation: 'streamed',
+    receiveVideo: false,
+    signal,
+    timeoutMs: 30_000,
+    kclVersion,
+  })
+  if (isErr(scene)) {
+    if (!signal.aborted) return Promise.reject(scene)
+    return
+  }
+  let runtime: KclRuntime | undefined
+  try {
+    runtime = await createKclRuntime(wasm, manager, () =>
+      jsAppSettings(settings.current.peek())
+    )
+    if (signal.aborted) return
+    await runtime.execute({ src, files })
+    if (signal.aborted) return
+    await engineStreamZoomToFit({
+      engineCommandManager: { sendSceneCommand: scene.send },
+      padding: 0.1,
+    })
+    if (signal.aborted) return
+    const snapshot = await manager.takeSceneSnapshot(scene.send)
+    if (!signal.aborted && snapshot !== null) return base64ToBytes(snapshot)
+  } finally {
+    try {
+      await runtime?.dispose()
+    } finally {
+      scene.dispose()
+    }
   }
 }
 

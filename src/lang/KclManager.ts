@@ -13,7 +13,6 @@ import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
 import type { EntityType } from '@kittycad/lib'
 import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
-import type { Operation } from '@rust/kcl-lib/bindings/Operation'
 import { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import {
   artifactAnnotationsEvent,
@@ -36,7 +35,7 @@ import {
   traverse,
 } from '@src/lang/queryAst'
 import { CommandLogType } from '@src/lang/std/commandLog'
-import { isTopLevelModule, topLevelRange } from '@src/lang/util'
+import { isSketchBlock, isTopLevelModule, topLevelRange } from '@src/lang/util'
 import type {
   ArtifactGraph,
   ExecCallbacks,
@@ -170,10 +169,6 @@ import {
   requestSkipExecution,
 } from '@src/editor/plugins/execution'
 import { fsHistoryExtension } from '@src/editor/plugins/fs'
-import {
-  operationsAnnotation,
-  setOperationsEffect,
-} from '@src/editor/plugins/operations'
 import { sketchCheckpointHistoryEffect } from '@src/editor/plugins/sketchCheckpoints'
 import {
   appSettingsThemeEffect,
@@ -810,7 +805,6 @@ export class KclManager extends File {
     this.execState = emptyState
     this.lastSuccessfulOperations = emptyState.operations
     this.endLiveOperationUpdates()
-    this.dispatchUpdateOperations([])
     this.setArtifactGraphState(emptyState.artifactGraph)
     this.lastExecutedCode = ''
     this.lastSuccessfulCode = ''
@@ -851,13 +845,6 @@ export class KclManager extends File {
     this.lastSuccessfulCode = code
     this.markCodeAsExecuted(code)
     this.setArtifactGraphState(state.artifactGraph)
-    this.dispatchUpdateOperations(
-      getOperationsForCurrentFile({
-        operationsByModule: state.operations,
-        filenames: state.filenames,
-        currentPath: this.path,
-      })
-    )
     this.rustContext
       .adoptExecutedProject(state.defaultPlanes, state.engineSceneGeneration)
       .catch(reportRejection)
@@ -880,7 +867,6 @@ export class KclManager extends File {
     this._liveActiveModuleId.value = null
     this._liveLatestOperationKey.value = null
     this._showLiveOperationsByModule.value = true
-    this.dispatchUpdateOperations([])
   }
 
   private endLiveOperationUpdates() {
@@ -917,13 +903,6 @@ export class KclManager extends File {
             }
           )
           this._liveOperationsByModule.value = operationsByModule
-          this.dispatchUpdateOperations(
-            getOperationsForCurrentFile({
-              operationsByModule,
-              filenames: this.execState.filenames,
-              currentPath: this.path,
-            })
-          )
         } catch (error) {
           // An exception escaping into WASM can strand its async execution.
           // Stop progressive updates for this run and let finalization continue.
@@ -1119,13 +1098,6 @@ export class KclManager extends File {
     this.lastSuccessfulOperations = execState.operations
     this.lastSuccessfulCode = code
     this.markCodeAsExecuted(code)
-    this.dispatchUpdateOperations(
-      getOperationsForCurrentFile({
-        operationsByModule: execState.operations,
-        filenames: execState.filenames,
-        currentPath: this.path,
-      })
-    )
     void this.updateArtifactGraph(execState.artifactGraph)
   }
 
@@ -1420,6 +1392,20 @@ export class KclManager extends File {
   private editorOwnershipVersion = 0
   private cancelThumbnailCapture: (() => void) | undefined
   private scenePreferencesChangedDuringExecution = false
+
+  /** Release the shared engine and Rust context before reusing this editor. */
+  async stopExecutionForProjectSwitch(): Promise<void> {
+    ++this.editorOwnershipVersion
+    this.executeIsStale = null
+    if (!this.isExecuting) return
+    this.cancelAllExecutions()
+    this.engineCommandManager.executionIsStale = true
+    this.engineCommandManager.rejectAllModelingCommands(
+      EXECUTE_AST_INTERRUPT_ERROR_MESSAGE
+    )
+    await this.waitForExecutionQueueToIdle()
+  }
+
   private scheduleEditorExecution(request: EditorExecutionRequest) {
     if (this.closed) return
     if (
@@ -1516,7 +1502,7 @@ export class KclManager extends File {
             enter: (node) => {
               if (
                 node.type === 'VariableDeclaration' &&
-                node.declaration.init.type === 'SketchBlock'
+                isSketchBlock(node.declaration.init)
               )
                 sketchNames.push(node.declaration.id.name)
             },
@@ -2063,6 +2049,7 @@ export class KclManager extends File {
     // TODO: remove all this once the app can handle an undefined currently-executing editor
     if (!options.backgroundSave)
       await providedEditor.flushWriteToFile({ suppressConflictToast: true })
+    options.assertCurrent?.()
     providedEditor.editorStatesByPath.set(
       providedEditor.path,
       providedEditor.editorView.state
@@ -2309,18 +2296,6 @@ export class KclManager extends File {
       preComments: [],
       commentStart: 0,
     }
-  }
-
-  /**
-   */
-  private dispatchUpdateOperations(newOperations: Operation[]) {
-    this.editorView.dispatch({
-      effects: [setOperationsEffect.of(newOperations)],
-      annotations: [
-        operationsAnnotation.of(true),
-        Transaction.addToHistory.of(false),
-      ],
-    })
   }
 
   /**
@@ -2603,13 +2578,6 @@ export class KclManager extends File {
       if (execState.engineSceneGeneration !== null) {
         this._engineSceneGeneration.value = execState.engineSceneGeneration
       }
-      this.dispatchUpdateOperations(
-        getOperationsForCurrentFile({
-          operationsByModule: execState.operations,
-          filenames: execState.filenames,
-          currentPath: this.path,
-        })
-      )
 
       if (!isInterrupted) {
         this.sceneInfra.modelingSend({
@@ -2642,7 +2610,7 @@ export class KclManager extends File {
       if (
         !this.viewHost &&
         args.updateThumbnail !== false &&
-        sourceChanged &&
+        (sourceChanged || args.updateThumbnail === true) &&
         !isInterrupted &&
         errors.length === 0 &&
         project &&
@@ -2850,10 +2818,12 @@ export class KclManager extends File {
     options: Pick<ExecuteArgs, 'updateThumbnail' | 'frameScene'> = {}
   ): Promise<void> {
     const version = this._userDocumentVersion
+    const ownership = this.editorOwnershipVersion
     const path = this.path
     const isCurrent = () =>
       !this.closed &&
       this.path === path &&
+      this.editorOwnershipVersion === ownership &&
       this._userDocumentVersion === version
     await this.systemDeps.modelingReady?.()
     if (!isCurrent()) return

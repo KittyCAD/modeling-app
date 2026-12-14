@@ -2,6 +2,8 @@ import { createDebugEditorView } from '@src/lib/kcl/debug/editorView'
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
+import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
+import { observations as projectsInput } from '@src/lib/projectSession/next/contract'
 import { createModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { machineBehaviorExtension } from '@src/lib/kcl/registry/machineBehavior'
 import { streamedSketchPresentation } from '@src/lib/kcl/sketch/streamPresentation'
@@ -67,7 +69,7 @@ import { isErr, reportRejection } from '@src/lib/trap'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { SceneDisconnected } from '@src/lib/kcl/scene/recovery'
 import { uuidv4 } from '@src/lib/utils'
-import { observations as authInputs } from '@src/registry/contracts/auth'
+import { observations as authInputs } from '@src/lib/auth/registry/contract'
 import { observations as settingsInputs } from '@src/registry/contracts/settings'
 import { observations as wasmInputs } from '@src/registry/contracts/wasm'
 import {
@@ -89,6 +91,7 @@ export const kclEditorsExtension = factory({
     render: renderCommands,
     nativeSettings: kclExecutionSettingsFactory,
     sources: projectSourcesExtension,
+    projectsInput,
     settingsInput: settingsInputs,
     auth: authInputs,
     wasmInput: wasmInputs,
@@ -102,6 +105,7 @@ export const kclEditorsExtension = factory({
     render,
     nativeSettings,
     sources,
+    projectsInput,
     settingsInput,
     auth,
     wasmInput,
@@ -319,6 +323,13 @@ export const kclEditorsExtension = factory({
             return getWasm()
           },
           render: requestRender,
+          revealSource: createModelingSourceNavigation({
+            editor,
+            editors: editorsInput.editorsService.required(),
+            projects: projectsInput.projectSessionService.current.peek(),
+            files: context.fileOperations,
+            onDispose,
+          }),
           interactions: context.interactions,
         },
         behaviorProvider

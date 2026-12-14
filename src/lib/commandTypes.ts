@@ -494,12 +494,15 @@ export type CommandArgument<
             wasmInstance?: ModuleType
           ) => OutputType)
       filters: FiltersConfig
+      picker?: 'project'
     }
   | {
       inputType: 'camera'
     }
   | {
       inputType: 'text'
+      allowEmpty?: boolean
+      hideInputLabel?: boolean
       validation?: (props: {
         data: any
         context: CommandBarContext

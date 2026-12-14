@@ -19,48 +19,88 @@ pub struct NodePath {
 #[ts(export_to = "NodePath.ts")]
 #[serde(tag = "type")]
 pub enum Step {
-    ProgramBodyItem { index: usize },
+    ProgramBodyItem {
+        index: usize,
+    },
     CallCallee,
-    CallArg { index: usize },
+    CallArg {
+        index: usize,
+    },
     CallKwCallee,
     CallKwUnlabeledArg,
-    CallKwArg { index: usize },
+    // A sketch argument label such as `on` resolves to the whole argument list
+    // in the current format. Its value resolves through `CallKwArg`.
+    #[serde(alias = "SketchBlockArgs")]
+    CallKwArgs,
+    CallKwArg {
+        index: usize,
+    },
+    #[serde(alias = "SketchBlockBody")]
     CallKwBlock,
-    BlockItem { index: usize },
+    #[serde(alias = "SketchBlockBodyItem")]
+    BlockItem {
+        index: usize,
+    },
+    // The engine sends these tags to older `ExecKclProject` clients. Current
+    // clients use the Serde aliases above to decode them as current path steps.
+    // When removing these variants, keep the aliases until all supported
+    // servers stop sending the old tags.
+    #[serde(skip_deserializing)]
+    #[ts(skip)]
+    SketchBlockArgs,
+    #[serde(skip_deserializing)]
+    #[ts(skip)]
+    SketchBlockBody,
+    #[serde(skip_deserializing)]
+    #[ts(skip)]
+    SketchBlockBodyItem {
+        index: usize,
+    },
     BinaryLeft,
     BinaryRight,
     UnaryArg,
-    PipeBodyItem { index: usize },
-    ArrayElement { index: usize },
+    PipeBodyItem {
+        index: usize,
+    },
+    ArrayElement {
+        index: usize,
+    },
     ArrayRangeStart,
     ArrayRangeEnd,
-    ObjectProperty { index: usize },
+    ObjectProperty {
+        index: usize,
+    },
     ObjectPropertyKey,
     ObjectPropertyValue,
     ExpressionStatementExpr,
     VariableDeclarationDeclaration,
     VariableDeclarationInit,
     FunctionExpressionName,
-    FunctionExpressionParam { index: usize },
+    FunctionExpressionParam {
+        index: usize,
+    },
     FunctionExpressionBody,
-    FunctionExpressionBodyItem { index: usize },
+    FunctionExpressionBodyItem {
+        index: usize,
+    },
     ReturnStatementArg,
     MemberExpressionObject,
     MemberExpressionProperty,
     IfExpressionCondition,
     IfExpressionThen,
-    IfExpressionElseIf { index: usize },
+    IfExpressionElseIf {
+        index: usize,
+    },
     IfExpressionElseIfCond,
     IfExpressionElseIfBody,
     IfExpressionElse,
-    ImportStatementItem { index: usize },
+    ImportStatementItem {
+        index: usize,
+    },
     ImportStatementItemName,
     ImportStatementItemAlias,
     LabeledExpressionExpr,
     LabeledExpressionLabel,
     AscribedExpressionExpr,
-    SketchBlockArgs,
-    SketchBlockBody,
-    SketchBlockBodyItem { index: usize },
     SketchVar,
 }

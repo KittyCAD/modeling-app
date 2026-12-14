@@ -113,9 +113,14 @@ const extension: Factory = defineFactory({
       record.dispose()
     }
     let disposed = false
+    const viewToReveal = signal<{ id: symbol } | undefined>(undefined)
     const service: EditorsService = {
       editors,
       views: presentations,
+      viewToReveal,
+      revealView: (id) => {
+        if (presentationRecords.has(id)) viewToReveal.value = { id }
+      },
       createView: (editor, modeId) => {
         const blocked = contextBoundary.checkCanManageEditors()
         if (blocked) return blocked
@@ -326,7 +331,7 @@ const extension: Factory = defineFactory({
           onSubmit: () => {
             const editor = service.createEditor()
             if (isErr(editor)) return editor
-            const view = service.createView(editor, 'editors.code')
+            const view = service.createView(editor)
             if (isErr(view)) {
               service.closeEditor(editor.id)
               return view

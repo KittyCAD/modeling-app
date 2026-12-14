@@ -3,6 +3,7 @@ import type { KclManager } from '@src/lang/KclManager'
 import type { BillingRegistryService } from '@src/lib/billing'
 import { billingService } from '@src/lib/billing/registry/contract'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
+import { getFileRoute } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
@@ -13,6 +14,8 @@ import {
 } from '@src/lib/projectLibraries'
 import type { ZDSProject } from '@src/lib/projectSession'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
+import type { ZookeeperProjectDrawer } from '@src/lib/zookeeper/components/ZookeeperProjectDrawer'
+import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
 import type {
   ZookeeperSessionController,
   ZookeeperSessionControllerDependencies,
@@ -24,13 +27,17 @@ import {
 import {
   type AuthRegistryService,
   authService,
-} from '@src/registry/contracts/auth'
+} from '@src/lib/auth/registry/contract'
 import {
   fileOperationsService,
   projectOperationsService,
 } from '@src/registry/contracts/fileOperations'
 import {
+  type HomeProjectEntry,
   type HomeProjectEntryContribution,
+  type HomeProjectOpenResult,
+  type HomeProjectActionsService,
+  homeProjectActionsService,
   homeProjectEntriesFacet,
 } from '@src/registry/contracts/homeProjects'
 import {
@@ -41,6 +48,23 @@ import {
   type SettingsRegistryService,
   settingsService,
 } from '@src/registry/contracts/settings'
+import {
+  type EngineSceneViewExtensionProps,
+  engineSceneViewExtensionsFacet,
+} from '@src/registry/contracts/engineScene'
+import { layoutPaneToolbarsFacet } from '@src/registry/contracts/layout'
+import { routerService } from '@src/registry/contracts/router'
+import { createRouterRegistryService } from '@src/registry/extensions/router'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
+import { createElement, type ComponentProps } from 'react'
+import type { NavigateOptions, To } from 'react-router-dom'
 import { contribute, provide, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -119,7 +143,11 @@ function createServices({
     projectFixture,
     readOnly,
     services: {
-      auth: signal({ isLoggedIn, token } as AuthRegistryService),
+      auth: signal({
+        isLoggedIn,
+        token,
+        user: signal(undefined),
+      } as AuthRegistryService),
       billing: signal({} as BillingRegistryService),
       fileOperations: signal(testFileOperations),
       projectSession: signal(projectSession),
@@ -147,13 +175,16 @@ function createController(
 ) {
   const dispose = vi.fn(() => disposal)
   const updateAuthToken = vi.fn()
+  const rebindEditor = vi.fn(async () => undefined)
   const controller = {
+    currentConversationId: signal(undefined),
     dispose,
     projectPath,
+    rebindEditor,
     updateAuthToken,
   } as unknown as ZookeeperSessionController
 
-  return { controller, dispose, updateAuthToken }
+  return { controller, dispose, rebindEditor, updateAuthToken }
 }
 
 function createControllerLoader(
@@ -163,7 +194,7 @@ function createControllerLoader(
   const createZookeeperSessionController = vi.fn(
     (deps: ZookeeperSessionControllerDependencies) => {
       const controller = createController(
-        deps.projectPath,
+        deps.projectReference.path,
         getDisposal(controllers.length)
       )
       controllers.push(controller)
@@ -182,11 +213,144 @@ async function startRuntime(
 ) {
   const loader = createControllerLoader()
   const runtime = createZookeeperRuntime(services, loader.loadController)
+  runtime.start()
   await vi.waitFor(() => {
     expect(loader.createZookeeperSessionController).toHaveBeenCalledOnce()
   })
   return { ...loader, runtime }
 }
+
+it('keeps the latest drawer preview until that project is rendered', async () => {
+  const { services, currentProject, projectFixture } = createServices()
+  const stopExecution = vi.fn(async () => {})
+  projectFixture.kclManager.stopExecutionForProjectSwitch = stopExecution
+  const first: HomeProjectEntry = {
+    id: 'bracket',
+    name: 'Bracket',
+    source: 'local',
+    status: 'local',
+    localProjectPath: '/bracket',
+    thumbnail: { type: 'remote', url: 'https://example.com/bracket.png' },
+    readWriteAccess: true,
+  }
+  const second: HomeProjectEntry = {
+    ...first,
+    id: 'housing',
+    name: 'Housing',
+    localProjectPath: '/housing',
+    thumbnail: undefined,
+  }
+  const bracket = {
+    localProjectPath: '/bracket',
+    defaultFile: '/bracket/main.kcl',
+  }
+  const housing = {
+    localProjectPath: '/housing',
+    defaultFile: '/housing/main.kcl',
+  }
+  const openHousing = Promise.withResolvers<HomeProjectOpenResult>()
+  const finishBracketNavigation = Promise.withResolvers<undefined>()
+  const loadHousingModel = Promise.withResolvers<undefined>()
+  const open = vi.fn<HomeProjectActionsService['open']>((project) =>
+    project === first ? Promise.resolve(bracket) : openHousing.promise
+  )
+  const router = createRouterRegistryService()
+  const navigate = vi.fn(async (to: To | number, options?: NavigateOptions) => {
+    if (typeof to !== 'string') throw new Error('Expected a file route')
+    const isBracket = to === getFileRoute(bracket.defaultFile)
+    if (isBracket) await finishBracketNavigation.promise
+    const path = isBracket ? bracket.localProjectPath : housing.localProjectPath
+    const opened = createProject(path)
+    Object.assign(opened.project, { path })
+    Object.assign(opened.kclManager, {
+      sceneInfra: {
+        localRenderer: isBracket
+          ? null
+          : { modelLoadSettled: loadHousingModel.promise },
+      },
+    })
+    currentProject.value = opened.project
+    router.setLocation({
+      ...router.getLocation(),
+      pathname: to,
+      key: path,
+      state: options?.state,
+    })
+  })
+  router.setNavigate(navigate)
+  vi.doMock('@src/lib/zookeeper/components/ZookeeperProjectDrawer', () => ({
+    ZookeeperProjectDrawer: ({
+      openProject,
+    }: ComponentProps<typeof ZookeeperProjectDrawer>) =>
+      [first, second].map((project) =>
+        createElement(
+          'button',
+          {
+            key: project.id,
+            onClick: () => void openProject(project),
+          },
+          project.name
+        )
+      ),
+  }))
+  const registry = new Registry()
+  try {
+    await registry.configure([
+      zookeeperRuntimeRegistryItem,
+      provide(projectSession, services.projectSession.value),
+      provide(fileOperationsService, services.fileOperations.value),
+      provide(routerService, router),
+      provide(homeProjectActionsService, {
+        open,
+      } as unknown as HomeProjectActionsService),
+    ])
+    const Drawer = registry
+      .get(layoutPaneToolbarsFacet)
+      .get(ZOOKEEPER_PROJECT_DRAWER)
+    const Overlay = registry
+      .get(engineSceneViewExtensionsFacet)
+      .find(({ id }) => id === 'zookeeper.project-switch')?.Component
+    if (!Drawer || !Overlay)
+      throw new Error('Expected the drawer and its scene overlay')
+    render([
+      createElement(Drawer, { key: 'drawer' }),
+      createElement(Overlay, {
+        key: 'overlay',
+        modelingState: {} as EngineSceneViewExtensionProps['modelingState'],
+        modelingSend: vi.fn(),
+        sketchSolveDimming: 0,
+        setSketchSolveDimming: vi.fn(),
+      }),
+    ])
+    const preview = () =>
+      screen.getByRole('status', { name: 'Switching projects' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Bracket' }))
+    expect(within(preview()).getByRole('presentation')).toHaveAttribute(
+      'src',
+      'https://example.com/bracket.png'
+    )
+    expect(stopExecution).toHaveBeenCalled()
+    await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Housing' }))
+    expect(within(preview()).queryByRole('presentation')).toBeNull()
+    await act(async () => finishBracketNavigation.resolve(undefined))
+    expect(preview()).toBeVisible()
+
+    await act(async () => openHousing.resolve(housing))
+    expect(router.getLocation().pathname).toBe(
+      getFileRoute(housing.defaultFile)
+    )
+    expect(preview()).toBeVisible()
+    await act(async () => loadHousingModel.resolve(undefined))
+    expect(
+      screen.queryByRole('status', { name: 'Switching projects' })
+    ).toBeNull()
+  } finally {
+    vi.doUnmock('@src/lib/zookeeper/components/ZookeeperProjectDrawer')
+    await registry.dispose()
+  }
+})
 
 describe('Zookeeper runtime', () => {
   it('provides only live projects from configured directory libraries', async () => {
@@ -261,6 +425,7 @@ describe('Zookeeper runtime', () => {
     const { createZookeeperSessionController, loadController } =
       createControllerLoader()
     const runtime = createZookeeperRuntime(services, loadController)
+    runtime.start()
 
     await Promise.resolve()
     expect(loadController).not.toHaveBeenCalled()
@@ -273,7 +438,7 @@ describe('Zookeeper runtime', () => {
     expect(createZookeeperSessionController).toHaveBeenCalledWith(
       expect.objectContaining({
         apiToken: 'hydrated-token',
-        projectPath: '/project',
+        projectReference: expect.objectContaining({ path: '/project' }),
       })
     )
 
@@ -286,9 +451,10 @@ describe('Zookeeper runtime', () => {
     const { controllers, createZookeeperSessionController, loadController } =
       createControllerLoader()
     const runtime = createZookeeperRuntime(services, loadController)
+    runtime.start()
     try {
       await Promise.resolve()
-      expect(runtime.readOnly.value).toBe(true)
+      expect(runtime.readOnlyProject.value?.path).toBe('/project')
       expect(loadController).not.toHaveBeenCalled()
 
       readOnly.value = false
@@ -311,6 +477,7 @@ describe('Zookeeper runtime', () => {
     projectFixture.executingEditor.value = undefined
     projectFixture.executingFileEntry.value = undefined
     const runtime = createZookeeperRuntime(services, loadController)
+    runtime.start()
 
     await Promise.resolve()
     expect(loadController).not.toHaveBeenCalled()
@@ -329,7 +496,7 @@ describe('Zookeeper runtime', () => {
     expect(createZookeeperSessionController).toHaveBeenCalledWith(
       expect.objectContaining({
         kclManager: projectFixture.kclManager,
-        projectPath: '/project',
+        projectReference: expect.objectContaining({ path: '/project' }),
       })
     )
     expect(
@@ -345,6 +512,7 @@ describe('Zookeeper runtime', () => {
       createControllerLoader()
     currentProject.value = {} as ZDSProject
     const runtime = createZookeeperRuntime(services, loadController)
+    runtime.start()
 
     await Promise.resolve()
     expect(runtime.currentProject.value).toBeUndefined()
@@ -379,7 +547,7 @@ describe('Zookeeper runtime', () => {
     await runtime.dispose()
   })
 
-  it('replaces the controller when the executing editor is replaced', async () => {
+  it('rebinds the conversation when the executing editor is replaced', async () => {
     const { projectFixture, services } = createServices()
     const { controllers, createZookeeperSessionController, runtime } =
       await startRuntime(services)
@@ -390,12 +558,11 @@ describe('Zookeeper runtime', () => {
     projectFixture.executingEditor.value = replacement
 
     await vi.waitFor(() => {
-      expect(controllers[0]?.dispose).toHaveBeenCalledOnce()
-      expect(createZookeeperSessionController).toHaveBeenCalledTimes(2)
+      expect(controllers[0]?.rebindEditor).toHaveBeenCalledWith(replacement)
     })
-    expect(createZookeeperSessionController).toHaveBeenLastCalledWith(
-      expect.objectContaining({ kclManager: replacement })
-    )
+    expect(controllers[0]?.dispose).not.toHaveBeenCalled()
+    expect(createZookeeperSessionController).toHaveBeenCalledOnce()
+    expect(runtime.session.value).toBe(controllers[0]?.controller)
 
     await runtime.dispose()
   })
@@ -471,6 +638,7 @@ describe('Zookeeper runtime', () => {
     const { createZookeeperSessionController, loadController } =
       createControllerLoader()
     const runtime = createZookeeperRuntime(services, loadController)
+    runtime.start()
 
     await vi.waitFor(() => {
       expect(createZookeeperSessionController).toHaveBeenCalledOnce()
@@ -488,6 +656,7 @@ describe('Zookeeper runtime', () => {
     const { createZookeeperSessionController, loadController } =
       createControllerLoader()
     const runtime = createZookeeperRuntime(services, loadController)
+    runtime.start()
 
     await Promise.resolve()
     expect(loadController).not.toHaveBeenCalled()
@@ -596,7 +765,7 @@ describe('Zookeeper runtime', () => {
     await runtime.dispose()
   })
 
-  it('stops a stale project and starts its replacement', async () => {
+  it('keeps the first project conversation running while starting another', async () => {
     const { currentProject, services, setSettingsProject } = createServices({
       projectPath: '/first',
     })
@@ -607,50 +776,70 @@ describe('Zookeeper runtime', () => {
     currentProject.value = createProject('/second').project
 
     await vi.waitFor(() => {
-      expect(controllers[0]?.dispose).toHaveBeenCalledOnce()
       expect(createZookeeperSessionController).toHaveBeenCalledTimes(2)
     })
+    expect(controllers[0]?.dispose).not.toHaveBeenCalled()
     expect(runtime.session.value).toBe(controllers[1]?.controller)
+    expect(runtime.sessions.value.map((entry) => entry.projectPath)).toEqual([
+      '/first',
+      '/second',
+    ])
 
     await runtime.dispose()
+    expect(controllers[0]?.dispose).toHaveBeenCalledOnce()
     expect(controllers[1]?.dispose).toHaveBeenCalledOnce()
   })
 
-  it('waits for a shared editor to drain before starting another project', async () => {
+  it('keeps a project session alive when the app reuses its editor for another project', async () => {
     const { currentProject, projectFixture, services, setSettingsProject } =
       createServices({ projectPath: '/first' })
-    const drain = Promise.withResolvers<undefined>()
-    const { controllers, createZookeeperSessionController, loadController } =
-      createControllerLoader((index) =>
-        index === 0 ? drain.promise : Promise.resolve()
-      )
-    const runtime = createZookeeperRuntime(services, loadController)
-
-    await vi.waitFor(() => {
-      expect(createZookeeperSessionController).toHaveBeenCalledOnce()
-    })
-
-    projectFixture.kclManager.path = '/second/main.kcl'
+    const { controllers, createZookeeperSessionController, runtime } =
+      await startRuntime(services)
     setSettingsProject('/second', projectId)
-    currentProject.value = createProject(
-      '/second',
-      true,
-      projectFixture.kclManager
-    ).project
-
-    await vi.waitFor(() => {
-      expect(controllers[0]?.dispose).toHaveBeenCalledOnce()
-    })
-    expect(createZookeeperSessionController).toHaveBeenCalledOnce()
-    expect(runtime.session.value).toBeUndefined()
-
-    drain.resolve(undefined)
-    await vi.waitFor(() => {
+    const second = createProject('/second', true, projectFixture.kclManager)
+    projectFixture.kclManager.path = '/second/main.kcl'
+    currentProject.value = second.project
+    await vi.waitFor(() =>
       expect(createZookeeperSessionController).toHaveBeenCalledTimes(2)
-    })
-    expect(runtime.session.value).toBe(controllers[1]?.controller)
-
+    )
+    expect(controllers[0]?.dispose).not.toHaveBeenCalled()
+    expect(runtime.sessions.value.map((entry) => entry.projectPath)).toEqual([
+      '/first',
+      '/second',
+    ])
     await runtime.dispose()
+  })
+
+  it('keeps a pending session with its original project after navigation', async () => {
+    const { services, currentProject, setSettingsProject } = createServices({
+      projectPath: '/first',
+    })
+    const { loadController, controllers } = createControllerLoader()
+    const loading =
+      Promise.withResolvers<Awaited<ReturnType<typeof loadController>>>()
+    const runtime = createZookeeperRuntime(services, () => loading.promise)
+    try {
+      runtime.start()
+      setSettingsProject('/second', otherProjectId)
+      currentProject.value = createProject(
+        '/second',
+        true,
+        undefined,
+        otherProjectId
+      ).project
+      loading.resolve(await loadController())
+
+      await vi.waitFor(() => {
+        expect(
+          runtime.sessions.value.map(
+            (session) => session.controller.projectPath
+          )
+        ).toEqual(['/first', '/second'])
+        expect(runtime.session.value).toBe(controllers[1]?.controller)
+      })
+    } finally {
+      await runtime.dispose()
+    }
   })
 
   it('does not create a controller when disposed during its lazy load', async () => {
@@ -662,10 +851,11 @@ describe('Zookeeper runtime', () => {
     }>()
     const createZookeeperSessionController = vi.fn(
       (deps: ZookeeperSessionControllerDependencies) =>
-        createController(deps.projectPath).controller
+        createController(deps.projectReference.path).controller
     )
     const loadController = vi.fn(() => controllerModule.promise)
     const runtime = createZookeeperRuntime(services, loadController)
+    runtime.start()
 
     await Promise.resolve()
     expect(loadController).toHaveBeenCalledOnce()
@@ -693,6 +883,7 @@ describe('Zookeeper runtime', () => {
         .mockRejectedValueOnce(new Error('second load failed'))
         .mockResolvedValue({ createZookeeperSessionController })
       const runtime = createZookeeperRuntime(services, loadController)
+      runtime.start()
 
       await vi.advanceTimersByTimeAsync(0)
       expect(loadController).toHaveBeenCalledOnce()
@@ -723,6 +914,7 @@ describe('Zookeeper runtime', () => {
       const { services } = createServices()
       const loadController = vi.fn().mockRejectedValue(new Error('load failed'))
       const runtime = createZookeeperRuntime(services, loadController)
+      runtime.start()
 
       await vi.advanceTimersByTimeAsync(0)
       expect(loadController).toHaveBeenCalledOnce()
@@ -749,8 +941,11 @@ describe('Zookeeper runtime', () => {
         createZookeeperSessionController: firstFactory,
       }))
     )
+    firstRuntime.start()
 
     await vi.waitFor(() => expect(firstFactory).toHaveBeenCalledOnce())
+    const firstDisposal = firstRuntime.dispose()
+    await vi.waitFor(() => expect(firstController.dispose).toHaveBeenCalled())
     projectFixture.kclManager.path = '/second/main.kcl'
     setSettingsProject('/second', projectId)
     currentProject.value = createProject(
@@ -758,9 +953,6 @@ describe('Zookeeper runtime', () => {
       true,
       projectFixture.kclManager
     ).project
-    await vi.waitFor(() => expect(firstController.dispose).toHaveBeenCalled())
-
-    const firstDisposal = firstRuntime.dispose()
     let firstDisposalFinished = false
     void firstDisposal.then(() => {
       firstDisposalFinished = true
@@ -773,6 +965,7 @@ describe('Zookeeper runtime', () => {
       services,
       secondLoader.loadController
     )
+    secondRuntime.start()
     await Promise.resolve()
     await Promise.resolve()
 
@@ -798,6 +991,7 @@ describe('Zookeeper runtime', () => {
       services,
       firstLoader.loadController
     )
+    firstRuntime.start()
 
     await vi.waitFor(() => {
       expect(
@@ -811,6 +1005,7 @@ describe('Zookeeper runtime', () => {
       services,
       secondLoader.loadController
     )
+    secondRuntime.start()
     await Promise.resolve()
     expect(secondLoader.loadController).not.toHaveBeenCalled()
 
