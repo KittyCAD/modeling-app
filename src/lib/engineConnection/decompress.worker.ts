@@ -1,4 +1,4 @@
-import { decompress, init } from '@paddor/zrip'
+import { decompress, init } from '@paddor/zrip/decode'
 
 const ready = init()
 
