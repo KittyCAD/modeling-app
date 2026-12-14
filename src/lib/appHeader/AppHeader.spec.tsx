@@ -1,4 +1,5 @@
-import { AppHeader } from '@src/lib/appHeader/AppHeader'
+import { HomeAppHeader } from '@src/routes/HomeAppHeader'
+import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { App } from '@src/lib/app'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { PATHS } from '@src/lib/paths'
@@ -84,13 +85,13 @@ it.each(['logo', 'menu', 'Back'] as const)(
                 id: PATHS.FILE,
                 path: '/file/:id',
                 children: [{ path: 'settings' }],
-                element: <AppHeader enableMenu />,
+                element: <LegacyAppHeader />,
               },
               {
                 path: '/home',
                 element: (
                   <>
-                    <AppHeader />
+                    <HomeAppHeader registry={app.registry} />
                     <div>Project library</div>
                   </>
                 ),

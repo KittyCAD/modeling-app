@@ -1,4 +1,5 @@
-import { AppHeader } from '@src/lib/appHeader/AppHeader'
+import { HomeAppHeader } from '@src/routes/HomeAppHeader'
+import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { lspService, type LspService } from '@src/lang/lsp/registry/contract'
 import { APP_NAME } from '@src/lib/constants'
 import { MemoryRouter } from 'react-router-dom'
@@ -49,7 +50,8 @@ it('keeps the legacy project header colors and control styling', async () => {
       ),
     })),
   ])
-  render(<AppHeader enableMenu />)
+  render(<LegacyAppHeader />)
+  expect(screen.queryByText(APP_NAME)).not.toBeInTheDocument()
 
   expect(screen.getByTestId('app-header')).toHaveClass(
     'bg-chalkboard-10',
@@ -73,7 +75,7 @@ it('updates both header zones when extensions are installed and removed', async 
   ])
   render(
     <MemoryRouter>
-      <AppHeader />
+      <HomeAppHeader registry={registry} />
     </MemoryRouter>
   )
   const start = within(screen.getByTestId('app-header-start'))
