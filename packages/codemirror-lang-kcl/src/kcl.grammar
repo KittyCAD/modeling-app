@@ -62,6 +62,7 @@ expression[@isGroup=Expression] {
   ParenthesizedExpression { "(" expression ")" } |
   IfExpression { kw<"if"> expression Body kw<"else"> Body } |
   SketchBlockExpression { kw<"sketch"> ArgumentList Body } |
+  FunctionExpression { kw<"fn"> ParamList Body } |
   CallExpression { expression !call ArgumentList } |
   ArrayExpression { "[" commaSep<expression | IntegerRange { expression !range ".." expression }> "]" } |
   ObjectExpression { "{" commaSep<ObjectProperty> "}" } |
