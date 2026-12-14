@@ -5,10 +5,8 @@ import {
 import {
   authService,
   provideAuthSessionExpiredListener,
-} from '@src/registry/contracts/auth'
-import authRegistryItem, {
-  createAuthExtension,
-} from '@src/registry/extensions/auth'
+} from '@src/lib/auth/registry/contract'
+import authRegistryItem, { createAuthExtension } from '@src/lib/auth/registry'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import {
   type FileOperationsRegistryService,
