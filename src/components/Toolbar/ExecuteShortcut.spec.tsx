@@ -8,6 +8,7 @@ import {
   within,
 } from '@testing-library/react'
 import { Suspense, type ComponentType } from 'react'
+import { MemoryRouter } from 'react-router-dom'
 import { createActor } from 'xstate'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 
@@ -144,9 +145,11 @@ async function setup() {
 async function show(Component: ComponentType) {
   await act(async () => {
     render(
-      <Suspense fallback={<p>Loading</p>}>
-        <Component />
-      </Suspense>
+      <MemoryRouter>
+        <Suspense fallback={<p>Loading</p>}>
+          <Component />
+        </Suspense>
+      </MemoryRouter>
     )
   })
 }
