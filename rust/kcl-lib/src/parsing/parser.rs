@@ -1516,12 +1516,12 @@ fn labeled_arg_separator(i: &mut TokenSlice) -> ModalResult<Option<SourceRange>>
     alt((
         // Normally you need a comma.
         comma_sep.map(|_| None),
-        // But, if the argument list is ending, no need for a comma.
+        // Let the caller consume the closing parenthesis or diagnose a stray bracket.
         peek((
             opt(whitespace),
             repeat(0.., terminated(non_code_node, opt(whitespace))).map(|_: Vec<_>| ()),
             opt(whitespace),
-            close_paren,
+            alt((close_paren, close_bracket)),
         ))
         .void()
         .map(|_| None),
@@ -8247,6 +8247,16 @@ bar = 1
             .expect("Found an error, but there was no cause. Add a cause.");
         assert_eq!(cause.message, "There was an unexpected `}`. Try removing it.",);
         assert_eq!(cause.source_range.start(), expected_src_start);
+    }
+
+    #[test]
+    fn test_stray_bracket_after_labeled_argument() {
+        assert_single_fatal(
+            "f(x = 1\n  ], y = 2)",
+            "There was an unexpected `]`. Try removing it.",
+            10,
+            11,
+        );
     }
 
     #[test]

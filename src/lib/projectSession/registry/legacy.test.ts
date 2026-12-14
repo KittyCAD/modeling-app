@@ -5,7 +5,7 @@ import {
   fileOperationsService,
 } from '@src/registry/contracts/fileOperations'
 import { projectSession } from '@src/registry/contracts/projectSession'
-import projectSessionRegistryItem from '@src/registry/extensions/projectSession'
+import projectSessionRegistryItem from '@src/lib/projectSession/registry/legacy'
 import { appHeaderLeftItemsFacet } from '@src/registry/contracts/appHeader'
 import { statusBarLocalItemsFacet } from '@src/registry/contracts/statusBar'
 import {
