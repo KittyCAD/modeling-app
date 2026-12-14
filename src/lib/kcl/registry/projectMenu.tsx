@@ -31,7 +31,6 @@ import {
 } from '@src/registry/contracts/commands'
 import { observations as settings } from '@src/registry/contracts/settings'
 import { contribute, factory } from 'plankton'
-import { useState } from 'react'
 
 /** Export and Make resolve the chosen or focused view when the command is selected. */
 export const modelingViewActions = factory({
@@ -83,33 +82,116 @@ export const modelingViewActions = factory({
         { key: commandKey(command) }
       )
     })
-    function MenuItem(
-      props: ProjectMenuItemProps & { action: ModelExportAction }
-    ) {
+    function MenuItem({
+      action,
+      session,
+      className,
+      close,
+    }: ProjectMenuItemProps & { action: ModelExportAction }) {
       useSignals()
-      const available = (
-        editors.current.value?.viewsForProject(props.session) ?? []
+      const views = (
+        editors.current.value?.viewsForProject(session) ?? []
       ).filter((view) => mounted.value.has(view))
-      function disabledReason(view: EditorViewInstance) {
+      function reasonFor(view: EditorViewInstance) {
+        if (session.signal.aborted) return 'This project has closed.'
         const target = modelTarget(view)
-        if (!target) return 'Wait for the Modeling view to finish loading.'
-        return target.disabledReason(props.action)
+        if (!target) return 'This Modeling view is unavailable.'
+        return target.disabledReason(action)
+      }
+      const reasons = views.map(reasonFor)
+      function menuDisabledReason() {
+        if (session.signal.aborted) return 'This project has closed.'
+        if (!views.length) return 'Open a Modeling view in this project.'
+        if (reasons.includes(undefined)) return
+        return reasons.every((reason) => reason === reasons[0])
+          ? reasons[0]
+          : 'No Modeling view is ready for this action.'
+      }
+      const disabledReason = menuDisabledReason()
+      const label =
+        action === 'Export' ? EXPORT_MODEL_LABEL : 'Make current part'
+      function open() {
+        const system = commands.current.value
+        if (!system || disabledReason) return
+        const select = (command: Command) => {
+          system.send({ type: 'Open' })
+          system.send({ type: 'Select command', data: { command } })
+        }
+        function commandFor(view: EditorViewInstance) {
+          if (!reasonFor(view)) return modelTarget(view)?.prepare(action)
+        }
+        if (views.length === 1) {
+          const command = commandFor(views[0])
+          if (!command) return
+          select(command)
+        } else {
+          // Keep the view instances captured when the menu action was invoked.
+          // A closed view must never redirect the command to its replacement.
+          const options = () =>
+            views.map((view, index) => {
+              const path = view.editor.src.value
+              const name = path
+                ? (getRelativePathIfContained(
+                    session.project.value.contents.path,
+                    path
+                  ) ?? path)
+                : 'Untitled'
+              const reason = reasonFor(view)
+              return {
+                name: `${name} (view ${index + 1})`,
+                value: view,
+                disabled: !!reason,
+                description: reason,
+              }
+            })
+          select({
+            ...modelExportActionMetadata[action],
+            name: action,
+            groupId: 'modeling',
+            scopes: [MODE_MODELING_COMMAND_SCOPE],
+            forceCommandBar: true,
+            needsReview: false,
+            args: {
+              view: {
+                displayName: 'Modeling view',
+                inputType: 'options',
+                required: true,
+                options,
+                validation: async ({ data }) => {
+                  const view = views.find((view) => view === data.view)
+                  return view
+                    ? (reasonFor(view) ?? true)
+                    : 'Choose a Modeling view.'
+                },
+              },
+            },
+            onSubmit: (data) => {
+              const view = views.find((view) => view === data?.view)
+              const command = view && commandFor(view)
+              if (command) select(command)
+            },
+          })
+        }
+        close()
       }
       return (
-        <ModelExportActionMenuItem
-          {...props}
-          views={available}
-          disabledReason={disabledReason}
-          run={(view) => {
-            const system = commands.current.value
-            if (!system || disabledReason(view)) return
-            const command = modelTarget(view)?.prepare(props.action)
-            if (!command) return
-            system.send({ type: 'Open' })
-            system.send({ type: 'Select command', data: { command } })
-            props.close()
-          }}
-        />
+        <li className="contents">
+          <DisabledControlTooltip
+            reason={disabledReason}
+            label={label}
+            contentClassName="max-w-44 whitespace-normal"
+            stopClickPropagation
+          >
+            <ActionButton
+              Element="button"
+              className={className}
+              disabled={!!disabledReason}
+              onClick={open}
+            >
+              {label}
+            </ActionButton>
+          </DisabledControlTooltip>
+        </li>
       )
     }
     return {
@@ -149,85 +231,3 @@ export const modelingViewActions = factory({
     }
   },
 })
-
-export function ModelExportActionMenuItem({
-  action,
-  session,
-  className,
-  views,
-  run,
-  disabledReason,
-}: Pick<ProjectMenuItemProps, 'session' | 'className'> & {
-  action: ModelExportAction
-  views: readonly EditorViewInstance[]
-  run: (view: EditorViewInstance) => void
-  disabledReason: (view: EditorViewInstance) => string | undefined
-}) {
-  useSignals()
-  const [chosen, choose] = useState<EditorViewInstance>()
-  const target = chosen
-    ? views.find((view) => view === chosen)
-    : views.length === 1
-      ? views[0]
-      : undefined
-  function unavailableReason() {
-    if (session.signal.aborted) return 'This project has closed.'
-    if (!views.length) return 'Open a Modeling view in this project.'
-    if (!target)
-      return chosen
-        ? 'The selected view closed. Choose another Modeling view.'
-        : 'Choose a Modeling view above.'
-    return disabledReason(target)
-  }
-  const reason = unavailableReason()
-  const label = action === 'Export' ? EXPORT_MODEL_LABEL : 'Make current part'
-  return (
-    <li className="contents">
-      {(views.length > 1 || (chosen && !views.includes(chosen))) && (
-        <label className="px-2 text-sm">
-          {action === 'Export' ? 'Export from' : 'Make from'}
-          <select
-            aria-label={`${action} Modeling view`}
-            value={target ? String(views.indexOf(target)) : ''}
-            onChange={(event) => choose(views[Number(event.target.value)])}
-          >
-            <option value="" disabled>
-              Choose a Modeling view
-            </option>
-            {views.map((view, index) => {
-              const path = view.editor.src.value
-              return (
-                <option key={index} value={index}>
-                  {path
-                    ? (getRelativePathIfContained(
-                        session.project.value.contents.path,
-                        path
-                      ) ?? path)
-                    : 'Untitled'}{' '}
-                  (view {index + 1})
-                </option>
-              )
-            })}
-          </select>
-        </label>
-      )}
-      <DisabledControlTooltip
-        reason={reason}
-        label={label}
-        contentClassName="max-w-44 whitespace-normal"
-        stopClickPropagation
-      >
-        <ActionButton
-          Element="button"
-          className={className}
-          disabled={!!reason}
-          onClick={() => {
-            if (target && !reason) run(target)
-          }}
-        >
-          {label}
-        </ActionButton>
-      </DisabledControlTooltip>
-    </li>
-  )
-}

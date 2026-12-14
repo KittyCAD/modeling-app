@@ -120,6 +120,7 @@ async function setup() {
     })
     views.value = [...views.peek(), instance]
     return {
+      instance,
       path,
       ready,
       exportModel,
@@ -156,15 +157,6 @@ async function setup() {
   }
 }
 
-function chooseSecond(action = 'Export') {
-  fireEvent.change(
-    screen.getByRole('combobox', { name: `${action} Modeling view` }),
-    {
-      target: { value: '1' },
-    }
-  )
-}
-
 it('explains how to enable Export when no Modeling view is open', async () => {
   const { show, close } = await setup()
   show()
@@ -198,12 +190,11 @@ it('exports the chosen view without changing which same-file view has command fo
   const prior = contextual.active.peek()
   show()
   const button = screen.getByRole('button', { name: 'Export 3D model' })
-  expect(button).toBeDisabled()
-  expect(
-    screen.getByRole('group', { name: 'Export 3D model' })
-  ).toHaveAccessibleDescription('Choose a Modeling view above.')
-  chooseSecond()
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
   fireEvent.click(button)
+  expect(commands.getSnapshot().context.currentArgument?.name).toBe('view')
+  commands.send({ type: 'Submit argument', data: { view: second.instance } })
+  await vi.waitFor(() => expect(second.prepare).toHaveBeenCalledWith('Export'))
   expect(contextual.active.peek()).toBe(prior)
   commands.getSnapshot().context.selectedCommand?.onSubmit({ format: 'step' })
   expect(second.exportModel).toHaveBeenCalledWith({ format: 'step' })
@@ -289,60 +280,61 @@ it('offers one Export and Make for the focused view and leaves the legacy route 
   expect(modelCommands()).toEqual(legacyCommands)
 })
 
-it('does not fall back to another view when the chosen destination closes', async () => {
-  const { addView, show } = await setup()
-  const first = addView('/part/main.kcl')
-  const second = addView('/part/main.kcl')
-  show()
-  chooseSecond()
-  act(() => second.dispose())
-  const button = screen.getByRole('button', { name: 'Export 3D model' })
-  expect(button).toBeDisabled()
-  expect(
-    screen.getByRole('group', { name: 'Export 3D model' })
-  ).toHaveAccessibleDescription(/selected view closed/i)
-  fireEvent.click(button)
-  expect(first.prepare).not.toHaveBeenCalled()
-})
-
-it('uses live source labels and keeps the chosen view after a rename', async () => {
-  const { addView, show } = await setup()
-  addView(undefined)
-  const second = addView('/part/second.kcl')
-  show()
-  expect(
-    screen.getByRole('option', { name: 'Untitled (view 1)' })
-  ).toBeInTheDocument()
-  chooseSecond()
-  act(() => {
-    second.path.value = '/part/renamed.kcl'
-  })
-  expect(
-    screen.getByRole('option', { name: 'renamed.kcl (view 2)' })
-  ).toBeInTheDocument()
-  fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
-  expect(second.prepare).toHaveBeenCalledWith('Export')
-})
-
-it('uses the chosen view for Make when it can act', async () => {
+it('keeps a closed view from redirecting Export to a different model', async () => {
   const { addView, show, commands } = await setup()
   const first = addView('/part/main.kcl')
   const second = addView('/part/main.kcl')
-  second.ready.value = false
+  show()
+  fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
+  act(() => second.dispose())
+  commands.send({ type: 'Submit argument', data: { view: second.instance } })
+  await vi.waitFor(() =>
+    expect(
+      commands
+        .getSnapshot()
+        .matches({ 'Gathering arguments': 'Awaiting input' })
+    ).toBe(true)
+  )
+  expect(first.prepare).not.toHaveBeenCalled()
+  expect(second.prepare).not.toHaveBeenCalled()
+})
+
+it('labels same-file views separately and preserves the chosen Make target', async () => {
+  const { addView, show, commands, close } = await setup()
+  const first = addView('/part/main.kcl')
+  const second = addView('/part/main.kcl')
   show('make')
-  chooseSecond('Make')
-  const button = screen.getByRole('button', { name: 'Make current part' })
-  expect(button).toBeDisabled()
-  expect(
-    screen.getByRole('group', { name: 'Make current part' })
-  ).toHaveAccessibleDescription('Wait for the model to finish running.')
-  act(() => {
-    second.ready.value = true
-  })
-  fireEvent.click(button)
+  fireEvent.click(screen.getByRole('button', { name: 'Make current part' }))
+  expect(close).toHaveBeenCalledOnce()
+  const context = commands.getSnapshot().context
+  const arg = context.currentArgument
+  if (arg?.inputType !== 'options' || typeof arg.options !== 'function')
+    throw new Error('Expected a Modeling view argument')
+  expect(arg.options(context).map((option) => option.name)).toEqual([
+    'main.kcl (view 1)',
+    'main.kcl (view 2)',
+  ])
+  commands.send({ type: 'Submit argument', data: { view: second.instance } })
+  await vi.waitFor(() => expect(second.prepare).toHaveBeenCalledWith('Make'))
   commands
     .getSnapshot()
     .context.selectedCommand?.onSubmit({ machine: 'printer' })
   expect(second.makePart).toHaveBeenCalledWith({ machine: 'printer' })
   expect(first.makePart).not.toHaveBeenCalled()
+})
+
+it('explains why the project action is disabled until a view is ready', async () => {
+  const { addView, show } = await setup()
+  const view = addView('/part/main.kcl')
+  view.ready.value = false
+  show('make')
+  expect(
+    screen.getByRole('group', { name: 'Make current part' })
+  ).toHaveAccessibleDescription('Wait for the model to finish running.')
+  act(() => {
+    view.ready.value = true
+  })
+  expect(
+    screen.getByRole('button', { name: 'Make current part' })
+  ).toBeEnabled()
 })
