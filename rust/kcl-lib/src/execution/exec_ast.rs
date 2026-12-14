@@ -3229,13 +3229,13 @@ impl Node<MemberExpression> {
                     SegmentRepr::Solved { segment } => {
                         match &segment.kind {
                             SegmentKind::Point { position, .. } => {
-                                // TODO: assert that types of all elements are the same.
-                                Ok(KclValue::array_from_point2d(
-                                    [position[0].n, position[1].n],
-                                    position[0].ty,
-                                    segment.meta.clone(),
-                                )
-                                .normal())
+                                // Older programs read both raw numbers in the first coordinate's unit.
+                                let (x, y, ty) = if exec_state.entry_point_version_at_least(KclVersion::V4Preview) {
+                                    NumericType::combine_eq_coerce(position[0].clone(), position[1].clone(), None)
+                                } else {
+                                    (position[0].n, position[1].n, position[0].ty)
+                                };
+                                Ok(KclValue::array_from_point2d([x, y], ty, segment.meta.clone()).normal())
                             }
                             _ => Err(KclError::new_undefined_value(
                                 KclErrorDetails::new(
