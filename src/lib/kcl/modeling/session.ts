@@ -11,6 +11,9 @@ import type {
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import { isErr, reportRejection } from '@src/lib/trap'
 
+const EXECUTION_INACTIVITY_MS = 60_000
+const EXECUTION_LIMIT_MS = 5 * 60_000
+
 type KclConnectionState =
   | { type: 'connecting' | 'ready' | 'closed' | 'idle' }
   | { type: 'error'; error: Error }
@@ -442,19 +445,32 @@ export function createKclSession<
         if (scene instanceof Error) return scene
         if (!current(owner) || signal.aborted)
           return new Error('KCL execution was cancelled')
-        const timer = setTimeout(
-          () =>
-            fail(
-              new Error(
-                'KCL execution timed out. Return to this view to reconnect.'
-              ),
-              owner
-            ),
-          60_000
+        const timeoutError = new Error(
+          'KCL execution timed out. Return to this view to reconnect.'
         )
+        const started = performance.now()
+        const hardDeadline = started + EXECUTION_LIMIT_MS
+        let deadline = started + EXECUTION_INACTIVITY_MS
+        const expire = () => fail(timeoutError, owner)
+        const checkDeadline = () => {
+          const remaining = deadline - performance.now()
+          if (remaining <= 0) expire()
+          else timer = setTimeout(checkDeadline, remaining)
+        }
+        let timer = setTimeout(checkDeadline, EXECUTION_INACTIVITY_MS)
+        const onProgress = () => {
+          const now = performance.now()
+          if (now < deadline) {
+            deadline = Math.min(now + EXECUTION_INACTIVITY_MS, hardDeadline)
+          }
+        }
         try {
           const work = async () => {
-            const result = await scene.runtime.execute(sources, configuration)
+            const result = await scene.runtime.execute(
+              sources,
+              configuration,
+              onProgress
+            )
             if (!current(owner) || signal.aborted)
               return new Error('KCL execution was cancelled')
             if (scene.presentation !== 'geometry-only')
@@ -475,7 +491,13 @@ export function createKclSession<
           }
           // Report a closed connection without waiting for a hung native call.
           // `retire` still waits for `runtime.dispose` before native memory is freed.
-          return await Promise.race([work(), owner.closed.promise])
+          const result = await Promise.race([work(), owner.closed.promise])
+          // A long synchronous WASM result handoff can delay the timer callback.
+          if (!isErr(result) && performance.now() >= deadline) {
+            expire()
+            return timeoutError
+          }
+          return result
         } catch (cause) {
           return isErr(cause)
             ? cause

@@ -179,6 +179,38 @@ it('bounds startup even when WASM initialization never settles', async () => {
   session.dispose()
 })
 
+it.each([
+  { reason: '60 seconds without progress', batches: 1, remainingMs: 60_000 },
+  { reason: 'five minutes despite progress', batches: 5, remainingMs: 50_000 },
+])('times out after $reason', async ({ batches, remainingMs }) => {
+  vi.useFakeTimers()
+  const resource = scene('local')
+  vi.mocked(resource.runtime.execute).mockReturnValue(new Promise(() => {}))
+  const session = createKclSession(async () => resource)
+  session.attach(container())
+  try {
+    const run = session.execute(snapshot, runSignal())
+    await vi.advanceTimersByTimeAsync(0)
+    const progress = vi.mocked(resource.runtime.execute).mock.calls[0]?.[2]
+    expect(progress).toBeTypeOf('function')
+
+    for (let batch = 0; batch < batches; batch++) {
+      await vi.advanceTimersByTimeAsync(50_000)
+      progress?.()
+    }
+    await vi.advanceTimersByTimeAsync(remainingMs - 1)
+    expect(session.state.peek().type).toBe('ready')
+
+    await vi.advanceTimersByTimeAsync(1)
+    expect(await run).toEqual(
+      new Error('KCL execution timed out. Return to this view to reconnect.')
+    )
+    expect(resource.dispose).toHaveBeenCalledOnce()
+  } finally {
+    session.dispose()
+  }
+})
+
 it('settles running and queued work on disconnect without starting another native execution', async () => {
   const resource = scene()
   vi.mocked(resource.runtime.execute).mockReturnValue(new Promise(() => {}))
@@ -693,7 +725,8 @@ it('resumes an idle streamed scene when execution is requested without viewport 
     ).not.toBeInstanceOf(Error)
     expect(second.runtime.execute).toHaveBeenCalledExactlyOnceWith(
       requested,
-      configuration
+      configuration,
+      expect.any(Function)
     )
     expect(second.restoreCamera).toHaveBeenCalledWith({
       ...pose,
