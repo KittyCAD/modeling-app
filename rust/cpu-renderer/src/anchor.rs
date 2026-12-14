@@ -1,17 +1,116 @@
+use gltf::json::Value;
+use image::Rgba;
+use image::RgbaImage;
+use nalgebra::Matrix2;
 use nalgebra::Quaternion;
 use nalgebra::UnitQuaternion;
+use nalgebra::Vector2;
 use serde::Deserialize;
 use serde::Deserializer;
 
+use crate::LINE_WIDTH;
+use crate::LineCap;
 use crate::Vec3;
+use crate::ViewProjection;
+use crate::WORLD_SCALE;
+use crate::draw_line;
+
+const AXIS_LENGTH: f32 = 0.06;
+const AXIS_WIDTH: f32 = LINE_WIDTH * 4.0;
+const AXIS_GAP: f32 = AXIS_WIDTH * 1.2;
+const CIRCLE_RADIUS: f32 = 0.5;
+const X_COLOR: Rgba<u8> = Rgba([255, 0, 0, 255]);
+const Y_COLOR: Rgba<u8> = Rgba([0, 255, 0, 255]);
+const Z_COLOR: Rgba<u8> = Rgba([0, 0, 255, 255]);
+const CIRCLE_COLOR: Rgba<u8> = Rgba([211, 211, 211, 255]);
 
 /// The wire format of the Anchor in GLTF extras
 #[derive(Deserialize)]
-pub struct AnchorExtension {
+pub(super) struct AnchorExtension {
     id: uuid::Uuid,
     origin: Vec3,
     #[serde(deserialize_with = "deserialize_rotation")]
     rotation: UnitQuaternion<f32>,
+}
+
+impl AnchorExtension {
+    pub(super) fn read_extras(extras: &Value, anchors: &mut Vec<Self>) -> Result<(), String> {
+        let metadata = &extras["KITTYCAD"];
+        if let Some(anchor) = metadata.get("anchor") {
+            anchors.push(Self::read(anchor)?);
+        }
+        if let Some(values) = metadata.get("anchors") {
+            let values = values.as_array().ok_or("KITTYCAD.anchors must be an array")?;
+            for value in values {
+                anchors.push(Self::read(value)?);
+            }
+        }
+        Ok(())
+    }
+
+    fn read(value: &Value) -> Result<Self, String> {
+        let anchor = Self::deserialize(value).map_err(|error| error.to_string())?;
+        if !anchor.world_origin().iter().all(|coordinate| coordinate.is_finite()) {
+            return Err(format!("anchor {} has a non-finite origin", anchor.id));
+        }
+        Ok(anchor)
+    }
+
+    pub(super) fn world_origin(&self) -> Vec3 {
+        self.origin * WORLD_SCALE
+    }
+}
+
+pub(super) fn draw_anchors(image: &mut RgbaImage, anchors: &[AnchorExtension], view: ViewProjection) {
+    let axis_length = AXIS_LENGTH * view.width.min(view.height) as f32;
+    let mut anchors: Vec<_> = anchors
+        .iter()
+        .map(|anchor| (view.project(anchor.world_origin()), anchor))
+        .collect();
+    anchors.sort_by(|(a, _), (b, _)| b.depth.total_cmp(&a.depth));
+
+    for (origin, anchor) in anchors {
+        let center = Vector2::new(origin.x, origin.y);
+        let project_offset = |local: Vec3| {
+            let direction = anchor.rotation * local;
+            Vector2::new(direction.dot(&view.right), -direction.dot(&view.up)) * axis_length
+        };
+        let [x, y, z] = [Vec3::x(), Vec3::y(), Vec3::z()].map(project_offset);
+        fill_planar_circle(image, center, Matrix2::from_columns(&[x, y]) * CIRCLE_RADIUS);
+        for (axis, color) in [(x, X_COLOR), (y, Y_COLOR), (z, Z_COLOR)] {
+            let length = axis.norm();
+            if length <= AXIS_GAP {
+                continue;
+            }
+            let start = center + axis * (AXIS_GAP / length);
+            let end = center + axis;
+            draw_line(
+                image,
+                (start.x, start.y),
+                (end.x, end.y),
+                AXIS_WIDTH,
+                color,
+                LineCap::Butt,
+            );
+        }
+    }
+}
+
+fn fill_planar_circle(image: &mut RgbaImage, center: Vector2<f32>, screen_from_circle: Matrix2<f32>) {
+    let Some(circle_from_screen) = screen_from_circle.try_inverse() else {
+        return;
+    };
+    let extent = Vector2::new(screen_from_circle.row(0).norm(), screen_from_circle.row(1).norm());
+    let [min_x, min_y] = (center - extent).map(|value| libm::floorf(value) as u32).into();
+    let [end_x, end_y] = (center + extent).map(|value| libm::ceilf(value) as u32).into();
+    for y in min_y..end_y.min(image.height()) {
+        for x in min_x..end_x.min(image.width()) {
+            let offset = Vector2::new(x as f32 + 0.5, y as f32 + 0.5) - center;
+            if (circle_from_screen * offset).norm_squared() <= 1.0 {
+                image.put_pixel(x, y, CIRCLE_COLOR);
+            }
+        }
+    }
 }
 
 fn deserialize_rotation<'de, D>(deserializer: D) -> Result<UnitQuaternion<f32>, D::Error>
@@ -55,5 +154,68 @@ mod tests {
             "rotation": [0.0, 0.0, 0.0, 0.0],
         }));
         assert!(anchor.is_err());
+    }
+
+    #[test]
+    fn draws_equal_width_axes_with_a_gap_and_fills_the_foreshortened_xy_circle() {
+        let up = Vec3::new(0.0, 0.5, -0.75_f32.sqrt());
+        let view = ViewProjection {
+            center: Vec3::zeros(),
+            forward: up.cross(&Vec3::x()),
+            right: Vec3::x(),
+            up,
+            scale: 2.0,
+            width: 1200,
+            height: 1000,
+        };
+        let anchor = AnchorExtension {
+            id: uuid::Uuid::nil(),
+            origin: Vec3::zeros(),
+            rotation: UnitQuaternion::identity(),
+        };
+        let mut image = RgbaImage::from_pixel(view.width, view.height, crate::BACKGROUND);
+        draw_anchors(&mut image, &[anchor], view);
+
+        assert_eq!(*image.get_pixel(619, 500), CIRCLE_COLOR);
+        assert_eq!(*image.get_pixel(620, 504), X_COLOR);
+        assert_eq!(*image.get_pixel(659, 504), X_COLOR);
+        assert_eq!(*image.get_pixel(660, 500), crate::BACKGROUND);
+        let x_width = (490..510).filter(|&y| *image.get_pixel(650, y) == X_COLOR).count();
+        let y_width = (590..610).filter(|&x| *image.get_pixel(x, 475) == Y_COLOR).count();
+        let z_width = (590..610).filter(|&x| *image.get_pixel(x, 540) == Z_COLOR).count();
+        assert_eq!([x_width, y_width, z_width], [10; 3]);
+        assert_eq!(*image.get_pixel(579, 506), CIRCLE_COLOR);
+        assert_eq!(*image.get_pixel(579, 511), crate::BACKGROUND);
+        assert_eq!(*image.get_pixel(579, 521), crate::BACKGROUND);
+    }
+
+    #[test]
+    fn closer_anchors_cover_farther_anchors_and_the_model() {
+        let view = ViewProjection {
+            center: Vec3::zeros(),
+            forward: -Vec3::z(),
+            right: Vec3::x(),
+            up: Vec3::y(),
+            scale: 1.0,
+            width: 1000,
+            height: 1000,
+        };
+        let near = AnchorExtension {
+            id: uuid::Uuid::nil(),
+            origin: Vec3::new(0.0, 0.0, 0.01),
+            rotation: UnitQuaternion::identity(),
+        };
+        let far = AnchorExtension {
+            id: uuid::Uuid::nil(),
+            origin: Vec3::zeros(),
+            rotation: UnitQuaternion::from_axis_angle(&Vec3::z_axis(), -std::f32::consts::FRAC_PI_2),
+        };
+        let anchors = [near, far];
+        let mut image = RgbaImage::from_pixel(view.width, view.height, crate::EDGE_COLOR);
+        draw_anchors(&mut image, &anchors[1..], view);
+        assert_eq!(*image.get_pixel(500, 500), CIRCLE_COLOR);
+        assert_eq!(*image.get_pixel(545, 500), Y_COLOR);
+        draw_anchors(&mut image, &anchors, view);
+        assert_eq!(*image.get_pixel(545, 500), X_COLOR);
     }
 }

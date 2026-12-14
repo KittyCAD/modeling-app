@@ -17,6 +17,8 @@ use nalgebra::Point3;
 mod anchor;
 mod sampling;
 
+use crate::anchor::AnchorExtension;
+use crate::anchor::draw_anchors;
 use crate::sampling::BrepRenderData;
 
 type Mat4 = nalgebra::Matrix4<f32>;
@@ -41,6 +43,8 @@ const EDGE_COLOR: Rgba<u8> = Rgba([0, 107, 184, 255]);
 const SILHOUETTE_COLOR: Rgba<u8> = Rgba([0, 180, 0, 255]);
 const LINE_WIDTH: f32 = 2.5;
 const FRAME_PADDING: f32 = 0.05;
+// Zoo exports geometry in metres. One displayed millimetre occupies one world unit.
+const WORLD_SCALE: f32 = 1_000.0;
 
 /// Presets for the maximum dimensions of the output image.
 #[derive(Default, Debug)]
@@ -86,6 +90,12 @@ struct BatchRenderOptions {
     image_options: ImageOptions,
 }
 
+struct LoadedGlb {
+    gltf: gltf::Gltf,
+    edges: BrepRenderData,
+    anchors: Vec<AnchorExtension>,
+}
+
 /// Render a Zoo GLB with flat-colored faces, green mesh silhouettes and blue
 /// depth-aware B-rep edges, without reading or writing files. The image fits
 /// within the selected preset, trimming unused space to leave five percent margins.
@@ -94,43 +104,53 @@ struct BatchRenderOptions {
 /// or rendered.
 pub fn render(glb: &[u8], image_options: ImageOptions) -> Result<DynamicImage, String> {
     let image_size = image_options.size();
-    let (edges, gltf) = parse_glb(glb, None)?;
-    let view = ViewProjection::from_model(&gltf, &edges, image_size.x, image_size.y)?;
-    render_image(gltf, &edges, view).map(DynamicImage::ImageRgba8)
+    let model = parse_glb(glb, None)?;
+    let view = ViewProjection::from_model(&model.gltf, &model.edges, &model.anchors, image_size.x, image_size.y)?;
+    render_image(model.gltf, &model.edges, &model.anchors, view).map(DynamicImage::ImageRgba8)
 }
 
-fn parse_glb(glb: &[u8], extras_output: Option<&mut dyn Write>) -> Result<(BrepRenderData, gltf::Gltf), String> {
+fn parse_glb(glb: &[u8], mut extras_output: Option<&mut dyn Write>) -> Result<LoadedGlb, String> {
     let mut gltf =
         gltf::Gltf::from_slice(glb).map_err(|error| format!("could not read B-rep data from GLB: {error}"))?;
-    if let Some(output) = extras_output {
-        let root = gltf.document.into_json();
-        let json = root
-            .to_value()
-            .map_err(|error| format!("could not inspect GLB extras: {error}"))?;
-        write_extras(&json, "", output).map_err(|error| format!("could not report GLB extras: {error}"))?;
-        gltf.document = gltf::Document::from_json_without_validation(root);
-    }
+    let root = gltf.document.into_json();
+    let json = root
+        .to_value()
+        .map_err(|error| format!("could not inspect GLB extras: {error}"))?;
+    let mut anchors = Vec::new();
+    visit_extras(&json, "", &mut |path, extras| {
+        if let Some(output) = extras_output.as_deref_mut() {
+            writeln!(output, "GLB extras at {path} = {extras}")
+                .map_err(|error| format!("could not report GLB extras: {error}"))?;
+        }
+        AnchorExtension::read_extras(extras, &mut anchors)
+            .map_err(|error| format!("could not read anchors at {path}: {error}"))
+    })?;
+    gltf.document = gltf::Document::from_json_without_validation(root);
     let edges = BrepRenderData::from_document(&gltf.document)
         .map_err(|error| format!("could not sample B-rep data from GLB: {error}"))?;
-    Ok((edges, gltf))
+    Ok(LoadedGlb { gltf, edges, anchors })
 }
 
-fn write_extras(json: &Value, path: &str, output: &mut dyn Write) -> io::Result<()> {
+fn visit_extras(
+    json: &Value,
+    path: &str,
+    visit: &mut impl FnMut(&str, &Value) -> Result<(), String>,
+) -> Result<(), String> {
     match json {
         Value::Object(fields) => {
             for (key, value) in fields {
-                let path = format!("{path}/{}", key.replace('~', "~0").replace('/', "~1"));
                 if key == "extras" {
-                    writeln!(output, "GLB extras at {path} = {value}")?;
+                    visit(&format!("{path}/extras"), value)?;
                 } else if value.is_object() || value.is_array() {
-                    write_extras(value, &path, output)?;
+                    let path = format!("{path}/{}", key.replace('~', "~0").replace('/', "~1"));
+                    visit_extras(value, &path, visit)?;
                 }
             }
         }
         Value::Array(items) => {
             for (index, value) in items.iter().enumerate() {
                 if value.is_object() || value.is_array() {
-                    write_extras(value, &format!("{path}/{index}"), output)?;
+                    visit_extras(value, &format!("{path}/{index}"), visit)?;
                 }
             }
         }
@@ -139,10 +159,16 @@ fn write_extras(json: &Value, path: &str, output: &mut dyn Write) -> io::Result<
     Ok(())
 }
 
-fn render_image(gltf: gltf::Gltf, edges: &BrepRenderData, view: ViewProjection) -> Result<RgbaImage, String> {
+fn render_image(
+    gltf: gltf::Gltf,
+    edges: &BrepRenderData,
+    anchors: &[AnchorExtension],
+    view: ViewProjection,
+) -> Result<RgbaImage, String> {
     let mut face_pass = render_faces(gltf, view)?;
     draw_silhouettes(&mut face_pass, view);
     draw_depth_tested_edges(&mut face_pass, edges, view);
+    draw_anchors(&mut face_pass.image, anchors, view);
     Ok(face_pass.image)
 }
 
@@ -159,13 +185,16 @@ pub fn render_from_disk(args: Vec<OsString>) -> Result<(), String> {
         return Ok(());
     };
     let bytes = fs::read(&options.glb).map_err(|error| format!("could not read {}: {error}", options.glb.display()))?;
-    let (edges, gltf) = parse_glb(&bytes, Some(&mut io::stderr().lock()))?;
+    let model = parse_glb(&bytes, Some(&mut io::stderr().lock()))?;
     let image_size = options.image_options.size();
 
     let render_started = Instant::now();
-    let view = ViewProjection::from_model(&gltf, &edges, image_size.x, image_size.y)?;
-    save(render_edges(&edges, view).into(), "edges")?;
-    save(render_image(gltf, &edges, view)?.into(), "faces")?;
+    let view = ViewProjection::from_model(&model.gltf, &model.edges, &model.anchors, image_size.x, image_size.y)?;
+    save(render_edges(&model.edges, &model.anchors, view).into(), "edges")?;
+    save(
+        render_image(model.gltf, &model.edges, &model.anchors, view)?.into(),
+        "faces",
+    )?;
 
     let render_time = render_started.elapsed();
 
@@ -276,7 +305,13 @@ fn draw_silhouettes(pass: &mut FacePass, view: ViewProjection) {
 }
 
 impl ViewProjection {
-    fn from_model(gltf: &gltf::Gltf, edges: &BrepRenderData, width: u32, height: u32) -> Result<Self, String> {
+    fn from_model(
+        gltf: &gltf::Gltf,
+        edges: &BrepRenderData,
+        anchors: &[AnchorExtension],
+        width: u32,
+        height: u32,
+    ) -> Result<Self, String> {
         let blob = gltf
             .blob
             .as_deref()
@@ -290,7 +325,13 @@ impl ViewProjection {
             collect_mesh_positions(node, Mat4::identity(), blob, &mut points)?;
         }
         Self::from_points(
-            edges.edge_polylines.iter().flatten().copied().chain(points),
+            edges
+                .edge_polylines
+                .iter()
+                .flatten()
+                .copied()
+                .chain(points)
+                .chain(anchors.iter().map(AnchorExtension::world_origin)),
             width,
             height,
         )
@@ -389,7 +430,7 @@ fn collect_mesh_positions(
                 world_transform
                     .transform_point(&Point3::from(Vec3::from(position)))
                     .coords
-                    * 1_000.0
+                    * WORLD_SCALE
             };
             if let Some(indices) = reader.read_indices() {
                 for index in indices.into_u32() {
@@ -409,9 +450,10 @@ fn collect_mesh_positions(
     Ok(())
 }
 
-fn render_edges(data: &BrepRenderData, view: ViewProjection) -> RgbaImage {
+fn render_edges(data: &BrepRenderData, anchors: &[AnchorExtension], view: ViewProjection) -> RgbaImage {
     let mut image = RgbaImage::from_pixel(view.width, view.height, BACKGROUND);
     draw_edges(&mut image, data, view);
+    draw_anchors(&mut image, anchors, view);
     image
 }
 
@@ -420,7 +462,14 @@ fn draw_edges(image: &mut RgbaImage, data: &BrepRenderData, view: ViewProjection
         for segment in polyline.windows(2) {
             let start = view.project(segment[0]);
             let end = view.project(segment[1]);
-            draw_line(image, (start.x, start.y), (end.x, end.y), LINE_WIDTH);
+            draw_line(
+                image,
+                (start.x, start.y),
+                (end.x, end.y),
+                LINE_WIDTH,
+                EDGE_COLOR,
+                LineCap::Round,
+            );
         }
     }
 }
@@ -492,7 +541,7 @@ fn rasterize_node(
             let projected = positions
                 .iter()
                 .map(|&position| {
-                    view.project(world_transform.transform_point(&Point3::from(position)).coords * 1_000.0)
+                    view.project(world_transform.transform_point(&Point3::from(position)).coords * WORLD_SCALE)
                 })
                 .collect::<Vec<_>>();
             let indices = reader
@@ -598,10 +647,25 @@ fn draw_triangle(image: &mut RgbaImage, depth_buffer: &mut [f32], points: [Scree
     }
 }
 
-fn draw_line(image: &mut RgbaImage, start: (f32, f32), end: (f32, f32), line_width: f32) {
+enum LineCap {
+    Round,
+    Butt,
+}
+
+fn draw_line(
+    image: &mut RgbaImage,
+    start: (f32, f32),
+    end: (f32, f32),
+    line_width: f32,
+    color: Rgba<u8>,
+    cap: LineCap,
+) {
     let dx = end.0 - start.0;
     let dy = end.1 - start.1;
     let length_squared = dx * dx + dy * dy;
+    if matches!(cap, LineCap::Butt) && length_squared <= f32::EPSILON {
+        return;
+    }
     let radius = line_width * 0.5;
     let min_x = libm::fmaxf(libm::floorf(libm::fminf(start.0, end.0) - radius), 0.0) as u32;
     let max_x = libm::fminf(
@@ -619,9 +683,14 @@ fn draw_line(image: &mut RgbaImage, start: (f32, f32), end: (f32, f32), line_wid
             let px = x as f32 + 0.5;
             let py = y as f32 + 0.5;
             let t = if length_squared > f32::EPSILON {
-                (((px - start.0) * dx + (py - start.1) * dy) / length_squared).clamp(0.0, 1.0)
+                ((px - start.0) * dx + (py - start.1) * dy) / length_squared
             } else {
                 0.0
+            };
+            let t = match cap {
+                LineCap::Round => t.clamp(0.0, 1.0),
+                LineCap::Butt if (0.0..=1.0).contains(&t) => t,
+                LineCap::Butt => continue,
             };
             let closest_x = start.0 + t * dx;
             let closest_y = start.1 + t * dy;
@@ -631,7 +700,7 @@ fn draw_line(image: &mut RgbaImage, start: (f32, f32), end: (f32, f32), line_wid
             if distance_squared > radius * radius {
                 continue;
             }
-            image.put_pixel(x, y, EDGE_COLOR);
+            image.put_pixel(x, y, color);
         }
     }
 }
@@ -870,12 +939,12 @@ mod tests {
                 .flatten()
                 .map(|p| (p.component_mul(&Vec3::new(2.0, 1.0, 1.0)) + Vec3::new(0.04, 0.0, 0.02)) * 1_000.0),
         );
-        let view = ViewProjection::from_model(&glb, &edges, 1280, 720).unwrap();
+        let view = ViewProjection::from_model(&glb, &edges, &[], 1280, 720).unwrap();
         assert_padded_fit(view, &points);
 
         let hidden = triangle_glb(&triangles, 0.0, nodes);
         let hidden = gltf::Gltf::from_slice(&hidden).unwrap();
-        let view = ViewProjection::from_model(&hidden, &edges, 1280, 720).unwrap();
+        let view = ViewProjection::from_model(&hidden, &edges, &[], 1280, 720).unwrap();
         assert_padded_fit(view, &edges.edge_polylines[0]);
     }
 
@@ -908,7 +977,7 @@ mod tests {
             edge_polylines: vec![vec![Vec3::new(-10.0, -10.0, 0.0), Vec3::new(10.0, -10.0, 0.0)]],
         };
         let glb = gltf::Gltf::from_slice(&bytes).unwrap();
-        let image = render_image(glb, &edges, view).unwrap();
+        let image = render_image(glb, &edges, &[], view).unwrap();
         assert_eq!(*image.get_pixel(16, 6), SILHOUETTE_COLOR);
         assert_eq!(*image.get_pixel(16, 26), EDGE_COLOR);
         assert_eq!(*image.get_pixel(16, 16), Rgba([255, 0, 0, 255]));
@@ -982,7 +1051,7 @@ mod tests {
     }
 
     #[test]
-    fn renders_glb_with_typed_brep_extension() {
+    fn renders_glb_with_typed_brep_and_anchor_extras() {
         let bytes = triangle_glb(&square_triangles(), 1.0, r#"{"mesh":0}"#);
         let mut extras_output = Vec::new();
         assert!(
@@ -1002,22 +1071,27 @@ mod tests {
             "vertices": [[-0.01, -0.01, 0], [0.01, -0.01, 0]],
             "edges": [{"curve": [0, 1], "start": 0, "end": 1, "t": [0, 0.02]}],
             "curves3D": [{"type": "line", "line": {"origin": [-0.01, -0.01, 0], "direction": [1, 0, 0]}}],
-            "solids": [{"shells": [], "extras": {"KITTYCAD": {"material": 0}}}]
+            "solids": [{"shells": [], "extras": {"KITTYCAD": {
+                "material": 0,
+                "anchors": [{"id": uuid::Uuid::nil(), "origin": [0.0, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1.0]}]
+            }}}]
         }});
         glb.json = serde_json::to_vec(&json).unwrap().into();
         let bytes = glb.to_vec().unwrap();
-        parse_glb(&bytes, Some(&mut extras_output)).unwrap();
+        let model = parse_glb(&bytes, Some(&mut extras_output)).unwrap();
+        assert_eq!(model.anchors.len(), 1);
         let extras_output = String::from_utf8(extras_output).unwrap();
         assert_eq!(extras_output.lines().count(), 3);
         assert!(extras_output.contains(r#"GLB extras at /extras = {"source":"test"}"#));
         assert!(extras_output.contains(r#"/meshes/0/primitives/0/extras = {"KITTYCAD":{"faceIndex":0}}"#));
-        assert!(
-            extras_output
-                .contains(r#"/KITTYCAD_boundary_representation/solids/0/extras = {"KITTYCAD":{"material":0}}"#)
-        );
+        assert!(extras_output.contains("/KITTYCAD_boundary_representation/solids/0/extras = "));
+        assert!(extras_output.contains(r#""material":0"#));
         let image = render(&bytes, ImageOptions::default()).unwrap().into_rgba8();
         assert!(image.pixels().any(|pixel| *pixel == EDGE_COLOR));
         assert!(image.pixels().any(|pixel| *pixel == SILHOUETTE_COLOR));
+        for color in [Rgba([255, 0, 0, 255]), Rgba([0, 255, 0, 255]), Rgba([0, 0, 255, 255])] {
+            assert!(image.pixels().any(|pixel| *pixel == color));
+        }
         assert!(parse_glb(&bytes[..bytes.len() - 8], None).is_err());
     }
 
@@ -1059,7 +1133,7 @@ mod tests {
             edge_polylines: vec![vec![Vec3::new(-1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)]],
         };
         let view = ViewProjection::from_points(data.edge_polylines.iter().flatten().copied(), 32, 32).unwrap();
-        let image = render_edges(&data, view);
+        let image = render_edges(&data, &[], view);
         assert!(image.pixels().any(|pixel| *pixel != BACKGROUND));
         assert!(image.pixels().all(|pixel| *pixel == BACKGROUND || *pixel == EDGE_COLOR));
     }
