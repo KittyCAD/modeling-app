@@ -1,4 +1,4 @@
-import { computed, signal } from '@preact/signals-core'
+import { computed, effect, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { DisabledControlTooltip } from '@src/components/DisabledControlTooltip'
 import { ActionButton } from '@src/components/ActionButton'
@@ -43,6 +43,9 @@ export const modelingViewActions = factory({
   },
   create: ({ settings, contextual, editors, commands }) => {
     const mounted = signal(new Map<EditorViewInstance, ModelingBehaviorHost>())
+    // Header menus move DOM focus outside the viewport. Keep the last Modeling
+    // view for project-menu actions without keeping its keyboard shortcuts active.
+    let lastActiveView: EditorViewInstance | undefined
     function modelTarget(view: EditorViewInstance) {
       return mounted.value.get(view)?.presentation.value?.modelExportActions
     }
@@ -121,10 +124,9 @@ export const modelingViewActions = factory({
           if (!reasonFor(view)) return modelTarget(view)?.prepare(action)
         }
         const eligible = views.filter((view) => !reasonFor(view))
-        const focused = contextual.current.value?.active.value?.view
         const target =
-          focused && eligible.includes(focused)
-            ? focused
+          lastActiveView && eligible.includes(lastActiveView)
+            ? lastActiveView
             : eligible.length === 1
               ? eligible[0]
               : undefined
@@ -208,6 +210,11 @@ export const modelingViewActions = factory({
       )
     }
     return {
+      start: () =>
+        effect(() => {
+          const view = contextual.current.value?.active.value?.view
+          if (view && mounted.value.has(view)) lastActiveView = view
+        }),
       exports: {
         attach(view: EditorViewInstance, behavior: ModelingBehaviorHost) {
           mounted.value = new Map(mounted.peek()).set(view, behavior)
@@ -215,6 +222,7 @@ export const modelingViewActions = factory({
             if (mounted.peek().get(view) !== behavior) return
             const remaining = new Map(mounted.peek())
             remaining.delete(view)
+            if (lastActiveView === view) lastActiveView = undefined
             mounted.value = remaining
           }
         },

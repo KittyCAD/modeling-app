@@ -135,6 +135,7 @@ async function setup() {
       makePart,
       prepare,
       focus: sourceHandle.activate,
+      blur: sourceHandle.deactivate,
       dispose() {
         detach()
         sourceHandle.dispose()
@@ -224,6 +225,24 @@ it('exports the chosen view without changing which same-file view has command fo
   fireEvent.click(option)
   await vi.waitFor(() => expect(second.prepare).toHaveBeenCalledWith('Export'))
   expect(contextual.active.peek()).toBe(prior)
+  commands.getSnapshot().context.selectedCommand?.onSubmit({ format: 'step' })
+  expect(second.exportModel).toHaveBeenCalledWith({ format: 'step' })
+  expect(first.exportModel).not.toHaveBeenCalled()
+})
+
+it('remembers the last Modeling view for Export after focus leaves the viewport', async () => {
+  const { addView, commands, contextual, show } = await setup()
+  const first = addView('/part/main.kcl')
+  const second = addView('/part/main.kcl')
+  first.focus()
+  second.focus()
+  second.blur()
+  expect(contextual.active.peek()).toBeUndefined()
+  show()
+  fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
+  expect(
+    commands.getSnapshot().context.selectedCommand?.args
+  ).not.toHaveProperty('view')
   commands.getSnapshot().context.selectedCommand?.onSubmit({ format: 'step' })
   expect(second.exportModel).toHaveBeenCalledWith({ format: 'step' })
   expect(first.exportModel).not.toHaveBeenCalled()
