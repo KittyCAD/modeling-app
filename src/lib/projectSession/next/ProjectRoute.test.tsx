@@ -457,6 +457,46 @@ describe('project screen', () => {
       }
     }
   )
+  it('offers the environment and endpoint commands from the project footer', () => {
+    vi.stubEnv('VITE_ZOO_BASE_DOMAIN', 'zoo.dev')
+    vi.stubEnv('VITE_KITTYCAD_WEBSOCKET_URL', 'wss://engine.example.test')
+    vi.stubEnv('VITE_ZOOKEEPER_WEBSOCKET_URL', 'wss://chat.example.test')
+    try {
+      render(
+        <MemoryRouter>
+          <ProjectView inputs={inputs()} session={openProject('Bracket')} />
+        </MemoryRouter>
+      )
+      const footer = within(screen.getByRole('contentinfo'))
+      fireEvent.click(footer.getByTestId('environment-subdomain-bar'))
+      fireEvent.click(
+        within(footer.getByTestId('environment')).getByRole('button')
+      )
+      expect(commands.send).toHaveBeenLastCalledWith({
+        type: 'Find and select command',
+        data: {
+          groupId: 'application',
+          name: 'switch-environments',
+          argDefaultValues: { environment: 'zoo.dev' },
+        },
+      })
+      for (const [label, name, url] of [
+        ['Engine', 'override-engine', 'wss://engine.example.test'],
+        ['Zookeeper', 'override-zookeeper', 'wss://chat.example.test'],
+      ]) {
+        const row = footer.getByText(label).closest('li')
+        if (!row) throw new Error('Missing endpoint row')
+        fireEvent.click(within(row).getByRole('button'))
+        expect(commands.send).toHaveBeenLastCalledWith({
+          type: 'Find and select command',
+          data: { groupId: 'application', name, argDefaultValues: { url } },
+        })
+      }
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   it('shows update progress and offers a restart when the desktop update is ready', () => {
     vi.spyOn(desktop, 'isDesktop').mockReturnValue(true)
     const original = window.electron

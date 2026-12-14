@@ -11,6 +11,7 @@ import {
 } from '@src/registry/contracts/router'
 import { observeService } from '@src/registry/inputs'
 import { factory } from 'plankton'
+import { matchPath } from 'react-router-dom'
 
 export type AccountSettingsSection = 'user' | 'keybindings'
 
@@ -20,10 +21,13 @@ export function openAccountSettings(
   legacySession: ProjectSessionService | undefined
 ) {
   const { pathname, search } = navigation.location.value
-  const shellBase = getProjectShellBasePath(pathname)
-  if (shellBase) {
+  const routeBase =
+    getProjectShellBasePath(pathname) ??
+    matchPath({ path: PATHS.LIBRARY + '/:libraryId', end: false }, pathname)
+      ?.pathnameBase
+  if (routeBase) {
     void navigation.navigate(
-      buildDialogUrl(shellBase, PATHS.SETTINGS, search, section)
+      buildDialogUrl(routeBase, PATHS.SETTINGS, search, section)
     )
     return
   }

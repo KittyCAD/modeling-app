@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals-core'
 import { OpenedProject } from '@src/components/OpenedProject'
 import { App } from '@src/lib/app'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -24,10 +25,6 @@ vi.mock('@src/lib/boot', () => ({
   useSingletons: () => app.singletons,
 }))
 
-// Mount the real file-route shell without starting the Modeling canvas or its selection controls.
-vi.mock('@src/registry/extensions/engineScene/SelectionFilterControls', () => ({
-  SelectionFilterControls: () => null,
-}))
 vi.mock('@src/lib/layout', async (original) => ({
   ...(await original<typeof Layout>()),
   LayoutRootNode: () => null,
@@ -93,7 +90,7 @@ it('keeps the legacy footer controls and opens Settings in the same file route',
     )
     const project = app.project
     if (!project) throw new Error('Expected an open project')
-    await project.openEditor(file, app.singletons.kclManager)
+    project.executingPathSignal.value = signal(file)
     render(<RouterProvider router={router} />)
 
     const footer = within(screen.getByRole('contentinfo'))
