@@ -136,6 +136,10 @@ export const modelingViewActions = factory({
         } else {
           // Keep the view instances captured when the menu action was invoked.
           // A closed view must never redirect the command to its replacement.
+          // The combobox serializes its value into form fields. Keep live
+          // editor objects in this invocation and pass their indices to the UI.
+          const chosenView = (value: unknown) =>
+            typeof value === 'number' ? views[value] : undefined
           const options = () =>
             views.map((view, index) => {
               const path = view.editor.src.value
@@ -148,7 +152,7 @@ export const modelingViewActions = factory({
               const reason = reasonFor(view)
               return {
                 name: `${name} (view ${index + 1})`,
-                value: view,
+                value: index,
                 disabled: !!reason,
                 description: reason,
               }
@@ -167,7 +171,7 @@ export const modelingViewActions = factory({
                 required: true,
                 options,
                 validation: async ({ data }) => {
-                  const view = views.find((view) => view === data.view)
+                  const view = chosenView(data.view)
                   return view
                     ? (reasonFor(view) ?? true)
                     : 'Choose a Modeling view.'
@@ -175,7 +179,7 @@ export const modelingViewActions = factory({
               },
             },
             onSubmit: (data) => {
-              const view = views.find((view) => view === data?.view)
+              const view = chosenView(data?.view)
               const command = view && commandFor(view)
               if (command) select(command)
             },

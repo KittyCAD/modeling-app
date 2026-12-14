@@ -1,3 +1,5 @@
+import { EditorView } from '@codemirror/view'
+import CommandArgOptionInput from '@src/components/CommandBar/CommandArgOptionInput'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { signal } from '@preact/signals-core'
@@ -24,6 +26,12 @@ import { provide, Registry, factory } from 'plankton'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
+
+vi.mock('@src/lib/boot', () => ({
+  useApp: () => ({
+    commands: { useState: () => ({ context: { argumentsToSubmit: {} } }) },
+  }),
+}))
 
 beforeAll(async () => {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
@@ -194,7 +202,26 @@ it('exports the chosen view without changing which same-file view has command fo
   expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
   fireEvent.click(button)
   expect(commands.getSnapshot().context.currentArgument?.name).toBe('view')
-  commands.send({ type: 'Submit argument', data: { view: second.instance } })
+  const codeView = new EditorView()
+  disposers.push(async () => codeView.destroy())
+  Object.assign(first.instance, { codeView: signal(codeView) })
+  const arg = commands.getSnapshot().context.currentArgument
+  if (arg?.inputType !== 'options') throw new Error('Expected a view picker')
+  await act(async () => {
+    render(
+      <CommandArgOptionInput
+        arg={arg}
+        argName="Modeling view"
+        stepBack={vi.fn()}
+        onSubmit={(view) =>
+          commands.send({ type: 'Submit argument', data: { view } })
+        }
+      />
+    )
+  })
+  const option = screen.getByRole('option', { name: 'main.kcl (view 2)' })
+  fireEvent.mouseDown(option)
+  fireEvent.click(option)
   await vi.waitFor(() => expect(second.prepare).toHaveBeenCalledWith('Export'))
   expect(contextual.active.peek()).toBe(prior)
   commands.getSnapshot().context.selectedCommand?.onSubmit({ format: 'step' })
@@ -294,7 +321,7 @@ it('keeps a closed view from redirecting Export to a different model', async () 
   show()
   fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
   act(() => second.dispose())
-  commands.send({ type: 'Submit argument', data: { view: second.instance } })
+  commands.send({ type: 'Submit argument', data: { view: 1 } })
   await vi.waitFor(() =>
     expect(
       commands
@@ -321,7 +348,7 @@ it('labels same-file views separately and preserves the chosen Make target', asy
     'main.kcl (view 1)',
     'main.kcl (view 2)',
   ])
-  commands.send({ type: 'Submit argument', data: { view: second.instance } })
+  commands.send({ type: 'Submit argument', data: { view: 1 } })
   await vi.waitFor(() => expect(second.prepare).toHaveBeenCalledWith('Make'))
   commands
     .getSnapshot()
