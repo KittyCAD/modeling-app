@@ -1,6 +1,7 @@
 import { signal } from '@preact/signals-core'
 import type { ZDSProject } from '@src/lib/projectSession'
-import { SaveStatusHeaderItem } from '@src/components/SaveStatusHeaderItem'
+import saveStatus from '@src/lib/projectSession/registry/saveStatus'
+import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -31,8 +32,9 @@ it('follows a replacement session provider and hides when it is removed', async 
         writeAvailability: signal({ writable: false as const, reason }),
       }),
     })
-  await registry.configure([providers])
-  const view = render(<SaveStatusHeaderItem app={{ registry }} />)
+  await registry.configure([saveStatus, providers])
+  const [{ Component }] = registry.get(appHeaderStartItemsFacet)
+  const view = render(<Component className="" />)
   try {
     expect(view.container).toBeEmptyDOMElement()
     await act(async () => {

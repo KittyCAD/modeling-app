@@ -1,4 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
+import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { Logo } from '@src/components/Logo'
 import { StatusBar } from '@src/components/StatusBar/StatusBar'
 import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
@@ -19,7 +20,6 @@ import {
 import { PATHS } from '@src/lib/paths'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { reportRejection } from '@src/lib/trap'
-import { appHeaderItemsFacet } from '@src/registry/contracts/appHeader'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 
@@ -36,8 +36,8 @@ const tempLayout: Layout = {
 /** Minimal project chrome while the new route takes shape. */
 function ProjectHeader({ title }: { title: string }) {
   useSignals()
-  const app = useApp()
-  const items = app.registry.get(appHeaderItemsFacet)
+  const { registry } = useApp()
+  const items = registry.get(appHeaderEndItemsFacet)
   return (
     <header
       className={`flex shrink-0 select-none items-center gap-3 border-b b-4 py-2 [-webkit-app-region:drag] ${window.electron?.os.isMac ? 'pl-24 pr-3' : 'px-3'}`}
@@ -50,7 +50,6 @@ function ProjectHeader({ title }: { title: string }) {
         {items.map(({ id, Component }) => (
           <Component
             key={id}
-            app={app}
             className="inline-flex h-6 items-center gap-1.5 rounded border b-4 bg-2 px-2 text-xs text-default"
           />
         ))}
