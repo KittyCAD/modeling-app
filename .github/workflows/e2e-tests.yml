@@ -158,7 +158,7 @@ jobs:
         with:
           token: ${{ steps.app-token.outputs.token }}
 
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -258,11 +258,11 @@ jobs:
 
   web:
     name: e2e:web (${{ matrix.config.label }}, shard ${{ matrix.shardIndex }})
-    needs: vercel
+    needs: [track-setup, vercel]
     if: >-
       !cancelled() &&
       needs.track-setup.result == 'success' &&
-      (needs.vercel.result == 'success' || github.event_name == 'workflow_call')
+      (needs.vercel.result == 'success' || needs.vercel.result == 'skipped')
     runs-on: ${{ matrix.config.os }}
     continue-on-error: ${{ matrix.config.optional == true && github.repository != 'kittycad/modeling-app' }}
     env:
@@ -307,7 +307,7 @@ jobs:
           repository: kittycad/modeling-app # required for 'workflow_call'
           token: ${{ steps.app-token.outputs.token }}
 
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -379,6 +379,8 @@ jobs:
         env:
           ZDS_VCR_DIR: ${{ steps.engine-cassettes.outputs.recordings }}
           ZDS_VCR_VERIFY: 'true'
+          VERCEL_BASE_URL: ${{ needs.vercel.outputs.url || inputs.url }}
+          VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
           TAB_API_URL: ${{ vars.TAB_API_URL }}
           TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
@@ -449,7 +451,7 @@ jobs:
           mkdir rust/kcl-lib/bindings
           cp -r prepared-ts-rs-bindings/* rust/kcl-lib/bindings/
 
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -553,7 +555,7 @@ jobs:
           mkdir rust/kcl-lib/bindings
           cp -r prepared-ts-rs-bindings/* rust/kcl-lib/bindings/
 
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm
@@ -665,7 +667,7 @@ jobs:
           repository: kittycad/modeling-app # required for 'workflow_call'
           token: ${{ steps.app-token.outputs.token }}
 
-      - uses: actions/setup-node@v7.1.0
+      - uses: actions/setup-node@v7.2.0
         with:
           node-version-file: .nvmrc
           cache: npm

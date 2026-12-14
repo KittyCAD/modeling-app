@@ -267,6 +267,7 @@ describe('DXF Export', () => {
         type: 'sketchBlock',
         pathId: 'path-1',
         sketchId: 1,
+        visualEditingDisabled: false,
         codeRef: {
           nodePath: sketchBlockOperation.nodePath,
           range: sketchBlockOperation.sourceRange,
