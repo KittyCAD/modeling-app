@@ -1467,6 +1467,9 @@ it('retires an active interaction when editing becomes read-only and reopens onl
         editingOwner.modelingSnapshot.peek().matches('Sketch no face')
       ).toBe(true)
     )
+    expect(editingOwner.modelExportActions.disabledReason('Export')).toMatch(
+      /finish or cancel/i
+    )
     view.view.editor.readOnly.value = true
     await vi.waitFor(() => {
       expect(host.owner.peek()).toBeDefined()
@@ -1479,7 +1482,9 @@ it('retires an active interaction when editing becomes read-only and reopens onl
     expect(
       exportOwner.commandDefinitions.peek().every((command) => command.disabled)
     ).toBe(true)
-    expect(exportOwner.modelExportActions.canRun('Export')).toBe(true)
+    expect(
+      exportOwner.modelExportActions.disabledReason('Export')
+    ).toBeUndefined()
     view.view.editor.readOnly.value = false
     await vi.waitFor(() => {
       expect(host.owner.peek()).toBeDefined()

@@ -1,5 +1,6 @@
 import { computed, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
+import { DisabledControlTooltip } from '@src/components/DisabledControlTooltip'
 import { ActionButton } from '@src/components/ActionButton'
 import { EXPORT_MODEL_LABEL } from '@src/lib/constants'
 import { isDesktop } from '@src/lib/isDesktop'
@@ -66,7 +67,8 @@ export const modelingViewActions = factory({
         forceCommandBar: true,
         needsReview: true,
         get disabled() {
-          return !focusedTarget()?.canRun(action)
+          const target = focusedTarget()
+          return !target || !!target.disabledReason(action)
         },
         prepare: () => focusedTarget()?.prepare(action),
         onSubmit: () => {},
@@ -88,17 +90,19 @@ export const modelingViewActions = factory({
       const available = (
         editors.current.value?.viewsForProject(props.session) ?? []
       ).filter((view) => mounted.value.has(view))
-      function canRun(view: EditorViewInstance) {
-        return !!modelTarget(view)?.canRun(props.action)
+      function disabledReason(view: EditorViewInstance) {
+        const target = modelTarget(view)
+        if (!target) return 'Wait for the Modeling view to finish loading.'
+        return target.disabledReason(props.action)
       }
       return (
         <ModelExportActionMenuItem
           {...props}
           views={available}
-          canRun={canRun}
+          disabledReason={disabledReason}
           run={(view) => {
             const system = commands.current.value
-            if (!system || !canRun(view)) return
+            if (!system || disabledReason(view)) return
             const command = modelTarget(view)?.prepare(props.action)
             if (!command) return
             system.send({ type: 'Open' })
@@ -152,12 +156,12 @@ export function ModelExportActionMenuItem({
   className,
   views,
   run,
-  canRun,
+  disabledReason,
 }: Pick<ProjectMenuItemProps, 'session' | 'className'> & {
   action: ModelExportAction
   views: readonly EditorViewInstance[]
   run: (view: EditorViewInstance) => void
-  canRun: (view: EditorViewInstance) => boolean
+  disabledReason: (view: EditorViewInstance) => string | undefined
 }) {
   useSignals()
   const [chosen, choose] = useState<EditorViewInstance>()
@@ -166,7 +170,17 @@ export function ModelExportActionMenuItem({
     : views.length === 1
       ? views[0]
       : undefined
-  const enabled = !!target && !session.signal.aborted && canRun(target)
+  function unavailableReason() {
+    if (session.signal.aborted) return 'This project has closed.'
+    if (!views.length) return 'Open a Modeling view in this project.'
+    if (!target)
+      return chosen
+        ? 'The selected view closed. Choose another Modeling view.'
+        : 'Choose a Modeling view above.'
+    return disabledReason(target)
+  }
+  const reason = unavailableReason()
+  const label = action === 'Export' ? EXPORT_MODEL_LABEL : 'Make current part'
   return (
     <li className="contents">
       {(views.length > 1 || (chosen && !views.includes(chosen))) && (
@@ -197,17 +211,23 @@ export function ModelExportActionMenuItem({
           </select>
         </label>
       )}
-      <ActionButton
-        Element="button"
-        className={className}
-        disabled={!enabled}
-        title={enabled ? undefined : 'Choose a connected Modeling view'}
-        onClick={() => {
-          if (target && enabled) run(target)
-        }}
+      <DisabledControlTooltip
+        reason={reason}
+        label={label}
+        contentClassName="max-w-44 whitespace-normal"
+        stopClickPropagation
       >
-        {action === 'Export' ? EXPORT_MODEL_LABEL : 'Make current part'}
-      </ActionButton>
+        <ActionButton
+          Element="button"
+          className={className}
+          disabled={!!reason}
+          onClick={() => {
+            if (target && !reason) run(target)
+          }}
+        >
+          {label}
+        </ActionButton>
+      </DisabledControlTooltip>
     </li>
   )
 }

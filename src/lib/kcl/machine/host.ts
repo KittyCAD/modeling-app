@@ -289,25 +289,38 @@ export async function openMachineModelingOwner(
     const machineApiEnabled = computed(
       () => context.settings.current.value.app.machineApi.currentSignal.value
     )
-    const commandsBlocked = () =>
-      closed ||
-      context.editor.signal.aborted ||
-      deps.projectLifetime?.aborted === true ||
-      context.scene.value !== scene ||
-      context.sourceRunning.value ||
-      model.isExecutingSignal.value ||
-      !scene.isConnected()
-    const canRunModelExportAction = (action: ModelExportAction) =>
-      !commandsBlocked() &&
-      modelingSnapshot.value.matches('idle') &&
-      (action === 'Export' ||
-        (isDesktop() &&
-          machineApiEnabled.value &&
-          Boolean(deps.machineManager.machines.length)))
+    function modelingDisabledReason() {
+      if (
+        closed ||
+        context.editor.signal.aborted ||
+        deps.projectLifetime?.aborted
+      )
+        return 'This Modeling view has closed.'
+      if (context.scene.value !== scene)
+        return 'Wait for the Modeling view to finish loading.'
+      if (!scene.isConnected())
+        return 'Connect the Modeling view to the engine.'
+      if (context.sourceRunning.value || model.isExecutingSignal.value)
+        return 'Wait for the model to finish running.'
+    }
+    function exportDisabledReason(action: ModelExportAction) {
+      const reason = modelingDisabledReason()
+      if (reason) return reason
+      if (!modelingSnapshot.value.matches('idle'))
+        return 'Finish or cancel the active modeling tool.'
+      if (action === 'Make') {
+        if (!isDesktop())
+          return 'Open this project in the desktop app to use Make.'
+        if (!machineApiEnabled.value)
+          return 'Enable the machine API in Settings to use Make.'
+        if (!deps.machineManager.machines.length)
+          return 'Connect a 3D printer to use Make.'
+      }
+    }
     const modelExportActions: ModelExportTarget = {
-      canRun: canRunModelExportAction,
+      disabledReason: exportDisabledReason,
       prepare: (action) => {
-        if (!canRunModelExportAction(action)) return
+        if (exportDisabledReason(action)) return
         const command = createMachineCommand<
           typeof modelingMachine,
           ModelingCommandSchema
@@ -316,7 +329,7 @@ export async function openMachineModelingOwner(
           groupId: 'modeling',
           state: modelingSnapshot.peek(),
           send: (event: Parameters<typeof actor.send>[0]) => {
-            if (canRunModelExportAction(action)) actor.send(event)
+            if (!exportDisabledReason(action)) actor.send(event)
           },
           actor,
           commandBarConfig: modelingMachineCommandConfig,
@@ -342,7 +355,7 @@ export async function openMachineModelingOwner(
           commandBarConfig: editingCommands,
           getDefaultDescription: modelingStdLibCommandSummary,
           scopes: [MODE_MODELING_COMMAND_SCOPE],
-          forceDisable: commandsBlocked(),
+          forceDisable: !!modelingDisabledReason(),
           showExperimentalCommands: deps.userFeatures.has(
             EXPERIMENTAL_POINT_AND_CLICK_FLAG,
             false

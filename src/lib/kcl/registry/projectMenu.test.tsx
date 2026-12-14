@@ -103,7 +103,11 @@ async function setup() {
         Component: () => null,
         pickingEnabled: signal(false),
         attachCommands: () => () => {},
-        modelExportActions: { canRun: () => ready.value, prepare },
+        modelExportActions: {
+          disabledReason: () =>
+            ready.value ? undefined : 'Wait for the model to finish running.',
+          prepare,
+        },
       } satisfies ModelingBehaviorPresentation),
       error: signal(undefined),
       closeDialog: () => {},
@@ -161,6 +165,20 @@ function chooseSecond(action = 'Export') {
   )
 }
 
+it('explains how to enable Export when no Modeling view is open', async () => {
+  const { show, close } = await setup()
+  show()
+  const group = screen.getByRole('group', { name: 'Export 3D model' })
+  group.focus()
+  expect(group).toHaveFocus()
+  expect(group).toHaveAccessibleDescription(
+    'Open a Modeling view in this project.'
+  )
+  expect(screen.getByRole('button', { name: 'Export 3D model' })).toBeDisabled()
+  fireEvent.click(group)
+  expect(close).not.toHaveBeenCalled()
+})
+
 it('uses the current project opening even when an earlier opening has the same path', async () => {
   const { addView, show, close } = await setup()
   const matching = addView('/part/main.kcl')
@@ -181,6 +199,9 @@ it('exports the chosen view without changing which same-file view has command fo
   show()
   const button = screen.getByRole('button', { name: 'Export 3D model' })
   expect(button).toBeDisabled()
+  expect(
+    screen.getByRole('group', { name: 'Export 3D model' })
+  ).toHaveAccessibleDescription('Choose a Modeling view above.')
   chooseSecond()
   fireEvent.click(button)
   expect(contextual.active.peek()).toBe(prior)
@@ -277,6 +298,9 @@ it('does not fall back to another view when the chosen destination closes', asyn
   act(() => second.dispose())
   const button = screen.getByRole('button', { name: 'Export 3D model' })
   expect(button).toBeDisabled()
+  expect(
+    screen.getByRole('group', { name: 'Export 3D model' })
+  ).toHaveAccessibleDescription(/selected view closed/i)
   fireEvent.click(button)
   expect(first.prepare).not.toHaveBeenCalled()
 })
@@ -309,6 +333,9 @@ it('uses the chosen view for Make when it can act', async () => {
   chooseSecond('Make')
   const button = screen.getByRole('button', { name: 'Make current part' })
   expect(button).toBeDisabled()
+  expect(
+    screen.getByRole('group', { name: 'Make current part' })
+  ).toHaveAccessibleDescription('Wait for the model to finish running.')
   act(() => {
     second.ready.value = true
   })

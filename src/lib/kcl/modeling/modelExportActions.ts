@@ -19,6 +19,6 @@ export const modelExportActionMetadata = {
 } as const
 
 export interface ModelExportTarget {
-  canRun: (action: ModelExportAction) => boolean
+  disabledReason: (action: ModelExportAction) => string | undefined
   prepare: (action: ModelExportAction) => Command | undefined
 }
