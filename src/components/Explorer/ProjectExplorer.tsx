@@ -1,6 +1,10 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import type { CustomIconName } from '@src/components/CustomIcon'
-import { FileExplorer, StatusDot } from '@src/components/Explorer/FileExplorer'
+import {
+  FileExplorer,
+  StatusDot,
+  fileOperationPendingReason,
+} from '@src/components/Explorer/FileExplorer'
 import type {
   FileExplorerEntry,
   FileExplorerRow,
@@ -57,7 +61,7 @@ import {
 import { routerService } from '@src/registry/contracts/router'
 import { PROJECT_EXPLORER_COMMAND_IDS } from '@src/registry/extensions/keymap/defaultKeymap'
 import type { FocusEvent as ReactFocusEvent } from 'react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 
 const isFileExplorerEntryOpened = (
@@ -280,6 +284,7 @@ export const ProjectExplorer = ({
     undefined
   )
   onRowEnterRef.current = onRowEnter
+  const pendingFileOperationId = useId()
   const isFileTreeInteractionDisabled = isFileTreeMutationPending
   isFileTreeInteractionDisabledRef.current = isFileTreeInteractionDisabled
   const setFileTreeMutationPending = useCallback((isPending: boolean) => {
@@ -1426,6 +1431,9 @@ export const ProjectExplorer = ({
         tabIndex={0}
         role="tree"
         aria-label="Files Explorer"
+        aria-describedby={
+          isFileTreeInteractionDisabled ? pendingFileOperationId : undefined
+        }
         ref={fileExplorerContainer}
         onFocus={handleExplorerFocus}
         onBlur={handleExplorerBlur}
@@ -1516,6 +1524,11 @@ export const ProjectExplorer = ({
           }
         }}
       >
+        {isFileTreeInteractionDisabled && (
+          <span id={pendingFileOperationId} hidden>
+            {fileOperationPendingReason}
+          </span>
+        )}
         {project && (
           <FileExplorer
             rowsToRender={rowsToRender}

@@ -1,3 +1,4 @@
+import Tooltip from '@src/components/Tooltip'
 import { ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
 import { CustomIcon } from '@src/components/CustomIcon'
 import {
@@ -24,6 +25,9 @@ import type {
   ProjectExplorerRowContextMenuItemContext,
 } from '@src/registry/contracts/projectExplorer'
 import { useCallback, useEffect, useRef, useState } from 'react'
+
+export const fileOperationPendingReason =
+  'Wait for the current file operation to finish.'
 
 export const StatusDot = () => {
   return <span className="text-primary hue-rotate-90">•</span>
@@ -168,6 +172,11 @@ function FileExplorerRowContextMenu({
         key={item.id}
         data-testid={item.dataTestId}
         disabled={disabled}
+        disabledReason={
+          typeof item.disabledReason === 'function'
+            ? item.disabledReason(context)
+            : item.disabledReason
+        }
         onClick={() => item.onSelect(context)}
       >
         {item.label}
@@ -202,6 +211,7 @@ function FileExplorerRowContextMenu({
         </ContextMenuItem>,
         <ContextMenuItem
           disabled={!isCopying}
+          disabledReason="Copy a file or folder before pasting."
           data-testid="context-menu-paste"
           onClick={onPaste}
         >
@@ -537,6 +547,9 @@ export const FileExplorerRowElement = ({
     >
       <div style={{ width: '0.5rem' }}></div>
       {Spacer(row.level)}
+      {isInteractionDisabled && (
+        <Tooltip position="right">{fileOperationPendingReason}</Tooltip>
+      )}
       <CustomIcon
         name={row.icon}
         className="inline-block w-4 text-current mr-1"
