@@ -1784,6 +1784,9 @@ export class LocalRenderer {
       if (!this.isLoadedSceneCurrent()) {
         // The failed run replaced the scene, so its old geometry is stale.
         this.clearModel()
+        // No view is applied after a failed run, so each artifact's own
+        // visibility decides what the engine shows.
+        this.hiddenById = {}
         this.updateOffsetPlanes()
       }
       this.rebuildSelectionTargets()
