@@ -1,4 +1,4 @@
-import type { Feature, WebSocketResponse } from '@kittycad/lib'
+import type { Feature } from '@kittycad/lib'
 
 import type { UnitLength } from '@rust/kcl-lib/bindings/ModelingCmd'
 import type { WarningLevel } from '@rust/kcl-lib/bindings/WarningLevel'
@@ -182,26 +182,6 @@ export const ENVIRONMENT_FILE_NAME = 'environment.txt'
 export const ZOO_DOMAIN_STAGING = 'dev.zoo.dev'
 export const ZOO_DOMAIN_PRODUCTION = 'zoo.dev'
 export const ZOO_DOMAIN_REGULATED = 'zoogov.dev'
-
-/** Custom error message to match when rejectAllModelCommands is called
- * allows us to match if the execution of executeAst was interrupted
- * This needs to be of type WebsocketResponse, so that we can parse it back out
- * nicely on the rust side.
- * */
-export const EXECUTE_AST_INTERRUPT_ERROR_STRING =
-  'Force interrupt, executionIsStale, new AST requested'
-const EXECUTE_AST_INTERRUPT_ERROR: WebSocketResponse = {
-  success: false,
-  errors: [
-    {
-      message: EXECUTE_AST_INTERRUPT_ERROR_STRING,
-      error_code: 'bad_request',
-    },
-  ],
-}
-export const EXECUTE_AST_INTERRUPT_ERROR_MESSAGE = JSON.stringify(
-  EXECUTE_AST_INTERRUPT_ERROR
-)
 
 export const EXPORT_MODEL_LABEL = 'Export 3D model'
 export const EXPORT_MODEL_ICON = 'exportModel'

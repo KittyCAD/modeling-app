@@ -47,6 +47,7 @@ use crate::execution::types::NumericTypeExt;
 use crate::execution::types::PrimitiveType;
 use crate::execution::types::RuntimeType;
 use crate::parsing::ast::types::BoxNode;
+use crate::parsing::ast::types::CallExpressionKw;
 use crate::parsing::ast::types::DefaultParamVal;
 use crate::parsing::ast::types::FunctionExpression;
 use crate::parsing::ast::types::KclNone;
@@ -88,6 +89,16 @@ impl KclObjectKind {
             } => deprecated_solid_tag_names,
         }
     }
+}
+
+/// A block retains its defining call for source locations and sketch editing.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CapturedBlock {
+    pub(super) origin: Arc<Node<CallExpressionKw>>,
+    pub(super) environment: EnvironmentRef,
+    pub(super) source_range: SourceRange,
+    pub(super) inside_stdlib: bool,
+    pub(super) stdlib_entry: Option<SourceRange>,
 }
 
 /// Any KCL value.
@@ -181,6 +192,10 @@ pub enum KclValue {
         value: Box<crate::std::drawing::Sheet>,
     },
     ImportedGeometry(ImportedGeometry),
+    Block {
+        #[serde(skip)]
+        value: Box<CapturedBlock>,
+    },
     Function {
         #[serde(serialize_with = "function_value_stub")]
         value: Box<FunctionSource>,
@@ -456,6 +471,17 @@ impl FunctionSource {
             };
             let resolved =
                 RuntimeType::from_parsed(ty.inner.clone(), exec_state, ctx, ty.as_source_range(), false, false).await?;
+            if resolved == RuntimeType::Primitive(PrimitiveType::Block)
+                && let Some(DefaultParamVal::Literal(default)) = &param.default_value
+            {
+                return Err(KclError::new_semantic(KclErrorDetails::new(
+                    format!(
+                        "Block parameter `{}` cannot have a default value.",
+                        param.identifier.name
+                    ),
+                    vec![default.as_source_range()],
+                )));
+            }
             if param.labeled {
                 if let Some(named) = self.named_args.get_mut(&param.identifier.name) {
                     named.resolved_ty = Some(resolved);
@@ -753,6 +779,7 @@ impl From<KclValue> for Vec<SourceRange> {
             KclValue::Helix { value } => to_vec_sr(&value.meta),
             KclValue::CameraView { value } => to_vec_sr(value.meta()),
             KclValue::NamedView { value } => to_vec_sr(value.meta()),
+            KclValue::Block { value } => vec![value.source_range],
             KclValue::Sheet { value } => to_vec_sr(value.meta()),
             KclValue::ImportedGeometry(i) => to_vec_sr(&i.meta),
             KclValue::Function { meta, .. } => to_vec_sr(&meta),
@@ -792,6 +819,7 @@ impl From<&KclValue> for Vec<SourceRange> {
             KclValue::Helix { value } => to_vec_sr(&value.meta),
             KclValue::CameraView { value } => to_vec_sr(value.meta()),
             KclValue::NamedView { value } => to_vec_sr(value.meta()),
+            KclValue::Block { value } => vec![value.source_range],
             KclValue::Sheet { value } => to_vec_sr(value.meta()),
             KclValue::ImportedGeometry(i) => to_vec_sr(&i.meta),
             KclValue::Function { meta, .. } => to_vec_sr(meta),
@@ -847,6 +875,9 @@ impl KclValue {
             KclValue::Helix { value } => value.meta.clone(),
             KclValue::CameraView { value } => value.meta().to_vec(),
             KclValue::NamedView { value } => value.meta().to_vec(),
+            KclValue::Block { value } => vec![Metadata {
+                source_range: value.source_range,
+            }],
             KclValue::Sheet { value } => value.meta().to_vec(),
             KclValue::ImportedGeometry(x) => x.meta.clone(),
             KclValue::Function { meta, .. } => meta.clone(),
@@ -888,6 +919,7 @@ impl KclValue {
             | KclValue::Helix { .. }
             | KclValue::CameraView { .. }
             | KclValue::NamedView { .. }
+            | KclValue::Block { .. }
             | KclValue::Sheet { .. }
             | KclValue::ImportedGeometry(_)
             | KclValue::Function { .. }
@@ -911,6 +943,7 @@ impl KclValue {
             KclValue::Helix { .. } => "a helix".to_owned(),
             KclValue::CameraView { .. } => "a camera view".to_owned(),
             KclValue::NamedView { .. } => "a named view".to_owned(),
+            KclValue::Block { .. } => "a block".to_owned(),
             KclValue::Sheet { .. } => "a drawing sheet".to_owned(),
             KclValue::ImportedGeometry(_) => "an imported geometry".to_owned(),
             KclValue::Function { .. } => "a function".to_owned(),
@@ -1023,18 +1056,23 @@ impl KclValue {
         }
     }
 
-    pub(crate) fn map_env_ref(&self, old_env: EnvironmentRef, new_env: EnvironmentRef) -> Self {
-        let mut result = self.clone();
-        if let KclValue::Function { ref mut value, .. } = result
-            && let FunctionSource {
-                body: FunctionBody::Kcl(memory),
-                ..
-            } = &mut **value
-        {
-            memory.replace_env(old_env, new_env);
+    /// Update captures when merging a module environment into the editor cache.
+    pub(crate) fn map_env_ref(mut self, old_env: EnvironmentRef, new_env: EnvironmentRef) -> Self {
+        let mut pending = vec![&mut self];
+        while let Some(value) = pending.pop() {
+            match value {
+                KclValue::Block { value } => value.environment.replace_env(old_env, new_env),
+                KclValue::Function { value, .. } => {
+                    if let FunctionBody::Kcl(env) = &mut value.body {
+                        env.replace_env(old_env, new_env);
+                    }
+                }
+                KclValue::Tuple { value, .. } | KclValue::HomArray { value, .. } => pending.extend(value),
+                KclValue::Object { value, .. } => pending.extend(value.values_mut()),
+                _ => {}
+            }
         }
-
-        result
+        self
     }
 
     pub(crate) fn map_env_ref_and_epoch(&self, old_env: EnvironmentRef, new_env: EnvironmentRef) -> Self {
@@ -1439,6 +1477,7 @@ impl KclValue {
             | KclValue::Helix { .. }
             | KclValue::CameraView { .. }
             | KclValue::NamedView { .. }
+            | KclValue::Block { .. }
             | KclValue::Sheet { .. }
             | KclValue::ImportedGeometry(_)
             | KclValue::Function { .. }
