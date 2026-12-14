@@ -1,5 +1,13 @@
-import ProjectSidebarMenu from '@src/components/ProjectSidebarMenu'
 import type { App } from '@src/lib/app'
+import { appHeaderLeftItemsFacet } from '@src/registry/contracts/appHeader'
+import { routerService } from '@src/registry/contracts/router'
+import { createRouterRegistryService } from '@src/registry/extensions/router'
+import type { ZDSProject } from '@src/lib/projectSession'
+import legacyProjectMenu from '@src/lib/projectSession/registry/legacyProjectMenu'
+import {
+  projectSession,
+  type ProjectSessionService,
+} from '@src/registry/contracts/projectSession'
 import type { Project } from '@src/lib/project'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import getDesktopAppExtension from '@src/registry/extensions/getDesktopApp'
@@ -21,7 +29,7 @@ import type { ReactNode } from 'react'
 import { BrowserRouter } from 'react-router-dom'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { createActor, createMachine } from 'xstate'
-import projectExplorerExtension from '.'
+import projectExplorerExtension from '@src/registry/extensions/projectExplorer'
 const originalElectron = window.electron
 afterEach(() => {
   window.electron = originalElectron
@@ -55,7 +63,7 @@ const projectWellFormed = createProjectForTest(
 function renderWithRouter(children: ReactNode) {
   return render(<BrowserRouter>{children}</BrowserRouter>)
 }
-async function createProjectMenuApp() {
+async function createProjectMenu() {
   const registry = new Registry()
   const commandsActor = createActor(
     createMachine({
@@ -65,8 +73,19 @@ async function createProjectMenuApp() {
     })
   ).start()
   const commands = { actor: commandsActor, send: vi.fn() }
+  const router = createRouterRegistryService()
+  router.setLocation({ ...router.getLocation(), pathname: '/file/main.kcl' })
   await registry.configure([
+    provide(routerService, router),
     projectExplorerExtension,
+    legacyProjectMenu,
+    provide(projectSession, {
+      project: signal({
+        projectIORefSignal: signal(projectWellFormed),
+        executingFileEntry: signal(undefined),
+        executingEditor: signal(null),
+      } as unknown as ZDSProject),
+    } as ProjectSessionService),
     getDesktopAppExtension,
     homeProjectsExtension,
     contribute(
@@ -94,6 +113,7 @@ async function createProjectMenuApp() {
     provide(settingsService, {
       current: signal({
         app: {
+          machineApi: { current: false },
           libraries: {
             current: [
               {
@@ -109,31 +129,10 @@ async function createProjectMenuApp() {
     provide(commandSystemService, commands as unknown as CommandSystemService),
   ])
   return {
-    app: {
-      machineManager: {
-        machines: [],
-      },
-      commands,
-      projectOperations: {
-        duplicateProject: vi.fn(async () => ({
-          path: '/projects/duplicated',
-        })),
-      },
-      projectSession: {
-        openFile: vi.fn(async () => undefined),
-      },
-      settings: {
-        actor: {},
-        useSettings: () => ({
-          app: {
-            machineApi: {
-              current: false,
-            },
-          },
-        }),
-      },
-      registry,
-    } as unknown as App,
+    app: { registry } as App,
+    Menu: registry
+      .get(appHeaderLeftItemsFacet)
+      .find((item) => item.id === 'project.menu')!.Component,
     dispose: async () => {
       commandsActor.stop()
       await registry.dispose()
@@ -143,11 +142,9 @@ async function createProjectMenuApp() {
 describe('project explorer project menu', () => {
   test('shows the contributed desktop app link on web', async () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Chrome')
-    const { app, dispose } = await createProjectMenuApp()
+    const { app, Menu, dispose } = await createProjectMenu()
     try {
-      renderWithRouter(
-        <ProjectSidebarMenu app={app} enableMenu project={projectWellFormed} />
-      )
+      renderWithRouter(<Menu app={app} className="" />)
       fireEvent.click(screen.getByTestId('project-sidebar-toggle'))
       const downloadLink = await screen.findByTestId(
         'project-menu-get-desktop-app'
@@ -166,11 +163,9 @@ describe('project explorer project menu', () => {
   })
   test('hides the contributed desktop app link on desktop', async () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Electron')
-    const { app, dispose } = await createProjectMenuApp()
+    const { app, Menu, dispose } = await createProjectMenu()
     try {
-      renderWithRouter(
-        <ProjectSidebarMenu app={app} enableMenu project={projectWellFormed} />
-      )
+      renderWithRouter(<Menu app={app} className="" />)
       fireEvent.click(screen.getByTestId('project-sidebar-toggle'))
       expect(
         screen.queryByTestId('project-menu-get-desktop-app')
@@ -183,15 +178,9 @@ describe('project explorer project menu', () => {
     'omits Duplicate project from the modeling-view menu in %s',
     async (userAgent) => {
       vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(userAgent)
-      const { app, dispose } = await createProjectMenuApp()
+      const { app, Menu, dispose } = await createProjectMenu()
       try {
-        renderWithRouter(
-          <ProjectSidebarMenu
-            app={app}
-            enableMenu
-            project={projectWellFormed}
-          />
-        )
+        renderWithRouter(<Menu app={app} className="" />)
         fireEvent.click(screen.getByTestId('project-sidebar-toggle'))
         expect(
           screen.getByRole('button', { name: /Project settings/ })
@@ -214,11 +203,9 @@ describe('project explorer project menu', () => {
         isMac: false,
       },
     } as unknown as Window['electron']
-    const { app, dispose } = await createProjectMenuApp()
+    const { app, Menu, dispose } = await createProjectMenu()
     try {
-      renderWithRouter(
-        <ProjectSidebarMenu app={app} enableMenu project={projectWellFormed} />
-      )
+      renderWithRouter(<Menu app={app} className="" />)
       fireEvent.click(screen.getByTestId('project-sidebar-toggle'))
       fireEvent.click(
         await screen.findByTestId('project-sidebar-reveal-in-file-explorer')

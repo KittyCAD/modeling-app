@@ -36,7 +36,7 @@ import {
 import {
   type AuthRegistryService,
   authService,
-} from '@src/registry/contracts/auth'
+} from '@src/lib/auth/registry/contract'
 import {
   type CommandSystemService,
   commandSystemService,
@@ -432,6 +432,9 @@ export class App implements AppSubsystems {
   }
   closeProject() {
     this.registry.optional(projectSessionService)?.closeProject()
+    this.closeLegacyProject()
+  }
+  closeLegacyProject() {
     this.disposeProjectHistoryExtensions?.()
     this.disposeProjectHistoryExtensions = undefined
     this.project?.close()
