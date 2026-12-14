@@ -827,7 +827,7 @@ export async function toMlCopilotFile(
   return {
     name: file.name,
     mimetype: file.type || 'application/octet-stream',
-    data: Array.from(new Uint8Array(data)),
+    data: Object.values(new Uint8Array(data)),
   }
 }
 
