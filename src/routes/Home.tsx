@@ -1,7 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { Announcements } from '@src/components/Announcements'
-import { AppHeader } from '@src/components/AppHeader'
+import { AppHeader } from '@src/lib/appHeader/AppHeader'
 import { useNetworkMachineStatus } from '@src/components/NetworkMachineIndicator'
 import { useProjectSearch } from '@src/components/ProjectSearchBar'
 import { Spinner } from '@src/components/Spinner'
