@@ -1,6 +1,5 @@
 import { ActionButton } from '@src/components/ActionButton'
 import type { Feature } from '@kittycad/lib'
-import { SettingRestartButton } from '@src/components/Settings/SettingRestartButton'
 import { SettingsFieldInput } from '@src/components/Settings/SettingsFieldInput'
 import { SettingsSection } from '@src/components/Settings/SettingsSection'
 import { useApp } from '@src/lib/boot'
@@ -8,7 +7,6 @@ import { getSettingsFolderPaths } from '@src/lib/desktopFS'
 import { isDesktop } from '@src/lib/isDesktop'
 import { onboardingStartPath } from '@src/lib/onboardingPaths'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
-import { PATHS } from '@src/lib/paths'
 import {
   canRevealInFileExplorer,
   canRevealPathInFileExplorer,
@@ -34,20 +32,21 @@ import {
   useOnboardingStartPending,
 } from '@src/routes/Onboarding/utils'
 import { APP_VERSION, getReleaseUrl } from '@src/routes/utils'
-import type { ForwardedRef } from 'react'
-import { forwardRef, useMemo } from 'react'
+import type { ComponentType, ForwardedRef } from 'react'
+import { forwardRef } from 'react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: settings filesystem path and hash-based highlighting (useLocation, useNavigate).
 import { useLocation, useNavigate } from 'react-router-dom'
 import { Fragment } from 'react/jsx-runtime'
 
 interface AllSettingsFieldsProps {
   searchParamTab: SettingsLevel
-  isFileSettings: boolean
+  projectPath: string | undefined
+  RestartButton?: ComponentType<{ setting: Setting<unknown> }>
 }
 
 export const AllSettingsFields = forwardRef(
   (
-    { searchParamTab, isFileSettings }: AllSettingsFieldsProps,
+    { searchParamTab, projectPath, RestartButton }: AllSettingsFieldsProps,
     scrollRef: ForwardedRef<HTMLDivElement>
   ) => {
     const app = useApp()
@@ -59,22 +58,6 @@ export const AllSettingsFields = forwardRef(
     const isOnboardingStartPending = useOnboardingStartPending()
     const hasFeature = (feature: Feature) =>
       userFeaturesContextHas(userFeaturesContext, feature, false)
-    const projectPath = useMemo(() => {
-      const filteredPathname = location.pathname
-        .replace(PATHS.FILE, '')
-        .replace(PATHS.SETTINGS, '')
-      const lastSlashIndex = filteredPathname.lastIndexOf(
-        // This is slicing off any remaining browser path segments,
-        // so we don't use window.electron.sep here
-        '/'
-      )
-      const projectPath =
-        isFileSettings && isDesktop()
-          ? decodeURIComponent(filteredPathname.slice(lastSlashIndex + 1))
-          : undefined
-
-      return projectPath
-    }, [location.pathname, isFileSettings])
     const canRevealSettingsFolder =
       searchParamTab === 'project'
         ? canRevealPathInFileExplorer(
@@ -166,7 +149,7 @@ export const AllSettingsFields = forwardRef(
                           settingsLevel={searchParamTab}
                           setting={setting}
                         />
-                        <SettingRestartButton setting={setting} />
+                        {RestartButton && <RestartButton setting={setting} />}
                       </SettingsSection>
                     )
                   })}
