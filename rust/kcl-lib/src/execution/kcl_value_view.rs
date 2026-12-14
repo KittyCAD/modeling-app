@@ -399,6 +399,7 @@ impl From<KclValue> for KclValueView {
             KclValue::NamedView { value } => Self::NamedView {
                 value: json_view(&value),
             },
+            KclValue::Block { .. } => Self::Block {},
             KclValue::Sheet { value } => Self::Sheet {
                 value: Box::new(sheet_view(&value)),
             },
