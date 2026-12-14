@@ -14,11 +14,12 @@ type HeaderContent = Pick<AppHeaderItem, 'id' | 'order'> & {
 }
 
 const itemClassName =
-  'relative inline-flex h-7 min-w-7 items-center justify-center gap-1 rounded-md border b-4 bg-2 px-1 text-default hover:bg-3 focus-visible:outline-appForeground active:border-primary disabled:cursor-default disabled:opacity-70'
+  'relative inline-flex h-7 min-w-7 items-center justify-center gap-1 rounded-md border border-chalkboard-30 bg-chalkboard-10/80 px-1 text-chalkboard-100 hover:border-chalkboard-40 hover:bg-chalkboard-10 dark:border-chalkboard-70 dark:bg-chalkboard-100/50 dark:text-chalkboard-10 dark:hover:border-chalkboard-60 dark:hover:bg-chalkboard-100 focus-visible:outline-appForeground active:border-primary disabled:cursor-default disabled:opacity-70'
 
 function renderAppHeaderItems(
   items: readonly AppHeaderItem[],
-  hostItems: readonly HeaderContent[]
+  hostItems: readonly HeaderContent[],
+  itemClassName: string
 ) {
   return [
     ...hostItems,
@@ -53,16 +54,21 @@ export const AppHeader = ({
           {
             id: 'app.title',
             content: !enableMenu && (
-              <span className="hidden self-center px-2 text-sm lg:block">
+              <span
+                className="hidden self-center px-2 select-none cursor-default text-sm text-chalkboard-110 dark:text-chalkboard-20 whitespace-nowrap lg:block"
+                data-testid="project-name"
+              >
                 {APP_NAME}
               </span>
             ),
           },
-        ]
+        ],
+        'self-center'
       )}
       end={renderAppHeaderItems(
         app.registry.observe(appHeaderEndItemsFacet).value,
-        []
+        [],
+        itemClassName
       )}
       className={className}
       style={style}
