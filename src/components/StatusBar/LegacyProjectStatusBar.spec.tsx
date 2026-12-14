@@ -1,11 +1,14 @@
 import { OpenedProject } from '@src/components/OpenedProject'
 import { App } from '@src/lib/app'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
+import { routerService } from '@src/registry/contracts/router'
 import type * as Layout from '@src/lib/layout'
 import type * as Onboarding from '@src/routes/Onboarding/utils'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import { createTestWasmRegistryItem, loadWasm } from '@src/unitTestUtils'
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -21,7 +24,10 @@ vi.mock('@src/lib/boot', () => ({
   useSingletons: () => app.singletons,
 }))
 
-// Mount the real file-route shell without starting the Modeling canvas.
+// Mount the real file-route shell without starting the Modeling canvas or its selection controls.
+vi.mock('@src/registry/extensions/engineScene/SelectionFilterControls', () => ({
+  SelectionFilterControls: () => null,
+}))
 vi.mock('@src/lib/layout', async (original) => ({
   ...(await original<typeof Layout>()),
   LayoutRootNode: () => null,
@@ -56,12 +62,14 @@ it('keeps the legacy footer controls and opens Settings in the same file route',
   const root = `/tmp/legacy-footer-${crypto.randomUUID()}`
   const file = fsZds.join(root, 'main.kcl')
   const fileRoute = '/file/' + encodeURIComponent(file)
+  await app.registryReady
   const router = createMemoryRouter(
     [
       {
         path: '/file/:id',
         element: (
           <>
+            <RouterServiceSync router={app.registry.required(routerService)} />
             <OpenedProject />
             <Outlet />
           </>
@@ -72,7 +80,6 @@ it('keeps the legacy footer controls and opens Settings in the same file route',
     { initialEntries: [fileRoute + '?pool=existing'] }
   )
   try {
-    await app.registryReady
     await vi.waitFor(() =>
       expect(app.settings.actor.getSnapshot().matches('idle')).toBe(true)
     )
@@ -85,13 +92,22 @@ it('keeps the legacy footer controls and opens Settings in the same file route',
       })
     )
     const project = app.project
-    expect(project).toBeDefined()
+    if (!project) throw new Error('Expected an open project')
+    await project.openEditor(file, app.singletons.kclManager)
     render(<RouterProvider router={router} />)
 
     const footer = within(screen.getByRole('contentinfo'))
     expect(footer.getByTestId('environment-subdomain-bar')).toBeVisible()
     fireEvent.click(footer.getByRole('button', { name: /Help and resources/ }))
     expect(footer.getByRole('link', { name: 'Report a bug' })).toBeVisible()
+    fireEvent.click(footer.getByRole('button', { name: 'Keyboard shortcuts' }))
+    expect(
+      await screen.findByRole('heading', { name: 'File settings' })
+    ).toBeVisible()
+    expect(router.state.location.pathname).toBe(fileRoute + '/settings')
+    expect(router.state.location.search).toBe('?tab=keybindings')
+    expect(app.project).toBe(project)
+    await act(() => router.navigate(-1))
     fireEvent.click(footer.getByTestId('settings-link'))
     expect(
       await screen.findByRole('heading', { name: 'File settings' })

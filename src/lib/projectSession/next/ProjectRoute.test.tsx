@@ -214,7 +214,7 @@ describe('project screen', () => {
     '/project/cloud-id?pool=existing',
     '/local/%2Fprojects%2FBracket?pool=existing',
   ])(
-    'keeps the project, editor, and history when account settings opens in %s',
+    'keeps the project, editor, and history when settings opens from the account or Help menu in %s',
     async (path) => {
       const initial = new URL(path, 'https://app.zoo.dev')
       const projects = services.required(projectSessionService)
@@ -256,11 +256,12 @@ describe('project screen', () => {
       const view = codeSurface(editors, editor)
       const destroy = vi.spyOn(view, 'destroy')
       try {
-        for (const [item, tab] of [
-          ['User settings', 'user'],
-          ['Keyboard shortcuts', 'keybindings'],
+        for (const [menu, item, tab] of [
+          ['user-sidebar-toggle', 'User settings', 'user'],
+          ['user-sidebar-toggle', 'Keyboard shortcuts', 'keybindings'],
+          ['help-button', 'Keyboard shortcuts', 'keybindings'],
         ] as const) {
-          fireEvent.click(screen.getByTestId('user-sidebar-toggle'))
+          fireEvent.click(screen.getByTestId(menu))
           fireEvent.click(
             screen.getByRole('button', { name: new RegExp(item) })
           )
