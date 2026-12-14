@@ -1,10 +1,10 @@
 import type { Command } from '@src/lib/commandTypes'
 import { EXPORT_MODEL_ICON, EXPORT_MODEL_LABEL } from '@src/lib/constants'
 
-export const modelActions = ['Export', 'Make'] as const
-export type ModelAction = (typeof modelActions)[number]
+export const modelExportActions = ['Export', 'Make'] as const
+export type ModelExportAction = (typeof modelExportActions)[number]
 
-export const modelActionMetadata = {
+export const modelExportActionMetadata = {
   Export: {
     displayName: EXPORT_MODEL_LABEL,
     description: 'Export the current model.',
@@ -18,7 +18,7 @@ export const modelActionMetadata = {
   },
 } as const
 
-export interface ModelingActionTarget {
-  canRun: (action: ModelAction) => boolean
-  prepare: (action: ModelAction) => Command | undefined
+export interface ModelExportTarget {
+  canRun: (action: ModelExportAction) => boolean
+  prepare: (action: ModelExportAction) => Command | undefined
 }

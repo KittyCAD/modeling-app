@@ -1,4 +1,4 @@
-import { modelActionMetadata } from '@src/lib/kcl/modeling/modelActions'
+import { modelExportActionMetadata } from '@src/lib/kcl/modeling/modelExportActions'
 import type {
   AxisDirectionPair,
   EntityType,
@@ -455,7 +455,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     },
   ],
   Export: {
-    ...modelActionMetadata.Export,
+    ...modelExportActionMetadata.Export,
     forceCommandBar: true,
     needsReview: true,
     args: {
@@ -632,7 +632,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
   },
   Make: {
     hide: 'web',
-    ...modelActionMetadata.Make,
+    ...modelExportActionMetadata.Make,
     needsReview: true,
     args: {
       machine: {

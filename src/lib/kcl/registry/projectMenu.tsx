@@ -10,10 +10,10 @@ import {
 } from '@src/lib/editors/registry/contract'
 import type { ModelingBehaviorHost } from '@src/lib/kcl/modeling/behavior'
 import {
-  modelActions,
-  modelActionMetadata,
-  type ModelAction,
-} from '@src/lib/kcl/modeling/modelActions'
+  modelExportActions,
+  modelExportActionMetadata,
+  type ModelExportAction,
+} from '@src/lib/kcl/modeling/modelExportActions'
 import { getRelativePathIfContained } from '@src/lib/paths'
 import {
   type ProjectMenuItem,
@@ -56,7 +56,7 @@ export const modelingViewActions = factory({
       return entry &&
         !entry.projectLifetime.aborted &&
         editors.current.value?.views.value.includes(view)
-        ? entry.behavior.presentation.value?.modelActions
+        ? entry.behavior.presentation.value?.modelExportActions
         : undefined
     }
     function focusedTarget() {
@@ -68,9 +68,9 @@ export const modelingViewActions = factory({
       isDesktop() &&
       !!settings.settingsService.current.value?.current.value.app.machineApi
         .currentSignal.value
-    const commandItems = modelActions.map((action) => {
+    const commandItems = modelExportActions.map((action) => {
       const command: Command = {
-        ...modelActionMetadata[action],
+        ...modelExportActionMetadata[action],
         name: action,
         groupId: 'modeling',
         scopes: [MODE_MODELING_COMMAND_SCOPE],
@@ -92,7 +92,9 @@ export const modelingViewActions = factory({
         { key: commandKey(command) }
       )
     })
-    function MenuItem(props: ProjectMenuItemProps & { action: ModelAction }) {
+    function MenuItem(
+      props: ProjectMenuItemProps & { action: ModelExportAction }
+    ) {
       useSignals()
       const available = (editors.current.value?.views.value ?? []).filter(
         (view) =>
@@ -102,7 +104,7 @@ export const modelingViewActions = factory({
         return !!modelTarget(view)?.canRun(props.action)
       }
       return (
-        <ModelActionMenuItem
+        <ModelExportActionMenuItem
           {...props}
           views={available}
           canRun={canRun}
@@ -161,7 +163,7 @@ export const modelingViewActions = factory({
   },
 })
 
-export function ModelActionMenuItem({
+export function ModelExportActionMenuItem({
   action,
   session,
   className,
@@ -169,7 +171,7 @@ export function ModelActionMenuItem({
   run,
   canRun,
 }: Pick<ProjectMenuItemProps, 'session' | 'className'> & {
-  action: ModelAction
+  action: ModelExportAction
   views: readonly EditorViewInstance[]
   run: (view: EditorViewInstance) => void
   canRun: (view: EditorViewInstance) => boolean

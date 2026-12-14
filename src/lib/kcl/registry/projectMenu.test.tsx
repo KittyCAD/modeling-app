@@ -97,7 +97,7 @@ async function setup() {
         Component: () => null,
         pickingEnabled: signal(false),
         attachCommands: () => () => {},
-        modelActions: { canRun: () => ready.value, prepare },
+        modelExportActions: { canRun: () => ready.value, prepare },
       } satisfies ModelingBehaviorPresentation),
       error: signal(undefined),
       closeDialog: () => {},

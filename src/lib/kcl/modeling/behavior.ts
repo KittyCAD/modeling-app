@@ -1,5 +1,5 @@
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
-import type { ModelingActionTarget } from '@src/lib/kcl/modeling/modelActions'
+import type { ModelExportTarget } from '@src/lib/kcl/modeling/modelExportActions'
 import type { ComponentType } from 'react'
 import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
 import type {
@@ -40,7 +40,7 @@ export interface ModelingBehaviorContext {
 export interface ModelingBehaviorPresentation {
   Component: ComponentType
   pickingEnabled: ReadonlySignal<boolean>
-  modelActions?: ModelingActionTarget
+  modelExportActions?: ModelExportTarget
   selectionActions?: ReadonlySignal<ModelingSelectionActions>
   attachCommands: (viewport: HTMLElement) => () => void
 }

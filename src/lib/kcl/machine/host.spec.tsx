@@ -1399,7 +1399,7 @@ it('uses the shared Render action and follows its remapped or unbound shortcut i
 it('closes the palette when the prepared export loses its Modeling owner', async () => {
   const view = await openMachineTestView()
   try {
-    const command = view.owner.modelActions.prepare('Export')
+    const command = view.owner.modelExportActions.prepare('Export')
     assert(command)
     view.commandEnv.commands.send({ type: 'Open' })
     view.commandEnv.commands.send({ type: 'Select command', data: { command } })
@@ -1411,7 +1411,7 @@ it('closes the palette when the prepared export loses its Modeling owner', async
     expect(view.commandEnv.commands.actor.getSnapshot().matches('Closed')).toBe(
       true
     )
-    expect(view.owner.modelActions.prepare('Export')).toBeUndefined()
+    expect(view.owner.modelExportActions.prepare('Export')).toBeUndefined()
   } finally {
     await view.dispose()
   }
@@ -1426,7 +1426,7 @@ it('keeps model export available in a read-only project without enabling editing
     await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
     const owner = host.owner.peek()
     assert(owner)
-    const command = owner.modelActions.prepare('Export')
+    const command = owner.modelExportActions.prepare('Export')
     assert(command)
     expect(command.disabled).toBe(false)
     expect(
@@ -1479,7 +1479,7 @@ it('retires an active interaction when editing becomes read-only and reopens onl
     expect(
       exportOwner.commandDefinitions.peek().every((command) => command.disabled)
     ).toBe(true)
-    expect(exportOwner.modelActions.canRun('Export')).toBe(true)
+    expect(exportOwner.modelExportActions.canRun('Export')).toBe(true)
     view.view.editor.readOnly.value = false
     await vi.waitFor(() => {
       expect(host.owner.peek()).toBeDefined()

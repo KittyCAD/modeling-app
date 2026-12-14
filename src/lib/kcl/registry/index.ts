@@ -87,7 +87,7 @@ import { getResolvedTheme, Themes } from '@src/lib/theme'
 export const kclEditorsExtension = factory({
   key: 'kcl',
   dependencies: {
-    modelActions: modelingViewActions,
+    modelExportActions: modelingViewActions,
     camera: cameraCommands,
     render: renderCommands,
     nativeSettings: kclExecutionSettingsFactory,
@@ -102,7 +102,7 @@ export const kclEditorsExtension = factory({
     modelingInput,
   },
   create: ({
-    modelActions,
+    modelExportActions,
     camera,
     render,
     nativeSettings,
@@ -329,7 +329,7 @@ export const kclEditorsExtension = factory({
       const opening =
         projectsInput.projectSessionService.current.value?.currentSession.peek()
       if (opening)
-        onDispose(modelActions.attach(instance, opening.signal, behavior))
+        onDispose(modelExportActions.attach(instance, opening.signal, behavior))
       onDispose(() => {
         behavior.dispose().catch(reportRejection)
       })

@@ -28,9 +28,9 @@ import {
 } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { createMachineCommand } from '@src/lib/createMachineCommand'
 import type {
-  ModelingActionTarget,
-  ModelAction,
-} from '@src/lib/kcl/modeling/modelActions'
+  ModelExportTarget,
+  ModelExportAction,
+} from '@src/lib/kcl/modeling/modelExportActions'
 import { isDesktop } from '@src/lib/isDesktop'
 import { modelingStdLibCommandSummary } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
 import { createMachineCommands } from '@src/lib/registerMachineCommands'
@@ -297,17 +297,17 @@ export async function openMachineModelingOwner(
       context.sourceRunning.value ||
       model.isExecutingSignal.value ||
       !scene.isConnected()
-    const canRunModelAction = (action: ModelAction) =>
+    const canRunModelExportAction = (action: ModelExportAction) =>
       !commandsBlocked() &&
       modelingSnapshot.value.matches('idle') &&
       (action === 'Export' ||
         (isDesktop() &&
           machineApiEnabled.value &&
           Boolean(deps.machineManager.machines.length)))
-    const modelActions: ModelingActionTarget = {
-      canRun: canRunModelAction,
+    const modelExportActions: ModelExportTarget = {
+      canRun: canRunModelExportAction,
       prepare: (action) => {
-        if (!canRunModelAction(action)) return
+        if (!canRunModelExportAction(action)) return
         const command = createMachineCommand<
           typeof modelingMachine,
           ModelingCommandSchema
@@ -316,7 +316,7 @@ export async function openMachineModelingOwner(
           groupId: 'modeling',
           state: modelingSnapshot.peek(),
           send: (event: Parameters<typeof actor.send>[0]) => {
-            if (canRunModelAction(action)) actor.send(event)
+            if (canRunModelExportAction(action)) actor.send(event)
           },
           actor,
           commandBarConfig: modelingMachineCommandConfig,
@@ -512,7 +512,7 @@ export async function openMachineModelingOwner(
       commands,
       commandSource,
       commandDefinitions,
-      modelActions,
+      modelExportActions,
       toolbarConfig: buildToolbarConfig(commands, {
         showExperimentalFeatures: deps.userFeatures.has(
           EXPERIMENTAL_POINT_AND_CLICK_FLAG,

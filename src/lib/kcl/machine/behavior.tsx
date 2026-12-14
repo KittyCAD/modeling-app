@@ -27,7 +27,7 @@ export function machinePresentation(
     pickingEnabled: computed(
       () => !owner.modelingSnapshot.value.matches('sketchSolveMode')
     ),
-    modelActions: owner.modelActions,
+    modelExportActions: owner.modelExportActions,
     selectionActions: computed(() => modelingSelectionActions(owner, context)),
     attachCommands: (viewport: HTMLElement) =>
       bindModelingCommandFocus(
