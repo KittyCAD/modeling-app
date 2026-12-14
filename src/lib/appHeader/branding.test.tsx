@@ -1,5 +1,5 @@
 import { APP_NAME } from '@src/lib/constants'
-import { AppHeader } from '@src/lib/appHeader/registry/AppHeader'
+import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
 import accountMenu from '@src/lib/auth/registry/accountMenu'
 import appLogoExtension from '@src/lib/appLogo/registry'
@@ -36,7 +36,7 @@ it('can omit or replace the logo without removing header identity or account act
   ])
   render(
     <MemoryRouter>
-      <AppHeader />
+      <LegacyAppHeader />
     </MemoryRouter>
   )
   expect(

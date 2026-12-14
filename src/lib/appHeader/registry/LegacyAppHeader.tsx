@@ -1,17 +1,14 @@
-import {
-  AppHeader as Header,
-  type AppHeaderProps,
-} from '@src/lib/appHeader/AppHeader'
+import { AppHeader, type AppHeaderProps } from '@src/lib/appHeader/AppHeader'
 import {
   appHeaderStartItemsFacet,
   appHeaderEndItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
 import { useApp } from '@src/lib/boot'
 
-export function AppHeader(props: AppHeaderProps) {
+export function LegacyAppHeader(props: AppHeaderProps) {
   const { registry } = useApp()
   return (
-    <Header
+    <AppHeader
       {...props}
       items={{
         start: registry.observe(appHeaderStartItemsFacet),

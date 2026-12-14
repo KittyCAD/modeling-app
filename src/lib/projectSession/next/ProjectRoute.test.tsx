@@ -1,5 +1,5 @@
 import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
-import { AppHeader } from '@src/lib/appHeader/registry/AppHeader'
+import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
@@ -352,7 +352,7 @@ describe('project screen', () => {
     openProject('Bracket')
     render(
       <MemoryRouter>
-        <AppHeader />
+        <LegacyAppHeader />
       </MemoryRouter>
     )
 
