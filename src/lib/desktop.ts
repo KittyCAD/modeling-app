@@ -50,6 +50,7 @@ import type { FileEntry, FileMetadata, Project } from '@src/lib/project'
 import {
   getDefaultDirectoryProjectLibraryPath,
   isProjectLibrarySettings,
+  shouldHideEmptyProject,
 } from '@src/lib/projectLibraries'
 import {
   getCloudProjectIdFromProjectTomlContents,
@@ -451,13 +452,7 @@ export async function listProjects(
       wasmInstance
     )
 
-    if (
-      project.kcl_file_count === 0 &&
-      !project.title &&
-      !project.projectId &&
-      project.readWriteAccess &&
-      canReadWriteProjectDirectory
-    ) {
+    if (shouldHideEmptyProject(project, canReadWriteProjectDirectory)) {
       continue
     }
 
