@@ -9,7 +9,7 @@ More rendering options and modes will be introduced as needed.
 ## Crate CLI
 The crate includes a binary you can run.
 ```sh
-cargo run -p glb-render --bin glb-render -- model.glb 1024 1024
+cargo run -p cpu-renderer --bin render -- model.glb 1024 1024
 ```
 Will yield 2 images.
 - x-ray view of NURBS edges only
