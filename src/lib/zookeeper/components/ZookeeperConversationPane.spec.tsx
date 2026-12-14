@@ -312,6 +312,32 @@ describe('ZookeeperConversationPane', () => {
     }
   })
 
+  test('routes mini requests locally in a Vercel preview', async () => {
+    vi.stubEnv('MODE', 'production')
+    vi.stubEnv('VERCEL_ENV', 'preview')
+    try {
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+        </MemoryRouter>
+      )
+
+      act(() =>
+        latestConversationProps().onProcess(
+          'mini: Extrude this sketch 20mm',
+          'auto',
+          []
+        )
+      )
+      await waitFor(() => expect(suggestLocalKclEdit).toHaveBeenCalled())
+      expect(latestConversationProps().localPilotEnabled).toBe(true)
+      expect(fake.sendOrQueue).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   test('keeps a mini edit from applying after the active file changes', async () => {
     vi.stubEnv('MODE', 'development')
     try {

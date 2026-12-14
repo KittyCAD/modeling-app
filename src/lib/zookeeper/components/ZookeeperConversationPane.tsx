@@ -64,7 +64,8 @@ export const ZookeeperConversationPane = (props: {
   const controller = props.controller
   const actor = controller.actor
   const localPilotEnabled =
-    import.meta.env.MODE === 'development' && isDesktop()
+    (import.meta.env.MODE === 'development' && isDesktop()) ||
+    import.meta.env.VERCEL_ENV === 'preview'
 
   useEffect(() => {
     setIsConfirmingClearChat(false)

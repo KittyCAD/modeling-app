@@ -116,7 +116,7 @@ export default defineConfig(({ command, mode }) => {
         },
         { find: '@rust', replacement: '/rust' },
         { find: '@e2e', replacement: '/e2e' },
-        ...(mode === 'development'
+        ...(mode === 'development' || process.env.VERCEL_ENV === 'preview'
           ? []
           : [
               {

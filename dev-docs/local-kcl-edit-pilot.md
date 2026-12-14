@@ -1,8 +1,9 @@
 # Local KCL edit pilot
 
 This research draft routes `mini:` requests in the Zookeeper panel to a local
-KCL-writing model in Desktop development builds. Prompts without the prefix
-use the existing Zookeeper path. There is no learned router in this draft.
+KCL-writing model in Desktop development builds and Vercel branch previews.
+Prompts without the prefix use the existing Zookeeper path. There is no
+learned router in this draft.
 
 The local model receives the active KCL file, selected KCL references, and the
 request. It returns one new KCL variable assignment. ZDS only resolves the
@@ -106,16 +107,24 @@ across agent calls. Opik costs are estimates, not billing records.
 
 ## Rollout limits
 
-This remains a development-only research path. The first 1.12 GB model
-download, CPU time, memory use, and local cache are material costs. Inference
+This remains a preview-only research path. To test the deployment from
+[PR #15475](https://github.com/KittyCAD/modeling-app/pull/15475), open the
+Vercel preview, select an edge, face, or sketch profile, and send a compatible
+`mini:` request in the Zookeeper panel. The first request downloads the model;
+subsequent requests reuse the browser cache. A request without `mini:` uses
+Zookeeper. Color changes are outside this KCL-writing pilot.
+
+The first 1.12 GB model download, CPU time, memory use, and local cache are
+material costs. Inference
 uses a 4,096-token context and a 5,000-character input guard, but the longer
 probe shows a substantial latency increase before that guard. The
 model can still return syntactically valid KCL that misses the user's intent,
 and mock execution cannot prove that real geometry will succeed. Real-world
 selected-edge grounding, larger files, multi-step edits, and ambiguous
 requests need separate held-out evaluation before considering broader use.
-The production renderer replaces the model module with an unavailable stub,
-so its model runtime and adapter are not bundled into production builds.
+Production web and renderer builds replace the model module with an unavailable
+stub, so its model runtime and adapter are not bundled into production builds.
 
 No public [Zookeeper documentation](https://zoo.dev/docs/zoo-design-studio/zookeeper)
-needs updating while this route is restricted to Desktop development builds.
+needs updating while this route is restricted to development and branch
+preview builds.
