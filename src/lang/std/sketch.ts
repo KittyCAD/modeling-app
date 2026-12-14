@@ -3793,13 +3793,13 @@ function getValuesForXYFns(arg: Expr):
       tag?: Expr
     }
   | Error {
-  if (arg.type === 'ArrayExpression') {
+  if (arg.type === 'ArrayExpression' && arg.elements.length === 2) {
     return { val: [arg.elements[0], arg.elements[1]] }
   }
   if (arg.type === 'ObjectExpression') {
     const to = arg.properties.find((p) => p.key.name === 'to')?.value
     const tag = arg.properties.find((p) => p.key.name === 'tag')?.value
-    if (to?.type === 'ArrayExpression') {
+    if (to?.type === 'ArrayExpression' && to.elements.length === 2) {
       const [x, y] = to.elements
       return { val: [x, y], tag }
     }
