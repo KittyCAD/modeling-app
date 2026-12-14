@@ -123,3 +123,17 @@ x = 1 | 2
 Program(VariableDeclaration(VariableDefinition,
                             Equals,
                             BinaryExpression(Number, LogicOp, Number)))
+
+# type ascription binds to an operand
+
+point = { x = -offset: number + 42: number }: Point
+
+==>
+
+Program(VariableDeclaration(VariableDefinition, Equals,
+  AscribedExpression(
+    ObjectExpression(ObjectProperty(PropertyName, Equals,
+      BinaryExpression(
+        UnaryExpression(UnaryOp(AddOp), AscribedExpression(VariableName, TypeName)),
+        AddOp, AscribedExpression(Number, TypeName)))),
+    TypeName)))
