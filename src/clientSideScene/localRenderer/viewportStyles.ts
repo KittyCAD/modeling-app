@@ -33,7 +33,9 @@ const PHOSPHOR_OLIVE = new Color(0x7a8a55)
 /** Anti-aliased grid line strength for a coordinate in grid cells, about one pixel wide. */
 function gridLine(cells: Node<'float'>) {
   const distance = abs(fract(cells.sub(0.5)).sub(0.5))
-  const width = fwidth(cells)
+  // A face of constant coordinate has zero width, and smoothstep is undefined
+  // when its edges are equal.
+  const width = max(fwidth(cells), 1e-6)
   return float(1).sub(smoothstep(width.mul(0.5), width.mul(1.5), distance))
 }
 
