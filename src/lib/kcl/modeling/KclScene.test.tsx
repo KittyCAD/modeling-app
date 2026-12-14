@@ -2,16 +2,76 @@ import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import { beforeAll, expect, it, vi } from 'vitest'
 vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
-  LocalWebGPUSceneView: () => null,
+  LocalWebGPUSceneView: ({
+    onModelPresented,
+  }: {
+    onModelPresented?: () => void
+  }) => (
+    <button data-testid="present-live-frame" onClick={onModelPresented}>
+      Present frame
+    </button>
+  ),
+}))
+vi.mock('@src/lib/kcl/modeling/SavedKclViewport', () => ({
+  SavedKclViewport: () => <div data-testid="saved-scene-viewport" />,
 }))
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import type { ActiveSelectionItem } from '@src/lib/kcl/modeling/selection'
 import type { ModelingStatusItem } from '@src/lib/kcl/registry/contract'
+import type { SavedKclSceneOpening } from '@src/lib/kcl/modeling/savedScene'
+import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 
 beforeAll(async () => {
   // Keep the cold import of the real status controls outside DOM query timeouts.
   await import('@src/lib/kcl/modeling/statusItemViews')
+})
+
+it('keeps the same saved viewport mounted until the live renderer presents', () => {
+  const view = modelingTestContext('local')
+  view.context.session.resource.value = {
+    ...view.resource,
+    localHost: {} as LocalRendererHost,
+  }
+  const scene = {
+    glb: new ArrayBuffer(20),
+    artifacts: new Map(),
+    filenames: {},
+  }
+  const state = signal<SavedKclSceneOpening['state']['value']>({
+    type: 'saved',
+    scene,
+  })
+  view.context.savedScene = {
+    preferences: view.resource.preferences,
+    revealSource: vi.fn(async () => {}),
+    opening: {
+      state,
+      isCurrent: () => state.peek().type === 'saved',
+      canRetain: () => true,
+      entrypoint: '/project/main.kcl',
+      root: '/project',
+      fallBack: () => {
+        state.value = { type: 'live', previousScene: scene }
+      },
+      releasePreview: () => {
+        state.value = { type: 'live' }
+      },
+      dispose: vi.fn(),
+      firstFrame: vi.fn(),
+    },
+  }
+  try {
+    render(<KclScene context={view.context} />)
+    const saved = screen.getByTestId('saved-scene-viewport')
+    expect(screen.queryByTestId('present-live-frame')).not.toBeInTheDocument()
+    act(() => view.context.savedScene?.opening.fallBack())
+    expect(screen.getByTestId('saved-scene-viewport')).toBe(saved)
+    fireEvent.click(screen.getByTestId('present-live-frame'))
+    expect(screen.queryByTestId('saved-scene-viewport')).not.toBeInTheDocument()
+  } finally {
+    view.dispose()
+  }
 })
 
 it('keeps selection across remounts and clears it from the owning view status bar', async () => {

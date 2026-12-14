@@ -22,6 +22,9 @@ import type { KclViewExecution } from '@src/lib/kcl/modeling/viewExecution'
 import type { CameraShortcutHints } from '@src/lib/cameraViewCommands'
 import type { AttachCameraViewport } from '@src/lib/kcl/modeling/cameraCommands'
 import type { KclSession } from '@src/lib/kcl/modeling/session'
+import type { SavedKclSceneOpening } from '@src/lib/kcl/modeling/savedScene'
+import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/behavior'
+import type { ScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { createMeasurementToolService } from '@src/registry/extensions/engineScene/measurementToolService'
@@ -93,6 +96,11 @@ export interface ModelingViewRuntime extends ModelingViewContext {
   viewExecution: KclViewExecution
   interactions: ReturnType<typeof createModelingInteractions>
   behavior: Pick<ModelingBehaviorHost, 'presentation' | 'error'>
+  savedScene?: {
+    opening: SavedKclSceneOpening
+    preferences: ScenePresentationPreferences
+    revealSource: (location: ModelingSourceLocation) => Promise<void>
+  }
 }
 export interface ModelingStatusItem {
   id: string

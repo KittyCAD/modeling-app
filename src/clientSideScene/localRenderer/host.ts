@@ -6,6 +6,14 @@ import type { ConnectionManager } from '@src/lib/engineConnection/connectionMana
 import type RustContext from '@src/lib/rustContext'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 
+export interface LocalSavedModel {
+  readonly glb: ArrayBuffer
+  readonly artifacts: ArtifactGraph
+  onFirstFrame: () => void
+  onFinished: () => void
+  onSelect?: (entityId: string | null) => void
+}
+
 /** Execution and interaction inputs consumed by the local presentation, independent of editor ownership. */
 export interface LocalRendererHost {
   readonly executionEvents: Pick<

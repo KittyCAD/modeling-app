@@ -14,7 +14,8 @@ export function acquireKclExecutionPolicy(
   capability: KclExecutionCapability,
   view: KclViewExecution,
   automatic: () => boolean,
-  readRevision: () => unknown
+  readRevision: () => unknown,
+  needsLiveModel: () => boolean = () => true
 ) {
   const release = acquireAutomaticExecution(executor, capability, automatic)
   // Opening a model is an explicit initial request, including when automatic rendering is disabled.
@@ -22,6 +23,7 @@ export function acquireKclExecutionPolicy(
   if (!initial.completed && !initial.running) void executor.run(capability)
   let previous: { completed: symbol; revision: unknown } | undefined
   const stop = effect(() => {
+    if (!needsLiveModel()) return
     const source = executor.result(capability).value
     const enabled = automatic()
     const revision = readRevision()

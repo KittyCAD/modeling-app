@@ -28,6 +28,7 @@ import type {
   Revision,
 } from '@src/lib/cloudProjects/runtime/types'
 import { isArray } from '@src/lib/utils'
+import { validate as isUuid } from 'uuid'
 
 /** HTTP failure returned by the cloud API request boundary. */
 export class CloudApiError extends CloudStorageError {
@@ -250,18 +251,29 @@ export async function getRemoteProject(
   projectId: string,
   options: ProjectDetailOptions = {}
 ): Promise<RemoteProject> {
-  const { scene, ...detail } = await projectDetailCall(
-    config,
-    options,
-    (client) => projects.get_project({ client, id: projectId })
+  const detail = await projectDetailCall(config, options, (client) =>
+    projects.get_project({ client, id: projectId })
   )
+  return normalizeProjectDetail(detail, options.includeScene)
+}
+
+function normalizeProjectDetail(
+  {
+    scene,
+    summary,
+    ...detail
+  }: Omit<RemoteProject, 'scene'> & {
+    summary?: unknown
+    scene?: unknown
+  },
+  includeScene = false
+): RemoteProject {
   // The API preview wraps the project summary, while the released SDK expects
   // the flat response. Preserve the runtime shape on either API environment.
-  const project =
-    'summary' in detail && isRemoteProjectSummary(detail.summary)
-      ? { ...detail.summary, files: detail.files }
-      : detail
-  const savedScene = options.includeScene
+  const project = isRemoteProjectSummary(summary)
+    ? { ...summary, files: detail.files }
+    : detail
+  const savedScene = includeScene
     ? sceneForRevision(scene, project.revision)
     : undefined
   return savedScene ? { ...project, scene: savedScene } : project
@@ -294,6 +306,63 @@ export async function getRemoteProjectVersion(
         ? sceneForRevision(version.scene, version.id)
         : undefined,
   }
+}
+
+export async function downloadRemoteProjectScene(
+  config: CloudApiConfig,
+  projectId: string,
+  scene: RemoteProjectScene,
+  signal: AbortSignal
+) {
+  const { version_id, glb_artifact_id, artifact_graph_id } = scene
+  if (
+    ![projectId, version_id, glb_artifact_id, artifact_graph_id].every(isUuid)
+  )
+    return Promise.reject(new Error('Invalid saved scene artifact IDs.'))
+
+  // One cancellation owns both HTTP bodies, including on a partial failure.
+  const download = new AbortController()
+  const requestSignal = AbortSignal.any([signal, download.signal])
+  return cloudCall(
+    config,
+    async (client) => {
+      const fetch = client.fetch
+      if (!fetch || !client.baseUrl)
+        return Promise.reject(new Error('The cloud API client is unavailable.'))
+      const read = async (id: string) => {
+        const response = await fetch(
+          `${client.baseUrl}/user/projects/${projectId}/versions/${version_id}/artifacts/${id}/contents`,
+          {
+            method: 'GET',
+            headers: client.token
+              ? { Authorization: `Bearer ${client.token}` }
+              : {},
+          }
+        )
+        if (!response.ok)
+          return Promise.reject(
+            new CloudApiError(
+              response.status,
+              'Could not read the saved scene artifact.'
+            )
+          )
+        return response
+      }
+      try {
+        const [glb, graph] = await Promise.all([
+          read(glb_artifact_id).then((response) => response.arrayBuffer()),
+          read(artifact_graph_id).then(
+            async (response): Promise<unknown> => response.json()
+          ),
+        ])
+        requestSignal.throwIfAborted()
+        return { glb, graph }
+      } finally {
+        download.abort()
+      }
+    },
+    { signal: requestSignal }
+  )
 }
 
 export async function getRemoteProjectThumbnailUrl(
@@ -411,9 +480,10 @@ export async function createRemoteProject(
   } = {}
 ) {
   const uploadFiles = buildProjectUploadFiles(projectPath, files, options)
-  return cloudCall(config, (client) =>
+  const detail = await cloudCall(config, (client) =>
     projects.create_project({ client, files: uploadFiles })
   )
+  return normalizeProjectDetail(detail)
 }
 
 export async function updateRemoteProject({
@@ -446,9 +516,10 @@ export async function updateRemoteProject({
     publicationMetadata,
     deletedPaths,
   })
-  return cloudCall(config, (client) =>
+  const detail = await cloudCall(config, (client) =>
     projects.update_project({ client, id: project.id, files: uploadFiles })
   )
+  return normalizeProjectDetail(detail)
 }
 
 type BuildProjectFormDataOptions = {

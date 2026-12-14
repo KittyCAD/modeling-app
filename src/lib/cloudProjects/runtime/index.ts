@@ -51,11 +51,20 @@ export interface CloudSaveState {
 interface OpenCloudProject {
   remote: RemoteProject
   owner: string | undefined
+  baseUrl: string | undefined
+  sceneCheckedAt?: number
   acknowledgedPaths: Set<string>
   queue: Promise<unknown>
   generation: number
   needsReconciliation: boolean
   observedRevision: RemoteProject['revision']
+}
+
+interface SavedScenePrefetch {
+  artifacts: Promise<
+    Awaited<ReturnType<typeof api.downloadRemoteProjectScene>> | undefined
+  >
+  cancel: () => void
 }
 
 export interface CloudProjectUpdate {
@@ -70,7 +79,8 @@ const downloadArchive = async (
 /** A cloud filesystem backed by memory, with serialized revision-checked saves. */
 export function createCloudProjectRuntime(
   paths: IZooDesignStudioFS,
-  config: () => CloudApiConfig
+  config: () => CloudApiConfig,
+  savedSceneLibraryVersion?: () => Promise<string | undefined>
 ) {
   const root = paths.resolve('/__zoo_cloud__')
   const memory = createMemoryFileSystem(paths)
@@ -107,6 +117,7 @@ export function createCloudProjectRuntime(
     status: 'loaded' | 'failed'
   }>()
   const opened = new Map<string, OpenCloudProject>()
+  const scenePrefetches = new Map<RemoteProject, SavedScenePrefetch>()
   // Update checks capture these per-project counters and discard downloaded
   // snapshots if edits or acknowledged revision changes advance them.
   const projectChangeCounters = new Map<string, number>()
@@ -274,13 +285,18 @@ export function createCloudProjectRuntime(
   const acknowledge = (
     id: string,
     remote: RemoteProject,
-    archive: readonly ProjectArchiveFile[]
+    archive: readonly ProjectArchiveFile[],
+    sceneCheckedAt?: number
   ) => {
     const project = opened.get(id)
+    if (project && project.remote !== remote)
+      scenePrefetches.get(project.remote)?.cancel()
     const owner = config().accountId
     opened.set(id, {
       remote,
       owner,
+      baseUrl: config().baseUrl,
+      sceneCheckedAt,
       acknowledgedPaths: new Set(archive.map((f) => f.relativePath)),
       queue: project?.queue ?? Promise.resolve(),
       generation: project?.generation ?? 0,
@@ -772,6 +788,7 @@ export function createCloudProjectRuntime(
           project.queue.catch(() => undefined)
         )
       )
+      for (const prefetch of scenePrefetches.values()) prefetch.cancel()
     },
   }
   const projectSettingsAccountChanged = (requestConfig: CloudApiConfig) => {
@@ -780,6 +797,54 @@ export function createCloudProjectRuntime(
       currentConfig.accountId !== requestConfig.accountId ||
       currentConfig.baseUrl !== requestConfig.baseUrl
     )
+  }
+  const withSavedScenePrefetch = async <T>(
+    requestConfig: CloudApiConfig,
+    id: string,
+    remote: RemoteProject,
+    adoptSnapshot: () => Promise<T>
+  ): Promise<T> => {
+    const scene = remote.scene
+    if (
+      !savedSceneLibraryVersion ||
+      !scene ||
+      !remote.entrypoint_path ||
+      scene.version_id !== remote.revision
+    )
+      return adoptSnapshot()
+
+    const controller = new AbortController()
+    const signal = AbortSignal.any([
+      controller.signal,
+      AbortSignal.timeout(10_000),
+    ])
+    let release: ReturnType<typeof setTimeout> | undefined
+    const cancel = () => {
+      clearTimeout(release)
+      scenePrefetches.delete(remote)
+      controller.abort()
+    }
+    const artifacts = (async () => {
+      const version = await savedSceneLibraryVersion()
+      if (
+        signal.aborted ||
+        version !== scene.kcl_lib_version ||
+        projectSettingsAccountChanged(requestConfig)
+      )
+        return
+      return api.downloadRemoteProjectScene(requestConfig, id, scene, signal)
+    })()
+    // The archive can outlast the optional request. Report a failure only if the view uses it.
+    void artifacts.catch(() => undefined)
+    scenePrefetches.set(remote, { artifacts, cancel })
+    try {
+      return await adoptSnapshot()
+    } finally {
+      // Keep completed downloads available until the archive is ready and the view can mount.
+      if (opened.get(id)?.remote === remote)
+        release = setTimeout(cancel, 10_000)
+      else cancel()
+    }
   }
   const readProjectSettingsOnce = async (
     id: string,
@@ -868,21 +933,92 @@ export function createCloudProjectRuntime(
       const remote = await api.getRemoteProject(requestConfig, id, {
         includeScene: true,
       })
-      const archive = await downloadArchive(
-        requestConfig,
-        id,
-        String(remote.revision ?? '')
-      )
-      if (config().accountId !== requestConfig.accountId)
-        return Promise.reject(
-          new Error('Cloud account changed while opening project.')
+      const sceneCheckedAt = Date.now()
+      return withSavedScenePrefetch(requestConfig, id, remote, async () => {
+        const archive = await downloadArchive(
+          requestConfig,
+          id,
+          String(remote.revision ?? '')
         )
-      await hydrate(id, archive)
-      acknowledge(id, remote, archive)
-      return pathFor(id)
+        if (projectSettingsAccountChanged(requestConfig))
+          return Promise.reject(
+            new Error('Cloud account changed while opening project.')
+          )
+        await hydrate(id, archive)
+        acknowledge(id, remote, archive, sceneCheckedAt)
+        return pathFor(id)
+      })
     })().finally(() => opening.delete(id))
     opening.set(id, result)
     return result
+  }
+  const savedSceneFor = (id: string, source: string) => {
+    const project = opened.get(id)
+    const requestConfig = config()
+    const change = projectChangeCounters.get(id)
+    const relative = getContainedRelativePath(paths, pathFor(id), source)
+    const revision = project?.remote.revision
+    if (
+      !project ||
+      typeof revision !== 'string' ||
+      !relative ||
+      relative.replaceAll('\\', '/') !== project.remote.entrypoint_path ||
+      (!project.remote.scene &&
+        project.sceneCheckedAt !== undefined &&
+        Date.now() - project.sceneCheckedAt < 5_000)
+    )
+      return
+    const isCurrent = () =>
+      opened.get(id) === project &&
+      project.remote.revision === revision &&
+      project.owner === requestConfig.accountId &&
+      project.baseUrl === requestConfig.baseUrl &&
+      !projectSettingsAccountChanged(requestConfig) &&
+      projectChangeCounters.get(id) === change &&
+      !project.needsReconciliation &&
+      saves.peek().get(id)?.state === 'saved' &&
+      canAdopt(id)
+    if (!isCurrent()) return
+
+    return {
+      isCurrent,
+      async load(kclLibraryVersion: string, signal: AbortSignal) {
+        if (!isCurrent() || signal.aborted) return
+        let scene = project.remote.scene
+        if (!scene) {
+          // Generation may complete after the source snapshot was opened.
+          const detail = await api.getRemoteProjectVersion(
+            requestConfig,
+            project.remote,
+            revision,
+            { includeScene: true, signal }
+          )
+          if (!isCurrent() || signal.aborted) return
+          scene = detail.scene
+          project.sceneCheckedAt = Date.now()
+          project.remote = { ...project.remote, scene }
+        }
+        if (
+          !scene ||
+          scene.version_id !== revision ||
+          scene.kcl_lib_version !== kclLibraryVersion
+        )
+          return
+        const prefetch = scenePrefetches.get(project.remote)
+        const prefetched = prefetch ? await prefetch.artifacts : undefined
+        if (!isCurrent() || signal.aborted) return
+        const artifacts =
+          prefetched ??
+          (await api.downloadRemoteProjectScene(
+            requestConfig,
+            id,
+            scene,
+            signal
+          ))
+        if (isCurrent() && !signal.aborted)
+          return { ...artifacts, filenames: scene.filenames }
+      },
+    }
   }
   const updateOpenedMembership = (
     id: string,
@@ -1008,6 +1144,7 @@ export function createCloudProjectRuntime(
     ...fs,
     root,
     projects,
+    savedSceneFor,
     projectsLoading: computed(() => {
       const account = config().accountId
       return [...projectListRequests.value.values()].some(
@@ -1318,22 +1455,25 @@ export function createCloudProjectRuntime(
                   revision,
                   { includeScene: true }
                 )
-          const archive = await downloadRefresh(requestConfig, id, remote)
-          if (config().accountId !== requestConfig.accountId)
-            return Promise.reject(
-              new Error('Cloud account changed during refresh.')
+          const sceneCheckedAt = Date.now()
+          return withSavedScenePrefetch(requestConfig, id, remote, async () => {
+            const archive = await downloadRefresh(requestConfig, id, remote)
+            if (projectSettingsAccountChanged(requestConfig))
+              return Promise.reject(
+                new Error('Cloud account changed during refresh.')
+              )
+            if (
+              !archive ||
+              !isCurrent() ||
+              !canAdopt(id) ||
+              hasOfflineObserver(id)
             )
-          if (
-            !archive ||
-            !isCurrent() ||
-            !canAdopt(id) ||
-            hasOfflineObserver(id)
-          )
-            return
-          clearThumbnail(id)
-          await hydrate(id, archive)
-          acknowledge(id, remote, archive)
-          adopted(id, archive)
+              return
+            clearThumbnail(id)
+            await hydrate(id, archive)
+            acknowledge(id, remote, archive, sceneCheckedAt)
+            adopted(id, archive)
+          })
         },
         { persist: false, reportSaveFailure: false }
       )

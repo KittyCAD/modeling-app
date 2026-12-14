@@ -16,6 +16,7 @@ vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
   listRemoteProjects: vi.fn(),
   getRemoteProjectVersion: vi.fn(),
   downloadRemoteProjectArchive: vi.fn(),
+  downloadRemoteProjectScene: vi.fn(),
   updateRemoteProject: vi.fn(),
   updateRemoteProjectLibrary: vi.fn(),
   transferRemoteProjectToOrganization: vi.fn(),
@@ -39,6 +40,14 @@ const remote = {
       sha256: 'main-hash',
     },
   ],
+}
+const scene = {
+  version_id: '1',
+  glb_artifact_id: 'model',
+  artifact_graph_id: 'graph',
+  kcl_lib_version: '0.2.201',
+  graph_schema_version: 1,
+  filenames: { '0': { type: 'Main' } },
 }
 const encoder = new TextEncoder()
 const remoteSnapshot = (
@@ -86,12 +95,16 @@ describe.each([
   { name: 'POSIX', paths: posix },
   { name: 'Windows', paths: win32 },
 ])('cloud fs-zds with $name paths', ({ paths }) => {
-  const setup = (accountId = () => 'account') => {
+  const setup = (
+    accountId = () => 'account',
+    savedSceneLibraryVersion?: () => Promise<string | undefined>
+  ) => {
     const diskWrite = vi.fn()
     const diskRemove = vi.fn()
     const fs = createCloudProjectRuntime(
       { ...noopfs.impl, ...paths, writeFile: diskWrite, rm: diskRemove },
-      () => ({ enabled: true, accountId: accountId() })
+      () => ({ enabled: true, accountId: accountId() }),
+      savedSceneLibraryVersion
     )
     instances.push(fs)
     return { fs, diskWrite, diskRemove }
@@ -556,6 +569,157 @@ describe.each([
       'updated remotely'
     )
     expect(api.updateRemoteProject).not.toHaveBeenCalled()
+  })
+
+  it.each(['archive', 'scene'] as const)(
+    'starts both downloads together and shares the scene when the %s is slower',
+    async (slower) => {
+      vi.useFakeTimers()
+      const { fs } = setup(undefined, async () => scene.kcl_lib_version)
+      const archive = Promise.withResolvers<ArrayBuffer>()
+      const download =
+        Promise.withResolvers<
+          Awaited<ReturnType<typeof api.downloadRemoteProjectScene>>
+        >()
+      const artifacts = { glb: new ArrayBuffer(24), graph: {} }
+      vi.mocked(api.getRemoteProject).mockResolvedValueOnce({
+        ...remote,
+        entrypoint_path: 'main.kcl',
+        scene,
+      })
+      vi.mocked(api.downloadRemoteProjectArchive).mockReturnValueOnce(
+        archive.promise
+      )
+      vi.mocked(api.downloadRemoteProjectScene).mockReturnValueOnce(
+        download.promise
+      )
+
+      const opening = fs.openProject('one')
+      try {
+        await vi.waitFor(() => {
+          expect(api.downloadRemoteProjectArchive).toHaveBeenCalledOnce()
+          expect(
+            api.downloadRemoteProjectScene
+          ).toHaveBeenCalledExactlyOnceWith(
+            expect.anything(),
+            'one',
+            scene,
+            expect.any(AbortSignal)
+          )
+        })
+        if (slower === 'archive') {
+          download.resolve(artifacts)
+          await vi.advanceTimersByTimeAsync(12_000)
+        }
+      } finally {
+        archive.resolve(new ArrayBuffer(0))
+      }
+      const root = await opening
+      const entrypoint = paths.join(root, 'main.kcl')
+      expect(await fs.readFile(entrypoint, 'utf8')).toContain('kclVersion')
+      const candidate = fs.savedSceneFor('one', entrypoint)!
+      expect(candidate).toBeDefined()
+      const loading = candidate.load(
+        scene.kcl_lib_version,
+        new AbortController().signal
+      )
+      download.resolve(artifacts)
+      await expect(loading).resolves.toEqual({
+        ...artifacts,
+        filenames: scene.filenames,
+      })
+      expect(api.downloadRemoteProjectScene).toHaveBeenCalledOnce()
+    }
+  )
+
+  it.each(['failed', 'incompatible'] as const)(
+    'opens the archive when the saved scene is %s',
+    async (outcome) => {
+      const { fs } = setup(undefined, async () =>
+        outcome === 'incompatible' ? 'other-version' : scene.kcl_lib_version
+      )
+      vi.mocked(api.getRemoteProject).mockResolvedValueOnce({
+        ...remote,
+        entrypoint_path: 'main.kcl',
+        scene,
+      })
+      const error = new Error('Scene unavailable')
+      vi.mocked(api.downloadRemoteProjectScene).mockRejectedValueOnce(error)
+      const root = await fs.openProject('one')
+      const entrypoint = paths.join(root, 'main.kcl')
+      expect(await fs.readFile(entrypoint, 'utf8')).toContain('kclVersion')
+      const candidate = fs.savedSceneFor('one', entrypoint)!
+      const loading = candidate.load(
+        outcome === 'incompatible' ? 'other-version' : scene.kcl_lib_version,
+        new AbortController().signal
+      )
+      if (outcome === 'incompatible') {
+        await expect(loading).resolves.toBeUndefined()
+        expect(api.downloadRemoteProjectScene).not.toHaveBeenCalled()
+      } else {
+        await expect(loading).rejects.toBe(error)
+        expect(api.downloadRemoteProjectScene).toHaveBeenCalledOnce()
+      }
+    }
+  )
+
+  it('cancels the scene prefetch when the archive fails', async () => {
+    const { fs } = setup(undefined, async () => scene.kcl_lib_version)
+    vi.mocked(api.getRemoteProject).mockResolvedValueOnce({
+      ...remote,
+      entrypoint_path: 'main.kcl',
+      scene,
+    })
+    vi.mocked(api.downloadRemoteProjectArchive).mockRejectedValueOnce(
+      new Error('Archive unavailable')
+    )
+
+    await expect(fs.openProject('one')).rejects.toThrow('Archive unavailable')
+    expect(api.downloadRemoteProjectScene).toHaveBeenCalledOnce()
+    const signal = vi.mocked(api.downloadRemoteProjectScene).mock.calls[0][3]
+    expect(signal.aborted).toBe(true)
+  })
+
+  it('only reuses scene artifacts for the saved entrypoint and discards them after an edit', async () => {
+    const { fs } = setup()
+    vi.mocked(api.getRemoteProject).mockResolvedValueOnce({
+      ...remote,
+      entrypoint_path: 'main.kcl',
+      scene,
+    })
+    const root = await fs.openProject('one')
+    const entrypoint = paths.join(root, 'main.kcl')
+    expect(
+      fs.savedSceneFor('one', paths.join(root, 'other.kcl'))
+    ).toBeUndefined()
+    const candidate = fs.savedSceneFor('one', entrypoint)
+    expect(candidate).toBeDefined()
+    const { signal } = new AbortController()
+    await expect(
+      candidate?.load('incompatible', signal)
+    ).resolves.toBeUndefined()
+    expect(api.downloadRemoteProjectScene).not.toHaveBeenCalled()
+
+    const download = Promise.withResolvers<{
+      glb: ArrayBuffer
+      graph: unknown
+    }>()
+    vi.mocked(api.downloadRemoteProjectScene).mockReturnValueOnce(
+      download.promise
+    )
+    const pending = candidate?.load(scene.kcl_lib_version, signal)
+    expect(api.downloadRemoteProjectScene).toHaveBeenCalledWith(
+      expect.anything(),
+      'one',
+      scene,
+      signal
+    )
+    fs.editorChanged(entrypoint)
+    download.resolve({
+      glb: new ArrayBuffer(24),
+      graph: { map: {}, itemCount: 0 },
+    })
+    await expect(pending).resolves.toBeUndefined()
   })
 
   it('preserves retained files in the next whole-project upload and deletes only paths from the refreshed snapshot', async () => {

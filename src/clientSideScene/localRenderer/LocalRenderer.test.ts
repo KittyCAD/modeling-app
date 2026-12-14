@@ -201,8 +201,9 @@ function fixture(
   manager.sceneInfra.camControls.camera.position.set(100, -100, 100)
   const onModelLoadSettled = vi.fn()
   const onRendererFailed = vi.fn()
+  const container = document.createElement('div')
   const renderer = new LocalRenderer(
-    document.createElement('div'),
+    container,
     {
       ...legacyLocalRendererHost(manager as unknown as KclManager),
       claimInitialCameraFrame,
@@ -232,6 +233,7 @@ function fixture(
     )
   }
   return {
+    container,
     renderer,
     state,
     gpu,
@@ -699,6 +701,101 @@ describe('local GLB loading', () => {
       expect(targets).not.toContain(face)
     }
     expect(f.renderer.isModelSettled).toBe(true)
+    f.renderer.dispose()
+  })
+
+  it('keeps the saved geometry visible until the live export is ready', async () => {
+    const f = fixture()
+    const onFinished = vi.fn()
+    const saved = triangleGlb()
+    vi.mocked(resetCameraPosition).mockClear()
+    f.manager.isExecutingSignal.value = true
+    f.renderer.setSavedModel({
+      glb: saved.contents.slice().buffer,
+      artifacts: new Map(),
+      onFirstFrame: vi.fn(),
+      onFinished,
+    })
+    await vi.waitFor(() => expect(f.state.currentModel).not.toBeNull())
+    const savedGeometry = f.state.currentModel
+    expect(f.manager.rustContext.export).not.toHaveBeenCalled()
+    expect(f.renderer.isLoadedSceneCurrent()).toBe(false)
+    expect(resetCameraPosition).toHaveBeenCalledOnce()
+
+    const live = Promise.withResolvers<ModelingAppFile[]>()
+    f.manager.rustContext.export.mockReturnValueOnce(live.promise)
+    f.done()
+    expect(f.state.currentModel).toBe(savedGeometry)
+    expect(onFinished).not.toHaveBeenCalled()
+    live.resolve([triangleGlb()])
+    await f.renderer.modelLoadSettled
+    expect(onFinished).toHaveBeenCalledOnce()
+    expect(f.state.currentModel).not.toBe(savedGeometry)
+    expect(resetCameraPosition).toHaveBeenCalledOnce()
+    f.renderer.setSavedModel(undefined)
+    expect(f.state.currentModel).not.toBeNull()
+    f.renderer.dispose()
+  })
+
+  it('highlights and selects an edge on the saved model without engine commands', async () => {
+    const f = fixture()
+    const onSelect = vi.fn()
+    f.state.camera = new PerspectiveCamera()
+    f.renderer.setPickingEnabled(true)
+    vi.spyOn(f.container, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(5, 10, 100, 100)
+    )
+    f.renderer.setSavedModel({
+      glb: triangleGlb().contents.slice().buffer,
+      artifacts: new Map(),
+      onFirstFrame: vi.fn(),
+      onFinished: vi.fn(),
+      onSelect,
+    })
+    await vi.waitFor(() => expect(f.state.currentModel).not.toBeNull())
+    const edge = new Mesh()
+    edge.userData.edgeUuid = 'saved-edge'
+    f.state.targetsByEntityId.set('saved-edge', [edge])
+    f.gpu.integerIdPicker.pick.mockResolvedValue({ target: edge, stale: false })
+    await f.renderer.inspectSavedModel({ clientX: 15, clientY: 30 }, true)
+    expect(f.gpu.selectionHighlightRenderer.setHover).toHaveBeenLastCalledWith([
+      edge,
+    ])
+    await f.renderer.inspectSavedModel({ clientX: 15, clientY: 30 }, false)
+    expect(
+      f.gpu.selectionHighlightRenderer.setSelection
+    ).toHaveBeenLastCalledWith([edge])
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('saved-edge')
+    expect(
+      f.manager.engineCommandManager.sendSceneCommand
+    ).not.toHaveBeenCalled()
+    f.renderer.dispose()
+  })
+
+  it('discards a saved GLB whose source changes during parsing', async () => {
+    const f = fixture()
+    const parsed =
+      Promise.withResolvers<Awaited<ReturnType<GLTFLoader['parseAsync']>>>()
+    const loader = new GLTFLoader()
+    const parse = loader.parseAsync.bind(loader)
+    vi.spyOn(GLTFLoader.prototype, 'parseAsync').mockReturnValueOnce(
+      parsed.promise
+    )
+    const { contents } = triangleGlb()
+    f.renderer.setSavedModel({
+      glb: contents.slice().buffer,
+      artifacts: new Map(),
+      onFirstFrame: vi.fn(),
+      onFinished: vi.fn(),
+    })
+    f.renderer.setSavedModel(undefined)
+    const gltf = await parse(contents.slice().buffer, '')
+    const face = gltf.scene.children[0]
+    if (!(face instanceof Mesh)) throw new Error('Missing saved face')
+    const dispose = vi.spyOn(face.geometry, 'dispose')
+    parsed.resolve(gltf)
+    await vi.waitFor(() => expect(dispose).toHaveBeenCalledOnce())
+    expect(f.state.currentModel).toBeNull()
     f.renderer.dispose()
   })
 

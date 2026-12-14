@@ -536,7 +536,7 @@ export function execStateFromRust(execOutcome: RustExecOutcome): ExecState {
 
 export type ArtifactGraph = Map<ArtifactId, Artifact>
 
-function artifactGraphFromRust(
+export function artifactGraphFromRust(
   rustArtifactGraph: RustArtifactGraph
 ): ArtifactGraph {
   const artifactGraph = new Map<ArtifactId, Artifact>()
