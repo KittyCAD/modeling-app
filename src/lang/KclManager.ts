@@ -1403,9 +1403,7 @@ export class KclManager extends File {
     if (!this.isExecuting) return
     this.cancelAllExecutions()
     this.engineCommandManager.executionIsStale = true
-    this.engineCommandManager.rejectAllModelingCommands(
-      EXECUTE_AST_INTERRUPT_ERROR_MESSAGE
-    )
+    this.engineCommandManager.rejectAllModelingCommands()
     await this.waitForExecutionQueueToIdle()
   }
 
