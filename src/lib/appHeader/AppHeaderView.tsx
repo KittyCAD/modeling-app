@@ -21,7 +21,7 @@ export function AppHeaderView({
   const projectShell = appearance === 'project-shell'
   const mac = window.electron?.os.isMac
   const headerClassName = projectShell
-    ? `sticky top-0 z-40 flex w-full shrink-0 select-none items-stretch justify-between gap-2 border-b b-4 bg-2 px-2 ${isDesktop() ? '[-webkit-app-region:drag]' : ''} ${mac ? 'pl-24' : ''}`
+    ? `sticky top-0 z-40 flex w-full shrink-0 select-none items-stretch justify-between gap-2 border-b b-4 bg-2 px-2 ${isDesktop() ? '[-webkit-app-region:drag]' : ''}`
     : `w-full flex ${styles.header || ''} ${isDesktop() ? styles.desktopApp : ''} overlaid-panes sticky top-0 z-40 px-2 justify-between bg-chalkboard-10 dark:bg-chalkboard-90 border-b border-chalkboard-30 dark:border-chalkboard-70`
   return (
     <header
@@ -32,11 +32,7 @@ export function AppHeaderView({
     >
       <div
         data-testid="app-header-start"
-        className={
-          projectShell
-            ? 'flex min-w-0 items-stretch gap-2'
-            : `!no-underline flex min-w-0 gap-2 ${mac ? 'ml-20' : ''}`
-        }
+        className={`flex min-w-0 gap-2 ${projectShell ? 'items-stretch' : '!no-underline'} ${mac ? 'ml-20' : ''}`}
       >
         {start}
       </div>
