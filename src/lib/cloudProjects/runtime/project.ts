@@ -3,6 +3,7 @@ import { projects } from '@kittycad/lib'
 import {
   firstExistingProjectFile,
   readProjectZip,
+  unwrapProjectZip,
 } from '@src/lib/cloudProjects/runtime/archiveContents'
 
 import env from '@src/env'
@@ -13,7 +14,6 @@ import {
   PROJECT_SETTINGS_FILE_NAME,
 } from '@src/lib/constants'
 import { createKCClient, kcCall } from '@src/lib/kcClient'
-import { webSafePathSplit } from '@src/lib/paths'
 import { sanitizeProjectName } from '@src/lib/projectName'
 import { err, isErr } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
@@ -142,15 +142,14 @@ async function parseZipArchive({
     }
   | Error
 > {
-  const entries = await readProjectZip(archive)
+  const { files: entries, rootDirectory } = unwrapProjectZip(
+    await readProjectZip(archive)
+  )
 
   if (entries.length === 0) {
     return new Error('The shared project download did not contain any files.')
   }
 
-  const rootDirectory = getCommonArchiveRoot(
-    entries.map((entry) => entry.relativePath)
-  )
   const projectName = sanitizeProjectName(
     rootDirectory ||
       getFilenameStemFromContentDisposition(contentDisposition) ||
@@ -160,7 +159,7 @@ async function parseZipArchive({
 
   const files = entries.map((entry) => ({
     requestedProjectName: projectName,
-    requestedFileName: stripArchiveRoot(entry.relativePath, rootDirectory),
+    requestedFileName: entry.relativePath,
     requestedData: entry.data,
   }))
 
@@ -319,41 +318,6 @@ function coerceJsonFiles(
   })
 }
 
-function getCommonArchiveRoot(paths: string[]) {
-  const normalizedPaths = paths
-    .map((path) => normalizeArchivePath(path))
-    .filter(Boolean)
-
-  if (normalizedPaths.length === 0) {
-    return undefined
-  }
-
-  const firstSegments = normalizedPaths.map((path) => {
-    return webSafePathSplit(path)[0] || ''
-  })
-  const [firstSegment] = firstSegments
-
-  if (
-    firstSegment &&
-    firstSegments.every((segment) => segment === firstSegment) &&
-    normalizedPaths.every((path) => path.includes('/'))
-  ) {
-    return firstSegment
-  }
-
-  return undefined
-}
-
-function stripArchiveRoot(path: string, rootDirectory?: string) {
-  const normalized = normalizeArchivePath(path)
-
-  if (!rootDirectory) {
-    return normalized
-  }
-
-  return normalized.replace(new RegExp(`^${escapeRegExp(rootDirectory)}/`), '')
-}
-
 function getFilenameStemFromContentDisposition(
   contentDisposition: string | null
 ) {
@@ -380,8 +344,4 @@ function normalizeArchivePath(path: string) {
 
 function stripFileExtension(filename: string) {
   return filename.replace(/\.[^.]+$/, '')
-}
-
-function escapeRegExp(value: string) {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 }

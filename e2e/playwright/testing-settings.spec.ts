@@ -53,12 +53,12 @@ const settingsSwitchTab = (page: Page) => async (tab: 'user' | 'proj') => {
 test.describe(
   'Testing settings',
   {
-    tag: ['@desktop'],
+    tag: '@desktop',
   },
   () => {
     test(
       'Stored settings are validated and fall back to defaults',
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async ({ page, homePage, tronApp }) => {
         if (!tronApp) throwTronAppMissing()
 
@@ -96,7 +96,7 @@ test.describe(
 
     test(
       'Keybindings display the correct hotkey for Command Palette',
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async ({ page, homePage, scene: sceneFixture }) => {
         await page.setBodyDimensions({ width: 1200, height: 500 })
         await homePage.goToModelingScene()
@@ -126,179 +126,181 @@ test.describe(
       }
     )
 
-    test(
-      'User settings can be reset',
-      { tag: '@localRenderer' },
-      async ({ page, homePage, scene, folderSetupFn }) => {
-        const settingValues: Record<string, UnitLength> = {
-          default: 'mm',
-          // Our playwright config sets the user value to `in`
-          user: 'in',
-          project: 'cm',
-        }
-        const projectSettings = settingsToToml({
-          settings: {
-            meta: {
-              // BUG: IF YOU DON'T INCLUDE THIS ZOOKEEPER SEEMS TO DELETE YOUR PROJECT SETTINGS FILE NEAT.
-              id: uuidv4(),
-            },
-            modeling: {
-              base_unit: settingValues.project,
-            },
-          },
-        })
-        let userSettingsPath = ''
-        await folderSetupFn(async (dir) => {
-          userSettingsPath = path.resolve(dir, '..', SETTINGS_FILE_NAME)
-          const testProjectDir = path.join(dir, 'test')
-          await Promise.all([fsp.mkdir(testProjectDir, { recursive: true })])
-          await Promise.all([
-            fsp.writeFile(path.join(testProjectDir, 'main.kcl'), '', 'utf8'),
-            fsp.writeFile(
-              path.join(testProjectDir, 'project.toml'),
-              projectSettings,
-              'utf8'
-            ),
-          ])
-        })
-        await test.step('Setup', async () => {
-          await homePage.openProject('test')
-          await scene.connectionEstablished()
-        })
-
-        // Selectors and constants
-        const resetButton = (level: SettingsLevel) =>
-          page.getByRole('button', {
-            name: `Reset ${level}-level settings`,
-          })
-        const settingInput = page.locator('#defaultUnit').getByRole('combobox')
-
-        await test.step(`Open the settings modal`, async () => {
-          await page.getByRole('link', { name: 'Settings' }).last().click()
-          await expect(
-            page.getByRole('heading', { name: 'Settings', exact: true })
-          ).toBeVisible()
-        })
-
-        await test.step('Check settings initial values', async () => {
-          await settingsSwitchTab(page)('proj')
-          await settingInput.scrollIntoViewIfNeeded()
-          await expect(settingInput).toHaveValue(settingValues.project)
-
-          await settingsSwitchTab(page)('user')
-          await expect(settingInput).toHaveValue(settingValues.user)
-        })
-
-        await test.step('Reset user settings', async () => {
-          // Click the reset settings button.
-          await resetButton('user').scrollIntoViewIfNeeded()
-          await resetButton('user').click()
-
-          await expect(async () => {
-            const stored = tomlToSettings(
-              await fsp.readFile(userSettingsPath, 'utf8')
-            )
-            expect(stored.settings).toBeDefined()
-            expect(stored.settings?.modeling?.base_unit).toBeUndefined()
-          }).toPass({ timeout: 5_000 })
-
-          // Verify it is now set to the inherited default value
-          await settingInput.scrollIntoViewIfNeeded()
-          await expect(settingInput).toHaveValue(settingValues.default)
-
-          await test.step('Check that the project settings did not change', async () => {
-            await settingsSwitchTab(page)('proj')
-            await expect(settingInput).toHaveValue(settingValues.project)
-          })
-        })
+    test('User settings can be reset', async ({
+      page,
+      homePage,
+      scene,
+      folderSetupFn,
+    }) => {
+      const settingValues: Record<string, UnitLength> = {
+        default: 'mm',
+        // Our playwright config sets the user value to `in`
+        user: 'in',
+        project: 'cm',
       }
-    )
-
-    test(
-      'Project settings can be reset',
-      { tag: '@localRenderer' },
-      async ({ page, homePage, scene, folderSetupFn }) => {
-        const settingValues = {
-          default: 'mm',
-          // Our playwright config sets the user value to `in`
-          user: 'in',
-          project: 'cm',
-        }
-        const projectSettings = settingsToToml({
-          settings: {
-            meta: {
-              // BUG: IF YOU DON'T INCLUDE THIS ZOOKEEPER SEEMS TO DELETE YOUR PROJECT SETTINGS FILE NEAT.
-              id: uuidv4(),
-            },
-            modeling: {
-              base_unit: 'cm',
-            },
+      const projectSettings = settingsToToml({
+        settings: {
+          meta: {
+            // BUG: IF YOU DON'T INCLUDE THIS ZOOKEEPER SEEMS TO DELETE YOUR PROJECT SETTINGS FILE NEAT.
+            id: uuidv4(),
           },
-        })
-        await folderSetupFn(async (dir) => {
-          const testProjectDir = path.join(dir, 'test')
-          await Promise.all([fsp.mkdir(testProjectDir, { recursive: true })])
-          await Promise.all([
-            fsp.writeFile(path.join(testProjectDir, 'other.kcl'), '', 'utf8'),
-            fsp.writeFile(
-              path.join(testProjectDir, 'project.toml'),
-              projectSettings,
-              'utf8'
-            ),
-          ])
-        })
-        await test.step('Setup', async () => {
-          await homePage.openProject('test')
-          await scene.connectionEstablished()
-        })
+          modeling: {
+            base_unit: settingValues.project,
+          },
+        },
+      })
+      let userSettingsPath = ''
+      await folderSetupFn(async (dir) => {
+        userSettingsPath = path.resolve(dir, '..', SETTINGS_FILE_NAME)
+        const testProjectDir = path.join(dir, 'test')
+        await Promise.all([fsp.mkdir(testProjectDir, { recursive: true })])
+        await Promise.all([
+          fsp.writeFile(path.join(testProjectDir, 'main.kcl'), '', 'utf8'),
+          fsp.writeFile(
+            path.join(testProjectDir, 'project.toml'),
+            projectSettings,
+            'utf8'
+          ),
+        ])
+      })
+      await test.step('Setup', async () => {
+        await homePage.openProject('test')
+        await scene.connectionEstablished()
+      })
 
-        // Selectors and constants
-        const resetButton = (level: SettingsLevel) =>
-          page.getByRole('button', {
-            name: `Reset ${level}-level settings`,
-          })
-        const settingInput = page.locator('#defaultUnit').getByRole('combobox')
-        const resetToast = (level: SettingsLevel) =>
-          page.getByText(`${level}-level settings were reset`)
-
-        await test.step(`Open the settings modal`, async () => {
-          await page.getByRole('link', { name: 'Settings' }).last().click()
-          await expect(
-            page.getByRole('heading', { name: 'Settings', exact: true })
-          ).toBeVisible()
+      // Selectors and constants
+      const resetButton = (level: SettingsLevel) =>
+        page.getByRole('button', {
+          name: `Reset ${level}-level settings`,
         })
+      const settingInput = page.locator('#defaultUnit').getByRole('combobox')
 
-        await test.step('Check settings initial values', async () => {
-          await settingsSwitchTab(page)('user')
-          await expect(settingInput).toHaveValue(settingValues.user)
-          // Verify we're looking at the project-level settings
+      await test.step(`Open the settings modal`, async () => {
+        await page.getByRole('link', { name: 'Settings' }).last().click()
+        await expect(
+          page.getByRole('heading', { name: 'Settings', exact: true })
+        ).toBeVisible()
+      })
+
+      await test.step('Check settings initial values', async () => {
+        await settingsSwitchTab(page)('proj')
+        await settingInput.scrollIntoViewIfNeeded()
+        await expect(settingInput).toHaveValue(settingValues.project)
+
+        await settingsSwitchTab(page)('user')
+        await expect(settingInput).toHaveValue(settingValues.user)
+      })
+
+      await test.step('Reset user settings', async () => {
+        // Click the reset settings button.
+        await resetButton('user').scrollIntoViewIfNeeded()
+        await resetButton('user').click()
+
+        await expect(async () => {
+          const stored = tomlToSettings(
+            await fsp.readFile(userSettingsPath, 'utf8')
+          )
+          expect(stored.settings).toBeDefined()
+          expect(stored.settings?.modeling?.base_unit).toBeUndefined()
+        }).toPass({ timeout: 5_000 })
+
+        // Verify it is now set to the inherited default value
+        await settingInput.scrollIntoViewIfNeeded()
+        await expect(settingInput).toHaveValue(settingValues.default)
+
+        await test.step('Check that the project settings did not change', async () => {
           await settingsSwitchTab(page)('proj')
           await expect(settingInput).toHaveValue(settingValues.project)
         })
+      })
+    })
 
-        await test.step('Reset project settings', async () => {
-          // Click the reset settings button.
-          await resetButton('project').scrollIntoViewIfNeeded()
-          await resetButton('project').click()
-
-          await expect(resetToast('project')).toBeVisible()
-          await expect(resetToast('project')).not.toBeVisible()
-
-          // Verify it is now set to the inherited user value
-          await settingInput.scrollIntoViewIfNeeded()
-          await expect(settingInput).toHaveValue(settingValues.user)
-
-          await test.step('Check that the user settings did not change', async () => {
-            await settingsSwitchTab(page)('user')
-            await expect(settingInput).toHaveValue(settingValues.user)
-          })
-        })
+    test('Project settings can be reset', async ({
+      page,
+      homePage,
+      scene,
+      folderSetupFn,
+    }) => {
+      const settingValues = {
+        default: 'mm',
+        // Our playwright config sets the user value to `in`
+        user: 'in',
+        project: 'cm',
       }
-    )
+      const projectSettings = settingsToToml({
+        settings: {
+          meta: {
+            // BUG: IF YOU DON'T INCLUDE THIS ZOOKEEPER SEEMS TO DELETE YOUR PROJECT SETTINGS FILE NEAT.
+            id: uuidv4(),
+          },
+          modeling: {
+            base_unit: 'cm',
+          },
+        },
+      })
+      await folderSetupFn(async (dir) => {
+        const testProjectDir = path.join(dir, 'test')
+        await Promise.all([fsp.mkdir(testProjectDir, { recursive: true })])
+        await Promise.all([
+          fsp.writeFile(path.join(testProjectDir, 'other.kcl'), '', 'utf8'),
+          fsp.writeFile(
+            path.join(testProjectDir, 'project.toml'),
+            projectSettings,
+            'utf8'
+          ),
+        ])
+      })
+      await test.step('Setup', async () => {
+        await homePage.openProject('test')
+        await scene.connectionEstablished()
+      })
+
+      // Selectors and constants
+      const resetButton = (level: SettingsLevel) =>
+        page.getByRole('button', {
+          name: `Reset ${level}-level settings`,
+        })
+      const settingInput = page.locator('#defaultUnit').getByRole('combobox')
+      const resetToast = (level: SettingsLevel) =>
+        page.getByText(`${level}-level settings were reset`)
+
+      await test.step(`Open the settings modal`, async () => {
+        await page.getByRole('link', { name: 'Settings' }).last().click()
+        await expect(
+          page.getByRole('heading', { name: 'Settings', exact: true })
+        ).toBeVisible()
+      })
+
+      await test.step('Check settings initial values', async () => {
+        await settingsSwitchTab(page)('user')
+        await expect(settingInput).toHaveValue(settingValues.user)
+        // Verify we're looking at the project-level settings
+        await settingsSwitchTab(page)('proj')
+        await expect(settingInput).toHaveValue(settingValues.project)
+      })
+
+      await test.step('Reset project settings', async () => {
+        // Click the reset settings button.
+        await resetButton('project').scrollIntoViewIfNeeded()
+        await resetButton('project').click()
+
+        await expect(resetToast('project')).toBeVisible()
+        await expect(resetToast('project')).not.toBeVisible()
+
+        // Verify it is now set to the inherited user value
+        await settingInput.scrollIntoViewIfNeeded()
+        await expect(settingInput).toHaveValue(settingValues.user)
+
+        await test.step('Check that the user settings did not change', async () => {
+          await settingsSwitchTab(page)('user')
+          await expect(settingInput).toHaveValue(settingValues.user)
+        })
+      })
+    })
 
     test(
       `Load desktop app with no settings file`,
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async ({ page, homePage }, testInfo) => {
         await homePage.projectsLoaded()
         await page.setBodyDimensions({ width: 1200, height: 500 })
@@ -319,7 +321,7 @@ test.describe(
 
     test(
       `Load desktop app with a settings file, but no project directory setting`,
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async ({ page, tronApp, homePage }) => {
         if (!tronApp) throwTronAppMissing()
 
@@ -348,7 +350,7 @@ test.describe(
 
     test(
       'project settings reload on external change',
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async ({ page, toolbar, folderSetupFn, homePage }) => {
         const { dir: projectDirName } = await folderSetupFn(async () => {})
 
@@ -402,7 +404,7 @@ test.describe(
 
     test(
       `Closing settings modal should go back to the original file being viewed`,
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async (
         {
           page,
@@ -470,7 +472,7 @@ test.describe(
 
     test(
       'Opening and closing settings does not re-execute the code',
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async ({ page, homePage, scene }) => {
         await homePage.goToModelingScene()
         await scene.settled()
@@ -507,7 +509,7 @@ test.describe(
 
     test(
       'Navigating Home while project settings are open lands on Home',
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async ({ page, homePage }) => {
         await homePage.goToModelingScene()
 
@@ -536,7 +538,7 @@ test.describe(
 
     test(
       'Changing modeling default unit',
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async ({ page, homePage, scene, folderSetupFn }) => {
         const projectName = 'units-project'
         let projectSettingsPath = ''
@@ -655,9 +657,9 @@ test.describe(
       }
     )
 
-    for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
+    for (const streamRenderer of [false, true]) {
       test(
-        `Changing system theme preferences (via media query) should update UI and stream ${rendererTag}`,
+        `Changing system theme preferences (via media query) should update UI and stream${streamRenderer ? ' @streamRenderer' : ''}`,
         { tag: ['@macos', '@windows'] },
         async ({ page, homePage, tronApp, scene: sceneFixture }) => {
           if (!tronApp) throwTronAppMissing()
@@ -870,7 +872,7 @@ test.describe(
             )
           }, visible)
           const notification = page.getByText(
-            `Set show scale grid to "${visible}" as a user default.`,
+            `Set Show Scale Grid to "${visible}" as a user default.`,
             { exact: true }
           )
           await expect(notification).toBeVisible()
@@ -1027,7 +1029,7 @@ test.describe(
 
     test(
       `Change inline units setting`,
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async ({
         page,
         homePage,
@@ -1089,7 +1091,7 @@ fn cube`
 
     test(
       `Enable and disable inline experimental features`,
-      { tag: ['@macos', '@windows', '@localRenderer'] },
+      { tag: ['@macos', '@windows'] },
       async ({ page, homePage, context, editor, scene, cmdBar, toolbar }) => {
         const initialCode = `startSketchOn(XY)`
         await test.step('Settle the scene', async () => {

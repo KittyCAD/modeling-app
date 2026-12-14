@@ -83,24 +83,36 @@ function isRemoteProjectSummary(value: unknown): value is RemoteProjectSummary {
 
 export async function listRemoteProjects(
   config: CloudApiConfig,
-  beforeRequest: () => Promise<void> = async () => undefined,
-  signal?: AbortSignal
+  {
+    signal,
+    onPage,
+  }: {
+    signal?: AbortSignal
+    onPage?: (projects: readonly RemoteProjectSummary[]) => void
+  } = {}
 ): Promise<RemoteProjectSummary[]> {
-  await beforeRequest()
-  const response: unknown = await cloudCall(
+  return cloudCall(
     config,
-    (client) => collectApiPages(projects.list_projects_pager({ client })),
+    async (client) => {
+      const pager = projects.list_projects_pager({ client })
+      const inventory: RemoteProjectSummary[] = []
+      while (pager.hasNext()) {
+        const page: unknown = await pager.next()
+        if (!isArray(page) || !page.every(isRemoteProjectSummary)) {
+          return Promise.reject(
+            new CloudStorageError(
+              { stage: 'network', point: 'parse-cloud-api-response' },
+              'Invalid remote project list.'
+            )
+          )
+        }
+        inventory.push(...page)
+        onPage?.(page)
+      }
+      return inventory
+    },
     { signal }
   )
-  if (!isArray(response) || !response.every(isRemoteProjectSummary)) {
-    return Promise.reject(
-      new CloudStorageError(
-        { stage: 'network', point: 'parse-cloud-api-response' },
-        'Invalid remote project list.'
-      )
-    )
-  }
-  return [...response]
 }
 
 export function createRemoteProjectLibrary(

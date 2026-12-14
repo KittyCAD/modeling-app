@@ -157,6 +157,8 @@ export async function installVercelProtectionBypass(context: BrowserContext) {
         headers: {
           ...route.request().headers(),
           'X-Vercel-Protection-Bypass': secret,
+          'X-Vercel-Set-Bypass-Cookie': 'true',
+          'X-Vercel-Skip-Toolbar': 'true',
         },
       })
   )
@@ -346,7 +348,7 @@ export async function setup(
     }
   )
 
-  await context.addCookies([
+  const cookies = [
     {
       name: COOKIE_NAME_PREFIX + 'dev.zoo.dev',
       value: token,
@@ -354,7 +356,20 @@ export async function setup(
       domain: 'localhost',
       secure: true,
     },
-  ])
+  ]
+  if (process.env.VERCEL_BASE_URL) {
+    const { hostname } = new URL(process.env.VERCEL_BASE_URL)
+    if (hostname.endsWith('.dev.zoo.dev')) {
+      cookies.push({
+        name: COOKIE_NAME_PREFIX + 'dev.zoo.dev',
+        value: token,
+        path: '/',
+        domain: hostname,
+        secure: true,
+      })
+    }
+  }
+  await context.addCookies(cookies)
 
   await installVercelProtectionBypass(context)
 

@@ -285,6 +285,7 @@ export class LocalRenderer {
   private initializationFailed = false
   /** The engine scene generation of the model on screen, once it has loaded. */
   private loadedSceneGeneration: number | null = null
+  private modelLoad: Promise<void> | undefined
   private cameraFraming: CameraFraming = {
     phase: 'initial-load',
     reset: 'host-policy',
@@ -362,6 +363,7 @@ export class LocalRenderer {
           // A new execution invalidates exports, GLB parses, picks and engine
           // queries still in flight.
           this.executionVersion += 1
+          this.modelLoad = undefined
           this.clearHover()
         }
       }),
@@ -1831,7 +1833,7 @@ export class LocalRenderer {
       host.currentSceneGeneration() !== null &&
       !host.hasErrors()
     ) {
-      void this.refreshModel().catch(reportRejection)
+      this.modelLoad = this.refreshModel().catch(reportRejection)
     } else if (!host.executing.peek()) {
       this.settle()
     }
@@ -1861,8 +1863,13 @@ export class LocalRenderer {
 
     // Before initialization finishes, initialize() loads the completed scene.
     if (this.gpu) {
-      void this.refreshModel().catch(reportRejection)
+      this.modelLoad = this.refreshModel().catch(reportRejection)
     }
+  }
+
+  /** The model load started by the latest completed execution, if any. */
+  get modelLoadSettled() {
+    return this.modelLoad
   }
 
   private async refreshModel() {

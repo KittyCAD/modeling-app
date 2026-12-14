@@ -7,7 +7,7 @@ import type * as EdgePickingScene from '@e2e/playwright/lib/edgePickingScene'
 
 test(
   'picks the nearest visible line within the screen-space radius',
-  { tag: ['@web', '@browsers', '@localRenderer'] },
+  { tag: ['@web', '@browsers'] },
   async ({ page }) => {
     await serveBrowserTestUtils(page)
     await page.route('**/__edge_picking__', (route) =>

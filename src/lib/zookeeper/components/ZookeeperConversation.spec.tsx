@@ -636,12 +636,13 @@ describe('ZookeeperConversation', () => {
 
   test('shows recovery actions after conversation loading gives up', () => {
     const onReconnect = vi.fn()
+    const onNewChat = vi.fn()
     const recoveryProps = {
       isLoading: true,
       connectionError:
         "Zookeeper couldn't load this conversation after 3 attempts.",
       connectionFailed: true,
-      canClearChat: true,
+      onNewChat,
       onProcess: () => {},
       onReconnect,
       onCancel: () => {},
@@ -662,29 +663,31 @@ describe('ZookeeperConversation', () => {
     expect(screen.queryByTestId('loading')).not.toBeInTheDocument()
 
     const reconnectButton = screen.getByRole('button', { name: 'Reconnect' })
-    expect(
-      screen.queryByRole('button', { name: 'Clear chat' })
-    ).not.toBeInTheDocument()
+    const newChatButton = screen.getByRole('button', { name: 'New chat' })
 
     fireEvent.click(reconnectButton)
 
     expect(onReconnect).toHaveBeenCalledTimes(1)
+    expect(onNewChat).not.toHaveBeenCalled()
+    fireEvent.click(newChatButton)
+    expect(onNewChat).toHaveBeenCalledOnce()
 
     rerender(<ZookeeperConversation {...recoveryProps} isClearingChat={true} />)
 
     expect(screen.getByRole('button', { name: 'Reconnect' })).toBeDisabled()
+    expect(newChatButton).toBeDisabled()
 
     rerender(
       <ZookeeperConversation
         {...recoveryProps}
         connectionError="Zookeeper couldn't connect after 3 attempts."
-        canClearChat={false}
+        onNewChat={undefined}
       />
     )
 
     expect(screen.getByRole('button', { name: 'Reconnect' })).toBeEnabled()
     expect(
-      screen.queryByRole('button', { name: 'Clear chat' })
+      screen.queryByRole('button', { name: 'New chat' })
     ).not.toBeInTheDocument()
     expect(screen.getByRole('alert')).not.toHaveTextContent('a last resort')
   })
@@ -759,7 +762,7 @@ describe('ZookeeperConversation', () => {
     ).not.toBeInTheDocument()
   })
 
-  test('shows billing recovery without offering to clear the chat', () => {
+  test('shows billing recovery without offering a new chat', () => {
     const onCheckBilling = vi.fn()
     const onOpenBilling = vi.fn()
     const billingError = 'Update your payment method.'
@@ -770,7 +773,7 @@ describe('ZookeeperConversation', () => {
         connectionError={billingError}
         accessDeniedCode="payment_method_failed"
         connectionFailed={true}
-        canClearChat={true}
+        onNewChat={vi.fn()}
         onProcess={() => {}}
         onReconnect={() => {}}
         onCheckBilling={onCheckBilling}
@@ -792,7 +795,7 @@ describe('ZookeeperConversation', () => {
     expect(alert).toHaveTextContent('Your payment needs attention.')
     expect(alert).toHaveTextContent('Update or confirm your payment method')
     expect(
-      screen.queryByRole('button', { name: 'Clear chat' })
+      screen.queryByRole('button', { name: 'New chat' })
     ).not.toBeInTheDocument()
     const billingLink = screen.getByRole('link', { name: 'Update payment' })
     expect(billingLink).toHaveAttribute(

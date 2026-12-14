@@ -312,6 +312,45 @@ describe('commandBarMachine', () => {
     actor.stop()
   })
 
+  it('shows an error when review validation throws after Continue', async () => {
+    const command = {
+      scopes: GLOBAL_COMMAND_SCOPES,
+      name: 'Fillet',
+      groupId: 'test',
+      needsReview: true,
+      reviewValidation: vi
+        .fn()
+        .mockRejectedValue(new TypeError('Missing node')),
+      onSubmit: vi.fn(),
+      args: {
+        radius: { inputType: 'string', required: true },
+      },
+    } satisfies Command
+    const actor = createActor(commandBarMachine, {
+      input: {
+        commands: [command],
+        wasmInstancePromise: Promise.resolve({} as ModuleType),
+        machineManager: {} as MachineManager,
+      },
+    }).start()
+
+    try {
+      actor.send({ type: 'Open' })
+      actor.send({ type: 'Select command', data: { command } })
+      actor.send({ type: 'Submit argument', data: { radius: '5' } })
+
+      await vi.waitFor(() => {
+        expect(actor.getSnapshot().matches('Review')).toBe(true)
+      })
+      expect(actor.getSnapshot().context.reviewValidationError).toBe(
+        'Unable to validate Fillet. Check your selection and inputs, then try again.'
+      )
+      expect(command.onSubmit).not.toHaveBeenCalled()
+    } finally {
+      actor.stop()
+    }
+  })
+
   it('clears codemod review details when review is closed or submitted', async () => {
     const reviewDetails = {
       type: 'codemod' as const,

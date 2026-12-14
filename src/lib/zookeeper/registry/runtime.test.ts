@@ -3,6 +3,7 @@ import type { KclManager } from '@src/lang/KclManager'
 import type { BillingRegistryService } from '@src/lib/billing'
 import { billingService } from '@src/lib/billing/registry/contract'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
+import { getFileRoute } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
@@ -13,6 +14,8 @@ import {
 } from '@src/lib/projectLibraries'
 import type { ZDSProject } from '@src/lib/projectSession'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
+import type { ZookeeperProjectDrawer } from '@src/lib/zookeeper/components/ZookeeperProjectDrawer'
+import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
 import type {
   ZookeeperSessionController,
   ZookeeperSessionControllerDependencies,
@@ -30,7 +33,11 @@ import {
   projectOperationsService,
 } from '@src/registry/contracts/fileOperations'
 import {
+  type HomeProjectEntry,
   type HomeProjectEntryContribution,
+  type HomeProjectOpenResult,
+  type HomeProjectActionsService,
+  homeProjectActionsService,
   homeProjectEntriesFacet,
 } from '@src/registry/contracts/homeProjects'
 import {
@@ -41,6 +48,23 @@ import {
   type SettingsRegistryService,
   settingsService,
 } from '@src/registry/contracts/settings'
+import {
+  type EngineSceneViewExtensionProps,
+  engineSceneViewExtensionsFacet,
+} from '@src/registry/contracts/engineScene'
+import { layoutPaneToolbarsFacet } from '@src/registry/contracts/layout'
+import { routerService } from '@src/registry/contracts/router'
+import { createRouterRegistryService } from '@src/registry/extensions/router'
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
+import { createElement, type ComponentProps } from 'react'
+import type { NavigateOptions, To } from 'react-router-dom'
 import { contribute, provide, Registry } from 'plankton'
 import { describe, expect, it, vi } from 'vitest'
 
@@ -195,6 +219,138 @@ async function startRuntime(
   })
   return { ...loader, runtime }
 }
+
+it('keeps the latest drawer preview until that project is rendered', async () => {
+  const { services, currentProject, projectFixture } = createServices()
+  const stopExecution = vi.fn(async () => {})
+  projectFixture.kclManager.stopExecutionForProjectSwitch = stopExecution
+  const first: HomeProjectEntry = {
+    id: 'bracket',
+    name: 'Bracket',
+    source: 'local',
+    status: 'local',
+    localProjectPath: '/bracket',
+    thumbnail: { type: 'remote', url: 'https://example.com/bracket.png' },
+    readWriteAccess: true,
+  }
+  const second: HomeProjectEntry = {
+    ...first,
+    id: 'housing',
+    name: 'Housing',
+    localProjectPath: '/housing',
+    thumbnail: undefined,
+  }
+  const bracket = {
+    localProjectPath: '/bracket',
+    defaultFile: '/bracket/main.kcl',
+  }
+  const housing = {
+    localProjectPath: '/housing',
+    defaultFile: '/housing/main.kcl',
+  }
+  const openHousing = Promise.withResolvers<HomeProjectOpenResult>()
+  const finishBracketNavigation = Promise.withResolvers<undefined>()
+  const loadHousingModel = Promise.withResolvers<undefined>()
+  const open = vi.fn<HomeProjectActionsService['open']>((project) =>
+    project === first ? Promise.resolve(bracket) : openHousing.promise
+  )
+  const router = createRouterRegistryService()
+  const navigate = vi.fn(async (to: To | number, options?: NavigateOptions) => {
+    if (typeof to !== 'string') throw new Error('Expected a file route')
+    const isBracket = to === getFileRoute(bracket.defaultFile)
+    if (isBracket) await finishBracketNavigation.promise
+    const path = isBracket ? bracket.localProjectPath : housing.localProjectPath
+    const opened = createProject(path)
+    Object.assign(opened.project, { path })
+    Object.assign(opened.kclManager, {
+      sceneInfra: {
+        localRenderer: isBracket
+          ? null
+          : { modelLoadSettled: loadHousingModel.promise },
+      },
+    })
+    currentProject.value = opened.project
+    router.setLocation({
+      ...router.getLocation(),
+      pathname: to,
+      key: path,
+      state: options?.state,
+    })
+  })
+  router.setNavigate(navigate)
+  vi.doMock('@src/lib/zookeeper/components/ZookeeperProjectDrawer', () => ({
+    ZookeeperProjectDrawer: ({
+      openProject,
+    }: ComponentProps<typeof ZookeeperProjectDrawer>) =>
+      [first, second].map((project) =>
+        createElement(
+          'button',
+          {
+            key: project.id,
+            onClick: () => void openProject(project),
+          },
+          project.name
+        )
+      ),
+  }))
+  const registry = new Registry()
+  try {
+    await registry.configure([
+      zookeeperRuntimeRegistryItem,
+      provide(projectSession, services.projectSession.value),
+      provide(fileOperationsService, services.fileOperations.value),
+      provide(routerService, router),
+      provide(homeProjectActionsService, {
+        open,
+      } as unknown as HomeProjectActionsService),
+    ])
+    const Drawer = registry
+      .get(layoutPaneToolbarsFacet)
+      .get(ZOOKEEPER_PROJECT_DRAWER)
+    const Overlay = registry
+      .get(engineSceneViewExtensionsFacet)
+      .find(({ id }) => id === 'zookeeper.project-switch')?.Component
+    if (!Drawer || !Overlay)
+      throw new Error('Expected the drawer and its scene overlay')
+    render([
+      createElement(Drawer, { key: 'drawer' }),
+      createElement(Overlay, {
+        key: 'overlay',
+        modelingState: {} as EngineSceneViewExtensionProps['modelingState'],
+        modelingSend: vi.fn(),
+        sketchSolveDimming: 0,
+        setSketchSolveDimming: vi.fn(),
+      }),
+    ])
+    const preview = () =>
+      screen.getByRole('status', { name: 'Switching projects' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Bracket' }))
+    expect(within(preview()).getByRole('presentation')).toHaveAttribute(
+      'src',
+      'https://example.com/bracket.png'
+    )
+    expect(stopExecution).toHaveBeenCalled()
+    await waitFor(() => expect(navigate).toHaveBeenCalledTimes(1))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Housing' }))
+    expect(within(preview()).queryByRole('presentation')).toBeNull()
+    await act(async () => finishBracketNavigation.resolve(undefined))
+    expect(preview()).toBeVisible()
+
+    await act(async () => openHousing.resolve(housing))
+    expect(router.getLocation().pathname).toBe(
+      getFileRoute(housing.defaultFile)
+    )
+    expect(preview()).toBeVisible()
+    await act(async () => loadHousingModel.resolve(undefined))
+    expect(
+      screen.queryByRole('status', { name: 'Switching projects' })
+    ).toBeNull()
+  } finally {
+    vi.doUnmock('@src/lib/zookeeper/components/ZookeeperProjectDrawer')
+    await registry.dispose()
+  }
+})
 
 describe('Zookeeper runtime', () => {
   it('provides only live projects from configured directory libraries', async () => {

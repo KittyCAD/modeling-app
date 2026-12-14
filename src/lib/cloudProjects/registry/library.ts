@@ -175,21 +175,7 @@ export default defineFactory({
       if (path === PATHS.HOME || path?.startsWith(`${PATHS.LIBRARY}/`))
         return path
     })
-    const settledAccount = signal<
-      | {
-          id: string | undefined
-          projectsLoaded: boolean
-        }
-      | undefined
-    >(undefined)
     let disposed = false
-    const finishProjectListing = (
-      id: string | undefined,
-      projectsLoaded: boolean
-    ) => {
-      if (!disposed && auth.peek()?.user.peek()?.id === id)
-        settledAccount.value = { id, projectsLoaded }
-    }
     const moveDestinations = computed(() =>
       getCloudProjectMoveDestinations(libraries.value)
     )
@@ -367,13 +353,10 @@ export default defineFactory({
               return new Error('Sign in to refresh cloud projects.')
             const storage = cloud()
             if (storage.projectsLoading.peek()) return
-            const accountId = auth.peek()?.user.peek()?.id
             refreshCatalog.value += 1
             try {
               await storage.listProjects()
-              finishProjectListing(accountId, true)
             } catch (cause) {
-              finishProjectListing(accountId, false)
               return new Error('Could not refresh projects. Try again.', {
                 cause,
               })
@@ -555,14 +538,11 @@ export default defineFactory({
       if (!currentAuth?.isLoggedIn.value)
         return 'Sign in to delete cloud libraries.'
       if (offline) return 'Connect to the internet to delete this library.'
-      const account = settledAccount.value
-      if (
-        !account ||
-        account.id !== currentAuth.user.value?.id ||
-        cloud().projectsLoading.value
-      )
+      const storage = cloud()
+      const status = storage.projectListStatus.value
+      if (status === 'unloaded' || storage.projectsLoading.value)
         return 'Wait for cloud projects to finish loading.'
-      if (!account.projectsLoaded)
+      if (status === 'failed')
         return 'Refresh Cloud Libraries on Home to check whether this library is empty.'
     }
     const deleteLibraryCommand = () =>
@@ -700,21 +680,15 @@ export default defineFactory({
           return () => controller.abort()
         })
         const stopProjects = effect(() => {
-          const loggedIn = auth.value?.isLoggedIn.value
-          const token = auth.value?.token.value
-          const route = projectListingRoute.value
-          void token
-          if (!loggedIn || !route) return
-          const accountId = auth.value?.user.value?.id
+          const currentAuth = auth.value
+          if (!currentAuth?.isLoggedIn.value || !projectListingRoute.value)
+            return
+          // An account change can require a new listing on the same route.
+          void currentAuth.token.value
+          void currentAuth.user.value?.id
           const storage = cloud()
           if (storage.projectsLoading.peek()) return
-          void storage
-            .listProjects()
-            .then(() => finishProjectListing(accountId, true))
-            .catch((error: unknown) => {
-              reportRejection(error)
-              finishProjectListing(accountId, false)
-            })
+          void storage.listProjects().catch(reportRejection)
         })
         return () => {
           stopCatalog()
@@ -755,10 +729,8 @@ export default defineFactory({
         contribute(
           homeProjectSettledLibraryIdsFacet,
           () => {
-            const account = settledAccount.value
             return auth.value?.isLoggedIn.value &&
-              account &&
-              account.id === auth.value.user.value?.id
+              cloud().projectListStatus.value !== 'unloaded'
               ? libraryIds.value
               : []
           },

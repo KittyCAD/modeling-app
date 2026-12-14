@@ -3229,13 +3229,13 @@ impl Node<MemberExpression> {
                     SegmentRepr::Solved { segment } => {
                         match &segment.kind {
                             SegmentKind::Point { position, .. } => {
-                                // TODO: assert that types of all elements are the same.
-                                Ok(KclValue::array_from_point2d(
-                                    [position[0].n, position[1].n],
-                                    position[0].ty,
-                                    segment.meta.clone(),
-                                )
-                                .normal())
+                                // Older programs read both raw numbers in the first coordinate's unit.
+                                let (x, y, ty) = if exec_state.entry_point_version_at_least(KclVersion::V4Preview) {
+                                    NumericType::combine_eq_coerce(position[0].clone(), position[1].clone(), None)
+                                } else {
+                                    (position[0].n, position[1].n, position[0].ty)
+                                };
+                                Ok(KclValue::array_from_point2d([x, y], ty, segment.meta.clone()).normal())
                             }
                             _ => Err(KclError::new_undefined_value(
                                 KclErrorDetails::new(
@@ -6866,6 +6866,31 @@ mixedArr = [0, "a"]: [mm]
             ),
             "Expected error but found {err:?}"
         );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn ascription_error_covers_complete_type() {
+        for version in ["2.0", "3.0"] {
+            for (value, ty) in [
+                ("[true]", "[number(mm)]"),
+                ("true", "number(mm)"),
+                ("[true]", "[number(mm); 1]"),
+                ("[true]", "[number(mm); 1+]"),
+                ("[[true]]", "[[number(mm)]]"),
+                ("[true]", "[number(mm)] | number(mm)"),
+            ] {
+                let code = format!("@settings(kclVersion = {version})\na = {value}\na: {ty} // trailing comment\n");
+                let error = parse_execute(&code).await.unwrap_err();
+                assert!(error.message().contains("could not coerce"), "{error:?}");
+                let start = code.rfind("\na: ").unwrap() + 1;
+                let end = start + "a: ".len() + ty.len();
+                assert_eq!(
+                    error.source_ranges(),
+                    vec![SourceRange::new(start, end, ModuleId::default())],
+                    "KCL {version}: {value} as {ty}"
+                );
+            }
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]

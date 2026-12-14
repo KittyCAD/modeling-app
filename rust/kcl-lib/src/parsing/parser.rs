@@ -1449,12 +1449,12 @@ fn labeled_arg_separator(i: &mut TokenSlice) -> ModalResult<Option<SourceRange>>
     alt((
         // Normally you need a comma.
         comma_sep.map(|_| None),
-        // But, if the argument list is ending, no need for a comma.
+        // Let the caller consume the closing parenthesis or diagnose a stray bracket.
         peek((
             opt(whitespace),
             repeat(0.., terminated(non_code_node, opt(whitespace))).map(|_: Vec<_>| ()),
             opt(whitespace),
-            close_paren,
+            alt((close_paren, close_bracket)),
         ))
         .void()
         .map(|_| None),
@@ -3996,7 +3996,7 @@ fn primary_type(i: &mut TokenSlice) -> ModalResult<Node<Type>> {
                 )
             }),
         // A named type, possibly with a numeric suffix.
-        (unvalidated_name, opt(delimited(open_paren, uom_for_type, close_paren))).map(|(name, suffix)| {
+        (unvalidated_name, opt((open_paren, uom_for_type, close_paren))).map(|(name, suffix)| {
             if name.abs_path {
                 ParseContext::err(CompilationIssue::fatal(
                     name.as_source_range(),
@@ -4011,8 +4011,9 @@ fn primary_type(i: &mut TokenSlice) -> ModalResult<Node<Type>> {
             }
 
             let start = name.start;
-            let end = name.end;
+            let end = suffix.as_ref().map_or(name.end, |(_, _, close)| close.end);
             let module_id = name.module_id;
+            let suffix = suffix.map(|(_, suffix, _)| suffix);
             let primitive = if name.path.is_empty() && !name.abs_path {
                 PrimitiveType::primitive_from_str(&name.name.name, suffix)
             } else {
@@ -4045,7 +4046,7 @@ fn array_type(i: &mut TokenSlice) -> ModalResult<Node<Type>> {
         Ok(())
     }
 
-    open_bracket(i)?;
+    let open = open_bracket(i)?;
     let ty = type_(i)?;
     let len = opt((
         semi_colon,
@@ -4066,7 +4067,7 @@ fn array_type(i: &mut TokenSlice) -> ModalResult<Node<Type>> {
         opt(plus),
     ))
     .parse_next(i)?;
-    close_bracket(i)?;
+    let close = close_bracket(i)?;
 
     let len = if let Some((_, _, n, plus)) = len {
         if plus.is_some() {
@@ -4078,7 +4079,15 @@ fn array_type(i: &mut TokenSlice) -> ModalResult<Node<Type>> {
         ArrayLen::None
     };
 
-    Ok(ty.map(|ty| Type::Array { ty: Box::new(ty), len }))
+    Ok(Node::new(
+        Type::Array {
+            ty: Box::new(ty.inner),
+            len,
+        },
+        open.start,
+        close.end,
+        open.module_id,
+    ))
 }
 
 fn uom_for_type(i: &mut TokenSlice) -> ModalResult<NumericSuffix> {
@@ -7033,6 +7042,28 @@ export fn cos(num: number(rad)): number(_) {}"#;
     }
 
     #[test]
+    fn type_source_ranges_include_units_and_array_delimiters() {
+        let module_id = ModuleId::from_usize(2);
+        for source in [
+            "number",
+            "number(mm)",
+            "[number(mm)]",
+            "[number; 3]",
+            "[number; 3+]",
+            "[[number(mm)]; 2]",
+            "[number(mm)] | number(mm)",
+        ] {
+            let tokens = crate::parsing::token::lex(source, module_id).unwrap();
+            let ty = in_ctx(|| type_.parse(tokens.as_slice())).unwrap();
+            assert_eq!(
+                ty.as_source_range(),
+                SourceRange::new(0, source.len(), module_id),
+                "{source}"
+            );
+        }
+    }
+
+    #[test]
     fn zero_param_function() {
         let code = r#"
         fn firstPrimeNumber() {
@@ -8048,6 +8079,16 @@ bar = 1
             .expect("Found an error, but there was no cause. Add a cause.");
         assert_eq!(cause.message, "There was an unexpected `}`. Try removing it.",);
         assert_eq!(cause.source_range.start(), expected_src_start);
+    }
+
+    #[test]
+    fn test_stray_bracket_after_labeled_argument() {
+        assert_single_fatal(
+            "f(x = 1\n  ], y = 2)",
+            "There was an unexpected `]`. Try removing it.",
+            10,
+            11,
+        );
     }
 
     #[test]
