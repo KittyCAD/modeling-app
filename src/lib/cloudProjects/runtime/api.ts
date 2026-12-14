@@ -23,6 +23,7 @@ import type {
   ProjectArchiveFile,
   ProjectUploadPublicationMetadata,
   RemoteProject,
+  RemoteProjectScene,
   RemoteProjectSummary,
   Revision,
 } from '@src/lib/cloudProjects/runtime/types'
@@ -183,18 +184,6 @@ export async function listRemoteProjectLibraries(
   ]
 }
 
-export async function getRemoteProject(
-  config: CloudApiConfig,
-  projectId: string,
-  signal?: AbortSignal
-): Promise<RemoteProject> {
-  return cloudCall(
-    config,
-    (client) => projects.get_project({ client, id: projectId }),
-    { signal, cache: 'no-store' }
-  )
-}
-
 export function listRemoteProjectVersions(
   config: CloudApiConfig,
   projectId: string,
@@ -214,11 +203,69 @@ export function listRemoteProjectVersions(
   )
 }
 
+type ProjectDetailOptions = {
+  signal?: AbortSignal
+  includeScene?: boolean
+}
+
+function sceneForRevision(
+  value: unknown,
+  revision: RemoteProject['revision']
+): RemoteProjectScene | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const scene = value as Partial<RemoteProjectScene>
+  if (
+    typeof scene.version_id === 'string' &&
+    scene.version_id.length > 0 &&
+    scene.version_id === revision &&
+    typeof scene.glb_artifact_id === 'string' &&
+    scene.glb_artifact_id.length > 0 &&
+    typeof scene.artifact_graph_id === 'string' &&
+    scene.artifact_graph_id.length > 0 &&
+    typeof scene.kcl_lib_version === 'string' &&
+    scene.kcl_lib_version.length > 0 &&
+    scene.graph_schema_version === 1 &&
+    scene.filenames &&
+    typeof scene.filenames === 'object' &&
+    !isArray(scene.filenames)
+  ) {
+    return {
+      version_id: scene.version_id,
+      glb_artifact_id: scene.glb_artifact_id,
+      artifact_graph_id: scene.artifact_graph_id,
+      kcl_lib_version: scene.kcl_lib_version,
+      graph_schema_version: scene.graph_schema_version,
+      filenames: scene.filenames,
+    }
+  }
+}
+
+export async function getRemoteProject(
+  config: CloudApiConfig,
+  projectId: string,
+  options: ProjectDetailOptions = {}
+): Promise<RemoteProject> {
+  const { scene, ...project } = await cloudCall(
+    config,
+    (client) =>
+      projects.get_project({
+        client,
+        id: projectId,
+        include_scene: options.includeScene || undefined,
+      }),
+    { signal: options.signal, cache: 'no-store' }
+  )
+  const savedScene = options.includeScene
+    ? sceneForRevision(scene, project.revision)
+    : undefined
+  return savedScene ? { ...project, scene: savedScene } : project
+}
+
 export async function getRemoteProjectVersion(
   config: CloudApiConfig,
   project: RemoteProject,
   revision: Revision,
-  signal?: AbortSignal
+  options: ProjectDetailOptions = {}
 ): Promise<RemoteProject> {
   const version = await cloudCall(
     config,
@@ -227,8 +274,9 @@ export async function getRemoteProjectVersion(
         client,
         id: project.id,
         version_id: revision,
+        include_scene: options.includeScene || undefined,
       }),
-    { signal }
+    { signal: options.signal }
   )
   return {
     ...project,
@@ -239,6 +287,10 @@ export async function getRemoteProjectVersion(
     files: version.files,
     entrypoint_path: version.entrypoint_path,
     project_toml_path: version.project_toml_path,
+    scene:
+      options.includeScene && version.id === revision
+        ? sceneForRevision(version.scene, version.id)
+        : undefined,
   }
 }
 

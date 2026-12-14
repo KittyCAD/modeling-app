@@ -880,7 +880,9 @@ export function createCloudProjectRuntime(
     const requestConfig = config()
     const result = (async () => {
       await ready
-      const remote = await api.getRemoteProject(requestConfig, id)
+      const remote = await api.getRemoteProject(requestConfig, id, {
+        includeScene: true,
+      })
       const archive = await downloadArchive(
         requestConfig,
         id,
@@ -1110,17 +1112,15 @@ export function createCloudProjectRuntime(
     },
     getProjectSharingInfo: async (id: string, signal: AbortSignal) => {
       const requestConfig = config()
-      const project = await api.getRemoteProject(requestConfig, id, signal)
+      const project = await api.getRemoteProject(requestConfig, id, { signal })
       if (requestConfig.accountId === config().accountId)
         return { access: project.access, libraryId: project.library_id }
     },
     checkThumbnailPreview: async (project: RemoteProjectSummary) => {
       const requestConfig = config()
-      const remote = await api.getRemoteProject(
-        requestConfig,
-        project.id,
-        AbortSignal.timeout(10_000)
-      )
+      const remote = await api.getRemoteProject(requestConfig, project.id, {
+        signal: AbortSignal.timeout(10_000),
+      })
       if (requestConfig.accountId !== config().accountId) return false
       const current = projects.peek().find((item) => item.id === project.id)
       if (
@@ -1270,11 +1270,9 @@ export function createCloudProjectRuntime(
         opened.has(id)
       const unchanged: CloudProjectUpdate = { changed: false, refreshed: false }
       const request = (async (): Promise<CloudProjectUpdate> => {
-        const remote = await api.getRemoteProject(
-          requestConfig,
-          id,
-          controller.signal
-        )
+        const remote = await api.getRemoteProject(requestConfig, id, {
+          signal: controller.signal,
+        })
         if (!current()) return unchanged
         const activeProject = opened.get(id)!
         // A push refresh or local save can finish while metadata is in flight.
@@ -1357,11 +1355,14 @@ export function createCloudProjectRuntime(
           const requestConfig = config()
           const remote =
             revision === undefined
-              ? await api.getRemoteProject(requestConfig, id)
+              ? await api.getRemoteProject(requestConfig, id, {
+                  includeScene: true,
+                })
               : await api.getRemoteProjectVersion(
                   requestConfig,
                   opened.get(id)!.remote,
-                  revision
+                  revision,
+                  { includeScene: true }
                 )
           const archive = await downloadRefresh(requestConfig, id, remote)
           if (config().accountId !== requestConfig.accountId)
