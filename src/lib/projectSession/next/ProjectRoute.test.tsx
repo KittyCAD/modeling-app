@@ -155,7 +155,7 @@ describe('project screen', () => {
     expect(screen.getByRole('contentinfo')).toHaveTextContent(
       '/projects/Bracket'
     )
-    expect(screen.getByText('Read-only')).toBeInTheDocument()
+    expect(screen.getByText('View-only')).toBeInTheDocument()
     expect(
       screen.getByRole('link', {
         name: 'Projects',

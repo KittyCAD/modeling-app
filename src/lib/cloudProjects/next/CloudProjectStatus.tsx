@@ -45,7 +45,7 @@ export function CloudProjectStatus({
       <span
         role="status"
         className={className}
-        title="Cloud editors are read-only until the connection returns."
+        title="Cloud editors are view-only until the connection returns."
       >
         <CustomIcon name="networkCrossedOut" className="h-4 w-4" aria-hidden />
         Offline

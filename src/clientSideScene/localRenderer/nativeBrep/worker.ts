@@ -3,9 +3,10 @@ import init, {
   tessellate_snapshot,
 } from '@rust/display-tessellation/pkg/display_tessellation.js'
 import wasmUrl from '@rust/display-tessellation/pkg/display_tessellation_bg.wasm?url'
-import type {
-  TessellationRequest,
-  TessellationResponse,
+import {
+  MAX_PREVIEW_BYTES,
+  type TessellationRequest,
+  type TessellationResponse,
 } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
 
 type RhinoReader = { readPreview(bytes: Uint8Array): string }
@@ -81,7 +82,7 @@ async function drain() {
       latest = undefined
       let mesh: ReturnType<typeof tessellate_snapshot> | undefined
       try {
-        if (request.snapshot.length > 32 * 1024 * 1024) {
+        if (request.snapshot.length > MAX_PREVIEW_BYTES) {
           self.postMessage({
             id: request.id,
             error: 'Snapshot exceeds preview size limit',

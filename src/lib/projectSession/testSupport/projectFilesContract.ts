@@ -1,9 +1,11 @@
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
-import {
-  collectProjectFiles as collectProjectFilesWithFileOperations,
-  collectProjectFilesForUpload,
-} from '@src/lib/projectSession/projectFiles'
 import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
+import {
+  collectProjectFilesForUpload,
+  collectProjectFiles as collectProjectFilesWithFileOperations,
+  ProjectFileWalkLimitError,
+  walkProjectFiles,
+} from '@src/lib/projectSession/projectFiles'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
@@ -123,6 +125,35 @@ export function projectFilesContract(
       } finally {
         await fs.rm(projectPath, { recursive: true, force: true })
       }
+    })
+
+    it('supports bounded project walks', async () => {
+      const firstLevel = fs.join(fixture.root, 'level-one')
+      const secondLevel = fs.join(firstLevel, 'level-two')
+      await fs.mkdir(secondLevel, { recursive: true })
+      await fs.writeFile(
+        fs.join(firstLevel, 'visible.kcl'),
+        new TextEncoder().encode('visible = 1')
+      )
+      await fs.writeFile(
+        fs.join(secondLevel, 'too-deep.kcl'),
+        new TextEncoder().encode('hidden = 1')
+      )
+
+      const visited: string[] = []
+      await walkProjectFiles(
+        operations,
+        fixture.root,
+        (_path, relativePath) => void visited.push(relativePath),
+        { maxDepth: 2 }
+      )
+      expect(visited).toEqual(['level-one/visible.kcl'])
+
+      await expect(
+        walkProjectFiles(operations, fixture.root, () => undefined, {
+          maxEntries: 1,
+        })
+      ).rejects.toBeInstanceOf(ProjectFileWalkLimitError)
     })
 
     it.each([undefined, false])(

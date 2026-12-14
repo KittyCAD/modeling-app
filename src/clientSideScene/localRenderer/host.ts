@@ -22,11 +22,19 @@ export interface LocalRendererHost {
   readonly selectionFilter: ReadonlySignal<EntityType[]>
   readonly commands: Pick<
     ConnectionManager,
-    'sendSceneCommand' | 'setLocalSelectionCommandHandler' | 'pendingCommands' | 'sendCommand' | 'executionBatchPreview' | 'executionIsStale' | 'connection'
+    | 'sendSceneCommand'
+    | 'setLocalSelectionCommandHandler'
+    | 'pendingCommands'
+    | 'sendCommand'
+    | 'executionBatchPreview'
+    | 'executionIsStale'
+    | 'connection'
   >
   readonly sceneInfra: SceneInfra
   readonly settingsActor: SettingsActorType
   artifacts: () => ArtifactGraph
+  /** Object visibility in the program's default view, by engine ID; true means hidden. */
+  defaultView: () => Record<string, boolean>
   defaultPlanes: () => RustContext['defaultPlanes']
   hasErrors: () => boolean
   exportModel: (

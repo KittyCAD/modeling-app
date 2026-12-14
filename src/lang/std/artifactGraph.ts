@@ -1,8 +1,4 @@
-import type {
-  ModelingCmd,
-  OkWebSocketResponseData,
-  WebSocketRequest,
-} from '@kittycad/lib'
+import type { OkWebSocketResponseData, WebSocketRequest } from '@kittycad/lib'
 
 import type {
   Cap,
@@ -79,25 +75,15 @@ export interface WallArtifactRich extends BaseArtifact {
   faceCodeRef: CodeRef
 }
 
-// This branch's SDK predates Rhino export options.
-export const previewFormat = {
-  type: 'rhino',
-  coords: {
-    forward: { axis: 'y', direction: 'negative' },
-    up: { axis: 'z', direction: 'positive' },
-  },
-  units: 'mm',
-} as const
-
-type ExportCommand = Extract<ModelingCmd, { type: 'export' | 'export3d' }>
-type UnreleasedExportRequest = Omit<
-  Extract<WebSocketRequest, { type: 'modeling_cmd_req' }>,
-  'cmd'
-> & {
-  cmd: Omit<ExportCommand, 'format'> & { format: typeof previewFormat }
+// Remove when the SDK includes the dedicated preview request.
+type PreviewExportRequest = {
+  type: 'preview_export'
+  max_bytes?: number
+  request_id: string
+  entity_ids?: string[]
 }
 
-export type EngineCommand = WebSocketRequest | UnreleasedExportRequest
+export type EngineCommand = WebSocketRequest | PreviewExportRequest
 
 export interface ResponseMap {
   [commandId: string]: OkWebSocketResponseData
@@ -1025,8 +1011,11 @@ export function getArtifactFromRange(
   for (const artifact of artifactGraph.values()) {
     const codeRef = getFaceCodeRef(artifact)
     if (codeRef) {
+      // Ranges in different files can share byte offsets.
       const match =
-        codeRef?.range[0] === range[0] && codeRef.range[1] === range[1]
+        codeRef.range[0] === range[0] &&
+        codeRef.range[1] === range[1] &&
+        codeRef.range[2] === range[2]
       if (match) {
         if (preferredType && artifact.type === preferredType) {
           preferredMatch = artifact
@@ -1069,6 +1058,21 @@ export function getArtifactFromRange(
     if (firstHelix) return firstHelix
   }
   return firstCandidate
+}
+
+// The annotations a gdt call made, such as one per face, unless deleted since.
+export function getGdtAnnotationsFromRange(
+  range: SourceRange,
+  artifactGraph: ArtifactGraph
+): Artifact[] {
+  return [...artifactGraph.values()].filter(
+    (artifact) =>
+      artifact.type === 'gdtAnnotation' &&
+      !artifact.consumed &&
+      artifact.codeRef.range[0] === range[0] &&
+      artifact.codeRef.range[1] === range[1] &&
+      artifact.codeRef.range[2] === range[2]
+  )
 }
 
 export function getFaceCodeRef(

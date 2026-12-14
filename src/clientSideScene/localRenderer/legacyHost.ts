@@ -8,7 +8,8 @@ export function legacyLocalRendererHost(
 ): LocalRendererHost {
   return {
     filePath: () => manager.path,
-    onDiagnosticsChanged: (listener) => manager.diagnosticsSignal.subscribe(listener),
+    onDiagnosticsChanged: (listener) =>
+      manager.diagnosticsSignal.subscribe(listener),
     executionEvents: manager,
     executing: manager.isExecutingSignal,
     sceneGeneration: manager.engineSceneGenerationSignal,
@@ -18,6 +19,7 @@ export function legacyLocalRendererHost(
     sceneInfra: manager.sceneInfra,
     settingsActor: manager.systemDeps.settings,
     artifacts: () => manager.artifactGraph,
+    defaultView: () => manager.execState.namedViews?.batch.defaultView ?? {},
     defaultPlanes: () => manager.rustContext.defaultPlanes,
     hasErrors: () => manager.hasErrors(),
     exportModel: (format) =>

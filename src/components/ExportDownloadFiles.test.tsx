@@ -96,7 +96,6 @@ describe('export download files', () => {
         items={items}
         deltasAggregated="Exported successfully. The download is ready here."
         isLastResponse={true}
-        onClickClearChat={vi.fn()}
       />
     )
 
@@ -121,7 +120,6 @@ describe('export download files', () => {
         items={items}
         deltasAggregated="Exported successfully. The download is ready here."
         isLastResponse={true}
-        onClickClearChat={vi.fn()}
       />
     )
     const { rerender } = render(responseCard())

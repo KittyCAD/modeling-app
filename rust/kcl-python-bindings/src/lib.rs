@@ -21,6 +21,7 @@ use kittycad_modeling_cmds::ImportFile;
 use kittycad_modeling_cmds::ModelingCmd;
 use kittycad_modeling_cmds::format::InputFormat3d;
 use kittycad_modeling_cmds::format::OutputFormat3d;
+use kittycad_modeling_cmds::kcl_project::KclProject;
 use kittycad_modeling_cmds::ok_response::OkModelingCmdResponse;
 use kittycad_modeling_cmds::shared::FileExportFormat;
 use kittycad_modeling_cmds::websocket::OkWebSocketResponseData;
@@ -452,16 +453,19 @@ async fn execute_in_context(
     ctx: &ExecutorContext,
     state: &mut ExecState,
     program: &Program,
-) -> Result<kcl_lib::ExecOutcome, kcl_lib::KclErrorWithOutputs> {
+) -> Result<(kcl_lib::ExecOutcome, Option<KclProject>), kcl_lib::KclErrorWithOutputs> {
     if ctx.is_mock() {
         let (env_ref, _) = ctx.run(program, state).await?;
         state
             .clone()
             .into_exec_outcome(env_ref, ctx)
             .await
+            .map(|outcome| (outcome, None))
             .map_err(kcl_lib::KclErrorWithOutputs::no_outputs)
     } else {
-        ctx.execute_remote_project(program, state).await
+        ctx.execute_remote_project_with_source(program, state)
+            .await
+            .map(|(outcome, project)| (outcome, Some(project)))
     }
 }
 
@@ -495,7 +499,7 @@ async fn run_kcl(
     .await
     .map_err(to_py_exception)?;
     let outcome = match execute_in_context(&ctx, &mut state, &program).await {
-        Ok(result) => result,
+        Ok((outcome, _)) => outcome,
         Err(err) => {
             ctx.close().await;
             return Err(into_rich_error(err, &filename, &code));
@@ -574,7 +578,7 @@ async fn sketch_constraint_report_impl(
     .await
     .map_err(to_py_exception)?;
     let result = match execute_in_context(&ctx, &mut state, &program).await {
-        Ok(outcome) => {
+        Ok((outcome, _)) => {
             let mut report: SketchConstraintReport = outcome.sketch_constraint_report().into();
             add_execution_issues(&mut report, outcome.issues, |issue| {
                 kcl_lib::render_compilation_issue_miette(&filename, &code, &outcome.source_files, issue)
@@ -1384,6 +1388,8 @@ fn kcl(_py: Python, m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<kcmc::format::ply::export::Options>()?;
     m.add_class::<kcmc::format::stl::import::Options>()?;
     m.add_class::<kcmc::format::stl::export::Options>()?;
+    m.add_class::<kcmc::format::tessellation::Options>()?;
+    m.add_class::<kcmc::format::tessellation::Mode>()?;
     m.add_class::<kcmc::format::sldprt::import::Options>()?;
 
     // Add our functions to the module.

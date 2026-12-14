@@ -12,7 +12,15 @@ The element found at the top (yay descriptive names!) of our interfaces. It is u
 
 The element found at the bottom of our interfaces. It is used to get information about where you are and what you're doing in the application at the moment.
 
-The left side is for "global" items like your network status, and the right side is for "local", context-specific information such as your current selection in the Workbench.
+### Project status bar
+
+Information shared across the project's editor views, such as network health, application updates, and the current environment.
+
+### Modeling view status bar
+
+Status and controls for one Modeling view, such as execution, geometry selection, measurement, and file units. It belongs to that view even when several views show the same document.
+
+**Also called:** Modeling footer.
 
 ## Home
 
@@ -57,6 +65,8 @@ A kind of Split Layout that lets users toggle which Layout elements are active w
 ### Pane control bar
 
 An element which contains a row of buttons that allow users to toggle the activity of Panes. It can be on the top, bottom, left, or right side of a Pane Layout.
+
+A Pane Layout selects either the standard control bar, which can include actions, or a control bar supplied by a plugin.
 
 **Related:** a tab strip is a related UI control. An editor tab selects a buffer, while a pane control bar toggles Layout elements. The [Tabs component](../packages/ui-components/src/components/Tabs/Tabs.tsx) provides tab-strip interaction.
 
@@ -128,6 +138,21 @@ A live text buffer managed by the editors service. An editor has a stable identi
 
 **Search anchors:** `Editor`, `EditorsService` in the [editors contract](lib/editors/registry/contract.ts).
 
+### Unnamed buffer
+
+An [Editor](#editor) without a source path, shown as Untitled until its first save assigns one. An unnamed buffer can contain working text and undo history before it has a backing file.
+
+## Interactive edit
+
+One user operation, such as dragging a sketch point, that can change an editor's
+working document repeatedly before the operation finishes. Committing keeps the
+result as one undoable edit; cancellation restores the starting text and its earlier
+undo history.
+
+**Avoid:** preview, when referring to this document-editing behavior.
+
+**Related:** [Editor](#editor) owns the working document and undo history.
+
 ## Editor view instance
 
 One presentation of an editor, with its own selected mode, selection, and viewport. Closing the last view closes the backing editor; changing modes retains the view and document.
@@ -163,6 +188,18 @@ A contribution that acquires document behavior for matching editors. Capabilitie
 **Related:** [Editor](#editor) receives the behavior; [Editor language classification](#editor-language-classification) helps determine applicability; [Editor mode](#editor-mode) determines the component displaying the buffer.
 
 **Search anchors:** `EditorCapability`, `editorCapabilityValueSpec` in the [editors contract](lib/editors/registry/contract.ts); `EditorMatcher` and `matchesEditor` in [matching.ts](lib/editors/matching.ts).
+
+## Result freshness
+
+Whether a retained editor computation result corresponds to the editor's current source, contents, and declared dependencies. A stale result can remain available while another computation runs or automatic execution is disabled.
+
+**Related:** [Editor](#editor) supplies the working document; an [Automatic execution policy](#automatic-execution-policy) decides when input changes request another computation.
+
+## Automatic execution policy
+
+A policy that requests editor computations when their inputs change, independently of the executor that owns the work and results. Automatically Render is KCL's user-facing control for this policy.
+
+**Related:** [Result freshness](#result-freshness) describes whether a retained result matches current inputs, independently of whether another computation is requested.
 
 ## Editor language classification
 

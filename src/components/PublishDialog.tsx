@@ -41,15 +41,6 @@ type PublishDialogProps = {
 }
 
 const AQUARIUM_TERMS_URL = 'https://zoo.dev/aquarium-terms-of-use'
-// The active-only categories endpoint omits this retired category. Keep it
-// available when already assigned so users may retain or remove it while editing.
-const MAKEATHON_CATEGORY: ProjectCategoryResponse = {
-  id: '3bd6fb75-c6f6-413e-83f6-e93b6076ae0c',
-  slug: 'makeathon',
-  display_name: 'Makeathon',
-  description: 'Entries from the April-May 2026 Makeathon event',
-  sort_order: 220,
-}
 
 type ProjectCategoryWithStatus = ProjectCategoryResponse & {
   is_active?: boolean
@@ -175,36 +166,47 @@ export function PublishDialog({
     () => normalizeMarkdownEditorValue(description),
     [description]
   )
-  const availableCategories = useMemo(() => {
-    const assignedCategoryIds = new Set(publicationDetails?.categoryIds ?? [])
-    const activeCategories = categories.filter(
+  const activeCategories = useMemo(
+    () => categories.filter((category) => category.is_active !== false),
+    [categories]
+  )
+  const activeCategoryIds = useMemo(
+    () => new Set(activeCategories.map((category) => category.id)),
+    [activeCategories]
+  )
+  // A retired category can only be submitted if it was already assigned. (don't want past event participants to lose their association with it)
+  const submittedCategoryIds = selectedCategoryIds.filter(
+    (categoryId) =>
+      activeCategoryIds.has(categoryId) ||
+      publicationDetails?.categoryIds.includes(categoryId)
+  )
+  const activeMakeathonId = activeCategories.find(
+    (category) => category.slug === 'makeathon'
+  )?.id
+  const needsAdditionalCategory =
+    activeMakeathonId !== undefined &&
+    selectedCategoryIds.includes(activeMakeathonId) &&
+    !activeCategories.some(
       (category) =>
-        category.is_active !== false ||
-        (category.slug === MAKEATHON_CATEGORY.slug &&
-          assignedCategoryIds.has(category.id))
+        category.slug !== 'makeathon' &&
+        selectedCategoryIds.includes(category.id)
     )
-
-    if (
-      assignedCategoryIds.has(MAKEATHON_CATEGORY.id) &&
-      !activeCategories.some(
-        (category) => category.id === MAKEATHON_CATEGORY.id
-      )
-    ) {
-      activeCategories.push(MAKEATHON_CATEGORY)
-    }
-
-    return activeCategories.sort((a, b) => a.sort_order - b.sort_order)
-  }, [categories, publicationDetails?.categoryIds])
-  const availableCategoryIds = useMemo(
-    () => new Set(availableCategories.map((category) => category.id)),
-    [availableCategories]
-  )
-  const validSelectedCategoryIds = selectedCategoryIds.filter((categoryId) =>
-    availableCategoryIds.has(categoryId)
-  )
   const titleIsValid = title.trim().length > 0
   const descriptionIsValid = normalizedDescription.trim().length > 0
-  const categoriesIsValid = validSelectedCategoryIds.length > 0
+  const categoryValidationError = needsAdditionalCategory
+    ? 'Choose at least one additional category for your "Makeathon" submission.'
+    : submittedCategoryIds.length === 0
+      ? 'Select at least one category.'
+      : null
+  const showCategoryError =
+    categoryValidationError !== null &&
+    (hasTriedSubmit || needsAdditionalCategory)
+  const submitDisabled =
+    isSubmitting ||
+    publishDisabled ||
+    isLoadingCategories ||
+    isLoadingPublicationDetails ||
+    Boolean(categoriesError)
   const lastSubmittedText = useMemo(
     () => getLastSubmittedText(publicationDetails),
     [publicationDetails]
@@ -215,10 +217,9 @@ export function PublishDialog({
 
     if (
       !titleIsValid ||
-      normalizedDescription.trim().length === 0 ||
-      !categoriesIsValid ||
-      isSubmitting ||
-      publishDisabled
+      !descriptionIsValid ||
+      categoryValidationError ||
+      submitDisabled
     ) {
       return
     }
@@ -228,7 +229,7 @@ export function PublishDialog({
       await onSubmit({
         title: title.trim(),
         description: normalizedDescription.trim(),
-        categoryIds: validSelectedCategoryIds,
+        categoryIds: submittedCategoryIds,
       })
     } finally {
       setIsSubmitting(false)
@@ -338,14 +339,23 @@ export function PublishDialog({
           </div>
 
           <div className="flex flex-col gap-2">
-            <p className="text-xs font-medium uppercase tracking-[0.14em] text-chalkboard-60 dark:text-chalkboard-40">
+            <p
+              id="publish-project-categories-label"
+              className="text-xs font-medium uppercase tracking-[0.14em] text-chalkboard-60 dark:text-chalkboard-40"
+            >
               Categories*
             </p>
 
             <div
-              aria-invalid={hasTriedSubmit && !categoriesIsValid}
+              role="group"
+              aria-labelledby="publish-project-categories-label"
+              aria-describedby={
+                showCategoryError
+                  ? 'publish-project-categories-error'
+                  : undefined
+              }
               className={`max-h-[19rem] overflow-y-auto overscroll-contain rounded-lg border bg-chalkboard-10/70 p-1.5 dark:bg-chalkboard-100/40 ${
-                hasTriedSubmit && !categoriesIsValid
+                showCategoryError
                   ? 'border-destroy-60'
                   : 'border-chalkboard-20/80 dark:border-chalkboard-80/70'
               }`}
@@ -370,13 +380,13 @@ export function PublishDialog({
                     </ActionButton>
                   </div>
                 </div>
-              ) : availableCategories.length === 0 ? (
+              ) : activeCategories.length === 0 ? (
                 <div className="px-2 py-6 text-xs leading-5 text-chalkboard-60 dark:text-chalkboard-40">
                   No Aquarium categories are currently available.
                 </div>
               ) : (
                 <div className="flex flex-col gap-1.5">
-                  {availableCategories.map((category) => {
+                  {activeCategories.map((category) => {
                     const isSelected = selectedCategoryIds.includes(category.id)
 
                     return (
@@ -391,6 +401,7 @@ export function PublishDialog({
                         <input
                           type="checkbox"
                           checked={isSelected}
+                          disabled={isLoadingPublicationDetails}
                           onChange={() => {
                             setHasEditedCategories(true)
                             setSelectedCategoryIds((current) =>
@@ -427,9 +438,13 @@ export function PublishDialog({
                 </div>
               )}
             </div>
-            {hasTriedSubmit && !categoriesIsValid && (
-              <p className="text-xs leading-5 text-destroy-60 dark:text-destroy-40">
-                Select at least one category.
+            {showCategoryError && (
+              <p
+                id="publish-project-categories-error"
+                role="alert"
+                className="text-xs leading-5 text-destroy-60 dark:text-destroy-40"
+              >
+                {categoryValidationError}
               </p>
             )}
           </div>
@@ -484,7 +499,7 @@ export function PublishDialog({
             <ActionButton
               Element="button"
               type="submit"
-              disabled={isSubmitting || publishDisabled}
+              disabled={submitDisabled || needsAdditionalCategory}
               iconStart={{
                 icon: 'share',
                 bgClassName: '!bg-transparent',

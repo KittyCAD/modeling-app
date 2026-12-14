@@ -55,6 +55,29 @@ use crate::std::sweep::SweepPath;
 const ERROR_STRING_SKETCH_TO_SOLID_HELPER: &str =
     "You can convert a sketch (2D) into a Solid (3D) by calling a function like `extrude` or `revolve`";
 
+pub(super) fn coerce_geometry_array(
+    mut value: KclValue,
+    target: RuntimeType,
+    source_range: SourceRange,
+    exec_state: &mut ExecState,
+) -> Result<Vec<KclValue>, KclError> {
+    // KCL treats `[Sketch; 1]` as a subtype of `Sketch`, so the array coercer
+    // can leave the inner array intact. Use `any` on this argument copy to make
+    // the coercer check each element and unwrap singletons.
+    if let KclValue::HomArray { ty, .. } = &mut value {
+        *ty = RuntimeType::any();
+    }
+    value
+        .coerce(&target, CoercionMode::implicit(), exec_state)
+        .map(KclValue::into_array)
+        .map_err(|_| {
+            KclError::new_semantic(KclErrorDetails::new(
+                format!("Expected {} for this argument.", target.human_friendly_type()),
+                vec![source_range],
+            ))
+        })
+}
+
 #[derive(Debug, Clone, Serialize, PartialEq, ts_rs::TS)]
 #[ts(export)]
 #[serde(rename_all = "camelCase")]
@@ -448,7 +471,7 @@ impl Args {
     }
 
     // TODO: Move this to the modeling module.
-    fn get_tag_engine_info_check_surface(
+    pub(crate) fn get_tag_engine_info_check_surface(
         &self,
         exec_state: &mut ExecState,
         tag: &TagIdentifier,

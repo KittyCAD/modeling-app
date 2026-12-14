@@ -268,10 +268,10 @@ function createCoreSettings() {
        * needs its own kind of engine session.
        */
       useLocalRenderer: new Setting<boolean>({
-        defaultValue: false,
+        defaultValue: true,
         hideOnLevel: 'project',
         description:
-          'Render the 3D scene on this device instead of streaming it as video from the engine. Takes effect after restarting the app.',
+          'Render the 3D scene on this device instead of streaming it as video from the engine.',
         validate: (v) => typeof v === 'boolean',
         commandConfig: {
           inputType: 'boolean',

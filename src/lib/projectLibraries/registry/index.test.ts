@@ -9,6 +9,7 @@ import {
   homeProjectSettledLibraryIdsFacet,
 } from '@src/registry/contracts/homeProjects'
 import {
+  type ProjectLibraryRealizationContribution,
   type ProjectLibraryTypeContribution,
   projectLibraryRealizationsFacet,
   projectLibraryRealizationsService,
@@ -47,6 +48,111 @@ describe('project library realizations registry service', () => {
     registry = undefined
     vi.restoreAllMocks()
     vi.useRealTimers()
+  })
+  it('keeps directory scans cached when the cloud catalog changes', async () => {
+    const readRealizations = vi.fn(async () => [])
+    const readCloudRealizations = async () => []
+    const cloudLibraries = signal<ProjectLibraryTypeContribution['libraries']>(
+      []
+    )
+    registry = new Registry()
+    await registry.configure([
+      provide(
+        settingsService,
+        createSettingsService([
+          {
+            title: 'Local projects',
+            path: '/projects',
+            type: 'custom-directory',
+          },
+        ])
+      ),
+      contribute(projectLibraryTypesFacet, () => ({
+        type: 'custom-directory',
+        title: 'Directory',
+        readRealizations,
+      })),
+      contribute(projectLibraryTypesFacet, () => ({
+        type: 'cloud',
+        title: 'Cloud',
+        libraries: cloudLibraries.value,
+        readRealizations: readCloudRealizations,
+      })),
+      projectLibrariesExtension,
+    ])
+    await vi.waitFor(() => expect(readRealizations).toHaveBeenCalledOnce())
+
+    cloudLibraries.value = [
+      {
+        id: 'cloud-new',
+        title: 'New cloud library',
+        path: '/cloud',
+        type: 'cloud',
+      },
+    ]
+    await vi.waitFor(() =>
+      expect(
+        registry?.get(projectLibraryTypesFacet).get('cloud')?.libraries
+      ).toHaveLength(1)
+    )
+    expect(readRealizations).toHaveBeenCalledOnce()
+  })
+  it('publishes ready projects and discards progress from a superseded scan', async () => {
+    const settings = createSettingsService([
+      { title: 'Local projects', path: '/projects', type: 'custom-directory' },
+    ])
+    const first =
+      Promise.withResolvers<ProjectLibraryRealizationContribution[]>()
+    const refresh =
+      Promise.withResolvers<ProjectLibraryRealizationContribution[]>()
+    const readRealizations = vi
+      .fn<NonNullable<ProjectLibraryTypeContribution['readRealizations']>>()
+      .mockReturnValueOnce(first.promise)
+      .mockReturnValueOnce(refresh.promise)
+    const current = new Registry()
+    registry = current
+    await current.configure([
+      provide(settingsService, settings),
+      contribute(projectLibraryTypesFacet, () => ({
+        type: 'custom-directory',
+        title: 'Directory',
+        readRealizations,
+      })),
+      projectLibrariesExtension,
+    ])
+    await vi.waitFor(() => expect(readRealizations).toHaveBeenCalledOnce())
+    const [{ library, onProgress }] = readRealizations.mock.calls[0]
+    const project = {
+      library,
+      localProjectPath: '/projects/ready',
+      localProjectName: 'ready',
+      name: 'Ready project',
+      readWriteAccess: true,
+    }
+    const paths = () =>
+      current
+        .get(projectLibraryRealizationsFacet)
+        .map(({ localProjectPath }) => localProjectPath)
+
+    try {
+      onProgress?.([project])
+      expect(paths()).toEqual(['/projects/ready'])
+      expect(current.get(homeProjectSettledLibraryIdsFacet)).toEqual([])
+
+      current.required(projectLibraryRealizationsService).invalidate()
+      await vi.waitFor(() => expect(readRealizations).toHaveBeenCalledTimes(2))
+      onProgress?.([{ ...project, localProjectPath: '/projects/stale' }])
+      expect(paths()).toEqual(['/projects/ready'])
+      refresh.resolve([project])
+      await vi.waitFor(() =>
+        expect(current.get(homeProjectSettledLibraryIdsFacet)).toEqual([
+          library.id,
+        ])
+      )
+    } finally {
+      first.resolve([])
+      refresh.resolve([])
+    }
   })
   it.each(['success', 'failure'] as const)(
     'reports directory discovery pending for seven seconds through %s',

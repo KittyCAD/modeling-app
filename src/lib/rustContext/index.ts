@@ -1,3 +1,4 @@
+import type { NativeContextHost } from '@src/lib/rustContext/nativeHost'
 import type { WebSocketResponse } from '@kittycad/lib'
 
 import { encode as msgpackEncode } from '@msgpack/msgpack'
@@ -21,8 +22,11 @@ import type {
   SketchCtor,
   SourceDelta,
 } from '@rust/kcl-lib/bindings/FrontendApi'
-import type { KclError as RustKclError } from '@rust/kcl-lib/bindings/KclError'
-import type { OutputFormat3d } from '@rust/kcl-lib/bindings/ModelingCmd'
+import type {
+  Export3dFormat,
+  KclProject,
+  OutputFormat3d,
+} from '@rust/kcl-lib/bindings/ModelingCmd'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { Program } from '@rust/kcl-lib/bindings/Program'
 import type { ParsedExecutionSource } from '@rust/kcl-lib/bindings/ParsedExecutionSource'
@@ -35,6 +39,7 @@ import {
   ParseResult,
 } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import { EXPORT_TOAST_MESSAGES } from '@src/lib/constants'
 import type ModelingAppFile from '@src/lib/modelingAppFile'
 import type { DefaultPlaneStr } from '@src/lib/planes'
 import { defaultPlaneStrToKey } from '@src/lib/planes'
@@ -42,14 +47,44 @@ import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { Signal as LegacySignal } from '@src/lib/signal'
 import { err, reportRejection } from '@src/lib/trap'
 import type { DeepPartial } from '@src/lib/types'
+import { isRecord } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { createNativeContext } from '@src/lib/wasmRuntime'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 import toast from 'react-hot-toast'
+
+interface ProjectSnapshot {
+  currentFilePath: string | null
+  files: ApiFile[]
+}
+
+function exportError(cause: unknown): Error {
+  if (cause instanceof Error) return cause
+
+  let failure: unknown = cause
+  if (typeof cause === 'string') {
+    try {
+      failure = JSON.parse(cause)
+    } catch {
+      // Some Wasm failures, such as invalid input, are plain messages.
+    }
+  }
+  const message =
+    isRecord(failure) && isRecord(failure.details)
+      ? failure.details.msg
+      : failure
+  return new Error(
+    typeof message === 'string' && message.trim()
+      ? message
+      : EXPORT_TOAST_MESSAGES.FAILED,
+    { cause }
+  )
+}
 
 interface PlanePublicationOwner {
   context: Context
   sessionId: string | undefined
-  projectRevision: number
+  project: ProjectSnapshot | null
 }
 
 interface PlanePublicationReceipt {
@@ -57,6 +92,12 @@ interface PlanePublicationReceipt {
   generation: number
   planes: DefaultPlanes
 }
+
+const constructionKey = Symbol('owned RustContext')
+const recoveries = new WeakMap<
+  object,
+  (module: Promise<ModuleType>) => Promise<void>
+>()
 
 /**
  * Named-view lifecycle contract for editor and executor refactors.
@@ -69,7 +110,6 @@ interface PlanePublicationReceipt {
  * - The active executing file changes.
  * - A project is opened.
  * - The editor closes.
- * - A reset of the engine scene is requested, even if the request fails.
  * - A non-mock execution fails through any of these operations:
  *   - Program execution (`execute`).
  *   - Program synchronization (`hackSetProgram`), including returned failures.
@@ -97,40 +137,143 @@ interface PlanePublicationReceipt {
  *
  * Regression coverage: `KclManager.spec.ts`, "KclManager resolved views".
  */
-export default class RustContext {
-  private projectRevision = 0
-  private planePublicationReceipt: PlanePublicationReceipt | undefined
-  private initialization: Promise<Context> | undefined
+class RustContext {
+  #ctxInstance: Context | null = null
+  #initialization: Promise<Context> | undefined
   private contextChanged = new AbortController()
+  private moduleGeneration = 0
   private destroyed = false
-  private ctxInstance: Context | null = null
+  private projectSnapshot: ProjectSnapshot | null = null
+  private projectRevision = 0
+  private restoredProjectRevision = -1
   private _defaultPlanes: DefaultPlanes | null = null
+  #planePublicationReceipt: PlanePublicationReceipt | undefined
   public readonly planesCreated = new LegacySignal()
   public readonly namedViewsInvalidated = new LegacySignal()
 
   constructor(
-    public readonly wasmInstancePromise: Promise<ModuleType>,
+    key: typeof constructionKey,
+    private modulePromise: Promise<ModuleType>,
     private readonly engineCommandManager: ConnectionManager,
     public readonly settingsActor: SettingsActorType,
     private projectId = 0,
-    private readonly beforeSketchInsertion?: () => Promise<void>
+    private readonly beforeSketchInsertion?: () => Promise<void>,
+    private readonly nativeHost?: NativeContextHost
   ) {
-    this.initialization = this.createContextFromWasm()
-    void this.initialization.catch((error: unknown) => {
-      if (!this.destroyed) reportRejection(error)
+    if (key !== constructionKey) {
+      // eslint-disable-next-line suggest-no-throw/suggest-no-throw
+      throw new Error('RustContext must be created by its registry owner.')
+    }
+    recoveries.set(this, (module) => this.#replaceWasmInstance(module))
+    this.#initialization = this.#createContextFromWasm(modulePromise, 0)
+    void this.#initialization.catch((error: unknown) => {
+      if (!this.destroyed && this.moduleGeneration === 0) reportRejection(error)
     })
   }
 
-  private async createContextFromWasm(): Promise<Context> {
-    const instance = await this.wasmInstancePromise
-    if (this.destroyed) return this._checkContextInstance()
-    const context = new instance.Context(
-      this.engineCommandManager,
-      projectFsManager,
-      undefined
+  get wasmInstancePromise() {
+    return this.modulePromise
+  }
+
+  /** Replace a crashed runtime, never the execution cache of a live runtime. */
+  async #replaceWasmInstance(
+    modulePromise: Promise<ModuleType>
+  ): Promise<void> {
+    if (this.destroyed)
+      return Promise.reject(new Error('Rust context has been destroyed.'))
+    const changed = this.contextChanged
+    this.contextChanged = new AbortController()
+    this.modulePromise = modulePromise
+    this.moduleGeneration += 1
+    // Published wrappers may still be held by in-flight AST calls. Their
+    // wasm-bindgen finalizer frees them after those references are released.
+    this.#ctxInstance = null
+    this._defaultPlanes = null
+    this.#planePublicationReceipt = undefined
+    this.hasOpenedProject = false
+    this.restoredProjectRevision = -1
+    this.#initialization = this.#createContextFromWasm(
+      modulePromise,
+      this.moduleGeneration
     )
-    this.ctxInstance = context
-    return context
+    changed.abort()
+    await this.#_checkContextInstance()
+  }
+
+  async #createContextFromWasm(
+    modulePromise: Promise<ModuleType>,
+    generation: number
+  ): Promise<Context> {
+    const instance = await modulePromise
+    if (this.destroyed || generation !== this.moduleGeneration)
+      return this.#_checkContextInstance()
+    const context = this.nativeHost
+      ? await this.nativeHost.create()
+      : createNativeContext(
+          instance,
+          this.engineCommandManager,
+          projectFsManager,
+          undefined
+        )
+    if (this.nativeHost) {
+      if (this.destroyed || generation !== this.moduleGeneration)
+        return this.#_checkContextInstance()
+      this.#ctxInstance = context
+      return context
+    }
+    try {
+      let revision: number
+      do {
+        revision = this.projectRevision
+        const snapshot = this.projectSnapshot
+        if (snapshot) {
+          await context.open_project(
+            this.projectId,
+            JSON.stringify(snapshot.files),
+            snapshot.files.find(
+              (file) => file.path === snapshot.currentFilePath
+            )?.id ?? -1
+          )
+        }
+        if (this.destroyed || generation !== this.moduleGeneration) {
+          this.#releaseUnpublishedContext(context)
+          return this.#_checkContextInstance()
+        }
+        // Edits received while replay was pending belong in the replacement
+        // too. Reopen only this unpublished context, never an existing model.
+      } while (revision !== this.projectRevision)
+      this.#ctxInstance = context
+      this.restoredProjectRevision = revision
+      this.hasOpenedProject = this.projectSnapshot !== null
+      return context
+    } catch (error) {
+      this.#releaseUnpublishedContext(context)
+      if (this.destroyed || generation !== this.moduleGeneration)
+        return this.#_checkContextInstance()
+      return Promise.reject(error)
+    }
+  }
+
+  #releaseUnpublishedContext(context: Context) {
+    try {
+      context.free()
+    } catch (error) {
+      reportRejection(error)
+    }
+  }
+
+  async #applyProjectChange(
+    snapshot: ProjectSnapshot | null,
+    revision: number,
+    apply: (context: Context) => Promise<void>
+  ): Promise<boolean> {
+    return await this.withContext(async (context) => {
+      if (snapshot !== this.projectSnapshot) return false
+      if (snapshot && revision <= this.restoredProjectRevision)
+        return this.hasOpenedProject
+      await apply(context)
+      return context === this.#ctxInstance && snapshot === this.projectSnapshot
+    })
   }
 
   public hasOpenedProject = false
@@ -138,42 +281,82 @@ export default class RustContext {
   /** Project lifecycle method for WASM, setting up initial snapshot of project */
   async sendOpenProject(currentFilePath: string | null, kclFiles: ApiFile[]) {
     this.namedViewsInvalidated.dispatch()
-    this.projectRevision += 1
-    const context = await this._checkContextInstance()
-    await context.open_project(
-      this.projectId,
-      JSON.stringify(kclFiles),
-      kclFiles.find((file) => file.path === currentFilePath)?.id ?? -1
+    const snapshot = {
+      currentFilePath,
+      files: kclFiles.map((file) => ({ ...file })),
+    }
+    this.projectSnapshot = snapshot
+    this.hasOpenedProject = false
+    const applied = await this.#applyProjectChange(
+      snapshot,
+      ++this.projectRevision,
+      (context) =>
+        context.open_project(
+          this.projectId,
+          JSON.stringify(snapshot.files),
+          snapshot.files.find((file) => file.path === currentFilePath)?.id ?? -1
+        )
     )
-    this.hasOpenedProject = true
+    if (applied) this.hasOpenedProject = true
+  }
+
+  /** The current project source, including edits awaiting registration in Wasm. */
+  get projectSourceFiles(): readonly Readonly<ApiFile>[] {
+    return this.projectSnapshot?.files ?? []
   }
 
   /** Helper to verify the state on the WASM side, useful for testing */
   async getProjectState() {
-    const context = await this._checkContextInstance()
-    return context.get_project(this.projectId)
+    return await this.withContext(async (context) => {
+      return context.get_project(this.projectId)
+    })
   }
 
   /** Helper to verify the state on the WASM side, useful for testing */
   async getFileState(fileId: number) {
-    const context = await this._checkContextInstance()
-    return context.get_file(this.projectId, fileId)
+    return await this.withContext(async (context) => {
+      return context.get_file(this.projectId, fileId)
+    })
   }
 
   async sendAddFile(file: ApiFile) {
-    const context = await this._checkContextInstance()
-    return context.add_file(this.projectId, JSON.stringify(file))
+    const snapshot = this.projectSnapshot
+    const ownedFile = { ...file }
+    if (snapshot)
+      snapshot.files = [
+        ...snapshot.files.filter((current) => current.id !== file.id),
+        ownedFile,
+      ]
+    await this.#applyProjectChange(
+      snapshot,
+      ++this.projectRevision,
+      (context) => context.add_file(this.projectId, JSON.stringify(ownedFile))
+    )
   }
 
   async sendUpdateFile(fileId: number, code: string) {
-    if (!this.hasOpenedProject) return
-    const context = await this._checkContextInstance()
-    return context.update_file(this.projectId, fileId, code)
+    const snapshot = this.projectSnapshot
+    if (!snapshot && (!this.nativeHost || !this.hasOpenedProject)) return
+    if (snapshot)
+      snapshot.files = snapshot.files.map((file) =>
+        file.id === fileId ? { ...file, text: code } : file
+      )
+    await this.#applyProjectChange(
+      snapshot,
+      ++this.projectRevision,
+      (context) => context.update_file(this.projectId, fileId, code)
+    )
   }
 
   async sendRemoveFile(fileId: number) {
-    const context = await this._checkContextInstance()
-    return context.remove_file(this.projectId, fileId)
+    const snapshot = this.projectSnapshot
+    if (snapshot)
+      snapshot.files = snapshot.files.filter((file) => file.id !== fileId)
+    await this.#applyProjectChange(
+      snapshot,
+      ++this.projectRevision,
+      (context) => context.remove_file(this.projectId, fileId)
+    )
   }
 
   /** Execute a program. */
@@ -183,39 +366,40 @@ export default class RustContext {
     path?: string,
     callbacks?: ExecCallbacks
   ): Promise<ExecState> {
-    const instance = await this._checkContextInstance()
-    const planeOwner = this.capturePlaneOwner(instance)
-    const executionContext = callbacks
-      ? instance.cloneWithExecuteCallbacks(callbacks)
-      : instance
+    return await this.withContext(async (instance) => {
+      const planeOwner = this.#capturePlaneOwner(instance)
+      const executionContext = callbacks
+        ? instance.cloneWithExecuteCallbacks(callbacks)
+        : instance
 
-    try {
-      const result: SceneGraphDelta = await executionContext.execute(
-        JSON.stringify(node),
-        path,
-        JSON.stringify(settings)
-      )
-      const outcome = execStateFromRust(result.exec_outcome)
+      try {
+        const result: SceneGraphDelta = await executionContext.execute(
+          JSON.stringify(node),
+          path,
+          JSON.stringify(settings)
+        )
+        const outcome = execStateFromRust(result.exec_outcome)
 
-      // Set the default planes, safe to call after execute.
-      this.setDefaultPlanes(
-        outcome.defaultPlanes,
-        outcome.engineSceneGeneration,
-        planeOwner
-      )
+        // Set the default planes, safe to call after execute.
+        this.setDefaultPlanes(
+          outcome.defaultPlanes,
+          outcome.engineSceneGeneration,
+          planeOwner
+        )
 
-      // Return the result.
-      return outcome
-    } catch (e: any) {
-      this.namedViewsInvalidated.dispatch()
-      const err = errFromErrWithOutputs(e)
-      this.setDefaultPlanes(
-        err.defaultPlanes,
-        err.engineSceneGeneration,
-        planeOwner
-      )
-      return Promise.reject(err)
-    }
+        // Return the result.
+        return outcome
+      } catch (e: any) {
+        this.namedViewsInvalidated.dispatch()
+        const err = errFromErrWithOutputs(e)
+        this.setDefaultPlanes(
+          err.defaultPlanes,
+          err.engineSceneGeneration,
+          planeOwner
+        )
+        return Promise.reject(err)
+      }
+    })
   }
 
   /** Execute a program with in mock mode. */
@@ -226,39 +410,40 @@ export default class RustContext {
     usePrevMemory?: boolean,
     callbacks?: ExecCallbacks
   ): Promise<ExecState> {
-    const instance = await this._checkContextInstance()
-    const planeOwner = this.capturePlaneOwner(instance)
-    const executionContext = callbacks
-      ? instance.cloneWithExecuteCallbacks(callbacks)
-      : instance
+    return await this.withContext(async (instance) => {
+      const planeOwner = this.#capturePlaneOwner(instance)
+      const executionContext = callbacks
+        ? instance.cloneWithExecuteCallbacks(callbacks)
+        : instance
 
-    if (usePrevMemory === undefined) {
-      usePrevMemory = true
-    }
+      if (usePrevMemory === undefined) {
+        usePrevMemory = true
+      }
 
-    try {
-      const result = await executionContext.executeMock(
-        JSON.stringify(node),
-        path,
-        JSON.stringify(settings),
-        usePrevMemory
-      )
-      const outcome = execStateFromRust(result)
-      this.setDefaultPlanes(
-        outcome.defaultPlanes,
-        outcome.engineSceneGeneration,
-        planeOwner
-      )
-      return outcome
-    } catch (e: any) {
-      const err = errFromErrWithOutputs(e)
-      this.setDefaultPlanes(
-        err.defaultPlanes,
-        err.engineSceneGeneration,
-        planeOwner
-      )
-      return Promise.reject(err)
-    }
+      try {
+        const result = await executionContext.executeMock(
+          JSON.stringify(node),
+          path,
+          JSON.stringify(settings),
+          usePrevMemory
+        )
+        const outcome = execStateFromRust(result)
+        this.setDefaultPlanes(
+          outcome.defaultPlanes,
+          outcome.engineSceneGeneration,
+          planeOwner
+        )
+        return outcome
+      } catch (e: any) {
+        const err = errFromErrWithOutputs(e)
+        this.setDefaultPlanes(
+          err.defaultPlanes,
+          err.engineSceneGeneration,
+          planeOwner
+        )
+        return Promise.reject(err)
+      }
+    })
   }
 
   /** Parse the active entry point. Rust owns scene/cache behavior for invalid files. */
@@ -267,48 +452,50 @@ export default class RustContext {
     settings: DeepPartial<Configuration>,
     path?: string
   ): Promise<ParseResult | Error> {
-    const instance = await this._checkContextInstance()
-    const planeOwner = this.capturePlaneOwner(instance)
-    try {
-      const parsed: ParsedExecutionSource = await instance.parseForExecution(
-        code,
-        JSON.stringify(settings),
-        path
-      )
-      this.setDefaultPlanes(
-        parsed.default_planes,
-        parsed.engine_scene_generation,
-        planeOwner
-      )
-      return new ParseResult(
-        parsed.program?.ast ?? null,
-        parsed.program?.kcl_version ?? null,
-        parsed.issues.filter((issue) => issue.severity !== 'Warning'),
-        parsed.issues.filter((issue) => issue.severity === 'Warning')
-      )
-    } catch (error) {
-      const failure = errFromErrWithOutputs(error)
-      this.setDefaultPlanes(
-        failure.defaultPlanes,
-        failure.engineSceneGeneration,
-        planeOwner
-      )
-      return failure
-    }
+    return await this.withContext(async (instance) => {
+      const planeOwner = this.#capturePlaneOwner(instance)
+      try {
+        const parsed: ParsedExecutionSource = await instance.parseForExecution(
+          code,
+          JSON.stringify(settings),
+          path
+        )
+        this.setDefaultPlanes(
+          parsed.default_planes,
+          parsed.engine_scene_generation,
+          planeOwner
+        )
+        return new ParseResult(
+          parsed.program?.ast ?? null,
+          parsed.program?.kcl_version ?? null,
+          parsed.issues.filter((issue) => issue.severity !== 'Warning'),
+          parsed.issues.filter((issue) => issue.severity === 'Warning')
+        )
+      } catch (error) {
+        const failure = errFromErrWithOutputs(error)
+        this.setDefaultPlanes(
+          failure.defaultPlanes,
+          failure.engineSceneGeneration,
+          planeOwner
+        )
+        return failure
+      }
+    })
   }
 
   /** Evaluate an input expression with the current Rust model's settings. */
   async evaluateExpression(node: Node<Program>): Promise<ExecState> {
-    const instance = await this._checkContextInstance()
-    try {
-      const result = await instance.evaluateExpression(
-        JSON.stringify(node),
-        JSON.stringify(jsAppSettings(this.settingsActor))
-      )
-      return execStateFromRust(result)
-    } catch (e: any) {
-      return Promise.reject(errFromErrWithOutputs(e))
-    }
+    return await this.withContext(async (instance) => {
+      try {
+        const result = await instance.evaluateExpression(
+          JSON.stringify(node),
+          JSON.stringify(jsAppSettings(this.settingsActor))
+        )
+        return execStateFromRust(result)
+      } catch (e: any) {
+        return Promise.reject(errFromErrWithOutputs(e))
+      }
+    })
   }
 
   /** Export a scene to a file. */
@@ -317,20 +504,41 @@ export default class RustContext {
     settings: DeepPartial<Configuration>,
     toastId?: string
   ): Promise<ModelingAppFile[] | undefined> {
-    const instance = await this._checkContextInstance()
-
     try {
-      return await instance.export(
-        JSON.stringify(format),
-        JSON.stringify(settings)
-      )
-    } catch (e: any) {
-      const parsed: RustKclError = JSON.parse(e.toString())
-      if (toastId) {
-        toast.error(parsed.details.msg, { id: toastId })
-      }
-      return
+      return await this.withContext(async (instance) => {
+        return await instance.export(
+          JSON.stringify(format),
+          JSON.stringify(settings)
+        )
+      })
+    } catch (cause) {
+      const error = exportError(cause)
+      if (!toastId) return Promise.reject(error)
+      toast.error(error.message, { id: toastId })
     }
+  }
+
+  /** Export a KCL project to a SolidWorks part. */
+  async exportSolidWorks(
+    format: Extract<Export3dFormat, { type: 'sldprt' }>,
+    settings: DeepPartial<Configuration>,
+    kclSource: KclProject
+  ): Promise<ModelingAppFile[]> {
+    return await this.withContext(async (instance) => {
+      try {
+        const files: ModelingAppFile[] = await instance.export(
+          JSON.stringify(format),
+          JSON.stringify(settings),
+          JSON.stringify(kclSource)
+        )
+        if (files.length === 0) {
+          return Promise.reject(new Error('The export returned no files.'))
+        }
+        return files
+      } catch (cause) {
+        return Promise.reject(exportError(cause))
+      }
+    })
   }
 
   /**
@@ -344,11 +552,23 @@ export default class RustContext {
     return this._defaultPlanes
   }
 
-  private capturePlaneOwner(context: Context): PlanePublicationOwner {
+  /** The executor opened this borrowed native project; adopt its file/plane readiness without opening a second project. */
+  async adoptExecutedProject(
+    planes: DefaultPlanes | null,
+    generation: number | null | undefined
+  ) {
+    const context = await this.#_checkContextInstance()
+    if (this.destroyed) return
+    this.hasOpenedProject = true
+    this.setDefaultPlanes(planes, generation, this.#capturePlaneOwner(context))
+  }
+
+  #capturePlaneOwner(context: Context): PlanePublicationOwner {
     return {
       context,
       sessionId: this.engineCommandManager.engineSessionId,
-      projectRevision: this.projectRevision,
+      // File edits retain this snapshot; opening a project replaces its owner.
+      project: this.projectSnapshot,
     }
   }
 
@@ -360,25 +580,25 @@ export default class RustContext {
   ) {
     if (
       this.destroyed ||
-      owner.context !== this.ctxInstance ||
+      owner.context !== this.#ctxInstance ||
       owner.sessionId !== this.engineCommandManager.engineSessionId ||
-      owner.projectRevision !== this.projectRevision
+      owner.project !== this.projectSnapshot
     )
       return
 
-    const previous = this.planePublicationReceipt
+    const previous = this.#planePublicationReceipt
     const sameOwner =
       previous &&
       previous.owner.context === owner.context &&
       previous.owner.sessionId === owner.sessionId &&
-      previous.owner.projectRevision === owner.projectRevision
+      previous.owner.project === owner.project
     if (sameOwner && generation != null && generation < previous.generation)
       return
 
     this._defaultPlanes = planes
     if (!planes || generation == null) {
       // Unknown provenance cannot justify suppressing a required replay.
-      this.planePublicationReceipt = undefined
+      this.#planePublicationReceipt = undefined
       if (planes) this.planesCreated.dispatch()
       return
     }
@@ -394,60 +614,8 @@ export default class RustContext {
     )
       return
 
-    this.planePublicationReceipt = { owner, generation, planes: { ...planes } }
+    this.#planePublicationReceipt = { owner, generation, planes: { ...planes } }
     this.planesCreated.dispatch()
-  }
-
-  /**
-   * Clear/reset the scene and bust the cache.
-   * Do not use this function unless you absolutely need to. In most cases,
-   * we should just fix the  cache for whatever bug you are seeing.
-   * The only time it makes sense to run this is if the engine disconnects and
-   * reconnects. The rust side has no idea that happened and will think the
-   * cache is still valid.
-   * Caching on the rust side accounts for changes to files outside of the
-   * scope of the current file the user is on. It collects all the dependencies
-   * and checks if any of them have changed. If they have, it will bust the
-   * cache and recompile the scene.
-   * The typescript side should never raw dog clear the scene since that would
-   * fuck with the cache as well. So if you _really_ want to just clear the scene
-   * AND NOT re-execute, you can use this for that. But in 99.999999% of cases just
-   * re-execute.
-   */
-  async clearSceneAndBustCache(
-    settings: DeepPartial<Configuration>,
-    path?: string
-  ): Promise<ExecState> {
-    const instance = await this._checkContextInstance()
-    this.namedViewsInvalidated.dispatch()
-    const planeOwner = this.capturePlaneOwner(instance)
-
-    try {
-      const result = await instance.bustCacheAndResetScene(
-        JSON.stringify(settings),
-        path
-      )
-
-      /* Set the default planes, safe to call after execute. */
-      const outcome = execStateFromRust(result)
-
-      this.setDefaultPlanes(
-        outcome.defaultPlanes,
-        outcome.engineSceneGeneration,
-        planeOwner
-      )
-
-      // Return the result.
-      return outcome
-    } catch (e: any) {
-      const err = errFromErrWithOutputs(e)
-      this.setDefaultPlanes(
-        err.defaultPlanes,
-        err.engineSceneGeneration,
-        planeOwner
-      )
-      return Promise.reject(err)
-    }
   }
 
   getDefaultPlaneId(name: DefaultPlaneStr): string | Error {
@@ -462,15 +630,20 @@ export default class RustContext {
 
   /** Send a response back to the rust side, that we got back from the engine. */
   async sendResponse(response: WebSocketResponse): Promise<void> {
-    const instance = await this._checkContextInstance()
+    const deliver = async () => {
+      const instance = await this.#_checkContextInstance()
 
-    try {
-      const serialized = msgpackEncode(response)
-      await instance.sendResponse(serialized)
-    } catch (e: any) {
-      const err = errFromErrWithOutputs(e)
-      return Promise.reject(err)
+      try {
+        const serialized = msgpackEncode(response)
+        await instance.sendResponse(serialized)
+      } catch (e: any) {
+        const err = errFromErrWithOutputs(e)
+        return Promise.reject(err)
+      }
     }
+    return this.nativeHost
+      ? this.nativeHost.deliverResponse(deliver)
+      : deliver()
   }
 
   /**
@@ -482,35 +655,35 @@ export default class RustContext {
     program_ast: Node<Program>,
     settings: DeepPartial<Configuration>
   ): Promise<SetProgramOutcome> {
-    const instance = await this._checkContextInstance()
+    return await this.withContext(async (instance) => {
+      try {
+        const result: RustSetProgramOutcome & {
+          checkpointId?: bigint | number | null
+        } = await instance.hack_set_program(
+          JSON.stringify(program_ast),
+          JSON.stringify(settings)
+        )
+        if (result.type !== 'Success') {
+          this.namedViewsInvalidated.dispatch()
+          return result
+        }
 
-    try {
-      const result: RustSetProgramOutcome & {
-        checkpointId?: bigint | number | null
-      } = await instance.hack_set_program(
-        JSON.stringify(program_ast),
-        JSON.stringify(settings)
-      )
-      if (result.type !== 'Success') {
+        const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
+        if (checkpointId instanceof Error) {
+          this.namedViewsInvalidated.dispatch()
+          return Promise.reject(checkpointId)
+        }
+
+        return {
+          ...result,
+          checkpointId,
+        }
+      } catch (e: any) {
         this.namedViewsInvalidated.dispatch()
-        return result
+        const err = errFromErrWithOutputs(e)
+        return Promise.reject(err)
       }
-
-      const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
-      if (checkpointId instanceof Error) {
-        this.namedViewsInvalidated.dispatch()
-        return Promise.reject(checkpointId)
-      }
-
-      return {
-        ...result,
-        checkpointId,
-      }
-    } catch (e: any) {
-      this.namedViewsInvalidated.dispatch()
-      const err = errFromErrWithOutputs(e)
-      return Promise.reject(err)
-    }
+    })
   }
 
   /**
@@ -521,31 +694,31 @@ export default class RustContext {
     version: ApiVersion,
     sketch: ApiObjectId
   ): Promise<SketchMutationResult> {
-    const instance = await this._checkContextInstance()
-
-    try {
-      const result: {
-        sourceDelta: SourceDelta
-        sceneGraphDelta: SceneGraphDelta
-        checkpointId?: number | null
-      } = await instance.sketch_execute_mock(
-        JSON.stringify(version),
-        JSON.stringify(sketch),
-        JSON.stringify(jsAppSettings(this.settingsActor))
-      )
-      const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
-      if (checkpointId instanceof Error) {
-        return Promise.reject(checkpointId)
+    return await this.withContext(async (instance) => {
+      try {
+        const result: {
+          sourceDelta: SourceDelta
+          sceneGraphDelta: SceneGraphDelta
+          checkpointId?: number | null
+        } = await instance.sketch_execute_mock(
+          JSON.stringify(version),
+          JSON.stringify(sketch),
+          JSON.stringify(jsAppSettings(this.settingsActor))
+        )
+        const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
+        if (checkpointId instanceof Error) {
+          return Promise.reject(checkpointId)
+        }
+        return {
+          kclSource: result.sourceDelta,
+          sceneGraphDelta: result.sceneGraphDelta,
+          checkpointId,
+        }
+      } catch (e: any) {
+        const err = errFromErrWithOutputs(e)
+        return Promise.reject(err)
       }
-      return {
-        kclSource: result.sourceDelta,
-        sceneGraphDelta: result.sceneGraphDelta,
-        checkpointId,
-      }
-    } catch (e: any) {
-      const err = errFromErrWithOutputs(e)
-      return Promise.reject(err)
-    }
+    })
   }
 
   /** Call once before a tool first generates source, never between draft mutations. */
@@ -560,37 +733,37 @@ export default class RustContext {
     version: ApiVersion,
     sketchArgs: SketchCtor
   ): Promise<NewSketchResult> {
-    const instance = await this._checkContextInstance()
-
-    try {
-      const result: {
-        sourceDelta: SourceDelta
-        sceneGraphDelta: SceneGraphDelta
-        sketchId: ApiObjectId
-        checkpointId?: number | null
-      } = await instance.new_sketch(
-        JSON.stringify(project),
-        JSON.stringify(file),
-        JSON.stringify(version),
-        JSON.stringify(sketchArgs),
-        JSON.stringify(jsAppSettings(this.settingsActor))
-      )
-      const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
-      if (checkpointId instanceof Error) {
+    return await this.withContext(async (instance) => {
+      try {
+        const result: {
+          sourceDelta: SourceDelta
+          sceneGraphDelta: SceneGraphDelta
+          sketchId: ApiObjectId
+          checkpointId?: number | null
+        } = await instance.new_sketch(
+          JSON.stringify(project),
+          JSON.stringify(file),
+          JSON.stringify(version),
+          JSON.stringify(sketchArgs),
+          JSON.stringify(jsAppSettings(this.settingsActor))
+        )
+        const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
+        if (checkpointId instanceof Error) {
+          this.namedViewsInvalidated.dispatch()
+          return Promise.reject(checkpointId)
+        }
+        return {
+          kclSource: result.sourceDelta,
+          sceneGraphDelta: result.sceneGraphDelta,
+          sketchId: result.sketchId,
+          checkpointId,
+        }
+      } catch (e: any) {
         this.namedViewsInvalidated.dispatch()
-        return Promise.reject(checkpointId)
+        const err = errFromErrWithOutputs(e)
+        return Promise.reject(err)
       }
-      return {
-        kclSource: result.sourceDelta,
-        sceneGraphDelta: result.sceneGraphDelta,
-        sketchId: result.sketchId,
-        checkpointId,
-      }
-    } catch (e: any) {
-      this.namedViewsInvalidated.dispatch()
-      const err = errFromErrWithOutputs(e)
-      return Promise.reject(err)
-    }
+    })
   }
 
   /** Enter sketch mode for an existing sketch. */
@@ -600,31 +773,31 @@ export default class RustContext {
     version: ApiVersion,
     sketch: ApiObjectId
   ): Promise<EditSketchResult> {
-    const instance = await this._checkContextInstance()
-
-    try {
-      const result: {
-        sceneGraphDelta: SceneGraphDelta
-        checkpointId?: number | null
-      } = await instance.edit_sketch(
-        JSON.stringify(project),
-        JSON.stringify(file),
-        JSON.stringify(version),
-        JSON.stringify(sketch),
-        JSON.stringify(jsAppSettings(this.settingsActor))
-      )
-      const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
-      if (checkpointId instanceof Error) {
-        return Promise.reject(checkpointId)
+    return await this.withContext(async (instance) => {
+      try {
+        const result: {
+          sceneGraphDelta: SceneGraphDelta
+          checkpointId?: number | null
+        } = await instance.edit_sketch(
+          JSON.stringify(project),
+          JSON.stringify(file),
+          JSON.stringify(version),
+          JSON.stringify(sketch),
+          JSON.stringify(jsAppSettings(this.settingsActor))
+        )
+        const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
+        if (checkpointId instanceof Error) {
+          return Promise.reject(checkpointId)
+        }
+        return {
+          sceneGraphDelta: result.sceneGraphDelta,
+          checkpointId,
+        }
+      } catch (e: any) {
+        const err = errFromErrWithOutputs(e)
+        return Promise.reject(err)
       }
-      return {
-        sceneGraphDelta: result.sceneGraphDelta,
-        checkpointId,
-      }
-    } catch (e: any) {
-      const err = errFromErrWithOutputs(e)
-      return Promise.reject(err)
-    }
+    })
   }
 
   /** Exit sketch mode. */
@@ -632,20 +805,20 @@ export default class RustContext {
     version: ApiVersion,
     sketch: ApiObjectId
   ): Promise<SceneGraphDelta> {
-    const instance = await this._checkContextInstance()
-
-    try {
-      const result: SceneGraphDelta = await instance.exit_sketch(
-        JSON.stringify(version),
-        JSON.stringify(sketch),
-        JSON.stringify(jsAppSettings(this.settingsActor))
-      )
-      return result
-    } catch (e: any) {
-      this.namedViewsInvalidated.dispatch()
-      const err = errFromErrWithOutputs(e)
-      return Promise.reject(err)
-    }
+    return await this.withContext(async (instance) => {
+      try {
+        const result: SceneGraphDelta = await instance.exit_sketch(
+          JSON.stringify(version),
+          JSON.stringify(sketch),
+          JSON.stringify(jsAppSettings(this.settingsActor))
+        )
+        return result
+      } catch (e: any) {
+        this.namedViewsInvalidated.dispatch()
+        const err = errFromErrWithOutputs(e)
+        return Promise.reject(err)
+      }
+    })
   }
 
   /** Delete a sketch. */
@@ -657,24 +830,24 @@ export default class RustContext {
     kclSource: SourceDelta
     sceneGraphDelta: SceneGraphDelta
   }> {
-    const instance = await this._checkContextInstance()
-
-    try {
-      const result: [SourceDelta, SceneGraphDelta] =
-        await instance.delete_sketch(
-          JSON.stringify(version),
-          JSON.stringify(sketch),
-          JSON.stringify(settings)
-        )
-      return {
-        kclSource: result[0],
-        sceneGraphDelta: result[1],
+    return await this.withContext(async (instance) => {
+      try {
+        const result: [SourceDelta, SceneGraphDelta] =
+          await instance.delete_sketch(
+            JSON.stringify(version),
+            JSON.stringify(sketch),
+            JSON.stringify(settings)
+          )
+        return {
+          kclSource: result[0],
+          sceneGraphDelta: result[1],
+        }
+      } catch (e: any) {
+        this.namedViewsInvalidated.dispatch()
+        const err = errFromErrWithOutputs(e)
+        return Promise.reject(err)
       }
-    } catch (e: any) {
-      this.namedViewsInvalidated.dispatch()
-      const err = errFromErrWithOutputs(e)
-      return Promise.reject(err)
-    }
+    })
   }
 
   /** Add a segment to a sketch. */
@@ -686,34 +859,34 @@ export default class RustContext {
     settings: DeepPartial<Configuration>,
     createCheckpoint = false
   ): Promise<SketchMutationResult> {
-    const instance = await this._checkContextInstance()
-
-    try {
-      const result: {
-        sourceDelta: SourceDelta
-        sceneGraphDelta: SceneGraphDelta
-        checkpointId?: number | null
-      } = await instance.add_segment(
-        JSON.stringify(version),
-        JSON.stringify(sketch),
-        JSON.stringify(segment),
-        label,
-        JSON.stringify(settings),
-        createCheckpoint
-      )
-      const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
-      if (checkpointId instanceof Error) {
-        return Promise.reject(checkpointId)
+    return await this.withContext(async (instance) => {
+      try {
+        const result: {
+          sourceDelta: SourceDelta
+          sceneGraphDelta: SceneGraphDelta
+          checkpointId?: number | null
+        } = await instance.add_segment(
+          JSON.stringify(version),
+          JSON.stringify(sketch),
+          JSON.stringify(segment),
+          label,
+          JSON.stringify(settings),
+          createCheckpoint
+        )
+        const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
+        if (checkpointId instanceof Error) {
+          return Promise.reject(checkpointId)
+        }
+        return {
+          kclSource: result.sourceDelta,
+          sceneGraphDelta: result.sceneGraphDelta,
+          checkpointId,
+        }
+      } catch (e: any) {
+        const err = errFromErrWithOutputs(e)
+        return Promise.reject(err)
       }
-      return {
-        kclSource: result.sourceDelta,
-        sceneGraphDelta: result.sceneGraphDelta,
-        checkpointId,
-      }
-    } catch (e: any) {
-      const err = errFromErrWithOutputs(e)
-      return Promise.reject(err)
-    }
+    })
   }
 
   /** Edit segments and optional constraint label positions in one sketch execution. */
@@ -728,43 +901,43 @@ export default class RustContext {
     dragAnchors: SegmentDragAnchor[] = [],
     constraintLabelEdits: ConstraintLabelPositionEdit[] = []
   ): Promise<SketchMutationResult> {
-    const instance = await this._checkContextInstance()
+    return await this.withContext(async (instance) => {
+      try {
+        if (!commitSolverResults && createCheckpoint) {
+          return Promise.reject(
+            new Error('Preview segment edits cannot create sketch checkpoints')
+          )
+        }
 
-    try {
-      if (!commitSolverResults && createCheckpoint) {
-        return Promise.reject(
-          new Error('Preview segment edits cannot create sketch checkpoints')
+        const result: {
+          sourceDelta: SourceDelta
+          sceneGraphDelta: SceneGraphDelta
+          checkpointId?: number | null
+        } = await instance.edit_segments(
+          JSON.stringify(version),
+          JSON.stringify(sketch),
+          JSON.stringify(segments),
+          JSON.stringify(settings),
+          createCheckpoint,
+          JSON.stringify(anchorSegmentIds ?? null),
+          JSON.stringify(dragAnchors),
+          commitSolverResults,
+          JSON.stringify(constraintLabelEdits)
         )
+        const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
+        if (checkpointId instanceof Error) {
+          return Promise.reject(checkpointId)
+        }
+        return {
+          kclSource: result.sourceDelta,
+          sceneGraphDelta: result.sceneGraphDelta,
+          checkpointId,
+        }
+      } catch (e: any) {
+        const err = errFromErrWithOutputs(e)
+        return Promise.reject(err)
       }
-
-      const result: {
-        sourceDelta: SourceDelta
-        sceneGraphDelta: SceneGraphDelta
-        checkpointId?: number | null
-      } = await instance.edit_segments(
-        JSON.stringify(version),
-        JSON.stringify(sketch),
-        JSON.stringify(segments),
-        JSON.stringify(settings),
-        createCheckpoint,
-        JSON.stringify(anchorSegmentIds ?? null),
-        JSON.stringify(dragAnchors),
-        commitSolverResults,
-        JSON.stringify(constraintLabelEdits)
-      )
-      const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
-      if (checkpointId instanceof Error) {
-        return Promise.reject(checkpointId)
-      }
-      return {
-        kclSource: result.sourceDelta,
-        sceneGraphDelta: result.sceneGraphDelta,
-        checkpointId,
-      }
-    } catch (e: any) {
-      const err = errFromErrWithOutputs(e)
-      return Promise.reject(err)
-    }
+    })
   }
 
   /** Delete objects in a sketch. */
@@ -776,34 +949,34 @@ export default class RustContext {
     settings: DeepPartial<Configuration>,
     createCheckpoint = false
   ): Promise<SketchMutationResult> {
-    const instance = await this._checkContextInstance()
-
-    try {
-      const result: {
-        sourceDelta: SourceDelta
-        sceneGraphDelta: SceneGraphDelta
-        checkpointId?: number | null
-      } = await instance.delete_objects(
-        JSON.stringify(version),
-        JSON.stringify(sketch),
-        JSON.stringify(constraintIds),
-        JSON.stringify(segmentIds),
-        JSON.stringify(settings),
-        createCheckpoint
-      )
-      const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
-      if (checkpointId instanceof Error) {
-        return Promise.reject(checkpointId)
+    return await this.withContext(async (instance) => {
+      try {
+        const result: {
+          sourceDelta: SourceDelta
+          sceneGraphDelta: SceneGraphDelta
+          checkpointId?: number | null
+        } = await instance.delete_objects(
+          JSON.stringify(version),
+          JSON.stringify(sketch),
+          JSON.stringify(constraintIds),
+          JSON.stringify(segmentIds),
+          JSON.stringify(settings),
+          createCheckpoint
+        )
+        const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
+        if (checkpointId instanceof Error) {
+          return Promise.reject(checkpointId)
+        }
+        return {
+          kclSource: result.sourceDelta,
+          sceneGraphDelta: result.sceneGraphDelta,
+          checkpointId,
+        }
+      } catch (e: any) {
+        const err = errFromErrWithOutputs(e)
+        return Promise.reject(err)
       }
-      return {
-        kclSource: result.sourceDelta,
-        sceneGraphDelta: result.sceneGraphDelta,
-        checkpointId,
-      }
-    } catch (e: any) {
-      const err = errFromErrWithOutputs(e)
-      return Promise.reject(err)
-    }
+    })
   }
 
   /** Add a constraint to a sketch. */
@@ -814,33 +987,33 @@ export default class RustContext {
     settings: DeepPartial<Configuration>,
     createCheckpoint = false
   ): Promise<SketchMutationResult> {
-    const instance = await this._checkContextInstance()
-
-    try {
-      const result: {
-        sourceDelta: SourceDelta
-        sceneGraphDelta: SceneGraphDelta
-        checkpointId?: number | null
-      } = await instance.add_constraint(
-        JSON.stringify(version),
-        JSON.stringify(sketch),
-        JSON.stringify(constraint),
-        JSON.stringify(settings),
-        createCheckpoint
-      )
-      const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
-      if (checkpointId instanceof Error) {
-        return Promise.reject(checkpointId)
+    return await this.withContext(async (instance) => {
+      try {
+        const result: {
+          sourceDelta: SourceDelta
+          sceneGraphDelta: SceneGraphDelta
+          checkpointId?: number | null
+        } = await instance.add_constraint(
+          JSON.stringify(version),
+          JSON.stringify(sketch),
+          JSON.stringify(constraint),
+          JSON.stringify(settings),
+          createCheckpoint
+        )
+        const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
+        if (checkpointId instanceof Error) {
+          return Promise.reject(checkpointId)
+        }
+        return {
+          kclSource: result.sourceDelta,
+          sceneGraphDelta: result.sceneGraphDelta,
+          checkpointId,
+        }
+      } catch (e: any) {
+        const err = errFromErrWithOutputs(e)
+        return Promise.reject(err)
       }
-      return {
-        kclSource: result.sourceDelta,
-        sceneGraphDelta: result.sceneGraphDelta,
-        checkpointId,
-      }
-    } catch (e: any) {
-      const err = errFromErrWithOutputs(e)
-      return Promise.reject(err)
-    }
+    })
   }
 
   /** Edit a constraint value in a sketch. */
@@ -852,34 +1025,34 @@ export default class RustContext {
     settings: DeepPartial<Configuration>,
     createCheckpoint = false
   ): Promise<SketchMutationResult> {
-    const instance = await this._checkContextInstance()
-
-    try {
-      const result: {
-        sourceDelta: SourceDelta
-        sceneGraphDelta: SceneGraphDelta
-        checkpointId?: number | null
-      } = await instance.edit_constraint_value(
-        JSON.stringify(version),
-        JSON.stringify(sketch),
-        JSON.stringify(constraintId),
-        valueExpression,
-        JSON.stringify(settings),
-        createCheckpoint
-      )
-      const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
-      if (checkpointId instanceof Error) {
-        return Promise.reject(checkpointId)
+    return await this.withContext(async (instance) => {
+      try {
+        const result: {
+          sourceDelta: SourceDelta
+          sceneGraphDelta: SceneGraphDelta
+          checkpointId?: number | null
+        } = await instance.edit_constraint_value(
+          JSON.stringify(version),
+          JSON.stringify(sketch),
+          JSON.stringify(constraintId),
+          valueExpression,
+          JSON.stringify(settings),
+          createCheckpoint
+        )
+        const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
+        if (checkpointId instanceof Error) {
+          return Promise.reject(checkpointId)
+        }
+        return {
+          kclSource: result.sourceDelta,
+          sceneGraphDelta: result.sceneGraphDelta,
+          checkpointId,
+        }
+      } catch (e: any) {
+        const err = errFromErrWithOutputs(e)
+        return Promise.reject(err)
       }
-      return {
-        kclSource: result.sourceDelta,
-        sceneGraphDelta: result.sceneGraphDelta,
-        checkpointId,
-      }
-    } catch (e: any) {
-      const err = errFromErrWithOutputs(e)
-      return Promise.reject(err)
-    }
+    })
   }
 
   async editAngleConstraint(
@@ -891,38 +1064,39 @@ export default class RustContext {
     createCheckpoint = false,
     commitSolverResults = true
   ): Promise<SketchMutationResult> {
-    const instance =
-      (await this._checkContextInstance()) as ContextWithAngleConstraintEdit
+    return this.withContext(async (context) => {
+      const instance = context as ContextWithAngleConstraintEdit
 
-    try {
-      if (!commitSolverResults && createCheckpoint) {
-        return Promise.reject(
-          new Error('Preview angle edits cannot create sketch checkpoints')
+      try {
+        if (!commitSolverResults && createCheckpoint) {
+          return Promise.reject(
+            new Error('Preview angle edits cannot create sketch checkpoints')
+          )
+        }
+
+        const result = await instance.edit_angle_constraint(
+          JSON.stringify(version),
+          JSON.stringify(sketch),
+          JSON.stringify(constraintId),
+          JSON.stringify(constraint),
+          JSON.stringify(settings),
+          createCheckpoint,
+          commitSolverResults
         )
+        const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
+        if (checkpointId instanceof Error) {
+          return Promise.reject(checkpointId)
+        }
+        return {
+          kclSource: result.sourceDelta,
+          sceneGraphDelta: result.sceneGraphDelta,
+          checkpointId,
+        }
+      } catch (e: any) {
+        const err = errFromErrWithOutputs(e)
+        return Promise.reject(err)
       }
-
-      const result = await instance.edit_angle_constraint(
-        JSON.stringify(version),
-        JSON.stringify(sketch),
-        JSON.stringify(constraintId),
-        JSON.stringify(constraint),
-        JSON.stringify(settings),
-        createCheckpoint,
-        commitSolverResults
-      )
-      const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
-      if (checkpointId instanceof Error) {
-        return Promise.reject(checkpointId)
-      }
-      return {
-        kclSource: result.sourceDelta,
-        sceneGraphDelta: result.sceneGraphDelta,
-        checkpointId,
-      }
-    } catch (e: any) {
-      const err = errFromErrWithOutputs(e)
-      return Promise.reject(err)
-    }
+    })
   }
 
   async editDistanceConstraint(
@@ -937,38 +1111,39 @@ export default class RustContext {
     createCheckpoint = false,
     commitSolverResults = true
   ): Promise<SketchMutationResult> {
-    const instance =
-      (await this._checkContextInstance()) as ContextWithDistanceConstraintEdit
+    return this.withContext(async (context) => {
+      const instance = context as ContextWithDistanceConstraintEdit
 
-    try {
-      if (!commitSolverResults && createCheckpoint) {
-        return Promise.reject(
-          new Error('Preview distance edits cannot create sketch checkpoints')
+      try {
+        if (!commitSolverResults && createCheckpoint) {
+          return Promise.reject(
+            new Error('Preview distance edits cannot create sketch checkpoints')
+          )
+        }
+
+        const result = await instance.edit_distance_constraint(
+          JSON.stringify(version),
+          JSON.stringify(sketch),
+          JSON.stringify(constraintId),
+          JSON.stringify(constraint),
+          JSON.stringify(settings),
+          createCheckpoint,
+          commitSolverResults
         )
+        const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
+        if (checkpointId instanceof Error) {
+          return Promise.reject(checkpointId)
+        }
+        return {
+          kclSource: result.sourceDelta,
+          sceneGraphDelta: result.sceneGraphDelta,
+          checkpointId,
+        }
+      } catch (e: any) {
+        const err = errFromErrWithOutputs(e)
+        return Promise.reject(err)
       }
-
-      const result = await instance.edit_distance_constraint(
-        JSON.stringify(version),
-        JSON.stringify(sketch),
-        JSON.stringify(constraintId),
-        JSON.stringify(constraint),
-        JSON.stringify(settings),
-        createCheckpoint,
-        commitSolverResults
-      )
-      const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
-      if (checkpointId instanceof Error) {
-        return Promise.reject(checkpointId)
-      }
-      return {
-        kclSource: result.sourceDelta,
-        sceneGraphDelta: result.sceneGraphDelta,
-        checkpointId,
-      }
-    } catch (e: any) {
-      const err = errFromErrWithOutputs(e)
-      return Promise.reject(err)
-    }
+    })
   }
 
   async editDistanceConstraintLabelPosition(
@@ -981,42 +1156,42 @@ export default class RustContext {
     anchorSegmentIds: ApiObjectId[] = [],
     commitSolverResults = true
   ): Promise<SketchMutationResult> {
-    const instance = await this._checkContextInstance()
+    return await this.withContext(async (instance) => {
+      try {
+        if (!commitSolverResults && createCheckpoint) {
+          return Promise.reject(
+            new Error('Preview label edits cannot create sketch checkpoints')
+          )
+        }
 
-    try {
-      if (!commitSolverResults && createCheckpoint) {
-        return Promise.reject(
-          new Error('Preview label edits cannot create sketch checkpoints')
+        const result: {
+          sourceDelta: SourceDelta
+          sceneGraphDelta: SceneGraphDelta
+          checkpointId?: number | null
+        } = await instance.edit_distance_constraint_label_position(
+          JSON.stringify(version),
+          JSON.stringify(sketch),
+          JSON.stringify(constraintId),
+          JSON.stringify(labelPosition),
+          JSON.stringify(settings),
+          createCheckpoint,
+          JSON.stringify(anchorSegmentIds),
+          commitSolverResults
         )
+        const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
+        if (checkpointId instanceof Error) {
+          return Promise.reject(checkpointId)
+        }
+        return {
+          kclSource: result.sourceDelta,
+          sceneGraphDelta: result.sceneGraphDelta,
+          checkpointId,
+        }
+      } catch (e: any) {
+        const err = errFromErrWithOutputs(e)
+        return Promise.reject(err)
       }
-
-      const result: {
-        sourceDelta: SourceDelta
-        sceneGraphDelta: SceneGraphDelta
-        checkpointId?: number | null
-      } = await instance.edit_distance_constraint_label_position(
-        JSON.stringify(version),
-        JSON.stringify(sketch),
-        JSON.stringify(constraintId),
-        JSON.stringify(labelPosition),
-        JSON.stringify(settings),
-        createCheckpoint,
-        JSON.stringify(anchorSegmentIds),
-        commitSolverResults
-      )
-      const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
-      if (checkpointId instanceof Error) {
-        return Promise.reject(checkpointId)
-      }
-      return {
-        kclSource: result.sourceDelta,
-        sceneGraphDelta: result.sceneGraphDelta,
-        checkpointId,
-      }
-    } catch (e: any) {
-      const err = errFromErrWithOutputs(e)
-      return Promise.reject(err)
-    }
+    })
   }
 
   /** Chain a segment to a previous segment by adding it and creating a coincident constraint. */
@@ -1029,66 +1204,68 @@ export default class RustContext {
     settings: DeepPartial<Configuration>,
     createCheckpoint = false
   ): Promise<SketchMutationResult> {
-    const instance = await this._checkContextInstance()
-
-    try {
-      const result: {
-        sourceDelta: SourceDelta
-        sceneGraphDelta: SceneGraphDelta
-        checkpointId?: number | null
-      } = await instance.chain_segment(
-        JSON.stringify(version),
-        JSON.stringify(sketch),
-        JSON.stringify(previousSegmentEndPointId),
-        JSON.stringify(segment),
-        label,
-        JSON.stringify(settings),
-        createCheckpoint
-      )
-      const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
-      if (checkpointId instanceof Error) {
-        return Promise.reject(checkpointId)
+    return await this.withContext(async (instance) => {
+      try {
+        const result: {
+          sourceDelta: SourceDelta
+          sceneGraphDelta: SceneGraphDelta
+          checkpointId?: number | null
+        } = await instance.chain_segment(
+          JSON.stringify(version),
+          JSON.stringify(sketch),
+          JSON.stringify(previousSegmentEndPointId),
+          JSON.stringify(segment),
+          label,
+          JSON.stringify(settings),
+          createCheckpoint
+        )
+        const checkpointId = normalizeSketchCheckpointId(result.checkpointId)
+        if (checkpointId instanceof Error) {
+          return Promise.reject(checkpointId)
+        }
+        return {
+          kclSource: result.sourceDelta,
+          sceneGraphDelta: result.sceneGraphDelta,
+          checkpointId,
+        }
+      } catch (e: any) {
+        const err = errFromErrWithOutputs(e)
+        return Promise.reject(err)
       }
-      return {
-        kclSource: result.sourceDelta,
-        sceneGraphDelta: result.sceneGraphDelta,
-        checkpointId,
-      }
-    } catch (e: any) {
-      const err = errFromErrWithOutputs(e)
-      return Promise.reject(err)
-    }
+    })
   }
 
   async restoreSketchCheckpoint(
     checkpointId: number
   ): Promise<RestoreSketchCheckpointResult> {
-    const instance = await this._checkContextInstance()
-
-    try {
-      const result: {
-        sourceDelta: SourceDelta
-        sceneGraphDelta: SceneGraphDelta
-      } = await instance.restore_sketch_checkpoint(JSON.stringify(checkpointId))
-      return {
-        kclSource: result.sourceDelta,
-        sceneGraphDelta: result.sceneGraphDelta,
+    return await this.withContext(async (instance) => {
+      try {
+        const result: {
+          sourceDelta: SourceDelta
+          sceneGraphDelta: SceneGraphDelta
+        } = await instance.restore_sketch_checkpoint(
+          JSON.stringify(checkpointId)
+        )
+        return {
+          kclSource: result.sourceDelta,
+          sceneGraphDelta: result.sceneGraphDelta,
+        }
+      } catch (e: any) {
+        const err = { message: e }
+        return Promise.reject(err)
       }
-    } catch (e: any) {
-      const err = { message: e }
-      return Promise.reject(err)
-    }
+    })
   }
 
   async clearSketchCheckpoints(): Promise<void> {
-    const instance = await this._checkContextInstance()
-
-    try {
-      await instance.clear_sketch_checkpoints()
-    } catch (e: any) {
-      const err = { message: e }
-      return Promise.reject(err)
-    }
+    return await this.withContext(async (instance) => {
+      try {
+        await instance.clear_sketch_checkpoints()
+      } catch (e: any) {
+        const err = { message: e }
+        return Promise.reject(err)
+      }
+    })
   }
 
   /** Execute trim operations on a sketch. Runs the full trim loop in Rust. */
@@ -1103,45 +1280,56 @@ export default class RustContext {
     operationsPerformed: boolean
     checkpointId?: number | null
   }> {
-    const instance = await this._checkContextInstance()
+    return await this.withContext(async (instance) => {
+      try {
+        // Flatten array of [x, y] tuples into a Float64Array [x1, y1, x2, y2, ...]
+        // wasm-bindgen expects a typed array for Vec<f64>
+        const flattenedPoints = new Float64Array(points.flat())
 
-    try {
-      // Flatten array of [x, y] tuples into a Float64Array [x1, y1, x2, y2, ...]
-      // wasm-bindgen expects a typed array for Vec<f64>
-      const flattenedPoints = new Float64Array(points.flat())
-
-      const result: {
-        source_delta: SourceDelta
-        scene_graph_delta: SceneGraphDelta
-        operations_performed: boolean
-        checkpoint_id?: number | null
-      } = await instance.execute_trim(
-        JSON.stringify(version),
-        JSON.stringify(sketch),
-        flattenedPoints,
-        JSON.stringify(settings)
-      )
-      const checkpointId = normalizeSketchCheckpointId(result.checkpoint_id)
-      if (checkpointId instanceof Error) {
-        return Promise.reject(checkpointId)
+        const result: {
+          source_delta: SourceDelta
+          scene_graph_delta: SceneGraphDelta
+          operations_performed: boolean
+          checkpoint_id?: number | null
+        } = await instance.execute_trim(
+          JSON.stringify(version),
+          JSON.stringify(sketch),
+          flattenedPoints,
+          JSON.stringify(settings)
+        )
+        const checkpointId = normalizeSketchCheckpointId(result.checkpoint_id)
+        if (checkpointId instanceof Error) {
+          return Promise.reject(checkpointId)
+        }
+        return {
+          kclSource: result.source_delta,
+          sceneGraphDelta: result.scene_graph_delta,
+          operationsPerformed: result.operations_performed,
+          checkpointId,
+        }
+      } catch (e: any) {
+        const err = errFromErrWithOutputs(e)
+        return Promise.reject(err)
       }
-      return {
-        kclSource: result.source_delta,
-        sceneGraphDelta: result.scene_graph_delta,
-        operationsPerformed: result.operations_performed,
-        checkpointId,
-      }
-    } catch (e: any) {
-      const err = errFromErrWithOutputs(e)
-      return Promise.reject(err)
-    }
+    })
   }
 
   /** Helper to check if context instance exists */
-  private async _checkContextInstance(): Promise<Context> {
+  /** Borrowed operations share the scene's queue, including result conversion. */
+  private withContext<T>(work: (context: Context) => Promise<T>): Promise<T> {
+    const run = async () => {
+      const context = await this.#_checkContextInstance()
+      if (this.destroyed)
+        return Promise.reject(new Error('Rust context has been destroyed.'))
+      return work(context)
+    }
+    return this.nativeHost ? this.nativeHost.run(run) : run()
+  }
+
+  async #_checkContextInstance(): Promise<Context> {
     while (!this.destroyed) {
-      if (this.ctxInstance) return this.ctxInstance
-      const initialization = this.initialization
+      if (this.#ctxInstance) return this.#ctxInstance
+      const initialization = this.#initialization
       if (!initialization) break
       const signal = this.contextChanged.signal
       const changed = Promise.withResolvers<null>()
@@ -1149,9 +1337,9 @@ export default class RustContext {
       signal.addEventListener('abort', onChanged, { once: true })
       try {
         const context = await Promise.race([initialization, changed.promise])
-        if (context && initialization === this.initialization) return context
+        if (context && initialization === this.#initialization) return context
       } catch (error) {
-        if (initialization === this.initialization && !this.destroyed)
+        if (initialization === this.#initialization && !this.destroyed)
           return Promise.reject(error)
       } finally {
         signal.removeEventListener('abort', onChanged)
@@ -1163,13 +1351,47 @@ export default class RustContext {
   /** Clean up resources */
   destroy() {
     this.destroyed = true
-    this.planePublicationReceipt = undefined
-    this.ctxInstance = null
-    this.initialization = undefined
+    this.moduleGeneration += 1
+    this.#ctxInstance = null
+    this.#initialization = undefined
+    this.projectSnapshot = null
     this._defaultPlanes = null
+    this.#planePublicationReceipt = undefined
     this.hasOpenedProject = false
     this.contextChanged.abort()
   }
+}
+
+export type { RustContext as default }
+
+export function createRustContext(
+  module: Promise<ModuleType>,
+  manager: ConnectionManager,
+  settings: SettingsActorType,
+  projectId = 0,
+  beforeSketchInsertion?: () => Promise<void>,
+  nativeHost?: NativeContextHost
+): RustContext {
+  return new RustContext(
+    constructionKey,
+    module,
+    manager,
+    settings,
+    projectId,
+    beforeSketchInsertion,
+    nativeHost
+  )
+}
+
+/** Privileged crash recovery; ordinary context users never receive this capability. */
+export function recoverRustContext(
+  owner: object,
+  module: Promise<ModuleType>
+): Promise<void> {
+  const recover = recoveries.get(owner)
+  return recover
+    ? recover(module)
+    : Promise.reject(new Error('Cannot recover an unowned RustContext.'))
 }
 
 function normalizeSketchCheckpointId(

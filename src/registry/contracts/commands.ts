@@ -1,3 +1,4 @@
+import type { ContextualCommandsService } from '@src/lib/commands/contextual'
 import { inputs, observeService, observe } from '@src/registry/inputs'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
@@ -9,6 +10,7 @@ import type { SnapshotFrom } from 'xstate'
 export { commandKey } from '@src/lib/commandUtils'
 
 export const BASE_COMMAND_SCOPE = 'base'
+export const EDITOR_FOCUSED_COMMAND_SCOPE = 'editor-focused'
 export const CODE_EDITOR_FOCUSED_COMMAND_SCOPE = 'code-editor-focused'
 export const CODE_EDITOR_NOT_FOCUSED_COMMAND_SCOPE = 'code-editor-not-focused'
 export const EDITABLE_FOCUSED_COMMAND_SCOPE = 'editable-focused'
@@ -54,6 +56,12 @@ export type CommandScope = {
 }
 
 export const DEFAULT_COMMAND_SCOPES: readonly CommandScope[] = [
+  {
+    id: EDITOR_FOCUSED_COMMAND_SCOPE,
+    displayName: 'Editor focused',
+    priority: 900,
+    userEditable: false,
+  },
   {
     id: BASE_COMMAND_SCOPE,
     displayName: 'Base',
@@ -299,6 +307,9 @@ function compareActiveScopeOrder(
     : a.scope.localeCompare(b.scope)
 }
 export const commandsContract = contract({
+  contextualCommandsService: service<ContextualCommandsService>(
+    'commands.contextual'
+  ),
   commandScopeService: service<CommandScopeService>('command.scope-service'),
   commandScopesFacet: new Facet<CommandScope, CommandScope[]>(
     'commands.scopes',
@@ -312,6 +323,7 @@ export const commandsContract = contract({
 })
 
 export const {
+  contextualCommandsService,
   commandScopeService,
   commandScopesFacet,
   commandSystemService,
@@ -344,6 +356,7 @@ function compareCommandScopeDisplayOrder(a: CommandScope, b: CommandScope) {
 }
 
 export const observations = inputs({
+  contextualCommandsService: observeService(contextualCommandsService),
   commandsFacet: observe(commandsFacet),
   commandScopeService: observeService(commandScopeService),
   commandSystemService: observeService(commandSystemService),

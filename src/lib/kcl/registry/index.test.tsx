@@ -1,12 +1,39 @@
+import { createActor } from 'xstate'
+import { commandBarMachine } from '@src/machines/commandBarMachine'
+import { MachineManager } from '@src/lib/MachineManager'
+import { createContextualCommands } from '@src/lib/commands/contextual'
+import {
+  commandSystemService,
+  contextualCommandsService,
+} from '@src/registry/contracts/commands'
+import {
+  keymapService,
+  createKeymapTree,
+  createEmptyPersistedKeymap,
+} from '@src/registry/contracts/keymap'
+import { userFeaturesExtension } from '@src/registry/extensions/userFeatures'
+import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
+import { signal } from '@preact/signals-core'
 import '@src/lib/projectSession/next/testFeature'
-import { contribute, provide, Registry } from 'plankton'
+import { factory, contribute, provide, Registry, slot } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
-import { editorsService } from '@src/lib/editors/registry/contract'
+import {
+  editorsService,
+  editorTabIndicatorsFacet,
+} from '@src/lib/editors/registry/contract'
+import { EditorsPane } from '@src/lib/editors/EditorsPane'
+import { LayoutType } from '@src/lib/layout/types'
+import { commandsFacet } from '@src/registry/contracts/commands'
+import { KCL_RENDER_COMMAND } from '@src/lib/kcl/registry/renderCommands'
 import { requireSuccess } from '@src/lib/editors/testViews'
 import executorsExtension from '@src/lib/executors/registry'
 import { executorsService } from '@src/lib/executors/registry/contract'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import kclExtension from '@src/lib/kcl/registry'
+import kclExtension, { kclEditorsExtension } from '@src/lib/kcl/registry'
+import { modelingBehaviorService } from '@src/lib/kcl/registry/contract'
+import { kclExecutionSettingsExtension } from '@src/lib/kcl/scene/executionSettingsRegistry'
+import type { ModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import { openKclScene } from '@src/lib/kcl/scene/open'
@@ -18,13 +45,73 @@ import {
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { settingsService } from '@src/registry/contracts/settings'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 import {
   createTestKclScene,
   createTestSettings,
 } from '@src/lib/kcl/testFixtures'
 
+const testKeymap = factory({
+  create: () => ({
+    items: [
+      provide(keymapService, {
+        keymap: signal(createKeymapTree([])),
+        persistedKeymap: signal(createEmptyPersistedKeymap()),
+        partialMatch: signal(false),
+        applyScope: () => {},
+        removeScope: () => {},
+        getCurrentScopes: () => [],
+        savePersistedKeymap: async () => {},
+        addUserBinding: async () => {},
+        removeUserBinding: async () => {},
+        unbind: async () => {},
+        suspendListening: () => () => {},
+        handleKeyDown: () => false,
+        focusScope: () => ({ onFocus: () => {}, onBlur: () => {} }),
+      }),
+    ],
+  }),
+})
+
+// Registry tests exercise source capture and scene ownership. Tool dispatch uses
+// the real command extension in machine/host.spec.tsx, where native code is available.
+const testCommands = factory({
+  create: () => {
+    const actor = createActor(commandBarMachine, {
+      input: {
+        commands: [],
+        machineManager: new MachineManager(),
+        wasmInstancePromise: new Promise<ModuleType>(() => {}),
+      },
+    })
+    const contextual = createContextualCommands()
+    return {
+      items: [
+        provide(commandSystemService, {
+          actor,
+          send: (event) => actor.send(event),
+          useState: () => actor.getSnapshot(),
+        }),
+        provide(contextualCommandsService, contextual),
+      ],
+      dispose: () => {
+        actor.stop()
+        contextual.dispose()
+      },
+    }
+  },
+})
+
+// This suite checks registry/executor ownership. The real machine/native boundary is exercised by machine/host.spec.tsx.
+vi.mock('@src/lib/kcl/machine/host', () => ({
+  createMachineModelingHost: () => ({
+    owner: signal(undefined),
+    error: signal(undefined),
+    dispose: async () => {},
+    closeDialog: () => {},
+  }),
+}))
 vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
   LocalWebGPUSceneView: () => null,
 }))
@@ -51,6 +138,7 @@ it.each([false, true])(
     vi.mocked(openKclScene).mockImplementation(
       async ({ preferences, presentation }) => {
         const resource = createTestKclScene(presentation, { preferences })
+
         resources.push(resource)
         return resource
       }
@@ -62,9 +150,13 @@ it.each([false, true])(
     const wasm = new Promise<ModuleType>(() => {})
     const registry = new Registry()
     await registry.configure([
+      testCommands,
+      testKeymap,
+      userFeaturesExtension,
       editorsExtension,
       executorsExtension,
       kclExtension,
+      provide(fileOperationsService, testFileOperations),
       [
         [provide(settingsService, settingsProvider)],
         [contribute(wasmPromiseFacet, () => wasm)],
@@ -95,6 +187,11 @@ it.each([false, true])(
         </>
       )
       await vi.waitFor(() => expect(resources).toHaveLength(2))
+      expect(
+        await screen.findAllByRole('contentinfo', {
+          name: 'Modeling view status',
+        })
+      ).toHaveLength(2)
       const nativeSettings = registry.required(kclExecutionSettingsService)
       for (const [options] of vi.mocked(openKclScene).mock.calls) {
         expect(options.wasm).toBe(wasm)
@@ -288,9 +385,13 @@ it.each([false, true])(
     settings.current.peek().modeling.useLocalRenderer.user = local
     const registry = new Registry()
     await registry.configure([
+      testCommands,
+      testKeymap,
+      userFeaturesExtension,
       editorsExtension,
       executorsExtension,
       kclExtension,
+      provide(fileOperationsService, testFileOperations),
       [[provide(settingsService, settings)]],
     ])
     try {
@@ -350,9 +451,13 @@ it('keeps a pending shared capture alive when one Modeling view closes', async (
   )
   const registry = new Registry()
   await registry.configure([
+    testCommands,
+    testKeymap,
+    userFeaturesExtension,
     editorsExtension,
     executorsExtension,
     kclExtension,
+    provide(fileOperationsService, testFileOperations),
     [
       [provide(settingsService, createTestSettings())],
       [contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {}))],
@@ -426,9 +531,13 @@ it.each([false, true])(
     settings.current.peek().modeling.useLocalRenderer.user = local
     const registry = new Registry()
     await registry.configure([
+      testCommands,
+      testKeymap,
+      userFeaturesExtension,
       editorsExtension,
       executorsExtension,
       kclExtension,
+      provide(fileOperationsService, testFileOperations),
       [
         [provide(settingsService, settings)],
         [contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {}))],
@@ -509,3 +618,275 @@ it.each([false, true])(
     }
   }
 )
+
+it('shows stale tabs with Automatically Render Off and refreshes through the Render command', async () => {
+  const { createSettings } = await import('@src/lib/settings/initialSettings')
+  const { defineBooleanExtensionSetting } = await import(
+    '@src/lib/settings/extensionSettings'
+  )
+  const settingsProvider = createTestSettings()
+  const automatic = defineBooleanExtensionSetting({
+    defaultValue: false,
+    description: 'Automatically render changes',
+  }).createSetting()
+  const settings = {
+    ...createSettings(),
+    textEditor: {
+      ...settingsProvider.current.peek().textEditor,
+      automaticallyRender: automatic,
+    },
+  }
+  settingsProvider.current.value = settings
+  const resource = createTestKclScene('streamed')
+  const initialExecution =
+    Promise.withResolvers<ReturnType<typeof resource.runtime.state.peek>>()
+  vi.mocked(resource.runtime.execute).mockImplementationOnce(
+    () => initialExecution.promise
+  )
+  vi.mocked(openKclScene).mockResolvedValue(resource)
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
+  const registry = new Registry()
+  await registry.configure([
+    testCommands,
+    testKeymap,
+    userFeaturesExtension,
+    editorsExtension,
+    executorsExtension,
+    kclExtension,
+    provide(fileOperationsService, testFileOperations),
+    provide(settingsService, settingsProvider),
+    contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {})),
+  ])
+  let mounted: ReturnType<typeof render> | undefined
+  try {
+    const editors = registry.required(editorsService)
+    const editor = requireSuccess(
+      editors.createEditor('@settings(kclVersion = 3.0)\nanswer = 42')
+    )
+    requireSuccess(editors.setLanguage(editor.id, 'kcl'))
+    const instance = requireSuccess(editors.createView(editor, 'kcl.modeling'))
+    await vi.waitFor(() =>
+      expect(editors.viewState(instance).peek().binding.type).toBe('ready')
+    )
+    const binding = editors.viewState(instance).peek().binding
+    if (binding.type !== 'ready') return expect.fail('Modeling did not bind')
+    mounted = render(
+      <EditorsPane
+        editors={editors}
+        indicators={registry.observe(editorTabIndicatorsFacet)}
+        layout={{
+          id: 'editors',
+          label: 'Editors',
+          type: LayoutType.Simple,
+          areaType: 'editors',
+        }}
+      />
+    )
+    await vi.waitFor(() =>
+      expect(resource.runtime.execute).toHaveBeenCalledOnce()
+    )
+    expect(screen.getByRole('tab')).not.toHaveTextContent('Stale')
+    await act(async () => {
+      initialExecution.resolve(resource.runtime.state.peek())
+    })
+    expect(screen.getByRole('tab')).not.toHaveTextContent('Stale')
+    await act(async () => {
+      editor.dispatch({
+        changes: {
+          from: 0,
+          to: editor.state.doc.length,
+          insert: '@settings(kclVersion = 3.0)\nanswer = 84',
+        },
+      })
+      settings.modeling.defaultUnit.user = 'in'
+    })
+    expect(resource.runtime.execute).toHaveBeenCalledOnce()
+    expect(screen.getByRole('tab')).toHaveTextContent('Stale')
+    expect(screen.queryByLabelText('Model freshness')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /^Render$/ })
+    ).not.toBeInTheDocument()
+    act(() => instance.element.peek()?.focus())
+    const renderCommand = registry
+      .get(commandsFacet)
+      .find(({ id }) => id === KCL_RENDER_COMMAND)
+    if (!renderCommand) return expect.fail('Render command was not registered')
+    await act(async () => {
+      await renderCommand.onSubmit()
+    })
+    await vi.waitFor(() => {
+      expect(resource.runtime.execute).toHaveBeenCalledTimes(2)
+      expect(screen.getByRole('tab')).not.toHaveTextContent('Stale')
+    })
+    const [snapshot, configuration] = vi.mocked(resource.runtime.execute).mock
+      .calls[1]
+    expect(new TextDecoder().decode(snapshot.files.get('main.kcl'))).toContain(
+      'answer = 84'
+    )
+    expect(configuration).toEqual(
+      registry.required(kclExecutionSettingsService).configuration.peek()
+    )
+    await act(async () => {
+      editor.dispatch({
+        changes: {
+          from: 0,
+          to: editor.state.doc.length,
+          insert: '@settings(kclVersion = 3.0)\nanswer = 126',
+        },
+      })
+      automatic.user = true
+    })
+    await vi.waitFor(() =>
+      expect(resource.runtime.execute).toHaveBeenCalledTimes(3)
+    )
+    await act(async () => {
+      automatic.user = false
+      editor.dispatch({
+        changes: {
+          from: 0,
+          to: editor.state.doc.length,
+          insert: '@settings(kclVersion = 3.0)\nanswer = 168',
+        },
+      })
+    })
+    expect(resource.runtime.execute).toHaveBeenCalledTimes(3)
+    expect(screen.getByRole('tab')).toHaveTextContent('Stale')
+  } finally {
+    initialExecution.resolve(resource.runtime.state.peek())
+    mounted?.unmount()
+    await registry.dispose()
+  }
+})
+
+it('keeps a view’s chosen behavior while new views use the newly contributed implementation', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
+  const scene = createTestKclScene()
+  vi.mocked(openKclScene).mockResolvedValue(scene)
+  const clicked = vi.fn()
+  const backend: ModelingBehavior = {
+    presentation: signal({
+      Component: () => (
+        <button onClick={clicked}>Independent sketch controls</button>
+      ),
+      pickingEnabled: signal(true),
+      attachCommands: () => () => {},
+    }),
+    error: signal(undefined),
+    closeDialog: vi.fn(),
+    dispose: vi.fn(async () => {}),
+  }
+  const provider = { create: vi.fn(async () => backend) }
+  const behaviorContribution = slot([
+    provide(modelingBehaviorService, provider),
+  ])
+  const registry = new Registry()
+  await registry.configure([
+    testCommands,
+    testKeymap,
+    editorsExtension,
+    executorsExtension,
+    kclExecutionSettingsExtension,
+    kclEditorsExtension,
+    behaviorContribution,
+    provide(fileOperationsService, testFileOperations),
+    provide(settingsService, createTestSettings()),
+    contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {})),
+  ])
+  try {
+    const editors = registry.required(editorsService)
+    const editor = requireSuccess(
+      editors.createEditor('@settings(kclVersion = 3.0)\nanswer = 42')
+    )
+    requireSuccess(editors.setLanguage(editor.id, 'kcl'))
+    const instance = requireSuccess(editors.createView(editor, 'kcl.modeling'))
+    await vi.waitFor(() =>
+      expect(editors.viewState(instance).peek().binding.type).toBe('ready')
+    )
+    const binding = editors.viewState(instance).peek().binding
+    if (binding.type !== 'ready') throw new Error('Modeling did not bind')
+    render(<binding.Component editor={editor} instance={instance} active />)
+    const controls = await screen.findByRole('button', {
+      name: 'Independent sketch controls',
+    })
+    fireEvent.click(controls)
+    expect(clicked).toHaveBeenCalledOnce()
+    expect(provider.create).toHaveBeenCalledOnce()
+    await act(async () => {
+      await registry.replace(behaviorContribution, [])
+    })
+    expect(backend.dispose).not.toHaveBeenCalled()
+    expect(
+      screen.getByRole('button', { name: 'Independent sketch controls' })
+    ).toBeVisible()
+    fireEvent.click(controls)
+    expect(clicked).toHaveBeenCalledTimes(2)
+    const missingProviderView = requireSuccess(
+      editors.createView(editor, 'kcl.modeling')
+    )
+    await vi.waitFor(() =>
+      expect(editors.viewState(missingProviderView).peek().binding.type).toBe(
+        'error'
+      )
+    )
+    const failedBinding = editors.viewState(missingProviderView).peek().binding
+    if (failedBinding.type !== 'error')
+      throw new Error('Expected a missing-provider error')
+    expect(failedBinding.error.message).toContain('modeling-view.behavior')
+    const replacement: ModelingBehavior = {
+      ...backend,
+      presentation: signal({
+        Component: () => <button>Replacement modeling controls</button>,
+        pickingEnabled: signal(true),
+        attachCommands: () => () => {},
+      }),
+      dispose: vi.fn(async () => {}),
+    }
+    const replacementProvider = { create: vi.fn(async () => replacement) }
+    await registry.replace(behaviorContribution, [
+      provide(modelingBehaviorService, replacementProvider),
+    ])
+    const secondScene = createTestKclScene()
+    vi.mocked(openKclScene).mockResolvedValueOnce(secondScene)
+    const secondInstance = requireSuccess(
+      editors.createView(editor, 'kcl.modeling')
+    )
+    await vi.waitFor(() =>
+      expect(editors.viewState(secondInstance).peek().binding.type).toBe(
+        'ready'
+      )
+    )
+    const secondBinding = editors.viewState(secondInstance).peek().binding
+    if (secondBinding.type !== 'ready')
+      throw new Error('Second Modeling view did not bind')
+    render(
+      <secondBinding.Component
+        editor={editor}
+        instance={secondInstance}
+        active
+      />
+    )
+    expect(
+      await screen.findByRole('button', {
+        name: 'Replacement modeling controls',
+      })
+    ).toBeVisible()
+    expect(
+      screen.getByRole('button', { name: 'Independent sketch controls' })
+    ).toBeVisible()
+    expect(provider.create).toHaveBeenCalledOnce()
+    expect(replacementProvider.create).toHaveBeenCalledOnce()
+    expect(backend.dispose).not.toHaveBeenCalled()
+    expect(scene.dispose).not.toHaveBeenCalled()
+    await act(async () => {
+      requireSuccess(editors.closeEditor(editor.id))
+    })
+    await vi.waitFor(() => {
+      expect(backend.dispose).toHaveBeenCalledOnce()
+      expect(replacement.dispose).toHaveBeenCalledOnce()
+    })
+  } finally {
+    await registry.dispose()
+  }
+})

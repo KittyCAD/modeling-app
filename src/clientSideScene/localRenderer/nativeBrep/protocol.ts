@@ -1,3 +1,5 @@
+export const MAX_PREVIEW_BYTES = 32 * 1024 * 1024
+
 export interface TessellationRequest {
   id: number
   snapshot: string | Uint8Array

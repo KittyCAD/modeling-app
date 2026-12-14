@@ -1,4 +1,11 @@
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
+import type * as FaceBatches from '@src/clientSideScene/localRenderer/faceBatches'
+import type * as FaceDepthBias from '@src/clientSideScene/localRenderer/faceDepthBias'
+import { applyFaceDepthBias } from '@src/clientSideScene/localRenderer/faceDepthBias'
+import {
+  buildDrawnFaces,
+  type DrawnFaces,
+} from '@src/clientSideScene/localRenderer/faceBatches'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { sceneSelectionAdapter } from '@src/lib/kcl/scene/selectionAdapter'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
@@ -13,8 +20,12 @@ import type ModelingAppFile from '@src/lib/modelingAppFile'
 import { Signal } from '@src/lib/signal'
 import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
 import { Themes } from '@src/lib/theme'
+import { reportRejection } from '@src/lib/trap'
 import {
   BoxGeometry,
+  Box3,
+  BufferGeometry,
+  Float32BufferAttribute,
   Group,
   Mesh,
   type Object3D,
@@ -38,6 +49,23 @@ vi.mock('@src/lib/settings/settingsUtils', () => ({
   jsAppSettings: () => ({ settings: { modeling: { base_unit: 'mm' } } }),
 }))
 vi.mock('@src/lib/trap', () => ({ reportRejection: vi.fn() }))
+vi.mock(
+  '@src/clientSideScene/localRenderer/faceDepthBias',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof FaceDepthBias>()
+    return {
+      ...actual,
+      applyFaceDepthBias: vi.fn(actual.applyFaceDepthBias),
+    }
+  }
+)
+vi.mock(
+  '@src/clientSideScene/localRenderer/faceBatches',
+  async (importOriginal) => {
+    const actual = await importOriginal<typeof FaceBatches>()
+    return { ...actual, buildDrawnFaces: vi.fn(actual.buildDrawnFaces) }
+  }
+)
 vi.mock('@src/lib/clientErrors', () => ({
   ClientErrorCode: { LocalRendererFailure: 'local_renderer_failure' },
   reportClientError: vi.fn(async () => {}),
@@ -69,6 +97,8 @@ type RendererInternals = {
   nativePreviewUnavailable: boolean
   nativePreviewNotice: HTMLDivElement | null
   captureExecutionPreview: (command: EngineCommand) => Promise<void>
+  drawnFaces: DrawnFaces | null
+  targetsByEntityId: Map<string, Mesh[]>
   loadedSceneGeneration: number | null
   rebuildSelectionTargets(): void
   camera: PerspectiveCamera | OrthographicCamera | null
@@ -122,6 +152,19 @@ function fakeGpu() {
       setSelection: vi.fn(),
       setBackgroundColor: vi.fn(),
       clearModel: vi.fn(),
+      dispose: vi.fn(),
+    },
+    mbdRenderer: {
+      setGeometry: vi.fn(),
+      update: vi.fn(() => Promise.resolve()),
+      updateView: vi.fn(),
+      setTheme: vi.fn(),
+      getBounds: vi.fn(() => new Box3()),
+      getSelectionBounds: vi.fn(() => new Box3()),
+      getPickTargets: vi.fn(() => []),
+      setHovered: vi.fn(() => false),
+      setSelected: vi.fn(() => false),
+      clear: vi.fn(),
       dispose: vi.fn(),
     },
   }
@@ -266,15 +309,22 @@ describe('exported face planes', () => {
     const gltf = {
       scene,
       parser: {
-        json: { meshes: [{ primitives: [{}] }] },
+        json: {
+          meshes: [
+            { primitives: [{ extras: { KITTYCAD: { faceIndex: 1 } } }] },
+          ],
+        },
         associations: new Map([[mesh, { meshes: 0, primitives: 0 }]]),
       },
       userData: {
         gltfExtensions: {
           KITTYCAD_boundary_representation: {
-            solids: [{ mesh: 0, shells: [[0, 1]] }],
-            shells: [{ faces: [[0, 1]] }],
             faces: [
+              // No triangles, so it has no primitive
+              {
+                surface: [0, 1],
+                extras: { KITTYCAD: { uuid: 'empty-face' } },
+              },
               {
                 surface: [0, 1],
                 extras: { KITTYCAD: { uuid: 'planar-face' } },
@@ -295,18 +345,119 @@ describe('exported face planes', () => {
 
 describe('local GLB loading', () => {
   beforeEach(() => {
-    vi.mocked(resetCameraPosition).mockClear()
     const prototype = LocalRenderer.prototype as unknown as RendererInternals
     vi.spyOn(prototype, 'initialize').mockResolvedValue(undefined)
     vi.spyOn(prototype, 'scheduleRender').mockImplementation(() => {})
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
     vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // The unit project keeps mock calls between tests, which run shuffled, so
+    // clear the camera reset mock.
+    vi.mocked(resetCameraPosition).mockClear()
+    // Also drop what a failed test queued on these but never used. They go
+    // back to passing through to the real functions.
+    vi.mocked(applyFaceDepthBias).mockReset()
+    vi.mocked(buildDrawnFaces).mockReset()
   })
   afterEach(() => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     vi.useRealTimers()
   })
+
+  it.each([true, false])(
+    'limits projected face lookups after filtering visibility (%s)',
+    async (visible) => {
+      const { renderer, state, gpu } = fixture()
+      const camera = new PerspectiveCamera(45, 1, 0.1, 100)
+      camera.position.z = 10
+      state.camera = camera
+      state.currentModel = new Group()
+      // As after the depth bias: the faces are merged, so they can be picked.
+      state.drawnFaces = buildDrawnFaces([])
+      state.loadedSceneGeneration = 0
+      vi.spyOn(
+        gpu.renderer.domElement,
+        'getBoundingClientRect'
+      ).mockReturnValue(new DOMRect(0, 0, 800, 800))
+      const geometry = new BufferGeometry()
+      geometry.setAttribute(
+        'position',
+        new Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 0, 2, 0], 3)
+      )
+      geometry.setAttribute(
+        'instanceStart',
+        new Float32BufferAttribute([-1, 0, 0], 3)
+      )
+      geometry.setAttribute(
+        'instanceEnd',
+        new Float32BufferAttribute([1, 0, 0], 3)
+      )
+      const edge = new Mesh(geometry)
+      edge.userData.edgeUuid = 'edge'
+      const faces = Array.from({ length: 4 }, () => new Mesh(geometry))
+      state.targetsByEntityId.set('edge', [edge])
+      faces.forEach((face, index) => {
+        state.targetsByEntityId.set(`face-${index}`, [face])
+      })
+      faces[2].userData.isSketchRegion = true
+      const hits = [null, faces[1], null, faces[3]]
+      gpu.integerIdPicker.pick.mockResolvedValueOnce({
+        target: edge,
+        stale: false,
+      })
+      for (const target of hits) {
+        gpu.integerIdPicker.pick.mockResolvedValueOnce({ target, stale: false })
+      }
+      const all = await renderer.getProjectedEntities()
+      expect(all).toHaveLength(5)
+      expect(gpu.integerIdPicker.pick).toHaveBeenCalledTimes(5)
+
+      gpu.integerIdPicker.pick.mockClear()
+      for (const target of hits) {
+        gpu.integerIdPicker.pick.mockResolvedValueOnce({ target, stale: false })
+      }
+      const filtered = await renderer.getProjectedEntities({
+        kind: 'face',
+        visible,
+        limit: 1,
+      })
+      expect(filtered).toEqual(
+        all
+          .filter(
+            (entity) => entity.kind !== 'edge' && entity.visible === visible
+          )
+          .slice(0, 1)
+      )
+      expect(gpu.integerIdPicker.pick).toHaveBeenCalledTimes(visible ? 2 : 1)
+      gpu.integerIdPicker.pick.mockReset()
+      gpu.integerIdPicker.pick.mockResolvedValue({
+        target: faces[3],
+        stale: false,
+      })
+      expect(
+        await renderer.getProjectedEntities({
+          kind: 'bodyFace',
+          id: 'face-3',
+          visible: true,
+          limit: 1,
+        })
+      ).toEqual([all[4]])
+      expect(gpu.integerIdPicker.pick).toHaveBeenCalledTimes(1)
+      gpu.integerIdPicker.pick.mockResolvedValue({ target: null, stale: false })
+      expect(
+        await renderer.getProjectedEntities({
+          kind: 'sketchFace',
+          visible: false,
+          limit: 1,
+        })
+      ).toEqual([all[3]])
+      gpu.integerIdPicker.pick.mockClear()
+      expect(await renderer.getProjectedEntities({ limit: 0 })).toEqual([])
+      expect(gpu.integerIdPicker.pick).not.toHaveBeenCalled()
+      renderer.dispose()
+      geometry.dispose()
+    }
+  )
 
   function planeFixture(id = 'plane-xy') {
     const f = fixture()
@@ -489,11 +640,22 @@ describe('local GLB loading', () => {
     face.userData.faceUuid = 'face'
     model.add(face)
     f.state.currentModel = model
+    // As after the depth bias: the faces are merged, so they can be picked.
+    f.state.drawnFaces = buildDrawnFaces([face])
     f.state.loadedSceneGeneration = f.manager.engineSceneGenerationSignal.value
     f.state.rebuildSelectionTargets()
     f.picker.pick.mockResolvedValue({ target: face, stale: false })
     return f
   }
+
+  it('ignores picks until the faces are merged', async () => {
+    const f = selectionFixture()
+    f.state.drawnFaces = null
+    expect(await f.pick()).toEqual({})
+    expect(await f.pick(true)).toEqual({})
+    expect(f.picker.pick).not.toHaveBeenCalled()
+    f.renderer.dispose()
+  })
 
   it.each<EntityType>(['solid3d', 'object'])(
     'hovers the face without the engine but clicks select its body with the %s filter',
@@ -531,38 +693,6 @@ describe('local GLB loading', () => {
     }
   )
 
-  it('exports once after successful execution and loads standard geometry/materials', async () => {
-    const f = fixture()
-    f.manager.isExecutingSignal.value = true
-    expect(f.manager.rustContext.export).not.toHaveBeenCalled()
-    f.done()
-    await vi.waitFor(() => expect(f.state.currentModel).not.toBeNull())
-    expect(f.manager.rustContext.export).toHaveBeenCalledExactlyOnceWith(
-      {
-        type: 'gltf',
-        storage: 'binary',
-        presentation: 'compact',
-        include_uuids: true,
-        extras: ['sketches', 'regions'],
-      },
-      { settings: { modeling: { base_unit: 'mm' } } }
-    )
-    const mesh = f.state.currentModel?.children[0]
-    expect(mesh).toBeInstanceOf(Mesh)
-    if (!(mesh instanceof Mesh)) throw new Error('Missing mesh')
-    expect(mesh.geometry.getAttribute('position').count).toBe(3)
-    expect(mesh.material).toBeInstanceOf(MeshStandardNodeMaterial)
-    expect(mesh.material.metalness).toBe(0.3)
-    expect(mesh.material.roughness).toBe(0.4)
-    expect(
-      f.manager.sceneInfra.camControls.zoomToFit
-    ).toHaveBeenCalledExactlyOnceWith({
-      padding: 0.1,
-      duration: 0,
-      minScaleChange: 0,
-    })
-  })
-
   it('fits orthographic depth before a pick that arrives ahead of the next frame', async () => {
     const f = planeFixture()
     const camera = new OrthographicCamera(-16, 16, 16, -16, -10000, 10000)
@@ -581,6 +711,71 @@ describe('local GLB loading', () => {
     const invalidations = f.picker.invalidate.mock.calls.length
     await f.pick()
     expect(f.picker.invalidate).toHaveBeenCalledTimes(invalidations)
+  })
+
+  it('merges the faces after the depth bias, without ever drawing them one by one', async () => {
+    const f = fixture()
+    f.done()
+    await vi.waitFor(() => expect(f.onModelLoadSettled).toHaveBeenCalled())
+    const model = f.state.currentModel
+    const face = model?.children[0]
+    if (!model || !(face instanceof Mesh)) {
+      throw new Error('Missing face')
+    }
+    // The bias gives coplanar faces their own materials, which the batches
+    // are made by.
+    expect(
+      vi.mocked(applyFaceDepthBias).mock.invocationCallOrder[0]
+    ).toBeLessThan(vi.mocked(buildDrawnFaces).mock.invocationCallOrder[0])
+    expect(f.gpu.scene.children).not.toContain(model)
+    const drawn = f.state.drawnFaces
+    expect(drawn?.faces).toEqual([face])
+    // The picker draws the merged faces, and is never given one on its own.
+    expect(f.gpu.integerIdPicker.setTargets.mock.lastCall?.[4]).toMatchObject({
+      drawn,
+    })
+    for (const [targets] of f.gpu.integerIdPicker.setTargets.mock.calls) {
+      expect(targets).not.toContain(face)
+    }
+    expect(f.renderer.isModelSettled).toBe(true)
+    f.renderer.dispose()
+  })
+
+  it("isn't settled while an execution runs", async () => {
+    const f = fixture()
+    f.done()
+    await vi.waitFor(() => expect(f.renderer.isModelSettled).toBe(true))
+    f.manager.isExecutingSignal.value = true
+    expect(f.renderer.isModelSettled).toBe(false)
+    f.done(true, false)
+    expect(f.renderer.isModelSettled).toBe(true)
+    f.renderer.dispose()
+  })
+
+  it('merges the faces when the depth bias fails', async () => {
+    vi.mocked(applyFaceDepthBias).mockImplementationOnce(() => {
+      throw new Error('Depth bias failed')
+    })
+    const f = fixture()
+    f.done()
+    await vi.waitFor(() => expect(f.state.drawnFaces).not.toBeNull())
+    expect(f.gpu.scene.children).not.toContain(f.state.currentModel)
+    expect(reportRejection).toHaveBeenCalledWith(new Error('Depth bias failed'))
+    f.renderer.dispose()
+  })
+
+  it('draws the faces one by one when merging them fails', async () => {
+    vi.mocked(buildDrawnFaces).mockImplementationOnce(() => {
+      throw new Error('Out of memory')
+    })
+    const f = fixture()
+    f.done()
+    await vi.waitFor(() =>
+      expect(reportRejection).toHaveBeenCalledWith(new Error('Out of memory'))
+    )
+    expect(f.gpu.scene.children).toContain(f.state.currentModel)
+    expect(f.state.drawnFaces).toBeNull()
+    f.renderer.dispose()
   })
 
   it.each([false, true])(
@@ -604,8 +799,8 @@ describe('local GLB loading', () => {
           type: 'gltf',
           storage: 'binary',
           presentation: 'compact',
-          include_uuids: true,
-          extras: ['sketches', 'regions'],
+          tessellation: { mode: 'visual' },
+          extras: ['geometry_uuids', 'sketches', 'regions'],
         },
         { settings: { modeling: { base_unit: 'mm' } } }
       )
@@ -616,6 +811,13 @@ describe('local GLB loading', () => {
       expect(mesh.material).toBeInstanceOf(MeshStandardNodeMaterial)
       expect(mesh.material.metalness).toBe(0.3)
       expect(mesh.material.roughness).toBe(0.4)
+      expect(
+        f.manager.sceneInfra.camControls.zoomToFit
+      ).toHaveBeenCalledExactlyOnceWith({
+        padding: 0.1,
+        duration: 0,
+        minScaleChange: 0,
+      })
       expect(resetCameraPosition).toHaveBeenCalledExactlyOnceWith({
         sceneInfra: f.manager.sceneInfra,
         settingsActor: f.manager.systemDeps.settings,
@@ -624,6 +826,24 @@ describe('local GLB loading', () => {
       f.renderer.dispose()
     }
   )
+
+  it('reports the new model only after camera framing finishes', async () => {
+    const f = fixture()
+    const framing = Promise.withResolvers<undefined>()
+    vi.mocked(resetCameraPosition).mockReturnValueOnce(framing.promise)
+    try {
+      f.done()
+      await vi.waitFor(() => expect(resetCameraPosition).toHaveBeenCalledOnce())
+      expect(f.onModelLoadSettled).not.toHaveBeenCalled()
+      framing.resolve(undefined)
+      await vi.waitFor(() =>
+        expect(f.onModelLoadSettled).toHaveBeenCalledExactlyOnceWith(true)
+      )
+    } finally {
+      framing.resolve(undefined)
+      f.renderer.dispose()
+    }
+  })
 
   it('keeps the scene camera when a local presentation is recreated, while allowing explicit resets', async () => {
     const claimInitialCameraFrame = vi
@@ -986,7 +1206,7 @@ describe('local GLB loading', () => {
     expect(f.state.executionPreviewModel).toBe(preview)
     expect(f.state.nativePreviewNotice?.textContent).toContain('Preview only')
     expect(f.renderer.isLoadedSceneCurrent()).toBe(false)
-    expect(f.onModelLoadSettled).toHaveBeenCalledWith()
+    expect(f.onModelLoadSettled).toHaveBeenCalledWith(undefined)
     f.manager.isExecutingSignal.value = true
     expect(f.state.nativePreviewNotice).toBeNull()
     expect(f.state.executionPreviewModel).toBeNull()
@@ -1022,6 +1242,33 @@ describe('local GLB loading', () => {
       f.renderer.dispose()
       vi.useRealTimers()
     }
+  })
+
+  it('stops requesting oversized previews until the next execution', async () => {
+    const worker = stubPreviewWorker()
+    const f = fixture()
+    const send = f.manager.engineCommandManager.sendCommand
+    f.manager.isExecutingSignal.value = true
+    f.state.nextExecutionPreviewAt = 0
+    send.mockRejectedValueOnce([
+      { success: false, errors: [{ error_code: 'preview_too_large' }] },
+    ])
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    expect(send).toHaveBeenCalledOnce()
+    expect(worker.postMessage).not.toHaveBeenCalled()
+
+    f.done()
+    await vi.waitFor(() => expect(f.renderer.isLoadedSceneCurrent()).toBe(true))
+    expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
+    expect(send).toHaveBeenCalledOnce()
+
+    f.manager.isExecutingSignal.value = true
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    expect(send).toHaveBeenCalledTimes(2)
+    f.renderer.dispose()
   })
 
   it('bounds the native worker queue without blocking execution, captures beyond two previews, and drops stale results', async () => {
@@ -1066,12 +1313,13 @@ describe('local GLB loading', () => {
       expect(f.state.executionPreviewModel).not.toBe(previous)
     }
     expect(worker.postMessage).toHaveBeenCalledTimes(3)
-    const previewCommand =
-      f.manager.engineCommandManager.sendCommand.mock.calls[0][1].command.cmd
-    expect(previewCommand).toMatchObject({
-      format: { type: 'rhino' },
+    expect(
+      f.manager.engineCommandManager.sendCommand.mock.calls[0][1].command
+    ).toEqual({
+      type: 'preview_export',
+      max_bytes: 32 * 1024 * 1024,
+      request_id: expect.any(String),
     })
-    expect(previewCommand).not.toHaveProperty('compression')
     const id = worker.postMessage.mock.calls[2][0].id as number
     const onmessage = worker.onmessage
     if (!onmessage) throw new Error('Missing worker callback')
@@ -1310,7 +1558,7 @@ describe('local GLB loading', () => {
 
     expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
     expect(f.state.currentModel).toBe(model)
-    expect(f.onModelLoadSettled).toHaveBeenCalledExactlyOnceWith()
+    expect(f.onModelLoadSettled).toHaveBeenCalledExactlyOnceWith(undefined)
     f.renderer.dispose()
   })
 
@@ -1371,13 +1619,15 @@ describe('local GLB loading', () => {
         f.defaultTargets,
         null,
         { source: f.gpu.edgeRenderer.lines, targets: [] },
-        { source: f.gpu.sketchLineRenderer.lines, targets: [] }
+        { source: f.gpu.sketchLineRenderer.lines, targets: [] },
+        // No model, so no batched faces.
+        undefined
       )
       expect(f.highlights.setTargets).toHaveBeenLastCalledWith(f.defaultTargets)
       expect(f.state.baseRenderDirty).toBe(true)
       // Once for the first model, once for the failure.
       expect(f.onModelLoadSettled).toHaveBeenCalledTimes(2)
-      expect(f.onModelLoadSettled).toHaveBeenLastCalledWith()
+      expect(f.onModelLoadSettled).toHaveBeenLastCalledWith(undefined)
       expect(f.manager.rustContext.export).toHaveBeenCalledTimes(2)
       f.renderer.dispose()
     }
@@ -1543,7 +1793,6 @@ describe('local GLB loading', () => {
 // Runs the real initialize() up to renderer.init(), which these tests control.
 describe('local renderer GPU failures', () => {
   beforeEach(() => {
-    vi.mocked(resetCameraPosition).mockClear()
     const prototype = LocalRenderer.prototype as unknown as RendererInternals
     vi.spyOn(prototype, 'scheduleRender').mockImplementation(() => {})
     vi.spyOn(console, 'error').mockImplementation(() => {})
@@ -1568,6 +1817,8 @@ describe('local renderer GPU failures', () => {
       dedupeKey: 'LocalRenderer:initialization',
       extra: { kind: 'initialization' },
     })
+    // Tests mustn't wait for a model it will never load.
+    expect(f.renderer.isModelSettled).toBe(true)
     f.renderer.dispose()
   })
 
