@@ -169,7 +169,7 @@ export function OpenedProject() {
     >
       <div className="relative flex flex-1 flex-col">
         <div className="relative flex items-center flex-col">
-          <LegacyAppHeader showAppTitle={false} />
+          <LegacyAppHeader />
         </div>
         <ModalContainer enterTimeout={0} exitTimeout={0} />
         <section className="pointer-events-auto flex-1">

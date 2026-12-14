@@ -69,11 +69,7 @@ export function ProjectView({
       data-native-file-menu={nativeFileMenuCreated}
     >
       <ProjectMenuSessionContext.Provider value={session}>
-        <AppHeader
-          items={inputs.header}
-          appearance="project-shell"
-          showAppTitle={false}
-        />
+        <AppHeader items={inputs.header} appearance="project-shell" />
       </ProjectMenuSessionContext.Provider>
       <main aria-label="Editor views" className="flex min-h-0 flex-1 flex-col">
         <LayoutRootNode
