@@ -38,7 +38,12 @@ appTest(
 
     const rootFile = await storage.fs.join(root, 'main.kcl')
     const nestedFile = await storage.fs.join(root, 'parts', 'main.kcl')
-    await main.dragTo(folder)
+    await main.hover()
+    await page.mouse.down()
+    await folder.hover()
+    await folder.hover()
+    await expect(folder).toHaveAttribute('aria-expanded', 'true')
+    await page.mouse.up()
     await expect(page).toHaveURL(new RegExp(encodeURIComponent(nestedFile)))
     await expect(main).toHaveAttribute('aria-level', '2')
     await expect(main).toHaveAttribute('aria-disabled', 'false')
@@ -81,6 +86,8 @@ for (const backing of storageKinds) {
       const root = await storage.seedAndOpen('Mutation test', code, {
         'parts/component.kcl': code,
         'parts-extra/live.kcl': code,
+        'passing-one/item.kcl': code,
+        'passing-two/item.kcl': code,
       })
       await page.locator('.cm-content').first().waitFor({ state: 'visible' })
 
@@ -128,7 +135,26 @@ for (const backing of storageKinds) {
         await expect(page).toHaveURL(activeUrl)
       })
       await test.step('moving an open file keeps subsequent edits durable', async () => {
-        await row('live.kcl').dragTo(row('components'))
+        const passingFolders = [row('passing-one'), row('passing-two')]
+        const destination = row('components')
+        await row('live.kcl').hover()
+        await page.mouse.down()
+        try {
+          // Repeat each hover so the browser dispatches dragover on that row.
+          for (const folder of passingFolders) {
+            await folder.hover()
+            await folder.hover()
+            await page.waitForTimeout(100)
+          }
+          await destination.hover()
+          await destination.hover()
+          await expect(destination).toHaveAttribute('aria-expanded', 'true')
+          for (const folder of passingFolders) {
+            await expect(folder).toHaveAttribute('aria-expanded', 'false')
+          }
+        } finally {
+          await page.mouse.up()
+        }
         await waitForExplorerReady()
         await expect(page).toHaveURL(
           new RegExp(
