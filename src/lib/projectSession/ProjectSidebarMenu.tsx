@@ -85,7 +85,7 @@ export default function ProjectSidebarMenu({
   onOpenSettings,
   onGoHome,
   onAddFile,
-  renameProjectId,
+  onRenameProject,
   commands,
   machineApiEnabled,
   machineCount,
@@ -99,7 +99,7 @@ export default function ProjectSidebarMenu({
   onOpenSettings: () => void
   onGoHome: () => void
   onAddFile: () => void
-  renameProjectId?: string
+  onRenameProject?: () => void
   commands: Pick<CommandSystemService, 'actor' | 'send'>
   machineApiEnabled: boolean
   machineCount: number
@@ -160,15 +160,8 @@ export default function ProjectSidebarMenu({
               Rename project
             </span>
           ),
-          disabled: !renameProjectId,
-          onClick: () =>
-            selectCommand(commands, {
-              groupId: 'projects',
-              name: 'Rename project',
-              argDefaultValues: renameProjectId
-                ? { oldName: renameProjectId }
-                : undefined,
-            }),
+          disabled: !onRenameProject,
+          onClick: onRenameProject,
         },
         {
           id: 'settings',
@@ -378,10 +371,10 @@ export default function ProjectSidebarMenu({
       onOpenSettings,
       projectPath,
       project,
-      renameProjectId,
       contributedProjectMenuItems,
       commands.actor,
       onAddFile,
+      onRenameProject,
       machineCount,
       projectArchiveKeybinding,
       projectSettingsKeybinding,

@@ -2,6 +2,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { getFileRoute, PATHS } from '@src/lib/paths'
 import { appHeaderLeftItemsFacet } from '@src/registry/contracts/appHeader'
 import { sendAddFileToProjectCommandForCurrentProject } from '@src/lib/commandBarConfigs/applicationCommandConfig'
+import { selectCommand } from '@src/lib/commandUtils'
 import { findHomeProjectByPath } from '@src/lib/homeProjects'
 import ProjectSidebarMenu from '@src/lib/projectSession/ProjectSidebarMenu'
 import { commandSystemService } from '@src/registry/contracts/commands'
@@ -78,7 +79,16 @@ export default factory({
           {...shortcuts}
           project={projectInfo}
           file={file}
-          renameProjectId={canRename ? homeProject.id : undefined}
+          onRenameProject={
+            canRename
+              ? () =>
+                  selectCommand(commandSystem, {
+                    groupId: 'projects',
+                    name: 'Rename project',
+                    argDefaultValues: { oldName: homeProject.id },
+                  })
+              : undefined
+          }
           onOpenSettings={() =>
             void routing.navigate(
               (file?.path ? getFileRoute(file.path) : PATHS.HOME) +
