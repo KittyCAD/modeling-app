@@ -42,26 +42,15 @@ export const modelingViewActions = factory({
     commands: observeService(commandSystemService),
   },
   create: ({ settings, contextual, editors, commands }) => {
-    const mounted = signal(
-      new Map<
-        EditorViewInstance,
-        {
-          projectLifetime: AbortSignal
-          behavior: ModelingBehaviorHost
-        }
-      >()
-    )
+    const mounted = signal(new Map<EditorViewInstance, ModelingBehaviorHost>())
     function modelTarget(view: EditorViewInstance) {
-      const entry = mounted.value.get(view)
-      return entry &&
-        !entry.projectLifetime.aborted &&
-        editors.current.value?.views.value.includes(view)
-        ? entry.behavior.presentation.value?.modelExportActions
-        : undefined
+      return mounted.value.get(view)?.presentation.value?.modelExportActions
     }
     function focusedTarget() {
       const view = contextual.current.value?.active.value?.view
-      return view ? modelTarget(view) : undefined
+      return view && editors.current.value?.viewsForProject().includes(view)
+        ? modelTarget(view)
+        : undefined
     }
     const hasFocusedTarget = computed(() => !!focusedTarget())
     const canShowMake = () =>
@@ -96,10 +85,9 @@ export const modelingViewActions = factory({
       props: ProjectMenuItemProps & { action: ModelExportAction }
     ) {
       useSignals()
-      const available = (editors.current.value?.views.value ?? []).filter(
-        (view) =>
-          mounted.value.get(view)?.projectLifetime === props.session.signal
-      )
+      const available = (
+        editors.current.value?.viewsForProject(props.session) ?? []
+      ).filter((view) => mounted.value.has(view))
       function canRun(view: EditorViewInstance) {
         return !!modelTarget(view)?.canRun(props.action)
       }
@@ -122,15 +110,10 @@ export const modelingViewActions = factory({
     }
     return {
       exports: {
-        attach(
-          view: EditorViewInstance,
-          projectLifetime: AbortSignal,
-          behavior: ModelingBehaviorHost
-        ) {
-          const entry = { projectLifetime, behavior }
-          mounted.value = new Map(mounted.peek()).set(view, entry)
+        attach(view: EditorViewInstance, behavior: ModelingBehaviorHost) {
+          mounted.value = new Map(mounted.peek()).set(view, behavior)
           return () => {
-            if (mounted.peek().get(view) !== entry) return
+            if (mounted.peek().get(view) !== behavior) return
             const remaining = new Map(mounted.peek())
             remaining.delete(view)
             mounted.value = remaining

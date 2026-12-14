@@ -1,3 +1,4 @@
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { inputs, observe, observeService } from '@src/registry/inputs'
 import type {
   ChangeSet,
@@ -93,8 +94,6 @@ export interface EditorResourceHost {
 }
 /** Mode contexts are owned by this presentation rather than every view of the document. */
 export interface EditorViewHost extends EditorResourceHost {
-  /** The project opening that owns the editor, if it was opened in a project. */
-  readonly projectLifetime?: AbortSignal
   instance: EditorViewInstance
 }
 /** Only Code-surface contributions receive a native CodeMirror view. */
@@ -196,6 +195,10 @@ export interface EditorNaming {
 export interface EditorsService {
   editors: ReadonlySignal<readonly Editor[]>
   views: ReadonlySignal<readonly EditorViewInstance[]>
+  /** Live views owned by this opening. Defaults to the current project opening. */
+  viewsForProject: (
+    opening?: OpenProjectSession
+  ) => readonly EditorViewInstance[]
   /** A request to select a particular presentation in the pane showing it. */
   viewToReveal: ReadonlySignal<{ id: symbol } | undefined>
   revealView: (id: symbol) => void

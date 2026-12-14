@@ -47,6 +47,7 @@ async function setup() {
   const settings = createTestSettings()
   const close = vi.fn()
   const views = signal<readonly EditorViewInstance[]>([])
+  const owners = new Map<EditorViewInstance, AbortSignal>()
   const captureActions = vi.fn()
   const registry = new Registry()
   disposers.push(() => registry.dispose())
@@ -57,7 +58,11 @@ async function setup() {
       })
     ),
     provideWasmPromise(() => new Promise<ModuleType>(() => {})),
-    provide(editorsService, { views } as EditorsService),
+    provide(editorsService, {
+      views,
+      viewsForProject: (opening = session): readonly EditorViewInstance[] =>
+        views.value.filter((view) => owners.get(view) === opening.signal),
+    } as EditorsService),
     provide(settingsService, settings),
     factory({
       dependencies: { actions: modelingViewActions },
@@ -92,7 +97,8 @@ async function setup() {
         onSubmit: action === 'Export' ? exportModel : makePart,
       })
     )
-    const detach = actions.attach(instance, lifetime, {
+    owners.set(instance, lifetime)
+    const detach = actions.attach(instance, {
       presentation: signal({
         Component: () => null,
         pickingEnabled: signal(false),
@@ -229,6 +235,8 @@ it('offers one Export and Make for the focused view and leaves the legacy route 
       )
   }
 
+  const unrelated = addView('/part/main.kcl', new AbortController().signal)
+  unrelated.focus()
   commands.send({ type: 'Add commands', data: { commands: legacyCommands } })
   expect(modelCommands()).toEqual(legacyCommands)
   commands.send({

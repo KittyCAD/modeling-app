@@ -118,6 +118,16 @@ const extension: Factory = defineFactory({
     const service: EditorsService = {
       editors,
       views: presentations,
+      viewsForProject: (
+        opening = nextProjectSessionInputs.projectSessionService.current.value
+          ?.currentSession.value
+      ) =>
+        opening && !opening.signal.aborted
+          ? presentations.value.filter(
+              (view) =>
+                records.get(view.editor.id)?.projectLifetime === opening.signal
+            )
+          : [],
       viewToReveal,
       revealView: (id) => {
         if (presentationRecords.has(id)) viewToReveal.value = { id }
@@ -125,8 +135,7 @@ const extension: Factory = defineFactory({
       createView: (editor, modeId) => {
         const blocked = contextBoundary.checkCanManageEditors()
         if (blocked) return blocked
-        const record = records.get(editor.id)
-        if (!record) return new Error('The editor is closed')
+        if (!records.has(editor.id)) return new Error('The editor is closed')
         const resources = createEditorCleanup()
         const instance: EditorViewInstance = {
           id: Symbol('editor-view'),
@@ -134,12 +143,7 @@ const extension: Factory = defineFactory({
           element: signal<HTMLElement | undefined>(undefined),
           codeView: signal<NativeEditorView | undefined>(undefined),
         }
-        const modes = createEditorModes(
-          instance,
-          views,
-          contextBoundary,
-          record.projectLifetime
-        )
+        const modes = createEditorModes(instance, views, contextBoundary)
         resources.onDispose(modes.dispose)
         presentationRecords.set(instance.id, {
           instance,
