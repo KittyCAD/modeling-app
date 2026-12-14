@@ -3,59 +3,38 @@ import { useSignals } from '@preact/signals-react/runtime'
 import type { ActionButtonProps } from '@src/components/ActionButton'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { Logo } from '@src/components/Logo'
 import Tooltip from '@src/components/Tooltip'
 import usePlatform from '@src/hooks/usePlatform'
-import type { App } from '@src/lib/app'
-import { sendAddFileToProjectCommandForCurrentProject } from '@src/lib/commandBarConfigs/applicationCommandConfig'
 import { commandKey, selectCommand } from '@src/lib/commandUtils'
 import {
-  APP_NAME,
   EXPORT_MODEL_LABEL,
   EXPORT_PROJECT_ARCHIVE_COMMAND,
   EXPORT_PROJECT_ARCHIVE_LABEL,
 } from '@src/lib/constants'
 import { hotkeyDisplay } from '@src/lib/hotkeys'
 import { isDesktop } from '@src/lib/isDesktop'
-import { getProjectRelativeFilePath, PATHS } from '@src/lib/paths'
-import type { FileEntry, Project } from '@src/lib/project'
+import { getProjectRelativeFilePath } from '@src/lib/paths'
 import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import type { IndexLoaderData } from '@src/lib/types'
+import type {
+  CommandScope,
+  CommandSystemService,
+} from '@src/registry/contracts/commands'
 import {
   findKeymapItemForCommand,
   keymapKeystrokesDisplay,
-  keymapScopesFacet,
-  keymapService,
+  type KeymapService,
 } from '@src/registry/contracts/keymap'
 import {
   type ProjectExplorerProjectBreadcrumbBadge,
   type ProjectExplorerProjectBreadcrumbBadgeContext,
   type ProjectExplorerProjectMenuItem,
   type ProjectExplorerProjectMenuItemContext,
-  projectExplorerProjectBreadcrumbBadgesFacet,
-  projectExplorerProjectMenuItemsFacet,
 } from '@src/registry/contracts/projectExplorer'
 import { useSelector } from '@xstate/react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: project-menu navigation (useNavigate).
-import { Link, useNavigate } from 'react-router-dom'
 import type { SnapshotFrom } from 'xstate'
 
-interface ProjectSidebarMenuProps extends React.PropsWithChildren {
-  enableMenu?: boolean
-  project?: Project
-  file?: FileEntry
-  app?: App
-  absoluteFilePath?: string
-  onProjectClose?: ProjectCloseHandler
-  onHomeNavigate?: () => void
-}
-
-type ProjectCloseHandler = (
-  file: FileEntry | null,
-  projectPath: string | null,
-  redirect: boolean
-) => void
 type ProjectMenuItem =
   | ActionButtonProps
   | {
@@ -97,113 +76,38 @@ function isProjectMenuBreak(
   return typeof item === 'object' && 'kind' in item && item.kind === 'break'
 }
 
-const noopProjectClose: ProjectCloseHandler = () => undefined
-const noopHomeNavigate = () => undefined
 const projectMenuItemLabelClassName = 'min-w-0 flex-1 truncate'
 const projectMenuItemHotkeyClassName = 'hotkey shrink-0'
 
-const ProjectSidebarMenu = ({
+export default function ProjectSidebarMenu({
   project,
   file,
-  enableMenu = false,
-  app,
-  absoluteFilePath,
-  onProjectClose = noopProjectClose,
-  onHomeNavigate = noopHomeNavigate,
-  children,
-}: ProjectSidebarMenuProps) => {
-  // Make room for traffic lights on desktop left side.
-  // TODO: make sure this doesn't look like shit on Linux or Windows
-  const trafficLightsOffset = window.electron?.os.isMac ? 'ml-20' : ''
-  const projectDisplayName = project ? getProjectDisplayName(project) : APP_NAME
-
-  return (
-    <div className={`!no-underline flex min-w-0 gap-2 ${trafficLightsOffset}`}>
-      <div className="relative group/home">
-        <AppLogoLink
-          project={project}
-          file={file}
-          onProjectClose={onProjectClose}
-          onHomeNavigate={onHomeNavigate}
-        />
-        <Tooltip position="bottom-left">Go home</Tooltip>
-      </div>
-      {enableMenu ? (
-        app ? (
-          <ProjectMenuPopover
-            app={app}
-            project={project}
-            file={file}
-            filePath={absoluteFilePath}
-            onProjectClose={onProjectClose}
-            onHomeNavigate={onHomeNavigate}
-          />
-        ) : null
-      ) : (
-        <span
-          className="hidden self-center px-2 select-none cursor-default text-sm text-chalkboard-110 dark:text-chalkboard-20 whitespace-nowrap lg:block"
-          data-testid="project-name"
-        >
-          {projectDisplayName}
-        </span>
-      )}
-      {children}
-    </div>
-  )
-}
-
-function AppLogoLink({
-  project,
-  file,
-  onProjectClose,
-  onHomeNavigate,
+  onOpenSettings,
+  onGoHome,
+  onAddFile,
+  commands,
+  machineApiEnabled,
+  machineCount,
+  keymap,
+  keymapScopes,
+  contributedProjectMenuItems,
+  contributedProjectBreadcrumbBadges,
 }: {
-  project?: IndexLoaderData['project']
+  project: NonNullable<IndexLoaderData['project']>
   file?: IndexLoaderData['file']
-  onProjectClose: ProjectCloseHandler
-  onHomeNavigate: () => void
-}) {
-  return (
-    <Link
-      data-testid="app-logo"
-      onClick={() => {
-        onProjectClose(file || null, project?.path || null, false)
-        onHomeNavigate()
-      }}
-      to={PATHS.HOME}
-      className="cursor-pointer relative group-hover/home:before:outline h-full grid flex-none place-content-center group p-1.5 before:block before:content-[''] before:absolute before:inset-0 before:bottom-1 before:z-[-1] before:bg-primary before:rounded-b-sm hover:hue-rotate-0 dark:hover:brightness-100 hover:before:drop-shadow-tab-sm"
-    >
-      <Logo
-        data-onboarding-id="app-logo"
-        className="w-auto h-4 text-chalkboard-10"
-      />
-      <span className="sr-only">{APP_NAME}</span>
-    </Link>
-  )
-}
-
-function ProjectMenuPopover({
-  app,
-  project,
-  file,
-  filePath,
-  onProjectClose,
-  onHomeNavigate,
-}: {
-  app: App
-  project?: IndexLoaderData['project']
-  file?: IndexLoaderData['file']
-  filePath?: string
-  onProjectClose: ProjectCloseHandler
-  onHomeNavigate: () => void
+  onOpenSettings: () => void
+  onGoHome: () => void
+  onAddFile: () => void
+  commands: Pick<CommandSystemService, 'actor' | 'send'>
+  machineApiEnabled: boolean
+  machineCount: number
+  keymap?: Pick<KeymapService, 'getCurrentScopes' | 'keymap'>
+  keymapScopes: readonly CommandScope[]
+  contributedProjectMenuItems: readonly ProjectExplorerProjectMenuItem[]
+  contributedProjectBreadcrumbBadges: readonly ProjectExplorerProjectBreadcrumbBadge[]
 }) {
   useSignals()
-  const { machineManager, commands, settings } = app
-  const machineApiEnabled = settings.useSettings().app.machineApi.current
   const platform = usePlatform()
-  const navigate = useNavigate()
-  const keymap = app.registry.optional(keymapService)
-  const keymapScopes = app.registry.observe(keymapScopesFacet).value
   const currentScopes = keymap?.getCurrentScopes() ?? []
   const projectSettingsKeybinding = keymapKeystrokesDisplay(
     keymap
@@ -230,13 +134,6 @@ function ProjectMenuPopover({
     state.context.commands
   const commandList = useSelector(commands.actor, commandsSelector)
   const projectPath = project?.path
-  const contributedProjectMenuItems = app.registry.observe(
-    projectExplorerProjectMenuItemsFacet
-  ).value
-  const contributedProjectBreadcrumbBadges = app.registry.observe(
-    projectExplorerProjectBreadcrumbBadgesFacet
-  ).value
-
   const exportCommandInfo = { name: 'Export', groupId: 'modeling' }
   const makeCommandInfo = { name: 'Make', groupId: 'modeling' }
   const findCommand = useCallback(
@@ -248,7 +145,6 @@ function ProjectMenuPopover({
       ),
     [commandList]
   )
-  const machineCount = machineManager.machines.length
   // We filter this memoized list so that no orphan "break" elements are rendered.
   const projectMenuItems = useMemo<Exclude<ProjectMenuItem, null>[]>(
     () => {
@@ -271,13 +167,7 @@ function ProjectMenuPopover({
               )}
             </>
           ),
-          onClick: () => {
-            const targetPath =
-              filePath !== undefined
-                ? filePath + PATHS.SETTINGS_PROJECT
-                : PATHS.HOME + PATHS.SETTINGS_PROJECT
-            void navigate(targetPath)
-          },
+          onClick: onOpenSettings,
         },
         { kind: 'break', id: 'after-settings' },
         ...contributedProjectMenuItems.flatMap<ProjectMenuItem>((item) => {
@@ -340,11 +230,7 @@ function ProjectMenuPopover({
               </kbd>
             </>
           ),
-          onClick: () =>
-            sendAddFileToProjectCommandForCurrentProject(
-              settings.actor,
-              commands.actor
-            ),
+          onClick: onAddFile,
         },
         {
           id: 'export',
@@ -428,10 +314,7 @@ function ProjectMenuPopover({
           children: (
             <span className={projectMenuItemLabelClassName}>Go to Home</span>
           ),
-          onClick: () => {
-            onProjectClose(file || null, project?.path || null, true)
-            onHomeNavigate()
-          },
+          onClick: onGoHome,
         },
       ]
       const visibleItems = items.filter(
@@ -470,21 +353,16 @@ function ProjectMenuPopover({
       machineApiEnabled,
       // eslint-disable-next-line @typescript-eslint/unbound-method
       commands.send,
-      onHomeNavigate,
-      onProjectClose,
+      onGoHome,
+      onOpenSettings,
       projectPath,
       project,
       contributedProjectMenuItems,
       commands.actor,
-      app.projectOperations,
-      app.projectSession,
-      file,
-      filePath,
+      onAddFile,
       machineCount,
-      navigate,
       projectArchiveKeybinding,
       projectSettingsKeybinding,
-      settings.actor,
     ]
   )
 
@@ -507,7 +385,7 @@ function ProjectMenuPopover({
     'relative !font-sans flex min-h-8 w-full items-center justify-start gap-2 rounded-sm px-2 py-1 cursor-pointer hover:bg-chalkboard-20 dark:hover:bg-chalkboard-80 border-none text-left text-sm leading-5 text-chalkboard-100 dark:text-chalkboard-10 '
 
   return (
-    <Popover className="relative min-w-0">
+    <Popover className="relative min-w-0 [-webkit-app-region:no-drag]">
       <ProjectBreadcrumbButton
         project={project}
         file={file}
@@ -698,5 +576,3 @@ export function ProjectBreadcrumbButton({
     </Popover.Button>
   )
 }
-
-export default ProjectSidebarMenu
