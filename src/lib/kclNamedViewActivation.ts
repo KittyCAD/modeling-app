@@ -159,7 +159,13 @@ async function applyVisibility(
   visibility: ResolvedNamedView['visibility'] | undefined,
   kclManager: KclManager
 ): Promise<void> {
-  if (visibility === undefined) return
+  if (visibility === undefined) {
+    return
+  }
+  // Hiding bodies in the engine would omit them from the next local GLB.
+  if (kclManager.engineCommandManager.geometryOnly) {
+    return
+  }
 
   await kclManager.engineCommandManager.setObjectsHidden(
     new Map(Object.entries(visibility))

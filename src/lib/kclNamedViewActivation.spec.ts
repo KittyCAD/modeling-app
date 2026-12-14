@@ -229,7 +229,7 @@ function fakes({ isReady = true }: { isReady?: boolean } = {}) {
     },
     modelingStateSignal,
     engineSceneGenerationSignal,
-    engineCommandManager: { setObjectsHidden, isReady },
+    engineCommandManager: { setObjectsHidden, isReady, geometryOnly: false },
     sceneInfra: {
       camControls: {
         setCameraToAxis,
@@ -395,6 +395,26 @@ describe('activateNamedView', () => {
       distance: undefined,
     })
     expect(activeViewSignal.value).toEqual({ name: 'Front', moduleKey: 'Main' })
+  })
+
+  it('keeps named view visibility local across execution and camera movement', async () => {
+    const f = fakes()
+    f.raw.engineCommandManager.geometryOnly = true
+    const target = frontTarget(f)
+    target.view.visibility = { 'body-1': true }
+
+    await activateNamedView({ target, kclManager: f.kclManager })
+    expect(f.setCameraToAxis).toHaveBeenCalledOnce()
+
+    f.engineSceneGenerationSignal.value += 1
+    await flush()
+    expect(activeViewSignal.value).toEqual({ name: 'Front', moduleKey: 'Main' })
+
+    const controls = f.raw.sceneInfra.camControls
+    controls.camera.position.x += 1
+    controls.cameraChange.dispatch()
+    expect(activeViewSignal.value).toBeNull()
+    expect(f.setObjectsHidden).not.toHaveBeenCalled()
   })
 
   it('sends every visibility entry from Rust even when the graph omits the objects', async () => {
