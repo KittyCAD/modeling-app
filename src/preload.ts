@@ -42,7 +42,8 @@ export const openExternal = (url: unknown) => {
 
   return ipcRenderer.invoke('shell.openExternal', allowedURL)
 }
-const openInNewWindow = (url: any) => ipcRenderer.invoke('openInNewWindow', url)
+const openInNewWindow = (filePath: string): Promise<void> =>
+  ipcRenderer.invoke('openInNewWindow', filePath)
 const showInFolder = (path: string) =>
   ipcRenderer.invoke('shell.showItemInFolder', path)
 const pluginIpc = {

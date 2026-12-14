@@ -1025,7 +1025,7 @@ export const ProjectExplorer = ({
             })
           },
           onOpenInNewWindow: () => {
-            window.electron?.openInNewWindow(row.path)
+            window.electron?.openInNewWindow(row.path).catch(reportRejection)
           },
           onCopy: () => {
             copyToClipBoard.current = {

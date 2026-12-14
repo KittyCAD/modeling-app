@@ -35,6 +35,7 @@ import { initialiseWasmNode } from '@src/lang/wasmUtilsNode'
 import { getAppFolderNameFromBuild } from '@src/lib/appFolderName'
 import type { AutoUpdateDownloadProgress } from '@src/lib/autoUpdate'
 import {
+  FILE_EXT,
   OAUTH2_DEVICE_CLIENT_ID,
   ZOO_STUDIO_PROTOCOL,
 } from '@src/lib/constants'
@@ -57,6 +58,7 @@ import {
 import { getAllowedExternalURL } from '@src/lib/externalUrls'
 import getCurrentProjectFile from '@src/lib/getCurrentProjectFile'
 import { prepareMacUpdateInstall } from '@src/lib/macUpdateInstall'
+import { getFileRoute } from '@src/lib/paths'
 import { reportRejection } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -281,7 +283,10 @@ const consumeStartupPathOrUrl = (): string | undefined => {
   return undefined
 }
 
-const createWindow = (pathToOpen?: string): BrowserWindow => {
+const createWindow = (
+  pathToOpen?: string,
+  fileRoute?: string
+): BrowserWindow => {
   let newWindow: BrowserWindow | null = null
 
   if (!newWindow) {
@@ -366,57 +371,35 @@ const createWindow = (pathToOpen?: string): BrowserWindow => {
     rendererUnresponsiveReported = false
   })
 
-  const pathIsCustomProtocolLink =
-    pathToOpen?.startsWith(ZOO_STUDIO_PROTOCOL) ?? false
+  const startIndex = path.join(
+    __dirname,
+    `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`
+  )
+  const loadApp = (hash?: string) =>
+    MAIN_WINDOW_VITE_DEV_SERVER_URL
+      ? newWindow.loadURL(`${MAIN_WINDOW_VITE_DEV_SERVER_URL}/#${hash ?? '/'}`)
+      : newWindow.loadFile(startIndex, hash ? { hash } : undefined)
 
-  // and load the index.html of the app.
-  if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
+  if (fileRoute) {
+    loadApp(fileRoute).catch(reportRejection)
+  } else if (MAIN_WINDOW_VITE_DEV_SERVER_URL) {
     const filteredPath = pathToOpen
       ? decodeURI(pathToOpen.replace(ZOO_STUDIO_PROTOCOL + '://', ''))
       : ''
-    const fullHashBasedUrl = `${MAIN_WINDOW_VITE_DEV_SERVER_URL}/#/${filteredPath}`
-    newWindow.loadURL(fullHashBasedUrl).catch(reportRejection)
+    loadApp(`/${filteredPath}`).catch(reportRejection)
+  } else if (pathToOpen?.startsWith(ZOO_STUDIO_PROTOCOL)) {
+    // TODO: fix the replace %3 thing
+    const urlNoProtocol = pathToOpen
+      .replace(ZOO_STUDIO_PROTOCOL + '://', '')
+      .replaceAll('%3D', '')
+      .replaceAll('%3', '')
+    loadApp(decodeURI(urlNoProtocol)).catch(reportRejection)
   } else {
-    if (pathIsCustomProtocolLink && pathToOpen) {
-      // We're trying to open a custom protocol link
-      // TODO: fix the replace %3 thing
-      const urlNoProtocol = pathToOpen
-        .replace(ZOO_STUDIO_PROTOCOL + '://', '')
-        .replaceAll('%3D', '')
-        .replaceAll('%3', '')
-      const filteredPath = decodeURI(urlNoProtocol)
-      const startIndex = path.join(
-        __dirname,
-        `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`
+    resolveProjectPathForWindow(initPromise, pathToOpen)
+      .then((projectPath) =>
+        loadApp(projectPath ? getFileRoute(projectPath) : undefined)
       )
-      newWindow
-        .loadFile(startIndex, {
-          hash: filteredPath,
-        })
-        .catch(reportRejection)
-    } else {
-      // otherwise we're trying to resolve a local file/project path
-      resolveProjectPathForWindow(initPromise, pathToOpen)
-        .then(async (projectPath) => {
-          const startIndex = path.join(
-            __dirname,
-            `../renderer/${MAIN_WINDOW_VITE_NAME}/index.html`
-          )
-
-          if (projectPath === null) {
-            await newWindow.loadFile(startIndex)
-            return
-          }
-
-          const fullUrl = `/file/${encodeURIComponent(projectPath)}`
-          console.log('Full URL', fullUrl)
-
-          await newWindow.loadFile(startIndex, {
-            hash: fullUrl,
-          })
-        })
-        .catch(reportRejection)
-    }
+      .catch(reportRejection)
   }
 
   // Open the DevTools.
@@ -779,8 +762,11 @@ ipcMain.handle('shell.openExternal', (_event, data) => {
   return shell.openExternal(allowedURL)
 })
 
-ipcMain.handle('openInNewWindow', (event, data) => {
-  return createWindow(data)
+ipcMain.handle('openInNewWindow', (_event, filePath: string) => {
+  createWindow(
+    filePath,
+    filePath.endsWith(FILE_EXT) ? getFileRoute(filePath) : undefined
+  )
 })
 
 ipcMain.handle('argv.parser', (event, data) => {
