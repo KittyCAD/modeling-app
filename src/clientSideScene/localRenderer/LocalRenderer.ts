@@ -1395,25 +1395,29 @@ export class LocalRenderer {
     this.scheduleRender()
   }
 
-  /** Bounds of the visible model geometry and planes, in Z-up millimeters. */
+  // Bounds of the visible model geometry and planes, in Z-up millimeters.
   getFitBounds(): Box3 | undefined {
     const modelBounds = new Box3()
     const meshBounds = new Box3()
     for (const root of [this.currentModel, this.drawnModel]) {
-      if (!root) continue
-      root.updateWorldMatrix(true, true)
-      root.traverseVisible((object) => {
-        if (!(object instanceof Mesh)) return
-        const { geometry } = object
-        if (!geometry.boundingBox) geometry.computeBoundingBox()
-        if (geometry.boundingBox) {
-          modelBounds.union(
-            meshBounds
-              .copy(geometry.boundingBox)
-              .applyMatrix4(object.matrixWorld)
-          )
-        }
-      })
+      if (root) {
+        root.updateWorldMatrix(true, true)
+        root.traverseVisible((object) => {
+          if (object instanceof Mesh) {
+            const { geometry } = object
+            if (!geometry.boundingBox) {
+              geometry.computeBoundingBox()
+            }
+            if (geometry.boundingBox) {
+              modelBounds.union(
+                meshBounds
+                  .copy(geometry.boundingBox)
+                  .applyMatrix4(object.matrixWorld)
+              )
+            }
+          }
+        })
+      }
     }
     const bounds = this.gpu?.planeRenderer.getVisibleBounds() ?? new Box3()
     bounds.union(gltfToEngineBounds(modelBounds))
