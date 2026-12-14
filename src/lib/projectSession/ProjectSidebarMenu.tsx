@@ -154,6 +154,7 @@ export default function ProjectSidebarMenu({
         {
           id: 'rename-project',
           Element: 'button' as const,
+          tabIndex: 0,
           children: (
             <span className={projectMenuItemLabelClassName}>
               Rename project

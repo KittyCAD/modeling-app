@@ -773,8 +773,20 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
     })
 
     await test.step('Rename from the project menu', async () => {
-      await projectSidebarToggle.click()
-      await page.getByRole('button', { name: 'Rename project' }).click()
+      const renameProject = page.getByRole('button', { name: 'Rename project' })
+      await projectSidebarToggle.focus()
+      await page.keyboard.press('Enter')
+      await expect(renameProject).toBeVisible()
+      await page.keyboard.press('Tab')
+      await expect(renameProject).toBeFocused()
+      await page.keyboard.press('Enter')
+
+      const projectTab = page
+        .getByTestId('cmd-bar-input-tab')
+        .filter({ has: page.getByTestId('arg-name-oldname') })
+      await expect(projectTab.getByTestId('header-arg-value')).toHaveText(
+        projectTitle
+      )
 
       const newNameInput = page.getByTestId('cmd-bar-arg-value')
       await expect(newNameInput).toHaveValue(projectTitle)
