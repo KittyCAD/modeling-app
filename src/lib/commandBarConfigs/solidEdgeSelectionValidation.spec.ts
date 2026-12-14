@@ -40,7 +40,21 @@ const codeSegment: Selections = {
   otherSelections: [],
 }
 
-it.each(['GDT Profile', 'GDT Straightness'] as const)(
+it.each([
+  'GDT Straightness',
+  'GDT Circularity',
+  'GDT Cylindricity',
+  'GDT Position',
+  'GDT Profile',
+  'GDT Distance',
+  'GDT Perpendicularity',
+  'GDT Angularity',
+  'GDT Concentricity',
+  'GDT Symmetry',
+  'GDT Runout',
+  'GDT Parallelism',
+  'GDT Annotation',
+] as const)(
   '%s picks solid edges and faces without overlapping sketch curves',
   (name) => {
     const config = modelingMachineCommandConfig[name]
