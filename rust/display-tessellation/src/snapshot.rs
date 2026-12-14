@@ -84,6 +84,7 @@ pub struct Trace {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Curve {
+    Polyline { points: Vec<Uv> },
     Line { line: Line },
     Circle { circle: Circle },
     Nurbs { nurbs: NurbsCurve },

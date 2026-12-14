@@ -21,6 +21,7 @@ declare module '@kittycad/lib' {
   }
   export type NativeBrepCoordinateSystem = 'z-up'
   export type NativeBrepCurve =
+    | { type: 'polyline'; points: number[][] }
     | {
         line: NativeBrepLine
         type: 'line'

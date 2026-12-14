@@ -1,6 +1,7 @@
 #include <opennurbs.h>
 #include <emscripten/bind.h>
 #include <nlohmann/json.hpp>
+#include <algorithm>
 #include <charconv>
 #include <cmath>
 #include <stdexcept>
@@ -62,32 +63,38 @@ std::string surfaceData(const ON_NurbsSurface& s, double scale) {
         R"(,"closed":)" + Json::array({s.IsClosed(0), s.IsClosed(1)}).dump() + "}}";
 }
 
-ON_NurbsCurve trimCurve(const ON_BrepTrim& trim, const ON_Surface& surface, int form) {
-    ON_NurbsCurve curve;
-    if (form == 1) {
-        require(trim.GetNurbForm(curve) != 0, "Invalid trim spline");
-        return curve;
-    }
-    // A surface of revolution can change its angular parameter on conversion.
-    // Sample each trim span in its original domain and map those UVs with OpenNURBS.
-    int spans = trim.SpanCount();
-    require(spans > 0 && spans <= 512, "Unsupported trim span count");
+// Map the original span boundaries into the converted surface's UVs. Send
+// the samples directly instead of fitting and re-evaluating a linear spline.
+std::string sampleTrim(const ON_BrepTrim& trim, const ON_Surface& surface, int form) {
+    constexpr int maxSegments = 16383; // Rust's trim sampling budget includes both endpoints.
+    const int spans = trim.SpanCount();
+    require(spans > 0 && spans <= maxSegments, "Unsupported trim span count");
+    const int steps = std::min(16, maxSegments / spans);
     std::vector<double> boundaries(spans + 1);
     require(trim.GetSpanVector(boundaries.data()), "Invalid trim spans");
-    ON_Polyline polyline;
+    Array points;
     for (int span = 0; span < spans; ++span) {
         ON_Interval interval(boundaries[span], boundaries[span + 1]);
-        for (int i = span == 0 ? 0 : 1; i <= 16; ++i) {
-            auto p = trim.PointAt(interval.ParameterAt(i / 16.0));
-            double u, v;
-            require(surface.GetNurbFormParameterFromSurfaceParameter(p.x, p.y, &u, &v),
-                    "Cannot map trim onto converted surface");
-            polyline.Append(ON_3dPoint(u, v, 0));
+        for (int i = span == 0 ? 0 : 1; i <= steps; ++i) {
+            auto p = trim.PointAt(interval.ParameterAt(double(i) / steps));
+            if (form != 1) {
+                double u, v;
+                require(surface.GetNurbFormParameterFromSurfaceParameter(p.x, p.y, &u, &v),
+                        "Cannot map trim onto converted surface");
+                p.Set(u, v, 0);
+            }
+            points.add("[" + number(p.x) + "," + number(p.y) + "]");
         }
     }
-    ON_PolylineCurve mapped(polyline);
-    require(mapped.GetNurbForm(curve) != 0, "Invalid mapped trim");
-    return curve;
+    return R"({"type":"polyline","points":)" + points.finish() + "}";
+}
+
+// A bilinear patch is affine only when opposite edges have the same vector.
+bool affinePatch(const ON_NurbsSurface& s) {
+    if (s.IsRational() || s.CVCount(0) != 2 || s.CVCount(1) != 2) return false;
+    ON_3dPoint a, b, c, d;
+    return s.GetCV(0, 0, a) && s.GetCV(1, 0, b) && s.GetCV(0, 1, c) && s.GetCV(1, 1, d)
+        && ((b - a) - (d - c)).Length() <= ON_ZERO_TOLERANCE;
 }
 
 std::string bodyData(const ON_Brep& brep, double scale) {
@@ -98,7 +105,9 @@ std::string bodyData(const ON_Brep& brep, double scale) {
         const auto& face = brep.m_F[i];
         const auto* source = face.SurfaceOf();
         ON_NurbsSurface surface;
-        int form = source ? source->GetNurbForm(surface) : 0;
+        require(source, "Missing face surface");
+        const bool plane = ON_PlaneSurface::Cast(source) != nullptr;
+        const int form = plane ? 1 : source->GetNurbForm(surface);
         require(form != 0, "Invalid face surface");
         Json refs = Json::array();
         const auto* outer = face.OuterLoop();
@@ -108,7 +117,13 @@ std::string bodyData(const ON_Brep& brep, double scale) {
             for (int t = 0; t < loop.TrimCount(); ++t) {
                 const auto* trim = loop.Trim(t);
                 require(trim, "Missing trim");
-                auto c = trimCurve(*trim, *source, form);
+                ON_NurbsCurve c;
+                if (form == 1) require(trim->GetNurbForm(c) != 0, "Invalid trim spline");
+                if (form != 1 || c.CVCount() > 4096) {
+                    curves.add(sampleTrim(*trim, *source, form));
+                    traces.push_back({{"curve", {curveIndex++, 1}}, {"t", {trim->Domain().Min(), trim->Domain().Max()}}});
+                    continue;
+                }
                 Array points, weights, knots;
                 for (int k = 0; k < c.CVCount(); ++k) {
                     ON_3dPoint p;
@@ -132,7 +147,21 @@ std::string bodyData(const ON_Brep& brep, double scale) {
             if (loop != outer) appendLoop(*loop);
         }
         faces.push_back({{"surface", {i, face.m_bRev ? -1 : 1}}, {"loops", refs}});
-        surfaces.add(surfaceData(surface, scale));
+        if (plane || (form == 1 && affinePatch(surface))) {
+            // A plane trim can extend beyond the finite NURBS patch.
+            ON_3dPoint origin;
+            ON_3dVector u, v;
+            const double s = source->Domain(0).Min(), t = source->Domain(1).Min();
+            require(source->Ev1Der(s, t, origin, u, v), "Invalid plane basis");
+            origin = origin - s * u - t * v;
+            auto xyz = [scale](const auto& p) {
+                return Json::array({p.x * scale, p.y * scale, p.z * scale});
+            };
+            Json basis = {{"origin", xyz(origin)}, {"xAxis", xyz(u)}, {"yAxis", xyz(v)}};
+            surfaces.add(Json{{"type", "plane"}, {"plane", basis}}.dump());
+        } else {
+            surfaces.add(surfaceData(surface, scale));
+        }
     }
     return R"({"faces":)" + faces.dump() + R"(,"surfaces":)" + surfaces.finish() +
         R"(,"loops":)" + loops.dump() + R"(,"curves2D":)" + curves.finish() + "}";
