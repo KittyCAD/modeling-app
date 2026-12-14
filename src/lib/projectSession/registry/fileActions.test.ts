@@ -34,7 +34,7 @@ import { projectSession } from '@src/registry/contracts/projectSession'
 import { routerService } from '@src/registry/contracts/router'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { cloudProjectSessionExtension } from '@src/lib/cloudProjects/registry/session'
-import projectSessionRegistryItem from '@src/registry/extensions/projectSession'
+import projectSessionRegistryItem from '@src/lib/projectSession/registry/legacy'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
 import { afterEach, assert, describe, expect, it, vi } from 'vitest'
 vi.mock('@src/lib/fs-zds', () => ({
