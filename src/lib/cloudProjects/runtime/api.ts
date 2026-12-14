@@ -23,6 +23,7 @@ import type {
   ProjectArchiveFile,
   ProjectUploadPublicationMetadata,
   RemoteProject,
+  RemoteProjectScene,
   RemoteProjectSummary,
   Revision,
 } from '@src/lib/cloudProjects/runtime/types'
@@ -183,24 +184,96 @@ export async function listRemoteProjectLibraries(
   ]
 }
 
+type ProjectDetailOptions = {
+  signal?: AbortSignal
+  includeScene?: boolean
+}
+
+function projectDetailCall<T extends object>(
+  config: CloudApiConfig,
+  options: ProjectDetailOptions,
+  call: (client: Client) => Promise<T & { scene?: unknown }>
+): Promise<T & { scene?: unknown }> {
+  return cloudCall(
+    config,
+    (client) => {
+      // The SDK does not expose include_scene yet. Keep its auth and HTTP handling.
+      const fetch = client.fetch
+      if (options.includeScene && fetch) {
+        client.fetch = (input, init) => {
+          if (typeof input !== 'string') return fetch(input, init)
+          const url = new URL(input)
+          url.searchParams.set('include_scene', 'true')
+          return fetch(url.href, init)
+        }
+      }
+      return call(client)
+    },
+    { signal: options.signal }
+  )
+}
+
+function sceneForRevision(
+  value: unknown,
+  revision: RemoteProject['revision']
+): RemoteProjectScene | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const scene = value as Partial<RemoteProjectScene>
+  if (
+    typeof scene.version_id === 'string' &&
+    scene.version_id.length > 0 &&
+    scene.version_id === revision &&
+    typeof scene.glb_artifact_id === 'string' &&
+    scene.glb_artifact_id.length > 0 &&
+    typeof scene.artifact_graph_id === 'string' &&
+    scene.artifact_graph_id.length > 0 &&
+    typeof scene.kcl_lib_version === 'string' &&
+    scene.kcl_lib_version.length > 0 &&
+    scene.graph_schema_version === 1 &&
+    scene.filenames &&
+    typeof scene.filenames === 'object' &&
+    !isArray(scene.filenames)
+  ) {
+    return {
+      version_id: scene.version_id,
+      glb_artifact_id: scene.glb_artifact_id,
+      artifact_graph_id: scene.artifact_graph_id,
+      kcl_lib_version: scene.kcl_lib_version,
+      graph_schema_version: scene.graph_schema_version,
+      filenames: scene.filenames,
+    }
+  }
+}
+
 export async function getRemoteProject(
   config: CloudApiConfig,
   projectId: string,
-  signal?: AbortSignal
+  options: ProjectDetailOptions = {}
 ): Promise<RemoteProject> {
-  return cloudCall(
+  const { scene, ...detail } = await projectDetailCall(
     config,
-    (client) => projects.get_project({ client, id: projectId }),
-    { signal }
+    options,
+    (client) => projects.get_project({ client, id: projectId })
   )
+  // The API preview wraps the project summary, while the released SDK expects
+  // the flat response. Preserve the runtime shape on either API environment.
+  const project =
+    'summary' in detail && isRemoteProjectSummary(detail.summary)
+      ? { ...detail.summary, files: detail.files }
+      : detail
+  const savedScene = options.includeScene
+    ? sceneForRevision(scene, project.revision)
+    : undefined
+  return savedScene ? { ...project, scene: savedScene } : project
 }
 
 export async function getRemoteProjectVersion(
   config: CloudApiConfig,
   project: RemoteProject,
-  revision: Revision
+  revision: Revision,
+  options: ProjectDetailOptions = {}
 ): Promise<RemoteProject> {
-  const version = await cloudCall(config, (client) =>
+  const version = await projectDetailCall(config, options, (client) =>
     projects.get_project_version({
       client,
       id: project.id,
@@ -216,6 +289,10 @@ export async function getRemoteProjectVersion(
     files: version.files,
     entrypoint_path: version.entrypoint_path,
     project_toml_path: version.project_toml_path,
+    scene:
+      options.includeScene && version.id === revision
+        ? sceneForRevision(version.scene, version.id)
+        : undefined,
   }
 }
 

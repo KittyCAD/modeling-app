@@ -518,8 +518,23 @@ describe.each([
 
   it('downloads once on the first refresh and fetches new bytes when reopening', async () => {
     const { fs } = setup()
+    const scene = {
+      version_id: '1',
+      glb_artifact_id: 'model',
+      artifact_graph_id: 'graph',
+      kcl_lib_version: '0.1.0',
+      graph_schema_version: 1,
+      filenames: { '0': { type: 'Main' } },
+    }
+    vi.mocked(api.getRemoteProject).mockResolvedValueOnce({ ...remote, scene })
     await fs.refreshProject('one')
+    expect(api.getRemoteProject).toHaveBeenCalledExactlyOnceWith(
+      expect.anything(),
+      'one',
+      { includeScene: true }
+    )
     expect(api.downloadRemoteProjectArchive).toHaveBeenCalledTimes(1)
+    expect(fs.projects.value).toEqual([expect.objectContaining({ scene })])
     vi.mocked(api.getRemoteProject).mockResolvedValueOnce({
       ...remote,
       revision: '2',
@@ -536,6 +551,7 @@ describe.each([
     ])
     await fs.refreshProject('one')
     expect(api.downloadRemoteProjectArchive).toHaveBeenCalledTimes(2)
+    expect(fs.projects.value[0]).not.toHaveProperty('scene')
     expect(await readTextFile(fs, paths.join(fs.root, 'one', 'main.kcl'))).toBe(
       'updated remotely'
     )

@@ -874,7 +874,7 @@ test('passes cancellation through metadata and archive requests', async () => {
   )
   vi.stubGlobal('fetch', fetchMock)
   const config = { enabled: true, baseUrl: 'https://api.dev.zoo.dev' }
-  await getRemoteProject(config, 'one', controller.signal)
+  await getRemoteProject(config, 'one', { signal: controller.signal })
   await downloadRemoteProjectArchive(
     config,
     'one',
@@ -886,4 +886,115 @@ test('passes cancellation through metadata and archive requests', async () => {
     controller.signal,
     controller.signal,
   ])
+})
+
+describe('saved project scenes', () => {
+  const config = {
+    enabled: true,
+    baseUrl: 'https://preview.example.test',
+    token: 'project-read-token',
+  }
+  const scene = {
+    version_id: 'saved-version',
+    glb_artifact_id: 'model-artifact',
+    artifact_graph_id: 'graph-artifact',
+    kcl_lib_version: '0.1.0',
+    graph_schema_version: 1,
+    filenames: { '0': { type: 'Main' } },
+  }
+  const summary = { id: 'one', revision: 'saved-version', title: 'Bracket' }
+  const files = [{ id: 'main-file', relative_path: 'main.kcl' }]
+
+  test('reads the opted-in preview response with the active API and credentials', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ summary, files, scene }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { signal } = new AbortController()
+
+    await expect(
+      getRemoteProject(config, 'one', { includeScene: true, signal })
+    ).resolves.toEqual({ ...summary, files, scene })
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      'https://preview.example.test/user/projects/one?include_scene=true',
+      expect.objectContaining({ method: 'GET', credentials: 'include', signal })
+    )
+    expect(
+      new Headers(fetchMock.mock.calls[0][1]?.headers).get('authorization')
+    ).toBe('Bearer project-read-token')
+  })
+
+  test.each([
+    ['missing', undefined],
+    ['different version', { ...scene, version_id: 'other-version' }],
+    ['unknown graph schema', { ...scene, graph_schema_version: 2 }],
+    ['missing graph', { ...scene, artifact_graph_id: undefined }],
+    ['invalid filenames', { ...scene, filenames: [] }],
+  ])('preserves project metadata with a %s scene', async (_, savedScene) => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          Response.json({ summary, files, scene: savedScene })
+        )
+    )
+
+    await expect(
+      getRemoteProject(config, 'one', { includeScene: true })
+    ).resolves.toEqual({ ...summary, files })
+  })
+
+  test('accepts the released API response without requesting scenes by default', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ...summary, files }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(getRemoteProject(config, 'one')).resolves.toEqual({
+      ...summary,
+      files,
+    })
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      'https://preview.example.test/user/projects/one',
+      expect.objectContaining({ method: 'GET' })
+    )
+  })
+
+  test('uses the selected saved version and clears the previous scene when absent', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json({ id: 'saved-version', files, scene })
+      )
+      .mockResolvedValueOnce(Response.json({ id: 'older-version', files }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const project = await getRemoteProjectVersion(
+      config,
+      { ...summary, revision: 'latest-version' },
+      'saved-version',
+      { includeScene: true }
+    )
+    expect(project).toMatchObject({
+      id: 'one',
+      revision: 'saved-version',
+      scene,
+    })
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      'https://preview.example.test/user/projects/one/versions/saved-version?include_scene=true',
+      expect.objectContaining({ method: 'GET' })
+    )
+    const older = await getRemoteProjectVersion(
+      config,
+      project,
+      'older-version',
+      {
+        includeScene: true,
+      }
+    )
+    expect(older.revision).toBe('older-version')
+    expect(older.scene).toBeUndefined()
+  })
 })
