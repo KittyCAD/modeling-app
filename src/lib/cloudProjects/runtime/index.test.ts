@@ -599,13 +599,13 @@ describe.each([
     const previewPath = paths.join(root, 'thumbnail.png')
     expect(await fs.readFile(previewPath)).toEqual(preview)
 
-    await fs.withProject('one', async ({ backing }) => {
-      await backing.rm(previewPath)
-    })
     await fs.withProject('one', async ({ backing, deletedPaths }) => {
       expect(deletedPaths).toEqual([])
-      await backing.writeFile(previewPath, preview)
+      await expect(backing.rm(previewPath)).rejects.toThrow('read-only')
     })
+    await expect(fs.deletePathWithRevision(previewPath)).rejects.toThrow(
+      'read-only'
+    )
 
     await fs.writeFile(paths.join(root, 'main.kcl'), encoder.encode('edited'))
     expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
@@ -621,6 +621,32 @@ describe.each([
     expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
       expect.objectContaining({ deletedPaths: ['nested/thumbnail.png'] })
     )
+  })
+
+  it('reserves the root preview slot before a preview exists', async () => {
+    const { fs } = setup()
+    const root = await fs.openProject('one')
+    const thumbnail = paths.join(root, 'thumbnail.png')
+    const parts = paths.join(root, 'parts')
+    const nested = paths.join(parts, 'thumbnail.png')
+    await fs.mkdir(parts)
+    await fs.writeFile(nested, new Uint8Array([1]))
+    vi.mocked(api.updateRemoteProject).mockClear()
+
+    await expect(fs.rename(nested, thumbnail)).rejects.toThrow('read-only')
+    await expect(fs.cp(parts, root, { recursive: true })).rejects.toThrow(
+      'read-only'
+    )
+    await expect(
+      fs.mkdir(paths.join(thumbnail, 'subdir'), { recursive: true })
+    ).rejects.toThrow('read-only')
+    await expect(
+      fs.writeFile(paths.join(root, ' thumbnail.png'), new Uint8Array([2]))
+    ).rejects.toThrow('read-only')
+    expect(await fs.readFile(nested)).toEqual(new Uint8Array([1]))
+    await expect(fs.stat(thumbnail)).rejects.toThrow('ENOENT')
+    expect(api.updateRemoteProject).not.toHaveBeenCalled()
+    expect(fs.saves.value.get('one')?.state).toBe('saved')
   })
 
   it('creates and mounts only the files included in the cloud upload', async () => {
