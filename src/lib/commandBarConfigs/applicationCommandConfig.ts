@@ -220,20 +220,10 @@ export function createApplicationCommands({
         inputType: 'options',
         required: true,
         skip: true,
-        options() {
-          return [
-            {
-              value: 'local',
-              name: 'Local Drive',
-              isCurrent: false,
-            },
-            {
-              value: 'kcl-samples',
-              name: 'KCL Samples',
-              isCurrent: true,
-            },
-          ]
-        },
+        options: [
+          { value: 'local', name: 'Choose a file from your computer' },
+          { value: 'kcl-samples', name: 'KCL Samples' },
+        ],
       },
       sample: {
         inputType: 'options',
