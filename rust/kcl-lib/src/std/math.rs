@@ -189,6 +189,15 @@ pub async fn pow(exec_state: &mut ExecState, args: Args) -> Result<KclValue, Kcl
         );
     }
     let result = libm::pow(input.n, exp.n);
+    if result.is_infinite() && valid_input && input.n.is_finite() && exp.n.is_finite() {
+        exec_state.warn(
+            CompilationIssue::err(
+                args.source_range,
+                "`pow` overflowed to infinity. Try an exponent closer to zero.",
+            ),
+            annotations::WARN_INVALID_MATH,
+        );
+    }
 
     Ok(args.make_user_val_from_f64_with_type(TyF64::new(result, exec_state.current_default_units())))
 }
