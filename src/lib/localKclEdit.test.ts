@@ -52,6 +52,91 @@ describe('local KCL edit response', () => {
     expect(generateLocalKclEdit).toHaveBeenCalledWith(input, signal, onProgress)
   })
 
+  test('accepts a selected-face Appearance assignment for the requested color', async () => {
+    const input = {
+      code: 'block = extrude(region001, length = 12mm)',
+      selection:
+        'Selected Body: block; Selected Face: faceId(block, index = 4)',
+      prompt: 'change the colour of this to white',
+    }
+    generateLocalKclEdit.mockResolvedValue(
+      '{"append":"appearance001 = appearance(block, color = \\"#FFFFFF\\")"}'
+    )
+    expect(await suggestLocalKclEdit(input)).toEqual({
+      status: 'generated',
+      append: 'appearance001 = appearance(block, color = "#FFFFFF")',
+    })
+    expect(generateLocalKclEdit).toHaveBeenCalledWith(
+      input,
+      undefined,
+      undefined
+    )
+  })
+
+  test.each([
+    'appearance(color = "#FFFFFF")',
+    'appearance001 = appearance(otherBody, color = "#FFFFFF")',
+    'appearance001 = appearance(block, color = "#00FF00")',
+  ])(
+    'rejects an incomplete or mismatched Appearance edit: %s',
+    async (append) => {
+      generateLocalKclEdit.mockResolvedValue(JSON.stringify({ append }))
+      expect(
+        await suggestLocalKclEdit({
+          code: 'block = extrude(region001, length = 12mm)',
+          selection:
+            'Selected Body: block; Selected Face: faceId(block, index = 4)',
+          prompt: 'change the colour of this to white',
+        })
+      ).toMatchObject({ status: 'unsupported' })
+    }
+  )
+
+  test('requires one selected solid or its face for a color edit', async () => {
+    expect(
+      await suggestLocalKclEdit({
+        code: 'block = extrude(region001, length = 12mm)',
+        selection: 'Selected Body: block; Selected Edge: { sideFaces = [] }',
+        prompt: 'change the colour of this to white',
+      })
+    ).toMatchObject({ status: 'unsupported' })
+    expect(
+      await suggestLocalKclEdit({
+        code: 'block = extrude(region001, length = 12mm)',
+        selection: 'Selected Body: block[0]',
+        prompt: 'change the colour of this to white',
+      })
+    ).toMatchObject({ status: 'unsupported' })
+    expect(generateLocalKclEdit).not.toHaveBeenCalled()
+  })
+
+  test('rejects a generated dimension that drops the requested unit', async () => {
+    generateLocalKclEdit.mockResolvedValue(
+      '{"append":"shell001 = shell(block, faces = [faceId(block, index = 4)], thickness = 0.125)"}'
+    )
+    expect(
+      await suggestLocalKclEdit({
+        code: 'block = extrude(region001, length = 12in)',
+        selection:
+          'Selected Body: block; Selected Face: faceId(block, index = 4)',
+        prompt: 'Shell this with 0.125 in walls',
+      })
+    ).toMatchObject({ status: 'unsupported' })
+  })
+
+  test('rejects a mixed dimension and color edit', async () => {
+    generateLocalKclEdit.mockResolvedValue(
+      '{"append":"fillet001 = fillet(block, edges = [], radius = 2mm)"}'
+    )
+    expect(
+      await suggestLocalKclEdit({
+        code: 'block = extrude(region001, length = 12mm)',
+        selection: 'Selected Body: block; Selected Edge: { sideFaces = [] }',
+        prompt: 'Round this edge by 2 mm and make it red',
+      })
+    ).toMatchObject({ status: 'unsupported' })
+  })
+
   test('does not invoke the model for an oversized KCL file', async () => {
     expect(
       await suggestLocalKclEdit({

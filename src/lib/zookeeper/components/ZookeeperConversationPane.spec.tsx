@@ -309,6 +309,50 @@ describe('ZookeeperConversationPane', () => {
     }
   })
 
+  test('writes Appearance KCL for an unprefixed selected-face request', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      describeLocalKclSelection.mockResolvedValue(
+        'Selected Body: block; Selected Face: faceId(block, index = 4)'
+      )
+      suggestLocalKclEdit.mockResolvedValue({
+        status: 'generated',
+        append: 'appearance001 = appearance(block, color = "#FFFFFF")',
+      })
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              selectionRanges: {
+                graphSelections: [{ engineEntityId: 'selected-face' }],
+                otherSelections: [],
+              },
+            })}
+          />
+        </MemoryRouter>
+      )
+      act(() =>
+        latestConversationProps().onProcess(
+          'change the colour of this to white',
+          'auto',
+          []
+        )
+      )
+      await waitFor(() =>
+        expect(applyLocalKclAppend).toHaveBeenCalledWith(
+          'appearance001 = appearance(block, color = "#FFFFFF")',
+          'current code',
+          expect.any(AbortSignal),
+          expect.any(Function)
+        )
+      )
+      expect(fake.sendOrQueue).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   test('forwards an unsupported unprefixed request once with its mode', async () => {
     vi.stubEnv('MODE', 'development')
     try {

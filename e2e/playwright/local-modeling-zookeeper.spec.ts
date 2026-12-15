@@ -135,6 +135,57 @@ test.describe(
       await expect(modelingDialog.locator).toHaveCount(0)
     })
 
+    test('writes and executes Appearance KCL for a selected face', async ({
+      page,
+      homePage,
+      scene,
+      editor,
+      toolbar,
+      copilot,
+      modelingDialog,
+    }) => {
+      test.setTimeout(600_000)
+      await page.setBodyDimensions({ width: 1000, height: 500 })
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await editor.openPane()
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', shellCode)
+      )
+      await editor.closePane()
+      await resetView(scene)
+      const capId = await page.evaluate(() => {
+        const caps = [
+          ...window.app.singletons.kclManager.artifactGraph.values(),
+        ].filter(
+          (artifact) => artifact.type === 'cap' && artifact.subType === 'end'
+        )
+        if (caps.length !== 1)
+          throw new Error(`Expected one end cap, found ${caps.length}`)
+        return caps[0].id
+      })
+      const [clickFace] = await scene.makeSelectionHelpers({
+        kind: 'bodyFace',
+        id: capId,
+        stream: { x: 575, y: 200, format: 'pixels' },
+      })
+      await clickFace()
+      await expect(toolbar.selectionStatus).toContainText('1 face')
+
+      await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
+      await copilot.conversationInput.fill('change the colour of this to white')
+      await copilot.submitButton.click()
+
+      await expect(page.getByTestId('local-kcl-edit')).toContainText(
+        'KCL updated and CAD operation completed.',
+        { timeout: 600_000 }
+      )
+      await editor.expectEditor.toContain(
+        'appearance001 = appearance(extrude001, color = "#FFFFFF")'
+      )
+      await expect(modelingDialog.locator).toHaveCount(0)
+    })
+
     test('writes and executes Extrude KCL for a selected profile', async ({
       page,
       homePage,

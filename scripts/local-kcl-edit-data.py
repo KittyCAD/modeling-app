@@ -11,7 +11,7 @@ from pathlib import Path
 
 
 ROOT = Path(__file__).resolve().parents[1]
-SYSTEM_PROMPT = (ROOT / "src/lib/localKclEditPrompt.txt").read_text().strip()
+SYSTEM_PROMPT = (ROOT / "src/lib/localKclEditTrainingPrompt.txt").read_text().strip()
 
 TRAIN_PROMPTS = {
     "extrude": [

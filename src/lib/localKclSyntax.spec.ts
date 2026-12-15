@@ -19,6 +19,14 @@ test.each([
     'fillet selected edge',
     'fillet001 = fillet(extrude001, edges = [{ sideFaces = [faceId(extrude001, index = 1), faceId(extrude001, index = 2)] }], radius = 1mm)',
   ],
+  [
+    'appearance on selected body',
+    'appearance001 = appearance(extrude001, color = "#FFFFFF")',
+  ],
+  [
+    'appearance after an earlier color',
+    'appearance001 = appearance(extrude001, color = "#00FF00")\nappearance002 = appearance(extrude001, color = "#FFFFFF")',
+  ],
 ])('%s KCL parses and mock executes', async (_name, appended) => {
   const world = await buildTheWorldAndNoEngineConnection()
   const code = `${source}\n${appended}`

@@ -35,6 +35,9 @@ describe('Zookeeper panel research router', () => {
     expect(
       routeZookeeperPrompt('Extrude this sketch 20 mm', true, options)
     ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
+    expect(
+      routeZookeeperPrompt('change the colour of this to white', true, options)
+    ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
   })
 
   it('leaves requests without selection, with attachments, or outside scope on Zookeeper', () => {
@@ -42,13 +45,18 @@ describe('Zookeeper panel research router', () => {
       route: 'zookeeper',
     })
     expect(
+      routeZookeeperPrompt('change the colour of this to white', true)
+    ).toEqual({ route: 'zookeeper' })
+    expect(
       routeZookeeperPrompt('Round this edge by 2 mm', true, {
         hasSelection: true,
         hasAttachments: true,
       })
     ).toEqual({ route: 'zookeeper' })
     for (const request of [
-      'Change the colour of this model to blue',
+      'Change the colour of this face to blue',
+      'Make this red and blue',
+      'Round this edge by 2 mm and make it red',
       'Create a cube 40 mm wide',
       'How do I round this edge by 2 mm?',
       'Round this edge by 2 mm and shell the body by 1 mm',

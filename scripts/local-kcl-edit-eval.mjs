@@ -167,10 +167,40 @@ ${Array.from({ length: 210 }, (_, index) => `padding${index.toString().padStart(
       /^fillet002 = fillet\(fillet001, edges = \[\{ sideFaces = \[faceId\(fillet001, index = 1\), faceId\(fillet001, index = 2\)\] \}\], radius = 2mm\)$/,
   },
   {
+    name: 'appearance-selected-face',
+    code: `${basic('blockSketch', 'blockRegion', 'block')}\nappearance001 = appearance(block, color = "#00FF00")`,
+    selection:
+      'Selected Body: block; Selected Face: faceId(block, index = 4)',
+    prompt: 'change the colour of this to white',
+    expect: /^appearance002 = appearance\(block, color = "#FFFFFF"\)$/,
+  },
+  {
+    name: 'appearance-selected-body',
+    code: basic('shapeSketch', 'shapeRegion', 'shapeBody'),
+    selection: 'Selected Body: shapeBody',
+    prompt: 'make this blue',
+    expect: /^appearance001 = appearance\(shapeBody, color = "#0000FF"\)$/,
+  },
+  {
+    name: 'appearance-color-wording',
+    code: basic('partSketch', 'partRegion', 'partBody'),
+    selection: 'Selected Body: partBody',
+    prompt: 'Set this part color to orange',
+    expect: /^appearance001 = appearance\(partBody, color = "#FFA500"\)$/,
+  },
+  {
+    name: 'appearance-hex',
+    code: basic('caseSketch', 'caseRegion', 'caseBody'),
+    selection:
+      'Selected Body: caseBody; Selected Face: faceId(caseBody, index = 1)',
+    prompt: 'Change the colour of this to #A1B2C3',
+    expect: /^appearance001 = appearance\(caseBody, color = "#A1B2C3"\)$/,
+  },
+  {
     name: 'unsupported-1',
     code: basic('s3', 'r3', 'body3'),
     selection: 'Selected Body: body3',
-    prompt: 'Paint this part blue',
+    prompt: 'Make this red and blue',
     expect: /^$/,
   },
   {
