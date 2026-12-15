@@ -14,7 +14,7 @@ import { projectSession } from '@src/registry/contracts/projectSession'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { observe, observeService } from '@src/registry/inputs'
 import { contribute, factory } from 'plankton'
-import { createElement } from 'react'
+import { createElement, useCallback } from 'react'
 
 const publishHeader = factory({
   key: 'publishing.header',
@@ -45,15 +45,26 @@ const publishHeader = factory({
       const account = auth.current.value
       const cloudStorage = cloud.current.value
       const fileOperations = files.current.value
+      const token = account?.token.value
+      const path = project?.projectIORefSignal.value.path
+      const isCurrent = useCallback(
+        () =>
+          !!project &&
+          session.current.value?.project.peek() === project &&
+          project.executingEditor.peek() === editor &&
+          project.projectIORefSignal.peek().path === path &&
+          auth.current.value === account &&
+          account?.token.peek() === token,
+        [project, editor, path, account, token]
+      )
       if (!project || !editor || !account || !cloudStorage || !fileOperations)
         return null
-
-      const token = account.token.value
       return createElement(PublishButton, {
         key: editor.path,
         project: project.projectIORefSignal.value,
         editor,
-        token,
+        token: token ?? '',
+        isCurrent,
         username: account.user.value?.username,
         isCheckingUser:
           account.state.value.matches('checkIfLoggedIn') && !!token,
