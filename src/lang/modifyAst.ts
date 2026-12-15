@@ -24,6 +24,7 @@ import {
   getNodeFromPath,
   getSettingsAnnotation,
   getSketchSegmentName,
+  isSketchSegmentCallName,
   getVariableExprsFromSelection,
   getSketchVariableNameFromNodePath,
   isCallExprWithName,
@@ -1124,14 +1125,45 @@ function getSegmentExprForEngineRegion({
     return new Error('Region segment is not part of the selected sketch')
   }
 
-  const segmentVarName = getSketchSegmentName(
+  let segmentVarName = getSketchSegmentName(
     modifiedAst,
     segmentArtifact.id,
     artifactGraph,
     wasmInstance
   )
   if (!segmentVarName) {
-    return new Error("Couldn't retrieve region segment variable")
+    // An unconstrained sketch segment can be a bare call until a region names it.
+    const statement = getNodeFromPath<Node<ExpressionStatement>>(
+      modifiedAst,
+      segmentArtifact.codeRef.pathToNode,
+      wasmInstance,
+      'ExpressionStatement'
+    )
+    if (err(statement) || statement.node.type !== 'ExpressionStatement')
+      return new Error('Missing sketch segment statement')
+    const call = statement.node.expression
+    if (
+      call.type !== 'CallExpressionKw' ||
+      !isSketchSegmentCallName(call.callee.name.name)
+    )
+      return new Error('Expected a sketch segment call')
+    const path = statement.shallowPath
+    const index = path.at(-1)?.[0]
+    const block = getNodeFromPath<BodyItem[]>(
+      modifiedAst,
+      path.slice(0, -1),
+      wasmInstance
+    )
+    if (
+      err(block) ||
+      typeof index !== 'number' ||
+      block.node[index] !== statement.node
+    )
+      return new Error('Missing sketch segment in block')
+    segmentVarName = findUniqueName(modifiedAst, call.callee.name.name)
+    const declaration = createVariableDeclaration(segmentVarName, call)
+    declaration.preComments = statement.node.preComments
+    block.node[index] = declaration
   }
 
   return createMemberExpression(sketchVarName, segmentVarName)

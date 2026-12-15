@@ -3716,6 +3716,11 @@ profile = sketch(on = XY) {
   expect(createRegionMeshes(gltf, state.artifactGraph)).toHaveLength(1)
 })
 
+const splitCircles =
+  sharedCircles.slice(0, -1) +
+  `  line(start = [var -4mm, var -4.38mm], end = [var -0.79mm, var 5.58mm])
+}`
+
 it('retains each split region selection and extrudes the picked area after KCL replay', async () => {
   const { openBackend } = await import('@src/lib/openCascade/backend')
   const { getEventForQueryEntityTypeWithPoint, handleSelectionBatch } =
@@ -3732,10 +3737,7 @@ it('retains each split region selection and extrudes the picked area after KCL r
   const runtime = await createKclRuntime(wasm, backend.engine, () =>
     jsAppSettings(settings.current.peek())
   )
-  const code =
-    sharedCircles.slice(0, -1) +
-    `  line(start = [var -4mm, var -4.38mm], end = [var -0.79mm, var 5.58mm])
-}`
+  const code = splitCircles
   try {
     const src = '/main.kcl'
     const state = await runtime.execute({
@@ -3821,6 +3823,7 @@ it('retains each split region selection and extrudes the picked area after KCL r
       if (ref.type !== 'Name') throw new Error('Expected a region variable')
       const source = recast(modifiedAst, wasmInstance)
       if (source instanceof Error) throw source
+      expect(source).toContain('region(segments = ')
       const solid = await modelGeometry(
         source + '\nbody = extrude(' + ref.name.name + ', length = 2mm)'
       )
@@ -3834,3 +3837,41 @@ it('retains each split region selection and extrudes the picked area after KCL r
     backend.dispose()
   }
 }, 25000)
+
+it('extrudes the flat cap directly from a symmetric split region', async () => {
+  const code =
+    splitCircles +
+    `
+hidden001 = hide(sketch001)
+region001 = region(point = [-2.7125032mm, -0.1413504mm], sketch = sketch001)
+extrude001 = extrude([region001], length = 5, symmetric = true, tagEnd = $top)`
+  const base = await modelGeometry(code)
+  const extended = await modelGeometry(
+    code + '\nnext = extrude([top], length = 2mm)'
+  )
+  expect(extended.volume).toBeCloseTo((base.volume! * 7) / 5, 4)
+})
+
+it.each([
+  ['CCW', -3.5],
+  ['CW', 0],
+] as const)(
+  'walks the line to its last circle crossing and picks the %s side',
+  async (direction, x) => {
+    const code = splitCircles.replace('  line(', '  divider = line(')
+    const result = await modelGeometry(
+      code +
+        `
+r = region(segments = [sketch001.divider, sketch001.circle1], direction = ${direction})
+body = extrude(r, length = 2mm)`
+    )
+    const hits = [-3.5, 0, 3, 5].filter(
+      (px) =>
+        new Raycaster(
+          new Vector3(px / 1000, 1, 0.0002),
+          new Vector3(0, -1, 0)
+        ).intersectObjects(result.faces).length
+    )
+    expect(hits).toEqual([x])
+  }
+)

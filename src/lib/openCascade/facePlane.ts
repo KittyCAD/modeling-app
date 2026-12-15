@@ -2,11 +2,13 @@ import type {
   BRepAdaptor_Surface,
   OpenCascadeInstance,
 } from 'replicad-opencascadejs'
+import type { RegionLoop } from '@src/lib/openCascade/regions'
 import { Vector3 } from 'three'
 import {
   withHandles,
   type Body,
   type OwnHandle,
+  type Section,
   type SketchPlane,
 } from '@src/lib/openCascade/geometry'
 
@@ -123,4 +125,51 @@ export function faceCenter(
     })
   }
   return new Error('Unknown OpenCascade camera face')
+}
+
+// A picked face already owns its trimmed wires, including bores and split edges.
+// Preserve those native shapes so the prism can trace each wall to its edge.
+export function faceSection(
+  oc: OpenCascadeInstance,
+  retain: OwnHandle,
+  bodies: Map<string, Body>,
+  id: string
+): Section | Error {
+  const plane = facePlane(oc, bodies, id)
+  if (plane instanceof Error) return plane
+  if (!plane?.support) return new Error('Extrude requires a planar face')
+  const native = bodies.get(plane.support.bodyId)?.mesh.native
+  const shape = native?.faces.get(id)
+  if (!native || !shape) return new Error('Unknown extrusion face')
+  return withHandles((own) => {
+    const face = retain(oc.TopoDS.Face(shape))
+    const outer = own(oc.BRepTools.OuterWire(face))
+    const loops: RegionLoop[] = []
+    const wires = own(
+      new oc.TopExp_Explorer(face, oc.TopAbs_ShapeEnum.TopAbs_WIRE)
+    )
+    const sources = [...native.edges]
+    for (; wires.More(); wires.Next()) {
+      const wire = retain(oc.TopoDS.Wire(own(wires.Current())))
+      const found = own(
+        new oc.TopExp_Explorer(wire, oc.TopAbs_ShapeEnum.TopAbs_EDGE)
+      )
+      const edges = []
+      for (; found.More(); found.Next()) {
+        const edge = retain(oc.TopoDS.Edge(own(found.Current())))
+        const segment =
+          sources.find(([, source]) => edge.IsSame(source))?.[0] ??
+          crypto.randomUUID()
+        edges.push({ edge, segment })
+      }
+      if (wire.IsSame(outer)) loops.unshift({ wire, edges })
+      else loops.push({ wire, edges })
+    }
+    if (!loops.length) return new Error('Missing extrusion face boundary')
+    return {
+      plane,
+      region: { face, loops, id },
+      curves: loops.flatMap((loop) => loop.edges.map((e) => e.segment)),
+    }
+  })
 }

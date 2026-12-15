@@ -12,6 +12,7 @@ import {
 } from '@src/lib/openCascade/edgeQueries'
 import {
   facePlane,
+  faceSection,
   planeData,
   faceCenter,
 } from '@src/lib/openCascade/facePlane'
@@ -353,7 +354,12 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           const span = end - start
           if (Math.abs(Math.abs(span) - 2 * Math.PI) < 1e-8) {
             if (contour.segments.length) contour = continueAtPen(contour)
-            contour.circle = { type: 'circle', ...s.center, radius: s.radius }
+            contour.circle = {
+              type: 'circle',
+              ...s.center,
+              radius: s.radius,
+              start,
+            }
           } else {
             const point = (angle: number) => ({
               x: s.center.x + s.radius * Math.cos(angle),
@@ -503,7 +509,16 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
       case 'revolve':
       case 'loft':
       case 'sweep': {
-        const bodyId = cmd.type === 'loft' ? id : (cmd.target ?? id)
+        const directFace =
+          cmd.type === 'extrude' &&
+          cmd.target &&
+          !paths.has(cmd.target) &&
+          !regions.has(cmd.target)
+            ? faceSection(oc, retain, bodies, cmd.target)
+            : undefined
+        if (directFace instanceof Error) return directFace
+        const bodyId =
+          cmd.type === 'loft' || directFace ? id : (cmd.target ?? id)
         if (bodies.has(bodyId))
           return new Error('OpenCascade body already exists')
         if (
@@ -536,7 +551,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         const sections = []
         for (const target of ids) {
           if (!target) return new Error('Missing OpenCascade profile')
-          const region = regions.get(target)
+          const region = directFace ?? regions.get(target)
           if (region) {
             sections.push(region)
             continue
@@ -950,30 +965,8 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
             ? { type: cmd.type, data: { query_point } }
             : undefined
         }
-        // The outer circle identifies a disk or annulus. Split arcs may
-        // belong to several cells, so let selection request a point instead.
-        const edges = cell.loops[0].edges
-        const segment = edges[0]?.segment
-        if (
-          edges.length !== 1 ||
-          !segment ||
-          !path.contours.some((c) => c.circle && c.segments[0] === segment) ||
-          cells.some(
-            (c) =>
-              c !== cell && c.loops[0].edges.some((e) => e.segment === segment)
-          )
-        )
-          return
-        return {
-          type: cmd.type,
-          data: {
-            segment,
-            intersection_segment: segment,
-            intersection_index: 0,
-            intersection_count: 1,
-            curve_clockwise: false,
-          },
-        }
+        const data = cell.selectors?.[0]
+        return data && { type: cmd.type, data }
       }
     }
     if (cmd.type === 'enable_sketch_mode') {

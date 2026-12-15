@@ -1,3 +1,6 @@
+import { assignFaceUuids } from '@src/clientSideScene/localRenderer/LocalRenderer'
+import { isModelingResponse } from '@src/lib/kcSdkGuards'
+import { Raycaster, Vector3 } from 'three'
 import '@src/lib/projectSession/next/testFeature'
 import { createRequire } from 'node:module'
 import { readFile } from 'node:fs/promises'
@@ -98,12 +101,63 @@ profile = sketch(on = XY) {
       await vi.waitFor(() =>
         expect(view.native.executionRevision.peek()).toBeGreaterThan(revision)
       )
+      expect(model.code).toContain('region(segments = ')
       expect(view.native.failed.peek()).toBe(false)
       expect(view.native.state.peek().engineSceneGeneration).not.toBeNull()
       expect(view.native.state.peek().engineSceneGeneration).not.toBe(
         generation
       )
-      expect(getBodyEdges(await exportScene())).toHaveLength(2)
+      const solid = await exportScene()
+      expect(getBodyEdges(solid)).toHaveLength(2)
+      assignFaceUuids(solid)
+      const ray = new Raycaster(new Vector3(0, 1, 0), new Vector3(0, -1, 0))
+      const entity_id = ray.intersectObject(solid.scene, true)[0].object
+        .userData.faceUuid
+      const response = await backend.manager.sendSceneCommand({
+        type: 'modeling_cmd_req',
+        cmd_id: crypto.randomUUID(),
+        cmd: { type: 'query_entity_type', entity_id },
+      })
+      assert(isModelingResponse(response))
+      const query = response.resp.data.modeling_response
+      assert(query.type === 'query_entity_type')
+      const cap = await getEventForQueryEntityTypeWithPoint(
+        { entity_id, reference: query.data.reference },
+        {
+          engineCommandManager: backend.manager,
+          kclManager: model,
+          rustContext: rust,
+          wasmInstance: await model.wasmInstancePromise,
+        }
+      )
+      assert(
+        cap?.type === 'Set selection' &&
+          cap.data.selectionType === 'singleCodeCursor'
+      )
+      const afterFirst = view.native.executionRevision.peek()
+      actor.send({
+        type: 'Extrude',
+        data: {
+          sketches: {
+            graphSelections: [cap.data.selection],
+            otherSelections: [],
+          },
+          length,
+        },
+      })
+      await vi.waitFor(
+        () =>
+          expect(view.native.executionRevision.peek()).toBeGreaterThan(
+            afterFirst
+          ),
+        { timeout: 3000 }
+      )
+      expect(view.native.failed.peek()).toBe(false)
+      const extended = await exportScene()
+      expect(ray.intersectObject(extended.scene, true)[0].point.y).toBeCloseTo(
+        0.004,
+        6
+      )
     } finally {
       await view.dispose()
     }

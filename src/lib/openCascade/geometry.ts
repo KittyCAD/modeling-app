@@ -17,7 +17,7 @@ import type {
 // Spline controls omit the two endpoints shared with neighboring segments.
 export type ProfilePoint = Point3d & { via?: Point3d; controls?: Point3d[] }
 export type Profile =
-  | { type: 'circle'; x: number; y: number; radius: number }
+  | { type: 'circle'; x: number; y: number; radius: number; start?: number }
   | { type: 'path'; points: ProfilePoint[] }
 
 /** A face attachment tells a subsequent MERGE extrusion which body to edit. */

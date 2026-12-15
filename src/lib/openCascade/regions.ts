@@ -1,5 +1,9 @@
 import { Vector3 } from 'three'
-import type { ModelingCmd, Point2d } from '@kittycad/lib'
+import type {
+  ModelingCmd,
+  Point2d,
+  RegionGetResolvableIntersectionInfo,
+} from '@kittycad/lib'
 import type {
   OpenCascadeInstance,
   TopoDS_Edge,
@@ -31,6 +35,7 @@ export type Region = {
   face: TopoDS_Face
   loops: RegionLoop[]
   id: string
+  selectors?: RegionGetResolvableIntersectionInfo[]
   junctions?: { stroke: string; boundary: string }[]
 }
 type Selection = Extract<
@@ -214,8 +219,114 @@ export function partitionSketch(
         })),
       }))
     }
+    if (!subtract)
+      indexRegionIntersections(oc, own, cells, fragments, contours, plane)
     return cells
   })
+}
+
+// KCL walks the first segment up to a crossing with the second. Count
+// crossings for that pair in curve order, including pieces outside all cells.
+// The oriented outer wire tells which side of the incoming piece owns a cell.
+function indexRegionIntersections(
+  oc: OpenCascadeInstance,
+  own: OwnHandle,
+  cells: Region[],
+  fragments: { shape: TopoDS_Shape; segment: string }[],
+  contours: SketchContour[],
+  plane: SketchPlane
+) {
+  if (!cells.length) return
+  const reversed = oc.TopAbs_Orientation.TopAbs_REVERSED
+  const vertices: { vertex: TopoDS_Shape; segments: Set<string> }[] = []
+  const circles = new Map<string, Extract<Profile, { type: 'circle' }>>()
+  for (const { segments, profile } of contours) {
+    if (profile.type === 'circle') circles.set(segments[0], profile)
+  }
+  const pieces = fragments
+    .map(({ shape, segment }) => {
+      const edge = own(oc.TopoDS.Edge(shape))
+      const curve = own(new oc.BRepAdaptor_Curve(edge))
+      const explorer = own(
+        new oc.TopExp_Explorer(edge, oc.TopAbs_ShapeEnum.TopAbs_VERTEX)
+      )
+      let end: Set<string> | undefined
+      for (; explorer.More(); explorer.Next()) {
+        const vertex = own(explorer.Current())
+        let point = vertices.find((v) => v.vertex.IsSame(vertex))
+        if (!point) {
+          point = { vertex, segments: new Set() }
+          vertices.push(point)
+        }
+        point.segments.add(segment)
+        if (vertex.Orientation() === reversed) end = point.segments
+      }
+      let parameter = curve.LastParameter()
+      const circle = circles.get(segment)
+      if (circle?.start !== undefined) {
+        // Count from the solved start without moving the native seam, which
+        // would split different edges in downstream booleans.
+        const point = own(curve.Value(parameter))
+        const { origin, x_axis, y_axis } = plane
+        const offset = new Vector3(
+          point.X() - origin.x,
+          point.Y() - origin.y,
+          point.Z() - origin.z
+        )
+        const angle = Math.atan2(
+          offset.dot(y_axis) - circle.y,
+          offset.dot(x_axis) - circle.x
+        )
+        const turn = 2 * Math.PI
+        parameter = (angle - circle.start + turn * 2) % turn
+        if (parameter * circle.radius < sketchCoincidence) parameter = turn
+      }
+      return { edge, segment, end, parameter }
+    })
+    .sort((a, b) => a.parameter - b.parameter)
+  const pairs = new Map<string, typeof pieces>()
+  for (const piece of pieces) {
+    for (const other of piece.end ?? []) {
+      if (other === piece.segment) continue
+      const key = piece.segment + ':' + other
+      const crossings = pairs.get(key) ?? []
+      crossings.push(piece)
+      pairs.set(key, crossings)
+    }
+  }
+  for (const cell of cells) {
+    const selectors: RegionGetResolvableIntersectionInfo[] = []
+    const boundary = cell.loops[0].edges
+    for (const { edge, segment } of boundary) {
+      const piece = pieces.find((p) => p.edge.IsSame(edge))
+      if (!piece) continue
+      for (const other of piece.end ?? []) {
+        const crossings = pairs.get(segment + ':' + other)
+        if (!crossings) continue
+        selectors.push({
+          segment,
+          intersection_segment: other,
+          intersection_index: crossings.indexOf(piece),
+          intersection_count: crossings.length,
+          curve_clockwise: edge.Orientation() === reversed,
+        })
+      }
+    }
+    if (boundary.length === 1 && !selectors.length) {
+      const segment = boundary[0].segment
+      selectors.push({
+        segment,
+        intersection_segment: segment,
+        intersection_index: 0,
+        intersection_count: 1,
+        curve_clockwise: false,
+      })
+    }
+    const cost = (s: RegionGetResolvableIntersectionInfo) =>
+      Number(s.curve_clockwise) +
+      Number(s.intersection_index !== s.intersection_count - 1)
+    cell.selectors = selectors.sort((a, b) => cost(a) - cost(b))
+  }
 }
 
 export function selectRegion(
@@ -231,6 +342,32 @@ export function selectRegion(
       const index = cmd.intersection_index ?? -1
       return (
         cells.at(index) ?? new Error('No region at that intersection index')
+      )
+    }
+    const index = cmd.intersection_index ?? -1
+    if (index < -1) return new Error('No region at that intersection index')
+    const selected = cells.find((cell) =>
+      cell.selectors?.some(
+        (s) =>
+          s.segment === cmd.segment &&
+          s.intersection_segment === cmd.intersection_segment &&
+          s.curve_clockwise === (cmd.curve_clockwise ?? false) &&
+          s.intersection_index ===
+            (index === -1 ? s.intersection_count - 1 : index)
+      )
+    )
+    if (selected) return selected
+    if (
+      cells.some((cell) =>
+        cell.selectors?.some(
+          (s) =>
+            s.segment === cmd.segment &&
+            s.intersection_segment === cmd.intersection_segment
+        )
+      )
+    ) {
+      return new Error(
+        'No bounded region at that intersection index and direction'
       )
     }
     const candidates = cells.filter(
