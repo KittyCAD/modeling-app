@@ -359,7 +359,7 @@ describe('local directory loader', () => {
       unstable_pattern: '/local/:path',
     })
     expect(result).toBe(openProject.mock.results[0].value)
-    expect(openProject).toHaveBeenCalledExactlyOnceWith(data)
+    expect(openProject).toHaveBeenCalledExactlyOnceWith(data, { reuse: true })
     expect(prepareSettings).toHaveBeenCalledWith(
       {
         name: data.contents.name,
@@ -442,7 +442,7 @@ describe('local directory loader', () => {
       )
     }
   )
-  it('falls back to an existing KCL file', async () => {
+  it('leaves a project without a clear entrypoint in the Project workspace', async () => {
     const { app, data, editors } = await setup()
     await registry.configure([
       editorsExtension,
@@ -467,9 +467,7 @@ describe('local directory loader', () => {
       context: undefined,
       unstable_pattern: '/local/:path',
     })
-    expect(editors.editors.peek()[0].src.peek()).toBe(
-      `${data.contents.path}/part.kcl`
-    )
+    expect(editors.editors.peek()).toHaveLength(0)
   })
   it.each(['cancel', 'replace'] as const)(
     'does not open stale editors when a default-file read is superseded: %s',
