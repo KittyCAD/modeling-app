@@ -46,6 +46,7 @@ import {
   it,
   vi,
 } from 'vitest'
+import { waitForProjectShellSettled } from '@src/lib/projectSession/next/feature'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 describe('editors extension', () => {
   let registry: Registry
@@ -89,6 +90,7 @@ describe('editors extension', () => {
         })
       ),
     ])
+    await waitForProjectShellSettled(registry, new AbortController().signal)
   })
   afterEach(async () => {
     await registry.dispose()

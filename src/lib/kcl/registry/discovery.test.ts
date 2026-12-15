@@ -1,3 +1,4 @@
+import { waitForProjectShellSettled } from '@src/lib/projectSession/next/feature'
 import { Registry } from 'plankton'
 import { expect, it, vi } from 'vitest'
 import { kclEditorsExtension } from '@src/lib/kcl/registry'
@@ -20,6 +21,7 @@ it('discovers the real Modeling presentation without starting the app or WASM', 
   const registry = new Registry()
   try {
     await registry.configure([kclEditorsExtension])
+    await waitForProjectShellSettled(registry, new AbortController().signal)
     expect(registry.get(editorViewsFacet).map((view) => view.id)).toEqual(
       expect.arrayContaining([
         'kcl.modeling',

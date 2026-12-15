@@ -1,0 +1,51 @@
+import { computed, effect } from '@preact/signals-core'
+import { contribute, Facet, factory, slot, type Extension } from 'plankton'
+import { projectShellReplacements } from '@src/lib/projectSession/next/feature'
+import { observations as settingsInput } from '@src/registry/contracts/settings'
+import { observe } from '@src/registry/inputs'
+import { reportRejection } from '@src/lib/trap'
+
+/** Engine-owned Modeling contributions enter and leave the registry together. */
+export const kclEnginesFacet = new Facet(
+  'kcl.engines',
+  (engines: readonly { id: string; items: readonly Extension[] }[]) => engines
+)
+
+export const selectedKclEngine = factory({
+  dependencies: {
+    engines: observe(kclEnginesFacet),
+    settings: settingsInput,
+    replace: projectShellReplacements,
+  },
+  create: ({ engines, settings, replace }, scope) => {
+    const selected = computed(() => {
+      const id =
+        settings.settingsService.current.value?.current.value.modeling.kclEngine
+          .currentSignal.value ?? 'zoo'
+      return engines.value.find((engine) => engine.id === id)
+    })
+    const content = slot([])
+    const installed = new Facet(
+      'kcl.engine-selector.installed',
+      (values: readonly boolean[]) => values.length > 0
+    )
+    const mounted = scope.observe(installed)
+    let disposed = false
+    return {
+      items: [contribute(installed, () => true), content],
+      start: () =>
+        effect(() => {
+          if (!mounted.value) return
+          const engine = selected.value
+          void replace(() =>
+            disposed || !mounted.peek() || selected.peek() !== engine
+              ? Promise.resolve()
+              : scope.replace(content, engine?.items ?? [])
+          ).catch(reportRejection)
+        }),
+      dispose: () => {
+        disposed = true
+      },
+    }
+  },
+})

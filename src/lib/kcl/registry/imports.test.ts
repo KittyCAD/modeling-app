@@ -1,4 +1,5 @@
 import '@src/lib/projectSession/next/testFeature'
+import { waitForProjectShellSettled } from '@src/lib/projectSession/next/feature'
 import { Registry } from 'plankton'
 import { expect, it, vi } from 'vitest'
 
@@ -23,6 +24,7 @@ it('discovers KCL Code and Modeling contributions without the legacy app or gene
   const registry = new Registry()
   try {
     await registry.configure(kclExtension)
+    await waitForProjectShellSettled(registry, new AbortController().signal)
     expect(registry.get(editorLanguagesFacet)).toContainEqual({
       id: 'kcl',
       matches: '.kcl',

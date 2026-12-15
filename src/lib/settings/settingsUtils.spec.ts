@@ -62,6 +62,17 @@ const projectLibrariesExtensionSettings = projectLibrariesSettingsContribution
 const createSettingsWithProjectLibraries = () =>
   createSettings(projectLibrariesExtensionSettings)
 
+it('remembers the selected KCL engine independently of the Zoo renderer', () => {
+  const settings = createSettings()
+  expect(settings.modeling.kclEngine.current).toBe('zoo')
+  const saved = settingsPayloadToConfiguration({
+    modeling: { kclEngine: 'opencascade', useLocalRenderer: false },
+  })
+  setSettingsAtLevel(settings, 'user', configurationToSettingsPayload(saved))
+  expect(settings.modeling.kclEngine.current).toBe('opencascade')
+  expect(settings.modeling.useLocalRenderer.current).toBe(false)
+})
+
 describe('viewport rendering settings', () => {
   it.each([true, false])(
     'preserves legacy user SSAO = %s with the default style',

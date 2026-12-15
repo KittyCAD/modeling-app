@@ -2,7 +2,7 @@
 
 This package provides all capabilities related to KCL, our domain-specific language for CAD, to the ZDS app. This includes:
 - editor extensions like LSP and syntax highlighting support
-- an executor capability, which executes an entrypoint KCL file using our KCL interpreter and a Zoo engine connection
+- an executor capability, which executes an entrypoint KCL file using the KCL interpreter and the selected modeling engine
 - several editor views that depend on execution, most notably the "Modeling" scene view
 KCL is our "main" language users work with in the app, so this package can be said to be the heart of what makes ZDS a CAD application.
 
@@ -38,7 +38,11 @@ The native queue lets execution and export finish before disposal frees their
 memory. Replies have a separate delivery path because a queued native operation
 may be waiting for a reply. That path also drains before native memory is freed.
 
-## Rendering
+## KCL engine selection
+
+The project shell reads the user’s **KCL engine** setting before binding Modeling. Each engine contributes its Modeling implementation to `kclEnginesFacet`. Changing the setting replaces those contributions and releases the previous view’s session. Zoo supplies the interactive scene and Drawings. The [OpenCascade executor](../openCascade/README.md) measures supported extrusions locally.
+
+## Zoo rendering
 
 We offer two rendering modes for KCL modeling mode. Both rendering modes use the application's `ConnectionManager` and camera
 controls. **Streamed rendering** receives video from the engine. **Local rendering**
@@ -50,7 +54,7 @@ Eventually we want to use our [`@kittycad/web-view`](https://github.com/KittyCAD
 
 ## Engine connection behavior
 
-Regardless of rendering mode, the KCL executor requires establishing a WebSocket connection to the Zoo Geometry Engine, our hosted proprietary CAD kernel, to send and receive commands from the interpreted KCL program. We have loading and failed UX states in the renderer views for establishing the engine connection. Network failures have a recovery retry budget, and our streaming renderer has an "idle mode" behavior to try to disconnect from the engine when not in use. We try to keep the user's editor state intact as we recover the engine connection, including the camera position and equipped tools like sketch mode tools.
+In either Zoo rendering mode, execution requires establishing a WebSocket connection to the Zoo Geometry Engine, our hosted proprietary CAD kernel, to send and receive commands from the interpreted KCL program. We have loading and failed UX states in the renderer views for establishing the engine connection. Network failures have a recovery retry budget, and our streaming renderer has an "idle mode" behavior to try to disconnect from the engine when not in use. We try to keep the user's editor state intact as we recover the engine connection, including the camera position and equipped tools like sketch mode tools.
 
 ## Modeling interactions
 

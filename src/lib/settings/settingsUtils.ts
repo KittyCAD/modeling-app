@@ -490,6 +490,10 @@ const USER_APP_ONLY_SETTINGS_SECTIONS = [
     ),
   ]),
   defineAppOnlySection('modeling', [
+    defineStringAppOnlyField(
+      { category: 'modeling', field: 'kclEngine' },
+      'kcl_engine'
+    ),
     defineMappedAppOnlyField(
       { category: 'modeling', field: 'viewportRendering' },
       'viewport_rendering',

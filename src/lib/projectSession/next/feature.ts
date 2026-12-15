@@ -29,7 +29,7 @@ const projectShellUpdates = service<{ settled: () => Promise<void> }>(
 )
 
 /** Gates share one queue; routes wait for its completed publications and cleanup. */
-const replacements = defineFactory({
+export const projectShellReplacements = defineFactory({
   create: () => {
     let pending = Promise.resolve()
     return {
@@ -91,7 +91,10 @@ export function withUserFeature(
     (values: readonly boolean[]) => values.length > 0
   )
   return defineFactory({
-    dependencies: { userFeatures: userFeaturesObservations, replacements },
+    dependencies: {
+      userFeatures: userFeaturesObservations,
+      replacements: projectShellReplacements,
+    },
     key: `${id}.feature-gate`,
     create: ({ userFeatures: userFeaturesInputs, replacements }, scope) => {
       let disposed = false

@@ -409,6 +409,21 @@ export async function createKclRuntime(
 }
 export type KclRuntime = Awaited<ReturnType<typeof createKclRuntime>>
 
+/** Execute one snapshot against a local modeling transport. The native context belongs to this run. */
+export async function executeWithModelingEngine(
+  snapshot: KclSourceSnapshot,
+  wasm: Promise<ModuleType>,
+  engine: NativeEngine,
+  configuration: object
+) {
+  const runtime = await createKclRuntime(wasm, engine, () => configuration)
+  try {
+    await runtime.execute(snapshot)
+  } finally {
+    await runtime.dispose()
+  }
+}
+
 export async function evaluateVariables(
   snapshot: KclSourceSnapshot,
   wasmPromise: Promise<ModuleType>,

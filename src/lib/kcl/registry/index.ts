@@ -1,3 +1,7 @@
+import {
+  selectedKclEngine,
+  kclEnginesFacet,
+} from '@src/lib/kcl/registry/engines'
 import { createDebugEditorView } from '@src/lib/kcl/debug/editorView'
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
@@ -373,6 +377,16 @@ export const kclEditorsExtension = factory({
       priority: 1000,
       Component: KclScene,
     })
+    const zooEngine = {
+      id: 'zoo',
+      items: [
+        contribute(editorViewsFacet, () => modelingView),
+        withUserFeature(
+          contribute(editorViewsFacet, () => drawingsView),
+          'drawings'
+        ),
+      ],
+    }
     return {
       items: [
         contribute(editorTabIndicatorsFacet, () => freshness.indicator),
@@ -381,14 +395,11 @@ export const kclEditorsExtension = factory({
           () => streamedSketchPresentation
         ),
         contribute(executorCapabilityFacet, () => execution.capability),
-        contribute(editorViewsFacet, () => modelingView),
+        selectedKclEngine,
+        contribute(kclEnginesFacet, () => zooEngine),
         contribute(editorViewsFacet, () => debug.contribution),
         contribute(editorViewsFacet, () => variablesView),
         contribute(editorViewsFacet, () => logs.view),
-        withUserFeature(
-          contribute(editorViewsFacet, () => drawingsView),
-          'drawings'
-        ),
         contribute(editorLanguagesFacet, () => ({
           id: 'kcl',
           matches: '.kcl' as const,

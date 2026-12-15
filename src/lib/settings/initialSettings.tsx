@@ -228,9 +228,23 @@ function createCoreSettings() {
      * Settings that affect the behavior while modeling.
      */
     modeling: {
-      /**
-       * The default unit to use in modeling dimensions
-       */
+      kclEngine: new Setting<'zoo' | 'opencascade'>({
+        title: 'KCL engine',
+        description:
+          'Choose the engine for the Modeling view. OpenCascade measures single-profile extrusions locally.',
+        hideOnLevel: 'project',
+        hideWithoutFeature: 'zds_project_shell_refactor',
+        defaultValue: 'zoo',
+        validate: (value) => value === 'zoo' || value === 'opencascade',
+        commandConfig: {
+          inputType: 'options',
+          options: [
+            { name: 'Zoo', value: 'zoo' },
+            { name: 'OpenCascade', value: 'opencascade' },
+          ],
+        },
+      }),
+      /** The default unit to use in modeling dimensions. */
       defaultUnit: new Setting<BaseUnit>({
         defaultValue: DEFAULT_DEFAULT_LENGTH_UNIT,
         description:

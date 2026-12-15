@@ -30,6 +30,9 @@ import { requireSuccess } from '@src/lib/editors/testViews'
 import executorsExtension from '@src/lib/executors/registry'
 import { executorsService } from '@src/lib/executors/registry/contract'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import openCascade from '@src/lib/openCascade/registry'
+import { waitForProjectShellSettled } from '@src/lib/projectSession/next/feature'
+import { loadOpenCascade } from '@src/lib/openCascade/load'
 import kclExtension, { kclEditorsExtension } from '@src/lib/kcl/registry'
 import { modelingBehaviorService } from '@src/lib/kcl/registry/contract'
 import { kclExecutionSettingsExtension } from '@src/lib/kcl/scene/executionSettingsRegistry'
@@ -908,6 +911,75 @@ it('keeps a view’s chosen behavior while new views use the newly contributed i
       expect(backend.dispose).toHaveBeenCalledOnce()
       expect(replacement.dispose).toHaveBeenCalledOnce()
     })
+  } finally {
+    await registry.dispose()
+  }
+})
+
+vi.mock('@src/lib/openCascade/load', () => ({ loadOpenCascade: vi.fn(async () => ({})) }))
+vi.mock('@src/lib/openCascade/execute', () => ({
+  measureWithOpenCascade: async () => ({ volume: 1000 }),
+}))
+
+it('switches the active Modeling view between engines without opening the inactive backend', async () => {
+  vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
+  vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
+  const scene = createTestKclScene()
+  vi.mocked(openKclScene).mockReset().mockResolvedValue(scene)
+  vi.mocked(loadOpenCascade).mockClear()
+  const settings = createTestSettings()
+  const registry = new Registry()
+  const settle = () =>
+    waitForProjectShellSettled(registry, new AbortController().signal)
+  await registry.configure([
+    testCommands,
+    testKeymap,
+    editorsExtension,
+    executorsExtension,
+    kclExtension,
+    openCascade,
+    provide(settingsService, settings),
+    provide(fileOperationsService, testFileOperations),
+    contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {})),
+  ])
+  try {
+    await settle()
+    const editors = registry.required(editorsService)
+    const editor = requireSuccess(
+      editors.openEditor('/model.kcl', 'answer = 42')
+    )
+    const instance = requireSuccess(editors.createView(editor, 'kcl.modeling'))
+    const mount = () => {
+      const binding = editors.viewState(instance).peek().binding
+      if (binding.type !== 'ready')
+        throw new Error('Modeling must bind the selected engine')
+      return render(
+        <binding.Component editor={editor} instance={instance} active />
+      )
+    }
+    const zoo = mount()
+    await vi.waitFor(() => expect(openKclScene).toHaveBeenCalledOnce())
+    expect(loadOpenCascade).not.toHaveBeenCalled()
+    await act(async () => {
+      settings.current.peek().modeling.kclEngine.user = 'opencascade'
+      await settle()
+    })
+    await vi.waitFor(() => expect(scene.dispose).toHaveBeenCalledOnce())
+    zoo.unmount()
+    const local = mount()
+    expect(await screen.findByText('Volume: 1000 mm³')).toBeVisible()
+    expect(openKclScene).toHaveBeenCalledOnce()
+    expect(loadOpenCascade).toHaveBeenCalledOnce()
+    await act(async () => {
+      settings.current.peek().modeling.kclEngine.user = 'zoo'
+      await settle()
+    })
+    local.unmount()
+    const reopened = mount()
+    await vi.waitFor(() => expect(openKclScene).toHaveBeenCalledTimes(2))
+    expect(loadOpenCascade).toHaveBeenCalledOnce()
+    expect(editor.contents.peek()).toBe('answer = 42')
+    reopened.unmount()
   } finally {
     await registry.dispose()
   }
