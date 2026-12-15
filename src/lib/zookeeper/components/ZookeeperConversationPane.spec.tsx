@@ -369,7 +369,9 @@ describe('ZookeeperConversationPane', () => {
         status: 'generated',
         append: 'appearance001 = appearance(block, color = "#FFFFFF")',
       })
-      const fake = createFakeController()
+      const fake = createFakeController({
+        actorContext: { conversationId: 'current-chat' },
+      })
       render(
         <MemoryRouter>
           <ZookeeperConversationPane
@@ -402,7 +404,16 @@ describe('ZookeeperConversationPane', () => {
           status: 'applied',
         })
       )
+      expect(latestConversationProps().localKclTurns).toEqual([
+        expect.objectContaining({
+          prompt: 'change the colour of this to white',
+          activity: { status: 'applied' },
+          completedAt: expect.any(Date),
+        }),
+      ])
       expect(fake.sendOrQueue).not.toHaveBeenCalled()
+      act(() => fake.setSnapshot({ conversationId: 'next-chat' }))
+      expect(latestConversationProps().localKclTurns).toEqual([])
     } finally {
       vi.unstubAllEnvs()
     }
@@ -464,6 +475,61 @@ describe('ZookeeperConversationPane', () => {
     }
   })
 
+  test('cancels an active local edit without submitting KCL', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      let finishSuggestion: (value: unknown) => void = () => {}
+      suggestLocalKclEdit.mockReturnValue(
+        new Promise((resolve) => {
+          finishSuggestion = resolve
+        })
+      )
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              selectionRanges: {
+                graphSelections: [{ engineEntityId: 'selected-face' }],
+                otherSelections: [],
+              },
+            })}
+          />
+        </MemoryRouter>
+      )
+
+      act(() =>
+        latestConversationProps().onProcess(
+          'change the colour of this to white',
+          'auto',
+          []
+        )
+      )
+      await waitFor(() =>
+        expect(latestConversationProps().localKclActivity).toEqual({
+          status: 'running',
+          stage: 'generation',
+        })
+      )
+      const signal = suggestLocalKclEdit.mock.calls[0][1] as AbortSignal
+      act(() => latestConversationProps().onCancelLocalModeling?.())
+      expect(signal.aborted).toBe(true)
+      expect(latestConversationProps().localKclActivity).toEqual({
+        status: 'cancelled',
+      })
+      await act(async () => {
+        finishSuggestion({
+          status: 'generated',
+          append: 'appearance001 = appearance(block, color = "#FFFFFF")',
+        })
+      })
+      expect(applyLocalKclAppend).not.toHaveBeenCalled()
+      expect(fake.sendOrQueue).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   test('forwards an unsupported unprefixed request once with its mode', async () => {
     vi.stubEnv('MODE', 'development')
     try {
@@ -500,6 +566,7 @@ describe('ZookeeperConversationPane', () => {
       )
       expect(toastError).not.toHaveBeenCalled()
       expect(applyLocalKclAppend).not.toHaveBeenCalled()
+      expect(latestConversationProps().localKclTurns).toEqual([])
     } finally {
       vi.unstubAllEnvs()
     }

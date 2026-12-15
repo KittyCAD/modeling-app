@@ -11,6 +11,7 @@ import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { reportRejection } from '@src/lib/trap'
 import {
   type LocalKclActivity,
+  type LocalKclTurn,
   ZookeeperConversation,
 } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
@@ -64,8 +65,13 @@ export const ZookeeperConversationPane = (props: {
   const [defaultPrompt, setDefaultPrompt] = useState('')
   const [restoreRequestId, setRestoreRequestId] = useState<string>()
   const [restoring, setRestoring] = useState(false)
-  const [localKclActivity, setLocalKclActivity] = useState<LocalKclActivity>()
-  const localModelingRequest = useRef<AbortController | null>(null)
+  const [localKclTurns, setLocalKclTurns] = useState<LocalKclTurn[]>([])
+  const localKclActivity = localKclTurns.at(-1)?.activity
+  const nextLocalKclTurnId = useRef(0)
+  const localModelingRequest = useRef<{
+    controller: AbortController
+    turnId: number
+  } | null>(null)
   const latestSelection = useRef(props.selectionRanges)
   latestSelection.current = props.selectionRanges
   const [searchParams, setSearchParams] = useSearchParams()
@@ -80,8 +86,25 @@ export const ZookeeperConversationPane = (props: {
     (props.selectionRanges?.otherSelections.length ?? 0) > 0
 
   useEffect(() => {
-    return () => localModelingRequest.current?.abort()
+    setLocalKclTurns([])
+    return () => localModelingRequest.current?.controller.abort()
   }, [controller])
+
+  function updateLocalKclTurn(turnId: number, activity: LocalKclActivity) {
+    setLocalKclTurns((turns) =>
+      turns.map((turn) =>
+        turn.id === turnId
+          ? {
+              ...turn,
+              activity,
+              ...(activity.status === 'running'
+                ? {}
+                : { completedAt: new Date() }),
+            }
+          : turn
+      )
+    )
+  }
 
   function retryLocalModeling() {
     void import('@src/lib/localKclEdit')
@@ -90,13 +113,14 @@ export const ZookeeperConversationPane = (props: {
   }
 
   function cancelLocalModeling() {
-    localModelingRequest.current?.abort()
+    const active = localModelingRequest.current
+    active?.controller.abort()
     localModelingRequest.current = null
-    setLocalKclActivity(undefined)
+    if (active) updateLocalKclTurn(active.turnId, { status: 'cancelled' })
   }
 
-  function showLocalModelingFailure(reason: string) {
-    setLocalKclActivity({ status: 'failed', reason })
+  function showLocalModelingFailure(turnId: number, reason: string) {
+    updateLocalKclTurn(turnId, { status: 'failed', reason })
     toast.error(reason)
   }
 
@@ -116,8 +140,20 @@ export const ZookeeperConversationPane = (props: {
       return
     }
 
+    const turnId = nextLocalKclTurnId.current++
+    setLocalKclTurns((turns) => [
+      ...turns,
+      {
+        id: turnId,
+        prompt,
+        startedAt: new Date(),
+        activity: { status: 'running', stage: 'selection' },
+      },
+    ])
+
     if (attachments.length > 0) {
       showLocalModelingFailure(
+        turnId,
         'Mini accepts text only. Remove attachments and retry.'
       )
       return
@@ -134,8 +170,7 @@ export const ZookeeperConversationPane = (props: {
       return undefined
     }
     const request = new AbortController()
-    localModelingRequest.current = request
-    setLocalKclActivity({ status: 'running', stage: 'selection' })
+    localModelingRequest.current = { controller: request, turnId }
     void (async () => {
       try {
         const { describeLocalKclSelection } = await import(
@@ -153,18 +188,24 @@ export const ZookeeperConversationPane = (props: {
         if (request.signal.aborted) return
         if (selection instanceof Error || selection === 'None') {
           if (route.fallbackToZookeeper && !getContextChange()) {
-            setLocalKclActivity(undefined)
+            setLocalKclTurns((turns) =>
+              turns.filter((turn) => turn.id !== turnId)
+            )
             controller.sendOrQueue(prompt, mode, attachments)
             return
           }
           showLocalModelingFailure(
+            turnId,
             selection instanceof Error
               ? selection.message
               : 'Select model geometry and try again.'
           )
           return
         }
-        setLocalKclActivity({ status: 'running', stage: 'generation' })
+        updateLocalKclTurn(turnId, {
+          status: 'running',
+          stage: 'generation',
+        })
         const { suggestLocalKclEdit } = await import('@src/lib/localKclEdit')
         const result = await suggestLocalKclEdit(
           { code: codeAtRequest, selection, prompt: route.prompt },
@@ -176,16 +217,21 @@ export const ZookeeperConversationPane = (props: {
           result.status === 'unsupported' &&
           !getContextChange()
         ) {
-          setLocalKclActivity(undefined)
+          setLocalKclTurns((turns) =>
+            turns.filter((turn) => turn.id !== turnId)
+          )
           controller.sendOrQueue(prompt, mode, attachments)
           return
         }
         if (request.signal.aborted) return
         if (result.status !== 'generated') {
-          showLocalModelingFailure(result.reason)
+          showLocalModelingFailure(turnId, result.reason)
           return
         }
-        setLocalKclActivity({ status: 'running', stage: 'application' })
+        updateLocalKclTurn(turnId, {
+          status: 'running',
+          stage: 'application',
+        })
         const { applyLocalKclAppend } = await import('@src/lib/localKclApply')
         const application = await applyLocalKclAppend(
           result.append,
@@ -195,18 +241,19 @@ export const ZookeeperConversationPane = (props: {
         )
         if (request.signal.aborted) return
         if (application.status === 'applied') {
-          setLocalKclActivity({ status: 'applied' })
+          updateLocalKclTurn(turnId, { status: 'applied' })
         } else {
-          showLocalModelingFailure(application.reason)
+          showLocalModelingFailure(turnId, application.reason)
         }
       } catch {
         if (!request.signal.aborted) {
           showLocalModelingFailure(
+            turnId,
             'The local model could not run. Check the connection and retry.'
           )
         }
       } finally {
-        if (localModelingRequest.current === request) {
+        if (localModelingRequest.current?.controller === request) {
           localModelingRequest.current = null
         }
       }
@@ -231,6 +278,19 @@ export const ZookeeperConversationPane = (props: {
   const conversationId = useSelector(actor, (snapshot) => {
     return snapshot.context.conversationId
   })
+  const lastConversationId = useRef<string | undefined>(undefined)
+  useEffect(() => {
+    if (!conversationId) return
+    if (
+      lastConversationId.current &&
+      lastConversationId.current !== conversationId
+    ) {
+      localModelingRequest.current?.controller.abort()
+      localModelingRequest.current = null
+      setLocalKclTurns([])
+    }
+    lastConversationId.current = conversationId
+  }, [conversationId])
   useEffect(() => {
     setRestoreRequestId(undefined)
   }, [controller, conversationId])
@@ -417,6 +477,7 @@ export const ZookeeperConversationPane = (props: {
         localPilotEnabled={localPilotEnabled}
         localKclReadiness={localKclReadiness}
         localKclActivity={localKclActivity}
+        localKclTurns={localKclTurns}
         onCancelLocalModeling={cancelLocalModeling}
         onRetryLocalModeling={retryLocalModeling}
         hasLocalSelection={hasLocalSelection}
@@ -433,6 +494,7 @@ export const ZookeeperConversationPane = (props: {
           setupFailed && conversationId !== undefined
             ? () => {
                 cancelLocalModeling()
+                setLocalKclTurns([])
                 void controller.startConversation().catch(reportRejection)
               }
             : undefined

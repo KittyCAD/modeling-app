@@ -1009,6 +1009,39 @@ describe('ZookeeperConversation', () => {
     )
   })
 
+  test('shows mini activity while Zookeeper is loading', () => {
+    render(
+      <ZookeeperConversation
+        isLoading={true}
+        contexts={[]}
+        onProcess={vi.fn()}
+        onCancel={vi.fn()}
+        onReconnect={vi.fn()}
+        needsReconnect={true}
+        hasPromptCompleted={true}
+        isProcessing={false}
+        queue={[]}
+        onRemoveFromQueue={vi.fn()}
+        onSteer={vi.fn()}
+        localPilotEnabled={true}
+        localKclReadiness={{ status: 'ready' }}
+        localKclActivity={{ status: 'running', stage: 'generation' }}
+        localKclTurns={[
+          {
+            id: 1,
+            prompt: 'Change this to blue',
+            startedAt: new Date(),
+            activity: { status: 'running', stage: 'generation' },
+          },
+        ]}
+      />
+    )
+    expect(screen.getByTestId('zookeeper-activity-card')).toHaveClass(
+      'zk-activity-card-running'
+    )
+    expect(screen.getByText('Mini is generating KCL.')).toBeVisible()
+  })
+
   test('waits for the model before sending a forced mini prompt', () => {
     const onProcess = vi.fn()
     const props: ZookeeperConversationProps = {
@@ -1056,7 +1089,7 @@ describe('ZookeeperConversation', () => {
     )
   })
 
-  test('shows a running mini edit and keeps its failure visible', () => {
+  test('shows mini work in the conversation with the Zookeeper activity style', () => {
     const onProcess = vi.fn()
     const onCancelLocalModeling = vi.fn()
     const props: ZookeeperConversationProps = {
@@ -1076,6 +1109,14 @@ describe('ZookeeperConversation', () => {
       localPilotEnabled: true,
       localKclReadiness: { status: 'ready' },
       localKclActivity: { status: 'running', stage: 'generation' },
+      localKclTurns: [
+        {
+          id: 1,
+          prompt: 'change the colour of this to blue',
+          startedAt: new Date('2026-12-15T12:00:00Z'),
+          activity: { status: 'running', stage: 'generation' },
+        },
+      ],
     }
     const { rerender } = render(<ZookeeperConversation {...props} />)
     const input = screen.getByTestId('ml-ephant-conversation-input')
@@ -1084,8 +1125,15 @@ describe('ZookeeperConversation', () => {
     fireEvent.change(input, {
       target: { value: 'mini: change the colour of this to blue' },
     })
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Mini generating KCL...'
+    expect(screen.getByRole('status')).toHaveTextContent('Mini ready')
+    expect(screen.getByTestId('ml-request-chat-bubble')).toHaveTextContent(
+      'change the colour of this to blue'
+    )
+    expect(screen.getByTestId('zookeeper-activity-card')).toHaveClass(
+      'zk-activity-card-running'
+    )
+    expect(screen.getByTestId('zookeeper-activity-card')).toHaveTextContent(
+      'Mini is generating KCL.'
     )
     expect(submit).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Cancel mini' }))
@@ -1098,13 +1146,79 @@ describe('ZookeeperConversation', () => {
           status: 'failed',
           reason: 'The CAD scene is disconnected.',
         }}
+        localKclTurns={[
+          {
+            id: 1,
+            prompt: 'change the colour of this to blue',
+            startedAt: new Date('2026-12-15T12:00:00Z'),
+            completedAt: new Date('2026-12-15T12:00:05Z'),
+            activity: {
+              status: 'failed',
+              reason: 'The CAD scene is disconnected.',
+            },
+          },
+        ]}
       />
     )
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Mini readyLast edit failed: The CAD scene is disconnected.'
+    expect(screen.getByRole('status')).toHaveTextContent('Mini ready')
+    expect(screen.getByTestId('zookeeper-activity-card')).not.toHaveClass(
+      'zk-activity-card-running'
+    )
+    expect(screen.getByTestId('ml-response-chat-bubble')).toHaveTextContent(
+      'Mini could not apply the edit: The CAD scene is disconnected.'
     )
     expect(submit).toBeEnabled()
     expect(onProcess).not.toHaveBeenCalled()
+  })
+
+  test('keeps mini and Zookeeper turns in submission order', () => {
+    const conversation: Conversation = {
+      exchanges: [
+        {
+          request: { type: 'user', content: 'Create the block' },
+          responses: [],
+          deltasAggregated: '',
+          startedAt: new Date('2026-12-15T12:00:00Z'),
+        },
+        {
+          request: { type: 'user', content: 'Add a hole' },
+          responses: [],
+          deltasAggregated: '',
+          startedAt: new Date('2026-12-15T12:02:00Z'),
+        },
+      ],
+    }
+    render(
+      <ZookeeperConversation
+        isLoading={false}
+        conversation={conversation}
+        contexts={[]}
+        onProcess={vi.fn()}
+        onCancel={vi.fn()}
+        onReconnect={vi.fn()}
+        needsReconnect={false}
+        hasPromptCompleted={true}
+        isProcessing={false}
+        queue={[]}
+        onRemoveFromQueue={vi.fn()}
+        onSteer={vi.fn()}
+        localKclTurns={[
+          {
+            id: 1,
+            prompt: 'Colour the block blue',
+            startedAt: new Date('2026-12-15T12:01:00Z'),
+            completedAt: new Date('2026-12-15T12:01:05Z'),
+            activity: { status: 'applied' },
+          },
+        ]}
+      />
+    )
+    expect(
+      screen
+        .getAllByTestId('ml-request-chat-bubble')
+        .map((bubble) => bubble.textContent)
+    ).toEqual(['Create the block', 'Colour the block blue', 'Add a hole'])
+    expect(screen.getByText('Mini updated the KCL and model.')).toBeVisible()
   })
 
   function rendersRequestBubbleThenDisplayResponse(
