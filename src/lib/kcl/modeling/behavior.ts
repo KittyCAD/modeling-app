@@ -1,7 +1,11 @@
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
+import type { ModelExportTarget } from '@src/lib/kcl/modeling/modelExportActions'
 import type { ComponentType } from 'react'
 import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
-import type { Editor } from '@src/lib/editors/registry/contract'
+import type {
+  Editor,
+  EditorViewInstance,
+} from '@src/lib/editors/registry/contract'
 import type { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
@@ -19,6 +23,7 @@ export interface ModelingSourceLocation {
 /** Resources lent to one behavior implementation; the view retains their lifetime. */
 export interface ModelingBehaviorContext {
   editor: Editor
+  view: EditorViewInstance
   sourceRunning: ReadonlySignal<boolean>
   scene: ReadonlySignal<KclSceneResource | undefined>
   settings: SettingsRegistryService
@@ -35,6 +40,7 @@ export interface ModelingBehaviorContext {
 export interface ModelingBehaviorPresentation {
   Component: ComponentType
   pickingEnabled: ReadonlySignal<boolean>
+  modelExportActions?: ModelExportTarget
   selectionActions?: ReadonlySignal<ModelingSelectionActions>
   attachCommands: (viewport: HTMLElement) => () => void
 }
