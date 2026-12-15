@@ -1,3 +1,5 @@
+import { previewCommand } from '@src/lib/openCascade/previewCommand'
+import { zookeeperCommandsFacet } from '@src/lib/zookeeper/registry/contract'
 import type { LocalModelingBackend } from '@src/lib/kcl/scene/open'
 import type { OpenCascadeInstance } from 'replicad-opencascadejs'
 import { computed } from '@preact/signals-core'
@@ -58,8 +60,12 @@ const extension = factory({
         )
       },
     })
+    const preview = previewCommand(() => settings.configuration.peek())
     return {
-      items: [contribute(executorCapabilityFacet, () => capability)],
+      items: [
+        contribute(executorCapabilityFacet, () => capability),
+        contribute(zookeeperCommandsFacet, () => preview),
+      ],
     }
   },
 })

@@ -62,6 +62,16 @@ Legacy `subtract2d` uses the outer boundary of each tool as a hole. Tools must b
 
 Solid extrusions, revolutions and planar sweeps use the selected planar face with all its inner loops. For example, extruding the ring leaves a through hole and selectable inner rims. Solid lofts require the same number of holes in each section. Each inner loop lofts to the corresponding loop in the next section, and the resulting solid cuts the bore. Surface operations require profiles without holes.
 
+## Trying a local Zookeeper preview
+
+Select OpenCascade in the project shell. On accounts with Zookeeper client commands enabled, try this in a new chat.
+
+> Use only search_client_commands and request_client_command. Find kcl.execute and stop if unavailable. Preview a self-contained KCL 3.0 box measuring 20 × 20 × 10 mm with a centered 3 mm radius through-hole. If its volume exceeds 3,600 mm³, increase the radius to 4 mm and run the preview again. Report both returned volumes. Leave the project unchanged and skip server-side CAD tools.
+
+The expected volumes are 3,717.257 and 3,497.345 mm³. In the Zookeeper WebSocket frames, look for two `client_command_request` messages for `kcl.execute` and two matching `client_command_response` messages. The browser sends diagnostics and counts alongside the volume. Execution errors appear in the result even when the command transport succeeded.
+
+Each request runs up to 48 KiB of source as an isolated `main.kcl`. The worker has 90 seconds to load and 30 seconds to evaluate. It cannot read project files or update the viewport. Switching engines withdraws the command and cancels pending work. The Zookeeper conversation still runs remotely. Asking it to use only this tool cannot prevent the service from calling its own validation, snapshot or export tools.
+
 ## Corpus bench
 
 Build the usual ZDS KCL WASM package and point the integration test at a checkout of [kcl-corpus](https://github.com/KittyCAD/kcl-corpus).

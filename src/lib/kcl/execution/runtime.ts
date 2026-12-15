@@ -34,7 +34,7 @@ import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { createNativeContext } from '@src/lib/wasmRuntime'
 
-type NativeEngine = Pick<
+export type NativeEngine = Pick<
   ConnectionManager,
   | 'engineSessionId'
   | 'geometryOnly'

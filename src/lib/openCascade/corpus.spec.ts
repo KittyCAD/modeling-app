@@ -1,3 +1,5 @@
+import { previewKcl } from '@src/lib/openCascade/preview'
+import { zookeeperCommandsFacet } from '@src/lib/zookeeper/registry/contract'
 import {
   sharedCircles,
   splitCircles,
@@ -3863,3 +3865,71 @@ body = extrude(r, length = 2mm)`
     expect(hits).toEqual([x])
   }
 )
+
+it('validates a revised through-hole locally after a failed candidate', async () => {
+  const wasm = await loadAndInitialiseWasmInstance(
+    'rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm'
+  )
+  const oc = await loadOpenCascade()
+  const config = JSON.stringify(
+    jsAppSettings(createTestSettings().current.peek())
+  )
+  const run = (source: string) => previewKcl(source, oc, config, () => {}, wasm)
+  const source = `@settings(kclVersion = 3.0, defaultLengthUnit = mm)
+s = sketch(on = XY) {
+ a = line(start = [-10mm,-10mm], end = [10mm,-10mm])
+ b = line(start = [10mm,-10mm], end = [10mm,10mm])
+ c = line(start = [10mm,10mm], end = [-10mm,10mm])
+ d = line(start = [-10mm,10mm], end = [-10mm,-10mm])
+}
+base = extrude(region(segments = [s.a,s.b,s.c,s.d]), length = 10mm)
+t = sketch(on = XY) {
+ rim = circle(center = [0mm,0mm], start = [3mm,0mm])
+}
+tool = extrude(region(segments = [t.rim]), length = 12mm)
+part = subtract(base, tools = [tool])`
+  const failed = await run(
+    source.replace('tools = [tool]', 'tools = [missingTool]')
+  )
+  expect(failed.status).toBe('error')
+  expect(failed.diagnostics.join(' ')).toContain('missingTool')
+  for (const radius of [3, 4]) {
+    const result = await run(source.replace('3mm', radius + 'mm'))
+    expect(result).toMatchObject({
+      status: 'success',
+      geometry: { bodies: 1, faces: 7, edges: 14 },
+    })
+    expect(result.geometry?.volumeMm3).toBeCloseTo(
+      (400 - Math.PI * radius ** 2) * 10,
+      6
+    )
+  }
+})
+
+it('offers Zookeeper local previews only while OpenCascade is selected', async () => {
+  const registry = new Registry()
+  const settings = createTestSettings()
+  const settle = () =>
+    waitForProjectShellSettled(registry, new AbortController().signal)
+  try {
+    await registry.configure([
+      kclEditorsExtension,
+      editorsExtension,
+      executorsExtension,
+      openCascade,
+      provide(settingsService, settings),
+    ])
+    const commands = () =>
+      registry.get(zookeeperCommandsFacet).map((c) => c.definition.id)
+    await settle()
+    expect(commands()).not.toContain('kcl.execute')
+    settings.current.peek().modeling.kclEngine.user = 'opencascade'
+    await settle()
+    expect(commands()).toContain('kcl.execute')
+    settings.current.peek().modeling.kclEngine.user = 'zoo'
+    await settle()
+    expect(commands()).not.toContain('kcl.execute')
+  } finally {
+    await registry.dispose()
+  }
+})

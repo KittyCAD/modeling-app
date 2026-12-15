@@ -37,6 +37,7 @@ const wasmCapabilities = [
       'src/lang/lsp/worker.ts',
       'src/lib/rustContext/index.ts',
       'src/lib/kcl/execution/runtime.ts',
+      'src/lib/kcl/execution/isolated.ts',
       'src/lib/exceptions.ts',
     ],
     message:
