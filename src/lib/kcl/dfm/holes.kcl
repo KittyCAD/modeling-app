@@ -1,0 +1,12 @@
+@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  rim = circle(center = [0mm, 0mm], start = [20mm, 0mm])
+}
+blank = extrude(region(segments = [profile.rim]), length = 10mm)
+bores = sketch(on = XY) {
+  left = circle(center = [-8mm, 0mm], start = [-5mm, 0mm])
+  right = circle(center = [8mm, 0mm], start = [11mm, 0mm])
+}
+blind = extrude(region(segments = [bores.left]), length = 5mm)
+through = extrude(region(segments = [bores.right]), length = 12mm)
+part = subtract(blank, tools = [blind, through])

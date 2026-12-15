@@ -1,3 +1,4 @@
+import { dfmPlugin } from '@src/lib/kcl/dfm/registry'
 import { createDebugEditorView } from '@src/lib/kcl/debug/editorView'
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
@@ -152,15 +153,19 @@ export const kclEditorsExtension = factory({
       nativeSettings,
       readTheme,
     })
-    const drawingsView = defineDrawingsView({
+    const geometryInputs = {
       capability: execution.capability,
       getExecutors: () => executorsInput.executorsService.required(),
       getSettings: () => settingsInput.settingsService.required(),
       getWasm,
       getToken: () => auth.authService.current.value?.token.peek(),
       nativeSettings,
+    }
+    const drawingsView = defineDrawingsView({
+      ...geometryInputs,
       attachRender: render.attach,
     })
+    const dfm = dfmPlugin(geometryInputs)
     const debug = createDebugEditorView(
       () =>
         settingsInput.settingsService.current.value?.current.value.debug
@@ -375,6 +380,8 @@ export const kclEditorsExtension = factory({
     })
     return {
       items: [
+        ...dfm.items,
+        ...dfm.zoo,
         contribute(editorTabIndicatorsFacet, () => freshness.indicator),
         contribute(
           modelingInteractionViewsFacet,

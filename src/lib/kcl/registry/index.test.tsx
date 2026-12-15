@@ -1,3 +1,4 @@
+import { waitForProjectShellSettled } from '@src/lib/projectSession/next/feature'
 import { createActor } from 'xstate'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
 import { MachineManager } from '@src/lib/MachineManager'
@@ -16,7 +17,7 @@ import { fileOperationsService } from '@src/registry/contracts/fileOperations'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { signal } from '@preact/signals-core'
 import '@src/lib/projectSession/next/testFeature'
-import { factory, contribute, provide, Registry, slot } from 'plankton'
+import { factory, contribute, provide, Registry, slot, plugins } from 'plankton'
 import editorsExtension from '@src/lib/editors/registry'
 import {
   editorsService,
@@ -38,7 +39,8 @@ import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import type { ModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
-import { openKclScene } from '@src/lib/kcl/scene/open'
+import * as platform from '@src/lib/isDesktop'
+import { openKclScene, openKclGeometryExecution } from '@src/lib/kcl/scene/open'
 import { initialiseWasm } from '@src/lang/wasmUtils'
 import {
   readKclFileExtensions,
@@ -50,6 +52,7 @@ import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, expect, it, vi } from 'vitest'
 import {
+  createTestKclRuntime,
   createTestKclScene,
   createTestSettings,
 } from '@src/lib/kcl/testFixtures'
@@ -117,7 +120,10 @@ vi.mock('@src/lib/kcl/machine/host', () => ({
 vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
   LocalWebGPUSceneView: () => null,
 }))
-vi.mock('@src/lib/kcl/scene/open', () => ({ openKclScene: vi.fn() }))
+vi.mock('@src/lib/kcl/scene/open', () => ({
+  openKclScene: vi.fn(),
+  openKclGeometryExecution: vi.fn(),
+}))
 vi.mock('@src/lib/kcl/execution/nativeInputs', () => ({
   readKclVersion: vi.fn(async () => '3.0'),
   readKclFileExtensions: vi.fn(async () => ['kcl']),
@@ -909,6 +915,75 @@ it('keeps a view’s chosen behavior while new views use the newly contributed i
       expect(replacement.dispose).toHaveBeenCalledOnce()
     })
   } finally {
+    await registry.dispose()
+  }
+})
+
+it('exports a private Rhino snapshot only on Analyze and releases the geometry session before inspection', async () => {
+  vi.spyOn(platform, 'isDesktop').mockReturnValue(true)
+  const registry = new Registry()
+  const runtime = createTestKclRuntime()
+  const bytes = Uint8Array.of(0, 128, 255)
+  runtime.exportModel.mockResolvedValue([{ name: 'part.3dm', contents: bytes }])
+  const dispose = vi.fn(async () => {})
+  vi.mocked(openKclGeometryExecution).mockResolvedValue({
+    presentation: 'geometry-only',
+    runtime,
+    dispose,
+    isConnected: () => true,
+  })
+  const invoke = vi.fn(async () => ({
+    ok: false,
+    error: 'Fixture stopped after export',
+  }))
+  try {
+    await registry.configure([
+      testCommands,
+      testKeymap,
+      userFeaturesExtension,
+      editorsExtension,
+      executorsExtension,
+      kclExtension,
+      provide(fileOperationsService, testFileOperations),
+      provide(settingsService, createTestSettings()),
+      contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {})),
+    ])
+    await waitForProjectShellSettled(registry, new AbortController().signal)
+    const plugin = registry.get(plugins).find((plugin) => plugin.id === 'dfm')
+    if (!plugin) return expect.fail('Missing desktop DfM plugin')
+    const controller = registry.required(plugin.service)
+    await controller.enable()
+    const editors = registry.required(editorsService)
+    const editor = requireSuccess(
+      editors.createEditor('@settings(kclVersion = 3.0)\nanswer = 42')
+    )
+    requireSuccess(editors.setLanguage(editor.id, 'kcl'))
+    const instance = requireSuccess(editors.createView(editor, 'kcl.dfm'))
+    const binding = editors.viewState(instance).peek().binding
+    if (binding.type !== 'ready') return expect.fail('DfM failed to bind')
+    const mounted = render(
+      <binding.Component editor={editor} instance={instance} active />
+    )
+    expect(runtime.execute).not.toHaveBeenCalled()
+    vi.stubGlobal('electron', { pluginIpc: { invoke } })
+    fireEvent.click(screen.getByRole('button', { name: 'Analyze' }))
+    expect((await screen.findByRole('alert')).textContent).toContain(
+      'Fixture stopped after export'
+    )
+    expect(runtime.exportModel).toHaveBeenCalledWith(
+      expect.objectContaining({ type: 'rhino', units: 'mm' })
+    )
+    expect(dispose).toHaveBeenCalledBefore(invoke)
+    expect(invoke).toHaveBeenCalledWith(
+      'plugin:dfm:analyze',
+      expect.objectContaining({ bytes })
+    )
+    mounted.unmount()
+    requireSuccess(editors.setView(instance.id, 'editors.code'))
+    await controller.disable()
+    expect(registry.required(executorsService).executors.value).toHaveLength(0)
+  } finally {
+    vi.unstubAllGlobals()
     await registry.dispose()
   }
 })
