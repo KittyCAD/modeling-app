@@ -135,7 +135,11 @@ export async function openMachineTestView(
   view.context.executor = {
     ...view.context.executor,
     output: signal(
-      createExecutorOutput({ contents: code, src: '/main.kcl', running: false })
+      createExecutorOutput({
+        contents: code,
+        src: '/main.kcl',
+        running: false,
+      })
     ),
   }
   const preferences = createScenePresentationPreferences(

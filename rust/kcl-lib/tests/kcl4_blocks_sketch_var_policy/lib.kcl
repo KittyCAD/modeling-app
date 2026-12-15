@@ -1,0 +1,8 @@
+@settings(experimentalFeatures = deny)
+
+fn save(body: Block) { return body }
+export fn make() {
+  return save() {
+    p = point(at = [var, 0mm])
+  }
+}
