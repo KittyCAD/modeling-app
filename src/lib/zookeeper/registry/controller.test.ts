@@ -448,7 +448,9 @@ describe('Zookeeper session controller', () => {
     vi.spyOn(fsZds, 'join').mockImplementation((...parts) =>
       posix.join(...parts)
     )
-    vi.spyOn(fsZds, 'relative').mockImplementation(posix.relative)
+    vi.spyOn(fsZds, 'relative').mockImplementation((from, to) =>
+      posix.relative(from, to)
+    )
     const h = createHarness({
       cloudProjectId: 'remote-one',
       actorState: 'ready-await',
