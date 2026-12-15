@@ -1373,6 +1373,7 @@ test(
   'ZooKeeper locks editing across file navigation until the turn ends',
   { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ context, page }, testInfo) => {
+    await page.setViewportSize({ width: 1280, height: 960 })
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
     remote.project.files['part.kcl'] =

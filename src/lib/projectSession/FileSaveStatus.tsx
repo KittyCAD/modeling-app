@@ -2,6 +2,7 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { KclManager } from '@src/lang/KclManager'
 import type { ProjectStorage } from '@src/lib/projectSession/storage'
+import { getUserEditAvailability } from '@src/lib/zookeeper/projectEditAvailability'
 import { reportRejection, trap } from '@src/lib/trap'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import type { ReactNode } from 'react'
@@ -39,7 +40,8 @@ export function FileSaveStatus({
   if (!path) return null
   const editor = project.value?.executingEditor.value
   const storage = storageFor(path)
-  const availability = storage.writeAvailability.value
+  const writeAvailability = storage.writeAvailability.value
+  const availability = getUserEditAvailability(writeAvailability, path)
   const status =
     storage.saveState?.value ??
     (editor ? { state: editor.saveState.value } : undefined)
@@ -52,7 +54,7 @@ export function FileSaveStatus({
     message = (
       <>
         {availability.reason}
-        {readOnlyAction}
+        {!writeAvailability.writable && readOnlyAction}
       </>
     )
   } else if (status?.state === 'saving') {

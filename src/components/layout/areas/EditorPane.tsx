@@ -1,5 +1,8 @@
-import { isZooKeeperEditingLocked } from '@src/lib/zookeeper/zookeeperPromptState'
-import { useProjectEditingLocked } from '@src/lib/zookeeper/useProjectEditingLocked'
+import { getUserEditAvailability } from '@src/lib/zookeeper/projectEditAvailability'
+import {
+  useProjectEditingLocked,
+  useProjectEditorReadOnly,
+} from '@src/lib/zookeeper/useProjectEditingLocked'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { markdown } from '@codemirror/lang-markdown'
 import { python } from '@codemirror/lang-python'
@@ -89,15 +92,7 @@ export const EditorPane = (props: AreaTypeComponentProps) => {
 export const EditorPaneContents = () => {
   useSignals()
   const { kclManager } = useSingletons()
-  const app = useApp()
-  const project = app.projectSignal.value
-  const editingLocked = useProjectEditingLocked()
-  const readOnly =
-    editingLocked ||
-    (project
-      ? !app.projectSession.storageFor(project.path).writeAvailability.value
-          .writable
-      : false)
+  const readOnly = useProjectEditorReadOnly()
   const activeTextFile = activeTextFileSignal.value
   const { isFileLoading } = useContext(RouteProviderContext)
   const loading = isFileLoading || activeTextFile?.status === 'loading'
@@ -224,10 +219,10 @@ function TextFileEditor({
           textReadOnlyCompartment.of([]),
           EditorState.transactionFilter.of((transaction) =>
             transaction.docChanged &&
-            (isZooKeeperEditingLocked(app.projectSignal.peek()?.path) ||
-              !app.projectSession
-                .storageFor(activeTextFile.path)
-                .writeAvailability.peek().writable)
+            !getUserEditAvailability(
+              projectSession.storageFor(path).writeAvailability.peek(),
+              app.projectSignal.peek()?.path
+            ).writable
               ? []
               : transaction
           ),

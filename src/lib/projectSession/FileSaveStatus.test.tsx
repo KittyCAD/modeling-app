@@ -1,6 +1,7 @@
 import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { updateZooKeeperProjectActivity } from '@src/lib/zookeeper/zookeeperPromptState'
 import type { ProjectWriteAvailability } from '@src/lib/projectSession/storage'
 
 const editor = {
@@ -88,6 +89,33 @@ describe('project save status', () => {
       expect(screen.queryByRole('button')).not.toBeInTheDocument()
     }
   )
+
+  it('shows a temporary user edit lock without changing project write access', () => {
+    const { container } = render(
+      <FileSaveStatus {...props} readOnlyAction={<button>Duplicate</button>} />
+    )
+    act(() => updateZooKeeperProjectActivity('/project', true))
+    try {
+      expect(screen.getByRole('status')).toHaveTextContent(
+        'View-only while Zookeeper is working'
+      )
+      expect(writeAvailability.value).toEqual({ writable: true })
+      expect(screen.queryByRole('button', { name: 'Duplicate' })).toBeNull()
+
+      act(() => {
+        writeAvailability.value = { writable: false, reason: 'Offline' }
+      })
+      expect(screen.getByRole('status')).toHaveTextContent('Offline')
+      expect(screen.getByRole('button', { name: 'Duplicate' })).toBeVisible()
+
+      act(() => {
+        writeAvailability.value = { writable: true }
+      })
+    } finally {
+      act(() => updateZooKeeperProjectActivity('/project', false))
+    }
+    expect(container).toBeEmptyDOMElement()
+  })
 
   it('removes the previous project status when the project closes', () => {
     saveState.value = { state: 'failed' }

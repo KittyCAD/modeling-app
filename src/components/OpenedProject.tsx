@@ -1,4 +1,4 @@
-import { useProjectEditingLocked } from '@src/lib/zookeeper/useProjectEditingLocked'
+import { useProjectEditorReadOnly } from '@src/lib/zookeeper/useProjectEditingLocked'
 import { EditorState } from '@codemirror/state'
 import { EditorView } from '@codemirror/view'
 import { useSignalEffect } from '@preact/signals-react'
@@ -57,14 +57,7 @@ export function OpenedProject() {
   }, [app.fileOperations])
   const { auth, billing, settings, layout, project, registry } = app
   const { kclManager } = useSingletons()
-  const editingLocked = useProjectEditingLocked()
-  const readOnly =
-    editingLocked ||
-    Boolean(
-      project &&
-        !app.projectSession.storageFor(project.path).writeAvailability.value
-          .writable
-    )
+  const readOnly = useProjectEditorReadOnly()
   const editorPath = kclManager.path
   useEffect(() => {
     kclManager.editorView.dispatch({
@@ -190,14 +183,6 @@ export function OpenedProject() {
       <div className="relative flex flex-1 flex-col">
         <div className="relative flex items-center flex-col">
           <LegacyAppHeader />
-          {editingLocked && (
-            <div
-              role="status"
-              className="bg-2 w-full px-3 py-1 text-center text-xs"
-            >
-              View-only while Zookeeper is working
-            </div>
-          )}
         </div>
         <ModalContainer enterTimeout={0} exitTimeout={0} />
         <section className="pointer-events-auto flex-1">
