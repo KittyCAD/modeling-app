@@ -1,7 +1,8 @@
+import type { ClientCommand } from '@src/lib/zookeeper/clientCommands'
 import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { ProjectConversationSummary } from '@src/lib/zookeeper/registry/projectConversations'
-import { contract, service } from 'plankton'
+import { Facet, contract, service } from 'plankton'
 
 export const ZOOKEEPER_PROJECT_DRAWER = 'zookeeper.projectDrawer'
 
@@ -47,3 +48,8 @@ export const { zookeeperHomeService } = zookeeperHomeContract
 export const zookeeperQuickPromptService = service<{
   openWithPrompt: (file: string, prompt: string) => Promise<void>
 }>('zookeeper.quickPrompt')
+
+export const zookeeperCommandsFacet = new Facet(
+  'zookeeper.commands',
+  (commands: readonly ClientCommand[]) => commands
+)

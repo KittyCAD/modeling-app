@@ -1,3 +1,5 @@
+import { observe } from '@src/registry/inputs'
+import type { ClientCommand } from '@src/lib/zookeeper/clientCommands'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { Spinner } from '@src/components/Spinner'
@@ -89,6 +91,7 @@ import {
 import {
   ZOOKEEPER_PROJECT_DRAWER,
   zookeeperHomeService,
+  zookeeperCommandsFacet,
   zookeeperQuickPromptService,
   conversationKey,
   type PreparingQuickPrompt,
@@ -143,6 +146,7 @@ type ZookeeperRuntimeServices = {
   auth: ReadonlySignal<AuthRegistryService | undefined>
   billing: ReadonlySignal<BillingRegistryService | undefined>
   fileOperations: ReadonlySignal<FileOperationsRegistryService | undefined>
+  commands?: ReadonlySignal<readonly ClientCommand[]>
   libraryProjects?: ReadonlySignal<readonly HomeProjectEntry[]>
   projectSession: ReadonlySignal<ProjectSessionService | undefined>
   settings: ReadonlySignal<SettingsRegistryService | undefined>
@@ -537,6 +541,7 @@ export function createZookeeperRuntime(
           ),
           fileOperations,
           libraryProjects: services.libraryProjects,
+          commands: services.commands,
           kclManager: next.kclManager,
           project: currentZdsProject,
           projectId: next.projectId,
@@ -806,6 +811,7 @@ export function ZookeeperPaneOutlet({
 }
 export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
   dependencies: {
+    commands: observe(zookeeperCommandsFacet),
     auth: authObservations,
     layout: layoutObservations,
     router: routerObservations,
@@ -817,6 +823,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
   },
   key: 'zookeeper.runtime',
   create: ({
+    commands,
     auth: authInputs,
     layout: layoutInputs,
     router: routerInputs,
@@ -848,6 +855,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       fileOperations: computed(
         () => fileOperationsInputs.fileOperationsService.current.value
       ),
+      commands,
       libraryProjects,
       projectSession: computed(
         () => projectSessionInputs.projectSession.current.value

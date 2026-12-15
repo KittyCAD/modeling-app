@@ -1,3 +1,7 @@
+import {
+  createClientCommands,
+  type ClientCommand,
+} from '@src/lib/zookeeper/clientCommands'
 import type { KclMigrationRequest } from '@kittycad/lib'
 import {
   computed,
@@ -88,6 +92,7 @@ export interface ZookeeperSessionControllerDependencies {
   billing: BillingRegistryService
   conversationStore: ZookeeperConversationStore
   fileOperations: FileOperationsRegistryService
+  commands?: ReadonlySignal<readonly ClientCommand[]>
   libraryProjects?: ReadonlySignal<readonly HomeProjectEntry[]>
   kclManager: ZookeeperSessionEditor
   project: ReadonlySignal<ZDSProject | undefined>
@@ -332,13 +337,16 @@ class SessionController implements ZookeeperSessionController {
         fileNames: {},
       }
     }
-    const clientCommands = deps.libraryProjects
+    const references = deps.libraryProjects
       ? createProjectReferenceCommands({
           entries: deps.libraryProjects,
           fileOperations: deps.fileOperations,
-          getApiToken: () => this.apiToken,
         })
-      : undefined
+      : []
+    const clientCommands = createClientCommands(
+      computed(() => [...references, ...(deps.commands?.value ?? [])]),
+      () => this.apiToken
+    )
     this.actor = createZookeeperManagerActor(
       deps.apiToken,
       clientCommands,

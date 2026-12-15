@@ -1,3 +1,4 @@
+import { createClientCommands } from '@src/lib/zookeeper/clientCommands'
 import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -94,11 +95,15 @@ function fixture(
     writeFile: vi.fn(),
   } as unknown as FileOperationsRegistryService
   const { sent, ws } = makeSocket()
-  const commands = createProjectReferenceCommands({
-    entries,
-    fileOperations: options.fileOperations ?? fileOperations,
-    getApiToken: options.getApiToken ?? (() => 'token'),
-  })
+  const commands = createClientCommands(
+    signal(
+      createProjectReferenceCommands({
+        entries,
+        fileOperations: options.fileOperations ?? fileOperations,
+      })
+    ),
+    options.getApiToken ?? (() => 'token')
+  )
   let nextRequest = 0
   async function request(
     commandId: string,
