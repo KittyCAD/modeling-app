@@ -46,6 +46,7 @@ const extension = factory({
     )({
       id: 'markdown.preview',
       label: 'Markdown',
+      icon: 'file',
       matches: '.md',
       Component: ({ context }) =>
         createElement(MarkdownPreview, { executor: context.executor }),

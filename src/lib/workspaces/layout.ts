@@ -26,65 +26,69 @@ const area = Schema.Struct({
   areaId: id,
   scope: Schema.Literal('global', 'project', 'file'),
 })
-type Node =
-  | typeof area.Type
-  | {
-      readonly kind: 'split'
-      readonly id: string
-      readonly sizes: readonly number[]
-      readonly children: readonly Node[]
-    }
-  | {
-      readonly kind: 'panes'
-      readonly id: string
-      readonly sizes: readonly number[]
-      readonly children: readonly Node[]
-      readonly open: readonly string[]
-    }
-const node: Schema.Schema<Node> = Schema.suspend(() =>
-  Schema.Union(
-    area,
-    Schema.Struct({
-      kind: Schema.Literal('split'),
-      id,
-      sizes,
-      children: Schema.Array(node),
-    }),
-    Schema.Struct({
-      kind: Schema.Literal('panes'),
-      id,
-      sizes,
-      children: Schema.Array(node),
-      open: Schema.Array(id),
-    })
-  )
-)
-const document = Schema.Struct({
-  version: Schema.Literal(1),
-  defaultVersion: Schema.Int,
-  workspace: id,
-  root: node,
-})
-
-/** Presets supply presentation. Only the tree of bindings and mutable geometry is saved. */
+const leaf = Schema.Struct({ ...area.fields, collapsed: Schema.Boolean })
+export type LayoutLeaf = typeof leaf.Type
+/** Weights stay paired with every child, including collapsed Areas. */
 export type Layout =
   | LayoutLeaf
   | {
       kind: 'split'
       id: string
       direction: 'horizontal' | 'vertical'
-      sizes: number[]
-      children: Layout[]
+      sizes: readonly number[]
+      children: readonly Layout[]
+    }
+const node: Schema.Schema<Layout> = Schema.suspend(() =>
+  Schema.Union(
+    leaf,
+    Schema.Struct({
+      kind: Schema.Literal('split'),
+      id,
+      sizes,
+      direction: Schema.Literal('horizontal', 'vertical'),
+      children: Schema.Array(node),
+    })
+  )
+)
+
+type V1Node =
+  | typeof area.Type
+  | {
+      readonly kind: 'split'
+      readonly id: string
+      readonly sizes: readonly number[]
+      readonly children: readonly V1Node[]
     }
   | {
-      kind: 'panes'
-      id: string
-      side: 'left' | 'right'
-      sizes: number[]
-      open: string[]
-      children: LayoutLeaf[]
+      readonly kind: 'panes'
+      readonly id: string
+      readonly sizes: readonly number[]
+      readonly children: readonly V1Node[]
+      readonly open: readonly string[]
     }
-type LayoutLeaf = typeof area.Type & { label: string; icon: CustomIconName }
+const v1Node: Schema.Schema<V1Node> = Schema.suspend(() =>
+  Schema.Union(
+    area,
+    Schema.Struct({
+      kind: Schema.Literal('split'),
+      id,
+      sizes,
+      children: Schema.Array(v1Node),
+    }),
+    Schema.Struct({
+      kind: Schema.Literal('panes'),
+      id,
+      sizes,
+      children: Schema.Array(v1Node),
+      open: Schema.Array(id),
+    })
+  )
+)
+const metadata = { defaultVersion: Schema.Int, workspace: id }
+const document = Schema.Union(
+  Schema.Struct({ ...metadata, version: Schema.Literal(1), root: v1Node }),
+  Schema.Struct({ ...metadata, version: Schema.Literal(2), root: node })
+)
 type Bindings = readonly Pick<AreaContribution, 'id' | 'scope'>[]
 function knownAreas(layout: Layout, areas?: Bindings): boolean {
   return layout.kind === 'area'
@@ -92,23 +96,7 @@ function knownAreas(layout: Layout, areas?: Bindings): boolean {
         areas.some((a) => a.id === layout.areaId && a.scope === layout.scope)
     : layout.children.every((c) => knownAreas(c, areas))
 }
-function snapshot(layout: Layout): Node {
-  if (layout.kind === 'area')
-    return {
-      kind: 'area',
-      id: layout.id,
-      areaId: layout.areaId,
-      scope: layout.scope,
-    }
-  const base = {
-    id: layout.id,
-    sizes: layout.sizes,
-    children: layout.children.map(snapshot),
-  }
-  return layout.kind === 'split'
-    ? { ...base, kind: 'split' }
-    : { ...base, kind: 'panes', open: layout.open }
-}
+
 const formerIds: Record<string, string> = {
   modeling: 'kcl.modeling',
   codeEditor: 'editors.code',
@@ -118,7 +106,7 @@ const formerIds: Record<string, string> = {
   logs: 'kcl.logs',
   debug: 'kcl.debug',
 }
-function migrateV6(layout: LegacyLayout): Node {
+function migrateV6(layout: LegacyLayout): V1Node {
   if (layout.type === LayoutType.Simple)
     return {
       kind: 'area',
@@ -142,50 +130,73 @@ function migrateV6(layout: LegacyLayout): Node {
         open: layout.activeIndices.map((i) => layout.children[i].id),
       }
 }
-// Older presets split Feature Tree into operations and an unimplemented Bodies placeholder.
-function restore(layout: Layout, saved: Node): boolean {
-  if (layout.id !== saved.id) return false
+/** Only v1 indexed sizes by the order in which panes were opened. */
+function migrateV1(
+  layout: Layout,
+  saved: V1Node,
+  collapsed = false
+): Layout | undefined {
+  if (layout.id !== saved.id) return
   if (layout.kind === 'area') {
     if (
       saved.kind === 'split' &&
       saved.id === 'feature-tree' &&
       saved.children.length === 2 &&
       saved.children[1].kind === 'area' &&
-      saved.children[1].areaId === 'bodies' &&
-      saved.children[0].kind === 'area'
+      saved.children[1].areaId === 'bodies'
     )
       saved = saved.children[0]
+    if (
+      saved.kind !== 'area' ||
+      saved.scope !== layout.scope ||
+      (formerIds[saved.areaId] ?? saved.areaId) !== layout.areaId
+    )
+      return
+    return { ...layout, collapsed }
+  }
+  if (saved.kind === 'area' || layout.children.length !== saved.children.length)
+    return
+  const open =
+    saved.kind === 'panes' ? saved.open : saved.children.map((c) => c.id)
+  if (
+    new Set(open).size !== open.length ||
+    open.length !== saved.sizes.length ||
+    !open.every((id) => layout.children.some((c) => c.id === id)) ||
+    (open.length && !saved.sizes.some((n) => n > 0))
+  )
+    return
+  const children: Layout[] = []
+  const weights: number[] = []
+  for (const [i, child] of layout.children.entries()) {
+    const index = open.indexOf(child.id)
+    const next = migrateV1(child, saved.children[i], index < 0)
+    if (!next) return
+    children.push(next)
+    weights.push(saved.sizes[index] ?? layout.sizes[i])
+  }
+  return { ...layout, children, sizes: weights }
+}
+
+function fitsPreset(layout: Layout, saved: Layout, areas?: Bindings): boolean {
+  if (layout.id !== saved.id) return false
+  if (layout.kind === 'area')
     return (
       saved.kind === 'area' &&
-      layout.scope === saved.scope &&
-      (formerIds[saved.areaId] ?? saved.areaId) === layout.areaId
+      saved.scope === layout.scope &&
+      (areas ? knownAreas(saved, areas) : saved.areaId === layout.areaId)
     )
-  }
-  if (
-    saved.kind === 'area' ||
-    layout.kind !== saved.kind ||
-    layout.children.length !== saved.children.length
-  )
-    return false
-  if (!layout.children.every((c, i) => restore(c, saved.children[i])))
-    return false
-  if (layout.kind === 'panes' && saved.kind === 'panes') {
-    if (
-      new Set(saved.open).size !== saved.open.length ||
-      !saved.open.every((id) => layout.children.some((c) => c.id === id))
+  return (
+    saved.kind === 'split' &&
+    layout.direction === saved.direction &&
+    layout.children.length === saved.children.length &&
+    saved.sizes.length === layout.children.length &&
+    saved.sizes.some((n) => n > 0) &&
+    layout.children.every((child, i) =>
+      fitsPreset(child, saved.children[i], areas)
     )
-      return false
-    layout.open = [...saved.open]
-  }
-  if (
-    saved.sizes.length !==
-    (layout.kind === 'panes' ? layout.open.length : layout.children.length)
   )
-    return false
-  if (saved.sizes.length && !saved.sizes.some((size) => size > 0)) return false
-  layout.sizes = [...saved.sizes]
-  return true
 }
+
 export function createArrangement(
   workspace: Workspace,
   legacy?: LegacyLayout,
@@ -198,18 +209,19 @@ export function createArrangement(
   try {
     storage ??= window.localStorage
     const raw = storage.getItem(key)
-    const candidate = structuredClone(layout)
     if (raw !== null) {
       const parsed = Schema.decodeUnknownSync(document)(JSON.parse(raw))
+      const candidate =
+        parsed.version === 1 ? migrateV1(layout, parsed.root) : parsed.root
       if (
         parsed.workspace === workspace.id &&
         parsed.defaultVersion === workspace.defaultVersion &&
-        restore(candidate, parsed.root)
+        candidate &&
+        fitsPreset(layout, candidate, areas)
       )
         layout = candidate
       else writable = false
-    } else if (legacy && restore(candidate, migrateV6(legacy)))
-      layout = candidate
+    } else if (legacy) layout = migrateV1(layout, migrateV6(legacy)) ?? layout
   } catch {
     writable = false
   }
@@ -222,10 +234,10 @@ export function createArrangement(
         storage.setItem(
           key,
           JSON.stringify({
-            version: 1,
+            version: 2,
             workspace: workspace.id,
             defaultVersion: workspace.defaultVersion,
-            root: snapshot(next),
+            root: next,
           })
         )
       } catch {
@@ -234,35 +246,29 @@ export function createArrangement(
     },
   }
 }
-export function togglePane(
+
+export function leaves(root: Layout): LayoutLeaf[] {
+  return root.kind === 'area' ? [root] : root.children.flatMap(leaves)
+}
+
+export function updateLayout(
   root: Layout,
   id: string,
-  single: boolean,
-  forceOpen = false
+  change: (node: Layout) => Layout
 ): Layout {
+  if (root.id === id) return change(root)
   if (root.kind === 'area') return root
-  if (root.kind === 'split')
-    return {
-      ...root,
-      children: root.children.map((child) =>
-        togglePane(child, id, single, forceOpen)
-      ),
-    }
-  if (!root.children.some((child) => child.id === id)) return root
-  const expanded = root.open.includes(id)
-  if (expanded && forceOpen) return root
-  const open = expanded
-    ? root.open.filter((key) => key !== id)
-    : single
-      ? [id]
-      : [...root.open, id]
-  const weights = open.map(
-    (key) => root.sizes[root.open.indexOf(key)] ?? 100 / (root.open.length || 1)
-  )
-  const total = weights.reduce((a, b) => a + b, 0)
   return {
     ...root,
-    open,
-    sizes: weights.map((n) => (total ? (100 * n) / total : 100 / open.length)),
+    children: root.children.map((child) => updateLayout(child, id, change)),
   }
+}
+
+export function revealArea(root: Layout, areaId: string): Layout {
+  const matches = leaves(root).filter((child) => child.areaId === areaId)
+  if (!matches.length || matches.some((child) => !child.collapsed)) return root
+  return updateLayout(root, matches[0].id, () => ({
+    ...matches[0],
+    collapsed: false,
+  }))
 }

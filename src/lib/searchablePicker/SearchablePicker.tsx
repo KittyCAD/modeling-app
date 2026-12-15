@@ -1,7 +1,15 @@
 import { Combobox } from '@headlessui/react'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { noAutofillInputProps } from '@src/lib/autofill'
-import { useRef, useState } from 'react'
+import {
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ReactNode,
+  type RefObject,
+  type CSSProperties,
+} from 'react'
+import { createPortal } from 'react-dom'
 
 export interface PickerOption {
   id: string
@@ -16,11 +24,15 @@ export function SearchablePicker({
   value,
   options,
   onChange,
+  placement = 'header',
+  fallbackLabel = '',
 }: {
   label: string
   buttonLabel: string
   value: string
   options: readonly PickerOption[]
+  placement?: 'header' | 'area'
+  fallbackLabel?: string
   onChange: (id: string) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
@@ -40,7 +52,7 @@ export function SearchablePicker({
   return (
     <Combobox
       as="div"
-      className="relative w-36 shrink-0 text-sm text-default"
+      className={`relative text-sm text-default ${placement === 'area' ? 'min-w-14 max-w-44 flex-1' : 'w-36 shrink-0'}`}
       value={value}
       onChange={(id) => {
         setQuery('')
@@ -75,7 +87,7 @@ export function SearchablePicker({
               {...noAutofillInputProps}
               ref={input}
               aria-label={label}
-              displayValue={() => selected?.label ?? ''}
+              displayValue={() => selected?.label ?? fallbackLabel}
               placeholder={`Search ${label.toLowerCase()}`}
               className={`relative ml-7 mr-6 h-full min-w-0 flex-1 truncate border-0 bg-transparent p-0 text-sm font-medium text-default outline-none focus:ring-0 ${open ? 'cursor-text' : 'cursor-pointer'}`}
               onClick={() => {
@@ -90,48 +102,102 @@ export function SearchablePicker({
               }}
             />
           </div>
-          <Combobox.Options className="absolute right-0 top-full z-50 mt-1.5 max-h-64 w-52 overflow-y-auto rounded-lg border b-4 bg-default p-1 shadow-lg">
-            {filtered.map((option) => (
-              <Combobox.Option
-                key={option.id}
-                value={option.id}
-                className={({ active }) =>
-                  `flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 ${active ? 'bg-3' : ''}`
-                }
-              >
-                {({ selected }) => (
-                  <>
-                    {option.icon && (
-                      <CustomIcon
-                        name={option.icon}
-                        className="h-5 w-5 shrink-0 text-2"
-                        aria-hidden
-                      />
-                    )}
-                    <span
-                      className={`flex-1 truncate ${selected ? 'font-semibold' : ''}`}
-                    >
-                      {option.label}
-                    </span>
-                    {selected && (
-                      <CustomIcon
-                        name="checkmark"
-                        className="h-4 w-4 shrink-0 text-primary"
-                        aria-hidden
-                      />
-                    )}
-                  </>
-                )}
-              </Combobox.Option>
-            ))}
-            {!filtered.length && (
-              <li role="status" className="px-2 py-2 text-2">
-                No matches
-              </li>
-            )}
-          </Combobox.Options>
+          {open && (
+            <Options trigger={trigger} placement={placement}>
+              {filtered.map((option) => (
+                <Combobox.Option
+                  key={option.id}
+                  value={option.id}
+                  className={({ active }) =>
+                    `flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 ${active ? 'bg-3' : ''}`
+                  }
+                >
+                  {({ selected }) => (
+                    <>
+                      {option.icon && (
+                        <CustomIcon
+                          name={option.icon}
+                          className="h-5 w-5 shrink-0 text-2"
+                          aria-hidden
+                        />
+                      )}
+                      <span
+                        className={`flex-1 truncate ${selected ? 'font-semibold' : ''}`}
+                      >
+                        {option.label}
+                      </span>
+                      {selected && (
+                        <CustomIcon
+                          name="checkmark"
+                          className="h-4 w-4 shrink-0 text-primary"
+                          aria-hidden
+                        />
+                      )}
+                    </>
+                  )}
+                </Combobox.Option>
+              ))}
+              {!filtered.length && (
+                <li role="status" className="px-2 py-2 text-2">
+                  No matches
+                </li>
+              )}
+            </Options>
+          )}
         </>
       )}
     </Combobox>
+  )
+}
+
+/** Split panels clip overflow, so anchor the list to the trigger in viewport coordinates. */
+function Options({
+  trigger,
+  placement,
+  children,
+}: {
+  trigger: RefObject<HTMLButtonElement | null>
+  placement: 'area' | 'header'
+  children: ReactNode
+}) {
+  const [position, setPosition] = useState<CSSProperties>({})
+  useLayoutEffect(() => {
+    const place = () => {
+      const box = trigger.current?.getBoundingClientRect()
+      if (!box) return
+      const width = Math.min(208, window.innerWidth - 16)
+      const below = window.innerHeight - box.bottom
+      const above = below < 270 && box.top > below
+      setPosition({
+        width,
+        left: Math.max(
+          8,
+          Math.min(
+            placement === 'area' ? box.left : box.right - width,
+            window.innerWidth - width - 8
+          )
+        ),
+        ...(above
+          ? { bottom: window.innerHeight - box.top + 6 }
+          : { top: box.bottom + 6 }),
+        maxHeight: Math.min(256, (above ? box.top : below) - 14),
+      })
+    }
+    place()
+    window.addEventListener('resize', place)
+    window.addEventListener('scroll', place, true)
+    return () => {
+      window.removeEventListener('resize', place)
+      window.removeEventListener('scroll', place, true)
+    }
+  }, [trigger, placement])
+  return createPortal(
+    <Combobox.Options
+      style={position}
+      className="fixed z-50 overflow-y-auto rounded-lg border b-4 bg-default p-1 text-sm text-default shadow-lg"
+    >
+      {children}
+    </Combobox.Options>,
+    document.body
   )
 }

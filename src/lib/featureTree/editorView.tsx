@@ -92,6 +92,7 @@ export function createFeatureTreeArea(
     }))({
       id: 'kcl.feature-tree',
       label: 'Feature Tree',
+      icon: 'model',
       matches: ({ languageId }) => languageId === 'kcl',
       priority: -130,
       Component: FeatureTreeEditorView,

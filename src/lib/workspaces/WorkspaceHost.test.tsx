@@ -1,0 +1,142 @@
+import { cleanup, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
+import { afterEach, expect, it } from 'vitest'
+import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
+import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
+import type { Layout } from '@src/lib/workspaces/layout'
+import { area } from '@src/lib/workspaces/presets'
+import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+
+afterEach(cleanup)
+
+const areas: AreaContribution[] = [
+  {
+    scope: 'global',
+    id: 'welcome',
+    label: 'Welcome',
+    icon: 'person',
+    Component: () => (
+      <>
+        <AreaMenu>
+          <button>Start tour</button>
+        </AreaMenu>
+        Getting started
+      </>
+    ),
+  },
+  {
+    scope: 'global',
+    id: 'usage',
+    label: 'Usage',
+    icon: 'logs',
+    Component: () => (
+      <>
+        <AreaMenu>
+          <button>Refresh</button>
+        </AreaMenu>
+        API calls
+      </>
+    ),
+  },
+  {
+    scope: 'project',
+    id: 'files',
+    label: 'Files',
+    icon: 'folder',
+    Component: () => null,
+  },
+]
+function Example({
+  direction = 'horizontal',
+}: {
+  direction?: 'horizontal' | 'vertical'
+}) {
+  const [layout, update] = useState<Layout>({
+    kind: 'split',
+    id: 'root',
+    direction,
+    sizes: [40, 60],
+    children: [area('welcome', 'global'), area('usage', 'global')],
+  })
+  return (
+    <WorkspaceHost
+      layout={layout}
+      update={update}
+      areas={areas}
+      context={{ scope: 'global', welcome: null, libraries: null }}
+    />
+  )
+}
+
+it('offers only types in the current scope and replaces the content and menu together', async () => {
+  const user = userEvent.setup()
+  render(<Example />)
+  const first = within(screen.getByRole('region', { name: 'Welcome' }))
+  const picker = first.getByRole<HTMLInputElement>('combobox', {
+    name: 'Area type',
+  })
+  await user.click(first.getByRole('button', { name: 'Show area types' }))
+  expect(picker).toHaveFocus()
+  expect(picker.selectionStart).toBe(0)
+  expect(picker.selectionEnd).toBe('Welcome'.length)
+  expect(screen.queryByRole('option', { name: 'Files' })).toBeNull()
+  await user.click(screen.getByRole('option', { name: 'Usage' }))
+  expect(first.queryByText('Getting started')).toBeNull()
+  expect(first.getByText('API calls')).toBeVisible()
+  expect(first.queryByRole('button', { name: 'Start tour' })).toBeNull()
+  expect(first.getByRole('button', { name: 'Refresh' }).closest('header')).toBe(
+    picker.closest('header')
+  )
+  expect(
+    screen.getAllByRole('button', { name: 'Collapse Usage' })
+  ).toHaveLength(2)
+})
+
+it.each(['horizontal', 'vertical'] as const)(
+  'turns a collapsed %s Split into one rail and restores each Area separately',
+  async (direction) => {
+    const user = userEvent.setup()
+    render(<Example direction={direction} />)
+    const click = (name: string) =>
+      user.click(screen.getByRole('button', { name }))
+    await click('Collapse Welcome')
+    expect(screen.getByText('API calls')).toBeVisible()
+    if (direction === 'vertical') {
+      const closed = screen.getByDisplayValue('Welcome')
+      expect(closed).toBeVisible()
+      expect(screen.queryByText('Getting started')).toBeNull()
+    }
+    await click('Collapse Usage')
+    const rail = screen.getByRole('toolbar', { name: 'Collapsed areas' })
+    expect(rail).toHaveAttribute('aria-orientation', direction)
+    const expand = within(rail).getByRole('button', { name: 'Expand Welcome' })
+    expect(expand).toHaveAttribute('title', 'Welcome')
+    if (direction === 'vertical')
+      expect(expand).not.toHaveTextContent('Welcome')
+    else expect(expand).toHaveTextContent('Welcome')
+    await user.click(expand)
+    expect(screen.getByText('Getting started')).toBeVisible()
+    expect(screen.queryByText('API calls')).toBeNull()
+    await click('Expand Usage')
+    expect(screen.getByText('API calls')).toBeVisible()
+    expect(screen.queryByRole('toolbar')).toBeNull()
+  }
+)
+
+it.each(['horizontal', 'vertical'] as const)(
+  'follows vertical writing in a %s rail',
+  async (direction) => {
+    const user = userEvent.setup()
+    render(
+      <div style={{ writingMode: 'vertical-rl' }}>
+        <Example direction={direction} />
+      </div>
+    )
+    for (const name of ['Collapse Welcome', 'Collapse Usage'])
+      await user.click(screen.getByRole('button', { name }))
+    const expand = screen.getByRole('button', { name: 'Expand Usage' })
+    if (direction === 'vertical') expect(expand).toHaveTextContent('Usage')
+    else expect(expand).not.toHaveTextContent('Usage')
+  }
+)

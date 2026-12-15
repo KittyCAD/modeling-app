@@ -4,6 +4,7 @@ import {
   type ApiCallWithPriceResultsPage,
   type ApiToken,
 } from '@kittycad/lib'
+import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useEffect, useState, type ComponentType } from 'react'
 import { collectApiPages } from '@src/lib/apiPagination'
@@ -14,7 +15,6 @@ import { createKCClient } from '@src/lib/kcClient'
 const button =
   'rounded border b-4 bg-2 px-3 py-1.5 hover:bg-3 disabled:opacity-50'
 const panel = 'h-full overflow-auto p-5 text-sm'
-const title = 'mb-4 text-lg font-semibold'
 
 function AccountArea({
   Content,
@@ -101,8 +101,7 @@ export function TokenList({ token }: { token: string }) {
     }
   }
   return (
-    <section className={panel} aria-label="API tokens">
-      <h1 className={title}>API tokens</h1>
+    <div className={panel}>
       {secret ? (
         <div className="rounded bg-2 p-3">
           <p>
@@ -211,7 +210,7 @@ export function TokenList({ token }: { token: string }) {
           </li>
         ))}
       </ul>
-    </section>
+    </div>
   )
 }
 
@@ -249,13 +248,12 @@ export function CallHistory({ token }: { token: string }) {
   }, [token, pages])
   const next = result?.next_page
   return (
-    <section className={panel} aria-label="API usage">
-      <div className="flex items-baseline justify-between">
-        <h1 className={title}>API usage</h1>
+    <div className={panel}>
+      <AreaMenu>
         <button className={button} onClick={() => setPages([])}>
           Refresh
         </button>
-      </div>
+      </AreaMenu>
       {failed ? (
         <p role="alert">Unable to load API calls. Refresh to retry.</p>
       ) : !result ? (
@@ -307,6 +305,6 @@ export function CallHistory({ token }: { token: string }) {
           Older
         </button>
       </div>
-    </section>
+    </div>
   )
 }

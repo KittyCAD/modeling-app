@@ -1,3 +1,4 @@
+import type { CustomIconName } from '@src/components/CustomIcon'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 export { workspaceAreasFacet }
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
@@ -115,6 +116,7 @@ export interface EditorAreaProps<C> extends EditorSurfaceProps {
   context: C
 }
 export interface EditorAreaMetadata {
+  icon?: CustomIconName
   id: string
   label: string
   matches: EditorMatcher

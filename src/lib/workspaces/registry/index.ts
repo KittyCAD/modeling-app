@@ -55,8 +55,8 @@ export const presets: WorkspaceCandidate[] = [
         direction: 'horizontal',
         sizes: [26, 74],
         children: [
-          area('home.welcome', 'Welcome', 'person', 'global'),
-          area('home.libraries', 'Libraries', 'folder', 'global'),
+          area('home.welcome', 'global'),
+          area('home.libraries', 'global'),
         ],
       },
     },
@@ -73,10 +73,7 @@ export const presets: WorkspaceCandidate[] = [
         id: 'api',
         direction: 'horizontal',
         sizes: [45, 55],
-        children: [
-          area('api.tokens', 'API tokens', 'code', 'global'),
-          area('api.usage', 'API usage', 'logs', 'global'),
-        ],
+        children: [area('api.tokens', 'global'), area('api.usage', 'global')],
       },
     },
   },
@@ -87,7 +84,7 @@ export const presets: WorkspaceCandidate[] = [
       icon: 'folder',
       defaultScope: 'project',
       defaultVersion: 1,
-      layout: withFiles(area('ttc', 'Zookeeper', 'sparkles', 'project')),
+      layout: withFiles(area('ttc', 'project')),
     },
   },
   {
@@ -111,9 +108,7 @@ export const presets: WorkspaceCandidate[] = [
       icon: 'code',
       defaultScope: 'file',
       defaultVersion: 1,
-      layout: withFiles(
-        area('codeEditor', 'Code', 'code', 'file', 'editors.code')
-      ),
+      layout: withFiles(area('codeEditor', 'file', 'editors.code')),
     },
   },
 ]

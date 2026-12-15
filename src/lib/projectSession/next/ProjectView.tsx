@@ -26,7 +26,6 @@ import {
   type ProjectPaneContext,
 } from '@src/lib/projectSession/next/ProjectLayout'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { AreaProps } from '@src/lib/workspaces/registry/contract'
 import { reportRejection } from '@src/lib/trap'
 
 import { useEffect, useMemo, useState, Suspense } from 'react'
@@ -63,7 +62,7 @@ export function ProjectView({
   const settings = inputs.settings.value
   const Files = useMemo(
     () =>
-      function Files(props: AreaProps & ProjectPaneContext) {
+      function Files(props: ProjectPaneContext) {
         useSignals()
         const wasm = inputs.wasm.value
         if (!wasm) return null

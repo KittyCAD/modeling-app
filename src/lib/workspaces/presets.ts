@@ -1,15 +1,13 @@
-import type { CustomIconName } from '@src/components/CustomIcon'
-import type { Layout } from '@src/lib/workspaces/layout'
+import type { Layout, LayoutLeaf } from '@src/lib/workspaces/layout'
 export function area(
   id: string,
-  label: string,
-  icon: CustomIconName,
-  scope: 'global' | 'project' | 'file',
-  areaId = id
-) {
-  return { kind: 'area' as const, id, label, icon, scope, areaId }
+  scope: LayoutLeaf['scope'],
+  areaId = id,
+  collapsed = false
+): LayoutLeaf {
+  return { kind: 'area', id, scope, areaId, collapsed }
 }
-const files = area('files', 'Project Files', 'folder', 'project')
+const files = area('files', 'project')
 export function withFiles(main: Layout): Layout {
   return {
     kind: 'split',
@@ -26,41 +24,27 @@ export const modeling: Layout = {
   sizes: [20, 50, 30],
   children: [
     {
-      kind: 'panes',
+      kind: 'split',
       id: 'left-toolbar',
-      side: 'left',
-      open: ['feature-tree', 'files'],
-      sizes: [50, 50],
+      direction: 'vertical',
+      sizes: [50, 50, 50, 50, 50, 50, 50],
       children: [
-        area(
-          'feature-tree',
-          'Feature Tree',
-          'model',
-          'file',
-          'kcl.feature-tree'
-        ),
-        area('code', 'Code Editor', 'code', 'file', 'editors.code'),
+        area('feature-tree', 'file', 'kcl.feature-tree'),
+        area('code', 'file', 'editors.code', true),
         files,
-        area(
-          'variables',
-          'Variables',
-          'make-variable',
-          'file',
-          'kcl.variables'
-        ),
-        area('logs', 'Logs', 'logs', 'file', 'kcl.logs'),
-        area('debug', 'Debug', 'bug', 'file', 'kcl.debug'),
-        area('named-views', 'Views', 'namedView', 'file', 'kcl.named-views'),
+        area('variables', 'file', 'kcl.variables', true),
+        area('logs', 'file', 'kcl.logs', true),
+        area('debug', 'file', 'kcl.debug', true),
+        area('named-views', 'file', 'kcl.named-views', true),
       ],
     },
-    area('modeling-scene', 'Modeling scene', 'model', 'file', 'kcl.modeling'),
+    area('modeling-scene', 'file', 'kcl.modeling'),
     {
-      kind: 'panes',
+      kind: 'split',
       id: 'right-toolbar',
-      side: 'right',
+      direction: 'vertical',
       sizes: [100],
-      open: ['ttc'],
-      children: [area('ttc', 'Zookeeper', 'sparkles', 'project')],
+      children: [area('ttc', 'project')],
     },
   ],
 }

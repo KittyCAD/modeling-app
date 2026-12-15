@@ -3,7 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { LayoutType, type Layout } from '@src/lib/layout/types'
 import {
   createArrangement,
-  togglePane,
+  updateLayout,
+  leaves,
   type Layout as WorkspaceLayout,
   type Workspace,
 } from '@src/lib/workspaces/layout'
@@ -32,10 +33,9 @@ const workspace: Workspace = {
     sizes: [25, 75],
     children: [
       {
-        kind: 'panes',
+        kind: 'split',
         id: 'tools',
-        side: 'left',
-        open: ['files'],
+        direction: 'vertical',
         sizes: [100],
         children: [
           {
@@ -43,8 +43,7 @@ const workspace: Workspace = {
             id: 'files',
             areaId: 'files',
             scope: 'project',
-            label: 'Files',
-            icon: 'folder',
+            collapsed: false,
           },
         ],
       },
@@ -53,8 +52,7 @@ const workspace: Workspace = {
         id: 'editor',
         areaId: 'editors.code',
         scope: 'file',
-        label: 'Code',
-        icon: 'code',
+        collapsed: false,
       },
     ],
   },
@@ -126,10 +124,7 @@ describe('Workspace arrangements', () => {
           expect(reopened.get()).toEqual(first.get())
           expect(reopened.get()).toMatchObject({
             sizes: old.sizes,
-            children: [
-              { open: open ? ['files'] : [], sizes: open ? [100] : [] },
-              {},
-            ],
+            children: [{ children: [{ collapsed: !open }], sizes: [100] }, {}],
           })
           expect(reopened.get()).not.toBe(first.get())
           expect(independent.get()).toEqual(workspace.layout)
@@ -215,39 +210,104 @@ it('shares only the active file and Workspace and distinguishes explicit Project
   }
 })
 
-it('keeps visible pane sizes paired with their IDs through toggles and exclusive opens', () => {
+it('retains split weights when arbitrary Areas collapse and expand', () => {
   fc.assert(
     fc.property(
       fc.array(
-        fc.tuple(
-          fc.constantFrom('feature-tree', 'files', 'code', 'logs'),
-          fc.boolean()
+        fc.constantFrom(
+          'feature-tree',
+          'files',
+          'code',
+          'logs',
+          'modeling-scene',
+          'ttc'
         )
       ),
       (steps) => {
         let layout: WorkspaceLayout = structuredClone(modeling)
-        if (layout.kind !== 'split' || layout.children[0].kind !== 'panes')
-          throw new Error('Expected Modeling sidebar')
-        const expected = new Set(layout.children[0].open)
-        for (const [id, single] of steps) {
-          if (expected.has(id)) expected.delete(id)
-          else {
-            if (single) expected.clear()
-            expected.add(id)
-          }
-          layout = togglePane(layout, id, single)
-          if (layout.kind !== 'split' || layout.children[0].kind !== 'panes')
-            throw new Error('Lost Modeling sidebar')
-          const left = layout.children[0]
-          expect(left.open).toEqual([...expected])
-          expect(left.sizes).toHaveLength(expected.size)
-          expect(left.sizes.reduce((a, b) => a + b, 0)).toBeCloseTo(
-            expected.size ? 100 : 0
+        const expanded = new Set([
+          'feature-tree',
+          'files',
+          'modeling-scene',
+          'ttc',
+        ])
+        for (const id of steps) {
+          if (!expanded.delete(id)) expanded.add(id)
+          layout = updateLayout(layout, id, (node) =>
+            node.kind === 'area'
+              ? { ...node, collapsed: !node.collapsed }
+              : node
           )
         }
+        expect(
+          new Set(
+            leaves(layout)
+              .filter((a) => !a.collapsed)
+              .map((a) => a.id)
+          )
+        ).toEqual(expanded)
+        expect(layout).toMatchObject({
+          sizes: [20, 50, 30],
+          children: [
+            { sizes: [50, 50, 50, 50, 50, 50, 50] },
+            {},
+            { sizes: [100] },
+          ],
+        })
       }
     )
   )
+})
+
+it('restores a replacement contribution and protects its document when it is unavailable', () => {
+  const storage = memory(
+    JSON.stringify({
+      version: 1,
+      workspace: 'code',
+      defaultVersion: 1,
+      root: {
+        kind: 'split',
+        id: 'root',
+        sizes: [40, 60],
+        children: [
+          {
+            kind: 'panes',
+            id: 'tools',
+            open: [],
+            sizes: [],
+            children: [
+              { kind: 'area', id: 'files', areaId: 'files', scope: 'project' },
+            ],
+          },
+          { kind: 'area', id: 'editor', areaId: 'editors.code', scope: 'file' },
+        ],
+      },
+    })
+  )
+  const areas = [
+    { id: 'files', scope: 'project' },
+    { id: 'ttc', scope: 'project' },
+    { id: 'editors.code', scope: 'file' },
+  ] as const
+  const first = createArrangement(workspace, undefined, storage, areas)
+  expect(leaves(first.get())[0]).toMatchObject({ collapsed: true })
+  first.set(
+    updateLayout(first.get(), 'files', (node) => ({ ...node, areaId: 'ttc' }))
+  )
+  const next = createArrangement(workspace, undefined, storage, areas)
+  expect(leaves(next.get())[0]).toMatchObject({
+    areaId: 'ttc',
+    collapsed: true,
+  })
+  const raw = storage.getItem()
+  const missing = createArrangement(
+    workspace,
+    undefined,
+    storage,
+    areas.filter((a) => a.id !== 'ttc')
+  )
+  missing.set(workspace.layout)
+  expect(storage.getItem()).toBe(raw)
 })
 
 it('shares the scene policy across Home and two openings until the last claim closes', () => {

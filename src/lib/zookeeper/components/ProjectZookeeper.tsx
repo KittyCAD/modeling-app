@@ -9,7 +9,6 @@ import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { reportRejection, isErr } from '@src/lib/trap'
 import { ZookeeperSelectionModel } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperPane } from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
-import { ZookeeperPaneFrame } from '@src/lib/zookeeper/components/ZookeeperPaneFrame'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import {
   createZookeeperSessionController,
@@ -17,7 +16,6 @@ import {
 } from '@src/lib/zookeeper/registry/controller'
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import { useContext, useEffect } from 'react'
-import type { AreaProps } from '@src/lib/workspaces/registry/contract'
 
 const pendingDisposals = new Map<string, Promise<void>>()
 const emptySelection = { graphSelections: [], otherSelections: [] }
@@ -185,7 +183,7 @@ export function ProjectZookeeperConnection({
   return null
 }
 
-export function ProjectZookeeperPane(props: AreaProps) {
+export function ProjectZookeeperPane() {
   useSignals()
   const chat = useContext(ProjectZookeeperContext)
   const opening = chat?.opening
@@ -195,24 +193,16 @@ export function ProjectZookeeperPane(props: AreaProps) {
   const controller = chat?.controller.value
   const project = opening?.project.value
   if (project && !project.metadata.readWriteAccess)
-    return (
-      <ZookeeperPane
-        {...props}
-        onCopy={chat?.editableCopy(project.contents.path)}
-      />
-    )
+    return <ZookeeperPane onCopy={chat?.editableCopy(project.contents.path)} />
   if (!controller || !chat)
     return (
-      <ZookeeperPaneFrame {...props}>
-        <p role="status" className="p-3">
-          {loggedIn ? 'Starting Zookeeper…' : 'Sign in to use Zookeeper'}
-        </p>
-      </ZookeeperPaneFrame>
+      <p role="status" className="p-3">
+        {loggedIn ? 'Starting Zookeeper…' : 'Sign in to use Zookeeper'}
+      </p>
     )
   return (
     <ZookeeperSelectionModel.Provider value={model?.model}>
       <ZookeeperPane
-        {...props}
         controller={controller}
         userAvatarSrc={chat.auth.value?.user.value?.image}
         zookeeperMode={chat.settings.value.current.value.app.zookeeperMode}

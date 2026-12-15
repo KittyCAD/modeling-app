@@ -18,7 +18,6 @@ import {
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import fsZds from '@src/lib/fs-zds'
-import type { AreaProps } from '@src/lib/workspaces/registry/contract'
 import type {
   OpenProjectSession,
   ProjectSessionService,
@@ -245,23 +244,21 @@ export function ProjectFilesPane({
   rowItems,
   openFile,
   active,
-  ...pane
-}: AreaProps &
-  ProjectPaneContext & {
-    session: OpenProjectSession
-    editors: EditorsService
-    projects: ProjectSessionService
-    files: FileOperationsRegistryService
-    commands: CommandSystemService
-    settings: SettingsRegistryService
-    wasm: Promise<ModuleType>
-    save?: EditorSave
-    history?: ProjectHistory
-    storage?: ProjectStorage
-    keymap?: KeymapService
-    openFile?: (path: string, newTab?: boolean) => void
-    rowItems: readonly ProjectExplorerRowContextMenuItem[]
-  }) {
+}: ProjectPaneContext & {
+  session: OpenProjectSession
+  editors: EditorsService
+  projects: ProjectSessionService
+  files: FileOperationsRegistryService
+  commands: CommandSystemService
+  settings: SettingsRegistryService
+  wasm: Promise<ModuleType>
+  save?: EditorSave
+  history?: ProjectHistory
+  storage?: ProjectStorage
+  keymap?: KeymapService
+  openFile?: (path: string, newTab?: boolean) => void
+  rowItems: readonly ProjectExplorerRowContextMenuItem[]
+}) {
   useSignals()
   const wasmInstance = use(wasm)
   const { metadata } = session.project.value
@@ -295,7 +292,6 @@ export function ProjectFilesPane({
   }
   return (
     <FilesPane
-      {...pane}
       readOnly={!metadata.readWriteAccess}
       downloadProject={() =>
         selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND)

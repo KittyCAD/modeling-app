@@ -1,12 +1,9 @@
 import { builtInAreas } from '@src/lib/workspaces/registry/areas'
-import type {
-  AreaContribution,
-  AreaProps,
-} from '@src/lib/workspaces/registry/contract'
+import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import { modeling, area, withFiles } from '@src/lib/workspaces/presets'
 import {
   createArrangement,
-  togglePane,
+  revealArea,
   type Layout,
 } from '@src/lib/workspaces/layout'
 import type { useWorkspace } from '@src/lib/workspaces/useWorkspace'
@@ -69,7 +66,7 @@ export function ProjectLayout({
   editors: EditorsService
   settings: SettingsRegistryService
   projectLifetime: AbortSignal
-  files: React.ComponentType<AreaProps & ProjectPaneContext>
+  files: React.ComponentType<ProjectPaneContext>
 }) {
   useSignals()
   const connectionPolicy = useMemo(
@@ -81,7 +78,6 @@ export function ProjectLayout({
   useEffect(() => editors.attachDockedHost?.(), [editors])
   const values = settings.current.value
   const configs = values.layout.configs.currentSignal.value
-  const paneOpenBehavior = values.layout.paneOpenBehavior.currentSignal.value
   const showDebugPanel = values.debug.showPanel.currentSignal.value
   const saved =
     configs['project-shell-default']?.layout ?? configs.default?.layout
@@ -105,7 +101,7 @@ export function ProjectLayout({
     arrangement?.get() ??
     workspace?.layout ??
     (active && !available.some((a) => a.id === 'kcl.modeling')
-      ? withFiles(area('code', 'Code', 'code', 'file', 'editors.code'))
+      ? withFiles(area('code', 'file', 'editors.code'))
       : fallback)
   const update = (next: Layout) => {
     if (arrangement) {
@@ -115,8 +111,7 @@ export function ProjectLayout({
   }
   const reveal = editors.areaToReveal.value
   const openCode = useRef(() => {})
-  openCode.current = () =>
-    update(togglePane(layout, 'code', paneOpenBehavior === 'single', true))
+  openCode.current = () => update(revealArea(layout, 'editors.code'))
   useEffect(() => {
     if (reveal?.areaId === 'editors.code') openCode.current()
   }, [reveal])
@@ -136,19 +131,7 @@ export function ProjectLayout({
           editors,
         }}
         debug={showDebugPanel}
-        toggle={(id) =>
-          update(togglePane(layout, id, paneOpenBehavior === 'single'))
-        }
-        resize={(id, sizes) => {
-          const next = structuredClone(layout)
-          function resize(node: Layout) {
-            if (node.kind === 'area') return
-            if (node.id === id) node.sizes = sizes
-            else node.children.forEach(resize)
-          }
-          resize(next)
-          update(next)
-        }}
+        update={update}
       />
     </SceneConnectionPolicyContext.Provider>
   )

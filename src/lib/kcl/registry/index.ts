@@ -446,6 +446,7 @@ export const kclEditorsExtension = factory({
     })({
       id: 'kcl.modeling',
       label: 'Modeling',
+      icon: 'model',
       matches: ({ languageId }) => languageId === 'kcl',
       priority: 1000,
       Component: KclScene,

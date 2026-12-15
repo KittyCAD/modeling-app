@@ -40,6 +40,7 @@ export function createNamedViewsArea(
     }))({
       id: 'kcl.named-views',
       label: 'Named Views',
+      icon: 'namedView',
       priority: -145,
       matches: ({ languageId }) => languageId === 'kcl',
       Component: function NamedViewsEditor({ context }) {

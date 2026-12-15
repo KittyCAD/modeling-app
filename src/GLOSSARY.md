@@ -52,29 +52,23 @@ The context that supplies an interface with its data. A File Tab can contain Are
 
 ## Layout
 
-The arrangement of Areas, Splits, and Panes within a Workspace.
+The arrangement of [Areas](#areas) and [Splits](#splits) within a Workspace.
 
 ## Areas
 
 The individual interfaces within a Layout. For example, Modeling and Code can show the same Editor while Files shows the surrounding Project.
 
+### Area header
+
+The controls at the top of an Area. The picker lists Area types that can use the current [binding](#binding). The Area can also provide its own controls alongside the collapse button.
+
 ## Splits
 
-A kind of Layout that consists of two or more Layouts divided, with a draggable boundary between them. Can be horizontal or vertical.
+A row or column of Areas or other Splits. Dragging a divider changes the relative sizes of the expanded children.
 
-## Panes
+### Rail
 
-A kind of Split Layout that lets users toggle which Layout elements are active within it. It consists of a pane control bar and a Split Layout of all active panes.
-
-**Related:** the [Editors pane](#editors-pane) is an [Area](#areas) containing editor tabs. Editor tabs select presentations within that Area; the Panes Layout toggles which Layout elements are active.
-
-### Pane control bar
-
-An element which contains a row of buttons that allow users to toggle the activity of Panes. It can be on the top, bottom, left, or right side of a Pane Layout.
-
-A Pane Layout selects the standard control bar or one supplied by a plugin. Commands such as Add file to project and Export 3D model appear in the app header and stay available when the user closes a pane.
-
-**Related:** a tab strip is a related UI control. An editor tab selects a buffer, while a pane control bar toggles Layout elements. The [Tabs component](../packages/ui-components/src/components/Tabs/Tabs.tsx) provides tab-strip interaction.
+A Split with all its Areas collapsed. Each button expands one Area. Buttons show labels when the rail runs in the direction of the text and use icons with tooltips when it runs across the text.
 
 ## Scene
 
@@ -209,7 +203,7 @@ The Area that presents open editors as tabs and provides New and Open actions. E
 
 **Also called:** Editors, in the layout label.
 
-**Related:** [Areas](#areas) identifies its role in the [Layout](#layout); [Editor](#editor) supplies each tab's buffer; [Editor-bound Area](#editor-bound-area) supplies its displayed component. The [Panes](#panes) entry describes a separate Layout structure.
+**Related:** [Areas](#areas) identifies its role in the [Layout](#layout); [Editor](#editor) supplies each tab's buffer; [Editor-bound Area](#editor-bound-area) supplies its displayed component.
 
 **Search anchors:** `EditorsPane` in [EditorsPane.tsx](lib/editors/EditorsPane.tsx). The shared UI controls are `Tabs`, `TabPicker`, and `EmptyState`; tab strip and popover are useful related search terms. See the [ui-components guide](../packages/ui-components/README.md).
 

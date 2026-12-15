@@ -1,3 +1,4 @@
+import type { CustomIconName } from '@src/components/CustomIcon'
 import type { createTabActions } from '@src/lib/workspaces/tabActions'
 import { contract, Facet, service } from 'plankton'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
@@ -12,14 +13,10 @@ import type {
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-export type AreaProps = {
-  layout: { id: string; label: string }
-  onClose?: () => void
-}
-export type ProjectAreaProps = AreaProps & {
+export type ProjectAreaProps = {
   opening: OpenProjectSession
   active?: EditorAreaGroup
-  Files: ComponentType<AreaProps & { active: EditorAreaGroup | undefined }>
+  Files: ComponentType<{ active: EditorAreaGroup | undefined }>
 }
 export interface GlobalAreaProps {
   welcome: React.ReactNode
@@ -27,10 +24,7 @@ export interface GlobalAreaProps {
 }
 export type AreaContext =
   | ({ scope: 'global' } & GlobalAreaProps)
-  | ({ scope: 'project' | 'file'; editors: EditorsService } & Omit<
-      ProjectAreaProps,
-      keyof AreaProps
-    >)
+  | ({ scope: 'project' | 'file'; editors: EditorsService } & ProjectAreaProps)
 /** File Areas bind once per presentation group. React owns the lifetime of project and global Areas. */
 export type AreaContribution =
   | EditorAreaContribution
@@ -38,12 +32,14 @@ export type AreaContribution =
       scope: 'project'
       id: string
       label: string
+      icon: CustomIconName
       Component: ComponentType<ProjectAreaProps>
     }
   | {
       scope: 'global'
       id: string
       label: string
+      icon: CustomIconName
       Component: ComponentType<GlobalAreaProps>
     }
 type Navigation = {

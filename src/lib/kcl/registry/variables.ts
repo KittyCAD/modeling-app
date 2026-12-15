@@ -90,6 +90,7 @@ export function defineVariablesArea({
   })({
     id: 'kcl.variables',
     label: 'Variables',
+    icon: 'make-variable',
     matches: ({ languageId }) => languageId === 'kcl',
     priority: -110,
     Component: ({ context }) =>

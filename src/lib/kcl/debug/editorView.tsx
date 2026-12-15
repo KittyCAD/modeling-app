@@ -26,6 +26,7 @@ export function createDebugArea(
     }))({
       id: 'kcl.debug',
       label: 'Debug',
+      icon: 'bug',
       priority: -160,
       matches: ({ languageId }) => languageId === 'kcl',
       Component: function DebugEditorView({ context }) {
