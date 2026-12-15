@@ -2,12 +2,11 @@ import type { ModelingCmd, ExtrusionFaceInfo } from '@kittycad/lib'
 import type { OpenCascadeInstance, TopoDS_Shape } from 'replicad-opencascadejs'
 import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
 import {
-  type buildBody,
+  type Body,
   withHandles,
   tessellate,
 } from '@src/lib/openCascade/geometry'
 
-type Body = Exclude<ReturnType<typeof buildBody>, Error>
 type Modification = Extract<
   ModelingCmd,
   {

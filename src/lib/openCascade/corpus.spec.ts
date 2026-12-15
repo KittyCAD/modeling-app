@@ -392,7 +392,6 @@ async function modelGeometry(code: string) {
   gltf.scene.traverse((o) => {
     if (o instanceof Mesh) faces.push(o)
   })
-  expect(faces.length).toBeGreaterThan(0)
   for (const face of faces) {
     expect(face.geometry.index!.count).toBeGreaterThan(0)
     expect(result.references.get(face.userData.faceUuid)).toMatchObject({
@@ -582,41 +581,13 @@ opened = shell(beveled, faces = [top], thickness = 0.5mm)`,
     expect(result.volume).toBeCloseTo(volume, 5)
     expect(result.faces).toHaveLength(faces)
     const graph = result.state.artifactGraph
-    const brep =
-      result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
-    const drawn = getBodyEdges(result.gltf)
-    expect(drawn).toHaveLength(edges)
-    expect(new Set(drawn.map((e) => e.uuid)).size).toBe(edges)
-    const faceIds = result.faces.map((face) => face.userData.faceUuid)
-    expect(new Set(faceIds).size).toBe(faces)
+    const faceIds = expectClosedTopology(result, faces, edges)
     const treatments = faceIds
       .map((id) => graph.get(id))
       .filter((a) => a?.type === 'edgeCut')
     expect(treatments).toHaveLength(cuts)
     for (const cut of treatments)
       expect(getSegmentArtifactForEdgeCut(cut, graph)?.type).toBe('segment')
-    for (const { index, uuid } of drawn) {
-      const edge = brep.edges[index]
-      const points = sampleEdge(
-        edge,
-        brep.curves3D[edge.curve[0]],
-        brep.vertices
-      )
-      if (points instanceof Error) throw points
-      expect(points[0].distanceTo(points.at(-1)!)).toBeGreaterThan(0)
-      const neighbors = brep.faces
-        .filter((face) =>
-          face.loops.some(([i]) =>
-            brep.loops[i].edges.some(([e]) => e === index)
-          )
-        )
-        .map((face) => face.extras.KITTYCAD.uuid)
-      expect(neighbors).toHaveLength(2)
-      const ref = result.references.get(uuid!)!
-      expect(ref.type === 'edge' && ref.side_faces?.toSorted()).toEqual(
-        neighbors.toSorted()
-      )
-    }
     const hit =
       operation === 'shell' || cuts === 2
         ? new Raycaster(new Vector3(0, 0.005, 0), new Vector3(1, 0, 0))
@@ -675,19 +646,21 @@ it.skipIf(!corpus)(
       })
     try {
       await run(box)
-      const original = engine.solid!.mesh.native
-      const bottom = engine.solid!.mesh.groups.find(
+      const original = engine.visibleBodies[0][1].mesh.native
+      const bottom = engine.visibleBodies[0][1].mesh.groups.find(
         (g) => g.info.cap === 'bottom'
       )!.info.face_id
       const cut =
         box + `\nrounded = fillet(box, tags = ${boxEdge}, radius = 1mm)`
       await run(cut)
-      expect(engine.solid?.volume).toBeCloseTo(990 + Math.PI * 2.5)
-      expect(engine.solid?.mesh.native.faces.has(bottom)).toBe(true)
+      expect(engine.visibleBodies[0][1].volume).toBeCloseTo(990 + Math.PI * 2.5)
+      expect(engine.visibleBodies[0][1].mesh.native.faces.has(bottom)).toBe(
+        true
+      )
       expect(isDeleted(original.shape)).toBe(true)
-      const rounded = engine.solid!.mesh.native
+      const rounded = engine.visibleBodies[0][1].mesh.native
       await run(cut)
-      expect(engine.solid?.mesh.native).toBe(rounded)
+      expect(engine.visibleBodies[0][1].mesh.native).toBe(rounded)
       expect(isDeleted(rounded.shape)).toBe(false)
       engine.dispose()
       expect(isDeleted(rounded.shape)).toBe(true)
@@ -700,5 +673,224 @@ it.skipIf(!corpus)(
       await runtime.dispose()
       engine.dispose()
     }
+  }
+)
+function expectClosedTopology(
+  result: Awaited<ReturnType<typeof modelGeometry>>,
+  faces: number,
+  edges: number
+) {
+  const brep =
+    result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+  const drawn = getBodyEdges(result.gltf)
+  expect(drawn).toHaveLength(edges)
+  expect(new Set(drawn.map((e) => e.uuid)).size).toBe(edges)
+  const faceIds = result.faces.map((face) => face.userData.faceUuid)
+  expect(new Set(faceIds).size).toBe(faces)
+  for (const { index, uuid } of drawn) {
+    const edge = brep.edges[index]
+    const points = sampleEdge(edge, brep.curves3D[edge.curve[0]], brep.vertices)
+    if (points instanceof Error) throw points
+    if (edge.closed)
+      expect(points[0].distanceTo(points.at(-1)!)).toBeLessThan(1e-8)
+    else expect(points[0].distanceTo(points.at(-1)!)).toBeGreaterThan(0)
+    const neighbors = brep.faces
+      .filter((face) =>
+        face.loops.some(([i]) => brep.loops[i].edges.some(([e]) => e === index))
+      )
+      .map((face) => face.extras.KITTYCAD.uuid)
+    expect(neighbors).toHaveLength(2)
+    const ref = result.references.get(uuid!)!
+    expect(ref.type === 'edge' && ref.side_faces?.toSorted()).toEqual(
+      neighbors.toSorted()
+    )
+  }
+  return faceIds
+}
+
+// Extend a narrower cylinder through both box caps so all three operations change the silhouette or bore.
+async function boxAndCylinder(diameter = 6, offset = -2) {
+  const sample = (name: string) =>
+    readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples', name, 'main.kcl'),
+      'utf8'
+    )
+  const box = await sample('box')
+  const cylinder = (await sample('cylinder'))
+    .split('// Define parameters')[1]
+    .replace('length = 10', 'cylHeight = 14')
+    .replace('length = length', 'length = cylHeight')
+    .replace('cylinderDiameter = 10', `cylinderDiameter = ${diameter}`)
+    .replace('on = XY', `on = offsetPlane(XY, offset = ${offset}mm)`)
+  return box + '\n' + cylinder + '\n'
+}
+
+it.skipIf(!corpus).each([
+  {
+    operation: 'union',
+    expression: 'union([box, cylinder])',
+    volume: 1000 + 36 * Math.PI,
+    faces: 10,
+    edges: 16,
+    top: 12,
+    rims: 4,
+  },
+  {
+    operation: 'subtract',
+    expression: 'subtract(box, tools = [cylinder])',
+    volume: 1000 - 90 * Math.PI,
+    faces: 7,
+    edges: 14,
+    top: undefined,
+    rims: 2,
+  },
+  {
+    operation: 'intersect',
+    expression: 'intersect([box, cylinder])',
+    volume: 90 * Math.PI,
+    faces: 3,
+    edges: 2,
+    top: 10,
+    rims: 2,
+  },
+])(
+  'picks the resulting faces and circular rims after $operation',
+  async ({ operation, expression, volume, faces, edges, top, rims }) => {
+    const result = await modelGeometry(
+      (await boxAndCylinder()) + 'out = ' + expression
+    )
+    expect(result.volume).toBeCloseTo(volume, 5)
+    expectClosedTopology(result, faces, edges)
+    const brep =
+      result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+    expect(brep.solids).toHaveLength(1)
+    const circles = getBodyEdges(result.gltf)
+      .map(({ index }) => brep.edges[index])
+      .filter((e) => e.closed)
+    expect(circles).toHaveLength(rims)
+    for (const edge of circles) {
+      const curve = brep.curves3D[edge.curve[0]]
+      expect(curve).toMatchObject({
+        type: 'circle',
+        circle: { radius: expect.closeTo(0.003, 7) },
+      })
+    }
+    const hits = new Raycaster(
+      new Vector3(0.0001, 0.02, 0.0003),
+      new Vector3(0, -1, 0)
+    ).intersectObjects(result.faces)
+    if (top === undefined) expect(hits).toHaveLength(0)
+    else expect(hits[0].point.y * 1000).toBeCloseTo(top)
+    const ray =
+      operation === 'subtract'
+        ? new Raycaster(new Vector3(0, 0.005, 0), new Vector3(1, 0, 0))
+        : new Raycaster(
+            new Vector3(0.01, operation === 'union' ? 0.011 : 0.005, 0),
+            new Vector3(-1, 0, 0)
+          )
+    const [wall] = ray.intersectObjects(result.faces)
+    expect(wall.point.x * 1000).toBeCloseTo(3, 2)
+    const ref = result.references.get(wall.object.userData.faceUuid)
+    expect(
+      ref?.type === 'face' &&
+        result.state.artifactGraph.get(ref.topology_fallback!.parent_id)
+    ).toMatchObject({
+      type: 'compositeSolid',
+      subType: operation,
+      consumed: false,
+    })
+  }
+)
+
+it.skipIf(!corpus).each([
+  {
+    name: 'independent box and cylinder',
+    diameter: 6,
+    offset: -2,
+    edit: '',
+    count: 2,
+    faces: 9,
+    edges: 14,
+  },
+  {
+    name: 'disjoint union',
+    diameter: 6,
+    offset: 15,
+    edit: 'out = union([box, cylinder])',
+    count: 2,
+    faces: 9,
+    edges: 14,
+  },
+  {
+    name: 'four corners left by a wide bore',
+    diameter: 12,
+    offset: -2,
+    edit: 'out = subtract(box, tools = [cylinder])',
+    count: 4,
+    faces: 20,
+    edges: 36,
+  },
+  {
+    name: 'hidden box',
+    diameter: 6,
+    offset: -2,
+    edit: 'hide(box)',
+    count: 1,
+    faces: 3,
+    edges: 2,
+  },
+])(
+  'keeps picking separate for $name',
+  async ({ diameter, offset, edit, count, faces, edges }) => {
+    const result = await modelGeometry(
+      (await boxAndCylinder(diameter, offset)) + edit
+    )
+    expectClosedTopology(result, faces, edges)
+    const parents = new Map<number, string>()
+    for (const face of result.faces) {
+      const { bodyMeshIndex, faceUuid } = face.userData
+      const ref = result.references.get(faceUuid)
+      if (ref?.type !== 'face' || !ref.topology_fallback)
+        throw new Error('Missing parent body')
+      const { parent_id } = ref.topology_fallback
+      if (parents.has(bodyMeshIndex))
+        expect(parents.get(bodyMeshIndex)).toBe(parent_id)
+      parents.set(bodyMeshIndex, parent_id)
+      if (edit.startsWith('out'))
+        expect(result.state.artifactGraph.get(parent_id)).toMatchObject({
+          type: 'compositeSolid',
+          consumed: false,
+        })
+    }
+    expect(parents.size).toBe(count)
+    expect(new Set(parents.values()).size).toBe(count)
+  }
+)
+
+it.skipIf(!corpus)(
+  'removes both consumed solids from a disjoint intersection',
+  async () => {
+    const result = await modelGeometry(
+      (await boxAndCylinder(6, 15)) + 'out = intersect([box, cylinder])'
+    )
+    expect(result.faces).toHaveLength(0)
+    expect(getBodyEdges(result.gltf)).toHaveLength(0)
+  }
+)
+
+it.skipIf(!corpus)(
+  'chamfers a surviving box edge after subtracting the cylinder',
+  async () => {
+    const code = (await boxAndCylinder()).replace(
+      'length = height)',
+      'length = height, tagEnd = $top)'
+    )
+    const result = await modelGeometry(
+      code +
+        `out = subtract(box, tools = [cylinder])
+finished = chamfer(out[0], tags = ${boxEdge}, length = 1mm)`
+    )
+    expect(result.volume).toBeCloseTo(995 - 90 * Math.PI, 5)
+    expectClosedTopology(result, 8, 17)
   }
 )

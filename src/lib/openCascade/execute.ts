@@ -1,5 +1,5 @@
 import { exportSketches } from '@src/lib/openCascade/sketchExport'
-import { exportModelGlb } from '@src/lib/openCascade/glb'
+import { collectBoundaries, exportModelGlb } from '@src/lib/openCascade/glb'
 import { createOcctEngine } from '@src/lib/openCascade/engine'
 import { executeWithModelingEngine } from '@src/lib/kcl/execution/runtime'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
@@ -33,21 +33,15 @@ export function exportGeometry(
   oc: OpenCascadeInstance,
   engine: ReturnType<typeof createOcctEngine>
 ) {
-  const solid = engine.solid
+  const entries = engine.visibleBodies
+  const bodies = entries.map(([, body]) => body)
   const paths = engine.sketches
-  if (!solid && !engine.hasSketchGeometry)
+  if (!bodies.length && !engine.hasSketchGeometry)
     return new Error('No supported solid or sketch was produced')
-  const sketch = exportSketches(oc, paths, solid?.mesh.topology.brep)
+  const { brep, groups } = collectBoundaries(bodies)
+  const sketch = exportSketches(oc, paths, brep)
   if (sketch instanceof Error) return sketch
   const references = sketch.references
-  const parent_id = engine.bodyId
-  solid?.mesh.groups.forEach(({ info }, primitive_index) => {
-    references.set(info.face_id, {
-      type: 'face',
-      face_id: info.face_id,
-      topology_fallback: parent_id ? { parent_id, primitive_index } : undefined,
-    })
-  })
   for (const path of paths)
     for (const contour of path.contours)
       for (const segment_id of contour.segments)
@@ -56,12 +50,27 @@ export function exportGeometry(
           segment_id,
           path_id: path.sketchId,
         })
-  for (const [id, reference] of solid?.mesh.topology.references ?? [])
-    references.set(id, reference)
+  // A surface extrusion can reuse a profile segment's UUID for its boundary.
+  // Resolve the body edge first when that UUID is picked.
+  const edgeIds = new Map<string, string>()
+  let volume: number | undefined
+  for (const [parent_id, body] of entries) {
+    if (body.volume !== undefined) volume = (volume ?? 0) + body.volume
+    body.mesh.groups.forEach(({ info }, primitive_index) =>
+      references.set(info.face_id, {
+        type: 'face',
+        face_id: info.face_id,
+        topology_fallback: { parent_id, primitive_index },
+      })
+    )
+    for (const [id, reference] of body.mesh.topology.references)
+      references.set(id, reference)
+    for (const [key, id] of body.mesh.topology.ids) edgeIds.set(key, id)
+  }
   return {
-    volume: solid?.volume,
-    glb: exportModelGlb(solid, sketch),
+    volume,
+    glb: exportModelGlb(bodies, groups, sketch),
     references,
-    edgeIds: solid?.mesh.topology.ids ?? new Map<string, string>(),
+    edgeIds,
   }
 }

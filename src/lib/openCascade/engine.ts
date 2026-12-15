@@ -1,3 +1,4 @@
+import { booleanBodies } from '@src/lib/openCascade/booleanBodies'
 import { modifyBody } from '@src/lib/openCascade/modifyBody'
 import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
 import { encode } from '@msgpack/msgpack'
@@ -10,6 +11,7 @@ import type { OpenCascadeInstance } from 'replicad-opencascadejs'
 
 import {
   buildBody,
+  type Body,
   type Profile,
   type ProfilePoint,
   type Section,
@@ -33,8 +35,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
   const paths = new Map<string, { plane: SketchPlane; contours: Contour[] }>()
   const regions = new Map<string, Section>()
   const hidden = new Set<string>()
-  let bodyId: string | undefined
-  let solid: Exclude<ReturnType<typeof buildBody>, Error> | undefined
+  const bodies = new Map<string, Body>()
   function apply(id: string, cmd: ModelingCmd): OkModelingCmdResponse | Error {
     signal.throwIfAborted()
     // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- unimplemented commands return a diagnostic below
@@ -122,8 +123,9 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
       case 'revolve':
       case 'loft':
       case 'sweep': {
-        if (solid)
-          return new Error('Multiple OpenCascade bodies are not supported yet')
+        const bodyId = cmd.type === 'loft' ? id : (cmd.target ?? id)
+        if (bodies.has(bodyId))
+          return new Error('OpenCascade body already exists')
         if (
           cmd.type === 'extrude' &&
           (!cmd.distance ||
@@ -181,11 +183,17 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         }
         const result = buildBody(oc, sections, cmd)
         if (result instanceof Error) return result
-        bodyId = cmd.type === 'loft' ? id : (cmd.target ?? id)
-        solid = result
+        bodies.set(bodyId, result)
         if (cmd.type === 'loft')
           return { type: cmd.type, data: { solid_id: id } }
         break
+      }
+      case 'boolean_union':
+      case 'boolean_subtract':
+      case 'boolean_intersection': {
+        const result = booleanBodies(oc, bodies, id, cmd)
+        if (result instanceof Error) return result
+        return { type: cmd.type, data: result }
       }
       case 'solid3d_get_common_edge': {
         const key = entityReferenceKey({
@@ -194,34 +202,43 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         })!
         return {
           type: cmd.type,
-          data: { edge: solid?.mesh.topology.ids.get(key) },
+          data: { edge: bodies.get(cmd.object_id)?.mesh.topology.ids.get(key) },
         }
       }
       case 'solid3d_get_all_edge_faces': {
-        const faces = solid?.mesh.topology.references.get(
-          cmd.edge_id
-        )?.side_faces
+        const faces = bodies
+          .get(cmd.object_id)
+          ?.mesh.topology.references.get(cmd.edge_id)?.side_faces
         if (!faces) return new Error('Unknown OpenCascade edge')
         return { type: cmd.type, data: { faces } }
       }
       case 'solid3d_cut_edges':
       case 'solid3d_cut_edge_references':
       case 'solid3d_shell_face': {
-        if (!solid || solid.surface || cmd.object_id !== bodyId)
+        const solid = bodies.get(cmd.object_id)
+        if (!solid || solid.surface)
           return new Error('Expected an OpenCascade solid')
         const next = modifyBody(oc, solid, id, cmd)
         if (next instanceof Error) return next
         solid.mesh.native.dispose()
-        solid = next
+        bodies.set(cmd.object_id, next)
         break
       }
       case 'solid3d_get_extrusion_face_info':
         return {
           type: cmd.type,
-          data: { faces: solid?.mesh.groups.map((group) => group.info) ?? [] },
+          data: {
+            faces:
+              bodies
+                .get(cmd.object_id)
+                ?.mesh.groups.map((group) => group.info) ?? [],
+          },
         }
       case 'solid3d_get_adjacency_info':
-        return { type: cmd.type, data: { edges: solid?.adjacency ?? [] } }
+        return {
+          type: cmd.type,
+          data: { edges: bodies.get(cmd.object_id)?.adjacency ?? [] },
+        }
       case 'object_visible':
         if (cmd.hidden) hidden.add(cmd.object_id)
         else hidden.delete(cmd.object_id)
@@ -267,9 +284,8 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
     })
   }
   function dispose() {
-    solid?.mesh.native.dispose()
-    solid = undefined
-    bodyId = undefined
+    for (const body of bodies.values()) body.mesh.native.dispose()
+    bodies.clear()
   }
   return {
     dispose,
@@ -293,11 +309,8 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
             })),
         }))
     },
-    get bodyId() {
-      return bodyId
-    },
-    get solid() {
-      return solid
+    get visibleBodies() {
+      return [...bodies].filter(([id]) => !hidden.has(id))
     },
     engineSessionId: undefined,
     geometryOnly: true,

@@ -1,11 +1,39 @@
 import type { exportSketches } from '@src/lib/openCascade/sketchExport'
-import type { buildBody } from '@src/lib/openCascade/geometry'
+import type { Body } from '@src/lib/openCascade/geometry'
+import { emptyBoundaryRepresentation } from '@src/lib/openCascade/edgeTopology'
 
-type Body = Exclude<ReturnType<typeof buildBody>, Error>
+/** OCCT meshes have local indices. GLB shares a single boundary table across all bodies and sketches. */
+export function collectBoundaries(bodies: Body[]) {
+  const brep = emptyBoundaryRepresentation()
+  const groups = bodies.map(({ mesh }) => {
+    const source = mesh.topology.brep
+    const vertex = brep.vertices.length,
+      curve = brep.curves3D.length,
+      edge = brep.edges.length,
+      loop = brep.loops.length
+    for (const v of source.vertices) brep.vertices.push(v)
+    for (const c of source.curves3D) brep.curves3D.push(c)
+    for (const e of source.edges) {
+      const ref: [number, number] = [curve + e.curve[0], e.curve[1]]
+      brep.edges.push(
+        e.closed
+          ? { ...e, curve: ref }
+          : { ...e, curve: ref, start: e.start + vertex, end: e.end + vertex }
+      )
+    }
+    for (const l of source.loops)
+      brep.loops.push({ edges: l.edges.map(([i, sign]) => [edge + i, sign]) })
+    return mesh.groups.map((g) => ({
+      ...g,
+      loops: g.loops.map(([i, sign]) => [loop + i, sign]),
+    }))
+  })
+  return { brep, groups }
+}
 
-/** One mesh per solid and one indexed primitive per topological face, as in Zoo's visual export. */
 export function exportModelGlb(
-  solid: Body | undefined,
+  bodies: Body[],
+  groups: ReturnType<typeof collectBoundaries>['groups'],
   sketch: Exclude<ReturnType<typeof exportSketches>, Error>
 ) {
   const brep = 'KITTYCAD_boundary_representation'
@@ -13,12 +41,74 @@ export function exportModelGlb(
     asset: { version: '2.0' },
     extensionsUsed: [brep],
     extras: sketch.extras,
+    scene: 0,
   }
-  if (!solid)
+  if (!bodies.length)
     return encodeGlb(
-      { ...root, scenes: [{}], scene: 0, extensions: { [brep]: sketch.brep } },
+      { ...root, scenes: [{}], extensions: { [brep]: sketch.brep } },
       []
     )
+  let offset = 0,
+    firstFace = 0,
+    firstAccessor = 0
+  const parts = bodies.map((body, index) => {
+    const part = meshData(body, index * 3, offset)
+    const primitives = body.mesh.groups.map((_, i) => ({
+      attributes: { POSITION: firstAccessor, NORMAL: firstAccessor + 1 },
+      indices: firstAccessor + 2 + i,
+      material: index,
+      extras: { KITTYCAD: { faceIndex: firstFace + i } },
+    }))
+    const shell = { faces: primitives.map((_, i) => [firstFace + i, 1]) }
+    firstFace += primitives.length
+    firstAccessor += part.accessors.length
+    for (const array of part.arrays) offset += array.byteLength
+    return { ...part, shell, primitives }
+  })
+  const faces = groups.flat()
+  const json = {
+    ...root,
+    scenes: [{ nodes: parts.map((_, i) => i) }],
+    nodes: parts.map((_, i) => ({
+      mesh: i,
+      extensions: { [brep]: { solid: i } },
+    })),
+    extensions: {
+      [brep]: {
+        ...sketch.brep,
+        solids: parts.map((_, i) => ({
+          mesh: i,
+          shells: [[i, 1]],
+          extras: { KITTYCAD: { material: i } },
+        })),
+        shells: parts.map((p) => p.shell),
+        faces: faces.map(({ info, orientation, loops }, i) => ({
+          surface: [i, orientation],
+          loops,
+          extras: { KITTYCAD: { uuid: info.face_id } },
+        })),
+        surfaces: faces.map((g) => g.surface),
+      },
+    },
+    materials: bodies.map((body) => ({
+      doubleSided: body.surface,
+      pbrMetallicRoughness: {
+        baseColorFactor: [0.72, 0.72, 0.72, 1],
+        metallicFactor: 0,
+        roughnessFactor: 0.6,
+      },
+    })),
+    meshes: parts.map(({ primitives }) => ({ primitives })),
+    buffers: [{ byteLength: offset }],
+    bufferViews: parts.flatMap((p) => p.bufferViews),
+    accessors: parts.flatMap((p) => p.accessors),
+  }
+  return encodeGlb(
+    json,
+    parts.flatMap((p) => p.arrays)
+  )
+}
+function meshData(solid: Body, view: number, offset: number) {
   const { mesh } = solid
   const positions = new Float32Array(mesh.positions.length)
   const normals = new Float32Array(mesh.normals.length)
@@ -36,67 +126,31 @@ export function exportModelGlb(
       max[axis] = Math.max(max[axis], positions[i + axis])
     }
   }
-  const binLength =
-    positions.byteLength + normals.byteLength + mesh.indices.byteLength
-  const json = {
-    ...root,
-    scene: 0,
-    scenes: [{ nodes: [0] }],
-    nodes: [{ mesh: 0, extensions: { [brep]: { solid: 0 } } }],
-    extensions: {
-      [brep]: {
-        solids: [
-          { mesh: 0, shells: [[0, 1]], extras: { KITTYCAD: { material: 0 } } },
-        ],
-        ...sketch.brep,
-        shells: [{ faces: mesh.groups.map((_, i) => [i, 1]) }],
-        faces: mesh.groups.map(({ info, orientation, loops }, i) => ({
-          surface: [i, orientation],
-          loops,
-          extras: { KITTYCAD: { uuid: info.face_id } },
-        })),
-        surfaces: mesh.groups.map((group) => group.surface),
-      },
-    },
-    materials: [
-      {
-        doubleSided: solid.surface,
-        pbrMetallicRoughness: {
-          baseColorFactor: [0.72, 0.72, 0.72, 1],
-          metallicFactor: 0,
-          roughnessFactor: 0.6,
-        },
-      },
-    ],
-    meshes: [
-      {
-        primitives: mesh.groups.map((_, i) => ({
-          attributes: { POSITION: 0, NORMAL: 1 },
-          indices: 2 + i,
-          material: 0,
-          extras: { KITTYCAD: { faceIndex: i } },
-        })),
-      },
-    ],
-    buffers: [{ byteLength: binLength }],
+  return {
+    arrays: [positions, normals, mesh.indices],
     bufferViews: [
-      { buffer: 0, byteLength: positions.byteLength, target: 34962 },
       {
         buffer: 0,
-        byteOffset: positions.byteLength,
+        byteOffset: offset,
+        byteLength: positions.byteLength,
+        target: 34962,
+      },
+      {
+        buffer: 0,
+        byteOffset: offset + positions.byteLength,
         byteLength: normals.byteLength,
         target: 34962,
       },
       {
         buffer: 0,
-        byteOffset: positions.byteLength + normals.byteLength,
+        byteOffset: offset + positions.byteLength + normals.byteLength,
         byteLength: mesh.indices.byteLength,
         target: 34963,
       },
     ],
     accessors: [
       {
-        bufferView: 0,
+        bufferView: view,
         componentType: 5126,
         count: positions.length / 3,
         type: 'VEC3',
@@ -104,13 +158,13 @@ export function exportModelGlb(
         max,
       },
       {
-        bufferView: 1,
+        bufferView: view + 1,
         componentType: 5126,
         count: normals.length / 3,
         type: 'VEC3',
       },
       ...mesh.groups.map(({ first, count }) => ({
-        bufferView: 2,
+        bufferView: view + 2,
         byteOffset: first * 4,
         componentType: 5125,
         count,
@@ -118,7 +172,6 @@ export function exportModelGlb(
       })),
     ],
   }
-  return encodeGlb(json, [positions, normals, mesh.indices])
 }
 function encodeGlb(json: object, arrays: (Float32Array | Uint32Array)[]) {
   const binLength = arrays.reduce((sum, array) => sum + array.byteLength, 0)

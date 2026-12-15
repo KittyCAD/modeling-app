@@ -231,6 +231,9 @@ type Operation = Extract<
   { type: 'extrude' | 'revolve' | 'loft' | 'sweep' }
 >
 
+/** A retained OCCT shape, its renderer geometry and the IDs used to select subshapes. */
+export type Body = Exclude<ReturnType<typeof buildBody>, Error>
+
 export function buildBody(
   oc: OpenCascadeInstance,
   sections: Section[],
