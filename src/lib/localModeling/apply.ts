@@ -1,17 +1,19 @@
+import type { OpKclValue, Operation } from '@rust/kcl-lib/bindings/Operation'
 import {
   filterDialogSelection,
   hasValue,
   initializeArguments,
   resolveArguments,
 } from '@src/components/ModelingDialog/arguments'
-import { isCodeTheSame } from '@src/lib/codeEditor'
-import { app } from '@src/lib/boot'
 import type { KclManager } from '@src/lang/KclManager'
 import { sourceRangeFromRust } from '@src/lang/sourceRange'
 import {
   getBodiesFromArtifactGraph,
   getCodeRefsByArtifactId,
 } from '@src/lang/std/artifactGraph'
+import { pathToNodeFromRustNodePath } from '@src/lang/wasm'
+import { app } from '@src/lib/boot'
+import { isCodeTheSame } from '@src/lib/codeEditor'
 import type { Command } from '@src/lib/commandTypes'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
 import type { LocalModelingSuggestion } from '@src/lib/localModeling/command'
@@ -69,6 +71,48 @@ function isAvailable(command: Command): boolean {
 
 const count = (selection: Selections) =>
   selection.graphSelections.length + selection.otherSelections.length
+
+function appearanceSolidIds(value: OpKclValue): string[] | undefined {
+  const values = value.type === 'Array' ? value.value : [value]
+  const ids: string[] = []
+  for (const item of values) {
+    if (item.type !== 'Solid') return undefined
+    ids.push(item.value.artifactId)
+  }
+  return ids
+}
+
+function appearanceToEdit(operations: Operation[], selection: Selections) {
+  if (selection.otherSelections.length) return undefined
+  const targetIds = new Set<string>()
+  for (const item of selection.graphSelections) {
+    const id = item.artifact?.id
+    if (!id || targetIds.has(id)) return undefined
+    targetIds.add(id)
+  }
+  if (!targetIds.size) return undefined
+
+  for (let index = operations.length - 1; index >= 0; index--) {
+    const operation = operations[index]
+    if (operation.type !== 'StdLibCall' || operation.name !== 'appearance')
+      continue
+    if (!operation.unlabeledArg) return undefined
+    const ids = appearanceSolidIds(operation.unlabeledArg.value)
+    if (!ids) return undefined
+    if (!ids.some((id) => targetIds.has(id))) continue
+    if (
+      operation.isError ||
+      ids.length !== targetIds.size ||
+      !ids.every((id) => targetIds.has(id)) ||
+      Object.keys(operation.labeledArgs).some((name) => name !== 'color') ||
+      !operation.labeledArgs.color ||
+      !operation.nodePath.steps.length
+    )
+      return undefined
+    return pathToNodeFromRustNodePath(operation.nodePath)
+  }
+  return undefined
+}
 
 function getWholeModelSelection(
   kclManager: KclManager
@@ -172,12 +216,19 @@ export async function applyLocalModelingSuggestion(
     }
   }
 
+  const nodeToEdit =
+    suggestion.command === 'Appearance' &&
+    isCodeTheSame(kclManager.code, kclManager.lastSuccessfulCode)
+      ? appearanceToEdit(kclManager.operations, selection)
+      : undefined
+
   const context = {
     ...snapshot.context,
     selectedCommand: command,
     argumentsToSubmit: {
       [selectionArgument.name]: selection,
       [suggestion.argument]: suggestion.expression,
+      ...(nodeToEdit ? { nodeToEdit } : {}),
     },
   }
   const initialized = await initializeArguments(context)
