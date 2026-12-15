@@ -1044,3 +1044,134 @@ it.skipIf(!corpus)(
     expectClosedTopology(result, 4, 4)
   }
 )
+
+const offsetDisk = `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  disk = circle(center = [10mm, 0mm], start = [12mm, 0mm])
+}
+r = region(segments = [profile.disk])`
+
+function rimCenters(result: Awaited<ReturnType<typeof modelGeometry>>) {
+  const brep =
+    result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+  return getBodyEdges(result.gltf).map(({ index }) => {
+    const curve = brep.curves3D[brep.edges[index].curve[0]]
+    if (curve.type !== 'circle' || !curve.circle.origin)
+      throw new Error('Expected a circular rim')
+    return curve.circle.origin
+  })
+}
+
+it.each([
+  ['length = 10mm, symmetric = true', -5, 5],
+  ['length = 10mm, bidirectionalLength = 3mm', -3, 10],
+  ['length = -10mm, bidirectionalLength = 3mm', -10, 3],
+  ['length = 10mm, bidirectionalLength = -3mm', 3, 10],
+] as const)('places both extrusion rims for %s', async (options, min, max) => {
+  const result = await modelGeometry(`${offsetDisk}
+body = extrude(r, ${options})`)
+  expectClosedTopology(result, 3, 2)
+  expect(result.volume).toBeCloseTo(4 * Math.PI * (max - min))
+  const heights = rimCenters(result)
+    .map(([, y]) => y * 1000)
+    .sort((a, b) => a - b)
+  expect(heights[0]).toBeCloseTo(min)
+  expect(heights[1]).toBeCloseTo(max)
+})
+
+it.each([
+  ['angle = 90deg', 0, 90],
+  ['angle = 90deg, symmetric = true', -45, 45],
+  ['angle = 90deg, bidirectionalAngle = 30deg', -30, 90],
+  ['angle = -90deg, bidirectionalAngle = 30deg', -90, 30],
+  ['angle = 90deg, bidirectionalAngle = -0.5rad', (0.5 * 180) / Math.PI, 90],
+] as const)('places both revolution rims for %s', async (options, min, max) => {
+  const result = await modelGeometry(`${offsetDisk}
+body = revolve(r, axis = Y, ${options})`)
+  expectClosedTopology(result, 3, 2)
+  expect(result.volume).toBeCloseTo(
+    (40 * Math.PI * (max - min) * Math.PI) / 180
+  )
+  const angles = rimCenters(result)
+    .map(([x, y]) => (Math.atan2(-y, x) * 180) / Math.PI)
+    .sort((a, b) => a - b)
+  expect(angles[0]).toBeCloseTo(min)
+  expect(angles[1]).toBeCloseTo(max)
+})
+
+it.skipIf(!corpus)(
+  'centers the six-foot corpus I-beam on its XZ sketch plane',
+  async () => {
+    const code = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples/i-beam/main.kcl'),
+      'utf8'
+    )
+    const result = await modelGeometry(code)
+    expectClosedTopology(result, 20, 54)
+    const ends = result.faces.flatMap((face) => {
+      const artifact = result.state.artifactGraph.get(face.userData.faceUuid)
+      if (artifact?.type !== 'cap') return []
+      const { position } = face.geometry.attributes
+      const indices = face.geometry.index!
+      const z = position.getZ(indices.getX(0))
+      for (let i = 1; i < indices.count; i++)
+        expect(position.getZ(indices.getX(i))).toBeCloseTo(z, 6)
+      return [[artifact.subType, z] as const]
+    })
+    expect(Object.fromEntries(ends)).toEqual({
+      start: expect.closeTo(-0.9144, 5),
+      end: expect.closeTo(0.9144, 5),
+    })
+  }
+)
+
+it('keeps a bore through both halves of a symmetric extrusion', async () => {
+  const result = await modelGeometry(`${nested}
+ring = region(segments = [profile.outer])
+body = extrude(ring, length = 8mm, symmetric = true)`)
+  expectClosedTopology(result, 4, 4)
+  expect(result.volume).toBeCloseTo(84 * Math.PI * 8)
+  expect(
+    rimCenters(result)
+      .map(([, y]) => Math.round(1000 * y))
+      .sort((a, b) => a - b)
+  ).toEqual([-4, -4, 4, 4])
+})
+
+it.each([
+  ['extrude(r, length = 8mm, symmetric = true, bodyType = SURFACE)', -4, 4],
+  [
+    'revolve(r, axis = Y, angle = 90deg, bidirectionalAngle = 30deg, bodyType = SURFACE)',
+    -10,
+    5,
+  ],
+] as const)(
+  'keeps both boundaries on an uncapped sheet from %s',
+  async (operation, min, max) => {
+    const result = await modelGeometry(`${offsetDisk}
+sheet = ${operation}`)
+    expect(result.volume).toBeUndefined()
+    expect(result.faces).toHaveLength(1)
+    const heights = rimCenters(result)
+      .map(([, y]) => 1000 * y)
+      .sort((a, b) => a - b)
+    expect(heights).toEqual([expect.closeTo(min, 5), expect.closeTo(max, 5)])
+  }
+)
+
+it('closes a bidirectional full turn without leaving cap faces', async () => {
+  const result = await modelGeometry(`${offsetDisk}
+body = revolve(r, axis = Y, angle = 270deg, bidirectionalAngle = 90deg)`)
+  expect(result.volume).toBeCloseTo(80 * Math.PI ** 2)
+  expectClosedTopology(result, 1, 0)
+})
+
+it.each([
+  'extrude(r, length = 5mm, bidirectionalLength = -5mm)',
+  'revolve(r, axis = Y, angle = 90deg, bidirectionalAngle = -90deg)',
+])('rejects coincident endpoints for %s', async (operation) => {
+  await expect(
+    modelGeometry(`${offsetDisk}
+body = ${operation}`)
+  ).rejects.toThrow(/nonzero sweep extent/)
+})

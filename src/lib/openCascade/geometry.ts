@@ -2,7 +2,11 @@ import type { Region } from '@src/lib/openCascade/regions'
 import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
 import { createEdgeTopology } from '@src/lib/openCascade/edgeTopology'
 import type { Point3d, ModelingCmd, ExtrusionFaceInfo } from '@kittycad/lib'
-import type { OpenCascadeInstance, TopoDS_Shape } from 'replicad-opencascadejs'
+import type {
+  OpenCascadeInstance,
+  TopoDS_Shape,
+  gp_Trsf,
+} from 'replicad-opencascadejs'
 
 // For arcs the intermediate point selects which side of the chord to follow.
 export type ProfilePoint = Point3d & { via?: Point3d }
@@ -243,6 +247,45 @@ type Operation = Extract<
   { type: 'extrude' | 'revolve' | 'loft' | 'sweep' }
 >
 
+function radians(angle: unknown) {
+  if (
+    !angle ||
+    typeof angle !== 'object' ||
+    !('value' in angle) ||
+    typeof angle.value !== 'number' ||
+    !('unit' in angle)
+  )
+    return NaN
+  if (angle.unit === 'degrees') return (angle.value * Math.PI) / 180
+  return angle.unit === 'radians' ? angle.value : NaN
+}
+
+// The generated client declares opposite as a string, but KCL also sends
+// Rust's externally tagged { Other: length | angle } variant.
+function sweepExtent(cmd: Extract<Operation, { type: 'extrude' | 'revolve' }>) {
+  const primary = cmd.type === 'extrude' ? cmd.distance : radians(cmd.angle)
+  const opposite: unknown = cmd.opposite
+  let start = 0,
+    span = primary
+  if (opposite === 'Symmetric') {
+    start = -primary / 2
+  } else if (opposite !== undefined && opposite !== 'None') {
+    if (!opposite || typeof opposite !== 'object' || !('Other' in opposite))
+      return new Error('Invalid opposite extent')
+    const other =
+      cmd.type === 'extrude' ? opposite.Other : radians(opposite.Other)
+    if (typeof other !== 'number' || !Number.isFinite(other))
+      return new Error('Invalid opposite extent')
+    start = -Math.sign(primary) * other
+    span = primary - start
+  }
+  if (!Number.isFinite(span) || !span)
+    return new Error('Expected a nonzero sweep extent')
+  if (cmd.type === 'revolve' && Math.abs(span) > 2 * Math.PI + 1e-12)
+    return new Error('Revolution exceeds one full turn')
+  return { start, span }
+}
+
 /** A retained OCCT shape, its renderer geometry and the IDs used to select subshapes. */
 export type Body = Exclude<ReturnType<typeof buildBody>, Error>
 
@@ -270,7 +313,8 @@ export function buildBody(
     }
     const wire = sectionWire(sections[0])
     if (wire instanceof Error) return wire
-    const { normal, boundary, edges } = wire
+    const { normal, boundary } = wire
+    let edges = wire.edges
     if (!surface && !boundary.Closed())
       return new Error('OpenCascade requires a closed solid profile')
     let source: TopoDS_Shape = boundary
@@ -284,14 +328,30 @@ export function buildBody(
     }
     if (!own(new oc.BRepCheck_Analyzer(source)).IsValid())
       return new Error('Invalid OpenCascade profile')
+    // Move the profile and its generating edges together. A single sweep
+    // leaves no seam at the sketch plane and keeps wall history selectable.
+    function moveProfile(transform: gp_Trsf) {
+      const move = own(new oc.BRepBuilderAPI_Transform(source, transform, true))
+      source = own(move.Shape())
+      edges = edges.map((edge) =>
+        own(oc.TopoDS.Edge(own(move.ModifiedShape(edge))))
+      )
+    }
     function construct() {
       switch (cmd.type) {
         case 'extrude': {
-          const d = cmd.distance
-          const direction = own(
-            new oc.gp_Vec(normal.X() * d, normal.Y() * d, normal.Z() * d)
+          const extent = sweepExtent(cmd)
+          if (extent instanceof Error) return extent
+          const alongNormal = (d: number) =>
+            own(new oc.gp_Vec(normal.X() * d, normal.Y() * d, normal.Z() * d))
+          if (extent.start) {
+            const transform = own(new oc.gp_Trsf())
+            transform.SetTranslation(alongNormal(extent.start))
+            moveProfile(transform)
+          }
+          return own(
+            new oc.BRepPrimAPI_MakePrism(source, alongNormal(extent.span))
           )
-          return own(new oc.BRepPrimAPI_MakePrism(source, direction))
         }
         case 'revolve': {
           const world = (v: Point3d, origin: boolean) =>
@@ -310,9 +370,18 @@ export function buildBody(
               own(new oc.gp_Dir(a, b, c))
             )
           )
-          const radians =
-            cmd.angle.value * (cmd.angle.unit === 'degrees' ? Math.PI / 180 : 1)
-          return own(new oc.BRepPrimAPI_MakeRevol(source, axis, radians))
+          const extent = sweepExtent(cmd)
+          if (extent instanceof Error) return extent
+          if (extent.start) {
+            const transform = own(new oc.gp_Trsf())
+            transform.SetRotation(axis, extent.start)
+            moveProfile(transform)
+          }
+          // With three arguments the WASM binding selects the full-turn
+          // overload and treats the angle as the copy flag.
+          return own(
+            new oc.BRepPrimAPI_MakeRevol(source, axis, extent.span, true)
+          )
         }
         case 'loft': {
           const loft = own(

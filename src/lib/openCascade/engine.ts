@@ -156,12 +156,6 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         )
           return new Error('Unsupported OpenCascade extrusion options')
         if (
-          (cmd.type === 'extrude' || cmd.type === 'revolve') &&
-          cmd.opposite &&
-          cmd.opposite !== 'None'
-        )
-          return new Error('Unsupported opposite extent')
-        if (
           cmd.type === 'sweep' &&
           (cmd.sectional ||
             cmd.relative_to ||
