@@ -162,12 +162,16 @@ test.describe('Sketch solve edit tests', { tag: '@web' }, () => {
     })
 
     await test.step('Place cursor in sketch block and verify Edit Sketch button', async () => {
+      const startWidth = await page
+        .getByRole('button', { name: 'Start Sketch' })
+        .evaluate((button) => getComputedStyle(button).width)
       await editor.scrollToText('line(start = [var -0.88mm, var 0.54mm]')
       await page.getByText('line(start = [var -0.88mm, var 0.54mm]').click()
 
       await expect(
         page.getByRole('button', { name: 'Edit Sketch' })
       ).toBeVisible()
+      await expect(toolbar.startSketchBtn).toHaveCSS('width', startWidth)
     })
 
     await test.step('Open feature tree and enter sketch edit mode', async () => {
@@ -2340,6 +2344,34 @@ hide(sketch001)`
     )
     await editor.expectEditor.toContain('sketch002 = sketch(on = face001)')
   })
+
+  test(
+    'edits a sketch on a plane returned by planeOf',
+    { tag: '@browsers' },
+    async ({ page, homePage, scene, editor, toolbar }) => {
+      const code = `@settings(kclVersion = 3.0)
+base = sketch(on = YZ) {
+  circle1 = circle(center = [0mm, 0mm], start = [5mm, 0mm])
+}
+profile = region(segments = [base.circle1])
+cylinder = extrude(profile, length = 10mm)
+endPlane = planeOf(cylinder, face = END)
+detail = sketch(on = endPlane) {
+  point(at = [var 1mm, var 2mm])
+}`
+
+      await homePage.goToModelingScene()
+      await scene.settled()
+      await scene.waitForExecutionDoneAfter(() => editor.replaceCode('', code))
+      await page.getByText('detail = sketch(on = endPlane)').click()
+      await page.getByRole('button', { name: 'Edit Sketch' }).click()
+
+      await expect(toolbar.exitSketchBtn).toBeEnabled()
+      await expect(
+        page.locator('[data-handle="sketch-point-handle"]')
+      ).toHaveCount(1)
+    }
+  )
 
   test('starts and re-edits a sketch on a chamfer face', async ({
     page,

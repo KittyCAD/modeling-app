@@ -1,0 +1,12 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing tests/kcl4_blocks_source_location/lib.kcl
+---
+fn save(code: Block) {
+  return code
+}
+export fn make() {
+  return save() {
+    x = missing
+  }
+}
