@@ -221,6 +221,7 @@ const extension: Factory = defineFactory({
           )
         )
         const editor: Editor = {
+          opening,
           readOnly,
           ...backing.document,
           projectHistory,

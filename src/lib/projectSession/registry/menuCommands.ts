@@ -118,7 +118,11 @@ export const projectMenuCommands = factory({
               try {
                 const archive = await createSessionArchive(
                   session,
-                  editors.editors.peek(),
+                  editors.editors
+                    .peek()
+                    .filter(
+                      (editor) => !editor.opening || editor.opening === session
+                    ),
                   files,
                   wasm
                 )
