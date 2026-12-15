@@ -1,4 +1,11 @@
-import type { ModulePath } from '@rust/kcl-lib/bindings/ModulePath'
+import {
+  applyNamedViewVisibility,
+  moduleKeyOf,
+  resolveActiveNamedView,
+  type ActivationTarget,
+  type ActiveView,
+  type DeclaredViewIdentity,
+} from '@src/lib/kcl/namedViews/activation'
 import { effect, signal } from '@preact/signals-core'
 import toast from 'react-hot-toast'
 
@@ -15,22 +22,11 @@ import { getKclDefaultViewName } from '@src/lib/wasm_lib_wrapper'
 import type { modelingMachine } from '@src/machines/modelingMachine'
 import type { StateFrom } from 'xstate'
 
-export type ActivationTarget =
-  | { kind: 'kclDefault' } // `kclDefault` is computed, so it carries no artifact.
-  | { kind: 'declared'; view: ResolvedNamedView }
-
 export function isSketchSessionOpen(
   state: StateFrom<typeof modelingMachine> | null | undefined
 ): boolean {
   return state?.matches('sketchSolveMode') === true
 }
-
-type DeclaredViewIdentity = {
-  name: string
-  moduleKey: string | undefined
-}
-
-export type ActiveView = DeclaredViewIdentity | 'kclDefault'
 
 /**
  * The active view, or null when no view is selected.
@@ -45,30 +41,6 @@ export function resetNamedViewSession(): void {
   stopReapplyEffect = null
   stopTrackingActiveViewCamera()
   activeViewSignal.value = null
-}
-
-export function moduleKeyOf(path: ModulePath | undefined): string | undefined {
-  if (path === undefined) {
-    return undefined
-  }
-
-  return path.type === 'Main' ? 'Main' : `${path.type}:${path.value}`
-}
-
-export function isSameView(
-  left: ActiveView | null,
-  right: ActiveView | null
-): boolean {
-  if (
-    left === null ||
-    right === null ||
-    left === 'kclDefault' ||
-    right === 'kclDefault'
-  ) {
-    return left === right
-  }
-
-  return left.name === right.name && left.moduleKey === right.moduleKey
 }
 
 export async function activateNamedView({
@@ -155,14 +127,11 @@ async function applyVisibility(
   visibility: ResolvedNamedView['visibility'] | undefined,
   kclManager: KclManager
 ): Promise<void> {
-  if (visibility === undefined) return
-
-  await kclManager.engineCommandManager.setObjectsHidden(
-    new Map(Object.entries(visibility))
+  await applyNamedViewVisibility(visibility, (hidden) =>
+    kclManager.engineCommandManager.setObjectsHidden(hidden)
   )
 }
 
-/** Installs the effect that reapplies the active view after each execution. */
 function installReapplyEffect(kclManager: KclManager): void {
   if (stopReapplyEffect !== null) {
     return
@@ -249,30 +218,11 @@ function reapplyContext(kclManager: KclManager): {
     return null
   }
 
-  const execution = kclManager.execState.namedViews
-  if (execution === null) return null
-
-  const { batch, filenames } = execution
-  const view = batch.namedViews.find(
-    ({ info }) =>
-      info.name === active.name &&
-      moduleKeyOf(info.modulePath) === active.moduleKey
+  const resolved = resolveActiveNamedView(
+    active,
+    kclManager.execState.namedViews
   )
-  // A resolution failure can leave the active view present without a usable result.
-  if (
-    view === undefined &&
-    batch.failures.some((failure) => {
-      const path = filenames[failure.moduleId]
-      return (
-        failure.name === active.name &&
-        (path === undefined || moduleKeyOf(path) === active.moduleKey)
-      )
-    })
-  ) {
-    return null
-  }
-
-  return { active, batch, view }
+  return resolved && { active, ...resolved }
 }
 
 async function fallBackToKclDefault({

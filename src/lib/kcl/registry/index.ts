@@ -1,3 +1,5 @@
+import { createModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
+import { namedViewsEditorMode } from '@src/lib/kcl/namedViews/registry'
 import { createDebugEditorView } from '@src/lib/kcl/debug/editorView'
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
@@ -92,6 +94,7 @@ import { getResolvedTheme, Themes } from '@src/lib/theme'
 export const kclEditorsExtension = factory({
   key: 'kcl',
   dependencies: {
+    namedViews: namedViewsEditorMode,
     modelExportActions: modelingViewActions,
     camera: cameraCommands,
     render: renderCommands,
@@ -107,6 +110,7 @@ export const kclEditorsExtension = factory({
     modelingInput,
   },
   create: ({
+    namedViews,
     modelExportActions,
     camera,
     render,
@@ -373,6 +377,15 @@ export const kclEditorsExtension = factory({
           tree: computed(() => behavior.presentation.value?.FeatureTree),
         })
       )
+      const views = createModelingNamedViews({
+        resource: session.resource,
+        execution: viewExecution.state,
+        sketchOpen: () =>
+          context.interactions.active.value?.id === 'kcl.sketch',
+        settingsActor: settings.actor,
+      })
+      onDispose(views.dispose)
+      onDispose(namedViews.attach(instance, { views, behavior }))
       onDispose(debug.attach(instance, behavior))
       const stopRecovery = effect(() => {
         const state = context.session.state.value
@@ -401,6 +414,7 @@ export const kclEditorsExtension = factory({
         ),
         contribute(executorCapabilityFacet, () => execution.capability),
         contribute(editorViewsFacet, () => modelingView),
+        contribute(editorViewsFacet, () => namedViews.contribution),
         contribute(editorViewsFacet, () => debug.contribution),
         contribute(editorViewsFacet, () => variablesView),
         contribute(editorViewsFacet, () => logs.view),

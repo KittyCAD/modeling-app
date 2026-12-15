@@ -29,13 +29,22 @@ vi.mock('@src/lib/isPlaywright', () => ({
 }))
 
 import { signal } from '@preact/signals-core'
+import { act, fireEvent, render, screen } from '@testing-library/react'
+import { createElement } from 'react'
+import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
+import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
+import { createModelingPaneTarget } from '@src/lib/kcl/registry/modelingPaneTarget'
+import { createNamedViewsEditorMode } from '@src/lib/kcl/namedViews/editorView'
 import type { ModulePath } from '@rust/kcl-lib/bindings/ModulePath'
 import type { ResolvedViewBatch } from '@rust/kcl-lib/bindings/ResolvedViewBatch'
 
 import {
   canManageNamedView,
   viewRows,
-} from '@src/components/layout/areas/KclNamedViewsPane'
+} from '@src/lib/kcl/namedViews/NamedViewsContents'
+import { createModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
+import type { KclSceneResource } from '@src/lib/kcl/scene/open'
+import type { SettingsActorType } from '@src/machines/settingsMachine'
 import type { KclManager } from '@src/lang/KclManager'
 import { filterArtifacts } from '@src/lang/std/artifactGraph'
 import { namedViewsForExport } from '@src/lang/std/kclNamedViews'
@@ -45,13 +54,12 @@ import { initialiseWasmNode } from '@src/lang/wasmUtilsNode'
 import {
   activateNamedView,
   activeViewSignal,
-  isSameView,
   isSketchSessionOpen,
-  moduleKeyOf,
   reapplyActiveViewAfterReconnect,
   resetNamedViewSession,
   startTrackingActiveViewCamera,
-} from '@src/lib/kclNamedViewActivation'
+} from '@src/lib/kcl/namedViews/legacyActivation'
+import { isSameView, moduleKeyOf } from '@src/lib/kcl/namedViews/activation'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
 import { Signal } from '@src/lib/signal'
 import { getKclDefaultViewName } from '@src/lib/wasm_lib_wrapper'
@@ -270,6 +278,179 @@ async function activateFront(f: ReturnType<typeof fakes>) {
   f.setCameraToAxis.mockClear()
   f.zoomToFit.mockClear()
 }
+
+function modelingTab(result: ExecState) {
+  const controls = fakes()
+  const runtime = {
+    state: signal(result),
+    sources: signal({ src: '/main.kcl', files: new Map<string, Uint8Array>() }),
+    executing: signal(false),
+    failed: signal(false),
+  }
+  const resource = signal({
+    sceneInfra: controls.raw.sceneInfra,
+    machineInput: { manager: controls.raw.engineCommandManager },
+    isConnected: () => true,
+    runtime,
+  } as unknown as KclSceneResource)
+  const views = createModelingNamedViews({
+    resource,
+    execution: signal({ running: false, stale: false }),
+    sketchOpen: () => false,
+    settingsActor: controls.raw.systemDeps
+      .settings as unknown as SettingsActorType,
+  })
+  return { controls, runtime, views }
+}
+
+it('applies a named view from a separate pane to the last active Modeling camera', async () => {
+  const documentModel = modelingTestContext()
+  function pane() {
+    const element = document.createElement('div')
+    element.tabIndex = -1
+    document.body.append(element)
+    return {
+      id: Symbol(),
+      editor: documentModel.editor,
+      element: signal(element),
+      codeView: signal(undefined),
+    } satisfies EditorViewInstance
+  }
+  const a = pane()
+  const b = pane()
+  const picker = pane()
+  const projectViews = () => [a, b, picker]
+  const target = createModelingPaneTarget(
+    projectViews,
+    (view) => view === a || view === b
+  )
+  const mode = createNamedViewsEditorMode(target, () => {})
+  const stop = target.start()
+  const left = modelingTab(execStateWith({ views: ['Left preset'] }))
+  const right = modelingTab(execStateWith({ views: ['Right preset'] }))
+  const behavior = { presentation: signal(undefined) }
+  const detachA = mode.attach(a, { views: left.views, behavior })
+  const detachB = mode.attach(b, { views: right.views, behavior })
+  const Bound = mode.contribution.bind({
+    instance: picker,
+    editor: picker.editor,
+    onDispose: () => {},
+  })
+  if (Bound instanceof Error) throw Bound
+  const { unmount } = render(
+    createElement(Bound, {
+      instance: picker,
+      editor: picker.editor,
+      active: true,
+    }),
+    { container: picker.element.value }
+  )
+  try {
+    fireEvent.pointerDown(b.element.value)
+    const applyRight = await screen.findByRole('button', {
+      name: 'Apply Right preset',
+    })
+    act(() => applyRight.focus())
+    fireEvent.click(applyRight)
+    await flush()
+    expect(right.controls.setCameraToAxis).toHaveBeenCalledOnce()
+    expect(left.controls.setCameraToAxis).not.toHaveBeenCalled()
+
+    act(() => a.element.value.focus())
+    const applyLeft = await screen.findByRole('button', {
+      name: 'Apply Left preset',
+    })
+    expect(screen.queryByRole('button', { name: 'Right preset' })).toBeNull()
+    act(() => applyLeft.focus())
+    fireEvent.click(applyLeft)
+    await flush()
+    expect(left.controls.setCameraToAxis).toHaveBeenCalledOnce()
+    expect(right.controls.setCameraToAxis).toHaveBeenCalledOnce()
+  } finally {
+    unmount()
+    stop()
+    detachA()
+    detachB()
+    left.views.dispose()
+    right.views.dispose()
+    for (const view of [a, b, picker]) view.element.value.remove()
+    documentModel.dispose()
+  }
+})
+
+it('reapplies an imported named view only to the Modeling tab that activated it', async () => {
+  const imported: ModulePath = {
+    type: 'Local',
+    value: '/parts/bracket.kcl',
+    original_import_path: 'parts/bracket.kcl',
+  }
+  const output = (bodyId: string): ExecState => {
+    const importedFront = {
+      ...resolvedView('Front', { [bodyId]: true }),
+      info: {
+        artifactId: 'imported-front',
+        name: 'Front',
+        moduleId: 1,
+        modulePath: imported,
+      },
+    }
+    const result = execStateWith({
+      bodies: [bodyId],
+      namedViews: {
+        defaultView: { [bodyId]: false },
+        namedViews: [resolvedView('Front', { [bodyId]: false }), importedFront],
+        failures: [],
+      },
+    })
+    result.artifactGraph.set('imported-front', {
+      type: 'namedView',
+      ...namedViewArtifact('Front'),
+      id: 'imported-front',
+      declaringModuleId: 1,
+      baseline: 'hide',
+    })
+    result.filenames[1] = imported
+    if (result.namedViews) {
+      result.namedViews.artifacts = filterArtifacts(
+        { types: ['namedView'] },
+        result.artifactGraph
+      )
+    }
+    return result
+  }
+  const left = modelingTab(output('left-1'))
+  const right = modelingTab(output('right-1'))
+  try {
+    const view = left.views.execState.value?.namedViews?.batch.namedViews.find(
+      ({ info }) => info.artifactId === 'imported-front'
+    )
+    if (!view) throw new Error('Expected imported Front view in the left tab')
+    left.views.activate({ kind: 'declared', view })
+    await flush()
+    expect(left.views.active.value).toEqual({
+      name: 'Front',
+      moduleKey: 'Local:/parts/bracket.kcl',
+    })
+    expect(left.controls.setObjectsHidden).toHaveBeenCalledWith(
+      new Map([['left-1', true]])
+    )
+    expect(left.controls.setCameraToAxis).toHaveBeenCalledOnce()
+    expect(right.views.active.value).toBe('kclDefault')
+    expect(right.controls.setObjectsHidden).not.toHaveBeenCalled()
+
+    left.runtime.state.value = output('left-2')
+    left.runtime.sources.value = { ...left.runtime.sources.peek() }
+    await flush()
+    expect(left.controls.setObjectsHidden).toHaveBeenLastCalledWith(
+      new Map([['left-2', true]])
+    )
+    expect(left.controls.setCameraToAxis).toHaveBeenCalledOnce()
+    expect(right.controls.setCameraToAxis).not.toHaveBeenCalled()
+  } finally {
+    left.views.dispose()
+    right.views.dispose()
+  }
+})
 
 describe('moduleKeyOf', () => {
   it('distinguishes the module kinds and reports an absent path', () => {
