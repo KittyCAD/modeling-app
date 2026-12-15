@@ -107,8 +107,10 @@ export function createProjectPaneFiles(
     if (!source || !destination || from === to) return false
     const related = editors.editors
       .peek()
-      .filter((editor) =>
-        isPathWithinFileExplorerEntry(editor.src.peek(), from)
+      .filter(
+        (editor) =>
+          (!editor.opening || editor.opening === session) &&
+          isPathWithinFileExplorerEntry(editor.src.peek(), from)
       )
     for (const editor of related) if (!(await flush(editor))) return false
     if (!isCurrent()) return false
@@ -144,8 +146,10 @@ export function createProjectPaneFiles(
     if (!allowed) return
     const related = editors.editors
       .peek()
-      .filter((editor) =>
-        isPathWithinFileExplorerEntry(editor.src.peek(), path)
+      .filter(
+        (editor) =>
+          (!editor.opening || editor.opening === session) &&
+          isPathWithinFileExplorerEntry(editor.src.peek(), path)
       )
     for (const editor of related) if (!(await flush(editor))) return
     if (!isCurrent()) return
@@ -239,6 +243,7 @@ export function ProjectFilesPane({
   storage,
   keymap,
   rowItems,
+  openFile,
   active,
   ...pane
 }: AreaTypeComponentProps &
@@ -254,6 +259,7 @@ export function ProjectFilesPane({
     history?: ProjectHistory
     storage?: ProjectStorage
     keymap?: KeymapService
+    openFile?: (path: string, newTab?: boolean) => void
     rowItems: readonly ProjectExplorerRowContextMenuItem[]
   }) {
   useSignals()
@@ -282,6 +288,7 @@ export function ProjectFilesPane({
     revealCode = false
   ) => {
     if (entry.children !== null) return
+    if (openFile) return openFile(entry.path)
     actions
       .open(entry.path, revealCode ? 'editors.code' : undefined)
       .catch(reportRejection)
@@ -310,9 +317,19 @@ export function ProjectFilesPane({
               commands,
               keymap,
               fileOperations: files,
-              rowContextMenuItems: rowItems.filter(
-                ({ id }) => id !== 'import-in-current-file'
-              ),
+              rowContextMenuItems: [
+                ...rowItems.filter(({ id }) => id !== 'import-in-current-file'),
+                ...(openFile
+                  ? [
+                      {
+                        id: 'workspace.open-new-tab',
+                        label: 'Open in new Tab',
+                        isVisible: ({ row }) => !row.isFake && !row.isFolder,
+                        onSelect: ({ row }) => openFile(row.path, true),
+                      } satisfies ProjectExplorerRowContextMenuItem,
+                    ]
+                  : []),
+              ],
               defaultUnit:
                 settings.current.value.modeling.defaultUnit.currentSignal
                   .value ?? DEFAULT_DEFAULT_LENGTH_UNIT,

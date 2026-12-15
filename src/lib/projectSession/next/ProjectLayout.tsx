@@ -1,3 +1,10 @@
+import { builtInAreas } from '@src/lib/workspaces/registry/areas'
+import type {
+  AreaContribution,
+  AreaFactories,
+} from '@src/lib/workspaces/registry/contract'
+import type { useWorkspace } from '@src/lib/workspaces/useWorkspace'
+import { createArrangement } from '@src/lib/workspaces/layout'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { ModelExportTarget } from '@src/lib/kcl/modeling/modelExportActions'
 import { ZookeeperPaneFrame } from '@src/lib/zookeeper/components/ZookeeperPaneFrame'
@@ -18,7 +25,7 @@ import type {
   EditorsService,
   EditorViewInstance,
 } from '@src/lib/editors/registry/contract'
-import { LayoutRootNode } from '@src/lib/layout/components'
+import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import {
   defaultLayoutConfig,
   DefaultLayoutPaneID,
@@ -30,8 +37,7 @@ import {
 } from '@src/lib/layout/utils'
 import {
   ActionType,
-  AreaType,
-  type AreaLibrary,
+  type Action,
   type AreaTypeComponentProps,
   type Layout,
 } from '@src/lib/layout/types'
@@ -120,6 +126,10 @@ export function useActiveProjectView(
 }
 
 export function ProjectLayout({
+  opening,
+  areas,
+  controls,
+  selected,
   active,
   editors,
   settings,
@@ -128,6 +138,10 @@ export function ProjectLayout({
   modelExportTarget,
   projectLifetime,
 }: {
+  opening?: OpenProjectSession
+  areas?: readonly AreaContribution[]
+  controls: readonly { pane: string; actions: Action[] }[]
+  selected?: ReturnType<typeof useWorkspace>
   active?: EditorViewInstance
   editors: EditorsService
   settings: SettingsRegistryService
@@ -147,7 +161,21 @@ export function ProjectLayout({
   const paneOpenBehavior = values.layout.paneOpenBehavior.currentSignal.value
   const showDebugPanel = values.debug.showPanel.currentSignal.value
   const saved = configs[layoutName]?.layout ?? configs.default?.layout
-  const layout = saved ?? defaultLayoutConfig
+  const workspace = selected?.workspace
+  const arrangement =
+    workspace && selected?.tabId
+      ? selected.tabs?.arrangement(selected.tabId, workspace.id, () =>
+          createArrangement(
+            workspace,
+            workspace.id === 'modeling' ? saved : undefined,
+            undefined,
+            areas
+          )
+        )
+      : undefined
+  const [, redraw] = useState(0)
+  const layout =
+    arrangement?.get() ?? workspace?.layout ?? saved ?? defaultLayoutConfig
   const layoutRef = useRef(layout)
   layoutRef.current = layout
   const settingsRef = useRef(settings)
@@ -159,6 +187,11 @@ export function ProjectLayout({
   const layoutActions = useMemo(() => {
     const set = (next: Layout) => {
       layoutRef.current = next
+      if (arrangement) {
+        arrangement.set(next)
+        redraw((n) => n + 1)
+        return
+      }
       const current = settingsRef.current
       current.actor.send({
         type: 'set.layout.configs',
@@ -184,20 +217,20 @@ export function ProjectLayout({
           })
         ),
     }
-  }, [])
+  }, [arrangement])
   useEffect(() => {
     if (reveal?.modeId === 'editors.code')
       layoutActions.openPane(DefaultLayoutPaneID.Code)
   }, [reveal, layoutActions])
 
-  const areaLibrary = useMemo<AreaLibrary>(() => {
-    const dock = (
-      mode: string,
-      icon: NonNullable<AreaLibrary[string]['icon']>,
-      shortcut?: string,
-      closeWith?: DefaultLayoutPaneID
-    ) => ({
-      hide: () => false,
+  const factories = useMemo<AreaFactories>(() => {
+    const dock: NonNullable<AreaFactories['editor']> = ({
+      mode,
+      icon,
+      shortcut,
+      closeWith,
+    }) => ({
+      hide: () => mode === 'kcl.debug' && !showDebugPanel,
       shortcut,
       Component: function DockedPane({
         layout,
@@ -226,79 +259,79 @@ export function ProjectLayout({
       },
     })
     return {
-      [AreaType.ModelingScene]: {
-        hide: () => false,
-        Component: function ModelingPane() {
-          useSignals()
-          const { active, codeOpen } = useContext(PaneContext)
-          if (!active) return null
-          const modes = editors.viewState(active).value.available
-          if (codeOpen && modes.every(({ id }) => id === 'editors.code'))
-            return null
-          return (
-            <Suspense fallback={null}>
-              <SceneConnectionPolicyContext.Provider value={connectionPolicy}>
-                <EditorView
-                  editors={editors}
-                  instance={active}
-                  modeId="kcl.modeling"
-                />
-              </SceneConnectionPolicyContext.Provider>
-            </Suspense>
-          )
+      editor: dock,
+      surfaces: {
+        modeling: {
+          hide: () => false,
+          Component: function ModelingPane() {
+            useSignals()
+            const { active, codeOpen } = useContext(PaneContext)
+            if (!active) return null
+            const modes = editors.viewState(active).value.available
+            if (codeOpen && modes.every(({ id }) => id === 'editors.code'))
+              return null
+            return (
+              <Suspense fallback={null}>
+                <SceneConnectionPolicyContext.Provider value={connectionPolicy}>
+                  <EditorView
+                    editors={editors}
+                    instance={active}
+                    modeId="kcl.modeling"
+                  />
+                </SceneConnectionPolicyContext.Provider>
+              </Suspense>
+            )
+          },
         },
-      },
-      [AreaType.Code]: dock('editors.code', 'code', 'Shift + C'),
-      [AreaType.FeatureTree]: dock(
-        'kcl.feature-tree',
-        'model',
-        'Shift + T',
-        DefaultLayoutPaneID.FeatureTree
-      ),
-      [AreaType.Bodies]: dock(
-        'kcl.bodies',
-        'model',
-        undefined,
-        DefaultLayoutPaneID.FeatureTree
-      ),
-      [AreaType.NamedViews]: dock('kcl.named-views', 'namedView'),
-      [AreaType.Variables]: dock('kcl.variables', 'make-variable', 'Shift + V'),
-      [AreaType.Logs]: dock('kcl.logs', 'logs', 'Shift + L'),
-      [AreaType.Debug]: {
-        ...dock('kcl.debug', 'bug', 'Shift + D'),
-        hide: () => !showDebugPanel,
-      },
-      [AreaType.Files]: {
-        hide: () => false,
-        shortcut: 'Shift + F',
-        Component: function FilesArea(props) {
-          return <Files {...props} {...useContext(PaneContext)} />
+        files: {
+          hide: () => false,
+          shortcut: 'Shift + F',
+          Component: function FilesArea(props) {
+            return <Files {...props} {...useContext(PaneContext)} />
+          },
         },
-      },
-      [AreaType.Zookeeper]: {
-        hide: () => false,
-        shortcut: 'Ctrl + T',
-        cssClassOverrides: {
-          button:
-            'bg-ml-green pressed:bg-transparent dark:!text-chalkboard-100 hover:dark:!text-inherit dark:pressed:!text-inherit',
-        },
-        Component: function ZookeeperArea(props) {
-          return (
-            <Suspense
-              fallback={
-                <ZookeeperPaneFrame {...props}>
-                  <p role="status">Starting Zookeeper…</p>
-                </ZookeeperPaneFrame>
-              }
-            >
-              <ProjectZookeeperPane {...props} />
-            </Suspense>
-          )
+        ttc: {
+          hide: () => false,
+          shortcut: 'Ctrl + T',
+          cssClassOverrides: {
+            button:
+              'bg-ml-green pressed:bg-transparent dark:!text-chalkboard-100 hover:dark:!text-inherit dark:pressed:!text-inherit',
+          },
+          Component: function ZookeeperArea(props) {
+            return (
+              <Suspense
+                fallback={
+                  <ZookeeperPaneFrame {...props}>
+                    <p role="status">Starting Zookeeper…</p>
+                  </ZookeeperPaneFrame>
+                }
+              >
+                <ProjectZookeeperPane {...props} />
+              </Suspense>
+            )
+          },
         },
       },
     }
   }, [connectionPolicy, editors, showDebugPanel, Files])
 
+  const contexts = useMemo(
+    () => ({
+      global: { scope: 'global' as const },
+      project: opening && { scope: 'project' as const, opening },
+      file:
+        opening && active
+          ? {
+              scope: 'file' as const,
+              opening,
+              editor: active.editor,
+              instance: active,
+              editors,
+            }
+          : undefined,
+    }),
+    [opening, active, editors]
+  )
   const actionLibrary = useMemo(() => {
     const modelAction = (name: 'Export' | 'Make') => {
       return {
@@ -345,12 +378,15 @@ export function ProjectLayout({
         ),
       }}
     >
-      <LayoutRootNode
+      <WorkspaceHost
+        contexts={contexts}
+        areas={areas?.length ? areas : builtInAreas}
+        controls={controls}
         layout={layout}
         getLayout={layoutActions.get}
         setLayout={layoutActions.set}
         layoutName={layoutName}
-        areaLibrary={areaLibrary}
+        factories={factories}
         actionLibrary={actionLibrary}
         showDebugPanel={showDebugPanel}
         paneOpenBehavior={paneOpenBehavior}

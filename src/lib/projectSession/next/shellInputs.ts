@@ -1,3 +1,11 @@
+import { routerService } from '@src/registry/contracts/router'
+import {
+  workspaceTabsService,
+  workspaceDefinitionsFacet,
+  workspaceAreasFacet,
+  workspaceControlsFacet,
+  navigationFacet,
+} from '@src/lib/workspaces/registry/contract'
 import { statusBarGlobalItemsFacet } from '@src/registry/contracts/statusBar'
 import { authService } from '@src/lib/auth/registry/contract'
 import { billingService } from '@src/lib/billing/registry/contract'
@@ -34,6 +42,12 @@ import {
 
 export function projectShellInputs(registry: Registry) {
   return {
+    router: computed(() => registry.required(routerService)),
+    tabs: computed(() => registry.optional(workspaceTabsService)),
+    workspaces: registry.observe(workspaceDefinitionsFacet),
+    controls: registry.observe(workspaceControlsFacet),
+    areas: registry.observe(workspaceAreasFacet),
+    navigation: registry.observe(navigationFacet),
     session: computed(
       () => registry.optional(projectSessionService)?.currentSession.value
     ),

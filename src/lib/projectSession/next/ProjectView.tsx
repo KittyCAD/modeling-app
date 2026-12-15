@@ -1,3 +1,5 @@
+import { useWorkspace } from '@src/lib/workspaces/useWorkspace'
+import { WorkspacePicker } from '@src/lib/workspaces/WorkspacePicker'
 import { useSignal } from '@preact/signals-react'
 import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
@@ -47,7 +49,10 @@ export function ProjectView({
       .catch(reportRejection)
   }, [])
   const editors = inputs.editors.value
-  const active = useActiveProjectView(editors, session)
+  const selected = useWorkspace(inputs, session)
+  const fallback = useActiveProjectView(editors, session)
+  const active = selected.tabs ? selected.view : fallback
+  const openFile = selected.tabs ? selected.openFile : undefined
   const model = active && inputs.modelingContexts.value?.value.get(active)
   const modelingStatus = modelingStatusBarItems(model)
   const activeChatView = useSignal<EditorViewInstance>()
@@ -79,12 +84,13 @@ export function ProjectView({
               storage={inputs.storage.value
                 .map((resolve) => resolve(session.project.peek().contents.path))
                 .find(Boolean)}
+              openFile={openFile}
               rowItems={inputs.rowItems.value}
             />
           </Suspense>
         )
       },
-    [commands, editors, projects, inputs, session, settings]
+    [commands, editors, projects, inputs, session, settings, openFile]
   )
   return (
     <div
@@ -97,6 +103,15 @@ export function ProjectView({
       >
         <AppHeader items={inputs.header} appearance="project-shell" />
       </ProjectHeaderSessionContext.Provider>
+      {selected.workspace && selected.options.length > 1 && (
+        <div className="flex justify-end border-b b-4">
+          <WorkspacePicker
+            workspace={selected.workspace}
+            options={selected.options}
+            select={selected.select}
+          />
+        </div>
+      )}
       <ProjectConversationProvider
         opening={session}
         inputs={inputs}
@@ -107,6 +122,11 @@ export function ProjectView({
           className="isolate flex min-h-0 flex-1 flex-col"
         >
           <ProjectLayout
+            key={selected.tabId}
+            opening={session}
+            areas={inputs.areas.value}
+            controls={inputs.controls.value}
+            selected={selected}
             projectLifetime={session.signal}
             active={active}
             editors={editors}

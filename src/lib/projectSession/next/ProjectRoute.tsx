@@ -10,7 +10,7 @@ export function ProjectRoute({ inputs }: { inputs: ProjectShellInputs }) {
   const session = inputs.session.value
   if (session) return <ProjectView inputs={inputs} session={session} />
 
-  // Home's loader closes the session before the router commits its destination.
+  // Home clears the selection before the router commits its destination.
   // Keep chrome visible during that gap without rendering disposed project views.
   return (
     <div className="flex h-screen flex-col bg-default text-default">
