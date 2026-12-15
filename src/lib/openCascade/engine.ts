@@ -64,6 +64,27 @@ function contourProfile(contour: Contour): Profile {
   return contour.circle ?? { type: 'path', points: contour.points }
 }
 
+// A solved line may collapse to a point. Keep it in the editable sketch,
+// but only give the wire builder edges OCCT can distinguish from vertices.
+function withoutCollapsedLines(contour: Contour, tolerance: number): Contour {
+  if (contour.circle) return contour
+  const points = [contour.points[0]]
+  const segments: string[] = []
+  for (const [i, segment] of contour.segments.entries()) {
+    const start = points.at(-1)!
+    const end = contour.points[i + 1]
+    if (
+      !end.via &&
+      !end.controls &&
+      Math.hypot(end.x - start.x, end.y - start.y) <= tolerance
+    )
+      continue
+    points.push(end)
+    segments.push(segment)
+  }
+  return { ...contour, points, segments }
+}
+
 // A closing line can run back over the previous line. The retraced
 // interval encloses no material, but makes an invalid OCCT face. Keep the
 // original sketch intact and use the longer segment's ID for any remainder.
@@ -121,13 +142,19 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
     retained.push(handle)
     return handle
   }
+  function drawableContours(path: SketchPath) {
+    // Dropping a collapsed subtract2d target would promote its first cutter.
+    if (path.contours[1]?.holeIndex !== undefined) return path.contours
+    const tolerance = oc.Precision.Confusion()
+    return path.contours.map((c) => withoutCollapsedLines(c, tolerance))
+  }
   function cellsFor(path: SketchPath) {
     if (path.cells) return path.cells
     const cells = partitionSketch(
       oc,
       retain,
       path.plane,
-      path.contours
+      drawableContours(path)
         .map(trimClosingOverlap)
         .filter((c) => c.segments.length)
         .map((c) => ({
@@ -804,7 +831,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           sketchId,
           plane: path.plane,
           cells: cellsFor(path),
-          contours: path.contours
+          contours: drawableContours(path)
             .filter((c) => c.segments.length)
             .map((c) => ({
               holeIndex: c.holeIndex,

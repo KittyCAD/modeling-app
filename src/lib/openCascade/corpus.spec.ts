@@ -608,6 +608,30 @@ it.skipIf(!corpus)(
   }
 )
 
+it.skipIf(!corpus)(
+  'revolves the shaft grommet and preserves the seven noncollapsed sketch edges',
+  async () => {
+    const code = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples/shaft-grommet/main.kcl'),
+      'utf8'
+    )
+    const result = await modelGeometry(code)
+    // The solved profile has a zero-length step between the two lower walls.
+    const sleeve = (0.09 ** 2 - 0.06 ** 2) * 0.13
+    const flange = (0.13 ** 2 - 0.06 ** 2) * 0.03
+    expect(result.volume).toBeCloseTo(
+      (sleeve + flange) * Math.PI * (330 / 360) * 25.4 ** 3
+    )
+    expectClosedTopology(result, 9, 21)
+    const segments = result.gltf.userData.KITTYCAD!.sketches!
+    expect(segments).toHaveLength(7)
+    for (const { segmentId } of segments) {
+      expect(result.state.artifactGraph.get(segmentId!)?.type).toBe('segment')
+      expect(result.references.get(segmentId!)?.type).toBe('segment')
+    }
+  }
+)
+
 const boxEdge = 'getCommonEdge(faces = [footprintRegion.tags.line1, top])'
 it.skipIf(!corpus).each([
   {
