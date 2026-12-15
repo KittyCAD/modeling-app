@@ -1,5 +1,10 @@
-import { legacyArc } from '@src/lib/openCascade/sketchArcs'
+import {
+  facePlane,
+  planeData,
+  faceCenter,
+} from '@src/lib/openCascade/facePlane'
 import { Matrix4 } from 'three'
+import { legacyArc } from '@src/lib/openCascade/sketchArcs'
 import {
   copyProfiles,
   addSketchHole,
@@ -15,12 +20,16 @@ import {
   copyBodies,
 } from '@src/lib/openCascade/bodyTransforms'
 import { partitionSketch, selectRegion } from '@src/lib/openCascade/regions'
-import { booleanBodies } from '@src/lib/openCascade/booleanBodies'
+import {
+  booleanBodies,
+  mergeFaceExtrusion,
+} from '@src/lib/openCascade/booleanBodies'
 import { modifyBody } from '@src/lib/openCascade/modifyBody'
 import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
 import { encode } from '@msgpack/msgpack'
 import type {
   ModelingCmd,
+  ExtrusionFaceInfo,
   WebSocketRequest,
   OkModelingCmdResponse,
 } from '@kittycad/lib'
@@ -79,6 +88,13 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
   const regions = new Map<string, Section>()
   const hidden = new Set<string>()
   const bodies = new Map<string, Body>()
+  function resolveSketchPlane(id: string) {
+    return (
+      planes.get(id) ??
+      facePlane(oc, bodies, id) ??
+      new Error('Sketching requires a planar face')
+    )
+  }
   function apply(id: string, cmd: ModelingCmd): OkModelingCmdResponse | Error {
     signal.throwIfAborted()
     // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- unimplemented commands return a diagnostic below
@@ -86,9 +102,20 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
       case 'make_plane':
         planes.set(id, cmd)
         break
-      case 'enable_sketch_mode':
-        sketchPlane = planes.get(cmd.entity_id)
+      case 'face_is_planar': {
+        const plane = facePlane(oc, bodies, cmd.object_id)
+        if (plane instanceof Error) return plane
+        if (!plane) return { type: cmd.type, data: {} }
+        const { origin, x_axis, y_axis } = plane
+        planes.set(id, { origin, x_axis, y_axis })
+        return { type: cmd.type, data: planeData(plane) }
+      }
+      case 'enable_sketch_mode': {
+        const plane = resolveSketchPlane(cmd.entity_id)
+        if (plane instanceof Error) return plane
+        sketchPlane = plane
         break
+      }
       case 'sketch_mode_disable':
         sketchPlane = undefined
         break
@@ -268,6 +295,24 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         }
         const result = buildBody(oc, sections, cmd)
         if (result instanceof Error) return result
+        const support = sections[0].plane.support
+        if (
+          support &&
+          cmd.type === 'extrude' &&
+          cmd.extrude_method !== 'new' &&
+          !result.surface
+        ) {
+          const error = mergeFaceExtrusion(
+            oc,
+            bodies,
+            support,
+            bodyId,
+            result,
+            cmd.distance
+          )
+          if (error) return error
+          break
+        }
         bodies.set(bodyId, result)
         if (cmd.type === 'loft')
           return { type: cmd.type, data: { solid_id: id } }
@@ -309,16 +354,28 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         bodies.set(cmd.object_id, next)
         break
       }
-      case 'solid3d_get_extrusion_face_info':
-        return {
-          type: cmd.type,
-          data: {
-            faces:
-              bodies
-                .get(cmd.object_id)
-                ?.mesh.groups.map((group) => group.info) ?? [],
-          },
-        }
+      case 'solid3d_get_extrusion_face_info': {
+        const groups = bodies.get(cmd.object_id)?.mesh.groups ?? []
+        const source = groups.find(
+          (g) => cmd.edge_id && g.info.curve_id === cmd.edge_id
+        )?.info
+        const faces: ExtrusionFaceInfo[] = groups
+          .filter(
+            (g) => !source?.featureId || g.info.featureId === source.featureId
+          )
+          .map(({ info: { face_id, cap, curve_id } }) => ({
+            face_id,
+            cap,
+            curve_id,
+          }))
+        if (
+          source?.supportId &&
+          !faces.some((f) => f.cap === 'bottom') &&
+          groups.some((g) => g.info.face_id === source.supportId)
+        )
+          faces.push({ face_id: source.supportId, cap: 'bottom' })
+        return { type: cmd.type, data: { faces } }
+      }
       case 'solid3d_get_adjacency_info':
         return {
           type: cmd.type,
@@ -434,7 +491,34 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
     bodies.clear()
     for (const handle of retained.splice(0).reverse()) handle.delete()
   }
+  // Camera requests must not change the active path of a KCL execution.
+  let cameraPlane: SketchPlane | undefined
+  function sceneCommand(
+    cmd: ModelingCmd
+  ): OkModelingCmdResponse | Error | undefined {
+    if (cmd.type === 'enable_sketch_mode') {
+      const plane = resolveSketchPlane(cmd.entity_id)
+      cameraPlane = undefined
+      if (plane instanceof Error) return plane
+      cameraPlane = plane
+      return { type: cmd.type, data: {} }
+    }
+    if (cmd.type === 'get_sketch_mode_plane') {
+      if (!cameraPlane) return new Error('No active OpenCascade sketch plane')
+      return { type: cmd.type, data: planeData(cameraPlane) }
+    }
+    if (cmd.type === 'sketch_mode_disable') {
+      cameraPlane = undefined
+      return { type: cmd.type, data: {} }
+    }
+    if (cmd.type === 'face_get_center') {
+      const pos = faceCenter(oc, bodies, cmd.object_id)
+      if (pos instanceof Error) return pos
+      return { type: cmd.type, data: { pos } }
+    }
+  }
   return {
+    sceneCommand,
     dispose,
     get hasSketchGeometry() {
       return [...paths.values()].some((path) =>
@@ -468,6 +552,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
       regions.clear()
       dispose()
       planes.clear()
+      cameraPlane = undefined
       sketchPlane = undefined
     },
     trackExecution: () => () => {},

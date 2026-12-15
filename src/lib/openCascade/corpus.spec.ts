@@ -1,4 +1,5 @@
 import '@src/lib/projectSession/next/testFeature'
+import type { ModelingCmd } from '@kittycad/lib'
 import { getSegmentArtifactForEdgeCut } from '@src/lang/std/artifactGraph'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -1652,5 +1653,273 @@ it.skipIf(!corpus)(
     const segmentArea = (5 ** 2 / 2) * (sweep - Math.sin(sweep))
     expect(result.volume).toBeCloseTo((25 + segmentArea) * 10)
     expectClosedTopology(result, 5, 9)
+  }
+)
+
+async function faceBox() {
+  return readFile(
+    path.join(corpus!, 'corpus/modeling-app-samples/box/main.kcl'),
+    'utf8'
+  )
+}
+
+it.skipIf(!corpus).each([
+  { face: 'END', x: 2, y: 1, center: [2, 10, -1], normal: [0, 1, 0] },
+  { face: 'START', x: 2, y: 1, center: [-2, 0, -1], normal: [0, -1, 0] },
+  {
+    face: 'footprintRegion.tags.line1',
+    x: 2,
+    y: 4,
+    center: [2, 4, 5],
+    normal: [0, 0, 1],
+  },
+])(
+  'places a face sketch on $face in the outward frame',
+  async ({ face, x, y, center, normal }) => {
+    const result = await modelGeometry(
+      (await faceBox()) +
+        `
+detail = sketch(on = faceOf(box, face = ${face})) {
+  rim = circle(center = [${x}mm, ${y}mm], start = [${x + 1}mm, ${y}mm])
+}
+boss = extrude(region(segments = [detail.rim]), length = 2mm)`
+    )
+    expect(result.volume).toBeCloseTo(1000 + 2 * Math.PI)
+    expectClosedTopology(result, 8, 14)
+    const direction = new Vector3(...normal)
+    const origin = new Vector3(...center)
+      .addScaledVector(direction, 5)
+      .multiplyScalar(0.001)
+    const [hit] = new Raycaster(origin, direction.negate()).intersectObjects(
+      result.faces
+    )
+    expect(hit.distance * 1000).toBeCloseTo(3)
+    expect(
+      result.state.artifactGraph.get(hit.object.userData.faceUuid)?.type
+    ).toBe('cap')
+    const rims = getBodyEdges(result.gltf).filter(
+      ({ index }) =>
+        result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+          .edges[index].closed
+    )
+    expect(rims).toHaveLength(2)
+    for (const { uuid } of rims) {
+      const edge = result.state.artifactGraph.get(uuid!)
+      expect(['segment', 'sweepEdge']).toContain(edge?.type)
+    }
+  }
+)
+
+it.skipIf(!corpus)('cuts a blind pocket from a face sketch', async () => {
+  const result = await modelGeometry(
+    (await faceBox()) +
+      `
+detail = sketch(on = faceOf(box, face = END)) {
+  rim = circle(center = [0mm, 0mm], start = [1mm, 0mm])
+}
+pocket = extrude(region(segments = [detail.rim]), length = -3mm)`
+  )
+  expect(result.volume).toBeCloseTo(1000 - 3 * Math.PI)
+  expectClosedTopology(result, 8, 14)
+})
+
+it.skipIf(!corpus)(
+  'creates an independent body on a queried face plane',
+  async () => {
+    const result = await modelGeometry(
+      (await faceBox()) +
+        `
+detail = sketch(on = planeOf(box, face = END)) {
+  rim = circle(center = [0mm, 0mm], start = [1mm, 0mm])
+}
+post = extrude(region(segments = [detail.rim]), length = 3mm)`
+    )
+    expectClosedTopology(result, 9, 14)
+  }
+)
+
+it.skipIf(!corpus)(
+  'reuses a face sketch pocket start and end for separate posts',
+  async () => {
+    const result = await modelGeometry(
+      (await faceBox()) +
+        `
+detail = sketch(on = faceOf(box, face = END)) {
+  rim = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+pocket = extrude(region(segments = [detail.rim]), length = -3mm)
+upper = sketch(on = faceOf(pocket, face = START)) {
+  a = circle(center = [3mm, 0mm], start = [3.5mm, 0mm])
+}
+lower = sketch(on = faceOf(pocket, face = END)) {
+  b = circle(center = [0mm, 0mm], start = [0.5mm, 0mm])
+}
+postA = extrude(region(segments = [upper.a]), length = 1mm, method = NEW)
+postB = extrude(region(segments = [lower.b]), length = 1mm, method = NEW)`
+    )
+    expectClosedTopology(result, 14, 18)
+    const height = (x: number) =>
+      new Raycaster(
+        new Vector3(x / 1000, 0.02, 0),
+        new Vector3(0, -1, 0)
+      ).intersectObjects(result.faces)[0].point.y * 1000
+    expect(height(3)).toBeCloseTo(11)
+    expect(height(0)).toBeCloseTo(8)
+  }
+)
+
+it.skipIf(!corpus)(
+  'picks a face sketch on a rotated and translated clone using the projected world origin',
+  async () => {
+    const result = await modelGeometry(
+      (await faceBox()) +
+        `
+copy = clone(box) |> rotate(yaw = 90deg) |> translate(x = 2mm, z = 15mm, global = true)
+detail = sketch(on = faceOf(copy, face = END)) {
+  rim = circle(center = [2mm, 1mm], start = [3mm, 1mm])
+}`
+    )
+    const meshes = createRegionMeshes(result.gltf, result.state.artifactGraph)
+    const pick = (x: number, z: number) =>
+      new Raycaster(
+        new Vector3(x / 1000, 0.03, z / 1000),
+        new Vector3(0, -1, 0)
+      )
+        .intersectObjects(meshes)
+        .filter((hit) => Math.abs(hit.point.y - 0.025) < 1e-7)
+    expect(pick(-1, -2)).toHaveLength(1)
+    expect(pick(1, -2)).toHaveLength(0)
+  }
+)
+
+it.skipIf(!corpus)(
+  'rejects a face sketch on the curved cylinder wall',
+  async () => {
+    const cylinder = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples/cylinder/main.kcl'),
+      'utf8'
+    )
+    await expect(
+      modelGeometry(
+        cylinder +
+          `
+detail = sketch(on = faceOf(cylinder, face = region.tags.circle1)) {
+  rim = circle(center = [0mm, 0mm], start = [1mm, 0mm])
+}`
+      )
+    ).rejects.toThrow(/non-planar surface/)
+  }
+)
+
+it
+  .skipIf(!corpus)
+  .each(['modeling-app-samples', 'modeling-app-sketch-v1-samples'])(
+  'builds both face-mounted bosses and the through bore on the %s flange',
+  async (source) => {
+    const code = await readFile(
+      path.join(corpus!, 'corpus', source, 'flange/main.kcl'),
+      'utf8'
+    )
+    const result = await modelGeometry(code)
+    const base = (4.625 ** 2 - 4 * 0.625 ** 2) * 0.625
+    const bosses = 2.313 ** 2 * (0.813 - 0.625 - 0.06) + 2.5 ** 2 * 0.06
+    const bore = 1.25 ** 2 * 0.813
+    expect(result.volume! / 25.4 ** 3).toBeCloseTo(
+      (Math.PI / 4) * (base + bosses - bore),
+      5
+    )
+    expectClosedTopology(result, 12, 16)
+    const ray = new Raycaster(new Vector3(0, 1, 0), new Vector3(0, -1, 0))
+    expect(ray.intersectObjects(result.faces)).toHaveLength(0)
+  }
+)
+
+it.skipIf(!corpus)(
+  'centers the sketch camera on a picked wall while keeping the face sketch origin at its base',
+  async () => {
+    const { openBackend } = await import('@src/lib/openCascade/backend')
+    const settings = createTestSettings()
+    const backend = await openBackend(settings, new AbortController().signal)
+    try {
+      const runtime = await createKclRuntime(
+        loadAndInitialiseWasmInstance(
+          'rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm'
+        ),
+        backend.engine,
+        () => jsAppSettings(settings.current.peek())
+      )
+      const src = '/main.kcl'
+      await runtime.execute({
+        src,
+        files: new Map([[src, new TextEncoder().encode(await faceBox())]]),
+      })
+      const files = await backend.exportModel({
+        type: 'gltf',
+        storage: 'binary',
+        presentation: 'compact',
+        tessellation: { mode: 'visual' },
+        extras: ['geometry_uuids'],
+      })
+      const gltf = await new GLTFLoader().parseAsync(
+        files![0].contents.slice().buffer,
+        ''
+      )
+      assignFaceUuids(gltf)
+      const [hit] = new Raycaster(
+        new Vector3(0, 0.005, 0.02),
+        new Vector3(0, 0, -1)
+      ).intersectObject(gltf.scene, true)
+      const wall = hit.object.userData.faceUuid
+      const send = (cmd: ModelingCmd) =>
+        backend.manager.sendSceneCommand({
+          type: 'modeling_cmd_req',
+          cmd_id: crypto.randomUUID(),
+          cmd,
+        })
+      expect(
+        await send({
+          type: 'enable_sketch_mode',
+          entity_id: wall,
+          adjust_camera: false,
+          animated: false,
+          ortho: true,
+        })
+      ).toMatchObject({
+        resp: { data: { modeling_response: { type: 'enable_sketch_mode' } } },
+      })
+      expect(await send({ type: 'get_sketch_mode_plane' })).toMatchObject({
+        resp: {
+          data: {
+            modeling_response: {
+              data: {
+                origin: { y: expect.closeTo(-5), z: expect.closeTo(0) },
+                y_axis: { z: expect.closeTo(1) },
+                z_axis: { y: expect.closeTo(-1) },
+              },
+            },
+          },
+        },
+      })
+      expect(
+        await send({ type: 'face_get_center', object_id: wall })
+      ).toMatchObject({
+        resp: {
+          data: {
+            modeling_response: {
+              data: {
+                pos: {
+                  x: expect.closeTo(0),
+                  y: expect.closeTo(-5),
+                  z: expect.closeTo(5),
+                },
+              },
+            },
+          },
+        },
+      })
+      await send({ type: 'sketch_mode_disable' })
+    } finally {
+      backend.dispose()
+    }
   }
 )

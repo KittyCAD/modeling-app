@@ -376,6 +376,7 @@ export function transformBody(
     const transformed = trsf
       ? moveShape(oc, own, native.shape, trsf)
       : body.adjacency.length &&
+          !body.mesh.groups.some((g) => g.info.supportId) &&
           body.mesh.topology.brep.edges.every((edge) => edge.closed)
         ? scaleRoundExtrusion(oc, own, body, matrix)
         : scalePolyhedron(oc, own, body, matrix)
@@ -389,6 +390,10 @@ export function transformBody(
       shape: moved(native.faces.get(info.face_id)!),
       info: {
         ...info,
+        sketchY:
+          info.sketchY && vector(info.sketchY).transformDirection(matrix),
+        featureId: info.featureId && remap(info.featureId),
+        supportId: info.supportId && remap(info.supportId),
         face_id: remap(info.face_id),
         curve_id: info.curve_id ? remap(info.curve_id) : undefined,
       },

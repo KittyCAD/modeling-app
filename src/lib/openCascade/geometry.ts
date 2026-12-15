@@ -15,7 +15,21 @@ export type Profile =
   | { type: 'circle'; x: number; y: number; radius: number }
   | { type: 'path'; points: ProfilePoint[] }
 
-export type SketchPlane = Extract<ModelingCmd, { type: 'make_plane' }>
+/** A face attachment tells a subsequent MERGE extrusion which body to edit. */
+export type SketchPlane = {
+  origin: Point3d
+  x_axis: Point3d
+  y_axis: Point3d
+  support?: { bodyId: string; faceId: string }
+}
+
+/** Group faces by their generating profile so each merged extrusion can report its own caps. */
+type FaceInfo = ExtrusionFaceInfo & {
+  face_id: string
+  sketchY?: Point3d
+  featureId?: string
+  supportId?: string
+}
 export type OwnHandle = <T extends { delete(): void }>(handle: T) => T
 
 export function withHandles<T>(run: (own: OwnHandle) => T): T {
@@ -38,7 +52,7 @@ export function tessellate(
   baseEdges: { shape: TopoDS_Shape; id: string }[],
   topology: {
     shape: TopoDS_Shape
-    info: ExtrusionFaceInfo & { face_id: string }
+    info: FaceInfo
   }[],
   allowNewFaces = false
 ) {
@@ -60,7 +74,7 @@ export function tessellate(
     for (; faces.More(); faces.Next()) {
       const shape = own(faces.Current())
       const group = withHandles((own) => {
-        const info =
+        const info: FaceInfo | undefined =
           topology.find(
             (entry) => !entry.shape.IsNull() && entry.shape.IsSame(shape)
           )?.info ??
@@ -452,7 +466,19 @@ export function buildBody(
         shape: edge,
         id: curves[i],
       })),
-      [...topology, ...walls]
+      [...topology, ...walls].map(({ shape, info }) => ({
+        shape,
+        info: {
+          ...info,
+          featureId: curves[0],
+          sketchY:
+            cmd.type !== 'extrude'
+              ? undefined
+              : info.cap === 'none'
+                ? { x: normal.X(), y: normal.Y(), z: normal.Z() }
+                : plane.y_axis,
+        },
+      }))
     )
     if (mesh instanceof Error) return mesh
     // Each profile segment owns a bottom and top edge. Its terminal vertex

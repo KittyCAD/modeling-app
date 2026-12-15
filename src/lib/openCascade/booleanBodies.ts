@@ -1,3 +1,4 @@
+import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
 import type { ModelingCmd } from '@kittycad/lib'
 import type { OpenCascadeInstance, TopoDS_Shape } from 'replicad-opencascadejs'
 import {
@@ -144,5 +145,60 @@ export function booleanBodies(
   } finally {
     if (!committed)
       for (const body of results.values()) body.mesh.native.dispose()
+  }
+}
+
+// A face feature edits the parent in place. Its base cap disappears in the
+// boolean, so KCL's START and base edges must refer to the surviving support.
+export function mergeFaceExtrusion(
+  oc: OpenCascadeInstance,
+  bodies: Map<string, Body>,
+  support: { bodyId: string; faceId: string },
+  toolId: string,
+  tool: Body,
+  distance: number
+) {
+  const { bodyId, faceId } = support
+  const bottom = tool.mesh.groups.find((g) => g.info.cap === 'bottom')?.info
+    .face_id
+  for (const g of tool.mesh.groups) g.info.supportId = faceId
+  bodies.set(toolId, tool)
+  try {
+    const tolerance = oc.Precision.Confusion()
+    const merged = booleanBodies(
+      oc,
+      bodies,
+      bodyId,
+      distance > 0
+        ? { type: 'boolean_union', solid_ids: [bodyId, toolId], tolerance }
+        : {
+            type: 'boolean_subtract',
+            target_ids: [bodyId],
+            tool_ids: [toolId],
+            tolerance,
+          }
+    )
+    if (merged instanceof Error) return merged
+    const parent = bodies.get(bodyId)
+    if (!parent) return
+    const remap = (entry: Body['adjacency'][number]['original_info']) => {
+      if (!entry) return
+      const faces = entry.faces.map((id) => (id === bottom ? faceId : id))
+      const edge_id = parent.mesh.topology.ids.get(
+        entityReferenceKey({ type: 'edge', side_faces: faces })!
+      )
+      return edge_id ? { edge_id, faces } : undefined
+    }
+    parent.adjacency = tool.adjacency.map((a) => ({
+      original_info: remap(a.original_info),
+      opposite_info: remap(a.opposite_info),
+      adjacent_info: remap(a.adjacent_info),
+      previous_adjacent_info: remap(a.previous_adjacent_info),
+    }))
+  } finally {
+    if (bodies.get(toolId) === tool) {
+      bodies.delete(toolId)
+      tool.mesh.native.dispose()
+    }
   }
 }

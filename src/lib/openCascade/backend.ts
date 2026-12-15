@@ -10,6 +10,12 @@ import { loadOpenCascade } from '@src/lib/openCascade/load'
 
 /** Scene commands go through the shared GPU picker. OpenCascade owns the selected geometry IDs. */
 class LocalCommands extends ConnectionManager {
+  constructor(
+    deps: ConstructorParameters<typeof ConnectionManager>[0],
+    private readonly occt: ReturnType<typeof createOcctEngine>
+  ) {
+    super(deps)
+  }
   geometry?: Exclude<ReturnType<typeof exportGeometry>, Error>
   selected = new Set<string>()
   override get geometryOnly() {
@@ -24,6 +30,14 @@ class LocalCommands extends ConnectionManager {
     const [request] = args
     if (request.type === 'modeling_cmd_req') {
       const { cmd, cmd_id } = request
+      const response = this.occt.sceneCommand(cmd)
+      if (response instanceof Error) return Promise.reject(response)
+      if (response)
+        return {
+          success: true,
+          request_id: cmd_id,
+          resp: { type: 'modeling', data: { modeling_response: response } },
+        }
       if (cmd.type === 'query_entity_type') {
         const reference = this.geometry?.references.get(cmd.entity_id)
         if (reference)
@@ -82,8 +96,8 @@ class LocalCommands extends ConnectionManager {
 export const openBackend: LocalModelingBackend = async (settings, signal) => {
   const oc = await loadOpenCascade()
   signal.throwIfAborted()
-  const manager = new LocalCommands({ settingsActor: settings.actor })
   const engine = createOcctEngine(oc, signal)
+  const manager = new LocalCommands({ settingsActor: settings.actor }, engine)
   return {
     manager,
     engine,
