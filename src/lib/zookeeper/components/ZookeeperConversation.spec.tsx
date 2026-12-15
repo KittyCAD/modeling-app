@@ -1009,7 +1009,7 @@ describe('ZookeeperConversation', () => {
     )
   })
 
-  test('shows model preparation and waits before sending a forced mini prompt', () => {
+  test('waits for the model before sending a forced mini prompt', () => {
     const onProcess = vi.fn()
     const props: ZookeeperConversationProps = {
       isLoading: false,
@@ -1034,9 +1034,8 @@ describe('ZookeeperConversation', () => {
     fireEvent.change(input, {
       target: { value: 'mini: Round this edge by 2 mm' },
     })
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Preparing mini model 15%'
-    )
+    expect(screen.queryByText(/Preparing mini model/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Mini ready')).not.toBeInTheDocument()
     expect(submit).toBeDisabled()
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(onProcess).not.toHaveBeenCalled()

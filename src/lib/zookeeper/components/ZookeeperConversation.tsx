@@ -1101,28 +1101,24 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               ))}
             </div>
           )}
-          {props.localPilotEnabled && props.localKclReadiness && (
-            <div
-              className="border-t b-4 px-4 py-2 text-xs text-3"
-              role="status"
-            >
-              {props.localKclReadiness.status === 'ready'
-                ? 'Mini ready'
-                : props.localKclReadiness.status === 'loading'
-                  ? props.localKclReadiness.progress === undefined
-                    ? 'Preparing mini model...'
-                    : `Preparing mini model ${props.localKclReadiness.progress}%`
-                  : props.localKclReadiness.status === 'error'
-                    ? `Mini unavailable: ${props.localKclReadiness.reason}`
-                    : 'Preparing mini model...'}
-              {props.localKclReadiness.status === 'error' &&
-                props.onRetryLocalModeling && (
-                  <button type="button" onClick={props.onRetryLocalModeling}>
-                    Retry mini
-                  </button>
-                )}
-            </div>
-          )}
+          {props.localPilotEnabled &&
+            (props.localKclReadiness?.status === 'ready' ||
+              props.localKclReadiness?.status === 'error') && (
+              <div
+                className="border-t b-4 px-4 py-2 text-xs text-3"
+                role="status"
+              >
+                {props.localKclReadiness.status === 'ready'
+                  ? 'Mini ready'
+                  : `Mini unavailable: ${props.localKclReadiness.reason}`}
+                {props.localKclReadiness.status === 'error' &&
+                  props.onRetryLocalModeling && (
+                    <button type="button" onClick={props.onRetryLocalModeling}>
+                      Retry mini
+                    </button>
+                  )}
+              </div>
+            )}
           {props.isLoadingAttachments ? (
             <div className="border-t b-4 px-4 py-2 bg-chalkboard-10 dark:bg-chalkboard-90 text-xs text-chalkboard-70 dark:text-chalkboard-30">
               Progressively loading attachments into context...
