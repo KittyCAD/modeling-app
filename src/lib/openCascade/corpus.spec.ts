@@ -958,3 +958,89 @@ beveled = chamfer(box, edges = [{ sideFaces = [${sides.join(', ')}] }], length =
     ])
   }
 )
+
+const nested = `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  inner = circle(center = [0mm, 0mm], start = [4mm, 0mm])
+  outer = circle(center = [0mm, 0mm], start = [10mm, 0mm])
+}`
+it.each([
+  ['point = [7mm, 0mm], sketch = profile', 84, 4],
+  ['segments = [profile.outer]', 84, 4],
+  ['point = [1mm, 0mm], sketch = profile', 16, 3],
+] as const)(
+  'extrudes the selected nested region with %s',
+  async (selector, area, faces) => {
+    const result = await modelGeometry(`${nested}
+body = extrude(region(${selector}), length = 5mm)`)
+    expect(result.volume).toBeCloseTo(area * Math.PI * 5)
+    expectClosedTopology(result, faces, faces === 4 ? 4 : 2)
+  }
+)
+it.each([4, 12])(
+  'rejects a query on a boundary or outside the sketch at x = %i',
+  async (x) => {
+    await expect(
+      modelGeometry(`${nested}
+body = extrude(region(point = [${x}mm, 0mm], sketch = profile), length = 5mm)`)
+    ).rejects.toThrow(/strictly inside/)
+  }
+)
+it('picks three regions of crossing circles and extrudes only their lens', async () => {
+  const result = await modelGeometry(`@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle(center = [-3mm, 0mm], start = [2mm, 0mm])
+  circle(center = [3mm, 0mm], start = [8mm, 0mm])
+}
+body = extrude(region(point = [0mm, 0mm], sketch = profile), length = 2mm)`)
+  expect(result.volume).toBeCloseTo(2 * (50 * Math.acos(3 / 5) - 24))
+  const meshes = createRegionMeshes(result.gltf, result.state.artifactGraph)
+  expect(meshes).toHaveLength(3)
+  const ids = [-5, 0, 5].map((x) => {
+    const hits = new Raycaster(
+      new Vector3(x / 1000, 1, 0.0003),
+      new Vector3(0, -1, 0)
+    ).intersectObjects(meshes)
+    expect(hits).toHaveLength(1)
+    return hits[0].object.userData.faceUuid
+  })
+  expect(new Set(ids).size).toBe(3)
+})
+
+it('keeps both bores and their pickable rims on a translated vertical plane', async () => {
+  const result = await modelGeometry(`@settings(kclVersion = 3.0)
+profile = sketch(on = offsetPlane(XZ, offset = 12mm)) {
+  circle(center = [-4mm, 0mm], start = [-3mm, 0mm])
+  circle(center = [4mm, 0mm], start = [6mm, 0mm])
+  circle(center = [0mm, 0mm], start = [10mm, 0mm])
+}
+body = extrude(region(point = [0mm, 0mm], sketch = profile), length = -3mm)`)
+  expect(result.volume).toBeCloseTo(95 * Math.PI * 3)
+  expectClosedTopology(result, 5, 6)
+})
+it('uses the intersections of overhanging lines as corners of a closed region', async () => {
+  const result = await modelGeometry(`@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  line(start = [-8mm, -2mm], end = [8mm, -2mm])
+  line(start = [5mm, -6mm], end = [5mm, 6mm])
+  line(start = [-8mm, 2mm], end = [8mm, 2mm])
+  line(start = [-5mm, -6mm], end = [-5mm, 6mm])
+}
+body = extrude(region(point = [0mm, 0mm], sketch = profile), length = 3mm)`)
+  expect(result.volume).toBeCloseTo(120)
+  expectClosedTopology(result, 6, 12)
+})
+
+it.skipIf(!corpus)(
+  'extrudes the corpus washer with inch dimensions and four selectable rims',
+  async () => {
+    const code = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples/washer/main.kcl'),
+      'utf8'
+    )
+    const result = await modelGeometry(code)
+    const areaInSquareInches = (Math.PI * (0.438 ** 2 - 0.203 ** 2)) / 4
+    expect(result.volume).toBeCloseTo(areaInSquareInches * 0.032 * 25.4 ** 3, 5)
+    expectClosedTopology(result, 4, 4)
+  }
+)

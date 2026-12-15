@@ -1,3 +1,4 @@
+import type { Region } from '@src/lib/openCascade/regions'
 import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
 import { createEdgeTopology } from '@src/lib/openCascade/edgeTopology'
 import type { Point3d, ModelingCmd, ExtrusionFaceInfo } from '@kittycad/lib'
@@ -10,7 +11,7 @@ export type Profile =
   | { type: 'path'; points: ProfilePoint[] }
 
 export type SketchPlane = Extract<ModelingCmd, { type: 'make_plane' }>
-type OwnHandle = <T extends { delete(): void }>(handle: T) => T
+export type OwnHandle = <T extends { delete(): void }>(handle: T) => T
 
 export function withHandles<T>(run: (own: OwnHandle) => T): T {
   const handles: { delete(): void }[] = []
@@ -162,6 +163,20 @@ export function tessellate(
   })
 }
 
+export function sketchNormal(
+  oc: OpenCascadeInstance,
+  own: OwnHandle,
+  { x_axis: x, y_axis: y }: SketchPlane
+) {
+  return own(
+    new oc.gp_Dir(
+      x.y * y.z - x.z * y.y,
+      x.z * y.x - x.x * y.z,
+      x.x * y.y - x.y * y.x
+    )
+  )
+}
+
 export function buildProfileWire(
   oc: OpenCascadeInstance,
   own: OwnHandle,
@@ -177,13 +192,7 @@ export function buildProfileWire(
         origin.z + u * x.z + v * y.z
       )
     )
-  const normal = own(
-    new oc.gp_Dir(
-      x.y * y.z - x.z * y.y,
-      x.z * y.x - x.x * y.z,
-      x.x * y.y - x.y * y.x
-    )
-  )
+  const normal = sketchNormal(oc, own, plane)
   const wire = own(new oc.BRepBuilderAPI_MakeWire())
   const edges = []
   if (profile.type === 'circle') {
@@ -225,7 +234,10 @@ export function buildProfileWire(
   return { normal, boundary, edges }
 }
 
-export type Section = { profile: Profile; plane: SketchPlane; curves: string[] }
+export type Section = { plane: SketchPlane; curves: string[] } & (
+  | { profile: Profile }
+  | { region: Region }
+)
 type Operation = Extract<
   ModelingCmd,
   { type: 'extrude' | 'revolve' | 'loft' | 'sweep' }
@@ -242,18 +254,34 @@ export function buildBody(
   return withHandles((own) => {
     if (!sections.length || (cmd.type === 'loft' && sections.length < 2))
       return new Error('Missing OpenCascade section')
-    const { profile, plane, curves } = sections[0]
-    const profileWire = buildProfileWire(oc, own, profile, plane)
-    if (profileWire instanceof Error) return profileWire
-    const { normal, boundary, edges } = profileWire
+    const { plane, curves } = sections[0]
     const surface = cmd.body_type === 'surface'
+    function sectionWire(section: Section) {
+      if ('profile' in section)
+        return buildProfileWire(oc, own, section.profile, section.plane)
+      const { loops } = section.region
+      if (loops.length > 1 && (surface || cmd.type !== 'extrude'))
+        return new Error('Regions with holes require a solid extrusion')
+      return {
+        normal: sketchNormal(oc, own, section.plane),
+        boundary: loops[0].wire,
+        edges: loops.flatMap((loop) => loop.edges.map((e) => e.edge)),
+      }
+    }
+    const wire = sectionWire(sections[0])
+    if (wire instanceof Error) return wire
+    const { normal, boundary, edges } = wire
     if (!surface && !boundary.Closed())
       return new Error('OpenCascade requires a closed solid profile')
-    const face = surface
-      ? undefined
-      : own(new oc.BRepBuilderAPI_MakeFace(boundary, true))
-    if (face && !face.IsDone()) return new Error('Invalid OpenCascade face')
-    const source = face ? own(face.Face()) : boundary
+    let source: TopoDS_Shape = boundary
+    if (!surface) {
+      if ('region' in sections[0]) source = sections[0].region.face
+      else {
+        const face = own(new oc.BRepBuilderAPI_MakeFace(boundary, true))
+        if (!face.IsDone()) return new Error('Invalid OpenCascade face')
+        source = own(face.Face())
+      }
+    }
     if (!own(new oc.BRepCheck_Analyzer(source)).IsValid())
       return new Error('Invalid OpenCascade profile')
     function construct() {
@@ -292,12 +320,7 @@ export function buildBody(
           )
           loft.AddWire(boundary)
           for (const section of sections.slice(1)) {
-            const next = buildProfileWire(
-              oc,
-              own,
-              section.profile,
-              section.plane
-            )
+            const next = sectionWire(section)
             if (next instanceof Error) return next
             loft.AddWire(next.boundary)
           }
@@ -305,12 +328,7 @@ export function buildBody(
           return loft
         }
         case 'sweep': {
-          const path = buildProfileWire(
-            oc,
-            own,
-            sections[1].profile,
-            sections[1].plane
-          )
+          const path = sectionWire(sections[1])
           if (path instanceof Error) return path
           return own(new oc.BRepOffsetAPI_MakePipe(path.boundary, source))
         }
@@ -368,28 +386,43 @@ export function buildBody(
       )
       return uuid ? { edge_id: uuid, faces: [a, b] } : undefined
     }
+    // Follow each bottom loop separately. The sign tells which neighbor
+    // meets the end of the original segment when the cap reverses its use.
+    const neighbors = new Map<string, { next: string; previous: string }>()
+    if (cmd.type === 'extrude' && !surface) {
+      const cap = mesh.groups.find((g) => g.info.cap === 'bottom')
+      const { brep, references } = mesh.topology
+      for (const [loop] of cap?.loops ?? []) {
+        const uses = brep.loops[loop].edges
+        if (uses.length < 2) continue
+        const ids = uses.map(([i]) =>
+          references
+            .get(brep.edges[i].extras.KITTYCAD.uuid)
+            ?.side_faces?.find((id) => id !== cap?.info.face_id)
+        )
+        uses.forEach(([, sign], i) => {
+          const id = ids[i]
+          const next = ids[(i + sign + ids.length) % ids.length]
+          const previous = ids[(i - sign + ids.length) % ids.length]
+          if (id && next && previous) neighbors.set(id, { next, previous })
+        })
+      }
+    }
     const adjacency =
       surface || cmd.type !== 'extrude'
         ? []
-        : walls.map(({ info }, i) => {
+        : walls.map(({ info }) => {
             const wall = info.face_id
+            const adjacent = neighbors.get(wall)
             return {
               original_info: edgeBetween(wall, topology[0].info.face_id),
               opposite_info: edgeBetween(wall, topology[1].info.face_id),
-              adjacent_info:
-                walls.length > 1
-                  ? edgeBetween(
-                      wall,
-                      walls[(i + 1) % walls.length].info.face_id
-                    )
-                  : undefined,
-              previous_adjacent_info:
-                walls.length > 1
-                  ? edgeBetween(
-                      wall,
-                      walls[(i + walls.length - 1) % walls.length].info.face_id
-                    )
-                  : undefined,
+              adjacent_info: adjacent
+                ? edgeBetween(wall, adjacent.next)
+                : undefined,
+              previous_adjacent_info: adjacent
+                ? edgeBetween(wall, adjacent.previous)
+                : undefined,
             }
           })
     return {

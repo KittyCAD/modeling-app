@@ -137,6 +137,9 @@ export function createEdgeTopology(
       sides[i - firstEdge].push(id)
       uses.push([i, edge.Orientation() === forward ? 1 : -1])
     }
+    return appendLoops(uses)
+  }
+  function appendLoops(uses: Oriented[]) {
     const result: Oriented[] = []
     while (uses.length) {
       const first = uses.pop()!
@@ -177,5 +180,5 @@ export function createEdgeTopology(
     })
     return { brep: { edges, vertices, curves3D, loops }, references, ids }
   }
-  return { edgeIndex, faceLoops, finish, shapes }
+  return { edgeIndex, faceLoops, appendLoops, finish, shapes }
 }

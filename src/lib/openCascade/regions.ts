@@ -1,0 +1,185 @@
+import type { ModelingCmd } from '@kittycad/lib'
+import type {
+  OpenCascadeInstance,
+  TopoDS_Edge,
+  TopoDS_Face,
+  TopoDS_Shape,
+  TopoDS_Wire,
+} from 'replicad-opencascadejs'
+import {
+  buildProfileWire,
+  sketchNormal,
+  withHandles,
+  type OwnHandle,
+  type Profile,
+  type SketchPlane,
+} from '@src/lib/openCascade/geometry'
+
+export type SketchContour = { segments: string[]; profile: Profile }
+type BoundaryEdge = { edge: TopoDS_Edge; segment: string }
+export type RegionLoop = { wire: TopoDS_Wire; edges: BoundaryEdge[] }
+/** A bounded cell of the sketch arrangement, with source IDs for every split edge. */
+export type Region = { face: TopoDS_Face; loops: RegionLoop[]; id: string }
+type Selection = Extract<
+  ModelingCmd,
+  { type: 'create_region' | 'create_region_from_query_point' }
+>
+
+export function partitionSketch(
+  oc: OpenCascadeInstance,
+  retain: OwnHandle,
+  plane: SketchPlane,
+  contours: SketchContour[]
+) {
+  return withHandles((own) => {
+    const cells: Region[] = []
+    if (!contours.length) return cells
+    const tools = own(new oc.NCollection_List_TopoDS_Shape())
+    const bounds = own(new oc.Bnd_Box())
+    const sources: BoundaryEdge[] = []
+    for (const contour of contours) {
+      const wire = buildProfileWire(oc, own, contour.profile, plane)
+      if (wire instanceof Error) return wire
+      wire.edges.forEach((edge, i) => {
+        own(tools.Append(edge))
+        oc.BRepBndLib.Add(edge, bounds, false)
+        sources.push({ edge, segment: contour.segments[i] })
+      })
+    }
+    // The temporary rectangle encloses all the cutters. Only its exterior cell
+    // has boundary edges without a source segment.
+    const o = plane.origin
+    const origin = own(new oc.gp_Pnt(o.x, o.y, o.z))
+    const normal = sketchNormal(oc, own, plane)
+    const surface = own(new oc.gp_Pln(origin, normal))
+    const size =
+      1 +
+      own(bounds.CornerMin()).Distance(origin) +
+      own(bounds.CornerMax()).Distance(origin)
+    const sheet = own(
+      new oc.BRepBuilderAPI_MakeFace(surface, -size, size, -size, size)
+    )
+    const args = own(new oc.NCollection_List_TopoDS_Shape())
+    own(args.Append(own(sheet.Face())))
+    const splitter = own(new oc.BRepAlgoAPI_Splitter())
+    splitter.SetArguments(args)
+    splitter.SetTools(tools)
+    splitter.SetNonDestructive(true)
+    splitter.Build()
+    if (!splitter.IsDone())
+      return new Error('OpenCascade could not partition the sketch')
+    const fragments: { shape: TopoDS_Shape; segment: string }[] = []
+    for (const { edge, segment } of sources) {
+      const modified = own(splitter.Modified(edge))
+      const parts = own(new oc.NCollection_List_TopoDS_Shape())
+      own(parts.Assign(modified))
+      if (parts.IsEmpty()) fragments.push({ shape: edge, segment })
+      while (!parts.IsEmpty()) {
+        fragments.push({ shape: own(parts.First()), segment })
+        parts.RemoveFirst()
+      }
+    }
+    const faces = own(
+      new oc.TopExp_Explorer(
+        own(splitter.Shape()),
+        oc.TopAbs_ShapeEnum.TopAbs_FACE
+      )
+    )
+    for (; faces.More(); faces.Next()) {
+      const face = own(oc.TopoDS.Face(own(faces.Current())))
+      const outer = own(oc.BRepTools.OuterWire(face))
+      const loops: RegionLoop[] = []
+      const wires = own(
+        new oc.TopExp_Explorer(face, oc.TopAbs_ShapeEnum.TopAbs_WIRE)
+      )
+      let exterior = false
+      for (; wires.More(); wires.Next()) {
+        const wire = own(oc.TopoDS.Wire(own(wires.Current())))
+        if (wire.Orientation() === oc.TopAbs_Orientation.TopAbs_INTERNAL)
+          continue
+        const edges: BoundaryEdge[] = []
+        const found = own(
+          new oc.TopExp_Explorer(wire, oc.TopAbs_ShapeEnum.TopAbs_EDGE)
+        )
+        for (; found.More(); found.Next()) {
+          const edge = own(oc.TopoDS.Edge(own(found.Current())))
+          const source = fragments.find((f) => f.shape.IsSame(edge))
+          if (!source) {
+            exterior = true
+            break
+          }
+          edges.push({ edge, segment: source.segment })
+        }
+        if (exterior) break
+        if (wire.IsSame(outer)) loops.unshift({ wire, edges })
+        else loops.push({ wire, edges })
+      }
+      if (exterior || !loops.length) continue
+      // Internal strokes don't bound material. Rebuild the face using just its loops.
+      const maker = own(
+        new oc.BRepBuilderAPI_MakeFace(surface, loops[0].wire, true)
+      )
+      for (const hole of loops.slice(1)) maker.Add(hole.wire)
+      if (!maker.IsDone()) return new Error('Invalid sketch region')
+      cells.push({
+        id: crypto.randomUUID(),
+        face: retain(maker.Face()),
+        loops: loops.map(({ wire, edges }) => ({
+          wire: retain(oc.TopoDS.Wire(wire)),
+          edges: edges.map(({ edge, segment }) => ({
+            edge: retain(oc.TopoDS.Edge(edge)),
+            segment,
+          })),
+        })),
+      })
+    }
+    return cells
+  })
+}
+
+export function selectRegion(
+  oc: OpenCascadeInstance,
+  plane: SketchPlane,
+  cells: Region[],
+  cmd: Selection
+) {
+  if (cmd.type === 'create_region') {
+    const candidates = cells.filter(
+      ({ loops }) =>
+        loops[0].edges.some((e) => e.segment === cmd.segment) &&
+        loops[0].edges.some((e) => e.segment === cmd.intersection_segment)
+    )
+    if (candidates.length === 1) return candidates[0]
+    return new Error(
+      'Ambiguous or missing sketch region. Select a point inside the region.'
+    )
+  }
+  return withHandles((own) => {
+    const { origin: o, x_axis: x, y_axis: y } = plane
+    const p = cmd.query_point
+    const point = own(
+      new oc.gp_Pnt(
+        o.x + p.x * x.x + p.y * y.x,
+        o.y + p.x * x.y + p.y * y.y,
+        o.z + p.x * x.z + p.y * y.z
+      )
+    )
+    const vertex = own(own(new oc.BRepBuilderAPI_MakeVertex(point)).Vertex())
+    const touches = (shape: TopoDS_Shape) => {
+      const d = own(new oc.BRepExtrema_DistShapeShape())
+      d.LoadS1(vertex)
+      d.LoadS2(shape)
+      d.Perform()
+      return d.IsDone() && d.Value() <= oc.Precision.Confusion()
+    }
+    const selected = cells.filter((cell) => touches(cell.face))
+    if (
+      selected.length !== 1 ||
+      selected[0].loops.some((loop) => touches(loop.wire))
+    )
+      return new Error(
+        'Query point must be strictly inside a bounded sketch region'
+      )
+    return selected[0]
+  })
+}

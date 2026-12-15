@@ -1,3 +1,8 @@
+import {
+  partitionSketch,
+  selectRegion,
+  type Region,
+} from '@src/lib/openCascade/regions'
 import { booleanBodies } from '@src/lib/openCascade/booleanBodies'
 import { modifyBody } from '@src/lib/openCascade/modifyBody'
 import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
@@ -22,7 +27,6 @@ type Contour = {
   segments: string[]
   points: ProfilePoint[]
   circle?: Extract<Profile, { type: 'circle' }>
-  regionId?: string
 }
 function contourProfile(contour: Contour): Profile {
   return contour.circle ?? { type: 'path', points: contour.points }
@@ -32,7 +36,25 @@ function contourProfile(contour: Contour): Profile {
 export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
   const planes = new Map<string, SketchPlane>()
   let sketchPlane: SketchPlane | undefined
-  const paths = new Map<string, { plane: SketchPlane; contours: Contour[] }>()
+  type Path = { plane: SketchPlane; contours: Contour[]; cells?: Region[] }
+  const paths = new Map<string, Path>()
+  const retained: { delete(): void }[] = []
+  function cellsFor(path: Path) {
+    if (path.cells) return path.cells
+    const cells = partitionSketch(
+      oc,
+      (handle) => {
+        retained.push(handle)
+        return handle
+      },
+      path.plane,
+      path.contours
+        .filter((c) => c.segments.length)
+        .map((c) => ({ profile: contourProfile(c), segments: c.segments }))
+    )
+    if (!(cells instanceof Error)) path.cells = cells
+    return cells
+  }
   const regions = new Map<string, Section>()
   const hidden = new Set<string>()
   const bodies = new Map<string, Body>()
@@ -58,11 +80,14 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         const path = paths.get(cmd.path)
         if (!path || cmd.to.z !== 0)
           return new Error('Unsupported OpenCascade path start')
+        path.cells = undefined
         path.contours.push({ points: [cmd.to], segments: [] })
         break
       }
       case 'extend_path': {
-        const contour = paths.get(cmd.path)?.contours.at(-1)
+        const path = paths.get(cmd.path)
+        if (path) path.cells = undefined
+        const contour = path?.contours.at(-1)
         const s = cmd.segment
         if (!contour || contour.circle)
           return new Error('Unsupported OpenCascade contour')
@@ -92,29 +117,23 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         contour.segments.push(id)
         break
       }
+      case 'create_region_from_query_point':
       case 'create_region': {
         const path = paths.get(cmd.object_id)
-        const contour = path?.contours[0]
-        if (
-          !path ||
-          path.contours.length !== 1 ||
-          !contour ||
-          !contour.segments.includes(cmd.segment) ||
-          !contour.segments.includes(cmd.intersection_segment)
-        )
-          return new Error('Unsupported OpenCascade region')
-        const curves = contour.segments.map(() => crypto.randomUUID())
-        contour.regionId = id
-        regions.set(id, {
-          curves,
-          plane: path.plane,
-          profile: contourProfile(contour),
-        })
+        if (!path) return new Error('Unknown sketch')
+        const cells = cellsFor(path)
+        if (cells instanceof Error) return cells
+        const region = selectRegion(oc, path.plane, cells, cmd)
+        if (region instanceof Error) return region
+        region.id = id
+        const edges = region.loops.flatMap((loop) => loop.edges)
+        const curves = edges.map(() => crypto.randomUUID())
+        regions.set(id, { curves, plane: path.plane, region })
         return {
           type: cmd.type,
           data: {
             region_mapping: Object.fromEntries(
-              contour.segments.map((segment, i) => [curves[i], segment])
+              edges.map(({ segment }, i) => [curves[i], segment])
             ),
           },
         }
@@ -286,6 +305,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
   function dispose() {
     for (const body of bodies.values()) body.mesh.native.dispose()
     bodies.clear()
+    for (const handle of retained.splice(0).reverse()) handle.delete()
   }
   return {
     dispose,
@@ -300,11 +320,11 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         .map(([sketchId, path]) => ({
           sketchId,
           plane: path.plane,
+          cells: cellsFor(path),
           contours: path.contours
             .filter((c) => c.segments.length)
             .map((c) => ({
               segments: c.segments,
-              regionId: c.regionId,
               profile: contourProfile(c),
             })),
         }))
