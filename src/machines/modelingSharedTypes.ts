@@ -77,8 +77,8 @@ export type EdgeRefFromOpArgs = {
 export type EngineTopologyFallback = {
   parentId: string
   primitiveIndex: number
-  /** Face UUIDs on a picked edge mapped to indices local to its owning solid. */
-  faceIndices?: Record<string, number>
+  /** Each copied face has a local index and may trace back to a KCL face artifact. */
+  patternFaces?: Record<string, { index: number; sourceId?: string }>
 }
 
 export interface Selection {

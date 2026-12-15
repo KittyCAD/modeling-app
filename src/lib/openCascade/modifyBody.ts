@@ -135,18 +135,36 @@ export function modifyBody(
       }
       // Edge identity is unordered, but the first side determines where OCCT measures length.
       // Legacy ID-only commands use the same face order returned by get_all_edge_faces.
+      // KCL retains source tags on pattern outputs. Resolve them only within
+      // this body, leaving ambiguous descendants unresolved.
+      const copies = new Map<string, string | undefined>()
+      for (const { info } of body.mesh.groups) {
+        const source = info.patternSourceFaceId
+        if (source)
+          copies.set(source, copies.has(source) ? undefined : info.face_id)
+      }
+      const localFace = (id: string) =>
+        native.faces.has(id) ? id : (copies.get(id) ?? id)
       const selections =
         cmd.type === 'solid3d_cut_edges'
           ? (cmd.edge_ids ?? []).map((edgeId) => ({
               edgeId,
               sides: topology.references.get(edgeId)?.side_faces,
             }))
-          : (cmd.edges_references ?? []).map((ref) => ({
-              edgeId: topology.ids.get(
-                entityReferenceKey({ type: 'edge', ...ref })!
-              ),
-              sides: ref.side_faces,
-            }))
+          : (cmd.edges_references ?? []).map((ref) => {
+              const sides = ref.side_faces.map(localFace)
+              return {
+                edgeId: topology.ids.get(
+                  entityReferenceKey({
+                    type: 'edge',
+                    ...ref,
+                    side_faces: sides,
+                    end_faces: ref.end_faces?.map(localFace),
+                  })!
+                ),
+                sides,
+              }
+            })
       const cut = cmd.cut_type
       if (!selections.length) return new Error('Select an edge to cut')
       if (!('fillet' in cut || 'chamfer' in cut))

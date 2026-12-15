@@ -260,7 +260,7 @@ export function transformBody(
   oc: OpenCascadeInstance,
   body: Body,
   matrix: Matrix4,
-  mode: 'transform' | 'copy' | 'mirror'
+  mode: 'transform' | 'copy' | 'pattern' | 'mirror'
 ): Body | Error {
   return withHandles((own) => {
     const native = body.mesh.native
@@ -290,6 +290,12 @@ export function transformBody(
           info.sketchY && vector(info.sketchY).transformDirection(matrix),
         featureId: info.featureId && remap(info.featureId),
         supportId: info.supportId && remap(info.supportId),
+        patternSourceFaceId:
+          mode === 'pattern'
+            ? (info.patternSourceFaceId ?? info.face_id)
+            : mode === 'transform'
+              ? info.patternSourceFaceId
+              : undefined,
         face_id: remap(info.face_id),
         curve_id: info.curve_id ? remap(info.curve_id) : undefined,
       },
@@ -347,7 +353,7 @@ export function copyBodies(
       matrix,
       object_id: cmd.type === 'entity_clone' ? id : crypto.randomUUID(),
     })),
-    'copy'
+    cmd.type === 'entity_clone' ? 'copy' : 'pattern'
   )
 }
 
@@ -382,7 +388,7 @@ function copyInstances(
   oc: OpenCascadeInstance,
   bodies: Map<string, Body>,
   instances: { source: Body; matrix: Matrix4; object_id: string }[],
-  mode: 'copy' | 'mirror'
+  mode: 'copy' | 'pattern' | 'mirror'
 ) {
   const copies = new Map<string, Body>()
   const info: FaceEdgeInfo[] = []

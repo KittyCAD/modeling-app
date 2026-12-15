@@ -31,6 +31,7 @@ export type SketchPlane = {
 /** Group faces by their generating profile so each merged extrusion can report its own caps. */
 type FaceInfo = ExtrusionFaceInfo & {
   face_id: string
+  patternSourceFaceId?: string
   sketchY?: Point3d
   featureId?: string
   supportId?: string

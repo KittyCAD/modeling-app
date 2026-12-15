@@ -301,7 +301,7 @@ it.each([
   { command: 'Chamfer', copies: [1], occurrence: 1 },
   { command: 'Chamfer', copies: [1, 2], occurrence: 0 },
 ] as const)(
-  '$command uses face references only on pattern copies $copies',
+  '$command on pattern copies $copies survives removal of an upstream fillet',
   async ({ command, copies, occurrence }) => {
     const backend = await openBackend(
       createTestSettings(),
@@ -359,39 +359,123 @@ it.each([
       const generated = model.code
         .slice(model.code.indexOf('pattern001 ='))
         .replace(/\s/g, '')
-      expect(generated).not.toMatch(/edgeId\(|tags=/)
-      expect(generated.match(/sideFaces=/g)).toHaveLength(copies.length)
+      expect(generated).not.toMatch(/edgeId\(|faceId\(|tags=/)
+      expect(
+        generated.split(
+          'sideFaces=[extrude002.faces.capStart001,region001.tags.circle1]'
+        )
+      ).toHaveLength(copies.length + 1)
       // The two vertical edges share the same pair of faces. Checking just
       // the face count would miss a cut on the opposite edge.
-      for (const [index, edge] of brep.edges.entries()) {
-        const curve = brep.curves3D[edge.curve[0]]
-        if (
-          edge.closed ||
-          curve.type !== 'line' ||
-          Math.abs(curve.line.direction[1]) < 0.99
-        )
-          continue
-        const point = new Vector3(...brep.vertices[edge.start])
-        const retained = after.vertices.some(
-          (v) => point.distanceTo(new Vector3(...v)) < 1e-8
-        )
-        expect(retained).toBe(!pickedEdges.has(index))
+      function expectSelectedEdgesCut(result: typeof after) {
+        for (const [index, edge] of brep.edges.entries()) {
+          const curve = brep.curves3D[edge.curve[0]]
+          if (
+            edge.closed ||
+            curve.type !== 'line' ||
+            Math.abs(curve.line.direction[1]) < 0.99
+          )
+            continue
+          const point = new Vector3(...brep.vertices[edge.start])
+          const retained = result.vertices.some(
+            (v) => point.distanceTo(new Vector3(...v)) < 1e-8
+          )
+          expect(retained).toBe(!pickedEdges.has(index))
+        }
       }
+      expectSelectedEdgesCut(after)
       expect(after.shells).toHaveLength(3)
       for (const [i, shell] of brep.shells.entries()) {
         const picked = copies.some((copy) => copy === i)
         expect(
           generated.includes(
-            `${command.toLowerCase()}(pattern001[${i}],edges=[{sideFaces=[faceId(pattern001[${i}],`
+            `${command.toLowerCase()}(pattern001[${i}],edges=[{sideFaces=[`
           )
         ).toBe(picked)
         expect(after.shells[i].faces).toHaveLength(
           shell.faces.length + (picked ? 1 : 0)
         )
       }
+      // Removing the upstream fillet moves the circular wall from face 2
+      // to face 1. Replay the generated code without repicking anything.
+      const changed = model.code.replace(
+        /fillet001 = [\s\S]*?pattern001 =/,
+        'pattern001 ='
+      )
+      await view.native.execute({
+        src: '/main.kcl',
+        files: new Map([['/main.kcl', new TextEncoder().encode(changed)]]),
+      })
+      expect(view.native.failed.peek()).toBe(false)
+      const replay = (await exportScene(view)).userData.gltfExtensions!
+        .KITTYCAD_boundary_representation!
+      for (const [i, shell] of after.shells.entries()) {
+        expect(replay.shells[i].faces.length).toBe(shell.faces.length - 1)
+      }
+      expectSelectedEdgesCut(replay)
     } finally {
       await view.dispose()
     }
   },
   20000
 )
+
+it('tags an unnamed cap for a rim on linear pattern copies', async () => {
+  const backend = await openBackend(
+    createTestSettings(),
+    new AbortController().signal
+  )
+  const view = await openMachineTestView(
+    'local',
+    `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+profile = sketch(on = XY) {
+  rim = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+disk = region(segments = [profile.rim])
+posts = extrude([disk], length = 4mm)
+row = patternLinear3d(posts[0], instances = 2, distance = 6mm, axis = X)`,
+    { backend }
+  )
+  try {
+    const { model, actor, rust } = view.owner
+    const scene = await exportScene(view)
+    const pattern = [...model.artifactGraph.values()].find(
+      (a) => a.type === 'pattern'
+    )
+    assert(pattern)
+    const rim = getBodyEdges(scene).find(
+      ({ uuid }) => uuid && pattern.copyEdgeIds.includes(uuid)
+    )
+    assert(rim?.uuid)
+    const { selection } = await pickEntity(view, rim.uuid)
+    const radius = await getKclCommandValue(
+      '0.2mm',
+      await model.wasmInstancePromise,
+      rust
+    )
+    const revision = view.native.executionRevision.peek()
+    actor.send({
+      type: 'Fillet',
+      data: {
+        selection: { graphSelections: [selection], otherSelections: [] },
+        radius,
+      },
+    })
+    await vi.waitFor(
+      () =>
+        expect(view.native.executionRevision.peek()).toBeGreaterThan(revision),
+      { timeout: 5000 }
+    )
+    expect(view.native.failed.peek()).toBe(false)
+    const code = model.code.replace(/\s/g, '')
+    expect(code).toContain('fillet(row[1],edges=')
+    expect(code).toContain('disk.tags.rim')
+    expect(code).toMatch(/\.faces\.cap(Start|End)/)
+    expect(code).not.toContain('faceId(')
+    const brep = (await exportScene(view)).userData.gltfExtensions!
+      .KITTYCAD_boundary_representation!
+    expect(brep.shells.map((shell) => shell.faces.length)).toEqual([3, 4])
+  } finally {
+    await view.dispose()
+  }
+}, 15000)

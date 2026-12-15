@@ -73,6 +73,9 @@ export function exportGeometry(
       references.set(info.face_id, {
         type: 'face',
         face_id: info.face_id,
+        ...(info.patternSourceFaceId && {
+          source_face_id: info.patternSourceFaceId,
+        }),
         topology_fallback: { parent_id, primitive_index },
       })
     )

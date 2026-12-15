@@ -1624,11 +1624,11 @@ export function engineTopologyFallbackFromReference(
 
 // Pattern artifacts flatten the faces of all copies. Ask the displayed
 // scene for each face's owner and index instead of inferring either from order.
-async function patternEdgeFaceIndices(
+async function patternEdgeFaces(
   edge: Extract<EntityReference, { type: 'edge' }>,
   parentId: string,
   manager: Pick<ConnectionManager, 'sendSceneCommand'>
-): Promise<Record<string, number> | undefined> {
+) {
   const faces = new Set([...edge.side_faces, ...(edge.end_faces ?? [])])
   const entries = await Promise.all(
     [...faces].map(async (entity_id) => {
@@ -1652,7 +1652,14 @@ async function patternEdgeFaceIndices(
         topology.primitiveIndex < 0
       )
         return
-      return [entity_id, topology.primitiveIndex] as const
+      const source =
+        'source_face_id' in ref && typeof ref.source_face_id === 'string'
+          ? ref.source_face_id
+          : undefined
+      return [
+        entity_id,
+        { index: topology.primitiveIndex, sourceId: source },
+      ] as const
     })
   )
   if (entries.every((entry) => entry !== undefined))
@@ -1849,7 +1856,7 @@ export async function getEventForQueryEntityTypeWithPoint(
   ) {
     const { parentId } = engineTopologyFallbackEarly
     if (getPatternCopySelection(parentId, artifactGraph)) {
-      const faceIndices = await patternEdgeFaceIndices(
+      const patternFaces = await patternEdgeFaces(
         entityRef,
         parentId,
         engineCommandManager
@@ -1863,7 +1870,7 @@ export async function getEventForQueryEntityTypeWithPoint(
             engineEntityId: clickEntityId,
             engineTopologyFallback: {
               ...engineTopologyFallbackEarly,
-              faceIndices,
+              patternFaces,
             },
           },
         },

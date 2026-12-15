@@ -34,6 +34,7 @@ import {
   getSketchSegmentName,
   getSketchSegmentNameFromSourceSurface,
   getVariableExprsFromSelection,
+  getVariableNameFromNodePath,
   isEnginePrimitiveSelection,
   resolveToCodeRef,
   traverse,
@@ -83,6 +84,7 @@ import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type {
   EnginePrimitiveSelection,
+  EngineTopologyFallback,
   EntityReference,
   Selection,
   Selections,
@@ -738,7 +740,7 @@ export function entityReferenceToEdgeRefPayload(
  * @param tagsBaseExpr - When original tags were referenced as base.tags.x (e.g. bs.tags.edge7), pass the base expr so we emit sideFaces = [base.tags.edge6, base.tags.edge7]
  * @param options.requireEveryFace - Include every side and end face without editing the file by default.
  * @param options.allowAstEdits - Allow tagging when requiring every face.
- * @param options.faceIndices - Face indices relative to the selected pattern output.
+ * @param options.patternFaces - Source artifacts and local indices for a pattern instance.
  */
 export function createEdgeRefObjectExpression(
   payload: FilletEdgeRefPayload,
@@ -752,7 +754,7 @@ export function createEdgeRefObjectExpression(
   options?: {
     allowAstEdits?: boolean
     requireEveryFace?: boolean
-    faceIndices?: Record<string, number>
+    patternFaces?: EngineTopologyFallback['patternFaces']
   }
 ): { expr: Expr; modifiedAst: Node<Program> } | Error {
   const sideFaceExprs: Expr[] = []
@@ -900,9 +902,51 @@ export function createEdgeRefObjectExpression(
     )
   }
 
+  const patternSourceExpr = (sourceId: string): Expr | undefined => {
+    const source = artifactGraph.get(sourceId)
+    if (
+      source?.type !== 'cap' &&
+      source?.type !== 'wall' &&
+      source?.type !== 'edgeCut'
+    )
+      return
+    const codeRef = getFaceCodeRef(source)
+    if (!codeRef) return
+    const tagged = modifyAstWithTagsForSelection(
+      currentAst,
+      { artifact: source, codeRef },
+      artifactGraph,
+      wasmInstance
+    )
+    if (err(tagged) || tagged.exprs.length !== 1) return
+    const expr = tagged.exprs[0]
+    currentAst = tagged.modifiedAst
+    if (source.type !== 'cap' || expr.type !== 'Name') return expr
+
+    // A merged body can have caps from several sweeps. Only the
+    // introducing sweep exposes that cap in its faces object.
+    const sweep = artifactGraph.get(source.sweepId)
+    const owner =
+      sweep?.type === 'sweep' &&
+      getVariableNameFromNodePath(
+        sweep.codeRef.pathToNode,
+        currentAst,
+        wasmInstance
+      )
+    return owner
+      ? createMemberExpression(
+          createMemberExpression(owner, 'faces'),
+          expr.name.name
+        )
+      : expr
+  }
+
   const copiedFace = (id: string) => {
-    const index = options?.faceIndices?.[id]
-    if (!owningBodyExpr || index === undefined) return
+    const face = options?.patternFaces?.[id]
+    if (!owningBodyExpr || !face) return
+    const { index, sourceId } = face
+    const named = sourceId && patternSourceExpr(sourceId)
+    if (named) return named
     return createCallExpressionStdLibKw(
       'faceId',
       structuredClone(owningBodyExpr),
@@ -2714,7 +2758,7 @@ function groupSelectionsByBodyAndCreateEdgeRefs(
 
     for (const v2Sel of v2Selections) {
       const topology = v2Sel.engineTopologyFallback
-      if (v2Sel.entityRef?.type === 'edge' && topology?.faceIndices) {
+      if (v2Sel.entityRef?.type === 'edge' && topology?.patternFaces) {
         const { parentId } = topology
         const solid = getPatternCopySelection(parentId, artifactGraph)
         if (solid) {
@@ -2831,7 +2875,8 @@ function groupSelectionsByBodyAndCreateEdgeRefs(
           undefined,
           vars.exprs[0],
           {
-            faceIndices: selection.engineTopologyFallback?.faceIndices,
+            allowAstEdits: true,
+            patternFaces: selection.engineTopologyFallback?.patternFaces,
             requireEveryFace: bodyData.solid.patternIndex !== undefined,
           }
         )
