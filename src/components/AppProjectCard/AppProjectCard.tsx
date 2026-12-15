@@ -329,8 +329,23 @@ function AppProjectCard({
     <>
       {project.kclFileCount !== undefined && (
         <span className="px-2 text-chalkboard-60 text-xs">
-          <span data-testid="project-file-count">{project.kclFileCount}</span>{' '}
-          file{project.kclFileCount === 1 ? '' : 's'}{' '}
+          {project.source === 'local' &&
+          project.status === 'local' &&
+          !remoteProjectId &&
+          !project.cloudRelationshipId &&
+          !project.readWriteAccess &&
+          project.defaultFile === '' &&
+          project.kclFileCount === 0 &&
+          project.directoryCount === 0 ? (
+            'Check folder access'
+          ) : (
+            <>
+              <span data-testid="project-file-count">
+                {project.kclFileCount}
+              </span>{' '}
+              file{project.kclFileCount === 1 ? '' : 's'}{' '}
+            </>
+          )}
           {(project.directoryCount ?? 0) > 0 && (
             <>
               {'/ '}
@@ -511,6 +526,20 @@ function AppProjectCard({
     })
   }
 
+  const busyReason = isBusy
+    ? 'Wait for the current project action to finish.'
+    : undefined
+
+  const openDisabledReason =
+    busyReason ??
+    (!canOpen
+      ? !project.readWriteAccess
+        ? 'You need access to open this project.'
+        : !project.defaultFile && !project.remoteProjectId
+          ? 'This project has no file to open.'
+          : 'This project cannot be opened from this library.'
+      : undefined)
+
   return (
     <UiProjectCard
       {...props}
@@ -563,6 +592,9 @@ function AppProjectCard({
               key="duplicate"
               icon="clone"
               disabled={!canDuplicateToLibrary || isBusy}
+              disabledReason={
+                busyReason ?? 'No destination library is available.'
+              }
               data-testid="project-card-context-duplicate"
               onClick={() => onDuplicateToLibrary?.(project)}
             >
@@ -575,7 +607,10 @@ function AppProjectCard({
               disabledReason={
                 project.source === 'local' && !project.changeLibrary
                   ? 'Only available for Cloud projects.'
-                  : undefined
+                  : (busyReason ??
+                    (project.readWriteAccess
+                      ? 'This project needs an available Cloud library and up-to-date project details.'
+                      : 'You need edit access to move this project.'))
               }
               onClick={project.changeLibrary}
             >
@@ -585,6 +620,10 @@ function AppProjectCard({
               key="rename"
               icon="sketch"
               disabled={!canRename || isBusy}
+              disabledReason={
+                busyReason ??
+                'This project cannot be renamed from this library.'
+              }
               data-testid="project-card-context-rename"
               onClick={() => setIsEditing(true)}
             >
@@ -596,6 +635,10 @@ function AppProjectCard({
                     key="review-duplicate-copies"
                     icon="glasses"
                     disabled={!canReviewDuplicateRealizations || isBusy}
+                    disabledReason={
+                      busyReason ??
+                      'Duplicate copies cannot be reviewed from this library.'
+                    }
                     data-testid="project-card-context-review-duplicate-copies"
                     onClick={() => {
                       setSelectedDuplicatePaths(
@@ -618,6 +661,10 @@ function AppProjectCard({
                     key="separate-project-copies"
                     icon="split"
                     disabled={!canSeparateProjectCopies || isBusy}
+                    disabledReason={
+                      busyReason ??
+                      'This project needs write access and a local copy.'
+                    }
                     data-testid="project-card-context-separate-project-copies"
                     onClick={() => setIsSeparatingProjectCopies(true)}
                   >
@@ -629,6 +676,10 @@ function AppProjectCard({
               key="delete"
               icon="trash"
               disabled={!canDelete || isBusy}
+              disabledReason={
+                busyReason ??
+                'This project cannot be deleted from this library.'
+              }
               data-testid="project-card-context-delete"
               onClick={() => setIsConfirmingDelete(true)}
             >
@@ -659,9 +710,10 @@ function AppProjectCard({
         <Link
           {...linkProps}
           to={openHref}
-          aria-description={readOnlyProjectDescription}
+          aria-description={openDisabledReason ?? readOnlyProjectDescription}
           aria-disabled={!canOpen || isBusy}
           title={
+            !openDisabledReason &&
             projectShellEnabled &&
             canOpen &&
             (project.localProjectPath || project.remoteProjectId)
@@ -670,6 +722,11 @@ function AppProjectCard({
           }
         >
           {children}
+          {openDisabledReason && (
+            <Tooltip position="bottom" aria-hidden="true">
+              {openDisabledReason}
+            </Tooltip>
+          )}
         </Link>
       )}
     />
