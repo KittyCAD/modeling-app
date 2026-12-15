@@ -1,0 +1,14 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Result of unparsing kcl4_blocks_snapshot.kcl
+---
+@settings(kclVersion = "4.0-preview")
+
+fn save(body: Block) {
+  return body
+}
+saved = save() {
+  result = later
+}
+later = 8
+sketch(on = XY, block = saved)
