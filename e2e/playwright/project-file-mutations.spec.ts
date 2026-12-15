@@ -20,6 +20,58 @@ const test = web ? storageBrowserTest : appTest
 
 const code = '@settings(kclVersion = 3.0)\nvalue = 100\n'
 
+appTest(
+  'moves the only visible root file into a new folder and back to the root',
+  { tag: '@desktop' },
+  async ({ context, page, fileTree }, testInfo) => {
+    const storage = await prepareStorage('local', page, context, testInfo)
+    const root = await storage.seedAndOpen('Root drop test', code)
+    await fileTree.openPane()
+    const tree = page.getByRole('tree', { name: 'Files Explorer' })
+    const main = tree.getByRole('treeitem', { name: 'main.kcl' })
+    const folder = tree.getByRole('treeitem', { name: 'parts' })
+    const rootUrl = page.url()
+    await expect(main).toHaveAttribute('aria-level', '1')
+
+    await fileTree.createFolder('parts')
+    await expect(folder).toHaveAttribute('aria-disabled', 'false')
+
+    const rootFile = await storage.fs.join(root, 'main.kcl')
+    const nestedFile = await storage.fs.join(root, 'parts', 'main.kcl')
+    await main.hover()
+    await page.mouse.down()
+    await folder.hover()
+    await folder.hover()
+    await expect(folder).toHaveAttribute('aria-expanded', 'true')
+    await page.mouse.up()
+    await expect(page).toHaveURL(new RegExp(encodeURIComponent(nestedFile)))
+    await expect(main).toHaveAttribute('aria-level', '2')
+    await expect(main).toHaveAttribute('aria-disabled', 'false')
+    await expect(tree.locator('[role="treeitem"][aria-level="1"]')).toHaveCount(
+      1
+    )
+    await expect(storage.read(root, 'parts/main.kcl')).resolves.toBe(code)
+    await expect(storage.fs.stat(rootFile)).rejects.toBeDefined()
+    await expect(storage.read(root, 'project.toml')).resolves.toContain(
+      'default_file = "parts/main.kcl"'
+    )
+
+    await main.dragTo(page.getByTestId('file-explorer'))
+    await expect(page).toHaveURL(rootUrl)
+    await expect(main).toHaveAttribute('aria-level', '1')
+    await expect(main).toHaveAttribute('aria-disabled', 'false')
+    await expect(storage.read(root)).resolves.toBe(code)
+    await expect(storage.fs.stat(nestedFile)).rejects.toBeDefined()
+    await expect(storage.read(root, 'project.toml')).resolves.toContain(
+      'default_file = "main.kcl"'
+    )
+    await page.reload()
+    await expect(page).toHaveURL(rootUrl)
+    await fileTree.openPane()
+    await expect(main).toHaveAttribute('aria-level', '1')
+  }
+)
+
 const storageKinds = web ? (['cloud'] as const) : (['local', 'cloud'] as const)
 
 for (const backing of storageKinds) {
@@ -34,6 +86,8 @@ for (const backing of storageKinds) {
       const root = await storage.seedAndOpen('Mutation test', code, {
         'parts/component.kcl': code,
         'parts-extra/live.kcl': code,
+        'passing-one/item.kcl': code,
+        'passing-two/item.kcl': code,
       })
       await page.locator('.cm-content').first().waitFor({ state: 'visible' })
 
@@ -81,7 +135,26 @@ for (const backing of storageKinds) {
         await expect(page).toHaveURL(activeUrl)
       })
       await test.step('moving an open file keeps subsequent edits durable', async () => {
-        await row('live.kcl').dragTo(row('components'))
+        const passingFolders = [row('passing-one'), row('passing-two')]
+        const destination = row('components')
+        await row('live.kcl').hover()
+        await page.mouse.down()
+        try {
+          // Repeat each hover so the browser dispatches dragover on that row.
+          for (const folder of passingFolders) {
+            await folder.hover()
+            await folder.hover()
+            await page.waitForTimeout(100)
+          }
+          await destination.hover()
+          await destination.hover()
+          await expect(destination).toHaveAttribute('aria-expanded', 'true')
+          for (const folder of passingFolders) {
+            await expect(folder).toHaveAttribute('aria-expanded', 'false')
+          }
+        } finally {
+          await page.mouse.up()
+        }
         await waitForExplorerReady()
         await expect(page).toHaveURL(
           new RegExp(

@@ -16,6 +16,7 @@ const config: ForgeConfig = {
   makers: [],
   plugins: [
     new VitePlugin({
+      hotRestart: true,
       // `build` can specify multiple entry builds, which can be Main process, Preload scripts, Worker process, etc.
       // If you are familiar with Vite configuration, it will look really familiar.
       build: [
@@ -26,6 +27,7 @@ const config: ForgeConfig = {
         },
         {
           entry: 'src/preload.ts',
+          target: 'preload',
           config: 'vite.preload.config.ts',
         },
       ],

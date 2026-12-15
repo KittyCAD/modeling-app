@@ -139,6 +139,7 @@ import type {
   Selections,
 } from '@src/machines/modelingSharedTypes'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import { getParentEntityIdForEntity } from '@src/lib/engineConnection/utils'
 import toast from 'react-hot-toast'
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
 export const X_AXIS_UUID = 'ad792545-7fd3-482a-a602-a93924e3055b'
@@ -170,24 +171,6 @@ type NormalizableVertexReference = Partial<
   sideFaces?: unknown
   /** Legacy alias accepted by older engine/API payloads. */
   faces?: unknown
-}
-
-async function getParentEntityIdForEntity(
-  entityId: string,
-  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
-): Promise<string | undefined> {
-  const parentResponse = await engineCommandManager.sendSceneCommand({
-    type: 'modeling_cmd_req',
-    cmd_id: uuidv4(),
-    cmd: {
-      type: 'entity_get_parent_id',
-      entity_id: entityId,
-    },
-  })
-  if (!isModelingResponse(parentResponse)) return undefined
-  const parentIdResponse = parentResponse.resp.data.modeling_response
-  if (parentIdResponse.type !== 'entity_get_parent_id') return undefined
-  return parentIdResponse.data.entity_id
 }
 
 /**

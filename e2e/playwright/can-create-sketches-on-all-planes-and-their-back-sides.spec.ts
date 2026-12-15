@@ -97,26 +97,24 @@ test.describe(
       },
     ]
 
-    for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-      for (const config of planeConfigs) {
-        test(`${config.plane} ${rendererTag}`, async ({
+    for (const config of planeConfigs) {
+      test(`${config.plane}`, async ({
+        page,
+        homePage,
+        scene,
+        toolbar,
+        editor,
+      }) => {
+        await sketchOnPlaneAndBackSideTest(
           page,
           homePage,
           scene,
           toolbar,
           editor,
-        }) => {
-          await sketchOnPlaneAndBackSideTest(
-            page,
-            homePage,
-            scene,
-            toolbar,
-            editor,
-            config.plane,
-            config.coords
-          )
-        })
-      }
+          config.plane,
+          config.coords
+        )
+      })
     }
   }
 )
@@ -248,26 +246,24 @@ yzPlane = offsetPlane(YZ, offset = 0.05)
       // },
     ]
 
-    for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-      for (const config of planeConfigs) {
-        test(`${config.plane} ${rendererTag}`, async ({
+    for (const config of planeConfigs) {
+      test(`${config.plane}`, async ({
+        page,
+        homePage,
+        scene,
+        toolbar,
+        editor,
+      }) => {
+        await sketchOnPlaneAndBackSideTest(
           page,
           homePage,
           scene,
           toolbar,
           editor,
-        }) => {
-          await sketchOnPlaneAndBackSideTest(
-            page,
-            homePage,
-            scene,
-            toolbar,
-            editor,
-            config.plane,
-            config.coords
-          )
-        })
-      }
+          config.plane,
+          config.coords
+        )
+      })
     }
   }
 )
