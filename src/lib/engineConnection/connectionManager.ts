@@ -1211,12 +1211,16 @@ export class ConnectionManager extends EventTarget {
       })
     }
 
+    // Cleared on settlement so the timer stops retaining the command and its response.
+    let timeoutId: ReturnType<typeof setTimeout> | undefined
     const wrappedResolved = (value: any) => {
+      clearTimeout(timeoutId)
       resolve(value)
       isSettled = true
       checkReconnectAfterSettlement()
     }
     const wrappedReject = (value: any) => {
+      clearTimeout(timeoutId)
       reject(value)
       isSettled = true
       checkReconnectAfterSettlement()
@@ -1252,7 +1256,7 @@ export class ConnectionManager extends EventTarget {
     }
 
     if (timeoutPendingCommand) {
-      setTimeout(() => {
+      timeoutId = setTimeout(() => {
         if (!isSettled) {
           // TODO: Send this to a logging or error tracking service
           const errorMessage = `sendCommand rejected, you hit the timeout: ${JSON.stringify(message.command)}`
