@@ -39,11 +39,14 @@ export async function installPausedClock(page: Page) {
   await page.clock.pauseAt(new Date(time.getTime() + 1_000))
 }
 
-/** Pause an installed clock after any time elapsed since its last resume. */
+/** Pause an installed clock at the current browser time. */
 export async function pauseAppClock(page: Page) {
-  await page.clock.pauseAt(
-    new Date((await page.evaluate(() => Date.now())) + 1_000)
-  )
+  const pauseTime = await page.evaluate(() => Date.now())
+  // Keep the browser clock from passing the target before `pauseAt` reaches it.
+  await page.clock.setFixedTime(pauseTime)
+  await page.clock.pauseAt(pauseTime)
+  // Let `runFor` and `resume` advance the date along with the timers.
+  await page.clock.setSystemTime(pauseTime)
 }
 
 export async function openLayoutPanes(page: Page, ...paneIds: string[]) {

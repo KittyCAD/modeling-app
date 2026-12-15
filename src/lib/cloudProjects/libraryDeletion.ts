@@ -1,5 +1,8 @@
 import type { ProjectLibraryResponse } from '@kittycad/lib'
-import { formatCloudLibraryLabel } from '@src/lib/cloudProjects/apiProjectLibraries'
+import {
+  canManageCloudLibrary,
+  formatCloudLibraryLabel,
+} from '@src/lib/cloudProjects/apiProjectLibraries'
 import type { RemoteProjectSummary } from '@src/lib/cloudProjects/runtime/types'
 import type { Command } from '@src/lib/commandTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
@@ -16,17 +19,18 @@ export type RemoteProjectLibrary = Pick<ProjectLibraryResponse, 'id' | 'name'> &
     >
   >
 
-export function canDeleteCloudLibrary(
+export function getCloudLibraryDeleteDisabledReason(
   library: RemoteProjectLibrary,
   projects: readonly RemoteProjectSummary[]
 ) {
-  return Boolean(
-    library.can_manage === true &&
-      library.revision &&
-      library.source !== 'org_dataset' &&
-      library.source !== 'factory_portal' &&
-      !projects.some((project) => project.library_id === library.id)
-  )
+  if (library.source === 'org_dataset' || library.source === 'factory_portal')
+    return 'This library is managed outside Design Studio.'
+  if (!canManageCloudLibrary(library))
+    return library.can_manage === true
+      ? 'Refresh Cloud Libraries on Home to get the latest library details.'
+      : 'You need permission to manage this library.'
+  if (projects.some((project) => project.library_id === library.id))
+    return 'Move or delete all projects in this library first.'
 }
 
 export function createCloudLibraryDeleteCommand({
@@ -41,7 +45,10 @@ export function createCloudLibraryDeleteCommand({
   deleteLibrary: (id: string, revision: string) => Promise<void>
 }): Command {
   const deletableLibraries = () =>
-    libraries().filter((library) => canDeleteCloudLibrary(library, projects()))
+    libraries().filter(
+      (library) =>
+        getCloudLibraryDeleteDisabledReason(library, projects()) === undefined
+    )
   const libraryLabel = (id: unknown) => {
     const library = libraries().find((library) => library.id === id)
     return library

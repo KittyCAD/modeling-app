@@ -27,7 +27,6 @@ describe('ExchangeCard replay attachments', () => {
     responses: [],
     deltasAggregated: '',
     isLastResponse: true,
-    onClickClearChat: vi.fn(),
   }
 
   test('loads attachments in the preview dialog and retries failures', async () => {
@@ -689,7 +688,6 @@ describe('ExchangeCard activity after replay', () => {
           deltasAggregated="Done."
           startedAt={new Date('2026-07-15T12:00:00.000Z')}
           isLastResponse
-          onClickClearChat={vi.fn()}
         />
       )
 
@@ -721,7 +719,6 @@ describe('ExchangeCard activity after replay', () => {
         deltasAggregated=""
         startedAt={new Date('2026-07-15T12:00:00.000Z')}
         isLastResponse={true}
-        onClickClearChat={() => {}}
       />
     )
 

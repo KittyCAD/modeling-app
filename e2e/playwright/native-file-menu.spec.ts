@@ -22,7 +22,7 @@ async function expectNewWindowMenuItem(
 }
 
 async function expectModelingNativeMenuReady(page: Page) {
-  await expect(page.getByTestId('app-header')).toHaveAttribute(
+  await expect(page.getByTestId('native-file-menu')).toHaveAttribute(
     'data-native-file-menu',
     'true'
   )
@@ -34,7 +34,7 @@ async function expectModelingNativeMenuReady(page: Page) {
 
 test.describe(
   'Native menu window routing',
-  { tag: ['@desktop', '@macos', '@windows', '@localRenderer'] },
+  { tag: ['@desktop', '@macos', '@windows'] },
   () => {
     test('View menu opens the code pane without closing it on repeated selection', async ({
       page,
@@ -113,7 +113,7 @@ test.describe(
  */
 test.describe(
   'Native file menu',
-  { tag: ['@desktop', '@macos', '@windows', '@localRenderer'] },
+  { tag: ['@desktop', '@macos', '@windows'] },
   () => {
     test('Home page', async ({
       tronApp,

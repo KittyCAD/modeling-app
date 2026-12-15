@@ -47,6 +47,7 @@ const wasmCapabilities = [
     importNames: ['createRustContext'],
     owners: [
       'src/lib/rustContext/registry/extension.ts',
+      'src/lib/kcl/machine/host.ts',
       'src/unitTestUtils.ts',
     ],
     message: 'Use the registry-owned RustContext service.',
@@ -54,7 +55,10 @@ const wasmCapabilities = [
   {
     regex: '(^|/)kcl/execution/runtime(\\.ts)?$',
     importNames: ['createKclRuntime'],
-    owners: ['src/lib/kcl/scene/open.ts'],
+    owners: [
+      'src/lib/kcl/scene/open.ts',
+      'src/lib/kcl/machine/hostTestUtils.ts',
+    ],
     message: 'KCL runtime allocation belongs to the scene owner.',
   },
   {

@@ -9,6 +9,7 @@ import {
 } from '@src/components/Thinking'
 import Tooltip from '@src/components/Tooltip'
 import { isImageMimetype } from '@src/lib/mimeTypes'
+import { isArray } from '@src/lib/utils'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import {
@@ -23,7 +24,6 @@ import {
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import ms from 'ms'
 import {
-  type ComponentProps,
   type ReactElement,
   type ReactNode,
   useEffect,
@@ -35,7 +35,6 @@ import toast from 'react-hot-toast'
 
 export type ExchangeCardProps = Exchange & {
   userAvatar?: string
-  onClickClearChat: () => void
   isLastResponse: boolean
   attachmentFetches?: Record<string, ZookeeperAttachmentFetchState>
   onFetchAttachment?: (attachmentRef: AttachmentRef) => void
@@ -125,19 +124,8 @@ export const ButtonCopy = (props: IButtonCopyProps) => (
   </button>
 )
 
-export const ButtonClearChat = (props: ComponentProps<'button'>) => (
-  <button {...props} className="pt-1 pb-1">
-    <span className="flex flex-row gap-1">
-      <CustomIcon name="trash" className="w-4 h-4" />
-      <span>Clear chat</span>
-    </span>
-  </button>
-)
-
-export const ResponseCardToolBar = (props: {
+const ResponseCardToolBar = (props: {
   responses?: MlCopilotServerMessage[]
-  onClickClearChat: () => void
-  isLastResponse: boolean
 }) => {
   const isEndOfStream = isExchangeComplete(props.responses)
 
@@ -154,9 +142,6 @@ export const ResponseCardToolBar = (props: {
         <ButtonCopy content={contentForClipboard ?? ''} />
       ) : (
         <div></div>
-      )}
-      {props.isLastResponse && (
-        <ButtonClearChat onClick={props.onClickClearChat} />
       )}
     </div>
   )
@@ -229,13 +214,10 @@ type RequestCardProps = Exchange['request'] & {
 
 const MAX_VISIBLE_ATTACHMENTS = 2
 
-const hasVisibleChildren = (children: ReactNode) => {
-  return (
-    (children instanceof Array && children.length > 0) ||
-    (typeof children === 'string' && children !== '') ||
-    isValidElement(children)
-  )
-}
+const hasVisibleChildren = (children: ReactNode) =>
+  (isArray(children) && children.length > 0) ||
+  (typeof children === 'string' && children !== '') ||
+  isValidElement(children)
 
 export const ChatBubble = (props: {
   side: 'left' | 'right'
@@ -264,7 +246,9 @@ export const ChatBubble = (props: {
           )}
         </div>
       </div>
-      <div className="w-fit-content">{props.userAvatar}</div>
+      {props.userAvatar ? (
+        <div className="w-fit-content">{props.userAvatar}</div>
+      ) : null}
     </div>
   )
 }
@@ -373,7 +357,6 @@ type ResponsesCardProp = {
   items: Exchange['responses']
   deltasAggregated: Exchange['deltasAggregated']
   isLastResponse: boolean
-  onClickClearChat: () => void
   attachmentFetches?: Record<string, ZookeeperAttachmentFetchState>
   onFetchAttachment?: (attachmentRef: AttachmentRef) => void
   showThinkingPlaceholder?: boolean
@@ -488,11 +471,7 @@ export const ResponsesCard = (props: ResponsesCardProp) => {
           {children}
         </ChatBubble>
       )}
-      <ResponseCardToolBar
-        responses={props.items}
-        isLastResponse={props.isLastResponse}
-        onClickClearChat={props.onClickClearChat}
-      />
+      <ResponseCardToolBar responses={props.items} />
     </>
   ) : null
 }
@@ -744,7 +723,6 @@ export const ExchangeCard = (props: ExchangeCardProps) => {
         items={props.responses}
         deltasAggregated={props.deltasAggregated}
         isLastResponse={props.isLastResponse}
-        onClickClearChat={props.onClickClearChat}
         attachmentFetches={props.attachmentFetches}
         onFetchAttachment={props.onFetchAttachment}
         showThinkingPlaceholder={!hasStructuredActivity}

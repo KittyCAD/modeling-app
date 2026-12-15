@@ -1,6 +1,17 @@
+import { isExecutionInterruption } from '@src/lang/executionInterruption'
+import type { NativeContextHost } from '@src/lib/rustContext/nativeHost'
 import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
+import type { Node } from '@rust/kcl-lib/bindings/Node'
+import type { Program } from '@src/lang/wasm'
+import { KCLError } from '@src/lang/errors'
+import {
+  executionDiagnosticMessages,
+  executionWarningMessages,
+} from '@src/lib/kcl/logs/diagnosticMessages'
+import { getSettingsAnnotation } from '@src/lang/queryAst'
+import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 import { batch, signal } from '@preact/signals-core'
 import type { SceneGraphDelta } from '@rust/kcl-lib/bindings/FrontendApi'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
@@ -51,13 +62,25 @@ export async function createKclRuntime(
 ) {
   const wasm = await wasmPromise
   let files: ReadonlyMap<string, Uint8Array> = new Map()
+  let entrypoint: string | undefined
+  let executedConfiguration: string | undefined
   let disposed = false
+  let disposing: Promise<void> | undefined
+  let nativeFreed = false
+  const pendingResponses = new Set<Promise<unknown>>()
   let queue: Promise<unknown> = Promise.resolve()
+  const sources = signal<KclSourceSnapshot | undefined>(undefined)
   const state = signal<ExecState>(emptyExecState())
   const executing = signal(false)
+  const logs = signal<string[]>([])
+  const program = signal<Node<Program> | null>(null)
+  const fileSettings = signal<KclSettingsAnnotation>({})
+  const executionRevision = signal(0)
+  const executionElapsedMs = signal<number | null>(null)
+  let elapsedTimer: ReturnType<typeof setInterval> | undefined
   const failed = signal(false)
   const events = new EventTarget()
-  const native = createNativeContext(wasm, engine, {
+  const fileSystem = {
     async readFile(path: string) {
       const contents = files.get(fsZds.join(path))
       if (!contents)
@@ -70,7 +93,8 @@ export async function createKclRuntime(
     async getAllFiles() {
       return JSON.stringify([...files.keys()])
     },
-  })
+  }
+  const native = createNativeContext(wasm, engine, fileSystem)
   const settings = () => JSON.stringify(getSettings())
   // A rejected operation must not poison later runs. Only the caller receives
   // its rejection; `queue` settles so disposal and subsequent operations can proceed.
@@ -81,16 +105,56 @@ export async function createKclRuntime(
     queue = result.catch(() => undefined)
     return result
   }
+  let sketch:
+    | { configuration: string; invalidate: () => Promise<void> }
+    | undefined
+  const matchesSketch = (
+    snapshot: KclSourceSnapshot,
+    configuration: object
+  ) => {
+    if (
+      !sketch ||
+      sketch.configuration !== JSON.stringify(configuration) ||
+      snapshot.files.size !== files.size
+    )
+      return false
+    for (const [path, bytes] of snapshot.files) {
+      const expected = files.get(fsZds.join(path))
+      if (
+        !expected ||
+        expected.length !== bytes.length ||
+        bytes.some((byte, index) => expected[index] !== byte)
+      )
+        return false
+    }
+    return true
+  }
   const executionProgram = (
     snapshot: KclSourceSnapshot,
     configuration: string
   ) =>
     Effect.gen(function* () {
+      sources.value = undefined
+      const path = fsZds.join(snapshot.src)
+      entrypoint = path
       files = new Map(
         [...snapshot.files].map(([path, bytes]) => [
           fsZds.join(path),
           bytes.slice(),
         ])
+      )
+      yield* fromPromise(() =>
+        native.open_project(
+          0,
+          JSON.stringify([
+            {
+              id: 0,
+              path,
+              text: new TextDecoder().decode(files.get(path)),
+            },
+          ]),
+          0
+        )
       )
       const source = files.get(fsZds.join(snapshot.src))
       if (!source)
@@ -99,19 +163,44 @@ export async function createKclRuntime(
         )
       const ast = parse(new TextDecoder().decode(source), wasm)
       if (isErr(ast)) return yield* Effect.fail(ast)
-      if (!resultIsOk(ast))
+      if (!resultIsOk(ast)) {
+        if (!disposed) logs.value = executionDiagnosticMessages(ast.errors)
         return yield* Effect.fail(new Error('Fix KCL syntax before executing'))
+      }
+      const annotation = getSettingsAnnotation(ast.program, wasm)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
       const delta: SceneGraphDelta = yield* fromPromise(() =>
         native.execute(JSON.stringify(ast.program), snapshot.src, configuration)
       )
-      yield* fromPromise(() => engine.waitForAllModelingCommands())
+      yield* fromPromise(() => engine.waitForAllModelingCommands()).pipe(
+        // Unexpected command-drain rejections use the legacy Logs fallback.
+        Effect.tapError((error) =>
+          Effect.sync(() => {
+            if (
+              !disposed &&
+              !(error instanceof KCLError) &&
+              !isExecutionInterruption(error)
+            )
+              logs.value = [String(error)]
+          })
+        )
+      )
       const result = execStateFromRust(delta.exec_outcome)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
+      executedConfiguration = configuration
       batch(() => {
         state.value = result
+        program.value = ast.program
+        fileSettings.value = isErr(annotation) ? {} : annotation
+        logs.value = executionWarningMessages(result.issues)
         failed.value = false
       })
+      sources.value = {
+        src: snapshot.src,
+        files: new Map(
+          [...files].map(([path, bytes]) => [path, bytes.slice()])
+        ),
+      }
       return result
     }).pipe(
       // Native error output can contain newly created planes/artifacts. Preserve
@@ -120,6 +209,10 @@ export async function createKclRuntime(
         Effect.suspend(() => {
           const failure = Cause.squash(cause)
           if (isErr(failure)) return Effect.fail(failure)
+          if (isExecutionInterruption(failure))
+            return Effect.fail(
+              new DOMException('Modeling execution interrupted', 'AbortError')
+            )
           const error = errFromErrWithOutputs(failure)
           if (!disposed)
             state.value = {
@@ -129,6 +222,16 @@ export async function createKclRuntime(
               engineSceneGeneration: error.engineSceneGeneration,
             }
           return Effect.fail(error)
+        })
+      ),
+      Effect.tapError((error) =>
+        Effect.sync(() => {
+          if (
+            !disposed &&
+            error instanceof KCLError &&
+            !isExecutionInterruption(error)
+          )
+            logs.value = executionDiagnosticMessages([error])
         })
       )
     )
@@ -146,13 +249,27 @@ export async function createKclRuntime(
         Effect.acquireUseRelease(
           Effect.sync(() => {
             const stopTracking = engine.trackExecution()
-            executing.value = true
-            return stopTracking
+            executionRevision.value++
+            batch(() => {
+              logs.value = []
+              executing.value = true
+            })
+            const started = performance.now()
+            executionElapsedMs.value = 0
+            elapsedTimer = setInterval(() => {
+              executionElapsedMs.value = performance.now() - started
+            }, 100)
+            return { stopTracking, started }
           }),
           () => executionProgram(snapshot, capturedSettings),
-          (stopTracking, exit) =>
+          ({ stopTracking, started }, exit) =>
             Effect.sync(() => {
               const successful = Exit.isSuccess(exit)
+              const isInterrupted =
+                Exit.isFailure(exit) &&
+                isExecutionInterruption(Cause.squash(exit.cause))
+              clearInterval(elapsedTimer)
+              executionElapsedMs.value = performance.now() - started
               if (!disposed) failed.value = !successful
               executing.value = false
               stopTracking()
@@ -163,8 +280,8 @@ export async function createKclRuntime(
                     {
                       detail: {
                         successful,
-                        isInterrupted: false,
-                        hasErrors: !successful,
+                        isInterrupted,
+                        hasErrors: !successful && !isInterrupted,
                       },
                     }
                   )
@@ -179,22 +296,114 @@ export async function createKclRuntime(
         : Promise.reject(Cause.squash(exit.cause))
     })
   }
+  // Let the legacy RustContext wrapper share this runtime's native state and
+  // operation queue. This runtime retains ownership of native.free(); see
+  // NativeContextHost for the migration rationale and replacement path.
+  const nativeContextHost: NativeContextHost = {
+    create: async () => {
+      if (disposed) return Promise.reject(new Error('The KCL scene closed'))
+      return native
+    },
+    run: enqueue,
+    deliverResponse: <T>(work: () => Promise<T>) => {
+      if (nativeFreed)
+        return Promise.reject<T>(new Error('The KCL scene closed'))
+      const response = Promise.resolve().then(work)
+      pendingResponses.add(response)
+      const settled = () => pendingResponses.delete(response)
+      response.then(settled, settled)
+      return response
+    },
+  }
   return {
+    nativeContextHost,
+    /** The machine owns native edits until external source/settings changes require a full executor run. */
+    borrowModel: (invalidate: () => Promise<void>) => {
+      if (disposed || disposing || sketch)
+        return new Error('The native model already has an editing owner')
+      const owner = {
+        configuration: executedConfiguration ?? settings(),
+        invalidate,
+      }
+      sketch = owner
+      const current = () => sketch === owner && !disposed
+      return {
+        source: (text: string) => {
+          if (!current() || !entrypoint) return
+          files = new Map(files).set(entrypoint, new TextEncoder().encode(text))
+          const parsed = parse(text, wasm)
+          if (!isErr(parsed) && resultIsOk(parsed)) {
+            program.value = parsed.program
+            const annotation = getSettingsAnnotation(parsed.program, wasm)
+            if (!isErr(annotation)) fileSettings.value = annotation
+          }
+          sources.value = { src: entrypoint, files: new Map(files) }
+        },
+        publish: (output: ExecState) => {
+          if (current()) state.value = output
+        },
+        completed: (detail: SceneExecutionDoneDetail) => {
+          if (!current()) return
+          executionRevision.value++
+          failed.value = !detail.successful
+          events.dispatchEvent(
+            new CustomEvent(SceneExecutionEvents.ExecutionDone, { detail })
+          )
+        },
+        release: () => {
+          if (sketch === owner) sketch = undefined
+        },
+      }
+    },
     state,
+    ast: program,
+    fileSettings,
+    sources,
+    executionRevision,
+    executionElapsedMs,
     executing,
+    logs,
     failed,
     events,
-    execute,
-
+    execute: async (
+      snapshot: KclSourceSnapshot,
+      configuration: object = getSettings()
+    ) => {
+      if (disposed || disposing)
+        return Promise.reject(new Error('The KCL scene closed'))
+      if (sketch) {
+        if (
+          matchesSketch(snapshot, configuration) &&
+          fsZds.join(snapshot.src) === entrypoint
+        )
+          return state.peek()
+        await sketch.invalidate()
+      }
+      return execute(snapshot, configuration)
+    },
     exportModel: (
       format: Parameters<LocalRendererHost['exportModel']>[0]
     ): ReturnType<LocalRendererHost['exportModel']> =>
       enqueue(async () => native.export(JSON.stringify(format), settings())),
-    async dispose() {
-      if (disposed) return
-      disposed = true
-      await queue
-      native.free()
+    dispose() {
+      if (disposing) return disposing
+      disposing = (async () => {
+        try {
+          await sketch?.invalidate()
+        } finally {
+          disposed = true
+          sources.value = undefined
+          clearInterval(elapsedTimer)
+          await queue
+          // A reply must remain deliverable while queued native work is draining.
+          // Once both paths settle, reject new replies before releasing memory.
+          while (pendingResponses.size)
+            await Promise.allSettled([...pendingResponses])
+          nativeFreed = true
+          native.free()
+        }
+      })()
+      return disposing
     },
   }
 }

@@ -1,3 +1,4 @@
+import { modelExportActionMetadata } from '@src/lib/kcl/modeling/modelExportActions'
 import type {
   AxisDirectionPair,
   EntityType,
@@ -33,8 +34,6 @@ import type {
 import { isKclCommandValue } from '@src/lib/commandUtils'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
-  EXPORT_MODEL_ICON,
-  EXPORT_MODEL_LABEL,
   KCL_AXIS_X,
   KCL_AXIS_Y,
   KCL_AXIS_Z,
@@ -456,10 +455,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     },
   ],
   Export: {
-    displayName: EXPORT_MODEL_LABEL,
+    ...modelExportActionMetadata.Export,
     forceCommandBar: true,
-    description: 'Export the current model.',
-    icon: EXPORT_MODEL_ICON,
     needsReview: true,
     args: {
       type: {
@@ -635,10 +632,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
   },
   Make: {
     hide: 'web',
-    displayName: 'Make',
-    description:
-      'Export the current part and send to a 3D printer on the network.',
-    icon: 'printer3d',
+    ...modelExportActionMetadata.Make,
     needsReview: true,
     args: {
       machine: {
@@ -2156,7 +2150,14 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
-            selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
+            selectionTypes: [
+              'cap',
+              'wall',
+              'edgeCut',
+              'segment',
+              'sweepEdge',
+              'enginePrimitiveEdge',
+            ],
             multiple: true,
             required: true,
             hidden: isEditingNodeSelection,
@@ -2167,6 +2168,11 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             defaultValue: undefined,
           },
           ...gdtFrameArgOverrides,
+          framePosition: { defaultValue: undefined },
+          framePlane: {
+            ...gdtFrameDisplayArgOverrides.framePlane,
+            defaultValue: undefined,
+          },
         },
       }
     ),
@@ -2482,3 +2488,10 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
 }
 
 // TODO: update modelingMachineCommandConfig with satisfies?
+
+/** Both machine hosts apply the same machine-API visibility policy. */
+export function modelingCommandsForMachineApi(enabled: boolean) {
+  if (enabled) return modelingMachineCommandConfig
+  const { Make: _make, ...commands } = modelingMachineCommandConfig
+  return commands
+}

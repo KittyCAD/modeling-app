@@ -136,28 +136,36 @@ export async function waitForWebKitBillingToSettle(page: Page) {
     .toBe(true)
 }
 
+export async function installVercelProtectionBypass(context: BrowserContext) {
+  const baseURL = process.env.VERCEL_BASE_URL
+  const secret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET
+  if (!baseURL || !secret) {
+    return
+  }
+
+  // Limit bypass to non-production environments
+  const { hostname, origin: appOrigin } = new URL(baseURL)
+  if (!hostname.endsWith('.dev.zoo.dev')) {
+    console.error(`Vercel protection bypass rejected for: ${hostname}`)
+    return
+  }
+
+  await context.route(
+    (url) => url.origin === appOrigin,
+    (route) =>
+      route.fallback({
+        headers: {
+          ...route.request().headers(),
+          'X-Vercel-Protection-Bypass': secret,
+          'X-Vercel-Set-Bypass-Cookie': 'true',
+          'X-Vercel-Skip-Toolbar': 'true',
+        },
+      })
+  )
+}
+
 export async function waitForAuth(page: Page) {
   if (process.env.VERCEL_BASE_URL) {
-    // set bypass secret for the page's requests based on the hostname
-    let secret = process.env.VERCEL_AUTOMATION_BYPASS_SECRET
-    if (secret) {
-      await page.route('**/*', async (route, request) => {
-        const url = request.url()
-
-        // Only apply to Vercel preview domain
-        if (new URL(url).hostname.endsWith('vercel.dev.zoo.dev')) {
-          const headers = {
-            ...request.headers(),
-            'X-Vercel-Protection-Bypass': secret,
-          }
-
-          await route.continue({ headers })
-        } else {
-          await route.continue()
-        }
-      })
-    }
-
     if (token) {
       // Vercel is external to Playwright, so the token is provided in the URL
       await page.goto(`/?${VERCEL_PLAYWRIGHT_TOKEN_QUERY_PARAM}=${token}`)
@@ -340,7 +348,7 @@ export async function setup(
     }
   )
 
-  await context.addCookies([
+  const cookies = [
     {
       name: COOKIE_NAME_PREFIX + 'dev.zoo.dev',
       value: token,
@@ -348,7 +356,22 @@ export async function setup(
       domain: 'localhost',
       secure: true,
     },
-  ])
+  ]
+  if (process.env.VERCEL_BASE_URL) {
+    const { hostname } = new URL(process.env.VERCEL_BASE_URL)
+    if (hostname.endsWith('.dev.zoo.dev')) {
+      cookies.push({
+        name: COOKIE_NAME_PREFIX + 'dev.zoo.dev',
+        value: token,
+        path: '/',
+        domain: hostname,
+        secure: true,
+      })
+    }
+  }
+  await context.addCookies(cookies)
+
+  await installVercelProtectionBypass(context)
 
   failOnConsoleErrors(page, testInfo)
   // kill animations, speeds up tests and reduced flakiness

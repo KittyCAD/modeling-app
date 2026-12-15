@@ -1,5 +1,7 @@
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { inputs, observe, observeService } from '@src/registry/inputs'
 import type {
+  ChangeSet,
   EditorState,
   Extension,
   Transaction,
@@ -13,6 +15,28 @@ import type {
 } from '@src/lib/editors/matching'
 import { contract, Facet, service } from 'plankton'
 import type { ComponentType } from 'react'
+
+/**
+ * One completed document update, delivered once to Code views, saving, and other
+ * subscribers. Committing an interactive edit or undoing it can require several
+ * CodeMirror transactions before the document and its history reach their final state.
+ * This notification belongs to the editor contract independently of KclManager.
+ */
+export interface EditorUpdate {
+  /**
+   * Ordered CodeMirror transactions, including effects used by specialized
+   * consumers. The legacy modeling adapter interprets checkpoint effects here;
+   * that interpretation belongs to the adapter. Read `state` for the final
+   * document and history, rather than a transaction's intermediate state.
+   */
+  readonly transactions: readonly Transaction[]
+  /** The resulting shared document and undo history after applying history effects. */
+  readonly state: EditorState
+  /** Combined text changes from the previous document to this update's document. */
+  readonly changes: ChangeSet
+  /** Whether any transaction in this update changes the text. */
+  readonly docChanged: boolean
+}
 
 /** One live working document, independent of the views displaying it. */
 export interface Editor {
@@ -28,7 +52,7 @@ export interface Editor {
   readonly state: EditorState
   readonly signal: AbortSignal
   dispatch: (...specs: TransactionSpec[]) => void
-  subscribe: (listener: (transaction: Transaction) => void) => () => void
+  subscribe: (listener: (update: EditorUpdate) => void) => () => void
   undo: () => boolean
   redo: () => boolean
 }
@@ -89,6 +113,8 @@ export interface EditorViewMetadata {
   id: string
   label: string
   matches: EditorMatcher
+  /** Optional filename hint when this mode saves an unnamed buffer; explicit extensions always win. */
+  defaultExtension?: `.${string}`
   /** Higher priorities are preferred by default; ties retain registration order. */
   priority?: number
 }
@@ -150,10 +176,34 @@ export interface EditorTabIndicator {
   }>
 }
 
+/** One project-relative path prompt shared by every view of a buffer. */
+export interface EditorPathRequest {
+  readonly viewId?: symbol
+  readonly initialPath: string
+  readonly pending: boolean
+  readonly error?: string
+}
+
+/** Optional naming behavior supplied by a persistence extension. */
+export interface EditorNaming {
+  focus: (editor: Editor, viewId?: symbol) => void
+  state: (editor: Editor) => ReadonlySignal<EditorPathRequest | undefined>
+  rename: (editor: Editor, viewId?: symbol) => Error | undefined
+  submit: (editor: Editor, path: string) => Promise<void>
+  cancel: (editor: Editor) => void
+}
+
 /** Owns open editors independently of executors and mounted editor panes. */
 export interface EditorsService {
   editors: ReadonlySignal<readonly Editor[]>
   views: ReadonlySignal<readonly EditorViewInstance[]>
+  /** Live views owned by this opening. Defaults to the current project opening. */
+  viewsForProject: (
+    opening?: OpenProjectSession
+  ) => readonly EditorViewInstance[]
+  /** A request to select a particular presentation in the pane showing it. */
+  viewToReveal: ReadonlySignal<{ id: symbol } | undefined>
+  revealView: (id: symbol) => void
   createView: (editor: Editor, modeId?: string) => EditorViewInstance | Error
   closeView: (id: symbol) => Error | undefined
   /** Create an unsaved buffer, without reading or creating a file. */
@@ -171,6 +221,7 @@ export interface EditorsService {
   closeEditor: (id: symbol) => Error | undefined
 }
 export const editorsContract = contract({
+  editorNamingService: service<EditorNaming>('editors.naming'),
   editorReadOnlyPoliciesFacet: new Facet<
     EditorReadOnlyPolicy,
     readonly EditorReadOnlyPolicy[]
@@ -198,6 +249,7 @@ export const editorsContract = contract({
   >('editors.capabilities', (inputs) => inputs),
 })
 export const {
+  editorNamingService,
   editorsService,
   editorLanguagesFacet,
   editorReadOnlyPoliciesFacet,

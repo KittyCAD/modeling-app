@@ -17,7 +17,7 @@ const screenshotMasks = (page: Page) => [
 ]
 
 const screenshotOptions = (page: Page) => ({
-  maxDiffPixelRatio: 0.001,
+  maxDiffPixels: 100,
   mask: screenshotMasks(page),
 })
 

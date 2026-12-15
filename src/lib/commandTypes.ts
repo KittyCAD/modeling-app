@@ -140,6 +140,8 @@ export type Command<
     machineActor?: ActorRefFrom<T>
   ) => Promise<undefined | CommandReviewValidationError>
   machineActor?: Actor<T>
+  /** Capture an invocation target before opening command arguments. */
+  prepare?: () => Command | undefined
   onSubmit: (data?: CommandSchema, wasmInstance?: ModuleType) => unknown
   onCancel?: () => void
   args?: {
@@ -267,7 +269,7 @@ export type CommandArgumentConfig<
       variableName?:
         | string
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: { argumentsToSubmit: Record<string, unknown> },
             machineContext?: C
           ) => string)
       defaultValue?:
@@ -458,7 +460,7 @@ export type CommandArgument<
       variableName?:
         | string
         | ((
-            commandBarContext: ContextFrom<typeof commandBarMachine>,
+            commandBarContext: { argumentsToSubmit: Record<string, unknown> },
             machineContext?: ContextFrom<T>
           ) => string)
       defaultValue?:
@@ -494,12 +496,15 @@ export type CommandArgument<
             wasmInstance?: ModuleType
           ) => OutputType)
       filters: FiltersConfig
+      picker?: 'project'
     }
   | {
       inputType: 'camera'
     }
   | {
       inputType: 'text'
+      allowEmpty?: boolean
+      hideInputLabel?: boolean
       validation?: (props: {
         data: any
         context: CommandBarContext

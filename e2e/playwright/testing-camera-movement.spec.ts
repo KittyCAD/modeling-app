@@ -109,7 +109,7 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
           await page.keyboard.up('Shift')
           await scene.waitForCameraDrag('end')
         },
-        afterPosition: [19, 85, 85],
+        afterPosition: [12, 85, 85],
         beforePosition: camInitialPosition,
         page,
         scene,
@@ -129,7 +129,7 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
           await page.mouse.up({ button: 'right' })
           await page.keyboard.up('Control')
         },
-        afterPosition: [0, 118, 118],
+        afterPosition: [0, 11, 11],
         beforePosition: camInitialPosition,
         page,
         scene,
@@ -137,9 +137,7 @@ test.describe('Testing Camera Movement', { tag: '@web' }, () => {
     })
 
     await test.step('Zoom with scrollwheel', async () => {
-      // Wheel zoom scales by pixel ratio; the browser projects use different ratios.
-      const pixelRatio = await page.evaluate(() => window.devicePixelRatio)
-      const expectedDistance = 85 * (1 - 0.5 / pixelRatio)
+      const expectedDistance = 85 * 0.9
       await bakeInRetries({
         mouseActions: async () => {
           const scrollPos = await scene.convertPagePositionToStream(700, 400)

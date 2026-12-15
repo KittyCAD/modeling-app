@@ -7,6 +7,7 @@ import {
 } from '@src/lib/fileSystem/operationErrors'
 import fsZds from '@src/lib/fs-zds'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import type { Project } from '@src/lib/project'
 import { duplicateProjectInDirectory } from '@src/lib/projectDuplication'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
@@ -129,23 +130,26 @@ async function readConfiguredProjectLibraryRealizations({
   library,
   readRealizations,
   signal,
+  onProgress,
 }: {
   library: ProjectLibrary
   readRealizations: NonNullable<
     ProjectLibraryTypeContribution['readRealizations']
   >
   signal: AbortSignal
-}): Promise<ProjectLibraryRealizationContribution[]> {
+  onProgress?: (realizations: ProjectLibraryRealizationContribution[]) => void
+}): Promise<ProjectLibraryRealizationContribution[] | undefined> {
   try {
     return await readRealizations({
       library,
       signal,
+      onProgress,
     })
   } catch (error) {
     if (!signal.aborted) {
       reportRejection(error)
     }
-    return []
+    return undefined
   }
 }
 const PROJECT_LIBRARY_WATCH_DEBOUNCE_MS = 750
@@ -399,21 +403,27 @@ const configuredProjectLibraryRealizations: Factory = defineFactory({
         realizations: sameSource ? (cachedScan?.realizations ?? []) : [],
       }
       scanStates.set(library.id, state)
+      const isCurrent = () =>
+        !disposed &&
+        !abortController.signal.aborted &&
+        state.abortController === abortController &&
+        scanStates.get(library.id) === state
       void readConfiguredProjectLibraryRealizations({
         library,
         readRealizations,
         signal: abortController.signal,
+        onProgress: state.realizations.length
+          ? undefined
+          : (observations) => {
+              if (!isCurrent()) return
+              state.realizations = observations
+              updateRealizations()
+            },
       }).then((nextRealizations) => {
-        if (
-          disposed ||
-          abortController.signal.aborted ||
-          scanStates.get(library.id) !== state
-        ) {
-          return
-        }
+        if (!isCurrent()) return
         state.abortController = undefined
         state.settled = true
-        state.realizations = nextRealizations
+        state.realizations = nextRealizations ?? state.realizations
         updateRealizations()
       })
     }
@@ -758,7 +768,7 @@ const directoryProjectLibraryType: Factory = defineFactory({
        * project ID found in project metadata is carried as an observation,
        * not used here to merge or discard local realizations.
        */
-      readRealizations: async ({ library, signal }) => {
+      readRealizations: async ({ library, signal, onProgress }) => {
         const wasmInstancePromise = getWasmPromise()
         if (wasmInstancePromise instanceof Error) {
           return Promise.reject(wasmInstancePromise)
@@ -767,16 +777,19 @@ const directoryProjectLibraryType: Factory = defineFactory({
           operation: 'list projects',
           risk: 'read',
           run: async () => {
+            const toRealization = (project: Project) =>
+              projectLibraryRealizationFromProject(project, library)
             const projects = await readProjectsFromProjectDirectory({
               fileOperations: fileOperations(),
               projectDirectoryPath: library.path,
               wasmInstancePromise,
               signal,
+              onProgress: onProgress
+                ? (projects) => onProgress(projects.map(toRealization))
+                : undefined,
               onProjectStatFailures: reportDirectoryProjectStatFailures,
             })
-            return projects.map((project) =>
-              projectLibraryRealizationFromProject(project, library)
-            )
+            return projects.map(toRealization)
           },
         })
       },

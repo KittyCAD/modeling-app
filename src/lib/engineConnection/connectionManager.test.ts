@@ -12,10 +12,7 @@ import type {
   WebSocketRequest,
   WebSocketResponse,
 } from '@kittycad/lib'
-import {
-  EXECUTE_AST_INTERRUPT_ERROR_MESSAGE,
-  PENDING_COMMAND_TIMEOUT,
-} from '@src/lib/constants'
+import { PENDING_COMMAND_TIMEOUT } from '@src/lib/constants'
 import { EngineDebugger } from '@src/lib/debugger'
 import { Connection } from '@src/lib/engineConnection/connection'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
@@ -919,6 +916,43 @@ describe('ConnectionManager', () => {
     }
   )
 
+  it('delivers a scene snapshot without retaining the PNG in either runtime', async () => {
+    vi.useFakeTimers()
+    const manager = createConnectionManager()
+    const connection = addConnectedState(manager)
+    const send = vi.fn<Connection['send']>()
+    connection.send = send
+    const sendResponse = vi.fn(async () => {})
+    const addCommandLog = vi.spyOn(manager, 'addCommandLog')
+    const receive = manager.createMessageHandler({ sendResponse })
+
+    const snapshot = manager.takeSceneSnapshot()
+    const [request] = send.mock.calls[0]
+    if (request.type !== 'modeling_cmd_req') expect.fail('Expected a snapshot')
+    expect(request.cmd).toEqual({ type: 'take_snapshot', format: 'png' })
+    const reply = message({
+      success: true,
+      request_id: request.cmd_id,
+      resp: {
+        type: 'modeling',
+        data: {
+          modeling_response: {
+            type: 'take_snapshot',
+            data: { contents: 'AQ==' },
+          },
+        },
+      },
+    })
+
+    receive(reply)
+    await expect(snapshot).resolves.toBe('AQ==')
+    receive(reply)
+    expect(manager.pendingCommands).toEqual({})
+    expect(manager.responseMap).toEqual({})
+    expect(sendResponse).not.toHaveBeenCalled()
+    expect(addCommandLog).toHaveBeenCalledTimes(1)
+  })
+
   it('awaits a scene batch and delivers subscriptions once in request order before completion', async () => {
     vi.useFakeTimers()
     const manager = createConnectionManager()
@@ -1192,6 +1226,22 @@ describe('ConnectionManager', () => {
     expect(warn).toHaveBeenCalledExactlyOnceWith(rejection)
   })
 
+  it('aborts an in-flight WASM command when the connection is torn down', async () => {
+    const manager = createConnectionManager()
+    addConnectedState(manager).send = vi.fn()
+    const command = manager.sendModelingCommandFromWasm(
+      'pending',
+      '{}',
+      '{}',
+      '{}'
+    )
+    const aborted = expect(command).rejects.toMatchObject({
+      name: 'AbortError',
+    })
+    manager.rejectAllPendingCommands()
+    await aborted
+  })
+
   it('logs one intentional interrupt without reporting pending commands', async () => {
     const manager = createConnectionManager()
     manager.connection = { send: vi.fn() } as unknown as Connection
@@ -1202,9 +1252,9 @@ describe('ConnectionManager', () => {
     manager.fireModelingCommandFromWasm('command-1', '{}', '{}', '{}')
     const rejection = expect(
       manager.sendModelingCommandFromWasm('command-2', '{}', '{}', '{}')
-    ).rejects.toContain('executionIsStale')
+    ).rejects.toMatchObject({ name: 'AbortError' })
 
-    manager.rejectAllModelingCommands(EXECUTE_AST_INTERRUPT_ERROR_MESSAGE)
+    manager.rejectAllModelingCommands()
     await rejection
 
     expect(warn).not.toHaveBeenCalled()
@@ -1245,7 +1295,7 @@ describe('ConnectionManager', () => {
 
       await expect(
         sendModeling('stale', { type: 'scene_clear_all' })
-      ).rejects.toBe(EXECUTE_AST_INTERRUPT_ERROR_MESSAGE)
+      ).rejects.toMatchObject({ name: 'AbortError' })
       expect(sendCommand).not.toHaveBeenCalled()
 
       await expect(sendModeling('boundary', boundary)).resolves.toBeInstanceOf(

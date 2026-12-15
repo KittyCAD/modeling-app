@@ -24,6 +24,7 @@ import {
   getArtifactsOfTypes,
   getFaceCodeRef,
 } from '@src/lang/std/artifactGraph'
+import { isSketchBlock } from '@src/lang/util'
 import type {
   ArtifactGraph,
   CallExpressionKw,
@@ -40,13 +41,19 @@ import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { Selection } from '@src/machines/modelingSharedTypes'
 
 function hasLocalNameReference(ast: Node<Program>, name: string) {
+  const sketchBlockCallees = new Set<CallExpressionKw['callee']>()
   let hasReference = false
   traverse(ast, {
     enter(node) {
+      // The sketch keyword is visited as a Name, but has no local binding.
+      if (isSketchBlock(node)) {
+        sketchBlockCallees.add(node.callee)
+      }
       if (
         node.type === 'Name' &&
         node.path.length === 0 &&
-        node.name.name === name
+        node.name.name === name &&
+        !sketchBlockCallees.has(node)
       ) {
         hasReference = true
       }

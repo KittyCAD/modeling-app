@@ -1,16 +1,15 @@
-import type { CustomIconName } from '@src/components/CustomIcon'
-import type { ProjectLibrary } from '@src/lib/projectLibraries'
+import {
+  isCustomIconName,
+  type CustomIconName,
+} from '@src/components/CustomIcon'
+import {
+  CLOUD_PROJECT_LIBRARY_TYPE,
+  type ProjectLibrary,
+} from '@src/lib/projectLibraries'
 
 export function getProjectLibraryIconName(
   library: Pick<ProjectLibrary, 'icon' | 'type'>
 ): CustomIconName {
-  if (library.type === 'cloud' || library.icon === 'cloud') {
-    return 'cloud'
-  }
-
-  if (library.icon === 'network') {
-    return 'network'
-  }
-
-  return 'folder'
+  if (isCustomIconName(library.icon)) return library.icon
+  return library.type === CLOUD_PROJECT_LIBRARY_TYPE ? 'cloud' : 'folder'
 }

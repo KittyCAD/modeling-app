@@ -95,10 +95,9 @@ test.describe(
       await enableSketchMenuItem('Show Sketch Grid', 'showSketchGrid')
       await enableSketchMenuItem('Snap to Grid', 'snapToGrid')
 
-      const lineTool = page.getByRole('button', {
-        name: 'line Line',
-        exact: true,
-      })
+      const lineTool = page
+        .getByRole('toolbar', { name: 'Modeling tools' })
+        .getByRole('button', { name: 'Line', exact: true })
       if ((await lineTool.getAttribute('aria-pressed')) !== 'true') {
         await page.keyboard.press('l')
       }

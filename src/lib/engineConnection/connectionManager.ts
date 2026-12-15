@@ -1,3 +1,7 @@
+import {
+  isExecutionInterruption,
+  staleExecutionError,
+} from '@src/lang/executionInterruption'
 import type {
   ModelingCmdReq,
   PostEffectType,
@@ -17,7 +21,6 @@ import type { CommandLog } from '@src/lang/std/commandLog'
 import { CommandLogType } from '@src/lang/std/commandLog'
 import type { SourceRange } from '@src/lang/wasm'
 import {
-  EXECUTE_AST_INTERRUPT_ERROR_MESSAGE,
   PENDING_COMMAND_TIMEOUT,
   SYSTEM_HIGHLIGHT_COLOR,
   SYSTEM_SELECTION_COLOR,
@@ -247,7 +250,7 @@ export class ConnectionManager extends EventTarget {
       [localUnsubscribeId: string]: (a: any) => void
     }
   } = {}
-  _commandLogCallBack: (command: CommandLog[]) => void = () => {}
+  private commandLogListeners = new Set<() => void>()
   // Rogue runtime dependency from the modeling machine. hope it is there!
   modelingSend: ReturnType<typeof useModelingContext>['send'] = () => {}
   // Any event listener into this map to be cleaned up later
@@ -423,6 +426,7 @@ export class ConnectionManager extends EventTarget {
     unitTestGeometryOnly,
     rustContext,
     geometryOnly = false,
+    receiveVideo = !geometryOnly,
     kclVersion,
     prepareForReconnect,
     onConnectionCreated,
@@ -436,6 +440,7 @@ export class ConnectionManager extends EventTarget {
     unitTestGeometryOnly?: boolean
     rustContext?: RustContext
     geometryOnly?: boolean
+    receiveVideo?: boolean
     kclVersion?: KclVersion
     prepareForReconnect?: (signal: AbortSignal) => Promise<undefined | Error>
     onConnectionCreated?: (
@@ -480,11 +485,16 @@ export class ConnectionManager extends EventTarget {
 
     const handleMessage = this.createMessageHandler(rustContext)
 
-    const url = this.generateWebsocketURL(geometryOnly, kclVersion)
+    const url = this.generateWebsocketURL(
+      geometryOnly,
+      kclVersion,
+      receiveVideo
+    )
     const connection = new Connection({
       url,
       token,
       geometryOnly,
+      receiveVideo,
       handleOnDataChannelMessage: this.handleOnDataChannelMessage.bind(this),
       recordShutdownTrigger: this.recordShutdownTrigger.bind(this),
       tearDownManager: (options) => {
@@ -545,7 +555,7 @@ export class ConnectionManager extends EventTarget {
     // Moved from ondatachannelopen in RTCPeerConnection.
     this.inSequence = 1
 
-    if (!geometryOnly && !connection.peerConnection) {
+    if (connection.webrtc && !connection.peerConnection) {
       return Promise.reject(new Error('connection.peerConnection is undefined'))
     }
     if (!connection.websocket) {
@@ -679,7 +689,11 @@ export class ConnectionManager extends EventTarget {
     })
   }
 
-  generateWebsocketURL(geometryOnly = false, kclVersion?: KclVersion) {
+  generateWebsocketURL(
+    geometryOnly = false,
+    kclVersion?: KclVersion,
+    receiveVideo = !geometryOnly
+  ) {
     const versionQuery =
       kclVersion === undefined
         ? ''
@@ -697,6 +711,7 @@ export class ConnectionManager extends EventTarget {
     let additionalSettings = `&post_effect=${this.settings.viewportRendering}`
     additionalSettings +=
       '&show_grid=' + (this.settings.showScaleGrid ? 'true' : 'false')
+    if (!receiveVideo) additionalSettings += '&webrtc=false'
     additionalSettings += versionQuery
     const url = withKittycadWebSocketURL(
       `?video_res_width=${this.streamDimensions.width}&video_res_height=${this.streamDimensions.height}${additionalSettings}`
@@ -1004,6 +1019,25 @@ export class ConnectionManager extends EventTarget {
     }
   }
 
+  async takeSceneSnapshot(
+    sendSceneCommand = (command: EngineCommand) =>
+      this.sendSceneCommand(command)
+  ): Promise<string | null> {
+    const response = await sendSceneCommand({
+      type: 'modeling_cmd_req',
+      cmd_id: uuidv4(),
+      cmd: { type: 'take_snapshot', format: 'png' },
+    })
+    if (
+      !response ||
+      typeof response !== 'object' ||
+      !isModelingResponse(response)
+    )
+      return null
+    const snapshot = response.resp.data.modeling_response
+    return snapshot.type === 'take_snapshot' ? snapshot.data.contents : null
+  }
+
   async sendSceneCommand(
     command: EngineCommand,
     forceWebsocket = false
@@ -1253,7 +1287,7 @@ export class ConnectionManager extends EventTarget {
   }
 
   // this.connection.websocket.addEventListener('message') handler
-  createMessageHandler(rustContext?: RustContext) {
+  createMessageHandler(rustContext?: Pick<RustContext, 'sendResponse'>) {
     this.responseDecoder?.dispose()
     const handleMessage = (event: MessageEvent) => {
       let message: WebSocketResponse | null = null
@@ -1297,6 +1331,22 @@ export class ConnectionManager extends EventTarget {
         return
       }
 
+      const pending = this.pendingCommands[message.request_id]
+      if (
+        message.success &&
+        pending?.isSceneCommand !== false &&
+        isModelingResponse(message) &&
+        message.resp.data.modeling_response.type === 'take_snapshot'
+      ) {
+        // Large PNG replies belong to the JS caller and should not be retained
+        // by the command log, artifact graph, or the Rust response context.
+        if (pending) {
+          pending.resolve([message])
+          delete this.pendingCommands[message.request_id]
+        }
+        return
+      }
+
       // If the connection is started from WASM it doesn't need
       // `sendResponse` at all, because the call is coming from
       // inside the house, as it were, from WASM itself.
@@ -1311,7 +1361,6 @@ export class ConnectionManager extends EventTarget {
         })
       })
 
-      const pending = this.pendingCommands[message.request_id || '']
       if (pending && !message.success) {
         pending.reject([message])
         delete this.pendingCommands[message.request_id || '']
@@ -1459,21 +1508,20 @@ export class ConnectionManager extends EventTarget {
   }
 
   addCommandLog(message: CommandLog) {
-    if (this.commandLogs.length > 500) {
-      this.commandLogs.shift()
-    }
-    this.commandLogs.push(message)
-
-    this._commandLogCallBack([...this.commandLogs])
+    this.commandLogs = [...this.commandLogs.slice(-500), message]
+    for (const listener of this.commandLogListeners) listener()
   }
 
   clearCommandLogs() {
     this.commandLogs = []
-    this._commandLogCallBack(this.commandLogs)
+    for (const listener of this.commandLogListeners) listener()
   }
 
-  registerCommandLogCallback(callback: (command: CommandLog[]) => void) {
-    this._commandLogCallBack = callback
+  readCommandLogs = () => this.commandLogs
+
+  subscribeCommandLogs = (listener: () => void) => {
+    this.commandLogListeners.add(listener)
+    return () => this.commandLogListeners.delete(listener)
   }
 
   async handleResize({ width, height }: { width: number; height: number }) {
@@ -1871,7 +1919,9 @@ export class ConnectionManager extends EventTarget {
     idToRangeStr: string
   ): undefined | Error {
     if (this.connection === undefined) {
-      return new Error('this.connection is undefined')
+      // wasm-bindgen's synchronous catch binding observes thrown exceptions.
+      // eslint-disable-next-line suggest-no-throw/suggest-no-throw
+      throw new DOMException('Modeling connection is closed', 'AbortError')
     }
     if (id === undefined) {
       return new Error('id is undefined')
@@ -1891,7 +1941,8 @@ export class ConnectionManager extends EventTarget {
     // Current execution is stale, going to interrupt, a new execution will trigger
     // Used in conjunction with rejectAllModelingCommands
     if (this.executionIsStale) {
-      return new Error(EXECUTE_AST_INTERRUPT_ERROR_MESSAGE)
+      // eslint-disable-next-line suggest-no-throw/suggest-no-throw -- propagate through the synchronous WASM binding
+      throw staleExecutionError()
     }
 
     // We purposely don't wait for a response here
@@ -1900,9 +1951,7 @@ export class ConnectionManager extends EventTarget {
       range,
       idToRangeMap,
     }).catch((e) => {
-      if (
-        getResponseErrorMessage(e, '') !== EXECUTE_AST_INTERRUPT_ERROR_MESSAGE
-      ) {
+      if (!isExecutionInterruption(e)) {
         reportRejection(e)
       }
     })
@@ -1918,7 +1967,9 @@ export class ConnectionManager extends EventTarget {
     idToRangeStr: string
   ): Promise<Uint8Array | undefined> {
     if (this.connection === undefined) {
-      return Promise.reject(new Error('this.connection is undefined'))
+      return Promise.reject(
+        new DOMException('Modeling connection is closed', 'AbortError')
+      )
     }
     if (id === undefined) {
       return Promise.reject(new Error('id is undefined'))
@@ -1938,7 +1989,7 @@ export class ConnectionManager extends EventTarget {
     // Used in conjunction with rejectAllModelingCommands
     // Preserve execution boundaries so interruption can still restore rendering quality.
     if (!isExecutionBoundaryCommand(command) && this.executionIsStale) {
-      return Promise.reject(EXECUTE_AST_INTERRUPT_ERROR_MESSAGE)
+      return Promise.reject(staleExecutionError())
     }
     try {
       const resp = await this.sendCommand(id, {
@@ -1948,19 +1999,21 @@ export class ConnectionManager extends EventTarget {
       })
       return msgpackEncode(resp[0])
     } catch (e) {
-      const isExecutionInterrupt =
-        getResponseErrorMessage(e, '') === EXECUTE_AST_INTERRUPT_ERROR_MESSAGE
-      const error = isArray(e) && e.length > 0 ? e[0] : e
-
-      if (!isExecutionInterrupt) {
-        console.warn(e)
-        EngineDebugger.addLog({
-          label: 'sendCommand',
-          message: 'error',
-          metadata: { e: JSON.stringify(error) },
-        })
+      if (isExecutionInterruption(e)) {
+        return Promise.reject(
+          new DOMException(
+            getResponseErrorMessage(e, 'Modeling execution interrupted'),
+            'AbortError'
+          )
+        )
       }
-
+      const error = isArray(e) && e.length > 0 ? e[0] : e
+      console.warn(e)
+      EngineDebugger.addLog({
+        label: 'sendCommand',
+        message: 'error',
+        metadata: { e: JSON.stringify(error) },
+      })
       return Promise.reject(JSON.stringify(error))
     }
   }
@@ -1982,7 +2035,7 @@ export class ConnectionManager extends EventTarget {
    * This interrupts the runtime of executeAst. Stops the AST processing and stops sending commands
    * to the engine
    */
-  rejectAllModelingCommands(rejectionMessage: string) {
+  rejectAllModelingCommands() {
     const pendingCommandCount = Object.values(this.pendingCommands).filter(
       (pending) => !pending.isSceneCommand
     ).length
@@ -1994,12 +2047,7 @@ export class ConnectionManager extends EventTarget {
 
     for (const [cmdId, pending] of Object.entries(this.pendingCommands)) {
       if (!pending.isSceneCommand) {
-        pending.reject([
-          {
-            success: false,
-            errors: [{ error_code: 'internal_api', message: rejectionMessage }],
-          },
-        ])
+        pending.reject(staleExecutionError())
         delete this.pendingCommands[cmdId]
       }
     }

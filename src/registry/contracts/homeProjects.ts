@@ -62,8 +62,13 @@ export interface HomeProjectEntry {
   title?: string
   /** Storage address supplied by the provider, including projects not yet opened. */
   projectPath?: string
+  /** Read provider-owned metadata even when project files are not mounted. */
+  readProjectSettings?: () => Promise<string>
+  /** Settings file in the mounted project, when it differs from project.toml. */
+  projectSettingsPath?: string
   /** Watch a provider's thumbnail while the card is visible. */
   watchThumbnail?: () => () => void
+  changeLibrary?: () => void
   localProjectPath?: string
   localProjectName?: string
   remoteProjectId?: string

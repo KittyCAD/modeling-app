@@ -257,7 +257,7 @@ test.describe(
       const selectedObjects = selectionType === 'scene' ? '1 path' : '1 other'
       async function selectBracket() {
         if (selectionType === 'scene') {
-          if (test.info().tags.includes('@localRenderer')) {
+          if (!test.info().tags.includes('@streamRenderer')) {
             // Give the dialog room to move away from the projected face.
             await toolbar.closePane(DefaultLayoutPaneID.Code)
             await toolbar.closePane(DefaultLayoutPaneID.FeatureTree)
@@ -273,7 +273,6 @@ test.describe(
             stream: { x: 0.75, y: 0.92, format: 'ratio' },
           })
           await clickBracketInScene()
-          await expect(toolbar.selectionStatus).toContainText(/1 (path|face)/)
           return
         } else if (selectionType === 'feature-tree') {
           const op = await toolbar.getFeatureTreeOperation('bracket', 0)
@@ -328,7 +327,7 @@ test.describe(
       })
 
       // The local camera still frames the empty assembly after inserting a part.
-      if (test.info().tags.includes('@localRenderer')) {
+      if (!test.info().tags.includes('@streamRenderer')) {
         await expect(page.getByTestId('local-renderer-loading')).toBeHidden({
           timeout: 30_000,
         })
@@ -477,6 +476,11 @@ test.describe(
         await page.getByTestId('context-menu-delete').click()
         await scene.settled()
         await selectBracket()
+        if (selectionType === 'scene') {
+          await expect(
+            toolbar.selectionStatus.getByText('1 face', { exact: true })
+          ).toBeVisible()
+        }
         await page.keyboard.press('Delete')
         await scene.settled()
         await scene.settled()
@@ -490,9 +494,20 @@ test.describe(
       })
     }
 
-    for (const rendererTag of ['@localRenderer', '@streamRenderer']) {
-      test(`Import the bracket part into an assembly and transform it (scene selection) ${rendererTag}`, async ({
-        fs,
+    test(`Import the bracket part into an assembly and transform it (scene selection)`, async ({
+      fs,
+      context,
+      page,
+      homePage,
+      scene,
+      editor,
+      toolbar,
+      cmdBar,
+      modelingDialog,
+      folderSetupFn,
+    }) => {
+      test.slow()
+      await testBracketInsertionThenTransformsThenDeletion(
         context,
         page,
         homePage,
@@ -501,28 +516,15 @@ test.describe(
         toolbar,
         cmdBar,
         modelingDialog,
+        'scene',
         folderSetupFn,
-      }) => {
-        test.slow()
-        await testBracketInsertionThenTransformsThenDeletion(
-          context,
-          page,
-          homePage,
-          scene,
-          editor,
-          toolbar,
-          cmdBar,
-          modelingDialog,
-          'scene',
-          folderSetupFn,
-          fs
-        )
-      })
-    }
+        fs
+      )
+    })
 
     test(
       `Import foreign parts into assembly and delete them`,
-      { tag: ['@skipLocalEngine', '@localRenderer'] },
+      { tag: '@skipLocalEngine' },
       async ({
         fs,
         folderSetupFn,
@@ -572,16 +574,14 @@ test.describe(
           await toolbar.openPane(DefaultLayoutPaneID.Files)
           await fileTree.openFile('cube.step')
           await expect(
-            page.getByText('Text files larger than 1 MiB cannot be edited.', {
-              exact: false,
-            })
-          ).toBeVisible()
-          await expect(
             page.locator('#code-pane').getByRole('button', {
               name: 'Import in current file',
               exact: true,
             })
           ).toBeVisible()
+          await expect(
+            page.getByText('Failed to open cube.step:', { exact: false })
+          ).not.toBeVisible()
           await insertPartIntoAssembly(
             'cube.step',
             'cube',

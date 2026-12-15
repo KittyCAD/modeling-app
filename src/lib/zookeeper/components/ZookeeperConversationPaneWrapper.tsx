@@ -1,4 +1,16 @@
 import { Menu } from '@headlessui/react'
+import { useSignals } from '@preact/signals-react/runtime'
+import {
+  EditableCopyButton,
+  getEditableCopyAction,
+} from '@src/lib/cloudProjects/EditableCopyButton'
+import { findHomeProjectByPath } from '@src/lib/homeProjects'
+import { commandSystemService } from '@src/registry/contracts/commands'
+import {
+  homeProjectActionsService,
+  homeProjectEntriesFacet,
+} from '@src/registry/contracts/homeProjects'
+import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 import { useModelingContext } from '@src/hooks/useModelingContext'
@@ -6,6 +18,10 @@ import { useApp } from '@src/lib/boot'
 import { browserSaveFile } from '@src/lib/browserSaveFile'
 import type { AreaTypeComponentProps } from '@src/lib/layout'
 import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
+import {
+  ZookeeperNotice,
+  zookeeperNoticeActionClassName,
+} from '@src/lib/zookeeper/components/ZookeeperNotice'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import {
   ZookeeperConversationToMarkdown,
@@ -13,16 +29,30 @@ import {
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 
 export function ZookeeperConversationPaneWrapper(
-  props: Pick<AreaTypeComponentProps, 'layout' | 'onClose'> & {
-    controller: ZookeeperSessionController
-  }
+  props: Pick<AreaTypeComponentProps, 'layout' | 'onClose'> &
+    (
+      | { controller: ZookeeperSessionController; readOnlyProjectPath?: never }
+      | { controller?: never; readOnlyProjectPath: string }
+    )
 ) {
+  useSignals()
   const app = useApp()
-  const { auth, settings } = app
+  const { auth, settings, registry } = app
   const settingsValues = settings.useSettings()
   const user = auth.useUser()
   const { context: contextModeling } = useModelingContext()
-  const { controller } = props
+  const { controller, readOnlyProjectPath } = props
+  const onCopy =
+    readOnlyProjectPath === undefined
+      ? undefined
+      : getEditableCopyAction(
+          findHomeProjectByPath(
+            registry.observe(homeProjectEntriesFacet).value,
+            readOnlyProjectPath
+          ),
+          registry.optional(commandSystemService),
+          registry.optional(homeProjectActionsService)
+        )
 
   return (
     <LayoutPanel
@@ -35,22 +65,43 @@ export function ZookeeperConversationPaneWrapper(
         icon="sparkles"
         title="Zookeeper"
         onClose={props.onClose}
-        Menu={<ZookeeperConversationMenu actor={controller.actor} />}
+        Menu={
+          controller && <ZookeeperConversationMenu actor={controller.actor} />
+        }
       />
-      <ZookeeperConversationPane
-        controller={controller}
-        selectionRanges={contextModeling.selectionRanges}
-        getCurrentCode={() => app.singletons.kclManager.codeSignal.value}
-        getCurrentFilePath={() => app.singletons.kclManager.path}
-        zookeeperMode={settingsValues.app.zookeeperMode}
-        userAvatarSrc={user?.image}
-        onMlCopilotModeChange={(mode) => {
-          settings.actor.send({
-            type: 'set.app.zookeeperMode',
-            data: { level: 'project', value: mode },
-          })
-        }}
-      />
+      {controller ? (
+        <ZookeeperConversationPane
+          controller={controller}
+          selectionRanges={contextModeling.selectionRanges}
+          getCurrentCode={() => app.singletons.kclManager.codeSignal.value}
+          getCurrentFilePath={() => app.singletons.kclManager.path}
+          zookeeperMode={settingsValues.app.zookeeperMode}
+          userAvatarSrc={user?.image}
+          onMlCopilotModeChange={(mode) => {
+            settings.actor.send({
+              type: 'set.app.zookeeperMode',
+              data: { level: 'project', value: mode },
+            })
+          }}
+        />
+      ) : (
+        <div className="max-h-full self-end overflow-y-auto">
+          <ZookeeperNotice
+            role="status"
+            title="This project is view-only"
+            description="Zookeeper needs edit access to the open project."
+          >
+            {onCopy && (
+              <EditableCopyButton
+                onClick={onCopy}
+                className={getActionButtonClasses({
+                  className: zookeeperNoticeActionClassName,
+                })}
+              />
+            )}
+          </ZookeeperNotice>
+        </div>
+      )}
     </LayoutPanel>
   )
 }

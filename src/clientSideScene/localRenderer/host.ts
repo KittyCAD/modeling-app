@@ -25,6 +25,8 @@ export interface LocalRendererHost {
   readonly sceneInfra: SceneInfra
   readonly settingsActor: SettingsActorType
   artifacts: () => ArtifactGraph
+  /** Object visibility in the program's default view, by engine ID; true means hidden. */
+  defaultView: () => Record<string, boolean>
   defaultPlanes: () => RustContext['defaultPlanes']
   hasErrors: () => boolean
   exportModel: (

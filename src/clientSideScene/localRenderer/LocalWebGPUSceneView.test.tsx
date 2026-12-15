@@ -17,6 +17,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 
 const renderer = vi.hoisted(() => ({
   dispose: vi.fn(),
+  readFrame: vi.fn(),
   setTheme: vi.fn(),
   setPickingEnabled: vi.fn(),
   setDefaultPlaneVisibility: vi.fn(),
@@ -85,15 +86,18 @@ function sceneFixture() {
   }
 }
 
-it('mounts from an explicit host without app providers and releases only its renderer', ({
+it('mounts from a host, defers thumbnails past the viewport frame, and cleans up', ({
   onTestFinished,
 }) => {
   const scene = sceneFixture()
   onTestFinished(scene.dispose)
+  const generation = signal<number | null>(1)
+  const captureThumbnail = vi.fn()
   const host: LocalRendererHost = {
     executionEvents: new EventTarget(),
     executing: signal(false),
-    sceneGeneration: signal(null),
+    sceneGeneration: generation,
+    captureThumbnail,
     currentSceneGeneration: () => null,
     selectionFilter: signal([]),
     commands: {
@@ -104,6 +108,7 @@ it('mounts from an explicit host without app providers and releases only its ren
     sceneInfra: scene.sceneInfra,
     settingsActor: scene.settingsActor,
     artifacts: () => new Map(),
+    defaultView: () => ({}),
     defaultPlanes: () => ({
       xy: 'xy',
       yz: 'yz',
@@ -152,7 +157,36 @@ it('mounts from an explicit host without app providers and releases only its ren
     yz: false,
   })
   expect(createRenderer).toHaveBeenCalledTimes(1)
-  unmount()
+
+  const { onModelLoadSettled } = createRenderer.mock.calls[0][2] as {
+    onModelLoadSettled: (isNewModel: boolean) => void
+  }
+  vi.useFakeTimers()
+  try {
+    onModelLoadSettled(true)
+    expect(renderer.readFrame).not.toHaveBeenCalled()
+    vi.advanceTimersToNextFrame()
+    expect(renderer.readFrame).not.toHaveBeenCalled()
+    vi.advanceTimersToNextFrame()
+    expect(renderer.readFrame).toHaveBeenCalledExactlyOnceWith(
+      captureThumbnail,
+      { width: 1280, height: 720 }
+    )
+
+    onModelLoadSettled(true)
+    vi.advanceTimersToNextFrame()
+    generation.value = 2
+    vi.advanceTimersToNextFrame()
+    expect(renderer.readFrame).toHaveBeenCalledTimes(1)
+
+    onModelLoadSettled(true)
+    vi.advanceTimersToNextFrame()
+    unmount()
+    vi.advanceTimersToNextFrame()
+    expect(renderer.readFrame).toHaveBeenCalledTimes(1)
+  } finally {
+    vi.useRealTimers()
+  }
   expect(renderer.dispose).toHaveBeenCalledTimes(1)
   expect(host.sceneInfra.localRenderer).toBeNull()
 })

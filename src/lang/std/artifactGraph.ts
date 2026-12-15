@@ -1003,8 +1003,11 @@ export function getArtifactFromRange(
   for (const artifact of artifactGraph.values()) {
     const codeRef = getFaceCodeRef(artifact)
     if (codeRef) {
+      // Ranges in different files can share byte offsets.
       const match =
-        codeRef?.range[0] === range[0] && codeRef.range[1] === range[1]
+        codeRef.range[0] === range[0] &&
+        codeRef.range[1] === range[1] &&
+        codeRef.range[2] === range[2]
       if (match) {
         if (preferredType && artifact.type === preferredType) {
           preferredMatch = artifact
@@ -1047,6 +1050,21 @@ export function getArtifactFromRange(
     if (firstHelix) return firstHelix
   }
   return firstCandidate
+}
+
+// The annotations a gdt call made, such as one per face, unless deleted since.
+export function getGdtAnnotationsFromRange(
+  range: SourceRange,
+  artifactGraph: ArtifactGraph
+): Artifact[] {
+  return [...artifactGraph.values()].filter(
+    (artifact) =>
+      artifact.type === 'gdtAnnotation' &&
+      !artifact.consumed &&
+      artifact.codeRef.range[0] === range[0] &&
+      artifact.codeRef.range[1] === range[1] &&
+      artifact.codeRef.range[2] === range[2]
+  )
 }
 
 export function getFaceCodeRef(

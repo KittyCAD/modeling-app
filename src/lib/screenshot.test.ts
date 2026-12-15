@@ -8,87 +8,40 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 vi.mock('@src/lib/desktop', () => ({ writeProjectThumbnailFile: vi.fn() }))
 
-const frames = new Map<number, VideoFrameRequestCallback>()
 const encodings: BlobCallback[] = []
-let nextFrameId = 0
 
-function presentFrame() {
-  const pending = [...frames.values()]
-  frames.clear()
-  const now = performance.now()
-  for (const callback of pending)
-    callback(now, {
-      presentationTime: now,
-      expectedDisplayTime: now,
-      width: 100,
-      height: 80,
-      mediaTime: 1,
-      presentedFrames: 1,
-      processingDuration: 0,
-    })
+function connectCanvas() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 1280
+  canvas.height = 720
+  document.body.append(canvas)
+  return canvas
 }
 
 async function flush() {
   for (let index = 0; index < 12; index++) await Promise.resolve()
 }
 
-function capture(isCurrent = () => true) {
+function capture(
+  source: HTMLCanvasElement | (() => Promise<string | null>) = connectCanvas(),
+  isCurrent = () => true
+) {
   return createProjectThumbnail({
     fileOperations: testFileOperations,
     projectDirectoryWithoutEndingSlash: '/project',
+    source,
     isCurrent,
   })
 }
 
 beforeEach(() => {
-  // Happy DOM omits this standard media readiness constant.
-  Object.defineProperty(HTMLMediaElement, 'HAVE_CURRENT_DATA', {
-    configurable: true,
-    value: 2,
-  })
-  frames.clear()
   encodings.length = 0
-  Object.defineProperty(
-    HTMLVideoElement.prototype,
-    'requestVideoFrameCallback',
-    {
-      configurable: true,
-      value: (callback: VideoFrameRequestCallback) => {
-        const id = ++nextFrameId
-        frames.set(id, callback)
-        return id
-      },
-    }
-  )
-  Object.defineProperty(
-    HTMLVideoElement.prototype,
-    'cancelVideoFrameCallback',
-    {
-      configurable: true,
-      value: (id: number) => {
-        frames.delete(id)
-      },
-    }
-  )
   vi.spyOn(HTMLCanvasElement.prototype, 'toBlob').mockImplementation(
     (callback) => {
       encodings.push(callback)
     }
   )
   vi.mocked(writeProjectThumbnailFile).mockResolvedValue(undefined)
-  const video = document.createElement('video')
-  video.id = 'video-stream'
-  vi.spyOn(video, 'readyState', 'get').mockReturnValue(2)
-  vi.spyOn(video, 'paused', 'get').mockReturnValue(false)
-  vi.spyOn(video, 'ended', 'get').mockReturnValue(false)
-  const canvas = document.createElement('canvas')
-  canvas.setAttribute('data-engine', '')
-  canvas.width = 100
-  canvas.height = 80
-  vi.spyOn(canvas, 'getBoundingClientRect').mockReturnValue(
-    new DOMRect(0, 0, 100, 80)
-  )
-  document.body.append(video, canvas)
 })
 
 afterEach(() => {
@@ -96,21 +49,12 @@ afterEach(() => {
   document.body.replaceChildren()
   vi.restoreAllMocks()
   vi.clearAllMocks()
-  Reflect.deleteProperty(HTMLMediaElement, 'HAVE_CURRENT_DATA')
-  Reflect.deleteProperty(
-    HTMLVideoElement.prototype,
-    'requestVideoFrameCallback'
-  )
-  Reflect.deleteProperty(HTMLVideoElement.prototype, 'cancelVideoFrameCallback')
+  vi.unstubAllGlobals()
 })
 
 test('out-of-order PNG encodings cannot overwrite the newest thumbnail', async () => {
   capture()
-  expect(encodings).toHaveLength(0)
-  presentFrame()
   capture()
-  expect(encodings).toHaveLength(1)
-  presentFrame()
   expect(encodings).toHaveLength(2)
   encodings[1](new Blob([new Uint8Array([2])]))
   await flush()
@@ -131,11 +75,9 @@ test('serializes already-started file writes so the latest bytes win', async () 
   })
   vi.mocked(writeProjectThumbnailFile).mockReturnValueOnce(pendingWrite)
   capture()
-  presentFrame()
   encodings[0](new Blob([new Uint8Array([1])]))
   await flush()
   capture()
-  presentFrame()
   encodings[1](new Blob([new Uint8Array([2])]))
   await flush()
   expect(writeProjectThumbnailFile).toHaveBeenCalledTimes(1)
@@ -149,67 +91,68 @@ test('serializes already-started file writes so the latest bytes win', async () 
   expect(writeProjectThumbnailFile).toHaveBeenCalledTimes(2)
 })
 
-test('drops a capture when editor ownership is lost during encoding', async () => {
-  let current = true
-  capture(() => current)
-  presentFrame()
-  current = false
-  encodings[0](new Blob([new Uint8Array([1])]))
+test('centers the whole engine snapshot at the project thumbnail size', async () => {
+  const close = vi.fn()
+  const frame: ImageBitmap = { width: 400, height: 300, close }
+  const decode = vi.fn(async (_png: Blob) => frame)
+  vi.stubGlobal('createImageBitmap', decode)
+  const context = document.createElement('canvas').getContext('2d')
+  if (!context) throw new Error('The canvas fixture requires a 2D context')
+  const drawImage = vi.spyOn(context, 'drawImage').mockImplementation(() => {})
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context)
+  const encode = vi.spyOn(HTMLCanvasElement.prototype, 'toBlob')
+
+  capture(async () => 'AQ==')
   await flush()
-  expect(writeProjectThumbnailFile).not.toHaveBeenCalled()
+
+  expect(decode).toHaveBeenCalledOnce()
+  expect(new Uint8Array(await decode.mock.calls[0][0].arrayBuffer())).toEqual(
+    new Uint8Array([1])
+  )
+  expect(drawImage).toHaveBeenLastCalledWith(frame, 160, 0, 960, 720)
+  expect(encode.mock.contexts[0]).toMatchObject({ width: 1280, height: 720 })
+  expect(close).toHaveBeenCalledOnce()
+  encodings[0](new Blob([new Uint8Array([2])]))
+  await flush()
+  expect(writeProjectThumbnailFile).toHaveBeenCalledExactlyOnceWith(
+    testFileOperations,
+    new Uint8Array([2]),
+    '/project'
+  )
 })
 
-test('owner disposal cancels a pending video frame without waiting for another frame', () => {
-  const cancel = capture()
-  expect(frames.size).toBe(1)
-  cancel?.()
-  expect(frames.size).toBe(0)
-  presentFrame()
-  expect(encodings).toHaveLength(0)
-  expect(writeProjectThumbnailFile).not.toHaveBeenCalled()
-})
+test.each(['owner disposal', 'page exit'])(
+  'discards a pending engine snapshot on %s',
+  async (reason) => {
+    const snapshot = Promise.withResolvers<string | null>()
+    const decode = vi.fn()
+    vi.stubGlobal('createImageBitmap', decode)
+    const cancel = capture(() => snapshot.promise)
+    if (reason === 'page exit') window.dispatchEvent(new Event('pagehide'))
+    else cancel?.()
 
-test('skips unloaded or paused streams and cancels pending new frames on stream or page exit', () => {
-  const video = document.getElementById('video-stream')
-  if (!(video instanceof HTMLVideoElement)) expect.fail('Missing fixture video')
-  vi.spyOn(video, 'readyState', 'get').mockReturnValue(0)
-  capture()
-  expect(frames.size).toBe(0)
-  expect(encodings).toHaveLength(0)
-  vi.spyOn(video, 'readyState', 'get').mockReturnValue(2)
-  vi.spyOn(video, 'paused', 'get').mockReturnValue(true)
-  capture()
-  expect(frames.size).toBe(0)
-  vi.spyOn(video, 'paused', 'get').mockReturnValue(false)
-  for (const event of ['pause', 'ended', 'emptied', 'pagehide']) {
-    capture()
-    expect(frames.size).toBe(1)
-    if (event === 'pagehide') window.dispatchEvent(new Event(event))
-    else video.dispatchEvent(new Event(event))
-    expect(frames.size).toBe(0)
-    expect(encodings).toHaveLength(0)
+    snapshot.resolve('AQ==')
+    await flush()
+    expect(decode).not.toHaveBeenCalled()
+    expect(writeProjectThumbnailFile).not.toHaveBeenCalled()
   }
-})
+)
 
 test.each([false, true])(
   'captures a local canvas immediately and rejects an expired owner (session writer: %s)',
   async (sessionWriter) => {
-    document.getElementById('video-stream')?.remove()
-    const canvas = document.querySelector('[data-engine]')
-    if (!(canvas instanceof HTMLCanvasElement))
-      expect.fail('Missing fixture canvas')
+    const canvas = connectCanvas()
     let current = true
     const writeThumbnail = sessionWriter ? vi.fn(async () => {}) : undefined
     const captureLocal = () =>
       createProjectThumbnail({
         fileOperations: testFileOperations,
         projectDirectoryWithoutEndingSlash: '/project',
-        renderedCanvas: canvas,
+        source: canvas,
         isCurrent: () => current,
         writeThumbnail,
       })
     captureLocal()
-    expect(frames.size).toBe(0)
     expect(encodings).toHaveLength(1)
     current = false
     encodings[0](new Blob([new Uint8Array([1])]))
@@ -237,28 +180,32 @@ test.each([false, true])(
   }
 )
 
-test.each(['before scheduling', 'before capture'])(
-  'skips capture when the entrypoint is no longer current %s',
-  (when) => {
-    let current = when !== 'before scheduling'
-    const query = vi.spyOn(document, 'querySelector')
-    const writeThumbnail = vi.fn(async () => {})
-    createProjectThumbnail({
-      fileOperations: testFileOperations,
-      projectDirectoryWithoutEndingSlash: '/project',
-      isCurrent: () => current,
-      writeThumbnail,
-    })
-    if (when === 'before scheduling') expect(query).not.toHaveBeenCalled()
-    current = false
-    query.mockClear()
-    presentFrame()
-    expect(query).not.toHaveBeenCalled()
-    expect(encodings).toHaveLength(0)
-    expect(writeThumbnail).not.toHaveBeenCalled()
-    expect(writeProjectThumbnailFile).not.toHaveBeenCalled()
-  }
-)
+test('skips a snapshot request when the entrypoint is already stale', () => {
+  const snapshot = vi.fn(async () => null)
+  capture(snapshot, () => false)
+  expect(snapshot).not.toHaveBeenCalled()
+})
+
+test('releases a decoded snapshot when the entrypoint has changed', async () => {
+  let current = true
+  const bitmap = Promise.withResolvers<ImageBitmap>()
+  const close = vi.fn()
+  const decode = vi.fn(() => bitmap.promise)
+  vi.stubGlobal('createImageBitmap', decode)
+  capture(
+    async () => 'AQ==',
+    () => current
+  )
+  await flush()
+  expect(decode).toHaveBeenCalledOnce()
+
+  current = false
+  bitmap.resolve({ width: 400, height: 300, close })
+  await flush()
+  expect(close).toHaveBeenCalledOnce()
+  expect(encodings).toHaveLength(0)
+  expect(writeProjectThumbnailFile).not.toHaveBeenCalled()
+})
 
 test.each(['streamed', 'local'] as const)(
   'captures only the supplied %s view, without finding a global scene',
