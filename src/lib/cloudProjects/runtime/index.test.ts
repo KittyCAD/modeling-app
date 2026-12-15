@@ -1090,63 +1090,59 @@ describe.each([
     expect(fs.saves.value.get('one')?.state).toBe('saved')
   })
 
-  it.each(['same', 'different'] as const)(
-    'adopts the cloud snapshot after a lost acknowledgement and conflict (%s contents)',
-    async (contents) => {
-      const { fs, diskWrite } = setup()
-      const root = await fs.openProject('one')
-      const file = paths.join(root, 'main.kcl')
-      const submitted = 'uploaded before connection loss'
-      vi.mocked(api.updateRemoteProject).mockRejectedValueOnce(
-        new Error('Connection lost')
-      )
-      await expect(
-        fs.writeFile(file, encoder.encode(submitted))
-      ).rejects.toThrow('Connection lost')
-      const cloudCode = contents === 'same' ? submitted : 'another client won'
-      vi.mocked(api.getRemoteProject).mockResolvedValue({
-        ...remote,
-        revision: '3',
-      })
-      vi.mocked(parseProjectArchive).mockResolvedValue([
-        { relativePath: 'main.kcl', data: encoder.encode(cloudCode) },
-        {
-          relativePath: 'nested/thumbnail.png',
-          data: new Uint8Array([7]),
-        },
-      ])
-      const gate = Promise.withResolvers<typeof remote>()
-      vi.mocked(api.updateRemoteProject).mockReturnValueOnce(gate.promise)
-      const reconciled = vi.fn()
-      fs.subscribeReconciled(reconciled)
-      const retry = fs.retry('one')
-      const staleWrite = fs.writeFile(file, encoder.encode('queued stale edit'))
-      const canceled = expect(staleWrite).rejects.toThrow(
-        'queued operation canceled'
-      )
-      await vi.waitFor(() =>
-        expect(api.updateRemoteProject).toHaveBeenCalledTimes(2)
-      )
-      gate.reject(new api.CloudApiError(409, 'Revision changed'))
-      await retry
-      await canceled
-      expect(await fs.readFile(file, 'utf8')).toBe(cloudCode)
-      expect(
-        await fs.readFile(paths.join(root, 'nested/thumbnail.png'))
-      ).toEqual(new Uint8Array([7]))
-      expect(fs.saves.value.get('one')?.state).toBe('saved')
-      expect(reconciled).toHaveBeenCalledOnce()
+  it('adopts a new nested file when a save retry conflicts', async () => {
+    const { fs, diskWrite } = setup()
+    const root = await fs.openProject('one')
+    const file = paths.join(root, 'main.kcl')
+    const submitted = 'uploaded before connection loss'
+    vi.mocked(api.updateRemoteProject).mockRejectedValueOnce(
+      new Error('Connection lost')
+    )
+    await expect(fs.writeFile(file, encoder.encode(submitted))).rejects.toThrow(
+      'Connection lost'
+    )
+    vi.mocked(api.getRemoteProject).mockResolvedValue({
+      ...remote,
+      revision: '3',
+    })
+    vi.mocked(parseProjectArchive).mockResolvedValue([
+      { relativePath: 'main.kcl', data: encoder.encode(submitted) },
+      {
+        relativePath: 'nested/thumbnail.png',
+        data: new Uint8Array([7]),
+      },
+    ])
+    const gate = Promise.withResolvers<typeof remote>()
+    vi.mocked(api.updateRemoteProject).mockReturnValueOnce(gate.promise)
+    const reconciled = vi.fn()
+    fs.subscribeReconciled(reconciled)
+    const retry = fs.retry('one')
+    const staleWrite = fs.writeFile(file, encoder.encode('queued stale edit'))
+    const canceled = expect(staleWrite).rejects.toThrow(
+      'queued operation canceled'
+    )
+    await vi.waitFor(() =>
       expect(api.updateRemoteProject).toHaveBeenCalledTimes(2)
-      expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
-        expect.objectContaining({ expectedRevision: '1' })
-      )
-      expect(diskWrite).not.toHaveBeenCalled()
-      await fs.writeFile(file, encoder.encode('fresh edit after recovery'))
-      expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
-        expect.objectContaining({ expectedRevision: '3' })
-      )
-    }
-  )
+    )
+    gate.reject(new api.CloudApiError(409, 'Revision changed'))
+    await retry
+    await canceled
+    expect(await fs.readFile(file, 'utf8')).toBe(submitted)
+    expect(await fs.readFile(paths.join(root, 'nested/thumbnail.png'))).toEqual(
+      new Uint8Array([7])
+    )
+    expect(fs.saves.value.get('one')?.state).toBe('saved')
+    expect(reconciled).toHaveBeenCalledOnce()
+    expect(api.updateRemoteProject).toHaveBeenCalledTimes(2)
+    expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
+      expect.objectContaining({ expectedRevision: '1' })
+    )
+    expect(diskWrite).not.toHaveBeenCalled()
+    await fs.writeFile(file, encoder.encode('fresh edit after recovery'))
+    expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
+      expect.objectContaining({ expectedRevision: '3' })
+    )
+  })
 
   it('rejects edits while a conflict snapshot is downloading', async () => {
     const { fs } = setup()

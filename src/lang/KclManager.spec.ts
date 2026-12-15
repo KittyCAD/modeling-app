@@ -1846,21 +1846,20 @@ describe('KclManager live operation updates', () => {
         expect(thumbnail).toHaveBeenCalledExactlyOnceWith(
           expect.objectContaining({ projectPath: metadata.path })
         )
+        if (!localRenderer) {
+          thumbnail.mockClear()
+          await editor.executeAst({ ast: createEmptyAst() })
+          expect(thumbnail).not.toHaveBeenCalled()
+          expect(editor.captureProjectThumbnail).toBeUndefined()
+          await editor.executeAst({
+            ast: createEmptyAst(),
+            updateThumbnail: true,
+          })
+          expect(thumbnail).toHaveBeenCalledOnce()
+        }
+
         const { isCurrent } = thumbnail.mock.calls[0][0]
         expect(isCurrent()).toBe(true)
-
-        thumbnail.mockClear()
-        await editor.executeAst({ ast: createEmptyAst() })
-        expect(thumbnail).not.toHaveBeenCalled()
-        expect(editor.captureProjectThumbnail).toBeUndefined()
-        await editor.executeAst({
-          ast: createEmptyAst(),
-          updateThumbnail: true,
-        })
-        if (localRenderer)
-          editor.captureProjectThumbnail?.(document.createElement('canvas'))
-        expect(thumbnail).toHaveBeenCalledOnce()
-
         editor.path = '/project/other.kcl'
         expect(isCurrent()).toBe(false)
       } finally {

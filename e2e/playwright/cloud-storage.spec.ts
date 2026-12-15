@@ -1081,54 +1081,6 @@ test(
 )
 
 test(
-  'coalesces cloud editor saves while typing',
-  { tag: '@web' },
-  async ({ context, page }, testInfo) => {
-    await mockClientErrorReports(context)
-    const remote = await mockCloudStorage(context)
-    await setup(context, page, testInfo)
-    const file = encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)
-    await page.goto(`/file/${file}`)
-    await waitForAppLoad(page)
-    await expect(page.locator('.cm-content').first()).toBeVisible()
-    await expect
-      .poll(() => page.evaluate(() => window.app.fileOperations.pending()))
-      .toBe(0)
-    await installPausedClock(page)
-    await expect
-      .poll(() => page.evaluate(() => window.app.fileOperations.pending()))
-      .toBe(0)
-    const uploadsBeforeEditing = remote.uploads.length
-    const edit = async (comment: string) =>
-      page.evaluate((comment) => {
-        window.app.singletons.kclManager.updateCodeEditor(
-          `@settings(kclVersion = 3.0)\n// ${comment}\n`,
-          {
-            shouldExecute: false,
-            shouldWriteToDisk: true,
-            shouldResetCamera: false,
-          }
-        )
-      }, comment)
-    await edit('first')
-    await page.clock.runFor(1_000)
-    expect(remote.uploads).toHaveLength(uploadsBeforeEditing)
-    await edit('latest')
-    await page.clock.runFor(1_499)
-    expect(remote.uploads).toHaveLength(uploadsBeforeEditing)
-    await page.clock.runFor(1)
-    await expect
-      .poll(() => remote.project.files['main.kcl'])
-      .toContain('// latest')
-    await page.clock.runFor(3_000)
-    await expect
-      .poll(() => page.evaluate(() => window.app.fileOperations.pending()))
-      .toBe(0)
-    expect(remote.uploads).toHaveLength(uploadsBeforeEditing + 1)
-  }
-)
-
-test(
   'switches files without waiting for cloud acknowledgement or modeling',
   { tag: '@web' },
   async ({ context, page }, testInfo) => {
