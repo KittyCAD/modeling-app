@@ -88,7 +88,15 @@ export async function initializeArguments(
     let value = values[name]
     if (typeof value === 'function')
       value = await value(current, machineContext, wasm)
-    if (value === undefined && (isRequired || arg.prepopulate || arg.skip)) {
+    if (
+      value === undefined &&
+      (isRequired ||
+        arg.skip ||
+        (arg.prepopulate &&
+          (!values.nodeToEdit ||
+            (context.selectedCommand?.name !== 'Translate' &&
+              context.selectedCommand?.name !== 'Rotate'))))
+    ) {
       if ('defaultValue' in arg) {
         value =
           typeof arg.defaultValue === 'function'
