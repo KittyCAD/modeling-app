@@ -679,6 +679,44 @@ appearance(fitting, color = "#b0b0b0")`,
   ).rejects.toThrow(/OpenCascade could not read the STEP file/)
 })
 
+function loftWithSidePocket(rise: number) {
+  return `@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  back = line(start = [0mm, 0mm], end = [20mm, 0mm])
+  line(start = [20mm, 0mm], end = [10mm, 12mm])
+  line(start = [10mm, 12mm], end = [0mm, 0mm])
+}
+top = sketch(on = offsetPlane(XY, offset = 10mm)) {
+  line(start = [2mm, 0mm], end = [18mm, ${rise}mm])
+  line(start = [18mm, ${rise}mm], end = [10mm, 12mm])
+  line(start = [10mm, 12mm], end = [2mm, 0mm])
+}
+lower = region(point = [10mm, 4mm], sketch = base)
+upper = region(point = [10mm, 4mm], sketch = top)
+shelf = loft([lower, upper])
+detail = sketch(on = faceOf(shelf, face = lower.tags.back)) {
+  rim = circle(center = [10mm, 5mm], start = [11mm, 5mm])
+}
+tool = extrude(region(segments = [detail.rim]), length = -2mm, method = NEW)
+cut = subtract(shelf, tools = [tool])`
+}
+
+it('cuts a pocket into a planar spline wall of a loft', async () => {
+  const result = await modelGeometry(loftWithSidePocket(0))
+  expect(result.volume).toBeCloseTo(1080 - 2 * Math.PI)
+  const [hit] = new Raycaster(
+    new Vector3(0.01, 0.005, 0.005),
+    new Vector3(0, 0, -1)
+  ).intersectObjects(result.faces)
+  expect(hit.point.z * 1000).toBeCloseTo(-2)
+})
+
+it('rejects the same sketch when the loft wall twists out of plane', async () => {
+  await expect(modelGeometry(loftWithSidePocket(2))).rejects.toThrow(
+    /non-planar surface|requires a planar face/
+  )
+})
+
 const boxEdge = 'getCommonEdge(faces = [footprintRegion.tags.line1, top])'
 it.skipIf(!corpus).each([
   {
