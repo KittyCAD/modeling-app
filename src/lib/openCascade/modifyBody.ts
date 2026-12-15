@@ -167,3 +167,31 @@ export function modifyBody(
     return { ...body, mesh, volume, surface: false, adjacency: [] }
   })
 }
+
+// Removing faces opens the solid. Keep the surviving native faces together
+// under one surface ID, even if the deletion separates them into sheets.
+export function deleteFaces(
+  oc: OpenCascadeInstance,
+  body: Body,
+  ids: string[]
+): Body | Error {
+  const { native, groups } = body.mesh
+  const removed = new Set(ids)
+  if (!removed.size || ids.some((id) => !native.faces.has(id)))
+    return new Error('Expected faces belonging to the selected body')
+  const faces = groups
+    .filter(({ info }) => !removed.has(info.face_id))
+    .map(({ info }) => ({ shape: native.faces.get(info.face_id)!, info }))
+  if (!faces.length) return new Error('Cannot remove every face of a body')
+  return withHandles((own) => {
+    const surface = own(new oc.TopoDS_Compound())
+    const builder = own(new oc.TopoDS_Builder())
+    builder.MakeCompound(surface)
+    for (const { shape } of faces) builder.Add(surface, shape)
+    const edges = [...native.edges].map(([id, shape]) => ({ id, shape }))
+    const mesh = tessellate(oc, surface, edges, faces)
+    return mesh instanceof Error
+      ? mesh
+      : { ...body, mesh, volume: undefined, surface: true, adjacency: [] }
+  })
+}

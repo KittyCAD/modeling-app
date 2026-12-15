@@ -2778,3 +2778,26 @@ it('rejects a reference extrusion along a parallel axis', async () => {
 post = extrude(r, to = { direction = [0, 0, 1], origin = [3mm, 0mm, 0mm] })`)
   ).rejects.toThrow(/parallel to the extrusion direction/)
 })
+
+it('keeps both cylindrical walls pickable after deleting the annular caps', async () => {
+  const result = await modelGeometry(`${nested}
+ring = extrude(region(segments = [profile.outer]),length = 4mm)
+walls = deleteFace(ring,faceIndices = [2,3])
+moved = translate(walls,z = 5mm)`)
+  expect(result.volume).toBeUndefined()
+  expect(result.faces).toHaveLength(2)
+  for (const face of result.faces)
+    expect(face.material).toMatchObject({ side: DoubleSide })
+  const edges = getBodyEdges(result.gltf)
+  expect(edges).toHaveLength(4)
+  expect(new Set(edges.map((e) => e.uuid)).size).toBe(4)
+  for (const { uuid } of edges) {
+    const ref = result.references.get(uuid!)
+    expect(ref?.type === 'edge' && ref.side_faces).toHaveLength(1)
+  }
+  expect(
+    postCenters(result)
+      .map((p) => p[2])
+      .sort()
+  ).toEqual([5, 5, 9, 9])
+})

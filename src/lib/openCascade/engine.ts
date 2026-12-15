@@ -36,7 +36,7 @@ import {
   booleanBodies,
   mergeFaceExtrusion,
 } from '@src/lib/openCascade/booleanBodies'
-import { modifyBody } from '@src/lib/openCascade/modifyBody'
+import { deleteFaces, modifyBody } from '@src/lib/openCascade/modifyBody'
 import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
 import { encode } from '@msgpack/msgpack'
 import type {
@@ -485,6 +485,16 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           ?.mesh.topology.references.get(cmd.edge_id)?.side_faces
         if (!faces) return new Error('Unknown OpenCascade edge')
         return { type: cmd.type, data: { faces } }
+      }
+      case 'entity_delete_children': {
+        const body = bodies.get(cmd.entity_id)
+        if (!body)
+          return new Error('Unknown OpenCascade body for face deletion')
+        const next = deleteFaces(oc, body, cmd.child_entity_ids)
+        if (next instanceof Error) return next
+        body.mesh.native.dispose()
+        bodies.set(cmd.entity_id, next)
+        return { type: cmd.type, data: {} }
       }
       case 'solid3d_cut_edges':
       case 'solid3d_cut_edge_references':
