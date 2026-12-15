@@ -2,11 +2,19 @@ import { effect } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import type { KclManager } from '@src/lang/KclManager'
+import { camDisplayText } from '@src/lib/cam/displayText'
+import { generateReviewedCam, isCamExportRunning } from '@src/lib/cam/generate'
+import type { CamDfmSelection } from '@src/lib/cam/types'
+import {
+  type DfmFeatureRequest,
+  dfmFeatureGroupLabel,
+} from '@src/lib/dfm/featureSelection'
 import { EngineConnectionManagerEvents } from '@src/lib/engineConnection/utils'
 import { reportRejection, trap } from '@src/lib/trap'
 import { uuidv4 } from '@src/lib/utils'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 import type { EngineSceneViewExtensionProps } from '@src/registry/contracts/engineScene'
+import toast from 'react-hot-toast'
 import {
   type KeyboardEvent,
   useCallback,
@@ -56,15 +64,6 @@ const buttonStyle =
   'rounded border b-4 bg-2 px-2.5 py-1 text-sm text-1 hover:bg-3 disabled:opacity-50'
 // Text-to-CAD's default limit for a JSON attachment.
 const maxZookeeperReportBytes = 64 * 1024
-const featureGroupLabels: Record<string, string> = {
-  Pocket: 'Pockets and recesses',
-  Boss: 'Bosses',
-  'Blind hole': 'Blind holes',
-  'Through hole': 'Through holes',
-  Opening: 'Openings',
-  Wall: 'Walls',
-  'Unclassified region': 'Unclassified regions',
-}
 const rowStyle =
   'w-full rounded px-1.5 py-2 text-left text-xs hover:bg-2 aria-pressed:bg-3 disabled:cursor-default disabled:hover:bg-transparent'
 const noFaceColors: ReadonlyMap<string, string> = new Map()
@@ -78,6 +77,7 @@ type CachedReview = {
   scene: ReviewRun['scene']
   bodyIds: string[]
   bodyId: string
+  archive: string
   reports: ReviewReports
 }
 // The modeling overlay can unmount the pane while the editor stays open.
@@ -85,12 +85,16 @@ const cachedReviews = new WeakMap<KclManager, CachedReview>()
 
 type ReportGroup = { id: string; label: string; rows: ReportRow[] }
 
-type ReportFocus = { row: ReportRow } | { group: ReportGroup }
+type ReportFocus =
+  | { row: ReportRow }
+  | { group: ReportGroup }
+  | { features: ReportRow[] }
+  | { cam: CamDfmSelection; rows: ReportRow[]; faceIds: string[] }
 
 type Status =
   | { loading: true }
   | { message: string }
-  | { reports: ReviewReports; run: ReviewRun }
+  | { reports: ReviewReports; run: ReviewRun; archive: string }
 
 export function DfmReview({
   modelingState,
@@ -116,7 +120,7 @@ export function DfmReview({
   const [status, setStatus] = useState<Status>({ message: '' })
   const [tab, setTab] = useState<ReportTab>('features')
   const [focus, setFocus] = useState<ReportFocus>()
-  const [disclosure, setDisclosure] = useState<string | null>()
+  const [disclosure, setDisclosure] = useState<string[]>()
   const [sectionDisclosure, setSectionDisclosure] = useState<
     Partial<Record<DfmBucket, boolean>>
   >({})
@@ -133,6 +137,16 @@ export function DfmReview({
   const launcher = useRef<HTMLButtonElement>(null)
   const close = useRef<HTMLButtonElement>(null)
   const restoreLauncherFocus = useRef(false)
+  const lastCamProgram = useRef<CamDfmSelection['program'] | undefined>(
+    undefined
+  )
+  const dismissedCamProgram = useRef<CamDfmSelection['program'] | undefined>(
+    undefined
+  )
+  const appliedCamSelection = useRef<CamDfmSelection | null>(null)
+  const camSelection = kclManager.camDfmSelection.value
+  const featureRequest = kclManager.dfmFeatureRequest.value
+  const startedFeatureRequest = useRef<DfmFeatureRequest | null>(null)
   const id = useId()
   const blockedReason = !engineReady
     ? 'Waiting for the modeling engine.'
@@ -208,13 +222,17 @@ export function DfmReview({
         generation !== scene.generation ||
         path !== scene.path
       const cached = cachedReviews.get(kclManager)
-      if (cached && changed(cached.scene)) cachedReviews.delete(kclManager)
+      if (cached && changed(cached.scene)) {
+        cachedReviews.delete(kclManager)
+        kclManager.camDfmReview.value = null
+      }
       const run = activeRun.current
       if (run && changed(run.scene))
         invalidate('Model changed. Run reports again.')
     })
     const offline = () => {
       cachedReviews.delete(kclManager)
+      kclManager.camDfmReview.value = null
       setEngineReady(false)
       invalidate('Engine connection changed. Run reports again.')
     }
@@ -245,121 +263,370 @@ export function DfmReview({
     }
   }, [clearRun, engine, kclManager])
 
-  async function runReports(requestedBody?: string, refresh = false) {
-    const scene = captureReviewScene(kclManager, engine)
-    const ipc = window.electron?.pluginIpc
-    const priorSelection = modelingState.context.selectionRanges
-    clearRun()
-    setFocus(undefined)
-    setLocated(undefined)
-    setDisclosure(undefined)
-    setSectionDisclosure({})
-    setRuleDisclosure({})
-    setStatus({ loading: true })
-    if (!ipc || !scene) {
-      setStatus({
-        message: 'Wait for a valid model and an active engine connection.',
-      })
-      return
-    }
-
-    const run: ReviewRun = { requestId: uuidv4(), scene, runningWorker: false }
-    activeRun.current = run
-    const ownsRun = () =>
-      activeRun.current === run && isReviewSceneCurrent(run.scene)
-    const showError = (message: string) => {
-      activeRun.current = undefined
-      setStatus({ message })
-    }
-    try {
-      const saved = cachedReviews.get(kclManager)
-      const cached =
-        saved &&
-        saved.scene.engine === engine &&
-        isReviewSceneCurrent(saved.scene)
-          ? saved
-          : undefined
-      if (!cached) cachedReviews.delete(kclManager)
-      const bodyIds = cached?.bodyIds ?? (await listBodyIds(engine, ownsRun))
-      if (!ownsRun()) return
-      if (!bodyIds) {
-        showError('Could not read the solid bodies in this model.')
+  const runReports = useCallback(
+    async (requestedBody?: string, refresh = false) => {
+      const scene = captureReviewScene(kclManager, engine)
+      const ipc = window.electron?.pluginIpc
+      const priorSelection = modelingState.context.selectionRanges
+      clearRun()
+      setFocus(undefined)
+      setLocated(undefined)
+      setDisclosure(undefined)
+      setSectionDisclosure({})
+      setRuleDisclosure({})
+      setStatus({ loading: true })
+      kclManager.camDfmReview.value = null
+      if (!ipc || !scene) {
+        setStatus({
+          message: 'Wait for a valid model and an active engine connection.',
+        })
         return
       }
-      setBodies(bodyIds)
-      let target = requestedBody
-      if (!target || !bodyIds.includes(target)) {
-        target = await selectedBodyId(
-          engine,
-          bodyIds,
-          priorSelection,
-          scene.revision.artifactGraph
+
+      const run: ReviewRun = {
+        requestId: uuidv4(),
+        scene,
+        runningWorker: false,
+      }
+      activeRun.current = run
+      const ownsRun = () =>
+        activeRun.current === run && isReviewSceneCurrent(run.scene)
+      const showError = (message: string) => {
+        activeRun.current = undefined
+        setStatus({ message })
+      }
+      const showReports = (reports: ReviewReports, archive: string) => {
+        kclManager.camDfmReview.value = {
+          archive,
+          features: reports.rows.features,
+          isCurrent: () => isReviewSceneCurrent(scene),
+        }
+        setStatus({ reports, run, archive })
+      }
+      try {
+        const saved = cachedReviews.get(kclManager)
+        const cached =
+          saved &&
+          saved.scene.engine === engine &&
+          isReviewSceneCurrent(saved.scene)
+            ? saved
+            : undefined
+        if (!cached) cachedReviews.delete(kclManager)
+        const bodyIds = cached?.bodyIds ?? (await listBodyIds(engine, ownsRun))
+        if (!ownsRun()) return
+        if (!bodyIds) {
+          showError('Could not read the solid bodies in this model.')
+          return
+        }
+        setBodies(bodyIds)
+        let target = requestedBody
+        if (!target || !bodyIds.includes(target)) {
+          target = await selectedBodyId(
+            engine,
+            bodyIds,
+            priorSelection,
+            scene.revision.artifactGraph
+          )
+          if (
+            !target &&
+            !priorSelection.graphSelections.length &&
+            !priorSelection.otherSelections.length
+          ) {
+            target = cached?.bodyId
+          }
+        }
+        if (!ownsRun()) return
+        setBody(target)
+        if (!target) {
+          showError(
+            bodyIds.length
+              ? 'Select a body to run reports.'
+              : 'This model has no solid body to review.'
+          )
+          return
+        }
+        if (!refresh && cached?.bodyId === target) {
+          showReports(cached.reports, cached.archive)
+          return
+        }
+        const archive = await exportReviewBody(engine, target)
+        if (!ownsRun()) return
+        if (archive instanceof Error) {
+          showError(archive.message)
+          return
+        }
+        run.runningWorker = true
+        const request: DfmRunRequest = {
+          requestId: run.requestId,
+          archive,
+        }
+        const response = await ipc.invoke<DfmRunResult>(
+          DFM_RUN_CHANNEL,
+          request
         )
-        if (
-          !target &&
-          !priorSelection.graphSelections.length &&
-          !priorSelection.otherSelections.length
-        ) {
-          target = cached?.bodyId
+        run.runningWorker = false
+        if (!ownsRun()) return
+        if (!response.ok) {
+          showError(response.error)
+          return
+        }
+        const children = await liveBodyChildren(engine, target)
+        if (!ownsRun()) return
+        const reports =
+          children instanceof Error
+            ? children
+            : parseReviewReports(response, children)
+        if (reports instanceof Error) {
+          showError(reports.message)
+          return
+        }
+        cachedReviews.set(kclManager, {
+          scene,
+          bodyIds,
+          bodyId: target,
+          reports,
+          archive,
+        })
+        showReports(reports, archive)
+      } catch (failure) {
+        if (ownsRun()) {
+          showError(
+            failure instanceof Error
+              ? failure.message
+              : 'Could not run DfM reports.'
+          )
         }
       }
-      if (!ownsRun()) return
-      setBody(target)
-      if (!target) {
-        showError(
-          bodyIds.length
-            ? 'Select a body to run reports.'
-            : 'This model has no solid body to review.'
-        )
-        return
-      }
-      if (!refresh && cached?.bodyId === target) {
-        setStatus({ reports: cached.reports, run })
-        return
-      }
-      const archive = await exportReviewBody(engine, target)
-      if (!ownsRun()) return
-      if (archive instanceof Error) {
-        showError(archive.message)
-        return
-      }
-      run.runningWorker = true
-      const request: DfmRunRequest = {
-        requestId: run.requestId,
-        archive,
-      }
-      const response = await ipc.invoke<DfmRunResult>(DFM_RUN_CHANNEL, request)
-      run.runningWorker = false
-      if (!ownsRun()) return
-      if (!response.ok) {
-        showError(response.error)
-        return
-      }
-      const children = await liveBodyChildren(engine, target)
-      if (!ownsRun()) return
-      const reports =
-        children instanceof Error
-          ? children
-          : parseReviewReports(response, children)
-      if (reports instanceof Error) {
-        showError(reports.message)
-        return
-      }
-      cachedReviews.set(kclManager, { scene, bodyIds, bodyId: target, reports })
-      setStatus({ reports, run })
-    } catch (failure) {
-      if (ownsRun()) {
-        showError(
-          failure instanceof Error
-            ? failure.message
-            : 'Could not run DfM reports.'
-        )
-      }
-    }
-  }
+    },
+    [clearRun, engine, kclManager, modelingState]
+  )
 
   const reports = 'reports' in status ? status.reports : undefined
   const displayedRun = 'reports' in status ? status.run : undefined
+
+  const sendFaceSelection = useCallback(
+    (faceIds: string[]) => {
+      if (!faceIds.length) {
+        releaseSelection()
+        return
+      }
+      const nextSelection: Selections = {
+        graphSelections: faceIds.map((face_id) => ({
+          entityRef: { type: 'face', face_id },
+        })),
+        otherSelections: [],
+      }
+      selection.current = nextSelection
+      modelingSend({
+        type: 'Set selection',
+        data: { selectionType: 'completeSelection', selection: nextSelection },
+      })
+    },
+    [modelingSend, releaseSelection]
+  )
+
+  useEffect(() => {
+    const program = camSelection?.program
+    if (lastCamProgram.current === program) return
+    lastCamProgram.current = program
+    if (!program) return
+    setOpen(true)
+    setTab('features')
+    if (!open && ready) {
+      runReports(cachedReviews.get(kclManager)?.bodyId).catch(reportRejection)
+    }
+  }, [camSelection, kclManager, open, ready, runReports])
+
+  useEffect(() => {
+    if (focus && 'cam' in focus && focus.cam !== camSelection) clearFocus()
+    const target = camSelection?.target
+    if (
+      !open ||
+      !ready ||
+      !target ||
+      dismissedCamProgram.current === camSelection.program ||
+      appliedCamSelection.current === camSelection ||
+      kclManager.camDfmReview.peek() !== target.review ||
+      !displayedRun ||
+      activeRun.current !== displayedRun ||
+      !isReviewSceneCurrent(displayedRun.scene)
+    )
+      return
+    const faceIds = new Set(target.faceIds)
+    const matchedRows = reports?.rows.features.filter((row) =>
+      row.targetFaceIds?.some((face) => faceIds.has(face))
+    )
+    if (!matchedRows?.length) return
+    appliedCamSelection.current = camSelection
+    setTab('features')
+    setLocated(undefined)
+    setDisclosure([...new Set(matchedRows.map((row) => row.category))])
+    setFocus({ cam: camSelection, rows: matchedRows, faceIds: target.faceIds })
+    sendFaceSelection(target.faceIds)
+  }, [
+    camSelection,
+    clearFocus,
+    displayedRun,
+    focus,
+    kclManager,
+    open,
+    ready,
+    reports,
+    sendFaceSelection,
+  ])
+
+  useEffect(() => {
+    if (!featureRequest) return
+    if (!featureRequest.isCurrent()) {
+      featureRequest.finish({
+        status: 'unavailable',
+        message:
+          'The active model changed before DfM Review could select features.',
+      })
+      return
+    }
+    const { selector } = featureRequest
+    const showingCurrentReports =
+      reports &&
+      displayedRun &&
+      activeRun.current === displayedRun &&
+      isReviewSceneCurrent(displayedRun.scene)
+    if (startedFeatureRequest.current !== featureRequest) {
+      startedFeatureRequest.current = featureRequest
+      dismissedCamProgram.current = camSelection?.program
+      setOpen(true)
+      setTab('features')
+      setShowAllColors(false)
+      clearFocus()
+      if (ready && !showingCurrentReports && !('loading' in status)) {
+        runReports(body ?? cachedReviews.get(kclManager)?.bodyId).catch(
+          reportRejection
+        )
+        return
+      }
+    }
+    if (!open) return
+    if (!selector) {
+      featureRequest.finish({ status: 'opened' })
+      return
+    }
+    if (
+      blockedReason ||
+      (!showingCurrentReports && 'message' in status && status.message)
+    ) {
+      featureRequest.finish({
+        status: 'unavailable',
+        message: blockedReason ?? ('message' in status ? status.message : ''),
+      })
+      return
+    }
+    if (!showingCurrentReports) return
+
+    const ids = 'ids' in selector ? new Set(selector.ids) : undefined
+    const category = 'category' in selector ? selector.category : undefined
+    const selectedRows = reports.rows.features.filter(
+      (row) =>
+        row.faceIds.length &&
+        (ids ? ids.has(row.id) : row.category === category)
+    )
+    if (!selectedRows.length || (ids && selectedRows.length !== ids.size)) {
+      featureRequest.finish({
+        status: 'unavailable',
+        message: ids
+          ? 'One or more requested feature IDs have no selectable faces in this DfM review.'
+          : `No selectable ${dfmFeatureGroupLabel(category ?? '').toLowerCase()} were found in this DfM review.`,
+      })
+      return
+    }
+    setTab('features')
+    setDisclosure([...new Set(selectedRows.map((row) => row.category))])
+    setFocus(
+      category
+        ? {
+            group: {
+              id: category,
+              label: dfmFeatureGroupLabel(category),
+              rows: selectedRows,
+            },
+          }
+        : { features: selectedRows }
+    )
+    sendFaceSelection([
+      ...new Set(selectedRows.flatMap(({ faceIds }) => faceIds)),
+    ])
+    featureRequest.finish({
+      status: 'selected',
+      ids: selectedRows.map(({ id }) => id),
+    })
+  }, [
+    blockedReason,
+    body,
+    camSelection?.program,
+    clearFocus,
+    displayedRun,
+    featureRequest,
+    kclManager,
+    open,
+    ready,
+    reports,
+    runReports,
+    sendFaceSelection,
+    status,
+  ])
+
+  useEffect(
+    () => () => {
+      const request = kclManager.dfmFeatureRequest.peek()
+      if (request && startedFeatureRequest.current === request) {
+        request.finish({
+          status: 'unavailable',
+          message: 'DfM Review closed before the selection completed.',
+        })
+      }
+    },
+    [kclManager]
+  )
+
+  async function generateFeatureCam(group: ReportGroup) {
+    const generate = window.electron?.runFeatureCam
+    if (!generate || !('reports' in status) || isCamExportRunning.peek()) return
+    if (
+      activeRun.current !== status.run ||
+      !isReviewSceneCurrent(status.run.scene)
+    ) {
+      toast.error('The model changed. Refresh the DfM report and try again.')
+      return
+    }
+    const features = group.rows.flatMap((row) => (row.cam ? [row.cam] : []))
+    if (!features.length) return
+    const toastId = toast.loading(`Generating CAM for ${group.label}…`)
+    try {
+      const run = await generateReviewedCam(
+        generate,
+        kclManager,
+        {
+          archive: status.archive,
+          label: group.label,
+          sourcePath: status.run.scene.path,
+          features,
+        },
+        () => isReviewSceneCurrent(status.run.scene)
+      )
+      const completed = run.completedFeatures ?? features.length
+      const message =
+        completed < features.length
+          ? `Generated CAM for ${completed} of ${features.length} features. See the CAM report.`
+          : `CAM ready for ${group.label}.`
+      toast.success(message, { id: toastId })
+    } catch (error) {
+      toast.error(
+        error instanceof Error
+          ? camDisplayText(error.message)
+          : 'Could not generate feature CAM.',
+        { id: toastId }
+      )
+    }
+  }
   function draftZookeeperReview() {
     if (!reports || !displayedRun || !prepareZookeeperDraft) return
     if (
@@ -444,11 +711,14 @@ export function DfmReview({
     featureRows?.[0]?.category
   const selectedRow = focus && 'row' in focus ? focus.row : undefined
   const selectedGroup = focus && 'group' in focus ? focus.group : undefined
+  const camFocus = focus && 'cam' in focus ? focus : undefined
+  const selectedFeatures =
+    focus && 'features' in focus ? focus.features : undefined
 
   const revealRow = useCallback(
     (row: ReportRow) => {
       if (tab === 'features') {
-        setDisclosure(row.category)
+        setDisclosure([row.category])
         return
       }
       if (row.dfm) {
@@ -472,18 +742,23 @@ export function DfmReview({
       isReviewSceneCurrent(displayedRun.scene)
     ) {
       const focusedRows =
-        selectedGroup?.rows ?? (selectedRow ? [selectedRow] : [])
+        camFocus?.rows ??
+        selectedFeatures ??
+        selectedGroup?.rows ??
+        (selectedRow ? [selectedRow] : [])
       localRenderer.setFaceColors(
         tab === 'features'
-          ? featureFaceColors(rows, focusedRows)
+          ? featureFaceColors(rows, focusedRows, camFocus?.faceIds)
           : dfmFaceColors(rows, focusedRows, showAllColors)
       )
     }
   }, [
+    camFocus,
     displayedRun,
     localRenderer,
     rows,
     selectedGroup,
+    selectedFeatures,
     selectedRow,
     showAllColors,
     tab,
@@ -551,20 +826,23 @@ export function DfmReview({
   ])
 
   useLayoutEffect(() => {
-    if (located) rowToReveal.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [located])
+    if (located || camFocus || selectedFeatures) {
+      rowToReveal.current?.scrollIntoView?.({ block: 'nearest' })
+    }
+  }, [camFocus, located, selectedFeatures])
 
   useLayoutEffect(() => {
-    if (open) {
-      restoreLauncherFocus.current = true
+    if (open && restoreLauncherFocus.current) {
       close.current?.focus()
-    } else if (restoreLauncherFocus.current) {
+    } else if (!open && restoreLauncherFocus.current) {
       restoreLauncherFocus.current = false
       launcher.current?.focus()
     }
   }, [open])
 
-  function focusReport(nextFocus: ReportFocus) {
+  function focusReport(
+    nextFocus: Extract<ReportFocus, { row: ReportRow } | { group: ReportGroup }>
+  ) {
     if (
       !displayedRun ||
       activeRun.current !== displayedRun ||
@@ -579,21 +857,7 @@ export function DfmReview({
       tab === 'dfm'
         ? dfmFocusFaces(focusedRows)
         : [...new Set(focusedRows.flatMap((row) => row.faceIds))]
-    if (!faceIds.length) {
-      releaseSelection()
-      return
-    }
-    const nextSelection: Selections = {
-      graphSelections: faceIds.map((face_id) => ({
-        entityRef: { type: 'face', face_id },
-      })),
-      otherSelections: [],
-    }
-    selection.current = nextSelection
-    modelingSend({
-      type: 'Set selection',
-      data: { selectionType: 'completeSelection', selection: nextSelection },
-    })
+    sendFaceSelection(faceIds)
   }
 
   function switchTab(next: ReportTab) {
@@ -624,12 +888,20 @@ export function DfmReview({
   }
 
   function renderRow(row: ReportRow, groupLabel: string) {
-    const selected = row.id === selectedRow?.id
+    const selected =
+      row.id === selectedRow?.id ||
+      !!camFocus?.rows.includes(row) ||
+      !!selectedFeatures?.includes(row)
     return (
       <li key={row.id} className="border-t b-4">
         <button
           type="button"
-          ref={row.id === located?.id ? rowToReveal : undefined}
+          ref={
+            row.id ===
+            (located?.id ?? camFocus?.rows[0]?.id ?? selectedFeatures?.[0]?.id)
+              ? rowToReveal
+              : undefined
+          }
           className={`block ${rowStyle}`}
           aria-pressed={selected}
           disabled={tab === 'features' && !row.faceIds.length}
@@ -675,6 +947,11 @@ export function DfmReview({
     toggleDisclosure: () => void
   ) {
     const { id: groupKey, label, rows: members } = group
+    const showCam =
+      tab === 'features' &&
+      groupKey === selectedGroup?.id &&
+      !!window.electron?.runFeatureCam
+    const camCount = showCam ? members.filter((row) => row.cam).length : 0
     return (
       <li key={groupKey} className="border-t b-4">
         <div className="flex items-stretch gap-1">
@@ -713,6 +990,41 @@ export function DfmReview({
             <span className="text-2">{members.length}</span>
           </button>
         </div>
+        {showCam && (
+          <div className="ml-3 flex flex-wrap items-center gap-2 px-1.5 py-1">
+            <button
+              type="button"
+              className={buttonStyle}
+              disabled={!ready || !camCount || isCamExportRunning.value}
+              onClick={() => {
+                generateFeatureCam(group).catch(reportRejection)
+              }}
+            >
+              Generate CAM
+            </button>
+            {members.some((row) => row.cam?.kind === 'pocket') && (
+              <span className="text-xs text-2">
+                Roughing and finishing by setup
+              </span>
+            )}
+            {members.some(
+              (row) =>
+                row.cam?.kind === 'blind-hole' ||
+                row.cam?.kind === 'through-hole'
+            ) && (
+              <span className="text-xs text-2">
+                One drilling operation per setup and drill size
+              </span>
+            )}
+            {camCount < members.length && (
+              <span className="text-xs text-2">
+                {camCount
+                  ? `${camCount} of ${members.length} features supported`
+                  : 'No CAM operation available for this group.'}
+              </span>
+            )}
+          </div>
+        )}
         <ul id={groupId} hidden={!expanded} className="ml-3">
           {members.map((row) => renderRow(row, label))}
         </ul>
@@ -724,17 +1036,21 @@ export function DfmReview({
     [category, members]: [string, ReportRow[]],
     index: number
   ) {
-    const expanded =
-      category === (disclosure === undefined ? defaultGroup : disclosure)
+    const expanded = disclosure?.includes(category) ?? category === defaultGroup
     return renderGroup(
       {
         id: category,
-        label: featureGroupLabels[category] ?? category,
+        label: dfmFeatureGroupLabel(category),
         rows: members,
       },
       `${id}-feature-group-${index}`,
       expanded,
-      () => setDisclosure(expanded ? null : category)
+      () =>
+        setDisclosure(
+          expanded
+            ? (disclosure ?? []).filter((group) => group !== category)
+            : [category]
+        )
     )
   }
 
@@ -796,6 +1112,7 @@ export function DfmReview({
         aria-expanded={open}
         aria-controls={`${id}-panel`}
         onClick={() => {
+          restoreLauncherFocus.current = true
           setOpen(true)
           setTab('features')
           setShowAllColors(false)
@@ -820,6 +1137,12 @@ export function DfmReview({
               className={buttonStyle}
               aria-label="Close DfM Review"
               onClick={() => {
+                featureRequest?.finish({
+                  status: 'unavailable',
+                  message: 'DfM Review closed before the selection completed.',
+                })
+                dismissedCamProgram.current = camSelection?.program
+                setFocus(undefined)
                 clearRun()
                 setStatus({ message: '' })
                 setBody(undefined)
@@ -939,6 +1262,12 @@ export function DfmReview({
                   <p className="text-xs text-2">
                     Part coverage: {reports.partCoverage}
                   </p>
+                  {camFocus && (
+                    <p role="status" className="text-xs text-2">
+                      {camFocus.cam.program.name} ·{' '}
+                      {camFocus.rows.map(({ id }) => id).join(', ')}
+                    </p>
+                  )}
                   {tab === 'dfm' && (
                     <div
                       role="group"

@@ -1,3 +1,4 @@
+import type { CamFeature } from '@src/lib/cam/types'
 import { hexToRgba, isArray, isRecord } from '@src/lib/utils'
 import type { DfmFaceProvenance, DfmRunResult } from './ipc'
 
@@ -95,6 +96,8 @@ export interface ReportRow {
   detail: string
   measurements: string[]
   faceIds: string[]
+  targetFaceIds?: string[]
+  cam?: CamFeature
   dfm?: {
     rule: string
     bucket: DfmBucket
@@ -116,6 +119,34 @@ function positiveId(value: unknown): value is number {
 
 function faceIds(value: unknown): number[] | undefined {
   return isArray(value) && value.every(positiveId) ? [...value] : undefined
+}
+
+function camVector(value: unknown): CamFeature['approach'] | undefined {
+  if (
+    !isArray(value) ||
+    value.length !== 3 ||
+    !value.every(
+      (part): part is number =>
+        typeof part === 'number' && Number.isFinite(part)
+    )
+  )
+    return undefined
+  return [value[0], value[1], value[2]]
+}
+
+function camDirection(value: unknown): CamFeature['approach'] | undefined {
+  const axis = camVector(value)
+  if (!axis) return undefined
+  const rounded = axis.map(Math.round)
+  if (
+    rounded.filter((part) => Math.abs(part) === 1).length !== 1 ||
+    rounded.some(
+      (part, index) =>
+        Math.abs(part - axis[index]) >= 0.0001 || Math.abs(part) > 1
+    )
+  )
+    return undefined
+  return [rounded[0], rounded[1], rounded[2]]
 }
 
 export function verifyLiveFaceMap(
@@ -264,6 +295,67 @@ export function parseReviewReports(
       const faces = mappedFaces(ids)
       if (!faces) return invalid
       const style = blind ? blindHole : category
+      const floor = record.floor_face ?? record.back_face
+      const geometry = isRecord(record.geometry) ? record.geometry : undefined
+      const approach = camDirection(
+        category === pocket
+          ? record.approach_direction
+          : geometry?.axis_into_part
+      )
+      const walls = faceIds(record.wall_face_ids)
+      const profile = isArray(geometry?.profile) ? geometry.profile : []
+      const entry = camVector(geometry?.entry_origin_mm)
+      const cylinder = isRecord(profile[0]) ? profile[0] : undefined
+      const diameter = cylinder?.diameter_mm
+      const depth = cylinder?.end_depth_mm
+      const simpleBore =
+        family === 'holes' &&
+        ['blind_flat', 'blind_conical', 'through', 'through_web'].includes(
+          String(record.kind)
+        ) &&
+        cylinder?.type === 'cylinder' &&
+        cylinder.start_depth_mm === 0 &&
+        entry &&
+        typeof diameter === 'number' &&
+        Number.isFinite(diameter) &&
+        diameter > 0 &&
+        typeof depth === 'number' &&
+        Number.isFinite(depth) &&
+        depth > 0 &&
+        (profile.length === 1 ||
+          (blind &&
+            profile.length === 2 &&
+            isRecord(profile[1]) &&
+            ['flat', 'cone'].includes(String(profile[1].type))))
+      const bore = simpleBore ? { entry, diameter, depth } : undefined
+      const cornerRadii = isArray(record.corner_radii_mm)
+        ? record.corner_radii_mm.filter(
+            (radius): radius is number =>
+              typeof radius === 'number' &&
+              Number.isFinite(radius) &&
+              radius > 0
+          )
+        : []
+      const pocketPlan =
+        category === pocket &&
+        (cornerRadii.length || typeof record.parent_pocket_id === 'string')
+          ? {
+              ...(typeof record.parent_pocket_id === 'string'
+                ? { parentId: record.parent_pocket_id }
+                : {}),
+              ...(cornerRadii.length
+                ? { cutterLimit: 2 * Math.min(...cornerRadii) }
+                : {}),
+            }
+          : undefined
+      const targetFaceIds =
+        category === pocket && positiveId(floor)
+          ? mappedFaces([floor])
+          : family === 'holes' && walls?.length
+            ? mappedFaces(walls)
+            : undefined
+      const targets =
+        category === pocket || simpleBore ? targetFaceIds : undefined
       featureRows.push({
         id,
         title:
@@ -277,6 +369,30 @@ export function parseReviewReports(
         detail: typeof record.kind === 'string' ? formatLabel(record.kind) : '',
         measurements: measurements(record, featureDetails),
         faceIds: faces,
+        ...(targetFaceIds?.length ? { targetFaceIds } : {}),
+        ...(approach &&
+        targets?.length &&
+        targets.every((target) => faces.includes(target))
+          ? {
+              cam: {
+                id,
+                kind:
+                  category === pocket
+                    ? 'pocket'
+                    : blind
+                      ? 'blind-hole'
+                      : 'through-hole',
+                faceIds: faces,
+                targetIds: targets,
+                approach:
+                  category === pocket
+                    ? approach
+                    : [-approach[0], -approach[1], -approach[2]],
+                ...(bore ? { bore } : {}),
+                ...(pocketPlan ? { pocket: pocketPlan } : {}),
+              },
+            }
+          : {}),
       })
     }
   }
@@ -447,11 +563,16 @@ export function reportFaceIndex(rows: readonly ReportRow[]) {
   return index
 }
 
-function reportFaceColors(rows: readonly ReportRow[]) {
+function reportFaceColors(
+  rows: readonly ReportRow[],
+  faceIds?: readonly string[]
+) {
   const colors = new Map<string, string>()
   const priorities = new Map<string, number>()
+  const included = faceIds && new Set(faceIds)
   for (const row of rows) {
     for (const face of row.faceIds) {
+      if (included && !included.has(face)) continue
       if (row.priority <= (priorities.get(face) ?? -Infinity)) continue
       priorities.set(face, row.priority)
       colors.set(face, row.color)
@@ -497,12 +618,13 @@ function mutedFeatureColor(color: string) {
 
 export function featureFaceColors(
   rows: readonly ReportRow[],
-  focusedRows: readonly ReportRow[]
+  focusedRows: readonly ReportRow[],
+  focusedFaceIds?: readonly string[]
 ) {
   const colors = reportFaceColors(rows)
   if (!focusedRows.length) return colors
 
-  const focusedColors = reportFaceColors(focusedRows)
+  const focusedColors = reportFaceColors(focusedRows, focusedFaceIds)
   for (const [face, color] of colors) {
     colors.set(face, focusedColors.get(face) ?? mutedFeatureColor(color))
   }

@@ -51,7 +51,11 @@ import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
 import { EngineConnectionStateType } from '@src/lib/engineConnection/utils'
 import type ModelingAppFile from '@src/lib/modelingAppFile'
 import type { LocalRenderer } from '@src/clientSideScene/localRenderer/LocalRenderer'
-import type { CamToolpathRequest, CamToolpathResult } from '@src/lib/cam/types'
+import type {
+  CamRun,
+  CamToolpathRequest,
+  CamToolpathResult,
+} from '@src/lib/cam/types'
 
 async function fixture() {
   const input = await buildModelingMachineInput()
@@ -240,7 +244,9 @@ it('lists the generated programs and previews only the selected program', async 
   })
   const readFileBounded = vi.fn(async (file: string) =>
     new TextEncoder().encode(
-      file === reportPath ? 'Total 0.495 h' : 'G0 X1 Y2 Z3\nG1 Z4'
+      file === reportPath
+        ? 'FreeCAD estimate\nTotal 0.495 h'
+        : 'G0 X1 Y2 Z3\nG1 Z4'
     )
   )
   vi.stubGlobal('electron', {
@@ -272,7 +278,11 @@ it('lists the generated programs and previews only the selected program', async 
 
     const contents = new Uint8Array([1, 2, 3])
     await act(async () => stepExport.resolve([{ name: 'part.step', contents }]))
-    expect(runLocalCam).toHaveBeenCalledExactlyOnceWith(contents)
+    expect(runLocalCam).toHaveBeenCalledExactlyOnceWith(
+      contents,
+      model.path,
+      model.systemDeps.projectPath.value
+    )
     await waitFor(() => expect(camButton).toBeEnabled())
 
     const programs = await screen.findByRole('combobox', {
@@ -295,13 +305,16 @@ it('lists the generated programs and previews only the selected program', async 
       expect.any(Number)
     )
     fireEvent.click(screen.getByRole('button', { name: 'View CAM report' }))
-    expect(await screen.findByText('Total 0.495 h')).toBeInTheDocument()
+    expect(
+      await screen.findByText('CAM engine estimate Total 0.495 h')
+    ).toBeInTheDocument()
+    expect(screen.queryByText(/FreeCAD estimate/)).not.toBeInTheDocument()
     expect(readFileBounded).toHaveBeenLastCalledWith(
       reportPath,
       expect.any(Number)
     )
     fireEvent.change(programs, { target: { value: '' } })
-    expect(screen.queryByText('Total 0.495 h')).not.toBeInTheDocument()
+    expect(screen.queryByText(/Total 0.495 h/)).not.toBeInTheDocument()
     expect(model.sceneInfra.camToolpath.value).toBeNull()
   } finally {
     vi.unstubAllGlobals()
@@ -309,22 +322,32 @@ it('lists the generated programs and previews only the selected program', async 
   }
 })
 
-it('offers saved CAM programs for the active model without starting an export', async () => {
+it('lists programs for the active project and previews only the current model', async () => {
   const toolbar = await fixture()
   const model = toolbar.actor.getSnapshot().context.kclManager
   const directory = '/cam/output/run-saved/gcode'
   const file = path.join(directory, '09-bottom-release.nc')
   const program = { name: '09-bottom-release.nc', rotateX: 180, rotateY: 0 }
   const sourcePath = '/projects/pocket-pocket/main.kcl'
+  const siblingPath = '/projects/pocket-pocket/plate.kcl'
   const otherSourcePath = '/projects/other/main.kcl'
-  const listLocalCamRuns = vi.fn(async () => [
-    { directory, programs: [program], sourcePath },
-    {
-      directory: '/cam/output/run-other/gcode',
-      programs: [program],
-      sourcePath: otherSourcePath,
-    },
-  ])
+  const projectPath = path.dirname(sourcePath)
+  const otherProject = path.dirname(otherSourcePath)
+  const siblingDirectory = '/cam/output/run-plate/gcode'
+  const pendingOther = Promise.withResolvers<CamRun[]>()
+  const listLocalCamRuns = vi.fn(
+    async (project: string): Promise<CamRun[]> =>
+      project === projectPath
+        ? [
+            { directory, programs: [program], sourcePath },
+            {
+              directory: siblingDirectory,
+              programs: [program],
+              sourcePath: siblingPath,
+            },
+          ]
+        : pendingOther.promise
+  )
   const readFileBounded = vi.fn(async () =>
     new TextEncoder().encode('G0 X1 Y2 Z3\nG1 Z4')
   )
@@ -337,6 +360,7 @@ it('offers saved CAM programs for the active model without starting an export', 
   })
   try {
     model.path = sourcePath
+    model.systemDeps.projectPath.value = projectPath
     model.sceneInfra.localRenderer = {} as LocalRenderer
     const exportStep = vi.spyOn(model.rustContext, 'export')
     render(<toolbar.View />)
@@ -344,6 +368,7 @@ it('offers saved CAM programs for the active model without starting an export', 
       name: 'CAM programs',
     })
     expect(screen.getByRole('group', { name: 'run-saved' })).toBeInTheDocument()
+    expect(screen.getByRole('group', { name: 'run-plate' })).toBeInTheDocument()
     expect(
       screen.queryByRole('group', { name: 'run-other' })
     ).not.toBeInTheDocument()
@@ -354,6 +379,7 @@ it('offers saved CAM programs for the active model without starting an export', 
       )
     )
     expect(listLocalCamRuns).toHaveBeenCalledOnce()
+    expect(listLocalCamRuns).toHaveBeenCalledWith(projectPath)
     expect(readFileBounded).toHaveBeenCalledExactlyOnceWith(
       file,
       expect.any(Number)
@@ -364,13 +390,102 @@ it('offers saved CAM programs for the active model without starting an export', 
       model.engineSceneGenerationSignal.value = 123
     })
     expect(model.sceneInfra.camToolpath.peek()).toBeNull()
+    fireEvent.change(screen.getByRole('combobox', { name: 'CAM programs' }), {
+      target: { value: path.join(siblingDirectory, program.name) },
+    })
+    expect(
+      screen.getByText('Open plate.kcl to preview this program.')
+    ).toBeVisible()
+    expect(readFileBounded).toHaveBeenCalledOnce()
     act(() => {
       model.path = otherSourcePath
+      model.systemDeps.projectPath.value = otherProject
     })
-    expect(screen.getByRole('group', { name: 'run-other' })).toBeInTheDocument()
     expect(
       screen.queryByRole('group', { name: 'run-saved' })
     ).not.toBeInTheDocument()
+    await act(async () =>
+      pendingOther.resolve([
+        {
+          directory: '/cam/output/run-other/gcode',
+          programs: [program],
+          sourcePath: otherSourcePath,
+        },
+      ])
+    )
+    expect(screen.getByRole('group', { name: 'run-other' })).toBeInTheDocument()
+  } finally {
+    vi.unstubAllGlobals()
+    toolbar.actor.stop()
+  }
+})
+
+it('opens a CAM program requested by Zookeeper and links the reviewed Rhino face', async () => {
+  const toolbar = await fixture()
+  const model = toolbar.actor.getSnapshot().context.kclManager
+  const directory = '/cam/output/run-full/gcode'
+  const name = '02-top-rough.nc'
+  const faceId = '0ebe06c7-e5ce-5329-8a12-5f233913662d'
+  const linkCamFaces = vi.fn(async () => ({
+    [name]: [{ stepFace: 179, faceId, role: 'depth-target' }],
+  }))
+  vi.stubGlobal('electron', {
+    path,
+    runLocalCam: vi.fn(),
+    linkCamFaces,
+    listLocalCamRuns: vi.fn(async () => [
+      {
+        directory,
+        sourcePath: model.path,
+        hasFaceTargets: true,
+        programs: [{ name, rotateX: 0, rotateY: 0 }],
+      },
+    ]),
+  })
+  try {
+    model.hasEditsSinceLastExecutionSignal.value = false
+    render(<toolbar.View />)
+    const programs = await screen.findByRole('combobox', {
+      name: 'CAM programs',
+    })
+    act(() => {
+      model.camProgramRequest.value = {
+        file: path.join(directory, name),
+        sceneGeneration: model.engineSceneGenerationSignal.value,
+      }
+    })
+    expect(programs).toHaveValue(path.join(directory, name))
+    expect(
+      screen.getByText(
+        'Review a body in DfM to link this program to its features.'
+      )
+    ).toBeInTheDocument()
+    expect(model.camDfmSelection.value?.program.file).toBe(
+      path.join(directory, name)
+    )
+    expect(linkCamFaces).not.toHaveBeenCalled()
+
+    act(() => {
+      model.camDfmReview.value = {
+        archive: 'AQID',
+        isCurrent: () => true,
+        features: [
+          { id: 'pocket:12', title: 'Pocket', targetFaceIds: [faceId] },
+        ],
+      }
+    })
+    expect(
+      await screen.findByText('Depth target · pocket:12')
+    ).toBeInTheDocument()
+    expect(linkCamFaces).toHaveBeenCalledExactlyOnceWith(directory, 'AQID')
+    expect(model.camDfmSelection.value?.target?.faceIds).toEqual([faceId])
+    act(() => {
+      model.hasEditsSinceLastExecutionSignal.value = true
+    })
+    expect(
+      screen.queryByText('Depth target · pocket:12')
+    ).not.toBeInTheDocument()
+    expect(model.camDfmSelection.value?.target).toBeUndefined()
   } finally {
     vi.unstubAllGlobals()
     toolbar.actor.stop()

@@ -1,17 +1,21 @@
 import type { IElectronAPI } from '@root/interface'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { KclManager } from '@src/lang/KclManager'
+import { camDisplayText } from '@src/lib/cam/displayText'
+import { linkTargetsToDfm } from '@src/lib/cam/featureLinks'
+import { maxCamReportBytes } from '@src/lib/cam/machiningTime'
 import CamToolpathWorker from '@src/lib/cam/toolpathWorker.ts?worker'
 import type {
+  CamDfmReview,
+  CamFaceLink,
   CamRun,
   CamToolpath,
   CamToolpathRequest,
   CamToolpathResult,
 } from '@src/lib/cam/types'
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 const maxProgramBytes = 64 * 1024 * 1024
-const maxReportBytes = 64 * 1024
 
 export function CamProgramList({
   electron,
@@ -21,18 +25,19 @@ export function CamProgramList({
   model: KclManager
 }) {
   useSignals()
+  const projectPath = model.systemDeps.projectPath.value
   const latestRun = model.camRun.value
-  const generatedRun = latestRun?.sourcePath === model.path ? latestRun : null
-  const [savedRuns, setSavedRuns] = useState<CamRun[]>([])
+  const generatedRun = latestRun?.projectPath === projectPath ? latestRun : null
+  const [saved, setSaved] = useState<{ projectPath: string; runs: CamRun[] }>()
   useEffect(() => {
-    if (!electron.listLocalCamRuns) return
+    if (!electron.listLocalCamRuns || !projectPath) return
     const listRuns = electron.listLocalCamRuns
     let version = 0
     const refresh = () => {
       const request = ++version
-      listRuns()
+      listRuns(projectPath)
         .then((runs) => {
-          if (request === version) setSavedRuns(runs)
+          if (request === version) setSaved({ projectPath, runs })
         })
         .catch((error: unknown) => {
           if (request === version)
@@ -45,31 +50,33 @@ export function CamProgramList({
       version++
       window.removeEventListener('focus', refresh)
     }
-  }, [electron, latestRun?.directory])
+  }, [electron, projectPath, generatedRun?.directory])
 
-  const runs = electron.listLocalCamRuns
-    ? savedRuns.filter(
-        (run) =>
-          !run.sourcePath ||
-          electron.path.normalize(run.sourcePath) ===
-            electron.path.normalize(model.path)
-      )
-    : generatedRun
-      ? [generatedRun]
-      : []
+  const savedRuns = saved?.projectPath === projectPath ? saved.runs : []
+  const runs =
+    generatedRun &&
+    !savedRuns.some(({ directory }) => directory === generatedRun.directory)
+      ? [generatedRun, ...savedRuns]
+      : savedRuns
   if (!runs.length) return null
   const scene = model.sceneInfra
   const local = scene.localRendererSignal.value !== null
   const sceneGeneration = model.engineSceneGenerationSignal.value
   const executing = model.isExecutingSignal.value
+  const edited = model.hasEditsSinceLastExecutionSignal.value
+  const review = model.camDfmReview.value
   return (
     <CamProgramSelect
-      key={`${model.path}:${sceneGeneration}`}
+      key={JSON.stringify([projectPath, model.path, sceneGeneration])}
       electron={electron}
       runs={runs}
+      modelPath={model.path}
       sceneGeneration={sceneGeneration}
+      programRequest={model.camProgramRequest}
       toolpath={scene.camToolpath}
+      dfmSelection={model.camDfmSelection}
       disabled={executing || !local}
+      review={!executing && !edited && review?.isCurrent() ? review : null}
       message={
         !local
           ? 'Switch to local rendering to preview CAM programs.'
@@ -82,20 +89,36 @@ export function CamProgramList({
 function CamProgramSelect({
   electron,
   runs,
+  modelPath,
   sceneGeneration,
+  programRequest,
   toolpath,
+  dfmSelection,
   disabled,
+  review,
   message,
 }: {
   electron: IElectronAPI
   runs: CamRun[]
+  modelPath: string
   sceneGeneration: CamToolpath['sceneGeneration']
+  programRequest: KclManager['camProgramRequest']
   toolpath: KclManager['sceneInfra']['camToolpath']
+  dfmSelection: KclManager['camDfmSelection']
   disabled: boolean
+  review: CamDfmReview | null
   message?: string
 }) {
   const [selected, setSelected] = useState('')
   const [load, setLoad] = useState<{ file: string; error?: string }>()
+  useSignals()
+  const requested = programRequest.value
+  useEffect(() => {
+    if (!requested || requested.sceneGeneration !== sceneGeneration) return
+    setLoad(undefined)
+    setSelected(requested.file)
+    if (programRequest.peek() === requested) programRequest.value = null
+  }, [programRequest, requested, sceneGeneration])
   const run =
     selected &&
     runs.find(({ directory }) => directory === electron.path.dirname(selected))
@@ -104,9 +127,20 @@ function CamProgramSelect({
     : undefined
   const { name, rotateX, rotateY } = program ?? {}
   const reportPaths = program && run ? run.reportPaths : undefined
+  const otherModel =
+    run &&
+    run.sourcePath &&
+    electron.path.normalize(run.sourcePath) !==
+      electron.path.normalize(modelPath)
 
   useEffect(() => {
-    if (!name || rotateX === undefined || rotateY === undefined || disabled)
+    if (
+      !name ||
+      rotateX === undefined ||
+      rotateY === undefined ||
+      disabled ||
+      otherModel
+    )
       return
     let cancelled = false
     let preview: CamToolpath | undefined
@@ -167,6 +201,7 @@ function CamProgramSelect({
     disabled,
     electron,
     name,
+    otherModel,
     rotateX,
     rotateY,
     sceneGeneration,
@@ -174,8 +209,9 @@ function CamProgramSelect({
     toolpath,
   ])
 
-  const loading = program && !disabled && load?.file !== selected
-  const error = !disabled && load?.file === selected ? load.error : undefined
+  const loading = program && !disabled && !otherModel && load?.file !== selected
+  const error =
+    !disabled && !otherModel && load?.file === selected ? load.error : undefined
   return (
     <div className="pointer-events-auto mt-2 flex max-w-[min(26rem,85vw)] flex-col gap-1 rounded border b-4 bg-2 p-2 text-2 shadow-md">
       <label className="flex items-center gap-2 text-xs">
@@ -189,24 +225,45 @@ function CamProgramSelect({
           }}
         >
           <option value="">Select a program</option>
-          {runs.map(({ directory, programs }) => (
+          {runs.map(({ directory, label, programs }) => (
             <optgroup
               key={directory}
               label={
-                electron.path.basename(directory) === 'gcode'
+                label ??
+                (electron.path.basename(directory) === 'gcode'
                   ? electron.path.basename(electron.path.dirname(directory))
-                  : electron.path.basename(directory)
+                  : electron.path.basename(directory))
               }
             >
-              {programs.map(({ name }) => (
+              {programs.map(({ name, label }) => (
                 <option key={name} value={electron.path.join(directory, name)}>
-                  {name}
+                  {label ?? name}
                 </option>
               ))}
             </optgroup>
           ))}
         </select>
       </label>
+      {run &&
+        !otherModel &&
+        run.hasFaceTargets &&
+        name &&
+        electron.linkCamFaces && (
+          <CamDfmLinks
+            directory={run.directory}
+            program={name}
+            file={selected}
+            dfmSelection={dfmSelection}
+            review={review}
+            link={electron.linkCamFaces}
+          />
+        )}
+      {run && otherModel && (
+        <p className="m-0 text-xs text-2">
+          Open {electron.path.basename(run.sourcePath ?? '')} to preview this
+          program.
+        </p>
+      )}
       {!!reportPaths?.length && (
         <CamRunReport
           key={reportPaths.join('\n')}
@@ -229,6 +286,128 @@ function CamProgramSelect({
   )
 }
 
+function CamDfmLinks({
+  directory,
+  program,
+  file,
+  dfmSelection,
+  review,
+  link,
+}: {
+  directory: string
+  program: string
+  file: string
+  dfmSelection: KclManager['camDfmSelection']
+  review: CamDfmReview | null
+  link: NonNullable<IElectronAPI['linkCamFaces']>
+}) {
+  const [result, setResult] = useState<{
+    directory: string
+    review: CamDfmReview
+    links?: Record<string, CamFaceLink[]>
+    error?: string
+  }>()
+  useEffect(() => {
+    if (!review) return
+    let cancelled = false
+    link(directory, review.archive)
+      .then((links) => {
+        if (!cancelled && review.isCurrent())
+          setResult({ directory, review, links })
+      })
+      .catch((error: unknown) => {
+        if (!cancelled && review.isCurrent()) {
+          setResult({
+            directory,
+            review,
+            error:
+              error instanceof Error
+                ? camDisplayText(error.message)
+                : 'Could not link this CAM run to DfM.',
+          })
+        }
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [directory, link, review])
+
+  const selectedProgram = useMemo(
+    () => ({ file, name: program }),
+    [file, program]
+  )
+  const matched = result?.directory === directory && result.review === review
+  const linked = useMemo(
+    () =>
+      linkTargetsToDfm(matched ? (result.links?.[program] ?? []) : [], review),
+    [matched, program, result, review]
+  )
+  useEffect(() => {
+    const faceIds = [
+      ...new Set(
+        linked.flatMap(({ faceId, ids }) =>
+          faceId && ids.length ? [faceId] : []
+        )
+      ),
+    ]
+    dfmSelection.value = {
+      program: selectedProgram,
+      target: review && faceIds.length ? { review, faceIds } : undefined,
+    }
+  }, [dfmSelection, linked, review, selectedProgram])
+  useEffect(
+    () => () => {
+      if (dfmSelection.peek()?.program === selectedProgram)
+        dfmSelection.value = null
+    },
+    [dfmSelection, selectedProgram]
+  )
+
+  if (!review)
+    return (
+      <p className="m-0 text-xs text-2">
+        Review a body in DfM to link this program to its features.
+      </p>
+    )
+  if (!matched) {
+    return (
+      <p role="status" className="m-0 text-xs text-2">
+        Matching CAM faces to DfM features…
+      </p>
+    )
+  }
+  if (result.error)
+    return (
+      <p role="alert" className="m-0 text-xs">
+        {result.error}
+      </p>
+    )
+  if (!linked.length)
+    return (
+      <p className="m-0 text-xs text-2">
+        This program has no explicit feature-face target.
+      </p>
+    )
+
+  const single = linked.length === 1 ? linked[0] : undefined
+  const description = single?.ids.length
+    ? `${single.role === 'depth-target' ? 'Depth target' : 'Drill wall'} · ${single.ids.join(', ')}`
+    : `DfM feature links (${new Set(linked.flatMap(({ ids }) => ids)).size})`
+  return (
+    <details className="text-xs">
+      <summary className="cursor-pointer">{description}</summary>
+      <ul className="my-1 max-h-36 overflow-auto pl-4">
+        {linked.map(({ stepFace, faceId, ids }) => (
+          <li key={stepFace} title={faceId}>
+            STEP Face{stepFace} →{' '}
+            {ids.length ? ids.join(', ') : 'No verified DfM feature'}
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
 function CamRunReport({
   electron,
   paths,
@@ -243,13 +422,15 @@ function CamRunReport({
     if (!expanded || report) return
     let cancelled = false
     Promise.all(
-      paths.map((path) => electron.readFileBounded(path, maxReportBytes))
+      paths.map((path) => electron.readFileBounded(path, maxCamReportBytes))
     )
       .then((files) => {
         if (cancelled) return
         const decoder = new TextDecoder()
         setReport({
-          text: files.map((bytes) => decoder.decode(bytes).trim()).join('\n\n'),
+          text: camDisplayText(
+            files.map((bytes) => decoder.decode(bytes).trim()).join('\n\n')
+          ),
         })
       })
       .catch(() => {

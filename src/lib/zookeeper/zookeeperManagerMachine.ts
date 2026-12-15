@@ -253,6 +253,7 @@ export enum ZookeeperManagerStates {
 export enum ZookeeperManagerTransitions {
   AuthTokenChanged = 'auth-token-changed',
   MessageSend = 'message-send',
+  LocalActionComplete = 'local-action-complete',
   UserReceive = 'user-receive',
   ResponseReceive = 'response-receive',
   EditApplied = 'edit-applied',
@@ -397,6 +398,14 @@ export type ZookeeperManagerEvents =
       refParentSend: (event: ZookeeperManagerEvents) => void
       // If not present, a new conversation is created.
       conversationId?: string
+    }
+  | {
+      type: ZookeeperManagerTransitions.LocalActionComplete
+      conversationId: string
+      prompt: string
+      answer: string
+      requestId: string
+      startedAt: Date
     }
   | {
       type: ZookeeperManagerTransitions.MessageSend
@@ -2428,6 +2437,37 @@ export const zookeeperManagerMachine = setup({
     },
     [ZookeeperManagerTransitions.ResponseReceive]: {
       actions: ['disconnectIfPendingBackendShutdown', 'receiveResponse'],
+    },
+    [ZookeeperManagerTransitions.LocalActionComplete]: {
+      actions: assign(({ context, event }) => {
+        if (
+          context.conversationId !== event.conversationId ||
+          !context.conversation
+        )
+          return {}
+        const exchange: Exchange = {
+          request: { type: 'user', content: event.prompt },
+          responses: [
+            {
+              end_of_stream: {
+                id: event.requestId,
+                conversation_id: event.conversationId,
+                whole_response: event.answer,
+                started_at: event.startedAt.toISOString(),
+                completed_at: new Date().toISOString(),
+              },
+            },
+          ],
+          deltasAggregated: event.answer,
+          startedAt: event.startedAt,
+        }
+        return {
+          conversation: {
+            ...context.conversation,
+            exchanges: [...context.conversation.exchanges, exchange],
+          },
+        }
+      }),
     },
     [ZookeeperManagerTransitions.UserReceive]: {
       actions: assign(({ context, event }) => {

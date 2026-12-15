@@ -2,9 +2,20 @@ import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { signal } from '@preact/signals-core'
+import type { IElectronAPI } from '@root/interface'
+import type { KclManager } from '@src/lang/KclManager'
+import type { CamFeature, CamRun } from '@src/lib/cam/types'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import nodeFileSystem from '@src/lib/fs-zds/nodefs'
+import {
+  CamCommandError,
+  createCamCommands,
+  parseCamGenerationPrompt,
+  parseCamListingPrompt,
+  parseCamTimingPrompt,
+} from '@src/lib/zookeeper/camCommands'
+import type { createDfmCommands } from '@src/lib/zookeeper/dfmCommands'
 import { createProjectReferenceCommands } from '@src/lib/zookeeper/projectReferenceCommands'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
@@ -43,6 +54,8 @@ function fixture(
     fileOperations?: FileOperationsRegistryService
     getApiToken?: () => string
     gitignoreFiles?: Record<string, string>
+    cam?: ReturnType<typeof createCamCommands>
+    dfm?: ReturnType<typeof createDfmCommands>
   } = {}
 ) {
   const entries = signal<readonly HomeProjectEntry[]>(
@@ -98,6 +111,8 @@ function fixture(
     entries,
     fileOperations: options.fileOperations ?? fileOperations,
     getApiToken: options.getApiToken ?? (() => 'token'),
+    cam: options.cam,
+    dfm: options.dfm,
   })
   let nextRequest = 0
   async function request(
@@ -117,9 +132,16 @@ function fixture(
       })
     ).toBe(true)
     await vi.waitFor(() => {
-      expect(sent.some((frame) => frame.request_id === requestId)).toBe(true)
+      expect(
+        sent.some(
+          (frame) =>
+            frame.request_id === requestId && frame.status !== 'accepted'
+        )
+      ).toBe(true)
     })
-    return sent.find((frame) => frame.request_id === requestId) as {
+    return sent.find(
+      (frame) => frame.request_id === requestId && frame.status !== 'accepted'
+    ) as {
       request_id: string
       status: string
       result?: Record<string, unknown>
@@ -150,6 +172,335 @@ async function searchProjectId(
 describe('Zookeeper project reference commands', () => {
   beforeAll(async () => {
     await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+  })
+
+  it('recognizes direct requests for a saved program time or the run total', () => {
+    expect(
+      parseCamTimingPrompt('How long does 04 top drill blind take to mill?')
+    ).toEqual({
+      command_id: 'cam.read_timing',
+      arguments: { programName: '04 top drill blind' },
+    })
+    expect(
+      parseCamTimingPrompt('How long does it take to run all the NC files?')
+    ).toEqual({
+      command_id: 'cam.read_timing',
+      arguments: {},
+    })
+    for (const prompt of [
+      'How long does 06-top-profile nc operation take to run?',
+      'How long does 06-top-profile nc operation take to run according to the CAM report?',
+    ]) {
+      expect(parseCamTimingPrompt(prompt)).toEqual({
+        command_id: 'cam.read_timing',
+        arguments: { programName: '06-top-profile' },
+      })
+    }
+  })
+
+  it('reads a saved timing report with an exact name and rejects ambiguous timing guesses', async () => {
+    const directory = '/private/cam/run-test/gcode'
+    const report = path.join(directory, 'machining-time.txt')
+    const names = ['04-top-drill-blind-3.175mm.nc', '04-top-drill-blind-4mm.nc']
+    const readFileBounded = vi.fn(async () =>
+      new TextEncoder().encode(
+        `${names[0]} 0.095 h\n${names[1]} 0.042 h\nTotal 0.137 h`
+      )
+    )
+    const project = signal('/private/project')
+    const model = {
+      path: '/private/project/main.kcl',
+      systemDeps: { projectPath: project },
+    } as unknown as KclManager
+    const electron = {
+      path,
+      readFileBounded,
+      listLocalCamRuns: async () => [
+        {
+          directory,
+          sourcePath: model.path,
+          reportPaths: [report],
+          programs: names.map((name) => ({ name })),
+        },
+      ],
+    } as unknown as IElectronAPI
+    const { commands, request, sent, ws } = fixture({
+      cam: createCamCommands(electron, () => model),
+    })
+    commands.advertise(ws)
+    expect(sent[0].commands).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'cam.read_timing' }),
+      ])
+    )
+    expect(
+      await request('cam.read_timing', { program_name: '04 top drill blind' })
+    ).toMatchObject({
+      status: 'succeeded',
+      result: {
+        timing: 'unavailable',
+        message: expect.stringContaining('More than one'),
+      },
+    })
+    expect(readFileBounded).not.toHaveBeenCalled()
+    const response = await request('cam.read_timing', {
+      program_name: names[0],
+    })
+    expect(response).toMatchObject({
+      status: 'succeeded',
+      result: { timing: 'recorded', program: names[0], hours: 0.095 },
+    })
+    expect(JSON.stringify(response)).not.toContain('/private')
+    expect(readFileBounded).toHaveBeenCalledExactlyOnceWith(report, 64 * 1024)
+    expect(
+      await request('cam.read_timing', {
+        program_name: '04-top-drill-blind-3.175mm nc operation',
+      })
+    ).toMatchObject({
+      status: 'succeeded',
+      result: { timing: 'recorded', program: names[0], hours: 0.095 },
+    })
+  })
+
+  it('advertises the DfM selection command and returns the confirmed feature IDs', async () => {
+    const execute = vi.fn(async () => ({
+      status: 'selected' as const,
+      ids: ['pocket:12'],
+    }))
+    const { commands, request, sent, ws } = fixture({ dfm: { execute } })
+    commands.advertise(ws)
+    expect(sent[0].commands).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'dfm.select_features' }),
+      ])
+    )
+    const response = await request('dfm.select_features', {
+      feature_ids: ['pocket:12'],
+    })
+    expect(sent[1]).toMatchObject({ status: 'accepted' })
+    expect(response).toMatchObject({
+      status: 'succeeded',
+      result: { status: 'selected', ids: ['pocket:12'] },
+    })
+    expect(execute).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({
+        command_id: 'dfm.select_features',
+        arguments: { selector: { ids: ['pocket:12'] } },
+      })
+    )
+  })
+
+  it('recognizes direct CAM requests without routing CAM questions into generation', () => {
+    expect(parseCamGenerationPrompt('Generate CAM')).toEqual({
+      command_id: 'cam.generate',
+      arguments: {},
+    })
+    expect(
+      parseCamGenerationPrompt(
+        'Can you generate CAM for all the through holes?'
+      )
+    ).toEqual({
+      command_id: 'cam.generate',
+      arguments: { group: 'through-hole' },
+    })
+    expect(
+      parseCamGenerationPrompt(
+        'Generate CAM for feature IDs pocket:5 and pocket:8'
+      )
+    ).toEqual({
+      command_id: 'cam.generate',
+      arguments: { ids: ['pocket:5', 'pocket:8'] },
+    })
+    expect(
+      parseCamGenerationPrompt('Generate CAM with a specific cutter')
+    ).toBeInstanceOf(CamCommandError)
+    expect(
+      parseCamGenerationPrompt('How would you generate CAM for this enclosure?')
+    ).toBeUndefined()
+  })
+
+  it('recognizes generated-program and project history questions as disk lookups', () => {
+    for (const prompt of [
+      'What are the CAM programs that got generated?',
+      'Which CAM programs did you generate?',
+      'Can you tell me what CAM programs were generated?',
+    ]) {
+      expect(parseCamListingPrompt(prompt)).toEqual({
+        command_id: 'cam.list_programs',
+        arguments: { scope: 'latest' },
+      })
+    }
+    expect(parseCamListingPrompt('Show me all saved CAM programs')).toEqual({
+      command_id: 'cam.list_programs',
+      arguments: { scope: 'all' },
+    })
+    expect(parseCamListingPrompt('Show me how to use G-code')).toBeUndefined()
+  })
+
+  it('advertises CAM and answers a hosted request with verified DfM feature IDs', async () => {
+    const faceId = '0ebe06c7-e5ce-5329-8a12-5f233913662d'
+    const name = '02-top-rough.nc'
+    const directory = '/private/cam/run-test/gcode'
+    const review = {
+      archive: 'AQID',
+      isCurrent: () => true,
+      features: [{ id: 'pocket:12', targetFaceIds: [faceId] }],
+    }
+    const model = {
+      path: '/private/project/main.kcl',
+      systemDeps: { projectPath: signal('/private/project') },
+      camRun: signal(null),
+      camDfmReview: signal(review),
+      camProgramRequest: signal(null),
+      engineSceneGenerationSignal: signal(7),
+      isExecutingSignal: signal(false),
+      hasEditsSinceLastExecutionSignal: signal(false),
+      hasErrors: () => false,
+    } as unknown as KclManager
+    const linkCamFaces = vi.fn(async () => ({
+      [name]: [{ stepFace: 179, faceId, role: 'depth-target' }],
+    }))
+    const listLocalCamRuns = vi.fn(async () => [
+      {
+        directory: '/other-model',
+        sourcePath: '/private/project/other.kcl',
+        hasFaceTargets: true,
+        programs: [{ name }],
+      },
+      {
+        directory,
+        sourcePath: model.path,
+        hasFaceTargets: true,
+        programs: [{ name }],
+      },
+    ])
+    const electron = {
+      path,
+      listLocalCamRuns,
+      linkCamFaces,
+    } as unknown as IElectronAPI
+    const { commands, request, sent, ws } = fixture({
+      cam: createCamCommands(electron, () => model),
+    })
+    commands.advertise(ws)
+    expect(sent[0].commands).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: 'projects.search' }),
+        expect.objectContaining({ id: 'cam.inspect_program' }),
+        expect.objectContaining({ id: 'cam.list_programs' }),
+      ])
+    )
+    const response = await request('cam.inspect_program', {
+      program_name: '02-top-rough',
+      show_in_editor: true,
+    })
+    expect(linkCamFaces).toHaveBeenCalledExactlyOnceWith(directory, 'AQID')
+    expect(listLocalCamRuns).toHaveBeenCalledExactlyOnceWith('/private/project')
+    expect(response).toMatchObject({
+      status: 'succeeded',
+      result: {
+        program: name,
+        feature_ids: ['pocket:12'],
+        targets: [
+          { step_face: 179, role: 'depth-target', feature_ids: ['pocket:12'] },
+        ],
+      },
+    })
+    expect(JSON.stringify(response)).not.toContain('/private')
+    expect(model.camProgramRequest.peek()).toEqual({
+      file: path.join(directory, name),
+      sceneGeneration: 7,
+    })
+    model.hasEditsSinceLastExecutionSignal.value = true
+    const saved = await request('cam.list_programs', { scope: 'all' })
+    expect(saved).toMatchObject({
+      status: 'succeeded',
+      result: {
+        run_count: 2,
+        runs: [
+          { model: 'other.kcl', program_count: 1, programs: [{ name }] },
+          { model: 'main.kcl', program_count: 1, programs: [{ name }] },
+        ],
+      },
+    })
+    expect(JSON.stringify(saved)).not.toContain('/private')
+    expect(
+      await request('cam.inspect_program', { program_name: name })
+    ).toMatchObject({
+      status: 'rejected',
+      error: 'Render the current model before using CAM.',
+    })
+  })
+
+  it('generates reviewed through-hole CAM once and returns the saved program names', async () => {
+    const directory = '/private/cam/run-generated/gcode'
+    const programs = [{ name: '01-drill.nc', rotateX: 0, rotateY: 0 }]
+    const feature: CamFeature = {
+      id: 'hole:12',
+      kind: 'through-hole',
+      faceIds: ['wall-face'],
+      targetIds: ['wall-face'],
+      approach: [0, 0, -1],
+    }
+    const model = {
+      path: '/private/project/main.kcl',
+      systemDeps: { projectPath: signal('/private/project') },
+      ast: { body: [{}] },
+      camRun: signal(null),
+      camDfmReview: signal({
+        archive: 'AQID',
+        isCurrent: () => true,
+        features: [{ id: feature.id, cam: feature }],
+      }),
+      engineSceneGenerationSignal: signal(7),
+      isExecutingSignal: signal(false),
+      hasEditsSinceLastExecutionSignal: signal(false),
+      hasErrors: () => false,
+    } as unknown as KclManager
+    const output = Promise.withResolvers<CamRun>()
+    const runFeatureCam = vi.fn(() => output.promise)
+    const { commands, request, sent, ws } = fixture({
+      cam: createCamCommands(
+        { path, runFeatureCam } as unknown as IElectronAPI,
+        () => model
+      ),
+    })
+    commands.advertise(ws)
+    const pending = request('cam.generate', { feature_group: 'through-hole' })
+    expect(sent[1]).toMatchObject({
+      status: 'accepted',
+      request_id: 'request-1',
+    })
+    commands.handleRequest(ws, {
+      client_command_request: {
+        request_id: 'request-1',
+        catalog_revision: 1,
+        command_id: 'cam.generate',
+        arguments: { feature_group: 'through-hole' },
+      },
+    })
+    output.resolve({ directory, programs })
+    expect(await pending).toMatchObject({
+      status: 'succeeded',
+      result: {
+        programs: [{ name: programs[0].name }],
+        requested_features: 1,
+        completed_features: 1,
+      },
+    })
+    expect(runFeatureCam).toHaveBeenCalledExactlyOnceWith({
+      archive: 'AQID',
+      label: 'Zookeeper through-hole CAM',
+      sourcePath: model.path,
+      projectPath: '/private/project',
+      features: [feature],
+    })
+    expect(model.camRun.peek()).toMatchObject({
+      directory,
+      programs,
+      sourcePath: model.path,
+      projectPath: '/private/project',
+    })
   })
 
   it('advertises local reference commands without exposing source paths', async () => {

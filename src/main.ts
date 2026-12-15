@@ -39,7 +39,8 @@ import {
   getAppFolderNameFromBuild,
 } from '@src/lib/appFolderName'
 import type { AutoUpdateDownloadProgress } from '@src/lib/autoUpdate'
-import { listLocalCamRuns } from '@src/lib/cam/localPrograms'
+import { linkCamFaces } from '@src/lib/cam/linkCamFaces'
+import { isCamPath, listLocalCamRuns } from '@src/lib/cam/localPrograms'
 import {
   OAUTH2_DEVICE_CLIENT_ID,
   ZOO_STUDIO_PROTOCOL,
@@ -63,7 +64,7 @@ import {
 import { getAllowedExternalURL } from '@src/lib/externalUrls'
 import getCurrentProjectFile from '@src/lib/getCurrentProjectFile'
 import { prepareMacUpdateInstall } from '@src/lib/macUpdateInstall'
-import { runLocalCam } from '@src/lib/runLocalCam'
+import { runFeatureCam, runLocalCam } from '@src/lib/runLocalCam'
 import { reportRejection } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -758,6 +759,14 @@ ipcMain.handle(
 registerElectronPluginModules()
 
 if (process.platform === 'linux') {
+  const camOutputDirectory = path.resolve(
+    process.env.ZDS_CAM_OUTPUT_DIR || path.join(userDataPath, 'cam', 'output')
+  )
+  const camOptions = {
+    script: import.meta.env.VITE_ZDS_CAM_SCRIPT,
+    freecad: import.meta.env.VITE_ZDS_CAM_FREECAD,
+    outputDirectory: camOutputDirectory,
+  }
   function isCamRenderer(event: IpcMainInvokeEvent) {
     const frame = event.senderFrame
     const studioUrl = new URL(
@@ -774,20 +783,43 @@ if (process.platform === 'linux') {
     senderUrl.hash = ''
     return senderUrl.href === studioUrl.href
   }
-  ipcMain.handle('cam.runLocal', (event, step: unknown) => {
+  ipcMain.handle(
+    'cam.runLocal',
+    (event, step: unknown, sourcePath: unknown, projectPath: unknown) => {
+      if (!isCamRenderer(event)) {
+        return Promise.reject(new Error('CAM requires a Design Studio window.'))
+      }
+      if (!isCamPath(projectPath)) {
+        return Promise.reject(
+          new Error('Open a project before exporting to CAM.')
+        )
+      }
+      return runLocalCam(step, camOptions, sourcePath, projectPath)
+    }
+  )
+  ipcMain.handle('cam.runFeature', (event, request: unknown) => {
     if (!isCamRenderer(event)) {
       return Promise.reject(new Error('CAM requires a Design Studio window.'))
     }
-    return runLocalCam(step)
+    return runFeatureCam(request, camOptions)
   })
-  ipcMain.handle('cam.listLocalRuns', (event) => {
+  ipcMain.handle('cam.listLocalRuns', (event, projectPath: unknown) => {
     if (!isCamRenderer(event)) {
       return Promise.reject(new Error('CAM requires a Design Studio window.'))
     }
-    return listLocalCamRuns(
-      process.env.ZDS_CAM_OUTPUT_DIR || path.join(userDataPath, 'cam', 'output')
-    )
+    return isCamPath(projectPath)
+      ? listLocalCamRuns(camOutputDirectory, projectPath)
+      : []
   })
+  ipcMain.handle(
+    'cam.linkFaces',
+    (event, directory: unknown, archive: unknown) => {
+      if (!isCamRenderer(event)) {
+        return Promise.reject(new Error('CAM requires a Design Studio window.'))
+      }
+      return linkCamFaces(directory, archive, camOptions)
+    }
+  )
 }
 
 ipcMain.handle('dialog.showOpenDialog', (event, data) => {

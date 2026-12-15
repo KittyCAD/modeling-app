@@ -1,0 +1,130 @@
+from collections import Counter
+import json
+import math
+from pathlib import Path
+import re
+import sys
+from uuid import UUID
+
+import Import
+import Part
+
+
+TOLERANCE_MM = 0.025
+FACE_NAME = re.compile(r'Face([1-9][0-9]*)')
+
+
+def face_number(name):
+    match = FACE_NAME.fullmatch(name)
+    if not match:
+        raise ValueError(f'Invalid STEP face reference in the CAM plan: {name}')
+    return int(match[1])
+
+
+def planned_targets(plan):
+    files = {entry.name for entry in plan.parent.glob('*.nc') if entry.is_file()}
+    programs = {}
+    for row in plan.read_text(encoding='utf-8').splitlines():
+        fields = row.split('\t')
+        if fields[0] == 'top' and len(fields) == 7:
+            for name, target in zip(('02-top-rough', '03-top-finish'), fields[5:]):
+                if target == '-':
+                    continue
+                for program in sorted(files):
+                    if re.fullmatch(rf'{name}(?:-[0-9]+)?\.nc', program):
+                        programs[program] = [('depth-target', face_number(target))]
+        elif fields[0] == 'drill' and len(fields) == 7:
+            _, setup, _, _, kind, diameter, faces = fields
+            prefix = {'top': '04', 'underside': '08'}.get(setup, '07')
+            program = f'{prefix}-{setup}-drill-{kind}-{diameter}mm.nc'
+            if program in files:
+                programs[program] = [('drill-wall', index) for index in sorted({
+                    face_number(name) for name in faces.split(',')
+                })]
+    return programs
+
+
+def bounds(shape):
+    box = shape.optimalBoundingBox(False, False)
+    return (box.XMin, box.YMin, box.ZMin, box.XMax, box.YMax, box.ZMax)
+
+
+def close_bounds(a, b):
+    return all(abs(x - y) <= TOLERANCE_MM for x, y in zip(a, b))
+
+
+def witnesses(face):
+    u0, u1, v0, v1 = face.ParameterRange
+    interior = []
+    for u in (0.2, 0.5, 0.8):
+        for v in (0.2, 0.5, 0.8):
+            point = face.valueAt(u0 + (u1 - u0) * u, v0 + (v1 - v0) * v)
+            if face.isInside(point, 1e-6, False):
+                interior.append(Part.Vertex(point))
+    edges = face.Edges
+    boundary = [Part.Vertex(edge.valueAt(edge.FirstParameter + (edge.LastParameter - edge.FirstParameter) * fraction))
+                for edge in edges if edge.Length > 1e-7 for fraction in (0.0, 0.25, 0.5, 0.75)]
+    return interior, boundary, Part.makeCompound(edges)
+
+
+def within(points, shape):
+    return bool(points) and all(point.distToShape(shape)[0] <= TOLERANCE_MM for point in points)
+
+
+def match_faces(step, rhino, uuids, indices):
+    archived = [(face, uid, bounds(face)) for face, uid in zip(rhino.Faces, uuids) if uid]
+    step_faces = step.Faces
+    matches = {}
+    for index in sorted(indices):
+        if index > len(step_faces):
+            raise ValueError(f'CAM plan references missing STEP Face{index}.')
+        source = step_faces[index - 1]
+        source_bounds = bounds(source)
+        candidates = []
+        source_witness = None
+        for candidate, uid, candidate_bounds in archived:
+            if (not close_bounds(source_bounds, candidate_bounds) or
+                    (source.CenterOfMass - candidate.CenterOfMass).Length > TOLERANCE_MM or
+                    not math.isclose(source.Area, candidate.Area, rel_tol=0.005, abs_tol=0.01)):
+                continue
+            inside, rim, edges = source_witness or witnesses(source)
+            source_witness = (inside, rim, edges)
+            other_inside, other_rim, other_edges = witnesses(candidate)
+            if (within(inside, candidate) and within(other_inside, source) and
+                    within(rim, other_edges) and within(other_rim, edges)):
+                candidates.append(uid)
+        if len(candidates) == 1:
+            matches[index] = candidates[0]
+    # A Rhino face must identify at most one STEP face to make a direct link.
+    counts = Counter(matches.values())
+    return {index: uid for index, uid in matches.items() if counts[uid] == 1}
+
+
+def main():
+    step_path, archive, plan, output = (Path(arg) for arg in sys.argv[sys.argv.index('--') + 1:])
+    programs = planned_targets(plan)
+    step = Part.read(str(step_path))
+    rhino, face_ids = Import.readRhino3DM(str(archive))
+    uuids = [str(UUID(uid)) if uid else None for uid in face_ids]
+    ids = [uid for uid in uuids if uid]
+    if len(uuids) != len(rhino.Faces) or len(ids) != len(set(ids)):
+        raise ValueError('The reviewed archive does not have a unique face mapping.')
+    if (len(step.Solids) != 1 or len(rhino.Solids) != 1 or
+            not close_bounds(bounds(step), bounds(rhino)) or
+            not math.isclose(step.Volume, rhino.Volume, rel_tol=0.001, abs_tol=0.1)):
+        raise ValueError('The CAM export and DfM review describe different solids.')
+    step = step.Solids[0]
+    indices = {index for targets in programs.values() for _, index in targets}
+    matches = match_faces(step, rhino, uuids, indices)
+    result = {name: [{'stepFace': index, 'role': role, **({'faceId': matches[index]} if index in matches else {})}
+                     for role, index in targets] for name, targets in programs.items()}
+    output.write_text(json.dumps(result), encoding='utf-8')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception as error:
+        print(str(error), file=sys.stderr, flush=True)
+        sys.exit(1)
+    sys.exit(0)

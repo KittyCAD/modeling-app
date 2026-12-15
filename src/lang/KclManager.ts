@@ -60,7 +60,8 @@ import {
 } from '@src/lang/wasm'
 import type { ArtifactIndex } from '@src/lib/artifactIndex'
 import { buildArtifactIndex } from '@src/lib/artifactIndex'
-import type { CamRun } from '@src/lib/cam/types'
+import type { CamDfmReview, CamDfmSelection, CamRun } from '@src/lib/cam/types'
+import type { DfmFeatureRequest } from '@src/lib/dfm/featureSelection'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   EDITOR_SAVE_DEBOUNCE_MS,
@@ -930,6 +931,13 @@ export class KclManager extends File {
     return this._engineSceneGeneration
   }
   readonly camRun = signal<(CamRun & { sourcePath: string }) | null>(null)
+  readonly camDfmReview = signal<CamDfmReview | null>(null)
+  readonly camDfmSelection = signal<CamDfmSelection | null>(null)
+  readonly dfmFeatureRequest = signal<DfmFeatureRequest | null>(null)
+  readonly camProgramRequest = signal<{
+    file: string
+    sceneGeneration: number | null
+  } | null>(null)
   get pendingFeatureTreeSourceSelection() {
     return this._pendingFeatureTreeSourceSelection.value
   }

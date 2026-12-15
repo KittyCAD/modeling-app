@@ -1,0 +1,450 @@
+from collections import defaultdict
+import json
+import math
+from pathlib import Path
+import sys
+from uuid import UUID
+
+import FreeCAD as App
+import Import
+import Part
+from Path.Main import Job, Stock
+from Path.Op import Drilling, PocketShape
+from Path.Op.Util import drillTipLength
+from Path.Post.Processor import PostProcessorFactory
+from Path.Tool.toolbit import ToolBit
+
+
+TOLERANCE = 1e-5
+POCKET_CUTTERS = (3.175, 2.0)
+RADIAL_ALLOWANCE = 0.20
+AXIAL_ALLOWANCE = 0.20
+SETUPS = {
+    (0, 0, 1): (0, 0),
+    (0, 0, -1): (180, 0),
+    (0, 1, 0): (90, 0),
+    (0, -1, 0): (-90, 0),
+    (1, 0, 0): (0, -90),
+    (-1, 0, 0): (0, 90),
+}
+SETUP_NAMES = {
+    (0, 0): 'Top', (180, 0): 'Bottom', (90, 0): 'Back', (-90, 0): 'Front',
+    (0, -90): 'Right', (0, 90): 'Left',
+}
+
+
+def solid_intervals(shape, x, y, start, end):
+    if end - start <= TOLERANCE:
+        return []
+    ray = Part.makeLine(App.Vector(x, y, start), App.Vector(x, y, end))
+    return [edge for edge in shape.common(ray).Edges if edge.Length > TOLERANCE]
+
+
+def pocket_floor(face, bounds):
+    trimmed = face.optimalBoundingBox(False, False)
+    u0, u1, v0, v1 = face.ParameterRange
+    if (trimmed.ZLength > TOLERANCE or
+            face.normalAt((u0 + u1) / 2, (v0 + v1) / 2).z < 1 - TOLERANCE or
+            trimmed.ZMax >= bounds.ZMax - 0.001):
+        raise ValueError('Selected floor is not a recessed face in its approach setup.')
+    return face.valueAt((u0 + u1) / 2, (v0 + v1) / 2).z
+
+
+def pocket_cutter(face, cutter_limit):
+    vertices, triangles = face.tessellate(0.1)
+    samples = []
+    for i, j, k in triangles:
+        a, b, c = vertices[i], vertices[j], vertices[k]
+        samples.append(((b - a).cross(c - a).Length, (a + b + c) / 3))
+    samples.sort(key=lambda item: item[0], reverse=True)
+    edges = face.Edges
+    for diameter in POCKET_CUTTERS:
+        if cutter_limit is not None and diameter > cutter_limit + TOLERANCE:
+            continue
+        for _, point in samples[:32]:
+            if face.isInside(point, 0.001, False) and min(
+                edge.distToShape(Part.Vertex(point))[0] for edge in edges
+            ) > diameter / 2 + RADIAL_ALLOWANCE:
+                return diameter
+    raise ValueError('No available cutter fits this pocket with roughing allowance.')
+
+
+def create_job(doc, shape, bounds):
+    model = doc.addObject('Part::Feature', 'Model')
+    model.Shape = shape
+    doc.recompute()
+    job = Job.Create('Job', [model])
+    default_stock = job.Stock
+    stock_size = App.Vector(bounds.XLength, bounds.YLength, bounds.ZLength)
+    stock_origin = App.Vector(bounds.XMin, bounds.YMin, bounds.ZMin)
+    job.Stock = Stock.CreateBox(job, stock_size, App.Placement(stock_origin, App.Rotation()))
+    doc.removeObject(default_stock.Name)
+    return job
+
+
+def post_program(job, drill=False):
+    job.SplitOutput = False
+    job.PostProcessorArgs = '--no-show-editor' + (' --translate_drill' if drill else '')
+    processor = PostProcessorFactory.get_post_processor(job, 'grbl')
+    sections = processor.export() if processor else None
+    if not sections or len(sections) != 1 or not sections[0][1]:
+        raise ValueError('The requested CAM operations were not posted.')
+    return sections[0][1]
+
+
+def pocket_operation(job, controller, name, face_name, start, end, clearance, step, offset, walls=False):
+    operation = PocketShape.Create(name, parentJob=job)
+    operation.Base = [(job.Model.Group[0], [face_name])]
+    operation.ToolController = controller
+    operation.ClearingPattern = 'No clearing' if walls else 'Offset'
+    operation.FinishingPasses = int(walls)
+    operation.FinishingOneStepDown = False
+    operation.UseRestMachining = False
+    operation.StepOver = 50 if offset else 25
+    for key, value in {
+        'StartDepth': start, 'FinalDepth': end, 'SafeHeight': clearance + 3,
+        'ClearanceHeight': clearance + 5, 'StepDown': step, 'ExtraOffset': offset,
+    }.items():
+        operation.setExpression(key, None)
+        setattr(operation, key, f'{value:.12g} mm')
+    return operation
+
+
+def pocket_path_reaches(operation, depth):
+    commands = operation.Path.Commands
+    if 'Invalid' in operation.State or not any(
+        command.Name in ('G1', 'G2', 'G3') and ('X' in command.Parameters or 'Y' in command.Parameters)
+        for command in commands
+    ):
+        return False
+    heights = [command.Parameters['Z'] for command in commands
+               if command.Name in ('G0', 'G1', 'G2', 'G3') and 'Z' in command.Parameters]
+    return bool(heights) and abs(min(heights) - depth) <= TOLERANCE
+
+
+def pocket_batch(pockets, shape, bounds, cutter):
+    doc = App.newDocument('FeaturePocket')
+    try:
+        job = create_job(doc, shape, bounds)
+        controller = job.Tools.Group[0]
+        controller.Tool = ToolBit.from_shape_id('endmill.fcstd').attach_to_doc(doc=doc)
+        controller.Tool.Diameter = f'{cutter:g} mm'
+        controller.Label = f'{cutter:g} mm end mill'
+        controller.HorizFeed = '300 mm/min'
+        controller.VertFeed = '90 mm/min'
+        controller.SpindleSpeed = 10000
+        controller.SpindleDir = 'Forward'
+        top = bounds.ZMax
+        paths = []
+        for feature_id, face_name, floor in pockets:
+            # Keep the full approach height even for nested selections. The
+            # parent pass does not prove that every point in the child is cleared.
+            rough_floor = floor + min(AXIAL_ALLOWANCE, (top - floor) / 3)
+            rough = pocket_operation(job, controller, 'Rough', face_name,
+                                    top, rough_floor, top, 1.0, RADIAL_ALLOWANCE)
+            walls = pocket_operation(job, controller, 'FinishWalls', face_name,
+                                    top, rough_floor, top, 1.0, 0, walls=True)
+            finish = pocket_operation(job, controller, 'FinishFloor', face_name,
+                                     rough_floor, floor, top, 0.25, 0)
+            paths.append((feature_id, rough, walls, finish, rough_floor, floor))
+        doc.recompute()
+        rough_paths, finish_paths, completed, skipped = [], [], {}, {}
+        for feature_id, rough, walls, finish, rough_floor, floor in paths:
+            if not (pocket_path_reaches(rough, rough_floor) and
+                    pocket_path_reaches(walls, rough_floor) and pocket_path_reaches(finish, floor)):
+                skipped[feature_id] = 'Could not generate all roughing and finishing paths.'
+                continue
+            rough_paths.append(rough)
+            finish_paths.extend((walls, finish))
+            completed[feature_id] = (rough_floor, floor)
+        if not completed:
+            return None, None, completed, skipped
+        job.Operations.Group = rough_paths
+        rough_program = post_program(job)
+        job.Operations.Group = finish_paths
+        finish_program = post_program(job)
+        return rough_program, finish_program, completed, skipped
+    finally:
+        App.closeDocument(doc.Name)
+
+
+def drill_geometry(shape, bounds, targets, bore, rotation_x, rotation_y):
+    entry = rotation_y.multVec(rotation_x.multVec(App.Vector(*bore['entry'])))
+    x, y, top = entry.x, entry.y, entry.z
+    bottom = top - bore['depth']
+    diameter = round(bore['diameter'], 6)
+    for _, face in targets:
+        trimmed = face.optimalBoundingBox(False, False)
+        if (abs(trimmed.ZMin - bottom) > TOLERANCE or
+                abs(trimmed.ZMax - top) > TOLERANCE):
+            raise ValueError('Selected bore walls do not match the reported depth.')
+        # Rhino can store an analytic bore as NURBS. Check the imported wall
+        # against the verified circle without replacing it with another face.
+        u0, u1, v0, v1 = face.ParameterRange
+        for u_fraction, v_fraction in ((0.2, 0.25), (0.5, 0.5), (0.8, 0.75)):
+            point = face.valueAt(u0 + (u1 - u0) * u_fraction, v0 + (v1 - v0) * v_fraction)
+            if abs(math.hypot(point.x - x, point.y - y) - diameter / 2) > TOLERANCE:
+                raise ValueError('Selected bore walls do not match the reported circle.')
+    if solid_intervals(shape, x, y, top + TOLERANCE, bounds.ZMax + 1):
+        raise ValueError('Material blocks the selected bore approach.')
+    return diameter, round(top, 6), round(bottom, 6), (round(x, 6), round(y, 6))
+
+
+def drill_cycle(doc, job, controller, clearance, top, final_z, locations):
+    drill = Drilling.Create('Drill', parentJob=job)
+    drill.ToolController = controller
+    drill.Base = []
+    drill.Locations = [App.Vector(x, y, top) for x, y in sorted(locations)]
+    drill.PeckEnabled = True
+    for key, value in {
+        'StartDepth': top, 'FinalDepth': final_z, 'SafeHeight': clearance + 3,
+        'ClearanceHeight': clearance + 5, 'PeckDepth': 1,
+        'PeckRetract': clearance + 3,
+    }.items():
+        drill.setExpression(key, None)
+        setattr(drill, key, f'{value:.12g} mm')
+    doc.recompute()
+    cycles = [cmd for cmd in drill.Path.Commands if cmd.Name in ('G81', 'G82', 'G83')]
+    actual_locations = {(round(cmd.Parameters['X'], 6), round(cmd.Parameters['Y'], 6)) for cmd in cycles}
+    if ('Invalid' in drill.State or len(cycles) != len(locations) or
+            actual_locations != locations.keys() or
+            any(abs(cycle.Parameters['Z'] - final_z) > TOLERANCE for cycle in cycles)):
+        doc.removeObject(drill.Name)
+        raise ValueError('The requested drill cycle was not generated.')
+    return drill
+
+
+def drill_program(shape, bounds, diameter, groups):
+    doc = App.newDocument('FeatureDrill')
+    try:
+        job = create_job(doc, shape, bounds)
+
+        controller = job.Tools.Group[0]
+        controller.Tool = ToolBit.from_shape_id('drill.fcstd').attach_to_doc(doc=doc)
+        controller.Label = f'{diameter:g} mm drill'
+        controller.Tool.Diameter = f'{diameter:g} mm'
+        controller.HorizFeed = controller.VertFeed = '90 mm/min'
+        controller.SpindleSpeed = 10000
+        controller.SpindleDir = 'Forward'
+        breakthrough = max(1.5, drillTipLength(controller.Tool) + 0.15)
+        operations, completed, skipped = [], {}, {}
+        for (through, bottom), locations in sorted(groups.items(), key=lambda group: -group[0][1]):
+            final_z = bottom - breakthrough if through else bottom
+            reachable = {}
+            for (x, y), entries in locations.items():
+                if through and solid_intervals(shape, x, y, final_z, bottom - TOLERANCE):
+                    skipped.update({feature_id: 'Drill breakthrough would reach other material.'
+                                    for feature_id, _ in entries})
+                else:
+                    reachable[(x, y)] = entries
+            if not reachable:
+                continue
+            # Every entry has been checked for material above it. A common start
+            # at the highest entry keeps pockets at different heights in one cycle.
+            top = max(top for entries in reachable.values() for _, top in entries)
+            feature_ids = [feature_id for entries in reachable.values() for feature_id, _ in entries]
+            try:
+                operations.append(drill_cycle(doc, job, controller, bounds.ZMax, top, final_z, reachable))
+            except ValueError as error:
+                skipped.update({feature_id: str(error) for feature_id in feature_ids})
+                continue
+            completed.update({feature_id: final_z for feature_id in feature_ids})
+        if not operations:
+            return None, completed, skipped
+
+        # Keep each depth cycle's native clearance moves and post them as one operation.
+        command_count = sum(len(operation.Path.Commands) for operation in operations)
+        chained = doc.addObject('Path::FeatureCompound', 'DrillBores')
+        count = len(completed)
+        chained.Label = 'Drill 1 bore' if count == 1 else f'Drill {count} bores'
+        chained.addProperty('App::PropertyLink', 'ToolController', 'Path')
+        chained.ToolController = controller
+        chained.Group = operations
+        job.Operations.Group = [chained]
+        doc.recompute()
+        if 'Invalid' in chained.State or len(chained.Path.Commands) != command_count:
+            raise ValueError('Could not chain the validated drill cycles.')
+        return post_program(job, drill=True), completed, skipped
+    finally:
+        App.closeDocument(doc.Name)
+
+
+def resolve_feature_faces(feature, face_indices, oriented):
+    selected = {UUID(value) for value in feature['faceIds']}
+    if not selected.issubset(face_indices):
+        raise ValueError('A selected UUID does not identify a face in this archive.')
+    target_ids = list(dict.fromkeys(UUID(value) for value in feature['targetIds']))
+    if not target_ids or not set(target_ids).issubset(selected):
+        raise ValueError('CAM targets must belong to the selected feature.')
+
+    return [(f'Face{face_indices[face_id] + 1}', oriented.Faces[face_indices[face_id]])
+            for face_id in target_ids]
+
+
+def setup_geometry(shape, setup):
+    x_axis, y_axis = App.Vector(1, 0, 0), App.Vector(0, 1, 0)
+    oriented = shape.copy()
+    oriented.rotate(App.Vector(), x_axis, setup[0])
+    oriented.rotate(App.Vector(), y_axis, setup[1])
+    return (oriented, oriented.optimalBoundingBox(False, False),
+            App.Rotation(x_axis, setup[0]), App.Rotation(y_axis, setup[1]))
+
+
+def pocket_depth(feature_id, parents):
+    chain = set()
+    while parents.get(feature_id) in parents:
+        if feature_id in chain:
+            raise ValueError('Pocket nesting contains a cycle.')
+        chain.add(feature_id)
+        feature_id = parents[feature_id]
+    return len(chain)
+
+
+def plan_pockets(features, setups, face_indices, report):
+    batches = defaultdict(list)
+    parents = {feature['id']: feature.get('pocket', {}).get('parentId') for feature in features}
+    for feature in features:
+        feature_id = feature['id']
+        try:
+            setup = SETUPS[tuple(feature['approach'])]
+            oriented, bounds, _, _ = setups[setup]
+            targets = resolve_feature_faces(feature, face_indices, oriented)
+            if len(targets) != 1:
+                raise ValueError('Pocket CAM requires one selected floor.')
+            face_name, face = targets[0]
+            floor = pocket_floor(face, bounds)
+            cutter = pocket_cutter(face, feature.get('pocket', {}).get('cutterLimit'))
+            batches[(pocket_depth(feature_id, parents), setup, cutter)].append((feature_id, face_name, floor))
+        except (ValueError, RuntimeError) as error:
+            report[feature_id] = f'Skipped: {error}'
+    return batches, parents
+
+
+def generate_pockets(features, setups, face_indices, output, results, report):
+    batches, parents = plan_pockets(features, setups, face_indices, report)
+    completed_ids = set()
+    for stage, ((level, setup, cutter), pockets) in enumerate(sorted(batches.items()), start=1):
+        runnable = []
+        for pocket in pockets:
+            feature_id = pocket[0]
+            parent = parents[feature_id]
+            if parent in parents and parent not in completed_ids:
+                report[feature_id] = f'Skipped: the selected parent {parent} did not generate both passes.'
+            else:
+                runnable.append(pocket)
+        if not runnable:
+            continue
+        oriented, bounds, _, _ = setups[setup]
+        try:
+            rough, finish, completed, skipped = pocket_batch(runnable, oriented, bounds, cutter)
+        except (ValueError, RuntimeError) as error:
+            for feature_id, _, _ in runnable:
+                report[feature_id] = f'Skipped: {error}'
+            continue
+        report.update({feature_id: f'Skipped: {message}' for feature_id, message in skipped.items()})
+        if not completed:
+            continue
+        side = SETUP_NAMES[setup]
+        names = []
+        quantity = f'{len(completed)} ' + ('pocket' if len(completed) == 1 else 'pockets')
+        for number, (phase, code) in enumerate((('Roughing', rough), ('Finishing', finish)), start=1):
+            name = f'{stage:03d}-{number}-{phase.lower()}-{side.lower()}.nc'
+            (output / name).write_text(code, encoding='utf-8')
+            names.append(name)
+            label = f'{stage:03d}.{number} {phase} · {side} · {cutter:g} mm · {quantity}'
+            results.append((name, *setup, label))
+        for feature_id, (rough_floor, floor) in completed.items():
+            report[feature_id] = (f'{names[0]} to Z{rough_floor:.4f}; {names[1]} to Z{floor:.4f} '
+                                  f'({RADIAL_ALLOWANCE:g} mm radial, {rough_floor - floor:.4g} mm axial stock).')
+        completed_ids.update(completed)
+    return completed_ids
+
+
+def generate_drills(features, setups, face_indices, output, results, report):
+    batches = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
+    for feature in features:
+        feature_id = feature['id']
+        setup = SETUPS[tuple(feature['approach'])]
+        oriented, bounds, rotation_x, rotation_y = setups[setup]
+        try:
+            targets = resolve_feature_faces(feature, face_indices, oriented)
+            diameter, top, bottom, location = drill_geometry(
+                oriented, bounds, targets, feature['bore'], rotation_x, rotation_y
+            )
+            through = feature['kind'] == 'through-hole'
+            batches[(setup, diameter)][(through, bottom)][location].append((feature_id, top))
+        except (ValueError, RuntimeError) as error:
+            report[feature_id] = f'Skipped: {error}'
+
+    completed_ids = set()
+    for index, ((setup, diameter), groups) in enumerate(sorted(batches.items()), start=1):
+        oriented, bounds, _, _ = setups[setup]
+        try:
+            program, completed, skipped = drill_program(oriented, bounds, diameter, groups)
+        except (ValueError, RuntimeError) as error:
+            for locations in groups.values():
+                for entries in locations.values():
+                    for feature_id, _ in entries:
+                        report[feature_id] = f'Skipped: {error}'
+            continue
+        report.update({feature_id: f'Skipped: {message}' for feature_id, message in skipped.items()})
+        if not completed:
+            continue
+        side = SETUP_NAMES[setup]
+        name = f'{index:03d}-drilling-{side.lower()}-{diameter:g}mm.nc'
+        (output / name).write_text(program, encoding='utf-8')
+        quantity = f'{len(completed)} ' + ('hole' if len(completed) == 1 else 'holes')
+        label = f'{index:03d} Drilling · {side} · {diameter:g} mm · {quantity}'
+        results.append((name, *setup, label))
+        for feature_id, final_z in completed.items():
+            report[feature_id] = f'{name} to Z{final_z:.4f} mm'
+        completed_ids.update(completed)
+    return completed_ids
+
+
+def main():
+    archive, output, manifest = sys.argv[sys.argv.index('--') + 1:]
+    archive, output = Path(archive), Path(output)
+    request = json.loads(Path(manifest).read_text(encoding='utf-8'))
+    shape, face_ids = Import.readRhino3DM(str(archive))
+    if shape.isNull() or not shape.isValid() or len(shape.Solids) != 1:
+        raise ValueError('The reviewed archive must contain one valid solid.')
+    face_indices = {UUID(value): index for index, value in enumerate(face_ids) if value}
+    if len(face_ids) != len(shape.Faces) or len(face_indices) != sum(bool(value) for value in face_ids):
+        raise ValueError('Archive UUIDs do not uniquely identify the imported faces.')
+
+    features = request['features']
+    setups = {setup: setup_geometry(shape, setup)
+              for setup in {SETUPS[tuple(feature['approach'])] for feature in features}}
+    results, details = [], {}
+    pockets = [feature for feature in features if feature['kind'] == 'pocket']
+    completed = generate_pockets(pockets, setups, face_indices, output, results, details)
+    bores = [feature for feature in features if feature['kind'] != 'pocket']
+    completed.update(generate_drills(bores, setups, face_indices, output, results, details))
+
+    report = [request['label'], 'Work offsets use the reviewed model coordinates.']
+    if pockets:
+        report.append('Within each setup, run the numbered roughing and finishing programs in order.')
+    if bores:
+        report.append('One drilling operation per setup and drill size. Each bore keeps its planned depth.')
+    report.append('')
+    for feature in features:
+        report.append(f'{feature["id"]}: {details[feature["id"]]}')
+        report.extend(f'  {face_id}' for face_id in feature['targetIds'])
+
+    (output / 'cam-report.txt').write_text('\n'.join(report) + '\n', encoding='utf-8')
+    (output / 'programs.tsv').write_text(
+        ''.join(f'{name}\t{x}\t{y}\t{label}\n' for name, x, y, label in results), encoding='utf-8'
+    )
+    if not results:
+        raise ValueError('No selected features produced a CAM program.')
+    (output / 'completed-features.txt').write_text(str(len(completed)) + '\n', encoding='utf-8')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except Exception as error:
+        print(str(error), file=sys.stderr, flush=True)
+        sys.exit(1)
+    sys.exit(0)

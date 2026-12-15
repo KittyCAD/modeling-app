@@ -16,8 +16,17 @@ import type {
   WebSocketRequest,
 } from '@kittycad/lib'
 import type { Artifact, ArtifactGraph } from '@src/lang/wasm'
+import type { KclManager } from '@src/lang/KclManager'
+import type {
+  CamDfmReview,
+  CamDfmSelection,
+  CamFeatureRequest,
+  CamRun,
+} from '@src/lib/cam/types'
+import type { DfmFeatureRequest } from '@src/lib/dfm/featureSelection'
 import { EngineConnectionManagerEvents } from '@src/lib/engineConnection/utils'
 import type { Selections } from '@src/machines/modelingSharedTypes'
+import { createDfmCommands } from '@src/lib/zookeeper/dfmCommands'
 import type { EngineSceneViewExtensionProps } from '@src/registry/contracts/engineScene'
 import { afterEach, expect, test, vi } from 'vitest'
 import { DfmReview } from './DfmReview'
@@ -89,17 +98,19 @@ function renderReview(
     bodies = { 'body-a': 'solid', 'body-b': 'solid' },
     engineInitiallyReady = true,
     prepareZookeeperDraft,
+    runFeatureCam,
   }: {
     graphSelections?: Selections['graphSelections']
     artifactGraph?: ArtifactGraph
     bodies?: Record<string, BodyType>
     engineInitiallyReady?: boolean
+    runFeatureCam?: (request: CamFeatureRequest) => Promise<CamRun>
     prepareZookeeperDraft?: React.ComponentProps<
       typeof DfmReview
     >['prepareZookeeperDraft']
   } = {}
 ) {
-  vi.stubGlobal('electron', { pluginIpc: { invoke } })
+  vi.stubGlobal('electron', { pluginIpc: { invoke }, runFeatureCam })
   let observePick:
     | ((event: { data: QueryEntityTypeWithPoint }) => void)
     | undefined
@@ -117,6 +128,11 @@ function renderReview(
   const isExecutingSignal = signal(false)
   const kclManager = {
     path: '/project/main.kcl',
+    systemDeps: { projectPath: signal('/project') },
+    camRun: signal<CamRun | null>(null),
+    camDfmReview: signal<CamDfmReview | null>(null),
+    camDfmSelection: signal<CamDfmSelection | null>(null),
+    dfmFeatureRequest: signal<DfmFeatureRequest | null>(null),
     execStateSignal: signal({ artifactGraph }),
     engineSceneGenerationSignal: signal(1),
     isExecutingSignal,
@@ -233,6 +249,120 @@ function renderReview(
 afterEach(() => {
   cleanup()
   vi.unstubAllGlobals()
+})
+
+test('runs DfM Review on demand, reveals a requested feature, and selects its live faces', async () => {
+  const invoke = vi.fn().mockResolvedValue(report)
+  const { kclManager, modelingSend } = renderReview(invoke)
+  const dfm = createDfmCommands(() => kclManager as unknown as KclManager)
+  let selected
+  act(() => {
+    selected = dfm.execute({
+      command_id: 'dfm.select_features',
+      arguments: { selector: { ids: ['pocket:1'] } },
+    })
+  })
+  await expect(selected).resolves.toEqual({
+    status: 'selected',
+    ids: ['pocket:1'],
+  })
+  expect(screen.getByRole('tab', { name: 'Features' })).toHaveAttribute(
+    'aria-selected',
+    'true'
+  )
+  expect(
+    screen.getByRole('button', { name: 'Pocket on face 1' })
+  ).toHaveAttribute('aria-pressed', 'true')
+  expect(
+    modelingSend.mock.lastCall?.[0].data.selection.graphSelections
+  ).toEqual([
+    { entityRef: { type: 'face', face_id: floor } },
+    { entityRef: { type: 'face', face_id: wall } },
+  ])
+
+  act(() => {
+    selected = dfm.execute({
+      command_id: 'dfm.select_features',
+      arguments: { selector: { category: 'Pocket' } },
+    })
+  })
+  await expect(selected).resolves.toEqual({
+    status: 'selected',
+    ids: ['pocket:1'],
+  })
+  expect(
+    screen.getByRole('button', { name: 'Pockets and recesses 1' })
+  ).toHaveAttribute('aria-pressed', 'true')
+  expect(invoke).toHaveBeenCalledOnce()
+})
+
+test('asks for a body when a DfM request spans an ambiguous model', async () => {
+  const invoke = vi.fn().mockResolvedValue(report)
+  const { kclManager, modelingSend } = renderReview(invoke, {
+    graphSelections: [],
+  })
+  const dfm = createDfmCommands(() => kclManager as unknown as KclManager)
+  let selected
+  act(() => {
+    selected = dfm.execute({
+      command_id: 'dfm.select_features',
+      arguments: { selector: { category: 'Pocket' } },
+    })
+  })
+  await expect(selected).resolves.toEqual({
+    status: 'unavailable',
+    message: 'Select a body to run reports.',
+  })
+  expect(screen.getByRole('combobox', { name: 'Body' })).toBeVisible()
+  expect(modelingSend).not.toHaveBeenCalled()
+})
+
+test('opens DfM for a CAM program and selects only its linked target faces', async () => {
+  const { kclManager, modelingSend } = renderReview(
+    vi.fn().mockResolvedValue(report)
+  )
+  const rough = {
+    file: '/cam/run/gcode/02-top-rough.nc',
+    name: '02-top-rough.nc',
+  }
+  act(() => {
+    kclManager.camDfmSelection.value = { program: rough }
+  })
+  expect(screen.getByRole('region', { name: 'DfM Review' })).toBeVisible()
+  await screen.findByRole('button', { name: 'Refresh reports' })
+
+  const review = kclManager.camDfmReview.value
+  if (!review) throw new Error('Expected a completed DfM review')
+  act(() => {
+    kclManager.camDfmSelection.value = {
+      program: rough,
+      target: { review, faceIds: [floor] },
+    }
+  })
+  expect(screen.getByText('02-top-rough.nc · pocket:1')).toBeVisible()
+  expect(
+    screen.getByRole('button', { name: 'Pocket on face 1' })
+  ).toHaveAttribute('aria-pressed', 'true')
+  expect(
+    modelingSend.mock.lastCall?.[0].data.selection.graphSelections
+  ).toEqual([{ entityRef: { type: 'face', face_id: floor } }])
+
+  const profile = { file: '/cam/run/gcode/profile.nc', name: 'profile.nc' }
+  act(() => {
+    kclManager.camDfmSelection.value = { program: profile }
+  })
+  expect(screen.queryByText('02-top-rough.nc · pocket:1')).toBeNull()
+  expect(
+    modelingSend.mock.lastCall?.[0].data.selection.graphSelections
+  ).toEqual([])
+  fireEvent.click(screen.getByRole('button', { name: 'Close DfM Review' }))
+  act(() => {
+    kclManager.camDfmSelection.value = {
+      program: profile,
+      target: { review, faceIds: [floor] },
+    }
+  })
+  expect(screen.queryByRole('region', { name: 'DfM Review' })).toBeNull()
 })
 
 test('enables report controls when this scene starts and recovers after reconnect', async () => {
@@ -647,6 +777,62 @@ const groupedReport = {
     coverage: { part_coverage: 'not_evaluated', unclassified_regions: [] },
   },
 } satisfies typeof report
+
+test('generates feature CAM from the selected group using the reviewed archive and UUIDs', async () => {
+  const run = {
+    directory: '/cam/run-1/gcode',
+    programs: [],
+    label: 'Pockets and recesses',
+  }
+  const runFeatureCam = vi.fn().mockResolvedValue(run)
+  const invoke = vi.fn().mockResolvedValue({
+    ...groupedReport,
+    featureReport: {
+      ...groupedReport.featureReport,
+      features: {
+        ...groupedReport.featureReport.features,
+        pockets: {
+          'pocket:1': {
+            floor_face: 1,
+            face_ids: [1, 2],
+            approach_direction: [0, 0, 1],
+          },
+        },
+      },
+    },
+  })
+  const { kclManager } = renderReview(invoke, { runFeatureCam })
+  fireEvent.click(screen.getByRole('button', { name: 'DfM Review' }))
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Pockets and recesses 2' })
+  )
+  expect(screen.getByText('1 of 2 features supported')).toBeInTheDocument()
+  fireEvent.click(screen.getByRole('button', { name: 'Generate CAM' }))
+  await waitFor(() =>
+    expect(kclManager.camRun.value).toEqual({
+      ...run,
+      sourcePath: '/project/main.kcl',
+      projectPath: '/project',
+    })
+  )
+  expect(runFeatureCam).toHaveBeenCalledExactlyOnceWith({
+    archive: 'AQID',
+    label: 'Pockets and recesses',
+    sourcePath: '/project/main.kcl',
+    projectPath: '/project',
+    features: [
+      {
+        id: 'pocket:1',
+        kind: 'pocket',
+        faceIds: [floor, wall],
+        targetIds: [floor],
+        approach: [0, 0, 1],
+      },
+    ],
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Blind holes 1' }))
+  expect(screen.getByRole('button', { name: 'Generate CAM' })).toBeDisabled()
+})
 
 test('focuses a feature group independently from its disclosure and restores the full palette', async () => {
   const user = userEvent.setup()

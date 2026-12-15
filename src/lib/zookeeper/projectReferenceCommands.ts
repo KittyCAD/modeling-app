@@ -17,6 +17,19 @@ import {
 } from '@src/lib/projectSession/projectFiles'
 import { decodeTextFile } from '@src/lib/textFiles'
 import { isRecord } from '@src/lib/utils'
+import {
+  CamCommandError,
+  type CamCommand,
+  type createCamCommands,
+  parseCamCommand,
+} from '@src/lib/zookeeper/camCommands'
+import {
+  type DfmCommand,
+  DfmCommandError,
+  type createDfmCommands,
+  dfmCommandDefinition,
+  parseDfmCommand,
+} from '@src/lib/zookeeper/dfmCommands'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 
@@ -141,19 +154,21 @@ type ClientCommandEnvelope = {
   catalog_revision: number
 }
 
-type ClientCommandRequest = {
-  [Id in CommandId]: ClientCommandEnvelope & {
-    command_id: Id
-    arguments: CommandArgumentsById[Id]
-  }
-}[CommandId]
+type ClientCommandRequest =
+  | (ClientCommandEnvelope & (CamCommand | DfmCommand))
+  | {
+      [Id in CommandId]: ClientCommandEnvelope & {
+        command_id: Id
+        arguments: CommandArgumentsById[Id]
+      }
+    }[CommandId]
 
 type ParsedClientCommand =
   | { status: 'valid'; request: ClientCommandRequest }
   | {
       status: 'invalid'
       request: ClientCommandEnvelope
-      error: ProjectReferenceCommandError
+      error: ProjectReferenceCommandError | CamCommandError
     }
 
 function isSafeRelativePath(path: string): boolean {
@@ -233,6 +248,12 @@ function parseRequest(message: unknown): ParsedClientCommand | undefined {
     error: new ProjectReferenceCommandError(message),
   })
   const args = request.arguments
+  const cam = parseCamCommand(request.command_id, args)
+  if (cam instanceof CamCommandError) return invalid(cam.message)
+  if (cam) return { status: 'valid', request: { ...envelope, ...cam } }
+  const dfm = parseDfmCommand(request.command_id, args)
+  if (dfm instanceof DfmCommandError) return invalid(dfm.message)
+  if (dfm) return { status: 'valid', request: { ...envelope, ...dfm } }
   const offset = positiveOffset(args.offset)
   switch (request.command_id) {
     case 'projects.search':
@@ -303,23 +324,31 @@ function projectIdForRequest(
   request: ClientCommandRequest
 ): string | undefined {
   switch (request.command_id) {
-    case 'projects.search':
-      return undefined
     case 'projects.list_files':
     case 'projects.read_file':
       return request.arguments.project_id
+    case 'projects.search':
+    case 'cam.read_timing':
+    case 'cam.list_programs':
+    case 'cam.inspect_program':
+    case 'cam.generate':
+    case 'dfm.select_features':
+      return undefined
   }
 }
 
 export function createProjectReferenceCommands(deps: {
-  entries: ReadonlySignal<readonly HomeProjectEntry[]>
+  entries?: ReadonlySignal<readonly HomeProjectEntry[]>
   fileOperations: FileOperationsRegistryService
   getApiToken: () => string
+  cam?: ReturnType<typeof createCamCommands>
+  dfm?: ReturnType<typeof createDfmCommands>
 }): ProjectReferenceCommandTransport {
   const projectIds = new Map<string, string>()
   const projectKeys = new Map<string, string>()
   const revision = 1
   let activeSocket: WebSocket | undefined
+  const acceptedRequests = new Set<string>()
   const gitignoreFs = {
     ...fileOperationsGitignoreFs({
       async readFile(path) {
@@ -338,7 +367,11 @@ export function createProjectReferenceCommands(deps: {
         type: 'update_client_command_schema',
         protocol_version: 1,
         revision,
-        commands,
+        commands: [
+          ...(deps.entries ? commands : []),
+          ...(deps.cam?.definitions ?? []),
+          ...(deps.dfm ? [dfmCommandDefinition] : []),
+        ],
       })
     )
   }
@@ -348,7 +381,7 @@ export function createProjectReferenceCommands(deps: {
     if (!key) {
       return undefined
     }
-    return deps.entries.value.find(
+    return deps.entries?.value.find(
       (entry) => entry.id === key && Boolean(entry.localProjectPath)
     )
   }
@@ -356,7 +389,7 @@ export function createProjectReferenceCommands(deps: {
   async function search(args: CommandArgumentsById['projects.search']) {
     const offset = args.offset
     const query = args.query.trim().toLocaleLowerCase()
-    const matches = deps.entries.value.filter(
+    const matches = (deps.entries?.value ?? []).filter(
       (entry) =>
         entry.localProjectPath &&
         (!query ||
@@ -572,6 +605,29 @@ export function createProjectReferenceCommands(deps: {
         return listFiles(parsed.request.arguments)
       case 'projects.read_file':
         return readFile(parsed.request.arguments)
+      case 'dfm.select_features':
+        if (!deps.dfm) {
+          return Promise.reject(
+            new DfmCommandError('DfM Review is unavailable on this desktop.')
+          )
+        }
+        return deps.dfm.execute(parsed.request)
+      case 'cam.read_timing':
+      case 'cam.list_programs':
+      case 'cam.inspect_program':
+      case 'cam.generate':
+        if (
+          !deps.cam?.definitions.some(
+            ({ id }) => id === parsed.request.command_id
+          )
+        ) {
+          return Promise.reject(
+            new CamCommandError(
+              'This CAM command is unavailable on this desktop.'
+            )
+          )
+        }
+        return deps.cam.execute(parsed.request)
     }
   }
 
@@ -598,6 +654,24 @@ export function createProjectReferenceCommands(deps: {
         projectId === undefined
           ? undefined
           : resolveProject(projectId)?.localProjectPath
+      const longRequest =
+        parsed.status === 'valid' &&
+        request.catalog_revision === revision &&
+        ((parsed.request.command_id === 'cam.generate' &&
+          deps.cam?.definitions.some(({ id }) => id === 'cam.generate')) ||
+          (parsed.request.command_id === 'dfm.select_features' && deps.dfm))
+      if (longRequest) {
+        if (acceptedRequests.has(request.request_id)) return true
+        acceptedRequests.add(request.request_id)
+        ws.send(
+          JSON.stringify({
+            type: 'client_command_response',
+            request_id: request.request_id,
+            catalog_revision: request.catalog_revision,
+            status: 'accepted',
+          })
+        )
+      }
       const task = execute(parsed)
       void task.then(
         (result) => {
@@ -651,11 +725,19 @@ export function createProjectReferenceCommands(deps: {
               type: 'client_command_response',
               request_id: request.request_id,
               catalog_revision: request.catalog_revision,
-              status: 'rejected',
+              status: longRequest ? 'failed' : 'rejected',
               error:
-                error instanceof ProjectReferenceCommandError
+                error instanceof ProjectReferenceCommandError ||
+                error instanceof CamCommandError ||
+                error instanceof DfmCommandError
                   ? error.message
-                  : 'Could not access the library project.',
+                  : parsed.status === 'valid' &&
+                      parsed.request.command_id.startsWith('cam.')
+                    ? 'The CAM command failed. Check the model and CAM configuration in Design Studio.'
+                    : parsed.status === 'valid' &&
+                        parsed.request.command_id === 'dfm.select_features'
+                      ? 'Could not open DfM Review or select its features.'
+                      : 'Could not access the library project.',
             })
           )
         }

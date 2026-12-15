@@ -15,6 +15,22 @@ import { getParentAbsolutePath } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
 import { beginProjectThumbnailGeneration } from '@src/lib/projectThumbnailRevision'
 import { reportRejection } from '@src/lib/trap'
+import {
+  CamCommandError,
+  createCamCommands,
+  parseCamGenerationPrompt,
+  parseCamListingPrompt,
+  parseCamTimingPrompt,
+  summarizeCamTiming,
+  summarizeGeneratedCam,
+  summarizeSavedCam,
+} from '@src/lib/zookeeper/camCommands'
+import {
+  DfmCommandError,
+  createDfmCommands,
+  parseDfmPrompt,
+  summarizeDfmResult,
+} from '@src/lib/zookeeper/dfmCommands'
 import { createProjectReferenceCommands } from '@src/lib/zookeeper/projectReferenceCommands'
 import { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
 import {
@@ -258,6 +274,8 @@ class SessionController implements ZookeeperSessionController {
 
   private apiToken: string
   private active = true
+  private readonly cam: ReturnType<typeof createCamCommands>
+  private readonly dfm?: ReturnType<typeof createDfmCommands>
   private readonly projectId: string | undefined
   private projectReference: Project
   private actorSubscription: Subscription | undefined
@@ -316,13 +334,25 @@ class SessionController implements ZookeeperSessionController {
         fileNames: {},
       }
     }
-    const clientCommands = deps.libraryProjects
-      ? createProjectReferenceCommands({
-          entries: deps.libraryProjects,
-          fileOperations: deps.fileOperations,
-          getApiToken: () => this.apiToken,
-        })
-      : undefined
+    if (!deps.background && typeof window !== 'undefined') {
+      const getEditor = () =>
+        (this.active && this.getReadyZdsProject()?.executingEditor.value) ||
+        undefined
+      this.cam = createCamCommands(window.electron, getEditor)
+      if (window.electron && import.meta.env.VITE_ZDS_DFM_RUNNER) {
+        this.dfm = createDfmCommands(getEditor)
+      }
+    }
+    const clientCommands =
+      deps.libraryProjects || this.cam || this.dfm
+        ? createProjectReferenceCommands({
+            entries: deps.libraryProjects,
+            fileOperations: deps.fileOperations,
+            getApiToken: () => this.apiToken,
+            cam: this.cam,
+            dfm: this.dfm,
+          })
+        : undefined
     this.actor = createZookeeperManagerActor(deps.apiToken, clientCommands)
     this.legacyHistory = this.createEditHistory()
     this.legacyFileRequestProcessor = this.createFileRequestProcessor()
@@ -910,6 +940,86 @@ class SessionController implements ZookeeperSessionController {
           editorCode
         )) ||
       (!this.getZdsProject() && message.context !== undefined)
+    const localAction =
+      zdsProject && typeof window !== 'undefined' && window.electron
+        ? (parseDfmPrompt(prompt) ??
+          parseCamTimingPrompt(prompt) ??
+          parseCamListingPrompt(prompt) ??
+          parseCamGenerationPrompt(prompt))
+        : undefined
+    if (localAction) {
+      const snapshot = this.actor.getSnapshot()
+      const conversationId = snapshot.context.conversationId
+      if (
+        !conversationId ||
+        !this.active ||
+        !isCurrent() ||
+        !isValidContext() ||
+        !this.isReadyForPrompt(snapshot) ||
+        (quickConversationId && quickConversationId !== conversationId)
+      )
+        return false
+
+      this.markPendingTurn(snapshot, message)
+      const startedAt = new Date()
+      let answer
+      if (
+        localAction instanceof CamCommandError ||
+        localAction instanceof DfmCommandError
+      ) {
+        answer = localAction.message
+      } else if (localAction.command_id === 'dfm.select_features') {
+        answer = this.dfm
+          ? summarizeDfmResult(await this.dfm.execute(localAction))
+          : 'DfM Review is unavailable in this build of Design Studio.'
+      } else if (
+        attachments.length &&
+        localAction.command_id === 'cam.generate'
+      ) {
+        answer =
+          'Local CAM uses the active model. Send the CAM request without attachments to run it on this model.'
+      } else if (!this.cam) {
+        answer = 'CAM is unavailable in this build of Design Studio.'
+      } else {
+        const generating = localAction.command_id === 'cam.generate'
+        const toastId = generating
+          ? toast.loading('Generating CAM…')
+          : undefined
+        try {
+          const result = await this.cam.execute(localAction)
+          if ('timing' in result) answer = summarizeCamTiming(result)
+          else if ('runs' in result) answer = summarizeSavedCam(result)
+          else if ('programs' in result) answer = summarizeGeneratedCam(result)
+          else answer = 'No CAM programs were found.'
+        } catch (error) {
+          if (!(error instanceof CamCommandError))
+            console.error('Local CAM failed.', error)
+          answer =
+            error instanceof CamCommandError
+              ? error.message
+              : generating
+                ? 'CAM generation failed. Check the CAM export in Design Studio for details.'
+                : 'Could not read the saved CAM files for this project.'
+        } finally {
+          if (toastId) toast.dismiss(toastId)
+        }
+      }
+      if (
+        this.active &&
+        isCurrent() &&
+        this.actor.getSnapshot().context.conversationId === conversationId
+      ) {
+        this.actor.send({
+          type: ZookeeperManagerTransitions.LocalActionComplete,
+          requestId: message.id,
+          conversationId,
+          prompt,
+          answer,
+          startedAt,
+        })
+      }
+      return true
+    }
     let projectFiles: Awaited<ReturnType<typeof collectProjectFiles>>
     let wasmInstance: Awaited<ZookeeperSessionEditor['wasmInstancePromise']>
     try {

@@ -12,7 +12,7 @@ import { contextBridge, ipcRenderer } from 'electron'
 
 import type { Channel } from '@src/channels'
 import type { AutoUpdateDownloadProgress } from '@src/lib/autoUpdate'
-import type { CamRun } from '@src/lib/cam/types'
+import type { CamFaceLink, CamFeatureRequest, CamRun } from '@src/lib/cam/types'
 import {
   ELECTRON_LIFECYCLE_DRAIN_REPORTS_CHANNEL,
   ELECTRON_LIFECYCLE_REPORT_AVAILABLE_CHANNEL,
@@ -35,10 +35,21 @@ const resizeWindow = (width: number, height: number) =>
   ipcRenderer.invoke('app.resizeWindow', [width, height])
 const open = (args: any) => ipcRenderer.invoke('dialog.showOpenDialog', args)
 const save = (args: any) => ipcRenderer.invoke('dialog.showSaveDialog', args)
-const runLocalCam = (step: Uint8Array): Promise<CamRun> =>
-  ipcRenderer.invoke('cam.runLocal', step)
-const listLocalCamRuns = (): Promise<CamRun[]> =>
-  ipcRenderer.invoke('cam.listLocalRuns')
+const runLocalCam = (
+  step: Uint8Array,
+  sourcePath: string,
+  projectPath: string
+): Promise<CamRun> =>
+  ipcRenderer.invoke('cam.runLocal', step, sourcePath, projectPath)
+const runFeatureCam = (request: CamFeatureRequest): Promise<CamRun> =>
+  ipcRenderer.invoke('cam.runFeature', request)
+const linkCamFaces = (
+  directory: string,
+  archive: string
+): Promise<Record<string, CamFaceLink[]>> =>
+  ipcRenderer.invoke('cam.linkFaces', directory, archive)
+const listLocalCamRuns = (projectPath: string): Promise<CamRun[]> =>
+  ipcRenderer.invoke('cam.listLocalRuns', projectPath)
 export const openExternal = (url: unknown) => {
   const allowedURL = getAllowedExternalURL(url)
   if (allowedURL instanceof Error) {
@@ -385,6 +396,8 @@ contextBridge.exposeInMainWorld('electron', {
   openInNewWindow,
   showInFolder,
   runLocalCam: isLinux ? runLocalCam : undefined,
+  runFeatureCam: isLinux ? runFeatureCam : undefined,
+  linkCamFaces: isLinux ? linkCamFaces : undefined,
   listLocalCamRuns: isLinux ? listLocalCamRuns : undefined,
   pluginIpc,
   getPath,
