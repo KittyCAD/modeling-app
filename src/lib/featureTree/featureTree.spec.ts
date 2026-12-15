@@ -56,6 +56,7 @@ function sketchBlockArtifact(id: string, sourceRange: SourceRange): Artifact {
     id,
     planeId: null,
     sketchId: 1,
+    visualEditingDisabled: false,
     codeRef: {
       range: sourceRange,
       nodePath: defaultNodePath(),

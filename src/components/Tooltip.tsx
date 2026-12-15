@@ -32,6 +32,7 @@ export interface TooltipProps extends React.HTMLProps<HTMLDivElement> {
   contentClassName?: string
   wrapperStyle?: React.CSSProperties
   hoverOnly?: boolean
+  keepInViewport?: boolean
   inert?: boolean
 }
 
@@ -109,6 +110,7 @@ export default function Tooltip({
   contentClassName,
   wrapperStyle = {},
   hoverOnly = false,
+  keepInViewport = false,
   inert = true,
   ...rest
 }: TooltipProps) {
@@ -123,9 +125,19 @@ export default function Tooltip({
     }
 
     const updateFallbackPosition = () => {
-      if (tooltip.current && !supportsNativeAnchorPositioning()) {
-        positionTooltipFromTrigger(tooltip.current, parent, position)
+      const element = tooltip.current
+      if (!element) return
+
+      if (keepInViewport || !supportsNativeAnchorPositioning()) {
+        positionTooltipFromTrigger(element, parent, position)
       }
+      if (!keepInViewport) return
+
+      const box = element.getBoundingClientRect()
+      const trigger = parent.getBoundingClientRect()
+      const top = box.top < 0 && position === 'top' ? trigger.bottom : box.top
+      element.style.top = `${Math.max(0, Math.min(top, window.innerHeight - box.height))}px`
+      element.style.left = `${Math.max(0, Math.min(box.left, window.innerWidth - box.width))}px`
     }
 
     const show = () => {
@@ -135,7 +147,7 @@ export default function Tooltip({
       currentTooltip.showPopover({ source: parent })
       updateFallbackPosition()
 
-      if (!supportsNativeAnchorPositioning()) {
+      if (keepInViewport || !supportsNativeAnchorPositioning()) {
         window.addEventListener('resize', updateFallbackPosition)
         window.addEventListener('scroll', updateFallbackPosition, true)
       }
@@ -171,7 +183,7 @@ export default function Tooltip({
       window.removeEventListener('resize', updateFallbackPosition)
       window.removeEventListener('scroll', updateFallbackPosition, true)
     }
-  }, [position])
+  }, [position, keepInViewport])
   return (
     <div
       popover="hint"

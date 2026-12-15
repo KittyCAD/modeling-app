@@ -57,6 +57,7 @@ pub struct Args<Status: ArgsStatus = Desugared> {
     /// If this call happens inside a pipe (|>) expression, this holds the LHS of that |>.
     /// Otherwise it's None.
     pub pipe_value: Option<Arg>,
+    pub(super) trailing_block: Option<Arg>,
     _status: std::marker::PhantomData<Status>,
 }
 
@@ -94,6 +95,7 @@ impl Args<Sugary> {
             node_path,
             ctx,
             pipe_value: exec_state.pipe_value().map(|v| Arg::new(v.clone(), source_range)),
+            trailing_block: None,
             _status: std::marker::PhantomData,
         }
     }
@@ -126,6 +128,7 @@ impl Args<Desugared> {
             node_path,
             ctx,
             pipe_value: None,
+            trailing_block: None,
             _status: std::marker::PhantomData,
         }
     }
@@ -276,7 +279,7 @@ impl FunctionSource {
                     None => "This function".to_owned(),
                 },
                 callsite,
-            );
+            )?;
         }
 
         let args = type_check_params_kw(fn_name.as_deref(), self, args, exec_state)?;
@@ -301,7 +304,7 @@ impl FunctionSource {
                         None => label.to_owned(),
                     },
                     arg.source_range,
-                );
+                )?;
             }
             // `deprecated` deprecates the parameter for all versions, whereas
             // `deprecated_since` only deprecates it at or after a given version.
@@ -607,6 +610,7 @@ fn might_be_legacy_sketch(value: &KclValue) -> bool {
         KclValue::CameraView { .. } => false,
         KclValue::NamedView { .. } => false,
         KclValue::Sheet { .. } => false,
+        KclValue::Block { .. } => false,
         KclValue::Plane { .. } => false,
         KclValue::Face { .. } => false,
         KclValue::BoundedEdge { .. } => false,
@@ -998,6 +1002,7 @@ fn type_check_params_kw(
     exec_state: &mut ExecState,
 ) -> Result<Args<Desugared>, KclError> {
     let fn_name = fn_name.or(args.fn_name.as_deref());
+    let trailing_block = args.trailing_block.take();
     let mut result = Args::new_no_args(
         args.source_range,
         args.node_path.clone(),
@@ -1039,6 +1044,36 @@ fn type_check_params_kw(
     for (l, arg) in labeled_unlabeled {
         let previous = args.labeled.insert(l.unwrap(), arg);
         debug_assert!(previous.is_none());
+    }
+
+    if let Some(block) = trailing_block {
+        let block_type = RuntimeType::Primitive(crate::execution::types::PrimitiveType::Block);
+        let receiver = fn_def.resolved_input_ty.as_ref() == Some(&block_type);
+        let name = if receiver {
+            fn_def.input_arg.as_ref().map(|(name, _)| name)
+        } else {
+            fn_def
+                .active_named_args(exec_state)
+                .find(|(_, param)| param.resolved_ty.as_ref() == Some(&block_type))
+                .map(|(name, _)| name)
+        }
+        .ok_or_else(|| {
+            KclError::new_argument(KclErrorDetails::new(
+                "This function has no parameter of type Block for the trailing block.".to_owned(),
+                vec![block.source_range],
+            ))
+        })?;
+        if args.labeled.contains_key(name) || receiver && (!args.unlabeled.is_empty() || args.pipe_value.is_some()) {
+            return Err(KclError::new_argument(KclErrorDetails::new(
+                format!("Argument `{name}` was supplied twice, including the trailing block."),
+                vec![block.source_range],
+            )));
+        }
+        if receiver {
+            args.unlabeled.push((None, block));
+        } else {
+            args.labeled.insert(name.clone(), block);
+        }
     }
 
     if let Some((name, ty)) = &fn_def.input_arg {
@@ -1098,7 +1133,7 @@ fn type_check_params_kw(
                 }
 
                 let source_range = SourceRange::merge(args.unlabeled.iter().map(|(_, a)| a.source_range));
-                exec_state.warn_experimental("array input arguments", source_range);
+                exec_state.warn_experimental("separate arguments instead of a single array", source_range)?;
                 result.unlabeled = vec![(
                     None,
                     Arg {
@@ -1179,6 +1214,12 @@ fn type_check_params_kw(
                                         "{label} requires {}",
                                         type_err_str(ty, &arg.value, &arg.source_range, exec_state),
                                     );
+                                    if matches!(ty, Type::Named { name } if name.name.name == "Point2d")
+                                        && rty == &RuntimeType::point2d()
+                                        && matches!(arg.value.as_slice(), Some([KclValue::Number { .. }]))
+                                    {
+                                        message.push_str("\nA 2D point needs two coordinates separated by a comma, such as `[0, -5]`.");
+                                    }
                                     if let Some(ty) = e.explicit_coercion {
                                         // TODO if we have access to the AST for the argument we could choose which example to suggest.
                                         message = format!("{message}\n\nYou may need to add information about the type of the argument, for example:\n  using a numeric suffix: `42{ty}`\n  or using type ascription: `foo(): {ty}`");
@@ -1592,6 +1633,7 @@ mod test {
                 node_path: None,
                 ctx: exec_ctxt,
                 pipe_value: None,
+                trailing_block: None,
                 _status: std::marker::PhantomData,
             };
 
@@ -1616,6 +1658,19 @@ msg2 = makeMessage(prefix = 1, suffix = 3)"#;
             err.message(),
             "prefix requires a value with type `string`, but found a value with type `number`.\nThe found value is a number but has incomplete units information. You can probably fix this error by specifying the units using type ascription, e.g., `len: mm` or `(a * b): deg`."
         )
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn single_coordinate_point_argument_suggests_a_comma() {
+        let call = r#"fn echo(at: Point2d) { return at }
+p = echo(at = [0 -5])"#;
+        let hint = "A 2D point needs two coordinates separated by a comma, such as `[0, -5]`.";
+        for (declaration, expect_hint) in [("", true), ("type Point2d = string", false)] {
+            let program = format!("@settings(kclVersion = \"3.0\")\n{declaration}\n{call}");
+            let err = parse_execute(&program).await.unwrap_err();
+            assert!(matches!(&err, KclError::Argument { .. }), "{err:?}");
+            assert_eq!(err.message().ends_with(hint), expect_hint, "{}", err.message());
+        }
     }
 
     const ECHO_STRING: &str = r#"fn echoString(@value: string): any {
