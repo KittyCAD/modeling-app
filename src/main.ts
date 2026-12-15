@@ -1,4 +1,5 @@
 import os from 'node:os'
+import { pathToFileURL } from 'node:url'
 import path from 'path'
 // Some of the following was taken from bits and pieces of the vite-typescript
 // template that ElectronJS provides.
@@ -13,8 +14,10 @@ import {
   dialog,
   ipcMain,
   nativeTheme,
+  net,
   protocol,
   screen,
+  session,
   shell,
 } from 'electron'
 import { autoUpdater as appUpdater } from 'electron-updater'
@@ -26,6 +29,7 @@ import {
 } from 'openid-client'
 
 import fs from 'fs'
+import localModel from '@root/local-modeling-model.json'
 import {
   argvFromYargs,
   getPathOrUrlFromArgs,
@@ -642,6 +646,16 @@ protocol.registerSchemesAsPrivileged([
       stream: true,
     },
   },
+  {
+    scheme: 'zoo-mini-model',
+    privileges: {
+      secure: true,
+      standard: true,
+      supportFetchAPI: true,
+      corsEnabled: true,
+      stream: true,
+    },
+  },
 ])
 
 // This method will be called when Electron has finished
@@ -652,6 +666,31 @@ app.on('ready', (event, data) => {
   if (mainWindow) return
 
   registerFileProtocolCsp()
+  session.defaultSession.protocol.handle('zoo-mini-model', async (request) => {
+    if (
+      request.url !== `zoo-mini-model://bundled/${localModel.filename}` ||
+      request.method !== 'GET'
+    ) {
+      return new Response('Not found', { status: 404 })
+    }
+    const modelPath = app.isPackaged
+      ? path.join(process.resourcesPath, 'models', localModel.filename)
+      : path.resolve(process.cwd(), 'assets', 'models', localModel.filename)
+    if (!fs.existsSync(modelPath)) {
+      return new Response('Bundled model unavailable', { status: 404 })
+    }
+    const fileResponse = await net.fetch(pathToFileURL(modelPath).toString(), {
+      bypassCustomProtocolHandlers: true,
+    })
+    const headers = new Headers(fileResponse.headers)
+    headers.set('Access-Control-Allow-Origin', '*')
+    headers.set('Content-Type', 'application/octet-stream')
+    return new Response(fileResponse.body, {
+      status: fileResponse.status,
+      statusText: fileResponse.statusText,
+      headers,
+    })
+  })
 
   // Create the mainWindow
   mainWindow = createWindow(consumeStartupPathOrUrl())

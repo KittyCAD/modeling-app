@@ -70,6 +70,7 @@ export type CommandBarContext = CommandBarInput & {
   currentArgument?: CommandArgument<unknown> & { name: string }
   argumentsToSubmit: { [x: string]: unknown }
   argumentDrafts: Record<string, string | undefined>
+  programmaticSubmission: boolean
   reviewValidationError?: string
   reviewValidationDetails?: CommandReviewValidationDetails
   machineManager: MachineManager
@@ -91,6 +92,12 @@ export type CommandBarMachineEvent =
     }
   | {
       type: 'Submit command from dialog'
+      data: {
+        argumentsToSubmit: Record<string, unknown>
+      }
+    }
+  | {
+      type: 'Submit command programmatically'
       data: {
         argumentsToSubmit: Record<string, unknown>
       }
@@ -227,6 +234,7 @@ export const commandBarMachine = setup({
     'Clear selected command': assign({
       selectedCommand: undefined,
       argumentDrafts: {},
+      programmaticSubmission: false,
       reviewValidationError: undefined,
       reviewValidationDetails: undefined,
     }),
@@ -337,6 +345,7 @@ export const commandBarMachine = setup({
       currentArgument: undefined,
       argumentsToSubmit: {},
       argumentDrafts: {},
+      programmaticSubmission: false,
       reviewValidationError: undefined,
       reviewValidationDetails: undefined,
     }),
@@ -388,7 +397,10 @@ export const commandBarMachine = setup({
     }),
     'Set arguments to submit': assign({
       argumentsToSubmit: ({ context, event }) => {
-        if (event.type !== 'Submit command from dialog') {
+        if (
+          event.type !== 'Submit command from dialog' &&
+          event.type !== 'Submit command programmatically'
+        ) {
           return context.argumentsToSubmit
         }
         return {
@@ -396,6 +408,11 @@ export const commandBarMachine = setup({
           ...event.data.argumentsToSubmit,
         }
       },
+      programmaticSubmission: ({ event }) =>
+        event.type === 'Submit command programmatically',
+    }),
+    'Clear programmatic submission': assign({
+      programmaticSubmission: false,
     }),
     'Update argument draft': assign({
       argumentDrafts: ({ context, event }) => {
@@ -752,6 +769,7 @@ export const commandBarMachine = setup({
     },
     argumentsToSubmit: {},
     argumentDrafts: {},
+    programmaticSubmission: false,
     reviewValidationError: undefined,
     reviewValidationDetails: undefined,
   }),
@@ -915,17 +933,27 @@ export const commandBarMachine = setup({
           {
             target: 'Gathering arguments',
             guard: 'Has review validation error',
-            actions: ['Set review validation error'],
+            actions: [
+              'Set review validation error',
+              'Clear programmatic submission',
+            ],
           },
           {
             target: 'Closed',
-            actions: ['Execute command', 'Clear selected command'],
+            actions: [
+              'Execute command',
+              'Clear selected command',
+              'Clear programmatic submission',
+            ],
           },
         ],
         onError: [
           {
             target: 'Gathering arguments',
-            actions: ['Set argument validation error'],
+            actions: [
+              'Set argument validation error',
+              'Clear programmatic submission',
+            ],
           },
         ],
       },
@@ -957,8 +985,15 @@ export const commandBarMachine = setup({
       target: '.Checking Arguments for Dialog',
       actions: ['Set arguments to submit', 'Clear current argument'],
     },
-    'Dialog draft changed': {
+    'Submit command programmatically': {
       guard: 'Command uses dialog',
+      target: '.Checking Arguments for Dialog',
+      actions: ['Set arguments to submit', 'Clear current argument'],
+    },
+    'Dialog draft changed': {
+      guard: ({ context }) =>
+        isModelingDialogCommand(context.selectedCommand) &&
+        !context.programmaticSubmission,
       target: '.Gathering arguments',
       actions: ['Clear review validation error'],
     },

@@ -39,6 +39,7 @@ export function MachineModelingView({
   const dialogOpen =
     ownsCommand &&
     !commands.matches('Closed') &&
+    !commands.context.programmaticSubmission &&
     current &&
     isModelingDialogCommand(current)
   const settings = context.settings.current.value

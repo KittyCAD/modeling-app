@@ -453,6 +453,79 @@ describe('commandBarMachine', () => {
       }).start()
     }
 
+    it('keeps a programmatic submission hidden until review validation completes', async () => {
+      let finishReview!: (result: Error | undefined) => void
+      const reviewValidation = vi.fn(
+        () =>
+          new Promise<Error | undefined>((resolve) => {
+            finishReview = resolve
+          })
+      )
+      const command = {
+        ...createDialogCommand('Appearance'),
+        needsReview: true,
+        reviewValidation,
+      } satisfies Command
+      const actor = startActor([command])
+      try {
+        actor.send({ type: 'Open' })
+        actor.send({ type: 'Select command', data: { command } })
+        actor.send({
+          type: 'Submit command programmatically',
+          data: { argumentsToSubmit: { name: 'blue' } },
+        })
+        await vi.waitFor(() => expect(reviewValidation).toHaveBeenCalledOnce())
+        expect(
+          actor.getSnapshot().matches('Checking Arguments for Dialog')
+        ).toBe(true)
+        expect(actor.getSnapshot().context.programmaticSubmission).toBe(true)
+        expect(command.onSubmit).not.toHaveBeenCalled()
+
+        actor.send({ type: 'Dialog draft changed' })
+        expect(
+          actor.getSnapshot().matches('Checking Arguments for Dialog')
+        ).toBe(true)
+
+        finishReview(undefined)
+        await vi.waitFor(() => {
+          expect(actor.getSnapshot().matches('Closed')).toBe(true)
+          expect(command.onSubmit).toHaveBeenCalledExactlyOnceWith({
+            name: 'blue',
+          })
+        })
+        expect(actor.getSnapshot().context.programmaticSubmission).toBe(false)
+      } finally {
+        actor.stop()
+      }
+    })
+
+    it('shows the command for correction when programmatic validation fails', async () => {
+      const command = {
+        ...createDialogCommand('Appearance'),
+        needsReview: true,
+        reviewValidation: async () => new Error('Could not apply blue.'),
+      } satisfies Command
+      const actor = startActor([command])
+      try {
+        actor.send({ type: 'Open' })
+        actor.send({ type: 'Select command', data: { command } })
+        actor.send({
+          type: 'Submit command programmatically',
+          data: { argumentsToSubmit: { name: 'blue' } },
+        })
+        await vi.waitFor(() => {
+          expect(actor.getSnapshot().matches('Gathering arguments')).toBe(true)
+          expect(actor.getSnapshot().context.reviewValidationError).toBe(
+            'Could not apply blue.'
+          )
+        })
+        expect(actor.getSnapshot().context.programmaticSubmission).toBe(false)
+        expect(command.onSubmit).not.toHaveBeenCalled()
+      } finally {
+        actor.stop()
+      }
+    })
+
     it('keeps argument and codemod validation failures editable', async () => {
       const toastError = vi.spyOn(toast, 'error').mockReturnValue('error')
       const validation = vi.fn(async ({ data }: { data: unknown }) =>

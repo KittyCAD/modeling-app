@@ -1,0 +1,6 @@
+Qwen2.5-0.5B-Instruct model weights
+Original model: https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct
+GGUF quantization: https://huggingface.co/bartowski/Qwen2.5-0.5B-Instruct-GGUF
+Packaged file: Qwen2.5-0.5B-Instruct-Q4_K_M.gguf at commit
+41ba88dbac95fed2528c92514c131d73eb5a174b
+License: Apache License 2.0 (see LICENSE.txt)

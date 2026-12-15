@@ -1,15 +1,42 @@
 import { launchApp } from '@src/launchApp'
 import { afterEach, expect, test, vi } from 'vitest'
 
+const authMock = vi.hoisted(() => {
+  let loggedIn = false
+  const listeners = new Set<(value: boolean) => void>()
+  return {
+    isLoggedIn: {
+      peek: () => loggedIn,
+      subscribe: (listener: (value: boolean) => void) => {
+        listeners.add(listener)
+        listener(loggedIn)
+        return () => listeners.delete(listener)
+      },
+    },
+    setLoggedIn: (value: boolean) => {
+      loggedIn = value
+      for (const listener of listeners) listener(value)
+    },
+    reset: () => {
+      loggedIn = false
+      listeners.clear()
+    },
+  }
+})
+const preloadMini = vi.hoisted(() => vi.fn().mockResolvedValue(undefined))
+
 vi.mock('@src/AppState', () => ({ AppStreamProvider: () => null }))
 vi.mock('@src/Router', () => ({ Router: () => null }))
 vi.mock('@src/components/AppToaster', () => ({ AppToaster: () => null }))
 vi.mock('@src/lib/boot', () => ({
   AppContext: { Provider: () => null },
   app: {
-    auth: { isLoggedIn: false },
+    auth: { isLoggedIn: authMock.isLoggedIn },
     singletons: { kclManager: { wasmInstancePromise: new Promise(() => {}) } },
   },
+}))
+vi.mock('@src/lib/localModeling/command', () => ({
+  preloadLocalModelingCommand: preloadMini,
 }))
 vi.mock('@src/lib/commandBarConfigs/applicationCommandConfig', () => ({
   createApplicationCommands: vi.fn(),
@@ -29,6 +56,8 @@ afterEach(() => {
   Object.defineProperties(Node.prototype, original)
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  authMock.reset()
+  preloadMini.mockClear()
 })
 
 test('web startup tolerates text moved by a browser translator', () => {
@@ -60,4 +89,23 @@ test('desktop startup preserves the native DOM methods', () => {
   expect(
     Object.getOwnPropertyDescriptor(Node.prototype, 'insertBefore')
   ).toEqual(original.insertBefore)
+})
+
+test('preloads the mini model after sign-in, before the first prompt', async () => {
+  vi.stubGlobal('electron', {
+    onUpdateChecking: vi.fn(),
+    onUpdateNotAvailable: vi.fn(),
+    onUpdateDownloadStart: vi.fn(),
+    onUpdateDownloadProgress: vi.fn(),
+    onUpdateError: vi.fn(),
+    onUpdateDownloaded: vi.fn(),
+  })
+  launchApp({ render: vi.fn(), unmount: vi.fn() })
+  expect(preloadMini).not.toHaveBeenCalled()
+
+  authMock.setLoggedIn(true)
+  await vi.waitFor(() => expect(preloadMini).toHaveBeenCalledOnce())
+  authMock.setLoggedIn(false)
+  authMock.setLoggedIn(true)
+  expect(preloadMini).toHaveBeenCalledOnce()
 })

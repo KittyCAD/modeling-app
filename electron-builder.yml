@@ -10,6 +10,12 @@ files:
 extraResources:
   - from: assets/icon.png
     to: icon.png
+  - from: assets/models
+    to: models
+  - from: assets/qwen-model-LICENSE.txt
+    to: models/LICENSE.txt
+  - from: assets/qwen-model-NOTICE.txt
+    to: models/NOTICE.txt
 mac:
   category: public.app-category.developer-tools
   artifactName: "${productName}-${version}-universal-${os}.${ext}"

@@ -60,7 +60,7 @@ export default defineConfig((env) => {
       nodePolyfills({
         include: ['path'],
       }),
-      indexHtmlCsp(mode !== 'development'),
+      indexHtmlCsp(mode !== 'development', ['zoo-mini-model:']),
       viteTsconfigPaths(),
       lezer(),
       // Needed for electron-builder (in npm run tronb:vite scripts)

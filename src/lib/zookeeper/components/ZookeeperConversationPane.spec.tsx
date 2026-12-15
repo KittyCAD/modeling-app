@@ -3,8 +3,22 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: observe query cleanup in the legacy prompt flow (useLocation).
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import type * as LocalModelingCommandModule from '@src/lib/localModeling/command'
 
 const conversationRender = vi.hoisted(() => vi.fn())
+const suggestLocalModelingCommand = vi.hoisted(() => vi.fn())
+const applyLocalModelingSuggestion = vi.hoisted(() => vi.fn())
+
+vi.mock('@src/lib/localModeling/command', async (importOriginal) => ({
+  ...(await importOriginal<typeof LocalModelingCommandModule>()),
+  suggestLocalModelingCommand,
+}))
+
+vi.mock('@src/lib/localModeling/apply', () => ({
+  applyLocalModelingSuggestion,
+}))
+
+vi.mock('@src/lib/isDesktop', () => ({ isDesktop: () => true }))
 
 vi.mock('@src/lib/zookeeper/components/ZookeeperConversation', () => ({
   ZookeeperConversation: (props: ZookeeperConversationProps) => {
@@ -28,6 +42,7 @@ import type {
   MlCopilotModeOption,
   ZookeeperAttachmentFetchState,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
+import { localModelingReadinessSignal } from '@src/lib/localModeling/readiness'
 import {
   ZookeeperManagerStates,
   ZookeeperManagerTransitions,
@@ -200,6 +215,8 @@ const createPaneProps = (
     graphSelections: [],
     otherSelections: [],
   },
+  getCurrentCode: () => 'current code',
+  getCurrentFilePath: () => '/project/main.kcl',
   zookeeperMode: {
     project: undefined,
     user: undefined,
@@ -218,9 +235,418 @@ const LocationProbe = () => {
 
 beforeEach(() => {
   conversationRender.mockClear()
+  suggestLocalModelingCommand.mockReset()
+  applyLocalModelingSuggestion.mockReset()
+  localModelingReadinessSignal.value = { status: 'idle' }
 })
 
 describe('ZookeeperConversationPane', () => {
+  test('sends ordinary prompts to Zookeeper unchanged', () => {
+    const fake = createFakeController()
+    render(
+      <MemoryRouter>
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </MemoryRouter>
+    )
+
+    act(() =>
+      latestConversationProps().onProcess('Round this edge by 2 mm', 'auto', [])
+    )
+    expect(fake.sendOrQueue).toHaveBeenCalledWith(
+      'Round this edge by 2 mm',
+      'auto',
+      []
+    )
+    expect(suggestLocalModelingCommand).not.toHaveBeenCalled()
+  })
+
+  test('routes an unprefixed supported request through the local command', async () => {
+    vi.stubEnv('MODE', 'development')
+    localModelingReadinessSignal.value = { status: 'ready' }
+    try {
+      suggestLocalModelingCommand.mockResolvedValue({
+        status: 'suggested',
+        suggestion: {
+          command: 'Fillet',
+          argument: 'radius',
+          expression: '2mm',
+          scope: 'selected',
+        },
+      })
+      applyLocalModelingSuggestion.mockResolvedValue({ status: 'submitted' })
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              selectionRanges: {
+                graphSelections: [{ engineEntityId: 'selected-edge' }],
+                otherSelections: [],
+              },
+            })}
+          />
+        </MemoryRouter>
+      )
+      act(() =>
+        latestConversationProps().onProcess(
+          'Round this edge by 2 mm',
+          'auto',
+          []
+        )
+      )
+      await waitFor(() =>
+        expect(latestConversationProps().localModelingState).toMatchObject({
+          status: 'complete',
+          application: { status: 'submitted' },
+        })
+      )
+      expect(fake.sendOrQueue).not.toHaveBeenCalled()
+      expect(suggestLocalModelingCommand).toHaveBeenCalledWith(
+        'Round this edge by 2 mm',
+        expect.any(AbortSignal),
+        expect.any(Function)
+      )
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('routes whole-model color without a selection through mini', async () => {
+    vi.stubEnv('MODE', 'development')
+    localModelingReadinessSignal.value = { status: 'ready' }
+    try {
+      suggestLocalModelingCommand.mockResolvedValue({
+        status: 'suggested',
+        suggestion: {
+          command: 'Appearance',
+          argument: 'color',
+          expression: '#0000FF',
+          scope: 'model',
+        },
+      })
+      applyLocalModelingSuggestion.mockResolvedValue({ status: 'submitted' })
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+        </MemoryRouter>
+      )
+      act(() =>
+        latestConversationProps().onProcess(
+          'Change the colour of this model to blue',
+          'auto',
+          []
+        )
+      )
+      await waitFor(() =>
+        expect(applyLocalModelingSuggestion).toHaveBeenCalledWith(
+          {
+            command: 'Appearance',
+            argument: 'color',
+            expression: '#0000FF',
+            scope: 'model',
+          },
+          { graphSelections: [], otherSelections: [] },
+          expect.any(AbortSignal),
+          expect.any(Function)
+        )
+      )
+      expect(fake.sendOrQueue).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('forwards an unsupported unprefixed request once with its mode', async () => {
+    vi.stubEnv('MODE', 'development')
+    localModelingReadinessSignal.value = { status: 'ready' }
+    try {
+      suggestLocalModelingCommand.mockResolvedValue({
+        status: 'unsupported',
+        reason: 'Unsupported request.',
+      })
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              selectionRanges: {
+                graphSelections: [{ engineEntityId: 'selected-edge' }],
+                otherSelections: [],
+              },
+            })}
+          />
+        </MemoryRouter>
+      )
+      act(() =>
+        latestConversationProps().onProcess(
+          'Round this edge by 2 mm',
+          'deep',
+          []
+        )
+      )
+      await waitFor(() =>
+        expect(fake.sendOrQueue).toHaveBeenCalledExactlyOnceWith(
+          'Round this edge by 2 mm',
+          'deep',
+          []
+        )
+      )
+      expect(latestConversationProps().localModelingState).toBeUndefined()
+      expect(applyLocalModelingSuggestion).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('does not forward an unsupported request after the file changes', async () => {
+    vi.stubEnv('MODE', 'development')
+    localModelingReadinessSignal.value = { status: 'ready' }
+    try {
+      let finishSuggestion: (value: unknown) => void = () => {}
+      suggestLocalModelingCommand.mockReturnValue(
+        new Promise((resolve) => {
+          finishSuggestion = resolve
+        })
+      )
+      let activeFile = '/project/main.kcl'
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              selectionRanges: {
+                graphSelections: [{ engineEntityId: 'selected-edge' }],
+                otherSelections: [],
+              },
+            })}
+            getCurrentFilePath={() => activeFile}
+          />
+        </MemoryRouter>
+      )
+      act(() =>
+        latestConversationProps().onProcess(
+          'Round this edge by 2 mm',
+          'auto',
+          []
+        )
+      )
+      await waitFor(() =>
+        expect(suggestLocalModelingCommand).toHaveBeenCalled()
+      )
+      activeFile = '/project/other.kcl'
+      await act(async () => {
+        finishSuggestion({
+          status: 'unsupported',
+          reason: 'Unsupported request.',
+        })
+      })
+      expect(fake.sendOrQueue).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('routes mini-prefixed prompts to the local suggestion path', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      applyLocalModelingSuggestion.mockResolvedValue({
+        status: 'needs-selection',
+        reason: 'Select the edges to use, then retry or open the command.',
+      })
+      suggestLocalModelingCommand.mockResolvedValue({
+        status: 'suggested',
+        suggestion: {
+          command: 'Fillet',
+          argument: 'radius',
+          expression: '2mm',
+          scope: 'selected',
+        },
+      })
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+        </MemoryRouter>
+      )
+
+      act(() =>
+        latestConversationProps().onProcess(
+          'mini: Round this edge by 2 mm',
+          'auto',
+          []
+        )
+      )
+      await waitFor(() => {
+        expect(latestConversationProps().localModelingState).toEqual({
+          status: 'complete',
+          request: 'Round this edge by 2 mm',
+          result: {
+            status: 'suggested',
+            suggestion: {
+              command: 'Fillet',
+              argument: 'radius',
+              expression: '2mm',
+              scope: 'selected',
+            },
+          },
+          application: {
+            status: 'needs-selection',
+            reason: 'Select the edges to use, then retry or open the command.',
+          },
+        })
+      })
+      expect(suggestLocalModelingCommand).toHaveBeenCalledWith(
+        'Round this edge by 2 mm',
+        expect.any(AbortSignal),
+        expect.any(Function)
+      )
+      expect(fake.sendOrQueue).not.toHaveBeenCalled()
+      expect(applyLocalModelingSuggestion).toHaveBeenCalledWith(
+        {
+          command: 'Fillet',
+          argument: 'radius',
+          expression: '2mm',
+          scope: 'selected',
+        },
+        { graphSelections: [], otherSelections: [] },
+        expect.any(AbortSignal),
+        expect.any(Function)
+      )
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('does not apply a mini command after the selection changes', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      let finishSuggestion: (value: unknown) => void = () => {}
+      suggestLocalModelingCommand.mockReturnValue(
+        new Promise((resolve) => {
+          finishSuggestion = resolve
+        })
+      )
+      applyLocalModelingSuggestion.mockImplementation(
+        async (_suggestion, _selection, _signal, getContextChange) =>
+          getContextChange() === 'selection'
+            ? {
+                status: 'unavailable',
+                reason:
+                  'The selection changed while this request was running. Send it again.',
+              }
+            : { status: 'submitted' }
+      )
+      const fake = createFakeController()
+      const props = createPaneProps(fake.controller)
+      const { rerender } = render(
+        <MemoryRouter>
+          <ZookeeperConversationPane {...props} />
+        </MemoryRouter>
+      )
+
+      act(() =>
+        latestConversationProps().onProcess(
+          'mini: Round this edge by 2 mm',
+          'auto',
+          []
+        )
+      )
+      rerender(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...props}
+            selectionRanges={{
+              graphSelections: [{ engineEntityId: 'changed-selection' }],
+              otherSelections: [],
+            }}
+          />
+        </MemoryRouter>
+      )
+      await act(async () => {
+        finishSuggestion({
+          status: 'suggested',
+          suggestion: {
+            command: 'Fillet',
+            argument: 'radius',
+            expression: '2mm',
+            scope: 'selected',
+          },
+        })
+      })
+      await waitFor(() => {
+        expect(latestConversationProps().localModelingState).toMatchObject({
+          status: 'complete',
+          application: { status: 'unavailable' },
+        })
+      })
+      expect(applyLocalModelingSuggestion.mock.calls[0][3]()).toBe('selection')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('does not apply a mini command after the active file changes', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      let finishSuggestion: (value: unknown) => void = () => {}
+      suggestLocalModelingCommand.mockReturnValue(
+        new Promise((resolve) => {
+          finishSuggestion = resolve
+        })
+      )
+      applyLocalModelingSuggestion.mockImplementation(
+        async (_suggestion, _selection, _signal, getContextChange) =>
+          getContextChange() === 'file'
+            ? {
+                status: 'unavailable',
+                reason:
+                  'The active file changed while this request was running. Send it again.',
+              }
+            : { status: 'submitted' }
+      )
+      let activeFile = '/project/main.kcl'
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller)}
+            getCurrentFilePath={() => activeFile}
+          />
+        </MemoryRouter>
+      )
+
+      act(() =>
+        latestConversationProps().onProcess(
+          'mini: Round this edge by 2 mm',
+          'auto',
+          []
+        )
+      )
+      activeFile = '/project/other.kcl'
+      await act(async () => {
+        finishSuggestion({
+          status: 'suggested',
+          suggestion: {
+            command: 'Fillet',
+            argument: 'radius',
+            expression: '2mm',
+            scope: 'selected',
+          },
+        })
+      })
+      await waitFor(() => {
+        expect(latestConversationProps().localModelingState).toMatchObject({
+          status: 'complete',
+          application: { status: 'unavailable' },
+        })
+      })
+      expect(applyLocalModelingSuggestion.mock.calls[0][3]()).toBe('file')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   test('maps history paging state and delegates page requests to the actor', () => {
     const fake = createFakeController({
       actorContext: {
