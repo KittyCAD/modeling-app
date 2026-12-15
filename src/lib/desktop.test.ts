@@ -44,7 +44,7 @@ describe('createNewProjectDirectory', () => {
     createdProjectDirectoryPaths.length = 0
   })
 
-  it('creates project metadata and a default artifact ignore rule for new projects', async () => {
+  it('creates project.toml title metadata for new projects', async () => {
     const projectDirectoryPath = createTempDirectoryPath()
     createdProjectDirectoryPaths.push(projectDirectoryPath)
 
@@ -70,11 +70,6 @@ describe('createNewProjectDirectory', () => {
     expect(project.title).toBe('Human Project')
     expect(projectToml).toContain('default_file = "main.kcl"')
     expect(projectToml).toContain('title = "Human Project"')
-    expect(
-      await fsZds.readFile(fsZds.join(project.path, '.gitignore'), {
-        encoding: 'utf-8',
-      })
-    ).toBe('.zoo/artifacts\n')
   })
 
   it('can create project directories with separate project titles', async () => {
@@ -338,12 +333,7 @@ describe('createNewProjectDirectory', () => {
 
 it('writes a current local thumbnail without replacing existing Git ignore rules', async () => {
   const projectPath = createTempDirectoryPath()
-  const thumbnail = fsZds.join(
-    projectPath,
-    '.zoo',
-    'artifacts',
-    'thumbnail.png'
-  )
+  const thumbnail = fsZds.join(projectPath, 'thumbnail.png')
   const gitignore = fsZds.join(projectPath, '.gitignore')
   const bytes = new Uint8Array([1, 2, 3])
   await fsZds.mkdir(projectPath)
@@ -356,7 +346,7 @@ it('writes a current local thumbnail without replacing existing Git ignore rules
       isCurrent
     )
     expect(await fsZds.readFile(gitignore, { encoding: 'utf-8' })).toBe(
-      '.zoo/artifacts\n'
+      'thumbnail.png\n'
     )
     expect(await testFileOperations.exists(thumbnail)).toBe(false)
     expect(projectThumbnailRevision(projectPath)).toBeUndefined()

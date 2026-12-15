@@ -7,10 +7,7 @@ import {
   unwrapProjectZip,
 } from '@src/lib/cloudProjects/runtime/archiveContents'
 import { CLOUD_DIRECTORIES_FILE } from '@src/lib/cloudProjects/runtime/directories'
-import {
-  isExcludedProjectPath,
-  isProjectArtifactPath,
-} from '@src/lib/cloudProjects/runtime/paths'
+import { isExcludedProjectPath } from '@src/lib/cloudProjects/runtime/paths'
 import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import { readDroppedDirectoryEntries } from '@src/lib/fileSystem/readDroppedDirectoryEntries'
 import {
@@ -62,15 +59,14 @@ async function* walkDroppedProject(
   root: string
 ): AsyncGenerator<{ relativePath: string; file: File }> {
   for await (const entry of readDroppedDirectoryEntries(directory)) {
-    const relativePath = entry.fullPath.slice(root.length + 1)
-    if (isExcludedProjectPath(relativePath)) continue
+    if (isExcludedProjectPath(entry.name)) continue
     if (entry.isDirectory) {
       yield* walkDroppedProject(entry as FileSystemDirectoryEntry, root)
     } else if (entry.isFile) {
       const file = await new Promise<File>((resolve, reject) =>
         (entry as FileSystemFileEntry).file(resolve, reject)
       )
-      yield { relativePath, file }
+      yield { relativePath: entry.fullPath.slice(root.length + 1), file }
     }
   }
 }
@@ -168,7 +164,6 @@ export async function readProjectImport(source: ProjectImportSource) {
   if (contents instanceof Error) return contents
   const files = contents.filter(
     ({ relativePath }) =>
-      !isProjectArtifactPath(relativePath) &&
       relativePath !== CLOUD_DIRECTORIES_FILE &&
       !relativePath.startsWith(`${CLOUD_DIRECTORIES_FILE}/`)
   )

@@ -1,7 +1,6 @@
 import type { ExecState } from '@src/lang/wasm'
 import {
   isExcludedProjectPath,
-  isProjectArtifactPath,
   normalizeRelativePath as normalizeUploadRelativePath,
 } from '@src/lib/cloudProjects/runtime/paths'
 import type { ProjectArchiveFile } from '@src/lib/cloudProjects/runtime/types'
@@ -75,7 +74,6 @@ export async function walkProjectFiles(
       }
       const path = fsZds.join(directory, entry)
       const relativePath = normalize(fsZds.relative(projectRoot, path))
-      if (isProjectArtifactPath(relativePath)) continue
       let isDirectory: boolean
       try {
         const stat = await fileOperations.stat(path, {

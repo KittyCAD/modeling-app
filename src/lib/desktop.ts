@@ -19,10 +19,9 @@ import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   ENVIRONMENT_CONFIGURATION_FOLDER,
   ENVIRONMENT_FILE_NAME,
-  LOCAL_PROJECT_THUMBNAIL_PATH,
-  PROJECT_ARTIFACTS_DIR,
   PROJECT_ENTRYPOINT,
   PROJECT_FOLDER,
+  PROJECT_IMAGE_NAME,
   PROJECT_SETTINGS_FILE_NAME,
   SETTINGS_FILE_NAME,
   TELEMETRY_FILE_NAME,
@@ -288,19 +287,6 @@ export async function mkdirOrNOOP(
   return directoryPath
 }
 
-async function ensureProjectArtifactsGitignore(
-  fileOperations: FileOperationsRegistryService,
-  projectPath: string
-) {
-  const path = fsZds.join(projectPath, '.gitignore')
-  if (await fileOperations.exists(path)) return
-  try {
-    await fileOperations.createFile(path, `${PROJECT_ARTIFACTS_DIR}\n`)
-  } catch (error) {
-    if (!(error instanceof FileAlreadyExists)) return Promise.reject(error)
-  }
-}
-
 export async function createNewProjectDirectory(
   fileOperations: FileOperationsRegistryService,
   projectName: string,
@@ -371,9 +357,6 @@ export async function createNewProjectDirectory(
     defaultFile: kclFileName,
     readExistingProjectToml: !projectDirectoryCreated,
   })
-  if (projectDirectoryCreated) {
-    await ensureProjectArtifactsGitignore(fileOperations, projectDir)
-  }
   let metadata: FileMetadata | null = null
   try {
     metadata = convertFileStatToFileMetadata(
@@ -1388,10 +1371,16 @@ export async function writeProjectThumbnailFile(
   isCurrent?: () => boolean
 ): Promise<void> {
   if (isCurrent?.() === false || isCloudProjectPath(projectPath)) return
-  const path = fsZds.join(projectPath, LOCAL_PROJECT_THUMBNAIL_PATH)
+  const path = fsZds.join(projectPath, PROJECT_IMAGE_NAME)
   await assertProjectPathWithoutSymlinks(fileOperations, projectPath, path)
-  await ensureDirectory(fileOperations, fsZds.dirname(path))
-  await ensureProjectArtifactsGitignore(fileOperations, projectPath)
+  const gitignorePath = fsZds.join(projectPath, '.gitignore')
+  if (!(await fileOperations.exists(gitignorePath))) {
+    try {
+      await fileOperations.createFile(gitignorePath, `${PROJECT_IMAGE_NAME}\n`)
+    } catch (error) {
+      if (!(error instanceof FileAlreadyExists)) return Promise.reject(error)
+    }
+  }
   if (isCurrent?.() === false) return
   await fileOperations.writeFile(path, bytes)
   markProjectThumbnailWritten(projectPath)
