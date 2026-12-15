@@ -37,7 +37,7 @@ Vercel branch preview starts fetching the same model after sign-in and caches it
 in the browser's Origin Private File System. A fresh browser must still
 transfer ~398 MB once. Production web does not enable this pilot. Inference
 runs locally in Wllama's CPU WebAssembly worker and makes no model API request.
-The panel displays preparation progress and offers a retry if loading fails.
+The panel shows `Mini ready` after loading and offers a retry if loading fails.
 
 ## Evaluation and testing
 
