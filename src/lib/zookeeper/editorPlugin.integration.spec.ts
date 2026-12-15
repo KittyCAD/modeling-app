@@ -10,6 +10,7 @@ import {
   type ZookeeperEditPatch,
   zookeeperEditPatchHistoryEvent,
 } from '@src/lib/zookeeper/editorPlugin'
+import { updateZooKeeperProjectActivity } from '@src/lib/zookeeper/zookeeperPromptState'
 import { createTestWasmRegistryItem } from '@src/unitTestUtils'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { applyPatch, createTwoFilesPatch, parsePatch } from 'diff'
@@ -48,6 +49,35 @@ afterEach(async () => {
 })
 
 describe('Zookeeper project history integration', () => {
+  it('accepts the ZooKeeper patch while rejecting manual and programmatic edits', async () => {
+    const currentBefore = 'width = 1\n'
+    const currentAfter = 'width = 2\n'
+    const harness = await createProjectHarness({ 'main.kcl': currentBefore })
+    const { kclManager, projectPath } = harness
+    updateZooKeeperProjectActivity(projectPath, true)
+    try {
+      dispatchEditorEdit(kclManager, 'width = 3\n')
+      kclManager.updateCodeEditor('width = 4\n')
+      expect(kclManager.code).toBe(currentBefore)
+      await applyRecordedZookeeperAction(harness, {
+        currentBefore,
+        currentAfter,
+        patch: {
+          run_id: 'locked-edit',
+          changed_files: [
+            modifiedFile('main.kcl', currentBefore, currentAfter),
+          ],
+        },
+      })
+      expect(kclManager.code).toBe(currentAfter)
+    } finally {
+      updateZooKeeperProjectActivity(projectPath, false)
+    }
+    kclManager.undo()
+    await waitForHistoryIdle(kclManager)
+    expect(kclManager.code).toBe(currentBefore)
+  })
+
   it('cycles multiple manual edits without changing sibling files', async () => {
     const harness = await createProjectHarness({
       'main.kcl': 'value = 0\n',

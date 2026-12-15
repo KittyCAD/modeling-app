@@ -1232,9 +1232,10 @@ class SessionController implements ZookeeperSessionController {
   }
 
   private syncEditingLock() {
+    const { awaitingResponse, setupFailed } = this.actor.getSnapshot().context
     const locked =
       this.active &&
-      (this.wasPromptRunning ||
+      ((awaitingResponse && !setupFailed) ||
         Boolean(this.cloudRefreshQueue) ||
         this.legacyFileRequestProcessor.hasPendingRequests)
     if (locked === this.editingLocked) return

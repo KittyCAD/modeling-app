@@ -401,6 +401,7 @@ export class ZookeeperFileRequestProcessor {
             kclManager.code !== activeFileOutput.requestedCode
           ) {
             kclManager.updateCodeEditor(activeFileOutput.requestedCode, {
+              fromZooKeeper: true,
               shouldAddToHistory: false,
               shouldClearHistory: !shouldRecordHistory,
               shouldExecute: false,

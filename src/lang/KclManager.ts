@@ -244,6 +244,7 @@ interface EditorFileSaveSnapshot extends EditorFileSave {
 }
 
 type UpdateCodeEditorOptions = {
+  fromZooKeeper?: boolean
   shouldExecute: boolean
   shouldSyncRust: boolean
   shouldClearHistory: boolean
@@ -1951,13 +1952,15 @@ export class KclManager extends File {
       baseEditorExtensions(),
       this.storageReadOnlyCompartment.of([]),
       EditorState.transactionFilter.of((transaction) => {
+        if (!transaction.docChanged) return transaction
+        const external = transaction.annotation(updateOutsideEditorEvent.type)
+        if (!external && this.isProjectEditingLocked()) return []
         const loadingContents =
-          transaction.annotation(updateOutsideEditorEvent.type) &&
+          external &&
           transaction.effects.some(
             (effect) => effect.is(requestWriteToFile) && !effect.value
           )
-        return transaction.docChanged &&
-          this.storage?.writeAvailability.peek().writable === false &&
+        return this.storage?.writeAvailability.peek().writable === false &&
           !loadingContents
           ? []
           : transaction
@@ -3602,6 +3605,7 @@ export class KclManager extends File {
     this.updateCodeEditor(
       code,
       {
+        fromZooKeeper: true,
         shouldAddToHistory: true,
         shouldClearHistory: false,
         shouldExecute: true,
@@ -4090,7 +4094,8 @@ export class KclManager extends File {
     )
     if (
       resolvedOptions.shouldWriteToDisk &&
-      this.storage?.writeAvailability.peek().writable === false
+      (this.storage?.writeAvailability.peek().writable === false ||
+        (!resolvedOptions.fromZooKeeper && this.isProjectEditingLocked()))
     )
       return
 

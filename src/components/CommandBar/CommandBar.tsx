@@ -32,6 +32,9 @@ export const CommandBar = () => {
   const commandScopes = registry.optional(commandScopeService)
   const commandBarState = cmd.useState()
   const isCommandBarOpen = !commandBarState.matches('Closed')
+  useEffect(() => {
+    if (editingLocked && isCommandBarOpen) cmd.send({ type: 'Close' })
+  }, [cmd, editingLocked, isCommandBarOpen])
   const [modalCommandBarHost, setModalCommandBarHost] =
     useState<HTMLElement | null>(null)
   const [commandPaletteSession, setCommandPaletteSession] = useState(() => ({

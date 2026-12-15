@@ -1368,3 +1368,79 @@ test(
     expect(remote.uploads).toHaveLength(initialUploads)
   }
 )
+
+test(
+  'ZooKeeper locks editing across file navigation until the turn ends',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ context, page }, testInfo) => {
+    await mockClientErrorReports(context)
+    const remote = await mockCloudStorage(context)
+    remote.project.files['part.kcl'] =
+      '@settings(kclVersion = 3.0)\ncolor = "#ff00ff"\n'
+    let finish: () => void = () => {
+      throw new Error('No prompt received')
+    }
+    await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
+      socket.onMessage((message) => {
+        const request =
+          typeof message === 'string' ? JSON.parse(message) : decode(message)
+        if (request.type === 'list_modes') {
+          socket.send(
+            JSON.stringify({
+              conversation_id: {
+                conversation_id: '12902000-0000-4000-8000-000000000092',
+              },
+            })
+          )
+        }
+        if (request.type === 'ping') socket.send('{"pong":{}}')
+        if (request.type === 'user')
+          finish = () =>
+            socket.send('{"end_of_stream":{"whole_response":"Done"}}')
+      })
+    })
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto(
+      '/file/' + encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)
+    )
+    await expect(page.getByTestId('stream')).toBeVisible({ timeout: 30000 })
+    await openLayoutPanes(page, DefaultLayoutPaneID.Zookeeper)
+    await page
+      .getByTestId('ml-ephant-conversation-input')
+      .fill('Describe this project')
+    await page.getByTestId('ml-ephant-conversation-input-button').click()
+    const banner = page
+      .getByRole('status')
+      .filter({ hasText: 'Read only while ZooKeeper is working' })
+    await expect(banner).toBeVisible()
+    await openLayoutPanes(page, DefaultLayoutPaneID.Files)
+    await page.getByText('part.kcl', { exact: true }).first().click()
+    await expect(page).toHaveURL(/part\.kcl/)
+    await openLayoutPanes(page, DefaultLayoutPaneID.Code)
+    const picker = page.locator('.cm-content input[type=color]').first()
+    await expect(picker).toBeDisabled()
+    await expect(
+      page.locator('.cm-content:has(input[type=color])')
+    ).toHaveAttribute('contenteditable', 'false')
+    await expect(page.getByTestId('units-menu')).toBeDisabled()
+    await banner.click()
+    await page.keyboard.press('s')
+    await page.keyboard.press('ControlOrMeta+k')
+    finish()
+    await expect(banner).toBeHidden()
+    await expect(picker).toBeEnabled()
+    await expect(page.getByTestId('units-menu')).toBeEnabled()
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          window.app.commands.actor.getSnapshot().matches('Closed')
+        )
+      )
+      .toBe(true)
+    expect(
+      await page.evaluate(() =>
+        window.app.singletons.kclManager.modelingState?.matches('idle')
+      )
+    ).toBe(true)
+  }
+)

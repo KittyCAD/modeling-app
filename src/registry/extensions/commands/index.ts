@@ -238,7 +238,10 @@ export const toolbarCommandsItem = defineFactory({
       items: [
         ...[
           ...createToolbarCommands(
-            getExecutingEditor,
+            () => {
+              const editor = getExecutingEditor()
+              return editor?.isProjectEditingLocked() ? undefined : editor
+            },
             () => userFeaturesInputs.userFeaturesService.current.value
           ),
           ...createAppCommands(getExecutingEditor),

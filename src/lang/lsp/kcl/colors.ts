@@ -154,7 +154,10 @@ function colorPickersDecorations(
         if (!isArray(maybeWidgetOptions)) {
           widgets.push(
             Decoration.widget({
-              widget: new ColorPickerWidget(maybeWidgetOptions),
+              widget: new ColorPickerWidget(
+                maybeWidgetOptions,
+                view.state.readOnly
+              ),
               side: 1,
             }).range(maybeWidgetOptions.from)
           )
@@ -165,7 +168,7 @@ function colorPickersDecorations(
         for (const wo of maybeWidgetOptions) {
           widgets.push(
             Decoration.widget({
-              widget: new ColorPickerWidget(wo),
+              widget: new ColorPickerWidget(wo, view.state.readOnly),
               side: 1,
             }).range(wo.from)
           )
@@ -208,7 +211,10 @@ class ColorPickerWidget extends WidgetType {
   private readonly state: PickerState
   private readonly color: string
 
-  constructor({ color, ...state }: WidgetOptions) {
+  constructor(
+    { color, ...state }: WidgetOptions,
+    private readonly readOnly: boolean
+  ) {
     super()
     this.state = state
     this.color = color
@@ -216,6 +222,7 @@ class ColorPickerWidget extends WidgetType {
 
   eq(other: ColorPickerWidget) {
     return (
+      other.readOnly === this.readOnly &&
       other.state.colorType === this.state.colorType &&
       other.color === this.color &&
       other.state.from === this.state.from &&
@@ -228,6 +235,7 @@ class ColorPickerWidget extends WidgetType {
     const picker = document.createElement('input')
     pickerState.set(picker, this.state)
     picker.type = 'color'
+    picker.disabled = this.readOnly
     picker.value = this.color
 
     const wrapper = document.createElement('span')
@@ -284,6 +292,7 @@ export const makeColorPicker = (options: IFactoryOptions) =>
 
       update(update: ViewUpdate) {
         if (
+          update.startState.readOnly !== update.state.readOnly ||
           update.docChanged ||
           update.viewportChanged ||
           syntaxTree(update.startState) !== syntaxTree(update.state)

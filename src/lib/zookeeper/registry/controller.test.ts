@@ -1453,6 +1453,32 @@ describe('Zookeeper session controller', () => {
     ).toHaveLength(0)
   })
 
+  it('locks through cancellation until the last file write finishes', () => {
+    const { actor, controller } = createHarness()
+    const processor = workerMocks.processors[0]
+    actor.emit('ready', { awaitingResponse: true })
+    controller.cancel()
+    expect(isZooKeeperEditingLocked(projectPath)).toBe(true)
+    processor.hasPendingRequests = true
+    actor.emit('ready-await', { awaitingResponse: false })
+    expect(isZooKeeperEditingLocked(projectPath)).toBe(true)
+    processor.hasPendingRequests = false
+    processor.onQueueIdle()
+    expect(isZooKeeperEditingLocked(projectPath)).toBe(false)
+  })
+
+  it('releases editing when an interrupted prompt requires billing recovery', () => {
+    const { actor } = createHarness()
+    actor.emit('ready', { awaitingResponse: true })
+    actor.emit('await', {
+      awaitingResponse: true,
+      abruptlyClosed: true,
+      setupFailed: true,
+      accessDeniedCode: 'missing_payment_method',
+    })
+    expect(isZooKeeperEditingLocked(projectPath)).toBe(false)
+  })
+
   it('waits for pending file writes before automatically resuming', async () => {
     const { actor } = createHarness()
     const processor = workerMocks.processors.at(-1)
