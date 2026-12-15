@@ -3111,7 +3111,7 @@ export class KclManager extends File {
       })
     }
     return selection.filter(isTopLevelModule).map((s): [number, number] => {
-      const safeEnd = Math.min(s[1], this._editorView?.state.doc.length || s[1])
+      const safeEnd = Math.min(s[1], this._editorView?.state.doc.length ?? s[1])
       return [Math.min(s[0], safeEnd), safeEnd]
     })
   }

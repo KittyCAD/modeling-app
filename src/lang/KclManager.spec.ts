@@ -2509,6 +2509,28 @@ describe('KclManager file switching', () => {
   })
 })
 
+describe('KclManager hover highlights', () => {
+  it('drops stale ranges after the editor is cleared', async () => {
+    const { app, kclManager } = createKclManagerTestHarness('x = 1')
+    try {
+      kclManager.setHighlightRange([[4, 8, 0]])
+      expect(kclManager.highlightRange).toEqual([[4, 5]])
+
+      setEditorBuffer(kclManager, '')
+      kclManager.setHighlightRange([[233, 248, 0]])
+      expect(kclManager.highlightRange).toEqual([])
+      kclManager.clearLocalHistory()
+
+      kclManager.setHighlightRange([[3040, 3055, 0]])
+      expect(kclManager.highlightRange).toEqual([])
+      kclManager.registerHotkey('Mod-Shift-F12', vi.fn())
+    } finally {
+      kclManager.close()
+      await app.dispose()
+    }
+  })
+})
+
 describe('KclManager diagnostics', () => {
   it.each([
     { cloud: false, returnToOriginal: false },
