@@ -138,7 +138,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           data: { faces: solid?.mesh.groups.map((group) => group.info) ?? [] },
         }
       case 'solid3d_get_adjacency_info':
-        return { type: cmd.type, data: { edges: [] } }
+        return { type: cmd.type, data: { edges: solid?.adjacency ?? [] } }
       case 'begin_execution':
       case 'end_execution':
       case 'set_kcl_version':

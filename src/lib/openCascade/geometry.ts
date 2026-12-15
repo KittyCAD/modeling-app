@@ -1,3 +1,5 @@
+import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
+import { createEdgeTopology } from '@src/lib/openCascade/edgeTopology'
 import type { Point3d, ModelingCmd, ExtrusionFaceInfo } from '@kittycad/lib'
 import type { OpenCascadeInstance, TopoDS_Shape } from 'replicad-opencascadejs'
 
@@ -25,6 +27,7 @@ function withHandles<T>(run: (own: OwnHandle) => T): T {
 function tessellate(
   oc: OpenCascadeInstance,
   solid: TopoDS_Shape,
+  baseEdges: { shape: TopoDS_Shape; id: string }[],
   topology: {
     shape: TopoDS_Shape
     info: ExtrusionFaceInfo & { face_id: string }
@@ -43,6 +46,7 @@ function tessellate(
     const normals: number[] = []
     const indices: number[] = []
     const groups = []
+    const boundaries = createEdgeTopology(oc, own, baseEdges)
     for (; faces.More(); faces.Next()) {
       const group = withHandles((own) => {
         const shape = own(faces.Current())
@@ -111,12 +115,15 @@ function tessellate(
               cylinder: { ...axes, radius: cylinder.Radius() * 0.001 },
             }
           : { type: 'plane', plane: axes }
+        const loops = boundaries.faceLoops(face, info.face_id)
+        if (loops instanceof Error) return loops
         return {
           first,
           count: indices.length - first,
           info,
           surface,
           orientation: sign,
+          loops,
         }
       })
       if (group instanceof Error) return group
@@ -124,6 +131,7 @@ function tessellate(
     }
     return {
       groups,
+      topology: boundaries.finish(),
       positions: new Float32Array(positions),
       normals: new Float32Array(normals),
       indices: new Uint32Array(indices),
@@ -212,8 +220,42 @@ export function buildPrism(
         face_id: crypto.randomUUID(),
       },
     }))
-    const mesh = tessellate(oc, solid, [...topology, ...walls])
+    const mesh = tessellate(
+      oc,
+      solid,
+      edges.map((edge, i) => ({
+        shape: own(prism.FirstShape(edge)),
+        id: curves[i],
+      })),
+      [...topology, ...walls]
+    )
     if (mesh instanceof Error) return mesh
-    return { volume: Math.abs(properties.Mass()), mesh }
+    // Each profile segment owns a bottom and top edge. Its terminal vertex
+    // generates the edge shared with the next wall on a polygonal prism.
+    const edgeBetween = (a: string, b: string) => {
+      const uuid = mesh.topology.ids.get(
+        entityReferenceKey({ type: 'edge', side_faces: [a, b] })!
+      )
+      return uuid ? { edge_id: uuid, faces: [a, b] } : undefined
+    }
+    const adjacency = walls.map(({ info }, i) => {
+      const wall = info.face_id
+      return {
+        original_info: edgeBetween(wall, topology[0].info.face_id),
+        opposite_info: edgeBetween(wall, topology[1].info.face_id),
+        adjacent_info:
+          walls.length > 1
+            ? edgeBetween(wall, walls[(i + 1) % walls.length].info.face_id)
+            : undefined,
+        previous_adjacent_info:
+          walls.length > 1
+            ? edgeBetween(
+                wall,
+                walls[(i + walls.length - 1) % walls.length].info.face_id
+              )
+            : undefined,
+      }
+    })
+    return { volume: Math.abs(properties.Mass()), mesh, adjacency }
   })
 }

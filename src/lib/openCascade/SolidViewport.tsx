@@ -3,7 +3,10 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { useEffect, useRef, useState } from 'react'
 import { LocalWebGPUSceneView } from '@src/clientSideScene/localRenderer/LocalWebGPUSceneView'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
-import { getEntityRefId } from '@src/lib/kcl/scene/entityReference'
+import {
+  entityReferenceKey,
+  getEntityRefId,
+} from '@src/lib/kcl/scene/entityReference'
 import { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
@@ -68,11 +71,38 @@ function mount(
       sendSceneCommand: async (request) => {
         if (
           request.type === 'modeling_cmd_req' &&
+          request.cmd.type === 'query_entity_type'
+        ) {
+          const reference = current
+            .peek()
+            .edgeReferences.get(request.cmd.entity_id)
+          if (reference)
+            return {
+              success: true,
+              request_id: request.cmd_id,
+              resp: {
+                type: 'modeling',
+                data: {
+                  modeling_response: {
+                    type: 'query_entity_type',
+                    data: { reference },
+                  },
+                },
+              },
+            }
+        }
+        if (
+          request.type === 'modeling_cmd_req' &&
           request.cmd.type === 'select_get'
         ) {
           const entity_ids = selection.displayed
             .peek()
-            .flatMap(({ reference }) => getEntityRefId(reference) ?? [])
+            .flatMap(
+              ({ reference }) =>
+                (reference.type === 'edge'
+                  ? current.peek().edgeIds.get(entityReferenceKey(reference)!)
+                  : getEntityRefId(reference)) ?? []
+            )
           return {
             success: true,
             request_id: request.cmd_id,

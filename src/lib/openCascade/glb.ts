@@ -34,10 +34,11 @@ export function exportPrismGlb({ mesh }: Prism) {
         solids: [
           { mesh: 0, shells: [[0, 1]], extras: { KITTYCAD: { material: 0 } } },
         ],
+        ...mesh.topology.brep,
         shells: [{ faces: mesh.groups.map((_, i) => [i, 1]) }],
-        faces: mesh.groups.map(({ info, orientation }, i) => ({
+        faces: mesh.groups.map(({ info, orientation, loops }, i) => ({
           surface: [i, orientation],
-          loops: [],
+          loops,
           extras: { KITTYCAD: { uuid: info.face_id } },
         })),
         surfaces: mesh.groups.map((group) => group.surface),

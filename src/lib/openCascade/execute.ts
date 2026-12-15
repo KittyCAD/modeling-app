@@ -23,6 +23,12 @@ export async function executeWithOpenCascade(
   signal.throwIfAborted()
   const solid = engine.solid
   return solid
-    ? { volume: solid.volume, glb: exportPrismGlb(solid), state }
+    ? {
+        volume: solid.volume,
+        glb: exportPrismGlb(solid),
+        edgeReferences: solid.mesh.topology.references,
+        edgeIds: solid.mesh.topology.ids,
+        state,
+      }
     : new Error('No supported solid was produced')
 }

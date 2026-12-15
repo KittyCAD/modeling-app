@@ -25,6 +25,9 @@ import { settingsService } from '@src/registry/contracts/settings'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { getBodyEdges } from '@src/clientSideScene/localRenderer/EdgeRenderer'
+import { sampleEdge } from '@src/clientSideScene/localRenderer/sampleEdge'
+import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
 import { Mesh, Vector3 } from 'three'
 import { assignFaceUuids } from '@src/clientSideScene/localRenderer/LocalRenderer'
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
@@ -45,6 +48,56 @@ async function expectSolid(result: Result, model: string, height: number) {
     result.glb.buffer,
     ''
   )) as KITTYCAD_GLTF
+  const brep = gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+  const bodyEdges = getBodyEdges(gltf)
+  expect(bodyEdges.length).toBe(model === 'box' ? 12 : 2)
+  expect(brep.vertices.length).toBe(model === 'box' ? 8 : 0)
+  const heights = new Set<number>()
+  for (const { index, uuid } of bodyEdges) {
+    const edge = brep.edges[index]
+    const uses = brep.faces.flatMap((face) =>
+      face.loops.flatMap(([loop]) =>
+        brep.loops[loop].edges
+          .filter(([e]) => e === index)
+          .map(([, direction]) => ({
+            face: face.extras.KITTYCAD.uuid,
+            direction,
+          }))
+      )
+    )
+    expect(uses.map((use) => use.direction).sort()).toEqual([-1, 1])
+    const faces = uses.map((use) => use.face)
+    expect(new Set(faces).size).toBe(2)
+    const ref = result.edgeReferences.get(uuid!)!
+    expect(ref.side_faces?.toSorted()).toEqual(faces.toSorted())
+    expect(result.edgeIds.get(entityReferenceKey(ref)!)).toBe(uuid)
+    const artifact = result.state.artifactGraph.get(uuid!)
+    expect(['segment', 'sweepEdge']).toContain(artifact?.type)
+    if (artifact?.type === 'segment' || artifact?.type === 'sweepEdge') {
+      expect(artifact.commonSurfaceIds?.toSorted()).toEqual(faces.toSorted())
+    }
+    const curve = brep.curves3D[edge.curve[0]]
+    const points = sampleEdge(edge, curve, brep.vertices)
+    if (points instanceof Error) throw points
+    if (model === 'box') {
+      expect(curve.type).toBe('line')
+      expect(points.length).toBe(2)
+      const [a, b] = points
+      const length = a.distanceTo(b) * 1000
+      expect(length).toBeCloseTo(Math.abs(a.y - b.y) > 0.001 ? height : 10)
+    } else {
+      expect(edge.closed).toBe(true)
+      expect(curve.type).toBe('circle')
+      expect(points.length).toBeGreaterThan(8)
+      expect(points[0].distanceTo(points.at(-1)!)).toBeLessThan(1e-8)
+      for (const p of points) {
+        expect(Math.hypot(p.x, p.z) * 1000).toBeCloseTo(5)
+        expect(p.y).toBeCloseTo(points[0].y, 8)
+      }
+      heights.add(Math.round(points[0].y * 1e6) / 1000)
+    }
+  }
+  if (model === 'cylinder') expect(heights).toEqual(new Set([0, height]))
   const planes = assignFaceUuids(gltf)
   const ids = new Set<string>()
   let volume = 0
@@ -103,7 +156,7 @@ it.skipIf(!corpus).each([
   { model: 'box', area: 100, parameter: 'height' },
   { model: 'cylinder', area: Math.PI * 25, parameter: 'length' },
 ])(
-  'exports selectable faces for the corpus $model before and after a height edit',
+  'exports selectable faces and edges for the corpus $model before and after a height edit',
   async ({ model, area, parameter }) => {
     const registry = new Registry()
     try {
