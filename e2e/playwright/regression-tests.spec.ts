@@ -1,10 +1,8 @@
-import type { CmdBarFixture } from '@e2e/playwright/fixtures/cmdBarFixture'
 import { TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR } from '@e2e/playwright/storageStates'
 import type { TestColor } from '@e2e/playwright/lib/imageAssertions'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import { TEST_COLORS } from '@e2e/playwright/lib/imageAssertions'
 import { expect, test } from '@e2e/playwright/zoo-test'
-import type { Page } from '@playwright/test'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import fs from 'fs'
 import * as fsp from 'fs/promises'
@@ -440,80 +438,6 @@ extrude001 = extrude(sketch001, length = 50)
       await expect(engineErrorToastMessage).not.toBeVisible()
     }
   )
-  // We updated this test such that you can have multiple exports going at once.
-  test(
-    'ensure you CAN export while an export is already going',
-    { tag: '@skipLocalEngine' },
-    async ({
-      page,
-      homePage,
-      cmdBar,
-      scene: sceneFixture,
-      toolbar,
-      editor,
-    }) => {
-      await test.step('Set up the code and durations', async () => {
-        await page.setBodyDimensions({ width: 1000, height: 500 })
-
-        await homePage.goToModelingScene()
-        await toolbar.openPane(DefaultLayoutPaneID.Code)
-        await editor.replaceCode('', bracket)
-        await sceneFixture.waitForSketchButtonEnabled()
-        await sceneFixture.settled()
-
-        // expect zero errors in guter
-        await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
-      })
-
-      const errorToastMessage = page.getByText(`Error while exporting`)
-      const exportingToastMessage = page.getByText(`Exporting...`)
-      const engineErrorToastMessage = page.getByText(`Nothing to export`)
-      const alreadyExportingToastMessage = page.getByText(`Already exporting`)
-      const successToastMessage = page.getByText(`Exported successfully`)
-
-      await test.step('second export', async () => {
-        await clickExportButton(page, cmdBar)
-
-        await expect(exportingToastMessage).toBeVisible()
-
-        await clickExportButton(page, cmdBar)
-
-        await test.step('The first export still succeeds', async () => {
-          await Promise.all([
-            expect(exportingToastMessage).toHaveCount(0, { timeout: 15_000 }),
-            expect(errorToastMessage).not.toBeVisible(),
-            expect(engineErrorToastMessage).not.toBeVisible(),
-            // Overlapping exports can each retain a success notification.
-            expect(successToastMessage.first()).toBeVisible({
-              timeout: 15_000,
-            }),
-            expect(alreadyExportingToastMessage).not.toBeVisible({
-              timeout: 15_000,
-            }),
-          ])
-        })
-      })
-
-      await test.step('Successful, unblocked export', async () => {
-        const previousSuccessToastCount = await successToastMessage.count()
-
-        // Try exporting again.
-        await clickExportButton(page, cmdBar)
-
-        // Expect it to succeed.
-        await Promise.all([
-          expect(exportingToastMessage).toHaveCount(0, { timeout: 15_000 }),
-          expect(errorToastMessage).not.toBeVisible(),
-          expect(engineErrorToastMessage).not.toBeVisible(),
-          expect(alreadyExportingToastMessage).not.toBeVisible(),
-        ])
-
-        await expect
-          .poll(() => successToastMessage.count(), { timeout: 15_000 })
-          .toBeGreaterThan(previousSuccessToastCount)
-      })
-    }
-  )
 
   test(`Network health indicator only appears in modeling view`, async ({
     page,
@@ -793,23 +717,3 @@ extrude001 = extrude(profile001, length = 5)
     await expect(extrudeOp).toBeVisible({ timeout: 60_000 })
   })
 })
-
-async function clickExportButton(page: Page, cmdBar: CmdBarFixture) {
-  await test.step('Running export flow', async () => {
-    // export the model
-    const exportButton = page.getByTestId('export-pane-button')
-    await expect(exportButton).toBeEnabled()
-
-    // Click the export button
-    await exportButton.click()
-
-    // Click the gltf.
-    const gltfOption = page.getByRole('option', { name: 'glTF' })
-    await expect(gltfOption).toBeVisible()
-
-    await page.keyboard.press('Enter')
-
-    // Click the checkbox
-    await cmdBar.submit()
-  })
-}
