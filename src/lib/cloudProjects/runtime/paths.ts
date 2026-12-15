@@ -26,7 +26,12 @@ export function normalizeRelativePath(relativePath: string) {
 }
 
 export function isRootProjectThumbnailPath(path: string) {
-  return normalizeRelativePath(path) === PROJECT_IMAGE_NAME
+  // The API trims upload paths and skips empty and current-directory components.
+  const wirePath = normalizeRelativePath(path).trim()
+  const components = webSafePathSplit(wirePath).filter(
+    (component) => component !== '' && component !== '.'
+  )
+  return components.length === 1 && components[0] === PROJECT_IMAGE_NAME
 }
 
 export function isExcludedProjectPath(targetPath: string) {

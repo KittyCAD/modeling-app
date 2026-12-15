@@ -88,6 +88,8 @@ describe('cloud upload HTTP contract (mocked fetch)', () => {
       const sourceFiles = [
         ...files,
         projectFile('.\\thumbnail.png', 'previous preview'),
+        projectFile(' .//thumbnail.png ', 'space-padded preview'),
+        projectFile('./ thumbnail.png', 'space after dot prefix'),
       ]
 
       if (operation === 'create') {
@@ -376,7 +378,7 @@ describe('cloud upload HTTP contract (mocked fetch)', () => {
       },
       files: projectFiles(),
       expectedRevision: 'rev-1',
-      deletedPaths: ['.\\thumbnail.png'],
+      deletedPaths: ['.\\thumbnail.png', ' thumbnail.png '],
     })
 
     expect(uploadedBody).not.toHaveProperty('deleted_paths')
