@@ -3,33 +3,30 @@
 
 mod snapshot;
 
-#[cfg(test)]
-use serde::Deserialize;
 use serde::Serialize;
-pub use snapshot::Brep;
 use snapshot::Curve;
 use snapshot::Nurbs;
 use snapshot::NurbsCurve;
 use snapshot::Plane;
 use snapshot::Point;
-pub use snapshot::Snapshot;
+use snapshot::Snapshot;
 use snapshot::Surface;
 use snapshot::Uv;
 use snapshot::VERSION;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub struct FaceRange {
+struct FaceRange {
     face_index: usize,
     first_vertex: usize,
     vertex_count: usize,
 }
 
 #[derive(Debug)]
-pub struct Mesh {
-    pub positions: Vec<f32>,
-    pub normals: Vec<f32>,
-    pub faces: Vec<FaceRange>,
+struct Mesh {
+    positions: Vec<f32>,
+    normals: Vec<f32>,
+    faces: Vec<FaceRange>,
 }
 
 fn finite(values: impl IntoIterator<Item = f64>) -> Result<(), String> {
@@ -658,14 +655,10 @@ fn triangle(
 
 /// Triangulate UV trim polygons and sample their surface in double precision.
 /// Curved patches choose a bounded subdivision level from estimated chord error.
-pub fn tessellate(snapshot: &Snapshot, refinement: u32) -> Result<Mesh, String> {
-    tessellate_with_budget(snapshot, refinement, 150_000)
-}
-
-fn tessellate_with_budget(snapshot: &Snapshot, refinement: u32, smoothing_budget: usize) -> Result<Mesh, String> {
-    tessellate_limited(snapshot, refinement, smoothing_budget, 5, 32, 200_000)
-}
-
+#[cfg_attr(
+    not(any(test, target_arch = "wasm32")),
+    expect(dead_code, reason = "Only the Wasm adapter and unit tests call the tessellator")
+)]
 fn tessellate_limited(
     snapshot: &Snapshot,
     refinement: u32,
@@ -833,7 +826,17 @@ mod wasm {
 
 #[cfg(test)]
 mod tests {
+    use serde::Deserialize;
+
     use super::*;
+
+    fn tessellate(snapshot: &Snapshot, refinement: u32) -> Result<Mesh, String> {
+        tessellate_with_budget(snapshot, refinement, 150_000)
+    }
+
+    fn tessellate_with_budget(snapshot: &Snapshot, refinement: u32, smoothing_budget: usize) -> Result<Mesh, String> {
+        tessellate_limited(snapshot, refinement, smoothing_budget, 5, 32, 200_000)
+    }
 
     fn sample() -> Snapshot {
         serde_json::from_str(include_str!("../fixtures/fixture.json")).unwrap()
