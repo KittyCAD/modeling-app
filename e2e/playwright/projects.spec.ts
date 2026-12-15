@@ -1959,8 +1959,11 @@ test(
       await page.getByTestId('app-theme').selectOption('light')
       await expect(page.getByTestId('app-theme')).toHaveValue('light')
 
-      // Give time to system for writing to a persistent store
-      await page.waitForTimeout(1000)
+      await page.waitForFunction(
+        () =>
+          window.app.settings.actor.getSnapshot().matches('idle') &&
+          window.app.settings.get().app.theme.user === 'light'
+      )
     })
 
     await test.step('Starting the app again and we can see the same theme', async () => {
