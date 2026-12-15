@@ -1,0 +1,7 @@
+@settings(kclVersion = "4.0-preview")
+
+fn line(start, end) { return 999 }
+s = sketch(on = XY) {
+  result = line(start = [0mm, 0mm], end = [5mm, 0mm])
+}
+assert(s.result, isEqualTo = 999)

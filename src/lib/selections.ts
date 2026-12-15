@@ -3374,7 +3374,7 @@ export function getStableOffsetPlaneData(
     sketchBlock?: Extract<Artifact, { type: 'sketchBlock' }>
   }
 ): Error | false | OffsetPlane {
-  if (artifact?.type !== 'plane') {
+  if (artifact?.type !== 'plane' && artifact?.type !== 'planeOfFace') {
     return false
   }
 
