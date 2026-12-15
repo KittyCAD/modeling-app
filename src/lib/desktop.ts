@@ -20,9 +20,10 @@ import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   ENVIRONMENT_CONFIGURATION_FOLDER,
   ENVIRONMENT_FILE_NAME,
+  LOCAL_PROJECT_THUMBNAIL_PATH,
+  PROJECT_ARTIFACTS_DIR,
   PROJECT_ENTRYPOINT,
   PROJECT_FOLDER,
-  PROJECT_IMAGE_NAME,
   PROJECT_SETTINGS_FILE_NAME,
   SETTINGS_FILE_NAME,
   TELEMETRY_FILE_NAME,
@@ -34,6 +35,7 @@ import {
   type FileStat,
 } from '@src/lib/fileSystem/fileOperations'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
+import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
 import fsZds from '@src/lib/fs-zds'
 import {
   appendGitignoreForDirectoryWithFs,
@@ -287,6 +289,19 @@ export async function mkdirOrNOOP(
   return directoryPath
 }
 
+async function ensureProjectArtifactsGitignore(
+  fileOperations: FileOperationsRegistryService,
+  projectPath: string
+) {
+  const path = fsZds.join(projectPath, '.gitignore')
+  if (await fileOperations.exists(path)) return
+  try {
+    await fileOperations.createFile(path, `${PROJECT_ARTIFACTS_DIR}\n`)
+  } catch (error) {
+    if (!(error instanceof FileAlreadyExists)) return Promise.reject(error)
+  }
+}
+
 export async function createNewProjectDirectory(
   fileOperations: FileOperationsRegistryService,
   projectName: string,
@@ -357,6 +372,9 @@ export async function createNewProjectDirectory(
     defaultFile: kclFileName,
     readExistingProjectToml: !projectDirectoryCreated,
   })
+  if (projectDirectoryCreated) {
+    await ensureProjectArtifactsGitignore(fileOperations, projectDir)
+  }
   let metadata: FileMetadata | null = null
   try {
     metadata = convertFileStatToFileMetadata(
@@ -1352,23 +1370,28 @@ export const getUser = async (token: string): Promise<UserResponse> => {
   return res
 }
 
-export const writeProjectThumbnailFile = async (
+export async function writeProjectThumbnailFile(
   fileOperations: FileOperationsRegistryService,
-  pngBytes: Uint8Array,
-  projectDirectoryPath: string
-) => {
-  const filePath = fsZds.join(projectDirectoryPath, PROJECT_IMAGE_NAME)
-
-  // Configure Git to ignore the generated thumbnail
-  const gitignorePath = fsZds.join(projectDirectoryPath, '.gitignore')
+  bytes: Uint8Array,
+  projectPath: string
+): Promise<void> {
+  const path = fsZds.join(projectPath, LOCAL_PROJECT_THUMBNAIL_PATH)
+  const artifactDirectory = fsZds.dirname(path)
   try {
-    await fileOperations.stat(gitignorePath)
-  } catch {
-    await fileOperations.writeFile(gitignorePath, `${PROJECT_IMAGE_NAME}\n`)
+    await assertProjectPathWithoutSymlinks(fileOperations, projectPath, path)
+    await ensureDirectory(fileOperations, fsZds.dirname(artifactDirectory), {
+      createParents: false,
+    })
+    await ensureDirectory(fileOperations, artifactDirectory, {
+      createParents: false,
+    })
+    await ensureProjectArtifactsGitignore(fileOperations, projectPath)
+    await fileOperations.writeFile(path, bytes)
+  } catch (error) {
+    if (!(error instanceof FileNotFound)) return Promise.reject(error)
+    return
   }
-
-  await fileOperations.writeFile(filePath, pngBytes)
-  markProjectThumbnailWritten(projectDirectoryPath)
+  markProjectThumbnailWritten(projectPath)
 }
 
 export function getPathFilenameInVariableCase(targetPath: string) {

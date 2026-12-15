@@ -55,6 +55,11 @@ export interface CopyOptions {
   readonly overwrite?: boolean
 }
 
+export interface CreateDirectoryOptions {
+  /** Create missing ancestors by default. Set false to require an existing parent. */
+  readonly createParents?: boolean
+}
+
 const textEncoder = new TextEncoder()
 
 function snapshotFileContents(contents: FileContents): OwnedFileContents {
@@ -139,7 +144,8 @@ export interface FileOperationsService {
   ) => Effect.Effect<string, FileSystemError>
   /** Create exactly this path, rejecting any existing file or directory. */
   readonly createDirectory: (
-    path: string
+    path: string,
+    options?: CreateDirectoryOptions
   ) => Effect.Effect<void, FileSystemError>
   /** Create the preferred name or a numbered variant and return its path. */
   readonly createUniqueDirectory: (
@@ -223,8 +229,11 @@ const makeFileOperations = (
         validateMutation(path, backingFileSystem.writeFile(path, contents)),
       createFile: (path: string, contents: OwnedFileContents) =>
         validateMutation(path, backingFileSystem.createFile(path, contents)),
-      makeDirectory: (path: string) =>
-        validateMutation(path, backingFileSystem.makeDirectory(path)),
+      makeDirectory: (path: string, recursive?: boolean) =>
+        validateMutation(
+          path,
+          backingFileSystem.makeDirectory(path, recursive)
+        ),
       remove: (path: string) =>
         validateMutation(path, backingFileSystem.remove(path)),
       rename: (source: string, destination: string) =>
@@ -431,7 +440,7 @@ const makeFileOperations = (
         { discard: true }
       )
 
-    const createDirectoryAt = (path: string) =>
+    const createDirectoryAt = (path: string, recursive: boolean) =>
       fileSystem.exists(path).pipe(
         Effect.flatMap((exists) =>
           exists
@@ -444,7 +453,7 @@ const makeFileOperations = (
                   })
                 )
               )
-            : fileSystem.makeDirectory(path)
+            : fileSystem.makeDirectory(path, recursive)
         )
       )
 
@@ -543,17 +552,20 @@ const makeFileOperations = (
           createUniqueFileAt(parent, name, contents),
           [parent]
         ),
-      createDirectory: (path) =>
+      createDirectory: (path, { createParents = true } = {}) =>
         coordinatePathMutation(
           [path],
           guardMutation(
             [path],
-            ensureDirectoryPath(backing.dirname(path)).pipe(
+            (createParents
+              ? ensureDirectoryPath(backing.dirname(path))
+              : Effect.void
+            ).pipe(
               Effect.zipRight(
                 withDirectoryMembershipLocks(
                   [backing.dirname(path)],
                   'exclusive',
-                  createDirectoryAt(path)
+                  createDirectoryAt(path, createParents)
                 )
               )
             )
@@ -679,9 +691,12 @@ export const createUniqueFile = (
   )
 }
 
-export const createDirectory = (path: string) =>
+export const createDirectory = (
+  path: string,
+  options?: CreateDirectoryOptions
+) =>
   FileOperations.pipe(
-    Effect.flatMap((operations) => operations.createDirectory(path))
+    Effect.flatMap((operations) => operations.createDirectory(path, options))
   )
 
 export const createUniqueDirectory = (parent: string, preferredName: string) =>

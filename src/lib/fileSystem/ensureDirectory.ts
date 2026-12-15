@@ -10,16 +10,16 @@ export async function ensureDirectory(
     FileOperationsRegistryService,
     'createDirectory' | 'stat'
   >,
-  path: string
+  ...args: Parameters<FileOperationsRegistryService['createDirectory']>
 ): Promise<void> {
   try {
-    await fileOperations.createDirectory(path)
+    await fileOperations.createDirectory(...args)
   } catch (error) {
     if (!(error instanceof FileAlreadyExists)) {
       return Promise.reject(error)
     }
 
-    const existing = await fileOperations.stat(path)
+    const existing = await fileOperations.stat(args[0])
     if (existing.kind !== 'directory') {
       return Promise.reject(error)
     }

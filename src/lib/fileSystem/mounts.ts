@@ -102,7 +102,8 @@ export function createMountedFileOperations(
     createFile: (path, contents) => find(path).createFile(path, contents),
     createUniqueFile: (parent, name, contents) =>
       find(parent).createUniqueFile(parent, name, contents),
-    createDirectory: (path) => find(path).createDirectory(path),
+    createDirectory: (path, options) =>
+      find(path).createDirectory(path, options),
     createUniqueDirectory: (parent, name) =>
       find(parent).createUniqueDirectory(parent, name),
     removeWithSnapshot: (path) => find(path).removeWithSnapshot(path),

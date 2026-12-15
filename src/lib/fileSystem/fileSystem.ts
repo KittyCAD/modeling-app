@@ -133,7 +133,10 @@ export interface FileSystemService {
     path: string,
     contents: OwnedFileContents
   ) => Effect.Effect<void, FileSystemError>
-  readonly makeDirectory: (path: string) => Effect.Effect<void, FileSystemError>
+  readonly makeDirectory: (
+    path: string,
+    recursive?: boolean
+  ) => Effect.Effect<void, FileSystemError>
   readonly remove: (path: string) => Effect.Effect<void, FileSystemError>
   readonly rename: (
     source: string,
@@ -285,9 +288,9 @@ export function makeFileSystem(backing: IZooDesignStudioFS): FileSystemService {
       )
     })
 
-  const makeDirectory = (path: string) =>
+  const makeDirectory = (path: string, recursive = true) =>
     tryBacking('create-directory', path, () =>
-      backing.mkdir(path, { recursive: true })
+      backing.mkdir(path, { recursive })
     ).pipe(Effect.asVoid)
 
   const writeFile = (path: string, contents: OwnedFileContents) =>

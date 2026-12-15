@@ -1,6 +1,7 @@
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
 import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import {
+  collectProjectFilesForClone,
   collectProjectFilesForUpload,
   collectProjectFiles as collectProjectFilesWithFileOperations,
   ProjectFileWalkLimitError,
@@ -125,6 +126,30 @@ export function projectFilesContract(
       } finally {
         await fs.rm(projectPath, { recursive: true, force: true })
       }
+    })
+
+    it('omits only root project artifacts from uploads and clones', async () => {
+      const projectRoot = fixture.root
+      const artifact = '.zoo/artifacts/thumbnail.png'
+      const userFiles = [
+        '.zoo/artifacts-samples/model.kcl',
+        '.zoo/settings.toml',
+        'parts/.zoo/artifacts/model.kcl',
+      ]
+      for (const relativePath of [artifact, ...userFiles]) {
+        const path = fs.join(projectRoot, relativePath)
+        await fs.mkdir(fs.dirname(path), { recursive: true })
+        await fs.writeFile(path, new Uint8Array())
+      }
+
+      const options = { fileOperations: operations, projectRoot }
+      const upload = await collectProjectFilesForUpload(options)
+      const clone = await collectProjectFilesForClone({
+        ...options,
+        editorFiles: [{ path: fs.join(projectRoot, artifact), contents: '' }],
+      })
+      expect(upload.map(({ relativePath }) => relativePath)).toEqual(userFiles)
+      expect(clone).toEqual(upload)
     })
 
     it('supports bounded project walks', async () => {

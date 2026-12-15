@@ -19,7 +19,7 @@ import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Page } from '@playwright/test'
 import {
   DEFAULT_PROJECT_KCL_FILE,
-  PROJECT_IMAGE_NAME,
+  LOCAL_PROJECT_THUMBNAIL_PATH,
   REGEXP_UUIDV4,
 } from '@src/lib/constants'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
@@ -273,7 +273,9 @@ test(
       await expect(async () => {
         const thumbnail = PNG.sync.read(
           Buffer.from(
-            await fs.readFile(path.join(bracketDir, PROJECT_IMAGE_NAME))
+            await fs.readFile(
+              path.join(bracketDir, LOCAL_PROJECT_THUMBNAIL_PATH)
+            )
           )
         )
         expect(thumbnail.width).toBeGreaterThan(0)
@@ -281,7 +283,7 @@ test(
         expect(
           thumbnail.data.some((value, index) => index % 4 === 3 && value > 0)
         ).toBe(true)
-      }).toPass()
+      }).toPass({ timeout: 15_000 })
     })
 
     await scene.doAndWaitForImageDiff(

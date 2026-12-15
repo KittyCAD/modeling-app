@@ -121,10 +121,10 @@ export function createFileOperationsScheduler(
         'create-unique-file',
         createUniqueFileOperation(parent, name, contents)
       ),
-    createDirectory: (path) =>
+    createDirectory: (path, options) =>
       runFileOperationsPromise(
         'create-directory',
-        createDirectoryOperation(path)
+        createDirectoryOperation(path, options)
       ),
     createUniqueDirectory: (parent, preferredName) =>
       runFileOperationsPromise(

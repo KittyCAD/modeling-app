@@ -3,6 +3,7 @@ import type { MemoryFileDeletion } from '@src/lib/fileSystem/deletionHistory'
 import type { FileNameParts } from '@src/lib/fileSystem/fileNames'
 import type {
   CopyOptions,
+  CreateDirectoryOptions,
   FileContents,
   FileStat,
   ReadFileOptions,
@@ -52,7 +53,10 @@ export interface FileOperationsRegistryService {
     contents: FileContents
   ) => Promise<string>
   /** Create exactly this path, rejecting any existing file or directory. */
-  readonly createDirectory: (path: string) => Promise<void>
+  readonly createDirectory: (
+    path: string,
+    options?: CreateDirectoryOptions
+  ) => Promise<void>
   /** Create the preferred name or a numbered variant and return its path. */
   readonly createUniqueDirectory: (
     parent: string,
