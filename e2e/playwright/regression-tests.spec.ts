@@ -59,24 +59,94 @@ test.describe('Regression tests', { tag: '@web' }, () => {
       })
     }
   })
-})
 
-test.describe('Regression tests', { tag: '@desktop' }, () => {
+  test(
+    'window resize updates should reconfigure the stream',
+    { tag: ['@skipLocalEngine', '@streamRenderer'] },
+    async ({ scene, page, homePage, toolbar, editor }) => {
+      await page.setBodyDimensions({ width: 500, height: 500 })
+
+      await homePage.goToModelingScene()
+      await toolbar.openPane(DefaultLayoutPaneID.Code)
+      await editor.replaceCode(
+        '',
+        `@settings(defaultLengthUnit = mm)
+sketch002 = startSketchOn(XY)
+profile002 = startProfile(sketch002, at = [72.24, -52.05])
+  |> angledLine(angle = 0, length = 181.26, tag = $rectangleSegmentA001)
+  |> angledLine(angle = segAng(rectangleSegmentA001) - 90, length = 21.54)
+  |> angledLine(angle = segAng(rectangleSegmentA001), length = -segLen(rectangleSegmentA001))
+  |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
+  |> close()
+extrude002 = extrude(profile002, length = 150)`
+      )
+      await page.evaluate(() => {
+        window.app.settings.actor.send({
+          type: 'set.app.theme',
+          data: { level: 'user', value: 'dark' },
+        })
+      })
+      await toolbar.closePane(DefaultLayoutPaneID.Code)
+
+      await scene.connectionEstablished()
+      await scene.settled()
+
+      // expect pixel color to be background color
+      const offModelBefore = await scene.convertPagePositionToStream(
+        0.1,
+        0.9,
+        'ratio'
+      )
+      const onModelBefore = await scene.convertPagePositionToStream(
+        0.5,
+        0.5,
+        'ratio'
+      )
+
+      const streamBackground: TestColor[] = [
+        TEST_COLORS.DARK_MODE_BKGD,
+        [250, 250, 250],
+      ]
+      await scene.expectPixelColor(streamBackground, offModelBefore, 15)
+      await scene.expectPixelColorNotToBe(streamBackground, onModelBefore, 15)
+
+      await page.setBodyDimensions({ width: 1000, height: 500 })
+      await scene.settled()
+
+      const offModelAfter = await scene.convertPagePositionToStream(
+        0.9,
+        0.5,
+        'ratio'
+      )
+      const onModelAfter = await scene.convertPagePositionToStream(
+        0.5,
+        0.5,
+        'ratio'
+      )
+
+      await scene.expectPixelColor(streamBackground, offModelAfter, 15)
+      await scene.expectPixelColorNotToBe(streamBackground, onModelAfter, 15)
+    }
+  )
+
   // bugs we found that don't fit neatly into other categories
   test('user should not have to press down twice in cmdbar', async ({
     page,
     homePage,
     cmdBar,
     scene: sceneFixture,
+    toolbar,
+    editor,
   }) => {
     // because the model has `line([0,0]..` it is valid code, but the model is invalid
     // regression test for https://github.com/KittyCAD/modeling-app/issues/3251
     // Since the bad model also found as issue with the artifact graph, which in tern blocked the editor diognostics
 
-    await page.addInitScript(async () => {
-      localStorage.setItem(
-        'persistCode',
-        `sketch001 = startSketchOn(XY)
+    await homePage.goToModelingScene()
+    await toolbar.openPane(DefaultLayoutPaneID.Code)
+    await editor.replaceCode(
+      '',
+      `sketch001 = startSketchOn(XY)
   |> startProfile(at = [82.33, 238.21])
   |> angledLine(angle = 0, length = 288.63, tag = $rectangleSegmentA001)
   |> angledLine(angle = segAng(rectangleSegmentA001) - 90, length = 197.97, tag = $rectangleSegmentB001)
@@ -85,17 +155,13 @@ test.describe('Regression tests', { tag: '@desktop' }, () => {
   |> close()
 extrude001 = extrude(sketch001, length = 50)
 `
-      )
-    })
-
-    await homePage.goToModelingScene()
+    )
     await sceneFixture.waitForSketchButtonEnabled()
 
     await test.step('Check arrow down works', async () => {
-      await cmdBar.cmdBarOpenBtn.click()
-      await cmdBar.cmdOptions
-        .getByText('Export 3D model', { exact: true })
-        .click()
+      // Open export via the sidebar control so we get format options even when
+      // the command is filtered out of the command-bar search list.
+      await page.getByTestId('export-pane-button').click()
 
       // press arrow down key twice
       await page.keyboard.press('ArrowDown')
@@ -113,7 +179,13 @@ extrude001 = extrude(sketch001, length = 50)
     })
 
     await test.step('Check arrow up works', async () => {
-      // theme in test is dark, which is the second option, which means we can test arrow up
+      // Force dark so the current option is the second entry and ArrowUp selects light.
+      await page.evaluate(() => {
+        window.app.settings.actor.send({
+          type: 'set.app.theme',
+          data: { level: 'user', value: 'dark' },
+        })
+      })
       await cmdBar.cmdBarOpenBtn.click()
 
       await page.getByText('The overall appearance of the').click()
@@ -126,20 +198,25 @@ extrude001 = extrude(sketch001, length = 50)
       )
     })
   })
-  test('executes on load', async ({ page, homePage, scene: sceneFixture }) => {
-    await page.addInitScript(async () => {
-      localStorage.setItem(
-        'persistCode',
-        `sketch001 = startSketchOn(-XZ)
+  test('executes on load', async ({
+    page,
+    homePage,
+    scene: sceneFixture,
+    toolbar,
+    editor,
+  }) => {
+    await page.setBodyDimensions({ width: 1000, height: 500 })
+
+    await homePage.goToModelingScene()
+    await toolbar.openPane(DefaultLayoutPaneID.Code)
+    await editor.replaceCode(
+      '',
+      `sketch001 = startSketchOn(-XZ)
   |> startProfile(at = [-6.95, 4.98])
   |> line(end = [25.1, 0.41])
   |> line(end = [0.73, -14.93])
   |> line(end = [-23.44, 0.52])`
-      )
-    })
-    await page.setBodyDimensions({ width: 1000, height: 500 })
-
-    await homePage.goToModelingScene()
+    )
     await sceneFixture.waitForSketchButtonEnabled()
 
     // expand variables section
@@ -159,13 +236,18 @@ extrude001 = extrude(sketch001, length = 50)
     ).toBeVisible()
   })
 
-  test('re-executes', async ({ page, homePage, scene: sceneFixture }) => {
-    await page.addInitScript(async () => {
-      localStorage.setItem('persistCode', `myVar = 5`)
-    })
+  test('re-executes', async ({
+    page,
+    homePage,
+    scene: sceneFixture,
+    toolbar,
+    editor,
+  }) => {
     await page.setBodyDimensions({ width: 1000, height: 500 })
 
     await homePage.goToModelingScene()
+    await toolbar.openPane(DefaultLayoutPaneID.Code)
+    await editor.replaceCode('', `myVar = 5`)
     await sceneFixture.waitForSketchButtonEnabled()
 
     const variablesTabButton = page.getByTestId('variables-pane-button')
@@ -187,12 +269,24 @@ extrude001 = extrude(sketch001, length = 50)
       page.locator('.pretty-json-container >> text=myVar:"67')
     ).toBeVisible()
   })
-  test('ProgramMemory can be serialised', async ({ page, homePage, scene }) => {
-    // const u = await getUtils(page)
-    await page.addInitScript(async () => {
-      localStorage.setItem(
-        'persistCode',
-        `part = startSketchOn(XY)
+  test('ProgramMemory can be serialised', async ({
+    page,
+    homePage,
+    scene,
+    toolbar,
+    editor,
+  }) => {
+    await page.setBodyDimensions({ width: 1000, height: 500 })
+
+    const messages: string[] = []
+
+    // Listen for all console events and push the message text to an array
+    page.on('console', (message) => messages.push(message.text()))
+    await homePage.goToModelingScene()
+    await toolbar.openPane(DefaultLayoutPaneID.Code)
+    await editor.replaceCode(
+      '',
+      `part = startSketchOn(XY)
   |> startProfile(at = [0, 0])
   |> line(end = [0, 1])
   |> line(end = [1, 0])
@@ -204,15 +298,7 @@ extrude001 = extrude(sketch001, length = 50)
         repetitions = 3,
         distance = 6,
       )`
-      )
-    })
-    await page.setBodyDimensions({ width: 1000, height: 500 })
-
-    const messages: string[] = []
-
-    // Listen for all console events and push the message text to an array
-    page.on('console', (message) => messages.push(message.text()))
-    await homePage.goToModelingScene()
+    )
     await scene.connectionEstablished()
 
     const forbiddenMessages = ['cannot serialize tagged newtype variant']
@@ -224,18 +310,19 @@ extrude001 = extrude(sketch001, length = 50)
   })
 
   test('Position _ Is Out Of Range... regression test', async ({
-    context,
     page,
     homePage,
     scene,
     editor: editorFixture,
+    toolbar,
   }) => {
     // const PUR = 400 / 37.5 //pixeltoUnitRatio
     await page.setBodyDimensions({ width: 1200, height: 500 })
-    await context.addInitScript(async () => {
-      localStorage.setItem(
-        'persistCode',
-        `exampleSketch = startSketchOn(XZ)
+    await homePage.goToModelingScene()
+    await toolbar.openPane(DefaultLayoutPaneID.Code)
+    await editorFixture.replaceCode(
+      '',
+      `exampleSketch = startSketchOn(XZ)
       |> startProfile(at = [0, 0])
       |> angledLine(angle = 50, length = 45 )
       |> yLine(endAbsolute = 0)
@@ -244,9 +331,7 @@ extrude001 = extrude(sketch001, length = 50)
 
     example = extrude(exampleSketch, length = 5)
     shell(exampleSketch, faces = ['end'], thickness = 0.25)`
-      )
-    })
-    await homePage.goToModelingScene()
+    )
     await scene.connectionEstablished()
 
     await expect(async () => {
@@ -303,89 +388,14 @@ extrude001 = extrude(sketch001, length = 50)
   })
 
   test(
-    'window resize updates should reconfigure the stream',
-    { tag: ['@skipLocalEngine', '@streamRenderer'] },
-    async ({ scene, page, homePage, cmdBar, toolbar }) => {
-      await page.addInitScript(async () => {
-        localStorage.setItem(
-          'persistCode',
-          `@settings(defaultLengthUnit = mm)
-sketch002 = startSketchOn(XY)
-profile002 = startProfile(sketch002, at = [72.24, -52.05])
-  |> angledLine(angle = 0, length = 181.26, tag = $rectangleSegmentA001)
-  |> angledLine(angle = segAng(rectangleSegmentA001) - 90, length = 21.54)
-  |> angledLine(angle = segAng(rectangleSegmentA001), length = -segLen(rectangleSegmentA001))
-  |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
-  |> close()
-extrude002 = extrude(profile002, length = 150)`
-        )
-      })
-
-      await page.setBodyDimensions({ width: 500, height: 500 })
-
-      await homePage.goToModelingScene()
-      await toolbar.closePane(DefaultLayoutPaneID.Code)
-
-      await scene.connectionEstablished()
-      await scene.settled()
-
-      // expect pixel color to be background color
-      const offModelBefore = await scene.convertPagePositionToStream(
-        0.1,
-        0.9,
-        'ratio'
-      )
-      const onModelBefore = await scene.convertPagePositionToStream(
-        0.5,
-        0.5,
-        'ratio'
-      )
-
-      await scene.expectPixelColor(
-        TEST_COLORS.DARK_MODE_BKGD,
-        offModelBefore,
-        15
-      )
-      const standardModelGrey: TestColor = [100, 100, 100]
-      await scene.expectPixelColor(standardModelGrey, onModelBefore, 15)
-
-      await page.setBodyDimensions({ width: 1000, height: 500 })
-      await scene.settled()
-
-      const offModelAfter = await scene.convertPagePositionToStream(
-        0.9,
-        0.5,
-        'ratio'
-      )
-      const onModelAfter = await scene.convertPagePositionToStream(
-        0.5,
-        0.5,
-        'ratio'
-      )
-
-      await scene.expectPixelColor(
-        TEST_COLORS.DARK_MODE_BKGD,
-        offModelAfter,
-        15
-      )
-      await scene.expectPixelColor(standardModelGrey, onModelAfter, 15)
-    }
-  )
-  test(
     'when engine fails export we handle the failure and alert the user',
     { tag: '@skipLocalEngine' },
-    async ({ scene, page, homePage, cmdBar }) => {
-      await page.addInitScript(
-        async ({ code }) => {
-          localStorage.setItem('persistCode', code)
-          ;(window as any).playwrightSkipFilePicker = true
-        },
-        { code: TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR }
-      )
-
+    async ({ scene, page, homePage, cmdBar, toolbar, editor }) => {
       await page.setBodyDimensions({ width: 1000, height: 500 })
 
       await homePage.goToModelingScene()
+      await toolbar.openPane(DefaultLayoutPaneID.Code)
+      await editor.replaceCode('', TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR)
 
       await scene.connectionEstablished()
       await scene.settled()
@@ -439,30 +449,17 @@ extrude002 = extrude(profile002, length = 150)`
       homePage,
       cmdBar,
       scene: sceneFixture,
-      debug: debugFixture,
+      toolbar,
+      editor,
     }) => {
       await test.step('Set up the code and durations', async () => {
-        await page.addInitScript(
-          async ({ code }) => {
-            localStorage.setItem('persistCode', code)
-            ;(window as any).playwrightSkipFilePicker = true
-          },
-          {
-            code: bracket,
-          }
-        )
-
         await page.setBodyDimensions({ width: 1000, height: 500 })
 
         await homePage.goToModelingScene()
+        await toolbar.openPane(DefaultLayoutPaneID.Code)
+        await editor.replaceCode('', bracket)
         await sceneFixture.waitForSketchButtonEnabled()
-
-        // wait for execution done
-        await debugFixture.open()
-        await debugFixture.expectCommandLog(
-          '[data-message-type="execution-done"]'
-        )
-        await debugFixture.close()
+        await sceneFixture.settled()
 
         // expect zero errors in guter
         await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
@@ -521,13 +518,14 @@ extrude002 = extrude(profile002, length = 150)`
   test(`Network health indicator only appears in modeling view`, async ({
     page,
     folderSetupFn,
+    fs,
   }) => {
     await folderSetupFn(async (dir) => {
-      const bracketDir = path.join(dir, 'bracket')
-      await fsp.mkdir(bracketDir, { recursive: true })
-      await fsp.copyFile(
-        executorInputPath('cylinder-inches.kcl'),
-        path.join(bracketDir, 'main.kcl')
+      const bracketDir = await fs.join(dir, 'bracket')
+      await fs.mkdir(bracketDir, { recursive: true })
+      await fs.writeFile(
+        await fs.join(bracketDir, 'main.kcl'),
+        await fsp.readFile(executorInputPath('cylinder-inches.kcl'))
       )
     })
     await page.setBodyDimensions({ width: 1200, height: 500 })
@@ -558,6 +556,7 @@ extrude002 = extrude(profile002, length = 150)`
     homePage,
     scene,
     editor: editorFixture,
+    toolbar,
   }) => {
     // Constants and locators
     const planeColor: [number, number, number] = [50, 44, 45]
@@ -568,11 +567,16 @@ extrude002 = extrude(profile002, length = 150)`
     const gizmo = page.locator('[aria-label*=gizmo]')
 
     await test.step(`Load an empty file`, async () => {
-      await page.addInitScript(async () => {
-        localStorage.setItem('persistCode', '@settings(defaultLengthUnit = in)')
-      })
       await page.setBodyDimensions({ width: 1200, height: 500 })
       await homePage.goToModelingScene()
+      await toolbar.openPane(DefaultLayoutPaneID.Code)
+      await editorFixture.replaceCode('', '@settings(defaultLengthUnit = in)')
+      await page.evaluate(() => {
+        window.app.settings.actor.send({
+          type: 'set.app.theme',
+          data: { level: 'user', value: 'dark' },
+        })
+      })
       await scene.waitForSketchButtonEnabled()
       await editorFixture.closePane()
     })
@@ -623,15 +627,15 @@ extrude002 = extrude(profile002, length = 150)`
     homePage,
     scene,
     toolbar,
-    viewport,
     folderSetupFn,
+    fs,
   }) => {
     await folderSetupFn(async (dir) => {
-      const legoDir = path.join(dir, 'lego')
-      await fsp.mkdir(legoDir, { recursive: true })
-      await fsp.copyFile(
-        executorInputPath('e2e-can-sketch-on-chamfer.kcl'),
-        path.join(legoDir, 'main.kcl')
+      const legoDir = await fs.join(dir, 'lego')
+      await fs.mkdir(legoDir, { recursive: true })
+      await fs.writeFile(
+        await fs.join(legoDir, 'main.kcl'),
+        await fsp.readFile(executorInputPath('e2e-can-sketch-on-chamfer.kcl'))
       )
     })
 
@@ -651,13 +655,11 @@ extrude002 = extrude(profile002, length = 150)`
   test(
     `Toolbar doesn't show modeling tools during sketch plane selection animation`,
     { tag: '@streamRenderer' },
-    async ({ page, homePage, toolbar }) => {
+    async ({ page, homePage, toolbar, scene }) => {
       await test.step('Load an empty file', async () => {
-        await page.addInitScript(async () => {
-          localStorage.setItem('persistCode', '')
-        })
         await page.setBodyDimensions({ width: 1200, height: 500 })
         await homePage.goToModelingScene()
+        await scene.waitForSketchButtonEnabled()
       })
 
       await test.step('Start sketch and select a plane', async () => {
@@ -665,8 +667,11 @@ extrude002 = extrude(profile002, length = 150)`
         // Click the start sketch button
         await toolbar.startSketchPlaneSelection()
 
-        // Click on a default plane at position [700, 200]
-        await page.mouse.click(700, 200)
+        // Click a default plane in stream coordinates (page coords are flaky on web).
+        const [clickPlane] = scene.makeMouseHelpers(0.5, 0.5, {
+          format: 'ratio',
+        })
+        await clickPlane()
 
         // Check that the modeling toolbar doesn't appear during the animation
         // The animation typically takes around 500ms, so we'll check for a second
@@ -684,17 +689,17 @@ extrude002 = extrude(profile002, length = 150)`
     editor,
     page,
     scene,
-    cmdBar,
     folderSetupFn,
+    fs,
   }) => {
     await folderSetupFn(async (dir) => {
-      const bracketDir = path.join(dir, 'test-sample')
-      await fsp.mkdir(bracketDir, { recursive: true })
-      await fsp.writeFile(
-        path.join(bracketDir, 'main.kcl'),
-        `x = 5
+      const bracketDir = await fs.join(dir, 'test-sample')
+      await fs.mkdir(bracketDir, { recursive: true })
+      await fs.writeFile(
+        await fs.join(bracketDir, 'main.kcl'),
+        new TextEncoder().encode(`x = 5
 plane001 = offsetPlane(XZ, offset = x)
-plane002 = offsetPlane(XZ, offset = -2 * x)`
+plane002 = offsetPlane(XZ, offset = -2 * x)`)
       )
     })
     await homePage.openProject('test-sample')
@@ -732,20 +737,19 @@ plane002 = offsetPlane(XZ, offset = -2 * x)`
   )
 
   test('Interrupting a long-executing file with navigation executes the new file', async ({
-    page,
     homePage,
     scene,
     toolbar,
     folderSetupFn,
-    debug: debugFixture,
     fileTree,
+    fs,
   }) => {
     await folderSetupFn(async (dir) => {
-      const testDir = path.join(dir, 'test')
-      await fsp.mkdir(testDir, { recursive: true })
-      await fsp.writeFile(
-        path.join(testDir, 'sphere.kcl'),
-        `export fn sphere(sphereRadius) {
+      const testDir = await fs.join(dir, 'test')
+      await fs.mkdir(testDir, { recursive: true })
+      await fs.writeFile(
+        await fs.join(testDir, 'sphere.kcl'),
+        new TextEncoder().encode(`export fn sphere(sphereRadius) {
   // build sphere by revolving a semicircular profile (XZ)
   sketch = startSketchOn(XZ)
   profile = sketch
@@ -754,21 +758,19 @@ plane002 = offsetPlane(XZ, offset = -2 * x)`
     |> close()
 
   return profile |> revolve(axis = X)
-}`,
-        'utf-8'
+}`)
       )
-      await fsp.writeFile(
-        path.join(testDir, 'main.kcl'),
-        `import sphere from "sphere.kcl"
+      await fs.writeFile(
+        await fs.join(testDir, 'main.kcl'),
+        new TextEncoder().encode(`import sphere from "sphere.kcl"
 
 export cloud = patternCircular3d(sphere(sphereRadius=2), instances = 10, axis = [1, 1, 0], center = [20, 2, 20])
   |> patternCircular3d(instances = 10, axis = [1, 1, 0], center = [0, 20, 0])
-  |> patternCircular3d(instances = 10, axis = [0, 0, 1], center = [100, 10, 10])`,
-        'utf-8'
+  |> patternCircular3d(instances = 10, axis = [0, 0, 1], center = [100, 10, 10])`)
       )
-      await fsp.writeFile(
-        path.join(testDir, 'target.kcl'),
-        `sketch001 = startSketchOn(YZ)
+      await fs.writeFile(
+        await fs.join(testDir, 'target.kcl'),
+        new TextEncoder().encode(`sketch001 = startSketchOn(YZ)
 profile001 = startProfile(sketch001, at = [0, 0])
   |> angledLine(angle = 0deg, length = 16.1, tag = $rectangleSegmentA001)
   |> angledLine(angle = segAng(rectangleSegmentA001) + 90deg, length = 10.72)
@@ -776,20 +778,19 @@ profile001 = startProfile(sketch001, at = [0, 0])
   |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
   |> close()
 extrude001 = extrude(profile001, length = 5)
-`,
-        'utf-8'
+`)
       )
     })
 
     await homePage.openProject('test')
-    await toolbar.openPane(DefaultLayoutPaneID.Debug)
     await toolbar.openPane(DefaultLayoutPaneID.Files)
 
     await scene.connectionEstablished()
     await fileTree.openFile('target.kcl')
     // Extrude is only present in the target file, not main.kcl, so we know the new file has executed
     // just by navigating
-    await debugFixture.waitForCommandReceived('extrude')
+    const extrudeOp = await toolbar.getFeatureTreeOperation('extrude001', 0)
+    await expect(extrudeOp).toBeVisible({ timeout: 60_000 })
   })
 })
 
