@@ -574,6 +574,10 @@ fn triangle(
             for (a, b, c) in [(0, 1, 2), (1, 2, 0), (2, 0, 1)] {
                 let ratio = (uv[a][axis] - uv[b][axis]).abs() / step;
                 if ratio > largest {
+                    let m = midpoint(uv[a], uv[b]);
+                    if m[axis] == uv[a][axis] || m[axis] == uv[b][axis] {
+                        continue;
+                    }
                     largest = ratio;
                     best = Some((a, b, c));
                 }
@@ -696,7 +700,7 @@ fn tessellate_limited(
         }
         let flat: Vec<f64> = points.iter().flat_map(|p| *p).collect();
         let indices = earcutr::earcut(&flat, &holes, 2).map_err(|e| e.to_string())?;
-        let refinement = if surface.is_planar() {
+        let refinement = if smoothing_budget == 0 || surface.is_planar() {
             refinement
         } else {
             {
@@ -805,6 +809,42 @@ mod tests {
 
     fn sample() -> Snapshot {
         serde_json::from_str(include_str!("../fixtures/fixture.json")).unwrap()
+    }
+
+    #[test]
+    fn closed_surface_stops_subdividing_adjacent_floats() {
+        let mut input = sample();
+        let surface = &mut input.brep.surfaces[1];
+        let Surface::Nurbs { nurbs } = surface else {
+            panic!("Expected NURBS");
+        };
+        let low = 1e16;
+        let high = low + 2.0;
+        nurbs.closed[0] = true;
+        for knot in &mut nurbs.knot_vector[..nurbs.num_knots[0]] {
+            *knot = if *knot == 0.0 { low } else { high };
+        }
+        let mut samples = SurfaceSamples {
+            surface,
+            cuts: [vec![], vec![]],
+            triangle_budget: 1,
+            vertices: Default::default(),
+        };
+        let mut mesh = Mesh {
+            positions: vec![],
+            normals: vec![],
+            faces: vec![],
+        };
+        triangle(
+            &mut samples,
+            [[low, 0.0], [high, 0.0], [low, 1.0]],
+            0,
+            false,
+            16,
+            &mut mesh,
+        )
+        .unwrap();
+        assert_eq!(mesh.positions.len(), 9);
     }
 
     #[test]
