@@ -48,6 +48,7 @@ import {
   getCommonFacesForEdge,
   getFaceCodeRef,
   getMergedSweepBodyArtifact,
+  getPatternArtifactForCopyId,
   getSegmentForEdgeCut,
   getSweepArtifactFromSelection,
   type ResolvedGraphSelection,
@@ -3013,126 +3014,75 @@ export function groupSelectionsByBodyAndAddTags(
 
   const primitiveSelectionsByBody = new Map<
     string,
-    {
-      bodySelection: ResolvedGraphSelection
-      primitiveIndices: number[]
-    }
+    { solid: Selection; primitiveIndices: Set<number> }
   >()
-  if (includePrimitiveEdgeIndices) {
-    for (const selection of selections.otherSelections) {
-      if (
-        !isEnginePrimitiveSelection(selection) ||
-        !selection.parentEntityId ||
-        selection.primitiveType !== 'edge'
-      ) {
-        continue
+  const addPrimitive = (parentId: string, index: number, edge?: Selection) => {
+    let bodyKey: string
+    let solid: Selection
+    const pattern = getPatternArtifactForCopyId(parentId, artifactGraph)
+    const copy = pattern?.copyIds.indexOf(parentId) ?? -1
+    if (pattern && copy >= 0) {
+      // Copies share a declaration and local edge indices. Group by the
+      // picked body, and reserve output zero for the original solid.
+      bodyKey = parentId
+      solid = {
+        artifact: pattern,
+        codeRef: pattern.codeRef,
+        patternIndex: copy + 1,
       }
-
-      const bodySelection = getBodySelectionFromPrimitiveParentEntityId(
-        selection.parentEntityId,
-        artifactGraph
-      )
-      if (!bodySelection?.artifact || !bodySelection.codeRef) {
-        continue
-      }
-      const resolvedBodySelection: ResolvedGraphSelection = {
-        artifact: bodySelection.artifact,
-        codeRef: bodySelection.codeRef,
-      }
-
-      const bodyKey = JSON.stringify(bodySelection.codeRef.pathToNode)
-      const byBody = primitiveSelectionsByBody.get(bodyKey)
-      if (byBody) {
-        if (!byBody.primitiveIndices.includes(selection.primitiveIndex)) {
-          byBody.primitiveIndices.push(selection.primitiveIndex)
-        }
+    } else {
+      const resolved = edge && resolveToCodeRef(edge, artifactGraph)
+      const sweep =
+        resolved && getSweepArtifactFromSelection(resolved, artifactGraph)
+      let body: Extract<Artifact, { type: 'sweep' | 'compositeSolid' }>
+      if (sweep && !isErr(sweep)) {
+        body = sweep
       } else {
-        primitiveSelectionsByBody.set(bodyKey, {
-          bodySelection: resolvedBodySelection,
-          primitiveIndices: [selection.primitiveIndex],
-        })
-      }
-
-      if (!selectionsByBody.has(bodyKey)) {
-        selectionsByBody.set(bodyKey, {
-          graphSelections: [],
-          otherSelections: [],
-        })
-      }
-    }
-
-    // Same SelectionV2 row as graph edge; topology_fallback supplies primitive index for the
-    // primitive-edge topology path when tag-based graph resolution is unavailable.
-    // Shell inner edges often lack wall/cap in the artifact graph — resolveToCodeRef may fail; use
-    // engineTopologyFallback.parentId to find the sweep body and edgeId(solid, primitiveIndex).
-    for (const v2Sel of selections.graphSelections) {
-      const topo = getEngineTopologyFallbackNormalized(v2Sel)
-      if (!topo) continue
-      const { parentId, primitiveIndex } = topo
-
-      let sweepArtifact: SweepArtifact | null = null
-
-      const resolved = resolveToCodeRef(v2Sel, artifactGraph)
-      if (resolved) {
-        const sweepTry = getSweepArtifactFromSelection(resolved, artifactGraph)
-        if (!err(sweepTry)) {
-          sweepArtifact = sweepTry
-        }
-      }
-
-      if (!sweepArtifact) {
-        const fromParent = getBodySelectionFromPrimitiveParentEntityId(
+        // Generated edges may have no wall or cap in the artifact graph.
+        const parent = getBodySelectionFromPrimitiveParentEntityId(
           parentId,
           artifactGraph
         )
-        if (fromParent?.artifact && fromParent.codeRef) {
-          if (fromParent.artifact.type === 'sweep') {
-            sweepArtifact = fromParent.artifact
-          } else if (fromParent.artifact.type === 'compositeSolid') {
-            // Shell/boolean body: same codeRef/id wiring as sweep for edgeId(solid, index)
-            sweepArtifact = fromParent.artifact as unknown as SweepArtifact
-          } else {
-            const resolvedParent: ResolvedGraphSelection = {
-              artifact: fromParent.artifact,
-              codeRef: fromParent.codeRef,
-            }
-            const sweepTry = getSweepArtifactFromSelection(
-              resolvedParent,
-              artifactGraph
-            )
-            if (!err(sweepTry)) {
-              sweepArtifact = sweepTry
-            }
-          }
-        }
+        if (!parent?.artifact || !parent.codeRef) return
+        const source =
+          parent.artifact.type === 'sweep' ||
+          parent.artifact.type === 'compositeSolid'
+            ? parent.artifact
+            : getSweepArtifactFromSelection(
+                { artifact: parent.artifact, codeRef: parent.codeRef },
+                artifactGraph
+              )
+        if (isErr(source)) return
+        body = source
       }
-
-      if (!sweepArtifact) {
-        continue
+      bodyKey = JSON.stringify(body.codeRef.pathToNode)
+      solid = {
+        entityRef: artifactToEntityRef('sweep', body.id),
+        codeRef: body.codeRef,
       }
-
-      const bodyKey = JSON.stringify(sweepArtifact.codeRef.pathToNode)
-      const bodySelection: ResolvedGraphSelection = {
-        artifact: sweepArtifact as Artifact,
-        codeRef: sweepArtifact.codeRef,
-      }
-      const byBody = primitiveSelectionsByBody.get(bodyKey)
-      if (byBody) {
-        if (!byBody.primitiveIndices.includes(primitiveIndex)) {
-          byBody.primitiveIndices.push(primitiveIndex)
-        }
-      } else {
-        primitiveSelectionsByBody.set(bodyKey, {
-          bodySelection,
-          primitiveIndices: [primitiveIndex],
-        })
-      }
-      if (!selectionsByBody.has(bodyKey)) {
+    }
+    let group = primitiveSelectionsByBody.get(bodyKey)
+    if (!group) {
+      group = { solid, primitiveIndices: new Set() }
+      primitiveSelectionsByBody.set(bodyKey, group)
+      if (!selectionsByBody.has(bodyKey))
         selectionsByBody.set(bodyKey, {
           graphSelections: [],
           otherSelections: [],
         })
-      }
+    }
+    group.primitiveIndices.add(index)
+  }
+
+  if (includePrimitiveEdgeIndices) {
+    for (const selection of getPrimitiveEdgeSelections(selections)) {
+      if (selection.parentEntityId)
+        addPrimitive(selection.parentEntityId, selection.primitiveIndex)
+    }
+    for (const edge of selections.graphSelections) {
+      const topology = getEngineTopologyFallbackNormalized(edge)
+      if (topology)
+        addPrimitive(topology.parentId, topology.primitiveIndex, edge)
     }
   }
 
@@ -3171,87 +3121,20 @@ export function groupSelectionsByBodyAndAddTags(
     )
     modifiedAst = taggedAst
 
-    let bodySelectionForSolids: Selection | undefined
-    if (bodySelections.graphSelections.length > 0) {
-      const firstResolved = resolveToCodeRef(
-        bodySelections.graphSelections[0],
-        artifactGraph
-      )
-      if (firstResolved) {
-        const sweep = getSweepArtifactFromSelection(
-          firstResolved,
-          artifactGraph
-        )
-        if (!err(sweep)) {
-          bodySelectionForSolids = {
+    const primForBody = primitiveSelectionsByBody.get(bodyKey)
+    const first = bodySelections.graphSelections[0]
+    const resolved = first && resolveToCodeRef(first, artifactGraph)
+    const sweep =
+      resolved && getSweepArtifactFromSelection(resolved, artifactGraph)
+    const solid =
+      sweep && !isErr(sweep)
+        ? {
+            entityRef: artifactToEntityRef('sweep', sweep.id),
             codeRef: sweep.codeRef,
           }
-        }
-      }
-    }
-    if (!bodySelectionForSolids) {
-      bodySelectionForSolids =
-        primitiveSelectionsByBody.get(bodyKey)?.bodySelection
-    }
-
-    // Build solids expression: use V2 selection or, when only engine primitive edges, body from primitive
-    const firstResolved = bodySelections.graphSelections[0]
-      ? resolveToCodeRef(bodySelections.graphSelections[0], artifactGraph)
-      : null
-    let sweepResult:
-      | Extract<Artifact, { type: 'sweep' | 'compositeSolid' }>
-      | Error
-    if (firstResolved) {
-      const trySweep = getSweepArtifactFromSelection(
-        firstResolved,
-        artifactGraph
-      )
-      if (!err(trySweep)) {
-        sweepResult = trySweep
-      } else {
-        const primitiveBody =
-          primitiveSelectionsByBody.get(bodyKey)?.bodySelection
-        if (primitiveBody?.artifact) {
-          if (primitiveBody.artifact.type === 'sweep') {
-            sweepResult = primitiveBody.artifact
-          } else if (primitiveBody.artifact.type === 'compositeSolid') {
-            sweepResult = primitiveBody.artifact
-          } else {
-            sweepResult = getSweepArtifactFromSelection(
-              primitiveBody,
-              artifactGraph
-            )
-          }
-        } else {
-          sweepResult = trySweep
-        }
-      }
-    } else {
-      const primitiveBody =
-        primitiveSelectionsByBody.get(bodyKey)?.bodySelection
-      if (!primitiveBody?.artifact) continue
-      if (primitiveBody.artifact.type === 'sweep') {
-        sweepResult = primitiveBody.artifact
-      } else if (primitiveBody.artifact.type === 'compositeSolid') {
-        sweepResult = primitiveBody.artifact
-      } else {
-        sweepResult = getSweepArtifactFromSelection(
-          primitiveBody,
-          artifactGraph
-        )
-      }
-    }
-    if (err(sweepResult)) continue
-    const sweep = sweepResult
-    const solids: Selections = {
-      graphSelections: [
-        {
-          entityRef: artifactToEntityRef('sweep', sweep.id),
-          codeRef: sweep.codeRef,
-        },
-      ],
-      otherSelections: [],
-    }
+        : primForBody?.solid
+    if (!solid) continue
+    const solids: Selections = { graphSelections: [solid], otherSelections: [] }
 
     const vars = getVariableExprsFromSelection(
       solids,
@@ -3277,8 +3160,7 @@ export function groupSelectionsByBodyAndAddTags(
         ? [...existing.tagsExpr.elements, ...tagsExprs]
         : [existing.tagsExpr, ...tagsExprs]
       : [...tagsExprs]
-    const primForBody = primitiveSelectionsByBody.get(bodyKey)
-    if (primForBody?.primitiveIndices.length && solidsExpr) {
+    if (primForBody?.primitiveIndices.size && solidsExpr) {
       let insertIndex = modifiedAst.body.length
       for (const primitiveIndex of primForBody.primitiveIndices) {
         const edgeIdExpr = createPrimitiveEdgeExpression(

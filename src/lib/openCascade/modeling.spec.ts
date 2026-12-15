@@ -57,11 +57,15 @@ async function pickFace(
   solid: KITTYCAD_GLTF,
   ray: Raycaster
 ) {
-  const { model, rust } = view.owner
-  const { manager } = view.scene.machineInput
   assignFaceUuids(solid)
   const entity_id = ray.intersectObject(solid.scene, true)[0].object.userData
     .faceUuid
+  return pickEntity(view, entity_id)
+}
+
+async function pickEntity(view: ModelingView, entity_id: string) {
+  const { model, rust } = view.owner
+  const { manager } = view.scene.machineInput
   const response = await manager.sendSceneCommand({
     type: 'modeling_cmd_req',
     cmd_id: crypto.randomUUID(),
@@ -256,4 +260,104 @@ extrude001 = extrude([region001], length = 5, symmetric = true)`,
     }
   },
   15000
+)
+
+const patternedWall =
+  splitCircles.replace('  line(', '  line1 = line(') +
+  `
+hidden001 = hide(sketch001)
+region001 = region(point = [-2.7125032mm, -0.1413504mm], sketch = sketch001)
+extrude001 = extrude([region001], length = 5, symmetric = true)
+face001 = faceOf(extrude001, face = region001.tags.line1)
+sketch002 = sketch(on = face001) {
+  circle1 = circle(start = [var 0.77mm, var -0.48mm], center = [var 0mm, var 0mm])
+  coincident([circle1.center, ORIGIN])
+}
+hidden002 = hide(sketch002)
+region002 = region(segments = [sketch002.circle1])
+extrude002 = extrude(region002, length = -5, tagStart = $capStart001)
+fillet001 = fillet(
+  extrude002,
+  edges = [
+    {
+      sideFaces = [
+        extrude002.faces.capStart001,
+        region002.tags.circle1
+      ]
+    }
+  ],
+  radius = .5,
+)
+pattern001 = patternCircular3d(
+  extrude001[0],
+  instances = 3,
+  axis = Z,
+  center = [20, 0, 0],
+)`
+
+it.each([{ copies: [2] }, { copies: [1, 2] }])(
+  'fillets vertical edges only on pattern copies $copies',
+  async ({ copies }) => {
+    const backend = await openBackend(
+      createTestSettings(),
+      new AbortController().signal
+    )
+    const view = await openMachineTestView('local', patternedWall, { backend })
+    try {
+      const { model, rust, actor } = view.owner
+      const wasmInstance = await model.wasmInstancePromise
+      const scene = await exportScene(view)
+      const brep =
+        scene.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+      const pattern = [...model.artifactGraph.values()].find(
+        (a) => a.type === 'pattern'
+      )
+      assert(pattern)
+      expect(pattern.copyIds).toHaveLength(2)
+      const graphSelections = []
+      for (const copy of copies) {
+        const body = pattern.copyIds[copy - 1]
+        for (const { index, uuid } of getBodyEdges(scene)) {
+          if (!uuid || !pattern.copyEdgeIds.includes(uuid)) continue
+          const edge = brep.edges[index]
+          const curve = brep.curves3D[edge.curve[0]]
+          if (curve.type !== 'line' || Math.abs(curve.line.direction[1]) < 0.99)
+            continue
+          const { selection } = await pickEntity(view, uuid)
+          if (selection.engineTopologyFallback?.parentId !== body) continue
+          graphSelections.push(selection)
+          break
+        }
+      }
+      expect(graphSelections).toHaveLength(copies.length)
+      const radius = await getKclCommandValue('0.1mm', wasmInstance, rust)
+      const revision = view.native.executionRevision.peek()
+      actor.send({
+        type: 'Fillet',
+        data: { selection: { graphSelections, otherSelections: [] }, radius },
+      })
+      await vi.waitFor(
+        () =>
+          expect(view.native.executionRevision.peek()).toBeGreaterThan(
+            revision
+          ),
+        { timeout: 5000 }
+      )
+      expect(view.native.failed.peek()).toBe(false)
+      const edited = await exportScene(view)
+      const after =
+        edited.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+      expect(after.shells).toHaveLength(3)
+      for (const [i, shell] of brep.shells.entries()) {
+        const picked = copies.includes(i)
+        expect(model.code.includes(`fillet(pattern001[${i}]`)).toBe(picked)
+        expect(after.shells[i].faces).toHaveLength(
+          shell.faces.length + (picked ? 1 : 0)
+        )
+      }
+    } finally {
+      await view.dispose()
+    }
+  },
+  20000
 )
