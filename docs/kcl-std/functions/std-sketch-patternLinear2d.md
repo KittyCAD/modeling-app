@@ -23,6 +23,7 @@ or the old, deprecated, imperative sketch/profile syntax from older versions of 
 It does _not_ work as expected with sketch blocks, only with the regions that can be
 created from sketch blocks. In the following examples, a region is passed into the pattern
 function, which creates new regions in a pattern. You should _not_ pass a sketch block in.
+The returned sketches do not expose named members from the original sketch block, such as `circle1`.
 
 ### Arguments
 
