@@ -5569,6 +5569,22 @@ third = values[2]
         );
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn human_friendly_type_counts_patterned_solids() {
+        let code = format!(
+            "{}\nmixed = push(copies, item = true)",
+            kcl_input!("repro_mock_pattern_circular")
+        );
+        let result = parse_execute(&code).await.unwrap();
+        let copies = result.variable("copies");
+        assert_eq!(copies.human_friendly_type(), "an array of 10 solids");
+        assert_eq!(copies.principal_type_string(), "`[Solid; 10]`");
+        assert_eq!(
+            result.variable("mixed").human_friendly_type(),
+            "an array of `Solid`, `Solid`, `Solid`, ... with 11 values"
+        );
+    }
+
     /// Regression test for https://github.com/KittyCAD/modeling-app/issues/13103
     /// i.e.
     /// If you do a pattern circular 3d in mock execution mode,
