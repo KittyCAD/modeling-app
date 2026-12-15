@@ -40,6 +40,7 @@ export function createCloudProjectStorageProvider(
             : { writable: true }
       ),
       saveState: computed(() => cloud.saves.value.get(id)),
+      savedRevision: () => cloud.savedRevision(id),
       externalChanges: 'snapshot',
       removeWithHistory: async (path) => {
         const snapshot = await cloud.deletePathWithRevision(path)
@@ -58,10 +59,8 @@ export function createCloudProjectStorageProvider(
               onEvent(change.eventType, change.path)
         }),
       batch: (path, run) => cloud.batch(path, run),
-      refresh: async (isCurrent, revision) => {
-        if (revision === undefined) return cloud.checkForUpdates(id, isCurrent)
-        await cloud.refreshProject(id, isCurrent, revision)
-      },
+      refresh: (isCurrent, options) =>
+        cloud.checkForUpdates(id, isCurrent, options),
       retry: () => cloud.retry(id),
       editorChanged: (path) => cloud.editorChanged(path),
       writeThumbnail: (bytes) => cloud.stageThumbnail(root, bytes),

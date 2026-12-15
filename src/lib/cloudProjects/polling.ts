@@ -8,11 +8,9 @@ import { PATHS } from '@src/lib/paths'
 import { reportRejection } from '@src/lib/trap'
 import { createProjectPoller } from '@src/lib/cloudProjects/runtime/polling'
 import {
-  activeTextFileSignal,
-  hasPendingActiveTextFileWrite,
-  openActiveTextFile,
-  clearActiveTextFile,
-} from '@src/lib/activeTextFile'
+  projectBuffersAreSaved,
+  reloadCloudProjectEditors,
+} from '@src/lib/cloudProjects/projectSnapshot'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import { CloudApiError } from '@src/lib/cloudProjects/runtime/api'
 
@@ -40,41 +38,9 @@ export function watchCloudProject({
     isCurrent() &&
     visible() &&
     !zookeeperPromptRunningSignal.peek() &&
-    !hasPendingActiveTextFileWrite(project.path) &&
-    [...project.editors.values()].every(
-      (editor) =>
-        !editor.hasUnsavedLocalChanges() &&
-        !editor.writingPromise.peek() &&
-        !project.files.some(
-          (file) => editor.getPendingFileCode(file.path) !== undefined
-        )
-    )
+    projectBuffersAreSaved(project)
   let snapshotGeneration = 0
   let snapshotRefresh = Promise.resolve()
-  const refreshSnapshot = async (isSnapshotCurrent: () => boolean) => {
-    if (!isSnapshotCurrent()) return
-    await project.reloadFilesFromStorage(isSnapshotCurrent)
-    if (!isSnapshotCurrent()) return
-    const editorPath = project.executingPath
-    const text = activeTextFileSignal.peek()
-    const selectedPath = text?.path ?? editorPath
-    const stillSelected = () =>
-      isSnapshotCurrent() &&
-      project.executingPath === editorPath &&
-      activeTextFileSignal.peek() === text
-    if (selectedPath && !(await fileOperations.exists(selectedPath))) {
-      const entrypoint = project.projectIORefSignal.peek().default_file
-      const exists = await fileOperations.exists(entrypoint)
-      if (stillSelected() && exists) {
-        clearActiveTextFile()
-        await session.openFile(entrypoint, {
-          projectPath: project.path,
-        })
-      }
-    } else if (text && stillSelected()) {
-      await openActiveTextFile(fileOperations, text.path)
-    }
-  }
   const poller = createProjectPoller({
     check: async () => {
       const update = await cloud.checkForUpdates(id, canApply)
@@ -85,7 +51,14 @@ export function watchCloudProject({
         // Rust snapshot rebuilding can take much longer than a metadata poll.
         // Keep downloads responsive, serialize rebuilds, and skip superseded ones.
         snapshotRefresh = snapshotRefresh
-          .then(() => refreshSnapshot(isSnapshotCurrent))
+          .then(() =>
+            reloadCloudProjectEditors(
+              project,
+              fileOperations,
+              session,
+              isSnapshotCurrent
+            )
+          )
           .catch(reportRejection)
       }
       return update.changed
@@ -99,6 +72,7 @@ export function watchCloudProject({
   const stopActivity = cloud.subscribeProjectChanges((projectId) => {
     if (projectId === id) poller.activity()
   })
+  const stopRemote = cloud.watchRemoteProject(id, poller.checkNow)
   let wasRunning = zookeeperPromptRunningSignal.peek()
   const stopPrompt = effect(() => {
     const running = zookeeperPromptRunningSignal.value
@@ -118,6 +92,7 @@ export function watchCloudProject({
     active = false
     poller.dispose()
     stopActivity()
+    stopRemote()
     stopPrompt()
     document.removeEventListener('visibilitychange', updateVisibility)
     window.removeEventListener('online', updateVisibility)

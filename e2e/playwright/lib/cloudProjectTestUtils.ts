@@ -104,6 +104,7 @@ export function cloudProjectResponse(project: CloudProject) {
     description: project.description ?? '',
     category_ids: project.categoryIds ?? [],
     revision: project.revision,
+    entrypoint_path: 'main.kcl',
     files: Object.entries(project.files).map(([relative_path, contents]) => ({
       id: projectFileId(project, relative_path),
       relative_path,

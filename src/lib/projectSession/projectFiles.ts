@@ -211,6 +211,7 @@ export const collectProjectFiles = async (args: {
   selectedFilePath?: string
   warnIfProjectExceeds64Mb?: boolean
   skipUnreadableFiles?: boolean
+  kclOnly?: boolean
 }) => {
   let projectFiles: FileMeta[] = [
     {
@@ -276,6 +277,8 @@ export const collectProjectFiles = async (args: {
     const filePromises: Promise<FileMeta | null>[] = []
     let uploadSize = 0
     const pushFilePromise = (absolutePathToFileNameWithExtension: string) => {
+      const fileType = fsZds.extname(absolutePathToFileNameWithExtension)
+      if (args.kclOnly && fileType !== FILE_EXT) return
       // Normalize to forward slashes: this becomes the FileMeta.relPath that is
       // sent to the ML/Zookeeper service as the `current_files` keys and the
       // `source_ranges` file paths. On Windows fsZds.relative yields backslash
@@ -296,7 +299,6 @@ export const collectProjectFiles = async (args: {
           .then((file): FileMeta => {
             uploadSize += file.byteLength
             const decoder = new TextDecoder('utf-8')
-            const fileType = fsZds.extname(absolutePathToFileNameWithExtension)
             if (fileType === FILE_EXT) {
               return {
                 type: 'kcl',
@@ -333,6 +335,7 @@ export const collectProjectFiles = async (args: {
     })
     projectFiles = (await Promise.all(filePromises)).filter(isNonNullable)
     if (
+      !args.kclOnly &&
       args.warnIfProjectExceeds64Mb !== false &&
       uploadSize > ZOOKEEPER_PROJECT_SIZE_WARNING_BYTES
     ) {

@@ -1,4 +1,4 @@
-import { effect, signal } from '@preact/signals-core'
+import { computed, effect, signal } from '@preact/signals-core'
 import type * as Publication from '@src/lib/publishing/publication'
 import type { PublishCurrentProjectArgs } from '@src/lib/publishing/publication'
 import type {
@@ -6,6 +6,9 @@ import type {
   RemoteProjectSummary,
 } from '@src/lib/cloudProjects/runtime/types'
 import { createCloudProjectRuntime } from '@src/lib/cloudProjects/runtime'
+import { CloudApiError } from '@src/lib/cloudProjects/runtime/api'
+import { listenForProjectEvents } from '@src/lib/cloudProjects/runtime/projectEvents'
+import { isOffline } from '@src/lib/networkStatus'
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import type { FileOperationsMount } from '@src/lib/fileSystem/mounts'
 import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
@@ -32,6 +35,61 @@ export function createCloudProjectsServices(
     pathLockKey: (path) => path,
     atomicFileReads: true,
     captureMutationGuard: fileSystem.captureMutationGuard,
+  })
+  const projectWatches = signal(
+    new Set<{ id: string; invalidate: () => void }>()
+  )
+  const hasProjectWatches = computed(() => projectWatches.value.size > 0)
+  const offline = signal(isOffline())
+  const updateNetwork = () => {
+    offline.value = isOffline()
+  }
+  globalThis.window?.addEventListener('online', updateNetwork)
+  globalThis.window?.addEventListener('offline', updateNetwork)
+  const stopProjectEvents = effect(() => {
+    if (!hasProjectWatches.value || offline.value) return
+    const requestConfig = config()
+    if (
+      !requestConfig.enabled ||
+      !(requestConfig.accountId || requestConfig.token)
+    )
+      return
+
+    const scope = new AbortController()
+    const { signal } = scope
+    let reconnect: ReturnType<typeof setTimeout> | undefined
+    let retryDelay = 1_000
+    const connect = async () => {
+      let ready = false
+      try {
+        await listenForProjectEvents(requestConfig, signal, (event) => {
+          if (signal.aborted) return
+          if (event.type === 'ready') {
+            // The server does not replay changes missed before subscribing.
+            ready = true
+            retryDelay = 1_000
+          }
+          if (!ready) return
+          for (const watch of projectWatches.peek())
+            if (event.type === 'ready' || event.projectId === watch.id)
+              watch.invalidate()
+        })
+      } catch (error) {
+        if (
+          error instanceof CloudApiError &&
+          [401, 403, 404].includes(error.status)
+        )
+          return
+      }
+      if (signal.aborted) return
+      reconnect = setTimeout(() => void connect(), retryDelay)
+      retryDelay = Math.min(30_000, retryDelay * 2)
+    }
+    void connect()
+    return () => {
+      clearTimeout(reconnect)
+      scope.abort()
+    }
   })
   const thumbnails = signal<ReadonlyMap<string, string>>(new Map())
   const thumbnailWatches = signal<ReadonlyMap<string, number>>(new Map())
@@ -173,6 +231,14 @@ export function createCloudProjectsServices(
   const cloud = {
     ...fileSystem,
     projects,
+    watchRemoteProject: (id: string, invalidate: () => void) => {
+      const watch = { id, invalidate }
+      projectWatches.value = new Set(projectWatches.peek()).add(watch)
+      return () => {
+        const remaining = new Set(projectWatches.peek())
+        if (remaining.delete(watch)) projectWatches.value = remaining
+      }
+    },
     thumbnails,
     watchThumbnail: (id: string) => {
       thumbnailWatches.value = new Map(thumbnailWatches.peek()).set(
@@ -346,6 +412,9 @@ export function createCloudProjectsServices(
     mount,
     dispose: async () => {
       disposed = true
+      stopProjectEvents()
+      globalThis.window?.removeEventListener('online', updateNetwork)
+      globalThis.window?.removeEventListener('offline', updateNetwork)
       stopThumbnailWatcher()
       for (const id of pendingPreviews.keys()) clearPendingPreview(id)
       await fileSystem.detach()

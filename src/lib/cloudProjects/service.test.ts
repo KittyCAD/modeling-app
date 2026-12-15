@@ -7,6 +7,8 @@ import { posix } from '@chainner/node-path'
 import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
 import { createFileOperationsServices } from '@src/registry/extensions/fileOperations'
 import * as api from '@src/lib/cloudProjects/runtime/api'
+import { listenForProjectEvents } from '@src/lib/cloudProjects/runtime/projectEvents'
+import type { CloudApiConfig } from '@src/lib/cloudProjects/runtime/types'
 import nodefs from '@src/lib/fs-zds/nodefs'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import {
@@ -34,6 +36,9 @@ vi.mock('@src/lib/cloudProjects/runtime/api', async (original) => ({
   deleteRemoteProject: vi.fn(),
   listRemoteProjects: vi.fn(),
   getRemoteProjectThumbnailUrl: vi.fn(),
+}))
+vi.mock('@src/lib/cloudProjects/runtime/projectEvents', () => ({
+  listenForProjectEvents: vi.fn(),
 }))
 vi.mock('@src/lib/publishing/publication', () => ({
   publishCurrentProject: vi.fn(),
@@ -425,6 +430,70 @@ describe('memory cloud storage', () => {
     expect(api.updateRemoteProject).toHaveBeenLastCalledWith(
       expect.objectContaining({ expectedRevision: '3' })
     )
+  })
+
+  it('shares a stream for open projects and reconciles on reconnect', async ({
+    onTestFinished,
+  }) => {
+    vi.useFakeTimers()
+    const online = vi.spyOn(navigator, 'onLine', 'get')
+    onTestFinished(() => {
+      online.mockRestore()
+    })
+    const listen = vi.mocked(listenForProjectEvents)
+    const disconnect = Promise.withResolvers<undefined>()
+    listen
+      .mockImplementation(
+        (_, signal) =>
+          new Promise((resolve) =>
+            signal.addEventListener('abort', () => resolve(), { once: true })
+          )
+      )
+      .mockReturnValueOnce(disconnect.promise)
+    const config = signal<CloudApiConfig>({ enabled: true })
+    const services = createCloudProjectsServices(
+      { ...nodefs.impl, ...posix },
+      () => config.value
+    )
+    schedulers.push(services)
+    const invalidate = vi.fn()
+    const stop = services.cloud.watchRemoteProject('one', invalidate)
+    expect(listen).not.toHaveBeenCalled()
+    config.value = { ...config.peek(), accountId: 'account' }
+    const invalidateOther = vi.fn()
+    const stopOther = services.cloud.watchRemoteProject(
+      'other',
+      invalidateOther
+    )
+    expect(listen).toHaveBeenCalledOnce()
+    const [, , receive] = listen.mock.calls[0]
+    receive({ type: 'project_changed', projectId: 'one' })
+    expect(invalidate).not.toHaveBeenCalled()
+    receive({ type: 'ready' })
+    receive({ type: 'project_changed', projectId: 'one' })
+    expect(invalidate).toHaveBeenCalledTimes(2)
+    expect(invalidateOther).toHaveBeenCalledOnce()
+
+    disconnect.resolve(undefined)
+    await vi.advanceTimersByTimeAsync(1_000)
+    const [, reconnected, receiveAfterReconnect] = listen.mock.calls[1]
+    receiveAfterReconnect({ type: 'ready' })
+    expect(invalidate).toHaveBeenCalledTimes(3)
+    expect(invalidateOther).toHaveBeenCalledTimes(2)
+
+    config.value = { ...config.peek(), organizationId: 'organization' }
+    expect(reconnected.aborted).toBe(true)
+    const [, organizationStream] = listen.mock.calls[2]
+    online.mockReturnValue(false)
+    window.dispatchEvent(new Event('offline'))
+    expect(organizationStream.aborted).toBe(true)
+    online.mockReturnValue(true)
+    window.dispatchEvent(new Event('online'))
+    const [, resumed] = listen.mock.calls[3]
+    stop()
+    expect(resumed.aborted).toBe(false)
+    stopOther()
+    expect(resumed.aborted).toBe(true)
   })
 
   it('loads thumbnails only for visible cards and shares requests between watchers', async () => {

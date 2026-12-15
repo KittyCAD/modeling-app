@@ -50,7 +50,6 @@ import {
   ZOOKEEPER_MAX_MESSAGE_BYTES,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import * as zookeeperPromptRequest from '@src/lib/zookeeper/zookeeperPromptRequest'
-import * as projectFileTransport from '@src/lib/zookeeper/projectFileTransport'
 import {
   getRestorableMigrationOriginal,
   recordMigrationRestoreCandidate,
@@ -199,7 +198,7 @@ describe('completed live edit retention', () => {
     end_of_stream: { whole_response: text },
   })
 
-  async function ready() {
+  async function ready(cloudProjectSave = false) {
     const ws: TestWebSocket = new TestSocket() as TestWebSocket
     ws.readyState = WebSocket.OPEN
     const machine = zookeeperManagerMachine.provide({
@@ -209,6 +208,7 @@ describe('completed live edit retention', () => {
           SetupActorInput
         >(async () => ({
           ws,
+          cloudProjectSave,
           conversationId: 'conversation-id',
           conversation: {
             exchanges: [{ responses: [], deltasAggregated: '' }],
@@ -246,12 +246,12 @@ describe('completed live edit retention', () => {
   }
 
   it.each(['admitted', 'rejected'])('Restore when %s', async (status) => {
-    const { actor, ws, receive } = await ready()
+    const { actor, ws, receive } = await ready(true)
     receive(answer('Ready'))
     const send = vi.spyOn(ws, 'send')
     const code = '@settings(kclVersion = 2.0)'
     const projectSnapshot = {
-      project_id: 'local:demo',
+      project_id: 'cloud:remote-demo',
       snapshot_id: 'snapshot-1',
     }
     const files = {
@@ -276,7 +276,9 @@ describe('completed live edit retention', () => {
     actor.send({
       type: ZookeeperManagerTransitions.MessageSend,
       prompt: 'Migrate this project to KCL 3.0.',
+      savedCloudRevision: 'saved-revision',
       projectForPromptOutput: {
+        cloudProjectId: 'remote-demo',
         name: 'demo',
         path: '/demo',
         children: [],
@@ -1729,21 +1731,15 @@ describe('zookeeperManagerMachine', () => {
   })
 
   it.each([
-    ['local', false],
-    ['cloud', false],
-    ['local', true],
-    ['cloud', true],
+    ['local', true, 'saved-revision'],
+    ['cloud', false, 'saved-revision'],
+    ['cloud', true, undefined],
+    ['cloud', true, 'saved-revision'],
   ] as const)(
-    'sends project files on prompts and resume (%s, SDK project tools: %s)',
-    async (storage, sdkHasProjectTools) => {
-      const selectTransport = projectFileTransport.usesCloudProjectTools
-      vi.spyOn(
-        projectFileTransport,
-        'usesCloudProjectTools'
-      ).mockImplementation((projectId) =>
-        selectTransport(projectId, sdkHasProjectTools)
-      )
-      const cloudTools = storage === 'cloud' && sdkHasProjectTools
+    'selects the prompt transport (%s, worker support %s, revision %s)',
+    async (storage, cloudProjectSave, savedCloudRevision) => {
+      const cloudPrompt =
+        storage === 'cloud' && cloudProjectSave && savedCloudRevision
       const ws = new TestSocket() as TestWebSocket
       const send = vi.fn()
       ws.send = send
@@ -1751,7 +1747,7 @@ describe('zookeeperManagerMachine', () => {
         await buildTheWorldAndNoEngineConnection(true)
       const binaryFile = new Blob([new Uint8Array([0, 255, 128])])
       const readBinary = vi.spyOn(binaryFile, 'arrayBuffer')
-      const slowRead = storage === 'cloud' && !sdkHasProjectTools
+      const slowRead = storage === 'cloud' && !cloudProjectSave
       if (slowRead) {
         vi.useFakeTimers()
         readBinary.mockImplementation(async () => {
@@ -1771,6 +1767,7 @@ describe('zookeeperManagerMachine', () => {
       ]
       const context = {
         ...zookeeperDefaultContext({}),
+        cloudProjectSave,
         ws,
         conversation: {
           exchanges: [
@@ -1788,6 +1785,7 @@ describe('zookeeperManagerMachine', () => {
       > = {
         type: ZookeeperManagerTransitions.MessageSend,
         prompt: 'Inspect the project',
+        savedCloudRevision,
         projectForPromptOutput: createProjectForTest('/demo', {
           name: 'demo',
           default_file: '/demo/parts/main.kcl',
@@ -1850,22 +1848,32 @@ describe('zookeeperManagerMachine', () => {
         )
         .filter((request) => request.type !== 'system')
       expect(requests).toHaveLength(2)
+      const [userRequest, contextRequest] = requests
+      const encodedFiles = {
+        'parts/main.kcl': Array.from(
+          new TextEncoder().encode('@settings(kclVersion = 3.0)\n')
+        ),
+        'assets/reference.bin': [0, 255, 128],
+      }
       for (const request of requests) {
         expect(request.project_id).toMatch(new RegExp(`^${storage}:`))
         expect(request.active_file).toBe('parts/main.kcl')
-        expect(request.current_files).toEqual(
-          cloudTools
-            ? {}
-            : {
-                'parts/main.kcl': Array.from(
-                  new TextEncoder().encode('@settings(kclVersion = 3.0)\n')
-                ),
-                'assets/reference.bin': [0, 255, 128],
-              }
-        )
       }
-      expect(readBinary).toHaveBeenCalledTimes(cloudTools ? 0 : 2)
-      expect(requests[0].additional_files).toStrictEqual([
+      if (cloudPrompt) {
+        expect(userRequest.cloud_project).toEqual({
+          project_id: 'cloud:remote-one',
+          expected_revision: savedCloudRevision,
+        })
+        expect(userRequest).not.toHaveProperty('current_files')
+        expect(userRequest).not.toHaveProperty('project_snapshot')
+      } else {
+        expect(userRequest).not.toHaveProperty('cloud_project')
+        expect(userRequest.current_files).toEqual(encodedFiles)
+      }
+      expect(contextRequest).not.toHaveProperty('cloud_project')
+      expect(contextRequest.current_files).toEqual(encodedFiles)
+      expect(readBinary).toHaveBeenCalledTimes(cloudPrompt ? 1 : 2)
+      expect(userRequest.additional_files).toStrictEqual([
         {
           name: 'reference.pdf',
           mimetype: 'application/pdf',
@@ -3664,7 +3672,6 @@ describe('mirrored conversation messages', () => {
       expect(actor.getSnapshot().context.cloudProjectChange).toEqual({
         callId: 'peer-write',
         projectId: 'one',
-        revision: '2',
       })
       expect(
         actor.getSnapshot().context.conversation?.exchanges.at(-1)?.responses

@@ -29,6 +29,7 @@ vi.mock('@src/lib/cloudProjects/runtime/archive', () => ({
 const remote = {
   id: 'one',
   revision: '1',
+  entrypoint_path: 'main.kcl',
   description: '',
   category_ids: [],
   files: [
@@ -596,24 +597,27 @@ describe.each([
     expect(api.updateRemoteProject).not.toHaveBeenCalled()
   })
 
-  it('coalesces probes and refreshes changed files once, including a matching Zookeeper notification', async () => {
+  it('coalesces polls and follows a poll that cannot adopt a Zookeeper save', async () => {
     const { fs } = setup()
     const root = await fs.openProject('one')
     const gate = Promise.withResolvers<typeof remote>()
+    const saved = remoteSnapshot('2', 'remote edit')
     vi.mocked(api.getRemoteProject)
       .mockReturnValueOnce(gate.promise)
-      .mockResolvedValue(remoteSnapshot('2', 'remote edit'))
+      .mockResolvedValue(saved)
     vi.mocked(parseProjectArchive).mockResolvedValueOnce([
       { relativePath: 'main.kcl', data: encoder.encode('remote edit') },
     ])
     vi.mocked(api.downloadRemoteProjectArchive).mockClear()
-    const first = fs.checkForUpdates('one', () => true)
+    const first = fs.checkForUpdates('one', () => false)
     const second = fs.checkForUpdates('one', () => true)
-    gate.resolve(remoteSnapshot('2', 'remote edit'))
-    expect(await Promise.all([first, second])).toEqual([
-      { changed: true, refreshed: true },
-      { changed: true, refreshed: true },
-    ])
+    const receipt = fs.checkForUpdates('one', () => true, {
+      afterPending: true,
+    })
+    gate.resolve(saved)
+    expect(second).toBe(first)
+    expect((await first).refreshed).toBe(false)
+    expect((await receipt).refreshed).toBe(true)
     await fs.refreshProject('one', () => true, '2')
     expect(api.downloadRemoteProjectArchive).toHaveBeenCalledOnce()
     expect(await fs.readFile(paths.join(root, 'main.kcl'), 'utf8')).toBe(
@@ -843,7 +847,9 @@ describe.each([
     const { fs, diskWrite, diskRemove } = setup()
     const backing: IZooDesignStudioFS = fs
     await backing.attach()
+    expect(fs.savedRevision('one')).toBeUndefined()
     const root = await fs.openProject('one')
+    expect(fs.savedRevision('one')).toBe('1')
     const file = paths.join(root, 'main.kcl')
     const gate = Promise.withResolvers<typeof remote>()
     vi.mocked(api.updateRemoteProject).mockReturnValueOnce(gate.promise)
@@ -859,6 +865,7 @@ describe.each([
     expect(api.updateRemoteProject).toHaveBeenCalledOnce()
     expect(resolved).not.toHaveBeenCalled()
     expect(fs.pending()).toBe(1)
+    expect(fs.savedRevision('one')).toBeUndefined()
     expect(await backing.readFile(file, 'utf8')).toBe('changed')
     expect(await backing.readFile(file, { encoding: 'utf-8' })).toBe('changed')
     const copy = await backing.readFile(file)
@@ -867,6 +874,7 @@ describe.each([
     gate.resolve({ ...remote, revision: '2' })
     await write
     expect(fs.saves.value.get('one')?.state).toBe('saved')
+    expect(fs.savedRevision('one')).toBe('2')
     expect(api.updateRemoteProject).toHaveBeenCalledWith(
       expect.objectContaining({ expectedRevision: '1' })
     )
@@ -916,6 +924,8 @@ describe.each([
     vi.useFakeTimers()
     await fs.stageThumbnail(root, new Uint8Array([1]))
     await fs.stageThumbnail(root, new Uint8Array([2]))
+    expect(fs.saves.value.get('one')?.state).toBe('saved')
+    expect(fs.savedRevision('one')).toBeUndefined()
     await vi.advanceTimersByTimeAsync(2_000)
     fs.editorChanged(paths.join(root, 'main.kcl'))
     await vi.advanceTimersByTimeAsync(2_999)
@@ -928,6 +938,7 @@ describe.each([
         ]),
       })
     )
+    expect(fs.savedRevision('one')).toBe('2')
   })
 
   it('keeps a thumbnail generated during an in-flight save for the next save', async () => {

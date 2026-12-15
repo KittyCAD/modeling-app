@@ -3,7 +3,6 @@ import { isArray, isRecord } from '@src/lib/utils'
 export interface CloudProjectToolChange {
   callId: string
   projectId: string
-  revision?: string
 }
 
 const mutations = new Set([
@@ -72,6 +71,5 @@ export function parseCloudProjectToolChange(
   return {
     callId: result.call_id,
     projectId: metadata.id,
-    revision: String(metadata.revision),
   }
 }

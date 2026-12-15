@@ -1253,6 +1253,7 @@ test(
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
     let connected = false
+    let promptRequest: object | undefined
     let send: (message: object) => void = () => {
       throw new Error('Zookeeper socket has not connected')
     }
@@ -1271,9 +1272,17 @@ test(
           send({
             conversation_id: {
               conversation_id: '12902000-0000-4000-8000-000000000092',
+              cloud_project_save: true,
             },
           })
         }
+        if (
+          request &&
+          typeof request === 'object' &&
+          'type' in request &&
+          request.type === 'user'
+        )
+          promptRequest = request
         if (
           request &&
           typeof request === 'object' &&
@@ -1294,11 +1303,25 @@ test(
     await expect
       .poll(() => page.evaluate(() => window.app.fileOperations.pending()))
       .toBe(0)
+    await openLayoutPanes(page, DefaultLayoutPaneID.Zookeeper)
+    const prompt = page.getByTestId('ml-ephant-conversation-input')
+    await prompt.fill('Set width to 42')
+    await prompt.press('Enter')
+    await expect
+      .poll(() => promptRequest)
+      .toMatchObject({
+        type: 'user',
+        cloud_project: {
+          project_id: `cloud:${projectId}`,
+          expected_revision: remote.project.revision,
+        },
+      })
+    expect(promptRequest).not.toHaveProperty('current_files')
     const initialUploads = remote.uploads.length
     // A save temporarily unwatches the editor; refresh must still apply its source.
     await page.evaluate(() => window.app.singletons.kclManager.unwatch())
-    remote.project.files['main.kcl'] =
-      '@settings(kclVersion = 3.0)\nwidth = 42\n'
+    const savedCode = '@settings(kclVersion = 3.0)\nwidth = 42\n'
+    remote.project.files['main.kcl'] = savedCode
     remote.project.files['new/data.bin'] = 'binary import'
     delete remote.project.files['parts/note.md']
     remote.project.revision = String(Number(remote.project.revision) + 1)
@@ -1309,7 +1332,13 @@ test(
           call_id: 'cloud-write-1',
           project_id: `cloud:${projectId}`,
           ok: true,
-          output: cloudProjectResponse(remote.project),
+          output: {
+            id: projectId,
+            revision: remote.project.revision,
+            path: 'main.kcl',
+            contents: savedCode,
+            encoding: 'utf-8',
+          },
         },
       },
     })

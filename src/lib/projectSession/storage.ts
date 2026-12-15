@@ -33,6 +33,8 @@ export interface ProjectStorage {
       }
     | undefined
   >
+  /** Revision of the saved cloud snapshot when ready for external edits. */
+  savedRevision?: () => string | undefined
   /** Snapshot backings rebuild and execute the complete project after external changes. */
   readonly externalChanges: 'files' | 'snapshot'
   removeWithHistory: (path: string) => Promise<StorageDeletion>
@@ -49,7 +51,7 @@ export interface ProjectStorage {
   /** Report when adopted contents need the project to rebuild its Rust snapshot. */
   refresh: (
     isCurrent: () => boolean,
-    revision?: string
+    options?: { afterPending?: boolean }
   ) => Promise<{ readonly refreshed: boolean } | undefined>
   retry: () => Promise<void>
   editorChanged: (path: string) => void

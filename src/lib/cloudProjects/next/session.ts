@@ -129,6 +129,7 @@ export function watchCloudEditorSession({
   const stopActivity = cloud.subscribeProjectChanges((projectId) => {
     if (projectId === id) poller.activity()
   })
+  const stopRemote = cloud.watchRemoteProject(id, poller.checkNow)
   document.addEventListener('visibilitychange', updateVisibility)
   const online = () => {
     updateVisibility()
@@ -152,6 +153,7 @@ export function watchCloudEditorSession({
     poller.dispose()
     stopSnapshots()
     stopActivity()
+    stopRemote()
     for (const stop of subscriptions.values()) stop()
     document.removeEventListener('visibilitychange', updateVisibility)
     window.removeEventListener('online', online)

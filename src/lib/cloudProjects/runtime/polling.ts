@@ -15,6 +15,7 @@ export function createProjectPoller({
   let enabled = false
   let disposed = false
   let inFlight = false
+  let checkRequested = false
   let step = -1
   let failureInterval = 0
   let retryNotBefore = 0
@@ -50,6 +51,7 @@ export function createProjectPoller({
   const run = async () => {
     if (!enabled || disposed || inFlight) return
     inFlight = true
+    checkRequested = false
     const started = generation
     const startedAt = Date.now()
     let retryAfter = 0
@@ -82,31 +84,33 @@ export function createProjectPoller({
         // snapshot must not add another full interval to every update.
         // Failed probes still wait their complete retry delay after failure.
         const elapsed = failed ? 0 : Date.now() - startedAt
-        schedule(Math.max(0, retryAfter, delay() - elapsed))
+        schedule(
+          !failed && checkRequested
+            ? 0
+            : Math.max(0, retryAfter, delay() - elapsed)
+        )
       }
     }
+  }
+  const checkNow = () => {
+    step = -1
+    generation += 1
+    if (inFlight) checkRequested = true
+    else schedule(0)
   }
   return {
     setEnabled(value: boolean) {
       if (enabled === value || disposed) return
       enabled = value
       clear()
-      if (enabled) {
-        step = -1
-        generation += 1
-        schedule(0)
-      }
+      if (enabled) checkNow()
     },
     activity() {
       step = 0
       generation += 1
       if (!inFlight) schedule(delay())
     },
-    checkNow() {
-      step = -1
-      generation += 1
-      if (!inFlight) schedule(0)
-    },
+    checkNow,
     dispose() {
       disposed = true
       enabled = false

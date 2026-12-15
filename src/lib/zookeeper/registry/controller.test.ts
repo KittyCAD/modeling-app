@@ -9,6 +9,7 @@ import type { ZookeeperManagerActor } from '@src/lib/zookeeper/zookeeperManagerM
 import type { BulkFileWriteProgress } from '@src/lib/zookeeper/projectFiles'
 import { parseCloudProjectToolChange } from '@src/lib/zookeeper/cloudProjectTools'
 import type * as ProjectFilesModule from '@src/lib/projectSession/projectFiles'
+import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import { S } from '@src/machines/utils'
 import toast from 'react-hot-toast'
 import { NIL as uuidNIL } from 'uuid'
@@ -246,6 +247,11 @@ function createHarness({
     execState: { filenames: {} },
     modelingState: { context: { selectionRanges: null } },
     path: loaderFile.path,
+    hasUnsavedLocalChanges: vi.fn(() => false),
+    flushWriteToFile: vi.fn(async () => true),
+    writingPromise: signal(undefined),
+    getPendingFileCode: () => undefined,
+    synchronizeCurrentEditorAfterDirectGlobalReplay: vi.fn(),
     wasmInstancePromise: Promise.resolve({}),
     get wasmInstance(): never {
       throw new Error('Attempted to get wasmInstance before initialization')
@@ -253,28 +259,32 @@ function createHarness({
     zookeeperHistoryRecordingInProgress: false,
   }
   const executingEditor = signal<typeof kclManager | undefined>(kclManager)
-  const reloadFiles = vi.fn(async () => undefined)
+  const reloadFiles = vi.fn(async (_isCurrent: () => boolean) => undefined)
   const zdsProject = {
+    path: projectPath,
+    executingPath: loaderFile.path,
     executingEditor,
-    editors: new Map(),
+    editors: new Map([[loaderFile.path, kclManager]]),
+    files: [],
     reloadFilesFromStorage: reloadFiles,
     executingFileEntry: signal(loaderFile),
     projectIORefSignal: signal(project),
   } as unknown as ZDSProject
   const projectSignal = signal<ZDSProject | undefined>(zdsProject)
-  const refreshProject = vi.fn(
-    async (_id: string, _isCurrent?: () => boolean, _revision?: string) =>
-      undefined
-  )
+  const refreshProject = vi
+    .fn<ProjectStorage['refresh']>()
+    .mockResolvedValue(undefined)
   const readFolders = vi.fn(async () => undefined)
+  const readFile = vi.fn(async () => new TextEncoder().encode(kclManager.code))
   const fileExists = vi.fn(async () => true)
   const navigateToFile = vi.fn(async (_data: unknown) => undefined)
+  const savedRevision = vi.fn<() => string | undefined>()
   const dependencies = {
     apiToken,
     billing: { send: billingSend },
     conversationStore,
     fileOperations: {
-      readFile: vi.fn(async () => new Uint8Array()),
+      readFile,
       exists: fileExists,
     },
     kclManager,
@@ -286,8 +296,8 @@ function createHarness({
       openFile: navigateToFile,
       storageFor: () => ({
         writeAvailability: signal({ writable: true }),
-        refresh: (isCurrent: () => boolean, revision?: string) =>
-          refreshProject(cloudProjectId!, isCurrent, revision),
+        savedRevision,
+        refresh: refreshProject,
       }),
     },
     projectOperations: { applyEdits: vi.fn(async () => undefined) },
@@ -299,6 +309,8 @@ function createHarness({
     actor,
     applyEdits: dependencies.projectOperations.applyEdits,
     fileExists,
+    readFile,
+    savedRevision,
     reloadFiles,
     navigateToFile,
     refreshProject,
@@ -445,7 +457,7 @@ describe('Zookeeper session controller', () => {
 
   it('refreshes a cloud mutation once and ignores another project', async () => {
     const h = createHarness({ cloudProjectId: 'remote-one' })
-    const change = { callId: 'call-1', projectId: 'remote-one', revision: '2' }
+    const change = { callId: 'call-1', projectId: 'remote-one' }
     h.actor.emit('ready', { cloudProjectChange: change })
     h.actor.emit('ready', { cloudProjectChange: { ...change } })
     h.actor.emit('ready', {
@@ -457,42 +469,34 @@ describe('Zookeeper session controller', () => {
     })
     await waitFor(() => expect(h.reloadFiles).toHaveBeenCalledOnce())
     expect(h.refreshProject).toHaveBeenCalledExactlyOnceWith(
-      'remote-one',
       expect.any(Function),
-      '2'
+      { afterPending: true }
     )
     expect(h.reloadFiles).toHaveBeenCalledOnce()
     expect(h.readFolders).not.toHaveBeenCalled()
   })
 
-  it('supersedes an in-flight refresh when a newer mutation arrives', async () => {
+  it('rebuilds files adopted by an earlier receipt when a newer receipt supersedes it', async () => {
     const h = createHarness({ cloudProjectId: 'remote-one' })
     const gate = Promise.withResolvers<undefined>()
-    h.refreshProject.mockReturnValueOnce(gate.promise)
+    h.refreshProject
+      .mockResolvedValueOnce({ refreshed: true })
+      .mockResolvedValueOnce({ refreshed: false })
+    h.reloadFiles.mockReturnValueOnce(gate.promise)
     h.actor.emit('ready', {
-      cloudProjectChange: {
-        callId: 'call-1',
-        projectId: 'remote-one',
-        revision: '2',
-      },
+      cloudProjectChange: { callId: 'call-1', projectId: 'remote-one' },
     })
-    await waitFor(() => expect(h.refreshProject).toHaveBeenCalledOnce())
-    const isCurrent = h.refreshProject.mock.calls[0][1]
-    h.actor.emit('ready', {
-      cloudProjectChange: {
-        callId: 'call-2',
-        projectId: 'remote-one',
-        revision: '3',
-      },
-    })
-    expect(isCurrent?.()).toBe(false)
-    gate.resolve(undefined)
     await waitFor(() => expect(h.reloadFiles).toHaveBeenCalledOnce())
-    expect(h.refreshProject).toHaveBeenLastCalledWith(
-      'remote-one',
-      expect.any(Function),
-      '3'
-    )
+    const [isCurrent] = h.reloadFiles.mock.calls[0]
+    h.actor.emit('ready', {
+      cloudProjectChange: { callId: 'call-2', projectId: 'remote-one' },
+    })
+    expect(isCurrent()).toBe(false)
+    gate.resolve(undefined)
+    await waitFor(() => expect(h.reloadFiles).toHaveBeenCalledTimes(2))
+    expect(h.refreshProject).toHaveBeenLastCalledWith(expect.any(Function), {
+      afterPending: true,
+    })
   })
 
   it.each([false, true])(
@@ -507,11 +511,7 @@ describe('Zookeeper session controller', () => {
         h.reloadFiles.mockRejectedValueOnce(new Error('Modeling failed'))
       else h.refreshProject.mockRejectedValueOnce(new Error('Download failed'))
       h.actor.emit('ready', {
-        cloudProjectChange: {
-          callId: 'call-1',
-          projectId: 'remote-one',
-          revision: '2',
-        },
+        cloudProjectChange: { callId: 'call-1', projectId: 'remote-one' },
       })
       await waitFor(() =>
         expect(toastError).toHaveBeenCalledWith(
@@ -608,7 +608,7 @@ describe('Zookeeper session controller', () => {
     })
     await waitFor(() => expect(h.refreshProject).toHaveBeenCalledOnce())
     const disposed = h.controller.dispose()
-    expect(h.refreshProject.mock.calls[0][1]?.()).toBe(false)
+    expect(h.refreshProject.mock.calls[0][0]()).toBe(false)
     gate.resolve(undefined)
     await disposed
     expect(h.readFolders).not.toHaveBeenCalled()
@@ -787,6 +787,50 @@ describe('Zookeeper session controller', () => {
       },
     })
   })
+
+  it.each([
+    'saved',
+    'dirty',
+    'revision changed',
+    'different active file',
+    'migration',
+  ] as const)(
+    'uses the saved revision only for matching cloud project buffers (%s)',
+    async (storage) => {
+      const h = createHarness({
+        actorState: 'ready-await',
+        actorContext: { cloudProjectSave: true },
+        cloudProjectId: 'remote-one',
+      })
+      h.savedRevision.mockReturnValue('saved-revision')
+      if (storage === 'dirty')
+        h.kclManager.hasUnsavedLocalChanges.mockReturnValue(true)
+      if (storage === 'revision changed') {
+        h.savedRevision.mockReturnValueOnce('previous-revision')
+      }
+      if (storage === 'different active file') {
+        h.readFile.mockResolvedValue(new TextEncoder().encode('older code'))
+      }
+
+      if (storage === 'migration') h.controller.migrateKcl()
+      else h.controller.sendOrQueue('edit the project', undefined, [])
+      await waitFor(() =>
+        expect(
+          sentEvents(h.actor, ZookeeperManagerTransitions.MessageSend)
+        ).toEqual([
+          expect.objectContaining({
+            savedCloudRevision:
+              storage === 'saved' ? 'saved-revision' : undefined,
+          }),
+        ])
+      )
+      const collected = projectFilesMocks.collect.mock.lastCall?.[0]
+      expect(collected.kclOnly).toBe(storage === 'saved' ? true : undefined)
+      expect(collected.skipUnreadableFiles).toBe(
+        storage === 'migration' ? false : undefined
+      )
+    }
+  )
 
   it('updates one bottom-center progress notification without a mounted pane', () => {
     const loading = vi

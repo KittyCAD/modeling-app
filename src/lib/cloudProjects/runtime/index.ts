@@ -14,6 +14,7 @@ import { incrementMapCounter } from '@src/lib/utils'
 import { planCloudRefresh } from '@src/lib/cloudProjects/runtime/refresh'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import {
+  PROJECT_ENTRYPOINT,
   PROJECT_IMAGE_NAME,
   PROJECT_SETTINGS_FILE_NAME,
 } from '@src/lib/constants'
@@ -1006,6 +1007,23 @@ export function createCloudProjectRuntime(
     ...fs,
     root,
     projects,
+    savedRevision: (id: string) => {
+      const project = opened.get(id)
+      if (
+        !project ||
+        project.owner !== config().accountId ||
+        project.needsReconciliation ||
+        isOffline() ||
+        saves.peek().get(id)?.state !== 'saved' ||
+        pendingThumbnails.has(id) ||
+        project.remote.access?.can_edit === false ||
+        // Zookeeper's Zoo MCP tools require a root main.kcl entrypoint.
+        project.remote.entrypoint_path !== PROJECT_ENTRYPOINT
+      )
+        return
+      const revision = project.remote.revision
+      if (revision !== undefined) return String(revision)
+    },
     projectsLoading: computed(() => {
       const account = config().accountId
       return [...projectListRequests.value.values()].some(
@@ -1205,12 +1223,22 @@ export function createCloudProjectRuntime(
       subscribeToSet(listeners, listener),
     openProject,
     readProjectSettings,
-    checkForUpdates: (
+    checkForUpdates: function checkForUpdates(
       id: string,
-      canApply: () => boolean
-    ): Promise<CloudProjectUpdate> => {
+      canApply: () => boolean,
+      options?: { afterPending?: boolean }
+    ): Promise<CloudProjectUpdate> {
       const pending = polling.get(id)
-      if (pending) return pending
+      if (pending) {
+        if (!options?.afterPending) return pending
+        // The earlier check may predate a write or be unable to apply while Zookeeper runs.
+        return pending
+          .catch(() => undefined)
+          .then(() => {
+            if (!canApply()) return { changed: false, refreshed: false }
+            return checkForUpdates(id, canApply, options)
+          })
+      }
       const requestConfig = config()
       const project = opened.get(id)
       if (!project || project.owner !== requestConfig.accountId)
