@@ -21,8 +21,6 @@ import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { ZookeeperConnectionErrorBanner } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
-import { LocalKclEditCard } from '@src/lib/zookeeper/components/LocalKclEditCard'
-import type { LocalModelingPanelState } from '@src/lib/zookeeper/localModelingRoute'
 import { routeZookeeperPrompt } from '@src/lib/zookeeper/localModelingRoute'
 import { submitPromptOnEnter } from '@src/lib/zookeeper/components/promptKeyboard'
 import type { QueuedMessage } from '@src/lib/zookeeper/registry/controller'
@@ -66,8 +64,6 @@ export interface ZookeeperConversationProps {
     mode: MlCopilotModeId | undefined,
     attachments: File[]
   ) => void
-  localModelingState?: LocalModelingPanelState
-  onCancelLocalModeling?: () => void
   localPilotEnabled?: boolean
   localKclReadiness?: LocalKclReadiness
   onRetryLocalModeling?: () => void
@@ -1104,12 +1100,6 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                 </div>
               ))}
             </div>
-          )}
-          {props.localModelingState && props.onCancelLocalModeling && (
-            <LocalKclEditCard
-              state={props.localModelingState}
-              onCancel={props.onCancelLocalModeling}
-            />
           )}
           {props.localPilotEnabled && props.localKclReadiness && (
             <div

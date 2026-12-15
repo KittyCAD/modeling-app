@@ -67,18 +67,15 @@ test.describe(
       await expect(toolbar.selectionStatus).toContainText('1 edge')
 
       await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
+      await expect(page.getByText('Mini ready')).toBeVisible({
+        timeout: 600_000,
+      })
       await copilot.conversationInput.fill('Round these edges by 2 mm')
       await copilot.submitButton.click()
 
-      const result = page.getByTestId('local-kcl-edit')
-      await expect(result).toContainText(
-        'KCL updated and CAD operation completed.',
-        {
-          timeout: 600_000,
-        }
-      )
       await editor.expectEditor.toContain('fillet001 = fillet(')
       await editor.expectEditor.toContain('radius = 2mm')
+      await expect(page.getByTestId('local-kcl-edit')).toHaveCount(0)
       await expect(modelingDialog.locator).toHaveCount(0)
     })
 
@@ -120,16 +117,12 @@ test.describe(
       await expect(toolbar.selectionStatus).toContainText('1 face')
 
       await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
+      await expect(page.getByText('Mini ready')).toBeVisible({
+        timeout: 600_000,
+      })
       await copilot.conversationInput.fill('Hollow this with 1.5 mm walls')
       await copilot.submitButton.click()
 
-      const result = page.getByTestId('local-kcl-edit')
-      await expect(result).toContainText(
-        'KCL updated and CAD operation completed.',
-        {
-          timeout: 600_000,
-        }
-      )
       await editor.expectEditor.toContain('shell001 = shell(')
       await editor.expectEditor.toContain('thickness = 1.5mm')
       await expect(modelingDialog.locator).toHaveCount(0)
@@ -173,13 +166,12 @@ test.describe(
       await expect(toolbar.selectionStatus).toContainText('1 face')
 
       await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
+      await expect(page.getByText('Mini ready')).toBeVisible({
+        timeout: 600_000,
+      })
       await copilot.conversationInput.fill('change the colour of this to white')
       await copilot.submitButton.click()
 
-      await expect(page.getByTestId('local-kcl-edit')).toContainText(
-        'KCL updated and CAD operation completed.',
-        { timeout: 600_000 }
-      )
       await editor.expectEditor.toContain(
         'appearance001 = appearance(extrude001, color = "#FFFFFF")'
       )
@@ -205,16 +197,12 @@ test.describe(
       await editor.selectText('region001 = region')
 
       await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
+      await expect(page.getByText('Mini ready')).toBeVisible({
+        timeout: 600_000,
+      })
       await copilot.conversationInput.fill('Extrude this sketch 20 mm')
       await copilot.submitButton.click()
 
-      const result = page.getByTestId('local-kcl-edit')
-      await expect(result).toContainText(
-        'KCL updated and CAD operation completed.',
-        {
-          timeout: 600_000,
-        }
-      )
       await editor.expectEditor.toContain('extrude001 = extrude(')
       await editor.expectEditor.toContain('length = 20mm')
       await expect(modelingDialog.locator).toHaveCount(0)
@@ -241,13 +229,12 @@ test.describe(
       await editor.selectText('region002 = region')
 
       await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
+      await expect(page.getByText('Mini ready')).toBeVisible({
+        timeout: 600_000,
+      })
       await copilot.conversationInput.fill('mini: Extrude this sketch 20 mm')
       await copilot.submitButton.click()
 
-      await expect(page.getByTestId('local-kcl-edit')).toContainText(
-        'KCL updated and CAD operation completed.',
-        { timeout: 600_000 }
-      )
       await editor.expectEditor.toContain('extrude001 = extrude(')
       await editor.expectEditor.toContain(
         'extrude002 = extrude(region002, length = 20mm)'
@@ -270,12 +257,14 @@ test.describe(
       await scene.settled()
       const originalCode = await editor.getCurrentCode()
       await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
+      await expect(page.getByText('Mini ready')).toBeVisible({
+        timeout: 600_000,
+      })
       await copilot.conversationInput.fill('mini: Paint this part blue')
       await copilot.submitButton.click()
-      await expect(page.getByTestId('local-kcl-edit')).toContainText(
-        'The local model could not make one KCL edit',
-        { timeout: 600_000 }
-      )
+      await expect(
+        page.getByText(/The local model could not make one KCL edit/)
+      ).toBeVisible({ timeout: 600_000 })
       expect(await editor.getCurrentCode()).toBe(originalCode)
     })
   }

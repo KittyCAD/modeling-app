@@ -1,19 +1,8 @@
-import type { LocalKclApplication } from '@src/lib/localKclApply'
-import type { LocalKclEditResult } from '@src/lib/localKclEdit'
 import {
   isLocalKclColorCandidate,
   mentionsColor,
   requestedDimension,
 } from '@src/lib/localKclIntent'
-
-export type LocalModelingPanelState =
-  | { status: 'loading'; request: string; progress?: number }
-  | {
-      status: 'complete'
-      request: string
-      result: LocalKclEditResult
-      application?: LocalKclApplication
-    }
 
 function isLocalKclCandidate(request: string): boolean {
   if (!request.trim() || request.length > 160) return false

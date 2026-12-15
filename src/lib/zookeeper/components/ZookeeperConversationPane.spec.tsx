@@ -9,6 +9,9 @@ const conversationRender = vi.hoisted(() => vi.fn())
 const describeLocalKclSelection = vi.hoisted(() => vi.fn())
 const suggestLocalKclEdit = vi.hoisted(() => vi.fn())
 const applyLocalKclAppend = vi.hoisted(() => vi.fn())
+const toastError = vi.hoisted(() => vi.fn())
+
+vi.mock('react-hot-toast', () => ({ default: { error: toastError } }))
 
 vi.mock('@src/lib/boot', () => ({
   app: { singletons: { kclManager: {} }, engineCommandManager: {} },
@@ -243,6 +246,7 @@ const LocationProbe = () => {
 
 beforeEach(() => {
   localKclReadinessSignal.value = { status: 'ready' }
+  toastError.mockReset()
   conversationRender.mockClear()
   describeLocalKclSelection
     .mockReset()
@@ -339,22 +343,17 @@ describe('ZookeeperConversationPane', () => {
           []
         )
       )
-      await waitFor(() =>
-        expect(latestConversationProps().localModelingState).toMatchObject({
-          status: 'complete',
-          application: { status: 'applied' },
-        })
-      )
+      await waitFor(() => expect(applyLocalKclAppend).toHaveBeenCalledOnce())
       expect(suggestLocalKclEdit).toHaveBeenCalledWith(
         {
           code: 'current code',
           selection: 'Selected Profile: region001',
           prompt: 'Extrude this sketch 20mm',
         },
-        expect.any(AbortSignal),
-        expect.any(Function)
+        expect.any(AbortSignal)
       )
       expect(fake.sendOrQueue).not.toHaveBeenCalled()
+      expect(toastError).not.toHaveBeenCalled()
     } finally {
       vi.unstubAllEnvs()
     }
@@ -438,7 +437,7 @@ describe('ZookeeperConversationPane', () => {
           []
         )
       )
-      expect(latestConversationProps().localModelingState).toBeUndefined()
+      expect(toastError).not.toHaveBeenCalled()
       expect(applyLocalKclAppend).not.toHaveBeenCalled()
     } finally {
       vi.unstubAllEnvs()
@@ -539,24 +538,14 @@ describe('ZookeeperConversationPane', () => {
           []
         )
       )
-      await waitFor(() => {
-        expect(latestConversationProps().localModelingState).toMatchObject({
-          status: 'complete',
-          result: {
-            status: 'generated',
-            append: 'extrude001 = extrude(region001, length = 20mm)',
-          },
-          application: { status: 'applied' },
-        })
-      })
+      await waitFor(() => expect(applyLocalKclAppend).toHaveBeenCalledOnce())
       expect(suggestLocalKclEdit).toHaveBeenCalledWith(
         {
           code: 'current code',
           selection: 'Selected Profile: region001',
           prompt: 'Extrude this sketch 20mm',
         },
-        expect.any(AbortSignal),
-        expect.any(Function)
+        expect.any(AbortSignal)
       )
       expect(applyLocalKclAppend).toHaveBeenCalledWith(
         'extrude001 = extrude(region001, length = 20mm)',
@@ -565,6 +554,7 @@ describe('ZookeeperConversationPane', () => {
         expect.any(Function)
       )
       expect(fake.sendOrQueue).not.toHaveBeenCalled()
+      expect(toastError).not.toHaveBeenCalled()
     } finally {
       vi.unstubAllEnvs()
     }
@@ -591,6 +581,39 @@ describe('ZookeeperConversationPane', () => {
       await waitFor(() => expect(suggestLocalKclEdit).toHaveBeenCalled())
       expect(latestConversationProps().localPilotEnabled).toBe(true)
       expect(fake.sendOrQueue).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('reports a forced mini rejection without a result card', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      suggestLocalKclEdit.mockResolvedValue({
+        status: 'unsupported',
+        reason: 'Unsupported request.',
+      })
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+        </MemoryRouter>
+      )
+
+      act(() =>
+        latestConversationProps().onProcess(
+          'mini: Paint this part blue',
+          'auto',
+          []
+        )
+      )
+
+      await waitFor(() =>
+        expect(toastError).toHaveBeenCalledWith('Unsupported request.')
+      )
+      expect(fake.sendOrQueue).not.toHaveBeenCalled()
+      expect(applyLocalKclAppend).not.toHaveBeenCalled()
+      expect(latestConversationProps()).not.toHaveProperty('localModelingState')
     } finally {
       vi.unstubAllEnvs()
     }
@@ -623,12 +646,7 @@ describe('ZookeeperConversationPane', () => {
         )
       )
       currentFile = '/project/other.kcl'
-      await waitFor(() => {
-        expect(latestConversationProps().localModelingState).toMatchObject({
-          status: 'complete',
-          application: { status: 'unavailable', reason: 'file' },
-        })
-      })
+      await waitFor(() => expect(toastError).toHaveBeenCalledWith('file'))
     } finally {
       vi.unstubAllEnvs()
     }

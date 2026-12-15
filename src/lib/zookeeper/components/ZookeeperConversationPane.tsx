@@ -15,10 +15,7 @@ import {
   getMigrationOriginal,
   getRestorableMigrationOriginal,
 } from '@src/lib/zookeeper/kclMigrationRestore'
-import {
-  type LocalModelingPanelState,
-  routeZookeeperPrompt,
-} from '@src/lib/zookeeper/localModelingRoute'
+import { routeZookeeperPrompt } from '@src/lib/zookeeper/localModelingRoute'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import type { MlCopilotModeId } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import {
@@ -30,6 +27,7 @@ import type { ModelingMachineContext } from '@src/machines/modelingSharedTypes'
 import { S } from '@src/machines/utils'
 import { useSelector } from '@xstate/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import toast from 'react-hot-toast'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: query-driven prompt initialization (useSearchParams).
 import { useSearchParams } from 'react-router-dom'
 
@@ -63,8 +61,6 @@ export const ZookeeperConversationPane = (props: {
   const [defaultPrompt, setDefaultPrompt] = useState('')
   const [restoreRequestId, setRestoreRequestId] = useState<string>()
   const [restoring, setRestoring] = useState(false)
-  const [localModelingState, setLocalModelingState] =
-    useState<LocalModelingPanelState>()
   const localModelingRequest = useRef<AbortController | null>(null)
   const latestSelection = useRef(props.selectionRanges)
   latestSelection.current = props.selectionRanges
@@ -80,14 +76,8 @@ export const ZookeeperConversationPane = (props: {
     (props.selectionRanges?.otherSelections.length ?? 0) > 0
 
   useEffect(() => {
-    setLocalModelingState(undefined)
     return () => localModelingRequest.current?.abort()
   }, [controller])
-
-  function cancelLocalModeling() {
-    localModelingRequest.current?.abort()
-    setLocalModelingState(undefined)
-  }
 
   function retryLocalModeling() {
     void import('@src/lib/localKclEdit')
@@ -107,21 +97,12 @@ export const ZookeeperConversationPane = (props: {
     })
     localModelingRequest.current?.abort()
     if (route.route === 'zookeeper') {
-      setLocalModelingState(undefined)
       controller.sendOrQueue(prompt, mode, attachments)
       return
     }
 
     if (attachments.length > 0) {
-      setLocalModelingState({
-        status: 'complete',
-        request: route.prompt,
-        result: {
-          status: 'unsupported',
-          reason:
-            'Local modeling suggestions accept text only. Remove attachments and retry.',
-        },
-      })
+      toast.error('Mini accepts text only. Remove attachments and retry.')
       return
     }
 
@@ -137,7 +118,6 @@ export const ZookeeperConversationPane = (props: {
     }
     const request = new AbortController()
     localModelingRequest.current = request
-    setLocalModelingState({ status: 'loading', request: route.prompt })
     void (async () => {
       try {
         const { describeLocalKclSelection } = await import(
@@ -155,36 +135,20 @@ export const ZookeeperConversationPane = (props: {
         if (request.signal.aborted) return
         if (selection instanceof Error || selection === 'None') {
           if (route.fallbackToZookeeper && !getContextChange()) {
-            setLocalModelingState(undefined)
             controller.sendOrQueue(prompt, mode, attachments)
             return
           }
-          setLocalModelingState({
-            status: 'complete',
-            request: route.prompt,
-            result: {
-              status: 'unavailable',
-              reason:
-                selection instanceof Error
-                  ? selection.message
-                  : 'Select model geometry and try again.',
-            },
-          })
+          toast.error(
+            selection instanceof Error
+              ? selection.message
+              : 'Select model geometry and try again.'
+          )
           return
         }
         const { suggestLocalKclEdit } = await import('@src/lib/localKclEdit')
         const result = await suggestLocalKclEdit(
           { code: codeAtRequest, selection, prompt: route.prompt },
-          request.signal,
-          (progress) => {
-            if (!request.signal.aborted) {
-              setLocalModelingState({
-                status: 'loading',
-                request: route.prompt,
-                progress,
-              })
-            }
-          }
+          request.signal
         )
         if (
           !request.signal.aborted &&
@@ -192,7 +156,6 @@ export const ZookeeperConversationPane = (props: {
           result.status === 'unsupported' &&
           !getContextChange()
         ) {
-          setLocalModelingState(undefined)
           controller.sendOrQueue(prompt, mode, attachments)
           return
         }
@@ -209,24 +172,15 @@ export const ZookeeperConversationPane = (props: {
               )
             : undefined
         if (!request.signal.aborted) {
-          setLocalModelingState({
-            status: 'complete',
-            request: route.prompt,
-            result,
-            ...(application ? { application } : {}),
-          })
+          if (result.status !== 'generated') toast.error(result.reason)
+          else if (application && application.status !== 'applied')
+            toast.error(application.reason)
         }
       } catch {
         if (!request.signal.aborted) {
-          setLocalModelingState({
-            status: 'complete',
-            request: route.prompt,
-            result: {
-              status: 'unavailable',
-              reason:
-                'The local model could not run. Check the connection and retry.',
-            },
-          })
+          toast.error(
+            'The local model could not run. Check the connection and retry.'
+          )
         }
       }
     })()
@@ -437,8 +391,6 @@ export const ZookeeperConversationPane = (props: {
         localKclReadiness={localKclReadiness}
         onRetryLocalModeling={retryLocalModeling}
         hasLocalSelection={hasLocalSelection}
-        localModelingState={localModelingState}
-        onCancelLocalModeling={cancelLocalModeling}
         onReconnect={() => {
           if (
             actor.getSnapshot().context.replayPageError &&
@@ -451,7 +403,7 @@ export const ZookeeperConversationPane = (props: {
         onNewChat={
           setupFailed && conversationId !== undefined
             ? () => {
-                cancelLocalModeling()
+                localModelingRequest.current?.abort()
                 void controller.startConversation().catch(reportRejection)
               }
             : undefined
