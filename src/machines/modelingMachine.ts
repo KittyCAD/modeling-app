@@ -155,7 +155,13 @@ import type {
   VariableDeclaration,
   VariableDeclarator,
 } from '@src/lang/wasm'
-import { parse, recast, resultIsOk, sketchFromKclValue } from '@src/lang/wasm'
+import {
+  errFromErrWithOutputs,
+  parse,
+  recast,
+  resultIsOk,
+  sketchFromKclValue,
+} from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
@@ -3405,6 +3411,16 @@ export const modelingMachine = setup({
           jsAppSettings(rustContext.settingsActor)
         )
         if (result.type === 'defaultPlane') {
+          if (
+            setProgramOutcome.type === 'ExecFailure' &&
+            kclManager.errors.some(
+              (error) =>
+                error.kind === setProgramOutcome.error.error.kind &&
+                error.msg === setProgramOutcome.error.error.details.msg
+            )
+          ) {
+            return reject(errFromErrWithOutputs(setProgramOutcome.error))
+          }
           sketchArgs = {
             on: { default: toPlaneName(result.plane) },
           }
