@@ -43,6 +43,7 @@ export const useDefaultActionLibrary = () => {
             const engineIsReady = useReliesOnEngine(
               kclManager.isExecutingSignal.value ?? false
             )
+            if (editingLocked) return 'Read only while ZooKeeper is working'
             return engineIsReady
               ? 'Need engine connection to export'
               : undefined
@@ -91,7 +92,9 @@ export const useDefaultActionLibrary = () => {
         make: {
           useDisabled: () => {
             const { machineManager } = useApp()
-            return machineManager.noMachinesReason()
+            return editingLocked
+              ? 'Read only while ZooKeeper is working'
+              : machineManager.noMachinesReason()
           },
           shortcut: 'Ctrl + Shift + M',
           execute: () =>

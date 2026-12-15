@@ -16,6 +16,7 @@ import { isDesktop } from '@src/lib/isDesktop'
 import { getProjectRelativeFilePath } from '@src/lib/paths'
 import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import type { IndexLoaderData } from '@src/lib/types'
+import { isZooKeeperEditingLocked } from '@src/lib/zookeeper/zookeeperPromptState'
 import type {
   CommandScope,
   CommandSystemService,
@@ -134,6 +135,7 @@ export default function ProjectSidebarMenu({
     state.context.commands
   const commandList = useSelector(commands.actor, commandsSelector)
   const projectPath = project?.path
+  const editingLocked = isZooKeeperEditingLocked(projectPath)
   const exportCommandInfo = { name: 'Export', groupId: 'modeling' }
   const makeCommandInfo = { name: 'Make', groupId: 'modeling' }
   const findCommand = useCallback(
@@ -243,17 +245,19 @@ export default function ProjectSidebarMenu({
               <kbd className={projectMenuItemHotkeyClassName}>
                 {hotkeyDisplay('ctrl+shift+e', platform)}
               </kbd>
-              {!findCommand(exportCommandInfo) && (
+              {(editingLocked || !findCommand(exportCommandInfo)) && (
                 <Tooltip
                   position="right"
                   wrapperClassName="!max-w-none min-w-fit"
                 >
-                  Awaiting engine connection
+                  {editingLocked
+                    ? 'Read only while ZooKeeper is working'
+                    : 'Awaiting engine connection'}
                 </Tooltip>
               )}
             </>
           ),
-          disabled: !findCommand(exportCommandInfo),
+          disabled: editingLocked || !findCommand(exportCommandInfo),
           onClick: () => selectCommand(commands, exportCommandInfo),
         },
         {
@@ -292,17 +296,22 @@ export default function ProjectSidebarMenu({
               <span className={projectMenuItemLabelClassName}>
                 Make current part
               </span>
-              {!findCommand(makeCommandInfo) && (
+              {(editingLocked || !findCommand(makeCommandInfo)) && (
                 <Tooltip
                   position="right"
                   wrapperClassName="!max-w-none min-w-fit"
                 >
-                  Awaiting engine connection
+                  {editingLocked
+                    ? 'Read only while ZooKeeper is working'
+                    : 'Awaiting engine connection'}
                 </Tooltip>
               )}
             </>
           ),
-          disabled: !findCommand(makeCommandInfo) || machineCount === 0,
+          disabled:
+            editingLocked ||
+            !findCommand(makeCommandInfo) ||
+            machineCount === 0,
           onClick: () => {
             selectCommand(commands, makeCommandInfo)
           },
@@ -350,6 +359,7 @@ export default function ProjectSidebarMenu({
     [
       platform,
       findCommand,
+      editingLocked,
       machineApiEnabled,
       // eslint-disable-next-line @typescript-eslint/unbound-method
       commands.send,

@@ -1432,8 +1432,12 @@ test(
       'false'
     )
     expect(remote.project.files).toHaveProperty(['part.kcl'])
-    await part.click()
+    const main = page.getByRole('treeitem', { name: 'main.kcl', exact: true })
+    await main.click()
+    await page.keyboard.press('ArrowDown')
+    await page.keyboard.press('Enter')
     await expect(page).toHaveURL(/part\.kcl/)
+    await expect(banner).toBeVisible()
     await openLayoutPanes(page, DefaultLayoutPaneID.Code)
     const picker = page.locator('.cm-content input[type=color]').first()
     await expect(picker).toBeDisabled()
@@ -1441,6 +1445,10 @@ test(
       page.locator('.cm-content:has(input[type=color])')
     ).toHaveAttribute('contenteditable', 'false')
     await expect(page.getByTestId('units-menu')).toBeDisabled()
+    await expect(page.getByTestId('export-pane-button')).toBeDisabled()
+    await expect(page.locator('#tooltip-export')).toContainText(
+      'Read only while ZooKeeper is working'
+    )
     await openLayoutPanes(page, DefaultLayoutPaneID.FeatureTree)
     const featureTree = page.locator('#operations-list-pane')
     await expect(
@@ -1475,7 +1483,6 @@ test(
     await page
       .getByTestId('ml-ephant-conversation-input')
       .fill('Describe the parts')
-    const main = page.getByRole('treeitem', { name: 'main.kcl', exact: true })
     await main.click({ button: 'right' })
     await page.getByTestId('context-menu-delete').click()
     const confirmDelete = page.getByTestId('delete-confirmation')
