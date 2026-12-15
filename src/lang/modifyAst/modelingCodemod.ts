@@ -28,15 +28,6 @@ import type { ConnectionManager } from '@src/lib/engineConnection/connectionMana
 
 const NO_INPUT_PROVIDED_MESSAGE = 'No input provided'
 
-const hasEngineConnection = (
-  engineCommandManager: ConnectionManager
-): true | Error => {
-  return (
-    engineCommandManager.connection?.connected ||
-    new Error('No engine connection to send command')
-  )
-}
-
 const normalizeFocusPath = <CommandArgs>(
   codemod: ModelingCodemod<CommandArgs>,
   result: ModelingCodemodSuccess,
@@ -102,7 +93,7 @@ export function createModelingCodemodReviewValidation<CommandArgs>(
     modelingActor?: {
       getSnapshot: () => {
         context: {
-          engineCommandManager: ConnectionManager
+          engineCommandManager: Pick<ConnectionManager, 'isReady'>
           kclManager: KclManager
           rustContext: RustContext
         }
@@ -115,9 +106,8 @@ export function createModelingCodemodReviewValidation<CommandArgs>(
 
     const { engineCommandManager, kclManager, rustContext } =
       modelingActor.getSnapshot().context
-    const hasConnectionRes = hasEngineConnection(engineCommandManager)
-    if (err(hasConnectionRes)) {
-      return hasConnectionRes
+    if (!engineCommandManager.isReady) {
+      return new Error('The modeling engine is not ready')
     }
 
     const wasmInstance = await context.wasmInstancePromise

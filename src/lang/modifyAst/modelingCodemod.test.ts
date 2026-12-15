@@ -10,7 +10,6 @@ import {
 import type { Program } from '@src/lang/wasm'
 import type RustContext from '@src/lib/rustContext'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 
 vi.mock('@src/lang/modelingWorkflows', () => ({
   mockExecAstAndReportErrors: vi.fn(),
@@ -18,6 +17,41 @@ vi.mock('@src/lang/modelingWorkflows', () => ({
 }))
 
 describe('createModelingCodemodReviewValidation', () => {
+  it.each([true, false])(
+    'reviews a command without a socket only when the backend is ready (isReady=%s)',
+    async (isReady) => {
+      const ast = { start: 0, end: 0 } as Node<Program>
+      const run = vi.fn(() => ({ modifiedAst: ast, pathToNode: [] }))
+      const validate = createModelingCodemodReviewValidation({ run })
+      const rustContext = {} as RustContext
+      const result = await validate(
+        {
+          argumentsToSubmit: {},
+          wasmInstancePromise: Promise.resolve({} as ModuleType),
+        },
+        {
+          getSnapshot: () => ({
+            context: {
+              engineCommandManager: { isReady },
+              kclManager: { ast, code: '', fileSettings: {} } as KclManager,
+              rustContext,
+            },
+          }),
+        }
+      )
+      if (isReady) {
+        expect(result).toBeUndefined()
+        expect(mockExecAstAndReportErrors).toHaveBeenCalledWith(
+          ast,
+          rustContext
+        )
+      } else {
+        expect(result).toBeInstanceOf(Error)
+        expect(run).not.toHaveBeenCalled()
+      }
+    }
+  )
+
   it('snapshots the code and AST together after WASM resolves', async () => {
     const initialCode = 'part = extrude(sketch, length = 10)'
     let currentCode = initialCode
@@ -70,9 +104,7 @@ describe('createModelingCodemodReviewValidation', () => {
       {
         getSnapshot: () => ({
           context: {
-            engineCommandManager: {
-              connection: { connected: true },
-            } as unknown as ConnectionManager,
+            engineCommandManager: { isReady: true },
             kclManager,
             rustContext: {} as RustContext,
           },
