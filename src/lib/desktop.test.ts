@@ -3,7 +3,7 @@ import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import {
   createNewProjectDirectory,
   overwriteProjectTomlWithNewSettings,
-  writeLocalProjectThumbnail,
+  writeProjectThumbnailFile,
 } from '@src/lib/desktop'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -349,7 +349,7 @@ it('writes a current local thumbnail without replacing existing Git ignore rules
   await fsZds.mkdir(projectPath)
   try {
     const isCurrent = vi.fn(() => false).mockReturnValueOnce(true)
-    await writeLocalProjectThumbnail(
+    await writeProjectThumbnailFile(
       testFileOperations,
       bytes,
       projectPath,
@@ -362,7 +362,7 @@ it('writes a current local thumbnail without replacing existing Git ignore rules
     expect(projectThumbnailRevision(projectPath)).toBeUndefined()
 
     await testFileOperations.writeFile(gitignore, '*.step\n')
-    await writeLocalProjectThumbnail(testFileOperations, bytes, projectPath)
+    await writeProjectThumbnailFile(testFileOperations, bytes, projectPath)
     expect(
       Uint8Array.from(await testFileOperations.readFile(thumbnail))
     ).toEqual(bytes)

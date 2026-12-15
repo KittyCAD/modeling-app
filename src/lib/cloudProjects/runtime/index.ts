@@ -585,11 +585,15 @@ export function createCloudProjectRuntime(
     project.queue = result
     return result
   }
-  const mutate = <T>(path: string, work: () => Promise<T>) =>
+  const mutate = <T>(
+    path: string,
+    work: (backing: IZooDesignStudioFS) => Promise<T>,
+    options: { rollbackOnFailure?: boolean } = {}
+  ) =>
     editFiles(() => {
       const id = idFor(path)
       recordProjectChange(id)
-      return enqueue(id, work)
+      return enqueue(id, () => work(userFiles), options)
     }, path)
   const read = async <T>(path: string, run: () => Promise<T>): Promise<T> => {
     path = paths.resolve(path)
@@ -781,9 +785,9 @@ export function createCloudProjectRuntime(
         : mutate(path, () => memory.rm(path, options)),
     cp: (source, destination, options) =>
       read(source, () =>
-        mutate(destination, async () => {
-          await userFiles.cp(source, destination, options)
-        })
+        mutate(destination, async (backing) =>
+          backing.cp(source, destination, options)
+        )
       ),
     rename: (source, destination) =>
       sameProject(source, destination)
@@ -1375,16 +1379,7 @@ export function createCloudProjectRuntime(
         libraryId: opened.get(id)?.remote.library_id,
       })
     },
-    batch: <T>(
-      path: string,
-      run: (backing: IZooDesignStudioFS) => Promise<T>,
-      options: { rollbackOnFailure?: boolean } = {}
-    ) =>
-      editFiles(() => {
-        const id = idFor(path)
-        recordProjectChange(id)
-        return enqueue(id, () => run(userFiles), options)
-      }, path),
+    batch: mutate,
     retry: (id: string) =>
       enqueue(
         id,

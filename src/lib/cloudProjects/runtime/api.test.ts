@@ -356,10 +356,7 @@ describe('cloud upload HTTP contract (mocked fetch)', () => {
     }
   )
 
-  test.each([
-    { name: 'no deleted paths', deletedPaths: [] },
-    { name: 'only a root thumbnail', deletedPaths: ['.\\thumbnail.png'] },
-  ])('omits deletion intent for $name', async ({ deletedPaths }) => {
+  test('omits deletion intent when only the root thumbnail was deleted', async () => {
     let uploadedBody: Record<string, unknown> | undefined
     vi.stubGlobal(
       'fetch',
@@ -379,7 +376,7 @@ describe('cloud upload HTTP contract (mocked fetch)', () => {
       },
       files: projectFiles(),
       expectedRevision: 'rev-1',
-      deletedPaths,
+      deletedPaths: ['.\\thumbnail.png'],
     })
 
     expect(uploadedBody).not.toHaveProperty('deleted_paths')

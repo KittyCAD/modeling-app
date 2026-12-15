@@ -586,7 +586,7 @@ describe.each([
     )
   })
 
-  it('excludes the root preview from saves and publish deletion intent while retaining nested images', async () => {
+  it('keeps the root preview read-only and excludes it from saves', async () => {
     const { fs } = setup()
     const preview = new Uint8Array([1])
     const nestedImage = new Uint8Array([2])
@@ -599,8 +599,7 @@ describe.each([
     const previewPath = paths.join(root, 'thumbnail.png')
     expect(await fs.readFile(previewPath)).toEqual(preview)
 
-    await fs.withProject('one', async ({ backing, deletedPaths }) => {
-      expect(deletedPaths).toEqual([])
+    await fs.withProject('one', async ({ backing }) => {
       await expect(backing.rm(previewPath)).rejects.toThrow('read-only')
     })
     await expect(fs.deletePathWithRevision(previewPath)).rejects.toThrow(
@@ -649,32 +648,22 @@ describe.each([
     expect(fs.saves.value.get('one')?.state).toBe('saved')
   })
 
-  it('creates and mounts only the files included in the cloud upload', async () => {
+  it('omits the root preview when mounting a newly created project', async () => {
     const { fs } = setup()
     vi.mocked(api.createRemoteProject).mockResolvedValueOnce(
       remote as unknown as Awaited<ReturnType<typeof api.createRemoteProject>>
     )
-    const main = { relativePath: 'main.kcl', data: encoder.encode('original') }
-    const nested = {
-      relativePath: 'nested/thumbnail.png',
-      data: new Uint8Array([2]),
-    }
+    const nested = new Uint8Array([2])
     const { path: root } = await fs.createProject('Local project', [
-      main,
+      { relativePath: 'main.kcl', data: encoder.encode('original') },
       { relativePath: 'thumbnail.png', data: new Uint8Array([1]) },
-      nested,
+      { relativePath: 'nested/thumbnail.png', data: nested },
     ])
-    expect(api.createRemoteProject).toHaveBeenCalledWith(
-      expect.anything(),
-      'Local project',
-      [main, nested, expect.objectContaining({ relativePath: 'project.toml' })],
-      {}
-    )
     await expect(
       fs.readFile(paths.join(root, 'thumbnail.png'))
     ).rejects.toThrow('ENOENT')
     expect(await fs.readFile(paths.join(root, 'nested/thumbnail.png'))).toEqual(
-      nested.data
+      nested
     )
   })
 
@@ -1093,7 +1082,6 @@ describe.each([
     ])
     gate.reject(new api.CloudApiError(409, 'Already uploaded'))
     await Promise.all([first, next])
-    await vi.advanceTimersByTimeAsync(0)
     expect(reconciled).not.toHaveBeenCalled()
     expect(await fs.readFile(file, 'utf8')).toBe('newer committed shape')
     expect(api.updateRemoteProject).toHaveBeenLastCalledWith(

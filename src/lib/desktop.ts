@@ -1381,7 +1381,7 @@ export const getUser = async (token: string): Promise<UserResponse> => {
   return res
 }
 
-export async function writeLocalProjectThumbnail(
+export async function writeProjectThumbnailFile(
   fileOperations: FileOperationsRegistryService,
   bytes: Uint8Array,
   projectPath: string,

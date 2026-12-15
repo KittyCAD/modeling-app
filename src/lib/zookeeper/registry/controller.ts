@@ -9,7 +9,7 @@ import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabiliti
 import { type ZDSProject } from '@src/lib/projectSession'
 import { BillingTransition } from '@src/lib/billing'
 import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
-import { writeLocalProjectThumbnail } from '@src/lib/desktop'
+import { writeProjectThumbnailFile } from '@src/lib/desktop'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import fsZds from '@src/lib/fs-zds'
 import { getParentAbsolutePath, isCloudProjectPath } from '@src/lib/paths'
@@ -1147,7 +1147,7 @@ class SessionController implements ZookeeperSessionController {
     void render(this.projectPath, token, job.signal)
       .then(async (bytes) => {
         if (!bytes || !isCurrent()) return
-        await writeLocalProjectThumbnail(
+        await writeProjectThumbnailFile(
           this.deps.fileOperations,
           bytes,
           this.projectPath,

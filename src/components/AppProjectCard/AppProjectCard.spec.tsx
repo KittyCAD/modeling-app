@@ -532,11 +532,6 @@ describe('ProjectCard', () => {
 
     const image = await screen.findByRole('presentation')
     expect(image).toHaveAttribute('src', 'blob:legacy')
-    expect(fileOperations.readFile).toHaveBeenNthCalledWith(1, artifactPath)
-    expect(fileOperations.readFile).toHaveBeenNthCalledWith(
-      2,
-      `${projectPath}/thumbnail.png`
-    )
 
     act(() => markProjectThumbnailWritten(projectPath))
 
@@ -546,7 +541,11 @@ describe('ProjectCard', () => {
         'blob:artifact'
       )
     )
-    expect(fileOperations.readFile).toHaveBeenNthCalledWith(3, artifactPath)
+    expect(fileOperations.readFile.mock.calls).toEqual([
+      [artifactPath],
+      [`${projectPath}/thumbnail.png`],
+      [artifactPath],
+    ])
     expect(revokeObjectURLMock).toHaveBeenCalledWith('blob:legacy')
   })
 

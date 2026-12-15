@@ -65,7 +65,7 @@ vi.mock('@src/lib/projectSession/projectFiles', async (importOriginal) => ({
 
 vi.mock('@src/lib/desktop', async (importOriginal) => ({
   ...(await importOriginal<typeof DesktopModule>()),
-  writeLocalProjectThumbnail: thumbnailMocks.write,
+  writeProjectThumbnailFile: thumbnailMocks.write,
 }))
 
 vi.mock('@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory', () => ({

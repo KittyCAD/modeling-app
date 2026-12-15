@@ -1,6 +1,6 @@
 import type { LocalRenderer } from '@src/clientSideScene/localRenderer/LocalRenderer'
 import { base64ToBytes } from '@src/lib/base64'
-import { writeLocalProjectThumbnail } from '@src/lib/desktop'
+import { writeProjectThumbnailFile } from '@src/lib/desktop'
 import { getVisibleElementRect } from '@src/lib/viewportElement'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 
@@ -303,7 +303,7 @@ export function createProjectThumbnail({
         .catch(() => {})
         .then(async () => {
           if (!ownsCapture()) return
-          await writeLocalProjectThumbnail(
+          await writeProjectThumbnailFile(
             fileOperations,
             bytes,
             projectPath,
