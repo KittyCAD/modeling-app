@@ -2863,3 +2863,25 @@ gdt::annotation(faces = [footprintRegion.tags.line4], annotation = "BREAK ALL SH
     }
   }
 )
+
+it.skipIf(!corpus).each([
+  { tail: 'yLine(length = -width - 1)', strokes: 5 },
+  { tail: 'yLine(length = -width) |> xLine(length = 3)', strokes: 6 },
+])(
+  'keeps the legacy box solid when close retraces $tail',
+  async ({ tail, strokes }) => {
+    const code = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-sketch-v1-samples/box/main.kcl'),
+      'utf8'
+    )
+    const edited = code.replace('|> close()', `|> ${tail} |> close()`)
+    const sketch = await modelGeometry(edited.split('// extrude')[0])
+    expect(sketch.gltf.userData.KITTYCAD!.sketches).toHaveLength(strokes)
+    expect(
+      createRegionMeshes(sketch.gltf, sketch.state.artifactGraph)
+    ).toHaveLength(1)
+    const result = await modelGeometry(edited)
+    expect(result.volume).toBeCloseTo(1000)
+    expectClosedTopology(result, 6, 12)
+  }
+)

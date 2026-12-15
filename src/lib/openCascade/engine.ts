@@ -64,6 +64,52 @@ function contourProfile(contour: Contour): Profile {
   return contour.circle ?? { type: 'path', points: contour.points }
 }
 
+// A closing line can run back over the previous line. The retraced
+// interval encloses no material, but makes an invalid OCCT face. Keep the
+// original sketch intact and use the longer segment's ID for any remainder.
+function trimClosingOverlap(contour: Contour): Contour {
+  const { points, segments } = contour
+  const a = points.at(-3),
+    b = points.at(-2),
+    c = points.at(-1)
+  if (
+    segments.length < 4 ||
+    !a ||
+    !b ||
+    !c ||
+    b.via ||
+    b.controls ||
+    c.via ||
+    c.controls
+  )
+    return contour
+  if (Math.hypot(c.x - points[0].x, c.y - points[0].y) > equalPointsDistance)
+    return contour
+  const dx = b.x - a.x,
+    dy = b.y - a.y
+  const ex = c.x - b.x,
+    ey = c.y - b.y
+  const first = Math.hypot(dx, dy),
+    last = Math.hypot(ex, ey)
+  if (
+    dx * ex + dy * ey >= 0 ||
+    Math.abs(dx * ey - dy * ex) > equalPointsDistance * Math.min(first, last)
+  )
+    return contour
+  if (Math.hypot(c.x - a.x, c.y - a.y) <= equalPointsDistance) {
+    return {
+      ...contour,
+      points: points.slice(0, -2),
+      segments: segments.slice(0, -2),
+    }
+  }
+  return {
+    ...contour,
+    points: [...points.slice(0, -2), c],
+    segments: [...segments.slice(0, -2), segments.at(first > last ? -2 : -1)!],
+  }
+}
+
 /** Each pen move begins a contour in the current sketch path. Coordinates are in modeling protocol units (mm). */
 export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
   const planes = new Map<string, SketchPlane>()
@@ -82,6 +128,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
       retain,
       path.plane,
       path.contours
+        .map(trimClosingOverlap)
         .filter((c) => c.segments.length)
         .map((c) => ({
           profile: contourProfile(c),
@@ -388,8 +435,13 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           const sheets = cmd.type === 'extrude' && cmd.body_type === 'surface'
           if (!path || (!sheets && path.contours.length !== 1))
             return new Error('Unsupported OpenCascade profile')
-          for (const contour of path.contours) {
-            if (sheets && !contour.segments.length) continue
+          for (const original of path.contours) {
+            if (sheets && !original.segments.length) continue
+            const contour =
+              cmd.body_type !== 'surface' &&
+              (cmd.type === 'extrude' || cmd.type === 'revolve')
+                ? trimClosingOverlap(original)
+                : original
             sections.push({
               profile: contourProfile(contour),
               plane: path.plane,
