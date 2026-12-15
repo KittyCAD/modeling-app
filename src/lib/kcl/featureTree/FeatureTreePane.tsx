@@ -411,7 +411,7 @@ export function FeatureTreeContents({
             />
           )}
           {hasUnrenderedChanges && !hasParseErrors && (
-            <div className="text-sm bg-2 text-2 py-2 px-2 rounded flex flex-col gap-2 flex-none mb-2 border border-chalkboard-20 dark:border-chalkboard-80">
+            <div className="text-sm bg-2 text-2 py-2 px-2 rounded flex flex-col gap-2 flex-none mb-2 border b-4">
               <p className="font-medium">Feature tree actions are disabled.</p>
               <p className="text-xs opacity-80">
                 {getUnrenderedChangesDisabledReason()}
@@ -1357,7 +1357,7 @@ const DefaultPlanes = ({
           }
         />
       ))}
-      <div className="h-px bg-chalkboard-50/20 my-2" />
+      <div className="border-t b-4/50 my-2" />
     </div>
   )
 }
