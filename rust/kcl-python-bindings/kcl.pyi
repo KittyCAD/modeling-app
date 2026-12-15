@@ -584,6 +584,10 @@ class KclSession:
         Get 3D files containing this model.
         It is NOT safe to concurrently call methods on this object. Only call one of measure, export, etc at a time.
         """
+    async def preview_export(self, max_bytes: builtins.int) -> bytes:
+        """Export the visible bodies on this session as a 3DM preview."""
+        ...
+
     async def export_sldprt(self) -> builtins.list[RawFile]:
         r"""
         Export the executed KCL project to a native SolidWorks part.
@@ -1654,7 +1658,7 @@ async def mock_execute_code(code: builtins.str) -> zooExecOutcome:
     Mock execute the kcl code.
     """
 
-async def new_kcl_session(path: builtins.str, *, mock: builtins.bool = ..., geometry_only: builtins.bool = ..., highlight_edges: typing.Optional[builtins.bool] = None, video_res_width: typing.Optional[builtins.int] = None, video_res_height: typing.Optional[builtins.int] = None, token: typing.Optional[builtins.str] = None, base_url: typing.Optional[builtins.str] = None, headers: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None) -> KclSession:
+async def new_kcl_session(path: builtins.str, *, mock: builtins.bool = ..., geometry_only: builtins.bool = ..., highlight_edges: typing.Optional[builtins.bool] = None, video_res_width: typing.Optional[builtins.int] = None, video_res_height: typing.Optional[builtins.int] = None, token: typing.Optional[builtins.str] = None, base_url: typing.Optional[builtins.str] = None, headers: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None, progressive_preview: tuple[int, typing.Callable[[], bool], typing.Callable[[bytes | None, str | None], None]] | None = None) -> KclSession:
     r"""
     Execute this KCL project.
     Return an executed KCL project with its connection still available.
@@ -1665,7 +1669,7 @@ async def new_kcl_session(path: builtins.str, *, mock: builtins.bool = ..., geom
     `headers` adds HTTP and WebSocket handshake headers. A supplied User-Agent replaces the default.
     """
 
-async def new_kcl_session_code(code: builtins.str, *, mock: builtins.bool = ..., geometry_only: builtins.bool = ..., highlight_edges: typing.Optional[builtins.bool] = None, video_res_width: typing.Optional[builtins.int] = None, video_res_height: typing.Optional[builtins.int] = None, token: typing.Optional[builtins.str] = None, base_url: typing.Optional[builtins.str] = None, headers: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None) -> KclSession:
+async def new_kcl_session_code(code: builtins.str, *, mock: builtins.bool = ..., geometry_only: builtins.bool = ..., highlight_edges: typing.Optional[builtins.bool] = None, video_res_width: typing.Optional[builtins.int] = None, video_res_height: typing.Optional[builtins.int] = None, token: typing.Optional[builtins.str] = None, base_url: typing.Optional[builtins.str] = None, headers: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None, progressive_preview: tuple[int, typing.Callable[[], bool], typing.Callable[[bytes | None, str | None], None]] | None = None) -> KclSession:
     r"""
     Execute this KCL source code string.
     Return an executed KCL project with its connection still available.

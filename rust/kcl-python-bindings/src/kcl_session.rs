@@ -212,6 +212,25 @@ impl KclSession {
         .await
     }
 
+    /// Export the visible bodies on this session as a 3DM preview.
+    #[gen_stub(override_return_type(type_repr = "bytes"))]
+    pub async fn preview_export(&self, max_bytes: u64) -> PyResult<Py<pyo3::types::PyBytes>> {
+        let ctx = self.executed_kcl.context().await?;
+        spawn_py(async move {
+            let result = ctx.engine.preview_export(&ctx.engine_batch, max_bytes).await;
+            ctx.engine.take_responses().await;
+            let file = result
+                .map_err(into_kcl_exception)?
+                .into_iter()
+                .next()
+                .ok_or_else(|| PyException::new_err("Missing 3DM preview"))?;
+            Ok(Python::attach(|py| {
+                pyo3::types::PyBytes::new(py, &file.contents).unbind()
+            }))
+        })
+        .await
+    }
+
     /// Export the executed KCL project to a native SolidWorks part.
     /// SolidWorks export must be enabled for the authenticated account or organization.
     pub async fn export_sldprt(&self) -> PyResult<Vec<RawFile>> {
@@ -240,7 +259,7 @@ impl KclSession {
 /// `headers` adds HTTP and WebSocket handshake headers. A supplied User-Agent replaces the default.
 #[pyo3_stub_gen::derive::gen_stub_pyfunction]
 #[gen_stub(override_return_type(type_repr = "KclSession"))]
-#[pyfunction(signature = (path, *, mock=false, geometry_only=false, highlight_edges=None, video_res_width=None, video_res_height=None, token=None, base_url=None, headers=None))]
+#[pyfunction(signature = (path, *, mock=false, geometry_only=false, highlight_edges=None, video_res_width=None, video_res_height=None, token=None, base_url=None, headers=None, progressive_preview=None))]
 #[allow(clippy::too_many_arguments)] // Independent Python keyword options.
 pub async fn new_kcl_session(
     path: String,
@@ -252,6 +271,7 @@ pub async fn new_kcl_session(
     token: Option<String>,
     base_url: Option<String>,
     headers: Option<BTreeMap<String, String>>,
+    progressive_preview: Option<(u64, Py<PyAny>, Py<PyAny>)>,
 ) -> PyResult<KclSession> {
     let input = KclInput::Path(path);
     spawn_py(async move {
@@ -268,6 +288,7 @@ pub async fn new_kcl_session(
                 headers,
                 ..Default::default()
             },
+            progressive_preview,
         )
         .await
     })
@@ -283,7 +304,7 @@ pub async fn new_kcl_session(
 /// `headers` adds HTTP and WebSocket handshake headers. A supplied User-Agent replaces the default.
 #[pyo3_stub_gen::derive::gen_stub_pyfunction]
 #[gen_stub(override_return_type(type_repr = "KclSession"))]
-#[pyfunction(signature = (code, *, mock=false, geometry_only=false, highlight_edges=None, video_res_width=None, video_res_height=None, token=None, base_url=None, headers=None))]
+#[pyfunction(signature = (code, *, mock=false, geometry_only=false, highlight_edges=None, video_res_width=None, video_res_height=None, token=None, base_url=None, headers=None, progressive_preview=None))]
 #[allow(clippy::too_many_arguments)] // Independent Python keyword options.
 pub async fn new_kcl_session_code(
     code: String,
@@ -295,6 +316,7 @@ pub async fn new_kcl_session_code(
     token: Option<String>,
     base_url: Option<String>,
     headers: Option<BTreeMap<String, String>>,
+    progressive_preview: Option<(u64, Py<PyAny>, Py<PyAny>)>,
 ) -> PyResult<KclSession> {
     let input = KclInput::Code(code);
     spawn_py(async move {
@@ -311,6 +333,7 @@ pub async fn new_kcl_session_code(
                 headers,
                 ..Default::default()
             },
+            progressive_preview,
         )
         .await
     })
@@ -319,7 +342,11 @@ pub async fn new_kcl_session_code(
 
 /// Execute this KCL project.
 /// Return an executed KCL project with its connection still available.
-async fn new_kcl_session_impl(input: KclInput, mut params: crate::ContextParams) -> PyResult<KclSession> {
+async fn new_kcl_session_impl(
+    input: KclInput,
+    mut params: crate::ContextParams,
+    progressive_preview: Option<(u64, Py<PyAny>, Py<PyAny>)>,
+) -> PyResult<KclSession> {
     // I/O or parse failures should raise an exception.
     // There's no more useful data to include.
     // So it's fine to use ? here.
@@ -334,7 +361,7 @@ async fn new_kcl_session_impl(input: KclInput, mut params: crate::ContextParams)
     // Connect to the engine.
     // If you can't even connect to the engine, just raise an exception.
     // So it's fine to use ? here.
-    let (ctx, mut state) = new_context_state(
+    let (mut ctx, mut state) = new_context_state(
         program
             .language_version()
             .map_err(|err| into_miette_for_parse(&filename, &code, err))?,
@@ -345,7 +372,40 @@ async fn new_kcl_session_impl(input: KclInput, mut params: crate::ContextParams)
 
     // Failures here should keep the execution outcome, so that users can still
     // call sketch report or sketch debug visualization.
-    let (inner, project) = match execute_in_context(&ctx, &mut state, &program).await {
+    let result = if let Some((max_bytes, claim, publish)) = progressive_preview {
+        ctx.engine_batch.execution_preview = Some(Arc::new(kcl_lib::ExecutionPreview {
+            max_bytes,
+            claim: Box::new(move || {
+                Python::attach(|py| claim.call0(py).and_then(|value| value.extract(py)).unwrap_or(false))
+            }),
+            publish: Box::new(move |result| {
+                Python::attach(|py| {
+                    let (bytes, diagnostic) = match &result {
+                        Ok(data) => (Some(pyo3::types::PyBytes::new(py, data)), None),
+                        Err(error) => (None, Some(error.as_str())),
+                    };
+                    if let Err(error) = publish.call1(py, (bytes, diagnostic)) {
+                        error.write_unraisable(py, None);
+                    }
+                })
+            }),
+            next_export_at: std::sync::Mutex::new(None),
+        }));
+        let result = ctx.run(&program, &mut state).await;
+        ctx.engine_batch.execution_preview = None;
+        match result {
+            Ok((env_ref, _)) => state
+                .clone()
+                .into_exec_outcome(env_ref, &ctx)
+                .await
+                .map(|outcome| (outcome, None))
+                .map_err(kcl_lib::KclErrorWithOutputs::no_outputs),
+            Err(err) => Err(err),
+        }
+    } else {
+        execute_in_context(&ctx, &mut state, &program).await
+    };
+    let (inner, project) = match result {
         Ok(result) => result,
         Err(err) => {
             ctx.close().await;
@@ -390,6 +450,7 @@ mod tests {
                 mock: true,
                 ..Default::default()
             },
+            None,
         )
         .await
         .unwrap();
@@ -411,6 +472,7 @@ mod tests {
                 mock: true,
                 ..Default::default()
             },
+            None,
         )
         .await
         .unwrap();

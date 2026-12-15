@@ -91,6 +91,22 @@ lazy_static::lazy_static! {
     ]);
 }
 
+/// Optional observer for 3DM snapshots in an interactive execution.
+pub struct ExecutionPreview {
+    pub max_bytes: u64,
+    pub claim: Box<dyn Fn() -> bool + Send + Sync>,
+    pub publish: Box<dyn Fn(Result<Vec<u8>, String>) + Send + Sync>,
+    pub next_export_at: std::sync::Mutex<Option<std::time::Instant>>,
+}
+
+impl std::fmt::Debug for ExecutionPreview {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ExecutionPreview")
+            .field("max_bytes", &self.max_bytes)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Per-execution buffer for modeling commands that must preserve temporal order.
 ///
 /// A single execution can enqueue commands whose source ranges come from multiple
@@ -102,6 +118,7 @@ pub struct EngineBatchContext {
     batch_end: Arc<RwLock<IndexMap<Uuid, (WebSocketRequest, SourceRange)>>>,
     // The lease belongs to this execution handle, not its shared queue storage.
     expected_session: Option<EngineSessionId>,
+    pub execution_preview: Option<Arc<ExecutionPreview>>,
 }
 
 impl Default for EngineBatchContext {
@@ -116,6 +133,7 @@ impl EngineBatchContext {
             batch: Arc::new(RwLock::new(Vec::new())),
             batch_end: Arc::new(RwLock::new(IndexMap::new())),
             expected_session: None,
+            execution_preview: None,
         }
     }
 
@@ -132,6 +150,7 @@ impl EngineBatchContext {
     pub fn fresh(&self) -> Self {
         Self {
             expected_session: self.expected_session.clone(),
+            execution_preview: self.execution_preview.clone(),
             ..Self::new()
         }
     }

@@ -514,6 +514,32 @@ impl EngineManager {
         Ok(())
     }
 
+    /// Capture the current scene without replaying the program or changing the command batch.
+    pub async fn preview_export(
+        &self,
+        batch_context: &EngineBatchContext,
+        max_bytes: u64,
+    ) -> Result<Vec<kcmc::websocket::RawFile>, KclError> {
+        let request_id = Uuid::new_v4();
+        let range = SourceRange::default();
+        let request = WebSocketRequest::PreviewExport {
+            request_id,
+            entity_ids: Vec::new(),
+            max_bytes: Some(max_bytes),
+        };
+        let response = self
+            .inner_send_modeling_cmd(batch_context, request_id, range, request, HashMap::new())
+            .await?;
+        self.responses().write().await.shift_remove(&request_id);
+        match self.parse_websocket_response(response, range)? {
+            OkWebSocketResponseData::Export { files } => Ok(files),
+            _ => Err(KclError::new_engine(KclErrorDetails::new(
+                "Expected a preview export".to_owned(),
+                vec![range],
+            ))),
+        }
+    }
+
     /// Send the modeling cmd and wait for the response.
     pub async fn send_modeling_cmd(
         &self,
@@ -635,8 +661,40 @@ impl EngineManager {
 
         self.stats().batches_sent.fetch_add(1, Relaxed);
 
+        let changed_geometry = batch_context.execution_preview.is_some()
+            && id_to_command.values().any(|cmd| {
+                use ModelingCmdEndpoint::*;
+                matches!(
+                    cmd,
+                    Extrude
+                        | ExtrudeToReference
+                        | Revolve
+                        | RevolveAboutEdge
+                        | Loft
+                        | Sweep
+                        | BooleanUnion
+                        | BooleanSubtract
+                        | BooleanIntersection
+                        | BooleanImprint
+                        | SurfaceBlend
+                        | ImportFiles
+                        | Solid3dFilletEdge
+                        | Solid3dCutEdges
+                        | Solid3dCutEdgeReferences
+                        | Solid3dShellFace
+                        | Solid3dJoin
+                        | Solid3dMultiJoin
+                        | EntityLinearPattern
+                        | EntityLinearPatternTransform
+                        | EntityCircularPattern
+                        | EntityMirror
+                        | EntityMirrorAcross
+                        | EntityMirrorAcrossEdge
+                        | EntityClone
+                )
+            });
         // We pop off the responses to cleanup our mappings.
-        match final_req {
+        let result = match final_req {
             WebSocketRequest::ModelingCmdBatchReq(ModelingBatch {
                 ref requests,
                 batch_id,
@@ -695,7 +753,35 @@ impl EngineManager {
                 format!("The final request is not a modeling command: {final_req:?}"),
                 vec![source_range],
             ))),
+        };
+        if result.is_ok()
+            && changed_geometry
+            && let Some(preview) = &batch_context.execution_preview
+            && preview
+                .next_export_at
+                .lock()
+                .unwrap()
+                .is_none_or(|time| time <= std::time::Instant::now())
+            && (preview.claim)()
+        {
+            let started = std::time::Instant::now();
+            let snapshot = self
+                .preview_export(batch_context, preview.max_bytes)
+                .await
+                .map_err(|error| error.to_string())
+                .and_then(|files| {
+                    files
+                        .into_iter()
+                        .next()
+                        .map(|file| file.contents)
+                        .ok_or_else(|| "Engine returned no 3DM file".to_owned())
+                });
+            // Preview encoding runs on the modeling thread. Give modeling time
+            // proportional to the last export's cost before capturing again.
+            *preview.next_export_at.lock().unwrap() = Some(std::time::Instant::now() + started.elapsed() * 9);
+            (preview.publish)(snapshot);
         }
+        result
     }
 
     /// Force flush the batch queue.

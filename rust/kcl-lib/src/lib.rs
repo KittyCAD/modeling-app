@@ -61,6 +61,7 @@ pub mod collections;
 mod csg_test_fixtures;
 mod docs;
 mod engine;
+pub use engine::ExecutionPreview;
 mod errors;
 mod execution;
 mod fmt;
