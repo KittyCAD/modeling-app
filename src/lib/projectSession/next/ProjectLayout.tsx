@@ -43,6 +43,8 @@ import {
   PROJECT_IMPORT_COMMAND,
 } from '@src/lib/projectSession/registry/menuCommands'
 import { isDesktop } from '@src/lib/isDesktop'
+import { SceneConnectionPolicyContext } from '@src/lib/kcl/modeling/SceneConnectionPolicyContext'
+import { createSceneConnectionHandoff } from '@src/lib/kcl/scene/connectionHandoff'
 
 const ProjectZookeeperPane = lazy(() =>
   import('@src/lib/zookeeper/components/ProjectZookeeper').then(
@@ -124,15 +126,21 @@ export function ProjectLayout({
   commands,
   files: Files,
   modelExportTarget,
+  projectLifetime,
 }: {
   active?: EditorViewInstance
   editors: EditorsService
   settings: SettingsRegistryService
   commands: CommandSystemService
   modelExportTarget?: ModelExportTarget
+  projectLifetime: AbortSignal
   files: React.ComponentType<AreaTypeComponentProps & ProjectPaneContext>
 }) {
   useSignals()
+  const connectionPolicy = useMemo(
+    () => createSceneConnectionHandoff(projectLifetime),
+    [projectLifetime]
+  )
   useEffect(() => editors.attachDockedHost?.(), [editors])
   const values = settings.current.value
   const configs = values.layout.configs.currentSignal.value
@@ -229,11 +237,13 @@ export function ProjectLayout({
             return null
           return (
             <Suspense fallback={null}>
-              <EditorView
-                editors={editors}
-                instance={active}
-                modeId="kcl.modeling"
-              />
+              <SceneConnectionPolicyContext.Provider value={connectionPolicy}>
+                <EditorView
+                  editors={editors}
+                  instance={active}
+                  modeId="kcl.modeling"
+                />
+              </SceneConnectionPolicyContext.Provider>
             </Suspense>
           )
         },
@@ -287,7 +297,7 @@ export function ProjectLayout({
         },
       },
     }
-  }, [editors, showDebugPanel, Files])
+  }, [connectionPolicy, editors, showDebugPanel, Files])
 
   const actionLibrary = useMemo(() => {
     const modelAction = (name: 'Export' | 'Make') => {
