@@ -74,9 +74,12 @@ type ElectronPluginModule = {
 }
 
 const electronPluginModules: Record<string, ElectronPluginModule> =
-  import.meta.glob('./registry/plugins/*/electron.ts', {
-    eager: true,
-  })
+  import.meta.glob(
+    ['./registry/plugins/*/electron.ts', './lib/*/*/registry/electron.ts'],
+    {
+      eager: true,
+    }
+  )
 
 const activeElectronPluginIds = new Set<string>()
 

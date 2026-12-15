@@ -8,6 +8,8 @@ files:
   - "!node_modules/*esbuild/**"
   - "!node_modules/@napi-rs/**"
 extraResources:
+  - from: assets/dfm
+    to: dfm
   - from: assets/icon.png
     to: icon.png
 mac:

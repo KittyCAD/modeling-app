@@ -142,6 +142,7 @@
     "tron:start": "electron-forge start",
     "tronb:vite:dev": "vite build -c vite.main.config.ts --mode=development && vite build -c vite.preload.config.ts --mode=development && vite build -c vite.renderer.config.ts --mode=development",
     "tronb:vite:prod": "vite build -c vite.main.config.ts && vite build -c vite.preload.config.ts && vite build -c vite.renderer.config.ts",
+    "install:dfm": "node scripts/install-dfm.mjs",
     "tronb:package:dev": "npm run tronb:vite:dev && electron-builder --config electron-builder.yml",
     "tronb:package:prod": "npm run tronb:vite:prod && electron-builder --config electron-builder.yml --publish always",
     "test-setup": "npm install && npm run build:wasm",
