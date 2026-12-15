@@ -24,41 +24,50 @@ function vector(
   return [p.X() * scale, p.Z() * scale, -p.Y() * scale]
 }
 
-/** Gather each shared edge once. All OCCT handles belong to the tessellation call. */
-export function createEdgeTopology(
-  oc: OpenCascadeInstance,
-  own: Own,
-  baseEdges: { shape: TopoDS_Shape; id: string }[]
-) {
-  const shapes: TopoDS_Edge[] = []
-  const points: TopoDS_Vertex[] = []
+export function emptyBoundaryRepresentation() {
   const edges: KITTYCAD_GLTF_EDGE[] = []
   const curves3D: KITTYCAD_GLTF_CURVE3D[] = []
   const vertices: KIITYCAD_GLTF_VERTEX[] = []
   const loops: { edges: Oriented[] }[] = []
+  return { edges, vertices, curves3D, loops }
+}
+
+/** Gather each shared edge once. All OCCT handles belong to the tessellation call. */
+export function createEdgeTopology(
+  oc: OpenCascadeInstance,
+  own: Own,
+  baseEdges: { shape: TopoDS_Shape; id: string }[],
+  brep = emptyBoundaryRepresentation()
+) {
+  const shapes: TopoDS_Edge[] = []
+  const points: TopoDS_Vertex[] = []
+  const { edges, vertices, curves3D, loops } = brep
+  const firstVertex = vertices.length
+  const firstEdge = edges.length
   const sides: string[][] = []
   const forward = oc.TopAbs_Orientation.TopAbs_FORWARD
 
   function vertexIndex(vertex: TopoDS_Vertex) {
     const existing = points.findIndex((p) => p.IsSame(vertex))
-    if (existing >= 0) return existing
+    if (existing >= 0) return firstVertex + existing
     points.push(vertex)
     vertices.push(vector(own(oc.BRep_Tool.Pnt(vertex)), 0.001))
-    return points.length - 1
+    return vertices.length - 1
   }
 
-  function edgeIndex(shape: TopoDS_Edge) {
+  function edgeIndex(shape: TopoDS_Edge, segmentId?: string) {
     const existing = shapes.findIndex((edge) => edge.IsSame(shape))
-    if (existing >= 0) return existing
+    if (existing >= 0) return firstEdge + existing
     const edge = own(oc.TopoDS.Edge(own(shape.Oriented(forward))))
     const curve = own(new oc.BRepAdaptor_Curve(edge))
-    const index = shapes.length
+    const index = edges.length
     const id =
+      segmentId ??
       baseEdges.find((base) => base.shape.IsSame(edge))?.id ??
       crypto.randomUUID()
     const extras = { KITTYCAD: { uuid: id } }
     const t: [number, number] = [curve.FirstParameter(), curve.LastParameter()]
-    const geometry: [number, number] = [index, 1]
+    const geometry: [number, number] = [curves3D.length, 1]
     if (curve.GetType() === oc.GeomAbs_CurveType.GeomAbs_Circle) {
       const circle = own(curve.Circle())
       const frame = own(circle.Position())
@@ -115,7 +124,7 @@ export function createEdgeTopology(
       // A seam appears twice on the periodic wall; only the two rims bound distinct faces.
       if (oc.BRep_Tool.IsClosed(edge, face)) continue
       const i = edgeIndex(edge)
-      sides[i].push(id)
+      sides[i - firstEdge].push(id)
       uses.push([i, edge.Orientation() === forward ? 1 : -1])
     }
     const result: Oriented[] = []
@@ -140,7 +149,7 @@ export function createEdgeTopology(
   function finish() {
     const references = new Map<string, EdgeReference>()
     const ids = new Map<string, string>()
-    edges.forEach((edge, i) => {
+    edges.slice(firstEdge).forEach((edge, i) => {
       const uuid = edge.extras.KITTYCAD.uuid
       const reference: EdgeReference = {
         type: 'edge',
@@ -152,5 +161,5 @@ export function createEdgeTopology(
     })
     return { brep: { edges, vertices, curves3D, loops }, references, ids }
   }
-  return { faceLoops, finish }
+  return { edgeIndex, faceLoops, finish }
 }

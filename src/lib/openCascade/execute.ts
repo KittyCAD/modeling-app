@@ -1,4 +1,5 @@
-import { exportPrismGlb } from '@src/lib/openCascade/glb'
+import { exportSketches } from '@src/lib/openCascade/sketchExport'
+import { exportModelGlb } from '@src/lib/openCascade/glb'
 import { createOcctEngine } from '@src/lib/openCascade/engine'
 import { executeWithModelingEngine } from '@src/lib/kcl/execution/runtime'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
@@ -22,13 +23,19 @@ export async function executeWithOpenCascade(
   )
   signal.throwIfAborted()
   const solid = engine.solid
-  return solid
-    ? {
-        volume: solid.volume,
-        glb: exportPrismGlb(solid),
-        edgeReferences: solid.mesh.topology.references,
-        edgeIds: solid.mesh.topology.ids,
-        state,
-      }
-    : new Error('No supported solid was produced')
+  const paths = engine.sketches
+  if (!solid && !engine.hasSketchGeometry)
+    return new Error('No supported solid or sketch was produced')
+  const sketch = exportSketches(oc, paths, solid?.mesh.topology.brep)
+  if (sketch instanceof Error) return sketch
+  const references = sketch.references
+  for (const [id, reference] of solid?.mesh.topology.references ?? [])
+    references.set(id, reference)
+  return {
+    volume: solid?.volume,
+    glb: exportModelGlb(solid, sketch),
+    references,
+    edgeIds: solid?.mesh.topology.ids ?? new Map<string, string>(),
+    state,
+  }
 }

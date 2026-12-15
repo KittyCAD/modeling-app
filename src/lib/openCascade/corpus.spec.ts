@@ -24,6 +24,7 @@ import openCascade from '@src/lib/openCascade/registry'
 import { settingsService } from '@src/registry/contracts/settings'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 
+import { createRegionMeshes } from '@src/clientSideScene/localRenderer/sketchRegions'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { getBodyEdges } from '@src/clientSideScene/localRenderer/EdgeRenderer'
 import { sampleEdge } from '@src/clientSideScene/localRenderer/sampleEdge'
@@ -49,9 +50,21 @@ async function expectSolid(result: Result, model: string, height: number) {
     ''
   )) as KITTYCAD_GLTF
   const brep = gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+  // The cylinder fixture hides its source sketch; the box leaves it visible alongside the solid.
+  expect(gltf.userData.KITTYCAD?.sketches).toHaveLength(model === 'box' ? 4 : 0)
+  expect(createRegionMeshes(gltf, result.state.artifactGraph)).toHaveLength(
+    model === 'box' ? 1 : 0
+  )
   const bodyEdges = getBodyEdges(gltf)
   expect(bodyEdges.length).toBe(model === 'box' ? 12 : 2)
-  expect(brep.vertices.length).toBe(model === 'box' ? 8 : 0)
+  expect(
+    new Set(
+      bodyEdges.flatMap(({ index }) => {
+        const e = brep.edges[index]
+        return e.closed ? [] : [e.start, e.end]
+      })
+    ).size
+  ).toBe(model === 'box' ? 8 : 0)
   const heights = new Set<number>()
   for (const { index, uuid } of bodyEdges) {
     const edge = brep.edges[index]
@@ -68,8 +81,10 @@ async function expectSolid(result: Result, model: string, height: number) {
     expect(uses.map((use) => use.direction).sort()).toEqual([-1, 1])
     const faces = uses.map((use) => use.face)
     expect(new Set(faces).size).toBe(2)
-    const ref = result.edgeReferences.get(uuid!)!
-    expect(ref.side_faces?.toSorted()).toEqual(faces.toSorted())
+    const ref = result.references.get(uuid!)!
+    expect(ref.type === 'edge' && ref.side_faces?.toSorted()).toEqual(
+      faces.toSorted()
+    )
     expect(result.edgeIds.get(entityReferenceKey(ref)!)).toBe(uuid)
     const artifact = result.state.artifactGraph.get(uuid!)
     expect(['segment', 'sweepEdge']).toContain(artifact?.type)
@@ -134,7 +149,7 @@ async function expectSolid(result: Result, model: string, height: number) {
   })
   expect(ids.size).toBe(model === 'box' ? 6 : 3)
   expect(planes.size).toBe(model === 'box' ? 6 : 2)
-  expect(Math.abs(volume / result.volume - 1)).toBeLessThan(0.005)
+  expect(Math.abs(volume / result.volume! - 1)).toBeLessThan(0.005)
 }
 
 const corpus = process.env.KCL_CORPUS
@@ -156,7 +171,7 @@ it.skipIf(!corpus).each([
   { model: 'box', area: 100, parameter: 'height' },
   { model: 'cylinder', area: Math.PI * 25, parameter: 'length' },
 ])(
-  'exports selectable faces and edges for the corpus $model before and after a height edit',
+  'exports selectable solids and finished sketches from the corpus $model',
   async ({ model, area, parameter }) => {
     const registry = new Registry()
     try {
@@ -228,6 +243,83 @@ it.skipIf(!corpus).each([
           await vi.waitFor(() => expect(present).toHaveBeenCalled())
           await expectSolid(present.mock.lastCall![0], model, height)
           expect(result.data?.volume).toBeCloseTo(area * height, 7)
+        }
+        const sketchBlock = contents.slice(
+          0,
+          contents.indexOf('}', contents.indexOf('sketch(on')) + 1
+        )
+        const regionCall = contents
+          .split('\n')
+          .find((line) => line.includes('= region('))!
+        const executeSketch = async (code: string) => {
+          present.mockClear()
+          await act(async () => {
+            editor.dispatch({
+              changes: { from: 0, to: editor.state.doc.length, insert: code },
+            })
+            await lease.executor.run(capability)
+          })
+          const { error } = lease.executor.result(capability).value
+          if (error) throw error
+          await vi.waitFor(() => expect(present).toHaveBeenCalled())
+          return present.mock.lastCall![0]
+        }
+        for (const code of [sketchBlock, sketchBlock + '\n' + regionCall]) {
+          const data = await executeSketch(code)
+          expect(data.volume).toBeUndefined()
+          const gltf = (await new GLTFLoader().parseAsync(
+            data.glb.buffer,
+            ''
+          )) as KITTYCAD_GLTF
+          expect(getBodyEdges(gltf)).toHaveLength(0)
+          const metadata = gltf.userData.KITTYCAD!
+          expect(metadata.sketches).toHaveLength(model === 'box' ? 4 : 1)
+          for (const segment of metadata.sketches!)
+            expect(data.state.artifactGraph.get(segment.segmentId!)?.type).toBe(
+              'segment'
+            )
+          expect(metadata.regions).toHaveLength(1)
+          const [region] = metadata.regions!
+          const meshes = createRegionMeshes(gltf, data.state.artifactGraph)
+          expect(meshes).toHaveLength(1)
+          const mesh = meshes[0]
+          expect(data.references.get(mesh.userData.faceUuid)).toMatchObject({
+            type: 'region',
+            region_id: region.regionId,
+            topology_fallback: { parent_id: region.sketchId },
+          })
+          if (code !== sketchBlock)
+            expect(data.state.artifactGraph.get(region.regionId!)?.type).toBe(
+              'path'
+            )
+          const pos = mesh.geometry.attributes.position
+          const index = mesh.geometry.index!
+          let squareMeters = 0
+          for (let i = 0; i < index.count; i += 3) {
+            const [a, b, c] = [0, 1, 2].map((j) =>
+              new Vector3().fromBufferAttribute(pos, index.getX(i + j))
+            )
+            squareMeters += b.sub(a).cross(c.sub(a)).length() / 2
+          }
+          expect(Math.abs((squareMeters * 1e6) / area - 1)).toBeLessThan(0.005)
+        }
+        const openSketch =
+          '@settings(kclVersion = 3.0)\nprofile = sketch(on = XZ) { line(start = [0mm, 0mm], end = [10mm, 5mm]) }'
+        for (const [program, expectedSegments] of [
+          [openSketch, 1],
+          [openSketch + '\nhide(profile)', 0],
+        ] as const) {
+          const data = await executeSketch(program)
+          const gltf = (await new GLTFLoader().parseAsync(
+            data.glb.buffer,
+            ''
+          )) as KITTYCAD_GLTF
+          expect(gltf.userData.KITTYCAD?.sketches).toHaveLength(
+            expectedSegments
+          )
+          expect(
+            createRegionMeshes(gltf, data.state.artifactGraph)
+          ).toHaveLength(0)
         }
         editor.dispatch({
           changes: {

@@ -124,10 +124,10 @@ const extension = factory({
               role: 'status',
             },
             state.running
-              ? 'Rendering solid...'
+              ? 'Rendering geometry...'
               : (state.error?.message ??
                   (state.data
-                    ? `Volume: ${Number(state.data.volume.toPrecision(8))} mm³${state.stale ? ' (out of date)' : ''}`
+                    ? `${state.data.volume === undefined ? 'Sketch' : `Volume: ${Number(state.data.volume.toPrecision(8))} mm³`}${state.stale ? ' (out of date)' : ''}`
                     : 'Waiting for KCL'))
           )
         )

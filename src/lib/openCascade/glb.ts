@@ -1,9 +1,25 @@
+import type { exportSketches } from '@src/lib/openCascade/sketchExport'
 import type { buildPrism } from '@src/lib/openCascade/geometry'
 
 type Prism = Exclude<ReturnType<typeof buildPrism>, Error>
 
 /** One mesh per solid and one indexed primitive per topological face, as in Zoo's visual export. */
-export function exportPrismGlb({ mesh }: Prism) {
+export function exportModelGlb(
+  solid: Prism | undefined,
+  sketch: Exclude<ReturnType<typeof exportSketches>, Error>
+) {
+  const brep = 'KITTYCAD_boundary_representation'
+  const root = {
+    asset: { version: '2.0' },
+    extensionsUsed: [brep],
+    extras: sketch.extras,
+  }
+  if (!solid)
+    return encodeGlb(
+      { ...root, scenes: [{}], scene: 0, extensions: { [brep]: sketch.brep } },
+      []
+    )
+  const { mesh } = solid
   const positions = new Float32Array(mesh.positions.length)
   const normals = new Float32Array(mesh.normals.length)
   const min = [Infinity, Infinity, Infinity]
@@ -22,19 +38,17 @@ export function exportPrismGlb({ mesh }: Prism) {
   }
   const binLength =
     positions.byteLength + normals.byteLength + mesh.indices.byteLength
-  const brep = 'KITTYCAD_boundary_representation'
   const json = {
-    asset: { version: '2.0' },
+    ...root,
     scene: 0,
     scenes: [{ nodes: [0] }],
     nodes: [{ mesh: 0, extensions: { [brep]: { solid: 0 } } }],
-    extensionsUsed: [brep],
     extensions: {
       [brep]: {
         solids: [
           { mesh: 0, shells: [[0, 1]], extras: { KITTYCAD: { material: 0 } } },
         ],
-        ...mesh.topology.brep,
+        ...sketch.brep,
         shells: [{ faces: mesh.groups.map((_, i) => [i, 1]) }],
         faces: mesh.groups.map(({ info, orientation, loops }, i) => ({
           surface: [i, orientation],
@@ -103,11 +117,15 @@ export function exportPrismGlb({ mesh }: Prism) {
       })),
     ],
   }
+  return encodeGlb(json, [positions, normals, mesh.indices])
+}
+function encodeGlb(json: object, arrays: (Float32Array | Uint32Array)[]) {
+  const binLength = arrays.reduce((sum, array) => sum + array.byteLength, 0)
   // GLB 2.0 stores a 12-byte file header followed by JSON and BIN chunks.
   // Both chunks have 8-byte headers and start at four-byte boundaries.
   const descriptor = new TextEncoder().encode(JSON.stringify(json))
   const padded = Math.ceil(descriptor.length / 4) * 4
-  const bytes = new Uint8Array(28 + padded + binLength)
+  const bytes = new Uint8Array(20 + padded + (binLength ? 8 + binLength : 0))
   const header = new DataView(bytes.buffer)
   const word = (offset: number, value: number) =>
     header.setUint32(offset, value, true)
@@ -118,10 +136,11 @@ export function exportPrismGlb({ mesh }: Prism) {
   word(16, 0x4e4f534a)
   bytes.fill(32, 20, 20 + padded)
   bytes.set(descriptor, 20)
+  if (!binLength) return bytes
   word(20 + padded, binLength)
   word(24 + padded, 0x004e4942)
   let offset = 28 + padded
-  for (const array of [positions, normals, mesh.indices]) {
+  for (const array of arrays) {
     bytes.set(
       new Uint8Array(array.buffer, array.byteOffset, array.byteLength),
       offset

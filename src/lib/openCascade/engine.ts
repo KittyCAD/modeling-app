@@ -30,6 +30,8 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
     string,
     { profile: Profile; plane: SketchPlane; curves: string[] }
   >()
+  const hidden = new Set<string>()
+  const regionByPath = new Map<string, string>()
   let solid: Exclude<ReturnType<typeof buildPrism>, Error> | undefined
   function apply(id: string, cmd: ModelingCmd): OkModelingCmdResponse | Error {
     signal.throwIfAborted()
@@ -87,6 +89,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         )
           return new Error('Unsupported OpenCascade region')
         const curves = path.segments.map(() => crypto.randomUUID())
+        regionByPath.set(cmd.object_id, id)
         regions.set(id, {
           curves,
           plane: path.plane,
@@ -139,11 +142,14 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         }
       case 'solid3d_get_adjacency_info':
         return { type: cmd.type, data: { edges: solid?.adjacency ?? [] } }
+      case 'object_visible':
+        if (cmd.hidden) hidden.add(cmd.object_id)
+        else hidden.delete(cmd.object_id)
+        break
       case 'begin_execution':
       case 'end_execution':
       case 'set_kcl_version':
       case 'edge_lines_visible':
-      case 'object_visible':
       case 'set_grid_scale':
       case 'set_default_system_properties':
       case 'object_bring_to_front':
@@ -181,6 +187,27 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
     })
   }
   return {
+    get hasSketchGeometry() {
+      return [...paths.values()].some((path) => path.segments.length > 0)
+    },
+    get sketches() {
+      return [...paths].flatMap(([sketchId, path]) =>
+        path.segments.length && !hidden.has(sketchId)
+          ? [
+              {
+                sketchId,
+                plane: path.plane,
+                segments: path.segments,
+                regionId: regionByPath.get(sketchId),
+                profile: path.circle ?? {
+                  type: 'polygon' as const,
+                  points: path.points,
+                },
+              },
+            ]
+          : []
+      )
+    },
     get solid() {
       return solid
     },
@@ -188,6 +215,8 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
     geometryOnly: true,
     startNewSession: async () => {
       paths.clear()
+      hidden.clear()
+      regionByPath.clear()
       regions.clear()
       solid = undefined
       planes.clear()

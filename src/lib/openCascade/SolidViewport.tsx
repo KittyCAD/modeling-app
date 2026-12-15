@@ -73,9 +73,7 @@ function mount(
           request.type === 'modeling_cmd_req' &&
           request.cmd.type === 'query_entity_type'
         ) {
-          const reference = current
-            .peek()
-            .edgeReferences.get(request.cmd.entity_id)
+          const reference = current.peek().references.get(request.cmd.entity_id)
           if (reference)
             return {
               success: true,

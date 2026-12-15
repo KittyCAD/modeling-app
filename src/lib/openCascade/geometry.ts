@@ -10,7 +10,7 @@ export type Profile =
 export type SketchPlane = Extract<ModelingCmd, { type: 'make_plane' }>
 type OwnHandle = <T extends { delete(): void }>(handle: T) => T
 
-function withHandles<T>(run: (own: OwnHandle) => T): T {
+export function withHandles<T>(run: (own: OwnHandle) => T): T {
   const handles: { delete(): void }[] = []
   function own<T extends { delete(): void }>(handle: T): T {
     handles.push(handle)
@@ -139,6 +139,52 @@ function tessellate(
   })
 }
 
+export function buildProfileWire(
+  oc: OpenCascadeInstance,
+  own: OwnHandle,
+  profile: Profile,
+  plane: SketchPlane
+) {
+  const { origin, x_axis: x, y_axis: y } = plane
+  const worldPoint = (u: number, v: number) =>
+    own(
+      new oc.gp_Pnt(
+        origin.x + u * x.x + v * y.x,
+        origin.y + u * x.y + v * y.y,
+        origin.z + u * x.z + v * y.z
+      )
+    )
+  const normal = own(
+    new oc.gp_Dir(
+      x.y * y.z - x.z * y.y,
+      x.z * y.x - x.x * y.z,
+      x.x * y.y - x.y * y.x
+    )
+  )
+  const wire = own(new oc.BRepBuilderAPI_MakeWire())
+  const edges = []
+  if (profile.type === 'circle') {
+    const center = worldPoint(profile.x, profile.y)
+    const axis = own(new oc.gp_Ax2(center, normal))
+    const circle = own(new oc.gp_Circ(axis, profile.radius))
+    edges.push(own(own(new oc.BRepBuilderAPI_MakeEdge(circle)).Edge()))
+    wire.Add(edges[0])
+  } else {
+    const points = profile.points.map((p) => worldPoint(p.x, p.y))
+    for (let i = 1; i < points.length; i++) {
+      const edge = own(new oc.BRepBuilderAPI_MakeEdge(points[i - 1], points[i]))
+      const segment = own(edge.Edge())
+      wire.Add(segment)
+      if (!wire.IsDone()) return new Error('Disconnected OpenCascade profile')
+      // MakeWire may copy the edge to join its vertices. Prism history
+      // identifies the edge that was added to the wire.
+      edges.push(own(wire.Edge()))
+    }
+  }
+  const boundary = own(wire.Wire())
+  return { normal, boundary, edges }
+}
+
 export function buildPrism(
   oc: OpenCascadeInstance,
   profile: Profile,
@@ -147,45 +193,9 @@ export function buildPrism(
   curves: string[]
 ) {
   return withHandles((own) => {
-    const { origin, x_axis: x, y_axis: y } = plane
-    const worldPoint = (u: number, v: number) =>
-      own(
-        new oc.gp_Pnt(
-          origin.x + u * x.x + v * y.x,
-          origin.y + u * x.y + v * y.y,
-          origin.z + u * x.z + v * y.z
-        )
-      )
-    const normal = own(
-      new oc.gp_Dir(
-        x.y * y.z - x.z * y.y,
-        x.z * y.x - x.x * y.z,
-        x.x * y.y - x.y * y.x
-      )
-    )
-    const wire = own(new oc.BRepBuilderAPI_MakeWire())
-    const edges = []
-    if (profile.type === 'circle') {
-      const center = worldPoint(profile.x, profile.y)
-      const axis = own(new oc.gp_Ax2(center, normal))
-      const circle = own(new oc.gp_Circ(axis, profile.radius))
-      edges.push(own(own(new oc.BRepBuilderAPI_MakeEdge(circle)).Edge()))
-      wire.Add(edges[0])
-    } else {
-      const points = profile.points.map((p) => worldPoint(p.x, p.y))
-      for (let i = 1; i < points.length; i++) {
-        const edge = own(
-          new oc.BRepBuilderAPI_MakeEdge(points[i - 1], points[i])
-        )
-        const segment = own(edge.Edge())
-        wire.Add(segment)
-        if (!wire.IsDone()) return new Error('Disconnected OpenCascade profile')
-        // MakeWire may copy the edge to join its vertices. Prism history
-        // identifies the edge that was added to the wire.
-        edges.push(own(wire.Edge()))
-      }
-    }
-    const boundary = own(wire.Wire())
+    const profileWire = buildProfileWire(oc, own, profile, plane)
+    if (profileWire instanceof Error) return profileWire
+    const { normal, boundary, edges } = profileWire
     if (!boundary.Closed())
       return new Error('OpenCascade requires a closed profile')
     const face = own(own(new oc.BRepBuilderAPI_MakeFace(boundary, true)).Face())
