@@ -1227,6 +1227,17 @@ body = extrude(region(point = [${x}mm, 0mm], sketch = profile), length = 5mm)`)
     ).rejects.toThrow(/strictly inside/)
   }
 )
+it('scales a circular sketch in XZ using the world X and Z factors', async () => {
+  const result = await modelGeometry(`@settings(kclVersion = 3.0)
+profile = sketch(on = XZ) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+scale(profile, x = 2, z = 2)
+body = extrude(region(point = [3mm, 0mm], sketch = profile), length = 3mm)`)
+  expect(result.volume).toBeCloseTo(48 * Math.PI)
+  expectClosedTopology(result, 3, 2)
+})
+
 it('queries transformed curves in the original sketch coordinates on an offset plane', async () => {
   const result = await modelGeometry(`@settings(kclVersion = 3.0)
 profile = sketch(on = offsetPlane(XY, offset = 8mm)) {
@@ -2757,9 +2768,34 @@ it.skipIf(!corpus)(
   }
 )
 
+function singleRegion(index: number) {
+  return `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  guide = line(start = [0mm, 0mm], end = [2mm, 0mm], construction = true)
+  circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+body = extrude(region(segments = [profile.guide], intersectionIndex = ${index}), length = 3mm)`
+}
+
+it.each([-1, 0])(
+  'selects the only bounded region by index %i from a construction line',
+  async (index) => {
+    const result = await modelGeometry(singleRegion(index))
+    expect(result.volume).toBeCloseTo(12 * Math.PI)
+    expectClosedTopology(result, 3, 2)
+  }
+)
+
+it('rejects an out-of-range index even with only one region', async () => {
+  await expect(modelGeometry(singleRegion(1))).rejects.toThrow(
+    /intersection index/
+  )
+})
+
 function rectangleWithStroke(end: number) {
   return `@settings(kclVersion = 3.0)
 outline = sketch(on = XY) {
+  circle(center = [10mm, 0mm], start = [11mm, 0mm])
   spur = line(start = [0mm, 0mm], end = [0mm, ${end}mm])
   bottom = line(start = [0mm, -2mm], end = [4mm, -2mm])
   line(start = [4mm, -2mm], end = [4mm, 2mm])

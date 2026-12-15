@@ -380,7 +380,12 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         if (!path) return new Error('Unknown sketch')
         const cells = cellsFor(path)
         if (cells instanceof Error) return cells
-        const region = selectRegion(oc, path.plane, cells, cmd)
+        const region = selectRegion(
+          oc,
+          path.queryPlane ?? path.plane,
+          cells,
+          cmd
+        )
         if (region instanceof Error) return region
         region.id = id
         const edges = region.loops.flatMap((loop) => loop.edges)
@@ -734,12 +739,11 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           if (!section) {
             const path = paths.get(cmd.object_id)
             if (!path) return new Error('Unknown OpenCascade transform target')
-            const matrix = objectTransform(
-              path.frame ?? new Matrix4(),
-              cmd.transforms
-            )
+            const { x, y, z } = path.plane.origin
+            const frame = path.frame ?? new Matrix4().setPosition(x, y, z)
+            const matrix = objectTransform(frame, cmd.transforms)
             if (matrix instanceof Error) return matrix
-            const next = transformPath(path, matrix, false)
+            const next = transformPath({ ...path, frame }, matrix, false)
             if (next instanceof Error) return next
             paths.set(cmd.object_id, next)
             break

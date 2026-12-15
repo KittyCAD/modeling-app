@@ -25,6 +25,7 @@ export type Contour = {
   circle?: Extract<Profile, { type: 'circle' }>
 }
 export type SketchPath = {
+  queryPlane?: SketchPlane
   plane: SketchPlane
   contours: Contour[]
   cells?: Region[]
@@ -44,23 +45,14 @@ export function transformPath(
   matrix: Matrix4,
   copy: boolean
 ): SketchPath | Error {
-  // Zoo transforms the path components in sketch coordinates. Keep the
-  // support plane fixed for in-plane edits so a later region query uses
-  // the same origin and axes as the transformed curves.
-  const m = matrix.elements
-  const inPlane = !copy && [m[2], m[6], m[14]].every((n) => Math.abs(n) < 1e-10)
-  const axes = inPlane ? matrix : matrix.clone().multiply(basis(path.plane))
+  const axes = matrix.clone().multiply(basis(path.plane))
   const x = new Vector3().setFromMatrixColumn(axes, 0),
     y = new Vector3().setFromMatrixColumn(axes, 1)
   const sx = x.length(),
     sy = y.length()
   if (!sx || !sy || Math.abs(x.dot(y)) > 1e-9 * sx * sy)
     return new Error('Invalid sketch transform')
-  const transformPoint = (p: Point3d) => {
-    if (!inPlane) return { x: p.x * sx, y: p.y * sy, z: 0 }
-    const { x, y } = vec(p).applyMatrix4(matrix)
-    return { x, y, z: 0 }
-  }
+  const scale = (p: Point3d) => ({ x: p.x * sx, y: p.y * sy, z: 0 })
   const contours: Contour[] = []
   for (const {
     points,
@@ -81,27 +73,42 @@ export function transformPath(
       sourceSegment: sourceSegment ?? segments[0],
       segments: copy ? segments.map(() => crypto.randomUUID()) : segments,
       points: points.map((p) => ({
-        ...transformPoint(p),
-        via: p.via && transformPoint(p.via),
-        controls: p.controls?.map(transformPoint),
+        ...scale(p),
+        via: p.via && scale(p.via),
+        controls: p.controls?.map(scale),
       })),
       circle: circle && {
         ...circle,
-        ...transformPoint({ ...circle, z: 0 }),
+        x: circle.x * sx,
+        y: circle.y * sy,
         radius: circle.radius * sx,
       },
     })
   }
+  // A region point is expressed in the support plane. Preserve that
+  // coordinate system while the profile moves within it. If the normal
+  // changes, the new plane defines the next sketch coordinates.
+  const reference = path.queryPlane ?? path.plane
+  const normal = vec(reference.x_axis).cross(reference.y_axis).normalize()
+  const parallel =
+    Math.abs(x.dot(normal)) < sx * 1e-10 && Math.abs(y.dot(normal)) < sy * 1e-10
+  const origin = new Vector3().setFromMatrixPosition(axes)
+  const offset = origin.clone().sub(reference.origin).dot(normal)
   return {
+    queryPlane:
+      !copy && parallel
+        ? {
+            ...reference,
+            origin: vec(reference.origin).addScaledVector(normal, offset),
+          }
+        : undefined,
     frame: matrix.clone().multiply(path.frame ?? new Matrix4()),
-    plane: inPlane
-      ? path.plane
-      : {
-          ...path.plane,
-          origin: new Vector3().setFromMatrixPosition(axes),
-          x_axis: x.normalize(),
-          y_axis: y.normalize(),
-        },
+    plane: {
+      ...path.plane,
+      origin,
+      x_axis: x.normalize(),
+      y_axis: y.normalize(),
+    },
     contours,
   }
 }

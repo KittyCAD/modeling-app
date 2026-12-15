@@ -224,6 +224,14 @@ export function selectRegion(
   cmd: Selection
 ) {
   if (cmd.type === 'create_region') {
+    // Zoo's createRegion indexes the sole bounded cell directly. A
+    // construction segment can identify its sketch without bounding it.
+    if (cells.length === 1) {
+      const index = cmd.intersection_index ?? -1
+      return (
+        cells.at(index) ?? new Error('No region at that intersection index')
+      )
+    }
     const candidates = cells.filter(
       ({ loops, junctions }) =>
         (loops[0].edges.some((e) => e.segment === cmd.segment) &&
