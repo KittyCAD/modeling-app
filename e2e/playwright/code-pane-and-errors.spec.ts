@@ -335,7 +335,9 @@ test(
         join(projectsDir, PROJECT_DIR_NAME, 'main.kcl'),
         content
       )
-      await editorFixture.expectNormalizedCode(content)
+      await expect(editorFixture.codeContent).toHaveText(content, {
+        useInnerText: true,
+      })
     })
   }
 )
