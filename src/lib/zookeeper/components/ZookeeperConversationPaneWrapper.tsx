@@ -36,7 +36,12 @@ export function ZookeeperConversationPaneWrapper(
     )
 ) {
   useSignals()
-  const { auth, settings, registry } = useApp()
+  const { auth, settings, registry, userFeatures, projectSignal } = useApp()
+  const migrationEnabled = userFeatures.useHas('zookeeper_kcl_migration', false)
+  const canMigrateKcl =
+    migrationEnabled &&
+    projectSignal.value?.executingEditor.value?.kclProgramVersionSignal
+      .value === '2.0'
   const settingsValues = settings.useSettings()
   const user = auth.useUser()
   const { context: contextModeling } = useModelingContext()
@@ -71,6 +76,7 @@ export function ZookeeperConversationPaneWrapper(
       {controller ? (
         <ZookeeperConversationPane
           controller={controller}
+          canMigrateKcl={canMigrateKcl}
           selectionRanges={contextModeling.selectionRanges}
           zookeeperMode={settingsValues.app.zookeeperMode}
           userAvatarSrc={user?.image}
