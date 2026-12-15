@@ -100,3 +100,46 @@ it('preserves dihedral failures and rejects dangling graph references and invali
     })._tag
   ).toBe('Left')
 })
+
+it('auto-renders the latest revision, respects Analyze and stops on disable or close', async () => {
+  vi.useFakeTimers()
+  const enabled = signal(false)
+  const revision = signal(1)
+  const load = vi.fn(async () => Uint8Array.of(revision.value))
+  const view = createInspection(
+    async () => ({ ok: true, result: part }),
+    load,
+    () => revision.value,
+    () => enabled.value
+  )
+  try {
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(load).not.toHaveBeenCalled()
+    enabled.value = true
+    await vi.advanceTimersByTimeAsync(750)
+    expect(load).toHaveBeenCalledTimes(1)
+    revision.value++
+    await vi.advanceTimersByTimeAsync(500)
+    revision.value++
+    await vi.advanceTimersByTimeAsync(500)
+    expect(load).toHaveBeenCalledTimes(1)
+    await vi.advanceTimersByTimeAsync(250)
+    expect(load).toHaveBeenCalledTimes(2)
+    expect(view.stale.value).toBe(false)
+    revision.value++
+    await view.reload()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(load).toHaveBeenCalledTimes(3)
+    revision.value++
+    enabled.value = false
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(view.stale.value).toBe(true)
+    enabled.value = true
+    view.dispose()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(load).toHaveBeenCalledTimes(3)
+  } finally {
+    view.dispose()
+    vi.useRealTimers()
+  }
+})

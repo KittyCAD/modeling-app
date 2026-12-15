@@ -8,6 +8,8 @@ import {
 } from '@src/lib/editors/registry/contract'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import { observations as filesInput } from '@src/registry/contracts/fileOperations'
+import { settingsFacet } from '@src/registry/contracts/settings'
+import { defineBooleanExtensionSetting } from '@src/lib/settings/extensionSettings'
 import { isDesktop } from '@src/lib/isDesktop'
 import { createAnalysisClient } from '@src/lib/kcl/dfm/analysis'
 import { kclView, type KclInputs } from '@src/lib/kcl/dfm/registry/kclView'
@@ -55,6 +57,19 @@ export function dfmPlugin(geometry: Factory<KclInputs>) {
   )
 
   // Home builds its settings actor before the project shell can install its editors.
+  const preferences = contribute(settingsFacet, () => ({
+    modeling: {
+      dfmAutoRender: defineBooleanExtensionSetting({
+        title: 'DfM auto-render',
+        description:
+          'Automatically run KCL through the Zoo engine when a DfM view opens and after edits.',
+        defaultValue: false,
+        commandConfig: { inputType: 'boolean' },
+        hideOnLevel: 'project',
+        userToml: { sectionKey: 'modeling', tomlKey: 'dfm_auto_render' },
+      }),
+    },
+  }))
   const plugin = createZdsPlugin({
     id: 'dfm',
     title: 'DfM',
@@ -70,6 +85,8 @@ export function dfmPlugin(geometry: Factory<KclInputs>) {
     readOnly,
   }))
   return factory({
-    create: () => ({ items: isDesktop() ? [protectRhino, plugin] : [] }),
+    create: () => ({
+      items: isDesktop() ? [protectRhino, preferences, plugin] : [],
+    }),
   })
 }

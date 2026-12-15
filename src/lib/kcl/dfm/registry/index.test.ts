@@ -9,6 +9,11 @@ import {
 } from '@src/lib/editors/registry/contract'
 import { dfmPlugin, dfmZoo } from '@src/lib/kcl/dfm/registry'
 import { createKclExecution } from '@src/lib/kcl/execution/executor'
+import {
+  configurationToSettingsPayload,
+  settingsPayloadToConfiguration,
+} from '@src/lib/settings/settingsUtils'
+import { settingsFacet } from '@src/registry/contracts/settings'
 import { signal } from '@preact/signals-core'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 
@@ -53,6 +58,19 @@ it('withdraws KCL inspection with Zoo and keeps binary content read-only across 
       .map((view) => view.id)
   try {
     await registry.configure([engine, extension])
+    const { dfmAutoRender } = registry.get(settingsFacet).modeling
+    expect(dfmAutoRender.createSetting().currentSignal.value).toBe(false)
+    const configuration = settingsPayloadToConfiguration(
+      { modeling: { dfmAutoRender: true } },
+      registry.get(settingsFacet)
+    )
+    expect(configuration.settings?.modeling).toMatchObject({
+      dfm_auto_render: true,
+    })
+    expect(
+      configurationToSettingsPayload(configuration, registry.get(settingsFacet))
+        .modeling?.dfmAutoRender
+    ).toBe(true)
     const controller = registry.required(registry.get(plugins)[0].service)
     expect(views('model.3dm', 'rhino')).toEqual([])
     await controller.enable()

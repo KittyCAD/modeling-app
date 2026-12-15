@@ -1,4 +1,4 @@
-import { signal, computed } from '@preact/signals-core'
+import { signal, computed, effect } from '@preact/signals-core'
 import type { Analyze } from '@src/lib/kcl/dfm/analysis'
 import type { Inspection, Pattern } from '@src/lib/kcl/dfm/protocol'
 
@@ -15,7 +15,8 @@ export function selectedFaces(
 export function createInspection(
   analyze: Analyze,
   load: (signal: AbortSignal) => Promise<Uint8Array | Error>,
-  revision: () => unknown
+  revision: () => unknown,
+  autoRender?: () => boolean
 ) {
   const result = signal<Inspection>()
   const error = signal<string>()
@@ -30,8 +31,10 @@ export function createInspection(
   )
   let active: AbortController | undefined
   let disposed = false
+  let pending: ReturnType<typeof setTimeout> | undefined
   async function run(index: number, next: Pattern, reload: boolean) {
     if (disposed) return
+    if (reload) clearTimeout(pending)
     active?.abort()
     active = new AbortController()
     const { signal } = active
@@ -65,6 +68,16 @@ export function createInspection(
       if (!signal.aborted) busy.value = false
     }
   }
+  const reload = () => run(0, pattern.peek(), true)
+  const stop =
+    autoRender &&
+    effect(() => {
+      if (!autoRender()) return
+      const current = revision()
+      if (captured.peek()?.revision === current) return
+      pending = setTimeout(() => void reload(), 750)
+      return () => clearTimeout(pending)
+    })
   return {
     result,
     error,
@@ -74,11 +87,12 @@ export function createInspection(
     opacity,
     surroundings,
     stale,
-    reload: () => run(0, pattern.peek(), true),
+    reload,
     body: (index: number) => run(index, pattern.peek(), false),
     detect: (next: Pattern) => run(result.peek()?.index ?? 0, next, false),
     dispose: () => {
       disposed = true
+      stop?.()
       active?.abort()
       captured.value = undefined
       result.value = undefined

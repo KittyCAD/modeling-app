@@ -88,7 +88,10 @@ export function kclView(
           await session.dispose()
         }
       },
-      () => revision.value
+      () => revision.value,
+      () =>
+        inputs.getSettings().current.value.modeling.dfmAutoRender?.currentSignal
+          .value === true && !!source.value
     )
     onDispose(inspector.dispose)
     return { inspector, action: 'Analyze' }
