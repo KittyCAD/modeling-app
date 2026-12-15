@@ -100,7 +100,7 @@ function Area({
 type Panes = Extract<Layout, { kind: 'panes' }>
 function Rail({ host, node }: { host: Host; node: Panes }) {
   return (
-    <div className="flex flex-col gap-1 p-1 bg-2 overflow-y-auto">
+    <div className="flex shrink-0 flex-col gap-1 overflow-y-auto bg-2 px-1 py-1.5">
       {node.children
         .filter((child) => child.areaId !== 'kcl.debug' || host.debug)
         .map((child) => (
@@ -112,7 +112,7 @@ function Rail({ host, node }: { host: Host; node: Panes }) {
             aria-label={child.label}
             title={child.label}
             onClick={() => host.toggle?.(child.id)}
-            className="rounded p-1.5 hover:bg-3 aria-checked:bg-4"
+            className={`relative m-0 grid h-8 w-8 shrink-0 place-items-center rounded-md border-0 bg-transparent p-0 text-2 hover:bg-3/50 hover:text-default focus-visible:outline focus-visible:outline-primary aria-checked:bg-primary/15 aria-checked:text-default aria-checked:before:absolute aria-checked:before:h-4 aria-checked:before:w-0.5 aria-checked:before:rounded-full aria-checked:before:bg-primary ${node.side === 'left' ? 'before:-left-1' : 'before:-right-1'}`}
           >
             <CustomIcon name={child.icon} className="w-5 h-5" />
           </button>
