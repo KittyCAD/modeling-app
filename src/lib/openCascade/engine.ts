@@ -220,6 +220,9 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
   const regions = new Map<string, Section>()
   const hidden = new Set<string>()
   const bodies = new Map<string, Body>()
+  // KCL keeps the primary output UUID even when a boolean leaves no solid.
+  // Appearance can target that result alongside other members of an array.
+  const emptyResults = new Set<string>()
   function resolveSketchPlane(id: string) {
     return (
       planes.get(id) ??
@@ -560,6 +563,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
       case 'boolean_intersection': {
         const result = booleanBodies(oc, bodies, id, cmd)
         if (result instanceof Error) return result
+        if (!bodies.has(id)) emptyResults.add(id)
         return { type: cmd.type, data: result }
       }
       // Indices are local to a single body's exported topology. They can
@@ -668,6 +672,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           data: { edges: bodies.get(cmd.object_id)?.adjacency ?? [] },
         }
       case 'object_set_material_params_pbr': {
+        if (emptyResults.has(cmd.object_id)) break
         const body = bodies.get(cmd.object_id)
         if (!body)
           return new Error('Expected an OpenCascade body for appearance')
@@ -849,6 +854,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
   function dispose() {
     for (const body of bodies.values()) body.mesh.native.dispose()
     bodies.clear()
+    emptyResults.clear()
     for (const handle of retained.splice(0).reverse()) handle.delete()
   }
   // Camera requests must not change the active path of a KCL execution.

@@ -1107,6 +1107,25 @@ it.skipIf(!corpus)(
 )
 
 it.skipIf(!corpus)(
+  'colors a surviving solid alongside an empty intersection without restoring its inputs',
+  async () => {
+    const result = await modelGeometry(
+      (await boxAndCylinder(6, 15)) +
+        `survivor = clone(box)
+empty = intersect([box, cylinder])
+appearance([survivor, empty], color = "#00ff00")`
+    )
+    expectClosedTopology(result, 6, 12)
+    expect(result.volume).toBeCloseTo(1000)
+    for (const face of result.faces) {
+      expect((face.material as MeshStandardMaterial).color.getHexString()).toBe(
+        '00ff00'
+      )
+    }
+  }
+)
+
+it.skipIf(!corpus)(
   'chamfers a surviving box edge after subtracting the cylinder',
   async () => {
     const code = (await boxAndCylinder()).replace(
