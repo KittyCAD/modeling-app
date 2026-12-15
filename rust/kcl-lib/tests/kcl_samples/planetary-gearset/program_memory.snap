@@ -27,14 +27,14 @@ description: Variables in memory after executing planetary-gearset.kcl
           "faceId": "[uuid]",
           "id": "[uuid]",
           "sourceRange": [],
-          "tag": {
-            "commentStart": 1163,
-            "end": 1169,
-            "moduleId": 16,
-            "start": 1163,
-            "type": "TagDeclarator",
-            "value": "seg01"
-          },
+          "tag": null,
+          "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
           "type": "extrudePlane"
         },
         {
@@ -50,6 +50,13 @@ description: Variables in memory after executing planetary-gearset.kcl
           "sourceRange": [],
           "tag": null,
           "type": "extrudePlane"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": null,
+          "type": "extrudeArc"
         },
         {
           "faceId": "[uuid]",
@@ -70,20 +77,13 @@ description: Variables in memory after executing planetary-gearset.kcl
               "sourceRange": []
             },
             "from": [
-              0.000000000000000534721299934615,
-              8.732661536483969
+              -0.15669136182105028,
+              10.186900111097536
             ],
-            "tag": {
-              "commentStart": 1163,
-              "end": 1169,
-              "moduleId": 16,
-              "start": 1163,
-              "type": "TagDeclarator",
-              "value": "seg01"
-            },
+            "tag": null,
             "to": [
-              -0.8282123703975551,
-              10.467285429829477
+              -0.9713968770966142,
+              11.960618215927092
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -94,13 +94,13 @@ description: Variables in memory after executing planetary-gearset.kcl
               "sourceRange": []
             },
             "from": [
-              -0.8282123703975551,
-              10.467285429829477
+              -0.9713968770966142,
+              11.960618215927092
             ],
             "tag": null,
             "to": [
-              -2.4214666427956213,
-              10.21697114108815
+              -2.1965738082035395,
+              11.797248132726303
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -111,13 +111,13 @@ description: Variables in memory after executing planetary-gearset.kcl
               "sourceRange": []
             },
             "from": [
-              -2.4214666427956213,
-              10.21697114108815
+              -2.1965738082035395,
+              11.797248132726303
             ],
             "tag": null,
             "to": [
-              -2.6699165491986867,
-              8.310894430708167
+              -2.5180477276851483,
+              9.872027233423136
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -128,13 +128,53 @@ description: Variables in memory after executing planetary-gearset.kcl
               "sourceRange": []
             },
             "from": [
-              -2.6699165491986867,
-              8.310894430708167
+              -2.5180477276851483,
+              9.872027233423136
             ],
             "tag": null,
             "to": [
-              -4.3663307682419825,
-              7.562706733246366
+              -2.13171746687981,
+              8.357416206065098
+            ],
+            "type": "ToPoint",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "ccw": true,
+            "center": [
+              -0.0,
+              -0.0
+            ],
+            "from": [
+              -2.13171746687981,
+              8.357416206065098
+            ],
+            "radius": 8.625,
+            "tag": null,
+            "to": [
+              -3.861319109370158,
+              7.7123822347970306
+            ],
+            "type": "Arc",
+            "units": "mm"
+          },
+          {
+            "__geoMeta": {
+              "id": "[uuid]",
+              "sourceRange": []
+            },
+            "from": [
+              -3.861319109370158,
+              7.7123822347970306
+            ],
+            "tag": null,
+            "to": [
+              -4.561104349090067,
+              9.110094026576236
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -145,13 +185,13 @@ description: Variables in memory after executing planetary-gearset.kcl
               "sourceRange": []
             },
             "from": [
-              -4.3663307682419825,
-              7.562706733246366
+              -4.561104349090067,
+              9.110094026576236
             ],
             "tag": null,
             "to": [
-              0.000000000000000534721299934615,
-              8.732661536483969
+              -0.15669136182105028,
+              10.186900111097536
             ],
             "type": "ToPoint",
             "units": "mm"
@@ -190,24 +230,18 @@ description: Variables in memory after executing planetary-gearset.kcl
         },
         "start": {
           "from": [
-            0.000000000000000534721299934615,
-            8.732661536483969
+            -0.15669136182105028,
+            10.186900111097536
           ],
           "to": [
-            0.000000000000000534721299934615,
-            8.732661536483969
+            -0.15669136182105028,
+            10.186900111097536
           ],
           "units": "mm",
           "tag": null,
           "__geoMeta": {
             "id": "[uuid]",
             "sourceRange": []
-          }
-        },
-        "tags": {
-          "seg01": {
-            "type": "TagIdentifier",
-            "value": "seg01"
           }
         },
         "artifactId": "[uuid]",
@@ -220,9 +254,5 @@ description: Variables in memory after executing planetary-gearset.kcl
       "units": "mm",
       "sectional": false
     }
-  },
-  "seg01": {
-    "type": "TagIdentifier",
-    "value": "seg01"
   }
 }

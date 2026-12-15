@@ -68,8 +68,8 @@ description: Artifact commands herringbone-gear.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 0.0000000000000007426684721314096,
-          "y": 12.128696578449956,
+          "x": -0.06199375468964134,
+          "y": 12.128538142186928,
           "z": 0.0
         }
       }
@@ -93,7 +93,7 @@ description: Artifact commands herringbone-gear.kcl
           "end_radius": 13.5,
           "angle": {
             "unit": "degrees",
-            "value": 90.0
+            "value": 90.29285883634824
           },
           "reverse": false
         }
@@ -108,8 +108,8 @@ description: Artifact commands herringbone-gear.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -1.504830584785392,
-            "y": 13.41586690866805,
+            "x": -1.4362380219788191,
+            "y": 13.423383341923241,
             "z": 0.0
           },
           "relative": false
@@ -128,7 +128,7 @@ description: Artifact commands herringbone-gear.kcl
           "end_radius": 13.5,
           "angle": {
             "unit": "degrees",
-            "value": 622.1735910904937
+            "value": -98.06374339102834
           },
           "reverse": true
         }
@@ -143,8 +143,50 @@ description: Artifact commands herringbone-gear.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -3.016284183551481,
-            "y": 11.74765127232507,
+            "x": -1.5780905951401514,
+            "y": 11.138766990718954,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -0.0,
+            "y": -0.0
+          },
+          "radius": 11.25,
+          "start": {
+            "unit": "degrees",
+            "value": 98.06374339102834
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 104.69285883634825
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -3.0762908889426295,
+            "y": 11.732080593769899,
             "z": 0.0
           },
           "relative": false
@@ -244,8 +286,8 @@ description: Artifact commands herringbone-gear.kcl
         "type": "move_path_pen",
         "path": "[uuid]",
         "to": {
-          "x": 3.015462170559555,
-          "y": 11.747862298734521,
+          "x": -3.2774363372963404,
+          "y": 11.677486533799696,
           "z": 0.0
         }
       }
@@ -269,7 +311,7 @@ description: Artifact commands herringbone-gear.kcl
           "end_radius": 13.5,
           "angle": {
             "unit": "degrees",
-            "value": 75.60400909518157
+            "value": 105.67745642272973
           },
           "reverse": false
         }
@@ -284,8 +326,8 @@ description: Artifact commands herringbone-gear.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": 1.877901430549112,
-            "y": 13.36875036108991,
+            "x": -4.945955441168684,
+            "y": 12.561350435919454,
             "z": 0.0
           },
           "relative": false
@@ -304,7 +346,7 @@ description: Artifact commands herringbone-gear.kcl
           "end_radius": 13.5,
           "angle": {
             "unit": "degrees",
-            "value": -83.43041800468791
+            "value": -113.44834097740983
           },
           "reverse": true
         }
@@ -319,8 +361,50 @@ description: Artifact commands herringbone-gear.kcl
         "segment": {
           "type": "line",
           "end": {
-            "x": -0.0008486680761640642,
-            "y": 12.128696548758493,
+            "x": -4.476623256313554,
+            "y": 10.320966244544772,
+            "z": 0.0
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "arc",
+          "center": {
+            "x": -0.0,
+            "y": -0.0
+          },
+          "radius": 11.25,
+          "start": {
+            "unit": "degrees",
+            "value": 113.44834097740983
+          },
+          "end": {
+            "unit": "degrees",
+            "value": 120.07745642272974
+          },
+          "relative": false
+        }
+      }
+    },
+    {
+      "cmdId": "[uuid]",
+      "range": [],
+      "command": {
+        "type": "extend_path",
+        "path": "[uuid]",
+        "segment": {
+          "type": "line",
+          "end": {
+            "x": -6.0785424564360895,
+            "y": 10.495551548032507,
             "z": 0.0
           },
           "relative": false

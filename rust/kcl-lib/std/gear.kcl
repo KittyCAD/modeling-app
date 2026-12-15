@@ -1,40 +1,124 @@
 /// Define gears that users can include in their models.
 
-fn gearProfile(nTeeth: number(Count), module: number(Length), pressureAngle: number(Angle), offsetHeight: number(Length), helixAngle: number(Angle)) {
-  // Calculate gear parameters
-  pitchDiameter = module * nTeeth
-  addendum = module
-  deddendum = 1.25 * module
-  baseDiameter = pitchDiameter * cos(pressureAngle)
-  baseRadius = baseDiameter / 2
-  tipDiameter = pitchDiameter + 2 * module
+fn trimmedInvolute(@sketch: Sketch, baseRadius: number(Length), angle: number(Angle), startRoll: number(_), endRoll: number(_), hand: number(_)) {
+  // Match the exact involute position and tangent at four equal roll intervals.
+  step = (endRoll - startRoll) / 4
+  return reduce(
+    [0..3],
+    initial = sketch,
+    f = fn(@i, accum) {
+      t0 = startRoll + i * step
+      t1 = startRoll + (i + 1) * step
+      p0 = polar(angle = angle + hand * (t0 * 1rad - atan(t0)), length = baseRadius * sqrt(1 + t0 * t0))
+      p1 = polar(angle = angle + hand * (t1 * 1rad - atan(t1)), length = baseRadius * sqrt(1 + t1 * t1))
+      d0 = polar(angle = angle + hand * t0 * 1rad, length = baseRadius * t0 * step / 3)
+      d1 = polar(angle = angle + hand * t1 * 1rad, length = baseRadius * t1 * step / 3)
+      return bezierCurve(
+        accum,
+        control1Absolute = [p0[0] + d0[0], p0[1] + d0[1]],
+        control2Absolute = [p1[0] - d1[0], p1[1] - d1[1]],
+        endAbsolute = p1,
+      )
+    },
+  )
+}
 
-  // `acos` requires an explicitly unitless ratio when the lengths carry concrete units.
-  helixRatio = (offsetHeight * tan(helixAngle) / (tipDiameter / 2)): number(_)
-  // Calculate the amount to rotate each planar sketch of the gear given the gear helix angle and total gear height
-  helixCalc = acos(helixRatio)
+fn gearProfile(nTeeth: number(Count), module: number(Length), pressureAngle: number(Angle), offsetHeight: number(Length), helixAngle: number(Angle), isInternal?: bool = false) {
+  pitchRadius = module * nTeeth / 2
+  dedendum = if isInternal {
+    module
+  } else {
+    1.25 * module
+  }
+  rootRadius = pitchRadius - dedendum
+  baseRadius = pitchRadius * cos(pressureAngle)
+  // Internal cutters keep native flanks and apply their circular clearance after extrusion.
+  sketchRootRadius = if isInternal {
+    min([rootRadius, baseRadius])
+  } else {
+    rootRadius
+  }
+  tipRadius = pitchRadius + if isInternal {
+    1.25 * module
+  } else {
+    module
+  }
+  tipPressureAngle = acos((baseRadius / tipRadius): number(_))
+  tipInvolute = units::toDegrees(tan(tipPressureAngle) * 1rad - tipPressureAngle)
+  pitchInvolute = units::toDegrees(tan(pressureAngle) * 1rad - pressureAngle)
+  halfBaseToothAngle = 90deg / nTeeth + pitchInvolute
 
-  // Using the gear parameters, sketch an involute tooth spanning from the base diameter to the tip diameter
-  return startSketchOn(offsetPlane(XY, offset = offsetHeight))
-    |> startProfile(at = polar(angle = helixCalc, length = baseDiameter / 2))
-    |> involuteCircular(
-         startRadius = baseDiameter / 2,
-         endRadius = tipDiameter / 2,
-         angle = helixCalc,
-         tag = $seg01,
-       )
-    |> line(endAbsolute = polar(angle = 160deg / nTeeth + helixCalc, length = tipDiameter / 2))
-    |> involuteCircular(
-         startRadius = baseDiameter / 2,
-         endRadius = tipDiameter / 2,
-         angle = -(4 * atan(segEndY(seg01) / segEndX(seg01)) - (3 * helixCalc)),
-         reverse = true,
-       )
+  // Preserve the original tip-land center relative to the 90deg base phase.
+  originalTipAngle = acos((baseRadius / (pitchRadius + module)): number(_))
+  originalTipInvolute = tan(originalTipAngle) * 1rad - originalTipAngle
+  twistAngle = (offsetHeight / pitchRadius): number(_) * tan(helixAngle) * 1rad
+  toothCenter = 90deg + (160deg / nTeeth + originalTipInvolute) / 2 + twistAngle
+  flankStart = toothCenter - halfBaseToothAngle
+  flankEnd = toothCenter + halfBaseToothAngle
 
-    // Position the end line of the sketch at the start of the next tooth
-    |> line(endAbsolute = polar(angle = 360deg / nTeeth + helixCalc, length = baseDiameter / 2))
+  rootRoll = if sketchRootRadius > baseRadius {
+    sqrt(pow((sketchRootRadius / baseRadius): number(_), exp = 2) - 1)
+  } else {
+    0
+  }
+  rootInvolute = rootRoll * 1rad - atan(rootRoll)
+  tipRoll = tan(tipPressureAngle)
+  toothStart = startSketchOn(offsetPlane(XY, offset = offsetHeight))
+    |> startProfile(at = polar(angle = flankStart + rootInvolute, length = max([sketchRootRadius, baseRadius])))
+  tooth = if sketchRootRadius > baseRadius {
+    // Trim in 2D so the standard root needs no cylinder union after extrusion.
+    toothStart
+      |> trimmedInvolute(
+           baseRadius,
+           angle = flankStart,
+           startRoll = rootRoll,
+           endRoll = tipRoll,
+           hand = 1,
+         )
+      |> line(endAbsolute = polar(angle = flankEnd - tipInvolute, length = tipRadius))
+      |> trimmedInvolute(
+           baseRadius,
+           angle = flankEnd,
+           startRoll = tipRoll,
+           endRoll = rootRoll,
+           hand = -1,
+         )
+  } else {
+    toothStart
+      |> involuteCircular(startRadius = baseRadius, endRadius = tipRadius, angle = flankStart)
+      |> line(endAbsolute = polar(angle = flankEnd - tipInvolute, length = tipRadius))
+      |> involuteCircular(
+           startRadius = baseRadius,
+           endRadius = tipRadius,
+           angle = -flankEnd,
+           reverse = true,
+         )
+  }
 
-    // Pattern the sketch about the center by the specified number of teeth, then close the sketch
+  // Below the base circle, extend each flank radially to the root circle.
+  rootStart = if sketchRootRadius < baseRadius {
+    tooth
+      |> line(endAbsolute = polar(angle = flankEnd, length = sketchRootRadius))
+  } else {
+    tooth
+  }
+  rootSpaceEnd = flankStart + rootInvolute + 360deg / nTeeth
+  rootSpace = if isInternal {
+    // Twisting a ring with root arcs fails in the engine; use a chord for the cutter.
+    rootStart
+      |> line(endAbsolute = polar(angle = rootSpaceEnd, length = sketchRootRadius))
+  } else {
+    rootStart
+      |> arc(angleStart = flankEnd - rootInvolute, angleEnd = rootSpaceEnd, radius = sketchRootRadius)
+  }
+  rootedTooth = if sketchRootRadius < baseRadius {
+    rootSpace
+      |> line(endAbsolute = polar(angle = rootSpaceEnd, length = baseRadius))
+  } else {
+    rootSpace
+  }
+
+  profile = rootedTooth
     |> patternCircular2d(
          instances = nTeeth,
          center = [0, 0],
@@ -42,6 +126,8 @@ fn gearProfile(nTeeth: number(Count), module: number(Length), pressureAngle: num
          rotateDuplicates = true,
        )
     |> close()
+
+  return profile
 }
 
 /// A helical gear (like a spur gear, but the teeth are cut at an angle to the axis).
@@ -103,19 +189,19 @@ export fn helical(nTeeth: number(Count),
   helixAngle: number(Angle),
   gearHeight: number(Length),
 ): Solid {
-  // Calculate gear parameters
   pitchDiameter = module * nTeeth
-  addendum = module
-  deddendum = 1.25 * module
-  baseDiameter = pitchDiameter * cos(pressureAngle)
-  baseRadius = baseDiameter / 2
-  tipDiameter = pitchDiameter + 2 * module
 
   // Compute twist angle so the tooth helix matches helixAngle over the gear height.
   heightToPitchRatio = (gearHeight / pitchDiameter): number(_)
   twistAngle = (360deg * heightToPitchRatio * tan(helixAngle) / PI): number(deg)
 
-  helicalGear = gearProfile(nTeeth, module, pressureAngle, helixAngle, offsetHeight = 0)
+  helicalGear = gearProfile(
+    nTeeth,
+    module,
+    pressureAngle,
+    helixAngle,
+    offsetHeight = 0,
+  )
     |> extrude(length = gearHeight, twistAngle, twistAngleStep = 0)
 
   return helicalGear
@@ -144,15 +230,13 @@ export fn spur(
   pressureAngle: number(Angle),
   gearHeight: number(Length),
 ): Solid {
-  // Calculate gear parameters
-  pitchDiameter = module * nTeeth
-  addendum = module
-  deddendum = 1.25 * module
-  baseDiameter = pitchDiameter * cos(pressureAngle)
-  baseRadius = baseDiameter / 2
-  tipDiameter = pitchDiameter + 2 * module
-
-  helicalGear = gearProfile(nTeeth, module, pressureAngle, helixAngle = 0, offsetHeight = 0)
+  helicalGear = gearProfile(
+    nTeeth,
+    module,
+    pressureAngle,
+    helixAngle = 0,
+    offsetHeight = 0,
+  )
     |> extrude(length = gearHeight)
 
   return helicalGear
@@ -182,14 +266,6 @@ export fn herringbone(
   gearHeight: number(Length),
   helixAngle: number(Angle),
 ): Solid {
-  // Calculate gear parameters
-  pitchDiameter = module * nTeeth
-  addendum = module
-  deddendum = 1.25 * module
-  baseDiameter = pitchDiameter * cos(pressureAngle)
-  baseRadius = baseDiameter / 2
-  tipDiameter = pitchDiameter + 2 * module
-
   // Draw a gear sketch on the base plane
   gearSketch001 = gearProfile(
     nTeeth,
@@ -213,7 +289,7 @@ export fn herringbone(
     |> translate(z = gearHeight)
 
   // Loft each rotated gear sketch together to form a herringbone gear
-  return loft(
+  body = loft(
     [
       gearSketch001,
       gearSketch002,
@@ -221,6 +297,7 @@ export fn herringbone(
     ],
     vDegree = 1,
   )
+  return body
 }
 
 /// A ring gear (i.e. a gear with internal teeth).
@@ -250,17 +327,32 @@ export fn ring(
 ): Solid {
   // Calculate gear parameters
   pitchDiameter = module * nTeeth
-  addendum = module
-  deddendum = 1.25 * module
-  baseDiameter = pitchDiameter * cos(pressureAngle)
   tipDiameter = pitchDiameter + 2 * module
 
-  helicalGear = gearProfile(nTeeth, module, pressureAngle, helixAngle, offsetHeight = 0)
-  twistAngle = 360 * gearHeight * tan(helixAngle) / (3.14 * pitchDiameter)
+  helicalGear = gearProfile(
+    nTeeth,
+    module,
+    pressureAngle,
+    helixAngle,
+    offsetHeight = 0,
+    isInternal = true,
+  )
+  heightToPitchRatio = (gearHeight / pitchDiameter): number(_)
+  twistAngle = (360deg * heightToPitchRatio * tan(helixAngle) / PI): number(deg)
 
-  return startSketchOn(XY)
-  |> circle(radius = tipDiameter / 1.85)
-  |> subtract2d(tool = helicalGear)
-  |> extrude(length = gearHeight, twistAngle = twistAngle, twistAngleStep = 0)
+  body = startSketchOn(XY)
+    |> circle(radius = tipDiameter / 1.85)
+    |> subtract2d(tool = helicalGear)
+    |> extrude(length = gearHeight, twistAngle = twistAngle, twistAngleStep = 0)
 
+  // The cutter's root chords lie inside the nominal circle; retain its exact clearance.
+  rootRadius = pitchDiameter / 2 - module
+  return if rootRadius > pitchDiameter / 2 * cos(pressureAngle) {
+    rootBody = startSketchOn(XY)
+      |> circle(radius = rootRadius)
+      |> extrude(length = gearHeight)
+    subtract(body, tools = rootBody)
+  } else {
+    body
+  }
 }
