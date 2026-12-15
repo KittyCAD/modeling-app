@@ -48,7 +48,6 @@ import {
   getCommonFacesForEdge,
   getFaceCodeRef,
   getMergedSweepBodyArtifact,
-  getPatternArtifactForCopyId,
   getSegmentForEdgeCut,
   getSweepArtifactFromSelection,
   type ResolvedGraphSelection,
@@ -77,6 +76,7 @@ import { KCL_DEFAULT_CONSTANT_PREFIXES } from '@src/lib/constants'
 import {
   getBodySelectionFromPrimitiveParentEntityId,
   getEngineTopologyFallbackNormalized,
+  getPatternCopySelection,
 } from '@src/lib/primitiveBodySelection'
 import { err, isErr } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
@@ -738,6 +738,7 @@ export function entityReferenceToEdgeRefPayload(
  * @param tagsBaseExpr - When original tags were referenced as base.tags.x (e.g. bs.tags.edge7), pass the base expr so we emit sideFaces = [base.tags.edge6, base.tags.edge7]
  * @param options.requireEveryFace - Include every side and end face without editing the file by default.
  * @param options.allowAstEdits - Allow tagging when requiring every face.
+ * @param options.faceIndices - Face indices relative to the selected pattern output.
  */
 export function createEdgeRefObjectExpression(
   payload: FilletEdgeRefPayload,
@@ -751,6 +752,7 @@ export function createEdgeRefObjectExpression(
   options?: {
     allowAstEdits?: boolean
     requireEveryFace?: boolean
+    faceIndices?: Record<string, number>
   }
 ): { expr: Expr; modifiedAst: Node<Program> } | Error {
   const sideFaceExprs: Expr[] = []
@@ -898,7 +900,22 @@ export function createEdgeRefObjectExpression(
     )
   }
 
+  const copiedFace = (id: string) => {
+    const index = options?.faceIndices?.[id]
+    if (!owningBodyExpr || index === undefined) return
+    return createCallExpressionStdLibKw(
+      'faceId',
+      structuredClone(owningBodyExpr),
+      [createLabeledArg('index', createLiteral(index, wasmInstance))]
+    )
+  }
+
   for (const faceId of payload.side_faces) {
+    const copy = copiedFace(faceId)
+    if (copy) {
+      sideFaceExprs.push(copy)
+      continue
+    }
     const faceArtifact = artifactGraph.get(faceId)
     if (!faceArtifact) {
       return new Error(
@@ -1025,6 +1042,11 @@ export function createEdgeRefObjectExpression(
     // still be useful when we cannot tag them: `sideFaces` alone is valid KCL
     // and may intentionally select multiple adjacent edges for fillet/chamfer.
     for (const faceId of payload.end_faces) {
+      const copy = copiedFace(faceId)
+      if (copy) {
+        endFaceExprs.push(copy)
+        continue
+      }
       const endFaceArtifact = artifactGraph.get(faceId)
       if (!endFaceArtifact) continue
       const codeRefs = getCodeRefsByArtifactId(faceId, artifactGraph)
@@ -2682,7 +2704,7 @@ function groupSelectionsByBodyAndCreateEdgeRefs(
     const bodyToV2Selections = new Map<
       string,
       {
-        sweepArtifact: SweepArtifact
+        solid: Selection
         edgeEntityRefs: Array<{
           selection: Selection
           reference: Extract<EntityReference, { type: 'edge' }>
@@ -2691,6 +2713,23 @@ function groupSelectionsByBodyAndCreateEdgeRefs(
     >()
 
     for (const v2Sel of v2Selections) {
+      const topology = v2Sel.engineTopologyFallback
+      if (v2Sel.entityRef?.type === 'edge' && topology?.faceIndices) {
+        const { parentId } = topology
+        const solid = getPatternCopySelection(parentId, artifactGraph)
+        if (solid) {
+          if (!bodyToV2Selections.has(parentId))
+            bodyToV2Selections.set(parentId, {
+              solid,
+              edgeEntityRefs: [],
+            })
+          bodyToV2Selections.get(parentId)!.edgeEntityRefs.push({
+            selection: v2Sel,
+            reference: v2Sel.entityRef,
+          })
+          continue
+        }
+      }
       const resolved = resolveToCodeRef(v2Sel, artifactGraph)
       if (!resolved?.artifact) continue
 
@@ -2742,7 +2781,10 @@ function groupSelectionsByBodyAndCreateEdgeRefs(
       const bodyKey = JSON.stringify(sweepArtifact.codeRef.pathToNode)
       if (!bodyToV2Selections.has(bodyKey)) {
         bodyToV2Selections.set(bodyKey, {
-          sweepArtifact,
+          solid: {
+            entityRef: artifactToEntityRef('sweep', sweepArtifact.id),
+            codeRef: sweepArtifact.codeRef,
+          },
           edgeEntityRefs: [],
         })
       }
@@ -2755,12 +2797,7 @@ function groupSelectionsByBodyAndCreateEdgeRefs(
     // Process each body
     for (const bodyData of bodyToV2Selections.values()) {
       const solids: Selections = {
-        graphSelections: [
-          {
-            entityRef: artifactToEntityRef('sweep', bodyData.sweepArtifact.id),
-            codeRef: bodyData.sweepArtifact.codeRef,
-          },
-        ],
+        graphSelections: [bodyData.solid],
         otherSelections: [],
       }
       const vars = getVariableExprsFromSelection(
@@ -2792,7 +2829,11 @@ function groupSelectionsByBodyAndCreateEdgeRefs(
           undefined,
           undefined,
           undefined,
-          vars.exprs[0]
+          vars.exprs[0],
+          {
+            faceIndices: selection.engineTopologyFallback?.faceIndices,
+            requireEveryFace: bodyData.solid.patternIndex !== undefined,
+          }
         )
         if (err(result)) {
           console.warn('Failed to create edgeRef expression:', result)
@@ -3019,17 +3060,10 @@ export function groupSelectionsByBodyAndAddTags(
   const addPrimitive = (parentId: string, index: number, edge?: Selection) => {
     let bodyKey: string
     let solid: Selection
-    const pattern = getPatternArtifactForCopyId(parentId, artifactGraph)
-    const copy = pattern?.copyIds.indexOf(parentId) ?? -1
-    if (pattern && copy >= 0) {
-      // Copies share a declaration and local edge indices. Group by the
-      // picked body, and reserve output zero for the original solid.
+    const copy = getPatternCopySelection(parentId, artifactGraph)
+    if (copy) {
       bodyKey = parentId
-      solid = {
-        artifact: pattern,
-        codeRef: pattern.codeRef,
-        patternIndex: copy + 1,
-      }
+      solid = copy
     } else {
       const resolved = edge && resolveToCodeRef(edge, artifactGraph)
       const sweep =

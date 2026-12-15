@@ -295,9 +295,14 @@ pattern001 = patternCircular3d(
   center = [20, 0, 0],
 )`
 
-it.each([{ copies: [2] }, { copies: [1, 2] }])(
-  'fillets vertical edges only on pattern copies $copies',
-  async ({ copies }) => {
+it.each([
+  { command: 'Fillet', copies: [2], occurrence: 0 },
+  { command: 'Fillet', copies: [1, 2], occurrence: 1 },
+  { command: 'Chamfer', copies: [1], occurrence: 1 },
+  { command: 'Chamfer', copies: [1, 2], occurrence: 0 },
+] as const)(
+  '$command uses face references only on pattern copies $copies',
+  async ({ command, copies, occurrence }) => {
     const backend = await openBackend(
       createTestSettings(),
       new AbortController().signal
@@ -315,6 +320,7 @@ it.each([{ copies: [2] }, { copies: [1, 2] }])(
       assert(pattern)
       expect(pattern.copyIds).toHaveLength(2)
       const graphSelections = []
+      const pickedEdges = new Set<number>()
       for (const copy of copies) {
         const body = pattern.copyIds[copy - 1]
         for (const { index, uuid } of getBodyEdges(scene)) {
@@ -325,6 +331,9 @@ it.each([{ copies: [2] }, { copies: [1, 2] }])(
             continue
           const { selection } = await pickEntity(view, uuid)
           if (selection.engineTopologyFallback?.parentId !== body) continue
+          assert(selection.entityRef?.type === 'edge')
+          if ((selection.entityRef.index ?? 0) !== occurrence) continue
+          pickedEdges.add(index)
           graphSelections.push(selection)
           break
         }
@@ -332,10 +341,10 @@ it.each([{ copies: [2] }, { copies: [1, 2] }])(
       expect(graphSelections).toHaveLength(copies.length)
       const radius = await getKclCommandValue('0.1mm', wasmInstance, rust)
       const revision = view.native.executionRevision.peek()
-      actor.send({
-        type: 'Fillet',
-        data: { selection: { graphSelections, otherSelections: [] }, radius },
-      })
+      const selection = { graphSelections, otherSelections: [] }
+      if (command === 'Fillet')
+        actor.send({ type: command, data: { selection, radius } })
+      else actor.send({ type: command, data: { selection, length: radius } })
       await vi.waitFor(
         () =>
           expect(view.native.executionRevision.peek()).toBeGreaterThan(
@@ -347,10 +356,35 @@ it.each([{ copies: [2] }, { copies: [1, 2] }])(
       const edited = await exportScene(view)
       const after =
         edited.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+      const generated = model.code
+        .slice(model.code.indexOf('pattern001 ='))
+        .replace(/\s/g, '')
+      expect(generated).not.toMatch(/edgeId\(|tags=/)
+      expect(generated.match(/sideFaces=/g)).toHaveLength(copies.length)
+      // The two vertical edges share the same pair of faces. Checking just
+      // the face count would miss a cut on the opposite edge.
+      for (const [index, edge] of brep.edges.entries()) {
+        const curve = brep.curves3D[edge.curve[0]]
+        if (
+          edge.closed ||
+          curve.type !== 'line' ||
+          Math.abs(curve.line.direction[1]) < 0.99
+        )
+          continue
+        const point = new Vector3(...brep.vertices[edge.start])
+        const retained = after.vertices.some(
+          (v) => point.distanceTo(new Vector3(...v)) < 1e-8
+        )
+        expect(retained).toBe(!pickedEdges.has(index))
+      }
       expect(after.shells).toHaveLength(3)
       for (const [i, shell] of brep.shells.entries()) {
-        const picked = copies.includes(i)
-        expect(model.code.includes(`fillet(pattern001[${i}]`)).toBe(picked)
+        const picked = copies.some((copy) => copy === i)
+        expect(
+          generated.includes(
+            `${command.toLowerCase()}(pattern001[${i}],edges=[{sideFaces=[faceId(pattern001[${i}],`
+          )
+        ).toBe(picked)
         expect(after.shells[i].faces).toHaveLength(
           shell.faces.length + (picked ? 1 : 0)
         )

@@ -77,6 +77,8 @@ export type EdgeRefFromOpArgs = {
 export type EngineTopologyFallback = {
   parentId: string
   primitiveIndex: number
+  /** Face UUIDs on a picked edge mapped to indices local to its owning solid. */
+  faceIndices?: Record<string, number>
 }
 
 export interface Selection {

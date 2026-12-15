@@ -112,6 +112,7 @@ import type RustContext from '@src/lib/rustContext'
 import {
   getBodySelectionFromPrimitiveParentEntityId,
   getEngineTopologyFallbackNormalized,
+  getPatternCopySelection,
 } from '@src/lib/primitiveBodySelection'
 import { err, isErr } from '@src/lib/trap'
 import {
@@ -1621,6 +1622,43 @@ export function engineTopologyFallbackFromReference(
   return { parentId, primitiveIndex }
 }
 
+// Pattern artifacts flatten the faces of all copies. Ask the displayed
+// scene for each face's owner and index instead of inferring either from order.
+async function patternEdgeFaceIndices(
+  edge: Extract<EntityReference, { type: 'edge' }>,
+  parentId: string,
+  manager: Pick<ConnectionManager, 'sendSceneCommand'>
+): Promise<Record<string, number> | undefined> {
+  const faces = new Set([...edge.side_faces, ...(edge.end_faces ?? [])])
+  const entries = await Promise.all(
+    [...faces].map(async (entity_id) => {
+      const response = await manager
+        .sendSceneCommand({
+          type: 'modeling_cmd_req',
+          cmd_id: uuidv4(),
+          cmd: { type: 'query_entity_type', entity_id },
+        })
+        .catch(() => null)
+      if (!isModelingResponse(response)) return
+      const query = response.resp.data.modeling_response
+      if (query.type !== 'query_entity_type') return
+      const ref = query.data.reference
+      if (ref?.type !== 'face' || ref.face_id !== entity_id) return
+      const topology = engineTopologyFallbackFromReference(ref)
+      if (
+        !topology ||
+        topology.parentId !== parentId ||
+        !Number.isSafeInteger(topology.primitiveIndex) ||
+        topology.primitiveIndex < 0
+      )
+        return
+      return [entity_id, topology.primitiveIndex] as const
+    })
+  )
+  if (entries.every((entry) => entry !== undefined))
+    return Object.fromEntries(entries)
+}
+
 /**
  * Match command-bar vs live graph rows when merging topology (index alone can pair incorrectly).
  */
@@ -1665,6 +1703,7 @@ export function mergeEngineTopologyFallbackFromLiveSelection(
         return {
           ...g,
           engineTopologyFallback: {
+            ...liveG.engineTopologyFallback,
             parentId: n.parentId,
             primitiveIndex: n.primitiveIndex,
           },
@@ -1800,6 +1839,38 @@ export async function getEventForQueryEntityTypeWithPoint(
     }
   }
 
+  const engineTopologyFallbackEarly =
+    engineTopologyFallbackFromReference(reference)
+  if (
+    entityRef.type === 'edge' &&
+    entityRef.side_faces.length >= 2 &&
+    engineTopologyFallbackEarly &&
+    engineCommandManager
+  ) {
+    const { parentId } = engineTopologyFallbackEarly
+    if (getPatternCopySelection(parentId, artifactGraph)) {
+      const faceIndices = await patternEdgeFaceIndices(
+        entityRef,
+        parentId,
+        engineCommandManager
+      )
+      return {
+        type: 'Set selection',
+        data: {
+          selectionType: 'singleCodeCursor',
+          selection: {
+            entityRef,
+            engineEntityId: clickEntityId,
+            engineTopologyFallback: {
+              ...engineTopologyFallbackEarly,
+              faceIndices,
+            },
+          },
+        },
+      }
+    }
+  }
+
   if (clickEntityId && engineCommandManager) {
     const primitiveSel = await getPrimitiveSelectionForEntity(
       clickEntityId,
@@ -1916,8 +1987,6 @@ export async function getEventForQueryEntityTypeWithPoint(
     : undefined
   // Edge + topology_fallback: keep graph SelectionV2 (with engineTopologyFallback) for fillet/chamfer.
   // Otherwise region selection wins and we never attach engine topology data (e.g. shell inner edges).
-  const engineTopologyFallbackEarly =
-    engineTopologyFallbackFromReference(reference)
   let engineTopologyFallbackResolved = engineTopologyFallbackEarly
   if (engineTopologyFallbackEarly && engineCommandManager) {
     // Faces need their direct engine parent so primitive-index KCL can resolve

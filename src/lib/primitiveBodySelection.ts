@@ -8,6 +8,19 @@ import type { Artifact, ArtifactGraph } from '@src/lang/wasm'
 import { err } from '@src/lib/trap'
 import type { Selection } from '@src/machines/modelingSharedTypes'
 
+// A pattern records the generated bodies in order. KCL includes the original
+// solid at output zero, before those copies.
+export function getPatternCopySelection(
+  parentId: string,
+  artifactGraph: ArtifactGraph
+): Selection | undefined {
+  const pattern = getPatternArtifactForCopyId(parentId, artifactGraph)
+  if (!pattern) return
+  const copy = pattern.copyIds.indexOf(parentId)
+  if (copy < 0) return
+  return { artifact: pattern, codeRef: pattern.codeRef, patternIndex: copy + 1 }
+}
+
 export function getBodySelectionFromPrimitiveParentEntityId(
   parentEntityId: string,
   artifactGraph: ArtifactGraph,
