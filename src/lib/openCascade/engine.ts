@@ -1,3 +1,4 @@
+import { closestEdge, relativeEdge } from '@src/lib/openCascade/edgeQueries'
 import {
   facePlane,
   planeData,
@@ -324,6 +325,31 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         const result = booleanBodies(oc, bodies, id, cmd)
         if (result instanceof Error) return result
         return { type: cmd.type, data: result }
+      }
+      case 'closest_edge': {
+        const edge_id = closestEdge(oc, bodies, cmd)
+        if (edge_id instanceof Error) return edge_id
+        return { type: cmd.type, data: { edge_id } }
+      }
+      case 'query_entity_type': {
+        for (const body of bodies.values()) {
+          const reference = body.mesh.topology.references.get(cmd.entity_id)
+          if (reference) return { type: cmd.type, data: { reference } }
+        }
+        return new Error('Unknown OpenCascade edge reference')
+      }
+      case 'solid3d_get_next_adjacent_edge':
+      case 'solid3d_get_prev_adjacent_edge':
+      case 'solid3d_get_opposite_edge': {
+        const body = bodies.get(cmd.object_id)
+        if (!body) return new Error('Unknown OpenCascade edge query body')
+        const edge = relativeEdge(body, cmd)
+        if (edge instanceof Error) return edge
+        if (cmd.type === 'solid3d_get_opposite_edge') {
+          if (!edge) return new Error('The given edge has no opposite edge')
+          return { type: cmd.type, data: { edge } }
+        }
+        return { type: cmd.type, data: { edge } }
       }
       case 'solid3d_get_common_edge': {
         const key = entityReferenceKey({

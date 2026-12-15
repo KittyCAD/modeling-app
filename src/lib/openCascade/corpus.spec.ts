@@ -1923,3 +1923,149 @@ it.skipIf(!corpus)(
     }
   }
 )
+
+function queriedEdge(
+  result: Awaited<ReturnType<typeof modelGeometry>>,
+  name: string
+) {
+  const id = result.state.variables[name]
+  if (id?.type !== 'Uuid') throw new Error('Expected an edge UUID from ' + name)
+  const brep =
+    result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+  const picked = getBodyEdges(result.gltf).find((e) => e.uuid === id.value)
+  if (!picked) throw new Error('No selectable edge for ' + name)
+  const edge = brep.edges[picked.index]
+  const points = sampleEdge(edge, brep.curves3D[edge.curve[0]], brep.vertices)
+  if (points instanceof Error) throw points
+  return points.map((p) => new Vector3(p.x, -p.z, p.y).multiplyScalar(1000))
+}
+
+it.skipIf(!corpus).each([10, -10])(
+  'resolves edge queries on a box extruded by %i mm',
+  async (height) => {
+    const result = await modelGeometry(
+      (await faceBox()).replace('height = 10', 'height = ' + height) +
+        `
+following = getNextAdjacentEdge(footprintRegion.tags.line1)
+preceding = getPreviousAdjacentEdge(footprintRegion.tags.line1)
+across = getOppositeEdge(footprintRegion.tags.line1)
+nearest = edgeId(box, closestTo = [0mm,-4.9mm,${height}mm])
+`
+    )
+    const middle = (name: string) => {
+      const [a, b] = queriedEdge(result, name)
+      return a.lerp(b, 0.5)
+    }
+    expect(
+      middle('following').distanceTo(new Vector3(5, -5, height / 2))
+    ).toBeLessThan(1e-5)
+    expect(
+      middle('preceding').distanceTo(new Vector3(-5, -5, height / 2))
+    ).toBeLessThan(1e-5)
+    expect(
+      middle('across').distanceTo(new Vector3(0, -5, height))
+    ).toBeLessThan(1e-5)
+    expect(result.state.variables.nearest).toEqual(
+      result.state.variables.across
+    )
+  }
+)
+
+it.skipIf(!corpus)(
+  'finds the closest edge on the requested cylinder even near another body',
+  async () => {
+    const code = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples/cylinder/main.kcl'),
+      'utf8'
+    )
+    const result = await modelGeometry(
+      code +
+        `
+copy = clone(cylinder) |> translate(z = 12mm)
+nearOriginal = edgeId(cylinder, closestTo = [3mm,4mm,12mm])
+nearCopy = edgeId(copy, closestTo = [3mm,4mm,10mm])
+oppositeRim = getOppositeEdge(region.tags.circle1)
+`
+    )
+    expect(result.state.variables.nearOriginal).toEqual(
+      result.state.variables.oppositeRim
+    )
+    expect(queriedEdge(result, 'nearOriginal')[0].z).toBeCloseTo(10)
+    expect(queriedEdge(result, 'nearCopy')[0].z).toBeCloseTo(12)
+  }
+)
+
+// planeOf flushes KCL's deferred edge cuts before the post-chamfer queries.
+it.skipIf(!corpus)(
+  'resolves edge queries on the surviving cylindrical wall after a chamfer',
+  async () => {
+    const cylinder = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples/cylinder/main.kcl'),
+      'utf8'
+    )
+    const result = await modelGeometry(
+      cylinder +
+        `
+beveled = chamfer(cylinder, tags = getOppositeEdge(region.tags.circle1), length = 1mm)
+capPlane = planeOf(beveled, face = END)
+wallRim = getOppositeEdge(region.tags.circle1)
+byPoint = edgeId(beveled, closestTo = [3mm,4mm,9mm])
+`
+    )
+    expect(queriedEdge(result, 'wallRim')[0].z).toBeCloseTo(9)
+    expect(result.state.variables.wallRim).toEqual(
+      result.state.variables.byPoint
+    )
+  }
+)
+
+it.skipIf(!corpus)(
+  'uses the closest edge on the chamfered box and preserves its face references',
+  async () => {
+    const result = await modelGeometry(
+      (await faceBox()) +
+        `
+beveled = chamfer(box, tags = getNextAdjacentEdge(footprintRegion.tags.line1), length = 1mm)
+capPlane = planeOf(beveled, face = END)
+pick = edgeId(beveled, closestTo = [4mm,-5mm,6mm])
+`
+    )
+    const [a, b] = queriedEdge(result, 'pick')
+    expect(a.lerp(b, 0.5).distanceTo(new Vector3(4, -5, 5))).toBeLessThan(1e-5)
+    const meta = result.state.edgeRefactorMetadata.find(
+      (m) => m.stdlibFn === 'edgeId'
+    )
+    expect(meta).toBeDefined()
+    expect(result.references.get(meta!.edgeId)).toMatchObject({
+      type: 'edge',
+      side_faces: meta!.faceIds,
+    })
+  }
+)
+
+it.skipIf(!corpus)(
+  'resolves the opposite rim when a face-mounted boss overhangs the box and splits the tagged edge',
+  async () => {
+    const result = await modelGeometry(
+      (await faceBox()) +
+        `
+detail = sketch(on = faceOf(box, face = END)) {
+  rim = circle(center = [4mm, 0mm], start = [6mm, 0mm])
+}
+base = region(segments = [detail.rim])
+boss = extrude(base, length = 3mm)
+opposite = getOppositeEdge(base.tags.rim)
+byPoint = edgeId(boss, closestTo = [4mm,2mm,13mm])
+`
+    )
+    expect(result.state.variables.opposite).toEqual(
+      result.state.variables.byPoint
+    )
+    const rim = queriedEdge(result, 'opposite')
+    expect(rim.length).toBeGreaterThan(8)
+    for (const point of rim) {
+      expect(point.z).toBeCloseTo(13)
+      expect(Math.hypot(point.x - 4, point.y)).toBeCloseTo(2)
+    }
+  }
+)
