@@ -150,12 +150,14 @@ export function createModelingNamedViews({
       if (previous?.scene !== scene) stopTracking()
       return
     }
+    // An edit publishes its mock graph and resolved cameras separately for the same source.
+    last.value = current
     if (
       previous?.scene === current.scene &&
-      previous.sources === current.sources
+      previous.sources === current.sources &&
+      previous.result.namedViews === current.result.namedViews
     )
       return
-    last.value = current
     const selected = active.peek()
     if (!selected || selected === 'kclDefault') {
       track(current)

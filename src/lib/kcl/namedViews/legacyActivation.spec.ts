@@ -28,7 +28,8 @@ vi.mock('@src/lib/isPlaywright', () => ({
   isPlaywright: () => false,
 }))
 
-import { signal } from '@preact/signals-core'
+import { signal, batch } from '@preact/signals-core'
+import { useSignals } from '@preact/signals-react/runtime'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
@@ -498,6 +499,53 @@ it.each([
     stop()
     tab.views.dispose()
     documentModel.dispose()
+  }
+})
+
+it('replaces the old name and applies the renamed view when execution finishes for the edited source', async () => {
+  const original = execStateWith({ views: ['Test'] })
+  const renamed = execStateWith({ views: ['Testasdfasdf'] })
+  const tab = modelingTab(original)
+  function Pane() {
+    useSignals()
+    return createElement(NamedViewsContents, {
+      execState: tab.views.execState.value,
+      active: tab.views.active.value,
+      activate: tab.views.activate,
+      actionsDisabled: !tab.views.ready.value,
+    })
+  }
+  const { unmount } = render(createElement(Pane))
+  try {
+    // The source edit can publish its new graph before real execution resolves its cameras.
+    act(() =>
+      batch(() => {
+        tab.runtime.sources.value = { ...tab.runtime.sources.peek() }
+        tab.runtime.state.value = {
+          ...renamed,
+          namedViews: original.namedViews,
+        }
+      })
+    )
+    expect(
+      screen.getByRole('button', { name: 'Testasdfasdf' })
+    ).toBeInTheDocument()
+    expect(screen.getByText(/Waiting for execution/)).toBeInTheDocument()
+    act(() => {
+      tab.runtime.state.value = renamed
+    })
+    expect(screen.queryByRole('button', { name: 'Test' })).toBeNull()
+    expect(screen.queryByText(/Waiting for execution/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Apply Testasdfasdf' }))
+    await flush()
+    expect(tab.controls.setCameraToAxis).toHaveBeenCalledOnce()
+    expect(tab.views.active.value).toEqual({
+      name: 'Testasdfasdf',
+      moduleKey: 'Main',
+    })
+  } finally {
+    unmount()
+    tab.views.dispose()
   }
 })
 
