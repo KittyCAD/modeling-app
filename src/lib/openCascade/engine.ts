@@ -1,3 +1,4 @@
+import { referenceDistance } from '@src/lib/openCascade/referenceDistance'
 import { loftBody } from '@src/lib/openCascade/loftBody'
 import { involute } from '@src/lib/openCascade/involute'
 import { type Helix, onCylinder } from '@src/lib/openCascade/helix'
@@ -283,6 +284,39 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           axis_is_2d: false,
           ...line,
         })
+      }
+      case 'extrude_to_reference': {
+        const { target, reference, ...options } = cmd
+        if (!target || options.target_reference)
+          return new Error('Expected a sketch extrusion target')
+        const path = paths.get(target)
+        const section =
+          regions.get(target) ??
+          (path?.contours[0]
+            ? {
+                plane: path.plane,
+                profile: contourProfile(path.contours[0]),
+                curves: path.contours[0].segments,
+              }
+            : undefined)
+        if (!section) return new Error('Unknown extrusion profile')
+        const distance = referenceDistance(
+          oc,
+          section,
+          reference,
+          planes,
+          bodies
+        )
+        if (distance instanceof Error) return distance
+        if (Math.abs(distance) < oc.Precision.Confusion())
+          return new Error('Extrusion reference lies in the sketch plane')
+        const result = apply(id, {
+          ...options,
+          type: 'extrude',
+          target,
+          distance,
+        })
+        return result instanceof Error ? result : { type: cmd.type, data: {} }
       }
       case 'twist_extrude':
       case 'extrude':

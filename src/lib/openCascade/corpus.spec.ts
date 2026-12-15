@@ -2731,3 +2731,50 @@ pick = ${query}`)
     ).rejects.toThrow(/requested index/)
   }
 )
+
+it.each([
+  ['[500mm, 20mm, -7mm]', -7],
+  ['offsetPlane(XY, offset = 12mm)', 12],
+  ['{ direction = [1, 0, 1], origin = [0mm, 0mm, 3mm] }', 13],
+] as const)(
+  'extrudes an offset disk to reference %s',
+  async (target, height) => {
+    const result = await modelGeometry(`${offsetDisk}
+post = extrude(r,to = ${target})`)
+    expectClosedTopology(result, 3, 2)
+    expect(result.volume).toBeCloseTo(4 * Math.PI * Math.abs(height))
+    expect(postCenters(result)).toEqual(
+      expect.arrayContaining([
+        [10, 0, 0],
+        [10, 0, height],
+      ])
+    )
+  }
+)
+
+it.skipIf(!corpus)(
+  'cuts matching crash-box mounting holes using a plane or a tagged face',
+  async () => {
+    const volumes = []
+    for (const source of [
+      'modeling-app-samples',
+      'modeling-app-sketch-v1-samples',
+    ]) {
+      const code = await readFile(
+        path.join(corpus!, 'corpus', source, 'crash-box/main.kcl'),
+        'utf8'
+      )
+      const result = await modelGeometry(code)
+      expectClosedTopology(result, 33, 92)
+      volumes.push(result.volume)
+    }
+    expect(volumes[0]).toBeCloseTo(volumes[1]!, 3)
+  }
+)
+
+it('rejects a reference extrusion along a parallel axis', async () => {
+  await expect(
+    modelGeometry(`${offsetDisk}
+post = extrude(r, to = { direction = [0, 0, 1], origin = [3mm, 0mm, 0mm] })`)
+  ).rejects.toThrow(/parallel to the extrusion direction/)
+})

@@ -12,6 +12,8 @@ Legacy sketches support absolute and relative lines, three-point arcs, tangent a
 
 For solid or surface extrusion and revolution, `symmetric = true` centers the total length or angle on the sketch. A 10 mm symmetric extrusion spans −5 to +5 mm. With `length = 10mm` and `bidirectionalLength = 3mm`, the same sketch spans −3 to +10 mm. Revolutions use `bidirectionalAngle` in the same way. A negative primary extent reverses the direction. A negative opposite extent moves the start toward the primary end. Coincident endpoints are rejected.
 
+Use `extrude(to = …)` with a point, axis, plane, body edge or face. For a plane, edge or face, the closest point to the profile’s bounding box center determines the signed distance along the sketch normal. The extrusion ends with a flat cap even when the reference is curved.
+
 Twisted extrusions rotate sections around `twistCenter` in sketch coordinates and move them along the sketch normal. The quadratic loft follows Zoo’s section count, with the angle step clamped to 4–90 degrees. A twist is limited to 4,096 sections.
 
 A revolution can use a straight sketch segment or body edge as its axis. The edge direction determines the sign of the turn. A loft with `vDegree = 1` joins consecutive sections with ruled faces. Higher degrees use OCCT interpolation with the requested maximum degree. With `bezApproximateRational = true`, loft sections approximate circular arcs with cubic splines.
