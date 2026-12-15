@@ -105,6 +105,40 @@ describe('native B-rep worker', () => {
     expect(failedFree).toHaveBeenCalledTimes(1)
   })
 
+  it('returns the remaining mesh when tessellating one body fails', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    try {
+      mocks.tessellate.mockImplementationOnce(() => {
+        throw new Error('Invalid NURBS dimensions')
+      })
+      scope.onmessage?.({
+        data: {
+          id: 1,
+          snapshot: JSON.stringify({
+            version: 1,
+            coordinateSystem: 'z-up',
+            bodies: [
+              { id: 'unsupported', brep },
+              { id: 'valid', brep: { ...brep, loops: [{}] } },
+            ],
+          }),
+          refinement: 0,
+        },
+      } as MessageEvent)
+      await vi.waitFor(() => expect(scope.postMessage).toHaveBeenCalledOnce())
+      expect(scope.postMessage.mock.calls[0][0]).toMatchObject({
+        id: 1,
+        positions: new Float32Array([1, 3, -2]),
+      })
+      expect(warn).toHaveBeenCalledWith(
+        '[Native B-rep preview] Skipped bodies',
+        expect.stringContaining('unsupported: Invalid NURBS dimensions')
+      )
+    } finally {
+      warn.mockRestore()
+    }
+  })
+
   it('retries only the body that exceeds its tessellation budget', async () => {
     const firstFree = vi.fn()
     const secondFree = vi.fn()

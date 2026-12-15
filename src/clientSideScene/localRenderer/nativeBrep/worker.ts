@@ -148,9 +148,17 @@ async function drain() {
           cacheBytes -=
             key.length * 2 + mesh.positions.byteLength + mesh.normals.byteLength
         }
-        const chunks: BodyMesh[] = []
+        const chunks: (BodyMesh | undefined)[] = []
+        const bodyErrors: string[] = []
+        const skipBody = (index: number, error: Error) => {
+          const id = input.bodies?.[index]?.id
+          bodyErrors.push(id ? `${id}: ${error.message}` : error.message)
+        }
         let length = 0
-        const tessellateBody = (index: number, coarse: boolean): BodyMesh => {
+        const tessellateBody = (
+          index: number,
+          coarse: boolean
+        ): BodyMesh | Error => {
           try {
             mesh = tessellate_snapshot(
               snapshots[index],
@@ -168,39 +176,41 @@ async function drain() {
               faceCount: (JSON.parse(mesh.faces()) as unknown[]).length,
               coarse,
             }
+          } catch (error) {
+            return error instanceof Error ? error : new Error(String(error))
           } finally {
             mesh?.free()
             mesh = undefined
           }
         }
         for (let i = 0; i < snapshots.length; i++) {
-          let chunk = bodyCache.get(keys[i])
-          if (!chunk) {
-            try {
-              chunk = tessellateBody(i, false)
-            } catch (error) {
-              if (!String(error).toLowerCase().includes('triangle budget')) {
-                self.postMessage({
-                  id: request.id,
-                  error: error instanceof Error ? error.message : String(error),
-                })
-                continue requests
-              }
-              chunk = tessellateBody(i, true)
-            }
+          let chunk = bodyCache.get(keys[i]) ?? tessellateBody(i, false)
+          if (
+            chunk instanceof Error &&
+            chunk.message.toLowerCase().includes('triangle budget')
+          ) {
+            chunk = tessellateBody(i, true)
           }
-          chunks.push(chunk)
+          if (chunk instanceof Error) {
+            skipBody(i, chunk)
+            continue
+          }
+          chunks[i] = chunk
           cacheBody(keys[i], chunk)
           length += chunk.positions.length
           while (length > 200_000 * 9) {
             let largest = -1
+            let largestLength = 0
             for (let j = 0; j < chunks.length; j++) {
+              const candidate = chunks[j]
               if (
-                !chunks[j].coarse &&
-                (largest === -1 ||
-                  chunks[j].positions.length > chunks[largest].positions.length)
-              )
+                candidate &&
+                !candidate.coarse &&
+                candidate.positions.length > largestLength
+              ) {
                 largest = j
+                largestLength = candidate.positions.length
+              }
             }
             if (largest === -1) {
               self.postMessage({
@@ -210,16 +220,33 @@ async function drain() {
               continue requests
             }
             const coarse = tessellateBody(largest, true)
-            length += coarse.positions.length - chunks[largest].positions.length
+            length -= largestLength
+            if (coarse instanceof Error) {
+              skipBody(largest, coarse)
+              chunks[largest] = undefined
+              continue
+            }
+            length += coarse.positions.length
             chunks[largest] = coarse
             cacheBody(keys[largest], coarse)
           }
+        }
+        if (bodyErrors.length > 0) {
+          if (bodyErrors.length === snapshots.length) {
+            self.postMessage({ id: request.id, error: bodyErrors.join('; ') })
+            continue
+          }
+          console.warn(
+            '[Native B-rep preview] Skipped bodies',
+            JSON.stringify(bodyErrors)
+          )
         }
         const positions = new Float32Array(length)
         const normals = new Float32Array(length)
         let offset = 0
         let faceCount = 0
         for (const chunk of chunks) {
+          if (!chunk) continue
           faceCount += chunk.faceCount
           positions.set(chunk.positions, offset)
           normals.set(chunk.normals, offset)
