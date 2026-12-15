@@ -18,7 +18,7 @@ description: Physical properties axial-fan.kcl
   },
   "surface_area": {
     "unit": "mm2",
-    "value": 79489.30334917674
+    "value": 79489.30334917673
   },
   "weight": {
     "material_density": 1000.0,
