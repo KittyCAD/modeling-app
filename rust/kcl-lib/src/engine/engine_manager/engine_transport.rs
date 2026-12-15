@@ -23,6 +23,12 @@ pub trait EngineTransport: Send + Sync + 'static {
         None
     }
 
+    /// Pattern solids retain the source tags in KCL. Engines with independent
+    /// face identities can resolve those tags against the selected instance.
+    fn pattern_face(&self, _body: Uuid, face: Uuid) -> Option<Uuid> {
+        Some(face)
+    }
+
     /// Send a modeling command without waiting for any response.
     async fn inner_fire_modeling_cmd(
         &self,

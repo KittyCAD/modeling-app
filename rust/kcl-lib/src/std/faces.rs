@@ -80,6 +80,20 @@ pub(super) async fn make_face(
         )));
     };
     let extrude_plane_id = face.face_id(&solid, exec_state, args, true).await?;
+    let extrude_plane_id = if solid.pattern_source_artifact_id.is_some() && !args.ctx.no_engine_commands().await {
+        args.ctx
+            .engine
+            .transport
+            .pattern_face(solid.id, extrude_plane_id)
+            .ok_or_else(|| {
+                KclError::new_semantic(KclErrorDetails::new(
+                    "Could not uniquely identify the selected face on this pattern copy".to_owned(),
+                    vec![args.source_range],
+                ))
+            })?
+    } else {
+        extrude_plane_id
+    };
     let sketch = solid.sketch().ok_or_else(|| {
         KclError::new_type(crate::errors::KclErrorDetails::new(
             "This solid was created without a sketch, so its face axes are unavailable.".to_owned(),

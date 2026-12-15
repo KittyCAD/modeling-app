@@ -479,3 +479,106 @@ row = patternLinear3d(posts[0], instances = 2, distance = 6mm, axis = X)`,
     await view.dispose()
   }
 }, 15000)
+
+it.each(['wall', 'cap', 'rotated wall'])(
+  'keeps a pattern sketch on the picked %s after clipping a corner',
+  async (side) => {
+    const rotated = side === 'rotated wall'
+    const backend = await openBackend(
+      createTestSettings(),
+      new AbortController().signal
+    )
+    const code = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+outline = sketch(on = XY) {
+  bottom = line(start = [0, 0], end = [4, 0])
+  ${rotated ? '' : 'right = '}line(start = [4, 0], end = [4, 4])
+  top = line(start = [4, 4], end = [0, 4])
+  left = line(start = [0, 4], end = [0, 0])
+}
+base = region(segments = [outline.bottom])
+block = extrude(base, length = 3mm)
+row = ${rotated ? 'patternCircular3d(block, instances = 2, axis = Z, center = [10, 0, 0])' : 'patternLinear3d(block, instances = 3, distance = 10mm, axis = X)'}`
+    const view = await openMachineTestView('local', code, { backend })
+    try {
+      const { model, actor } = view.owner
+      expect(
+        view.native.failed.peek(),
+        JSON.stringify(view.native.state.peek().issues)
+      ).toBe(false)
+      const ray = rotated
+        ? new Raycaster(new Vector3(0.01, 0.002, 0.002), new Vector3(1, 0, 0))
+        : side === 'wall'
+          ? new Raycaster(
+              new Vector3(0.03, 0.002, -0.002),
+              new Vector3(-1, 0, 0)
+            )
+          : new Raycaster(new Vector3(0.022, 1, -0.002), new Vector3(0, -1, 0))
+      const { event, entity_id, selection } = await pickFace(
+        view,
+        await exportScene(view),
+        ray
+      )
+      actor.send(event)
+      const target = getSelectedSketchTarget(
+        actor.getSnapshot().context.selectionRanges
+      )
+      expect(target?.id).toBe(entity_id)
+      actor.send({
+        type: 'Enter sketch',
+        data: { forceNewSketch: true, keepDefaultPlaneVisibility: true },
+      })
+      selectSketchPlane(target?.id, model)
+      await vi.waitFor(
+        () => expect(actor.getSnapshot().matches('sketchSolveMode')).toBe(true),
+        { timeout: 4000 }
+      )
+      const center = view.scene.sceneInfra.camControls.target
+      if (side === 'cap') expect(center.z).toBeCloseTo(3, 4)
+      else expect(center.x).toBeCloseTo(rotated ? 16 : 24, 4)
+      expect(model.code).not.toContain('faceId(')
+      if (rotated)
+        expect(model.code).toMatch(
+          /faceOf\(row\[1\], face = base\.tags\.line\d+\)/
+        )
+      else
+        expect(model.code).toContain(
+          'face001 = faceOf(row[2], face = ' +
+            (side === 'wall' ? 'base.tags.right' : 'block.faces.capEnd001') +
+            ')'
+        )
+      expect(model.code).toContain('sketch001 = sketch(on = face001)')
+      const changed = model.code
+        .replace(
+          'line(start = [4, 0], end = [4, 4])',
+          'line(start = [4, 0], end = [4, 3])'
+        )
+        .replace(
+          'top = line(start = [4, 4]',
+          'corner = line(start = [4, 3], end = [3, 4])\n  top = line(start = [3, 4]'
+        )
+      await view.native.execute({
+        src: '/main.kcl',
+        files: new Map([['/main.kcl', new TextEncoder().encode(changed)]]),
+      })
+      expect(
+        view.native.failed.peek(),
+        JSON.stringify(view.native.state.peek().issues)
+      ).toBe(false)
+      const replay = await exportScene(view)
+      const picked = await pickFace(view, replay, ray)
+      const support = view.native.state.peek().variables.face001
+      expect(
+        replay.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+          .shells[0].faces
+      ).toHaveLength(7)
+      assert(support?.type === 'Face')
+      expect(support.value.id).toBe(picked.entity_id)
+      expect(picked.selection.engineTopologyFallback?.primitiveIndex).not.toBe(
+        selection.engineTopologyFallback?.primitiveIndex
+      )
+    } finally {
+      await view.dispose()
+    }
+  },
+  15000
+)

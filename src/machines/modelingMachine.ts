@@ -113,6 +113,7 @@ import {
   deleteSelectionPromise,
   deletionErrorMessage,
 } from '@src/lang/modifyAst/deleteSelection'
+import { preparePatternSketchFace } from '@src/lang/modifyAst/patternFace'
 import { sketchBlockOnExtrudedFace } from '@src/lang/modifyAst/legacySketchFace'
 import { createModelingCodemodActor } from '@src/lang/modifyAst/modelingCodemod'
 import { addHide } from '@src/lang/modifyAst/transforms'
@@ -131,6 +132,7 @@ import {
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import {
   getFaceCodeRef,
+  getPatternArtifactForCopyId,
   getPathsFromArtifact,
   getPathsFromPlaneArtifact,
   getPlaneFromArtifact,
@@ -187,6 +189,7 @@ import {
   getDefaultSketchPlaneData,
   getEventForSegmentSelection,
   getOffsetSketchPlaneData,
+  queryPatternFace,
   getPlaneDataFromSketchBlock,
   handleSelectionBatch,
   getEngineTopologyFallbackNormalized,
@@ -3244,8 +3247,15 @@ export const modelingMachine = setup({
           )
         }
         let result: DefaultPlane | OffsetPlane | ExtrudeFacePlane | null = null
-        const primitiveFace =
-          primitiveFaceSelection?.parentEntityId === undefined
+        const patternFace = getPatternArtifactForCopyId(
+          artifactOrPlaneId,
+          kclManager.artifactGraph
+        )?.copyFaceIds.includes(artifactOrPlaneId)
+          ? await queryPatternFace(artifactOrPlaneId, engineCommandManager)
+          : undefined
+        const primitiveFace = patternFace
+          ? { solidId: patternFace.parentId, index: patternFace.primitiveIndex }
+          : primitiveFaceSelection?.parentEntityId === undefined
             ? null
             : {
                 solidId: primitiveFaceSelection.parentEntityId,
@@ -3271,7 +3281,7 @@ export const modelingMachine = setup({
             result = offsetResult
           }
         }
-        if (!result) {
+        if (!result && !patternFace) {
           const sweepFaceSelected = await selectionBodyFace(
             artifactOrPlaneId,
             kclManager.artifactGraph,
@@ -3288,15 +3298,16 @@ export const modelingMachine = setup({
             result = sweepFaceSelected
           }
         }
-        if (!result && primitiveFaceSelection) {
+        if (!result && (primitiveFaceSelection || patternFace)) {
           if (!primitiveFace) {
             return reject(
               new Error('Could not resolve the selected primitive face in KCL.')
             )
           }
-          const faceInfo = await kclManager.sceneEntitiesManager.getFaceDetails(
-            primitiveFaceSelection.entityId
-          )
+          const faceInfo =
+            await kclManager.sceneEntitiesManager.getFaceDetails(
+              artifactOrPlaneId
+            )
           if (!faceInfo?.origin || !faceInfo?.z_axis || !faceInfo?.y_axis) {
             return reject(
               new Error(
@@ -3307,7 +3318,7 @@ export const modelingMachine = setup({
           const { origin, z_axis, y_axis } = faceInfo
           result = {
             type: 'extrudeFace',
-            faceId: primitiveFaceSelection.entityId,
+            faceId: artifactOrPlaneId,
             faceInfo: { type: 'primitiveFace' },
             position: [origin.x, origin.y, origin.z].map(
               (coordinate) =>
@@ -3406,11 +3417,42 @@ export const modelingMachine = setup({
 
         // Construct SketchCtor based on the result
         let sketchArgs: SketchCtor
+        const support = patternFace?.sourceId
+          ? preparePatternSketchFace(
+              patternFace.parentId,
+              patternFace.sourceId,
+              kclManager.ast,
+              kclManager.artifactGraph,
+              wasmInstance
+            )
+          : undefined
+        if (err(support)) return reject(support)
         const setProgramOutcome = await rustContext.hackSetProgram(
-          kclManager.ast,
+          support?.program ?? kclManager.ast,
           jsAppSettings(rustContext.settingsActor)
         )
-        if (result.type === 'defaultPlane') {
+        if (support) {
+          const face =
+            setProgramOutcome.type === 'Success' &&
+            setProgramOutcome.sceneGraph.objects.find(
+              (object) =>
+                object.kind.type === 'Face' &&
+                object.source.type === 'Simple' &&
+                sourceRangesEqual(object.source.range, support.range)
+            )
+          if (!face) {
+            await rustContext.hackSetProgram(
+              kclManager.ast,
+              jsAppSettings(rustContext.settingsActor)
+            )
+            return reject(
+              new Error(
+                'Could not resolve the selected face on the pattern copy.'
+              )
+            )
+          }
+          sketchArgs = { on: { object: face.id } }
+        } else if (result.type === 'defaultPlane') {
           if (
             setProgramOutcome.type === 'ExecFailure' &&
             kclManager.errors.some(

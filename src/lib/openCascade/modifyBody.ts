@@ -100,6 +100,17 @@ function cutInsetPockets(
   return cut
 }
 
+/** A tag can name the source face or a face already local to this instance. */
+export function patternFaceResolver(body: Body) {
+  const copies = new Map<string, string | undefined>()
+  for (const { info } of body.mesh.groups) {
+    const source = info.patternSourceFaceId
+    if (source)
+      copies.set(source, copies.has(source) ? undefined : info.face_id)
+  }
+  return (id: string) => (body.mesh.native.faces.has(id) ? id : copies.get(id))
+}
+
 /** Build a replacement before releasing the previous shape. Failed edits leave the original selectable. */
 export function modifyBody(
   oc: OpenCascadeInstance,
@@ -135,16 +146,8 @@ export function modifyBody(
       }
       // Edge identity is unordered, but the first side determines where OCCT measures length.
       // Legacy ID-only commands use the same face order returned by get_all_edge_faces.
-      // KCL retains source tags on pattern outputs. Resolve them only within
-      // this body, leaving ambiguous descendants unresolved.
-      const copies = new Map<string, string | undefined>()
-      for (const { info } of body.mesh.groups) {
-        const source = info.patternSourceFaceId
-        if (source)
-          copies.set(source, copies.has(source) ? undefined : info.face_id)
-      }
-      const localFace = (id: string) =>
-        native.faces.has(id) ? id : (copies.get(id) ?? id)
+      const resolve = patternFaceResolver(body)
+      const localFace = (id: string) => resolve(id) ?? id
       const selections =
         cmd.type === 'solid3d_cut_edges'
           ? (cmd.edge_ids ?? []).map((edgeId) => ({

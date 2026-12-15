@@ -30,6 +30,9 @@ extern "C" {
     #[wasm_bindgen(method, getter, js_name = geometryOnly)]
     pub fn geometry_only(this: &EngineCommandManager) -> bool;
 
+    #[wasm_bindgen(method, getter, js_name = resolvePatternFace)]
+    fn resolve_pattern_face(this: &EngineCommandManager) -> Option<js_sys::Function>;
+
     #[wasm_bindgen(method, getter, js_name = engineSessionId)]
     fn engine_session_id(this: &EngineCommandManager) -> Option<String>;
 
@@ -191,6 +194,17 @@ unsafe impl Sync for WasmTransport {}
 impl EngineTransport for WasmTransport {
     fn session_id(&self) -> Option<String> {
         self.manager.engine_session_id()
+    }
+
+    fn pattern_face(&self, body: Uuid, face: Uuid) -> Option<Uuid> {
+        let Some(resolve) = self.manager.resolve_pattern_face() else {
+            return Some(face);
+        };
+        let id = resolve
+            .call2(&self.manager, &body.to_string().into(), &face.to_string().into())
+            .ok()?
+            .as_string()?;
+        Uuid::parse_str(&id).ok()
     }
 
     async fn inner_fire_modeling_cmd(

@@ -1624,6 +1624,36 @@ export function engineTopologyFallbackFromReference(
 
 // Pattern artifacts flatten the faces of all copies. Ask the displayed
 // scene for each face's owner and index instead of inferring either from order.
+export async function queryPatternFace(
+  entity_id: string,
+  manager: Pick<ConnectionManager, 'sendSceneCommand'>
+) {
+  const response = await manager
+    .sendSceneCommand({
+      type: 'modeling_cmd_req',
+      cmd_id: uuidv4(),
+      cmd: { type: 'query_entity_type', entity_id },
+    })
+    .catch(() => null)
+  if (!isModelingResponse(response)) return
+  const query = response.resp.data.modeling_response
+  if (query.type !== 'query_entity_type') return
+  const ref = query.data.reference
+  if (ref?.type !== 'face' || ref.face_id !== entity_id) return
+  const topology = engineTopologyFallbackFromReference(ref)
+  if (
+    !topology ||
+    !Number.isSafeInteger(topology.primitiveIndex) ||
+    topology.primitiveIndex < 0
+  )
+    return
+  const source =
+    'source_face_id' in ref && typeof ref.source_face_id === 'string'
+      ? ref.source_face_id
+      : undefined
+  return { ...topology, sourceId: source }
+}
+
 async function patternEdgeFaces(
   edge: Extract<EntityReference, { type: 'edge' }>,
   parentId: string,
@@ -1632,33 +1662,11 @@ async function patternEdgeFaces(
   const faces = new Set([...edge.side_faces, ...(edge.end_faces ?? [])])
   const entries = await Promise.all(
     [...faces].map(async (entity_id) => {
-      const response = await manager
-        .sendSceneCommand({
-          type: 'modeling_cmd_req',
-          cmd_id: uuidv4(),
-          cmd: { type: 'query_entity_type', entity_id },
-        })
-        .catch(() => null)
-      if (!isModelingResponse(response)) return
-      const query = response.resp.data.modeling_response
-      if (query.type !== 'query_entity_type') return
-      const ref = query.data.reference
-      if (ref?.type !== 'face' || ref.face_id !== entity_id) return
-      const topology = engineTopologyFallbackFromReference(ref)
-      if (
-        !topology ||
-        topology.parentId !== parentId ||
-        !Number.isSafeInteger(topology.primitiveIndex) ||
-        topology.primitiveIndex < 0
-      )
-        return
-      const source =
-        'source_face_id' in ref && typeof ref.source_face_id === 'string'
-          ? ref.source_face_id
-          : undefined
+      const face = await queryPatternFace(entity_id, manager)
+      if (!face || face.parentId !== parentId) return
       return [
         entity_id,
-        { index: topology.primitiveIndex, sourceId: source },
+        { index: face.primitiveIndex, sourceId: face.sourceId },
       ] as const
     })
   )

@@ -34,7 +34,6 @@ import {
   getSketchSegmentName,
   getSketchSegmentNameFromSourceSurface,
   getVariableExprsFromSelection,
-  getVariableNameFromNodePath,
   isEnginePrimitiveSelection,
   resolveToCodeRef,
   traverse,
@@ -79,6 +78,7 @@ import {
   getEngineTopologyFallbackNormalized,
   getPatternCopySelection,
 } from '@src/lib/primitiveBodySelection'
+import { tagPatternFace } from '@src/lang/modifyAst/patternFace'
 import { err, isErr } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -902,51 +902,17 @@ export function createEdgeRefObjectExpression(
     )
   }
 
-  const patternSourceExpr = (sourceId: string): Expr | undefined => {
-    const source = artifactGraph.get(sourceId)
-    if (
-      source?.type !== 'cap' &&
-      source?.type !== 'wall' &&
-      source?.type !== 'edgeCut'
-    )
-      return
-    const codeRef = getFaceCodeRef(source)
-    if (!codeRef) return
-    const tagged = modifyAstWithTagsForSelection(
-      currentAst,
-      { artifact: source, codeRef },
-      artifactGraph,
-      wasmInstance
-    )
-    if (err(tagged) || tagged.exprs.length !== 1) return
-    const expr = tagged.exprs[0]
-    currentAst = tagged.modifiedAst
-    if (source.type !== 'cap' || expr.type !== 'Name') return expr
-
-    // A merged body can have caps from several sweeps. Only the
-    // introducing sweep exposes that cap in its faces object.
-    const sweep = artifactGraph.get(source.sweepId)
-    const owner =
-      sweep?.type === 'sweep' &&
-      getVariableNameFromNodePath(
-        sweep.codeRef.pathToNode,
-        currentAst,
-        wasmInstance
-      )
-    return owner
-      ? createMemberExpression(
-          createMemberExpression(owner, 'faces'),
-          expr.name.name
-        )
-      : expr
-  }
-
   const copiedFace = (id: string) => {
     const face = options?.patternFaces?.[id]
     if (!owningBodyExpr || !face) return
     const { index, sourceId } = face
-    const named = sourceId && patternSourceExpr(sourceId)
-    if (named) return named
+    const named =
+      sourceId &&
+      tagPatternFace(sourceId, currentAst, artifactGraph, wasmInstance)
+    if (named) {
+      currentAst = named.modifiedAst
+      return named.expr
+    }
     return createCallExpressionStdLibKw(
       'faceId',
       structuredClone(owningBodyExpr),
