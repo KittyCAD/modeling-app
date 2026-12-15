@@ -80,6 +80,16 @@ export interface KclSceneResource {
   dispose: () => Promise<void>
 }
 
+/** Local engines supply native commands and GLB export to the same Modeling scene. */
+export type LocalModelingBackend = (
+  settings: SettingsRegistryService,
+  signal: AbortSignal
+) => Promise<{
+  manager: ConnectionManager
+  engine: Parameters<typeof createKclRuntime>[1]
+  exportModel: LocalRendererHost['exportModel']
+}>
+
 /** Build the connection, native runtime, and `SceneInfra`; return an `Error` and dispose partial startup resources on failure. */
 export async function openKclScene({
   wasm,
@@ -92,7 +102,9 @@ export async function openKclScene({
   signal,
   onDisconnect,
   kclVersion,
+  backend,
 }: {
+  backend?: LocalModelingBackend
   wasm: Promise<ModuleType>
   settings: SettingsRegistryService
   preferences: ScenePresentationPreferences
@@ -104,7 +116,14 @@ export async function openKclScene({
   signal: AbortSignal
   onDisconnect: (error: Error) => void
 }): Promise<KclSceneResource | Error> {
-  const manager = new ConnectionManager({ settingsActor: settings.actor })
+  const local = await backend?.(settings, signal).catch((cause: unknown) =>
+    isErr(cause)
+      ? cause
+      : new Error('Unable to load the local modeling engine', { cause })
+  )
+  if (isErr(local)) return local
+  const manager =
+    local?.manager ?? new ConnectionManager({ settingsActor: settings.actor })
   let connection: SceneConnection | undefined
   let runtime: KclRuntime | undefined
   let infra: SceneInfra | undefined
@@ -144,15 +163,26 @@ export async function openKclScene({
   }
 
   try {
-    const connected = await connectScene({
-      manager,
-      token: token ?? '',
-      size: getDimensions(size.width, size.height),
-      presentation,
-      signal,
-      kclVersion,
-      timeoutMs: 30_000,
-    })
+    const connected: SceneConnection | Error = local
+      ? {
+          id: uuidv4(),
+          presentation: 'local',
+          mediaStream: undefined,
+          send: manager.sendSceneCommand.bind(manager),
+          resize: manager.handleResize.bind(manager),
+          attachVideo: () =>
+            new Error('Local geometry uses the WebGPU viewport'),
+          dispose: () => {},
+        }
+      : await connectScene({
+          manager,
+          token: token ?? '',
+          size: getDimensions(size.width, size.height),
+          presentation,
+          signal,
+          kclVersion,
+          timeoutMs: 30_000,
+        })
     if (isErr(connected)) {
       await dispose()
       return new SceneDisconnected(
@@ -161,13 +191,14 @@ export async function openKclScene({
       )
     }
     connection = connected
-    connectionWatch = watchConnection(
-      manager,
-      () => disposed || signal.aborted,
-      onDisconnect
-    )
-    runtime = await createKclRuntime(wasm, manager, () =>
-      nativeSettings.configuration.peek()
+    connectionWatch = local
+      ? { isConnected: () => !disposed && !signal.aborted, dispose: () => {} }
+      : watchConnection(manager, () => disposed || signal.aborted, onDisconnect)
+    runtime = await createKclRuntime(
+      wasm,
+      local?.engine ?? manager,
+      () => nativeSettings.configuration.peek(),
+      local?.exportModel
     )
     if (signal.aborted) {
       await dispose()

@@ -22,6 +22,13 @@ export async function executeWithOpenCascade(
     configuration
   )
   signal.throwIfAborted()
+  const result = exportGeometry(oc, engine)
+  return result instanceof Error ? result : { ...result, state }
+}
+export function exportGeometry(
+  oc: OpenCascadeInstance,
+  engine: ReturnType<typeof createOcctEngine>
+) {
   const solid = engine.solid
   const paths = engine.sketches
   if (!solid && !engine.hasSketchGeometry)
@@ -29,6 +36,16 @@ export async function executeWithOpenCascade(
   const sketch = exportSketches(oc, paths, solid?.mesh.topology.brep)
   if (sketch instanceof Error) return sketch
   const references = sketch.references
+  for (const { info } of solid?.mesh.groups ?? [])
+    references.set(info.face_id, { type: 'face', face_id: info.face_id })
+  for (const path of paths)
+    for (const contour of path.contours)
+      for (const segment_id of contour.segments)
+        references.set(segment_id, {
+          type: 'segment',
+          segment_id,
+          path_id: path.sketchId,
+        })
   for (const [id, reference] of solid?.mesh.topology.references ?? [])
     references.set(id, reference)
   return {
@@ -36,6 +53,5 @@ export async function executeWithOpenCascade(
     glb: exportModelGlb(solid, sketch),
     references,
     edgeIds: solid?.mesh.topology.ids ?? new Map<string, string>(),
-    state,
   }
 }

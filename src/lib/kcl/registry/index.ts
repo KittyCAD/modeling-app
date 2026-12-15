@@ -1,4 +1,5 @@
 import {
+  engineOptions,
   selectedKclEngine,
   kclEnginesFacet,
 } from '@src/lib/kcl/registry/engines'
@@ -93,6 +94,7 @@ import { getResolvedTheme, Themes } from '@src/lib/theme'
 export const kclEditorsExtension = factory({
   key: 'kcl',
   dependencies: {
+    engineOptions,
     modelExportActions: modelingViewActions,
     camera: cameraCommands,
     render: renderCommands,
@@ -108,6 +110,7 @@ export const kclEditorsExtension = factory({
     modelingInput,
   },
   create: ({
+    engineOptions,
     modelExportActions,
     camera,
     render,
@@ -188,7 +191,13 @@ export const kclEditorsExtension = factory({
         () => settings.current.value
       )
       onDispose(preferences.dispose)
+      const backend = computed(() => {
+        const id = settings.current.value.modeling.kclEngine.currentSignal.value
+        return engineOptions.value.find((engine) => engine.id === id)?.backend
+      })
+      let activeBackend = backend.peek()
       const choosePresentation = (): ScenePresentation =>
+        backend.value ||
         settings.current.value.modeling.useLocalRenderer.currentSignal.value
           ? 'local'
           : 'streamed'
@@ -202,6 +211,7 @@ export const kclEditorsExtension = factory({
         async (size, signal, onDisconnect) => {
           const wasm = getWasm()
           const renderer = presentation.peek()
+          const selectedBackend = activeBackend
           const version = await readKclVersion(
             executor.result(execution.capability).peek().requested?.contents ??
               executor.editor.contents.peek(),
@@ -210,6 +220,7 @@ export const kclEditorsExtension = factory({
           if (signal.aborted)
             return new Error('The KCL scene closed while opening')
           return openKclScene({
+            backend: selectedBackend,
             wasm,
             settings,
             nativeSettings,
@@ -284,7 +295,12 @@ export const kclEditorsExtension = factory({
         effect(() => {
           const renderer = choosePresentation()
           untracked(() => {
-            if (presentation.peek() === renderer) return
+            if (
+              presentation.peek() === renderer &&
+              activeBackend === backend.peek()
+            )
+              return
+            activeBackend = backend.peek()
             // Publish the renderer and replace the attempt before native execution
             // observes the new revision. All views still lease the same executor.
             batch(() => {
@@ -380,7 +396,6 @@ export const kclEditorsExtension = factory({
     const zooEngine = {
       id: 'zoo',
       items: [
-        contribute(editorViewsFacet, () => modelingView),
         withUserFeature(
           contribute(editorViewsFacet, () => drawingsView),
           'drawings'
@@ -395,6 +410,7 @@ export const kclEditorsExtension = factory({
           () => streamedSketchPresentation
         ),
         contribute(executorCapabilityFacet, () => execution.capability),
+        contribute(editorViewsFacet, () => modelingView),
         selectedKclEngine,
         contribute(kclEnginesFacet, () => zooEngine),
         contribute(editorViewsFacet, () => debug.contribution),

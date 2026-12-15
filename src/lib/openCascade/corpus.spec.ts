@@ -4,8 +4,7 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import { provide, Registry } from 'plankton'
 import init from 'replicad-opencascadejs'
-import { act, render } from '@testing-library/react'
-import { createElement } from 'react'
+import { act } from '@testing-library/react'
 import { beforeAll, expect, it, vi } from 'vitest'
 import { loadAndInitialiseWasmInstance } from '@src/lang/wasmUtilsNode'
 import editorsExtension from '@src/lib/editors/registry'
@@ -36,16 +35,6 @@ import { loadOpenCascade } from '@src/lib/openCascade/load'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { executeWithOpenCascade } from '@src/lib/openCascade/execute'
 type Result = Exclude<Awaited<ReturnType<typeof executeWithOpenCascade>>, Error>
-const { present } = vi.hoisted(() => ({
-  present: vi.fn<(result: Result) => void>(),
-}))
-vi.mock('./SolidViewport', () => ({
-  SolidViewport: ({ result }: { result: Result }) => {
-    present(result)
-    return null
-  },
-}))
-
 async function expectSolid(result: Result, model: string, height: number) {
   const gltf = (await new GLTFLoader().parseAsync(
     result.glb.buffer,
@@ -262,15 +251,6 @@ it.skipIf(!corpus).each([
       const lease = requireSuccess(
         registry.required(executorsService).acquireExecutor(editor, capability)
       )
-      const editors = registry.required(editorsService)
-      const instance = requireSuccess(
-        editors.createView(editor, 'kcl.modeling')
-      )
-      const binding = editors.viewState(instance).peek().binding
-      if (binding.type !== 'ready') throw new Error('Modeling did not bind')
-      const { unmount } = render(
-        createElement(binding.Component, { editor, instance, active: true })
-      )
       try {
         for (const [expression, height] of [
           ['10', 10],
@@ -280,7 +260,6 @@ it.skipIf(!corpus).each([
             `${parameter} = 10`,
             `${parameter} = ${expression}`
           )
-          present.mockClear()
           await act(async () => {
             editor.dispatch({
               changes: { from: 0, to: editor.state.doc.length, insert: text },
@@ -289,8 +268,7 @@ it.skipIf(!corpus).each([
           })
           const result = lease.executor.result(capability).value
           expect(result.error).toBeUndefined()
-          await vi.waitFor(() => expect(present).toHaveBeenCalled())
-          await expectSolid(present.mock.lastCall![0], model, height)
+          await expectSolid(result.data as Result, model, height)
           expect(result.data?.volume).toBeCloseTo(area * height, 7)
         }
         const sketchBlock = contents.slice(
@@ -301,7 +279,6 @@ it.skipIf(!corpus).each([
           .split('\n')
           .find((line) => line.includes('= region('))!
         const executeSketch = async (code: string) => {
-          present.mockClear()
           await act(async () => {
             editor.dispatch({
               changes: { from: 0, to: editor.state.doc.length, insert: code },
@@ -310,8 +287,7 @@ it.skipIf(!corpus).each([
           })
           const { error } = lease.executor.result(capability).value
           if (error) throw error
-          await vi.waitFor(() => expect(present).toHaveBeenCalled())
-          return present.mock.lastCall![0]
+          return lease.executor.result(capability).value.data as Result
         }
         for (const code of [sketchBlock, sketchBlock + '\n' + regionCall]) {
           const data = await executeSketch(code)
@@ -382,7 +358,6 @@ it.skipIf(!corpus).each([
           /No supported solid/
         )
       } finally {
-        unmount()
         lease.release()
       }
       settings.current.peek().modeling.kclEngine.user = 'zoo'

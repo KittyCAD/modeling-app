@@ -175,24 +175,6 @@ export function createSceneViewport(
   )
 }
 
-export function attachLocalSceneViewport(
-  element: HTMLElement,
-  host: LocalRendererHost,
-  resize: SceneConnection['resize'],
-  preferences: ScenePresentationPreferences,
-  isClosed: () => boolean
-) {
-  return attachSceneViewport(
-    element,
-    host.sceneInfra,
-    resize,
-    { localHost: host, ...localViewportOperations },
-    'local',
-    preferences,
-    isClosed
-  )
-}
-
 function attachSceneViewport(
   element: HTMLElement,
   sceneInfra: SceneInfra,

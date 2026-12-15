@@ -1,3 +1,4 @@
+import type { LocalModelingBackend } from '@src/lib/kcl/scene/open'
 import { computed, effect } from '@preact/signals-core'
 import { contribute, Facet, factory, slot, type Extension } from 'plankton'
 import { projectShellReplacements } from '@src/lib/projectSession/next/feature'
@@ -8,7 +9,13 @@ import { reportRejection } from '@src/lib/trap'
 /** Engine-owned Modeling contributions enter and leave the registry together. */
 export const kclEnginesFacet = new Facet(
   'kcl.engines',
-  (engines: readonly { id: string; items: readonly Extension[] }[]) => engines
+  (
+    engines: readonly {
+      id: string
+      backend?: LocalModelingBackend
+      items: readonly Extension[]
+    }[]
+  ) => engines
 )
 
 export const selectedKclEngine = factory({
@@ -49,3 +56,5 @@ export const selectedKclEngine = factory({
     }
   },
 })
+
+export const engineOptions = observe(kclEnginesFacet)

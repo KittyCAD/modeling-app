@@ -58,7 +58,8 @@ const fromPromise = <A>(work: () => Promise<A>) =>
 export async function createKclRuntime(
   wasmPromise: Promise<ModuleType>,
   engine: NativeEngine,
-  getSettings: () => object
+  getSettings: () => object,
+  exportLocalModel?: LocalRendererHost['exportModel']
 ) {
   const wasm = await wasmPromise
   let files: ReadonlyMap<string, Uint8Array> = new Map()
@@ -384,7 +385,11 @@ export async function createKclRuntime(
     exportModel: (
       format: Parameters<LocalRendererHost['exportModel']>[0]
     ): ReturnType<LocalRendererHost['exportModel']> =>
-      enqueue(async () => native.export(JSON.stringify(format), settings())),
+      enqueue(async () =>
+        exportLocalModel
+          ? exportLocalModel(format)
+          : native.export(JSON.stringify(format), settings())
+      ),
     dispose() {
       if (disposing) return disposing
       disposing = (async () => {

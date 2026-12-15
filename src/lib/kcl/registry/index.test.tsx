@@ -916,11 +916,9 @@ it('keeps a view’s chosen behavior while new views use the newly contributed i
   }
 })
 
-vi.mock('@src/lib/openCascade/load', () => ({ loadOpenCascade: vi.fn(async () => ({})) }))
-vi.mock('@src/lib/openCascade/execute', () => ({
-  executeWithOpenCascade: async () => ({ volume: 1000 }),
+vi.mock('@src/lib/openCascade/load', () => ({
+  loadOpenCascade: vi.fn(async () => ({})),
 }))
-
 it('switches the active Modeling view between engines without opening the inactive backend', async () => {
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
@@ -965,21 +963,22 @@ it('switches the active Modeling view between engines without opening the inacti
       await settle()
     })
     await vi.waitFor(() => expect(scene.dispose).toHaveBeenCalledOnce())
-    zoo.unmount()
-    const local = mount()
-    expect(await screen.findByText('Volume: 1000 mm³')).toBeVisible()
-    expect(openKclScene).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(openKclScene).toHaveBeenCalledTimes(2))
+    expect(vi.mocked(openKclScene).mock.calls[1][0]).toMatchObject({
+      backend: expect.any(Function),
+      presentation: 'local',
+    })
+    const options = vi.mocked(openKclScene).mock.calls[1][0]
+    await options.backend!(settings, options.signal)
     expect(loadOpenCascade).toHaveBeenCalledOnce()
     await act(async () => {
       settings.current.peek().modeling.kclEngine.user = 'zoo'
       await settle()
     })
-    local.unmount()
-    const reopened = mount()
-    await vi.waitFor(() => expect(openKclScene).toHaveBeenCalledTimes(2))
-    expect(loadOpenCascade).toHaveBeenCalledOnce()
+    await vi.waitFor(() => expect(openKclScene).toHaveBeenCalledTimes(3))
+    expect(vi.mocked(openKclScene).mock.calls[2][0].backend).toBeUndefined()
     expect(editor.contents.peek()).toBe('answer = 42')
-    reopened.unmount()
+    zoo.unmount()
   } finally {
     await registry.dispose()
   }
