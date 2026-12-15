@@ -535,23 +535,22 @@ describe('local GLB loading', () => {
           return undefined
         }
       )
-      const model = new Group()
-      const firstBody = new Mesh()
-      firstBody.userData = { faceUuid: 'face-a', bodyMeshIndex: 0 }
-      const selectedBody = [new Mesh(), new Mesh()]
-      selectedBody[0].userData = { faceUuid: 'face-b1', bodyMeshIndex: 1 }
-      selectedBody[1].userData = { faceUuid: 'face-b2', bodyMeshIndex: 1 }
-      model.add(firstBody, ...selectedBody)
-      f.state.currentModel = model
-      f.state.loadedSceneGeneration =
-        f.manager.engineSceneGenerationSignal.value
-      f.state.rebuildSelectionTargets()
+      f.manager.rustContext.export.mockResolvedValue([
+        triangleGlb([['face-a'], ['face-b1', 'face-b2']]),
+      ])
       try {
-        await vi.waitFor(() =>
+        f.done()
+        await vi.waitFor(() => {
+          const selectedFaces: Mesh[] = []
+          f.state.currentModel?.traverse((object) => {
+            if (object instanceof Mesh && object.userData.bodyMeshIndex === 1)
+              selectedFaces.push(object)
+          })
+          expect(selectedFaces).toHaveLength(2)
           expect(
             f.gpu.selectionHighlightRenderer.setSelection
-          ).toHaveBeenLastCalledWith(selectedBody)
-        )
+          ).toHaveBeenLastCalledWith(selectedFaces)
+        })
         expect(f.gpu.integerIdPicker.pick).not.toHaveBeenCalled()
       } finally {
         f.renderer.dispose()
@@ -1299,20 +1298,32 @@ function offsetPlane(): Extract<Artifact, { type: 'plane' }> {
   }
 }
 
-function triangleGlb(): ModelingAppFile {
+function triangleGlb(bodyFaces?: string[][]): ModelingAppFile {
   const vertices = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])
   const json = JSON.stringify({
     asset: { version: '2.0' },
-    // Engine exports carry this; here it describes no faces or edges. Like the
-    // engine, it omits every empty array except curves3D.
     extensionsUsed: ['KITTYCAD_boundary_representation'],
     extensions: {
-      KITTYCAD_boundary_representation: { curves3D: [] },
+      KITTYCAD_boundary_representation: {
+        curves3D: [],
+        faces: bodyFaces?.flat().map((uuid) => ({
+          surface: [0, 1],
+          extras: { KITTYCAD: { uuid } },
+        })),
+      },
     },
     scene: 0,
-    scenes: [{ nodes: [0] }],
-    nodes: [{ mesh: 0 }],
-    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
+    scenes: [{ nodes: bodyFaces?.map((_, i) => i) ?? [0] }],
+    nodes: bodyFaces?.map((_, mesh) => ({ mesh })) ?? [{ mesh: 0 }],
+    meshes: (bodyFaces ?? [[undefined]]).map((faces) => ({
+      primitives: faces.map((uuid) => ({
+        attributes: { POSITION: 0 },
+        material: 0,
+        extras: uuid && {
+          KITTYCAD: { faceIndex: bodyFaces?.flat().indexOf(uuid) },
+        },
+      })),
+    })),
     materials: [
       { pbrMetallicRoughness: { metallicFactor: 0.3, roughnessFactor: 0.4 } },
     ],

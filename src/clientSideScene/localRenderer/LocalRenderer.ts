@@ -1871,9 +1871,9 @@ export class LocalRenderer {
       this.updateAmbientOcclusionScale(bounds)
       this.invalidateBaseRender()
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
-      void this.restoreSelectedBodies().catch(reportRejection)
       const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       if (!isCurrent()) return
+      void this.restoreSelectedBodies().catch(reportRejection)
       const model = gltf.scene
       // Read the annotations, find their anchors in that lookup, lay them out
       // and build the meshes. Awaited so the project thumbnail includes them.
