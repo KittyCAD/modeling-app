@@ -1,3 +1,4 @@
+import { legacyRegionTags } from '@src/lib/openCascade/legacyRegionTags'
 import { importStep } from '@src/lib/openCascade/importStep'
 import { measure } from '@src/lib/openCascade/measurements'
 import { referenceDistance } from '@src/lib/openCascade/referenceDistance'
@@ -362,12 +363,17 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         region.id = id
         const edges = region.loops.flatMap((loop) => loop.edges)
         const curves = edges.map(() => crypto.randomUUID())
+        const tags =
+          cmd.version === 'V1' ? undefined : legacyRegionTags(path.contours)
         regions.set(id, { curves, plane: path.plane, region })
         return {
           type: cmd.type,
           data: {
             region_mapping: Object.fromEntries(
-              edges.map(({ segment }, i) => [curves[i], segment])
+              edges.map(({ segment }, i) => [
+                curves[i],
+                tags?.get(segment) ?? segment,
+              ])
             ),
           },
         }

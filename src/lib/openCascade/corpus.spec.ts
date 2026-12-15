@@ -2157,6 +2157,35 @@ function queriedEdge(
   return points.map((p) => new Vector3(p.x, -p.z, p.y).multiplyScalar(1000))
 }
 
+it.skipIf(!corpus).each([
+  { version: '1.0', right: 'line3', left: 'line2' },
+  { version: '3.0', right: 'line2', left: 'line4' },
+])(
+  'maps the corpus box wall tags to the picked corners in KCL $version',
+  async ({ version, right, left }) => {
+    const box = (await faceBox()).replace(
+      '@settings(',
+      '@settings(kclVersion = ' + version + ', '
+    )
+    const result = await modelGeometry(
+      box +
+        `
+rightCorner = getCommonEdge(faces = [footprintRegion.tags.line1, footprintRegion.tags.${right}])
+leftCorner = getCommonEdge(faces = [footprintRegion.tags.line1, footprintRegion.tags.${left}])`
+    )
+    expectClosedTopology(result, 6, 12)
+    for (const [key, x] of [
+      ['rightCorner', 5],
+      ['leftCorner', -5],
+    ] as const) {
+      const [a, b] = queriedEdge(result, key)
+      expect(a.lerp(b, 0.5).distanceTo(new Vector3(x, -5, 5))).toBeLessThan(
+        1e-5
+      )
+    }
+  }
+)
+
 it.skipIf(!corpus).each([10, -10])(
   'resolves edge queries on a box extruded by %i mm',
   async (height) => {
@@ -3258,7 +3287,7 @@ it.skipIf(!corpus)(
     )
     const { Themes } = await import('@src/lib/theme')
     const result = await modelGeometry(
-      (await faceBox()) +
+      (await faceBox()).replace('@settings(', '@settings(kclVersion = 3.0, ') +
         `
 gdt::datum(face = footprintRegion.tags.line3, name = "A", framePlane = XZ)
 gdt::flatness(faces = [footprintRegion.tags.line1], tolerance = 0.001mm, precision = 3, framePlane = XY)
