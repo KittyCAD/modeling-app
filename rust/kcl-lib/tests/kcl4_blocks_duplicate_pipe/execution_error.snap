@@ -1,0 +1,24 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_blocks_duplicate_pipe.kcl
+---
+KCL Argument error
+
+  × argument: Argument `code` was supplied twice, including the trailing
+  │ block.
+   ╭─[5:18]
+ 4 │ saved = save() {}
+ 5 │ saved |> save() {}
+   ·                  ▲
+   ·                  ╰── tests/kcl4_blocks_duplicate_pipe/input.kcl
+   ╰────
+  ╰─▶ KCL Argument error
+      
+        × argument: Argument `code` was supplied twice, including the trailing
+        │ block.
+         ╭─[5:10]
+       4 │ saved = save() {}
+       5 │ saved |> save() {}
+         ·          ────┬────
+         ·              ╰── tests/kcl4_blocks_duplicate_pipe/input.kcl
+         ╰────

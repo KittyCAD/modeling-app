@@ -685,7 +685,7 @@ const fixturesForWeb = {
     page.addInitScript = async function (...args) {
       // @ts-expect-error
       const disposable = await oldPageAddInitScript.apply(this, args)
-      await page.reload()
+      if (page.url() !== 'about:blank') await page.reload()
       return disposable
     }
 

@@ -3,7 +3,7 @@
 // Categories: Electronics & Computing; Industrial & Manufacturing
 
 // Set units
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 // Define parameters
 tubeDiameter = 5 / 8
@@ -463,7 +463,7 @@ tubeSectionSketch = sketch(on = offsetPlane(YZ, offset = tubeInletX)) {
 }
 
 tubeSectionProfile = region(segments = [tubeSectionSketch.outerCircle])
-tubeWallBody = sweep(tubeSectionProfile, path = copperTubeSweepPath)
+tubeWallBody = sweep(tubeSectionProfile, path = copperTubeSweepPath, orientProfilePerpendicular = true)
 tubeWall = appearance(tubeWallBody, color = "#b81b0a")
 hide(tubeSectionSketch)
 hide(copperTubePath)

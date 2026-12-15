@@ -7716,7 +7716,7 @@ export default {
       {
         "name": "center",
         "ty": "Point2d",
-        "docs": "The center point of the polygon. If not given, defaults to `[0, 0]`.",
+        "docs": "The center point of the polygon. If not given, defaults to `[0, 0]`. The first vertex lies at 0 degrees in the sketch's positive X direction from the center. To rotate in place, use [`rotate`](/docs/kcl-std/functions/std-transform-rotate) about an axis through the center and perpendicular to the sketch plane.",
         "required": false,
         "special": false,
         "experimental": false,
@@ -8787,6 +8787,45 @@ export default {
         "docs": null,
         "required": true,
         "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
+  "sketch": {
+    "name": "sketch",
+    "preferredName": "sketch",
+    "qualName": "std::sketch::sketch",
+    "moduleName": "sketch",
+    "returnType": "any",
+    "addedIn": "4.0",
+    "summary": "Create a sketch on a plane or face by solving segments and constraints.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": false,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "on",
+        "ty": "Sketch | Plane | Face",
+        "docs": "The surface to sketch on.",
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "block",
+        "ty": "Block",
+        "docs": "The block specifying the sketch segments and sketch constraints. Use trailing block syntax as in `sketch(on = XY) { }`. The contents of the curly braces are used for this argument. The [`solver` module](/docs/kcl-std/modules/std-solver) will be available within the block.",
+        "required": true,
+        "special": false,
         "experimental": false,
         "addedIn": null,
         "deprecated": false,
