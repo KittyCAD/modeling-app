@@ -5,8 +5,6 @@ use serde::Serialize;
 
 use super::*;
 
-pub(in crate::execution) mod value;
-
 const VERSION: u32 = 3;
 
 #[derive(Clone, Copy, Serialize, Deserialize)]
@@ -57,7 +55,7 @@ struct CheckpointEnvironment<Value> {
 
 impl<Value> ArenaCheckpoint<Value> {
     /// Capture a completed evaluation. Values use a separate reversible codec
-    /// because the public KCL value serializer omits interpreter information.
+    /// so arena ownership and indices do not depend on its wire format.
     pub(crate) fn capture(
         stack: &Stack,
         mut encode: impl FnMut(&KclValue) -> Result<Value, KclError>,
@@ -212,10 +210,14 @@ impl<Value> ArenaCheckpoint<Value> {
     }
 }
 
-impl ArenaCheckpoint<value::Value> {
+impl<Value> ArenaCheckpoint<Value> {
     /// Keep original indices and epochs so function closures and module outcomes
     /// still refer to the same environments after restoring the checkpoint.
-    pub(in crate::execution) fn retain_reachable(&mut self, mut pending: Vec<EnvironmentRef>) -> Result<(), KclError> {
+    pub(in crate::execution) fn retain_reachable(
+        &mut self,
+        mut pending: Vec<EnvironmentRef>,
+        collect_environments: impl Fn(&Value, &mut Vec<EnvironmentRef>),
+    ) -> Result<(), KclError> {
         pending.extend(self.call_stack.iter().map(|reference| reference.0));
         pending.push(self.current_env.0);
         pending.extend(self.prelude.map(|reference| reference.0));
@@ -236,7 +238,7 @@ impl ArenaCheckpoint<value::Value> {
             }
             pending.extend(environment.parent.map(|reference| reference.0));
             for (_, value) in environment.bindings.values() {
-                value.collect_environments(&mut pending);
+                collect_environments(value, &mut pending);
             }
         }
         for (environment, used) in self.environments.iter_mut().zip(&reachable) {
@@ -255,8 +257,6 @@ impl ArenaCheckpoint<value::Value> {
 
 #[cfg(test)]
 mod tests {
-    use value::Value;
-
     use super::*;
     use crate::execution::Metadata;
     use crate::execution::Plane;
@@ -308,14 +308,14 @@ mod tests {
         source.add("later".into(), number(20.0), range).unwrap();
         source.push_new_env_for_call(module).unwrap();
 
-        let checkpoint = ArenaCheckpoint::capture(&source, Value::capture).unwrap();
+        let checkpoint = ArenaCheckpoint::capture(&source, |value| Ok(value.clone())).unwrap();
         let file = tempfile::NamedTempFile::new().unwrap();
         serde_json::to_writer(file.as_file(), &checkpoint).unwrap();
         drop(checkpoint);
         drop(source);
 
-        let checkpoint: ArenaCheckpoint<Value> = serde_json::from_reader(file.reopen().unwrap()).unwrap();
-        let restored = checkpoint.restore(Value::restore).unwrap();
+        let checkpoint: ArenaCheckpoint<KclValue> = serde_json::from_reader(file.reopen().unwrap()).unwrap();
+        let restored = checkpoint.restore(Ok).unwrap();
         restored.get("later", range).unwrap_err();
         assert_eq!(restored.get("height", range).unwrap(), height);
         assert_eq!(restored.get("plane", range).unwrap(), plane);

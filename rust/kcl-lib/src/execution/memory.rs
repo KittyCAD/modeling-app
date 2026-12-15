@@ -282,12 +282,11 @@ impl ProgramMemory {
 
 pub(super) use arena::checkpoint::ArenaCheckpoint;
 pub(super) use arena::checkpoint::CheckpointEnvironmentRef;
-pub(super) use arena::checkpoint::value::Value as CheckpointValue;
 
 impl Stack {
-    pub(super) fn capture_checkpoint(&self) -> Result<ArenaCheckpoint<CheckpointValue>, KclError> {
+    pub(super) fn capture_checkpoint(&self) -> Result<ArenaCheckpoint<KclValue>, KclError> {
         let StackBackend::Arena(stack) = &self.backend;
-        ArenaCheckpoint::capture(stack, CheckpointValue::capture)
+        ArenaCheckpoint::capture(stack, |value| Ok(value.clone()))
     }
 
     pub(super) fn restore_checkpoint<Binding>(

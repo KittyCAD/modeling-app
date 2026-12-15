@@ -11,9 +11,10 @@ use serde::Serialize;
 
 use super::KclValue;
 use super::cache::SketchModeState;
+use super::kcl_value::FunctionBody;
 use super::memory::ArenaCheckpoint;
 use super::memory::CheckpointEnvironmentRef;
-use super::memory::CheckpointValue;
+use super::memory::EnvironmentRef;
 use super::memory::Stack;
 use super::state::ConstraintKey;
 use super::state::ConstraintState;
@@ -32,7 +33,7 @@ use crate::modules::ModuleSource;
 const VERSION: u32 = 3;
 
 #[derive(Serialize, Deserialize)]
-struct RetainedMemory<Binding = CheckpointValue> {
+struct RetainedMemory<Binding = KclValue> {
     version: u32,
     stack: ArenaCheckpoint<Binding>,
     modules: Vec<ModuleCheckpoint>,
@@ -48,7 +49,7 @@ struct RetainedMemory<Binding = CheckpointValue> {
 #[derive(Serialize, Deserialize)]
 struct CompactSketchMemory {
     retained: RetainedMemory<usize>,
-    values: Vec<CheckpointValue>,
+    values: Vec<KclValue>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -61,7 +62,7 @@ struct ModuleCheckpoint {
 
 #[derive(Serialize, Deserialize)]
 struct ModuleOutcome {
-    last_expr: Option<CheckpointValue>,
+    last_expr: Option<KclValue>,
     environment: CheckpointEnvironmentRef,
     exports: Vec<String>,
     artifacts: ModuleArtifactState,
@@ -122,7 +123,7 @@ impl ModuleOutcome {
             ));
         }
         Ok(Self {
-            last_expr: outcome.last_expr.as_ref().map(CheckpointValue::capture).transpose()?,
+            last_expr: outcome.last_expr.clone(),
             environment: CheckpointEnvironmentRef(outcome.environment),
             exports: outcome.exports.clone(),
             artifacts: outcome.artifacts.clone(),
@@ -132,12 +133,33 @@ impl ModuleOutcome {
 
     fn restore(self) -> Result<ModuleExecutionOutcome, KclError> {
         Ok(ModuleExecutionOutcome {
-            last_expr: self.last_expr.map(CheckpointValue::restore).transpose()?,
+            last_expr: self.last_expr,
             environment: self.environment.0,
             exports: self.exports,
             artifacts: self.artifacts,
             not_yet_added: self.not_yet_added,
         })
+    }
+}
+
+fn collect_environments(value: &KclValue, pending: &mut Vec<EnvironmentRef>) {
+    match value {
+        KclValue::Function { value, .. } => {
+            if let FunctionBody::Kcl(environment) = &value.body {
+                pending.push(*environment);
+            }
+        }
+        KclValue::Tuple { value, .. } | KclValue::HomArray { value, .. } => {
+            for item in value {
+                collect_environments(item, pending);
+            }
+        }
+        KclValue::Object { value, .. } => {
+            for item in value.values() {
+                collect_environments(item, pending);
+            }
+        }
+        _ => {}
     }
 }
 
@@ -148,11 +170,11 @@ impl RetainedMemory {
             if let Some(outcome) = &module.outcome {
                 roots.push(outcome.environment.0);
                 if let Some(value) = &outcome.last_expr {
-                    value.collect_environments(&mut roots);
+                    collect_environments(value, &mut roots);
                 }
             }
         }
-        self.stack.retain_reachable(roots)
+        self.stack.retain_reachable(roots, collect_environments)
     }
 }
 
@@ -193,11 +215,7 @@ impl CompactSketchMemory {
     }
 
     fn decode_values(self) -> Result<RetainedMemory<KclValue>, KclError> {
-        let values = self
-            .values
-            .into_iter()
-            .map(CheckpointValue::restore)
-            .collect::<Result<Vec<_>, _>>()?;
+        let values = self.values;
         self.retained.map_bindings(|index| {
             values
                 .get(index)
@@ -293,4 +311,74 @@ fn encode(snapshot: &impl Serialize) -> anyhow::Result<Vec<u8>> {
     let mut bytes = Vec::with_capacity(encoded.len());
     rmpv::encode::write_value(&mut bytes, &value)?;
     Ok(bytes)
+}
+
+#[cfg(test)]
+mod benchmark {
+    use std::time::Instant;
+
+    use super::*;
+    use crate::Program;
+    use crate::execution::ExecutorContext;
+    use crate::execution::ExecutorSettings;
+
+    #[tokio::test]
+    #[ignore = "requires a local Engine"]
+    async fn sketch_codec_benchmark() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let engine = std::env::var("SKETCH_BENCH_ENGINE").unwrap_or_else(|_| "http://127.0.0.1:8200".into());
+        let mut client = kittycad::Client::new("localhost");
+        client.set_base_url(engine);
+        let filter = std::env::var("SKETCH_BENCH_FIXTURE").unwrap_or_default();
+        for fixture in [
+            "public/kcl-samples/cpu-cooler/main.kcl",
+            "public/kcl-samples/cpu-cooler/motor.kcl",
+            "e2e/playwright/fixtures/compact-sketch-stress/main.kcl",
+        ] {
+            if !fixture.contains(&filter) {
+                continue;
+            }
+            let path = root.join(fixture).canonicalize().unwrap();
+            let source = std::fs::read_to_string(&path).unwrap();
+            let program = Program::parse_no_errs(&source).unwrap();
+            let mut settings = ExecutorSettings {
+                geometry_only: true,
+                ..Default::default()
+            };
+            settings.with_current_file(path.to_str().unwrap().into());
+            let ctx = ExecutorContext::new(&client, settings, program.language_version().unwrap())
+                .await
+                .unwrap();
+            ctx.run_with_caching(program).await.unwrap();
+            let state = ctx.cache.executed_sketch_memory().await.unwrap().unwrap();
+            ctx.close().await;
+            let mut encode_times = Vec::new();
+            let mut decode_times = Vec::new();
+            let mut size = 0;
+            for iteration in 0..24 {
+                let input = state.clone();
+                let start = Instant::now();
+                let bytes = encode_sketch_seed(input).unwrap_or_else(|e| panic!("{fixture}: {e:?}"));
+                let encode = start.elapsed();
+                let start = Instant::now();
+                let restored = decode_sketch_seed(&bytes).unwrap_or_else(|e| panic!("{fixture}: {e:?}"));
+                let decode = start.elapsed();
+                assert_eq!(restored.scene_objects, state.scene_objects);
+                assert_eq!(restored.path_to_source_id, state.path_to_source_id);
+                if iteration >= 4 {
+                    encode_times.push(encode.as_secs_f64() * 1_000.0);
+                    decode_times.push(decode.as_secs_f64() * 1_000.0);
+                }
+                size = bytes.len();
+            }
+            encode_times.sort_by(f64::total_cmp);
+            decode_times.sort_by(f64::total_cmp);
+            let median = |samples: &[f64]| (samples[9] + samples[10]) / 2.0;
+            eprintln!(
+                "{fixture}: {size} bytes, encode {:.3} ms, decode {:.3} ms",
+                median(&encode_times),
+                median(&decode_times)
+            );
+        }
+    }
 }

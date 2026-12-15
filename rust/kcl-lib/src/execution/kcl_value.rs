@@ -644,10 +644,6 @@ impl EnumValue {
         }
     }
 
-    pub(crate) fn checkpoint_definition(&self) -> &Arc<EnumTypeDef> {
-        &self.def
-    }
-
     pub fn enum_id(&self) -> &EnumTypeId {
         self.def.id()
     }

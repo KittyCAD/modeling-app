@@ -3,6 +3,7 @@
 use kcl_api::SheetOrientation;
 pub use kcl_api::StandardSheetSize;
 use kcl_api::UnitLength;
+use serde::Deserialize;
 use serde::Serialize;
 
 use crate::errors::KclError;
@@ -101,7 +102,7 @@ impl FromKclValue<'_> for StandardSheetSize {
 }
 
 /// A named custom size with validated side lengths.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CustomSheetSize {
     name: String,
@@ -110,7 +111,7 @@ pub struct CustomSheetSize {
 }
 
 /// The size selected when a drawing sheet was created.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
 pub enum SheetSize {
     Standard { preset: StandardSheetSize },
@@ -141,12 +142,11 @@ impl SheetSize {
 }
 
 /// A drawing sheet with side lengths ordered by physical size, each in its original units.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Sheet {
     size: SheetSize,
     orientation: SheetOrientation,
-    #[serde(skip)]
     meta: Vec<Metadata>,
 }
 
