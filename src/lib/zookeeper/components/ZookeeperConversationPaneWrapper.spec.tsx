@@ -1,8 +1,21 @@
 import { AreaType, LayoutType } from '@src/lib/layout/types'
 import { ZookeeperConversationPaneWrapper } from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import {
+  commandSystemService,
+  type CommandSystemService,
+} from '@src/registry/contracts/commands'
+import {
+  homeProjectActionsService,
+  homeProjectEntriesFacet,
+  type HomeProjectActionsService,
+  type HomeProjectEntryContribution,
+} from '@src/registry/contracts/homeProjects'
+import { contribute, provide, Registry, slot } from 'plankton'
+
+let registry: Registry | undefined
 
 const mocks = vi.hoisted(() => ({
   browserSaveFile: vi.fn(async () => undefined),
@@ -86,6 +99,7 @@ vi.mock('@src/hooks/useModelingContext', () => ({
 
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
+    registry,
     auth: {
       useUser: () => mocks.user,
     },
@@ -172,6 +186,70 @@ describe('ZookeeperConversationPaneWrapper', () => {
       type: 'set.app.zookeeperMode',
       data: { level: 'project', value: 'text-to-cad' },
     })
+  })
+
+  test('offers an editable copy when the view-only project becomes available', async () => {
+    await using currentRegistry = new Registry()
+    registry = currentRegistry
+    const projects = slot([])
+    const send = vi.fn()
+    await registry.configure([
+      projects,
+      provide(commandSystemService, {
+        send,
+      } as unknown as CommandSystemService),
+      provide(homeProjectActionsService, {
+        canDuplicateToLibrary: () => true,
+      } as unknown as HomeProjectActionsService),
+    ])
+    const path = '/projects/readonly'
+    const view = render(
+      <ZookeeperConversationPaneWrapper
+        readOnlyProjectPath={path}
+        layout={{
+          areaType: AreaType.Zookeeper,
+          id: 'zookeeper',
+          label: 'Zookeeper',
+          type: LayoutType.Simple,
+        }}
+      />
+    )
+    try {
+      expect(screen.getByText('This project is view-only')).toBeVisible()
+      expect(
+        screen.queryByRole('button', { name: 'Create an editable copy' })
+      ).not.toBeInTheDocument()
+
+      await act(() =>
+        currentRegistry.replace(projects, [
+          contribute(
+            homeProjectEntriesFacet,
+            (): HomeProjectEntryContribution => ({
+              id: 'view-only-project',
+              source: 'remote',
+              status: 'cloud-only',
+              name: 'View-only project',
+              projectPath: path,
+              readWriteAccess: false,
+            })
+          ),
+        ])
+      )
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Create an editable copy' })
+      )
+      expect(send).toHaveBeenCalledWith({
+        type: 'Find and select command',
+        data: {
+          groupId: 'projects',
+          name: 'Duplicate project',
+          argDefaultValues: { project: 'view-only-project' },
+        },
+      })
+    } finally {
+      view.unmount()
+      registry = undefined
+    }
   })
 
   test('exports the current conversation from the header menu', () => {

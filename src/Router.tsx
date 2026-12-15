@@ -1,3 +1,4 @@
+import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { useSignals } from '@preact/signals-react/runtime'
 import RootLayout from '@src/Root'
 import { ActionButton } from '@src/components/ActionButton'
@@ -63,6 +64,7 @@ export const Router = () => {
               loader: baseLoader({ app }),
             },
             ...createProjectShellRoutes({
+              inputs: projectShellInputs(app.registry, app.commands),
               project: projectLoader({ app }),
               local: localLoader({ app }),
             }),
