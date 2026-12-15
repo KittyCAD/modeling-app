@@ -390,24 +390,15 @@ extrude002 = extrude(profile002, length = 150)`
       await scene.connectionEstablished()
       await scene.settled()
 
-      // export the model
-      const exportButton = page.getByTestId('export-pane-button')
-      await expect(exportButton).toBeVisible()
+      // An empty scene is valid glTF, but STEP requires geometry.
+      const exportStep = async () => {
+        await page.getByTestId('export-pane-button').click()
+        await cmdBar.selectOption({ name: 'STEP' }).click()
+        await cmdBar.submit()
+      }
 
-      // Click the export button
-      await exportButton.click()
+      await exportStep()
 
-      // Click the stl.
-      const stlOption = page.getByText('glTF')
-      await expect(stlOption).toBeVisible()
-
-      await page.keyboard.press('Enter')
-
-      // Click the checkbox
-      await cmdBar.submit()
-
-      // Find the toast.
-      // Look out for the toast message
       const exportingToastMessage = page.getByText(`Exporting...`)
 
       const engineErrorToastMessage = page.getByText(`Nothing to export`)
@@ -430,16 +421,7 @@ extrude002 = extrude(profile002, length = 150)`
       })
       await scene.settled()
 
-      // Click the export button
-      await expect(exportButton).toBeEnabled()
-      await exportButton.click()
-
-      // Click the stl.
-      await expect(stlOption).toBeVisible()
-      await page.keyboard.press('Enter')
-
-      // Click the checkbox
-      await cmdBar.submit()
+      await exportStep()
 
       // A fast export can complete before its progress toast is observed.
       const successToastMessage = page.getByText(`Exported successfully`)

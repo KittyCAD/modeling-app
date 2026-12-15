@@ -1810,7 +1810,12 @@ describe('zookeeperManagerMachine', () => {
         kclManager,
         engineCommandManager,
         wasmInstance: instance,
-        additionalFiles: [new File(['reference'], 'reference.txt')],
+        additionalFiles: [
+          new File([new Uint8Array([0, 127, 128, 255])], 'reference.pdf', {
+            type: 'application/pdf',
+          }),
+          new File([], 'empty.bin'),
+        ],
       }
       const resume: Extract<
         ZookeeperManagerEvents,
@@ -1860,7 +1865,14 @@ describe('zookeeperManagerMachine', () => {
         )
       }
       expect(readBinary).toHaveBeenCalledTimes(cloudTools ? 0 : 2)
-      expect(requests[0].additional_files[0].name).toBe('reference.txt')
+      expect(requests[0].additional_files).toStrictEqual([
+        {
+          name: 'reference.pdf',
+          mimetype: 'application/pdf',
+          data: [0, 127, 128, 255],
+        },
+        { name: 'empty.bin', mimetype: 'application/octet-stream', data: [] },
+      ])
     }
   )
 
