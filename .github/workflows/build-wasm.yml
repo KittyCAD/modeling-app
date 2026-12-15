@@ -60,6 +60,8 @@ jobs:
       - name: Build preview tessellator Wasm
         run: wasm-pack build rust/display-tessellation --release --target web --out-dir pkg -- --locked
 
+      - uses: ./.github/actions/build-preview-reader
+
       - name: Use committed TypeScript bindings
         shell: bash
         run: |
@@ -83,6 +85,15 @@ jobs:
           retention-days: 7
           if-no-files-found: error
           path: rust/display-tessellation/pkg/display_tessellation*
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: prepared-preview-reader
+          retention-days: 7
+          if-no-files-found: error
+          path: |
+            public/preview-rhino/reader.mjs
+            public/preview-rhino/reader.wasm
 
       - uses: actions/upload-artifact@v7
         with:

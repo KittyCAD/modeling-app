@@ -60,6 +60,9 @@ npm run build:wasm:all:windows
 This builds the KCL bundle in `rust/kcl-wasm-lib/pkg` (also copied to `public`)
 and the preview tessellator in `rust/display-tessellation/pkg`. Both are gitignored.
 
+For 3DM previews and their tests, run `npm run build:preview-reader` as well.
+See the [reader build instructions](tools/preview-3dm/README.md) for Windows.
+
 During development, rebuild only the package you changed:
 
 - KCL/Rust types: `npm run build:wasm:dev` (or `build:wasm:dev:windows`).

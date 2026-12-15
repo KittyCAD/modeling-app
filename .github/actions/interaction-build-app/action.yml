@@ -34,6 +34,11 @@ runs:
       with:
         name: prepared-ts-rs-bindings-interaction-${{ inputs.variant }}
         path: app/rust/kcl-lib/bindings
+    - uses: actions/download-artifact@v8
+      if: hashFiles('app/tools/preview-3dm/build.sh') != ''
+      with:
+        name: prepared-preview-reader-interaction-${{ inputs.variant }}
+        path: app/public/preview-rhino
     - name: Apply identical test instrumentation to this application
       shell: bash
       run: node harness/e2e/performance/build-comparison.cjs prepare app harness provenance/comparison-plan.json "$VARIANT"

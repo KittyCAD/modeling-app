@@ -141,6 +141,11 @@ jobs:
           name: prepared-ts-rs-bindings
           path: prepared-ts-rs-bindings
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: prepared-preview-reader
+          path: public/preview-rhino
+
       - name: Copy prepared files
         run: |
           ls -R prepared-files
