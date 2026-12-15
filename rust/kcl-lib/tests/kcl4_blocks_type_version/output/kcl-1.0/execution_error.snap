@@ -1,0 +1,14 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_blocks_type_version.kcl
+---
+KCL Semantic error
+
+  × semantic: Unknown type: Block; it was added in KCL 4.0, but this program
+  │ uses KCL 1.0
+   ╭─[1:18]
+ 1 │ fn ignore(code?: Block) { return 1 }
+   ·                  ──┬──
+   ·                    ╰── tests/kcl4_blocks_type_version/input.kcl
+ 2 │ assert(ignore(), isEqualTo = 1)
+   ╰────
