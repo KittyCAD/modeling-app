@@ -1,3 +1,4 @@
+import { sketchCoincidence } from '@src/lib/openCascade/regions'
 import type { Contour } from '@src/lib/openCascade/sketchTransforms'
 
 // Zoo's V0 region mapping used the input curve index to look up a curve
@@ -15,9 +16,6 @@ export function legacyRegionTags(contours: Contour[]) {
     }
   }
 
-  // Match toolpaths' COINCIDENT distance in millimeters. This only
-  // determines the order of tags. OCCT still builds the original edges.
-  const tolerance = 0.0001
   const parent = endpoints.map((_, i) => i)
   function root(i: number) {
     while (parent[i] !== i) {
@@ -32,8 +30,8 @@ export function legacyRegionTags(contours: Contour[]) {
     for (let j = i + 1; j < order.length; j++) {
       const b = order[j]
       const q = endpoints[b]
-      if (q.x - p.x > tolerance) break
-      if (Math.hypot(q.x - p.x, q.y - p.y) > tolerance) continue
+      if (q.x - p.x > sketchCoincidence) break
+      if (Math.hypot(q.x - p.x, q.y - p.y) > sketchCoincidence) continue
       const left = root(a),
         right = root(b)
       parent[Math.max(left, right)] = Math.min(left, right)

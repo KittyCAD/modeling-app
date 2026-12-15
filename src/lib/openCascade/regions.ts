@@ -15,6 +15,9 @@ import {
   type SketchPlane,
 } from '@src/lib/openCascade/geometry'
 
+// Toolpaths merges solved sketch vertices within this distance in millimeters.
+export const sketchCoincidence = 0.0001
+
 export type SketchContour = {
   holeIndex?: number
   segments: string[]
@@ -23,7 +26,12 @@ export type SketchContour = {
 type BoundaryEdge = { edge: TopoDS_Edge; segment: string }
 export type RegionLoop = { wire: TopoDS_Wire; edges: BoundaryEdge[] }
 /** A bounded cell of the sketch arrangement, with source IDs for every split edge. */
-export type Region = { face: TopoDS_Face; loops: RegionLoop[]; id: string }
+export type Region = {
+  face: TopoDS_Face
+  loops: RegionLoop[]
+  id: string
+  junctions?: { stroke: string; boundary: string }[]
+}
 type Selection = Extract<
   ModelingCmd,
   { type: 'create_region' | 'create_region_from_query_point' }
@@ -86,9 +94,7 @@ export function partitionSketch(
     splitter.SetArguments(args)
     splitter.SetTools(tools)
     splitter.SetNonDestructive(true)
-    // Coincident endpoints from separate solved paths can differ by a few
-    // nanometers. Let OCCT join them while retaining each source edge.
-    splitter.SetFuzzyValue(0.00002)
+    splitter.SetFuzzyValue(sketchCoincidence)
     splitter.Build()
     if (!splitter.IsDone())
       return new Error('OpenCascade could not partition the sketch')
@@ -116,11 +122,10 @@ export function partitionSketch(
       const wires = own(
         new oc.TopExp_Explorer(face, oc.TopAbs_ShapeEnum.TopAbs_WIRE)
       )
+      const strokes: BoundaryEdge[] = []
       let exterior = false
       for (; wires.More(); wires.Next()) {
         const wire = own(oc.TopoDS.Wire(own(wires.Current())))
-        if (wire.Orientation() === oc.TopAbs_Orientation.TopAbs_INTERNAL)
-          continue
         const edges: BoundaryEdge[] = []
         const found = own(
           new oc.TopExp_Explorer(wire, oc.TopAbs_ShapeEnum.TopAbs_EDGE)
@@ -138,6 +143,15 @@ export function partitionSketch(
         }
         if (exterior) break
         if (wire.IsSame(outer)) loops.unshift({ wire, edges })
+        else if (
+          !wire.Closed() ||
+          wire.Orientation() === oc.TopAbs_Orientation.TopAbs_INTERNAL ||
+          edges.every(
+            ({ edge }) =>
+              edge.Orientation() === oc.TopAbs_Orientation.TopAbs_INTERNAL
+          )
+        )
+          strokes.push(...edges)
         else loops.push({ wire, edges })
       }
       if (exterior || !loops.length) continue
@@ -159,9 +173,37 @@ export function partitionSketch(
       cells.push({
         id: crypto.randomUUID(),
         face: retain(maker.Face()),
+        junctions: strokeJunctions(strokes, loops[0].edges),
         loops: retainLoops(loops),
       })
     }
+    // A dangling stroke can identify a region at a shared vertex. Only
+    // remember the segment pair so the stroke never generates a wall.
+    function strokeJunctions(
+      strokes: BoundaryEdge[],
+      boundary: BoundaryEdge[]
+    ) {
+      if (!strokes.length) return
+      function vertices({ edge, segment }: BoundaryEdge) {
+        const found = own(
+          new oc.TopExp_Explorer(edge, oc.TopAbs_ShapeEnum.TopAbs_VERTEX)
+        )
+        const result = []
+        for (; found.More(); found.Next())
+          result.push({ vertex: own(found.Current()), segment })
+        return result
+      }
+      const ends = strokes.flatMap(vertices)
+      const pairs = []
+      for (const { vertex, segment } of boundary.flatMap(vertices)) {
+        for (const end of ends) {
+          if (vertex.IsSame(end.vertex))
+            pairs.push({ stroke: end.segment, boundary: segment })
+        }
+      }
+      return pairs
+    }
+
     function retainLoops(loops: RegionLoop[]) {
       return loops.map(({ wire, edges }) => ({
         wire: retain(oc.TopoDS.Wire(wire)),
@@ -183,9 +225,14 @@ export function selectRegion(
 ) {
   if (cmd.type === 'create_region') {
     const candidates = cells.filter(
-      ({ loops }) =>
-        loops[0].edges.some((e) => e.segment === cmd.segment) &&
-        loops[0].edges.some((e) => e.segment === cmd.intersection_segment)
+      ({ loops, junctions }) =>
+        (loops[0].edges.some((e) => e.segment === cmd.segment) &&
+          loops[0].edges.some((e) => e.segment === cmd.intersection_segment)) ||
+        junctions?.some(
+          ({ stroke, boundary }) =>
+            (stroke === cmd.segment && boundary === cmd.intersection_segment) ||
+            (boundary === cmd.segment && stroke === cmd.intersection_segment)
+        )
     )
     if (candidates.length === 1) return candidates[0]
     return new Error(

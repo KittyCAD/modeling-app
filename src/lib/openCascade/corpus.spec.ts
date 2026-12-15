@@ -2712,6 +2712,31 @@ it.skipIf(!corpus)(
   }
 )
 
+function rectangleWithStroke(end: number) {
+  return `@settings(kclVersion = 3.0)
+outline = sketch(on = XY) {
+  spur = line(start = [0mm, 0mm], end = [0mm, ${end}mm])
+  bottom = line(start = [0mm, -2mm], end = [4mm, -2mm])
+  line(start = [4mm, -2mm], end = [4mm, 2mm])
+  line(start = [4mm, 2mm], end = [-4mm, 2mm])
+  line(start = [-4mm, 2mm], end = [-4mm, -2mm])
+  line(start = [-4mm, -2mm], end = [0mm, -2mm])
+}
+body = extrude(region(segments = [outline.spur, outline.bottom]), length = 3mm)`
+}
+
+it('selects a region at an internal stroke junction without extruding the stroke', async () => {
+  const result = await modelGeometry(rectangleWithStroke(-2))
+  expect(result.volume).toBeCloseTo(96, 5)
+  expectClosedTopology(result, 7, 15)
+})
+
+it('rejects a detached internal stroke as a boundary junction', async () => {
+  await expect(modelGeometry(rectangleWithStroke(-1))).rejects.toThrow(
+    /Ambiguous or missing/
+  )
+})
+
 function almostClosedRectangle(gap: number) {
   return `@settings(kclVersion = 3.0)
 profile = sketch(on = XY) {
@@ -2727,6 +2752,15 @@ it('joins solved sketch endpoints a few nanometers apart and retains all four wa
   const result = await modelGeometry(almostClosedRectangle(0.000012))
   expect(result.volume).toBeCloseTo(120, 3)
   expectClosedTopology(result, 6, 12)
+})
+
+it('joins an 80 nm gap but leaves a 120 nm gap open', async () => {
+  const result = await modelGeometry(almostClosedRectangle(0.00008))
+  expect(Math.abs(result.volume! - 120)).toBeLessThan(10 * 3 * 0.00008)
+  expectClosedTopology(result, 6, 12)
+  await expect(modelGeometry(almostClosedRectangle(0.00012))).rejects.toThrow(
+    /strictly inside/
+  )
 })
 
 it('leaves a one-micron opening in a sketch unbounded', async () => {
