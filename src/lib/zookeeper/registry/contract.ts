@@ -1,3 +1,5 @@
+import type { ReadonlySignal } from '@preact/signals-core'
+import type { FollowSession } from '@src/lib/zookeeper/follow'
 import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { ProjectConversationSummary } from '@src/lib/zookeeper/registry/projectConversations'
@@ -47,3 +49,7 @@ export const { zookeeperHomeService } = zookeeperHomeContract
 export const zookeeperQuickPromptService = service<{
   openWithPrompt: (file: string, prompt: string) => Promise<void>
 }>('zookeeper.quickPrompt')
+
+export const zookeeperFollowService = service<{
+  current: ReadonlySignal<FollowSession | undefined>
+}>('zookeeper.follow')

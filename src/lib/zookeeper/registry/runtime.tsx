@@ -9,7 +9,9 @@ import { getOpenPanes } from '@src/lib/layout/utils'
 import { getFileRoute } from '@src/lib/paths'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import {
+  defineEngineSceneStreamLayer,
   defineEngineSceneViewExtension,
+  engineSceneStreamLayersFacet,
   engineSceneViewExtensionsFacet,
 } from '@src/registry/contracts/engineScene'
 import {
@@ -89,6 +91,7 @@ import {
 import {
   ZOOKEEPER_PROJECT_DRAWER,
   zookeeperHomeService,
+  zookeeperFollowService,
   zookeeperQuickPromptService,
   conversationKey,
   type PreparingQuickPrompt,
@@ -804,6 +807,16 @@ export function ZookeeperPaneOutlet({
     </Suspense>
   )
 }
+const FollowZooKeeper = lazy(async () => ({
+  default: (await import('@src/lib/zookeeper/components/FollowZooKeeper'))
+    .FollowZooKeeper,
+}))
+
+const FollowZooKeeperControls = lazy(async () => ({
+  default: (await import('@src/lib/zookeeper/components/FollowZooKeeper'))
+    .FollowZooKeeperControls,
+}))
+
 export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
   dependencies: {
     auth: authObservations,
@@ -856,6 +869,44 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       projectOperations: computed(
         () => fileOperationsInputs.projectOperationsService.current.value
       ),
+    })
+    const follow = computed(() => {
+      const controller = runtime.session.value
+      const path = runtime.currentProject.value?.path
+      return controller && controller.projectPath === path
+        ? controller.follow
+        : undefined
+    })
+    const followLayer = defineEngineSceneStreamLayer({
+      id: 'zookeeper.follow',
+      wrapperClassName: 'pointer-events-none',
+      Component: function FollowLayer() {
+        useSignals()
+        const session = follow.value
+        return session ? (
+          <Suspense fallback={null}>
+            <FollowZooKeeper
+              key={runtime.currentProject.value?.path}
+              follow={session}
+            />
+          </Suspense>
+        ) : null
+      },
+    })
+    const followControls = defineEngineSceneViewExtension({
+      id: 'zookeeper.follow-controls',
+      zone: 'top',
+      order: 10,
+      wrapperClassName: '!pointer-events-none',
+      Component: function FollowControls() {
+        useSignals()
+        const session = follow.value
+        return session ? (
+          <Suspense fallback={null}>
+            <FollowZooKeeperControls follow={session} />
+          </Suspense>
+        ) : null
+      },
     })
     const selection = createConversationSelection(runtime.session)
     const catalog = createConversationCatalog()
@@ -1202,6 +1253,17 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       },
       items: [
         provide(zookeeperHomeService, home),
+        provide(zookeeperFollowService, { current: follow }),
+        ...(import.meta.env.DEV
+          ? [
+              contribute(engineSceneStreamLayersFacet, () => followLayer, {
+                key: followLayer.id,
+              }),
+              contribute(engineSceneViewExtensionsFacet, () => followControls, {
+                key: followControls.id,
+              }),
+            ]
+          : []),
         contribute(layoutAreaLibraryFacet, () => areaLibrary.value),
         contribute(engineSceneViewExtensionsFacet, () => projectSwitchOverlay, {
           key: projectSwitchOverlay.id,

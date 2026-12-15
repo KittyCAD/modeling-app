@@ -1,3 +1,4 @@
+import { FollowOutline } from '@src/lib/zookeeper/components/FollowOutline'
 import { useSignalEffect } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
@@ -172,7 +173,7 @@ export function OpenedProject() {
           <LegacyAppHeader />
         </div>
         <ModalContainer enterTimeout={0} exitTimeout={0} />
-        <section className="pointer-events-auto flex-1">
+        <section className="pointer-events-auto relative flex-1">
           <LayoutRootNode
             layout={layout.signal.value || defaultLayout}
             getLayout={layout.get}
@@ -185,6 +186,7 @@ export function OpenedProject() {
             notifications={notifications}
             artifactGraph={kclManager.artifactGraph}
           />
+          <FollowOutline />
         </section>
         <StatusBar
           activeFileRoutePath={activeFileRoutePath}

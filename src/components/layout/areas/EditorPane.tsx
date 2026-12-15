@@ -12,6 +12,7 @@ import {
   lineNumbers,
 } from '@codemirror/view'
 import { Menu } from '@headlessui/react'
+import { kcl } from '@kittycad/codemirror-lang-kcl'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -44,6 +45,7 @@ import {
 import { getResolvedTheme } from '@src/lib/theme'
 import { reportRejection, trap } from '@src/lib/trap'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
+import { useFollowSession } from '@src/lib/zookeeper/useFollowSession'
 import {
   findKeymapItemForCommand,
   keymapKeystrokesDisplay,
@@ -88,10 +90,15 @@ export const EditorPaneContents = () => {
   const { kclManager } = useSingletons()
   const app = useApp()
   const project = app.projectSignal.value
-  const readOnly = project
-    ? !app.projectSession.storageFor(project.path).writeAvailability.value
-        .writable
-    : false
+  const follow = useFollowSession()
+  const tracking = follow?.running.value === true && follow.following.value
+  const display = follow?.display.value
+  const readOnly =
+    tracking ||
+    (project
+      ? !app.projectSession.storageFor(project.path).writeAvailability.value
+          .writable
+      : false)
   const editorPath = kclManager.path
   const activeTextFile = activeTextFileSignal.value
   const { isFileLoading } = useContext(RouteProviderContext)
@@ -121,7 +128,19 @@ export const EditorPaneContents = () => {
   }, [activeTextFile, kclManager.editorView.dom])
   return (
     <div className="relative h-full" aria-busy={loading}>
-      <div className="h-full" inert={loading}>
+      {tracking && display && (
+        <div className="absolute inset-0 z-10 flex flex-col bg-chalkboard-100 text-chalkboard-10">
+          <div
+            data-testid="follow-zookeeper-editor-header"
+            className="shrink-0 bg-[#503387] px-2 py-2 text-center text-xs text-white shadow-[inset_0_0_14px_#a78bfa77]"
+          >
+            <strong className="block truncate">{display.path}</strong>
+            <span>Read only</span>
+          </div>
+          <FollowCode key={display.path} code={display.code} />
+        </div>
+      )}
+      <div className="h-full" inert={loading || tracking}>
         {activeTextFile ? (
           <TextFileEditor activeTextFile={activeTextFile} readOnly={readOnly} />
         ) : (
@@ -145,6 +164,46 @@ export const EditorPaneContents = () => {
     </div>
   )
 }
+function FollowCode({ code }: { code: string }) {
+  const { settings } = useApp()
+  const theme = getResolvedTheme(settings.useSettings().app.theme.current)
+  const parent = useRef<HTMLDivElement>(null)
+  const editor = useRef<EditorView | null>(null)
+  const initial = useRef(code)
+  useEffect(() => {
+    if (!parent.current) {
+      return
+    }
+    const view = new EditorView({
+      parent: parent.current,
+      doc: initial.current,
+      extensions: [
+        kcl(),
+        editorTheme[theme],
+        lineNumbers(),
+        textFileEditorTheme,
+        EditorState.readOnly.of(true),
+        EditorView.editable.of(false),
+      ],
+    })
+    editor.current = view
+    return () => {
+      editor.current = null
+      view.destroy()
+    }
+  }, [theme])
+  useEffect(() => {
+    const view = editor.current
+    if (view && view.state.doc.toString() !== code) {
+      view.dispatch({
+        changes: { from: 0, to: view.state.doc.length, insert: code },
+      })
+    }
+    initial.current = code
+  }, [code])
+  return <div className="min-h-0 flex-1 overflow-hidden" ref={parent} />
+}
+
 const textFileEditorTheme = EditorView.theme({
   '&': {
     height: '100%',

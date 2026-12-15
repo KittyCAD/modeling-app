@@ -1,3 +1,4 @@
+import type { FollowSession } from '@src/lib/zookeeper/follow'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
@@ -15,6 +16,7 @@ import {
 
 interface ZookeeperFileRequestProcessorDependencies {
   initialLastMessageId?: number
+  previewTurn?: Pick<FollowSession, 'running' | 'waitForWrites'>
   history: ZookeeperEditPatchHistory
   getProject: () => Project | undefined
   isEditorCurrent: () => boolean
@@ -158,7 +160,7 @@ export class ZookeeperFileRequestProcessor {
       () => this.deps.onEditApplied(lastResponse)
     )
 
-    if (this.deps.isEditorCurrent()) {
+    if (this.deps.isEditorCurrent() && !this.deps.previewTurn?.running.peek()) {
       this.deps.kclManager.engineCommandManager.modelingSend({
         type: 'Set selection',
         data: { selection: {}, selectionType: 'singleCodeCursor' },
@@ -317,6 +319,7 @@ export class ZookeeperFileRequestProcessor {
             this.deps.history.cancel({ exchangeId: request.exchangeId })
         }
         try {
+          await this.deps.previewTurn?.waitForWrites()
           if (!requestIsCurrent() || !requestProjectPath) {
             cancelHistory()
             return

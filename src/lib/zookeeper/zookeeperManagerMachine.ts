@@ -1,3 +1,4 @@
+import type { FollowSession } from '@src/lib/zookeeper/follow'
 import {
   parseCloudProjectToolChange,
   type CloudProjectToolChange,
@@ -606,6 +607,7 @@ function collectReplayAttachmentIds(value: unknown): Record<string, string> {
 export interface ZookeeperManagerContext {
   apiToken: string
   clientCommands?: ProjectReferenceCommandTransport
+  follow?: FollowSession
   ws?: WebSocket
   abruptlyClosed: boolean
   setupFailed: boolean
@@ -642,10 +644,12 @@ export const zookeeperDefaultContext = (args: {
   input?: {
     apiToken?: string
     clientCommands?: ProjectReferenceCommandTransport
+    follow?: FollowSession
   } | null
 }): ZookeeperManagerContext => ({
   apiToken: args.input?.apiToken ?? '',
   clientCommands: args.input?.clientCommands,
+  follow: args.input?.follow,
   ws: undefined,
   abruptlyClosed: false,
   setupFailed: false,
@@ -1080,7 +1084,10 @@ const fetchAttachmentTransition = {
 export const zookeeperManagerMachine = setup({
   types: {
     context: {} as ZookeeperManagerContext,
-    input: {} as Pick<ZookeeperManagerContext, 'apiToken' | 'clientCommands'>,
+    input: {} as Pick<
+      ZookeeperManagerContext,
+      'apiToken' | 'clientCommands' | 'follow'
+    >,
     events: {} as ZookeeperManagerEvents,
   },
   guards: {
@@ -1744,6 +1751,12 @@ export const zookeeperManagerMachine = setup({
               }
             }
 
+            if (
+              isRecord(response) &&
+              ('end_of_stream' in response || 'error' in response)
+            ) {
+              args.input.context.follow?.finish(ws, 'end_of_stream' in response)
+            }
             if (!setupResolved) {
               theRefParentSend({
                 type: ZookeeperManagerTransitions.SetupProgress,
@@ -2182,7 +2195,13 @@ export const zookeeperManagerMachine = setup({
       if (encodedRequest.byteLength > ZOOKEEPER_MAX_MESSAGE_BYTES) {
         return Promise.reject(new ZookeeperProjectTooLargeError())
       }
-      context.ws.send(encodedRequest)
+      const follow = await context.follow?.start(context.ws, args.signal)
+      args.signal.throwIfAborted()
+      context.ws.send(
+        follow?.follow_id
+          ? msgpackEncode({ ...request, ...follow }, { ignoreUndefined: true })
+          : encodedRequest
+      )
 
       const exchange: Exchange = {
         request,
@@ -2243,7 +2262,16 @@ export const zookeeperManagerMachine = setup({
         return Promise.reject(new ZookeeperProjectTooLargeError())
       }
       context.ws.send(JSON.stringify(requestContinue))
-      context.ws.send(encodedRequest)
+      const follow = await context.follow?.start(context.ws, args.signal)
+      args.signal.throwIfAborted()
+      context.ws.send(
+        follow?.follow_id
+          ? msgpackEncode(
+              { ...requestProjectContext, ...follow },
+              { ignoreUndefined: true }
+            )
+          : encodedRequest
+      )
 
       return {
         awaitingResponse: true,
@@ -2263,6 +2291,7 @@ export const zookeeperManagerMachine = setup({
         type: 'system',
         command: 'cancel',
       }
+      context.follow?.finish(context.ws)
       context.ws.send(JSON.stringify(request))
 
       return {}
@@ -2280,6 +2309,7 @@ export const zookeeperManagerMachine = setup({
         type: 'system',
         command: 'interrupt',
       }
+      context.follow?.finish(context.ws)
       context.ws.send(JSON.stringify(request))
 
       return {}
@@ -2881,10 +2911,11 @@ export type ZookeeperManagerActor = ActorRefFrom<typeof zookeeperManagerMachine>
 
 export function createZookeeperManagerActor(
   apiToken: string,
-  clientCommands?: ProjectReferenceCommandTransport
+  clientCommands?: ProjectReferenceCommandTransport,
+  follow?: FollowSession
 ): ZookeeperManagerActor {
   return createActor(zookeeperManagerMachine, {
-    input: { apiToken, clientCommands },
+    input: { apiToken, clientCommands, follow },
   }).start()
 }
 

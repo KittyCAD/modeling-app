@@ -267,6 +267,8 @@ export class LocalRenderer {
   /** Undo what this renderer registered elsewhere; dispose() runs them. */
   private readonly disposers: (() => void)[] = []
   private animationFrameId = -1
+  private followMesh: Mesh | null = null
+  private retainingFollowMesh = false
   private currentModel: Object3D | null = null
   private previewCrossfade: {
     canvas: HTMLCanvasElement
@@ -497,8 +499,9 @@ export class LocalRenderer {
   }
 
   private updateSelection() {
-    this.gpu?.selectionHighlightRenderer.setSelection(this.getSelectedTargets())
-    // Annotations are recoloured in the base scene rather than overlaid.
+    this.gpu?.selectionHighlightRenderer.setSelection(
+      this.followMesh ? [] : this.getSelectedTargets()
+    )
     if (this.gpu?.mbdRenderer.setSelected(this.selectedEntityIds)) {
       this.invalidateBaseRender()
     }
@@ -722,6 +725,7 @@ export class LocalRenderer {
       const controls = this.host.sceneInfra.camControls
       if (
         !this.settings.pickingEnabled ||
+        this.followMesh ||
         this.pickingSuspendedForPreview ||
         this.host.executing.peek() ||
         // The old model stays on screen until the new one has loaded,
@@ -751,6 +755,7 @@ export class LocalRenderer {
       if (
         this.disposed ||
         !this.settings.pickingEnabled ||
+        this.followMesh ||
         this.pickingSuspendedForPreview ||
         this.host.executing.peek() ||
         executionVersion !== this.executionVersion ||
@@ -928,6 +933,7 @@ export class LocalRenderer {
       return
     }
 
+    this.setFollowMesh(null)
     this.disposed = true
     this.lifetime.abort()
     this.frameListeners.clear()
@@ -1142,8 +1148,9 @@ export class LocalRenderer {
     if (!this.depthDirty) return
     this.depthDirty = false
     if (!gpu || !(camera instanceof OrthographicCamera)) return
-    const depthBounds = this.executionPreviewModel
-      ? new Box3().setFromObject(this.executionPreviewModel)
+    const preview = this.followMesh ?? this.executionPreviewModel
+    const depthBounds = preview
+      ? new Box3().setFromObject(preview)
       : this.modelBounds.clone()
     // Reference planes change size with zoom. Include their actual drawn
     // bounds (and labels), while keeping model bounds cached across frames.
@@ -1287,6 +1294,7 @@ export class LocalRenderer {
       this.disposed ||
       !gpu ||
       !camera ||
+      this.followMesh ||
       !currentModel ||
       !this.isLoadedSceneCurrent() ||
       !this.facesPickable ||
@@ -1480,6 +1488,9 @@ export class LocalRenderer {
    * visible planes. In the engine's world: Z up, in mm.
    */
   getFitBounds(): Box3 | undefined {
+    if (this.followMesh) {
+      return gltfToEngineBounds(new Box3().setFromObject(this.followMesh))
+    }
     const bounds = this.gpu?.planeRenderer.getVisibleBounds() ?? new Box3()
     if (this.executionPreviewModel) {
       bounds.union(
@@ -1520,7 +1531,7 @@ export class LocalRenderer {
 
   private capturePreviewFrame(): HTMLCanvasElement | undefined {
     if (
-      !this.executionPreviewModel ||
+      !(this.executionPreviewModel || this.retainingFollowMesh) ||
       window.matchMedia('(prefers-reduced-motion: reduce)').matches
     )
       return
@@ -1581,9 +1592,7 @@ export class LocalRenderer {
       disposeObject3D(this.executionPreviewModel)
       this.executionPreviewModel = null
     }
-    if (this.currentModel) this.currentModel.visible = true
-    if (this.drawnModel) this.drawnModel.visible = true
-    this.gpu?.mbdRenderer.setVisible(true)
+    this.syncPreviewVisibility()
     this.invalidateBaseRender()
   }
 
@@ -1782,23 +1791,13 @@ export class LocalRenderer {
       }
       this.nativePreviewFailures = 0
       if (final) this.stopNativePreviewWorker()
-      const geometry = new BufferGeometry()
-      geometry.setAttribute(
-        'position',
-        new BufferAttribute(result.positions, 3)
-      )
-      geometry.setAttribute('normal', new BufferAttribute(result.normals, 3))
-      const model = new Mesh(
-        geometry,
-        new MeshStandardMaterial({ color: '#9da7b0', side: DoubleSide })
-      )
+      const model = this.createPreviewMesh(result)
       this.clearExecutionPreview()
       this.executionPreviewModel = model
       this.container.dataset.executionPreview = 'true'
-      if (this.currentModel) this.currentModel.visible = false
-      if (this.drawnModel) this.drawnModel.visible = false
-      this.gpu?.mbdRenderer.setVisible(false)
       this.gpu?.scene.add(model)
+      if (this.retainingFollowMesh) this.setFollowMesh(null)
+      this.syncPreviewVisibility()
       this.updateAmbientOcclusionScale(new Box3().setFromObject(model))
       this.frameCamera(true)?.catch(reportRejection)
       this.invalidateBaseRender()
@@ -2028,6 +2027,9 @@ export class LocalRenderer {
       mbdRenderer,
     }
 
+    if (this.followMesh) {
+      scene.add(this.followMesh)
+    }
     // updateLocalCamera() below matches this to the shared camera.
     this.camera = new PerspectiveCamera()
     this.disposers.push(
@@ -2160,6 +2162,7 @@ export class LocalRenderer {
 
     // A cache hit leaves the engine scene as it was, so keep the loaded model.
     if (this.isLoadedSceneCurrent()) {
+      if (this.retainingFollowMesh) this.setFollowMesh(null)
       this.rebuildSelectionTargets()
       this.settle()
       return
@@ -2269,6 +2272,7 @@ export class LocalRenderer {
     this.syncPlaneScale()
     // An empty execution has no GLB to export, but must clear the old model.
     if (this.host.artifacts().size === 0) {
+      if (this.retainingFollowMesh) this.setFollowMesh(null)
       this.stopNativePreviewWorker()
       this.clearModel()
       this.pickingSuspendedForPreview = false
@@ -2317,6 +2321,7 @@ export class LocalRenderer {
 
       this.stopNativePreviewWorker()
       const previewFrame = this.capturePreviewFrame()
+      if (this.retainingFollowMesh) this.setFollowMesh(null)
       this.clearModel()
 
       const facePlanes = assignFaceUuids(gltf)
@@ -2339,6 +2344,7 @@ export class LocalRenderer {
         this.drawnModel = drawnModel
       }
       gpu?.scene.add(drawnModel)
+      this.syncPreviewVisibility()
 
       gpu?.edgeRenderer.buildEdges(gltf, getBodyEdges(gltf))
       gpu?.edgeRenderer.addTo(drawnModel)
@@ -2482,6 +2488,63 @@ export class LocalRenderer {
       sceneInfra: this.host.sceneInfra,
       settingsActor: this.host.settingsActor,
     })
+  }
+
+  private createPreviewMesh(result: {
+    positions: Float32Array
+    normals: Float32Array
+  }) {
+    const geometry = new BufferGeometry()
+    geometry.setAttribute('position', new BufferAttribute(result.positions, 3))
+    geometry.setAttribute('normal', new BufferAttribute(result.normals, 3))
+    return new Mesh(
+      geometry,
+      new MeshStandardMaterial({ color: '#9da7b0', side: DoubleSide })
+    )
+  }
+
+  private syncPreviewVisibility() {
+    const showFinal = !this.followMesh && !this.executionPreviewModel
+    if (this.currentModel) this.currentModel.visible = showFinal
+    if (this.drawnModel) this.drawnModel.visible = showFinal
+    this.gpu?.mbdRenderer.setVisible(showFinal)
+    if (this.executionPreviewModel) {
+      this.executionPreviewModel.visible = !this.followMesh
+    }
+  }
+
+  retainFollowMeshUntilReplacement() {
+    this.retainingFollowMesh = this.followMesh !== null
+    if (this.retainingFollowMesh)
+      console.info('[Follow preview] retaining mesh for final execution')
+  }
+
+  setFollowMesh(
+    mesh: { positions: Float32Array; normals: Float32Array } | null
+  ) {
+    if (this.disposed || (!mesh && !this.followMesh)) {
+      return
+    }
+    if (this.followMesh) {
+      this.followMesh.removeFromParent()
+      disposeObject3D(this.followMesh)
+    }
+    if (this.retainingFollowMesh && !mesh)
+      console.info('[Follow preview] released retained mesh')
+    this.retainingFollowMesh = false
+    this.followMesh = mesh && this.createPreviewMesh(mesh)
+    this.syncPreviewVisibility()
+    if (this.followMesh) {
+      this.gpu?.scene.add(this.followMesh)
+      this.clearHover()
+    }
+    this.updateSelection()
+    this.updateAmbientOcclusionScale(
+      this.followMesh
+        ? new Box3().setFromObject(this.followMesh)
+        : this.modelBounds
+    )
+    this.invalidateBaseRender()
   }
 }
 

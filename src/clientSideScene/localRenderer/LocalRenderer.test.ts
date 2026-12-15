@@ -1206,6 +1206,25 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
+  it('keeps the loaded glTF while framing a temporary follow preview', () => {
+    const f = fixture()
+    const model = new Group()
+    f.state.currentModel = model
+    f.gpu.scene.add(model)
+    f.renderer.setFollowMesh({
+      positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
+      normals: new Float32Array(9),
+    })
+    expect(model.visible).toBe(false)
+    expect(f.renderer.getFitBounds()?.max.x).toBe(1000)
+    f.renderer.setFollowMesh(null)
+    expect(f.state.currentModel).toBe(model)
+    expect(model.visible).toBe(true)
+    expect(f.gpu.scene.children).toEqual([model])
+    expect(f.manager.rustContext.export).not.toHaveBeenCalled()
+    f.renderer.dispose()
+  })
+
   it('retains an explicitly labelled native preview when final export fails, without making it selectable', async () => {
     vi.stubGlobal(
       'Worker',

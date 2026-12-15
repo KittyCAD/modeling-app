@@ -1,3 +1,7 @@
+import {
+  createFollowSession,
+  type FollowSession,
+} from '@src/lib/zookeeper/follow'
 import type { ZookeeperManagerActor } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { posix } from '@chainner/node-path'
 import type { KclManager } from '@src/lang/KclManager'
@@ -28,17 +32,21 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-function setupProcessor(storage: 'local' | 'cloud') {
+function setupProcessor(
+  storage: 'local' | 'cloud',
+  previewTurn?: FollowSession,
+  projectPath = '/workspace/demo'
+) {
   const project = {
     name: 'demo',
-    path: '/workspace/demo',
-    default_file: '/workspace/demo/main.kcl',
+    path: projectPath,
+    default_file: `${projectPath}/main.kcl`,
     cloudProjectId: storage === 'cloud' ? 'remote' : undefined,
   } as Project
   const state = { project, editorCurrent: true, sessionCurrent: true }
   const editor = {
     code: 'initial',
-    path: '/workspace/demo/main.kcl',
+    path: project.default_file,
     updateCodeEditor: vi.fn(),
     scheduleCurrentCodeExecution: vi.fn(),
     engineCommandManager: { modelingSend: vi.fn() },
@@ -66,6 +74,7 @@ function setupProcessor(storage: 'local' | 'cloud') {
   }
   const onApplied = vi.fn()
   const processor = new ZookeeperFileRequestProcessor({
+    previewTurn,
     getProject: () => state.project,
     isEditorCurrent: () => state.editorCurrent,
     isBackground: () => false,
@@ -92,7 +101,7 @@ function setupProcessor(storage: 'local' | 'cloud') {
       exchangeId: id,
       projectNameCurrentlyOpened: 'demo',
       fileFocusedOnInEditor: {
-        path: options.activePath ?? '/workspace/demo/main.kcl',
+        path: options.activePath ?? project.default_file,
         name: 'main.kcl',
         children: null,
       },
@@ -159,6 +168,49 @@ function setupProcessor(storage: 'local' | 'cloud') {
     idle,
   }
 }
+
+it('keeps the original editor and scene intact until the ZooKeeper turn ends, even after unfollowing', async () => {
+  const follow = createFollowSession()
+  const s = setupProcessor('local', follow)
+  class Socket extends EventTarget {
+    static OPEN = 1
+    readyState = 1
+    url = 'ws://localhost:8086/ws/ml/zookeeper'
+    send = vi.fn()
+    close = vi.fn()
+    onmessage?: (message: { data: string }) => void
+    constructor() {
+      super()
+      queueMicrotask(() => this.onmessage?.({ data: 'test-feed' }))
+    }
+  }
+  vi.stubGlobal('WebSocket', Socket)
+  const ws = new Socket() as unknown as WebSocket
+  try {
+    await follow.start(ws)
+    s.receive(1)
+    const otherProject = setupProcessor(
+      'local',
+      createFollowSession(),
+      '/workspace/other'
+    )
+    otherProject.receive(1)
+    await otherProject.idle()
+    expect(otherProject.applyEdits).toHaveBeenCalledOnce()
+    follow.setFollow(false)
+    await Promise.resolve()
+    expect(s.applyEdits).not.toHaveBeenCalled()
+    expect(s.editor.updateCodeEditor).not.toHaveBeenCalled()
+    expect(s.editor.scheduleCurrentCodeExecution).not.toHaveBeenCalled()
+    expect(s.editor.engineCommandManager.modelingSend).not.toHaveBeenCalled()
+    expect(s.session.openFile).not.toHaveBeenCalled()
+  } finally {
+    follow.finish(ws)
+    vi.unstubAllGlobals()
+  }
+  await s.idle()
+  expect(s.applyEdits).toHaveBeenCalledOnce()
+})
 
 describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
   const setup = () => setupProcessor(storage)

@@ -1,3 +1,4 @@
+import { useFollowSession } from '@src/lib/zookeeper/useFollowSession'
 import { selectCommand } from '@src/lib/commandUtils'
 import { useSignals } from '@preact/signals-react/runtime'
 import { FileExplorerHeaderActions } from '@src/components/Explorer/FileExplorerHeaderActions'
@@ -23,6 +24,7 @@ import { use, useCallback, useEffect, useRef, useState, useMemo } from 'react'
 export function ProjectExplorerPane(props: AreaTypeComponentProps) {
   useSignals()
   const app = useApp()
+  const follow = useFollowSession()
   const { commands, fileOperations, project, layout } = app
   const { kclManager } = useSingletons()
   const wasmInstance = use(kclManager.wasmInstancePromise)
@@ -90,6 +92,8 @@ export function ProjectExplorerPane(props: AreaTypeComponentProps) {
 
   const onRowClicked = useCallback(
     (entry: FileExplorerEntry) => {
+      if (entry.children == null && follow?.running.peek())
+        follow.setFollow(false)
       // Only open the file if it is a kcl file.
       if (
         projectRef.current?.value.name &&
@@ -128,6 +132,7 @@ export function ProjectExplorerPane(props: AreaTypeComponentProps) {
       }
     },
     [
+      follow,
       fileOperations,
       modelingActor,
       modelingMachineState,
