@@ -1,4 +1,7 @@
-import type { OpenCascadeInstance } from 'replicad-opencascadejs'
+import type {
+  OpenCascadeInstance,
+  Geom_BSplineSurface,
+} from 'replicad-opencascadejs'
 import { type Matrix4, Vector3 } from 'three'
 import type { Body, OwnHandle } from '@src/lib/openCascade/geometry'
 
@@ -29,13 +32,7 @@ export function scaleClosedSurface(
         ? own(surface.BSpline())
         : undefined
   if (!spline) return
-  for (let i = 1; i <= spline.NbUPoles(); i++) {
-    for (let j = 1; j <= spline.NbVPoles(); j++) {
-      const p = own(spline.Pole(i, j))
-      const v = new Vector3(p.X(), p.Y(), p.Z()).applyMatrix4(matrix)
-      spline.SetPole(i, j, own(new oc.gp_Pnt(v.x, v.y, v.z)))
-    }
-  }
+  mapPoles(oc, own, spline, matrix)
   const make = own(
     new oc.BRepBuilderAPI_MakeFace(spline, oc.Precision.Confusion())
   )
@@ -52,4 +49,19 @@ export function scaleClosedSurface(
   )
     return new Error('Invalid scaled solid')
   return { shape, moved: () => next }
+}
+
+export function mapPoles(
+  oc: OpenCascadeInstance,
+  own: OwnHandle,
+  spline: Geom_BSplineSurface,
+  matrix: Matrix4
+) {
+  for (let i = 1; i <= spline.NbUPoles(); i++) {
+    for (let j = 1; j <= spline.NbVPoles(); j++) {
+      const p = own(spline.Pole(i, j))
+      const v = new Vector3(p.X(), p.Y(), p.Z()).applyMatrix4(matrix)
+      spline.SetPole(i, j, own(new oc.gp_Pnt(v.x, v.y, v.z)))
+    }
+  }
 }

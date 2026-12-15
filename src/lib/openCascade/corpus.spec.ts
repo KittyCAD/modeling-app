@@ -2474,6 +2474,49 @@ it('builds a ruled loft as two frustums with a selectable middle rim', async () 
   expect(postCenters(result)).toContainEqual([0, 0, 5])
 })
 
+it('stretches a polynomial loft without flattening its middle section', async () => {
+  const result = await modelGeometry(
+    loftSections +
+      `body = loft([a,b,c], bezApproximateRational = true)
+  |> scale(y = 1.5)
+lower = edgeId(body,closestTo = [0mm,3mm,0mm])
+upper = edgeId(body,closestTo = [0mm,3mm,10mm])`
+  )
+  expectClosedTopology(result, 3, 2)
+  for (const [name, z] of [
+    ['lower', 0],
+    ['upper', 10],
+  ] as const) {
+    const points = queriedEdge(result, name)
+    for (const p of points) {
+      expect(p.z).toBeCloseTo(z)
+      expect(Math.hypot(p.x / 2, p.y / 3)).toBeCloseTo(1, 3)
+    }
+  }
+  const [hit] = new Raycaster(
+    new Vector3(0, 0.005, 0.01),
+    new Vector3(0, 0, -1)
+  ).intersectObjects(result.faces)
+  expect(hit.point.z * 1000).toBeCloseTo(6, 1)
+})
+
+it('scales the bore and outer wall of a cylinder cut by subtraction', async () => {
+  const result = await modelGeometry(
+    loftSections +
+      `blank = extrude(b,length = 4mm)
+tool = extrude(a,length = 10mm)
+frame = subtract(blank, tools = [tool]) |> scale(y = 1.5)
+bore = edgeId(frame[0],closestTo = [0mm,3mm,9mm])`
+  )
+  expectClosedTopology(result, 4, 4)
+  expect(result.volume).toBeCloseTo(72 * Math.PI)
+  const points = queriedEdge(result, 'bore')
+  for (const p of points) {
+    expect(p.z).toBeCloseTo(9)
+    expect(Math.hypot(p.x / 2, p.y / 3)).toBeCloseTo(1, 3)
+  }
+})
+
 it('keeps the polynomial loft rims on the requested circles', async () => {
   const result = await modelGeometry(
     loftSections + 'body = loft([a,c], bezApproximateRational = true)'

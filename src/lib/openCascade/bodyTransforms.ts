@@ -1,7 +1,5 @@
-import {
-  scaleArcPrism,
-  scaleRoundExtrusion,
-} from '@src/lib/openCascade/scalePrism'
+import { scaleLoft } from '@src/lib/openCascade/scaleLoft'
+import { scalePrism } from '@src/lib/openCascade/scalePrism'
 import { scaleRevolution } from '@src/lib/openCascade/scaleRevolution'
 import { scaleClosedSurface } from '@src/lib/openCascade/scaleClosedSurface'
 import { similarity } from '@src/lib/openCascade/similarity'
@@ -270,14 +268,11 @@ export function transformBody(
     if (trsf instanceof Error) return trsf
     const transformed = trsf
       ? moveShape(oc, own, native.shape, trsf)
-      : body.adjacency.length &&
-          !body.mesh.groups.some((g) => g.info.supportId) &&
-          body.mesh.topology.brep.edges.every((edge) => edge.closed)
-        ? scaleRoundExtrusion(oc, own, body, matrix)
-        : (scaleClosedSurface(oc, own, body, matrix) ??
-          scaleRevolution(oc, own, body, matrix) ??
-          scaleArcPrism(oc, own, body, matrix) ??
-          scalePolyhedron(oc, own, body, matrix))
+      : (scalePrism(oc, own, body, matrix) ??
+        scaleClosedSurface(oc, own, body, matrix) ??
+        scaleRevolution(oc, own, body, matrix) ??
+        scaleLoft(oc, own, body, matrix) ??
+        scalePolyhedron(oc, own, body, matrix))
     if (transformed instanceof Error) return transformed
     const { shape, moved } = transformed
     const ids = new Map(

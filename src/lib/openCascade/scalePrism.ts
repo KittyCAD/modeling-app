@@ -7,9 +7,29 @@ import { type Matrix4, Vector3 } from 'three'
 import type { Body, OwnHandle } from '@src/lib/openCascade/geometry'
 import { mappedRim } from '@src/lib/openCascade/scaleRevolution'
 
+type RimPair = Pick<
+  Body['adjacency'][number],
+  'original_info' | 'opposite_info'
+>
+
+export function scalePrism(
+  oc: OpenCascadeInstance,
+  own: OwnHandle,
+  body: Body,
+  matrix: Matrix4
+) {
+  if (body.surface || body.mesh.groups.some((g) => g.info.supportId)) return
+  if (!body.mesh.topology.brep.edges.every((e) => e.closed))
+    return scaleArcPrism(oc, own, body, matrix)
+  const pairs = body.adjacency.length
+    ? body.adjacency
+    : cylinderPairs(oc, own, body)
+  if (pairs?.length) return scaleRoundExtrusion(oc, own, body, matrix, pairs)
+}
+
 // A trimmed ellipse needs the same parameter direction as the original
 // arc. Shared end vertices also give the sweep its pickable side edges.
-export function scaleArcPrism(
+function scaleArcPrism(
   oc: OpenCascadeInstance,
   own: OwnHandle,
   body: Body,
@@ -27,7 +47,6 @@ export function scaleArcPrism(
     !top ||
     bottom.loops.length !== 1 ||
     !body.adjacency.length ||
-    groups.some((g) => g.info.supportId) ||
     brep.curves3D.every((c) => c.type === 'line')
   )
     return
@@ -155,20 +174,20 @@ function principalAxes(
 
 // Affine images of circular and elliptical prisms are still prisms, even
 // when the sweep direction is no longer perpendicular to the end faces.
-export function scaleRoundExtrusion(
+function scaleRoundExtrusion(
   oc: OpenCascadeInstance,
   own: OwnHandle,
   body: Body,
-  matrix: Matrix4
+  matrix: Matrix4,
+  pairs: RimPair[]
 ) {
   const { native, groups } = body.mesh
   const bottom = groups.find((g) => g.info.cap === 'bottom')
   const top = groups.find((g) => g.info.cap === 'top')
-  if (!bottom || !top || !body.adjacency.length)
-    return new Error('Expected circular extrusion caps')
+  if (!bottom || !top) return new Error('Expected circular extrusion caps')
   const history = new Map<TopoDS_Shape, TopoDS_Shape>()
   const rims = []
-  for (const { original_info, opposite_info } of body.adjacency) {
+  for (const { original_info, opposite_info } of pairs) {
     if (!original_info || !opposite_info)
       return new Error('Missing extrusion rim')
     const old = native.edges.get(original_info.edge_id)!
@@ -209,24 +228,22 @@ export function scaleRoundExtrusion(
     )
   )
   if (!prism.IsDone()) return new Error('Could not scale circular extrusion')
-  return prismHistory(own, body, prism, history)
+  return prismHistory(own, body, prism, history, pairs)
 }
 
 function prismHistory(
   own: OwnHandle,
   body: Body,
   prism: BRepPrimAPI_MakePrism,
-  history: Map<TopoDS_Shape, TopoDS_Shape>
+  history: Map<TopoDS_Shape, TopoDS_Shape>,
+  pairs: RimPair[] = body.adjacency
 ) {
   const { native, groups } = body.mesh
   const bottom = groups.find((g) => g.info.cap === 'bottom')!
   const top = groups.find((g) => g.info.cap === 'top')!
   history.set(native.faces.get(bottom.info.face_id)!, own(prism.FirstShape()))
   history.set(native.faces.get(top.info.face_id)!, own(prism.LastShape()))
-  for (const {
-    original_info: start,
-    opposite_info: finish,
-  } of body.adjacency) {
+  for (const { original_info: start, opposite_info: finish } of pairs) {
     if (!start || !finish) return new Error('Missing prism edge')
     const old = native.edges.get(start.edge_id)!
     const edge = history.get(old)
@@ -243,4 +260,53 @@ function prismHistory(
     shape: own(prism.Shape()),
     moved: (s: TopoDS_Shape) => history.get(s)!,
   }
+}
+
+// Boolean cuts drop the extrusion's adjacency records. Each surviving
+// cylinder must connect exactly one circular edge on each planar cap.
+function cylinderPairs(oc: OpenCascadeInstance, own: OwnHandle, body: Body) {
+  const {
+    native,
+    groups,
+    topology: { brep },
+  } = body.mesh
+  if (
+    !brep.edges.length ||
+    !brep.edges.every(
+      (e) => e.closed && brep.curves3D[e.curve[0]].type === 'circle'
+    )
+  )
+    return
+  const bottom = groups.find((g) => g.info.cap === 'bottom')
+  const top = groups.find((g) => g.info.cap === 'top')
+  if (!bottom || !top) return
+  const pairs: RimPair[] = []
+  for (const group of groups) {
+    const id = group.info.face_id
+    const surface = own(
+      new oc.BRepAdaptor_Surface(own(oc.TopoDS.Face(native.faces.get(id)!)))
+    )
+    if (group === bottom || group === top) {
+      if (surface.GetType() !== oc.GeomAbs_SurfaceType.GeomAbs_Plane) return
+      continue
+    }
+    if (surface.GetType() !== oc.GeomAbs_SurfaceType.GeomAbs_Cylinder) return
+    const edges = group.loops.flatMap(([i]) =>
+      brep.loops[i].edges.map(([j]) => j)
+    )
+    if (edges.length !== 2) return
+    const [original_info, opposite_info] = [bottom, top].map((cap) => {
+      const indices = edges.filter((j) =>
+        cap.loops.some(([i]) => brep.loops[i].edges.some(([k]) => k === j))
+      )
+      if (indices.length !== 1) return
+      return {
+        edge_id: brep.edges[indices[0]].extras.KITTYCAD.uuid,
+        faces: [id, cap.info.face_id],
+      }
+    })
+    if (!original_info || !opposite_info) return
+    pairs.push({ original_info, opposite_info })
+  }
+  return pairs
 }

@@ -17,7 +17,7 @@ export function scalePolyhedron(
     brep.curves3D.some((c) => c.type !== 'line')
   )
     return new Error(
-      'Nonuniform scaling requires planar faces with straight edges'
+      'Nonuniform scaling is unsupported for this combination of faces and edges'
     )
   const vertices = brep.vertices.map(([x, y, z]) => {
     const p = new Vector3(x, -z, y).multiplyScalar(1000).applyMatrix4(matrix)
