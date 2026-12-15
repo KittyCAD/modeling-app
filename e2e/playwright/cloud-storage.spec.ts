@@ -1441,6 +1441,16 @@ test(
       page.locator('.cm-content:has(input[type=color])')
     ).toHaveAttribute('contenteditable', 'false')
     await expect(page.getByTestId('units-menu')).toBeDisabled()
+    await openLayoutPanes(page, DefaultLayoutPaneID.FeatureTree)
+    const featureTree = page.locator('#operations-list-pane')
+    await expect(
+      featureTree.getByTestId('debug-panel').locator('..')
+    ).toHaveAttribute('inert', '')
+    await featureTree
+      .getByRole('button', { name: 'Close', exact: true })
+      .click()
+    await expect(featureTree).toBeHidden()
+    await expect(banner).toBeVisible()
     await banner.click()
     await page.keyboard.press('ControlOrMeta+k')
     finish()

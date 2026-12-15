@@ -163,7 +163,6 @@ export function FeatureTreePane(props: AreaTypeComponentProps) {
   const editingLocked = useProjectEditingLocked()
   return (
     <LayoutPanel
-      inert={editingLocked}
       title={props.layout.label}
       id={`${props.layout.id}-pane`}
       className="border-none"
@@ -172,7 +171,7 @@ export function FeatureTreePane(props: AreaTypeComponentProps) {
         id={props.layout.id}
         icon="model"
         title={props.layout.label}
-        Menu={FeatureTreeMenu}
+        Menu={editingLocked ? undefined : FeatureTreeMenu}
         onClose={() => {
           // Gotcha: because our layout system is a goofy first draft,
           // it doesn't know how to handle Splits as children of Panes very well,
@@ -181,12 +180,14 @@ export function FeatureTreePane(props: AreaTypeComponentProps) {
           props.onClose?.('feature-tree')
         }}
       />
-      <FeatureTreePaneContents />
+      <FeatureTreePaneContents inert={editingLocked} />
     </LayoutPanel>
   )
 }
 
-export const FeatureTreePaneContents = memo(() => {
+type FeatureTreeProps = { inert?: boolean }
+
+export const FeatureTreePaneContents = memo<FeatureTreeProps>(({ inert }) => {
   useSignals()
   const app = useApp()
   const { layout, commands, settings } = app
@@ -311,7 +312,7 @@ export const FeatureTreePaneContents = memo(() => {
   }
 
   return (
-    <div className="relative">
+    <div className="relative" inert={inert}>
       <section
         data-testid="debug-panel"
         className="absolute inset-0 p-1 box-border overflow-auto mr-1"

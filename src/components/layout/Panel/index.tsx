@@ -41,6 +41,7 @@ export const LayoutPanelHeader = ({
       {onClose && (
         <ActionButton
           Element="button"
+          aria-label="Close"
           iconStart={{
             icon: 'close',
             iconClassName: '!text-current',
