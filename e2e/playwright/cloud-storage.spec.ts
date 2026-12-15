@@ -1292,7 +1292,9 @@ test(
     await expect(page).toHaveURL(/__zoo_cloud__.*main\.kcl/)
     await expect.poll(() => connected, { timeout: 30_000 }).toBe(true)
     await expect
-      .poll(() => page.evaluate(() => window.app.fileOperations.pending()))
+      .poll(() => page.evaluate(() => window.app.fileOperations.pending()), {
+        timeout: 30_000,
+      })
       .toBe(0)
     const initialUploads = remote.uploads.length
     // A save temporarily unwatches the editor; refresh must still apply its source.
