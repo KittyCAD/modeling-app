@@ -18,6 +18,7 @@ export const cloudProjectsExtension: Factory = defineFactory({
       enabled: true,
       token: auth.value?.token.value,
       accountId: auth.value?.user.value?.id || auth.value?.token.value,
+      organizationId: auth.value?.organization.current.value?.id,
     }))
     return {
       items: [
