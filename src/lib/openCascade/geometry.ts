@@ -281,8 +281,9 @@ export function buildProfileWire(
   return { normal, boundary, edges }
 }
 
-// Fixed-order quadrature loses accuracy on trimmed rational surfaces.
-// Integrate each spline span adaptively and include first moments for Measure.
+// Trimmed ellipsoids need adaptive integration in both spline directions.
+// Running it on every singly rational sweep also integrates all unrelated
+// faces of the solid on each boolean step.
 export function solidProperties(
   oc: OpenCascadeInstance,
   own: OwnHandle,
@@ -293,15 +294,28 @@ export function solidProperties(
     new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum.TopAbs_FACE)
   )
   for (; faces.More(); faces.Next()) {
-    const rational = withHandles((temp) => {
+    const ellipsoid = withHandles((temp) => {
       const face = temp(oc.TopoDS.Face(temp(faces.Current())))
       const surface = temp(new oc.BRepAdaptor_Surface(face))
-      return (
-        surface.GetType() === oc.GeomAbs_SurfaceType.GeomAbs_BSplineSurface &&
-        (surface.IsURational() || surface.IsVRational())
+      if (
+        surface.GetType() !== oc.GeomAbs_SurfaceType.GeomAbs_BSplineSurface ||
+        !surface.IsURational() ||
+        !surface.IsVRational()
       )
+        return false
+      const spline = temp(surface.BSpline())
+      if (!spline.IsUClosed() || spline.IsVClosed()) return false
+      // Each polar row of a sphere collapses to one point. Trimming the face
+      // leaves those rows intact on the underlying surface.
+      for (const v of [1, spline.NbVPoles()]) {
+        const pole = temp(spline.Pole(1, v))
+        for (let u = 2; u <= spline.NbUPoles(); u++)
+          if (pole.Distance(temp(spline.Pole(u, v))) > oc.Precision.Confusion())
+            return false
+      }
+      return true
     })
-    if (!rational) continue
+    if (!ellipsoid) continue
     const error = oc.BRepGProp.VolumePropertiesGK(
       shape,
       props,
