@@ -1,3 +1,4 @@
+import { Vector3 } from 'three'
 import type { ModelingCmd } from '@kittycad/lib'
 import type {
   OpenCascadeInstance,
@@ -283,9 +284,36 @@ export function selectRegion(
       const sides = cell.loops.map(circleSide)
       if (sides.every((side): side is number => side !== undefined))
         return sides[0] < 0 && sides.slice(1).every((s) => s > 0)
-      return (
-        touches(cell.face) && !cell.loops.some((loop) => touches(loop.wire))
+      if (!touches(cell.face)) return false
+      // OCCT classifies both adjacent faces as touching within Confusion.
+      // At a single straight edge the oriented tangent distinguishes the
+      // material side. Exact hits and ambiguous corners remain unselected.
+      const near = cell.loops.filter((loop) => touches(loop.wire))
+      if (!near.length) return true
+      const edges = near.flatMap((loop) =>
+        loop.edges.filter(({ edge }) => touches(edge))
       )
+      if (edges.length !== 1) return false
+      const edge = edges[0].edge
+      const curve = own(new oc.BRepAdaptor_Curve(edge))
+      if (curve.GetType() !== oc.GeomAbs_CurveType.GeomAbs_Line) return false
+      const a = own(curve.Value(curve.FirstParameter()))
+      const b = own(curve.Value(curve.LastParameter()))
+      const surface = own(new oc.BRepAdaptor_Surface(cell.face))
+      if (surface.GetType() !== oc.GeomAbs_SurfaceType.GeomAbs_Plane)
+        return false
+      const n = own(own(own(surface.Plane()).Axis()).Direction())
+      const direction = new Vector3(b.X() - a.X(), b.Y() - a.Y(), b.Z() - a.Z())
+      const delta = new Vector3(
+        point.X() - a.X(),
+        point.Y() - a.Y(),
+        point.Z() - a.Z()
+      )
+      const side = direction.cross(delta).dot(new Vector3(n.X(), n.Y(), n.Z()))
+      const reversed =
+        edge.Orientation() === oc.TopAbs_Orientation.TopAbs_REVERSED
+
+      return reversed ? side < 0 : side > 0
     })
     if (selected.length !== 1)
       return new Error(

@@ -702,11 +702,9 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
             cap,
             curve_id,
           }))
-        if (
-          source?.supportId &&
-          !faces.some((f) => f.cap === 'bottom') &&
-          groups.some((g) => g.info.face_id === source.supportId)
-        )
+        // A flush merge consumes the supporting face. Its ID still names
+        // the start cap in KCL history, even though it is no longer pickable.
+        if (source?.supportId && !faces.some((f) => f.cap === 'bottom'))
           faces.push({ face_id: source.supportId, cap: 'bottom' })
         return { type: cmd.type, data: { faces } }
       }

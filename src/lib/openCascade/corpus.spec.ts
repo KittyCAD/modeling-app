@@ -1257,6 +1257,33 @@ body = extrude(region(point = [0mm, 5mm], sketch = profile), length = 3mm)`)
   expectClosedTopology(result, 3, 2)
 })
 
+function splitRectangleAt(x: number) {
+  return `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  line(start = [0mm, 0mm], end = [8mm, 0mm])
+  line(start = [8mm, 0mm], end = [8mm, 4mm])
+  line(start = [8mm, 4mm], end = [0mm, 4mm])
+  line(start = [0mm, 4mm], end = [0mm, 0mm])
+  line(start = [3mm, 0mm], end = [3mm, 4mm])
+}
+body = extrude(region(point = [${x}mm, 2mm], sketch = profile), length = 2mm)`
+}
+
+it.each([
+  [2.99999999, 24],
+  [3.00000001, 40],
+])('selects the correct side of a shared line at x = %s', async (x, volume) => {
+  const result = await modelGeometry(splitRectangleAt(x))
+  expect(result.volume).toBeCloseTo(volume)
+  expectClosedTopology(result, 6, 12)
+})
+
+it('rejects a query exactly on the shared line', async () => {
+  await expect(modelGeometry(splitRectangleAt(3))).rejects.toThrow(
+    /strictly inside/
+  )
+})
+
 it('picks three regions of crossing circles and extrudes only their lens', async () => {
   const result = await modelGeometry(`@settings(kclVersion = 3.0)
 profile = sketch(on = XY) {
@@ -3456,5 +3483,29 @@ it.skipIf(!corpus).each([
     const result = await modelGeometry(edited)
     expect(result.volume).toBeCloseTo(1000)
     expectClosedTopology(result, 6, 12)
+  }
+)
+
+it.skipIf(!corpus)(
+  'extends and fillets the hook along its sweep end tangent',
+  async () => {
+    const code = await readFile(
+      path.join(
+        corpus!,
+        'corpus/modeling-app-sketch-v1-samples/shepherds-hook-bolt/main.kcl'
+      ),
+      'utf8'
+    )
+    const result = await modelGeometry(
+      code.split('// Create the threaded end')[0]
+    )
+    // The 12 mm hook ends at 150 degrees. Its tip extends 6 mm tangentially.
+    const angle = (150 * Math.PI) / 180
+    expect(postCenters(result)).toContainEqual([
+      Math.round(12 * Math.cos(angle) - 6 * Math.sin(angle)),
+      0,
+      Math.round(12 * Math.sin(angle) + 6 * Math.cos(angle)),
+    ])
+    expectClosedTopology(result, 7, 6)
   }
 )

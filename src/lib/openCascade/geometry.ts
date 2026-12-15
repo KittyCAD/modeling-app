@@ -1,5 +1,5 @@
 import { type Helix, helixWire } from '@src/lib/openCascade/helix'
-import { sweepPlacement } from '@src/lib/openCascade/sweep'
+import { sweepPlacement, sweepBinormal } from '@src/lib/openCascade/sweep'
 import { polynomialSection } from '@src/lib/openCascade/loft'
 import type { Matrix4 } from 'three'
 import type { Region } from '@src/lib/openCascade/regions'
@@ -724,6 +724,12 @@ export function buildBody(
       }
       return walls
     })
+    const capUp =
+      cmd.type === 'extrude'
+        ? plane.y_axis
+        : cmd.type === 'sweep' && cmd.relative_to && sections[1]
+          ? sweepBinormal(sections[1].plane)
+          : undefined
     // A cutter can divide one source segment into several selectable edges.
     const seen = new Set<string>()
     const mesh = tessellate(
@@ -741,11 +747,11 @@ export function buildBody(
           ...info,
           featureId: curves[0],
           sketchY:
-            cmd.type !== 'extrude'
-              ? undefined
-              : info.cap === 'none'
+            info.cap !== 'none'
+              ? capUp
+              : cmd.type === 'extrude'
                 ? { x: normal.X(), y: normal.Y(), z: normal.Z() }
-                : plane.y_axis,
+                : undefined,
         },
       }))
     )

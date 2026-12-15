@@ -4,6 +4,11 @@ import type { ModelingCmd } from '@kittycad/lib'
 import type { OpenCascadeInstance, TopoDS_Edge } from 'replicad-opencascadejs'
 import type { OwnHandle, SketchPlane } from '@src/lib/openCascade/geometry'
 
+// Keep the same binormal for section placement and sketches on sweep caps.
+export function sweepBinormal(path: SketchPlane) {
+  return new Vector3().crossVectors(path.y_axis, path.x_axis).normalize()
+}
+
 /** Place a planar section in the initial frame of its trajectory. MakePipe
  * transports that placement along the remaining edges. */
 export function sweepPlacement(
@@ -30,9 +35,7 @@ export function sweepPlacement(
   if (path && cmd.relative_to) {
     // Legacy planar sweeps align the section's Y axis to the negative
     // trajectory normal about the projected start of the path.
-    const binormal = new Vector3()
-      .crossVectors(path.y_axis, path.x_axis)
-      .normalize()
+    const binormal = sweepBinormal(path)
     const x = new Vector3().crossVectors(binormal, tangent).normalize()
     const angle = binormal.angleTo(new Vector3().copy(profile.y_axis))
     const anchor = start
