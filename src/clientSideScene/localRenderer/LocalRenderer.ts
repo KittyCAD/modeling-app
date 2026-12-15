@@ -244,7 +244,7 @@ export interface LocalRendererFailure {
 /** Camera intent when a model arrives; the first load also consumes the host's framing claim. */
 type CameraFraming =
   | { phase: 'initial-load'; reset: 'host-policy' | 'requested' }
-  | { phase: 'subsequent-loads'; reset: 'preserve' | 'requested' }
+  | { phase: 'preview' | 'subsequent-loads'; reset: 'preserve' | 'requested' }
 
 export interface LocalRendererProps {
   theme: ResolvedTheme
@@ -273,7 +273,6 @@ export class LocalRenderer {
     animation: Animation
   } | null = null
   private executionZoomRevision: number
-  private firstExecutionFitPending = true
   private pickingSuspendedForPreview = false
   private nativeFinalCaptureVersion: number | null = null
   private nativePreviewWorker: Worker | null = null
@@ -420,7 +419,6 @@ export class LocalRenderer {
           host.sceneInfra.camControls.cancelZoomToFit()
           this.executionZoomRevision =
             host.sceneInfra.camControls.zoomInteractionRevision
-          this.firstExecutionFitPending = true
           this.failedPreviewVersion = null
           this.nativeFinalExportFailed = false
           this.pickingSuspendedForPreview = false
@@ -1792,7 +1790,7 @@ export class LocalRenderer {
       if (this.drawnModel) this.drawnModel.visible = false
       this.gpu?.scene.add(model)
       this.updateAmbientOcclusionScale(new Box3().setFromObject(model))
-      this.fitCameraToModel()
+      this.frameCamera(true)?.catch(reportRejection)
       this.invalidateBaseRender()
       if (final) {
         this.loadedSceneGeneration = null
@@ -2095,7 +2093,7 @@ export class LocalRenderer {
     if (this.activeFilePath === this.host.filePath?.()) return
     this.activeFilePath = this.host.filePath?.()
     this.host.sceneInfra.camControls.cancelZoomToFit()
-    this.firstExecutionFitPending = true
+    this.cameraFraming = { phase: 'initial-load', reset: 'host-policy' }
     this.executionZoomRevision =
       this.host.sceneInfra.camControls.zoomInteractionRevision
     this.executionVersion += 1
@@ -2414,13 +2412,12 @@ export class LocalRenderer {
   ) {
     let framed = true
     try {
-      await this.resetCameraIfPending()
+      await this.frameCamera(false)
     } catch (error) {
       reportRejection(error)
       framed = false
     }
     if (isCurrent()) {
-      this.fitCameraToModel()
       this.loadedSceneGeneration = sceneGeneration
     }
     return framed
@@ -2438,44 +2435,39 @@ export class LocalRenderer {
     }
   }
 
-  /** Apply queued resets and consult the host only on this renderer's first successful scene load. */
-  private resetCameraIfPending() {
-    const framing = this.cameraFraming
-    const frameInitialModel =
-      framing.phase === 'initial-load' &&
+  private frameCamera(preview: boolean) {
+    const { phase, reset } = this.cameraFraming
+    const controls = this.host.sceneInfra.camControls
+    const initial =
+      phase === 'initial-load' &&
       (this.host.claimInitialCameraFrame?.() ?? true)
-    this.cameraFraming = { phase: 'subsequent-loads', reset: 'preserve' }
-    if (
-      framing.reset === 'requested' ||
-      (frameInitialModel && this.firstExecutionFitPending)
-    ) {
+    const autoFit =
+      (initial || phase === 'preview') &&
+      controls.zoomInteractionRevision === this.executionZoomRevision
+
+    this.cameraFraming = {
+      phase: preview && autoFit ? 'preview' : 'subsequent-loads',
+      reset: preview && reset === 'requested' ? 'requested' : 'preserve',
+    }
+    if (!preview && (reset === 'requested' || (autoFit && initial))) {
       return this.resetCamera()
     }
+    if (!autoFit) return
+    controls
+      .zoomToFit({
+        padding: 0.1,
+        duration: phase === 'preview' ? 100 : 0,
+        minScaleChange: phase === 'preview' ? 0.5 : 0,
+      })
+      .catch(reportRejection)
   }
 
   private resetCamera() {
+    this.host.sceneInfra.camControls.cancelZoomToFit()
     return resetCameraPosition({
       sceneInfra: this.host.sceneInfra,
       settingsActor: this.host.settingsActor,
     })
-  }
-
-  private fitCameraToModel() {
-    if (
-      this.host.sceneInfra.camControls.zoomInteractionRevision !==
-      this.executionZoomRevision
-    )
-      return
-    if (!this.getFitBounds()) return
-    const firstFit = this.firstExecutionFitPending
-    this.firstExecutionFitPending = false
-    this.host.sceneInfra.camControls
-      .zoomToFit({
-        padding: 0.1,
-        duration: firstFit ? 0 : 100,
-        minScaleChange: firstFit ? 0 : 0.5,
-      })
-      .catch(reportRejection)
   }
 }
 

@@ -1270,6 +1270,8 @@ export class CameraControls {
 
   /** Applies a view to the client camera as Camera::setView does in the engine. */
   private async setLocalCameraView(view: CameraViewState) {
+    this.zoomInteractionRevision += 1
+    this.cancelZoomToFit()
     this.lastPerspectiveFov = view.fov_y
     if (this.camera instanceof PerspectiveCamera) {
       this.camera.fov = view.fov_y
@@ -1346,8 +1348,17 @@ export class CameraControls {
           this.lastLocalFitDistance !== undefined &&
           Math.abs(endDistance - this.lastLocalFitDistance) <
             this.lastLocalFitDistance * minScaleChange
-        )
-          return
+        ) {
+          // A translation can move the model off screen without changing its size.
+          camera.updateMatrixWorld()
+          const center = target.clone().project(camera)
+          if (
+            Math.abs(center.x) <= 1 &&
+            Math.abs(center.y) <= 1 &&
+            Math.abs(center.z) <= 1
+          )
+            return
+        }
         this.lastLocalFitDistance = endDistance
         this.cancelFitTween?.()
         if (

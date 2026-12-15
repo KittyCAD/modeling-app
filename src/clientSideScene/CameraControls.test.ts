@@ -1495,6 +1495,13 @@ describe('local camera view restore', () => {
     world_coord_system: 'right_handed_up_z',
   })
 
+  it('takes over automatic framing when a saved view arrives during loading', async () => {
+    const controls = setup()
+    const revision = controls.zoomInteractionRevision
+    await controls.setCameraView(view(false))
+    expect(controls.zoomInteractionRevision).toBeGreaterThan(revision)
+  })
+
   it('restores a perspective view onto an orthographic camera', async () => {
     const controls = setup()
     controls.useOrthographicCamera()
@@ -1662,6 +1669,9 @@ describe('cumulative automatic fit threshold', () => {
       bounds.translate(new Vector3(1, 0, 0))
       await controls.zoomToFit({ padding: 0.1, minScaleChange: 0.5 })
       expect(controls.camera.position.equals(applied)).toBe(true)
+      bounds.translate(new Vector3(1000, 0, 0))
+      await controls.zoomToFit({ padding: 0.1, minScaleChange: 0.5 })
+      expect(controls.target.x).toBeCloseTo(1001)
     }
   )
 })

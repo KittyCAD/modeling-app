@@ -837,13 +837,6 @@ describe('local GLB loading', () => {
       expect(mesh.material).toBeInstanceOf(MeshStandardNodeMaterial)
       expect(mesh.material.metalness).toBe(0.3)
       expect(mesh.material.roughness).toBe(0.4)
-      expect(
-        f.manager.sceneInfra.camControls.zoomToFit
-      ).toHaveBeenCalledExactlyOnceWith({
-        padding: 0.1,
-        duration: 0,
-        minScaleChange: 0,
-      })
       expect(resetCameraPosition).toHaveBeenCalledExactlyOnceWith({
         sceneInfra: f.manager.sceneInfra,
         settingsActor: f.manager.systemDeps.settings,
@@ -892,6 +885,9 @@ describe('local GLB loading', () => {
       expect(reattached.renderer.isLoadedSceneCurrent()).toBe(true)
     )
     expect(resetCameraPosition).toHaveBeenCalledOnce()
+    expect(
+      reattached.manager.sceneInfra.camControls.zoomToFit
+    ).not.toHaveBeenCalled()
     expect(camera.position.toArray()).toEqual([10, 20, 30])
     reattached.renderer.resetCameraAfterModelLoad()
     expect(resetCameraPosition).toHaveBeenCalledTimes(2)
@@ -962,25 +958,20 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
-  it('honours manual zoom through final loading and resets takeover on the next execution', async () => {
+  it('honours manual zoom before the first preview and on subsequent edits', async () => {
     const f = fixture()
     f.manager.isExecutingSignal.value = true
     f.manager.sceneInfra.camControls.zoomInteractionRevision += 1
     f.done()
     await vi.waitFor(() => expect(f.state.currentModel).not.toBeNull())
+    expect(resetCameraPosition).not.toHaveBeenCalled()
     expect(f.manager.sceneInfra.camControls.zoomToFit).not.toHaveBeenCalled()
     f.manager.isExecutingSignal.value = true
     f.done()
     await vi.waitFor(() =>
       expect(f.onModelLoadSettled).toHaveBeenCalledTimes(2)
     )
-    expect(
-      f.manager.sceneInfra.camControls.zoomToFit
-    ).toHaveBeenCalledExactlyOnceWith({
-      padding: 0.1,
-      duration: 0,
-      minScaleChange: 0,
-    })
+    expect(f.manager.sceneInfra.camControls.zoomToFit).not.toHaveBeenCalled()
     f.renderer.dispose()
   })
 
