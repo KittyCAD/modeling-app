@@ -50,34 +50,60 @@ export function modifyBody(
         )
         return shell
       }
-      const ids =
+      // Edge identity is unordered, but the first side determines where OCCT measures length.
+      // Legacy ID-only commands use the same face order returned by get_all_edge_faces.
+      const selections =
         cmd.type === 'solid3d_cut_edges'
-          ? (cmd.edge_ids ?? [])
-          : (cmd.edges_references ?? []).map((ref) =>
-              topology.ids.get(entityReferenceKey({ type: 'edge', ...ref })!)
-            )
+          ? (cmd.edge_ids ?? []).map((edgeId) => ({
+              edgeId,
+              sides: topology.references.get(edgeId)?.side_faces,
+            }))
+          : (cmd.edges_references ?? []).map((ref) => ({
+              edgeId: topology.ids.get(
+                entityReferenceKey({ type: 'edge', ...ref })!
+              ),
+              sides: ref.side_faces,
+            }))
       const cut = cmd.cut_type
-      if (!ids.length) return new Error('Select an edge to cut')
+      if (!selections.length) return new Error('Select an edge to cut')
       if (!('fillet' in cut || 'chamfer' in cut))
         return new Error('Unsupported OpenCascade cut')
-      if (
-        'fillet' in cut
-          ? cut.fillet.second_length != null
-          : cut.chamfer.second_distance != null || cut.chamfer.angle != null
-      )
-        return new Error(
-          'Only constant-radius fillets and equal-distance chamfers are supported'
-        )
+      if ('fillet' in cut && cut.fillet.second_length != null)
+        return new Error('Only constant-radius fillets are supported')
       const size = 'fillet' in cut ? cut.fillet.radius : cut.chamfer.distance
-      if (!(size > 0)) return new Error('Edge cut size must be positive')
+      if (!Number.isFinite(size) || size <= 0)
+        return new Error('Edge cut size must be positive')
+      const chamfer = 'chamfer' in cut ? cut.chamfer : undefined
+      let second = chamfer?.second_distance
+      const angle = chamfer?.angle
+      if (angle != null) {
+        if (second != null)
+          return new Error('Specify either secondLength or angle')
+        const radians =
+          angle.value * (angle.unit === 'degrees' ? Math.PI / 180 : 1)
+        if (!(radians > 0 && radians < Math.PI / 2))
+          return new Error('Chamfer angle must be between 0 and 90 degrees')
+        // Zoo defines angle through the ratio of setbacks, including on non-perpendicular faces.
+        second = size * Math.tan(radians)
+      }
+      if (second != null && (!Number.isFinite(second) || second <= 0))
+        return new Error('Second chamfer length must be positive')
+      const bevel = chamfer
+        ? own(new oc.BRepFilletAPI_MakeChamfer(native.shape))
+        : undefined
       const builder =
-        'fillet' in cut
-          ? own(new oc.BRepFilletAPI_MakeFillet(native.shape))
-          : own(new oc.BRepFilletAPI_MakeChamfer(native.shape))
-      for (const [i, edgeId] of ids.entries()) {
+        bevel ?? own(new oc.BRepFilletAPI_MakeFillet(native.shape))
+      for (const [i, { edgeId, sides }] of selections.entries()) {
         const shape = edgeId && native.edges.get(edgeId)
         if (!shape) return new Error('Unknown OpenCascade cut edge')
-        builder.Add(size, own(oc.TopoDS.Edge(shape)))
+        const edge = own(oc.TopoDS.Edge(shape))
+        if (bevel && second != null) {
+          const faceId = sides?.[chamfer?.swap ? 1 : 0]
+          const face = faceId && native.faces.get(faceId)
+          if (!face)
+            return new Error('Missing reference face for OpenCascade chamfer')
+          bevel.Add(size, second, edge, own(oc.TopoDS.Face(face)))
+        } else builder.Add(size, edge)
         generated.push({
           shape,
           id:

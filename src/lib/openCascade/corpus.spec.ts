@@ -546,6 +546,14 @@ it.skipIf(!corpus).each([
     cuts: 1,
   },
   {
+    operation: 'two-distance chamfer by edge ID',
+    edit: `beveled = chamfer(box, tags = ${boxEdge}, length = 2mm, secondLength = 3mm)`,
+    volume: 970,
+    faces: 7,
+    edges: 15,
+    cuts: 1,
+  },
+  {
     operation: 'shell',
     edit: 'opened = shell(box, faces = [top], thickness = 1mm)',
     volume: 1000 - 8 * 8 * 9,
@@ -605,7 +613,7 @@ opened = shell(beveled, faces = [top], thickness = 0.5mm)`,
     else
       expect(graph.get(pick.object.userData.faceUuid)).toMatchObject({
         type: 'edgeCut',
-        subType: operation,
+        subType: operation === 'fillet' ? 'fillet' : 'chamfer',
       })
   }
 )
@@ -892,5 +900,61 @@ finished = chamfer(out[0], tags = ${boxEdge}, length = 1mm)`
     )
     expect(result.volume).toBeCloseTo(995 - 90 * Math.PI, 5)
     expectClosedTopology(result, 8, 17)
+  }
+)
+
+const wallTag = 'footprintRegion.tags.line1'
+it.skipIf(!corpus).each(
+  [
+    { option: 'secondLength = 3mm', second: 3 },
+    { option: 'angle = 30deg', second: 2 / Math.sqrt(3) },
+  ].flatMap(({ option, second }) => [
+    { option, first: 'wall', sides: [wallTag, 'top'], wall: 2, cap: second },
+    { option, first: 'cap', sides: ['top', wallTag], wall: second, cap: 2 },
+  ])
+)(
+  'applies length to the $first of the corpus box when chamfering with $option',
+  async ({ option, sides, wall, cap }) => {
+    const box = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples/box/main.kcl'),
+      'utf8'
+    )
+    const code =
+      box.replace('length = height)', 'length = height, tagEnd = $top)') +
+      `
+beveled = chamfer(box, edges = [{ sideFaces = [${sides.join(', ')}] }], length = 2mm, ${option})`
+    const result = await modelGeometry(code)
+    expectClosedTopology(result, 7, 15)
+    expect(result.volume).toBeCloseTo(1000 - 5 * wall * cap, 5)
+    // In the Y-up GLB the cap is at y=10 mm and the front wall is at z=5 mm.
+    const [hit] = new Raycaster(
+      new Vector3(0, 0.012, 0.007),
+      new Vector3(0, -1, -1).normalize()
+    ).intersectObjects(result.faces)
+    const faceId = hit.object.userData.faceUuid
+    expect(result.state.artifactGraph.get(faceId)).toMatchObject({
+      type: 'edgeCut',
+      subType: 'chamfer',
+    })
+    const brep =
+      result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+    const setbacks = []
+    for (const { index, uuid } of getBodyEdges(result.gltf)) {
+      const ref = result.references.get(uuid!)!
+      if (ref.type !== 'edge' || !ref.side_faces?.includes(faceId)) continue
+      const edge = brep.edges[index]
+      const points = sampleEdge(
+        edge,
+        brep.curves3D[edge.curve[0]],
+        brep.vertices
+      )
+      if (points instanceof Error) throw points
+      if (Math.abs(points[0].x - points[1].x) < 0.009) continue
+      setbacks.push([10 - points[0].y * 1000, 5 - points[0].z * 1000])
+    }
+    expect(setbacks.sort(([a], [b]) => a - b)).toEqual([
+      [expect.closeTo(0, 5), expect.closeTo(cap, 5)],
+      [expect.closeTo(wall, 5), expect.closeTo(0, 5)],
+    ])
   }
 )
