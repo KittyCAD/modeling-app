@@ -46,6 +46,7 @@ import {
   getOwningSweepForEdgeCut,
   getRegionSketchTagExprFromSourceSurface,
   getSettingsAnnotation,
+  getSketchSegmentName,
   getSketchSegmentNameFromSourceSurface,
   getVariableExprsFromSelection,
   isEnginePrimitiveSelection,
@@ -363,6 +364,8 @@ export async function getEngineRegionSelectionFromPoint(
 async function getEngineRegionSelectionFromSegments(
   regionEntityId: string,
   artifactGraph: ArtifactGraph,
+  ast: Node<Program>,
+  wasmInstance: ModuleType,
   engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
 ): Promise<EngineRegionSelection | null> {
   const regionInfo = await getResolvableIntersectionInfoForRegion(
@@ -373,6 +376,19 @@ async function getEngineRegionSelectionFromSegments(
 
   const sketchId = getSketchIdForRegionInfo(regionInfo, artifactGraph)
   if (!sketchId) return null
+  // A geometric intersection can only become region(segments = ...) when
+  // the sketch exposes each boundary segment by name. Otherwise use a point.
+  for (const id of new Set([
+    regionInfo.segment,
+    regionInfo.intersection_segment,
+  ])) {
+    const source = getOriginalSegmentArtifact(id, artifactGraph)
+    if (
+      !source ||
+      !getSketchSegmentName(ast, source.id, artifactGraph, wasmInstance)
+    )
+      return null
+  }
 
   return {
     type: 'engineRegion',
@@ -1951,6 +1967,8 @@ export async function getEventForQueryEntityTypeWithPoint(
     const regionSelection = await getEngineRegionSelectionFromSegments(
       entityRef.region_id,
       artifactGraph,
+      ast,
+      wasmInstance,
       engineCommandManager
     )
     if (regionSelection) {

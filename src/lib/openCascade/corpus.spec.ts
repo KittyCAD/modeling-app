@@ -3604,7 +3604,7 @@ it('enters the default XY plane and resolves a picked disk to its KCL circle for
     await send({ type: 'sketch_mode_disable' })
     const state = await run(`@settings(kclVersion = 3.0)
 profile = sketch(on = XY) {
-  circle(center = [0mm, 0mm], start = [10mm, 0mm])
+  rim = circle(center = [0mm, 0mm], start = [10mm, 0mm])
 }`)
     const files = await backend.exportModel({
       type: 'gltf',

@@ -3585,8 +3585,16 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
 
   test.each(['segments', 'point'])('selects region via %s', async (mode) => {
     const { instance } = await buildTheWorldAndNoEngineConnection()
-    const ast = assertParse('@settings(defaultLengthUnit = in)', instance)
-    const pathToNode = [['body', '']] as any
+    const code = `@settings(defaultLengthUnit = in, kclVersion = 3.0)
+profile = sketch(on = XY) {
+  rim = circle(center = [0in, 0in], start = [3in, 0in])
+}`
+    const ast = assertParse(code, instance)
+    const pathToNode = getNodePathFromSourceRange(ast, [
+      code.indexOf('circle('),
+      code.lastIndexOf(')') + 1,
+      0,
+    ])
     const codeRef = {
       range: [0, 0, 0] as SourceRange,
       pathToNode,
@@ -3626,10 +3634,10 @@ bodies = patternLinear3d(body001, instances = 3, distance = 10, axis = X)`
     ])
     const regionInfo = {
       segment: segment.id,
-      intersection_segment: 'segment-2',
-      intersection_index: 1,
-      intersection_count: 2,
-      curve_clockwise: true,
+      intersection_segment: segment.id,
+      intersection_index: 0,
+      intersection_count: 1,
+      curve_clockwise: false,
     }
     const engineCommandManager = {
       sendSceneCommand: vi.fn(async (event: any) => {
