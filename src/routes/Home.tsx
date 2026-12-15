@@ -1,3 +1,4 @@
+import { HomeWorkspace } from '@src/lib/workspaces/WorkspaceHost'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
@@ -688,234 +689,238 @@ const Home = () => {
       data-native-file-menu={nativeFileMenuCreated}
     >
       <HomeAppHeader registry={registry} />
-      <div className="overflow-y-auto max-lg:grid-rows-[auto_auto_max-content] [@media(max-height:640px)]:lg:grid-rows-[auto_max-content] self-stretch w-full flex-1 home-layout max-w-4xl lg:max-w-5xl xl:max-w-7xl px-4 mx-auto mt-8 lg:mt-24 lg:px-0">
-        <aside
-          data-testid="home-sidebar"
-          className="grid sm:grid-cols-2 lg:row-span-2 lg:mb-12 lg:flex flex-col justify-between"
-        >
-          <ul className="flex flex-col">
-            {needsToOnboard(onboardingStatus) && (
-              <li className="flex group">
-                <ActionButton
-                  Element="button"
-                  onClick={() => {
-                    void acceptOnboarding({
-                      app,
-                      onboardingStatus,
-                      navigate,
-                    }).catch(reportOnboardingStartFailure)
-                  }}
-                  className={`${sidebarButtonClasses} !text-primary flex-1`}
-                  iconStart={{
-                    icon: 'play',
-                    bgClassName: '!bg-primary rounded-sm',
-                    iconClassName: '!text-white',
-                  }}
-                  data-testid="home-tutorial-button"
-                >
-                  {onboardingStatus === '' ? 'Start' : 'Continue'} tutorial
-                </ActionButton>
-                <ActionButton
-                  Element="button"
-                  onClick={() => onDismissOnboardingInvite(settingsActor)}
-                  className={`${sidebarButtonClasses} hidden group-hover:flex flex-none ml-auto`}
-                  iconStart={{
-                    icon: 'close',
-                    bgClassName: '!bg-transparent rounded-sm',
-                  }}
-                  data-testid="onboarding-dismiss"
-                >
-                  <Tooltip>Dismiss tutorial</Tooltip>
-                </ActionButton>
-              </li>
-            )}
-            <li className="contents">
-              <ActionButton
-                Element="button"
-                onClick={openCreateProjectCommand}
-                className={sidebarButtonClasses}
-                iconStart={{
-                  icon: 'plus',
-                  bgClassName: '!bg-transparent rounded-sm',
-                }}
-                data-testid="home-new-file"
-              >
-                Create project
-              </ActionButton>
-            </li>
-            {projectLibraries.some(canCreateInLibrary) && (
+      <HomeWorkspace registry={registry}>
+        <div className="overflow-y-auto max-lg:grid-rows-[auto_auto_max-content] [@media(max-height:640px)]:lg:grid-rows-[auto_max-content] self-stretch w-full flex-1 home-layout max-w-4xl lg:max-w-5xl xl:max-w-7xl px-4 mx-auto mt-8 lg:mt-24 lg:px-0">
+          <aside
+            data-testid="home-sidebar"
+            className="grid sm:grid-cols-2 lg:row-span-2 lg:mb-12 lg:flex flex-col justify-between"
+          >
+            <ul className="flex flex-col">
+              {needsToOnboard(onboardingStatus) && (
+                <li className="flex group">
+                  <ActionButton
+                    Element="button"
+                    onClick={() => {
+                      void acceptOnboarding({
+                        app,
+                        onboardingStatus,
+                        navigate,
+                      }).catch(reportOnboardingStartFailure)
+                    }}
+                    className={`${sidebarButtonClasses} !text-primary flex-1`}
+                    iconStart={{
+                      icon: 'play',
+                      bgClassName: '!bg-primary rounded-sm',
+                      iconClassName: '!text-white',
+                    }}
+                    data-testid="home-tutorial-button"
+                  >
+                    {onboardingStatus === '' ? 'Start' : 'Continue'} tutorial
+                  </ActionButton>
+                  <ActionButton
+                    Element="button"
+                    onClick={() => onDismissOnboardingInvite(settingsActor)}
+                    className={`${sidebarButtonClasses} hidden group-hover:flex flex-none ml-auto`}
+                    iconStart={{
+                      icon: 'close',
+                      bgClassName: '!bg-transparent rounded-sm',
+                    }}
+                    data-testid="onboarding-dismiss"
+                  >
+                    <Tooltip>Dismiss tutorial</Tooltip>
+                  </ActionButton>
+                </li>
+              )}
               <li className="contents">
                 <ActionButton
                   Element="button"
-                  tabIndex={0}
-                  onClick={openImportProjectCommand}
+                  onClick={openCreateProjectCommand}
                   className={sidebarButtonClasses}
                   iconStart={{
-                    icon: 'importFolder',
+                    icon: 'plus',
                     bgClassName: '!bg-transparent rounded-sm',
                   }}
+                  data-testid="home-new-file"
                 >
-                  Import project
+                  Create project
                 </ActionButton>
               </li>
-            )}
-            <li className="contents">
-              <ActionButton
-                Element="button"
-                onClick={() =>
-                  selectCommand(commands, {
-                    groupId: 'application',
-                    name: 'create-a-sample',
-                    argDefaultValues: {
-                      source: 'kcl-samples',
-                      ...(selectedProjectLibrary
-                        ? {
-                            libraryId: selectedProjectLibrary.id,
-                          }
-                        : {}),
-                    },
-                  })
-                }
-                className={sidebarButtonClasses}
-                iconStart={{
-                  icon: 'importFile',
-                  bgClassName: '!bg-transparent rounded-sm',
-                }}
-                data-testid="home-create-from-sample"
-              >
-                Create from a sample
-              </ActionButton>
-            </li>
-          </ul>
-          <ul className="flex flex-col">
-            <li className="contents">
-              <Announcements token={apiToken} />
-            </li>
-            {homeSidebarItems
-              .filter((item) => item.isVisible?.() ?? true)
-              .map(({ id, Component }) => (
-                <li key={id} className="contents">
-                  <Component className={sidebarButtonClasses} />
+              {projectLibraries.some(canCreateInLibrary) && (
+                <li className="contents">
+                  <ActionButton
+                    Element="button"
+                    tabIndex={0}
+                    onClick={openImportProjectCommand}
+                    className={sidebarButtonClasses}
+                    iconStart={{
+                      icon: 'importFolder',
+                      bgClassName: '!bg-transparent rounded-sm',
+                    }}
+                  >
+                    Import project
+                  </ActionButton>
                 </li>
-              ))}
-            <li className="contents">
-              <ActionButton
-                Element="externalLink"
-                to={withSiteBaseURL('/account')}
-                onClick={openExternalBrowserIfDesktop(
-                  withSiteBaseURL('/account')
-                )}
-                className={sidebarButtonClasses}
-                iconStart={{
-                  icon: 'person',
-                  bgClassName: '!bg-transparent rounded-sm',
-                }}
-                data-testid="home-account"
-              >
-                View your account
-              </ActionButton>
-            </li>
-            <li className="contents">
-              <ActionButton
-                Element="externalLink"
-                to={withSiteBaseURL('/blog')}
-                onClick={openExternalBrowserIfDesktop(withSiteBaseURL('/blog'))}
-                className={sidebarButtonClasses}
-                iconStart={{
-                  icon: 'glasses',
-                  bgClassName: '!bg-transparent rounded-sm',
-                }}
-                data-testid="home-blog"
-              >
-                Read the Zoo blog
-              </ActionButton>
-            </li>
-          </ul>
-        </aside>
-        <HomeHeader
-          data-testid="home-header"
-          onRefresh={refreshProjectList}
-          isRefreshing={!projectsLoaded}
-          title={
-            selectedProjectLibrary
-              ? selectedProjectLibrary.title
-              : libraryId
-                ? 'Library not found'
-                : 'Project Libraries'
-          }
-          library={selectedProjectLibrary}
-          isOverview={!libraryId}
-          showLibraryBackLink={Boolean(selectedProjectLibrary)}
-          libraryMenu={
-            selectedProjectLibrary && (
-              <ProjectLibraryMenuSlot
-                library={selectedProjectLibrary}
-                projectLibraryTypes={projectLibraryTypes}
-              />
-            )
-          }
-          setQuery={setQuery}
-          sort={sort}
-          setSearchParams={setSearchParams}
-          readWriteProjectDir={readWriteProjectDir}
-          projectSearchKeybinding={projectSearchKeybinding}
-          libraryDetails={
-            selectedProjectLibrary && LibraryDetails ? (
-              <LibraryDetails
-                library={selectedProjectLibrary}
-                registry={registry}
-              />
-            ) : undefined
-          }
-          className="lg:col-start-2 lg:-col-end-1"
-        />
-        <div
-          className={`home-project-list min-h-0 lg:col-start-2 lg:-col-end-1 ${
-            selectedProjectLibrary &&
-            projectLibraryDrag.isLibraryDragOver(selectedProjectLibrary)
-              ? 'rounded-sm ring-2 ring-inset ring-primary/30'
-              : ''
-          }`}
-          {...(selectedProjectLibrary &&
-            projectLibraryDrag.getLibraryDropTargetProps(
+              )}
+              <li className="contents">
+                <ActionButton
+                  Element="button"
+                  onClick={() =>
+                    selectCommand(commands, {
+                      groupId: 'application',
+                      name: 'create-a-sample',
+                      argDefaultValues: {
+                        source: 'kcl-samples',
+                        ...(selectedProjectLibrary
+                          ? {
+                              libraryId: selectedProjectLibrary.id,
+                            }
+                          : {}),
+                      },
+                    })
+                  }
+                  className={sidebarButtonClasses}
+                  iconStart={{
+                    icon: 'importFile',
+                    bgClassName: '!bg-transparent rounded-sm',
+                  }}
+                  data-testid="home-create-from-sample"
+                >
+                  Create from a sample
+                </ActionButton>
+              </li>
+            </ul>
+            <ul className="flex flex-col">
+              <li className="contents">
+                <Announcements token={apiToken} />
+              </li>
+              {homeSidebarItems
+                .filter((item) => item.isVisible?.() ?? true)
+                .map(({ id, Component }) => (
+                  <li key={id} className="contents">
+                    <Component className={sidebarButtonClasses} />
+                  </li>
+                ))}
+              <li className="contents">
+                <ActionButton
+                  Element="externalLink"
+                  to={withSiteBaseURL('/account')}
+                  onClick={openExternalBrowserIfDesktop(
+                    withSiteBaseURL('/account')
+                  )}
+                  className={sidebarButtonClasses}
+                  iconStart={{
+                    icon: 'person',
+                    bgClassName: '!bg-transparent rounded-sm',
+                  }}
+                  data-testid="home-account"
+                >
+                  View your account
+                </ActionButton>
+              </li>
+              <li className="contents">
+                <ActionButton
+                  Element="externalLink"
+                  to={withSiteBaseURL('/blog')}
+                  onClick={openExternalBrowserIfDesktop(
+                    withSiteBaseURL('/blog')
+                  )}
+                  className={sidebarButtonClasses}
+                  iconStart={{
+                    icon: 'glasses',
+                    bgClassName: '!bg-transparent rounded-sm',
+                  }}
+                  data-testid="home-blog"
+                >
+                  Read the Zoo blog
+                </ActionButton>
+              </li>
+            </ul>
+          </aside>
+          <HomeHeader
+            data-testid="home-header"
+            onRefresh={refreshProjectList}
+            isRefreshing={!projectsLoaded}
+            title={
               selectedProjectLibrary
-            ))}
-        >
-          {libraryId ? (
-            <ProjectGrid
-              projectShellEnabled={projectShellEnabled}
-              searchResults={searchResults ?? []}
-              projects={scopedHomeProjectEntries}
-              projectsLoaded={projectsInitiallyLoaded}
-              query={query}
-              sort={sort}
-              projectStatuses={projectStatuses}
-              projectActions={homeProjectActions}
-              fileOperations={app.fileOperations}
-              onDuplicateToLibrary={duplicateProjectToLibrary}
-              projectLibraryEmptyTestId="project-library-empty"
-            />
-          ) : (
-            <ProjectLibraryOverview
-              projectShellEnabled={projectShellEnabled}
-              libraries={visibleLibraries}
-              searchResults={searchResults ?? []}
-              projects={scopedHomeProjectEntries}
-              projectsLoaded={projectsInitiallyLoaded}
-              settledLibraryIds={settledLibraryIds}
-              query={query}
-              sort={sort}
-              projectStatuses={projectStatuses}
-              projectActions={homeProjectActions}
-              fileOperations={app.fileOperations}
-              onDuplicateToLibrary={duplicateProjectToLibrary}
-              projectLibraryDrag={projectLibraryDrag}
-              projectLibraryTypes={projectLibraryTypes}
-              librarySections={librarySections}
-            />
-          )}
+                ? selectedProjectLibrary.title
+                : libraryId
+                  ? 'Library not found'
+                  : 'Project Libraries'
+            }
+            library={selectedProjectLibrary}
+            isOverview={!libraryId}
+            showLibraryBackLink={Boolean(selectedProjectLibrary)}
+            libraryMenu={
+              selectedProjectLibrary && (
+                <ProjectLibraryMenuSlot
+                  library={selectedProjectLibrary}
+                  projectLibraryTypes={projectLibraryTypes}
+                />
+              )
+            }
+            setQuery={setQuery}
+            sort={sort}
+            setSearchParams={setSearchParams}
+            readWriteProjectDir={readWriteProjectDir}
+            projectSearchKeybinding={projectSearchKeybinding}
+            libraryDetails={
+              selectedProjectLibrary && LibraryDetails ? (
+                <LibraryDetails
+                  library={selectedProjectLibrary}
+                  registry={registry}
+                />
+              ) : undefined
+            }
+            className="lg:col-start-2 lg:-col-end-1"
+          />
+          <div
+            className={`home-project-list min-h-0 lg:col-start-2 lg:-col-end-1 ${
+              selectedProjectLibrary &&
+              projectLibraryDrag.isLibraryDragOver(selectedProjectLibrary)
+                ? 'rounded-sm ring-2 ring-inset ring-primary/30'
+                : ''
+            }`}
+            {...(selectedProjectLibrary &&
+              projectLibraryDrag.getLibraryDropTargetProps(
+                selectedProjectLibrary
+              ))}
+          >
+            {libraryId ? (
+              <ProjectGrid
+                projectShellEnabled={projectShellEnabled}
+                searchResults={searchResults ?? []}
+                projects={scopedHomeProjectEntries}
+                projectsLoaded={projectsInitiallyLoaded}
+                query={query}
+                sort={sort}
+                projectStatuses={projectStatuses}
+                projectActions={homeProjectActions}
+                fileOperations={app.fileOperations}
+                onDuplicateToLibrary={duplicateProjectToLibrary}
+                projectLibraryEmptyTestId="project-library-empty"
+              />
+            ) : (
+              <ProjectLibraryOverview
+                projectShellEnabled={projectShellEnabled}
+                libraries={visibleLibraries}
+                searchResults={searchResults ?? []}
+                projects={scopedHomeProjectEntries}
+                projectsLoaded={projectsInitiallyLoaded}
+                settledLibraryIds={settledLibraryIds}
+                query={query}
+                sort={sort}
+                projectStatuses={projectStatuses}
+                projectActions={homeProjectActions}
+                fileOperations={app.fileOperations}
+                onDuplicateToLibrary={duplicateProjectToLibrary}
+                projectLibraryDrag={projectLibraryDrag}
+                projectLibraryTypes={projectLibraryTypes}
+                librarySections={librarySections}
+              />
+            )}
+          </div>
         </div>
-      </div>
+      </HomeWorkspace>
       <StatusBar
         globalItems={[
           ...(isDesktop() && machineApiEnabled ? [networkMachineStatus] : []),

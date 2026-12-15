@@ -37,7 +37,7 @@ import {
   type Mock,
 } from 'vitest'
 
-const environment = vi.hoisted(() => ({ projectShellEnabled: true }))
+const environment = vi.hoisted(() => ({ projectShellEnabled: false }))
 
 const fileOperations = {
   stat: vi.fn().mockResolvedValue({}),
@@ -210,7 +210,7 @@ function submitRenameProject() {
 
 describe('ProjectCard', () => {
   beforeEach(() => {
-    environment.projectShellEnabled = true
+    environment.projectShellEnabled = false
     vi.clearAllMocks()
     fileOperations.readFile.mockResolvedValue(new Uint8Array())
     createObjectURLMock = vi.fn(() => 'blob:thumbnail')
@@ -1182,7 +1182,7 @@ describe('ProjectCard', () => {
       enabled: true,
       shiftKey: false,
       local: true,
-      standalone: false,
+      standalone: true,
     },
     {
       name: 'flag-disabled Shift-click',
@@ -1212,14 +1212,13 @@ describe('ProjectCard', () => {
       } satisfies HomeProjectEntry
       const { projectActions } = renderProjectCard({ project })
       const link = screen.getByTestId('project-link')
-      if (enabled) {
+      if (enabled)
         expect(link).toHaveAttribute(
-          'title',
-          'Shift-click to open in the new project shell'
+          'href',
+          local
+            ? `${PATHS.LOCAL}/${encodeURIComponent('/projects/Bracket demo')}`
+            : `${PATHS.PROJECT}/${encodeURIComponent(cloudProject.remoteProjectId)}`
         )
-      } else {
-        expect(link).not.toHaveAttribute('title')
-      }
       fireEvent.click(link, { shiftKey })
       await waitFor(() =>
         expect(window.location.pathname).toBe(
@@ -1238,7 +1237,8 @@ describe('ProjectCard', () => {
     }
   )
 
-  test('Shift-click preserves disabled project cards', () => {
+  test('the workspace shell preserves disabled project cards', () => {
+    environment.projectShellEnabled = true
     window.history.replaceState({}, '', PATHS.HOME)
     const projectActions = createProjectActions({ canOpen: () => false })
     renderProjectCard({ projectActions })
