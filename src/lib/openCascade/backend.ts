@@ -18,6 +18,9 @@ class LocalCommands extends ConnectionManager {
     private readonly occt: ReturnType<typeof createOcctEngine>
   ) {
     super(deps)
+    // The native session is live when this manager is constructed. Modeling
+    // edits check started before re-executing the document in that session.
+    this.started = true
   }
   geometry?: Exclude<ReturnType<typeof exportGeometry>, Error>
   selected = new Set<string>()
@@ -25,7 +28,7 @@ class LocalCommands extends ConnectionManager {
     return true
   }
   override get isReady() {
-    return true
+    return this.started
   }
   override async sendSceneCommand(
     ...args: Parameters<ConnectionManager['sendSceneCommand']>
@@ -111,7 +114,10 @@ export const openBackend: LocalModelingBackend = async (settings, signal) => {
     manager,
     supportsFaceArea: true,
     engine,
-    dispose: engine.dispose,
+    dispose: () => {
+      manager.started = false
+      engine.dispose()
+    },
     exportModel: async (format) => {
       if (format.type !== 'gltf' || format.storage !== 'binary')
         return Promise.reject(

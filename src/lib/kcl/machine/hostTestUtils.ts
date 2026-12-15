@@ -7,7 +7,10 @@ import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type { LegacyProjectMetadata } from '@src/lib/project'
 import type { ScenePresentation } from '@src/lib/kcl/scene/connection'
-import type { MachineSceneResource } from '@src/lib/kcl/scene/open'
+import type {
+  LocalModelingBackend,
+  MachineSceneResource,
+} from '@src/lib/kcl/scene/open'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import {
   buildTheWorldAndNoEngineConnection,
@@ -73,8 +76,8 @@ async function commandEnvironment(
 }
 
 /** Open the real native runtime and modeling actors with an in-memory document.
- * Engine replies are synthetic: these tests cover editing ownership and UI routing,
- * not Zoo geometry or transport correctness. The returned disposer owns this world.
+ * By default the engine replies are synthetic. Tests can supply a local backend
+ * to exercise real geometry. The returned disposer owns the backend as well.
  */
 export async function openMachineTestView(
   presentation: ScenePresentation = 'streamed',
@@ -83,10 +86,12 @@ export async function openMachineTestView(
     sharedCommands,
     sourcePath = '/main.kcl',
     imports = {},
+    backend,
   }: {
     sharedCommands?: Awaited<ReturnType<typeof commandEnvironment>>
     sourcePath?: string
     imports?: Record<string, string>
+    backend?: Awaited<ReturnType<LocalModelingBackend>>
   } = {}
 ) {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
@@ -149,9 +154,10 @@ export async function openMachineTestView(
     vi.spyOn(world.engineCommandManager, 'geometryOnly', 'get').mockReturnValue(
       true
     )
+  const manager = backend?.manager ?? world.engineCommandManager
   const native = await createKclRuntime(
     Promise.resolve(world.instance),
-    {
+    backend?.engine ?? {
       engineSessionId: undefined,
       geometryOnly: presentation === 'local',
       startNewSession: async () => {},
@@ -190,7 +196,8 @@ export async function openMachineTestView(
         })
       },
     },
-    () => ({})
+    () => ({}),
+    backend?.exportModel
   )
   await native.execute({
     src: sourcePath,
@@ -200,11 +207,7 @@ export async function openMachineTestView(
       )
     ),
   })
-  const picking = createKclSceneSelection(
-    world.engineCommandManager,
-    world.sceneInfra,
-    native
-  )
+  const picking = createKclSceneSelection(manager, world.sceneInfra, native)
   picking.selection.setModel({ sceneId: Symbol(), executionId: Symbol() })
   const scene: MachineSceneResource = {
     ...view.resource,
@@ -213,7 +216,7 @@ export async function openMachineTestView(
     localHost: undefined,
     selection: picking.selection,
     machineInput: {
-      manager: world.engineCommandManager,
+      manager,
       handoffPicking: picking.handoff,
     },
     resize: async () => {},
@@ -222,7 +225,7 @@ export async function openMachineTestView(
     resume: () => {},
     applySettings: async () => {},
     dispose: async () => {},
-    commands: world.engineCommandManager,
+    commands: manager,
     preferences,
   }
   view.context.session.resource.value = scene
@@ -272,6 +275,7 @@ export async function openMachineTestView(
       if (!sharedCommands) await commandEnv.dispose()
       picking.dispose()
       await native.dispose()
+      backend?.dispose()
       preferences.dispose()
       view.dispose()
       world.kclManager.close()
