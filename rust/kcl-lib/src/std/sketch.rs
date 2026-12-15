@@ -113,7 +113,7 @@ impl FaceTag {
         args: &Args,
         must_be_planar: bool,
     ) -> Result<uuid::Uuid, KclError> {
-        match self {
+        let face = match self {
             FaceTag::Tag(t) => args.get_adjacent_face_to_tag(exec_state, t, must_be_planar).await,
             FaceTag::StartOrEnd(StartOrEnd::Start) => solid.start_cap_id.ok_or_else(|| {
                 KclError::new_type(KclErrorDetails::new(
@@ -127,7 +127,8 @@ impl FaceTag {
                     vec![args.source_range],
                 ))
             }),
-        }
+        }?;
+        super::faces::face_on_body(solid, face, args)
     }
 
     pub async fn get_face_id_from_tag(

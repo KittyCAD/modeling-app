@@ -100,17 +100,6 @@ function cutInsetPockets(
   return cut
 }
 
-/** A tag can name the source face or a face already local to this instance. */
-export function patternFaceResolver(body: Body) {
-  const copies = new Map<string, string | undefined>()
-  for (const { info } of body.mesh.groups) {
-    const source = info.patternSourceFaceId
-    if (source)
-      copies.set(source, copies.has(source) ? undefined : info.face_id)
-  }
-  return (id: string) => (body.mesh.native.faces.has(id) ? id : copies.get(id))
-}
-
 /** Build a replacement before releasing the previous shape. Failed edits leave the original selectable. */
 export function modifyBody(
   oc: OpenCascadeInstance,
@@ -146,28 +135,18 @@ export function modifyBody(
       }
       // Edge identity is unordered, but the first side determines where OCCT measures length.
       // Legacy ID-only commands use the same face order returned by get_all_edge_faces.
-      const resolve = patternFaceResolver(body)
-      const localFace = (id: string) => resolve(id) ?? id
       const selections =
         cmd.type === 'solid3d_cut_edges'
           ? (cmd.edge_ids ?? []).map((edgeId) => ({
               edgeId,
               sides: topology.references.get(edgeId)?.side_faces,
             }))
-          : (cmd.edges_references ?? []).map((ref) => {
-              const sides = ref.side_faces.map(localFace)
-              return {
-                edgeId: topology.ids.get(
-                  entityReferenceKey({
-                    type: 'edge',
-                    ...ref,
-                    side_faces: sides,
-                    end_faces: ref.end_faces?.map(localFace),
-                  })!
-                ),
-                sides,
-              }
-            })
+          : (cmd.edges_references ?? []).map((ref) => ({
+              edgeId: topology.ids.get(
+                entityReferenceKey({ type: 'edge', ...ref })!
+              ),
+              sides: ref.side_faces,
+            }))
       const cut = cmd.cut_type
       if (!selections.length) return new Error('Select an edge to cut')
       if (!('fillet' in cut || 'chamfer' in cut))

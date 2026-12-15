@@ -43,6 +43,9 @@ type NativeEngine = Pick<
   | 'trackExecution'
   | 'waitForAllModelingCommands'
 > & {
+  /** Map a feature's face to the current body. Omit for engines with shared
+   * IDs. Returning undefined rejects a missing or ambiguous reference. */
+  resolveFaceOnBody?: (bodyId: string, faceId: string) => string | undefined
   // Socket commands reply later. A local engine can return the encoded reply immediately.
   fireModelingCommandFromWasm: (
     ...args: Parameters<ConnectionManager['fireModelingCommandFromWasm']>

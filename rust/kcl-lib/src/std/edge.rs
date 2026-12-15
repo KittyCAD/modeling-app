@@ -914,6 +914,12 @@ async fn resolve_edge_specifiers_with_face_tags(
         end_face_groups.push(resolve_as_face_ids(value, solid, exec_state, args).await?);
     }
 
+    if let Some(solid) = solid {
+        for face in side_face_groups.iter_mut().chain(&mut end_face_groups).flatten() {
+            *face = super::faces::face_on_body(solid, *face, args)?;
+        }
+    }
+
     // Before computing all combinations, count them. If there would be too
     // many, generate a fatal error so that we don't get stuck doing large
     // work on pathological input.

@@ -46,11 +46,7 @@ import {
   booleanBodies,
   mergeFaceExtrusion,
 } from '@src/lib/openCascade/booleanBodies'
-import {
-  deleteFaces,
-  modifyBody,
-  patternFaceResolver,
-} from '@src/lib/openCascade/modifyBody'
+import { deleteFaces, modifyBody } from '@src/lib/openCascade/modifyBody'
 import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
 import { encode } from '@msgpack/msgpack'
 import type {
@@ -996,9 +992,8 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
   }
   return {
     sceneCommand,
-    resolvePatternFace(bodyId: string, faceId: string) {
-      const body = bodies.get(bodyId)
-      return body && patternFaceResolver(body)(faceId)
+    resolveFaceOnBody(bodyId: string, faceId: string) {
+      return bodies.get(bodyId)?.mesh.topology.resolveFace(faceId)
     },
     dispose,
     get hasSketchGeometry() {

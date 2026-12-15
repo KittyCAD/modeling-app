@@ -480,6 +480,30 @@ row = patternLinear3d(posts[0], instances = 2, distance = 6mm, axis = X)`,
   }
 }, 15000)
 
+function boxProfile(anonymous = false) {
+  return `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+outline = sketch(on = XY) {
+  bottom = line(start = [0, 0], end = [4, 0])
+  ${anonymous ? '' : 'right = '}line(start = [4, 0], end = [4, 4])
+  top = line(start = [4, 4], end = [0, 4])
+  left = line(start = [0, 4], end = [0, 0])
+}
+hidden = hide(outline)
+base = region(segments = [outline.bottom])`
+}
+
+function clipCorner(code: string) {
+  return code
+    .replace(
+      'line(start = [4, 0], end = [4, 4])',
+      'line(start = [4, 0], end = [4, 3])'
+    )
+    .replace(
+      'top = line(start = [4, 4]',
+      'corner = line(start = [4, 3], end = [3, 4])\n  top = line(start = [3, 4]'
+    )
+}
+
 it.each(['wall', 'cap', 'rotated wall'])(
   'keeps a pattern sketch on the picked %s after clipping a corner',
   async (side) => {
@@ -488,14 +512,7 @@ it.each(['wall', 'cap', 'rotated wall'])(
       createTestSettings(),
       new AbortController().signal
     )
-    const code = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
-outline = sketch(on = XY) {
-  bottom = line(start = [0, 0], end = [4, 0])
-  ${rotated ? '' : 'right = '}line(start = [4, 0], end = [4, 4])
-  top = line(start = [4, 4], end = [0, 4])
-  left = line(start = [0, 4], end = [0, 0])
-}
-base = region(segments = [outline.bottom])
+    const code = `${boxProfile(rotated)}
 block = extrude(base, length = 3mm)
 row = ${rotated ? 'patternCircular3d(block, instances = 2, axis = Z, center = [10, 0, 0])' : 'patternLinear3d(block, instances = 3, distance = 10mm, axis = X)'}`
     const view = await openMachineTestView('local', code, { backend })
@@ -547,15 +564,7 @@ row = ${rotated ? 'patternCircular3d(block, instances = 2, axis = Z, center = [1
             ')'
         )
       expect(model.code).toContain('sketch001 = sketch(on = face001)')
-      const changed = model.code
-        .replace(
-          'line(start = [4, 0], end = [4, 4])',
-          'line(start = [4, 0], end = [4, 3])'
-        )
-        .replace(
-          'top = line(start = [4, 4]',
-          'corner = line(start = [4, 3], end = [3, 4])\n  top = line(start = [3, 4]'
-        )
+      const changed = clipCorner(model.code)
       await view.native.execute({
         src: '/main.kcl',
         files: new Map([['/main.kcl', new TextEncoder().encode(changed)]]),
@@ -576,6 +585,154 @@ row = ${rotated ? 'patternCircular3d(block, instances = 2, axis = Z, center = [1
       expect(picked.selection.engineTopologyFallback?.primitiveIndex).not.toBe(
         selection.engineTopologyFallback?.primitiveIndex
       )
+    } finally {
+      await view.dispose()
+    }
+  },
+  15000
+)
+
+it.each([
+  { name: 'boss', rotated: false, distance: 2 },
+  { name: 'hole', rotated: false, distance: -5 },
+  { name: 'boss', rotated: true, distance: 2 },
+  { name: 'hole', rotated: true, distance: -5 },
+])(
+  'merges a pattern feature ($name, rotated $rotated) only into its picked copy',
+  async ({ rotated, distance }) => {
+    const backend = await openBackend(
+      createTestSettings(),
+      new AbortController().signal
+    )
+    const code = `${boxProfile()}
+block = extrude(base, length = 3mm, tagEnd = $lid)
+row = ${rotated ? 'patternCircular3d(block, instances = 4, axis = Z, center = [10, 0, 0])' : 'patternLinear3d(block, instances = 3, distance = 10mm, axis = X)'}
+support = ${rotated ? 'faceOf(row[2], face = base.tags.right)' : 'faceOf(row[1], face = block.faces.lid)'}
+detail = sketch(on = support) {
+  rim = circle(center = ${rotated ? '[2, 1.5]' : '[12, 2]'}, start = ${rotated ? '[2.5, 1.5]' : '[12.5, 2]'})
+}`
+    const view = await openMachineTestView('local', code, { backend })
+    try {
+      const { model, rust, actor } = view.owner
+      const initial = await exportScene(view)
+      const regions = initial.userData.KITTYCAD!.regions!
+      expect(regions).toHaveLength(1)
+      const wasmInstance = await model.wasmInstancePromise
+      const pick = await getEventForQueryEntityTypeWithPoint(
+        { reference: { type: 'region', region_id: regions[0].regionId! } },
+        {
+          engineCommandManager: backend.manager,
+          kclManager: model,
+          rustContext: rust,
+          wasmInstance,
+        }
+      )
+      assert(
+        pick?.type === 'Set selection' &&
+          pick.data.selectionType === 'engineRegionSelection'
+      )
+      const revision = view.native.executionRevision.peek()
+      const length = await getKclCommandValue(
+        distance + 'mm',
+        wasmInstance,
+        rust
+      )
+      actor.send({
+        type: 'Extrude',
+        data: {
+          sketches: {
+            graphSelections: [],
+            otherSelections: [pick.data.selection],
+          },
+          length,
+        },
+      })
+      await vi.waitFor(
+        () =>
+          expect(view.native.executionRevision.peek()).toBeGreaterThan(
+            revision
+          ),
+        { timeout: 4000 }
+      )
+      expect(
+        view.native.failed.peek(),
+        JSON.stringify(view.native.state.peek().issues)
+      ).toBe(false)
+      expect(model.code).toContain('region(segments = [detail.rim])')
+      expect(model.code).not.toContain('faceId(')
+      // Probe the same point in each instance's local frame. The chosen
+      // copy gains a 2 mm boss or a clear opening. All siblings stay flush.
+      function checkFeature(scene: KITTYCAD_GLTF) {
+        const count = rotated ? 4 : 3
+        const selected = rotated ? 2 : 1
+        const brep =
+          scene.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+        expect(brep.shells).toHaveLength(count)
+        for (let i = 0; i < count; i++) {
+          const angle = (i * Math.PI) / 2
+          const normal = rotated
+            ? new Vector3(Math.cos(angle), 0, -Math.sin(angle))
+            : new Vector3(0, 1, 0)
+          const center = rotated
+            ? new Vector3(4 - 10, 1.5, -2)
+                .applyAxisAngle(new Vector3(0, 1, 0), angle)
+                .add(new Vector3(10, 0, 0))
+            : new Vector3(2 + 10 * i, 3, -2)
+          const ray = new Raycaster(
+            center.addScaledVector(normal, 3).multiplyScalar(0.001),
+            normal.negate(),
+            0,
+            0.008
+          )
+          const hits = ray.intersectObject(scene.scene, true)
+          if (i === selected && distance < 0) expect(hits).toHaveLength(0)
+          else
+            expect(hits[0]?.distance * 1000).toBeCloseTo(
+              i === selected ? 1 : 3,
+              4
+            )
+        }
+      }
+      checkFeature(await exportScene(view))
+      const followUp =
+        model.code +
+        `
+nextSupport = faceOf(extrude001, face = base.tags.right)
+nextPlane = planeOf(extrude001, face = base.tags.right)
+`
+      const changed = clipCorner(followUp)
+      await view.native.execute({
+        src: '/main.kcl',
+        files: new Map([['/main.kcl', new TextEncoder().encode(changed)]]),
+      })
+      expect(
+        view.native.failed.peek(),
+        JSON.stringify(view.native.state.peek().issues)
+      ).toBe(false)
+      const replay = await exportScene(view)
+      checkFeature(replay)
+      const { nextSupport, extrude001, nextPlane } =
+        view.native.state.peek().variables
+      assert(nextPlane?.type === 'Plane')
+      expect(nextPlane.value.origin.x).toBeCloseTo(rotated ? 16 : 14)
+      assert(nextSupport?.type === 'Face' && extrude001?.type === 'Solid')
+      const { selection } = await pickEntity(view, nextSupport.value.id)
+      expect(selection.engineTopologyFallback?.parentId).toBe(
+        extrude001.value.id
+      )
+      const brep =
+        replay.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+      const rims = getBodyEdges(replay).filter(
+        ({ index }) => brep.edges[index].closed
+      )
+      expect(rims).toHaveLength(2)
+      for (const { uuid } of rims) {
+        assert(uuid)
+        const rim = await pickEntity(view, uuid)
+        expect(rim.selection.engineTopologyFallback?.parentId).toBe(
+          extrude001.value.id
+        )
+      }
     } finally {
       await view.dispose()
     }

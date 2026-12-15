@@ -76,6 +76,9 @@ export function tessellate(
     const indices: number[] = []
     const groups = []
     const faceShapes = new Map<string, TopoDS_Shape>()
+    // Rebuild the inverse of the picker's source_face_id with the native
+    // shape. Merges can reorder or remove faces without changing the body ID.
+    const sourceFaces = new Map<string, string | undefined>()
     const boundaries = createEdgeTopology(oc, own, baseEdges)
     for (; faces.More(); faces.Next()) {
       const shape = own(faces.Current())
@@ -90,6 +93,12 @@ export function tessellate(
         if (!info)
           return new Error('Face missing from OpenCascade operation history')
         faceShapes.set(info.face_id, shape)
+        const source = info.patternSourceFaceId
+        if (source)
+          sourceFaces.set(
+            source,
+            sourceFaces.has(source) ? undefined : info.face_id
+          )
         const first = indices.length
         const face = own(oc.TopoDS.Face(shape))
         const location = own(new oc.TopLoc_Location())
@@ -180,7 +189,13 @@ export function tessellate(
     return {
       native,
       groups,
-      topology: boundaryData,
+      topology: {
+        ...boundaryData,
+        resolveFace(id: string) {
+          if (native.faces.has(id)) return id
+          return sourceFaces.get(id)
+        },
+      },
       positions: new Float32Array(positions),
       normals: new Float32Array(normals),
       indices: new Uint32Array(indices),

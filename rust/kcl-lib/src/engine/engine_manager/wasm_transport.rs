@@ -30,8 +30,8 @@ extern "C" {
     #[wasm_bindgen(method, getter, js_name = geometryOnly)]
     pub fn geometry_only(this: &EngineCommandManager) -> bool;
 
-    #[wasm_bindgen(method, getter, js_name = resolvePatternFace)]
-    fn resolve_pattern_face(this: &EngineCommandManager) -> Option<js_sys::Function>;
+    #[wasm_bindgen(method, getter, js_name = resolveFaceOnBody)]
+    fn resolve_face_on_body(this: &EngineCommandManager) -> Option<js_sys::Function>;
 
     #[wasm_bindgen(method, getter, js_name = engineSessionId)]
     fn engine_session_id(this: &EngineCommandManager) -> Option<String>;
@@ -196,8 +196,8 @@ impl EngineTransport for WasmTransport {
         self.manager.engine_session_id()
     }
 
-    fn pattern_face(&self, body: Uuid, face: Uuid) -> Option<Uuid> {
-        let Some(resolve) = self.manager.resolve_pattern_face() else {
+    fn face_on_body(&self, body: Uuid, face: Uuid) -> Option<Uuid> {
+        let Some(resolve) = self.manager.resolve_face_on_body() else {
             return Some(face);
         };
         let id = resolve

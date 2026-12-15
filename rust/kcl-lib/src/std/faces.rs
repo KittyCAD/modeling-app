@@ -51,10 +51,28 @@ impl FaceSpecifier {
                         vec![args.source_range],
                     ))
                 })?;
-                args.get_adjacent_face_to_tag(exec_state, tag_id, must_be_planar).await
+                let face = args
+                    .get_adjacent_face_to_tag(exec_state, tag_id, must_be_planar)
+                    .await?;
+                face_on_body(solid, face, args)
             }
         }
     }
+}
+
+/// A tag identifies a generating feature. Resolve it in the target body before
+/// constructing a Face or sending any command that consumes concrete face IDs.
+/// A merged feature can keep the engine body while replacing the KCL solid.
+pub(super) fn face_on_body(solid: &Solid, face: Uuid, args: &Args) -> Result<Uuid, KclError> {
+    if args.ctx.is_mock() {
+        return Ok(face);
+    }
+    args.ctx.engine.transport.face_on_body(solid.id, face).ok_or_else(|| {
+        KclError::new_semantic(KclErrorDetails::new(
+            "Could not uniquely identify the selected face on this body".to_owned(),
+            vec![args.source_range],
+        ))
+    })
 }
 
 /// Face of a given solid.
@@ -80,20 +98,6 @@ pub(super) async fn make_face(
         )));
     };
     let extrude_plane_id = face.face_id(&solid, exec_state, args, true).await?;
-    let extrude_plane_id = if solid.pattern_source_artifact_id.is_some() && !args.ctx.no_engine_commands().await {
-        args.ctx
-            .engine
-            .transport
-            .pattern_face(solid.id, extrude_plane_id)
-            .ok_or_else(|| {
-                KclError::new_semantic(KclErrorDetails::new(
-                    "Could not uniquely identify the selected face on this pattern copy".to_owned(),
-                    vec![args.source_range],
-                ))
-            })?
-    } else {
-        extrude_plane_id
-    };
     let sketch = solid.sketch().ok_or_else(|| {
         KclError::new_type(crate::errors::KclErrorDetails::new(
             "This solid was created without a sketch, so its face axes are unavailable.".to_owned(),
