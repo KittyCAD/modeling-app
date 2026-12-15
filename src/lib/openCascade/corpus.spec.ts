@@ -3664,3 +3664,29 @@ profile = sketch(on = XY) {
     backend.dispose()
   }
 })
+
+it('keeps both circles and three selectable regions when constraints give them a shared start', async () => {
+  const { gltf, state } =
+    await modelGeometry(`@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+sketch001 = sketch(on = XY) {
+  circle1 = circle(start = [var 3.6mm, var 1.64mm], center = [var 0mm, var 0mm])
+  coincident([circle1.center, ORIGIN])
+  circle2 = circle(start = [var 3.6mm, var 1.64mm], center = [var 3.95mm, var 0mm])
+  horizontal([circle2.center, ORIGIN])
+  coincident([circle2.center, circle1])
+  coincident([circle2.start, circle1.start])
+}`)
+  expect(gltf.userData.KITTYCAD!.sketches).toHaveLength(2)
+  const meshes = createRegionMeshes(gltf, state.artifactGraph)
+  expect(meshes).toHaveLength(3)
+  const picks = [-1, 3, 5].map((x) => {
+    const hits = new Raycaster(
+      new Vector3(x / 1000, 1, 0.0002),
+      new Vector3(0, -1, 0)
+    ).intersectObjects(meshes)
+    expect(hits).toHaveLength(1)
+    return hits[0].object.userData.faceUuid
+  })
+  expect(new Set(picks).size).toBe(3)
+})

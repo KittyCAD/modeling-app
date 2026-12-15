@@ -300,11 +300,22 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
       }
       case 'extend_path': {
         const path = paths.get(cmd.path)
-        if (path) path.cells = undefined
-        const contour = path?.contours.at(-1)
-        const s = cmd.segment
-        if (!contour || contour.circle)
+        let contour = path?.contours.at(-1)
+        if (!path || !contour)
           return new Error('Unsupported OpenCascade contour')
+        path.cells = undefined
+        // KCL skips the pen move when consecutive segments share an endpoint.
+        // A full turn needs its own wire and leaves the pen where it started.
+        const continueAtPen = (previous: Contour) => {
+          const next: Contour = {
+            points: [previous.points.at(-1)!],
+            segments: [],
+          }
+          path.contours.push(next)
+          return next
+        }
+        if (contour.circle) contour = continueAtPen(contour)
+        const s = cmd.segment
         if (s.type === 'line' && s.end.z === 0) {
           const pen = contour.points.at(-1)!
           contour.points.push(
@@ -339,10 +350,8 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           const start = radians(s.start),
             end = radians(s.end)
           const span = end - start
-          if (
-            !contour.segments.length &&
-            Math.abs(Math.abs(span) - 2 * Math.PI) < 1e-8
-          ) {
+          if (Math.abs(Math.abs(span) - 2 * Math.PI) < 1e-8) {
+            if (contour.segments.length) contour = continueAtPen(contour)
             contour.circle = { type: 'circle', ...s.center, radius: s.radius }
           } else {
             const point = (angle: number) => ({
