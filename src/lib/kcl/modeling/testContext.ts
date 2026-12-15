@@ -90,6 +90,9 @@ export function modelingTestContext(
   const context: ModelingViewContext = {
     settings,
     behavior: { presentation: signal(undefined), error: signal(undefined) },
+    get behaviorError() {
+      return context.behavior.error
+    },
     selection: createActiveSelection(
       () => context.interactions.active.value?.selection
     ),
@@ -154,6 +157,12 @@ export function modelingTestContext(
 export function modelingBehaviorTestContext(context: ModelingViewContext) {
   return {
     editor: context.executor.editor,
+    view: {
+      id: Symbol(),
+      editor: context.executor.editor,
+      element: signal<HTMLElement | undefined>(),
+      codeView: signal<undefined>(),
+    },
     scene: context.session.resource,
     sourceRunning: computed(() => context.executor.output.value.running),
     settings: context.settings,

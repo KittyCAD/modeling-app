@@ -619,7 +619,8 @@ async fn unparse_test(test: &Test) {
         })
     }));
 
-    // Check all the rest of the files in the directory.
+    // Unversioned imports inherit the entry point's block grammar.
+    let entry_version = crate::execution::computed_kcl_version(&ast);
     let kcl_files = crate::unparser::walk_dir(&test.input_dir).await.unwrap();
     // Filter out the entry point file.
     let kcl_files = kcl_files.into_iter().filter(|f| f != &test.entry_point);
@@ -631,8 +632,14 @@ async fn unparse_test(test: &Test) {
             let snap_path = Path::new("..").join(&test.output_dir);
             tokio::spawn(async move {
                 let contents = tokio::fs::read_to_string(&file).await.unwrap();
-                let program = crate::Program::parse_no_errs(&contents).unwrap();
-                let recast = program.recast_with_options(&Default::default());
+                let (_, module, _) = crate::parsing::parse_module_syntax(
+                    &contents,
+                    ModuleId::default(),
+                    Default::default(),
+                    crate::parsing::VersionedSyntaxPolicy::LocalModule(entry_version),
+                )
+                .unwrap();
+                let recast = module.recast_top(&Default::default(), 0);
 
                 catch_unwind(AssertUnwindSafe(|| {
                     let mut settings = insta::Settings::clone_current();
@@ -10540,3 +10547,49 @@ mod extrude_nested_pattern {
         super::execute(TEST_NAME).await
     }
 }
+
+macro_rules! block_simulation {
+    ($name:ident) => {
+        mod $name {
+            #[test]
+            fn parse() {
+                super::parse(stringify!($name));
+            }
+
+            #[tokio::test(flavor = "multi_thread")]
+            async fn unparse() {
+                super::unparse(stringify!($name)).await;
+            }
+
+            #[tokio::test(flavor = "multi_thread")]
+            async fn kcl_test_execute() {
+                super::execute(stringify!($name)).await;
+            }
+        }
+    };
+}
+
+block_simulation!(kcl4_blocks_transport);
+block_simulation!(kcl4_blocks_comments_before_body);
+block_simulation!(kcl4_blocks_parent_function);
+block_simulation!(kcl4_blocks_ignored_return);
+block_simulation!(kcl4_blocks_no_exact_parameter);
+block_simulation!(kcl4_blocks_parameter_default);
+block_simulation!(kcl4_blocks_duplicate_named);
+block_simulation!(kcl4_blocks_duplicate_receiver);
+block_simulation!(kcl4_blocks_duplicate_pipe);
+block_simulation!(kcl4_blocks_reserved_helper_locals);
+block_simulation!(kcl4_blocks_reserved_forwarded);
+block_simulation!(kcl4_blocks_missing_parameter);
+block_simulation!(kcl4_blocks_wrong_type);
+block_simulation!(kcl4_blocks_source_location);
+block_simulation!(kcl4_blocks_sketch_var_policy);
+block_simulation!(kcl4_blocks_import_version_mismatch);
+block_simulation!(kcl4_blocks_snapshot);
+block_simulation!(kcl4_blocks_type_version);
+block_simulation!(kcl4_blocks_missing_on);
+block_simulation!(kcl4_blocks_missing_body);
+block_simulation!(kcl4_blocks_pipe_explicit);
+block_simulation!(kcl4_blocks_pipe_implicit);
+block_simulation!(kcl4_blocks_pipe_local);
+block_simulation!(pipe_callback_kcl3);

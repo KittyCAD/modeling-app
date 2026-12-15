@@ -464,12 +464,19 @@ fn render_function_page(function: &FnData, example_name: &str, kcl_std: &ModData
         })
         .collect::<Vec<_>>();
 
+    // Before KCL 4, sketch was already available as a language construct.
+    let added_in = if function.qual_name == "std::sketch::sketch" {
+        None
+    } else {
+        function.properties.added_in.as_ref().map(ToString::to_string)
+    };
+
     let data = json!({
         "name": function.preferred_name,
         "module": mod_name_std(&function.module_name),
         "summary": function.summary.clone(),
         "description": function.description.clone(),
-        "added_in": function.properties.added_in.as_ref().map(ToString::to_string),
+        "added_in": added_in,
         "deprecated": function.properties.deprecated,
         "deprecated_since": function.properties.deprecated_since.as_ref().map(ToString::to_string),
         "experimental": function.properties.experimental,
