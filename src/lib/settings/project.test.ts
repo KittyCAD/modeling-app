@@ -56,6 +56,44 @@ async function setup() {
 }
 const target = { name: 'Part', path: '/projects/part', readWriteAccess: true }
 
+it('logs a project load failure before replaying queued edits', async () => {
+  const actor = await setup()
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  vi.spyOn(settingsUtils, 'loadAndValidateSettings').mockRejectedValueOnce(
+    'Invalid TOML with private project data'
+  )
+  actor.send({ type: 'load.project', project: target })
+  actor.send({
+    type: 'set.modeling.defaultUnit',
+    data: { level: 'user', value: 'in' },
+  })
+  await waitFor(actor, (state) => state.matches('idle'))
+
+  expect(log).toHaveBeenCalledExactlyOnceWith('Error loading project settings')
+  expect(log).toHaveBeenCalledBefore(vi.mocked(settingsUtils.saveSettings))
+  expect(actor.getSnapshot().context.modeling.defaultUnit.user).toBe('in')
+  expect(actor.getSnapshot().context.deferredEvents).toEqual([])
+})
+
+it('keeps cancelled project loads quiet', async () => {
+  const actor = await setup()
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+  const controller = new AbortController()
+  controller.abort(new Error('Project closed'))
+  vi.spyOn(settingsUtils, 'loadAndValidateSettings')
+    .mockRejectedValueOnce(controller.signal.reason)
+    .mockRejectedValueOnce(new DOMException('Superseded', 'AbortError'))
+
+  actor.send({
+    type: 'load.project',
+    project: { ...target, signal: controller.signal },
+  })
+  await waitFor(actor, (state) => state.matches('idle'))
+  actor.send({ type: 'load.project', project: target })
+  await waitFor(actor, (state) => state.matches('idle'))
+  expect(log).not.toHaveBeenCalled()
+})
+
 it('applies loaded settings to a project session while keeping newer user edits', async () => {
   const actor = await setup()
   let finishRead!: (settings: ReturnType<typeof createSettings>) => void

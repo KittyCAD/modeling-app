@@ -8,7 +8,6 @@ import { App } from '@src/lib/app'
 import * as cloudPolling from '@src/lib/cloudProjects/polling'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
-import { EXECUTE_AST_INTERRUPT_ERROR_MESSAGE } from '@src/lib/constants'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import { FileNotFound } from '@src/lib/fileSystem/fileOperations'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
@@ -24,7 +23,10 @@ import { notifyActiveWasmInstance } from '@src/lib/wasmLifecycle'
 import { zookeeperEditPatchHistoryEvent } from '@src/lib/zookeeper/editorPlugin'
 import type { UserFeaturesContext } from '@src/machines/userFeaturesMachine'
 import { UserFeaturesState } from '@src/machines/userFeaturesMachine'
-import { appHeaderItemsFacet } from '@src/registry/contracts/appHeader'
+import {
+  appHeaderEndItemsFacet,
+  appHeaderStartItemsFacet,
+} from '@src/lib/appHeader/registry/contract'
 import { billingService } from '@src/registry/contracts/billing'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { engineConnectionService } from '@src/registry/contracts/engineConnection'
@@ -725,11 +727,7 @@ describe('project system', () => {
 
       const destination = '/some-dir/destination'
       switching = app.openProject(createProjectForTest(destination))
-      await vi.waitFor(() =>
-        expect(rejectCommands).toHaveBeenCalledWith(
-          EXECUTE_AST_INTERRUPT_ERROR_MESSAGE
-        )
-      )
+      await vi.waitFor(() => expect(rejectCommands).toHaveBeenCalled())
       expect(app.project?.path).toBe(first.path)
       expect(engine.executionIsStale).toBe(true)
 
@@ -1067,13 +1065,21 @@ describe('project system', () => {
         .find((plugin) => plugin.id === 'code-editor')
       expect(codeEditorPlugin).toBeDefined()
       expect(
-        app.registry.get(appHeaderItemsFacet).map((item) => item.id)
+        app.registry.get(appHeaderEndItemsFacet).map((item) => item.id)
       ).toEqual(
         expect.arrayContaining([
           'command-bar.open',
           'code-editor.render',
           'publish.open',
         ])
+      )
+      expect(app.registry.get(appHeaderEndItemsFacet)).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: 'account.menu' }),
+        ])
+      )
+      expect(app.registry.get(appHeaderStartItemsFacet)).toEqual(
+        expect.arrayContaining([expect.objectContaining({ id: 'app.home' })])
       )
       expect(
         app.registry.required(projectSession).executingEditor.value

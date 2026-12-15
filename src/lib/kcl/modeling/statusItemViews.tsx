@@ -120,7 +120,9 @@ export function ExecutionItem({ context }: { context: ModelingViewContext }) {
   const error =
     state.type === 'error'
       ? state.error
-      : (scene?.selection.error.value ?? output.error)
+      : (context.behaviorError.value ??
+        scene?.selection.error.value ??
+        output.error)
   const nativeExecuting = scene?.runtime.executing.value ?? false
   const executing = output.running || nativeExecuting
   const label = error
