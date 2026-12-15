@@ -3690,3 +3690,27 @@ sketch001 = sketch(on = XY) {
   })
   expect(new Set(picks).size).toBe(3)
 })
+
+it('keeps the pen at the shared start of a full turn between two lines', async () => {
+  const { gltf, state } = await modelGeometry(`@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  line(start = [9mm, 0mm], end = [5mm, 0mm])
+  circle(start = [5mm, 0mm], center = [0mm, 0mm])
+  line(start = [5mm, 0mm], end = [5mm, 7mm])
+}`)
+  const strokes = gltf.userData.KITTYCAD!.sketches!
+  expect(strokes).toHaveLength(3)
+  const brep = gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+  const endpointDistances = strokes.map((stroke) => {
+    const edge = brep.edges[stroke.edge]
+    const points = sampleEdge(edge, brep.curves3D[edge.curve[0]], brep.vertices)
+    if (points instanceof Error) throw points
+    return points[0].distanceTo(points.at(-1)!) * 1000
+  })
+  expect(endpointDistances).toEqual([
+    expect.closeTo(4),
+    expect.closeTo(0),
+    expect.closeTo(7),
+  ])
+  expect(createRegionMeshes(gltf, state.artifactGraph)).toHaveLength(1)
+})
