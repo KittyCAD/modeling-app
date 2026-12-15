@@ -1,3 +1,4 @@
+import { scaleClosedSurface } from '@src/lib/openCascade/scaleClosedSurface'
 import { similarity } from '@src/lib/openCascade/similarity'
 import { scalePolyhedron } from '@src/lib/openCascade/scalePolyhedron'
 import type {
@@ -383,7 +384,8 @@ export function transformBody(
           !body.mesh.groups.some((g) => g.info.supportId) &&
           body.mesh.topology.brep.edges.every((edge) => edge.closed)
         ? scaleRoundExtrusion(oc, own, body, matrix)
-        : scalePolyhedron(oc, own, body, matrix)
+        : (scaleClosedSurface(oc, own, body, matrix) ??
+          scalePolyhedron(oc, own, body, matrix))
     if (transformed instanceof Error) return transformed
     const { shape, moved } = transformed
     const ids = new Map(

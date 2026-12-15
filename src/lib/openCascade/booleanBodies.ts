@@ -2,6 +2,7 @@ import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
 import type { ModelingCmd } from '@kittycad/lib'
 import type { OpenCascadeInstance, TopoDS_Shape } from 'replicad-opencascadejs'
 import {
+  solidProperties,
   type Body,
   tessellate,
   withHandles,
@@ -78,8 +79,7 @@ export function booleanBodies(
           if (!builder.IsDone())
             return new Error('OpenCascade boolean operation failed')
           shape = own(builder.Shape())
-          const props = own(new oc.GProp_GProps())
-          oc.BRepGProp.VolumeProperties(shape, props, true, false, false)
+          const props = solidProperties(oc, own, shape)
           const next = Math.abs(props.Mass())
           const overlap =
             cmd.type === 'boolean_union'
@@ -115,8 +115,7 @@ export function booleanBodies(
           const part = own(solids.Current())
           if (!own(new oc.BRepCheck_Analyzer(part)).IsValid())
             return new Error('Invalid OpenCascade boolean solid')
-          const props = own(new oc.GProp_GProps())
-          oc.BRepGProp.VolumeProperties(part, props, true, false, false)
+          const props = solidProperties(oc, own, part)
           const mesh = tessellate(
             oc,
             part,

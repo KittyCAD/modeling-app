@@ -1,6 +1,7 @@
 import type { ModelingCmd } from '@kittycad/lib'
 import type { OpenCascadeInstance } from 'replicad-opencascadejs'
 import {
+  solidProperties,
   type Body,
   tessellate,
   withHandles,
@@ -51,8 +52,7 @@ export function importStep(
           ).More()
         )
           return new Error('Expected a STEP file containing solids')
-        const props = own(new oc.GProp_GProps())
-        oc.BRepGProp.VolumeProperties(shape, props, true, false, false)
+        const props = solidProperties(oc, own, shape)
         const volume = Math.abs(props.Mass())
         if (!Number.isFinite(volume) || volume <= 0)
           return new Error('Invalid STEP solid volume')

@@ -7,6 +7,7 @@ import type {
 } from 'replicad-opencascadejs'
 import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
 import {
+  solidProperties,
   type Body,
   type OwnHandle,
   withHandles,
@@ -249,8 +250,7 @@ export function modifyBody(
             info: { cap: 'none', face_id: entry.id },
           })
       }
-      const props = own(new oc.GProp_GProps())
-      oc.BRepGProp.VolumeProperties(shape, props, true, false, false)
+      const props = solidProperties(oc, own, shape)
       const volume = Math.abs(props.Mass())
       // An impossible shell can return the original shape. Inside and outside
       // fillets can balance in volume, so also check for new cut faces.

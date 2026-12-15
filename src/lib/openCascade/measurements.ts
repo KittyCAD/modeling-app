@@ -6,7 +6,11 @@ import type {
   UnitVolume,
 } from '@kittycad/lib'
 import type { OpenCascadeInstance, TopoDS_Shape } from 'replicad-opencascadejs'
-import { type Body, withHandles } from '@src/lib/openCascade/geometry'
+import {
+  solidProperties,
+  type Body,
+  withHandles,
+} from '@src/lib/openCascade/geometry'
 
 // Native geometry uses millimeters regardless of the document's display units.
 const mm: Record<UnitLength, number> = {
@@ -195,14 +199,7 @@ export function measure(
   const center_of_mass = withHandles((own) => {
     const total = own(new oc.GProp_GProps())
     for (const body of selected) {
-      const properties = own(new oc.GProp_GProps())
-      oc.BRepGProp.VolumeProperties(
-        body.mesh.native.shape,
-        properties,
-        true,
-        false,
-        false
-      )
+      const properties = solidProperties(oc, own, body.mesh.native.shape)
       total.Add(properties, 1)
     }
     const center = own(total.CentreOfMass())

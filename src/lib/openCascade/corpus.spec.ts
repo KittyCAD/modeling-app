@@ -2895,6 +2895,61 @@ it.skipIf(!corpus)(
   }
 )
 
+it.skipIf(!corpus)(
+  'scales the corpus sphere twice and picks all three ellipsoid radii',
+  async () => {
+    const code = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples/sphere/main.kcl'),
+      'utf8'
+    )
+    const result = await modelGeometry(
+      code +
+        `
+ellipsoid = scale(sphere, x = 2, y = 3, z = 1)
+  |> scale(x = 1, y = 1, z = 0.5)`
+    )
+    expectClosedTopology(result, 1, 0)
+    expect(result.volume).toBeCloseTo((4 * Math.PI * 10 * 15 * 2.5) / 3)
+    for (const [axis, radius] of [
+      [0, 10],
+      [1, 2.5],
+      [2, 15],
+    ]) {
+      const direction = new Vector3().setComponent(axis, 1)
+      const [hit] = new Raycaster(
+        direction.clone().multiplyScalar(0.02),
+        direction.negate()
+      ).intersectObjects(result.faces)
+      expect(hit.point.getComponent(axis) * 1000).toBeCloseTo(radius, 1)
+    }
+  }
+)
+
+it.skipIf(!corpus)(
+  'cuts a scaled sphere with a box through its center',
+  async () => {
+    const code = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples/sphere/main.kcl'),
+      'utf8'
+    )
+    const result = await modelGeometry(
+      code +
+        `
+ellipsoid = scale(sphere, x = 2, y = 3, z = 0.5)
+square = sketch(on = XY) {
+  line(start = [-20mm,-20mm], end = [20mm,-20mm])
+  line(start = [20mm,-20mm], end = [20mm,20mm])
+  line(start = [20mm,20mm], end = [-20mm,20mm])
+  line(start = [-20mm,20mm], end = [-20mm,-20mm])
+}
+tool = extrude(region(point = [0mm,0mm], sketch = square), length = 10mm)
+half = subtract(ellipsoid, tools = [tool])`
+    )
+    expect(result.volume).toBeCloseTo((2 * Math.PI * 10 * 15 * 2.5) / 3, 5)
+    expectClosedTopology(result, 2, 2)
+  }
+)
+
 it('scales a ring into an elliptical tube with four selectable rims', async () => {
   const result = await modelGeometry(`${nested}
 ring = extrude(region(segments = [profile.outer]), length = 4mm)

@@ -281,6 +281,44 @@ export function buildProfileWire(
   return { normal, boundary, edges }
 }
 
+// Fixed-order quadrature loses accuracy on trimmed rational surfaces.
+// Integrate each spline span adaptively and include first moments for Measure.
+export function solidProperties(
+  oc: OpenCascadeInstance,
+  own: OwnHandle,
+  shape: TopoDS_Shape
+) {
+  const props = own(new oc.GProp_GProps())
+  const faces = own(
+    new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum.TopAbs_FACE)
+  )
+  for (; faces.More(); faces.Next()) {
+    const rational = withHandles((temp) => {
+      const face = temp(oc.TopoDS.Face(temp(faces.Current())))
+      const surface = temp(new oc.BRepAdaptor_Surface(face))
+      return (
+        surface.GetType() === oc.GeomAbs_SurfaceType.GeomAbs_BSplineSurface &&
+        (surface.IsURational() || surface.IsVRational())
+      )
+    })
+    if (!rational) continue
+    const error = oc.BRepGProp.VolumePropertiesGK(
+      shape,
+      props,
+      1e-8,
+      true,
+      true,
+      true,
+      false,
+      false
+    )
+    if (error >= 0) return props
+    break
+  }
+  oc.BRepGProp.VolumeProperties(shape, props, true, false, false)
+  return props
+}
+
 export type Section = {
   sourceSegment?: string
   plane: SketchPlane
@@ -624,9 +662,7 @@ export function buildBody(
     const solid = own(builder.Shape())
     if (solid.IsNull() || !own(new oc.BRepCheck_Analyzer(solid)).IsValid())
       return new Error('Invalid OpenCascade body')
-    const properties = own(new oc.GProp_GProps())
-    if (!surface)
-      oc.BRepGProp.VolumeProperties(solid, properties, true, false, false)
+    const properties = surface ? undefined : solidProperties(oc, own, solid)
     const topology = [
       {
         shape: own(builder.FirstShape()),
@@ -758,7 +794,7 @@ export function buildBody(
           })
     return {
       ...(helix ? { helical: true } : {}),
-      volume: surface ? undefined : Math.abs(properties.Mass()),
+      volume: properties ? Math.abs(properties.Mass()) : undefined,
       surface,
       mesh,
       adjacency,
