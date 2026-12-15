@@ -11,6 +11,7 @@ export {
 } from '@src/lib/kcl/featureTree/FeatureTreeRows'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { ModulePath } from '@rust/kcl-lib/bindings/ModulePath'
+import { ParseFailureNotice } from '@src/lib/kcl/featureTree/ParseFailureNotice'
 import type { EditorSelection } from '@codemirror/state'
 import type { Operation, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { PlaneName } from '@rust/kcl-lib/bindings/PlaneName'
@@ -31,6 +32,7 @@ import {
   getAllOperations,
   ROOT_MODULE_ID,
   type SourceRange,
+  type OperationsByModule,
 } from '@src/lang/wasm'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
@@ -95,12 +97,13 @@ import {
 } from '@src/registry/contracts/keymap'
 import { projectSession } from '@src/registry/contracts/projectSession'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: feature-tree file opening (useNavigate).
-import { useNavigate } from 'react-router-dom'
+import { routerService } from '@src/registry/contracts/router'
 
-interface FeatureTreeRowHost {
+export interface FeatureTreeRowHost {
   fileOperations: FileOperationsRegistryService
   revealSource: (range: SourceRange) => Promise<void>
+  isOperationSelected?: (operation: Operation) => boolean
+  openModeling?: () => void
 }
 
 type Singletons = ReturnType<typeof useSingletons>
@@ -110,7 +113,7 @@ type StdLibCallOperation = Extract<
     type: 'StdLibCall'
   }
 >
-type SystemDeps = Pick<Singletons, 'kclManager'> & {
+export type SystemDeps = Pick<Singletons, 'kclManager'> & {
   commandBarActor: CommandBarActorType
   sceneInfra: SceneInfra
   sceneEntitiesManager: SceneEntities
@@ -199,8 +202,7 @@ export function FeatureTreePane(props: AreaTypeComponentProps) {
 export const FeatureTreePaneContents = memo(() => {
   useSignals()
   const app = useApp()
-  const navigate = useNavigate()
-  const { layout, commands, settings } = app
+  const { layout, commands, settings, registry } = app
   const settingsValues = settings.useSettings()
   const platform = usePlatform()
   const keymap = app.registry.optional(keymapService)
@@ -257,78 +259,150 @@ export const FeatureTreePaneContents = memo(() => {
         )
       layout.openPane(DefaultLayoutPaneID.Code)
       if (importedPath != null) {
+        const router = registry.optional(routerService)
+        if (!router?.isReady.peek()) return
         kclManager.pendingFeatureTreeSourceSelection = {
           path: importedPath,
           range,
         }
-        await navigate(getFileRoute(importedPath))
+        await router.navigate(getFileRoute(importedPath))
         return
       }
       selectOperation(range)
     },
-    [kclManager, layout, navigate, project, selectOperation]
+    [kclManager, layout, project, registry, selectOperation]
   )
   const rowHost = useMemo<FeatureTreeRowHost>(
     () => ({ fileOperations: app.fileOperations, revealSource }),
     [app.fileOperations, revealSource]
   )
 
-  const sketchNoFace = modelingState.matches('Sketch no face')
   const hasParseErrors = kclManager.hasParseErrors()
-  const disableModelingForUnrenderedChanges =
-    shouldDisableModelingForUnrenderedChanges({
-      settings: settingsValues,
-      hasEditsSinceLastExecution:
-        kclManager.hasEditsSinceLastExecutionSignal.value,
-    })
-  const diagnostics = kclManager.diagnosticsSignal.value
-  const parseDiagnostics = hasParseErrors
-    ? diagnostics.filter((diagnostic) => diagnostic.severity === 'error')
-    : []
-  const firstParseDiagnostic = parseDiagnostics[0]
-  const firstParseAction = firstParseDiagnostic?.actions?.[0]
-
-  const editorSelection = kclManager.editorState.selection
-  const operationsByModule = kclManager.operationsByModule
-  const featureTree = buildFeatureTreeModel({
-    operations: operationsByModule,
+  const hasUnrenderedChanges = shouldDisableModelingForUnrenderedChanges({
+    settings: settingsValues,
+    hasEditsSinceLastExecution:
+      kclManager.hasEditsSinceLastExecutionSignal.value,
+  })
+  const running = kclManager.isExecuting
+  const operations = kclManager.operationsByModule
+  const model = buildFeatureTreeModel({
+    operations,
     failedOperations: kclManager.errors.map((error) => error.operations),
     lastSuccessfulOperations: kclManager.lastSuccessfulOperations,
     code: kclManager.codeSignal.value,
     lastSuccessfulCode: kclManager.lastSuccessfulCode,
-    running: kclManager.isExecuting,
+    running,
     hasParseErrors,
-    hasUnrenderedChanges: disableModelingForUnrenderedChanges,
+    hasUnrenderedChanges,
   })
+  const diagnostic = hasParseErrors
+    ? kclManager.diagnosticsSignal.value.find(
+        (diagnostic) => diagnostic.severity === 'error'
+      )
+    : undefined
+  const quickFix = diagnostic?.actions?.[0]
 
+  return (
+    <FeatureTreeContents
+      model={model}
+      operations={operations}
+      running={running}
+      hasParseErrors={hasParseErrors}
+      hasUnrenderedChanges={hasUnrenderedChanges}
+      parseMessage={diagnostic?.message}
+      showError={() => {
+        layout.openPane(DefaultLayoutPaneID.Code)
+        kclManager.scrollToFirstErrorDiagnosticIfExists()
+      }}
+      quickFix={
+        diagnostic && quickFix
+          ? {
+              name: quickFix.name,
+              run: () =>
+                quickFix.apply(
+                  kclManager.editorView,
+                  diagnostic.from,
+                  diagnostic.to
+                ),
+            }
+          : undefined
+      }
+      renderModel={
+        executionService ? () => executionService.executeCode() : undefined
+      }
+      renderHotkey={unrenderedExecuteHotkeyLabel}
+      liveActiveModuleId={kclManager.liveActiveModuleId}
+      liveLatestOperationKey={kclManager.liveLatestOperationKey}
+      rowHost={rowHost}
+      systemDeps={systemDeps}
+      modelingActor={modelingActor}
+      modelingState={modelingState}
+      modelingSend={modelingSend}
+      engineCommandManager={engineCommandManager}
+      selectOperation={selectOperation}
+      editorSelection={kclManager.editorState.selection}
+    />
+  )
+})
+
+export interface FeatureTreeContentProps {
+  model: ReturnType<typeof buildFeatureTreeModel>
+  operations: OperationsByModule
+  running: boolean
+  hasParseErrors: boolean
+  hasUnrenderedChanges: boolean
+  disablePlanes?: boolean
+  parseMessage?: string
+  showError?: () => void
+  quickFix?: { name: string; run: () => void }
+  renderModel?: () => Promise<void>
+  renderHotkey?: string
+  liveActiveModuleId?: number | null
+  liveLatestOperationKey: string | null
+  rowHost: FeatureTreeRowHost
+  systemDeps: SystemDeps
+  modelingActor: ReturnType<typeof useModelingContext>['actor']
+  modelingState: ReturnType<typeof useModelingContext>['state']
+  modelingSend: ReturnType<typeof useModelingContext>['send']
+  engineCommandManager: ConnectionManager
+  selectOperation: (sourceRange: SourceRange) => void
+  editorSelection: EditorSelection
+}
+
+export function FeatureTreeContents({
+  model,
+  operations,
+  running,
+  hasParseErrors,
+  hasUnrenderedChanges,
+  disablePlanes = hasUnrenderedChanges,
+  parseMessage,
+  showError,
+  quickFix,
+  renderModel,
+  renderHotkey,
+  liveActiveModuleId,
+  liveLatestOperationKey,
+  rowHost,
+  systemDeps,
+  modelingActor,
+  modelingState,
+  modelingSend,
+  engineCommandManager,
+  selectOperation,
+  editorSelection,
+}: FeatureTreeContentProps) {
+  const sketchNoFace = modelingState.matches('Sketch no face')
   const hasReference = useMemo(
     () =>
       hasParseErrors &&
-      buildOperationTree(featureTree.operations, ROOT_MODULE_ID).length > 0,
-    [hasParseErrors, featureTree.operations]
+      buildOperationTree(model.operations, ROOT_MODULE_ID).length > 0,
+    [hasParseErrors, model.operations]
   )
   const visibilityOperations = useMemo(
-    () => getHideOperations(getAllOperations(operationsByModule)),
-    [operationsByModule]
+    () => getHideOperations(getAllOperations(operations)),
+    [operations]
   )
-
-  // Live execution tracking: expand only the active module branch.
-  const liveActiveModuleId = kclManager.liveActiveModuleId
-  const liveLatestOperationKey = kclManager.liveLatestOperationKey
-
-  function goToError() {
-    layout.openPane(DefaultLayoutPaneID.Code)
-    kclManager.scrollToFirstErrorDiagnosticIfExists()
-  }
-
-  function applyParseQuickFix() {
-    if (!firstParseDiagnostic || !firstParseAction) return
-    firstParseAction.apply(
-      kclManager.editorView,
-      firstParseDiagnostic.from,
-      firstParseDiagnostic.to
-    )
-  }
 
   return (
     <div className="relative">
@@ -337,7 +411,7 @@ export const FeatureTreePaneContents = memo(() => {
         className="absolute inset-0 p-1 box-border overflow-auto mr-1"
       >
         <>
-          {kclManager.isExecuting && (
+          {running && (
             <div className="text-xs bg-primary/10 text-primary py-2 px-2 rounded flex-none mb-2 border border-primary/20">
               Updating feature tree...
             </div>
@@ -345,10 +419,13 @@ export const FeatureTreePaneContents = memo(() => {
           {!modelingState.matches('Sketch') && (
             <DefaultPlanes
               systemDeps={systemDeps}
-              disabled={disableModelingForUnrenderedChanges}
+              state={modelingState}
+              send={modelingSend}
+              openModeling={rowHost.openModeling}
+              disabled={disablePlanes}
             />
           )}
-          {disableModelingForUnrenderedChanges && !hasParseErrors && (
+          {hasUnrenderedChanges && !hasParseErrors && (
             <div className="text-sm bg-2 text-2 py-2 px-2 rounded flex flex-col gap-2 flex-none mb-2 border border-chalkboard-20 dark:border-chalkboard-80">
               <p className="font-medium">Feature tree actions are disabled.</p>
               <p className="text-xs opacity-80">
@@ -358,64 +435,38 @@ export const FeatureTreePaneContents = memo(() => {
                 <button
                   type="button"
                   onClick={() => {
-                    executionService?.executeCode().catch(reportRejection)
+                    renderModel?.().catch(reportRejection)
                   }}
-                  disabled={kclManager.isExecuting || !executionService}
+                  disabled={running || !renderModel}
                   className="flex gap-1 items-center py-0 pl-0.5 pr-1 m-0 flex-none text-primary dark:text-primary border border-solid border-primary bg-primary/10 dark:bg-primary/20 hover:bg-primary/20 dark:hover:bg-primary/30 hover:border-primary active:border-primary disabled:cursor-wait disabled:opacity-70"
                 >
                   <CustomIcon name="play" className="w-5 h-5" />
                   <span>Execute</span>
-                  {unrenderedExecuteHotkeyLabel && (
-                    <kbd className="hotkey text-xs">
-                      {unrenderedExecuteHotkeyLabel}
-                    </kbd>
+                  {renderHotkey && (
+                    <kbd className="hotkey text-xs">{renderHotkey}</kbd>
                   )}
                 </button>
               </div>
             </div>
           )}
           {hasParseErrors && (
-            <div className="text-sm bg-destroy-80 text-chalkboard-10 py-2 px-2 rounded flex flex-col gap-2 flex-none mb-2">
-              <p className="font-medium">
-                KCL parse errors are blocking the current feature tree.
-              </p>
-              <p className="whitespace-pre-wrap break-words text-xs">
-                {firstParseDiagnostic?.message ||
-                  'Fix the parse error to rebuild the feature tree.'}
-              </p>
-              <p className="text-xs text-chalkboard-20">
-                {hasReference
-                  ? 'Showing the last successful feature tree as a read-only reference. It may not match the current code.'
-                  : 'No successful feature tree is available yet for this file.'}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <button
-                  onClick={goToError}
-                  className="bg-chalkboard-10 text-destroy-80 p-1 rounded-sm flex-none hover:bg-chalkboard-10 hover:border-destroy-70 hover:text-destroy-80 border-transparent"
-                >
-                  View error
-                </button>
-                {firstParseAction && (
-                  <button
-                    onClick={applyParseQuickFix}
-                    className="bg-destroy-70 text-chalkboard-10 p-1 rounded-sm flex-none hover:bg-destroy-60 border-transparent"
-                  >
-                    {firstParseAction.name}
-                  </button>
-                )}
-              </div>
-            </div>
+            <ParseFailureNotice
+              hasReference={hasReference}
+              message={parseMessage}
+              showError={showError}
+              quickFix={quickFix}
+            />
           )}
           <FeatureTreeRows
-            operations={featureTree.operations}
-            code={featureTree.code}
+            operations={model.operations}
+            code={model.code}
             liveActiveModuleId={liveActiveModuleId}
             renderRow={(row) => (
               <OperationItem
                 {...row}
                 rowHost={rowHost}
-                code={featureTree.code}
-                isStaleReference={featureTree.readOnly}
+                code={model.code}
+                isStaleReference={model.readOnly}
                 sketchNoFace={sketchNoFace}
                 systemDeps={systemDeps}
                 modelingActor={modelingActor}
@@ -431,7 +482,7 @@ export const FeatureTreePaneContents = memo(() => {
       </section>
     </div>
   )
-})
+}
 
 export function namedViewTooltipText({
   name,
@@ -657,7 +708,8 @@ export const OperationItem = ({
       return isOverlap(sourceRange, topLevelRange(from, to))
     })
   }, [editorSelection, sourceRange])
-  const isSelected = isLiveLatest || isEditorSelected
+  const isSelected =
+    isLiveLatest || (rowHost.isOperationSelected?.(item) ?? isEditorSelected)
   const valueDetail = useMemo(() => {
     return getFeatureTreeValueDetail(item, code)
   }, [item, code])
@@ -755,6 +807,7 @@ export const OperationItem = ({
         typeof artifact.sketchId === 'number'
       ) {
         // Allow double clicking on any sketch even with shift pressed
+        rowHost.openModeling?.()
         modelingActor.send({
           type: 'Edit sketch solve',
           data: { artifactId: artifact.id },
@@ -783,6 +836,7 @@ export const OperationItem = ({
     commandBarActor,
     selectOperation,
     systemDeps,
+    rowHost,
   ])
 
   function enterAppearanceFlow() {
@@ -884,6 +938,7 @@ export const OperationItem = ({
         kclManager.artifactGraph
       )
       if (artifact?.id) {
+        rowHost.openModeling?.()
         kclManager.sceneInfra.modelingSend({
           type: 'Enter sketch',
           data: { forceNewSketch: true },
@@ -1188,13 +1243,18 @@ export const OperationItem = ({
 
 const DefaultPlanes = ({
   systemDeps,
+  state: modelingState,
+  send,
+  openModeling,
   disabled = false,
 }: {
   systemDeps: SystemDeps
+  state: FeatureTreeContentProps['modelingState']
+  send: FeatureTreeContentProps['modelingSend']
+  openModeling?: () => void
   disabled?: boolean
 }) => {
   const { rustContext, sceneInfra, kclManager } = systemDeps
-  const { state: modelingState, send } = useModelingContext()
   const sketchNoFace = modelingState.matches('Sketch no face')
   const selectedDefaultPlaneId =
     modelingState.context.selectionRanges.otherSelections.find(
@@ -1234,6 +1294,7 @@ const DefaultPlanes = ({
 
   const startSketchOnDefaultPlane = useCallback(
     (planeId: string) => {
+      openModeling?.()
       sceneInfra.modelingSend({
         type: 'Enter sketch',
         data: { forceNewSketch: true },
@@ -1241,7 +1302,7 @@ const DefaultPlanes = ({
 
       void selectSketchPlane(planeId, kclManager)
     },
-    [sceneInfra, kclManager]
+    [sceneInfra, kclManager, openModeling]
   )
 
   const defaultPlanes = rustContext.defaultPlanes
