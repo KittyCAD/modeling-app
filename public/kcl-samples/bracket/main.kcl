@@ -3,7 +3,7 @@
 // Categories: Architecture & Construction; Mechanical Components; Parametric
 
 // Set units and enable experimental sketch constraints.
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 // Define structural design inputs.
 allowableStress = 35000 // psi
@@ -122,6 +122,7 @@ bracketBlank = extrude(
 bracketWithInsideFillet = fillet(
   bracketBlank,
   radius = insideBendRadius,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -136,6 +137,7 @@ bracketWithInsideFillet = fillet(
 bracketWithBendFillets = fillet(
   bracketWithInsideFillet,
   radius = outsideBendRadius,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [
@@ -150,6 +152,7 @@ bracketWithBendFillets = fillet(
 bracketWithCornerFillets = fillet(
   bracketWithBendFillets,
   radius = cornerFilletRadius,
+  tangentChain = false,
   edges = [
     {
       sideFaces = [
