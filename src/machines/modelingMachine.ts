@@ -1771,6 +1771,11 @@ export const modelingMachine = setup({
           if (codeMirrorSelection) {
             kclManager.editorView.dispatch({
               selection: codeMirrorSelection,
+              scrollIntoView:
+                setSelections.scrollIntoView === undefined &&
+                !!sel?.entityRef &&
+                !!sel.codeRef?.range[1] &&
+                selections.graphSelections.includes(sel),
               effects: setSelections.scrollIntoView
                 ? [
                     EditorView.scrollIntoView(codeMirrorSelection.ranges[0], {
