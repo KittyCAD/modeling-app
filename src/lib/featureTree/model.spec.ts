@@ -26,8 +26,8 @@ it('uses live rows while building, partial rows on an execution failure, and the
   const input = {
     operations: { map: { 0: [live] } },
     failedOperations: [
-      { map: { 0: [first] } },
       { map: { 0: [first, second] } },
+      { map: { 0: [first] } },
     ],
     lastSuccessfulOperations: { map: { 0: [completed] } },
     code: 'current code',
