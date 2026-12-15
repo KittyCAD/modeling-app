@@ -38,9 +38,13 @@ impl Serialize for FunctionSource {
                     .clone(),
             ),
         };
+        let function = FunctionRef { source: self, body };
+        if !serializer.is_human_readable() {
+            return function.serialize(serializer);
+        }
         // AST serialization can emit repeated `type` keys through flattening.
-        // Canonicalize before writing so streaming readers also see unique keys.
-        serde_json::to_value(FunctionRef { source: self, body })
+        // Canonicalize JSON before writing so streaming readers see unique keys.
+        serde_json::to_value(function)
             .map_err(S::Error::custom)?
             .serialize(serializer)
     }

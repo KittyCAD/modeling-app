@@ -1,6 +1,5 @@
 //! Durable state for evaluating an expression or an entrypoint sketch in a new mock context.
 
-use std::collections::HashMap;
 use std::sync::Arc;
 
 use indexmap::IndexMap;
@@ -24,6 +23,7 @@ use crate::KclError;
 use crate::KclVersion;
 use crate::ModuleId;
 use crate::SourceRange;
+use crate::collections::AhashIndexSet;
 use crate::modules::ModuleExecutionOutcome;
 use crate::modules::ModuleInfo;
 use crate::modules::ModulePath;
@@ -46,10 +46,19 @@ struct RetainedMemory<Binding = KclValue> {
     kcl_version: KclVersion,
 }
 
-#[derive(Serialize, Deserialize)]
+#[derive(Deserialize)]
 struct CompactSketchMemory {
     retained: RetainedMemory<usize>,
+    #[serde(default)]
     values: Vec<KclValue>,
+    #[serde(default)]
+    encoded_values: Option<Vec<serde_bytes::ByteBuf>>,
+}
+
+#[derive(Serialize)]
+struct EncodedSketchMemory {
+    retained: RetainedMemory<usize>,
+    encoded_values: Vec<serde_bytes::ByteBuf>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -199,23 +208,34 @@ impl<Binding> RetainedMemory<Binding> {
 }
 
 impl CompactSketchMemory {
-    fn capture(mut source: RetainedMemory) -> Result<Self, KclError> {
+    fn encode(mut source: RetainedMemory) -> anyhow::Result<Vec<u8>> {
         source.compact_for_sketch()?;
-        let mut indices = HashMap::new();
-        let mut values = Vec::new();
+        let mut values = AhashIndexSet::<serde_bytes::ByteBuf>::default();
+        let mut scratch = Vec::new();
         let retained = source.map_bindings(|value| {
-            let key = rmp_serde::to_vec_named(&value).map_err(codec_error)?;
-            Ok(*indices.entry(key).or_insert_with(|| {
-                let index = values.len();
-                values.push(value);
-                index
-            }))
+            // The encoded bytes are both the deduplication key and the payload.
+            scratch.clear();
+            rmp_serde::encode::write_named(&mut scratch, &value).map_err(codec_error)?;
+            if let Some(index) = values.get_index_of(serde_bytes::Bytes::new(&scratch)) {
+                return Ok(index);
+            }
+            Ok(values.insert_full(std::mem::take(&mut scratch).into()).0)
         })?;
-        Ok(Self { retained, values })
+        Ok(rmp_serde::to_vec_named(&EncodedSketchMemory {
+            retained,
+            encoded_values: values.into_iter().collect(),
+        })?)
     }
 
     fn decode_values(self) -> Result<RetainedMemory<KclValue>, KclError> {
-        let values = self.values;
+        let values = if let Some(encoded) = self.encoded_values {
+            encoded
+                .iter()
+                .map(|value| decode_with_ast_fallback(value))
+                .collect::<Result<_, _>>()?
+        } else {
+            self.values
+        };
         self.retained.map_bindings(|index| {
             values
                 .get(index)
@@ -227,7 +247,7 @@ impl CompactSketchMemory {
 
 pub(crate) fn encode_sketch_seed(state: SketchModeState) -> Result<Vec<u8>, KclError> {
     let snapshot = capture_retained_memory(state)?;
-    encode(&CompactSketchMemory::capture(snapshot)?).map_err(codec_error)
+    CompactSketchMemory::encode(snapshot).map_err(codec_error)
 }
 
 fn capture_retained_memory(state: SketchModeState) -> Result<RetainedMemory, KclError> {
@@ -250,7 +270,7 @@ fn capture_retained_memory(state: SketchModeState) -> Result<RetainedMemory, Kcl
 }
 
 pub(crate) fn decode_sketch_seed(bytes: &[u8]) -> Result<SketchModeState, KclError> {
-    let snapshot: CompactSketchMemory = decode(bytes)?;
+    let snapshot: CompactSketchMemory = decode_with_ast_fallback(bytes)?;
     let snapshot = snapshot.decode_values()?;
     if snapshot.version != VERSION {
         return Err(KclError::internal("Unsupported retained KCL memory version".to_owned()));
@@ -284,7 +304,15 @@ fn decode<'de, T: Deserialize<'de>>(bytes: &'de [u8]) -> Result<T, KclError> {
 // Internally tagged AST enums can flatten a node's own type tag into the same
 // map. Serde writes the outer discriminant first. Keep it in the checkpoint
 // so the decoder can identify the enum variant unambiguously.
-fn encode(snapshot: &impl Serialize) -> anyhow::Result<Vec<u8>> {
+fn decode_with_ast_fallback<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Result<T, KclError> {
+    match rmp_serde::from_slice(bytes) {
+        Ok(value) => return Ok(value),
+        Err(error) => {
+            if !error.to_string().contains("duplicate field `type`") {
+                return decode(bytes);
+            }
+        }
+    }
     fn normalize(value: &mut rmpv::Value) {
         match value {
             rmpv::Value::Array(values) => values.iter_mut().for_each(normalize),
@@ -305,12 +333,14 @@ fn encode(snapshot: &impl Serialize) -> anyhow::Result<Vec<u8>> {
         }
     }
 
-    let encoded = rmp_serde::to_vec_named(snapshot)?;
-    let mut value = rmpv::decode::read_value(&mut encoded.as_slice())?;
+    let mut input = bytes;
+    let Ok(mut value) = rmpv::decode::read_value(&mut input) else {
+        return decode(bytes);
+    };
     normalize(&mut value);
-    let mut bytes = Vec::with_capacity(encoded.len());
-    rmpv::encode::write_value(&mut bytes, &value)?;
-    Ok(bytes)
+    let mut normalized = Vec::with_capacity(bytes.len());
+    rmpv::encode::write_value(&mut normalized, &value).map_err(codec_error)?;
+    rmp_serde::from_slice(&normalized).or_else(|_| decode(bytes))
 }
 
 #[cfg(test)]
@@ -355,7 +385,12 @@ mod benchmark {
             let mut encode_times = Vec::new();
             let mut decode_times = Vec::new();
             let mut size = 0;
-            for iteration in 0..24 {
+            let samples: usize = std::env::var("SKETCH_BENCH_SAMPLES")
+                .ok()
+                .and_then(|s| s.parse().ok())
+                .filter(|&samples| samples > 0)
+                .unwrap_or(20);
+            for iteration in 0..samples + 4 {
                 let input = state.clone();
                 let start = Instant::now();
                 let bytes = encode_sketch_seed(input).unwrap_or_else(|e| panic!("{fixture}: {e:?}"));
@@ -373,7 +408,7 @@ mod benchmark {
             }
             encode_times.sort_by(f64::total_cmp);
             decode_times.sort_by(f64::total_cmp);
-            let median = |samples: &[f64]| (samples[9] + samples[10]) / 2.0;
+            let median = |samples: &[f64]| (samples[(samples.len() - 1) / 2] + samples[samples.len() / 2]) / 2.0;
             eprintln!(
                 "{fixture}: {size} bytes, encode {:.3} ms, decode {:.3} ms",
                 median(&encode_times),
