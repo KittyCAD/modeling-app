@@ -75,6 +75,17 @@ body = extrude(region(segments = [profile.rim]), length = 5mm)`
   expect(edges).toHaveLength(2)
   const [a, b] = edges
   if (!a.uuid || !b.uuid) throw new Error('Missing cylinder rim IDs')
+  expect(
+    await send({ type: 'bounding_box', entity_ids: [], output_unit: 'cm' })
+  ).toEqual({
+    center: { x: 2, y: 0, z: 0.25 },
+    dimensions: { x: 2, y: 2, z: 0.5 },
+  })
+  expect(
+    await send({ type: 'bounding_box', entity_ids: [a.uuid] })
+  ).toMatchObject({
+    dimensions: { x: 20, y: 20, z: 0 },
+  })
   const picked = await send({
     type: 'query_entity_type',
     entity_id: a.uuid,

@@ -24,6 +24,8 @@ A planar sweep uses the path’s initial tangent for `orientProfilePerpendicular
 
 Use `mirror2d` to reflect a sketch across a line in sketch coordinates. A profile touching the axis at an endpoint joins its reflected half. A detached profile creates a separate sketch.
 
+Modeling reads GD&T labels from the KCL artifact graph. The local renderer anchors them to exported geometry. Distance annotations use native bounding boxes to calculate their default setback.
+
 Use `appearance` to set the GLB material color, opacity, roughness and metalness. An explicit `backfaceColor` overrides the viewport default for that material. Clones inherit the current material and can be recolored independently.
 
 Translations, rotations and uniform scales update the native shape. Local transforms follow the accumulated object frame. Global transforms use the world axes. Independent axis scaling works on planar bodies with straight edges and on extrusions with circular or elliptical rims. Unequal stretches retain native ellipses, including the rims of holes. The renderer picks these curves using a sampled spline.

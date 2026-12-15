@@ -2820,3 +2820,46 @@ sheets = extrude([profile.a, profile.b], length = 6mm, symmetric = true, bodyTyp
     expect(face.material).toMatchObject({ side: DoubleSide })
   }
 })
+
+it.skipIf(!corpus)(
+  'draws selectable GD&T labels attached to OpenCascade geometry',
+  async () => {
+    const { MbdRenderer } = await import(
+      '@src/clientSideScene/localRenderer/mbd/MbdRenderer'
+    )
+    const { Themes } = await import('@src/lib/theme')
+    const result = await modelGeometry(
+      (await faceBox()) +
+        `
+gdt::datum(face = footprintRegion.tags.line3, name = "A", framePlane = XZ)
+gdt::flatness(faces = [footprintRegion.tags.line1], tolerance = 0.001mm, precision = 3, framePlane = XY)
+gdt::distance(
+  from = getCommonEdge(faces = [footprintRegion.tags.line1, footprintRegion.tags.line4]),
+  to = getCommonEdge(faces = [footprintRegion.tags.line4, footprintRegion.tags.line3]),
+  tolerance = 0.1mm,
+  framePlane = XY,
+)
+gdt::annotation(faces = [footprintRegion.tags.line4], annotation = "BREAK ALL SHARP EDGES", framePosition = [100,-100])`
+    )
+    const annotations = [...result.state.artifactGraph.values()].filter(
+      (a) => a.type === 'gdtAnnotation'
+    )
+    expect(annotations).toHaveLength(4)
+    const renderer = new MbdRenderer(Themes.Light)
+    try {
+      renderer.setGeometry(result.gltf)
+      await renderer.update(result.state.artifactGraph, {})
+      const picked = new Set(
+        renderer.getPickTargets().map((target) => target.userData.annotationId)
+      )
+      expect(picked).toEqual(new Set(annotations.map((a) => a.id)))
+      for (const id of picked)
+        expect(result.references.get(id)).toEqual({
+          type: 'annotation',
+          annotation_id: id,
+        })
+    } finally {
+      renderer.dispose()
+    }
+  }
+)

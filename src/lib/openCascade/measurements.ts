@@ -55,13 +55,40 @@ export function measure(
     }
   }
 
+  if (cmd.type === 'bounding_box') {
+    const shapes = cmd.entity_ids.length
+      ? cmd.entity_ids.map(find)
+      : bodies.map(([, body]) => body.mesh.native.shape)
+    const unit = mm[cmd.output_unit ?? 'mm']
+    return withHandles((own) => {
+      const bounds = own(new oc.Bnd_Box())
+      for (const shape of shapes) {
+        if (!shape) return new Error('Unknown OpenCascade bounds target')
+        oc.BRepBndLib.AddOptimal(shape, bounds, false, false)
+      }
+      if (bounds.IsVoid()) return new Error('No geometry to bound')
+      const a = own(bounds.CornerMin()),
+        b = own(bounds.CornerMax())
+      const center = {
+        x: (a.X() + b.X()) / (2 * unit),
+        y: (a.Y() + b.Y()) / (2 * unit),
+        z: (a.Z() + b.Z()) / (2 * unit),
+      }
+      const dimensions = {
+        x: (b.X() - a.X()) / unit,
+        y: (b.Y() - a.Y()) / unit,
+        z: (b.Z() - a.Z()) / unit,
+      }
+      return { type: cmd.type, data: { center, dimensions } }
+    })
+  }
   if (cmd.type === 'solid3d_get_edge_uuid') {
     const body = bodies.find(([id]) => id === cmd.object_id)?.[1]
     const edge_id =
       body?.mesh.topology.brep.edges[cmd.edge_index]?.extras.KITTYCAD.uuid
     return edge_id
       ? { type: cmd.type, data: { edge_id } }
-      : new Error('Unknown OpenCascade edge index')
+      : new Error('No such edge exists at the requested index')
   }
   if (cmd.type === 'edge_get_length') {
     for (const [, body] of bodies) {

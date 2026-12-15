@@ -1,3 +1,4 @@
+import { measure } from '@src/lib/openCascade/measurements'
 import { referenceDistance } from '@src/lib/openCascade/referenceDistance'
 import { loftBody } from '@src/lib/openCascade/loftBody'
 import { involute } from '@src/lib/openCascade/involute'
@@ -433,14 +434,12 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
       }
       // Indices are local to a single body's exported topology. They can
       // change after an edit, so return the UUID used by viewport picking.
-      case 'solid3d_get_edge_uuid': {
-        const edge = bodies.get(cmd.object_id)?.mesh.topology.brep.edges[
-          cmd.edge_index
-        ]
-        if (!edge)
-          return new Error('No such edge exists at the requested index')
-        return { type: cmd.type, data: { edge_id: edge.extras.KITTYCAD.uuid } }
-      }
+      case 'solid3d_get_edge_uuid':
+      case 'bounding_box':
+        return (
+          measure(oc, [...bodies], cmd) ??
+          new Error('Unavailable modeling measurement')
+        )
       case 'solid3d_get_face_uuid': {
         const face = bodies.get(cmd.object_id)?.mesh.groups[cmd.face_index]
         if (!face)
@@ -657,6 +656,12 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           return { type: cmd.type, data: { face_edge_ids: copies } }
         return { type: cmd.type, data: { entity_face_edge_ids: copies } }
       }
+      case 'new_annotation':
+        // KCL writes the definition into the artifact graph. MbdRenderer
+        // attaches it to the GLB after loading the native faces and edges.
+        if (cmd.annotation_type !== 't3d')
+          return new Error('Expected a 3D modeling annotation')
+        return { type: cmd.type, data: {} }
       case 'object_visible':
         if (cmd.hidden) hidden.add(cmd.object_id)
         else hidden.delete(cmd.object_id)

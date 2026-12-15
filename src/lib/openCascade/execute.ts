@@ -24,7 +24,20 @@ export async function executeWithOpenCascade(
     )
     signal.throwIfAborted()
     const result = exportGeometry(oc, engine)
-    return result instanceof Error ? result : { ...result, state }
+    if (result instanceof Error) return result
+    for (const artifact of state.artifactGraph.values()) {
+      if (
+        artifact.type === 'gdtAnnotation' &&
+        !artifact.consumed &&
+        artifact.definition
+      ) {
+        result.references.set(artifact.id, {
+          type: 'annotation',
+          annotation_id: artifact.id,
+        })
+      }
+    }
+    return { ...result, state }
   } finally {
     engine.dispose()
   }
