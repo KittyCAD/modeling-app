@@ -24,7 +24,9 @@ it('discovers the real Modeling presentation without starting the app or WASM', 
       expect.arrayContaining([
         'kcl.modeling',
         'kcl.variables',
+        'kcl.feature-tree',
         'kcl.logs',
+        'kcl.named-views',
         'kcl.debug',
       ])
     )

@@ -3,7 +3,6 @@ import { signal } from '@preact/signals-core'
 import { EditorSelection } from '@codemirror/state'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
 import type { ComponentProps } from 'react'
-import { MemoryRouter } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/boot', () => ({
@@ -12,6 +11,7 @@ vi.mock('@src/lib/boot', () => ({
 }))
 
 import { OperationItem } from '@src/lib/featureTree/FeatureTreePane'
+import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 
 type OperationItemProps = ComponentProps<typeof OperationItem>
 
@@ -42,34 +42,41 @@ describe('imported feature tree menus', () => {
       },
     } as unknown as OperationItemProps['systemDeps']
 
+    const revealSource = vi.fn(async () => {})
     await act(async () => {
       render(
-        <MemoryRouter>
-          <OperationItem
-            item={item}
-            code=""
-            isModuleOwned
-            sketchNoFace={false}
-            systemDeps={systemDeps}
-            engineCommandManager={
-              {} as OperationItemProps['engineCommandManager']
-            }
-            modelingActor={{} as OperationItemProps['modelingActor']}
-            onSelect={vi.fn()}
-            visibilityOperations={[]}
-            editorSelection={EditorSelection.single(0)}
-            liveLatestOperationKey={null}
-          />
-        </MemoryRouter>
+        <OperationItem
+          item={item}
+          rowHost={{ fileOperations: testFileOperations, revealSource }}
+          code=""
+          isModuleOwned
+          sketchNoFace={false}
+          systemDeps={systemDeps}
+          engineCommandManager={
+            {} as OperationItemProps['engineCommandManager']
+          }
+          modelingActor={{} as OperationItemProps['modelingActor']}
+          onSelect={vi.fn()}
+          visibilityOperations={[]}
+          editorSelection={EditorSelection.single(0)}
+          liveLatestOperationKey={null}
+        />
       )
     })
 
     fireEvent.contextMenu(screen.getByRole('button'))
 
     const menu = await screen.findByRole('dialog')
-    expect(
-      within(menu).getByRole('button', { name: 'View KCL source code' })
-    ).toBeEnabled()
+    const source = within(menu).getByRole('button', {
+      name: 'View KCL source code',
+    })
+    expect(source).toBeEnabled()
     expect(within(menu).getAllByRole('button')).toHaveLength(1)
+    fireEvent.click(source)
+    expect(revealSource).toHaveBeenCalledWith({
+      moduleId: 1,
+      localRange: item.type === 'ModuleInstance' ? [0, 0, 1] : [0, 10, 1],
+      importedRange: item.type === 'ModuleInstance' ? [0, 10, 0] : [0, 10, 1],
+    })
   })
 })

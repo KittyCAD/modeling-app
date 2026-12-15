@@ -6,10 +6,6 @@ import { join } from 'node:path'
 import markdownExtension from '@src/lib/markdown/registry'
 import kclExtension from '@src/lib/kcl/registry'
 import executorsExtension from '@src/lib/executors/registry'
-import {
-  NEW_EDITOR_COMMAND,
-  OPEN_EDITOR_COMMAND,
-} from '@src/lib/editors/commands'
 import { requireSuccess, codeSurface } from '@src/lib/editors/testViews'
 import { Registry, contribute, provide, slot } from 'plankton'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
@@ -724,13 +720,9 @@ describe('contributed editor saving', () => {
     ])
     naming().cancel(source)
   })
-  it.each([
-    ['tab', 'new.md'],
-    ['command', 'new.md'],
-    ['tab', 'parts/drafts/new.md'],
-  ])(
-    'selects Markdown preview and lists a newly saved buffer created from the %s at %s',
-    async (createFrom, savedPath) => {
+  it.each(['new.md', 'parts/drafts/new.md'])(
+    'selects Markdown preview and lists a newly saved buffer at %s',
+    async (savedPath) => {
       const root = await mkdtemp(join(tmpdir(), 'zds-first-save-'))
       try {
         createFile.mockImplementation(testFileOperations.createFile)
@@ -748,15 +740,7 @@ describe('contributed editor saving', () => {
           provide(projectSessionService, projects),
         ])
         renderNamingPane()
-        if (createFrom === 'tab')
-          fireEvent.click(screen.getByRole('button', { name: 'New editor' }))
-        else
-          await act(async () => {
-            await registry
-              .get(commandsFacet)
-              .find(({ id }) => id === NEW_EDITOR_COMMAND.id)
-              ?.onSubmit()
-          })
+        fireEvent.click(screen.getByRole('button', { name: 'New editor' }))
         const editors = registry.required(editorsService)
         const editor = editors.editors.peek()[0]
         const view = editors.views.peek()[0]
@@ -782,20 +766,8 @@ describe('contributed editor saving', () => {
         expect(
           screen.getByRole('button', { name: 'Mode for new.md' })
         ).toBeInTheDocument()
-        const arg = registry
-          .get(commandsFacet)
-          .find(({ id }) => id === OPEN_EDITOR_COMMAND.id)?.args?.src
-        if (arg?.inputType !== 'options')
-          throw new Error('Expected Open Editor source options')
-        const options = () =>
-          typeof arg.options === 'function'
-            ? arg.options({ argumentsToSubmit: {} })
-            : arg.options
-        await vi.waitFor(() =>
-          expect(options()).toContainEqual({
-            name: savedPath,
-            value: join(root, savedPath),
-          })
+        expect(projects.listFiles().map(({ path }) => path)).toContain(
+          join(root, savedPath)
         )
         expect(
           new TextDecoder().decode(
@@ -812,14 +784,9 @@ describe('contributed editor saving', () => {
           await naming().submit(editor, 'renamed.md')
         })
         expect(editors.viewState(view).peek().selected?.id).toBe('editors.code')
-        expect(options()).toContainEqual({
-          name: 'renamed.md',
-          value: join(root, 'renamed.md'),
-        })
-        expect(options()).not.toContainEqual({
-          name: savedPath,
-          value: join(root, savedPath),
-        })
+        const paths = projects.listFiles().map(({ path }) => path)
+        expect(paths).toContain(join(root, 'renamed.md'))
+        expect(paths).not.toContain(join(root, savedPath))
       } finally {
         await rm(root, { recursive: true, force: true })
       }
@@ -1103,14 +1070,6 @@ describe('contributed editor saving', () => {
       expect(saving().state(editor).peek().dirty).toBe(true)
       expect(projects.listFiles().map((file) => file.path)).toEqual([
         destination,
-      ])
-      const arg = registry
-        .get(commandsFacet)
-        .find(({ id }) => id === OPEN_EDITOR_COMMAND.id)?.args?.src
-      if (arg?.inputType !== 'options' || typeof arg.options !== 'function')
-        throw new Error('Expected Open Editor source options')
-      expect(arg.options({ argumentsToSubmit: {} })).toEqual([
-        { name: 'parts/drafts/notes.txt', value: destination },
       ])
       expect(readDirectory).not.toHaveBeenCalled()
       expect(await saving().save(editor)).toBeUndefined()

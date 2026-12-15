@@ -31,6 +31,7 @@ vi.mock('@src/hooks/useModelingContext', () => ({
 vi.mock('@src/hooks/usePlatform', () => ({ default: () => 'linux' }))
 
 import { Toolbar } from '@src/Toolbar'
+import { DefaultLayoutPaneID } from '@src/lib/layout'
 import { FeatureTreePaneContents } from '@src/lib/featureTree/FeatureTreePane'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { createSettings } from '@src/lib/settings/initialSettings'
@@ -114,7 +115,7 @@ async function setup() {
   const scopes = signal(DEFAULT_COMMAND_SCOPES)
   const app = {
     settings,
-    layout: {},
+    layout: { openPane: vi.fn() },
     commands: {
       actor: input.commandBarActor,
       send: (event: Parameters<typeof input.commandBarActor.send>[0]) =>
@@ -192,4 +193,35 @@ it('does not invent a Feature Tree shortcut when no keymap service is installed'
   expect(execute.querySelector('kbd')).toBeNull()
   fireEvent.click(execute)
   expect(environment.execute).toHaveBeenCalledOnce()
+})
+
+it('reveals legacy Feature Tree parse errors in Code and applies the suggested fix', async () => {
+  environment = await setup()
+  const { kclManager } = environment.input
+  const source = '@settings(kclVersion = 3.0)\n// π\nanswer = true || false'
+  await act(async () => {
+    kclManager.editorView.dispatch({
+      changes: {
+        from: 0,
+        to: kclManager.editorView.state.doc.length,
+        insert: source,
+      },
+    })
+    await kclManager.safeParse(source)
+  })
+  await show(FeatureTreePaneContents)
+
+  expect(
+    screen.getByText('KCL parse errors are blocking the current feature tree.')
+  ).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'View error' }))
+  expect(environment.app.layout.openPane).toHaveBeenCalledWith(
+    DefaultLayoutPaneID.Code
+  )
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Replace \`||\` with \`|\`' })
+  )
+  expect(kclManager.editorView.state.doc.toString()).toBe(
+    source.replace('||', '|')
+  )
 })

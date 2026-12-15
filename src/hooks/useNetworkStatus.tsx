@@ -1,266 +1,54 @@
-import type { Connection } from '@src/lib/engineConnection/connection'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-import type {
-  ConnectingType,
-  EngineConnectionState,
-  IErrorType,
-} from '@src/lib/engineConnection/utils'
-import {
-  ConnectingTypeGroup,
-  DisconnectingType,
-  EngineConnectionEvents,
-  EngineConnectionManagerEvents,
-  EngineConnectionStateType,
-  initialConnectingTypeGroupState,
-} from '@src/lib/engineConnection/utils'
+import { effect } from '@preact/signals-core'
 import { useEffect, useMemo, useState } from 'react'
-
-const PING_SMOOTHING_FACTOR = 1 / 11
-
-export enum NetworkHealthState {
-  Ok,
-  Weak,
-  Issue,
-  Disconnected,
-}
-
-export interface NetworkStatus {
-  immediateState: EngineConnectionState
-  hasIssues: boolean | undefined
-  overallState: NetworkHealthState
-  internetConnected: boolean
-  steps: typeof initialConnectingTypeGroupState
-  issues: Record<ConnectingTypeGroup, boolean | undefined>
-  error: IErrorType | undefined
-  setHasCopied: (b: boolean) => void
+import {
+  observeEngineHealth,
+  type EngineHealth,
+  type EngineHealthSource,
+  NetworkHealthState,
+} from '@src/lib/engineConnection/health'
+import {
+  initialConnectingTypeGroupState,
+  EngineConnectionStateType,
+} from '@src/lib/engineConnection/utils'
+export { NetworkHealthState } from '@src/lib/engineConnection/health'
+export interface NetworkStatus extends Omit<EngineHealth, 'ping'> {
+  setHasCopied: (copied: boolean) => void
   hasCopied: boolean
 }
 
-// Must be called from one place in the application.
-// We've chosen the <NetworkStatusProvider /> component for this.
-export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
-  const [immediateState, setImmediateState] = useState<EngineConnectionState>({
-    type: EngineConnectionStateType.Disconnected,
+/** Legacy Router adapter; new scenes own the same observer for their connection lifetime. */
+export function useNetworkStatus(manager?: EngineHealthSource) {
+  const [state, setState] = useState<EngineHealth>({
+    immediateState: { type: EngineConnectionStateType.Disconnected },
+    hasIssues: undefined,
+    overallState: NetworkHealthState.Disconnected,
+    internetConnected: true,
+    steps: structuredClone(initialConnectingTypeGroupState),
+    issues: { WebSocket: undefined, ICE: undefined, WebRTC: undefined },
+    error: undefined,
+    ping: undefined,
   })
-  const [steps, setSteps] = useState(
-    structuredClone(initialConnectingTypeGroupState)
-  )
-  const [internetConnected, setInternetConnected] = useState<boolean>(true)
-  const [webrtcEnabled, setWebrtcEnabled] = useState(true)
-  const [overallState, setOverallState] = useState<NetworkHealthState>(
-    NetworkHealthState.Disconnected
-  )
-  const [pingEMA, setPingEMA] = useState<undefined | number>(undefined)
-  const [hasCopied, setHasCopied] = useState<boolean>(false)
-
-  const [error, setError] = useState<IErrorType | undefined>(undefined)
-
-  const hasIssue = (i: [ConnectingType, boolean | undefined]) =>
-    i[1] === undefined ? i[1] : !i[1]
-
-  const [issues, setIssues] = useState<
-    Record<ConnectingTypeGroup, boolean | undefined>
-  >({
-    [ConnectingTypeGroup.WebSocket]: undefined,
-    [ConnectingTypeGroup.ICE]: undefined,
-    [ConnectingTypeGroup.WebRTC]: undefined,
-  })
-
-  const [hasIssues, setHasIssues] = useState<boolean | undefined>(undefined)
-
+  const [hasCopied, setHasCopied] = useState(false)
   useEffect(() => {
-    // We consider ping longer than 3 frames as weak
-    const WEAK_PING = 16.6 * 3
-    const OK_PING = 16.6 * 2
-
-    // A is used in the literature to specify the "window" of switching
-    const A = 1.25
-
-    const CENTER = (WEAK_PING + OK_PING) / 2
-    const THRESHOLD_GOOD = CENTER / A // Lower bound
-    const THRESHOLD_WEAK = CENTER * A // Upper bound
-
-    let nextOverallState = overallState
-
-    if (!internetConnected) {
-      nextOverallState = NetworkHealthState.Disconnected
-    } else if (hasIssues || hasIssues === undefined) {
-      nextOverallState = NetworkHealthState.Issue
-    } else if (pingEMA && pingEMA < THRESHOLD_GOOD) {
-      nextOverallState = NetworkHealthState.Ok
-    } else if (pingEMA && pingEMA > THRESHOLD_WEAK) {
-      nextOverallState = NetworkHealthState.Weak
-    } else {
-      nextOverallState = NetworkHealthState.Ok
-    }
-
-    if (nextOverallState === overallState) return
-
-    setOverallState(nextOverallState)
-  }, [hasIssues, internetConnected, pingEMA, overallState])
-
-  useEffect(() => {
-    const offlineCallback = () => {
-      setInternetConnected(false)
-      setSteps(structuredClone(initialConnectingTypeGroupState))
-    }
-    engineCommandManager?.addEventListener(
-      EngineConnectionManagerEvents.Offline,
-      offlineCallback
-    )
+    if (!manager) return
+    const observer = observeEngineHealth(manager)
+    const stop = effect(() => setState(observer.state.value))
     return () => {
-      engineCommandManager?.removeEventListener(
-        EngineConnectionManagerEvents.Offline,
-        offlineCallback
-      )
+      stop()
+      observer.dispose()
     }
-  }, [engineCommandManager])
-
-  useEffect(() => {
-    const issues = {
-      [ConnectingTypeGroup.WebSocket]: steps[
-        ConnectingTypeGroup.WebSocket
-      ].reduce(
-        (acc: boolean | undefined, a) =>
-          acc === true || acc === undefined ? acc : hasIssue(a),
-        false
-      ),
-      [ConnectingTypeGroup.ICE]: webrtcEnabled
-        ? steps[ConnectingTypeGroup.ICE].reduce(
-            (acc: boolean | undefined, a) =>
-              acc === true || acc === undefined ? acc : hasIssue(a),
-            false
-          )
-        : false,
-      [ConnectingTypeGroup.WebRTC]: webrtcEnabled
-        ? steps[ConnectingTypeGroup.WebRTC].reduce(
-            (acc: boolean | undefined, a) =>
-              acc === true || acc === undefined ? acc : hasIssue(a),
-            false
-          )
-        : false,
-    }
-    setIssues(issues)
-  }, [steps, webrtcEnabled])
-
-  useEffect(() => {
-    setHasIssues(
-      issues[ConnectingTypeGroup.WebSocket] ||
-        issues[ConnectingTypeGroup.ICE] ||
-        issues[ConnectingTypeGroup.WebRTC]
-    )
-  }, [issues])
-
-  useEffect(() => {
-    const onPingPongChange = ({ detail: pingMs }: CustomEvent<number>) => {
-      if (!pingMs) return
-      setPingEMA(
-        (previous = 0) => previous + PING_SMOOTHING_FACTOR * (pingMs - previous)
-      )
-    }
-
-    const onConnectionStateChange = ({
-      detail: engineConnectionState,
-    }: CustomEvent) => {
-      setImmediateState(engineConnectionState)
-      if (
-        engineConnectionState.type === EngineConnectionStateType.Disconnecting
-      ) {
-        setPingEMA(undefined)
-      }
-      setSteps((steps) => {
-        const nextSteps = structuredClone(steps)
-        if (
-          engineConnectionState.type === EngineConnectionStateType.Connecting
-        ) {
-          setInternetConnected(true)
-
-          const groups = Object.values(nextSteps)
-          for (const group of groups) {
-            for (const step of group) {
-              if (step[0] !== engineConnectionState.value.type) continue
-              step[1] = true
-            }
-          }
-        }
-
-        if (
-          engineConnectionState.type === EngineConnectionStateType.Disconnecting
-        ) {
-          const groups = Object.values(nextSteps)
-          for (const group of groups) {
-            for (const step of group) {
-              if (
-                engineConnectionState.value.type === DisconnectingType.Error
-              ) {
-                if (
-                  engineConnectionState.value.value.lastConnectingValue
-                    ?.type === step[0]
-                ) {
-                  step[1] = false
-                }
-              }
-            }
-
-            if (engineConnectionState.value.type === DisconnectingType.Error) {
-              setError(engineConnectionState.value.value)
-            } else if (
-              engineConnectionState.value.type === DisconnectingType.Quit
-            ) {
-              return structuredClone(initialConnectingTypeGroupState)
-            }
-          }
-        }
-
-        // Reset the state of all steps if we have disconnected.
-        if (
-          engineConnectionState.type === EngineConnectionStateType.Disconnected
-        ) {
-          return structuredClone(initialConnectingTypeGroupState)
-        }
-
-        return nextSteps
-      })
-    }
-
-    const onEngineAvailable = ({
-      detail: connection,
-    }: CustomEvent<Connection>) => {
-      setWebrtcEnabled(connection.webrtc)
-      connection.addEventListener(
-        EngineConnectionEvents.PingPongChanged,
-        onPingPongChange as EventListener
-      )
-      connection.addEventListener(
-        EngineConnectionEvents.ConnectionStateChanged,
-        onConnectionStateChange as EventListener
-      )
-    }
-
-    engineCommandManager?.addEventListener(
-      EngineConnectionManagerEvents.EngineAvailable,
-      onEngineAvailable as EventListener
-    )
-
-    return () => {
-      engineCommandManager?.removeEventListener(
-        EngineConnectionManagerEvents.EngineAvailable,
-        onEngineAvailable as EventListener
-      )
-
-      // When the component is unmounted these should be assigned, but it's possible
-      // the component mounts and unmounts before engine is available.
-      engineCommandManager?.connection?.removeEventListener(
-        EngineConnectionEvents.PingPongChanged,
-        onPingPongChange as EventListener
-      )
-      engineCommandManager?.connection?.removeEventListener(
-        EngineConnectionEvents.ConnectionStateChanged,
-        onConnectionStateChange as EventListener
-      )
-    }
-  }, [engineCommandManager])
-
+  }, [manager])
+  const {
+    immediateState,
+    hasIssues,
+    overallState,
+    internetConnected,
+    steps,
+    error,
+  } = state
+  const { WebSocket, ICE, WebRTC } = state.issues
+  // Ping has its own context. Preserve this value while only latency changes,
+  // so Modeling consumers do not rerender on every heartbeat.
   const status = useMemo<NetworkStatus>(
     () => ({
       immediateState,
@@ -268,10 +56,10 @@ export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
       overallState,
       internetConnected,
       steps,
-      issues,
+      issues: { WebSocket, ICE, WebRTC },
       error,
-      setHasCopied,
       hasCopied,
+      setHasCopied,
     }),
     [
       immediateState,
@@ -279,14 +67,12 @@ export function useNetworkStatus(engineCommandManager?: ConnectionManager) {
       overallState,
       internetConnected,
       steps,
-      issues,
+      WebSocket,
+      ICE,
+      WebRTC,
       error,
       hasCopied,
     ]
   )
-
-  return {
-    status,
-    ping: pingEMA !== undefined ? Math.trunc(pingEMA) : pingEMA,
-  }
+  return { status, ping: state.ping }
 }

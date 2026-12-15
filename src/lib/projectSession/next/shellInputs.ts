@@ -3,13 +3,6 @@ import { authService } from '@src/lib/auth/registry/contract'
 import { billingService } from '@src/lib/billing/registry/contract'
 import { projectOperationsService } from '@src/registry/contracts/fileOperations'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
-import { getEditableCopyAction } from '@src/lib/cloudProjects/EditableCopyButton'
-import { findHomeProjectByPath } from '@src/lib/homeProjects'
-import {
-  homeProjectActionsService,
-  homeProjectEntriesFacet,
-} from '@src/registry/contracts/homeProjects'
-
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
@@ -30,14 +23,16 @@ import {
   editorNamingService,
   editorTabIndicatorsFacet,
 } from '@src/lib/editors/registry/contract'
-import { OPEN_EDITOR_COMMAND } from '@src/lib/editors/commands'
-import type { CommandSystemService } from '@src/registry/contracts/commands'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 
-export function projectShellInputs(
-  registry: Registry,
-  commands: Pick<CommandSystemService, 'send'>
-) {
+import { getEditableCopyAction } from '@src/lib/cloudProjects/EditableCopyButton'
+import { findHomeProjectByPath } from '@src/lib/homeProjects'
+import {
+  homeProjectActionsService,
+  homeProjectEntriesFacet,
+} from '@src/registry/contracts/homeProjects'
+
+export function projectShellInputs(registry: Registry) {
   return {
     session: computed(
       () => registry.optional(projectSessionService)?.currentSession.value
@@ -56,6 +51,7 @@ export function projectShellInputs(
     projectOperations: computed(() =>
       registry.optional(projectOperationsService)
     ),
+    commands: computed(() => registry.required(commandSystemService)),
     modelingContexts: computed(() =>
       registry.optional(modelingViewContextsService)
     ),
@@ -68,7 +64,6 @@ export function projectShellInputs(
     history: computed(() => registry.optional(projectHistoryService)),
     storage: registry.observe(projectStorageProvidersFacet),
     rowItems: registry.observe(projectExplorerRowContextMenuItemsFacet),
-    commands: computed(() => registry.required(commandSystemService)),
     header: {
       start: registry.observe(appHeaderStartItemsFacet),
       end: registry.observe(appHeaderEndItemsFacet),
@@ -77,14 +72,6 @@ export function projectShellInputs(
     naming: computed(() => registry.optional(editorNamingService)),
     globalStatusItems: registry.observe(statusBarGlobalItemsFacet),
     indicators: registry.observe(editorTabIndicatorsFacet),
-    openEditor: () =>
-      commands.send({
-        type: 'Find and select command',
-        data: {
-          name: OPEN_EDITOR_COMMAND.name,
-          groupId: OPEN_EDITOR_COMMAND.groupId,
-        },
-      }),
   }
 }
 export type ProjectShellInputs = ReturnType<typeof projectShellInputs>

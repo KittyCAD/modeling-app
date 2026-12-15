@@ -1,0 +1,95 @@
+import { signal } from '@preact/signals-core'
+import { useSignals } from '@preact/signals-react/runtime'
+import { act, render, screen, within } from '@testing-library/react'
+import { expect, it, vi } from 'vitest'
+import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
+import { createFeatureTreeEditorMode } from '@src/lib/featureTree/editorView'
+import {
+  observeFeatureTreeExecution,
+  type ModelingFeatureTreeExecution,
+} from '@src/lib/featureTree/modelingExecution'
+import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
+
+it('keeps same-document Feature Tree tabs attached to their own Modeling executions', () => {
+  const first = modelingTestContext()
+  const second = modelingTestContext()
+  const instance = (): EditorViewInstance => ({
+    id: Symbol(),
+    editor: first.editor,
+    element: signal(undefined),
+    codeView: signal(undefined),
+  })
+  const left = instance()
+  const right = instance()
+  const openModeling = vi.fn()
+  const mode = createFeatureTreeEditorMode(openModeling)
+  const bind = (view: EditorViewInstance) => {
+    const Bound = mode.view.bind({
+      instance: view,
+      editor: view.editor,
+      onDispose: () => {},
+    })
+    if (Bound instanceof Error) throw Bound
+    return <Bound instance={view} editor={view.editor} active />
+  }
+  function Tree({ execution }: { execution: ModelingFeatureTreeExecution }) {
+    useSignals()
+    return <p>{execution.value.displayed?.sources.src}</p>
+  }
+  function observe(view: typeof first) {
+    return observeFeatureTreeExecution({
+      editor: first.editor,
+      scene: view.context.session.resource,
+      execution: view.viewState,
+    })
+  }
+  const leftExecution = observe(first)
+  const rightExecution = observe(second)
+  const publish = (view: typeof first, src: string) => {
+    view.resource.runtime.sources.value = {
+      src,
+      files: new Map([
+        [src, new TextEncoder().encode(first.editor.contents.peek())],
+      ]),
+    }
+  }
+  publish(first, 'first.kcl')
+  publish(second, 'second.kcl')
+  const stopLeft = mode.attach(left, {
+    execution: leftExecution.state,
+    tree: signal(Tree),
+  })
+  const stopRight = mode.attach(right, {
+    execution: rightExecution.state,
+    tree: signal(Tree),
+  })
+  const mounted = render(
+    <>
+      <section aria-label="First tab">{bind(left)}</section>
+      <section aria-label="Second tab">{bind(right)}</section>
+    </>
+  )
+  try {
+    const firstTab = within(screen.getByRole('region', { name: 'First tab' }))
+    const secondTab = within(screen.getByRole('region', { name: 'Second tab' }))
+    expect(firstTab.getByText('first.kcl')).toBeVisible()
+    expect(secondTab.getByText('second.kcl')).toBeVisible()
+
+    act(() => publish(second, 'rerendered.kcl'))
+    expect(firstTab.getByText('first.kcl')).toBeVisible()
+    expect(secondTab.getByText('rerendered.kcl')).toBeVisible()
+
+    act(stopLeft)
+    firstTab.getByRole('button', { name: 'Open Modeling' }).click()
+    expect(openModeling).toHaveBeenCalledWith(left)
+    expect(secondTab.getByText('rerendered.kcl')).toBeVisible()
+  } finally {
+    mounted.unmount()
+    stopLeft()
+    stopRight()
+    leftExecution.dispose()
+    rightExecution.dispose()
+    first.dispose()
+    second.dispose()
+  }
+})

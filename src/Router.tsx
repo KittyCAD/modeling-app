@@ -64,7 +64,7 @@ export const Router = () => {
               loader: baseLoader({ app }),
             },
             ...createProjectShellRoutes({
-              inputs: projectShellInputs(app.registry, app.commands),
+              inputs: projectShellInputs(app.registry),
               project: projectLoader({ app }),
               local: localLoader({ app }),
             }),

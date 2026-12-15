@@ -1,8 +1,12 @@
 import type { ZookeeperModel } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { ModelExportTarget } from '@src/lib/kcl/modeling/modelExportActions'
 import type { ComponentType } from 'react'
+import type { EditorView } from '@codemirror/view'
 import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
+import type { ModelingFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type {
   Editor,
   EditorViewInstance,
@@ -19,6 +23,7 @@ export interface ModelingSourceLocation {
   range: SourceRange
   source: string
   isCurrent: () => boolean
+  apply?: (view: EditorView) => void
 }
 
 /** Resources lent to one behavior implementation; the view retains their lifetime. */
@@ -31,6 +36,8 @@ export interface ModelingBehaviorContext {
   wasm: Promise<ModuleType>
   render: () => Promise<void>
   revealSource?: (location: ModelingSourceLocation) => Promise<void>
+  featureTreeFiles?: FileOperationsRegistryService
+  openModeling?: () => void
   interactions: Pick<
     ReturnType<typeof createModelingInteractions>,
     'observe' | 'reportError'
@@ -39,13 +46,16 @@ export interface ModelingBehaviorContext {
 
 /** A behavior supplies its controls and input policy without exposing its controller. */
 export interface ModelingBehaviorPresentation {
-  zookeeperModel?: ZookeeperModel
   Component: ComponentType
+  NamedViews?: ComponentType<{ views: ModelingNamedViews }>
   Debug?: ComponentType
+  zookeeperModel?: ZookeeperModel
   pickingEnabled: ReadonlySignal<boolean>
   modelExportActions?: ModelExportTarget
   selectionActions?: ReadonlySignal<ModelingSelectionActions>
+  FeatureTree?: ComponentType<{ execution: ModelingFeatureTreeExecution }>
   attachCommands: (viewport: HTMLElement) => () => void
+  offerCommandsInPalette?: () => () => void
 }
 
 export interface ModelingSelectionActions {

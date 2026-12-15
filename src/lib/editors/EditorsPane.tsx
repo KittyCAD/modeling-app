@@ -1,4 +1,3 @@
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { LayoutPanel } from '@src/components/layout/Panel'
@@ -33,13 +32,11 @@ export function EditorsPane({
   layout,
   onClose,
   onOpenEditor,
-  onActiveView,
 }: Pick<AreaTypeComponentProps, 'layout' | 'onClose'> & {
   naming?: EditorNaming
   editors: EditorsService
   indicators?: ReadonlySignal<readonly EditorTabIndicator[]>
   onOpenEditor?: () => void
-  onActiveView?: (view: EditorViewInstance | undefined) => void
 }) {
   useSignals()
   const views = service.views.value
@@ -82,10 +79,6 @@ export function EditorsPane({
     views.findIndex(({ id }) => id === activeId)
   )
 
-  const active = views[selectedIndex]
-  useEffect(() => {
-    onActiveView?.(active)
-  }, [active, onActiveView])
   return (
     <LayoutPanel
       id={`${layout.id}-pane`}

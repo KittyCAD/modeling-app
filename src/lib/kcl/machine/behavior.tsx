@@ -9,11 +9,27 @@ import {
   type MachineModelingOwner,
 } from '@src/lib/kcl/machine/host'
 import { lazy, Suspense } from 'react'
+import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 import { useSignals } from '@preact/signals-react/runtime'
 const MachineModelingView = lazy(() =>
   import('@src/lib/kcl/machine/View').then(({ MachineModelingView }) => ({
     default: MachineModelingView,
   }))
+)
+const ModelingFeatureTree = lazy(() =>
+  import('@src/lib/featureTree/ModelingFeatureTree').then(
+    ({ ModelingFeatureTree }) => ({
+      default: ModelingFeatureTree,
+    })
+  )
+)
+import type { ModelingFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
+const ModelingNamedViewsPanel = lazy(() =>
+  import('@src/lib/kcl/namedViews/ModelingNamedViewsPanel').then(
+    ({ ModelingNamedViewsPanel }) => ({
+      default: ModelingNamedViewsPanel,
+    })
+  )
 )
 const DebugContents = lazy(() =>
   import('@src/lib/kcl/debug/DebugContents').then(({ DebugContents }) => ({
@@ -28,7 +44,26 @@ export function machinePresentation(
   owner: MachineModelingOwner,
   context: ModelingBehaviorContext
 ) {
+  const { revealSource, featureTreeFiles, openModeling } = context
+  const FeatureTree =
+    revealSource && featureTreeFiles && openModeling
+      ? ({ execution }: { execution: ModelingFeatureTreeExecution }) => (
+          <Suspense fallback={null}>
+            <ModelingFeatureTree
+              owner={owner}
+              execution={execution}
+              context={context}
+              capabilities={{
+                reveal: revealSource,
+                files: featureTreeFiles,
+                openModeling,
+              }}
+            />
+          </Suspense>
+        )
+      : undefined
   return {
+    FeatureTree,
     zookeeperModel: {
       model: owner.model,
       signal: owner.signal,
@@ -37,6 +72,15 @@ export function machinePresentation(
       ),
     },
     Component: () => <MachineModelingView owner={owner} context={context} />,
+    NamedViews: ({ views }: { views: ModelingNamedViews }) => (
+      <Suspense fallback={null}>
+        <ModelingNamedViewsPanel
+          owner={owner}
+          context={context}
+          views={views}
+        />
+      </Suspense>
+    ),
     Debug: function ModelingDebug() {
       useSignals()
       const scene = owner.scene
@@ -61,6 +105,7 @@ export function machinePresentation(
     ),
     modelExportActions: owner.modelExportActions,
     selectionActions: computed(() => modelingSelectionActions(owner, context)),
+    offerCommandsInPalette: owner.commandSource.offerInPalette,
     attachCommands: (viewport: HTMLElement) =>
       bindModelingCommandFocus(
         viewport,

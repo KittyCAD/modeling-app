@@ -84,3 +84,13 @@ The menu remembers the last active Modeling view in the project when keyboard
 focus moves elsewhere. If that view is unavailable, the command uses the sole
 eligible view or asks which one to use. Closing a view clears its remembered
 target, and changing focus leaves an open command bound to its original view.
+
+### Connection diagnostics
+
+The project status bar reports browser online/offline availability. It does not
+probe Zoo services or summarize engine connections. Each Modeling view contributes
+its own Engine health item, backed by that scene's connection. Its popover shows
+latency and connection steps; local rendering uses WebSocket diagnostics only,
+while streaming also includes ICE and WebRTC. Reconnecting or switching renderers
+replaces the diagnostics with those of the new scene. The legacy route uses the
+same engine-health observer through its React adapter.
