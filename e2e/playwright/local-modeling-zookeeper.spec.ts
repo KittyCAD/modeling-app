@@ -73,17 +73,8 @@ test.describe(
       await copilot.conversationInput.fill('Round these edges by 2 mm')
       await copilot.submitButton.click()
 
-      const result = page.getByTestId('local-modeling-suggestion')
-      await expect(result).toContainText('Fillet: radius 2mm', {
-        timeout: 300_000,
-      })
-      await expect(result).toContainText(
-        'Command applied to the selected geometry.'
-      )
-      await expect(
-        result.getByRole('button', { name: 'Open command' })
-      ).toHaveCount(0)
       await editor.expectEditor.toContain('fillet001 = fillet(')
+      await expect(page.getByTestId('local-modeling-suggestion')).toHaveCount(0)
       await expect(modelingDialog.locator).toHaveCount(0)
     })
 
@@ -134,13 +125,6 @@ test.describe(
       await copilot.conversationInput.fill('Hollow this with 1.5 mm walls')
       await copilot.submitButton.click()
 
-      const result = page.getByTestId('local-modeling-suggestion')
-      await expect(result).toContainText('Shell: thickness 1.5mm', {
-        timeout: 300_000,
-      })
-      await expect(result).toContainText(
-        'Command applied to the selected geometry.'
-      )
       await editor.expectEditor.toContain('shell001 = shell(')
       await expect(modelingDialog.locator).toHaveCount(0)
     })
@@ -170,13 +154,6 @@ test.describe(
       await copilot.conversationInput.fill('Extrude this sketch 20 mm')
       await copilot.submitButton.click()
 
-      const result = page.getByTestId('local-modeling-suggestion')
-      await expect(result).toContainText('Extrude: length 20mm', {
-        timeout: 300_000,
-      })
-      await expect(result).toContainText(
-        'Command applied to the selected geometry.'
-      )
       await editor.expectEditor.toContain('extrude001 = extrude(')
       await expect(modelingDialog.locator).toHaveCount(0)
     })
@@ -214,11 +191,6 @@ test.describe(
       )
       await copilot.submitButton.click()
 
-      const result = page.getByTestId('local-modeling-suggestion')
-      await expect(result).toContainText('Appearance: color #00FF00', {
-        timeout: 300_000,
-      })
-      await expect(result).toContainText('Command applied to the model.')
       await editor.openPane()
       await editor.expectEditor.toContain(
         'appearance(extrude001, color = "#00FF00")'
@@ -232,10 +204,6 @@ test.describe(
         'mini: Change the colour of this model to blue'
       )
       await copilot.submitButton.click()
-      await expect(result).toContainText('Appearance: color #0000FF', {
-        timeout: 300_000,
-      })
-      await expect(result).toContainText('Command applied to the model.')
       await editor.openPane()
       await editor.expectEditor.toContain(
         'appearance(extrude001, color = "#0000FF")'
@@ -262,14 +230,9 @@ test.describe(
 
       await copilot.conversationInput.fill('mini: Chamfer this edge by 2 mm')
       await copilot.submitButton.click()
-      const suggestion = page.getByTestId('local-modeling-suggestion')
-      await expect(suggestion).toContainText(
-        'Describe one Fillet, Shell, Extrude, or Appearance',
-        { timeout: 300_000 }
-      )
       await expect(
-        suggestion.getByRole('button', { name: 'Open command' })
-      ).toHaveCount(0)
+        page.getByText(/Describe one Fillet, Shell, Extrude, or Appearance/)
+      ).toBeVisible({ timeout: 300_000 })
       expect(await editor.getCurrentCode()).toBe(originalCode)
     })
   }

@@ -8,6 +8,9 @@ import type * as LocalModelingCommandModule from '@src/lib/localModeling/command
 const conversationRender = vi.hoisted(() => vi.fn())
 const suggestLocalModelingCommand = vi.hoisted(() => vi.fn())
 const applyLocalModelingSuggestion = vi.hoisted(() => vi.fn())
+const toastError = vi.hoisted(() => vi.fn())
+
+vi.mock('react-hot-toast', () => ({ default: { error: toastError } }))
 
 vi.mock('@src/lib/localModeling/command', async (importOriginal) => ({
   ...(await importOriginal<typeof LocalModelingCommandModule>()),
@@ -237,6 +240,7 @@ beforeEach(() => {
   conversationRender.mockClear()
   suggestLocalModelingCommand.mockReset()
   applyLocalModelingSuggestion.mockReset()
+  toastError.mockReset()
   localModelingReadinessSignal.value = { status: 'idle' }
 })
 
@@ -295,17 +299,15 @@ describe('ZookeeperConversationPane', () => {
         )
       )
       await waitFor(() =>
-        expect(latestConversationProps().localModelingState).toMatchObject({
-          status: 'complete',
-          application: { status: 'submitted' },
-        })
+        expect(applyLocalModelingSuggestion).toHaveBeenCalledOnce()
       )
       expect(fake.sendOrQueue).not.toHaveBeenCalled()
       expect(suggestLocalModelingCommand).toHaveBeenCalledWith(
         'Round this edge by 2 mm',
-        expect.any(AbortSignal),
-        expect.any(Function)
+        expect.any(AbortSignal)
       )
+      expect(toastError).not.toHaveBeenCalled()
+      expect(latestConversationProps()).not.toHaveProperty('localModelingState')
     } finally {
       vi.unstubAllEnvs()
     }
@@ -392,7 +394,7 @@ describe('ZookeeperConversationPane', () => {
           []
         )
       )
-      expect(latestConversationProps().localModelingState).toBeUndefined()
+      expect(toastError).not.toHaveBeenCalled()
       expect(applyLocalModelingSuggestion).not.toHaveBeenCalled()
     } finally {
       vi.unstubAllEnvs()
@@ -452,7 +454,7 @@ describe('ZookeeperConversationPane', () => {
     try {
       applyLocalModelingSuggestion.mockResolvedValue({
         status: 'needs-selection',
-        reason: 'Select the edges to use, then retry or open the command.',
+        reason: 'Select the edges to use, then retry.',
       })
       suggestLocalModelingCommand.mockResolvedValue({
         status: 'suggested',
@@ -477,29 +479,14 @@ describe('ZookeeperConversationPane', () => {
           []
         )
       )
-      await waitFor(() => {
-        expect(latestConversationProps().localModelingState).toEqual({
-          status: 'complete',
-          request: 'Round this edge by 2 mm',
-          result: {
-            status: 'suggested',
-            suggestion: {
-              command: 'Fillet',
-              argument: 'radius',
-              expression: '2mm',
-              scope: 'selected',
-            },
-          },
-          application: {
-            status: 'needs-selection',
-            reason: 'Select the edges to use, then retry or open the command.',
-          },
-        })
-      })
+      await waitFor(() =>
+        expect(toastError).toHaveBeenCalledWith(
+          'Select the edges to use, then retry.'
+        )
+      )
       expect(suggestLocalModelingCommand).toHaveBeenCalledWith(
         'Round this edge by 2 mm',
-        expect.any(AbortSignal),
-        expect.any(Function)
+        expect.any(AbortSignal)
       )
       expect(fake.sendOrQueue).not.toHaveBeenCalled()
       expect(applyLocalModelingSuggestion).toHaveBeenCalledWith(
@@ -574,12 +561,11 @@ describe('ZookeeperConversationPane', () => {
           },
         })
       })
-      await waitFor(() => {
-        expect(latestConversationProps().localModelingState).toMatchObject({
-          status: 'complete',
-          application: { status: 'unavailable' },
-        })
-      })
+      await waitFor(() =>
+        expect(toastError).toHaveBeenCalledWith(
+          'The selection changed while this request was running. Send it again.'
+        )
+      )
       expect(applyLocalModelingSuggestion.mock.calls[0][3]()).toBe('selection')
     } finally {
       vi.unstubAllEnvs()
@@ -635,12 +621,11 @@ describe('ZookeeperConversationPane', () => {
           },
         })
       })
-      await waitFor(() => {
-        expect(latestConversationProps().localModelingState).toMatchObject({
-          status: 'complete',
-          application: { status: 'unavailable' },
-        })
-      })
+      await waitFor(() =>
+        expect(toastError).toHaveBeenCalledWith(
+          'The active file changed while this request was running. Send it again.'
+        )
+      )
       expect(applyLocalModelingSuggestion.mock.calls[0][3]()).toBe('file')
     } finally {
       vi.unstubAllEnvs()

@@ -155,7 +155,7 @@ export async function applyLocalModelingSuggestion(
   if (!targetSelection || count(targetSelection) === 0) {
     return {
       status: 'needs-selection',
-      reason: `Select the ${selectionArgument.label} to use, then retry or open the command.`,
+      reason: `Select the ${selectionArgument.label} to use, then retry.`,
     }
   }
 
@@ -168,7 +168,7 @@ export async function applyLocalModelingSuggestion(
   if (!hasValue(selection) || count(selection) !== count(targetSelection)) {
     return {
       status: 'needs-selection',
-      reason: `Select only compatible ${selectionArgument.label}, then retry or open the command.`,
+      reason: `Select only compatible ${selectionArgument.label}, then retry.`,
     }
   }
 
