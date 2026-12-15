@@ -365,12 +365,9 @@ export function getSegmentArtifactForEdgeCut(
 export function getEdgeCutConsumedCodeRef(
   edge: EdgeCut,
   artifactGraph: ArtifactGraph
-): CodeRef | Error {
-  const consumedSegment = getSegmentArtifactForEdgeCut(edge, artifactGraph)
-  if (consumedSegment == null) {
-    return new Error('edgeCut has no consumed segment')
-  }
-  return consumedSegment.codeRef
+): CodeRef | undefined {
+  // Face-based edge selectors can identify a cut without consuming a sketch segment.
+  return getSegmentArtifactForEdgeCut(edge, artifactGraph)?.codeRef
 }
 
 /**
@@ -676,7 +673,7 @@ export function getCodeRefsByArtifactId(
   } else if (artifact?.type === 'edgeCut') {
     const codeRef = artifact.codeRef
     const consumedCodeRef = getEdgeCutConsumedCodeRef(artifact, artifactGraph)
-    if (err(consumedCodeRef)) return [codeRef]
+    if (!consumedCodeRef) return [codeRef]
     return [codeRef, consumedCodeRef]
   } else if (artifact && 'codeRef' in artifact && artifact.codeRef) {
     return [artifact.codeRef]

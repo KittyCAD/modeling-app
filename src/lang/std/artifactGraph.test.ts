@@ -11,6 +11,7 @@ import {
   getMergedSweepBodyArtifact,
   getSegmentArtifactForEdgeCut,
   getEdgeCutConsumedCodeRef,
+  getCodeRefsByArtifactId,
   isFaceFromLegacySketch,
 } from '@src/lang/std/artifactGraph'
 import type { ArtifactGraph, PathToNode } from '@src/lang/wasm'
@@ -907,6 +908,21 @@ describe('edge-independent artifact traversal', () => {
       throw new Error('Expected sweep path')
     path.planeId = 'cap-cut'
     expect(getMergedSweepBodyArtifact(sweep, artifactGraph)).toBe(sweep)
+  })
+
+  it('selects the chamfer call when a face selector has no consumed segment', () => {
+    const graph: ArtifactGraph = new Map()
+    const cut: Extract<Artifact, { type: 'edgeCut' }> = {
+      type: 'edgeCut',
+      subType: 'chamfer',
+      id: 'bevel',
+      sourceSelectorIndex: 0,
+      edgeIds: [],
+      codeRef,
+    }
+    graph.set(cut.id, cut)
+    expect(getEdgeCutConsumedCodeRef(cut, graph)).toBeUndefined()
+    expect(getCodeRefsByArtifactId(cut.id, graph)).toEqual([codeRef])
   })
 
   it('recovers a consumed segment and code reference from its edgeCutId', () => {
