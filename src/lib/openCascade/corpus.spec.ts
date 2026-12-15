@@ -2118,3 +2118,54 @@ out = subtract(box, tools = [tool])
     expectClosedTopology(result, 6, 12)
   }
 )
+
+it('mirrors a half profile across an offset axis and joins perpendicular lines', async () => {
+  const result = await modelGeometry(`@settings(kclVersion = 3.0)
+half = sketch(on = XY) {
+  a = line(start = [3mm, 0mm], end = [5mm, 0mm])
+  b = line(start = [5mm, 0mm], end = [5mm, 6mm])
+  c = line(start = [5mm, 6mm], end = [3mm, 6mm])
+}
+whole = mirror2d(half, axis = { direction = [0, 1], origin = [3mm, 0mm] })
+r = region(point = [2mm, 3mm], sketch = whole)
+body = extrude(r, length = 5mm)`)
+  expect(result.volume).toBeCloseTo(120)
+  expectClosedTopology(result, 6, 12)
+})
+
+it('mirrors a detached circle without changing its source sketch', async () => {
+  const result = await modelGeometry(`@settings(kclVersion = 3.0)
+original = sketch(on = XY) {
+  c = circle(center = [6mm, 0mm], start = [8mm, 0mm])
+}
+copy = mirror2d(original, axis = Y)
+left = extrude(copy, length = 4mm)
+right = extrude(region(segments = [original.c]), length = 2mm)`)
+  expect(result.volume).toBeCloseTo(24 * Math.PI)
+  expect(postCenters(result)).toEqual(
+    expect.arrayContaining([
+      [-6, 0, 4],
+      [6, 0, 2],
+    ])
+  )
+  expectClosedTopology(result, 6, 4)
+})
+
+it.skipIf(!corpus)(
+  'extrudes the twice mirrored quadrant of the legacy I-beam with four root fillets',
+  async () => {
+    const result = await modelGeometry(
+      await readFile(
+        path.join(
+          corpus!,
+          'corpus/modeling-app-sketch-v1-samples/i-beam/main.kcl'
+        ),
+        'utf8'
+      )
+    )
+    const area =
+      2 * 2.663 * 0.293 + (4 - 2 * 0.293) * 0.193 + (4 - Math.PI) * 0.457 ** 2
+    expect(result.volume).toBeCloseTo(area * 72 * 25.4 ** 3, 4)
+    expectClosedTopology(result, 18, 48)
+  }
+)

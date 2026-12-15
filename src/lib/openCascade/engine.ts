@@ -8,6 +8,7 @@ import { Matrix4 } from 'three'
 import { legacyArc } from '@src/lib/openCascade/sketchArcs'
 import {
   copyProfiles,
+  mirrorSketch,
   addSketchHole,
   transformPath,
   type SketchPath,
@@ -455,6 +456,23 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
             paths.get(cmd.entity_id)?.contours.flatMap((c) => c.segments))
         if (!ids) return new Error('Unknown OpenCascade entity')
         return { type: cmd.type, data: { entity_ids: ids } }
+      }
+      case 'entity_mirror': {
+        const copies = []
+        for (const source of cmd.ids) {
+          const path = paths.get(source)
+          if (!path) return new Error('Unknown OpenCascade sketch to mirror')
+          const result = mirrorSketch(path, cmd.axis, cmd.point)
+          if (result instanceof Error) return result
+          const object_id = result.joined ? source : crypto.randomUUID()
+          paths.set(object_id, result.sketch)
+          copies.push({
+            object_id,
+            faces: [],
+            edges: result.sketch.contours.flatMap((c) => c.segments),
+          })
+        }
+        return { type: cmd.type, data: { entity_face_edge_ids: copies } }
       }
       case 'entity_clone':
       case 'entity_linear_pattern':

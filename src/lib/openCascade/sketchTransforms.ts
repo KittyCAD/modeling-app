@@ -170,3 +170,110 @@ export function addSketchHole(target: SketchPath, tool: SketchPath) {
   })
   target.cells = undefined
 }
+
+// Mirror in sketch coordinates so the extrusion normal stays on the original
+// plane. An endpoint on the axis joins the two halves into one continuous path.
+export function mirrorSketch(path: SketchPath, axis: Point3d, origin: Point3d) {
+  const length = Math.hypot(axis.x, axis.y)
+  if (!length) return new Error('Expected a nonzero sketch mirror axis')
+  const nx = -axis.y / length,
+    ny = axis.x / length
+  const distance = (p: Point3d) => (p.x - origin.x) * nx + (p.y - origin.y) * ny
+  const onAxis = (p: Point3d) => Math.abs(distance(p)) < 1e-5
+  const reflect = (p: Point3d) => {
+    const d = distance(p)
+    return { x: p.x - 2 * d * nx, y: p.y - 2 * d * ny, z: 0 }
+  }
+  const contours: Contour[] = []
+  let joined = false
+  for (const contour of path.contours) {
+    const { circle, holeIndex } = contour
+    let { points, segments } = contour
+    const ids = () => segments.map(() => crypto.randomUUID())
+    if (circle) {
+      contours.push({
+        holeIndex,
+        circle: { ...circle, ...reflect({ ...circle, z: 0 }) },
+        segments: ids(),
+        points: points.map(reflect),
+      })
+      continue
+    }
+    if (!segments.length) return new Error('Cannot mirror an empty sketch')
+    const first = points[0],
+      last = points.at(-1)!
+    if (Math.hypot(first.x - last.x, first.y - last.y) < 1e-7) {
+      // Drop the shared straight edge of a closed half before joining.
+      const seam = segments.findIndex(
+        (_, i) =>
+          !points[i + 1].via && onAxis(points[i]) && onAxis(points[i + 1])
+      )
+      if (seam >= 0) {
+        points = [
+          points[seam + 1],
+          ...points.slice(seam + 2),
+          ...points.slice(1, seam + 1),
+        ]
+        segments = [...segments.slice(seam + 1), ...segments.slice(0, seam)]
+      }
+    }
+    const prepend = onAxis(points[0])
+    const append = onAxis(points.at(-1)!)
+    if (!prepend && !append) {
+      contours.push({
+        holeIndex,
+        segments: ids(),
+        points: points.map((p) => ({
+          ...reflect(p),
+          via: p.via && reflect(p.via),
+        })),
+      })
+      continue
+    }
+    if (path.contours.length !== 1)
+      return new Error('Joining a mirrored profile requires a single contour')
+    joined = true
+    // Arc midpoints belong to the arriving segment, so reversing traversal
+    // also moves each midpoint to the other endpoint.
+    const reversed: ProfilePoint[] = points
+      .map((p, i) => ({
+        ...reflect(p),
+        via: points[i + 1]?.via && reflect(points[i + 1].via!),
+      }))
+      .reverse()
+    const copy = ids()
+    const combined = prepend
+      ? [...reversed, ...points.slice(1)]
+      : [...points, ...reversed.slice(1)]
+    const edges = prepend ? [...copy, ...segments] : [...segments, ...copy]
+    const perpendicular = (a: Point3d, b: Point3d) =>
+      Math.abs((b.x - a.x) * ny - (b.y - a.y) * nx) < 1e-8
+    const join = segments.length
+    if (
+      !combined[join].via &&
+      !combined[join + 1].via &&
+      perpendicular(combined[join - 1], combined[join])
+    ) {
+      combined.splice(join, 1)
+      edges.splice(prepend ? join - 1 : join, 1)
+    }
+    if (prepend && append) {
+      combined[combined.length - 1] = {
+        ...combined[0],
+        via: combined.at(-1)?.via,
+      }
+      if (
+        edges.length > 2 &&
+        !combined[1].via &&
+        !combined.at(-1)?.via &&
+        perpendicular(combined[0], combined[1])
+      ) {
+        combined.shift()
+        combined[combined.length - 1] = combined[0]
+        edges.shift()
+      }
+    }
+    contours.push({ points: combined, segments: edges })
+  }
+  return { joined, sketch: { plane: path.plane, frame: path.frame, contours } }
+}
