@@ -1671,7 +1671,7 @@ p3 = [342.51, 216.38],
           },
           rustContext: {},
           engineCommandManager: {
-            connection: { pingIntervalId: 1 },
+            isReady: true,
             sendSceneCommand,
           },
           wasmInstance: {},

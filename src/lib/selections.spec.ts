@@ -3223,9 +3223,9 @@ describe('pattern copy selection highlighting', () => {
       ast: {} as any,
       systemDeps: {
         engineCommandManager: {
-          connection: { pingIntervalId: 1 },
+          isReady: true,
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
+        sceneEntitiesManager: { activeSegments: {} },
         wasmInstance: {} as any,
       },
     })
@@ -3255,9 +3255,9 @@ describe('default plane selection synchronization', () => {
       ast: {} as any,
       systemDeps: {
         engineCommandManager: {
-          connection: { pingIntervalId: 1 },
+          isReady: true,
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
+        sceneEntitiesManager: { activeSegments: {} },
         wasmInstance: {} as any,
       },
     })
@@ -3306,9 +3306,9 @@ describe('mixed entity-reference selection highlighting', () => {
       ast: {} as any,
       systemDeps: {
         engineCommandManager: {
-          connection: { pingIntervalId: 1 },
+          isReady: true,
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
+        sceneEntitiesManager: { activeSegments: {} },
         wasmInstance: {} as any,
       },
     })
@@ -3358,9 +3358,9 @@ describe('mixed entity-reference selection highlighting', () => {
       ast: {} as any,
       systemDeps: {
         engineCommandManager: {
-          connection: { pingIntervalId: 1 },
+          isReady: true,
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
+        sceneEntitiesManager: { activeSegments: {} },
         wasmInstance: {} as any,
       },
     })
@@ -3393,9 +3393,9 @@ describe('mixed entity-reference selection highlighting', () => {
       ast: {} as any,
       systemDeps: {
         engineCommandManager: {
-          connection: { pingIntervalId: 1 },
+          isReady: true,
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
+        sceneEntitiesManager: { activeSegments: {} },
         wasmInstance: {} as any,
       },
     })
@@ -3453,9 +3453,9 @@ describe('mixed entity-reference selection highlighting', () => {
       ast: {} as any,
       systemDeps: {
         engineCommandManager: {
-          connection: { pingIntervalId: 1 },
+          isReady: true,
         } as any,
-        sceneEntitiesManager: { activeSegments: {} } as any,
+        sceneEntitiesManager: { activeSegments: {} },
         wasmInstance: {} as any,
       },
     })

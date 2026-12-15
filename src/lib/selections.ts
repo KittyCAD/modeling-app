@@ -2143,7 +2143,7 @@ export function handleSelectionBatch({
   code: string
   ast: Node<Program>
   systemDeps: {
-    sceneEntitiesManager: SceneEntities
+    sceneEntitiesManager: Pick<SceneEntities, 'activeSegments'>
     engineCommandManager: ConnectionManager
     wasmInstance: ModuleType
   }
@@ -2402,7 +2402,7 @@ function updateSceneObjectColors(
     sceneEntitiesManager,
     wasmInstance,
   }: {
-    sceneEntitiesManager: SceneEntities
+    sceneEntitiesManager: Pick<SceneEntities, 'activeSegments'>
     wasmInstance: ModuleType
   }
 ) {
@@ -2464,9 +2464,7 @@ function addEngineEntitySelectionCmds(
     engineCommandManager: ConnectionManager
   }
 ): WebSocketRequest[] {
-  if (
-    systemDeps.engineCommandManager.connection?.pingIntervalId === undefined
-  ) {
+  if (!systemDeps.engineCommandManager.isReady) {
     return []
   }
   return [
@@ -2487,9 +2485,7 @@ function resetAndSetEngineEntitySelectionCmds(
     engineCommandManager: ConnectionManager
   }
 ): WebSocketRequest[] {
-  if (
-    systemDeps.engineCommandManager.connection?.pingIntervalId === undefined
-  ) {
+  if (!systemDeps.engineCommandManager.isReady) {
     return []
   }
   return [
@@ -2517,9 +2513,7 @@ function setEngineEntitySelectionV2(
     engineCommandManager: ConnectionManager
   }
 ): WebSocketRequest[] {
-  if (
-    systemDeps.engineCommandManager.connection?.pingIntervalId === undefined
-  ) {
+  if (!systemDeps.engineCommandManager.isReady) {
     return []
   }
   return [
