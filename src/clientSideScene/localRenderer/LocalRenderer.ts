@@ -476,6 +476,14 @@ export class LocalRenderer {
 
   private getSelectedTargets() {
     return this.selectedEntityIds
+      .flatMap((id) => {
+        const artifact = this.host.artifacts().get(id)
+        return artifact?.type === 'sweep' &&
+          !this.bodyFacesById.has(id) &&
+          !this.targetsByEntityId.has(id)
+          ? artifact.surfaceIds
+          : id
+      })
       .flatMap(
         (id) =>
           this.bodyFacesById.get(id) ??

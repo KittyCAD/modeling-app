@@ -8,7 +8,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { createElement, useId } from 'react'
 import { CloudLibraryCreateButton } from '@src/lib/cloudProjects/CloudLibraryCreateButton'
 import { CloudLibraryTrainingDisclosure } from '@src/lib/cloudProjects/CloudLibraryTrainingDisclosure'
-import { ShareProjectButton } from '@src/lib/cloudProjects/ShareProjectButton'
+import shareProject from '@src/lib/cloudProjects/registry/shareProject'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
@@ -70,10 +70,6 @@ import {
 import { invalidateProjectLibraryRealizations } from '@src/lib/projectLibraries/registry/invalidation'
 import { collectProjectFilesForUpload } from '@src/lib/projectSession/projectFiles'
 import { isErr, reportRejection } from '@src/lib/trap'
-import {
-  appHeaderItemsFacet,
-  type AppHeaderItemProps,
-} from '@src/registry/contracts/appHeader'
 import { observations as authObservations } from '@src/lib/auth/registry/contract'
 import {
   commandsFacet,
@@ -293,8 +289,6 @@ export default defineFactory({
     const getMoveAction = (projectId: string) =>
       entries.value.find(({ remoteProjectId }) => remoteProjectId === projectId)
         ?.changeLibrary
-    const ShareHeaderItem = (props: AppHeaderItemProps) =>
-      createElement(ShareProjectButton, { ...props, getMoveAction })
     const projectInfo = async (id: string) => {
       const path = await cloud().openProject(id)
       const project = await getProjectInfo(operations(), path, await wasm(), {
@@ -721,11 +715,7 @@ export default defineFactory({
             }),
           { key: 'cloud-projects.change-project-library' }
         ),
-        contribute(appHeaderItemsFacet, () => ({
-          id: 'project.share',
-          order: 110,
-          Component: ShareHeaderItem,
-        })),
+        shareProject(getMoveAction),
         contribute(
           homeProjectSettledLibraryIdsFacet,
           () => {

@@ -204,13 +204,10 @@ impl SurfaceEvaluation for Surface {
     }
 }
 
-trait CurveEvaluation {
-    fn sample(&self, interval: [f64; 2], reverse: bool) -> Result<Vec<Uv>, String>;
-    fn evaluate(&self, t: f64) -> Result<Uv, String>;
-}
+const MAX_TRIM_SAMPLES: usize = 16_384;
 
-impl CurveEvaluation for Curve {
-    fn sample(&self, interval: [f64; 2], reverse: bool) -> Result<Vec<Uv>, String> {
+impl Curve {
+    fn sample_points(&self, interval: [f64; 2]) -> Result<Vec<Uv>, String> {
         let linear = matches!(self, Self::Line { .. })
             || matches!(self, Self::Nurbs { nurbs } if nurbs.order == 2 && nurbs.control_points.len() == 2);
         let segments = if linear { 1 } else { 32 };
@@ -229,16 +226,26 @@ impl CurveEvaluation for Curve {
         }
         parameters.sort_by(f64::total_cmp);
         parameters.dedup();
-        if parameters.len() > 16_384 {
+        if parameters.len() > MAX_TRIM_SAMPLES {
             return Err("Trim sampling budget exceeded".into());
         }
-        let points = parameters
-            .into_iter()
-            .map(|t| self.evaluate(t))
-            .collect::<Result<Vec<_>, _>>()?;
+        parameters.into_iter().map(|t| self.evaluate(t)).collect()
+    }
+
+    fn sample(&self, interval: [f64; 2], reverse: bool) -> Result<Vec<Uv>, String> {
+        let sampled;
+        let points = if let Self::Polyline { points } = self {
+            if points.len() < 2 || points.len() > MAX_TRIM_SAMPLES {
+                return Err("Invalid trim sample count".into());
+            }
+            points
+        } else {
+            sampled = self.sample_points(interval)?;
+            &sampled
+        };
         let mut min = [f64::INFINITY; 2];
         let mut max = [f64::NEG_INFINITY; 2];
-        for p in &points {
+        for p in points {
             for k in 0..2 {
                 min[k] = libm::fmin(min[k], p[k]);
                 max[k] = libm::fmax(max[k], p[k]);
@@ -272,7 +279,8 @@ impl CurveEvaluation for Curve {
             }
         }
         let mut points: Vec<_> = points
-            .into_iter()
+            .iter()
+            .copied()
             .zip(keep)
             .filter_map(|(p, keep)| keep.then_some(p))
             .collect();
@@ -286,6 +294,7 @@ impl CurveEvaluation for Curve {
 
     fn evaluate(&self, t: f64) -> Result<Uv, String> {
         let p = match self {
+            Self::Polyline { .. } => return Err("Trim polyline is already sampled".into()),
             Self::Line { line } => [
                 line.origin[0] + t * line.direction[0],
                 line.origin[1] + t * line.direction[1],
@@ -1220,6 +1229,14 @@ mod tests {
         assert_eq!(coarse.faces.len(), smooth.faces.len());
         assert!(coarse.faces.iter().all(|face| face.vertex_count > 0));
         assert!(coarse.positions.len() < smooth.positions.len());
+    }
+
+    #[test]
+    fn mapped_trim_can_exceed_the_spline_control_point_limit() {
+        let mut points: Vec<_> = (0..4096).map(|i| [f64::from(i) / 4095.0, 0.0]).collect();
+        points.push([1.0, 1.0]);
+        let trim = Curve::Polyline { points };
+        assert_eq!(trim.sample([0.0, 1.0], false).unwrap(), [[0.0, 0.0], [1.0, 0.0]]);
     }
 
     #[test]

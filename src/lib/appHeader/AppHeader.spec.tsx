@@ -1,4 +1,5 @@
-import { AppHeader } from '@src/lib/appHeader/AppHeader'
+import { HomeAppHeader } from '@src/routes/HomeAppHeader'
+import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { App } from '@src/lib/app'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { PATHS } from '@src/lib/paths'
@@ -84,13 +85,13 @@ it.each(['logo', 'menu', 'Back'] as const)(
                 id: PATHS.FILE,
                 path: '/file/:id',
                 children: [{ path: 'settings' }],
-                element: <AppHeader enableMenu nativeFileMenuCreated={false} />,
+                element: <LegacyAppHeader />,
               },
               {
                 path: '/home',
                 element: (
                   <>
-                    <AppHeader nativeFileMenuCreated={false} />
+                    <HomeAppHeader registry={app.registry} />
                     <div>Project library</div>
                   </>
                 ),
@@ -110,7 +111,6 @@ it.each(['logo', 'menu', 'Back'] as const)(
         )
         expect(app.project).toBe(project)
         expect(resetEditor).not.toHaveBeenCalled()
-        expect(screen.getByTestId('user-sidebar-toggle')).toBeVisible()
         expect(screen.getByTestId('app-header-undo-redo')).toBeVisible()
         fireEvent.click(screen.getByTestId('project-sidebar-toggle'))
         expect(await screen.findByText('Project settings')).toBeVisible()
@@ -119,7 +119,7 @@ it.each(['logo', 'menu', 'Back'] as const)(
         } else {
           fireEvent.click(
             via === 'logo'
-              ? screen.getByTestId('app-logo')
+              ? screen.getByRole('link', { name: 'Projects' })
               : screen.getByRole('button', { name: 'Go to Home' })
           )
         }
@@ -128,7 +128,6 @@ it.each(['logo', 'menu', 'Back'] as const)(
         expect(resetEditor).toHaveBeenCalledOnce()
         fireEvent.click(screen.getByRole('link', { name: 'Projects' }))
         expect(resetEditor).toHaveBeenCalledOnce()
-        expect(screen.getByTestId('user-sidebar-toggle')).toBeVisible()
         expect(
           screen.queryByTestId('project-sidebar-toggle')
         ).not.toBeInTheDocument()

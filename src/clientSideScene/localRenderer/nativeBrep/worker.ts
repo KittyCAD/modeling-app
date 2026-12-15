@@ -13,8 +13,8 @@ type RhinoReader = { readPreview(bytes: Uint8Array): string }
 let rhinoReader: Promise<RhinoReader> | undefined
 
 async function readRhinoPreview(bytes: Uint8Array): Promise<unknown> {
-  const url = new URL('/preview-rhino/reader.mjs', self.location.origin).href
-  rhinoReader ??= import(/* @vite-ignore */ url).then(
+  const readerUrl = new URL('/preview-rhino/reader.mjs', import.meta.url).href
+  rhinoReader ??= import(/* @vite-ignore */ readerUrl).then(
     ({ default: initialize }) => initialize()
   )
   const reader = await rhinoReader
@@ -113,11 +113,16 @@ async function drain() {
           })
           continue
         }
-        if (input.errors?.length)
+        if (input.errors?.length) {
+          if (!input.bodies?.length) {
+            self.postMessage({ id: request.id, error: input.errors.join('; ') })
+            continue
+          }
           console.warn(
             '[Native B-rep preview] Skipped bodies',
             JSON.stringify(input.errors)
           )
+        }
         const snapshots = input.bodies
           ? input.bodies.map((body) =>
               JSON.stringify({
