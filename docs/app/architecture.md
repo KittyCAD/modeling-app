@@ -8,6 +8,8 @@ Keep each feature's domain code, components, and tests together under `src/lib/<
 
 Put shared contracts with the concern that defines the capability. Consumers can import that contract directly. Use `src/registry/` for existing app-wide composition infrastructure. Move feature code from its legacy directories there into the feature's package when reworking it.
 
+For a new Workspace interface, follow [Author an Area type](authoring-areas.md) for registration, ownership, and responsive layout.
+
 ## The composition algebra
 
 Plankton builds an application from a small set of types:
