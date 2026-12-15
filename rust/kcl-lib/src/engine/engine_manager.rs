@@ -526,6 +526,7 @@ impl EngineManager {
             request_id,
             entity_ids: Vec::new(),
             max_bytes: Some(max_bytes),
+            compression: Some(kcmc::shared::CompressionType::Zstd),
         };
         let response = self
             .inner_send_modeling_cmd(batch_context, request_id, range, request, HashMap::new())

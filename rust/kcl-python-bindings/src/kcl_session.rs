@@ -271,6 +271,10 @@ pub async fn new_kcl_session(
     token: Option<String>,
     base_url: Option<String>,
     headers: Option<BTreeMap<String, String>>,
+    #[gen_stub(override_type(
+        type_repr = "tuple[int, typing.Callable[[], bool], typing.Callable[[bytes | None, str | None], None]] | None",
+        imports = ("typing")
+    ))]
     progressive_preview: Option<(u64, Py<PyAny>, Py<PyAny>)>,
 ) -> PyResult<KclSession> {
     let input = KclInput::Path(path);
@@ -316,6 +320,10 @@ pub async fn new_kcl_session_code(
     token: Option<String>,
     base_url: Option<String>,
     headers: Option<BTreeMap<String, String>>,
+    #[gen_stub(override_type(
+        type_repr = "tuple[int, typing.Callable[[], bool], typing.Callable[[bytes | None, str | None], None]] | None",
+        imports = ("typing")
+    ))]
     progressive_preview: Option<(u64, Py<PyAny>, Py<PyAny>)>,
 ) -> PyResult<KclSession> {
     let input = KclInput::Code(code);
