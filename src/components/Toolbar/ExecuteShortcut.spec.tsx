@@ -6,9 +6,14 @@ import {
   render,
   screen,
   within,
+  waitFor,
 } from '@testing-library/react'
 import { Suspense, type ComponentType } from 'react'
-import { MemoryRouter, useLocation } from 'react-router-dom'
+import {
+  MemoryRouter,
+  createMemoryRouter,
+  RouterProvider,
+} from 'react-router-dom'
 import { getFileRoute } from '@src/lib/paths'
 import { createActor } from 'xstate'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
@@ -223,23 +228,26 @@ it('opens an imported module at the beginning of its own file', async () => {
       },
     },
   }
-  function PaneWithLocation() {
-    const { pathname } = useLocation()
-    return (
-      <>
-        <output>{pathname}</output>
-        <FeatureTreePaneContents />
-      </>
+  const router = createMemoryRouter([
+    { path: '*', element: <FeatureTreePaneContents /> },
+  ])
+  onTestFinished(() => router.dispose())
+  await act(async () => {
+    render(
+      <Suspense fallback={null}>
+        <RouterProvider router={router} />
+      </Suspense>
     )
-  }
-  await show(PaneWithLocation)
-  const row = screen.getByText('bracket').closest('button')
+  })
+  const row = (await screen.findByText('bracket')).closest('button')
   if (!row) throw new Error('Missing imported module row')
   fireEvent.contextMenu(row)
   fireEvent.click(
     await screen.findByRole('button', { name: 'View KCL source code' })
   )
-  expect(await screen.findByText(getFileRoute(path))).toBeVisible()
+  await waitFor(() =>
+    expect(router.state.location.pathname).toBe(getFileRoute(path))
+  )
   expect(model.pendingFeatureTreeSourceSelection).toEqual({
     path,
     range: [0, 0, 1],
