@@ -347,7 +347,7 @@ it.each(['return', 'throw'] as const)(
   }
 )
 
-it('offers every mode for unnamed buffers and resumes normal matching after naming', async () => {
+it('offers only modes that accept unnamed text before the buffer has a filename', async () => {
   registry = new Registry()
   await registry.configure([
     editorsExtension,
@@ -364,6 +364,14 @@ it('offers every mode for unnamed buffers and resumes normal matching after nami
         label: 'Markdown',
         matches: '.md',
         priority: 100,
+        Component: () => null,
+      }),
+      defineEditorView({
+        id: 'binary',
+        label: 'Binary',
+        matches: '.3dm',
+        requireMatch: true,
+        priority: 2000,
         Component: () => null,
       }),
       defineEditorView({

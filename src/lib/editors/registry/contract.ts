@@ -113,6 +113,8 @@ export interface EditorViewMetadata {
   id: string
   label: string
   matches: EditorMatcher
+  /** A view that requires a matching source cannot accept arbitrary unnamed text. */
+  requireMatch?: boolean
   /** Optional filename hint when this mode saves an unnamed buffer; explicit extensions always win. */
   defaultExtension?: `.${string}`
   /** Higher priorities are preferred by default; ties retain registration order. */

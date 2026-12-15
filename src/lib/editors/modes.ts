@@ -23,7 +23,7 @@ export function createEditorModes(
     const available = views.value
       .filter(
         (view) =>
-          !editor.src.value ||
+          (!view.requireMatch && !editor.src.value) ||
           matchesEditor(view.matches, editorMatchContext(editor))
       )
       .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0))
