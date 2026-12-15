@@ -36,6 +36,7 @@ import {
 } from '@src/lib/openCascade/bodyTransforms'
 import {
   partitionSketch,
+  regionQueryPoint,
   selectRegion,
   sketchCoincidence,
 } from '@src/lib/openCascade/regions'
@@ -925,13 +926,32 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
   function sceneCommand(
     cmd: ModelingCmd
   ): OkModelingCmdResponse | Error | undefined {
-    if (cmd.type === 'region_get_resolvable_intersection_info') {
-      // The outer circle identifies the disk or annulus. Split arcs can
-      // belong to several cells and need a different selection strategy.
-      for (const path of paths.values()) {
+    if (
+      cmd.type === 'region_get_resolvable_intersection_info' ||
+      cmd.type === 'region_get_query_point' ||
+      cmd.type === 'entity_get_parent_id'
+    ) {
+      const id =
+        cmd.type === 'entity_get_parent_id' ? cmd.entity_id : cmd.region_id
+      for (const [entity_id, path] of paths) {
         const cells = path.cells
-        const cell = cells?.find((c) => c.id === cmd.region_id)
-        if (!cell || !cells) continue
+        const cell = cells?.find((c) => c.id === id)
+        if (!cells || !cell) continue
+        if (cmd.type === 'entity_get_parent_id')
+          return { type: cmd.type, data: { entity_id } }
+        if (cmd.type === 'region_get_query_point') {
+          const query_point = regionQueryPoint(
+            oc,
+            path.queryPlane ?? path.plane,
+            cells,
+            cell
+          )
+          return query_point
+            ? { type: cmd.type, data: { query_point } }
+            : undefined
+        }
+        // The outer circle identifies a disk or annulus. Split arcs may
+        // belong to several cells, so let selection request a point instead.
         const edges = cell.loops[0].edges
         const segment = edges[0]?.segment
         if (

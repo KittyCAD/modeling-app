@@ -3665,9 +3665,7 @@ profile = sketch(on = XY) {
   }
 })
 
-it('keeps both circles and three selectable regions when constraints give them a shared start', async () => {
-  const { gltf, state } =
-    await modelGeometry(`@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+const sharedCircles = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
 
 sketch001 = sketch(on = XY) {
   circle1 = circle(start = [var 3.6mm, var 1.64mm], center = [var 0mm, var 0mm])
@@ -3676,7 +3674,10 @@ sketch001 = sketch(on = XY) {
   horizontal([circle2.center, ORIGIN])
   coincident([circle2.center, circle1])
   coincident([circle2.start, circle1.start])
-}`)
+}`
+
+it('keeps both circles and three selectable regions when constraints give them a shared start', async () => {
+  const { gltf, state } = await modelGeometry(sharedCircles)
   expect(gltf.userData.KITTYCAD!.sketches).toHaveLength(2)
   const meshes = createRegionMeshes(gltf, state.artifactGraph)
   expect(meshes).toHaveLength(3)
@@ -3714,3 +3715,122 @@ profile = sketch(on = XY) {
   ])
   expect(createRegionMeshes(gltf, state.artifactGraph)).toHaveLength(1)
 })
+
+it('retains each split region selection and extrudes the picked area after KCL replay', async () => {
+  const { openBackend } = await import('@src/lib/openCascade/backend')
+  const { getEventForQueryEntityTypeWithPoint, handleSelectionBatch } =
+    await import('@src/lib/selections')
+  const { insertRegionVariablesAndOffsetPathToNode } = await import(
+    '@src/lang/modifyAst'
+  )
+  const { recast } = await import('@src/lang/wasm')
+  const settings = createTestSettings()
+  const backend = await openBackend(settings, new AbortController().signal)
+  const wasm = loadAndInitialiseWasmInstance(
+    'rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm'
+  )
+  const runtime = await createKclRuntime(wasm, backend.engine, () =>
+    jsAppSettings(settings.current.peek())
+  )
+  const code =
+    sharedCircles.slice(0, -1) +
+    `  line(start = [var -4mm, var -4.38mm], end = [var -0.79mm, var 5.58mm])
+}`
+  try {
+    const src = '/main.kcl'
+    const state = await runtime.execute({
+      src,
+      files: new Map([[src, new TextEncoder().encode(code)]]),
+    })
+    const files = await backend.exportModel({
+      type: 'gltf',
+      storage: 'binary',
+      presentation: 'compact',
+      tessellation: { mode: 'visual' },
+      extras: ['geometry_uuids', 'sketches', 'regions'],
+    })
+    const gltf = (await new GLTFLoader().parseAsync(
+      files![0].contents.slice().buffer,
+      ''
+    )) as KITTYCAD_GLTF
+    const { artifactGraph, defaultPlanes } = state
+    const meshes = createRegionMeshes(gltf, artifactGraph)
+    expect(meshes).toHaveLength(4)
+    const send = (cmd: ModelingCmd) =>
+      backend.manager.sendSceneCommand({
+        type: 'modeling_cmd_req',
+        cmd_id: crypto.randomUUID(),
+        cmd,
+      })
+    const wasmInstance = await wasm
+    const ast = runtime.ast.peek()!
+    const xs = [-3.5, 0, 3, 5]
+    const ray = (x: number) =>
+      new Raycaster(new Vector3(x / 1000, 1, 0.0002), new Vector3(0, -1, 0))
+    const picked = new Set<string>()
+    for (const x of xs) {
+      const [hit] = ray(x).intersectObjects(meshes)
+      const id = hit.object.userData.faceUuid
+      picked.add(id)
+      const response = await send({ type: 'query_entity_type', entity_id: id })
+      if (!isModelingResponse(response))
+        throw new Error('Missing pick response')
+      const query = response.resp.data.modeling_response
+      if (query.type !== 'query_entity_type')
+        throw new Error('Expected picked entity')
+      const event = await getEventForQueryEntityTypeWithPoint(
+        { reference: query.data.reference },
+        {
+          engineCommandManager: backend.manager,
+          kclManager: { ast, artifactGraph },
+          rustContext: { defaultPlanes },
+          wasmInstance,
+        }
+      )
+      if (
+        event?.type !== 'Set selection' ||
+        event.data.selectionType !== 'engineRegionSelection'
+      )
+        throw new Error('Expected an editable region')
+      const { selection } = event.data
+      const { engineEvents } = handleSelectionBatch({
+        selections: { graphSelections: [], otherSelections: [selection] },
+        artifactGraph,
+        code,
+        ast,
+        systemDeps: {
+          engineCommandManager: backend.manager,
+          sceneEntitiesManager: { activeSegments: {} },
+          wasmInstance,
+        },
+      })
+      for (const command of engineEvents)
+        await backend.manager.sendSceneCommand(command)
+      expect(await send({ type: 'select_get' })).toMatchObject({
+        resp: { data: { modeling_response: { data: { entity_ids: [id] } } } },
+      })
+      const modifiedAst = structuredClone(ast)
+      const refs = insertRegionVariablesAndOffsetPathToNode({
+        engineRegions: [selection],
+        modifiedAst,
+        artifactGraph,
+        wasmInstance,
+      })
+      if (refs instanceof Error) throw refs
+      const [ref] = refs
+      if (ref.type !== 'Name') throw new Error('Expected a region variable')
+      const source = recast(modifiedAst, wasmInstance)
+      if (source instanceof Error) throw source
+      const solid = await modelGeometry(
+        source + '\nbody = extrude(' + ref.name.name + ', length = 2mm)'
+      )
+      expect(
+        xs.filter((px) => ray(px).intersectObjects(solid.faces).length)
+      ).toEqual([x])
+    }
+    expect(picked.size).toBe(4)
+  } finally {
+    await runtime.dispose()
+    backend.dispose()
+  }
+}, 25000)

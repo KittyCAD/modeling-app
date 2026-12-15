@@ -1,5 +1,5 @@
 import { Vector3 } from 'three'
-import type { ModelingCmd } from '@kittycad/lib'
+import type { ModelingCmd, Point2d } from '@kittycad/lib'
 import type {
   OpenCascadeInstance,
   TopoDS_Edge,
@@ -248,9 +248,17 @@ export function selectRegion(
       'Ambiguous or missing sketch region. Select a point inside the region.'
     )
   }
+  return regionAtPoint(oc, plane, cells, cmd.query_point)
+}
+
+function regionAtPoint(
+  oc: OpenCascadeInstance,
+  plane: SketchPlane,
+  cells: Region[],
+  p: Point2d
+) {
   return withHandles((own) => {
     const { origin: o, x_axis: x, y_axis: y } = plane
-    const p = cmd.query_point
     const point = own(
       new oc.gp_Pnt(
         o.x + p.x * x.x + p.y * y.x,
@@ -320,5 +328,51 @@ export function selectRegion(
         'Query point must be strictly inside a bounded sketch region'
       )
     return selected[0]
+  })
+}
+
+// A face centroid can land in a hole or outside a concave outline. Prefer
+// the largest triangles and check the point against the exact trimmed face
+// because a triangle chord may cross a curved boundary.
+export function regionQueryPoint(
+  oc: OpenCascadeInstance,
+  plane: SketchPlane,
+  cells: Region[],
+  cell: Region
+) {
+  return withHandles((own) => {
+    const mesher = own(
+      new oc.BRepMesh_IncrementalMesh(cell.face, 0.01, true, 0.15, false)
+    )
+    if (!mesher.IsDone()) return
+    const location = own(new oc.TopLoc_Location())
+    const mesh = own(oc.BRep_Tool.Triangulation(cell.face, location, 0))
+    if (mesh.isNull()) return
+    const transform = own(location.Transformation())
+    const nodes = Array.from({ length: mesh.NbNodes() }, (_, i) =>
+      withHandles((own) => {
+        const node = own(mesh.Node(i + 1))
+        node.Transform(transform)
+        return new Vector3(node.X(), node.Y(), node.Z()).sub(plane.origin)
+      })
+    )
+    const candidates = Array.from({ length: mesh.NbTriangles() }, (_, i) =>
+      withHandles((own) => {
+        const { theN1, theN2, theN3 } = own(mesh.Triangle(i + 1)).Get()
+        const a = nodes[theN1 - 1],
+          b = nodes[theN2 - 1],
+          c = nodes[theN3 - 1]
+        const area = a.clone().sub(b).cross(c.clone().sub(b)).lengthSq()
+        const center = a.clone().add(b).add(c).divideScalar(3)
+        return {
+          area,
+          point: { x: center.dot(plane.x_axis), y: center.dot(plane.y_axis) },
+        }
+      })
+    )
+    for (const { area, point } of candidates.sort((a, b) => b.area - a.area)) {
+      if (area > 0 && regionAtPoint(oc, plane, cells, point) === cell)
+        return point
+    }
   })
 }
