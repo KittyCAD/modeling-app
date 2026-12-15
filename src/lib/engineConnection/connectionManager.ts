@@ -11,6 +11,7 @@ import {
   decode as msgpackDecode,
   encode as msgpackEncode,
 } from '@msgpack/msgpack'
+import { isPreviewFile } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
 import type { LocalSelectionCommandHandler } from '@src/clientSideScene/localSelectionCommandProxy'
 import type { useModelingContext } from '@src/hooks/useModelingContext'
 import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
@@ -1338,7 +1339,7 @@ export class ConnectionManager extends EventTarget {
       if (
         !pending &&
         isExportResponse(message) &&
-        message.resp.data.files.some((file) => file.name.endsWith('.3dm'))
+        message.resp.data.files.some(isPreviewFile)
       )
         return
       const isNativePreview = pending?.command.type === 'preview_export'

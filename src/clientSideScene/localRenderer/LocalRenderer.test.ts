@@ -300,7 +300,7 @@ function nativeExportResponse() {
       success: true,
       resp: {
         type: 'export',
-        data: { files: [{ name: 'output.3dm', contents: [123, 125] }] },
+        data: { files: [{ name: 'output.3dm.zst', contents: [123, 125] }] },
       },
     },
   ]
@@ -1355,6 +1355,7 @@ describe('local GLB loading', () => {
       f.manager.engineCommandManager.sendCommand.mock.calls[0][1].command
     ).toEqual({
       type: 'preview_export',
+      compression: 'zstd',
       max_bytes: 32 * 1024 * 1024,
       request_id: expect.any(String),
     })

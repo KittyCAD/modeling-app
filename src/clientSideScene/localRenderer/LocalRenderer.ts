@@ -14,6 +14,7 @@ import type {
   OkModelingCmdResponse,
 } from '@kittycad/lib'
 import {
+  isPreviewFile,
   MAX_PREVIEW_BYTES,
   type TessellationResponse,
 } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
@@ -1680,6 +1681,7 @@ export class LocalRenderer {
         {
           command: {
             type: 'preview_export',
+            compression: 'zstd',
             max_bytes: MAX_PREVIEW_BYTES,
             request_id: id,
           },
@@ -1694,9 +1696,7 @@ export class LocalRenderer {
         response.resp.type !== 'export'
       )
         return
-      const file = response.resp.data.files.find((file) =>
-        file.name.endsWith('.3dm')
-      )
+      const file = response.resp.data.files.find(isPreviewFile)
       if (!file) {
         this.nativePreviewUnavailable = true
         console.warn(
@@ -2205,6 +2205,7 @@ export class LocalRenderer {
         {
           command: {
             type: 'preview_export',
+            compression: 'zstd',
             max_bytes: MAX_PREVIEW_BYTES,
             request_id: id,
           },
@@ -2221,7 +2222,7 @@ export class LocalRenderer {
       if (!isCurrent()) return
       const file =
         'resp' in response && response.resp.type === 'export'
-          ? response.resp.data.files.find((file) => file.name.endsWith('.3dm'))
+          ? response.resp.data.files.find(isPreviewFile)
           : undefined
       if (!file) {
         console.warn('[Native B-rep preview] Final preview unavailable')
