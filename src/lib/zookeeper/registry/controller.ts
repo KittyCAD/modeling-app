@@ -1,3 +1,4 @@
+import { exitSketchBeforePrompt } from '@src/machines/modelingMachineBinding'
 import {
   computed,
   effect,
@@ -892,8 +893,25 @@ class SessionController implements ZookeeperSessionController {
     message: QueuedPrompt,
     isCurrent: () => boolean
   ): Promise<boolean> {
-    const context = this.projectInputs(message.context)
+    let context = this.projectInputs(message.context)
     if (!context) return false
+    if (context.live) {
+      const exit = exitSketchBeforePrompt(context.editor, this.lifetime.signal)
+      if (exit) {
+        await exit
+        const current = this.projectInputs(message.context)
+        if (
+          !this.active ||
+          !isCurrent() ||
+          !current ||
+          current.live !== context.live ||
+          current.editor !== context.editor ||
+          current.path !== context.path
+        )
+          return false
+        context = current
+      }
+    }
     const { text: prompt, mode, attachments, quickConversationId } = message
     const {
       live: zdsProject,
@@ -942,6 +960,22 @@ class SessionController implements ZookeeperSessionController {
       !this.isReadyForPrompt(snapshot)
     ) {
       return false
+    }
+
+    if (zdsProject) {
+      const exit = exitSketchBeforePrompt(kclManager, this.lifetime.signal)
+      if (exit) {
+        await exit
+        if (
+          !this.active ||
+          !isCurrent() ||
+          this.getReadyZdsProject() !== zdsProject ||
+          this.deps.kclManager !== kclManager ||
+          kclManager.path !== editorPath
+        )
+          return false
+        return this.process(message, isCurrent)
+      }
     }
 
     if (
@@ -1437,6 +1471,29 @@ class SessionController implements ZookeeperSessionController {
 
     const context = this.projectInputs(this.lastReadyProjectContext)
     if (!context) return
+    const exit = context.live
+      ? exitSketchBeforePrompt(context.editor, this.lifetime.signal)
+      : undefined
+    if (exit) {
+      this.continueCheckInFlight = true
+      const generation = ++this.continueCheckGeneration
+      void exit.then(
+        () => {
+          if (!this.active || this.continueCheckGeneration !== generation)
+            return
+          this.continueCheckInFlight = false
+          this.continueCheck(this.actor.getSnapshot(), true)
+        },
+        (error: unknown) => {
+          if (!this.active || this.continueCheckGeneration !== generation)
+            return
+          this.continueCheckInFlight = false
+          this.stopPendingResume()
+          reportRejection(error)
+        }
+      )
+      return
+    }
     const { live: zdsProject, project, file, path, editor } = context
     const isCurrentProject = () =>
       zdsProject
@@ -1466,6 +1523,13 @@ class SessionController implements ZookeeperSessionController {
             .matches(ZookeeperManagerStates.WaitForContinueCheck)
         ) {
           return
+        }
+        const exit = zdsProject
+          ? exitSketchBeforePrompt(editor, this.lifetime.signal)
+          : undefined
+        if (exit) {
+          this.resumeInterruptedTurnPending = true
+          return exit
         }
         this.resumeInterruptedTurnPending = false
         this.actor.send({

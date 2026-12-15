@@ -39,6 +39,11 @@ const workerMocks = vi.hoisted(() => ({
   }>,
 }))
 
+const exitSketchBeforePrompt = vi.hoisted(() => vi.fn())
+vi.mock('@src/machines/modelingMachineBinding', () => ({
+  exitSketchBeforePrompt,
+}))
+
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
 
 vi.mock(
@@ -513,6 +518,7 @@ describe('Zookeeper session controller', () => {
     try {
       h.actor.emit('wait-for-continue-check', context)
       await waitFor(() => expect(h.refreshProject).toHaveBeenCalledOnce())
+      expect(isZooKeeperEditingLocked(projectPath)).toBe(true)
       vi.useFakeTimers()
       await vi.advanceTimersByTimeAsync(7_000)
       expect(sentEvents(h.actor, ZookeeperManagerStates.ContinueCheck)).toEqual(
@@ -526,6 +532,7 @@ describe('Zookeeper session controller', () => {
           sentEvents(h.actor, ZookeeperManagerStates.ContinueCheck)
         ).toHaveLength(1)
       )
+      expect(isZooKeeperEditingLocked(projectPath)).toBe(false)
     } finally {
       gate.resolve(undefined)
       vi.useRealTimers()
@@ -676,6 +683,30 @@ describe('Zookeeper session controller', () => {
       projectFiles: [],
       type: ZookeeperManagerTransitions.MessageSend,
     })
+  })
+
+  it('waits for sketch cleanup and collects the updated source before sending', async () => {
+    const { actor, controller, kclManager } = createHarness()
+    const cleanup = Promise.withResolvers<undefined>()
+    exitSketchBeforePrompt.mockReturnValueOnce(cleanup.promise)
+    controller.sendOrQueue('add two holes', undefined, [])
+    actor.emit('ready-await', { awaitingResponse: false })
+    expect(exitSketchBeforePrompt).toHaveBeenCalledOnce()
+    expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+    expect(sentEvents(actor, ZookeeperManagerTransitions.MessageSend)).toEqual(
+      []
+    )
+
+    kclManager.code = 'width = 42'
+    cleanup.resolve(undefined)
+    await waitFor(() => {
+      expect(
+        sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+      ).toHaveLength(1)
+    })
+    expect(projectFilesMocks.collect).toHaveBeenCalledWith(
+      expect.objectContaining({ selectedFileContents: 'width = 42' })
+    )
   })
 
   it('updates one bottom-center progress notification without a mounted pane', () => {
@@ -1125,6 +1156,37 @@ describe('Zookeeper session controller', () => {
     ).toHaveLength(0)
   })
 
+  it('recollects resume files if a sketch opens during collection', async () => {
+    const collectedFiles = Promise.withResolvers<[]>()
+    const cleanup = Promise.withResolvers<undefined>()
+    projectFilesMocks.collect.mockReturnValueOnce(collectedFiles.promise)
+    exitSketchBeforePrompt
+      .mockReturnValueOnce(undefined)
+      .mockReturnValueOnce(cleanup.promise)
+    const { actor, controller, kclManager } = createHarness()
+    actor.emit('wait-for-continue-check', {
+      conversation: interruptedConversation,
+    })
+    controller.resumeInterruptedTurn()
+    expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
+
+    collectedFiles.resolve([])
+    await flushPromises()
+    expect(exitSketchBeforePrompt).toHaveBeenCalledTimes(2)
+    expect(sentEvents(actor, ZookeeperManagerStates.ContinueCheck)).toEqual([])
+    kclManager.code = 'width = 42'
+    cleanup.resolve(undefined)
+
+    await waitFor(() => {
+      expect(
+        sentEvents(actor, ZookeeperManagerStates.ContinueCheck)
+      ).toHaveLength(1)
+    })
+    expect(projectFilesMocks.collect).toHaveBeenLastCalledWith(
+      expect.objectContaining({ selectedFileContents: 'width = 42' })
+    )
+  })
+
   it('drops a stale ContinueCheck after project ownership changes', async () => {
     const collectedFiles = Promise.withResolvers<[]>()
     projectFilesMocks.collect.mockReturnValueOnce(collectedFiles.promise)
@@ -1311,6 +1373,7 @@ describe('Zookeeper session controller', () => {
         awaitingResponse: true,
         conversation: interruptedConversation,
       })
+      expect(isZooKeeperEditingLocked(projectPath)).toBe(true)
       if (priorNetworkDrop) {
         actor.emit('await', {
           abruptlyClosed: true,
@@ -1319,10 +1382,12 @@ describe('Zookeeper session controller', () => {
       }
       actor.emit('await', {
         abruptlyClosed: true,
+        awaitingResponse: true,
         setupFailed: true,
         accessDeniedCode: 'missing_payment_method',
         conversation: interruptedConversation,
       })
+      expect(isZooKeeperEditingLocked(projectPath)).toBe(false)
       actor.emit('wait-for-continue-check', {
         conversation: interruptedConversation,
       })
@@ -1464,18 +1529,6 @@ describe('Zookeeper session controller', () => {
     expect(isZooKeeperEditingLocked(projectPath)).toBe(true)
     processor.hasPendingRequests = false
     processor.onQueueIdle()
-    expect(isZooKeeperEditingLocked(projectPath)).toBe(false)
-  })
-
-  it('releases editing when an interrupted prompt requires billing recovery', () => {
-    const { actor } = createHarness()
-    actor.emit('ready', { awaitingResponse: true })
-    actor.emit('await', {
-      awaitingResponse: true,
-      abruptlyClosed: true,
-      setupFailed: true,
-      accessDeniedCode: 'missing_payment_method',
-    })
     expect(isZooKeeperEditingLocked(projectPath)).toBe(false)
   })
 

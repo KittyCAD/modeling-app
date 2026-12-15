@@ -184,6 +184,7 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
           wasmInstance,
           send,
           acceptsInput: () =>
+            !kclManager.isProjectEditingLocked() &&
             sceneInfra.modelingSend === send &&
             (kclManager.modelingState?.matches('idle') ?? false),
         }).catch(reportRejection)

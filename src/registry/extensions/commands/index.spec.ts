@@ -81,6 +81,41 @@ describe('commands extension', () => {
       await registry.dispose()
     }
   })
+  it('blocks sketch tool shortcuts while the executing editor is locked', async () => {
+    const registry = new Registry()
+    await registry.configure([projectSessionRegistryItem, toolbarCommandsItem])
+    const sendModelingEvent = vi.fn()
+    const isProjectEditingLocked = vi.fn().mockReturnValue(true)
+    const editor = {
+      isProjectEditingLocked,
+      modelingState: {
+        matches: (state: unknown) => state === 'sketchSolveMode',
+        context: { sketchSolveToolName: null },
+      },
+      sendModelingEvent,
+    } as unknown as KclManager
+    registry.required(projectSession).setProject({
+      executingEditor: signal(editor),
+    } as unknown as ZDSProject)
+    try {
+      const line = registry
+        .get(commandsFacet)
+        .find((command) => command.id === TOOLBAR_COMMAND_IDS.sketchSolve.line)
+      expect(line).toBeDefined()
+      line?.onSubmit({})
+      expect(sendModelingEvent).not.toHaveBeenCalled()
+
+      isProjectEditingLocked.mockReturnValue(false)
+      line?.onSubmit({})
+      expect(sendModelingEvent).toHaveBeenCalledExactlyOnceWith({
+        type: 'equip tool',
+        data: { tool: 'lineTool' },
+      })
+    } finally {
+      await registry.dispose()
+    }
+  })
+
   it('constructs its actor with the injected machine manager', async () => {
     const registry = new Registry()
     const injected = new MachineManager()

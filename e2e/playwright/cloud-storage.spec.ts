@@ -1404,17 +1404,35 @@ test(
       '/file/' + encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)
     )
     await expect(page.getByTestId('stream')).toBeVisible({ timeout: 30000 })
-    await openLayoutPanes(page, DefaultLayoutPaneID.Zookeeper)
+    await openLayoutPanes(
+      page,
+      DefaultLayoutPaneID.Zookeeper,
+      DefaultLayoutPaneID.Files
+    )
     await page
       .getByTestId('ml-ephant-conversation-input')
       .fill('Describe this project')
-    await page.getByTestId('ml-ephant-conversation-input-button').click()
+    const part = page.getByRole('treeitem', { name: 'part.kcl', exact: true })
+    await part.click({ button: 'right' })
+    await page.getByTestId('context-menu-rename').click()
+    const rename = page.getByTestId('file-rename-field')
+    await rename.fill('renamed.kcl')
+    // Submit without blurring the rename field, which would commit it first.
+    await page
+      .getByTestId('ml-ephant-conversation-input-button')
+      .dispatchEvent('click')
     const banner = page
       .getByRole('status')
       .filter({ hasText: 'Read only while ZooKeeper is working' })
     await expect(banner).toBeVisible()
-    await openLayoutPanes(page, DefaultLayoutPaneID.Files)
-    await page.getByText('part.kcl', { exact: true }).first().click()
+    await rename.press('Enter')
+    await expect(rename).toBeHidden()
+    await expect(page.getByRole('treeitem').first()).toHaveAttribute(
+      'aria-disabled',
+      'false'
+    )
+    expect(remote.project.files).toHaveProperty(['part.kcl'])
+    await part.click()
     await expect(page).toHaveURL(/part\.kcl/)
     await openLayoutPanes(page, DefaultLayoutPaneID.Code)
     const picker = page.locator('.cm-content input[type=color]').first()
@@ -1424,7 +1442,6 @@ test(
     ).toHaveAttribute('contenteditable', 'false')
     await expect(page.getByTestId('units-menu')).toBeDisabled()
     await banner.click()
-    await page.keyboard.press('s')
     await page.keyboard.press('ControlOrMeta+k')
     finish()
     await expect(banner).toBeHidden()
@@ -1437,10 +1454,36 @@ test(
         )
       )
       .toBe(true)
-    expect(
-      await page.evaluate(() =>
-        window.app.singletons.kclManager.modelingState?.matches('idle')
+    await page.keyboard.press('ControlOrMeta+k')
+    await expect
+      .poll(() =>
+        page.evaluate(() =>
+          window.app.commands.actor.getSnapshot().matches('Selecting command')
+        )
       )
-    ).toBe(true)
+      .toBe(true)
+    await page.keyboard.press('Escape')
+    await page
+      .getByTestId('ml-ephant-conversation-input')
+      .fill('Describe the parts')
+    const main = page.getByRole('treeitem', { name: 'main.kcl', exact: true })
+    await main.click({ button: 'right' })
+    await page.getByTestId('context-menu-delete').click()
+    const confirmDelete = page.getByTestId('delete-confirmation')
+    await expect(confirmDelete).toBeVisible()
+    await page
+      .getByTestId('ml-ephant-conversation-input-button')
+      .dispatchEvent('click')
+    await expect(
+      page
+        .getByRole('status', { includeHidden: true })
+        .filter({ hasText: 'Read only while ZooKeeper is working' })
+    ).toBeVisible()
+    await confirmDelete.click()
+    await expect(confirmDelete).toBeHidden()
+    await expect(main).toHaveAttribute('aria-disabled', 'false')
+    expect(remote.project.files).toHaveProperty(['main.kcl'])
+    finish()
+    await expect(banner).toBeHidden()
   }
 )

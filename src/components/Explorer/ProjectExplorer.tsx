@@ -1,3 +1,4 @@
+import { isZooKeeperEditingLocked } from '@src/lib/zookeeper/zookeeperPromptState'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import {
@@ -292,6 +293,7 @@ export const ProjectExplorer = ({
     setIsFileTreeMutationPending(isPending)
   }, [])
   async function runFileTreeMutation(run: () => Promise<unknown>) {
+    if (isZooKeeperEditingLocked(project.path)) return
     setFileTreeMutationPending(true)
     try {
       await run()

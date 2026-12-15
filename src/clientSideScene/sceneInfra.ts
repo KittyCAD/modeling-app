@@ -205,6 +205,7 @@ export class SceneInfra {
   }
 
   resetMouseListeners = () => {
+    this.areaSelect = null
     this.setCallbacks({
       onDragStart: () => {},
       onDragEnd: () => {},
