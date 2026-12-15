@@ -26,6 +26,7 @@ it('discovers the real Modeling presentation without starting the app or WASM', 
         'kcl.variables',
         'kcl.feature-tree',
         'kcl.logs',
+        'kcl.debug',
       ])
     )
     expect(initialization).not.toHaveBeenCalled()
