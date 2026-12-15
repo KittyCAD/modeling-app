@@ -19,7 +19,9 @@ const keymapInput = inputs({
   keymap: observeService(keymapService),
   scopes: observe(keymapScopesFacet),
 })
-const machinesInput = inputs({ manager: observeService(machineManagerService) })
+const machinesInput = inputs({
+  manager: observeService(machineManagerService),
+})
 
 /** Installing this provider enables legacy modeling behavior; the KCL view itself does not construct a machine. */
 export const machineBehaviorExtension = factory({
@@ -54,6 +56,7 @@ export const machineBehaviorExtension = factory({
           )
           return createMachineBehavior(context, {
             commands: commandsInput.commandSystemService.required(),
+            projectLifetime: opening?.signal,
             contextualCommands:
               commandsInput.contextualCommandsService.required(),
             kclExecutionSettings: nativeSettings,

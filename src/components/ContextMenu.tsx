@@ -52,6 +52,7 @@ export const ContextMenu = memo(function ContextMenu({
   const [dialogPosition, setDialogPosition] = useState({ top: 0, left: 0 })
   useHotkeys('esc', () => setOpen(false), {
     enabled: open,
+    preventDefault: true,
   })
   const handleContextMenu = useCallback(
     (e: globalThis.MouseEvent) => {

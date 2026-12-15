@@ -7716,7 +7716,7 @@ export default {
       {
         "name": "center",
         "ty": "Point2d",
-        "docs": "The center point of the polygon. If not given, defaults to `[0, 0]`.",
+        "docs": "The center point of the polygon. If not given, defaults to `[0, 0]`. The first vertex lies at 0 degrees in the sketch's positive X direction from the center. To rotate in place, use [`rotate`](/docs/kcl-std/functions/std-transform-rotate) about an axis through the center and perpendicular to the sketch plane.",
         "required": false,
         "special": false,
         "experimental": false,
