@@ -45,6 +45,7 @@ import {
   SceneExecutionEvents,
   type SceneExecutionDoneDetail,
 } from '@src/lib/kcl/scene/execution'
+import { visibleMeshImportPath } from '@src/lib/kcl/scene/importWarnings'
 import { artifactToEntityRef } from '@src/lang/queryAst'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { DprDetector } from '@src/lib/DprDetector'
@@ -233,7 +234,8 @@ export interface LocalRendererFailure {
 
 export interface LocalModelWarning {
   generation: number | null
-  details: string
+  details?: string
+  meshPath?: string
 }
 
 /** Camera intent when a model arrives; the first load also consumes the host's framing claim. */
@@ -1723,6 +1725,11 @@ export class LocalRenderer {
     }
     this.rebuildSelectionTargets()
     try {
+      const meshPath = visibleMeshImportPath(
+        this.host.program(),
+        this.host.artifacts(),
+        this.host.defaultView()
+      )
       const files = await this.host.exportModel({
         type: 'gltf',
         storage: 'binary',
@@ -1737,7 +1744,8 @@ export class LocalRenderer {
       if (!file) {
         this.handleModelLoadError(
           new Error('Engine export returned no GLB file.'),
-          sceneGeneration
+          sceneGeneration,
+          meshPath
         )
         return
       }
@@ -1758,6 +1766,7 @@ export class LocalRenderer {
         return
       }
 
+      const missingMesh = meshPath && !hasExportedMeshImport(gltf)
       this.clearModel()
 
       const facePlanes = assignFaceUuids(gltf)
@@ -1806,7 +1815,9 @@ export class LocalRenderer {
       this.modelBounds.copy(bounds)
       this.updateAmbientOcclusionScale(bounds)
       this.invalidateBaseRender()
-      this.onModelWarning?.(undefined)
+      this.onModelWarning?.(
+        missingMesh ? { generation: sceneGeneration, meshPath } : undefined
+      )
       const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       if (!isCurrent()) return
       const model = gltf.scene
@@ -1836,7 +1847,11 @@ export class LocalRenderer {
     }
   }
 
-  private handleModelLoadError(error: unknown, generation: number | null) {
+  private handleModelLoadError(
+    error: unknown,
+    generation: number | null,
+    meshPath?: string
+  ) {
     this.clearModel()
     this.rebuildSelectionTargets()
     console.error('[LocalRenderer] GLB model load failed', error)
@@ -1844,6 +1859,7 @@ export class LocalRenderer {
     this.onModelWarning?.({
       generation,
       details: error instanceof Error ? error.message : String(error),
+      meshPath,
     })
     this.settle()
   }
@@ -2023,6 +2039,19 @@ function fillEmptyBrepArrays(gltf: KITTYCAD_GLTF) {
     curves3D: [],
     ...brep,
   }
+}
+
+function hasExportedMeshImport(gltf: KITTYCAD_GLTF) {
+  const solids =
+    gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation?.solids
+  const solidMeshes = new Set(solids?.map((solid) => solid.mesh))
+  let hasMesh = false
+  gltf.scene.traverseVisible((object) => {
+    if (!(object instanceof Mesh)) return
+    const mesh = gltf.parser.associations.get(object)?.meshes
+    if (mesh === undefined || !solidMeshes.has(mesh)) hasMesh = true
+  })
+  return hasMesh
 }
 
 // Label rectangles carry their annotation's ID.

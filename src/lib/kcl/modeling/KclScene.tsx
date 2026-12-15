@@ -69,6 +69,12 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
             fixedSizeGrid={preferences.fixedSizeGrid}
             backfaceColor={preferences.backfaceColor}
             executionWarning={executionWarning}
+            onSwitchToStreamingForMesh={() =>
+              context.settings.send({
+                type: 'set.modeling.useLocalRenderer',
+                data: { level: 'user', value: false },
+              })
+            }
             pickingEnabled={
               behavior
                 ? behavior.pickingEnabled.value

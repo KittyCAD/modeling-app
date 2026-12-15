@@ -15,6 +15,7 @@ export function legacyLocalRendererHost(
     commands: manager.engineCommandManager,
     sceneInfra: manager.sceneInfra,
     settingsActor: manager.systemDeps.settings,
+    program: () => manager.ast,
     artifacts: () => manager.artifactGraph,
     defaultView: () => manager.execState.namedViews?.batch.defaultView ?? {},
     defaultPlanes: () => manager.rustContext.defaultPlanes,
