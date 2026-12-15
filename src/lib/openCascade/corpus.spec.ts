@@ -480,6 +480,21 @@ body = sweep(r, path = [spine.seg])`,
     faceCount: 3,
   },
   {
+    name: 'sweep with a bore',
+    code: `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle(center = [0mm, 0mm], start = [2mm, 0mm])
+  circle(center = [0mm, 0mm], start = [1mm, 0mm])
+}
+r = region(point = [1.5mm, 0mm], sketch = profile)
+spine = sketch(on = XZ) {
+  seg = line(start = [0mm, 0mm], end = [0mm, 10mm])
+}
+body = sweep(r, path = [spine.seg])`,
+    volume: 30 * Math.PI,
+    faceCount: 4,
+  },
+  {
     name: 'surface revolve',
     code: `@settings(kclVersion = 3.0)
 profile = sketch(on = XY) {
@@ -1486,5 +1501,156 @@ it.skipIf(!corpus)(
       new Vector3(0, -1, 0)
     ).intersectObjects(regions)
     expect(hits).toHaveLength(1)
+  }
+)
+
+it.skipIf(!corpus).each([
+  { arc: 'arc(interiorAbsolute = [10, 0], endAbsolute = [5, 5])' },
+  { arc: 'tangentialArc(endAbsolute = [5, 5])' },
+  {
+    arc: 'tangentialArc(radius = 5, angle = 90deg) |> tangentialArc(end = [-5, 5])',
+    split: true,
+  },
+  { arc: 'tangentialArc(radius = 5, angle = -180deg)', clockwise: true },
+])('rounds the legacy box with $arc', async ({ arc, clockwise, split }) => {
+  const box = await readFile(
+    path.join(corpus!, 'corpus/modeling-app-sketch-v1-samples/box/main.kcl'),
+    'utf8'
+  )
+  const code = box.replace('yLine(length = width)', arc)
+  const result = await modelGeometry(
+    clockwise ? code.replace('-width / 2', 'width / 2') : code
+  )
+  expect(result.volume).toBeCloseTo(1000 + 125 * Math.PI)
+  expectClosedTopology(result, split ? 7 : 6, split ? 15 : 12)
+})
+
+it.skipIf(!corpus)(
+  'keeps the legacy washer bore empty for region picks and extrusion',
+  async () => {
+    const code = await readFile(
+      path.join(
+        corpus!,
+        'corpus/modeling-app-sketch-v1-samples/washer/main.kcl'
+      ),
+      'utf8'
+    )
+    const result = await modelGeometry(code)
+    expect(result.volume).toBeCloseTo(
+      ((Math.PI * (0.438 ** 2 - 0.203 ** 2)) / 4) * 0.032 * 25.4 ** 3
+    )
+    expectClosedTopology(result, 4, 4)
+    const sketch = await modelGeometry(code.split('washer = extrude')[0])
+    const segments = sketch.gltf.userData.KITTYCAD!.sketches!
+    expect(segments.map((s) => s.holeIndex)).toEqual([undefined, 0])
+    for (const { segmentId } of segments)
+      expect(sketch.references.get(segmentId!)?.type).toBe('segment')
+    const meshes = createRegionMeshes(sketch.gltf, sketch.state.artifactGraph)
+    expect(meshes).toHaveLength(1)
+    const pick = (x: number) =>
+      new Raycaster(
+        new Vector3(x / 1000, 1, 0.0001),
+        new Vector3(0, -1, 0)
+      ).intersectObjects(meshes)
+    expect(pick(0)).toHaveLength(0)
+    expect(pick(4)).toHaveLength(1)
+    expect(
+      sketch.references.get(pick(4)[0].object.userData.faceUuid)?.type
+    ).toBe('region')
+    expect(pick(6)).toHaveLength(0)
+  }
+)
+
+it.skipIf(!corpus)(
+  'places all four legacy flange holes on the bolt circle',
+  async () => {
+    const code = await readFile(
+      path.join(
+        corpus!,
+        'corpus/modeling-app-sketch-v1-samples/flange/main.kcl'
+      ),
+      'utf8'
+    )
+    const result = await modelGeometry(
+      code.split('// Create the extrusion on the top')[0]
+    )
+    expect(result.volume).toBeCloseTo(
+      (Math.PI / 4) * (4.625 ** 2 - 4 * 0.625 ** 2) * 0.625 * 25.4 ** 3
+    )
+    expectClosedTopology(result, 7, 10)
+    for (const [x, y] of [
+      [1, 0],
+      [-1, 0],
+      [0, 1],
+      [0, -1],
+    ]) {
+      const distance = 1.75 * 0.0254
+      const ray = new Raycaster(
+        new Vector3(x * distance, 1, y * distance),
+        new Vector3(0, -1, 0)
+      )
+      expect(ray.intersectObjects(result.faces)).toHaveLength(0)
+    }
+  }
+)
+
+it.skipIf(!corpus)(
+  'revolves the legacy pipe with its bore intact through a quarter turn',
+  async () => {
+    const code = await readFile(
+      path.join(
+        corpus!,
+        'corpus/modeling-app-sketch-v1-samples/pipe-with-bend/main.kcl'
+      ),
+      'utf8'
+    )
+    const result = await modelGeometry(code)
+    const area = Math.PI * (10 ** 2 - 5 ** 2)
+    const length = (30 * Math.PI) / 2
+    expect(result.volume! / 25.4 ** 3).toBeCloseTo(area * length)
+    expectClosedTopology(result, 4, 4)
+  }
+)
+
+it.skipIf(!corpus)(
+  'starts a legacy tangent arc along positive sketch X',
+  async () => {
+    const box = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-sketch-v1-samples/box/main.kcl'),
+      'utf8'
+    )
+    const code = box.replace(
+      '|> xLine(length = length)\n  |> yLine(length = width)\n  |> xLine(length = -length)',
+      '|> tangentialArc(radius = 5, angle = 180deg)'
+    )
+    const result = await modelGeometry(code)
+    expect(result.volume).toBeCloseTo(125 * Math.PI)
+    const ray = (x: number) =>
+      new Raycaster(
+        new Vector3(x / 1000, 1, 0),
+        new Vector3(0, -1, 0)
+      ).intersectObjects(result.faces)
+    expect(ray(-2).length).toBeGreaterThan(0)
+    expect(ray(-8)).toHaveLength(0)
+  }
+)
+
+it.skipIf(!corpus)(
+  'follows the incoming tangent around the 270 degree side of the chord',
+  async () => {
+    const box = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-sketch-v1-samples/box/main.kcl'),
+      'utf8'
+    )
+    const code = box.replace(
+      '|> yLine(length = width)\n  |> xLine(length = -length)',
+      '|> tangentialArc(end = [-5, 5])'
+    )
+    const result = await modelGeometry(code)
+    // The closing triangle has base 10 and height 5. Add the circular segment outside it.
+    const sweep = (3 * Math.PI) / 2
+    const segmentArea = (5 ** 2 / 2) * (sweep - Math.sin(sweep))
+    expect(result.volume).toBeCloseTo((25 + segmentArea) * 10)
+    expectClosedTopology(result, 5, 9)
   }
 )

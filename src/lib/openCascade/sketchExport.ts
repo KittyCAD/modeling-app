@@ -53,7 +53,12 @@ export function exportSketches(
         wire.edges.forEach((shape, i) => {
           const segmentId = contour.segments[i]
           const edge = topology.edgeIndex(shape, segmentId)
-          sketches.push({ sketchId: path.sketchId, segmentId, edge })
+          sketches.push({
+            sketchId: path.sketchId,
+            segmentId,
+            edge,
+            holeIndex: contour.holeIndex,
+          })
         })
       }
       const topology = createEdgeTopology(oc, own, [], brep)

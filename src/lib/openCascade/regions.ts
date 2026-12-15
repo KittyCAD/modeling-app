@@ -15,7 +15,11 @@ import {
   type SketchPlane,
 } from '@src/lib/openCascade/geometry'
 
-export type SketchContour = { segments: string[]; profile: Profile }
+export type SketchContour = {
+  holeIndex?: number
+  segments: string[]
+  profile: Profile
+}
 type BoundaryEdge = { edge: TopoDS_Edge; segment: string }
 export type RegionLoop = { wire: TopoDS_Wire; edges: BoundaryEdge[] }
 /** A bounded cell of the sketch arrangement, with source IDs for every split edge. */

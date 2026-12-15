@@ -17,6 +17,7 @@ import type {
 import type { Region } from '@src/lib/openCascade/regions'
 
 export type Contour = {
+  holeIndex?: number
   segments: string[]
   points: ProfilePoint[]
   circle?: Extract<Profile, { type: 'circle' }>
@@ -50,7 +51,7 @@ export function transformPath(
     return new Error('Invalid sketch transform')
   const scale = (p: Point3d) => ({ x: p.x * sx, y: p.y * sy, z: 0 })
   const contours: Contour[] = []
-  for (const { points, segments, circle } of path.contours) {
+  for (const { points, segments, circle, holeIndex } of path.contours) {
     if (
       (circle || points.some((p) => p.via)) &&
       Math.abs(sx - sy) > 1e-9 * Math.max(sx, sy)
@@ -59,6 +60,7 @@ export function transformPath(
         'Nonuniform scale would turn a circular arc into an ellipse'
       )
     contours.push({
+      holeIndex,
       segments: copy ? segments.map(() => crypto.randomUUID()) : segments,
       points: points.map((p) => ({ ...scale(p), via: p.via && scale(p.via) })),
       circle: circle && {
@@ -135,4 +137,36 @@ export function copyProfiles(
     }
   }
   return copies
+}
+
+// A patterned tool may have its own origin and axes. Store its outer boundary
+// in the target frame so later copies and transforms move the entire profile.
+export function addSketchHole(target: SketchPath, tool: SketchPath) {
+  const outer = tool.contours[0]
+  if (
+    !outer ||
+    !target.contours.length ||
+    target === tool ||
+    target.contours.slice(1).some((c) => c.holeIndex === undefined)
+  )
+    return new Error('Expected a legacy profile and a separate hole')
+  const matrix = basis(target.plane).invert().multiply(basis(tool.plane))
+  const m = matrix.elements
+  if (Math.abs(m[14]) > 1e-7 || Math.abs(m[2]) > 1e-9 || Math.abs(m[6]) > 1e-9)
+    return new Error('Expected coplanar sketch profiles')
+  const local = (p: Point3d) => {
+    const { x, y } = vec(p).applyMatrix4(matrix)
+    return { x, y, z: 0 }
+  }
+  const circle = outer.circle
+  target.contours.push({
+    holeIndex: target.contours.length - 1,
+    segments: [...outer.segments],
+    points: outer.points.map((p) => ({
+      ...local(p),
+      via: p.via && local(p.via),
+    })),
+    circle: circle && { ...circle, ...local({ ...circle, z: 0 }) },
+  })
+  target.cells = undefined
 }

@@ -1,6 +1,8 @@
+import { legacyArc } from '@src/lib/openCascade/sketchArcs'
 import { Matrix4 } from 'three'
 import {
   copyProfiles,
+  addSketchHole,
   transformPath,
   type SketchPath,
   type Contour,
@@ -59,8 +61,20 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         .filter((c) => c.segments.length)
         .map((c) => ({ profile: contourProfile(c), segments: c.segments }))
     )
-    if (!(cells instanceof Error)) path.cells = cells
-    return cells
+    if (cells instanceof Error) return cells
+    if (path.contours[1]?.holeIndex !== undefined) {
+      // Only the material cell is selectable. The other cells are the removed disks.
+      const outer = new Set(path.contours[0].segments)
+      const material = cells.find((cell) =>
+        cell.loops[0].edges.every((e) => outer.has(e.segment))
+      )
+      if (!material || material.loops.length !== path.contours.length)
+        return new Error(
+          'subtract2d requires separate holes inside the profile'
+        )
+      path.cells = [material]
+    } else path.cells = cells
+    return path.cells
   }
   const regions = new Map<string, Section>()
   const hidden = new Set<string>()
@@ -105,6 +119,14 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
               ? { x: pen.x + s.end.x, y: pen.y + s.end.y, z: 0 }
               : s.end
           )
+        } else if (
+          s.type === 'arc_to' ||
+          s.type === 'tangential_arc' ||
+          s.type === 'tangential_arc_to'
+        ) {
+          const end = legacyArc(contour.points, s)
+          if (end instanceof Error) return end
+          contour.points.push(end)
         } else if (s.type === 'arc' && !s.relative && s.radius > 0) {
           const radians = (angle: typeof s.start) =>
             angle.value * (angle.unit === 'degrees' ? Math.PI / 180 : 1)
@@ -144,6 +166,14 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           contour.points.push(start)
           contour.segments.push(id)
         }
+        break
+      }
+      case 'solid2d_add_hole': {
+        const target = paths.get(cmd.object_id)
+        const tool = paths.get(cmd.hole_id)
+        if (!target || !tool) return new Error('Unknown subtract2d profile')
+        const error = addSketchHole(target, tool)
+        if (error) return error
         break
       }
       case 'create_region_from_query_point':
@@ -214,6 +244,19 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
             continue
           }
           const path = paths.get(target)
+          if (path?.contours[1]?.holeIndex !== undefined) {
+            const cells = cellsFor(path)
+            if (cells instanceof Error) return cells
+            const region = cells[0]
+            sections.push({
+              region,
+              plane: path.plane,
+              curves: region.loops.flatMap((loop) =>
+                loop.edges.map((e) => e.segment)
+              ),
+            })
+            continue
+          }
           if (!path || path.contours.length !== 1)
             return new Error('Unsupported OpenCascade profile')
           const contour = path.contours[0]
@@ -408,6 +451,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           contours: path.contours
             .filter((c) => c.segments.length)
             .map((c) => ({
+              holeIndex: c.holeIndex,
               segments: c.segments,
               profile: contourProfile(c),
             })),

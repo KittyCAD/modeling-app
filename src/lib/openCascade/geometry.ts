@@ -210,20 +210,18 @@ export function buildProfileWire(
     const points = profile.points.map((p) => worldPoint(p.x, p.y))
     for (let i = 1; i < points.length; i++) {
       const via = profile.points[i].via
-      const edge = via
+      const arc = via
         ? own(
-            new oc.BRepBuilderAPI_MakeEdge(
-              own(
-                own(
-                  new oc.GC_MakeArcOfCircle(
-                    points[i - 1],
-                    worldPoint(via.x, via.y),
-                    points[i]
-                  )
-                ).Value()
-              )
+            new oc.GC_MakeArcOfCircle(
+              points[i - 1],
+              worldPoint(via.x, via.y),
+              points[i]
             )
           )
+        : undefined
+      if (arc && !arc.IsDone()) return new Error('Invalid three-point arc')
+      const edge = arc
+        ? own(new oc.BRepBuilderAPI_MakeEdge(own(arc.Value())))
         : own(new oc.BRepBuilderAPI_MakeEdge(points[i - 1], points[i]))
       if (!edge.IsDone()) return new Error('Invalid OpenCascade edge')
       const segment = own(edge.Edge())
@@ -308,8 +306,13 @@ export function buildBody(
       if ('profile' in section)
         return buildProfileWire(oc, own, section.profile, section.plane)
       const { loops } = section.region
-      if (loops.length > 1 && (surface || cmd.type !== 'extrude'))
-        return new Error('Regions with holes require a solid extrusion')
+      if (
+        loops.length > 1 &&
+        (surface || cmd.type === 'loft' || section !== sections[0])
+      )
+        return new Error(
+          'Regions with holes require a solid extrusion, revolution or sweep profile'
+        )
       return {
         normal: sketchNormal(oc, own, section.plane),
         boundary: loops[0].wire,
