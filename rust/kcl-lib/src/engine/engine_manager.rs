@@ -552,7 +552,11 @@ impl EngineManager {
         // Add the command ID to the list of async commands.
         {
             let mut ids = self.ids_of_async_commands.write().await;
+            let responses = self.responses();
+            let mut responses = responses.write().await;
             self.validate_session(batch_context, source_range)?;
+            // A retry can reuse the command ID from an earlier execution.
+            responses.shift_remove(&id);
             ids.insert(id, source_range);
         }
 
@@ -1316,6 +1320,35 @@ mod tests {
             .unwrap();
         engine.clear_queues(&batch).await;
         assert!(engine.ids_of_async_commands.read().await.contains_key(&current_id));
+    }
+
+    #[tokio::test]
+    async fn async_command_retry_waits_for_a_fresh_response() {
+        let SessionEngine { engine, requests, .. } = session_engine();
+        let batch = EngineBatchContext::for_session(engine.session_identity());
+        let id = Uuid::new_v4();
+        let range = SourceRange::default();
+        let cmd = kcmc::ModelingCmd::from(kcmc::each_cmd::EndExecution::default());
+        engine
+            .responses
+            .add(id, WebSocketResponse::failure(Some(id), Vec::new()))
+            .await;
+
+        let transport = requests.write().await;
+        let retry = engine.async_modeling_cmd(&batch, id, range, &cmd);
+        tokio::pin!(retry);
+        assert!(futures::poll!(&mut retry).is_pending());
+
+        let response = engine.ensure_async_command_completed(&batch, id, Some(range));
+        tokio::pin!(response);
+        assert!(futures::poll!(&mut response).is_pending());
+
+        drop(transport);
+        retry.await.unwrap();
+        tokio::time::timeout(std::time::Duration::from_secs(5), response)
+            .await
+            .unwrap()
+            .unwrap();
     }
 
     #[tokio::test]

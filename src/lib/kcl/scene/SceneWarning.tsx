@@ -19,18 +19,20 @@ export function SceneWarning({
         role="presentation"
         onMouseUp={(event) => event.stopPropagation()}
         onDoubleClick={(event) => event.stopPropagation()}
-        className="pointer-events-auto flex w-full max-w-xl items-start gap-4 overflow-auto rounded-xl border b-4 border-l-4 !border-l-warn-50 bg-default p-4 text-default shadow-xl sm:p-5"
+        className="pointer-events-auto flex w-full max-w-xl items-start gap-4 overflow-auto rounded-xl border b-4 border-l-4 !border-l-destroy-50 bg-default p-4 text-default shadow-xl sm:p-5"
       >
-        <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-warn-10 text-warn-90 dark:bg-warn-80/40 dark:text-warn-20">
+        <div className="grid size-10 shrink-0 place-items-center rounded-lg bg-destroy-10 text-destroy-80 dark:bg-destroy-80/60 dark:text-destroy-20">
           <CustomIcon
-            name="triangleExclamation"
-            className="size-6"
+            name="close"
+            className="size-6 rounded-full border-2 border-current"
             aria-hidden
           />
         </div>
         <div className="min-w-0 flex-1">
           <div role="alert">
-            <h2 className="text-xl font-semibold leading-tight">{title}</h2>
+            <h2 className="text-xl font-semibold leading-tight text-destroy-80 dark:text-destroy-20">
+              {title}
+            </h2>
             <p className="mt-1.5 text-sm leading-relaxed text-2">{children}</p>
           </div>
           {(action || details) && (
