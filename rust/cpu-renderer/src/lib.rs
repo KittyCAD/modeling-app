@@ -18,7 +18,7 @@ use crate::sampling::BrepRenderData;
 type Mat4 = nalgebra::Matrix4<f32>;
 type Vec3 = nalgebra::Vector3<f32>;
 
-pub const HELP: &str = r#"Usage:
+const HELP: &str = r#"Usage:
   render <MODEL.glb> [IMAGE_OPTIONS]
 
 Arguments:
@@ -108,7 +108,7 @@ fn render_image(gltf: gltf::Gltf, edges: &BrepRenderData, view: ViewProjection) 
     Ok(face_pass.image)
 }
 
-pub fn save(image: DynamicImage, name: &str) -> Result<(), String> {
+fn save(image: DynamicImage, name: &str) -> Result<(), String> {
     let name = format!("{name}.png");
     image
         .save_with_format(&name, ImageFormat::Png)

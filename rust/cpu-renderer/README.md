@@ -18,7 +18,3 @@ Will yield 2 images.
 - solid view with face colors and silhouette lines
 
 silhouette lines are in green to distinguish them from brep edges, which are blue.
-
-## Users
-- KCL lib tests
-- Zoo CLI
