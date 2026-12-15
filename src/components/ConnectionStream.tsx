@@ -90,7 +90,6 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
       <SceneExecutionWarning
         error={executionError}
         program={kclManager.astSignal.value}
-        localRendering={isLocalRendering}
         onShowCode={() => {
           layout.openPane(DefaultLayoutPaneID.Code)
           kclManager.scrollToFirstErrorDiagnosticIfExists()

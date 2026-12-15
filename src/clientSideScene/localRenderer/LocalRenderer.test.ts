@@ -74,8 +74,6 @@ import {
 import { PlaneRenderer } from '@src/clientSideScene/localRenderer/PlaneRenderer'
 import { reportClientError } from '@src/lib/clientErrors'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
-import { createEmptyAst } from '@src/editor/plugins/ast'
-import { createImportStatement } from '@src/lang/create'
 import type { Artifact } from '@src/lang/wasm'
 
 // Exercise the real export/GLTFLoader lifecycle without requesting a GPU device.
@@ -168,10 +166,7 @@ function fixture(
   claimInitialCameraFrame?: () => boolean
 ) {
   const manager = Object.assign(new EventTarget(), {
-    artifactGraph: new Map<string, Artifact>([
-      ['triangle', { type: 'sweep' } as Artifact],
-    ]),
-    ast: createEmptyAst(),
+    artifactGraph: new Map([['triangle', { type: 'sweep' }]]),
     engineSceneGenerationSignal: signal(0),
     execState: { engineSceneGeneration: null },
     isExecutingSignal: signal(false),
@@ -899,36 +894,6 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
-  it('warns when a mesh import is omitted from a scene that still has solids', async () => {
-    const f = fixture()
-    const statement = createImportStatement(
-      { type: 'None', alias: null },
-      { type: 'Foreign', path: 'reference.stl' }
-    )
-    statement.end = 26
-    f.manager.ast.body.push(statement)
-    f.manager.artifactGraph.set('import', {
-      type: 'importedGeometry',
-      id: 'import',
-      codeRef: { range: [0, 26, 0], pathToNode: [], nodePath: { steps: [] } },
-      consumed: false,
-    })
-    f.manager.rustContext.export.mockResolvedValueOnce([triangleGlb(true)])
-    f.done()
-    await f.renderer.modelLoadSettled
-    expect(f.state.currentModel?.children).toHaveLength(1)
-    expect(f.onModelWarning).toHaveBeenLastCalledWith({
-      generation: f.manager.engineSceneGenerationSignal.value,
-      meshPath: 'reference.stl',
-    })
-
-    f.manager.isExecutingSignal.value = true
-    f.done()
-    await f.renderer.modelLoadSettled
-    expect(f.onModelWarning).toHaveBeenLastCalledWith(undefined)
-    f.renderer.dispose()
-  })
-
   it.each(['missing GLB', 'export rejection', 'parse rejection'])(
     'clears the old model on %s, preserving default planes',
     async (failure) => {
@@ -1107,7 +1072,7 @@ function offsetPlane(): Extract<Artifact, { type: 'plane' }> {
   }
 }
 
-function triangleGlb(isSolid = false): ModelingAppFile {
+function triangleGlb(): ModelingAppFile {
   const vertices = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])
   const json = JSON.stringify({
     asset: { version: '2.0' },
@@ -1115,10 +1080,7 @@ function triangleGlb(isSolid = false): ModelingAppFile {
     // engine, it omits every empty array except curves3D.
     extensionsUsed: ['KITTYCAD_boundary_representation'],
     extensions: {
-      KITTYCAD_boundary_representation: {
-        curves3D: [],
-        ...(isSolid && { solids: [{ mesh: 0, shells: [] }] }),
-      },
+      KITTYCAD_boundary_representation: { curves3D: [] },
     },
     scene: 0,
     scenes: [{ nodes: [0] }],

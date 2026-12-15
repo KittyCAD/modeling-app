@@ -1,4 +1,3 @@
-import { posix } from '@chainner/node-path'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   LocalRenderer,
@@ -175,29 +174,10 @@ export const LocalWebGPUSceneView = ({
           (!isLoadingModel &&
             modelWarning?.generation === currentGeneration && (
               <SceneWarning
-                title={
-                  modelWarning.meshPath
-                    ? 'An imported mesh is missing from the scene'
-                    : "Local rendering couldn't show the model"
-                }
+                title="Local rendering couldn't show the model"
                 details={modelWarning.details}
-                action={
-                  onSwitchToStreaming && {
-                    label: 'Switch to streaming',
-                    onClick: onSwitchToStreaming,
-                  }
-                }
               >
-                {modelWarning.meshPath ? (
-                  <>
-                    <strong className="break-words">
-                      {posix.basename(modelWarning.meshPath)}
-                    </strong>{' '}
-                    imported successfully. Try streaming to see it in the scene.
-                  </>
-                ) : (
-                  'Zoo built the model. Try streaming to display it.'
-                )}
+                Try rendering the model again.
               </SceneWarning>
             )))}
       {isLoadingModel && (
@@ -228,7 +208,9 @@ export const LocalWebGPUSceneView = ({
                 : "Local rendering couldn't start on this device"}
             </h2>
             <p className="text-sm text-2">
-              Reload to try local rendering again, or switch to streaming.
+              {onSwitchToStreaming
+                ? 'Reload to try local rendering again, or switch to streaming.'
+                : 'Reload to try local rendering again.'}
             </p>
             <details className="text-xs text-3">
               <summary className="cursor-pointer py-1">Details</summary>

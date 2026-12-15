@@ -35,7 +35,6 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
       <SceneExecutionWarning
         error={executionError}
         program={resource?.runtime.attemptedProgram.value ?? null}
-        localRendering={resource?.presentation === 'local'}
         onShowCode={() => {
           context
             .revealSource(viewExecution.sourceLocationForError(executionError))
@@ -70,12 +69,6 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
             fixedSizeGrid={preferences.fixedSizeGrid}
             backfaceColor={preferences.backfaceColor}
             executionWarning={executionWarning}
-            onSwitchToStreaming={() =>
-              context.settings.send({
-                type: 'set.modeling.useLocalRenderer',
-                data: { level: 'user', value: false },
-              })
-            }
             pickingEnabled={
               behavior
                 ? behavior.pickingEnabled.value
