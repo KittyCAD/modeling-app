@@ -49,6 +49,11 @@ engine = []
 pyo3 = ["dep:pyo3", "dep:pyo3-stub-gen"]
 # Test-only compiler hooks used by the standalone language-server crate.
 lsp-test-util = []
+# Test-only. Compiles the simulation-test runner (src/simulation_tests.rs) into
+# the library for the harness in the kcl-lib-sim-tests package, whose test
+# builds enable it through their kcl-lib dev-dependency. Nothing else should
+# enable it.
+sim-test-runner = ["dep:approx", "dep:expectorate", "dep:insta", "dep:twenty-twenty", "miette/fancy"]
 # For debugging.
 snapshot-engine-responses = []
 
@@ -125,6 +130,11 @@ tokio-tungstenite = { version = "0.30.0", features = [
   "rustls-tls-native-roots",
 ] }
 tower-lsp = { workspace = true, features = ["proposed", "default"] }
+# Used only by the test-only `sim-test-runner` feature.
+approx = { version = "0.5", optional = true }
+expectorate = { version = "1.2.0", optional = true }
+insta = { version = "1.47.0", features = ["json", "filters", "redactions"], optional = true }
+twenty-twenty = { version = "0.8.4", optional = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 gloo-utils = "0.3.0"
@@ -148,7 +158,6 @@ handlebars = "6.4.1"
 image = { version = "0.25.10", default-features = false, features = ["png"] }
 insta = { version = "1.47.0", features = ["json", "filters", "redactions"] }
 kcl-derive-docs = { version = "=0.2.201", path = "../kcl-derive-docs" }
-kcl-directory-test-macro = { version = "0.1", path = "../kcl-directory-test-macro" }
 miette = { version = "7.6.0", features = ["fancy"] }
 pretty_assertions = "1.4.1"
 proptest = { workspace = true }

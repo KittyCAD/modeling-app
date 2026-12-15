@@ -1,3 +1,5 @@
+# This KCL 3.0 edge-cut fixture hoists every edge lookup above the first cut,
+# since edge cuts are sent to the engine immediately.
 redact_uuids = true
 kcl_versions = ["2.0", "3.0"]
 test_graphics = "ExportAndRender"

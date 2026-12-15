@@ -39,8 +39,75 @@ def versions_by_test(tests_dir: Path) -> dict[str, list[str]]:
 
 
 def sanitize_sample_name(name: str) -> str:
-    sanitized = "".join(c if c.isalnum() or c == "_" else "_" for c in name)
-    return sanitized.lstrip("_").lower()
+    """Returns the part of a sample's test names that identifies the sample.
+
+    Reproduces `sample_name_segment` in
+    `rust/kcl-lib-sim-tests/tests/simulation.rs`: every character other than an
+    ASCII letter, an ASCII digit, or `_` becomes `_`, leading `_` characters are
+    removed, and the result is converted to snake case with the `convert_case`
+    crate, which also separates letters from digits: `m4-insert` becomes
+    `m_4_insert`.
+    """
+    sanitized = "".join(
+        c if (c.isascii() and c.isalnum()) or c == "_" else "_" for c in name
+    )
+    words = split_words(sanitized.lstrip("_"))
+    return "_".join(word.lower() for word in words)
+
+
+def char_kind(c: str) -> str:
+    if c.isascii() and c.isupper():
+        return "upper"
+    if c.isascii() and c.islower():
+        return "lower"
+    if c.isascii() and c.isdigit():
+        return "digit"
+    return "other"
+
+
+# Pairs of adjacent character kinds between which `convert_case` starts a new
+# word, in addition to `_` and the acronym rule in `split_words`.
+CASE_BOUNDARIES = {
+    ("lower", "upper"),
+    ("lower", "digit"),
+    ("upper", "digit"),
+    ("digit", "lower"),
+    ("digit", "upper"),
+}
+
+
+def split_words(s: str) -> list[str]:
+    """Splits `s`, which contains only ASCII letters, ASCII digits, and `_`, into
+    words at the default word boundaries of `convert_case` 0.12:
+
+    - `_` separates two words and belongs to neither. Consecutive `_`
+      characters produce empty words, which `to_case` keeps.
+    - A new word starts between two characters whose kinds are in
+      `CASE_BOUNDARIES`.
+    - A new word starts before the last of two or more uppercase letters that a
+      lowercase letter follows: `HTTPRequest` splits into `HTTP` and `Request`.
+    """
+    words = []
+    start = 0
+    for i, c in enumerate(s):
+        if c == "_":
+            words.append(s[start:i])
+            start = i + 1
+            continue
+        if i + 1 >= len(s):
+            continue
+        kind, next_kind = char_kind(c), char_kind(s[i + 1])
+        acronym_end = (
+            kind == "upper"
+            and next_kind == "upper"
+            and i + 2 < len(s)
+            and char_kind(s[i + 2]) == "lower"
+        )
+        if (kind, next_kind) in CASE_BOUNDARIES or acronym_end:
+            words.append(s[start : i + 1])
+            start = i + 1
+    words.append(s[start:])
+    return words
 
 
 def versions_by_sample(samples_dir: Path) -> dict[str, list[str]]:

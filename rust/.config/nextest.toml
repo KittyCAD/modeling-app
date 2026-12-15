@@ -17,13 +17,14 @@ slow-timeout = { period = "280s", terminate-after = 5 }
 [[profile.default.overrides]]
 # Engine-backed tests are not consistently named kcl_test_. Match the same
 # executor-sensitive KCL surface as CI while excluding known local-only groups.
-filter = "package(kcl-lib) and not (test(/^parsing::/) or test(/^unparser::/) or test(/^walk::/) or test(/^settings::/) or test(/^fs::/) or test(/^fmt::/) or test(/^tooling::/) or test(/^errors::/) or test(/export_bindings/) or test(docs::gen_std_tests) or test(test_after_engine_))"
+# kcl-lib-sim-tests holds the harness for the simulation and KCL-sample tests.
+filter = "(package(kcl-lib) or package(kcl-lib-sim-tests)) and not (test(/^parsing::/) or test(/^unparser::/) or test(/^walk::/) or test(/^settings::/) or test(/^fs::/) or test(/^fmt::/) or test(/^tooling::/) or test(/^errors::/) or test(/export_bindings/) or test(docs::gen_std_tests) or test(test_after_engine_))"
 test-group = "uses-engine"
 threads-required = 2
 
 [[profile.ci.overrides]]
 # See the default-profile override above.
-filter = "package(kcl-lib) and not (test(/^parsing::/) or test(/^unparser::/) or test(/^walk::/) or test(/^settings::/) or test(/^fs::/) or test(/^fmt::/) or test(/^tooling::/) or test(/^errors::/) or test(/export_bindings/) or test(docs::gen_std_tests) or test(test_after_engine_))"
+filter = "(package(kcl-lib) or package(kcl-lib-sim-tests)) and not (test(/^parsing::/) or test(/^unparser::/) or test(/^walk::/) or test(/^settings::/) or test(/^fs::/) or test(/^fmt::/) or test(/^tooling::/) or test(/^errors::/) or test(/export_bindings/) or test(docs::gen_std_tests) or test(test_after_engine_))"
 test-group = "uses-engine"
 threads-required = 2
 # Engine allocations can occasionally disconnect before a test starts. Keep

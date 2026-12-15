@@ -2657,16 +2657,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "kcl-directory-test-macro"
-version = "0.1.201"
-dependencies = [
- "convert_case",
- "proc-macro2",
- "quote",
- "syn 3.0.10",
-]
-
-[[package]]
 name = "kcl-engine-codec"
 version = "0.2.201"
 dependencies = [
@@ -2793,7 +2783,6 @@ dependencies = [
  "js-sys",
  "kcl-api",
  "kcl-derive-docs",
- "kcl-directory-test-macro",
  "kcl-engine-codec",
  "kcl-error",
  "kcl-syntax",
@@ -2838,6 +2827,17 @@ dependencies = [
  "web-time",
  "winnow",
  "zduny-wasm-timer",
+]
+
+[[package]]
+name = "kcl-lib-sim-tests"
+version = "0.2.201"
+dependencies = [
+ "convert_case",
+ "glb-render",
+ "kcl-lib",
+ "libtest-mimic",
+ "tokio",
 ]
 
 [[package]]

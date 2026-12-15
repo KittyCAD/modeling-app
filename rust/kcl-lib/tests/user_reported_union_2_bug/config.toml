@@ -1,3 +1,6 @@
+# TODO: if this test starts passing, close the following issues:
+# https://github.com/KittyCAD/modeling-app/issues/7310
+# https://github.com/KittyCAD/engine/issues/3539
 kcl_versions = ["1.0"]
 redact_uuids = true
 test_graphics = "None"

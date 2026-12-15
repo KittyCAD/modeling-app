@@ -1,0 +1,44 @@
+[package]
+name = "kcl-lib-sim-tests"
+description = "The test harness for the kcl-lib simulation tests and KCL-sample tests"
+version = "0.2.201"
+edition = "2024"
+license = "MIT"
+repository = "https://github.com/KittyCAD/modeling-app"
+publish = false
+
+# The package exists for its test target only. Cargo requires a library or
+# binary target, so the package has an empty library without tests.
+[lib]
+test = false
+doctest = false
+bench = false
+
+[features]
+# Forwarded to kcl-lib, so that `--features artifact-graph` and
+# `--features snapshot-engine-responses` reach the runner when this package is
+# selected with `-p`.
+artifact-graph = ["kcl-lib/artifact-graph"]
+snapshot-engine-responses = ["kcl-lib/snapshot-engine-responses"]
+
+# kcl-lib is a dev-dependency so that only test builds enable its
+# `sim-test-runner` feature. Cargo unifies the features of a package across
+# one build; as a normal dependency, the feature would also be enabled in the
+# kcl-lib that `cargo build --workspace` builds for every other crate.
+# The harness is a separate package, not a test target of kcl-lib, because a
+# kcl-lib test target would need kcl-lib as its own dev-dependency, and Cargo
+# then links that library into kcl-lib's unit-test binary: the unit-test
+# binary waits for the library to compile instead of compiling in parallel.
+[dev-dependencies]
+convert_case = "0.12.0"
+glb-render = { path = "../glb-render" }
+kcl-lib = { path = "../kcl-lib", features = ["sim-test-runner"] }
+libtest-mimic = "0.8.2"
+tokio = { workspace = true, features = ["rt-multi-thread"] }
+
+[[test]]
+name = "simulation"
+harness = false
+
+[lints]
+workspace = true

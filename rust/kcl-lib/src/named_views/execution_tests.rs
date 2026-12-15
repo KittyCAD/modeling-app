@@ -281,8 +281,8 @@ fn assert_resolution(outcome: &ExecOutcome) {
 #[tokio::test(flavor = "multi_thread")]
 async fn named_import_preserves_view_identity_after_rebinding() {
     let outcome = execute(
-        include_str!("../../tests/named_view_resolver_execution/input.kcl"),
-        Some("tests/named_view_resolver_execution/input.kcl".into()),
+        include_str!("../../tests/inputs/named_view_resolver_execution/input.kcl"),
+        Some("tests/inputs/named_view_resolver_execution/input.kcl".into()),
     )
     .await;
     assert_resolution(&outcome);
@@ -296,8 +296,8 @@ async fn named_import_preserves_view_identity_after_rebinding() {
 #[tokio::test(flavor = "multi_thread")]
 async fn whole_module_import_preserves_declaring_module_identity() {
     let outcome = execute(
-        include_str!("../../tests/named_view_resolver_execution/whole_module.kcl"),
-        Some("tests/named_view_resolver_execution/whole_module.kcl".into()),
+        include_str!("../../tests/inputs/named_view_resolver_execution/whole_module.kcl"),
+        Some("tests/inputs/named_view_resolver_execution/whole_module.kcl".into()),
     )
     .await;
     assert_resolution(&outcome);
@@ -466,8 +466,8 @@ hideAll = view::named(
 #[tokio::test(flavor = "multi_thread")]
 async fn default_without_declarations_reads_hide_arrays_across_modules() {
     let outcome = execute(
-        include_str!("../../tests/named_view_resolver_execution/default.kcl"),
-        Some("tests/named_view_resolver_execution/default.kcl".into()),
+        include_str!("../../tests/inputs/named_view_resolver_execution/default.kcl"),
+        Some("tests/inputs/named_view_resolver_execution/default.kcl".into()),
     )
     .await;
     assert!(
@@ -493,8 +493,8 @@ async fn default_without_declarations_reads_hide_arrays_across_modules() {
 #[tokio::test(flavor = "multi_thread")]
 async fn transitive_imports_and_helper_calls_preserve_declaring_modules() {
     let outcome = execute(
-        include_str!("../../tests/named_view_resolver_execution/transitive.kcl"),
-        Some("tests/named_view_resolver_execution/transitive.kcl".into()),
+        include_str!("../../tests/inputs/named_view_resolver_execution/transitive.kcl"),
+        Some("tests/inputs/named_view_resolver_execution/transitive.kcl".into()),
     )
     .await;
     let results = results(&outcome);
@@ -571,7 +571,7 @@ async fn transitive_imports_and_helper_calls_preserve_declaring_modules() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn cached_import_allows_a_same_named_root_declaration() {
-    let before = include_str!("../../tests/named_view_resolver_execution/cache_import.kcl");
+    let before = include_str!("../../tests/inputs/named_view_resolver_execution/cache_import.kcl");
     let after = format!(
         r#"{before}
 localPlane = offsetPlane(XY, offset = 20)
@@ -585,7 +585,7 @@ localFront = view::named(
 "#
     );
     let outcomes = execute_cached(
-        "tests/named_view_resolver_execution/cache_import.kcl".into(),
+        "tests/inputs/named_view_resolver_execution/cache_import.kcl".into(),
         &[before.to_owned(), after],
     )
     .await;
@@ -627,7 +627,7 @@ localFront = view::named(
 
 #[tokio::test(flavor = "multi_thread")]
 async fn cached_edits_replace_view_metadata_camera_and_visibility() {
-    let base = include_str!("../../tests/named_view_resolver_execution/cache_edit.kcl");
+    let base = include_str!("../../tests/inputs/named_view_resolver_execution/cache_edit.kcl");
     let version = |name, orientation, exception| {
         format!(
             r#"{base}
@@ -641,7 +641,7 @@ selected = view::named(
         )
     };
     let outcomes = execute_cached(
-        "tests/named_view_resolver_execution/cache_edit.kcl".into(),
+        "tests/inputs/named_view_resolver_execution/cache_edit.kcl".into(),
         &[
             version("Front", "Front", "firstPlane"),
             version("Rear", "Back", "secondPlane"),

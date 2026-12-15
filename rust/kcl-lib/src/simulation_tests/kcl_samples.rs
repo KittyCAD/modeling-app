@@ -1,39 +1,32 @@
-//! Run all the KCL samples in the `kcl_samples` directory.
-use std::fs;
+//! The KCL-sample tests.
+//!
+//! Every directory directly under `public/kcl-samples/` is a sample, with its
+//! entry point in `main.kcl`; `screenshots/` and hidden directories are not
+//! samples. The harness in the `kcl-lib-sim-tests` package lists the samples with
+//! [`sample_dirs`] and runs [`parse`], [`unparse`], and [`execute`] for each of
+//! them. The expected outputs live in `kcl-lib/tests/kcl_samples/<sample>/`,
+//! except for formatting: [`unparse`] compares each formatted file with the
+//! sample's own source file.
+//!
+//! The unit tests in this module regenerate the samples' `manifest.json` and
+//! `README.md`. They run after the engine tests (see `.config/nextest.toml`).
+
 use std::panic::AssertUnwindSafe;
 use std::panic::catch_unwind;
 use std::path::Path;
 use std::path::PathBuf;
 
-use ahash::AHashSet;
-use anyhow::Result;
-use anyhow::bail;
-use serde::Deserialize;
-use serde::Serialize;
-use walkdir::WalkDir;
-
 use super::Test;
-use crate::simulation_tests::TestConfig;
+use super::TestConfig;
 
-const ALLOWED_FILETYPES: [&str; 3] = ["kcl", "stp", "step"];
-const SAMPLE_CATEGORIES: [&str; 16] = [
-    "Aerospace",
-    "Architecture & Construction",
-    "Art & Design",
-    "Automotive & Transportation",
-    "Electronics & Computing",
-    "Home & Lifestyle",
-    "Industrial & Manufacturing",
-    "Mechanical Components",
-    "Medical & Assistive",
-    "Musical Instruments",
-    "Robotics & Automation",
-    "Science & Education",
-    "Toys, Games, & Recreation",
-    "3D Printable",
-    "Parametric",
-    "Tools",
-];
+#[cfg(test)]
+mod manifest;
+
+/// The entry-point file inside each sample directory.
+const SAMPLE_ENTRY_POINT: &str = "main.kcl";
+/// The directory under `public/kcl-samples/` that holds the samples' preview
+/// images. It is not a sample.
+const SCREENSHOTS_DIR: &str = "screenshots";
 
 lazy_static::lazy_static! {
     /// The directory containing the KCL samples source.
@@ -44,24 +37,39 @@ lazy_static::lazy_static! {
     static ref OUTPUTS_DIR: PathBuf = Path::new("tests/kcl_samples").to_path_buf();
 }
 
-#[kcl_directory_test_macro::test_all_dirs("../public/kcl-samples")]
-fn parse(dir_name: &str, dir_path: &Path) {
-    let t = test(dir_name, dir_path.join("main.kcl"));
-    let write_new = matches!(
-        std::env::var("INSTA_UPDATE").as_deref(),
-        Ok("auto" | "always" | "new" | "unseen")
-    );
-    if write_new {
-        // Ensure the directory exists for new tests.
-        std::fs::create_dir_all(t.output_dir.clone()).unwrap();
-    }
-    super::parse_test(&t);
+/// Returns the names of all KCL samples in sorted order: every directory
+/// directly under `public/kcl-samples/` except `screenshots/` and hidden
+/// directories. A directory without `main.kcl` is included, so that its tests
+/// fail instead of the directory being left out without notice.
+pub fn sample_dirs() -> Vec<String> {
+    let entries = std::fs::read_dir(INPUTS_DIR.as_path())
+        .unwrap_or_else(|e| panic!("Failed to read the KCL-sample directory {}: {e}", INPUTS_DIR.display()));
+    let mut names = entries
+        .map(|entry| entry.unwrap_or_else(|e| panic!("Failed to read an entry of {}: {e}", INPUTS_DIR.display())))
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| {
+            entry
+                .file_name()
+                .into_string()
+                .unwrap_or_else(|name| panic!("KCL-sample directory name {name:?} is not valid UTF-8"))
+        })
+        .filter(|name| !name.starts_with('.') && name != SCREENSHOTS_DIR)
+        .collect::<Vec<_>>();
+    names.sort();
+    names
 }
 
-#[kcl_directory_test_macro::test_all_dirs("../public/kcl-samples")]
-async fn unparse(dir_name: &str, dir_path: &Path) {
-    let t = test(dir_name, dir_path.join("main.kcl"));
-    unparse_test(&t).await;
+/// Parses the `main.kcl` of the named sample and compares the AST with the
+/// sample's `ast.snap`. Panics if they differ.
+pub fn parse(sample_name: &str) {
+    super::parse_test(&sample_test(sample_name));
+}
+
+/// Formats every KCL file of the named sample and compares each result with
+/// the file itself. Panics if any of them differ. With `EXPECTORATE=overwrite`
+/// it writes the formatted text back to the sample's files.
+pub async fn unparse(sample_name: &str) {
+    unparse_test(&sample_test(sample_name)).await;
 }
 
 /// This is different from the rest of the simulation tests because we want to write
@@ -92,30 +100,19 @@ async fn unparse_test(test: &Test) {
     }
 }
 
-#[kcl_directory_test_macro::test_all_dirs("../public/kcl-samples", exclude = ["walkie-talkie"])]
-async fn kcl_test_execute(dir_name: &str, dir_path: &Path) {
-    let t = test(dir_name, dir_path.join("main.kcl"));
-    super::execute_test(&t).await;
-}
-
-/// The current engine times out on the walkie-talkie's exact 143-tool speaker
-/// grille. Keep the real-engine regression available to run explicitly while
-/// engine#4948 is in progress, without making unrelated sample CI intermittent.
-#[tokio::test(flavor = "multi_thread")]
-#[ignore = "blocked by https://github.com/KittyCAD/engine/issues/4948"]
-async fn kcl_test_execute_walkie_talkie() {
-    let dir_path = INPUTS_DIR.join("walkie-talkie");
-    let t = test("walkie-talkie", dir_path.join("main.kcl"));
-    super::execute_test(&t).await;
+/// Executes the named sample against the engine and compares the outputs with
+/// the sample's snapshots. Panics if any of them differ.
+pub async fn execute(sample_name: &str) {
+    super::execute_test(&sample_test(sample_name)).await;
 }
 
 #[test]
 fn test_after_engine_ensure_kcl_samples_manifest_etc() {
-    let tests = kcl_samples_inputs();
-    let expected_outputs = kcl_samples_outputs();
+    let tests = manifest::kcl_samples_inputs();
+    let expected_outputs = manifest::kcl_samples_outputs();
 
     // Ensure that inputs aren't missing.
-    let input_names = AHashSet::from_iter(tests.iter().map(|t| t.name.clone()));
+    let input_names = ahash::AHashSet::from_iter(tests.iter().map(|t| t.name.clone()));
     let missing = expected_outputs
         .into_iter()
         .filter(|name| !input_names.contains(name))
@@ -127,7 +124,7 @@ fn test_after_engine_ensure_kcl_samples_manifest_etc() {
     );
 
     // CPU regression renders must never replace shaded public previews.
-    let public_screenshot_dir = INPUTS_DIR.join("screenshots");
+    let public_screenshot_dir = INPUTS_DIR.join(SCREENSHOTS_DIR);
     for test in &tests {
         let preview = public_screenshot_dir.join(format!("{}.png", test.name));
         assert!(
@@ -148,25 +145,38 @@ fn test_after_engine_ensure_kcl_samples_manifest_etc() {
             test.name, test.name, test.name, test.name, test.name, test.name,
         ));
     }
-    update_readme(&INPUTS_DIR, &new_content).unwrap();
+    manifest::update_readme(&INPUTS_DIR, &new_content).unwrap();
 }
 
 #[test]
 fn test_after_engine_generate_manifest() {
     // Generate the manifest.json
-    generate_kcl_manifest(&INPUTS_DIR).unwrap();
+    manifest::generate_kcl_manifest(&INPUTS_DIR).unwrap();
 
-    let manifest_path = INPUTS_DIR.join(MANIFEST_FILE);
+    let manifest_path = INPUTS_DIR.join(manifest::MANIFEST_FILE);
     // Check that the JSON written was valid.
-    let _manifest: Vec<KclMetadata> = serde_json::from_str(&fs::read_to_string(&manifest_path).unwrap()).unwrap();
+    let _manifest: Vec<manifest::KclMetadata> =
+        serde_json::from_str(&std::fs::read_to_string(&manifest_path).unwrap()).unwrap();
 }
 
 #[test]
 fn parse_sample_categories_preserves_commas_in_names() {
     assert_eq!(
-        parse_sample_categories("Toys, Games, & Recreation; 3D Printable"),
+        manifest::parse_sample_categories("Toys, Games, & Recreation; 3D Printable"),
         vec!["Toys, Games, & Recreation", "3D Printable"]
     );
+}
+
+/// Builds the test of the named sample. Panics if the sample directory has no
+/// `main.kcl`.
+fn sample_test(sample_name: &str) -> Test {
+    let entry_point = INPUTS_DIR.join(sample_name).join(SAMPLE_ENTRY_POINT);
+    assert!(
+        entry_point.is_file(),
+        "No {SAMPLE_ENTRY_POINT} found in {}",
+        INPUTS_DIR.join(sample_name).display()
+    );
+    test(sample_name, entry_point)
 }
 
 fn test(test_name: &str, entry_point: std::path::PathBuf) -> Test {
@@ -201,254 +211,4 @@ fn test(test_name: &str, entry_point: std::path::PathBuf) -> Test {
         kcl_versions,
         test_graphics_params: test_graphics,
     }
-}
-
-fn kcl_samples_inputs() -> Vec<Test> {
-    let mut tests = Vec::new();
-
-    // Collect all directory entries first and sort them by name for consistent ordering
-    let mut entries: Vec<_> = INPUTS_DIR
-        .read_dir()
-        .unwrap()
-        .filter_map(Result::ok)
-        .filter(|e| e.path().is_dir())
-        .collect();
-
-    // Sort directories by name for consistent ordering
-    entries.sort_by_key(|a| a.file_name());
-
-    for entry in entries {
-        let path = entry.path();
-        if !path.is_dir() {
-            // We're looking for directories only.
-            continue;
-        }
-        let Some(dir_name) = path.file_name() else {
-            continue;
-        };
-        let dir_name_str = dir_name.to_string_lossy();
-        if dir_name_str.starts_with('.') {
-            // Skip hidden directories.
-            continue;
-        }
-        if matches!(dir_name_str.as_ref(), "screenshots") {
-            // Skip output directories.
-            continue;
-        }
-        // Look for the entry point inside the directory.
-        let sub_dir = INPUTS_DIR.join(dir_name);
-        let main_kcl_path = sub_dir.join("main.kcl");
-        let entry_point = if main_kcl_path.exists() {
-            main_kcl_path
-        } else {
-            panic!("No main.kcl found in {sub_dir:?}");
-        };
-        tests.push(test(&dir_name_str, entry_point));
-    }
-
-    tests
-}
-
-fn kcl_samples_outputs() -> Vec<String> {
-    let mut outputs = Vec::new();
-
-    for entry in OUTPUTS_DIR.read_dir().unwrap() {
-        let entry = entry.unwrap();
-        let path = entry.path();
-        if !path.is_dir() {
-            // We're looking for directories only.
-            continue;
-        }
-        let Some(dir_name) = path.file_name() else {
-            continue;
-        };
-        let dir_name_str = dir_name.to_string_lossy();
-        if dir_name_str.starts_with('.') {
-            // Skip hidden.
-            continue;
-        }
-
-        outputs.push(dir_name_str.into_owned());
-    }
-
-    outputs
-}
-
-const MANIFEST_FILE: &str = "manifest.json";
-const COMMENT_PREFIX: &str = "//";
-
-#[derive(Serialize, Deserialize, Debug)]
-#[serde(rename_all = "camelCase")]
-struct KclMetadata {
-    file: String,
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    categories: Vec<String>,
-    path_from_project_directory_to_first_file: String,
-    multiple_files: bool,
-    title: String,
-    description: String,
-    files: Vec<String>,
-}
-
-// Function to read and parse .kcl files
-fn get_kcl_metadata(project_path: &Path, files: &[String]) -> Option<KclMetadata> {
-    // Prefer the sample's root main.kcl
-    let primary_kcl_file = files.iter().find(|file| file.contains("main.kcl"))?;
-
-    let full_path_to_primary_kcl = project_path.join(primary_kcl_file);
-
-    // Read the file content
-    let content = match fs::read_to_string(&full_path_to_primary_kcl) {
-        Ok(content) => content,
-        Err(_) => return None,
-    };
-
-    let lines: Vec<&str> = content.lines().collect();
-
-    if lines.len() < 2 {
-        return None;
-    }
-
-    // Extract title, description, and categories from the first three lines
-    let title = lines[0].trim_start_matches(COMMENT_PREFIX).trim().to_string();
-    let description = lines[1].trim_start_matches(COMMENT_PREFIX).trim().to_string();
-    let categories = if let Some(third_line) = lines.get(2)
-        && let Some(categories_line) = third_line
-            .trim_start_matches(COMMENT_PREFIX)
-            .trim()
-            .strip_prefix("Categories: ")
-    {
-        parse_sample_categories(categories_line)
-    } else {
-        Vec::new()
-    };
-
-    // Get the relative path from the project directory to the primary KCL file
-    let path_from_project_dir = full_path_to_primary_kcl
-        .strip_prefix(INPUTS_DIR.as_path())
-        .unwrap_or(&full_path_to_primary_kcl)
-        .to_string_lossy()
-        .to_string();
-
-    let mut files = files.to_vec();
-    files.sort();
-
-    Some(KclMetadata {
-        file: primary_kcl_file.to_owned(),
-        path_from_project_directory_to_first_file: path_from_project_dir,
-        multiple_files: files.len() > 1,
-        title,
-        description,
-        files,
-        categories,
-    })
-}
-
-fn parse_sample_categories(categories_line: &str) -> Vec<String> {
-    categories_line
-        .split(';')
-        .map(str::trim)
-        .filter(|category| !category.is_empty())
-        .map(str::to_owned)
-        .collect()
-}
-
-// Function to scan the directory and generate the manifest.json
-fn generate_kcl_manifest(kcl_samples_root_dir: &Path) -> Result<()> {
-    let mut manifest = Vec::new();
-
-    // Collect all directory entries first
-    let mut entries: Vec<_> = kcl_samples_root_dir.read_dir()?.filter_map(|e| e.ok()).collect();
-
-    // Sort directories by name for consistent ordering
-    entries.sort_by_key(|a| a.file_name().to_string_lossy().to_string());
-
-    // Loop through top-level sample directories and add to manifest if KCL sample
-    for entry in entries {
-        let path = entry.path();
-
-        if path.is_dir() {
-            // Collect allowed files, preserving nested paths relative to sample dir.
-            let files: Vec<String> = WalkDir::new(&path)
-                .into_iter()
-                .filter_map(Result::ok)
-                .filter(|e| {
-                    if let Some(ext) = e.path().extension() {
-                        let ext = ext.to_string_lossy().to_lowercase();
-                        ALLOWED_FILETYPES.contains(&ext.as_str())
-                    } else {
-                        false
-                    }
-                })
-                .map(|e| {
-                    e.path()
-                        .strip_prefix(&path)
-                        .unwrap_or(e.path())
-                        .to_string_lossy()
-                        .replace('\\', "/")
-                })
-                .collect();
-
-            if files.is_empty() {
-                continue;
-            }
-
-            if let Some(metadata) = get_kcl_metadata(&path, &files) {
-                if let Some(category) = metadata
-                    .categories
-                    .iter()
-                    .find(|category| !SAMPLE_CATEGORIES.contains(&category.as_str()))
-                {
-                    bail!("Unknown category {category:?} in {}", full_path_for_error(&path));
-                }
-                manifest.push(metadata);
-            }
-        }
-    }
-
-    // Write the manifest.json
-    let output_path = kcl_samples_root_dir.join(MANIFEST_FILE);
-    expectorate::assert_contents(&output_path, &serde_json::to_string_pretty(&manifest).unwrap());
-
-    println!(
-        "Manifest of {} items written to {}",
-        manifest.len(),
-        output_path.display()
-    );
-
-    Ok(())
-}
-
-fn full_path_for_error(path: &Path) -> String {
-    path.join("main.kcl").to_string_lossy().into_owned()
-}
-
-/// Updates README.md by finding a specific search string and replacing all content after it
-/// with the new content provided.
-fn update_readme(dir: &Path, new_content: &str) -> Result<()> {
-    let search_str = "---\n";
-    let readme_path = dir.join("README.md");
-
-    // Read the file content
-    let content = fs::read_to_string(&readme_path)?;
-
-    // Find the line containing the search string
-    let Some(index) = content.find(search_str) else {
-        anyhow::bail!(
-            "Search string '{}' not found in `{}`",
-            search_str,
-            readme_path.display()
-        );
-    };
-
-    // Get the position just after the search string
-    let position = index + search_str.len();
-
-    // Create the updated content
-    let updated_content = format!("{}{}\n", &content[..position], new_content);
-
-    // Write the modified content back to the file
-    expectorate::assert_contents(&readme_path, &updated_content);
-
-    Ok(())
 }

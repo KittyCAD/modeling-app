@@ -2820,7 +2820,7 @@ both = union([left, right], legacyMethod = true)
 
     #[tokio::test(flavor = "multi_thread")]
     async fn deprecated_calls_inside_kcl_stdlib_do_not_warn() {
-        let program = include_str!("../../tests/cube_with_hole/input.kcl");
+        let program = include_str!("../../tests/inputs/cube_with_hole/input.kcl");
 
         let result = parse_execute(program).await.unwrap();
         let warnings = deprecation_warnings(&result);

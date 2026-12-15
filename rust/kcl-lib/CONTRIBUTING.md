@@ -86,6 +86,18 @@ just new-sim-test foo_bar
 
 The `just` command will show the shell commands it ran, including the path to a new file `foo_bar/input.kcl`. Edit that with your KCL. If you need additional KCL or STEP files to import, include them in this directory, next to `input.kcl`.
 
+No Rust code is needed. When the tests start, the harness in
+`rust/kcl-lib-sim-tests/tests/simulation.rs` finds every directory under
+`rust/kcl-lib/tests/` that contains an `input.kcl`, and runs three tests for
+each one:
+
+- `simulation_tests::foo_bar::parse` checks the parsed AST.
+- `simulation_tests::foo_bar::unparse` checks the formatted KCL.
+- `simulation_tests::foo_bar::kcl_test_execute` executes the program against
+  the engine and checks the outputs.
+
+A `-` in a directory name becomes `_` in the test names.
+
 To execute the same program under multiple KCL versions, add a `config.toml` next to `input.kcl`:
 
 ```toml
@@ -102,8 +114,8 @@ The above should create a bunch of output files in the same directory.
 
 Make sure you actually look at them. Specifically, if there's an `execution_error.snap`, it means the execution failed. Depending on the test, this may be what you expect. But if it's not, delete the snap file and run it again.
 
-To update a family of simulation fixtures, pass the shared prefix of their Rust
-test modules from `rust/`.
+To update a family of simulation fixtures, pass the shared prefix of their test
+directory names from `rust/`.
 
 ```shell
 just overwrite-sim-test-family sketch_block_compatibility_
@@ -115,7 +127,49 @@ Review the snapshot diff, then verify the family in a separate run.
 just verify simulation_tests::sketch_block_compatibility_
 ```
 
-When it looks good, commit all the files, including `input.kcl`, generated output files in the test directory, and changes to `simulation_tests.rs`.
+When it looks good, commit all the files, including `input.kcl` and the generated output files in the test directory.
+
+### Running simulation tests with Cargo
+
+The `just` recipes select the right packages. To run the tests with Cargo
+directly, select the `kcl-lib-sim-tests` package, which holds the harness.
+`cargo test -p kcl-lib` alone does not run simulation tests.
+
+```shell
+cargo nextest run -p kcl-lib-sim-tests --features artifact-graph simulation_tests::foo_bar::
+```
+
+### Ignoring or skipping a simulation test
+
+To ignore a test, for example because of an engine bug, or to skip a test that
+does not apply to its directory, add an entry to the `sim_test_exceptions!`
+block in `rust/kcl-lib-sim-tests/tests/simulation.rs`, with a comment that
+explains why:
+
+```rust
+#[ignore = "blocked by https://github.com/KittyCAD/engine/issues/4948"]
+Sample "walkie-talkie" => Execute,
+```
+
+The attribute selects what the harness does with the test:
+
+- `ignore` registers the test as ignored. It runs only when ignored tests are
+  requested, for example with `cargo nextest run --run-ignored only`.
+- `skip` registers no test.
+
+The first word of the entry selects the directory's suite:
+
+- `Simulation` names a directory under `rust/kcl-lib/tests/`.
+- `Sample` names a directory under `public/kcl-samples/`.
+
+The last word selects one of the directory's three tests:
+
+- `Parse` selects the `parse` test.
+- `Unparse` selects the `unparse` test.
+- `Execute` selects the `kcl_test_execute` test.
+
+The harness fails at startup if an entry names a directory that does not
+exist, so remove the entry when you remove its test directory.
 
 ## Bumping the version
 

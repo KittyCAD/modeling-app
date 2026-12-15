@@ -43,7 +43,7 @@ use crate::std::sketch::build_reverse_region_mapping;
 
 #[cfg(test)]
 mod engine_tests;
-#[cfg(test)]
+#[cfg(any(test, feature = "sim-test-runner"))]
 pub(crate) mod mermaid_tests;
 #[cfg(test)]
 mod tests;

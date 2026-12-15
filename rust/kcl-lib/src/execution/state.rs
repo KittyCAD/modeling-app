@@ -833,12 +833,12 @@ impl ExecState {
         err
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "sim-test-runner"))]
     pub(crate) fn set_deprecation_version_override(&mut self, version: Option<&str>) {
         self.global.deprecation_version_override = version.map(str::to_owned);
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "sim-test-runner"))]
     pub(crate) fn program_memory_for_tests(
         &self,
         main_ref: EnvironmentRef,
@@ -1289,12 +1289,12 @@ impl ExecState {
         self.global.module_infos.get(&id)
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "sim-test-runner"))]
     pub(crate) fn modules(&self) -> &ModuleInfoMap {
         &self.global.module_infos
     }
 
-    #[cfg(test)]
+    #[cfg(any(test, feature = "sim-test-runner"))]
     pub(crate) fn root_module_artifact_state(&self) -> &ModuleArtifactState {
         &self.global.root_module_artifacts
     }

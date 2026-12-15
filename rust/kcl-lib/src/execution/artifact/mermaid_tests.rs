@@ -1225,6 +1225,7 @@ fn pattern_traversal_links_source_and_copied_geometry() {
 // without having to run the full engine-backed snapshot suite.
 // ---------------------------------------------------------------------------
 
+#[cfg(test)]
 fn other_edge() -> EdgeInfo {
     EdgeInfo {
         direction: EdgeDirection::Forward,
@@ -1233,6 +1234,7 @@ fn other_edge() -> EdgeInfo {
     }
 }
 
+#[cfg(test)]
 fn segment_artifact(original_seg_id: Option<ArtifactId>) -> Artifact {
     Artifact::Segment(Segment {
         id: ArtifactId::new(Uuid::new_v4()),

@@ -21,7 +21,7 @@ use crate::errors::Severity;
 use crate::util::RetryConfig;
 use crate::util::execute_with_retries;
 
-const TEST_DIR: &str = "tests/region_liveness_engine_contract";
+const TEST_DIR: &str = "tests/inputs/region_liveness_engine_contract";
 const REGION_LIVENESS_UPDATE_REQUIRED: &str =
     "THE KCL LOGIC FOR LIVENESS OF REGIONS NEEDS TO BE UPDATED BEFORE ACCEPTING THIS ENGINE CHANGE.";
 const REGION_REUSE_WORKAROUND: &str = "Create a separate region for each consuming operation by calling `region(...)` multiple times with the original sketch. Do not clone the source sketch.";

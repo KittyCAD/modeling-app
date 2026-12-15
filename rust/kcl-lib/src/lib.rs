@@ -77,8 +77,12 @@ mod parsing;
 mod project;
 mod runtime_flags;
 mod settings;
-#[cfg(test)]
-mod simulation_tests;
+/// The simulation-test runner. Unit-test builds compile it for the unit tests it
+/// contains; the test-only `sim-test-runner` feature compiles it into the library
+/// for the harness in the `kcl-lib-sim-tests` package.
+#[cfg(any(test, all(feature = "sim-test-runner", not(target_arch = "wasm32"))))]
+#[doc(hidden)]
+pub mod simulation_tests;
 pub mod std;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod test_server;

@@ -3,7 +3,7 @@
 use std::path::PathBuf;
 
 use kittycad_modeling_cmds::websocket::RawFile;
-#[cfg(test)]
+#[cfg(any(test, feature = "sim-test-runner"))]
 use serde::Deserialize;
 
 use crate::ConnectionError;
@@ -57,7 +57,7 @@ pub async fn execute_with_exec_outcome(code: &str, current_file: Option<PathBuf>
     result
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "sim-test-runner"))]
 pub struct Snapshot3d {
     /// Bytes of the snapshot.
     pub image: image::DynamicImage,
@@ -130,10 +130,45 @@ async fn execute_locally_and_render_on_engine(
     Ok((exec_state, env_ref, img))
 }
 
+/// A function that renders a binary glTF (GLB) file to an image on the CPU.
+#[cfg(any(test, feature = "sim-test-runner"))]
+pub type GlbRenderer = fn(&[u8]) -> Result<image::DynamicImage, String>;
+
+/// The renderer registered with [`set_glb_renderer`].
+#[cfg(any(test, feature = "sim-test-runner"))]
+static GLB_RENDERER: std::sync::OnceLock<GlbRenderer> = std::sync::OnceLock::new();
+
+/// Registers the CPU renderer that [`execute_export_and_render_locally`] uses
+/// outside unit-test builds. kcl-lib cannot depend on the `glb-render` crate,
+/// which is not published, so the simulation-test harness, which links
+/// `glb-render` as a dev-dependency, passes `glb_render::render` here before it
+/// runs any test. Later calls have no effect.
+#[cfg(any(test, feature = "sim-test-runner"))]
+pub fn set_glb_renderer(renderer: GlbRenderer) {
+    let _ = GLB_RENDERER.set(renderer);
+}
+
+/// Returns the CPU renderer for local renders. Unit-test builds link
+/// `glb-render` as a dev-dependency and use it directly; other builds use the
+/// renderer registered with [`set_glb_renderer`].
+#[cfg(any(test, feature = "sim-test-runner"))]
+fn glb_renderer() -> GlbRenderer {
+    #[cfg(test)]
+    {
+        glb_render::render
+    }
+    #[cfg(not(test))]
+    {
+        *GLB_RENDERER
+            .get()
+            .expect("No CPU renderer is registered; call `kcl_lib::test_server::set_glb_renderer` first")
+    }
+}
+
 /// Execute the kcl then export the resulting glb and CPU render an image locally
 /// cheaper than engine render since we can use the engine in geometry-only mode.
 /// CTX should be closed by caller.
-#[cfg(test)]
+#[cfg(any(test, feature = "sim-test-runner"))]
 async fn execute_export_and_render_locally(
     ctx: &ExecutorContext,
     program: Program,
@@ -174,7 +209,7 @@ async fn execute_export_and_render_locally(
             contents: vec![],
         })
         .into();
-    let image = glb_render::render(&glb.bytes)
+    let image = glb_renderer()(&glb.bytes)
         .map_err(|e| ExecErrorWithState::new(ExecError::BadExport(e), exec_state.clone(), None))?;
 
     let snap_3d = Snapshot3d { image, glb };
@@ -196,14 +231,14 @@ impl From<RawFile> for Glb {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "sim-test-runner"))]
 pub enum TestGraphicsArtifact {
     Image(image::DynamicImage),
     ImageAndGlb { image: image::DynamicImage, glb: Glb },
     None,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "sim-test-runner"))]
 impl TestGraphicsArtifact {
     pub fn image(self) -> Option<image::DynamicImage> {
         match self {
@@ -214,7 +249,7 @@ impl TestGraphicsArtifact {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "sim-test-runner"))]
 #[derive(Deserialize, Debug, Clone, Default)]
 pub enum TestGraphicsParams {
     /// use the 3d engine scene to render an image
@@ -228,7 +263,7 @@ pub enum TestGraphicsParams {
     None,
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "sim-test-runner"))]
 impl TestGraphicsParams {
     fn geometry_only(&self) -> bool {
         matches!(self, Self::CpuEngineRender | Self::ExportAndRender | Self::None)
@@ -237,6 +272,7 @@ impl TestGraphicsParams {
     /// `norun` means "no graphics" and "no3d" means we want graphics but the model can't yet be exported for local rendering.
     /// `gpu` overrides the default renderer for one example; `norun` still takes precedence.
     /// Translate these requirements into a more descriptive type here.
+    #[cfg(test)]
     pub(crate) fn from_kcl_sample_spec(no_3d: bool, no_run: bool, gpu: bool) -> Self {
         match (no_3d, no_run, gpu) {
             (_, true, _) => Self::None,
@@ -249,7 +285,7 @@ impl TestGraphicsParams {
     }
 }
 
-#[cfg(test)]
+#[cfg(any(test, feature = "sim-test-runner"))]
 async fn execute_from_graphics_params(
     graphics: TestGraphicsParams,
     program: Program,
@@ -306,7 +342,7 @@ pub async fn kcl_doc_execute_and_snapshot(
 /// Executes a KCL program and takes a snapshot without closing the engine
 /// connection. If OK, the caller must close the returned context.
 /// If Err, the context will already be closed within this function.
-#[cfg(test)]
+#[cfg(any(test, feature = "sim-test-runner"))]
 pub async fn execute_sim_test_no_close(
     ast: Program,
     current_file: Option<PathBuf>,
@@ -361,7 +397,7 @@ async fn do_execute(
     _deprecation_version_override: Option<&str>,
 ) -> Result<(ExecState, EnvironmentRef), ExecErrorWithState> {
     let mut exec_state = ExecState::new(ctx);
-    #[cfg(test)]
+    #[cfg(any(test, feature = "sim-test-runner"))]
     exec_state.set_deprecation_version_override(_deprecation_version_override);
     let _ = ctx
         .send_clear_scene(Some(program.kcl_version), &mut exec_state, Default::default())

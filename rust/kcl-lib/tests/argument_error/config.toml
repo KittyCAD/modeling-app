@@ -1,2 +1,4 @@
+# The argument error points to the problematic argument in the call site,
+# not the function definition that the variable points to.
 redact_uuids = true
 test_graphics = "None"

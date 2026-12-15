@@ -165,7 +165,7 @@ impl OperationsByModule {
 
 pub(crate) mod annotations;
 mod artifact;
-#[cfg(test)]
+#[cfg(any(test, feature = "sim-test-runner"))]
 pub(crate) use artifact::mermaid_tests::ArtifactGraphMermaidExt;
 pub(crate) mod cache;
 mod cad_op;

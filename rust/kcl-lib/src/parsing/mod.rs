@@ -290,7 +290,7 @@ pub struct ParsedProgram {
 pub struct ParseResult(pub Result<(Option<ParsedProgram>, Vec<CompilationIssue>), KclError>);
 
 impl ParseResult {
-    #[cfg(test)]
+    #[cfg(any(test, feature = "sim-test-runner"))]
     #[track_caller]
     pub fn unwrap(self) -> Node<Program> {
         if self.0.is_err() || self.0.as_ref().unwrap().0.is_none() {

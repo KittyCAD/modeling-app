@@ -65,6 +65,6 @@ criterion_main!(benches);
 const KITT_PROGRAM: &str = include_str!("../../kcl-lib/e2e/executor/inputs/kittycad_svg.kcl");
 const CUBE_PROGRAM: &str = include_str!("../../kcl-lib/e2e/executor/inputs/cube.kcl");
 const MATH_PROGRAM: &str = include_str!("../../kcl-lib/e2e/executor/inputs/math.kcl");
-const MIKE_STRESS_TEST_PROGRAM: &str = include_str!("../../kcl-lib/tests/mike_stress_test/input.kcl");
+const MIKE_STRESS_TEST_PROGRAM: &str = include_str!("../../kcl-lib/tests/inputs/mike_stress_test/input.kcl");
 const GLOBAL_TAGS_FILE: &str = include_str!("../../kcl-lib/tests/global_tags/input.kcl");
 const LSYSTEM_PROGRAM: &str = include_str!("../../kcl-lib/tests/lsystem/input.kcl");

@@ -153,7 +153,7 @@ const KITT_PROGRAM: &str = include_str!("../e2e/executor/inputs/kittycad_svg.kcl
 const CUBE_PROGRAM: &str = include_str!("../e2e/executor/inputs/cube.kcl");
 const MATH_PROGRAM: &str = include_str!("../e2e/executor/inputs/math.kcl");
 const MEDIUM_SKETCH: &str = include_str!("../e2e/executor/inputs/medium_sketch.kcl");
-const MIKE_STRESS_TEST_PROGRAM: &str = include_str!("../tests/mike_stress_test/input.kcl");
+const MIKE_STRESS_TEST_PROGRAM: &str = include_str!("../tests/inputs/mike_stress_test/input.kcl");
 const LSYSTEM_KOCH_SNOWFLAKE_PROGRAM: &str = include_str!("../tests/lsystem/input.kcl");
 // Previously had O(c^n) behaviour due to excessive backtracking in the parser, https://github.com/KittyCAD/modeling-app/issues/7866
 const NESTED_FN_CALLS: &str = "extrude(
