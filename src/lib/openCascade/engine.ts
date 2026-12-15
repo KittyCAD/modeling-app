@@ -23,6 +23,8 @@ import {
 } from '@src/lib/openCascade/sketchTransforms'
 import {
   childIds,
+  flipBody,
+  mirrorBodies,
   objectTransform,
   transformBody,
   transformRegion,
@@ -157,6 +159,15 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
               ? { x: pen.x + s.end.x, y: pen.y + s.end.y, z: 0 }
               : s.end
           )
+        } else if (s.type === 'bezier') {
+          const pen = contour.points.at(-1)!
+          const points = [s.control1, s.control2, s.end]
+          if (points.some((p) => p.z !== 0))
+            return new Error('Expected a planar Bézier segment')
+          const [a, b, end] = points.map((p) =>
+            s.relative ? { x: pen.x + p.x, y: pen.y + p.y, z: 0 } : p
+          )
+          contour.points.push({ ...end, controls: [a, b] })
         } else if (s.type === 'circular_involute') {
           const end = involute(contour.points.at(-1)!, s)
           if (end instanceof Error) return end
@@ -469,6 +480,15 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         body.material = cmd
         break
       }
+      case 'solid3d_flip': {
+        const body = bodies.get(cmd.object_id)
+        if (!body) return new Error('Unknown OpenCascade body to flip')
+        const next = flipBody(oc, body)
+        if (next instanceof Error) return next
+        bodies.set(cmd.object_id, next)
+        body.mesh.native.dispose()
+        break
+      }
       case 'set_object_transform': {
         const body = bodies.get(cmd.object_id)
         if (!body) {
@@ -496,7 +516,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           cmd.transforms
         )
         if (matrix instanceof Error) return matrix
-        const next = transformBody(oc, body, matrix, false)
+        const next = transformBody(oc, body, matrix, 'transform')
         if (next instanceof Error) return next
         bodies.set(cmd.object_id, next)
         body.mesh.native.dispose()
@@ -510,6 +530,38 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
             paths.get(cmd.entity_id)?.contours.flatMap((c) => c.segments))
         if (!ids) return new Error('Unknown OpenCascade entity')
         return { type: cmd.type, data: { entity_ids: ids } }
+      }
+      case 'entity_mirror_across': {
+        const { across } = cmd
+        const mirrorPlane = () => {
+          if ('plane' in across) {
+            const plane = resolveSketchPlane(across.plane.id)
+            if (plane instanceof Error) return plane
+            return { origin: plane.origin, axis: planeData(plane).z_axis }
+          }
+          if ('axis' in across)
+            return { origin: across.axis.point, axis: across.axis.axis }
+          return edgeAxis(
+            oc,
+            paths,
+            regions,
+            bodies,
+            'edge' in across
+              ? { edge_id: across.edge.id }
+              : { edge_reference: across.edge_reference.reference }
+          )
+        }
+        const plane = mirrorPlane()
+        if (plane instanceof Error) return plane
+        const copies = mirrorBodies(
+          oc,
+          bodies,
+          cmd.ids,
+          plane.origin,
+          plane.axis
+        )
+        if (copies instanceof Error) return copies
+        return { type: cmd.type, data: { entity_face_edge_ids: copies } }
       }
       case 'entity_mirror': {
         const copies = []

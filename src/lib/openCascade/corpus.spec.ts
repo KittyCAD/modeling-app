@@ -2508,3 +2508,122 @@ endCap=planeOf(pipe, face = END)`)
   expectClosedTopology(result, 4, 4)
   expect(result.volume).toBeCloseTo(Math.PI * (25 * 6 - 2 * (1 + 2 + 4)), 2)
 })
+
+it.each(['offsetPlane(YZ, offset = 3mm)', 'axisGuide.segment'])(
+  'keeps the mirrored post independently pickable across %s',
+  async (across) => {
+    const result = await modelGeometry(`${post}
+axisGuide = sketch(on = XY) {
+  segment = line(start = [3mm,0mm], end = [6mm,0mm])
+}
+other = mirror3d(post, across = ${across})`)
+    expectClosedTopology(result, 6, 4)
+    expect(postCenters(result)).toEqual(
+      expect.arrayContaining([
+        [10, 0, 0],
+        [10, 0, 4],
+        [-4, 0, 0],
+        [-4, 0, 4],
+      ])
+    )
+    expect(result.volume).toBeCloseTo(32 * Math.PI)
+  }
+)
+
+it('keeps the reflected tool solid after an explicit flip and subtraction', async () => {
+  const result = await modelGeometry(`${post}
+toolSketch = sketch(on = XY) {
+  rim = circle(center = [-10mm,0mm], start = [-9mm,0mm])
+}
+tool = extrude(region(segments = [toolSketch.rim]), length = 4mm)
+  |> scale(x = -1)
+  |> flipSurface()
+cut = subtract(post,tools = [tool])`)
+  expectClosedTopology(result, 4, 4)
+  expect(result.volume).toBeCloseTo(12 * Math.PI)
+})
+
+it('flips a surface normal without moving either rim', async () => {
+  const body = `${offsetDisk}
+wall = extrude(r, length = 4mm, bodyType = SURFACE)`
+  const original = await modelGeometry(body)
+  const flipped = await modelGeometry(body + '\nflipSurface(wall)')
+  const before = original.faces[0].geometry
+  const after = flipped.faces[0].geometry
+  expect(after.getAttribute('position').array).toEqual(
+    before.getAttribute('position').array
+  )
+  const normal = (mesh: Mesh) =>
+    new Vector3().fromBufferAttribute(mesh.geometry.getAttribute('normal'), 0)
+  expect(normal(original.faces[0]).dot(normal(flipped.faces[0]))).toBeCloseTo(
+    -1
+  )
+})
+
+it.each([true, false])(
+  'extrudes a cubic Bézier arch with relative coordinates set to %s',
+  async (relative) => {
+    const engine = createOcctEngine(
+      await loadOpenCascade(),
+      new AbortController().signal
+    )
+    const send = (cmd: ModelingCmd) => {
+      const cmd_id = crypto.randomUUID()
+      engine.fireModelingCommandFromWasm(
+        cmd_id,
+        '',
+        JSON.stringify({ type: 'modeling_cmd_req', cmd_id, cmd })
+      )
+      return cmd_id
+    }
+    const p = (x: number, y: number) => ({ x, y, z: 0 })
+    try {
+      const plane = send({
+        type: 'make_plane',
+        clobber: false,
+        origin: p(0, 0),
+        size: 10,
+        x_axis: p(1, 0),
+        y_axis: p(0, 1),
+      })
+      send({
+        type: 'enable_sketch_mode',
+        entity_id: plane,
+        adjust_camera: false,
+        animated: false,
+        ortho: true,
+      })
+      const path = send({ type: 'start_path' })
+      send({ type: 'move_path_pen', path, to: p(2, 5) })
+      const point = (x: number, y: number) =>
+        relative ? p(x, y) : p(2 + x, 5 + y)
+      const arch = send({
+        type: 'extend_path',
+        path,
+        segment: {
+          type: 'bezier',
+          relative,
+          control1: point(1, 2),
+          control2: point(2, 2),
+          end: point(3, 0),
+        },
+      })
+      for (const end of [p(5, 4), p(2, 4)])
+        send({
+          type: 'extend_path',
+          path,
+          segment: { type: 'line', end, relative: false },
+        })
+      send({ type: 'close_path', path_id: path })
+      send({ type: 'extrude', target: path, distance: 4 })
+      const body = engine.visibleBodies[0][1]
+      // The arch is y = 6t(1-t) over a 3 mm wide, 1 mm high rectangle.
+      expect(body.volume).toBeCloseTo(24, 5)
+      expect(
+        body.mesh.groups.filter((g) => g.info.curve_id === arch)
+      ).toHaveLength(1)
+    } finally {
+      engine.dispose()
+    }
+  }
+)

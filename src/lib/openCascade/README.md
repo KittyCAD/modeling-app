@@ -8,7 +8,7 @@ Use `sketch(on = faceOf(box, face = END))` to sketch on a planar face. The sketc
 
 A positive face extrusion adds material to the parent solid. A negative extrusion cuts into it. Use `method = NEW` for a separate body. A sketch on `planeOf(box, face = END)` also creates a separate body because the plane has no parent. Curved faces cannot host planar sketches.
 
-Legacy sketches support absolute and relative lines, three-point arcs, tangent arcs and circular involutes. Each involute uses one selectable cubic spline edge. Pattern copies that continue the endpoint of an open path join the same sketch, so a patterned tooth can close into one gear profile. Detached copies stay independent. Legacy `subtract2d` projects a tool on a parallel plane into the target sketch. A tangent arc follows the previous line or arc, or starts along the sketch X axis for the first stroke. Each relative line starts at the current pen position. `close()` adds a selectable line back to the profile start only when the endpoints differ. Closing a circle or a profile that already returned to its start leaves its edges unchanged.
+Legacy sketches support absolute and relative lines, three-point arcs, tangent arcs, cubic Bézier curves and circular involutes. Each involute uses one selectable cubic spline edge. Pattern copies that continue the endpoint of an open path join the same sketch, so a patterned tooth can close into one gear profile. Detached copies stay independent. Legacy `subtract2d` projects a tool on a parallel plane into the target sketch. A tangent arc follows the previous line or arc, or starts along the sketch X axis for the first stroke. Each relative line starts at the current pen position. `close()` adds a selectable line back to the profile start only when the endpoints differ. Closing a circle or a profile that already returned to its start leaves its edges unchanged.
 
 For solid or surface extrusion and revolution, `symmetric = true` centers the total length or angle on the sketch. A 10 mm symmetric extrusion spans −5 to +5 mm. With `length = 10mm` and `bidirectionalLength = 3mm`, the same sketch spans −3 to +10 mm. Revolutions use `bidirectionalAngle` in the same way. A negative primary extent reverses the direction. A negative opposite extent moves the start toward the primary end. Coincident endpoints are rejected.
 
@@ -25,6 +25,8 @@ Use `mirror2d` to reflect a sketch across a line in sketch coordinates. A profil
 Use `appearance` to set the GLB material color, opacity, roughness and metalness. An explicit `backfaceColor` overrides the viewport default for that material. Clones inherit the current material and can be recolored independently.
 
 Translations, rotations and uniform scales update the native shape. Local transforms follow the accumulated object frame. Global transforms use the world axes. Independent axis scaling works on planar bodies with straight edges and on circular extrusions when the rims stay circular. Scaling a circular rim into an ellipse is unsupported.
+
+`mirror3d` reflects a body across a plane or a line. `flipSurface` reverses its orientation without moving its edges.
 
 `clone`, linear patterns, circular patterns and `patternTransform` create independent bodies. Each instance gets its own selectable faces and edges and can participate in further modeling operations. Full-circle patterns omit the repeated endpoint. Partial arcs include it. Sketch patterns use the axes of the sketch plane.
 

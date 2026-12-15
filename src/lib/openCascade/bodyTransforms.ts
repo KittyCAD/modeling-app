@@ -328,13 +328,26 @@ function scaleRoundExtrusion(
   }
 }
 
+export function flipBody(oc: OpenCascadeInstance, body: Body): Body | Error {
+  return withHandles((own) => {
+    const { native, groups } = body.mesh
+    const edges = [...native.edges].map(([id, shape]) => ({ id, shape }))
+    const faces = groups.map(({ info }) => ({
+      shape: native.faces.get(info.face_id)!,
+      info,
+    }))
+    const mesh = tessellate(oc, own(native.shape.Reversed()), edges, faces)
+    return mesh instanceof Error ? mesh : { ...body, mesh }
+  })
+}
+
 /** Transform the exact shape and follow OCCT history for every pickable subshape.
  * Clones allocate new IDs in source order so KCL can remap tagged faces and edges. */
 export function transformBody(
   oc: OpenCascadeInstance,
   body: Body,
   matrix: Matrix4,
-  copy: boolean
+  mode: 'transform' | 'copy' | 'mirror'
 ): Body | Error {
   return withHandles((own) => {
     const native = body.mesh.native
@@ -350,7 +363,10 @@ export function transformBody(
     if (transformed instanceof Error) return transformed
     const { shape, moved } = transformed
     const ids = new Map(
-      childIds(body).map((id) => [id, copy ? crypto.randomUUID() : id])
+      childIds(body).map((id) => [
+        id,
+        mode === 'transform' ? id : crypto.randomUUID(),
+      ])
     )
     const remap = (id: string) => ids.get(id) ?? id
     const faces = body.mesh.groups.map(({ info }) => ({
@@ -369,7 +385,13 @@ export function transformBody(
       id: remap(id),
       shape: moved(edge),
     }))
-    const mesh = tessellate(oc, shape, edges, faces)
+    // OCCT corrects winding after a reflection. KCL instead keeps the
+    // transformed parameterization until flipSurface explicitly reverses it.
+    const oriented =
+      mode !== 'mirror' && matrix.determinant() < 0
+        ? own(shape.Reversed())
+        : shape
+    const mesh = tessellate(oc, oriented, edges, faces)
     if (mesh instanceof Error) return mesh
     const edgeInfo = (entry: Body['adjacency'][number]['original_info']) =>
       entry && { edge_id: remap(entry.edge_id), faces: entry.faces.map(remap) }
@@ -400,17 +422,62 @@ export function copyBodies(
 ) {
   const source = bodies.get(cmd.entity_id)
   if (!source) return new Error('Expected an OpenCascade body to copy')
+  const placementsToCopy = placements(
+    cmd,
+    boundsCenter(oc, source.mesh.native.shape)
+  )
+  return copyInstances(
+    oc,
+    bodies,
+    placementsToCopy.map((matrix) => ({
+      source,
+      matrix,
+      object_id: cmd.type === 'entity_clone' ? id : crypto.randomUUID(),
+    })),
+    'copy'
+  )
+}
+
+export function mirrorBodies(
+  oc: OpenCascadeInstance,
+  bodies: Map<string, Body>,
+  ids: string[],
+  origin: Point3d,
+  normal: Point3d
+) {
+  const n = vector(normal).normalize()
+  if (!n.lengthSq()) return new Error('Expected a nonzero mirror normal')
+  const reflect = (v: Vector3) => v.reflect(n)
+  const matrix = around(
+    new Matrix4().makeBasis(
+      reflect(new Vector3(1, 0, 0)),
+      reflect(new Vector3(0, 1, 0)),
+      reflect(new Vector3(0, 0, 1))
+    ),
+    origin
+  )
+  const instances = []
+  for (const id of ids) {
+    const source = bodies.get(id)
+    if (!source) return new Error('Unknown OpenCascade mirror body')
+    instances.push({ source, matrix, object_id: crypto.randomUUID() })
+  }
+  return copyInstances(oc, bodies, instances, 'mirror')
+}
+
+function copyInstances(
+  oc: OpenCascadeInstance,
+  bodies: Map<string, Body>,
+  instances: { source: Body; matrix: Matrix4; object_id: string }[],
+  mode: 'copy' | 'mirror'
+) {
   const copies = new Map<string, Body>()
   const info: FaceEdgeInfo[] = []
   let committed = false
   try {
-    for (const matrix of placements(
-      cmd,
-      boundsCenter(oc, source.mesh.native.shape)
-    )) {
-      const copy = transformBody(oc, source, matrix, true)
+    for (const { source, matrix, object_id } of instances) {
+      const copy = transformBody(oc, source, matrix, mode)
       if (copy instanceof Error) return copy
-      const object_id = cmd.type === 'entity_clone' ? id : crypto.randomUUID()
       copies.set(object_id, copy)
       info.push({
         object_id,

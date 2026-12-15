@@ -116,9 +116,9 @@ export function edgeAxis(
   paths: Map<string, SketchPath>,
   regions: Map<string, Section>,
   bodies: Map<string, Body>,
-  cmd: Extract<
-    ModelingCmd,
-    { type: 'revolve_about_edge' | 'entity_make_helix_from_edge' }
+  cmd: Pick<
+    Extract<ModelingCmd, { type: 'revolve_about_edge' }>,
+    'edge_id' | 'edge_reference'
   >
 ) {
   const ref = cmd.edge_reference
