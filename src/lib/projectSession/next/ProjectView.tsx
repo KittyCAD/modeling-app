@@ -1,4 +1,6 @@
 import { filterStatusBarItemsForScopes } from '@src/registry/contracts/statusBar'
+import { useSignal } from '@preact/signals-react'
+import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { AppHeader } from '@src/lib/appHeader/AppHeader'
 import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
@@ -22,16 +24,34 @@ import {
 } from '@src/lib/layout/types'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { reportRejection } from '@src/lib/trap'
-import { useEffect, useMemo, useState } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 
-/**
- * Just a temp layout while we build up parity with the old one.
- */
-const tempLayout: Layout = {
-  id: 'next-editors',
-  label: 'Editors',
-  type: LayoutType.Simple,
-  areaType: 'editors',
+const Files = lazy(() =>
+  import('./ProjectFilesPane').then(({ ProjectFilesPane }) => ({
+    default: ProjectFilesPane,
+  }))
+)
+
+const projectSidebarLayout: Layout = {
+  id: 'next-sidebar',
+  label: 'Project',
+  type: LayoutType.Splits,
+  orientation: 'inline',
+  sizes: [22, 78],
+  children: [
+    {
+      id: 'next-files',
+      label: 'Files',
+      type: LayoutType.Simple,
+      areaType: 'files',
+    },
+    {
+      id: 'next-editors',
+      label: 'Editors',
+      type: LayoutType.Simple,
+      areaType: 'editors',
+    },
+  ],
 }
 
 /** Show the captured project without legacy modeling providers. */
@@ -53,14 +73,52 @@ export function ProjectView({
   const editors = inputs.editors.value
   const naming = inputs.naming.value
   const { contents, metadata } = session.project.value
-  const [layout, setLayout] = useState(() => structuredClone(tempLayout))
+  const [layout, setLayout] = useState(() =>
+    structuredClone(projectSidebarLayout)
+  )
+  const active = useSignal<EditorViewInstance>()
   const areaLibrary = useMemo<AreaLibrary>(
     () => ({
+      files: {
+        hide: () => false,
+        Component: function Sidebar(props) {
+          useSignals()
+          const wasm = inputs.wasm.value
+          if (!wasm) return null
+          return (
+            <Suspense fallback={null}>
+              <Files
+                {...props}
+                active={active.value}
+                session={session}
+                editors={editors}
+                projects={inputs.projects.value}
+                settings={inputs.settings.value}
+                commands={inputs.commands.value}
+                wasm={wasm}
+                files={inputs.files.value}
+                keymap={inputs.keymap.value}
+                save={inputs.save.value}
+                history={inputs.history.value?.forSession(session)}
+                storage={inputs.storage.value
+                  .map((resolve) =>
+                    resolve(session.project.value.contents.path)
+                  )
+                  .find(Boolean)}
+                rowItems={inputs.rowItems.value}
+              />
+            </Suspense>
+          )
+        },
+      },
       editors: {
         hide: () => false,
         Component: (props) => (
           <EditorsPane
             {...props}
+            onActiveView={(view) => {
+              active.value = view
+            }}
             editors={editors}
             naming={naming}
             indicators={inputs.indicators}
@@ -69,7 +127,7 @@ export function ProjectView({
         ),
       },
     }),
-    [editors, naming, inputs]
+    [editors, naming, inputs, active, session]
   )
   return (
     <div
