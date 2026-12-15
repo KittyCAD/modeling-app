@@ -56,7 +56,7 @@ import {
 } from '@src/lib/projectLibraries'
 import type {
   ZookeeperSessionController,
-  ZookeeperSessionControllerDependencies,
+  LegacyZookeeperSessionControllerDependencies,
 } from '@src/lib/zookeeper/registry/controller'
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import {
@@ -150,7 +150,7 @@ type ZookeeperRuntimeServices = {
 }
 type ZookeeperSessionControllerModule = {
   createZookeeperSessionController: (
-    deps: ZookeeperSessionControllerDependencies
+    deps: LegacyZookeeperSessionControllerDependencies
   ) => ZookeeperSessionController
 }
 type ZookeeperActivation = {
@@ -501,7 +501,7 @@ export function createZookeeperRuntime(
       projectSession,
     }: NonNullable<typeof controllerServices.value>,
     projectReference: Project,
-    background?: ZookeeperSessionControllerDependencies['background']
+    background?: LegacyZookeeperSessionControllerDependencies['background']
   ) => {
     const { projectPath } = next
     activations.set(projectPath, next)

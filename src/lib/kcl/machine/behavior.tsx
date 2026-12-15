@@ -29,6 +29,13 @@ export function machinePresentation(
   context: ModelingBehaviorContext
 ) {
   return {
+    zookeeperModel: {
+      model: owner.model,
+      signal: owner.signal,
+      selection: computed(
+        () => owner.modelingSnapshot.value.context.selectionRanges
+      ),
+    },
     Component: () => <MachineModelingView owner={owner} context={context} />,
     Debug: function ModelingDebug() {
       useSignals()

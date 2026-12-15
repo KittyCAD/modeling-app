@@ -1,4 +1,5 @@
 import { filterStatusBarItemsForScopes } from '@src/registry/contracts/statusBar'
+import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
 import { useSignal } from '@preact/signals-react'
 import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -26,6 +27,12 @@ import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { reportRejection } from '@src/lib/trap'
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react'
 
+const Chat = lazy(() =>
+  import('@src/lib/zookeeper/components/ProjectZookeeper').then(
+    ({ ProjectZookeeperPane }) => ({ default: ProjectZookeeperPane })
+  )
+)
+
 const Files = lazy(() =>
   import('./ProjectFilesPane').then(({ ProjectFilesPane }) => ({
     default: ProjectFilesPane,
@@ -37,7 +44,7 @@ const projectSidebarLayout: Layout = {
   label: 'Project',
   type: LayoutType.Splits,
   orientation: 'inline',
-  sizes: [22, 78],
+  sizes: [20, 55, 25],
   children: [
     {
       id: 'next-files',
@@ -50,6 +57,25 @@ const projectSidebarLayout: Layout = {
       label: 'Editors',
       type: LayoutType.Simple,
       areaType: 'editors',
+    },
+    {
+      id: 'next-chat',
+      label: 'Project conversation',
+      type: LayoutType.Panes,
+      side: 'inline-end',
+      controlBar: { type: 'standard', actions: [] },
+      activeIndices: [],
+      sizes: [100],
+      splitOrientation: 'block',
+      children: [
+        {
+          id: 'next-zookeeper',
+          label: 'Zookeeper',
+          type: LayoutType.Simple,
+          areaType: 'zookeeper',
+          icon: 'sparkles',
+        },
+      ],
     },
   ],
 }
@@ -79,6 +105,14 @@ export function ProjectView({
   const active = useSignal<EditorViewInstance>()
   const areaLibrary = useMemo<AreaLibrary>(
     () => ({
+      zookeeper: {
+        hide: () => false,
+        Component: (props) => (
+          <Suspense fallback={null}>
+            <Chat {...props} />
+          </Suspense>
+        ),
+      },
       files: {
         hide: () => false,
         Component: function Sidebar(props) {
@@ -138,18 +172,27 @@ export function ProjectView({
       <ProjectHeaderSessionContext.Provider value={session}>
         <AppHeader items={inputs.header} appearance="project-shell" />
       </ProjectHeaderSessionContext.Provider>
-      <main aria-label="Editor views" className="flex min-h-0 flex-1 flex-col">
-        <LayoutRootNode
-          layout={layout}
-          getLayout={() => layout}
-          setLayout={setLayout}
-          layoutName="next"
-          areaLibrary={areaLibrary}
-          showDebugPanel={false}
-          notifications={[]}
-          artifactGraph={new Map()}
-        />
-      </main>
+      <ProjectConversationProvider
+        opening={session}
+        inputs={inputs}
+        active={active}
+      >
+        <main
+          aria-label="Editor views"
+          className="flex min-h-0 flex-1 flex-col"
+        >
+          <LayoutRootNode
+            layout={layout}
+            getLayout={() => layout}
+            setLayout={setLayout}
+            layoutName="next"
+            areaLibrary={areaLibrary}
+            showDebugPanel={false}
+            notifications={[]}
+            artifactGraph={new Map()}
+          />
+        </main>
+      </ProjectConversationProvider>
       <StatusBar
         globalItems={[
           ...defaultGlobalStatusBarItems({

@@ -28,7 +28,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-function setupProcessor(storage: 'local' | 'cloud') {
+function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
   const project = {
     name: 'demo',
     path: '/workspace/demo',
@@ -70,10 +70,12 @@ function setupProcessor(storage: 'local' | 'cloud') {
     isEditorCurrent: () => state.editorCurrent,
     isBackground: () => false,
     isSessionCurrent: () => state.sessionCurrent,
-    kclManager: editor as unknown as KclManager,
-    history: history as unknown as ZookeeperEditPatchHistory,
+    kclManager: withModel ? (editor as unknown as KclManager) : undefined,
+    history: withModel
+      ? (history as unknown as ZookeeperEditPatchHistory)
+      : undefined,
     projectOperations: { applyEdits },
-    session,
+    session: withModel ? session : { refreshProject: session.refreshProject },
     onEditApplied: onApplied,
   })
   processors.push(processor)
@@ -442,6 +444,23 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
     })
     next.resolve(undefined)
     await s.idle()
+  })
+
+  it('applies KCL edits from a turn that started on Markdown without opening a Modeling view', async () => {
+    const s = setupProcessor('local', false)
+    s.enqueue(1, {
+      files: { 'part.kcl': 'part = 42' },
+      activePath: '/workspace/demo/notes.md',
+    })
+    await s.idle()
+    expect(s.applyEdits).toHaveBeenCalledWith(
+      '/workspace/demo',
+      [{ path: '/workspace/demo/part.kcl', contents: 'part = 42' }],
+      expect.any(Function)
+    )
+    expect(s.session.refreshProject).toHaveBeenCalledOnce()
+    expect(s.onApplied).toHaveBeenCalledOnce()
+    expect(s.session.openFile).not.toHaveBeenCalled()
   })
 
   it('opens the default file after deleting the active file and awaits navigation', async () => {

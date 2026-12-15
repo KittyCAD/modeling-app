@@ -447,10 +447,12 @@ export async function openMachineModelingOwner(
       )
     })
     rollback.push(stopInteraction)
+    const lifetime = new AbortController()
     let closing: Promise<void> | undefined
     const dispose = async () => {
       if (closed) return
       closed = true
+      lifetime.abort()
       picking.stopInput()
       stopInteraction()
       context.interactions.observe(undefined)
@@ -514,6 +516,7 @@ export async function openMachineModelingOwner(
     }
     published = true
     return {
+      signal: lifetime.signal,
       scene,
       model,
       keymapTree: deps.keymapTree,

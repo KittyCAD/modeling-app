@@ -1,4 +1,9 @@
 import { createDebugEditorView } from '@src/lib/kcl/debug/editorView'
+import {
+  modelingViewContextsService,
+  type ModelingViewContext,
+} from '@src/lib/kcl/registry/contract'
+import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
@@ -29,7 +34,7 @@ import {
   kclExecutionSettingsFactory,
 } from '@src/lib/kcl/scene/executionSettingsRegistry'
 import { kcl } from '@kittycad/codemirror-lang-kcl'
-import { factory, contribute } from 'plankton'
+import { factory, contribute, provide } from 'plankton'
 import {
   signal,
   effect,
@@ -172,6 +177,9 @@ export const kclEditorsExtension = factory({
         if (isErr(result)) reportRejection(result)
       }
     )
+    const contexts = signal<
+      ReadonlyMap<EditorViewInstance, ModelingViewContext>
+    >(new Map())
     const modelingView = defineEditorView(({ editor, instance, onDispose }) => {
       const behaviorProvider = modelingInput.modelingBehaviorService.required()
       const executors = executorsInput.executorsService.required()
@@ -327,6 +335,9 @@ export const kclEditorsExtension = factory({
         measurement,
         physicalAnalysis,
         statusItems: modelingInput.modelingStatusItemsFacet,
+        zookeeperModel: computed(
+          () => behavior?.presentation.value?.zookeeperModel
+        ),
       }
       behavior = createModelingBehavior(
         {
@@ -365,6 +376,13 @@ export const kclEditorsExtension = factory({
       })
       onDispose(stopRecovery)
       onDispose(context.interactions.dispose)
+      contexts.value = new Map(contexts.peek()).set(instance, context)
+      onDispose(() => {
+        const next = new Map(contexts.peek())
+        if (next.get(instance) === context) next.delete(instance)
+        contexts.value = next
+      })
+
       return context
     })({
       id: 'kcl.modeling',
@@ -375,6 +393,7 @@ export const kclEditorsExtension = factory({
     })
     return {
       items: [
+        provide(modelingViewContextsService, contexts),
         contribute(editorTabIndicatorsFacet, () => freshness.indicator),
         contribute(
           modelingInteractionViewsFacet,

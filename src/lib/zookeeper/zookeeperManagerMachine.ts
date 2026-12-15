@@ -408,25 +408,34 @@ export type ZookeeperManagerEvents =
       // If not present, a new conversation is created.
       conversationId?: string
     }
-  | {
+  | ({
       type: ZookeeperManagerTransitions.MessageSend
       projectForPromptOutput: Project
       prompt: string
       applicationProjectDirectory: string
       fileSelectedDuringPrompting: { entry: FileEntry; content: string }
       projectFiles: FileMeta[]
-      selections: Selections | null
-      artifactGraph: ArtifactGraph
-      kclManager: Pick<KclManager, 'ast'>
-      engineCommandManager: Pick<
-        ConnectionManager,
-        'apiCallId' | 'sendSceneCommand'
-      >
-      wasmInstance: ModuleType
       mode?: MlCopilotModeId
       additionalFiles?: File[]
       migration?: Pick<KclMigrationRequest, 'request_id' | 'project_snapshot'>
-    }
+      artifactGraph: ArtifactGraph
+    } & (
+      | {
+          selections: Selections | null
+          kclManager: Pick<KclManager, 'ast'>
+          engineCommandManager: Pick<
+            ConnectionManager,
+            'apiCallId' | 'sendSceneCommand'
+          >
+          wasmInstance: ModuleType
+        }
+      | {
+          selections: null
+          kclManager?: undefined
+          engineCommandManager?: undefined
+          wasmInstance?: undefined
+        }
+    ))
   | {
       type: ZookeeperManagerStates.ContinueCheck
       projectId?: string
@@ -2245,8 +2254,7 @@ export const zookeeperManagerMachine = setup({
         !event.migration && usesCloudProjectTools(projectId)
       const requestData = await constructZookeeperUserPromptRequest({
         conversationId: context.conversationId ?? '',
-        prompt: event.prompt,
-        selections: event.migration ? null : event.selections,
+        ...(event.migration ? { ...event, selections: null } : event),
         applicationProjectDirectory: event.applicationProjectDirectory,
         projectFiles: event.projectFiles,
         includeProjectFiles: !cloudProjectTools,
@@ -2254,9 +2262,6 @@ export const zookeeperManagerMachine = setup({
         projectName: event.projectForPromptOutput.name,
         currentFile: event.fileSelectedDuringPrompting,
         kclVersion: getKclVersion(),
-        kclManager: event.kclManager,
-        engineCommandManager: event.engineCommandManager,
-        wasmInstance: event.wasmInstance,
       })
       if (isErr(requestData)) return Promise.reject(requestData)
 
@@ -2277,7 +2282,7 @@ export const zookeeperManagerMachine = setup({
       const request: MlCopilotUserRequest = {
         type: 'user',
         project_id: projectId,
-        ...createZookeeperCorrelation(event.engineCommandManager.apiCallId),
+        ...createZookeeperCorrelation(event.engineCommandManager?.apiCallId),
         content: requestData.body.prompt ?? '',
         project_name: requestData.body.project_name,
         ...(requestData.body.source_ranges !== undefined

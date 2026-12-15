@@ -38,21 +38,30 @@ export interface ZookeeperUserPromptRequest {
   activeFile?: string
 }
 
-export interface ConstructZookeeperUserPromptRequestArgs {
+export type ConstructZookeeperUserPromptRequestArgs = {
   conversationId?: string
   prompt: string
   applicationProjectDirectory: string
-  selections: Selections | null
   projectFiles: FileMeta[]
   includeProjectFiles?: boolean
   projectName: string
   currentFile: { entry: FileEntry; content: string }
   artifactGraph: ArtifactGraph
   kclVersion: string
-  kclManager: Pick<KclManager, 'ast'>
-  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
-  wasmInstance: ModuleType
-}
+} & (
+  | {
+      selections: Selections | null
+      kclManager: Pick<KclManager, 'ast'>
+      engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
+      wasmInstance: ModuleType
+    }
+  | {
+      selections: null
+      kclManager?: undefined
+      engineCommandManager?: undefined
+      wasmInstance?: undefined
+    }
+)
 
 /**
  * Selection-derived guidance that should be sent as Zookeeper source-range
@@ -789,7 +798,7 @@ export async function constructZookeeperUserPromptRequest({
     }
   }
 
-  selections = projectFiles.some(
+  const effectiveSelections = projectFiles.some(
     (file) => file.type === 'kcl' && file.fileContents.length > 0
   )
     ? selections
@@ -797,7 +806,7 @@ export async function constructZookeeperUserPromptRequest({
 
   const ranges: SourceRangePrompt[] = []
   const selectionReferencePrompt = await buildSelectionReferencePrompt({
-    selections,
+    selections: effectiveSelections,
     artifactGraph,
     kclManager,
     engineCommandManager,
@@ -807,7 +816,7 @@ export async function constructZookeeperUserPromptRequest({
     return selectionReferencePrompt
   }
 
-  for (const selection of selections.graphSelections) {
+  for (const selection of effectiveSelections.graphSelections) {
     const selectionPrompts = buildZookeeperSourceRangePromptsForSelection({
       selection,
       artifactGraph,

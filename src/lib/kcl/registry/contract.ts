@@ -1,3 +1,5 @@
+import type { ZookeeperModel } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
@@ -66,6 +68,7 @@ export type ModelingSceneAccess = Pick<
 
 /** Contributions receive their owning view explicitly; focus never changes their target. */
 export interface ModelingViewContext {
+  zookeeperModel?: ReadonlySignal<ZookeeperModel | undefined>
   settings: SettingsRegistryService
   behaviorError: ReadonlySignal<Error | undefined>
   selection: SelectionSource
@@ -101,6 +104,9 @@ export interface ModelingStatusItem {
   Component: ComponentType<{ context: ModelingViewContext }>
 }
 export const modelingViewContract = contract({
+  modelingViewContextsService: service<
+    ReadonlySignal<ReadonlyMap<EditorViewInstance, ModelingViewContext>>
+  >('modeling-view.contexts'),
   modelingBehaviorService: service<ModelingBehaviorFactory>(
     'modeling-view.behavior'
   ),
@@ -114,6 +120,7 @@ export const modelingViewContract = contract({
   >('modeling-view.status-items', (values) => values),
 })
 export const {
+  modelingViewContextsService,
   modelingStatusItemsFacet,
   modelingInteractionViewsFacet,
   modelingBehaviorService,
