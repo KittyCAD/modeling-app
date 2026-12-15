@@ -3,11 +3,11 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { act, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
-import { createFeatureTreeEditorMode } from '@src/lib/kcl/featureTree/editorView'
 import {
-  observeFeatureTreeExecution,
-  type ModelingFeatureTreeExecution,
-} from '@src/lib/kcl/featureTree/modelingExecution'
+  createFeatureTreeEditorMode,
+  type ModelingFeatureTreeProps,
+} from '@src/lib/kcl/featureTree/editorView'
+import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 
 it('keeps same-document Feature Tree tabs attached to their own Modeling executions', () => {
@@ -32,9 +32,13 @@ it('keeps same-document Feature Tree tabs attached to their own Modeling executi
     if (Bound instanceof Error) throw Bound
     return <Bound instance={view} editor={view.editor} active />
   }
-  function Tree({ execution }: { execution: ModelingFeatureTreeExecution }) {
+  function Tree({ execution, openModeling }: ModelingFeatureTreeProps) {
     useSignals()
-    return <p>{execution.value.displayed?.sources.src}</p>
+    return (
+      <button onClick={openModeling}>
+        {execution.value.displayed?.sources.src}
+      </button>
+    )
   }
   function observe(view: typeof first) {
     return observeFeatureTreeExecution({
@@ -57,10 +61,12 @@ it('keeps same-document Feature Tree tabs attached to their own Modeling executi
   publish(second, 'second.kcl')
   const stopLeft = mode.attach(left, {
     execution: leftExecution.state,
+    fileOperations: first.context.fileOperations,
     tree: signal(Tree),
   })
   const stopRight = mode.attach(right, {
     execution: rightExecution.state,
+    fileOperations: second.context.fileOperations,
     tree: signal(Tree),
   })
   const mounted = render(
@@ -79,9 +85,12 @@ it('keeps same-document Feature Tree tabs attached to their own Modeling executi
     expect(firstTab.getByText('first.kcl')).toBeVisible()
     expect(secondTab.getByText('rerendered.kcl')).toBeVisible()
 
+    secondTab.getByRole('button', { name: 'rerendered.kcl' }).click()
+    expect(openModeling).toHaveBeenLastCalledWith(right)
+
     act(stopLeft)
     firstTab.getByRole('button', { name: 'Open Modeling' }).click()
-    expect(openModeling).toHaveBeenCalledWith(left)
+    expect(openModeling).toHaveBeenLastCalledWith(left)
     expect(secondTab.getByText('rerendered.kcl')).toBeVisible()
   } finally {
     mounted.unmount()

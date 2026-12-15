@@ -104,11 +104,9 @@ it('shows parse and partial execution results in the Feature Tree for the owning
         owner={owner}
         context={behavior}
         execution={execution.state}
-        capabilities={{
-          reveal: revealSource,
-          files: deps.fileOperations,
-          openModeling: () => {},
-        }}
+        revealSource={revealSource}
+        fileOperations={deps.fileOperations}
+        openModeling={() => {}}
       />
     )
   )

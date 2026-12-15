@@ -1,21 +1,29 @@
 import { featureTreeParseNotice } from '@src/lib/kcl/featureTree/modelingDiagnostics'
 import { ParseFailureNotice } from '@src/lib/kcl/featureTree/ParseFailureNotice'
-import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/behavior'
+import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { lazy, Suspense, type ComponentType } from 'react'
 import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
 import { defineEditorView } from '@src/lib/editors/views'
 import type { ModelingFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 
-const ReferenceTree = lazy(() => import('@src/lib/kcl/featureTree/ReferenceTree'))
+const ReferenceTree = lazy(
+  () => import('@src/lib/kcl/featureTree/ReferenceTree')
+)
+
+export interface ModelingFeatureTreeProps {
+  execution: ModelingFeatureTreeExecution
+  fileOperations: FileOperationsRegistryService
+  openModeling: () => void
+}
 
 export interface ModelingFeatureTreeSurface {
+  fileOperations: FileOperationsRegistryService
   execution: ModelingFeatureTreeExecution
   revealSource?: (location: ModelingSourceLocation) => Promise<void>
-  tree: ReadonlySignal<
-    ComponentType<{ execution: ModelingFeatureTreeExecution }> | undefined
-  >
+  tree: ReadonlySignal<ComponentType<ModelingFeatureTreeProps> | undefined>
 }
 
 interface FeatureTreeEditorContext {
@@ -34,7 +42,11 @@ export function FeatureTreeEditorView({
   if (surface && Tree)
     return (
       <div className="relative flex min-h-0 min-w-0 flex-1">
-        <Tree execution={surface.execution} />
+        <Tree
+          execution={surface.execution}
+          fileOperations={surface.fileOperations}
+          openModeling={context.openModeling}
+        />
       </div>
     )
 

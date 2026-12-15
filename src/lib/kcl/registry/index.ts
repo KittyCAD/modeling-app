@@ -351,8 +351,6 @@ export const kclEditorsExtension = factory({
           },
           render: requestRender,
           revealSource,
-          featureTreeFiles: context.fileOperations,
-          openModeling: () => openModeling(instance),
           interactions: context.interactions,
         },
         behaviorProvider
@@ -370,6 +368,7 @@ export const kclEditorsExtension = factory({
       onDispose(
         featureTree.attach(instance, {
           execution: featureExecution.state,
+          fileOperations: context.fileOperations,
           revealSource,
           tree: computed(() => behavior.presentation.value?.FeatureTree),
         })

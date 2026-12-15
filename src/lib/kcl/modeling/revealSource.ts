@@ -8,10 +8,19 @@ import type {
   EditorViewInstance,
 } from '@src/lib/editors/registry/contract'
 import type { EditorView } from '@codemirror/view'
-import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/behavior'
+import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
 import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
 import { isErr, trap } from '@src/lib/trap'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+
+/** A selected location is meaningful only for the execution that supplied its text. */
+export interface ModelingSourceLocation {
+  path?: string
+  range: SourceRange
+  source: string
+  isCurrent: () => boolean
+  apply?: (view: EditorView) => void
+}
 
 // Creating or revealing a Code tab schedules its mount in the editor pane.
 async function waitForCodeView(

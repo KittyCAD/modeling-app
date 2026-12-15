@@ -8,38 +8,33 @@ import {
   type FeatureTreeRowHost,
 } from '@src/lib/kcl/featureTree/FeatureTreePane'
 import { sendSelectionEvent } from '@src/lib/kcl/featureTree'
-import type { ModelingFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
+import type { ModelingFeatureTreeProps } from '@src/lib/kcl/featureTree/editorView'
 import { bindModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
 import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import fsZds from '@src/lib/fs-zds'
 import { isOverlap } from '@src/lib/utils'
 
-type FeatureTreeCapabilities = {
-  reveal: NonNullable<ModelingBehaviorContext['revealSource']>
-  files: NonNullable<ModelingBehaviorContext['featureTreeFiles']>
-  openModeling: NonNullable<ModelingBehaviorContext['openModeling']>
-}
-
 /** The machine adapter lends row actions and selection from the view that owns the execution. */
 export function ModelingFeatureTree({
   owner,
   execution,
-  capabilities,
+  fileOperations,
+  openModeling,
+  revealSource: navigate,
   context,
 }: {
   owner: MachineModelingOwner
-  execution: ModelingFeatureTreeExecution
-  capabilities: FeatureTreeCapabilities
+  revealSource: NonNullable<ModelingBehaviorContext['revealSource']>
   context: ModelingBehaviorContext
-}) {
+} & ModelingFeatureTreeProps) {
   useSignals()
   const state = execution.value
   const snapshot = state.displayed?.sources
   const model = owner.model
   const modelingState = owner.modelingSnapshot.value
   const operations = state.operations
-  const parse = featureTreeParseNotice(execution, capabilities.reveal)
+  const parse = featureTreeParseNotice(execution, navigate)
   const selectOperation = useCallback(
     (sourceRange: SourceRange) => {
       if (execution.peek().readOnly || context.scene.peek() !== owner.scene)
@@ -66,7 +61,7 @@ export function ModelingFeatureTree({
       if (!path) return
       const source = snapshot.files.get(fsZds.join(path))
       if (!source) return
-      return capabilities.reveal({
+      return navigate({
         path: moduleId === ROOT_MODULE_ID ? undefined : path,
         range,
         source: new TextDecoder().decode(source),
@@ -76,11 +71,11 @@ export function ModelingFeatureTree({
           execution.value.displayed === displayed,
       })
     },
-    [capabilities, context, execution, owner.scene, snapshot]
+    [navigate, context, execution, owner.scene, snapshot]
   )
   const rowHost: FeatureTreeRowHost = {
-    fileOperations: capabilities.files,
-    openModeling: capabilities.openModeling,
+    fileOperations,
+    openModeling,
     revealSource,
     isOperationSelected: (item) =>
       !state.readOnly &&
