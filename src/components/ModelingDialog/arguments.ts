@@ -78,6 +78,7 @@ export async function initializeArguments(
   context: CommandBarContext
 ): Promise<Record<string, unknown>> {
   const values = { ...context.argumentsToSubmit }
+  const isEditing = Boolean(values.nodeToEdit)
   const wasm = await context.wasmInstancePromise
   for (const [name, arg] of Object.entries(
     context.selectedCommand?.args ?? {}
@@ -90,12 +91,7 @@ export async function initializeArguments(
       value = await value(current, machineContext, wasm)
     if (
       value === undefined &&
-      (isRequired ||
-        arg.skip ||
-        (arg.prepopulate &&
-          (!values.nodeToEdit ||
-            (context.selectedCommand?.name !== 'Translate' &&
-              context.selectedCommand?.name !== 'Rotate'))))
+      (isRequired || arg.skip || (!isEditing && arg.prepopulate))
     ) {
       if ('defaultValue' in arg) {
         value =

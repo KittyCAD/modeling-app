@@ -249,6 +249,7 @@ export const commandBarMachine = setup({
         )
         let argIndex = 0
         let lastRequiredArg: CommandArgumentWithName<unknown> | undefined
+        const isEditing = Boolean(context.argumentsToSubmit.nodeToEdit)
 
         while (argIndex < nonHiddenArgs.length) {
           const [argName, argConfig] = nonHiddenArgs[argIndex]
@@ -256,8 +257,9 @@ export const commandBarMachine = setup({
             typeof argConfig.required === 'function'
               ? argConfig.required(context)
               : argConfig.required
+          const shouldPrepopulate = !isEditing && argConfig.prepopulate
 
-          if (argIsRequired || argConfig.prepopulate) {
+          if (argIsRequired || shouldPrepopulate) {
             lastRequiredArg = {
               ...argConfig,
               name: argName,
@@ -265,9 +267,7 @@ export const commandBarMachine = setup({
           }
 
           const mustNotSkipArg =
-            (argIsRequired ||
-              argConfig.prepopulate ||
-              argConfig.skip === false) &&
+            (argIsRequired || shouldPrepopulate || argConfig.skip === false) &&
             (!context.argumentsToSubmit.hasOwnProperty(argName) ||
               context.argumentsToSubmit[argName] === undefined ||
               (rejectedArg &&
@@ -371,6 +371,7 @@ export const commandBarMachine = setup({
         const args: { [x: string]: unknown } = {
           ...(event.data.argDefaultValues ?? {}),
         }
+        const isEditing = Boolean(args.nodeToEdit)
         if (!command?.args) {
           return args
         }
@@ -379,7 +380,8 @@ export const commandBarMachine = setup({
             continue
           }
           args[argName] =
-            (arg.skip || arg.prepopulate) && 'defaultValue' in arg
+            (arg.skip || (!isEditing && arg.prepopulate)) &&
+            'defaultValue' in arg
               ? arg.defaultValue
               : undefined
         }
