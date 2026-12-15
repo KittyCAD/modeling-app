@@ -78,6 +78,7 @@ export interface WallArtifactRich extends BaseArtifact {
 // Remove when the SDK includes the dedicated preview request.
 type PreviewExportRequest = {
   type: 'preview_export'
+  compression?: 'zstd'
   max_bytes?: number
   request_id: string
   entity_ids?: string[]
