@@ -20,6 +20,7 @@ export function ModelingDialogViewExtension({
   if (
     resetting ||
     state.matches('Closed') ||
+    state.context.programmaticSubmission ||
     !isModelingDialogCommand(state.context.selectedCommand)
   )
     return null

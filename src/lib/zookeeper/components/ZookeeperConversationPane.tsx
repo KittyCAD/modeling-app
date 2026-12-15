@@ -4,6 +4,8 @@ import {
   LEGACY_SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
   SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY,
 } from '@src/lib/constants'
+import { isDesktop } from '@src/lib/isDesktop'
+import { localModelingReadinessSignal } from '@src/lib/localModeling/readiness'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { reportRejection } from '@src/lib/trap'
 import { ZookeeperConversation } from '@src/lib/zookeeper/components/ZookeeperConversation'
@@ -12,6 +14,7 @@ import {
   getMigrationOriginal,
   getRestorableMigrationOriginal,
 } from '@src/lib/zookeeper/kclMigrationRestore'
+import { routeZookeeperPrompt } from '@src/lib/localModeling/route'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import type { MlCopilotModeId } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import {
@@ -23,13 +26,32 @@ import type { ModelingMachineContext } from '@src/machines/modelingSharedTypes'
 import { S } from '@src/machines/utils'
 import { useSelector } from '@xstate/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
+import toast from 'react-hot-toast'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: query-driven prompt initialization (useSearchParams).
 import { useSearchParams } from 'react-router-dom'
+
+function selectionKey(
+  selection: ModelingMachineContext['selectionRanges'] | null
+): string {
+  return JSON.stringify({
+    graph: (selection?.graphSelections ?? []).map((item) => ({
+      target:
+        item.engineEntityId ??
+        item.entityRef ??
+        item.artifact?.id ??
+        item.codeRef?.range,
+      patternIndex: item.patternIndex,
+    })),
+    other: selection?.otherSelections ?? [],
+  })
+}
 
 export const ZookeeperConversationPane = (props: {
   controller: ZookeeperSessionController
   canMigrateKcl?: boolean
   selectionRanges: ModelingMachineContext['selectionRanges'] | null
+  getCurrentCode: () => string
+  getCurrentFilePath: () => string
   zookeeperMode: SettingsType['app']['zookeeperMode']
   userAvatarSrc?: string
   onMlCopilotModeChange?: (mode: MlCopilotModeId | undefined) => void
@@ -38,9 +60,111 @@ export const ZookeeperConversationPane = (props: {
   const [defaultPrompt, setDefaultPrompt] = useState('')
   const [restoreRequestId, setRestoreRequestId] = useState<string>()
   const [restoring, setRestoring] = useState(false)
+  const localModelingRequest = useRef<AbortController | null>(null)
+  const latestSelection = useRef(props.selectionRanges)
+  latestSelection.current = props.selectionRanges
   const [searchParams, setSearchParams] = useSearchParams()
   const controller = props.controller
   const actor = controller.actor
+  const localPilotEnabled =
+    isDesktop() || import.meta.env.VERCEL_ENV === 'preview'
+  const localModelingReadiness = localModelingReadinessSignal.value
+  const hasLocalSelection =
+    (props.selectionRanges?.graphSelections.length ?? 0) +
+      (props.selectionRanges?.otherSelections.length ?? 0) >
+    0
+
+  useEffect(() => {
+    return () => localModelingRequest.current?.abort()
+  }, [controller])
+
+  function retryLocalModeling() {
+    void import('@src/lib/localModeling/command')
+      .then(({ preloadLocalModelingCommand }) => preloadLocalModelingCommand())
+      .catch(reportRejection)
+  }
+
+  function processPrompt(
+    prompt: string,
+    mode: MlCopilotModeId | undefined,
+    attachments: File[]
+  ) {
+    const route = routeZookeeperPrompt(prompt, localPilotEnabled, {
+      modelReady: localModelingReadinessSignal.value.status === 'ready',
+      hasAttachments: attachments.length > 0,
+      hasSelection: hasLocalSelection,
+    })
+    localModelingRequest.current?.abort()
+    if (route.route === 'zookeeper') {
+      controller.sendOrQueue(prompt, mode, attachments)
+      return
+    }
+
+    if (attachments.length > 0) {
+      toast.error('Mini accepts text only. Remove attachments and retry.')
+      return
+    }
+
+    const codeAtRequest = props.getCurrentCode()
+    const fileAtRequest = props.getCurrentFilePath()
+    const selectionAtRequest = selectionKey(props.selectionRanges)
+    const getContextChange = () => {
+      if (props.getCurrentFilePath() !== fileAtRequest) return 'file' as const
+      if (props.getCurrentCode() !== codeAtRequest) return 'code' as const
+      if (selectionKey(latestSelection.current) !== selectionAtRequest)
+        return 'selection' as const
+      return undefined
+    }
+    const request = new AbortController()
+    localModelingRequest.current = request
+    void (async () => {
+      try {
+        const { suggestLocalModelingCommand } = await import(
+          '@src/lib/localModeling/command'
+        )
+        if (request.signal.aborted) return
+        const result = await suggestLocalModelingCommand(
+          route.prompt,
+          request.signal
+        )
+        if (
+          !request.signal.aborted &&
+          route.fallbackToZookeeper &&
+          result.status === 'unsupported' &&
+          !getContextChange()
+        ) {
+          controller.sendOrQueue(prompt, mode, attachments)
+          return
+        }
+        const application =
+          result.status === 'suggested' && !request.signal.aborted
+            ? await import('@src/lib/localModeling/apply').then(
+                ({ applyLocalModelingSuggestion }) =>
+                  applyLocalModelingSuggestion(
+                    result.suggestion,
+                    props.selectionRanges ?? {
+                      graphSelections: [],
+                      otherSelections: [],
+                    },
+                    request.signal,
+                    getContextChange
+                  )
+              )
+            : undefined
+        if (!request.signal.aborted) {
+          if (result.status !== 'suggested') toast.error(result.reason)
+          else if (application && application.status !== 'submitted')
+            toast.error(application.reason)
+        }
+      } catch {
+        if (!request.signal.aborted) {
+          toast.error(
+            'The local model could not run. Check the connection and retry.'
+          )
+        }
+      }
+    })()
+  }
 
   let conversation = useSelector(actor, (snapshot) => {
     return snapshot.context.conversation
@@ -242,9 +366,11 @@ export const ZookeeperConversationPane = (props: {
           })
         }}
         welcomeMessage={<ZookeeperConversationWelcome />}
-        onProcess={(prompt, mode, attachments) => {
-          controller.sendOrQueue(prompt, mode, attachments)
-        }}
+        onProcess={processPrompt}
+        localPilotEnabled={localPilotEnabled}
+        hasLocalSelection={hasLocalSelection}
+        localModelingReadiness={localModelingReadiness}
+        onRetryLocalModeling={retryLocalModeling}
         onReconnect={() => {
           if (
             actor.getSnapshot().context.replayPageError &&
@@ -256,7 +382,10 @@ export const ZookeeperConversationPane = (props: {
         }}
         onNewChat={
           setupFailed && conversationId !== undefined
-            ? () => void controller.startConversation().catch(reportRejection)
+            ? () => {
+                localModelingRequest.current?.abort()
+                void controller.startConversation().catch(reportRejection)
+              }
             : undefined
         }
         onCheckBilling={checkBillingAccess}

@@ -1,0 +1,194 @@
+import { describe, expect, it, vi } from 'vitest'
+
+import {
+  extractExplicitColor,
+  extractExplicitDimension,
+  interpretLocalModelingResponse,
+  suggestLocalModelingCommand,
+} from '@src/lib/localModeling/command'
+
+const classify = vi.hoisted(() => vi.fn())
+vi.mock('@src/lib/localModeling/runtime', () => ({
+  prepareLocalModelingIntent: classify,
+}))
+
+const response = (
+  command: string,
+  argument: string,
+  value: string,
+  scope: 'selected' | 'model' = 'selected'
+) => JSON.stringify({ command, argument, value, scope })
+
+describe('local modeling command guard', () => {
+  it.each([
+    ['Change the colour of this model to green', '#00FF00'],
+    ['Paint this solid #1a2b3c', '#1A2B3C'],
+  ])('extracts one explicit color from %s', (prompt, expression) => {
+    expect(extractExplicitColor(prompt)).toBe(expression)
+  })
+
+  it.each([
+    'Make this model red and blue',
+    'Change the colour of this face to green',
+    'Set this model to #12345',
+    'Paint this body red with 2mm coating',
+    'Make this body green and set roughness to 50',
+    'What colour should this model be?',
+  ])('declines ambiguous or out-of-scope color in %s', (prompt) => {
+    expect(extractExplicitColor(prompt)).toBeUndefined()
+  })
+
+  it.each([
+    ['Round these edges by 2 mm', '2mm'],
+    ['Hollow this with 1.5 millimetres walls', '1.5mm'],
+    ['Extrude this sketch .5 inches', '0.5in'],
+  ])('extracts an exact dimension from %s', (prompt, expression) => {
+    expect(extractExplicitDimension(prompt)).toBe(expression)
+  })
+
+  it.each([
+    'Round these edges by -2mm',
+    'Round these edges by 0mm',
+    'Round these edges by 2mm and 3mm',
+    'Round these edges by 2mm more',
+    'Round these edges by 2',
+    'Chamfer this edge by 2mm',
+    'Draw a 2mm radius arc along this edge',
+    'I want the 2mm radius of this edge measured',
+    'What is a 2mm fillet?',
+  ])('declines an unsafe or incomplete dimension in %s', (prompt) => {
+    expect(extractExplicitDimension(prompt)).toBeUndefined()
+  })
+
+  it.each([
+    ['Round these edges by 2mm', 'Fillet', 'radius', '2mm', 'selected'],
+    ['Hollow this with 1.5mm walls', 'Shell', 'thickness', '1.5mm', 'selected'],
+    ['Extrude this sketch 20mm', 'Extrude', 'length', '20mm', 'selected'],
+    [
+      'Change the colour of this model to green',
+      'Appearance',
+      'color',
+      'green',
+      'model',
+    ],
+  ] as const)(
+    'accepts the native command, argument and value in %s',
+    (prompt, command, argument, value, scope) => {
+      expect(
+        interpretLocalModelingResponse(
+          prompt,
+          response(command, argument, value, scope)
+        )
+      ).toMatchObject({
+        status: 'suggested',
+        suggestion: { command, argument, scope },
+      })
+    }
+  )
+
+  it.each([
+    '{"command":"unsupported"}',
+    '{"command":"Chamfer"}',
+    '{"command":"constructor"}',
+    '{"command":"Fillet","radius":"100mm"}',
+    'Fillet',
+    response('Fillet', 'radius', '100mm'),
+    response('Fillet', 'length', '2mm'),
+    response('Appearance', 'color', 'blue', 'model'),
+    response('Fillet', 'radius', '2mm', 'model'),
+  ])('rejects unsupported or malformed model output %s', (output) => {
+    expect(
+      interpretLocalModelingResponse('Round these edges by 2mm', output).status
+    ).toBe('unsupported')
+  })
+
+  it('classifies one bounded request with the on-device model', async () => {
+    classify.mockResolvedValueOnce(response('Fillet', 'radius', '2 mm'))
+    const signal = new AbortController().signal
+    const onProgress = vi.fn()
+    expect(
+      await suggestLocalModelingCommand(
+        'Round these edges by 2 mm',
+        signal,
+        onProgress
+      )
+    ).toMatchObject({
+      status: 'suggested',
+      suggestion: {
+        command: 'Fillet',
+        argument: 'radius',
+        expression: '2mm',
+        scope: 'selected',
+      },
+    })
+    expect(classify).toHaveBeenCalledWith(
+      'Round these edges by 2 mm',
+      signal,
+      onProgress
+    )
+  })
+
+  it('never calls the model for a clear out-of-scope request', async () => {
+    classify.mockClear()
+    expect(
+      await suggestLocalModelingCommand('Chamfer this edge by 2mm')
+    ).toMatchObject({ status: 'unsupported' })
+    expect(classify).not.toHaveBeenCalled()
+  })
+
+  it('classifies an appearance request with the local model', async () => {
+    classify.mockResolvedValueOnce(
+      response('Appearance', 'color', 'green', 'model')
+    )
+    expect(
+      await suggestLocalModelingCommand(
+        'Change the colour of this model to green'
+      )
+    ).toMatchObject({
+      status: 'suggested',
+      suggestion: {
+        command: 'Appearance',
+        argument: 'color',
+        expression: '#00FF00',
+        scope: 'model',
+      },
+    })
+  })
+
+  it('keeps an ambiguous appearance request on the selected target', () => {
+    expect(
+      interpretLocalModelingResponse(
+        'change the colour of this to green',
+        response('Appearance', 'color', 'green', 'model')
+      )
+    ).toEqual({
+      status: 'suggested',
+      suggestion: {
+        command: 'Appearance',
+        argument: 'color',
+        expression: '#00FF00',
+        scope: 'selected',
+      },
+    })
+    expect(
+      interpretLocalModelingResponse(
+        'change the colour of this model to green',
+        response('Appearance', 'color', 'green', 'selected')
+      ).status
+    ).toBe('unsupported')
+  })
+
+  it('discards inference when the request is cancelled', async () => {
+    const request = new AbortController()
+    classify.mockImplementationOnce(async () => {
+      request.abort()
+      return response('Fillet', 'radius', '2mm')
+    })
+    expect(
+      await suggestLocalModelingCommand(
+        'Round these edges by 2mm',
+        request.signal
+      )
+    ).toMatchObject({ status: 'unavailable' })
+  })
+})

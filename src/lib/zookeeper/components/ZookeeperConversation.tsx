@@ -21,6 +21,7 @@ import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAtta
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { ZookeeperConnectionErrorBanner } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
 import { submitPromptOnEnter } from '@src/lib/zookeeper/components/promptKeyboard'
+import { routeZookeeperPrompt } from '@src/lib/localModeling/route'
 import type { QueuedMessage } from '@src/lib/zookeeper/registry/controller'
 import {
   type Conversation,
@@ -31,6 +32,7 @@ import {
   type ZookeeperAttachmentFetchState,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import type { Selections } from '@src/machines/modelingSharedTypes'
+import type { LocalModelingReadiness } from '@src/lib/localModeling/readiness'
 import { viewportScreenshotService } from '@src/registry/contracts/viewportScreenshot'
 import {
   activateZoodleRuntimeExtension,
@@ -62,6 +64,10 @@ export interface ZookeeperConversationProps {
     mode: MlCopilotModeId | undefined,
     attachments: File[]
   ) => void
+  localModelingReadiness?: LocalModelingReadiness
+  onRetryLocalModeling?: () => void
+  localPilotEnabled?: boolean
+  hasLocalSelection?: boolean
   onCancel: () => void
   onMigrateKcl?: () => void
   onRestoreMigration?: () => void
@@ -314,6 +320,9 @@ interface ZookeeperConversationInputProps {
   onRestoreMigration?: () => void
   hasPromptCompleted: ZookeeperConversationProps['hasPromptCompleted']
   disabled?: boolean
+  localPilotEnabled?: boolean
+  hasLocalSelection?: boolean
+  localModelingReadiness?: LocalModelingReadiness
   needsReconnect: boolean
   defaultPrompt?: string
   hasAlreadySentPrompts: boolean
@@ -398,8 +407,18 @@ export const ZookeeperConversationInput = (
     }
   }, [modeOptions, mode, onMlCopilotModeChange, props.initialMlCopilotMode])
 
+  const isMini =
+    routeZookeeperPrompt(value, props.localPilotEnabled ?? false, {
+      modelReady: props.localModelingReadiness?.status === 'ready',
+      hasAttachments: attachments.length > 0,
+      hasSelection: props.hasLocalSelection,
+    }).route === 'mini'
+  const canSubmit = isMini
+    ? props.localModelingReadiness?.status === 'ready'
+    : !props.disabled
+
   const onClick = () => {
-    if (props.disabled) return
+    if (!canSubmit) return
 
     if (!value && attachments.length === 0) return
     if (!refDiv.current) return
@@ -745,7 +764,7 @@ export const ZookeeperConversationInput = (
             )}
             <button
               data-testid="ml-ephant-conversation-input-button"
-              disabled={props.disabled}
+              disabled={!canSubmit}
               onClick={onClick}
               className="m-0 p-1 rounded-sm border-none bg-ml-green hover:bg-ml-green text-chalkboard-100"
             >
@@ -1082,6 +1101,24 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               ))}
             </div>
           )}
+          {props.localPilotEnabled &&
+            (props.localModelingReadiness?.status === 'ready' ||
+              props.localModelingReadiness?.status === 'error') && (
+              <div
+                className="border-t b-4 px-4 py-2 text-xs text-3"
+                role="status"
+              >
+                {props.localModelingReadiness.status === 'ready'
+                  ? 'Mini ready'
+                  : `Mini unavailable: ${props.localModelingReadiness.reason}`}
+                {props.localModelingReadiness.status === 'error' &&
+                  props.onRetryLocalModeling && (
+                    <button type="button" onClick={props.onRetryLocalModeling}>
+                      Retry
+                    </button>
+                  )}
+              </div>
+            )}
           {props.isLoadingAttachments ? (
             <div className="border-t b-4 px-4 py-2 bg-chalkboard-10 dark:bg-chalkboard-90 text-xs text-chalkboard-70 dark:text-chalkboard-30">
               Progressively loading attachments into context...
@@ -1094,6 +1131,9 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               hasPromptCompleted={props.hasPromptCompleted}
               needsReconnect={props.needsReconnect}
               onProcess={props.onProcess}
+              localPilotEnabled={props.localPilotEnabled}
+              hasLocalSelection={props.hasLocalSelection}
+              localModelingReadiness={props.localModelingReadiness}
               initialMlCopilotMode={props.initialMlCopilotMode}
               onMlCopilotModeChange={props.onMlCopilotModeChange}
               onCancel={props.onCancel}

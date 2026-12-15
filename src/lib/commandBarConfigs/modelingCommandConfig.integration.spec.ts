@@ -110,6 +110,7 @@ it('defaults STL exports to binary and keeps ASCII available', () => {
     wasmInstancePromise: Promise.resolve({} as ModuleType),
     argumentsToSubmit: { type: 'stl' },
     argumentDrafts: {},
+    programmaticSubmission: false,
   }
   expect(storage.defaultValue(context)).toBe('binary')
   expect(storage.options(context)).toMatchObject([
