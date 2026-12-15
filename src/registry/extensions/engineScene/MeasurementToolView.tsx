@@ -79,6 +79,12 @@ type MeasurementResult =
       unit: UnitLength
     }
   | {
+      type: 'faceSurfaceArea'
+      area: number
+      unit: UnitArea
+      entityIdsKey: string
+    }
+  | {
       type: 'bodyDetails'
       volume: number
       volumeUnit: UnitVolume
@@ -202,6 +208,8 @@ function resultMatchesSelection(
     return result.unit === unit
   }
 
+  if (result.type === 'faceSurfaceArea')
+    return result.unit === getAreaUnit(unit)
   return (
     result.centerOfMassUnit === unit &&
     result.surfaceAreaUnit === getAreaUnit(unit) &&
@@ -210,6 +218,7 @@ function resultMatchesSelection(
 }
 
 async function requestMeasurement({
+  supportsFaceArea,
   targetForRequest,
   distanceMode,
   selectedEntityIdsKey,
@@ -218,6 +227,7 @@ async function requestMeasurement({
   areaUnit,
   volumeUnit,
 }: {
+  supportsFaceArea?: boolean
   targetForRequest: MeasurementTarget
   distanceMode: DistanceMode
   selectedEntityIdsKey: string
@@ -298,7 +308,30 @@ async function requestMeasurement({
   }
 
   if (targetForRequest.type === 'faceSurfaceArea') {
-    return new Error(unsupportedFaceSurfaceAreaMessage)
+    if (!supportsFaceArea) return new Error(unsupportedFaceSurfaceAreaMessage)
+    const response = getModelingData(
+      await sendModelingCommand({
+        type: 'surface_area',
+        entity_ids: [targetForRequest.entity.id],
+        output_unit: areaUnit,
+      }),
+      'surface_area'
+    )
+    if (response.type === 'error') return response.error
+    const { data } = response
+    if (
+      !data ||
+      typeof data !== 'object' ||
+      !('surface_area' in data) ||
+      typeof data.surface_area !== 'number'
+    )
+      return new Error('Measurement failed')
+    return {
+      type: 'faceSurfaceArea',
+      area: data.surface_area,
+      unit: areaUnit,
+      entityIdsKey: selectedEntityIdsKey,
+    }
   }
 
   const [volumeResponse, surfaceAreaResponse, centerOfMassResponse] =
@@ -382,6 +415,8 @@ function getMeasurementResultSummary(result: MeasurementResult): string {
     return `${formatDistance(result.length)} ${result.unit}`
   }
 
+  if (result.type === 'faceSurfaceArea')
+    return `${formatDistance(result.area)} ${unitAreaLabels[result.unit]}`
   return `${formatDistance(result.volume)} ${unitVolumeLabels[result.volumeUnit]}`
 }
 
@@ -403,6 +438,8 @@ function getMeasurementResultText(result: MeasurementResult): string {
     return `Length: ${formatDistance(result.length)} ${result.unit}`
   }
 
+  if (result.type === 'faceSurfaceArea')
+    return `Surface area: ${getMeasurementResultSummary(result)}`
   return [
     `Volume: ${formatDistance(result.volume)} ${unitVolumeLabels[result.volumeUnit]}`,
     `Surface area: ${formatDistance(result.surfaceArea)} ${
@@ -500,6 +537,7 @@ export function MeasurementToolView({ host }: { host: SceneToolsHost }) {
     setErrorMessage(null)
 
     requestMeasurement({
+      supportsFaceArea: host.supportsFaceArea,
       targetForRequest,
       distanceMode,
       selectedEntityIdsKey,
@@ -535,6 +573,7 @@ export function MeasurementToolView({ host }: { host: SceneToolsHost }) {
     areaUnit,
     distanceMode,
     graphSelectionsAreCurrent,
+    host.supportsFaceArea,
     isIdle,
     measurementInputKey,
     measurementTarget,
@@ -642,7 +681,8 @@ export function MeasurementToolView({ host }: { host: SceneToolsHost }) {
         </CopyTextButton>
       )}
 
-      {matchingResult?.type === 'edgeLength' && (
+      {(matchingResult?.type === 'edgeLength' ||
+        matchingResult?.type === 'faceSurfaceArea') && (
         <CopyTextButton
           textToCopy={getMeasurementResultText(matchingResult)}
           title="Copy measurement"
@@ -651,9 +691,19 @@ export function MeasurementToolView({ host }: { host: SceneToolsHost }) {
           className={`${copyMeasurementButtonClassName} grid grid-cols-1 gap-3 border-t border-chalkboard-20 pt-2 dark:border-chalkboard-80`}
         >
           <MeasurementValue
-            label="Length"
-            value={matchingResult.length}
-            unit={matchingResult.unit}
+            label={
+              matchingResult.type === 'edgeLength' ? 'Length' : 'Surface area'
+            }
+            value={
+              matchingResult.type === 'edgeLength'
+                ? matchingResult.length
+                : matchingResult.area
+            }
+            unit={
+              matchingResult.type === 'edgeLength'
+                ? matchingResult.unit
+                : unitAreaLabels[matchingResult.unit]
+            }
           />
         </CopyTextButton>
       )}
@@ -762,6 +812,7 @@ export function MeasurementStatusBarItemView({
     latestRequestKey.current = requestKey
 
     requestMeasurement({
+      supportsFaceArea: host.supportsFaceArea,
       targetForRequest,
       distanceMode: defaultStatusDistanceMode,
       selectedEntityIdsKey,
@@ -790,6 +841,7 @@ export function MeasurementStatusBarItemView({
     areaUnit,
     defaultStatusDistanceMode,
     graphSelectionsAreCurrent,
+    host.supportsFaceArea,
     isIdle,
     measurementInputKey,
     measurementTarget,

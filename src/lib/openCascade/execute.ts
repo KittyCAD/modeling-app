@@ -63,8 +63,15 @@ export function exportGeometry(
         topology_fallback: { parent_id, primitive_index },
       })
     )
-    for (const [id, reference] of body.mesh.topology.references)
-      references.set(id, reference)
+    body.mesh.topology.brep.edges.forEach(({ extras }, primitive_index) => {
+      const id = extras.KITTYCAD.uuid
+      const reference = body.mesh.topology.references.get(id)
+      if (reference)
+        references.set(id, {
+          ...reference,
+          topology_fallback: { parent_id, primitive_index },
+        })
+    })
     for (const [key, id] of body.mesh.topology.ids) edgeIds.set(key, id)
   }
   return {

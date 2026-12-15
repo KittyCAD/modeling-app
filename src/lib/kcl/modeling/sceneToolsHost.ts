@@ -54,6 +54,7 @@ export function viewSceneToolsHost(
     unit,
     executionKey: String(scene?.runtime.executionRevision.value ?? 0),
     sendModelingCommand,
+    supportsFaceArea: scene?.commands.supportsFaceArea,
     container: scene?.element ?? null,
     measurement: context.measurement,
     physicalAnalysis: context.physicalAnalysis,

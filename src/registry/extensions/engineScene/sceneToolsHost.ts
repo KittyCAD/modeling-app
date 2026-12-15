@@ -12,6 +12,7 @@ export interface SceneToolsHost {
   executing: boolean
   unit: UnitLength
   executionKey: string
+  supportsFaceArea?: boolean
   sendModelingCommand: (command: ModelingCmd) => Promise<unknown>
   container: HTMLElement | null
   measurement: ReturnType<typeof createMeasurementToolService>

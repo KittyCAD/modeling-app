@@ -238,3 +238,34 @@ it.each([
     expect(hosts[1][service].isOpen.value).toBe(false)
   }
 )
+
+it('shows the area of a selected face when the scene supports it', async () => {
+  const sendModelingCommand = vi.fn(async () =>
+    response('surface_area', { surface_area: 24, output_unit: 'mm2' })
+  )
+  const host: SceneToolsHost = {
+    selections: {
+      graphSelections: [{ entityRef: { type: 'face', face_id: 'lid' } }],
+      otherSelections: [],
+    },
+    artifactGraph: new Map(),
+    idle: true,
+    executing: false,
+    unit: 'mm',
+    executionKey: 'lid',
+    supportsFaceArea: true,
+    sendModelingCommand,
+    container: null,
+    measurement: createMeasurementToolService(),
+    physicalAnalysis: createPhysicalAnalysisService(),
+  }
+  render(<MeasurementStatusBarItemView host={host} />)
+  expect(
+    await screen.findByRole('button', { name: /Measure: 24(\.0+)? mm²/ })
+  ).toBeVisible()
+  expect(sendModelingCommand).toHaveBeenCalledWith({
+    type: 'surface_area',
+    entity_ids: ['lid'],
+    output_unit: 'mm2',
+  })
+})

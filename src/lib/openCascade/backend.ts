@@ -4,6 +4,8 @@ import {
   entityReferenceKey,
   getEntityRefId,
 } from '@src/lib/kcl/scene/entityReference'
+import { measure } from '@src/lib/openCascade/measurements'
+import type { OpenCascadeInstance } from 'replicad-opencascadejs'
 import { createOcctEngine } from '@src/lib/openCascade/engine'
 import { exportGeometry } from '@src/lib/openCascade/execute'
 import { loadOpenCascade } from '@src/lib/openCascade/load'
@@ -12,6 +14,7 @@ import { loadOpenCascade } from '@src/lib/openCascade/load'
 class LocalCommands extends ConnectionManager {
   constructor(
     deps: ConstructorParameters<typeof ConnectionManager>[0],
+    private readonly oc: OpenCascadeInstance,
     private readonly occt: ReturnType<typeof createOcctEngine>
   ) {
     super(deps)
@@ -30,7 +33,9 @@ class LocalCommands extends ConnectionManager {
     const [request] = args
     if (request.type === 'modeling_cmd_req') {
       const { cmd, cmd_id } = request
-      const response = this.occt.sceneCommand(cmd)
+      const response =
+        this.occt.sceneCommand(cmd) ??
+        measure(this.oc, this.occt.visibleBodies, cmd)
       if (response instanceof Error) return Promise.reject(response)
       if (response)
         return {
@@ -97,9 +102,14 @@ export const openBackend: LocalModelingBackend = async (settings, signal) => {
   const oc = await loadOpenCascade()
   signal.throwIfAborted()
   const engine = createOcctEngine(oc, signal)
-  const manager = new LocalCommands({ settingsActor: settings.actor }, engine)
+  const manager = new LocalCommands(
+    { settingsActor: settings.actor },
+    oc,
+    engine
+  )
   return {
     manager,
+    supportsFaceArea: true,
     engine,
     dispose: engine.dispose,
     exportModel: async (format) => {

@@ -63,7 +63,7 @@ export interface KclSceneResource {
   readonly commands: Pick<
     ConnectionManager,
     'sendSceneCommand' | 'pendingCommands'
-  >
+  > & { readonly supportsFaceArea?: boolean }
   captureScreenshot: () => string
   readonly preferences: ScenePresentationPreferences
   snapshotCamera: () => CameraViewState
@@ -86,6 +86,7 @@ export type LocalModelingBackend = (
   signal: AbortSignal
 ) => Promise<{
   manager: ConnectionManager
+  supportsFaceArea?: boolean
   engine: Parameters<typeof createKclRuntime>[1]
   exportModel: LocalRendererHost['exportModel']
   dispose: () => void
@@ -245,6 +246,7 @@ export async function openKclScene({
       selection: selectionBinding.selection,
       commands: {
         sendSceneCommand: connected.send,
+        supportsFaceArea: local?.supportsFaceArea,
         get pendingCommands() {
           return manager.pendingCommands
         },
