@@ -35,3 +35,28 @@ it.runIf(fixtures)(
     ).toEqual(expect.arrayContaining(['Cylinder', 'Planar']))
   }
 )
+
+it.runIf(fixtures)(
+  'maps the two unsplit KCL bores to distinct rendered faces',
+  async () => {
+    const bytes = await readFile(
+      join(fixtures ?? '', 'kcl-two-through-holes.3dm')
+    )
+    const response = await inspectFile(
+      join('assets', 'dfm', process.platform + '-' + process.arch),
+      { id: crypto.randomUUID(), bytes, index: 0, pattern: 'through' },
+      new AbortController().signal
+    )
+    if (!response.ok) throw new Error(response.error)
+    const { holes, faces, failures } = response.result
+    expect(failures).toEqual([])
+    expect(holes.map((hole) => hole.faces.length)).toEqual([1, 1])
+    const walls = faces.filter(
+      (face) => face.surface === 'Cylinder' && face.mesh
+    )
+    expect(walls).toHaveLength(2)
+    expect(new Set(holes.flatMap((hole) => hole.faces))).toEqual(
+      new Set(walls.map((face) => face.id))
+    )
+  }
+)
