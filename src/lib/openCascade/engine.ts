@@ -1,4 +1,8 @@
-import { closestEdge, relativeEdge } from '@src/lib/openCascade/edgeQueries'
+import {
+  closestEdge,
+  relativeEdge,
+  revolutionAxis,
+} from '@src/lib/openCascade/edgeQueries'
 import {
   facePlane,
   planeData,
@@ -226,6 +230,16 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           },
         }
       }
+      case 'revolve_about_edge': {
+        const line = revolutionAxis(oc, paths, regions, bodies, cmd)
+        if (line instanceof Error) return line
+        return apply(id, {
+          ...cmd,
+          type: 'revolve',
+          axis_is_2d: false,
+          ...line,
+        })
+      }
       case 'extrude':
       case 'revolve':
       case 'loft':
@@ -253,9 +267,9 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           return new Error('Unsupported sweep alignment')
         if (
           cmd.type === 'loft' &&
-          (cmd.bez_approximate_rational ||
-            cmd.base_curve_index != null ||
-            cmd.v_degree !== 2)
+          (cmd.base_curve_index != null ||
+            cmd.v_degree < 1 ||
+            cmd.v_degree > 25)
         )
           return new Error('Unsupported loft options')
         const ids =

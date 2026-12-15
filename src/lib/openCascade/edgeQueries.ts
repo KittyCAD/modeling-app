@@ -1,6 +1,13 @@
 import type { ModelingCmd } from '@kittycad/lib'
-import type { OpenCascadeInstance } from 'replicad-opencascadejs'
-import { type Body, withHandles } from '@src/lib/openCascade/geometry'
+import { Vector3 } from 'three'
+import type { SketchPath } from '@src/lib/openCascade/sketchTransforms'
+import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
+import type { OpenCascadeInstance, TopoDS_Shape } from 'replicad-opencascadejs'
+import {
+  type Body,
+  type Section,
+  withHandles,
+} from '@src/lib/openCascade/geometry'
 
 type RelativeEdge = Extract<
   ModelingCmd,
@@ -101,4 +108,67 @@ export function relativeEdge(body: Body, cmd: RelativeEdge) {
     return brep.edges[index].extras.KITTYCAD.uuid
   }
   return new Error('Edge does not belong to the requested OpenCascade face')
+}
+
+// Resolve a directed line in world millimeters before applying the same
+// signed angular extents used for an explicit revolution axis.
+export function revolutionAxis(
+  oc: OpenCascadeInstance,
+  paths: Map<string, SketchPath>,
+  regions: Map<string, Section>,
+  bodies: Map<string, Body>,
+  cmd: Extract<ModelingCmd, { type: 'revolve_about_edge' }>
+) {
+  const ref = cmd.edge_reference
+  if (!ref && cmd.edge_id) {
+    for (const { plane, contours } of paths.values()) {
+      for (const contour of contours) {
+        const i = contour.segments.indexOf(cmd.edge_id)
+        if (i < 0) continue
+        const a = contour.points[i],
+          b = contour.points[i + 1]
+        if (contour.circle || b.via)
+          return new Error('Revolution requires a straight edge')
+        const world = (u: number, v: number) =>
+          new Vector3()
+            .copy(plane.x_axis)
+            .multiplyScalar(u)
+            .addScaledVector(plane.y_axis, v)
+        return {
+          origin: world(a.x, a.y).add(plane.origin),
+          axis: world(b.x - a.x, b.y - a.y),
+        }
+      }
+    }
+  }
+  return withHandles((own) => {
+    const line = (shape: TopoDS_Shape) => {
+      const curve = own(new oc.BRepAdaptor_Curve(own(oc.TopoDS.Edge(shape))))
+      if (curve.GetType() !== oc.GeomAbs_CurveType.GeomAbs_Line)
+        return new Error('Revolution requires a straight edge')
+      const a = own(curve.Value(curve.FirstParameter()))
+      const b = own(curve.Value(curve.LastParameter()))
+      return {
+        origin: { x: a.X(), y: a.Y(), z: a.Z() },
+        axis: { x: b.X() - a.X(), y: b.Y() - a.Y(), z: b.Z() - a.Z() },
+      }
+    }
+    if (!ref && cmd.edge_id) {
+      for (const section of regions.values()) {
+        const i = section.curves.indexOf(cmd.edge_id)
+        if (i >= 0 && 'region' in section)
+          return line(
+            section.region.loops.flatMap((loop) => loop.edges)[i].edge
+          )
+      }
+    }
+    for (const { mesh } of bodies.values()) {
+      const id = ref
+        ? mesh.topology.ids.get(entityReferenceKey({ type: 'edge', ...ref })!)
+        : cmd.edge_id
+      const shape = id && mesh.native.edges.get(id)
+      if (shape) return line(shape)
+    }
+    return new Error('Unknown OpenCascade revolution axis')
+  })
 }

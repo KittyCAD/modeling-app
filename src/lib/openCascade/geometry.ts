@@ -1,3 +1,4 @@
+import { polynomialSection } from '@src/lib/openCascade/loft'
 import type { Matrix4 } from 'three'
 import type { Region } from '@src/lib/openCascade/regions'
 import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
@@ -407,13 +408,22 @@ export function buildBody(
         }
         case 'loft': {
           const loft = own(
-            new oc.BRepOffsetAPI_ThruSections(!surface, false, cmd.tolerance)
+            new oc.BRepOffsetAPI_ThruSections(
+              !surface,
+              cmd.v_degree === 1,
+              cmd.tolerance
+            )
           )
-          loft.AddWire(boundary)
-          for (const section of sections.slice(1)) {
-            const next = sectionWire(section)
+          if (cmd.v_degree > 1) loft.SetMaxDegree(cmd.v_degree)
+          for (const [i, section] of sections.entries()) {
+            const next = i === 0 ? wire : sectionWire(section)
             if (next instanceof Error) return next
-            loft.AddWire(next.boundary)
+            const profile = cmd.bez_approximate_rational
+              ? polynomialSection(oc, own, next.edges)
+              : next
+            if (profile instanceof Error) return profile
+            if (i === 0) edges = profile.edges
+            loft.AddWire(profile.boundary)
           }
           loft.Build()
           return loft
@@ -447,17 +457,25 @@ export function buildBody(
     ]
     const walls = edges.flatMap((edge, i) => {
       const generated = own(builder.Generated(edge))
-      if (generated.IsEmpty()) return []
-      return [
-        {
-          shape: own(generated.First()),
-          info: {
-            cap: 'none' as const,
-            curve_id: curves[i],
-            face_id: crypto.randomUUID(),
-          },
-        },
-      ]
+      // Ruled lofts and segmented sweeps can generate several faces per edge.
+      // Consume a copy because the history list belongs to the builder.
+      const parts = own(new oc.NCollection_List_TopoDS_Shape())
+      own(parts.Assign(generated))
+      const walls = []
+      while (!parts.IsEmpty()) {
+        const shape = own(parts.First())
+        if (shape.ShapeType() === oc.TopAbs_ShapeEnum.TopAbs_FACE)
+          walls.push({
+            shape,
+            info: {
+              cap: 'none' as const,
+              curve_id: curves[i],
+              face_id: crypto.randomUUID(),
+            },
+          })
+        parts.RemoveFirst()
+      }
+      return walls
     })
     const mesh = tessellate(
       oc,

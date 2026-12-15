@@ -2169,3 +2169,65 @@ it.skipIf(!corpus)(
     expectClosedTopology(result, 18, 48)
   }
 )
+
+it('uses the directed sketch axis for a quarter turn on an offset plane', async () => {
+  const result = await modelGeometry(`@settings(kclVersion = 3.0)
+profile = sketch(on = offsetPlane(XY, offset = 7mm)) {
+  axisLine = line(start = [3mm, -5mm], end = [3mm, 5mm])
+  c = circle(center = [13mm, 0mm], start = [15mm, 0mm])
+}
+r = region(segments = [profile.c])
+body = revolve(r, axis = profile.axisLine, angle = 90deg)`)
+  expect(result.volume).toBeCloseTo(20 * Math.PI ** 2)
+  expect(postCenters(result)).toEqual(
+    expect.arrayContaining([
+      [13, 0, 7],
+      [3, 0, -3],
+    ])
+  )
+  expectClosedTopology(result, 3, 2)
+})
+
+const loftSections = `@settings(kclVersion = 3.0)
+bottom = sketch(on = XY) {
+  a = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+middle = sketch(on = offsetPlane(XY, offset = 5mm)) {
+  b = circle(center = [0mm, 0mm], start = [4mm, 0mm])
+}
+top = sketch(on = offsetPlane(XY, offset = 10mm)) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+a = region(segments = [bottom.a])
+b = region(segments = [middle.b])
+c = region(segments = [top.c])
+`
+
+it('builds a ruled loft as two frustums with a selectable middle rim', async () => {
+  const result = await modelGeometry(
+    loftSections + 'body = loft([a,b,c], vDegree = 1)'
+  )
+  expect(result.volume).toBeCloseTo((280 * Math.PI) / 3, 4)
+  expectClosedTopology(result, 4, 3)
+  expect(postCenters(result)).toContainEqual([0, 0, 5])
+})
+
+it('keeps the polynomial loft rims on the requested circles', async () => {
+  const result = await modelGeometry(
+    loftSections + 'body = loft([a,c], bezApproximateRational = true)'
+  )
+  expect(result.volume).toBeCloseTo(40 * Math.PI, 1)
+  expectClosedTopology(result, 3, 2)
+  const brep =
+    result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+  for (const { index } of getBodyEdges(result.gltf)) {
+    const edge = brep.edges[index]
+    const curve = brep.curves3D[edge.curve[0]]
+    expect(curve.type).toBe('nurbs')
+    const points = sampleEdge(edge, curve, brep.vertices)
+    if (points instanceof Error) throw points
+    expect(points.length).toBeGreaterThan(8)
+    for (const p of points)
+      expect(Math.hypot(p.x, p.z) * 1000).toBeCloseTo(2, 3)
+  }
+})
