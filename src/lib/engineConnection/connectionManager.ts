@@ -1,3 +1,7 @@
+import {
+  isExecutionInterruption,
+  staleExecutionError,
+} from '@src/lang/executionInterruption'
 import type {
   ModelingCmdReq,
   PostEffectType,
@@ -17,7 +21,6 @@ import type { CommandLog } from '@src/lang/std/commandLog'
 import { CommandLogType } from '@src/lang/std/commandLog'
 import type { SourceRange } from '@src/lang/wasm'
 import {
-  EXECUTE_AST_INTERRUPT_ERROR_MESSAGE,
   PENDING_COMMAND_TIMEOUT,
   SYSTEM_HIGHLIGHT_COLOR,
   SYSTEM_SELECTION_COLOR,
@@ -247,7 +250,7 @@ export class ConnectionManager extends EventTarget {
       [localUnsubscribeId: string]: (a: any) => void
     }
   } = {}
-  _commandLogCallBack: (command: CommandLog[]) => void = () => {}
+  private commandLogListeners = new Set<() => void>()
   // Rogue runtime dependency from the modeling machine. hope it is there!
   modelingSend: ReturnType<typeof useModelingContext>['send'] = () => {}
   // Any event listener into this map to be cleaned up later
@@ -1505,21 +1508,20 @@ export class ConnectionManager extends EventTarget {
   }
 
   addCommandLog(message: CommandLog) {
-    if (this.commandLogs.length > 500) {
-      this.commandLogs.shift()
-    }
-    this.commandLogs.push(message)
-
-    this._commandLogCallBack([...this.commandLogs])
+    this.commandLogs = [...this.commandLogs.slice(-500), message]
+    for (const listener of this.commandLogListeners) listener()
   }
 
   clearCommandLogs() {
     this.commandLogs = []
-    this._commandLogCallBack(this.commandLogs)
+    for (const listener of this.commandLogListeners) listener()
   }
 
-  registerCommandLogCallback(callback: (command: CommandLog[]) => void) {
-    this._commandLogCallBack = callback
+  readCommandLogs = () => this.commandLogs
+
+  subscribeCommandLogs = (listener: () => void) => {
+    this.commandLogListeners.add(listener)
+    return () => this.commandLogListeners.delete(listener)
   }
 
   async handleResize({ width, height }: { width: number; height: number }) {
@@ -1917,7 +1919,9 @@ export class ConnectionManager extends EventTarget {
     idToRangeStr: string
   ): undefined | Error {
     if (this.connection === undefined) {
-      return new Error('this.connection is undefined')
+      // wasm-bindgen's synchronous catch binding observes thrown exceptions.
+      // eslint-disable-next-line suggest-no-throw/suggest-no-throw
+      throw new DOMException('Modeling connection is closed', 'AbortError')
     }
     if (id === undefined) {
       return new Error('id is undefined')
@@ -1937,7 +1941,8 @@ export class ConnectionManager extends EventTarget {
     // Current execution is stale, going to interrupt, a new execution will trigger
     // Used in conjunction with rejectAllModelingCommands
     if (this.executionIsStale) {
-      return new Error(EXECUTE_AST_INTERRUPT_ERROR_MESSAGE)
+      // eslint-disable-next-line suggest-no-throw/suggest-no-throw -- propagate through the synchronous WASM binding
+      throw staleExecutionError()
     }
 
     // We purposely don't wait for a response here
@@ -1946,9 +1951,7 @@ export class ConnectionManager extends EventTarget {
       range,
       idToRangeMap,
     }).catch((e) => {
-      if (
-        getResponseErrorMessage(e, '') !== EXECUTE_AST_INTERRUPT_ERROR_MESSAGE
-      ) {
+      if (!isExecutionInterruption(e)) {
         reportRejection(e)
       }
     })
@@ -1964,7 +1967,9 @@ export class ConnectionManager extends EventTarget {
     idToRangeStr: string
   ): Promise<Uint8Array | undefined> {
     if (this.connection === undefined) {
-      return Promise.reject(new Error('this.connection is undefined'))
+      return Promise.reject(
+        new DOMException('Modeling connection is closed', 'AbortError')
+      )
     }
     if (id === undefined) {
       return Promise.reject(new Error('id is undefined'))
@@ -1984,7 +1989,7 @@ export class ConnectionManager extends EventTarget {
     // Used in conjunction with rejectAllModelingCommands
     // Preserve execution boundaries so interruption can still restore rendering quality.
     if (!isExecutionBoundaryCommand(command) && this.executionIsStale) {
-      return Promise.reject(EXECUTE_AST_INTERRUPT_ERROR_MESSAGE)
+      return Promise.reject(staleExecutionError())
     }
     try {
       const resp = await this.sendCommand(id, {
@@ -1994,19 +1999,21 @@ export class ConnectionManager extends EventTarget {
       })
       return msgpackEncode(resp[0])
     } catch (e) {
-      const isExecutionInterrupt =
-        getResponseErrorMessage(e, '') === EXECUTE_AST_INTERRUPT_ERROR_MESSAGE
-      const error = isArray(e) && e.length > 0 ? e[0] : e
-
-      if (!isExecutionInterrupt) {
-        console.warn(e)
-        EngineDebugger.addLog({
-          label: 'sendCommand',
-          message: 'error',
-          metadata: { e: JSON.stringify(error) },
-        })
+      if (isExecutionInterruption(e)) {
+        return Promise.reject(
+          new DOMException(
+            getResponseErrorMessage(e, 'Modeling execution interrupted'),
+            'AbortError'
+          )
+        )
       }
-
+      const error = isArray(e) && e.length > 0 ? e[0] : e
+      console.warn(e)
+      EngineDebugger.addLog({
+        label: 'sendCommand',
+        message: 'error',
+        metadata: { e: JSON.stringify(error) },
+      })
       return Promise.reject(JSON.stringify(error))
     }
   }
@@ -2028,7 +2035,7 @@ export class ConnectionManager extends EventTarget {
    * This interrupts the runtime of executeAst. Stops the AST processing and stops sending commands
    * to the engine
    */
-  rejectAllModelingCommands(rejectionMessage: string) {
+  rejectAllModelingCommands() {
     const pendingCommandCount = Object.values(this.pendingCommands).filter(
       (pending) => !pending.isSceneCommand
     ).length
@@ -2040,12 +2047,7 @@ export class ConnectionManager extends EventTarget {
 
     for (const [cmdId, pending] of Object.entries(this.pendingCommands)) {
       if (!pending.isSceneCommand) {
-        pending.reject([
-          {
-            success: false,
-            errors: [{ error_code: 'internal_api', message: rejectionMessage }],
-          },
-        ])
+        pending.reject(staleExecutionError())
         delete this.pendingCommands[cmdId]
       }
     }

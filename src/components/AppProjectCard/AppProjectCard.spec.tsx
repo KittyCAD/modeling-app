@@ -848,10 +848,10 @@ describe('ProjectCard', () => {
       'Delete project'
     )
     const moveProject = screen.getByRole('button', { name: /Move project/ })
-    expect(moveProject).toHaveAttribute('aria-disabled', 'true')
-    expect(moveProject).toHaveAccessibleDescription(
-      'Only available for Cloud projects.'
-    )
+    expect(moveProject).toBeDisabled()
+    expect(
+      screen.getByRole('group', { name: 'Move project' })
+    ).toHaveAccessibleDescription('Only available for Cloud projects.')
     expect(
       screen.queryByTestId('project-card-context-review-duplicate-copies')
     ).not.toBeInTheDocument()
@@ -1107,6 +1107,39 @@ describe('ProjectCard', () => {
     expect(fileOperations.readFile).toHaveBeenCalledTimes(1)
     expect(createObjectURLMock).toHaveBeenCalledTimes(1)
     expect(revokeObjectURLMock).not.toHaveBeenCalled()
+  })
+
+  test('shows a permission hint instead of a file count for an unscanned local folder', () => {
+    renderProjectCard({
+      project: {
+        ...cardProject('local'),
+        readWriteAccess: false,
+        defaultFile: '',
+        kclFileCount: 0,
+      },
+      projectActions: createProjectActions({ canOpen: () => false }),
+    })
+
+    expect(screen.getByText('Check folder access')).toBeInTheDocument()
+    expect(screen.queryByTestId('project-file-count')).not.toBeInTheDocument()
+    expect(screen.getByTestId('project-edit-date')).toBeInTheDocument()
+    expect(screen.getByTestId('project-link')).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    )
+  })
+
+  test.each([
+    ['scanned read-only folder', cardProject('local')],
+    ['cloud-linked folder', { ...cloudProject, defaultFile: '' }],
+    ['remote project', { ...cardProject('cloud'), defaultFile: '' }],
+  ] as const)('keeps the zero file count for a %s', (_, project) => {
+    renderProjectCard({
+      project: { ...project, readWriteAccess: false, kclFileCount: 0 },
+    })
+
+    expect(screen.getByTestId('project-file-count')).toHaveTextContent('0')
+    expect(screen.queryByText('Check folder access')).not.toBeInTheDocument()
   })
 
   test('eagerly shows cloud project rename modified time while sync continues', async () => {
