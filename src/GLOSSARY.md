@@ -32,25 +32,31 @@ The interface within Design Studio where users can choose which project to open,
 
 The element found in the middle of the Home interface. It shows projects available to be opened in an area on the right, and a sidebar on the left with action buttons to create blank, generated, or sample projects.
 
+## Tab
+
+A place in the Top Bar that holds one [Workspace](#workspace). A Tab can show Home, a Project, or a File. Opening a different file in the same Tab changes its binding and keeps its place in the strip.
+
 ## Workspace
 
-The interface within Design Studio where the user does the real CAD work. It consists of a Top Bar, a Layout, and a Status Bar.
+The interface in a Tab, including its current [Layout](#layout). Two Tabs using the same Workspace definition can have different arrangements.
 
 ![Workspace interface in ZDS](../public/glossary/workspace.png)
 
-## Workbench
+### Workspace definition
 
-A configuration of the Workspace arranged for one aspect of the CAD ecosystem. Currently the Workspace only has a "modeling" Workbench, but the foundational technologies for drawing and manufacturing Workbenches are under active development by other teams, and will be integrated into ZDS.
+A named default Layout and the conditions under which it is available. Home is available globally, Project for a project, Code for text files, and Modeling for KCL files.
 
-**Related:** an [Editor mode](#editor-mode) chooses how one buffer is displayed within the Workbench. Changing editor modes does not select a different Workbench configuration.
+### Binding
+
+The context that supplies an interface with its data. A File Tab can contain Areas bound to its Editor, its parent Project, or the application as a whole. Only the Editor binding changes when the user opens another file in the same project.
 
 ## Layout
 
-The arrangement of Areas, Splits, and Panes in the Workbench which house the Design Studio working interfaces.
+The arrangement of Areas, Splits, and Panes within a Workspace.
 
 ## Areas
 
-The simplest Layout component. These are the contents of the actual Workbench interface.
+The individual interfaces within a Layout. For example, Modeling and Code can show the same Editor while Files shows the surrounding Project.
 
 ## Splits
 
@@ -169,7 +175,7 @@ A contributed component that displays an editor's buffer. An editor can offer se
 
 **Also called:** editor presentation mode; editor view, in the contribution API; contributed surface, in implementation comments. Qualify these names because view also refers to CodeMirror's `EditorView`.
 
-**Related:** [Editor](#editor) supplies the buffer; [Editors pane](#editors-pane) presents the mode chooser; [Code Editor](#code-editor) describes the familiar editing Area; [Workbench](#workbench) describes a broader Workspace configuration.
+**Related:** [Editor](#editor) supplies the buffer; [Editors pane](#editors-pane) presents the mode chooser; [Code Editor](#code-editor) describes the familiar editing Area; [Workspace definition](#workspace-definition) describes the whole arrangement.
 
 **Search anchors:** `EditorViewContribution`, `editorViewValueSpec` in the [editors contract](lib/editors/registry/contract.ts).
 
