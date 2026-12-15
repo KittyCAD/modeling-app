@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import type { NativeBrepSceneSnapshot } from './snapshot'
+import type { NativeBrepSceneSnapshot } from '@src/clientSideScene/localRenderer/nativeBrep/snapshot'
 import {
   initSync,
   tessellate_snapshot,
