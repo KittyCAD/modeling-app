@@ -1,3 +1,4 @@
+import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import '@src/lib/projectSession/next/testFeature'
 import {
   requireSuccess,
@@ -20,7 +21,10 @@ import {
   NEW_EDITOR_COMMAND,
 } from '@src/lib/editors/commands'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import {
+  fileOperationsService,
+  projectOperationsService,
+} from '@src/registry/contracts/fileOperations'
 import { commandsFacet } from '@src/registry/contracts/commands'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createProjectSessionExtension } from '@src/lib/projectSession/registry'
@@ -67,7 +71,19 @@ describe('editors extension', () => {
             const operations = { ...testFileOperations, readFile }
             return {
               exports: { operations },
-              items: [provide(fileOperationsService, operations)],
+              items: [
+                provide(fileOperationsService, operations),
+                provide(
+                  projectOperationsService,
+                  createProjectOperations({
+                    operations,
+                    wasm: () =>
+                      Promise.reject(
+                        new Error('Editor tests must not load WASM')
+                      ),
+                  })
+                ),
+              ],
             }
           },
         })
@@ -111,6 +127,19 @@ describe('editors extension', () => {
         readWriteAccess: true,
       },
     })
+  it('only lists views whose editor belongs to the requested project opening', () => {
+    const service = registry.required(editorsService)
+    const standalone = requireSuccess(service.createEditor())
+    const first = selectProject()
+    requireSuccess(service.createView(standalone))
+    const owned = requireSuccess(service.createEditor())
+    const view = requireSuccess(service.createView(owned))
+    expect(service.viewsForProject(first)).toEqual([view])
+    registry.required(projectSessionService).closeProject()
+    const reopened = selectProject()
+    expect(service.viewsForProject(first)).toEqual([])
+    expect(service.viewsForProject(reopened)).toEqual([])
+  })
   it('creates a fully populated view synchronously without reading storage', () => {
     const service = registry.required(editorsService)
     const editor = requireSuccess(

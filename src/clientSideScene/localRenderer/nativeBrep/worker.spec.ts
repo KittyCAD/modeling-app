@@ -245,10 +245,16 @@ describe('native B-rep worker', () => {
   })
 
   it.each([
+    {
+      version: 1,
+      coordinateSystem: 'z-up',
+      bodies: [],
+      errors: ['Invalid trim'],
+    },
     { version: 2, coordinateSystem: 'z-up', bodies: [] },
     { version: 1, coordinateSystem: 'y-up', bodies: [{ id: 'one', brep }] },
     { version: 1, bodies: [{ id: 'one', brep }] },
-  ])('rejects unsupported scene envelopes and recovers', async (scene) => {
+  ])('reports unreadable scenes and recovers', async (scene) => {
     scope.onmessage?.({
       data: { id: 1, snapshot: JSON.stringify(scene), refinement: 0 },
     } as MessageEvent)

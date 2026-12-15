@@ -12,10 +12,7 @@ import type {
   WebSocketRequest,
   WebSocketResponse,
 } from '@kittycad/lib'
-import {
-  EXECUTE_AST_INTERRUPT_ERROR_MESSAGE,
-  PENDING_COMMAND_TIMEOUT,
-} from '@src/lib/constants'
+import { PENDING_COMMAND_TIMEOUT } from '@src/lib/constants'
 import { EngineDebugger } from '@src/lib/debugger'
 import { Connection } from '@src/lib/engineConnection/connection'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
@@ -1383,6 +1380,22 @@ describe('ConnectionManager', () => {
     expect(warn).toHaveBeenCalledExactlyOnceWith(rejection)
   })
 
+  it('aborts an in-flight WASM command when the connection is torn down', async () => {
+    const manager = createConnectionManager()
+    addConnectedState(manager).send = vi.fn()
+    const command = manager.sendModelingCommandFromWasm(
+      'pending',
+      '{}',
+      '{}',
+      '{}'
+    )
+    const aborted = expect(command).rejects.toMatchObject({
+      name: 'AbortError',
+    })
+    manager.rejectAllPendingCommands()
+    await aborted
+  })
+
   it('logs one intentional interrupt without reporting pending commands', async () => {
     const manager = createConnectionManager()
     manager.connection = { send: vi.fn() } as unknown as Connection
@@ -1393,9 +1406,9 @@ describe('ConnectionManager', () => {
     manager.fireModelingCommandFromWasm('command-1', '{}', '{}', '{}')
     const rejection = expect(
       manager.sendModelingCommandFromWasm('command-2', '{}', '{}', '{}')
-    ).rejects.toContain('executionIsStale')
+    ).rejects.toMatchObject({ name: 'AbortError' })
 
-    manager.rejectAllModelingCommands(EXECUTE_AST_INTERRUPT_ERROR_MESSAGE)
+    manager.rejectAllModelingCommands()
     await rejection
 
     expect(warn).not.toHaveBeenCalled()
@@ -1436,7 +1449,7 @@ describe('ConnectionManager', () => {
 
       await expect(
         sendModeling('stale', { type: 'scene_clear_all' })
-      ).rejects.toBe(EXECUTE_AST_INTERRUPT_ERROR_MESSAGE)
+      ).rejects.toMatchObject({ name: 'AbortError' })
       expect(sendCommand).not.toHaveBeenCalled()
 
       await expect(sendModeling('boundary', boundary)).resolves.toBeInstanceOf(
