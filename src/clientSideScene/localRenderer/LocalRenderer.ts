@@ -1142,12 +1142,15 @@ export class LocalRenderer {
     if (!this.depthDirty) return
     this.depthDirty = false
     if (!gpu || !(camera instanceof OrthographicCamera)) return
-    const depthBounds = this.modelBounds.clone()
+    const depthBounds = this.executionPreviewModel
+      ? new Box3().setFromObject(this.executionPreviewModel)
+      : this.modelBounds.clone()
     // Reference planes change size with zoom. Include their actual drawn
     // bounds (and labels), while keeping model bounds cached across frames.
     depthBounds.union(gpu.planeRenderer.getDrawnBounds())
     // Annotations can sit well outside the model.
-    depthBounds.union(gpu.mbdRenderer.getBounds())
+    if (!this.executionPreviewModel)
+      depthBounds.union(gpu.mbdRenderer.getBounds())
     fitOrthographicDepthRange(camera, depthBounds)
     gpu.integerIdPicker.invalidate()
   }
@@ -1580,6 +1583,7 @@ export class LocalRenderer {
     }
     if (this.currentModel) this.currentModel.visible = true
     if (this.drawnModel) this.drawnModel.visible = true
+    this.gpu?.mbdRenderer.setVisible(true)
     this.invalidateBaseRender()
   }
 
@@ -1617,7 +1621,12 @@ export class LocalRenderer {
         : command.type === 'modeling_cmd_req'
           ? [command.cmd]
           : []
-    if (this.previewExportUnsupported || this.previewSizeLimitReached) return
+    if (
+      this.host.commands.executionIsStale ||
+      this.previewExportUnsupported ||
+      this.previewSizeLimitReached
+    )
+      return
     if (
       !commands.some((cmd) =>
         /^(extrude|revolve|loft|sweep|boolean_|surface_blend|import_files|solid3d_(fillet|cut|shell|join)|entity_(linear_pattern|circular_pattern|mirror|clone))/.test(
@@ -1788,6 +1797,7 @@ export class LocalRenderer {
       this.container.dataset.executionPreview = 'true'
       if (this.currentModel) this.currentModel.visible = false
       if (this.drawnModel) this.drawnModel.visible = false
+      this.gpu?.mbdRenderer.setVisible(false)
       this.gpu?.scene.add(model)
       this.updateAmbientOcclusionScale(new Box3().setFromObject(model))
       this.frameCamera(true)?.catch(reportRejection)
@@ -2138,7 +2148,11 @@ export class LocalRenderer {
       }
       this.failedPreviewVersion = this.executionVersion
       this.settleFailedPreview()
-      if (!this.executionPreviewModel && this.gpu) {
+      if (
+        !this.executionPreviewModel &&
+        this.gpu &&
+        this.host.currentSceneGeneration() !== null
+      ) {
         void this.refreshNativeModel(true).catch(reportRejection)
       }
       return

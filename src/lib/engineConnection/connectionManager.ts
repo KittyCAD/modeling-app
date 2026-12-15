@@ -2060,26 +2060,21 @@ export class ConnectionManager extends EventTarget {
     )
   }
 
-  /**
-   * Reject all of the modeling pendingCommands created from sendModelingCommandFromWasm
-   * This interrupts the runtime of executeAst. Stops the AST processing and stops sending commands
-   * to the engine
-   */
   rejectAllModelingCommands() {
-    const pendingCommandCount = Object.values(this.pendingCommands).filter(
-      (pending) => !pending.isSceneCommand
-    ).length
+    // WASM also waits on preview exports, even though they're scene commands.
+    const interrupted = Object.entries(this.pendingCommands).filter(
+      ([, pending]) =>
+        !pending.isSceneCommand || pending.command.type === 'preview_export'
+    )
     EngineDebugger.addLog({
       label: 'connectionManager',
       message: 'interrupting stale modeling execution',
-      metadata: { pendingCommandCount },
+      metadata: { pendingCommandCount: interrupted.length },
     })
 
-    for (const [cmdId, pending] of Object.entries(this.pendingCommands)) {
-      if (!pending.isSceneCommand) {
-        pending.reject(staleExecutionError())
-        delete this.pendingCommands[cmdId]
-      }
+    for (const [cmdId, pending] of interrupted) {
+      pending.reject(staleExecutionError())
+      delete this.pendingCommands[cmdId]
     }
   }
 

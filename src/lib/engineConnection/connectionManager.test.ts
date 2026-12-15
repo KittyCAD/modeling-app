@@ -1408,7 +1408,20 @@ describe('ConnectionManager', () => {
       manager.sendModelingCommandFromWasm('command-2', '{}', '{}', '{}')
     ).rejects.toMatchObject({ name: 'AbortError' })
 
+    const preview = manager
+      .sendCommand(
+        'preview',
+        {
+          command: { type: 'preview_export', request_id: 'preview' },
+          range: [0, 0, 0],
+          idToRangeMap: {},
+        },
+        true
+      )
+      .catch(() => undefined)
     manager.rejectAllModelingCommands()
+    expect(manager.pendingCommands.preview).toBeUndefined()
+    await preview
     await rejection
 
     expect(warn).not.toHaveBeenCalled()
@@ -1416,7 +1429,7 @@ describe('ConnectionManager', () => {
     expect(addLog).toHaveBeenCalledExactlyOnceWith({
       label: 'connectionManager',
       message: 'interrupting stale modeling execution',
-      metadata: { pendingCommandCount: 2 },
+      metadata: { pendingCommandCount: 3 },
     })
   })
 
