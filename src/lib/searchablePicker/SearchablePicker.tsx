@@ -39,6 +39,7 @@ export function SearchablePicker({
   const trigger = useRef<HTMLButtonElement>(null)
   const [query, setQuery] = useState('')
   const selected = options.find((option) => option.id === value)
+  const icon = selected?.icon ?? (placement === 'area' ? 'layout' : undefined)
   const search = query.trim().toLowerCase()
   const filtered = options.filter((option) =>
     option.label.toLowerCase().includes(search)
@@ -72,14 +73,16 @@ export function SearchablePicker({
                 selectText()
               }}
             >
-              <CustomIcon
-                name={open ? 'search' : (selected?.icon ?? 'layout')}
-                className="h-5 w-5"
-                aria-hidden
-              />
+              {open ? (
+                <CustomIcon name="search" className="h-5 w-5" aria-hidden />
+              ) : (
+                icon && (
+                  <CustomIcon name={icon} className="h-5 w-5" aria-hidden />
+                )
+              )}
               <CustomIcon
                 name="caretDown"
-                className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`}
+                className={`ml-auto h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`}
                 aria-hidden
               />
             </Combobox.Button>
@@ -89,7 +92,7 @@ export function SearchablePicker({
               aria-label={label}
               displayValue={() => selected?.label ?? fallbackLabel}
               placeholder={`Search ${label.toLowerCase()}`}
-              className={`relative ml-7 mr-6 h-full min-w-0 flex-1 truncate border-0 bg-transparent p-0 text-sm font-medium text-default outline-none focus:ring-0 ${open ? 'cursor-text' : 'cursor-pointer'}`}
+              className={`relative ${open || icon ? 'ml-7' : 'ml-2'} mr-6 h-full min-w-0 flex-1 truncate border-0 bg-transparent p-0 text-sm font-medium text-default outline-none focus:ring-0 ${open ? 'cursor-text' : 'cursor-pointer'}`}
               onClick={() => {
                 if (open) selectText()
                 else trigger.current?.click()

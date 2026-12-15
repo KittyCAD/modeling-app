@@ -1,7 +1,6 @@
 import * as Schema from 'effect/Schema'
 import { LayoutType, type Layout as LegacyLayout } from '@src/lib/layout/types'
 import type { WorkspaceFileRule } from '@src/lib/workspaces/matching'
-import type { CustomIconName } from '@src/components/CustomIcon'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import type { TabBinding } from '@src/lib/workspaces/scope'
 
@@ -9,7 +8,6 @@ type Scope = TabBinding['scope']
 export interface Workspace {
   id: string
   label: string
-  icon?: CustomIconName
   defaultScope: Scope
   fileRules?: readonly (typeof WorkspaceFileRule.Type)[]
   layout: Layout

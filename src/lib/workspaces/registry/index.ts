@@ -46,7 +46,6 @@ export const presets: WorkspaceCandidate[] = [
     workspace: {
       id: 'home',
       label: 'Home',
-      icon: 'layout',
       defaultScope: 'global',
       defaultVersion: 2,
       layout: {
@@ -65,7 +64,6 @@ export const presets: WorkspaceCandidate[] = [
     workspace: {
       id: 'api',
       label: 'API',
-      icon: 'network',
       defaultScope: 'global',
       defaultVersion: 1,
       layout: {
@@ -81,7 +79,6 @@ export const presets: WorkspaceCandidate[] = [
     workspace: {
       id: 'project',
       label: 'Project',
-      icon: 'folder',
       defaultScope: 'project',
       defaultVersion: 1,
       layout: withFiles(area('ttc', 'project')),
@@ -91,7 +88,6 @@ export const presets: WorkspaceCandidate[] = [
     workspace: {
       id: 'modeling',
       label: 'Modeling',
-      icon: 'model',
       defaultScope: 'file',
       defaultVersion: 1,
       layout: modeling,
@@ -105,7 +101,6 @@ export const presets: WorkspaceCandidate[] = [
     workspace: {
       id: 'code',
       label: 'Code',
-      icon: 'code',
       defaultScope: 'file',
       defaultVersion: 1,
       layout: withFiles(area('codeEditor', 'file', 'editors.code')),
