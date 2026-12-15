@@ -33,7 +33,7 @@ import {
   getOperationTreeNodeKey,
   isOperationTreeBranch,
   type OperationTreeNode,
-} from '@src/lib/featureTree/featureTreeOperationTree'
+} from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import {
   getOperationCalculatedDisplay,
   getOperationIcon,
@@ -53,7 +53,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import { memo, use, useCallback, useMemo } from 'react'
 import toast from 'react-hot-toast'
 
-export { buildOperationTree } from '@src/lib/featureTree/featureTreeOperationTree'
+export { buildOperationTree } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 
 import { Disclosure } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -78,9 +78,9 @@ import {
   resolveFeatureTreeVisibility,
   sendDeleteCommand,
   sendSelectionEvent,
-} from '@src/lib/featureTree'
-import { buildFeatureTreeModel } from '@src/lib/featureTree/model'
-import { FeatureTreeMenu } from '@src/lib/featureTree/FeatureTreeMenu'
+} from '@src/lib/kcl/featureTree'
+import { buildFeatureTreeModel } from '@src/lib/kcl/featureTree/model'
+import { FeatureTreeMenu } from '@src/lib/kcl/featureTree/FeatureTreeMenu'
 import {
   type AreaTypeComponentProps,
   DefaultLayoutPaneID,

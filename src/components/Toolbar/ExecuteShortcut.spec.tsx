@@ -38,7 +38,7 @@ vi.mock('@src/hooks/useModelingContext', () => ({
 vi.mock('@src/hooks/usePlatform', () => ({ default: () => 'linux' }))
 
 import { Toolbar } from '@src/Toolbar'
-import { FeatureTreePaneContents } from '@src/lib/featureTree/FeatureTreePane'
+import { FeatureTreePaneContents } from '@src/lib/kcl/featureTree/FeatureTreePane'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { createSettings } from '@src/lib/settings/initialSettings'
 import { defineBooleanExtensionSetting } from '@src/lib/settings/extensionSettings'

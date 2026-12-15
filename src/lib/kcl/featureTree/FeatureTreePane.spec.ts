@@ -6,7 +6,7 @@ import {
   getImportedFeatureTreeSourcePath,
   namedViewTooltipText,
   supportsZ0006AutoFixBeforeFeatureTreeEdit,
-} from '@src/lib/featureTree/FeatureTreePane'
+} from '@src/lib/kcl/featureTree/FeatureTreePane'
 import { defaultSourceRange } from '@src/lang/sourceRange'
 import { defaultNodePath, type OperationsByModule } from '@src/lang/wasm'
 import { describe, expect, it } from 'vitest'
