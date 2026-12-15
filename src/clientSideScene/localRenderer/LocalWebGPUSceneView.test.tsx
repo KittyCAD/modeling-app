@@ -22,6 +22,7 @@ const renderer = vi.hoisted(() => ({
   setPickingEnabled: vi.fn(),
   setDefaultPlaneVisibility: vi.fn(),
   setEnableSSAO: vi.fn(),
+  setViewportRendering: vi.fn(),
   setEdgeHighlighting: vi.fn(),
   setFixedSizeGrid: vi.fn(),
   setBackfaceColor: vi.fn(),
@@ -126,6 +127,7 @@ it('mounts from a host, defers thumbnails past the viewport frame, and cleans up
       host={host}
       theme={Themes.Light}
       enableSSAO={false}
+      viewportRendering="default"
       shouldHighlightEdges={false}
       fixedSizeGrid={true}
       backfaceColor="#00D5FF"
@@ -144,6 +146,7 @@ it('mounts from a host, defers thumbnails past the viewport frame, and cleans up
       host={host}
       theme={Themes.Light}
       enableSSAO={false}
+      viewportRendering="default"
       shouldHighlightEdges={false}
       fixedSizeGrid={true}
       backfaceColor="#00D5FF"

@@ -969,6 +969,12 @@ impl KclValue {
             KclValue::Type { .. } => "a type".to_owned(),
             KclValue::KclNone { .. } => "none".to_owned(),
             KclValue::BoundedEdge { .. } => "a bounded edge".to_owned(),
+            KclValue::HomArray {
+                value,
+                ty: RuntimeType::Primitive(PrimitiveType::Solid),
+            } if value.len() > 1 && value.iter().all(|v| matches!(v, KclValue::Solid { .. })) => {
+                format!("an array of {} solids", value.len())
+            }
             KclValue::Tuple { value, .. } | KclValue::HomArray { value, .. } => {
                 if value.is_empty() {
                     "an empty array".to_owned()

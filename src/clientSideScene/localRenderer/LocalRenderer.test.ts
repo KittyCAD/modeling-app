@@ -71,6 +71,7 @@ import {
   LocalRenderer,
   assignFaceUuids,
 } from '@src/clientSideScene/localRenderer/LocalRenderer'
+import { getSketchLineColor } from '@src/clientSideScene/localRenderer/EdgeRenderer'
 import { PlaneRenderer } from '@src/clientSideScene/localRenderer/PlaneRenderer'
 import { reportClientError } from '@src/lib/clientErrors'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
@@ -169,7 +170,10 @@ function fixture(
 ) {
   const manager = Object.assign(new EventTarget(), {
     artifactGraph: new Map<string, Artifact>([
-      ['triangle', { type: 'sweep' } as Artifact],
+      [
+        'triangle',
+        { type: 'sweep', surfaceIds: ['face', 'missing'] } as Artifact,
+      ],
     ]),
     ast: createEmptyAst(),
     engineSceneGenerationSignal: signal(0),
@@ -213,6 +217,7 @@ function fixture(
     {
       theme: Themes.Light,
       enableSSAO: false,
+      viewportRendering: 'default',
       shouldHighlightEdges: false,
       fixedSizeGrid: true,
       backfaceColor: '#00D5FF',
@@ -586,8 +591,32 @@ describe('local GLB loading', () => {
     f.state.loadedSceneGeneration = f.manager.engineSceneGenerationSignal.value
     f.state.rebuildSelectionTargets()
     f.picker.pick.mockResolvedValue({ target: face, stale: false })
-    return f
+    return { ...f, face }
   }
+
+  it('centers a selected sweep on its rendered faces before any body pick', async () => {
+    const f = selectionFixture()
+    f.face.geometry.setAttribute(
+      'position',
+      new Float32BufferAttribute([0, 0, 1, 1, 0, 1, 0, 1, 1], 3)
+    )
+    f.manager.engineCommandManager.sendSceneCommand.mockResolvedValue({
+      resp: {
+        type: 'modeling',
+        data: {
+          modeling_response: {
+            type: 'select_get',
+            data: { entity_ids: ['triangle'] },
+          },
+        },
+      },
+    })
+    await f.state.syncSelectionFromEngine()
+    expect(f.renderer.getSelectionBounds()?.getCenter(new Vector3())).toEqual(
+      new Vector3(500, -1000, 500)
+    )
+    f.renderer.dispose()
+  })
 
   it('ignores picks until the faces are merged', async () => {
     const f = selectionFixture()
@@ -1012,6 +1041,29 @@ describe('local GLB loading', () => {
     f.renderer.setEnableSSAO(false)
     expect(dispose).toHaveBeenCalledTimes(3)
     expect(f.state.ambientOcclusionPipeline).toBeNull()
+    f.renderer.dispose()
+  })
+
+  it('draws sketch lines in dark-theme colours on the black Retro CAD and Phosphor background', () => {
+    const f = fixture()
+    const setPlaneTheme = vi.spyOn(f.gpu.planeRenderer, 'setTheme')
+    for (const style of ['retrocad', 'phosphor'] as const) {
+      f.renderer.setViewportRendering(style)
+      expect(f.gpu.sketchLineRenderer.setColor).toHaveBeenLastCalledWith(
+        getSketchLineColor(Themes.Dark)
+      )
+      expect(setPlaneTheme).toHaveBeenLastCalledWith(Themes.Dark)
+      f.renderer.setTheme(Themes.Dark)
+      f.renderer.setTheme(Themes.Light)
+      expect(f.gpu.sketchLineRenderer.setColor).toHaveBeenLastCalledWith(
+        getSketchLineColor(Themes.Dark)
+      )
+      f.renderer.setViewportRendering('default')
+      expect(f.gpu.sketchLineRenderer.setColor).toHaveBeenLastCalledWith(
+        getSketchLineColor(Themes.Light)
+      )
+      expect(setPlaneTheme).toHaveBeenLastCalledWith(Themes.Light)
+    }
     f.renderer.dispose()
   })
 })
