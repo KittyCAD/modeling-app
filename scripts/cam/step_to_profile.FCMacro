@@ -1,0 +1,920 @@
+"""Post stock facing, roughing, pockets, and profiles from a single-solid model."""
+
+import argparse
+import hashlib
+import json
+import math
+from pathlib import Path
+import sys
+import traceback
+from types import SimpleNamespace
+from uuid import UUID
+
+import FreeCAD as App
+import Part
+from Path.Main import Job, Stock
+from Path.Op import Adaptive, Drilling, MillFace, PocketShape, Profile
+from Path.Op.Util import drillTipLength
+from Path.Post.Processor import PostProcessorFactory
+from Path.Tool import Controller
+from Path.Tool.toolbit import ToolBit
+
+
+def positive_number(text):
+    value = float(text)
+    if not math.isfinite(value) or value <= 0:
+        raise argparse.ArgumentTypeError("expected a finite number greater than zero")
+    return value
+
+
+def stock_offset(text):
+    value = float(text)
+    if not math.isfinite(value) or value < 0:
+        raise argparse.ArgumentTypeError("expected a finite stock height of zero or greater")
+    return value
+
+
+def sha256_file(path):
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").hexdigest()
+
+
+def report_pocket_uuid(args):
+    report_bytes = args.feature_report.read_bytes()
+    report = json.loads(report_bytes)
+    provenance = json.loads(args.face_provenance.read_bytes())
+    if (
+        report.get("schema") != "fruit-loops.feature-report"
+        or report.get("schema_version") != 1
+        or report.get("model", {}).get("face_indexing") != "occt_top_exp_one_based"
+        or provenance.get("schema") != "fruit-loops.face-provenance"
+        or provenance.get("schema_version") != 1
+        or provenance.get("indexing") != "occt_top_exp_one_based"
+    ):
+        raise ValueError("Unsupported feature report or face provenance format")
+
+    if hashlib.sha256(report_bytes).hexdigest() != provenance.get("feature_report_sha256"):
+        raise ValueError("Face provenance belongs to a different feature report")
+    model_hash = report["model"].get("sha256")
+    if not model_hash or model_hash != provenance.get("analyzed_brep_sha256"):
+        raise ValueError("The feature report and provenance describe different analyzed geometry")
+    archive_hash = provenance.get("archive_sha256")
+    if sha256_file(args.model) != archive_hash:
+        raise ValueError("The 3DM file differs from the archive used for this feature report")
+
+    face_id = args.report_pocket_face
+    report_faces = [row for row in report["faces"] if row["id"] == face_id]
+    matches = [row for row in provenance["faces"] if row["occt_face_id"] == face_id]
+    if len(report_faces) != 1 or len(matches) != 1 or not matches[0].get("uuid"):
+        raise ValueError(f"Report face {face_id} does not have a unique archive UUID")
+    uuid = UUID(matches[0]["uuid"])
+    reported_uuid = report_faces[0].get("uuid")
+    if uuid.int == 0 or (reported_uuid is not None and UUID(reported_uuid) != uuid):
+        raise ValueError(f"Report face {face_id} has conflicting or empty UUID provenance")
+
+    pockets = report["features"]["pockets"].values()
+    floors = [row for row in pockets if row["floor_face"] == face_id]
+    if len(floors) != 1 or floors[0].get("approach_direction") != [0, 0, 1]:
+        raise ValueError(f"Report face {face_id} must be the floor of one top-facing pocket")
+    return uuid, archive_hash
+
+
+def pocket_floor_depth(face, model_top_z):
+    bounds = face.BoundBox
+    depth = model_top_z - bounds.ZMax
+    if bounds.ZLength > 1e-7 or depth <= 1e-7:
+        return None
+    u_min, u_max, v_min, v_max = face.ParameterRange
+    if face.normalAt((u_min + u_max) / 2, (v_min + v_max) / 2).z < 1 - 1e-7:
+        return None
+    return depth
+
+
+# The STEP export tolerance is 0.01 mm. Round only to merge coincident bore halves.
+GEOMETRY_TOL = 1e-5
+SIDE_BREAKOUT = 0.2
+SIDE_ORIENTATIONS = (
+    ("front", "x", -90, "X, Z, -Y"),
+    ("back", "x", 90, "X, -Z, Y"),
+    ("right", "y", -90, "-Z, Y, X"),
+    ("left", "y", 90, "Z, Y, -X"),
+)
+
+
+def face_normal(face):
+    u_min, u_max, v_min, v_max = face.ParameterRange
+    return face.normalAt((u_min + u_max) / 2, (v_min + v_max) / 2)
+
+
+def sample_face(face):
+    vertices, triangles = face.tessellate(0.1)
+    samples = []
+    for i, j, k in triangles:
+        a, b, c = vertices[i], vertices[j], vertices[k]
+        area = (b - a).cross(c - a).Length
+        if area > GEOMETRY_TOL:
+            samples.append((area, (a + b + c) / 3))
+    samples.sort(key=lambda pair: pair[0], reverse=True)
+    return [point for _, point in samples[:16]]
+
+
+def vertical_intervals(shape, x, y, start_z, end_z):
+    if end_z - start_z <= GEOMETRY_TOL:
+        return []
+    line = Part.makeLine(App.Vector(x, y, start_z), App.Vector(x, y, end_z))
+    return [(edge.BoundBox.ZMin, edge.BoundBox.ZMax) for edge in shape.common(line).Edges
+            if edge.Length > GEOMETRY_TOL]
+
+
+def discover_bores(shape, notes, setup):
+    bounds = shape.BoundBox
+    cylinders = {}
+    for index, face in enumerate(shape.Faces, 1):
+        surface = face.Surface
+        if not isinstance(surface, Part.Cylinder) or abs(surface.Axis.z) < 1 - GEOMETRY_TOL:
+            continue
+        u_min, u_max, v_min, v_max = face.ParameterRange
+        sample = face.valueAt((u_min + u_max) / 2, (v_min + v_max) / 2)
+        radial = App.Vector(sample.x - surface.Center.x, sample.y - surface.Center.y, 0)
+        if face_normal(face).dot(radial) >= 0:
+            continue
+        box = face.BoundBox
+        key = tuple(round(value, 6) for value in
+                    (surface.Center.x, surface.Center.y, surface.Radius * 2, box.ZMin, box.ZMax))
+        ids, spans = cylinders.setdefault(key, ([], []))
+        ids.append(index)
+        spans.append(u_max - u_min)
+
+    holes = []
+    for (x, y, diameter, low, high), (ids, spans) in cylinders.items():
+        if not math.isclose(sum(spans), math.tau, abs_tol=1e-4):
+            continue
+        if vertical_intervals(shape, x, y, high + GEOMETRY_TOL, bounds.ZMax + 1):
+            continue
+        # A coaxial change in diameter needs an explicit counterbore/step plan.
+        if any((other_x, other_y) == (x, y) and other_d != diameter
+               and min(abs(other_high - low), abs(other_low - high)) <= GEOMETRY_TOL
+               for other_x, other_y, other_d, other_low, other_high in cylinders):
+            notes.append(f"{setup}: stepped bore at ({x:g}, {y:g}) needs a separate operation.")
+            continue
+        below = vertical_intervals(shape, x, y, bounds.ZMin - 1, low - GEOMETRY_TOL)
+        next_material_z = max((high for _, high in below), default=None)
+        through = next_material_z is None or low - next_material_z > 2 * GEOMETRY_TOL
+        holes.append({
+            "face": min(ids), "x": x, "y": y, "diameter_mm": diameter,
+            "start_z": high, "end_z": low, "kind": "through" if through else "blind",
+            "exits_model_envelope": abs(low - bounds.ZMin) <= GEOMETRY_TOL,
+            "breakthrough_limit_mm": None if next_material_z is None else round(low - next_material_z, 6),
+        })
+    return holes
+
+
+def discover_floors(shape, holes, diameters):
+    top_z = shape.BoundBox.ZMax
+    floors = []
+    for index, face in enumerate(shape.Faces, 1):
+        depth = pocket_floor_depth(face, top_z)
+        if depth is None:
+            continue
+        z = top_z - depth
+        center = face.CenterOfMass
+        if any(hole["kind"] == "blind" and abs(hole["end_z"] - z) < GEOMETRY_TOL
+               and math.hypot(center.x - hole["x"], center.y - hole["y"]) < GEOMETRY_TOL
+               and math.isclose(face.Area, math.pi * (hole["diameter_mm"] / 2) ** 2, rel_tol=1e-4)
+               for hole in holes):
+            continue
+
+        available_radius = 0.0
+        for sample in sample_face(face):
+            if not vertical_intervals(shape, sample.x, sample.y, z + GEOMETRY_TOL, top_z + 1):
+                clearance = min(edge.distToShape(Part.Vertex(sample))[0] for edge in face.Edges)
+                available_radius = max(available_radius, clearance)
+        if available_radius:
+            floors.append({"face": index, "z": round(z, 6), "depth_mm": round(depth, 6),
+                           "area_mm2": round(face.Area, 3), "sample_clearance_mm": available_radius})
+    selected = {}
+    for name, diameter in diameters.items():
+        fitting = [floor for floor in floors if floor["sample_clearance_mm"] >= diameter / 2]
+        selected[name] = max(fitting, key=lambda floor: floor["depth_mm"], default=None)
+    return floors, selected
+
+
+def side_openings(shape, holes, setup, notes):
+    bounds = shape.BoundBox
+    top_z = bounds.ZMax
+    openings = []
+    inner_walls = [face for face in shape.Faces if isinstance(face.Surface, Part.Plane)
+                   and face_normal(face).z < -1 + GEOMETRY_TOL
+                   and bounds.ZMin + GEOMETRY_TOL < face.BoundBox.ZMax < top_z - GEOMETRY_TOL]
+    for face in shape.Faces:
+        if (not isinstance(face.Surface, Part.Plane) or face_normal(face).z < 1 - GEOMETRY_TOL
+                or abs(face.BoundBox.ZMin - top_z) > GEOMETRY_TOL):
+            continue
+        for wire in face.Wires:
+            if wire.isSame(face.OuterWire):
+                continue
+            aperture = Part.Face(wire)
+            center = aperture.CenterOfMass
+            if any(abs(hole["start_z"] - top_z) <= GEOMETRY_TOL
+                   and math.hypot(center.x - hole["x"], center.y - hole["y"]) < GEOMETRY_TOL
+                   and math.isclose(aperture.Area, math.pi * (hole["diameter_mm"] / 2) ** 2, rel_tol=1e-4)
+                   for hole in holes):
+                continue
+            depths = []
+            for point in sample_face(aperture):
+                solid = vertical_intervals(shape, point.x, point.y, bounds.ZMin - 1, top_z + 1)
+                if not solid:
+                    continue
+                nearest = max(high for _, high in solid)
+                if nearest >= top_z - GEOMETRY_TOL:
+                    continue
+                # A wall with an opening has a back surface facing the cavity.
+                # Clip the cut at that surface, instead of following the ray across the cavity.
+                backs = [wall.BoundBox.ZMax for wall in inner_walls
+                         if nearest + GEOMETRY_TOL < wall.BoundBox.ZMax
+                         and wall.BoundBox.XMin <= point.x <= wall.BoundBox.XMax
+                         and wall.BoundBox.YMin <= point.y <= wall.BoundBox.YMax]
+                if backs:
+                    depths.append(top_z - max(backs) + SIDE_BREAKOUT)
+                elif top_z - nearest < (top_z - bounds.ZMin) / 2:
+                    depths.append(top_z - nearest)
+            if depths:
+                openings.append({"depth_mm": round(max(depths), 6), "area_mm2": round(aperture.Area, 3)})
+            else:
+                notes.append(f"{setup}: an outer opening could not be resolved to a side depth.")
+    return openings
+
+
+def rotated_copy(shape, axis, angle):
+    shape = shape.copy()
+    direction = App.Vector(1, 0, 0) if axis == "x" else App.Vector(0, 1, 0)
+    shape.rotate(App.Vector(), direction, angle)
+    return shape
+
+
+def discover_plan(shape, args):
+    bounds = shape.BoundBox
+    notes = []
+    holes = discover_bores(shape, notes, "top")
+    diameters = {"rough": args.plan_rough_diameter, "finish": args.plan_finish_diameter}
+    floors, selected = discover_floors(shape, holes, diameters)
+    setups = []
+    through_faces = {hole["face"] for hole in holes if hole["kind"] == "through"}
+    for name, axis, angle, coordinates in SIDE_ORIENTATIONS:
+        oriented = rotated_copy(shape, axis, angle)
+        candidates = discover_bores(oriented, notes, name)
+        openings = side_openings(oriented, candidates, name, notes)
+        side_holes = [hole for hole in candidates if hole["face"] not in through_faces]
+        through_faces.update(hole["face"] for hole in side_holes if hole["kind"] == "through")
+        if openings or side_holes:
+            setups.append({"name": name, "axis": axis, "angle": angle, "coordinates": coordinates,
+                           "openings": openings, "holes": side_holes})
+    underside = rotated_copy(shape, "x", 180)
+    underside_holes = [hole for hole in discover_bores(underside, notes, "underside")
+                       if hole["face"] not in through_faces]
+    if not selected["finish"]:
+        notes.append("No accessible cavity floor matched the finish cutter; cavity milling was omitted.")
+    elif not selected["rough"]:
+        notes.append("No accessible cavity floor matched the roughing cutter; roughing was omitted.")
+
+    return {
+        "bounds_mm": {"x": [round(bounds.XMin, 6), round(bounds.XMax, 6)],
+                      "y": [round(bounds.YMin, 6), round(bounds.YMax, 6)],
+                      "z": [round(bounds.ZMin, 6), round(bounds.ZMax, 6)]},
+        "cavity_floors": floors, "selected_floors": selected, "top_holes": holes,
+        "side_setups": setups, "underside_holes": underside_holes, "notes": sorted(set(notes)),
+    }
+
+
+def configure_path(operation, controller, start_z, final_z, clearance_base_z, args):
+    operation.ToolController = controller
+
+    # Clear setup-sheet expressions before assigning explicit cutting levels.
+    heights = {
+        "StartDepth": start_z,
+        "FinalDepth": final_z,
+        "SafeHeight": clearance_base_z + args.safe_height,
+        "ClearanceHeight": clearance_base_z + args.clearance,
+    }
+    if "StepDown" in operation.PropertiesList:
+        heights["StepDown"] = args.stepdown
+    for name, value in heights.items():
+        operation.setExpression(name, None)
+        setattr(operation, name, f"{value} mm")
+
+
+def check_path(operation, floor_z=None):
+    if operation.Name.startswith("Drill"):
+        cycles = [cmd for cmd in operation.Path.Commands if cmd.Name in {"G81", "G82", "G83"}]
+        if "Invalid" in operation.State or len(cycles) != len(operation.Locations):
+            raise RuntimeError(f"CAM did not generate all drill cycles for {operation.Label}")
+        if any(not math.isclose(cmd.Parameters["Z"], floor_z, abs_tol=1e-6) for cmd in cycles):
+            raise RuntimeError(f"{operation.Label}: unexpected drilling depth")
+        return
+
+    cutting_xy = any(
+        cmd.Name in {"G1", "G2", "G3"} and {"X", "Y"}.intersection(cmd.Parameters)
+        for cmd in operation.Path.Commands
+    )
+    if "Invalid" in operation.State or not cutting_xy:
+        raise RuntimeError(f"CAM did not generate a usable toolpath for {operation.Label}")
+    if floor_z is not None:
+        heights = [
+            cmd.Parameters["Z"] for cmd in operation.Path.Commands
+            if cmd.Name in {"G0", "G1", "G2", "G3"} and "Z" in cmd.Parameters
+        ]
+        if not heights or not math.isclose(min(heights), floor_z, abs_tol=1e-6, rel_tol=0):
+            actual = f"{min(heights):g} mm" if heights else "unavailable"
+            raise RuntimeError(
+                f"{operation.Label}: expected a lowest Z of {floor_z:g} mm, got {actual}"
+            )
+
+
+def staged_enclosure(args):
+    import Import
+
+    # This recipe is specific to the checked enclosure exports and their common work frame.
+    archive_hash = "a8d013b473a9b63fbedeed28dde4bd1c910abd1007a8bb3468f7c0a110b40909"
+    step_hashes = {
+        "a7b2edb37a17a55358d21323d3db499e6e1792d695164367b56994a1967ded96",
+        "8c1cfc32767641b87460488313bc84c010ce04eca89a37a8c1d531c9ae6f7a6b",
+    }
+    if sha256_file(args.model) != archive_hash or sha256_file(args.enclosure_step) not in step_hashes:
+        raise ValueError("This staged recipe requires the matching pocket-pocket 3DM and verified enclosure STEP.")
+    _, archive_ids = Import.readRhino3DM(str(args.model.resolve()))
+    reference = Part.read(str(args.enclosure_step.resolve())).Solids[0]
+    if len(archive_ids) != len(reference.Faces) or len(set(archive_ids)) != len(archive_ids):
+        raise ValueError("The enclosure archive must have a unique UUID for every face.")
+
+    doc = App.newDocument("StagedEnclosure")
+    model = doc.addObject("Part::Feature", "Enclosure")
+    model.Shape = reference
+    doc.recompute()
+    job = Job.Create("Job", [model])
+    for name in ("ExtXneg", "ExtXpos", "ExtYneg", "ExtYpos", "ExtZneg", "ExtZpos"):
+        setattr(job.Stock, name, 0)
+    doc.recompute()
+    top = 34.0
+    job.SplitOutput = False
+    stages = []
+
+    def controller(number, diameter, drill=False):
+        kind = "drill" if drill else "end mill"
+        if number == 1:
+            tc = job.Tools.Group[0]
+        else:
+            tool = ToolBit.from_shape_id("drill.fcstd" if drill else "endmill.fcstd").attach_to_doc(doc=doc)
+            tc = Controller.Create(name=f"Tool{number}", tool=tool, toolNumber=number)
+            job.Proxy.addToolController(tc)
+        tc.Label = f"{diameter:g} mm {kind}"
+        tc.Tool.Diameter = f"{diameter} mm"
+        tc.HorizFeed = f"{args.feed} mm/min"
+        tc.VertFeed = f"{args.plunge} mm/min"
+        tc.SpindleSpeed = args.rpm
+        tc.SpindleDir = "Forward"
+        return tc
+
+    rough_tool = controller(1, args.rough_diameter)
+    finish_tool = controller(2, args.diameter)
+
+    def add_stage(label, operation, tc, start, end, stepdown, faces):
+        configure_path(
+            operation, tc, start, end, top,
+            SimpleNamespace(clearance=args.clearance, safe_height=args.safe_height, stepdown=stepdown),
+        )
+        doc.recompute()
+        check_path(operation, end)
+        stages.append((label, operation, tc, start, end, faces))
+        print(f"{label}: start Z={start:g}, end Z={end:g} mm", flush=True)
+
+    def rough(label, start, floor, face):
+        operation = Adaptive.Create("Adaptive", parentJob=job)
+        operation.ModelAwareExperiment = True
+        operation.StockToLeave = f"{args.rough_allowance} mm"
+        operation.FinishingProfile = False
+        operation.StepOverPercent = args.rough_stepover
+        operation.Tolerance = args.rough_tolerance
+        operation.UseRestMachining = bool(stages)
+        add_stage(label, operation, rough_tool, start, floor + args.axial_allowance, args.rough_stepdown, [face])
+
+    def pocket(label, start, end, faces, *, finishing=False):
+        operation = PocketShape.Create("Pocket", parentJob=job)
+        operation.Base = [(job.Model.Group[0], [f"Face{face}" for face in faces])]
+        operation.ClearingPattern = "Offset"
+        operation.StepOver = 50
+        operation.UseRestMachining = True
+        stepdown = args.axial_allowance if finishing else args.stepdown
+        add_stage(label, operation, finish_tool, start, end, stepdown, faces)
+
+    descendants = [28, 37, 46, 55, 64, 179]
+    rough("rough-to-lid-seat", top, 31, 19)
+    pocket("finish-lid-seat", 31 + args.axial_allowance, 31, [19, *descendants], finishing=True)
+    rough("rough-to-main-shelf", 31, 12, 28)
+    pocket("finish-main-shelf", 12 + args.axial_allowance, 12, descendants, finishing=True)
+    for label, start, end, faces in (
+        ("board-pocket", 12, 5, [37]),
+        ("module-pocket", 12, 8, [46, 64]),
+        ("cable-chase", 12, 8, [55]),
+        ("vent-pocket", 12, 3.175, [179]),
+        ("module-relief", 8, 6, [64]),
+    ):
+        pocket(label, start, end, faces)
+
+    holes = discover_bores(reference, [], "top")
+    grouped = {}
+    for hole in holes:
+        grouped.setdefault((hole["kind"], hole["diameter_mm"], hole["start_z"], hole["end_z"]), []).append(hole)
+    drills = {}
+    for (kind, diameter, start, bottom), group in sorted(grouped.items()):
+        breakthrough = args.drill_breakthrough if kind == "through" else 0
+        if any(hole["breakthrough_limit_mm"] is not None and breakthrough >= hole["breakthrough_limit_mm"]
+               for hole in group):
+            raise ValueError("Drill breakthrough would reach other geometry.")
+        if diameter not in drills:
+            drills[diameter] = controller(len(drills) + 3, diameter, drill=True)
+        tc = drills[diameter]
+        if kind == "through":
+            tip_length = drillTipLength(tc.Tool)
+            if breakthrough <= tip_length:
+                raise ValueError(f"The {diameter:g} mm drill needs more than {tip_length:.3f} mm of breakthrough.")
+        operation = Drilling.Create("Drill", parentJob=job)
+        operation.Locations = [App.Vector(hole["x"], hole["y"], start) for hole in group]
+        operation.PeckEnabled = True
+        operation.setExpression("PeckDepth", None)
+        operation.PeckDepth = f"{args.drill_peck} mm"
+        operation.setExpression("PeckRetract", None)
+        operation.PeckRetract = f"{top + args.safe_height} mm"
+        add_stage(f"drill-{kind}-{diameter:g}mm-z{start:g}", operation, tc,
+                  start, bottom - breakthrough, args.drill_peck, [hole["face"] for hole in group])
+
+    original_group = job.Operations.Group
+    report = [
+        "Staged enclosure CAM",
+        f"Archive SHA-256  {archive_hash}",
+        "Setup  +Z, stock already faced to Z34 mm",
+        "Run the programs in numbered order with a common work offset.",
+        f"Roughing allowance  {args.rough_allowance:g} mm radial, {args.axial_allowance:g} mm axial",
+        f"Through drill breakthrough  {args.drill_breakthrough:g} mm below the model",
+        "",
+    ]
+    try:
+        for index, (label, operation, tc, start, end, faces) in enumerate(stages, 1):
+            name = f"{index:02d}-{label}.nc"
+            # All paths have already been computed against the full ordered job.
+            job.Operations.Group = [operation]
+            job.PostProcessorArgs = "--no-show-editor"
+            if label.startswith("drill-") and args.post == "grbl":
+                job.PostProcessorArgs += " --translate_drill"
+            processor = PostProcessorFactory.get_post_processor(job, args.post)
+            sections = processor.export() if processor is not None else None
+            if not sections or len(sections) != 1 or not sections[0][1]:
+                raise RuntimeError(f"Could not post {name}")
+            (args.output / name).write_text(sections[0][1], encoding="utf-8")
+            report.extend([f"{name}  |  T{tc.ToolNumber} {tc.Label}  |  Z{start:g} to Z{end:g}",
+                           *[f"  Face{face}  {archive_ids[face - 1]}" for face in faces]])
+    finally:
+        job.Operations.Group = original_group
+    (args.output / "cam-report.txt").write_text("\n".join(report) + "\n", encoding="utf-8")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("model", type=Path, help="input STEP or Rhino 3DM file")
+    parser.add_argument("output", nargs="?", type=Path, help="new G-code file")
+    parser.add_argument("--discover-enclosure", action="store_true", help="write a JSON geometry plan")
+    parser.add_argument("--plan-rough-diameter", type=positive_number, default=6.35)
+    parser.add_argument("--plan-finish-diameter", type=positive_number, default=3.175)
+    parser.add_argument("--list-faces", action="store_true", help="list candidate pocket floor faces")
+    parser.add_argument(
+        "--pocket", action="append", default=[], metavar="FACE",
+        help="pocket floor to machine, such as Face12 (repeatable)"
+    )
+    parser.add_argument(
+        "--report-pocket-face", type=int, metavar="ID",
+        help="machine a top-facing pocket floor by feature report face ID",
+    )
+    parser.add_argument(
+        "--archive-pocket-face", type=UUID, metavar="UUID",
+        help="machine a top-facing pocket floor by its archived 3DM face UUID",
+    )
+    parser.add_argument("--feature-report", type=Path, help="feature report JSON for the 3DM")
+    parser.add_argument("--face-provenance", type=Path, help="face provenance JSON for the report")
+    parser.add_argument("--enclosure-step", type=Path, help="verified STEP companion for the staged enclosure job")
+    parser.add_argument("--rough-diameter", type=positive_number, default=6.35)
+    parser.add_argument("--rough-stepdown", type=positive_number, default=1)
+    parser.add_argument("--axial-allowance", type=positive_number, default=0.2)
+    parser.add_argument("--drill-peck", type=positive_number, default=1)
+    parser.add_argument("--pockets-only", action="store_true", help="skip the outside profile")
+    parser.add_argument("--face-stock", action="store_true", help="face the stock before other operations")
+    parser.add_argument("--facing-only", action="store_true", help="export only the facing operation")
+    parser.add_argument(
+        "--face-to", metavar="FACE",
+        help="face the full stock footprint down to this horizontal face's Z"
+    )
+    rough_target = parser.add_mutually_exclusive_group()
+    rough_target.add_argument(
+        "--rough-to", metavar="FACE",
+        help="export model-aware adaptive clearing from the stock top to this face's Z"
+    )
+    rough_target.add_argument(
+        "--rough-depth", type=positive_number, metavar="MM",
+        help="adaptive clearing depth below the model top in the selected setup"
+    )
+    parser.add_argument(
+        "--rough-stepover", type=int, metavar="PERCENT",
+        help="adaptive stepover as a percentage of cutter diameter (default: 20)"
+    )
+    parser.add_argument(
+        "--rough-tolerance", type=positive_number, metavar="MM",
+        help="adaptive path calculation tolerance in mm (default: 0.1)"
+    )
+    parser.add_argument(
+        "--rough-allowance", type=stock_offset, default=0.2, metavar="MM",
+        help="radial material to leave during adaptive clearing (default 0.2)"
+    )
+    parser.add_argument(
+        "--drill-face", action="append", default=[], metavar="FACE",
+        help="drill a vertical cylindrical wall of the specified tool diameter (repeatable)"
+    )
+    parser.add_argument(
+        "--drill-breakthrough", type=stock_offset, default=0.0, metavar="MM",
+        help="additional drill travel below the selected cylinder (default 0)"
+    )
+    parser.add_argument(
+        "--z-datum", choices=("model-top", "step"), default="model-top",
+        help="set model top to Z0 (default) or keep the model's original Z coordinates"
+    )
+    parser.add_argument(
+        "--rotate-x", type=int, choices=(-90, 0, 90, 180), default=0,
+        help="rotate the model about the X axis before machining (degrees)"
+    )
+    parser.add_argument(
+        "--rotate-y", type=int, choices=(-90, 0, 90), default=0,
+        help="rotate the model about the Y axis before machining (degrees)"
+    )
+    parser.add_argument(
+        "--stock-top", type=stock_offset,
+        help="stock top above the model top in mm (defaults to the CAM job stock top)"
+    )
+    parser.add_argument("--stock-side", type=stock_offset, help="stock allowance on each XY side in mm")
+    parser.add_argument("--stock-bottom", type=stock_offset, help="stock below the model in mm")
+    parser.add_argument("--diameter", type=positive_number, help="end mill diameter in mm")
+    parser.add_argument(
+        "--depth", type=positive_number, help="outside profile depth below the model top in mm"
+    )
+    parser.add_argument(
+        "--stepdown", type=positive_number, help="maximum depth per pass in mm"
+    )
+    parser.add_argument("--feed", type=positive_number, help="cutting feed in mm/min")
+    parser.add_argument("--plunge", type=positive_number, help="plunge feed in mm/min")
+    parser.add_argument("--rpm", type=positive_number, help="spindle speed in RPM")
+    parser.add_argument(
+        "--safe-height", default=3.0, type=positive_number, help="safe height above the stock for pocket jobs in mm (default 3)"
+    )
+    parser.add_argument(
+        "--clearance", default=5.0, type=positive_number, help="clearance above the stock for pocket jobs in mm (default 5)"
+    )
+    parser.add_argument(
+        "--post", default="grbl", choices=("grbl", "linuxcnc"), help="controller postprocessor (default grbl)"
+    )
+    cli_args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    args = parser.parse_args(cli_args)
+    if args.enclosure_step:
+        if (
+            args.output is None or not args.output.is_dir() or args.diameter is None
+            or args.stepdown is None or args.feed is None or args.plunge is None or args.rpm is None
+            or args.rough_stepover is None or not 1 <= args.rough_stepover <= 100
+            or args.rough_tolerance is None or args.clearance < args.safe_height
+            or args.axial_allowance >= 3 or args.drill_breakthrough <= 0
+        ):
+            parser.error("Staged enclosure CAM requires an output directory, valid cutter settings and a positive drill breakthrough.")
+        staged_enclosure(args)
+        return
+    rhino_input = args.model.suffix.lower() == ".3dm"
+    report_mode = args.report_pocket_face is not None
+    archive_mode = args.archive_pocket_face is not None
+    if report_mode and archive_mode:
+        parser.error("choose a feature report face ID or an archived 3DM face UUID")
+    if report_mode:
+        if args.report_pocket_face < 1 or not rhino_input or not args.feature_report or not args.face_provenance:
+            parser.error("--report-pocket-face needs a positive face ID, a 3DM, --feature-report and --face-provenance")
+    elif args.feature_report or args.face_provenance:
+        parser.error("--feature-report and --face-provenance require --report-pocket-face")
+    if archive_mode and (not rhino_input or args.archive_pocket_face.int == 0):
+        parser.error("--archive-pocket-face needs a 3DM and a nonzero archived face UUID")
+    bound_pocket = report_mode or archive_mode
+    if bound_pocket:
+        if (
+            args.pocket or args.face_stock or args.facing_only or args.face_to or args.rough_to
+            or args.rough_depth is not None or args.drill_face or args.depth is not None
+            or args.rotate_x or args.rotate_y or args.list_faces or args.discover_enclosure
+        ):
+            parser.error("A pocket selected by face ID generates a standalone +Z pocket operation")
+        args.pockets_only = True
+    if args.discover_enclosure and args.output is None:
+        parser.error("--discover-enclosure requires an output JSON path")
+    face_stock = args.face_stock or args.facing_only or args.face_to is not None
+    make_roughing = bool(args.rough_to or args.rough_depth is not None)
+    make_profile = not (args.pockets_only or args.facing_only or make_roughing or args.drill_face)
+    if not (args.list_faces or args.discover_enclosure):
+        required = ["output", "diameter", "stepdown", "feed", "plunge", "rpm"]
+        if make_roughing and (face_stock or args.pocket or args.pockets_only or args.depth is not None):
+            parser.error("adaptive clearing generates a standalone roughing program")
+        if args.drill_face and (face_stock or args.pocket or args.pockets_only or make_roughing or args.depth is not None):
+            parser.error("--drill-face generates a standalone drilling program")
+        if args.rough_stepover is not None and not 1 <= args.rough_stepover <= 100:
+            parser.error("--rough-stepover must be between 1 and 100 percent")
+        if args.rough_tolerance is not None and args.rough_tolerance < 0.001:
+            parser.error("--rough-tolerance must be at least 0.001 mm")
+        if (args.rough_stepover is not None or args.rough_tolerance is not None) and not make_roughing:
+            parser.error("--rough-stepover and --rough-tolerance require adaptive clearing")
+        if args.facing_only and (args.pockets_only or args.pocket):
+            parser.error("--facing-only cannot be combined with pocket operations")
+        if args.pockets_only and not (args.pocket or bound_pocket):
+            parser.error("--pockets-only requires at least one --pocket")
+        if make_profile:
+            required.append("depth")
+        missing = [
+            "output" if name == "output" else f"--{name}"
+            for name in required
+            if getattr(args, name) is None
+        ]
+        if missing:
+            parser.error("missing arguments: " + ", ".join(missing))
+    if args.clearance < args.safe_height:
+        parser.error("--clearance must be at least --safe-height")
+
+    if not args.model.is_file():
+        raise FileNotFoundError(args.model)
+    if not args.list_faces and args.output.exists():
+        raise FileExistsError(args.output)
+
+    if rhino_input:
+        import Import
+
+        if not hasattr(Import, "readRhino3DM"):
+            raise RuntimeError("This build does not include the 3DM importer")
+        if report_mode:
+            uuid, archive_hash = report_pocket_uuid(args)
+        elif archive_mode:
+            uuid = args.archive_pocket_face
+            archive_hash = sha256_file(args.model)
+        shape, face_ids = Import.readRhino3DM(str(args.model.resolve()))
+        if bound_pocket:
+            if sha256_file(args.model) != archive_hash:
+                raise ValueError("The 3DM file changed while it was being read")
+            names = [
+                f"Face{index}" for index, face_id in enumerate(face_ids, start=1)
+                if face_id is not None and UUID(face_id) == uuid
+            ]
+            if len(names) != 1:
+                raise ValueError(f"Archive UUID {uuid} does not identify exactly one imported face")
+            args.pocket = names
+            face_label = f"Report face {args.report_pocket_face}" if report_mode else "Archive face"
+            print(f"{face_label} ({uuid}) resolved to {names[0]} in archive SHA-256 {archive_hash}", flush=True)
+    else:
+        shape = Part.read(str(args.model.resolve()))
+    if shape.isNull() or not shape.isValid() or len(shape.Solids) != 1:
+        raise ValueError("The model must contain one valid solid")
+    if not rhino_input:
+        shape = shape.Solids[0]
+    if args.discover_enclosure:
+        plan = discover_plan(shape, args)
+        with args.output.open("x", encoding="utf-8") as output:
+            json.dump(plan, output, indent=2, allow_nan=False)
+            output.write("\n")
+        return
+
+    if args.rotate_x:
+        shape.rotate(App.Vector(), App.Vector(1, 0, 0), args.rotate_x)
+    if args.rotate_y:
+        shape.rotate(App.Vector(), App.Vector(0, 1, 0), args.rotate_y)
+    bounds = shape.optimalBoundingBox(False, False) if rhino_input else shape.BoundBox
+    if not args.list_faces and make_profile and args.depth > bounds.ZLength + 1e-7:
+        raise ValueError("cut depth exceeds the height of the solid")
+
+    input_top_z = bounds.ZMax
+    model_top_z = input_top_z if args.z_datum == "step" else 0.0
+    floors = {}
+    for index, face in enumerate(shape.Faces, start=1):
+        depth = pocket_floor_depth(face, input_top_z)
+        if depth is not None:
+            floors[f"Face{index}"] = (depth, face.CenterOfMass)
+
+    if args.list_faces:
+        if not floors:
+            print("No upward-facing horizontal faces below the model top.")
+        for name, (depth, center) in floors.items():
+            uuid = face_ids[int(name[4:]) - 1] if rhino_input else None
+            identity = f" [archive UUID {uuid}]" if uuid else ""
+            print(f"{name}{identity}: depth {depth:.6g} mm, center X={center.x:.6g}, Y={center.y:.6g} mm")
+        if args.z_datum == "step":
+            print(f"Model top Z={model_top_z:g} mm. Subtract a face's depth to get its floor Z.")
+        sys.stdout.flush()
+        return
+
+    for name in args.pocket:
+        if name not in floors:
+            parser.error(f"{name} is not a candidate pocket floor. Use --list-faces.")
+    if len(set(args.pocket)) != len(args.pocket):
+        parser.error("specify each pocket floor only once")
+    if args.rough_to and args.rough_to not in floors:
+        parser.error(f"{args.rough_to} is not a horizontal face below the model top. Use --list-faces.")
+    if args.rough_depth is not None and args.rough_depth > bounds.ZLength + 1e-7:
+        parser.error("--rough-depth exceeds the height of the solid in this setup")
+
+    facing_depth = 0.0
+    if args.face_to:
+        if args.face_to not in floors:
+            parser.error(f"{args.face_to} is not a horizontal floor below the model top. Use --list-faces.")
+        facing_depth = floors[args.face_to][0]
+        for name in args.pocket:
+            if floors[name][0] <= facing_depth + 1e-7:
+                parser.error(f"{name} is at or above the facing finish level")
+        if make_profile and args.depth <= facing_depth + 1e-7:
+            parser.error("--depth must reach below the facing finish level")
+    facing_finish_z = model_top_z - facing_depth
+
+    if args.z_datum == "model-top":
+        shape.translate(App.Vector(0, 0, -input_top_z))
+
+    hole_groups = {}
+    if args.drill_face:
+        named_faces = {f"Face{i}": face for i, face in enumerate(shape.Faces, start=1)}
+        for name in args.drill_face:
+            face = named_faces.get(name)
+            surface = face.Surface if face is not None else None
+            if (not isinstance(surface, Part.Cylinder) or abs(surface.Axis.z) < 1 - 1e-7
+                    or not math.isclose(surface.Radius * 2, args.diameter, abs_tol=1e-5)):
+                parser.error(f"{name} must be a vertical cylinder matching --diameter")
+            bb = face.BoundBox
+            depth_range = (round(bb.ZMax, 7), round(bb.ZMin, 7))
+            position = (round(surface.Center.x, 7), round(surface.Center.y, 7))
+            hole_groups.setdefault(depth_range, set()).add(position)
+
+    doc = App.newDocument("StepProfile")
+    model = doc.addObject("Part::Feature", "StepModel")
+    model.Shape = shape
+    doc.recompute()
+
+    job = Job.Create("Job", [model])
+    if bound_pocket:
+        # Spline control points can extend beyond the trimmed model and inflate the default stock.
+        side = args.stock_side if args.stock_side is not None else job.Stock.ExtXpos.Value
+        top = args.stock_top if args.stock_top is not None else job.Stock.ExtZpos.Value
+        bottom = args.stock_bottom if args.stock_bottom is not None else job.Stock.ExtZneg.Value
+        z_shift = model_top_z - input_top_z
+        origin = App.Vector(bounds.XMin - side, bounds.YMin - side, bounds.ZMin + z_shift - bottom)
+        extent = App.Vector(bounds.XLength + 2 * side, bounds.YLength + 2 * side, bounds.ZLength + top + bottom)
+        default_stock = job.Stock
+        job.Stock = Stock.CreateBox(job, extent, App.Placement(origin, App.Rotation()))
+        doc.removeObject(default_stock.Name)
+    else:
+        stock_extents = {
+            "ExtZpos": args.stock_top,
+            "ExtZneg": args.stock_bottom,
+            "ExtXneg": args.stock_side,
+            "ExtXpos": args.stock_side,
+            "ExtYneg": args.stock_side,
+            "ExtYpos": args.stock_side,
+        }
+        for name, value in stock_extents.items():
+            if value is None:
+                continue
+            if "ExtZpos" not in job.Stock.PropertiesList:
+                raise ValueError("stock allowances require stock defined by the model bounding box")
+            setattr(job.Stock, name, f"{value} mm")
+    doc.recompute()
+
+    stock_top_z = job.Stock.Shape.BoundBox.ZMax
+    use_stock_clearance = face_stock or args.pocket or make_roughing or hole_groups or args.stock_top is not None
+    clearance_base_z = stock_top_z if use_stock_clearance else model_top_z
+    if face_stock and stock_top_z - facing_finish_z <= 1e-7:
+        raise ValueError("facing needs stock above the finish level; check --stock-top and --face-to")
+
+    # Reuse the job's controller and assign the geometry of the selected tool.
+    controller = job.Tools.Group[0]
+    if hole_groups:
+        controller.Tool = ToolBit.from_shape_id("drill.fcstd").attach_to_doc(doc=doc)
+    tool_name = "drill" if hole_groups else "end mill"
+    controller.Label = f"{args.diameter:g} mm {tool_name}"
+    controller.Tool.Diameter = f"{args.diameter} mm"
+    controller.HorizFeed = f"{args.feed} mm/min"
+    controller.VertFeed = f"{args.plunge} mm/min"
+    controller.SpindleSpeed = args.rpm
+    controller.SpindleDir = "Forward"
+
+    operations = []
+    if make_roughing:
+        roughing_depth = floors[args.rough_to][0] if args.rough_to else args.rough_depth
+        roughing_finish_z = model_top_z - roughing_depth
+        if stock_top_z - roughing_finish_z <= 1e-7:
+            raise ValueError("roughing needs stock above the finish level")
+        roughing = Adaptive.Create("Adaptive", parentJob=job)
+        roughing.ModelAwareExperiment = True
+        roughing.StockToLeave = f"{args.rough_allowance} mm"
+        roughing.FinishingProfile = args.rough_allowance == 0
+        stepover_property = "StepOverPercent" if "StepOverPercent" in roughing.PropertiesList else "StepOver"
+        if args.rough_stepover is not None:
+            setattr(roughing, stepover_property, args.rough_stepover)
+        stepover = getattr(roughing, stepover_property)
+        if args.rough_tolerance is not None:
+            roughing.Tolerance = args.rough_tolerance
+        configure_path(roughing, controller, stock_top_z, roughing_finish_z, clearance_base_z, args)
+        operations.append((roughing, roughing_finish_z))
+        print(
+            f"Adaptive: stock top Z={stock_top_z:g}, finish Z={roughing_finish_z:g} mm, "
+            f"stepover {stepover}% ({args.diameter * stepover / 100:g} mm), "
+            f"tolerance {roughing.Tolerance:g} mm",
+            flush=True
+        )
+
+    if face_stock:
+        facing = MillFace.Create("Facing", parentJob=job)
+        # The facing operation needs an explicit face, even with a stock boundary.
+        stock_faces = [
+            f"Face{index}" for index, face in enumerate(job.Stock.Shape.Faces, start=1)
+            if abs(face.BoundBox.ZMin - stock_top_z) <= 1e-7
+        ]
+        if not stock_faces:
+            raise ValueError("facing requires a flat stock top")
+        facing.Base = [(job.Stock, stock_faces)]
+        facing.BoundaryShape = "Stock"
+        facing.ExtraOffset = f"{args.diameter / 2} mm"
+        if "ZigZagAngle" in facing.PropertiesList:
+            facing.ClearingPattern = "ZigZagOffset"
+            facing.ZigZagAngle = 0.0
+        else:
+            facing.ClearingPattern = "ZigZag"
+            facing.Angle = 0.0
+            facing.FinishingPasses = 1
+            facing.FinishingOffset = "0.01 mm"
+        facing.StepOver = 50
+        configure_path(facing, controller, stock_top_z, facing_finish_z, clearance_base_z, args)
+        operations.append((facing, facing_finish_z))
+        print(f"Facing: stock top Z={stock_top_z:g}, finish Z={facing_finish_z:g} mm", flush=True)
+
+    pocket_start_z = facing_finish_z if face_stock else stock_top_z
+    for name in args.pocket:
+        pocket = PocketShape.Create(f"Pocket_{name}", parentJob=job)
+        pocket.Base = [(job.Model.Group[0], [name])]
+        pocket.ClearingPattern = "Offset"
+        pocket.StepOver = 50
+        floor_z = model_top_z - floors[name][0]
+        configure_path(pocket, controller, pocket_start_z, floor_z, clearance_base_z, args)
+        operations.append((pocket, floor_z))
+        print(f"{pocket.Label}: start Z={pocket_start_z:g}, floor Z={floor_z:g} mm", flush=True)
+
+    if make_profile:
+        # An empty Base lets Profile generate the outside contour of the job model.
+        profile = Profile.Create("Profile", parentJob=job)
+        profile.Side = "Outside"
+        profile.UseComp = True
+        profile.processPerimeter = True
+        profile.processHoles = False
+        profile.processCircles = False
+        configure_path(
+            profile, controller, facing_finish_z, model_top_z - args.depth, clearance_base_z, args
+        )
+        operations.append((profile, None))
+
+    for index, ((start_z, bottom_z), positions) in enumerate(sorted(hole_groups.items(), reverse=True), start=1):
+        drilling = Drilling.Create(f"Drill_{index}", parentJob=job)
+        drilling.Base = []
+        drilling.Locations = [App.Vector(x, y, start_z) for x, y in sorted(positions)]
+        drilling.PeckEnabled = True
+        drilling.setExpression("PeckDepth", None)
+        drilling.PeckDepth = f"{args.stepdown} mm"
+        retract_property = "PeckRetract" if "PeckRetract" in drilling.PropertiesList else "RetractHeight"
+        drilling.setExpression(retract_property, None)
+        setattr(drilling, retract_property, f"{clearance_base_z + args.safe_height} mm")
+        final_z = bottom_z - args.drill_breakthrough
+        configure_path(drilling, controller, start_z, final_z, clearance_base_z, args)
+        operations.append((drilling, final_z))
+
+    doc.recompute()
+    for operation, final_z in operations:
+        check_path(operation, final_z)
+
+    job.SplitOutput = False
+    job.PostProcessorArgs = "--no-show-editor"
+    if hole_groups and args.post == "grbl":
+        job.PostProcessorArgs += " --translate_drill"
+    processor = PostProcessorFactory.get_post_processor(job, args.post)
+    if processor is None:
+        raise RuntimeError(f"postprocessor unavailable: {args.post}")
+    sections = processor.export()
+    if not sections or len(sections) != 1 or not sections[0][1]:
+        raise RuntimeError("the postprocessor did not return one G-code program")
+
+    with args.output.open("x", encoding="utf-8") as output:
+        output.write(sections[0][1])
+    print(f"Wrote {args.output.resolve()}", flush=True)
+
+
+try:
+    main()
+except Exception:
+    traceback.print_exc()
+    sys.exit(1)
+sys.exit(0)

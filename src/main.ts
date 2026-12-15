@@ -759,12 +759,41 @@ ipcMain.handle(
 registerElectronPluginModules()
 
 if (process.platform === 'linux') {
+  const appPath = app.getAppPath()
+  const camScripts = path.join(
+    app.isPackaged ? process.resourcesPath : path.join(appPath, 'scripts'),
+    'cam'
+  )
+  const workspaceFreecad = path.resolve(
+    appPath,
+    '..',
+    'FreeCAD',
+    'build',
+    'cam',
+    'bin',
+    'FreeCADCmd'
+  )
+  const installedFreecad =
+    process.env.PATH?.split(path.delimiter)
+      .filter(Boolean)
+      .flatMap((directory) =>
+        ['FreeCADCmd', 'freecadcmd'].map((name) =>
+          path.resolve(directory, name)
+        )
+      ) ?? []
+  const camExecutable =
+    process.env.ZDS_CAM_FREECAD ||
+    import.meta.env.VITE_ZDS_CAM_FREECAD ||
+    [workspaceFreecad, ...installedFreecad].find((candidate) =>
+      fs.existsSync(candidate)
+    ) ||
+    workspaceFreecad
   const camOutputDirectory = path.resolve(
     process.env.ZDS_CAM_OUTPUT_DIR || path.join(userDataPath, 'cam', 'output')
   )
   const camOptions = {
-    script: import.meta.env.VITE_ZDS_CAM_SCRIPT,
-    freecad: import.meta.env.VITE_ZDS_CAM_FREECAD,
+    script: path.join(camScripts, 'generate-cam.bash'),
+    freecad: camExecutable,
     outputDirectory: camOutputDirectory,
   }
   function isCamRenderer(event: IpcMainInvokeEvent) {

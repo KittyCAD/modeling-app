@@ -52,6 +52,9 @@ nsis:
 linux:
   artifactName: "${productName}-${version}-${arch}-${os}.${ext}"
   executableName: zoo-modeling-app
+  extraResources:
+    - from: scripts/cam
+      to: cam
   target:
     - target: appImage
       arch:
