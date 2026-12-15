@@ -240,6 +240,7 @@ export function modifyBody(
       }
       for (const [id, edge] of native.edges)
         edges.push({ id, shape: successor(edge) })
+      const survivingFaceCount = faces.length
       for (const entry of generated) {
         const list = own(builder.Generated(entry.shape))
         if (!list.IsEmpty())
@@ -251,11 +252,13 @@ export function modifyBody(
       const props = own(new oc.GProp_GProps())
       oc.BRepGProp.VolumeProperties(shape, props, true, false, false)
       const volume = Math.abs(props.Mass())
-      // OCCT can report success yet return the input unchanged for an impossible offset.
+      // An impossible shell can return the original shape. Inside and outside
+      // fillets can balance in volume, so also check for new cut faces.
       if (
         !Number.isFinite(volume) ||
         volume <= 0 ||
-        (body.volume != null &&
+        (faces.length === survivingFaceCount &&
+          body.volume != null &&
           Math.abs(volume - body.volume) <= Number.EPSILON * body.volume * 16)
       )
         return new Error(

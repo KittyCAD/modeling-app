@@ -590,6 +590,24 @@ opened = shell(dividerCenterRightBase, thickness = dividerShellThickness, faces 
   }
 )
 
+it.skipIf(!corpus)(
+  'keeps all four bracket fillets when inside and outside cuts balance in volume',
+  async () => {
+    const code = await readFile(
+      path.join(
+        corpus!,
+        'corpus/modeling-app-sketch-v1-samples/focusrite-scarlett-mounting-bracket/main.kcl'
+      ),
+      'utf8'
+    )
+    const result = await modelGeometry(code.split('// Define the tab plane')[0])
+    // Two inside rounds add exactly the material removed by the two outside rounds.
+    const sectionArea = 152 * 4 + 2 * 49 * 4
+    expect(result.volume).toBeCloseTo(sectionArea * 88)
+    expectClosedTopology(result, 14, 36)
+  }
+)
+
 const boxEdge = 'getCommonEdge(faces = [footprintRegion.tags.line1, top])'
 it.skipIf(!corpus).each([
   {
