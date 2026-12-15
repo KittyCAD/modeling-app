@@ -101,7 +101,10 @@ import {
   ZookeeperManagerStates,
   ZookeeperManagerTransitions,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
-import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
+import {
+  isZooKeeperEditingLocked,
+  zookeeperPromptRunningSignal,
+} from '@src/lib/zookeeper/zookeeperPromptState'
 
 type TestState =
   | 'other'
@@ -1560,6 +1563,8 @@ describe('Zookeeper session controller', () => {
       awaitingResponse: true,
       conversationId: 'active-conversation',
     })
+    expect(isZooKeeperEditingLocked(projectPath)).toBe(true)
+    expect(isZooKeeperEditingLocked('/other-project')).toBe(false)
     const lookupCount = vi.mocked(conversationStore.readHistory).mock.calls
       .length
     actor.send.mockClear()
@@ -1574,6 +1579,7 @@ describe('Zookeeper session controller', () => {
     await disposal
 
     expect(actor.listenerCount).toBe(0)
+    expect(isZooKeeperEditingLocked(projectPath)).toBe(false)
     expect(managerMocks.stop).toHaveBeenCalledOnce()
     expect(managerMocks.stop).toHaveBeenCalledWith(actor)
     expect(workerMocks.histories[0].dispose).toHaveBeenCalledOnce()

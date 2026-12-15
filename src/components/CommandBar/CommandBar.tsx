@@ -1,3 +1,4 @@
+import { useProjectEditingLocked } from '@src/lib/zookeeper/useProjectEditingLocked'
 import { Dialog, Popover } from '@headlessui/react'
 import CommandBarArgument from '@src/components/CommandBar/CommandBarArgument'
 import CommandBarReview from '@src/components/CommandBar/CommandBarReview'
@@ -25,6 +26,7 @@ import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
 
 export const CommandBar = () => {
+  const editingLocked = useProjectEditingLocked()
   const { pathname } = useLocation()
   const { commands: cmd, project, registry } = useApp()
   const commandScopes = registry.optional(commandScopeService)
@@ -173,7 +175,7 @@ export const CommandBar = () => {
     }
   }
 
-  if (!isPaletteVisible) return null
+  if (!isPaletteVisible || editingLocked) return null
 
   const commandBar = (
     <WrapperComponent

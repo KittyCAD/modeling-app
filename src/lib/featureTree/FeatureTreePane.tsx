@@ -1,3 +1,4 @@
+import { useProjectEditingLocked } from '@src/lib/zookeeper/useProjectEditingLocked'
 import type { Diagnostic } from '@codemirror/lint'
 import type { EditorSelection } from '@codemirror/state'
 import type { Operation, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
@@ -159,8 +160,10 @@ export function supportsZ0006AutoFixBeforeFeatureTreeEdit(
 }
 
 export function FeatureTreePane(props: AreaTypeComponentProps) {
+  const editingLocked = useProjectEditingLocked()
   return (
     <LayoutPanel
+      inert={editingLocked}
       title={props.layout.label}
       id={`${props.layout.id}-pane`}
       className="border-none"

@@ -1,3 +1,4 @@
+import { useProjectEditingLocked } from '@src/lib/zookeeper/useProjectEditingLocked'
 import { selectCommand } from '@src/lib/commandUtils'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { ArtifactCameraLook } from '@rust/kcl-lib/bindings/Artifact'
@@ -293,8 +294,10 @@ export function KclNamedViewsPane(props: AreaTypeComponentProps) {
     }
   }
 
+  const editingLocked = useProjectEditingLocked()
   return (
     <LayoutPanel
+      inert={editingLocked}
       title={props.layout.label}
       id={`${props.layout.id}-pane`}
       className="border-none"

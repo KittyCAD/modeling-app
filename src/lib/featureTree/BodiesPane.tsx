@@ -1,3 +1,4 @@
+import { useProjectEditingLocked } from '@src/lib/zookeeper/useProjectEditingLocked'
 import type { PropsOf } from '@headlessui/react/dist/types'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ContextMenuItem } from '@src/components/ContextMenu'
@@ -65,8 +66,10 @@ export function BodiesPane(props: AreaTypeComponentProps) {
     i++
   }
 
+  const editingLocked = useProjectEditingLocked()
   return (
     <LayoutPanel
+      inert={editingLocked}
       title={props.layout.label}
       id={`${props.layout.id}-pane`}
       className="border-none"

@@ -1,3 +1,4 @@
+import { useProjectEditingLocked } from '@src/lib/zookeeper/useProjectEditingLocked'
 import {
   ModelingMachineToolbar,
   type ModelingMachineToolbarProps as ToolbarProps,
@@ -99,6 +100,7 @@ export function Toolbar() {
   const { overallState, immediateState } = useNetworkContext()
   const { isStreamReady, isStreamAcceptingInput } = useAppState()
   useSignals()
+  const editingLocked = useProjectEditingLocked()
   const disableModelingForUnrenderedChanges =
     shouldDisableModelingForUnrenderedChanges({
       settings: settingsValues,
@@ -115,7 +117,7 @@ export function Toolbar() {
       immediateState={immediateState}
       isStreamReady={isStreamReady}
       actor={actor}
-      isStreamAcceptingInput={isStreamAcceptingInput}
+      isStreamAcceptingInput={isStreamAcceptingInput && !editingLocked}
       isExecuting={kclManager.isExecutingSignal.value}
       disableModelingForUnrenderedChanges={disableModelingForUnrenderedChanges}
     />

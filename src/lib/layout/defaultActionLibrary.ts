@@ -1,3 +1,4 @@
+import { useProjectEditingLocked } from '@src/lib/zookeeper/useProjectEditingLocked'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useReliesOnEngine } from '@src/hooks/useReliesOnEngine'
 import { useApp, useSingletons } from '@src/lib/boot'
@@ -26,6 +27,7 @@ export const useDefaultActionLibrary = () => {
   const { commands, settings, registry } = useApp()
   const { kclManager } = useSingletons()
   const machineApiEnabled = settings.useSettings().app.machineApi.current
+  const editingLocked = useProjectEditingLocked()
   const registeredActionLibrary = registry.observe(
     layoutActionLibraryFacet
   ).value
@@ -69,13 +71,16 @@ export const useDefaultActionLibrary = () => {
         },
         addFileToProject: {
           useHidden: () => false,
-          useDisabled: () => undefined,
+          useDisabled: () =>
+            editingLocked ? 'Read only while ZooKeeper is working' : undefined,
           shortcut: 'Mod + Alt + L',
-          execute: () =>
+          execute: () => {
+            if (kclManager.isProjectEditingLocked()) return
             sendAddFileToProjectCommandForCurrentProject(
               settings.actor,
               commands.actor
-            ),
+            )
+          },
         },
         openCommandBar: {
           useHidden: () => !isMobile(),
@@ -102,6 +107,7 @@ export const useDefaultActionLibrary = () => {
       registeredActionLibrary,
       registry,
       settings.actor,
+      editingLocked,
     ]
   )
 }

@@ -1,3 +1,6 @@
+import { useProjectEditingLocked } from '@src/lib/zookeeper/useProjectEditingLocked'
+import { EditorState } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
 import { useSignalEffect } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
@@ -54,6 +57,23 @@ export function OpenedProject() {
   }, [app.fileOperations])
   const { auth, billing, settings, layout, project, registry } = app
   const { kclManager } = useSingletons()
+  const editingLocked = useProjectEditingLocked()
+  const readOnly =
+    editingLocked ||
+    Boolean(
+      project &&
+        !app.projectSession.storageFor(project.path).writeAvailability.value
+          .writable
+    )
+  const editorPath = kclManager.path
+  useEffect(() => {
+    kclManager.editorView.dispatch({
+      effects: kclManager.storageReadOnlyCompartment.reconfigure([
+        EditorState.readOnly.of(readOnly),
+        EditorView.editable.of(!readOnly),
+      ]),
+    })
+  }, [kclManager, editorPath, readOnly])
   const defaultAreaLibrary = useDefaultAreaLibrary()
   const defaultActionLibrary = useDefaultActionLibrary()
   const { state: modelingState } = useModelingContext()
@@ -170,6 +190,14 @@ export function OpenedProject() {
       <div className="relative flex flex-1 flex-col">
         <div className="relative flex items-center flex-col">
           <LegacyAppHeader />
+          {editingLocked && (
+            <div
+              role="status"
+              className="bg-2 w-full px-3 py-1 text-center text-xs"
+            >
+              Read only while ZooKeeper is working
+            </div>
+          )}
         </div>
         <ModalContainer enterTimeout={0} exitTimeout={0} />
         <section className="pointer-events-auto flex-1">

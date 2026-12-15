@@ -35,7 +35,10 @@ import {
   ZookeeperManagerTransitions,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { activeFileRelativeToProject } from '@src/lib/zookeeper/zookeeperPromptRequest'
-import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
+import {
+  updateZooKeeperProjectActivity,
+  zookeeperPromptRunningSignal,
+} from '@src/lib/zookeeper/zookeeperPromptState'
 import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
 import { S } from '@src/machines/utils'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
@@ -287,6 +290,7 @@ class SessionController implements ZookeeperSessionController {
   private readonly fileWriteToastId =
     `zookeeper-file-write:${crypto.randomUUID()}`
   private wasPromptRunning = false
+  private editingLocked = false
 
   private thumbnailEditPending = false
   private thumbnailRender?: AbortController
@@ -397,6 +401,7 @@ class SessionController implements ZookeeperSessionController {
         this.thumbnailEditPending = true
       },
       onQueueIdle: () => {
+        this.syncEditingLock()
         const snapshot = this.actor.getSnapshot()
         this.refreshDetachedThumbnail(snapshot)
         this.continueCheck(snapshot, this.resumeInterruptedTurnPending)
@@ -832,6 +837,7 @@ class SessionController implements ZookeeperSessionController {
       this.cloudRefreshQueue,
       ...this.persistenceOperations,
     ]).then((results) => {
+      this.syncEditingLock()
       const failure = results.find((result) => result.status === 'rejected')
       if (failure?.status === 'rejected') {
         return Promise.reject(failure.reason)
@@ -1082,6 +1088,7 @@ class SessionController implements ZookeeperSessionController {
     this.handleLegacyContentUpdates(snapshot)
     this.refreshDetachedThumbnail(snapshot)
     this.updateBilling(snapshot.context.awaitingResponse)
+    this.syncEditingLock()
     this.saveConversationId(snapshot)
     if (
       this.requestedResumeId &&
@@ -1217,10 +1224,22 @@ class SessionController implements ZookeeperSessionController {
         this.cloudRefreshQueue = undefined
         if (!this.active) return
         const current = this.actor.getSnapshot()
+        this.syncEditingLock()
         this.continueCheck(current, this.resumeInterruptedTurnPending)
         this.flushQueue(current)
       })
     this.cloudRefreshQueue = refresh
+  }
+
+  private syncEditingLock() {
+    const locked =
+      this.active &&
+      (this.wasPromptRunning ||
+        Boolean(this.cloudRefreshQueue) ||
+        this.legacyFileRequestProcessor.hasPendingRequests)
+    if (locked === this.editingLocked) return
+    this.editingLocked = locked
+    updateZooKeeperProjectActivity(this.projectPath, locked)
   }
 
   private updateBilling(isPromptRunning: boolean) {

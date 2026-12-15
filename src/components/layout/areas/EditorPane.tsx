@@ -1,3 +1,5 @@
+import { isZooKeeperEditingLocked } from '@src/lib/zookeeper/zookeeperPromptState'
+import { useProjectEditingLocked } from '@src/lib/zookeeper/useProjectEditingLocked'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { markdown } from '@codemirror/lang-markdown'
 import { python } from '@codemirror/lang-python'
@@ -66,6 +68,7 @@ export const editorShortcutMeta = {
   },
 }
 export const EditorPane = (props: AreaTypeComponentProps) => {
+  const editingLocked = useProjectEditingLocked()
   return (
     <LayoutPanel
       title={props.layout.label}
@@ -76,7 +79,7 @@ export const EditorPane = (props: AreaTypeComponentProps) => {
         id={props.layout.id}
         icon="code"
         title={props.layout.label}
-        Menu={KclEditorMenu}
+        Menu={editingLocked ? undefined : KclEditorMenu}
         onClose={props.onClose}
       />
       <EditorPaneContents />
@@ -88,24 +91,17 @@ export const EditorPaneContents = () => {
   const { kclManager } = useSingletons()
   const app = useApp()
   const project = app.projectSignal.value
-  const readOnly = project
-    ? !app.projectSession.storageFor(project.path).writeAvailability.value
-        .writable
-    : false
-  const editorPath = kclManager.path
+  const editingLocked = useProjectEditingLocked()
+  const readOnly =
+    editingLocked ||
+    (project
+      ? !app.projectSession.storageFor(project.path).writeAvailability.value
+          .writable
+      : false)
   const activeTextFile = activeTextFileSignal.value
   const { isFileLoading } = useContext(RouteProviderContext)
   const loading = isFileLoading || activeTextFile?.status === 'loading'
   const editorParent = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    kclManager.editorView.dispatch({
-      effects: kclManager.storageReadOnlyCompartment.reconfigure([
-        EditorState.readOnly.of(readOnly),
-        EditorView.editable.of(!readOnly),
-      ]),
-    })
-  }, [kclManager, editorPath, readOnly])
-
   // When this pane unmounts (e.g. the Code pane is closed), stop showing the
   // text file so a KCL file is shown again the next time it opens.
   useEffect(() => {
@@ -228,9 +224,10 @@ function TextFileEditor({
           textReadOnlyCompartment.of([]),
           EditorState.transactionFilter.of((transaction) =>
             transaction.docChanged &&
-            !app.projectSession
-              .storageFor(activeTextFile.path)
-              .writeAvailability.peek().writable
+            (isZooKeeperEditingLocked(app.projectSignal.peek()?.path) ||
+              !app.projectSession
+                .storageFor(activeTextFile.path)
+                .writeAvailability.peek().writable)
               ? []
               : transaction
           ),

@@ -9,6 +9,7 @@ export interface LayoutPanelProps {
   id: string
   children: ReactNode | ReactNode[]
   className?: string
+  inert?: boolean
   icon?: CustomIconName
   title: ReactNode
   Menu?: React.ReactNode | React.FC

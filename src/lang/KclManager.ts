@@ -1,3 +1,4 @@
+import { isZooKeeperEditingLocked } from '@src/lib/zookeeper/zookeeperPromptState'
 import { applySceneOverlayTheme } from '@src/lib/kcl/scene/applyPreferences'
 import type { ModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
 import { observeLegacySceneExecutionSettings } from '@src/lib/kcl/scene/legacyExecutionSettings'
@@ -2876,9 +2877,15 @@ export class KclManager extends File {
     await this.executeAst({ ast, ...options })
   }
 
+  isProjectEditingLocked() {
+    return isZooKeeperEditingLocked(this.systemDeps.projectPath.peek())
+  }
+
   async format() {
+    if (this.editorView.state.readOnly || this.isProjectEditingLocked()) return
     const originalCode = this.code
     const ast = await this.safeParse(originalCode)
+    if (this.editorView.state.readOnly || this.isProjectEditingLocked()) return
     if (!ast) {
       this.clearAst()
       return
@@ -2888,7 +2895,12 @@ export class KclManager extends File {
       console.error(code)
       return
     }
-    if (originalCode === code) return
+    if (
+      originalCode === code ||
+      this.editorView.state.readOnly ||
+      this.isProjectEditingLocked()
+    )
+      return
 
     // Update the code state and the editor.
     this.updateCodeEditor(code, { shouldExecute: true })
@@ -3603,10 +3615,12 @@ export class KclManager extends File {
     )
   }
   undo() {
+    if (this.editorView.state.readOnly || this.isProjectEditingLocked()) return
     if (this.viewHost) this.viewHost.document.undo()
     else this._globalHistoryView.undo(this._editorView)
   }
   redo() {
+    if (this.editorView.state.readOnly || this.isProjectEditingLocked()) return
     if (this.viewHost) this.viewHost.document.redo()
     else this._globalHistoryView.redo(this._editorView)
   }
@@ -3771,6 +3785,8 @@ export class KclManager extends File {
     this._convertToVariableCallback = callback
   }
   convertToVariable() {
+    if (this.editorView.state.readOnly || this.isProjectEditingLocked())
+      return false
     if (this._convertToVariableEnabled) {
       this._convertToVariableCallback()
       return true
