@@ -2950,6 +2950,58 @@ half = subtract(ellipsoid, tools = [tool])`
   }
 )
 
+it('scales a revolved ring about Y and retains both bore rims', async () => {
+  const result = await modelGeometry(`
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+profile = sketch(on = XY) {
+  line(start = [58mm,-8mm], end = [73mm,-8mm])
+  line(start = [73mm,-8mm], end = [73mm,8mm])
+  line(start = [73mm,8mm], end = [58mm,8mm])
+  line(start = [58mm,8mm], end = [58mm,-8mm])
+}
+ring = revolve(region(point = [65mm,0mm], sketch = profile), angle = 360deg, axis = Y)
+bearing = scale(ring, x = 0.96, z = 0.96)
+upper = edgeId(bearing, closestTo = [56mm,8mm,0mm])
+lower = edgeId(bearing, closestTo = [56mm,-8mm,0mm])`)
+  expectClosedTopology(result, 4, 4)
+  expect(result.volume).toBeCloseTo(
+    Math.PI * (73 ** 2 - 58 ** 2) * 16 * 0.96 ** 2
+  )
+  for (const [name, height] of [
+    ['upper', 8],
+    ['lower', -8],
+  ] as const) {
+    const { x, y, z } = queriedEdge(result, name)[0]
+    expect(y).toBeCloseTo(height)
+    expect(Math.hypot(x, z)).toBeCloseTo(58 * 0.96)
+  }
+})
+
+it.skipIf(!corpus)(
+  'scales the chamfer and wall of the corpus cylinder independently along the axis',
+  async () => {
+    const code = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples/cylinder/main.kcl'),
+      'utf8'
+    )
+    const result = await modelGeometry(
+      code +
+        `
+beveled = chamfer(cylinder, tags = getOppositeEdge(region.tags.circle1), length = 1mm)
+part = scale(beveled, x = 2, y = 2, z = 3)
+wall = getOppositeEdge(region.tags.circle1)
+rim = edgeId(part, closestTo = [8mm,0mm,30mm])`
+    )
+    expectClosedTopology(result, 4, 3)
+    const shoulder = queriedEdge(result, 'wall')[0]
+    const top = queriedEdge(result, 'rim')[0]
+    expect(shoulder.z).toBeCloseTo(27)
+    expect(Math.hypot(shoulder.x, shoulder.y)).toBeCloseTo(10)
+    expect(top.z).toBeCloseTo(30)
+    expect(Math.hypot(top.x, top.y)).toBeCloseTo(8)
+  }
+)
+
 it('scales a ring into an elliptical tube with four selectable rims', async () => {
   const result = await modelGeometry(`${nested}
 ring = extrude(region(segments = [profile.outer]), length = 4mm)

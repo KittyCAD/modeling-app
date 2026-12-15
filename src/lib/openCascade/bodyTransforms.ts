@@ -1,3 +1,7 @@
+import {
+  mappedRim,
+  scaleRevolution,
+} from '@src/lib/openCascade/scaleRevolution'
 import { scaleClosedSurface } from '@src/lib/openCascade/scaleClosedSurface'
 import { similarity } from '@src/lib/openCascade/similarity'
 import { scalePolyhedron } from '@src/lib/openCascade/scalePolyhedron'
@@ -251,24 +255,6 @@ function scaleRoundExtrusion(
   const top = groups.find((g) => g.info.cap === 'top')
   if (!bottom || !top || !body.adjacency.length)
     return new Error('Expected circular extrusion caps')
-  const rim = (shape: TopoDS_Shape) => {
-    const curve = own(new oc.BRepAdaptor_Curve(own(oc.TopoDS.Edge(shape))))
-    if (
-      curve.GetType() !== oc.GeomAbs_CurveType.GeomAbs_Circle &&
-      curve.GetType() !== oc.GeomAbs_CurveType.GeomAbs_Ellipse
-    )
-      return
-    const point = (t: number) => {
-      const p = own(curve.Value(t))
-      return new Vector3(p.X(), p.Y(), p.Z()).applyMatrix4(matrix)
-    }
-    const center = point(0).add(point(Math.PI)).multiplyScalar(0.5)
-    return {
-      center,
-      u: point(0).sub(center),
-      v: point(Math.PI / 2).sub(center),
-    }
-  }
   const dir = (v: Vector3) => own(new oc.gp_Dir(v.x, v.y, v.z))
   const history = new Map<TopoDS_Shape, TopoDS_Shape>()
   const rims = []
@@ -276,8 +262,13 @@ function scaleRoundExtrusion(
     if (!original_info || !opposite_info)
       return new Error('Missing extrusion rim')
     const old = native.edges.get(original_info.edge_id)!
-    const start = rim(old)
-    const end = rim(native.edges.get(opposite_info.edge_id)!)
+    const start = mappedRim(oc, own, old, matrix)
+    const end = mappedRim(
+      oc,
+      own,
+      native.edges.get(opposite_info.edge_id)!,
+      matrix
+    )
     if (!start || !end) return new Error('Expected circular or elliptical rims')
     const { center, u, v } = start
     // Diagonalize the Gram matrix of the mapped radius vectors. The
@@ -385,6 +376,7 @@ export function transformBody(
           body.mesh.topology.brep.edges.every((edge) => edge.closed)
         ? scaleRoundExtrusion(oc, own, body, matrix)
         : (scaleClosedSurface(oc, own, body, matrix) ??
+          scaleRevolution(oc, own, body, matrix) ??
           scalePolyhedron(oc, own, body, matrix))
     if (transformed instanceof Error) return transformed
     const { shape, moved } = transformed

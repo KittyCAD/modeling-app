@@ -28,7 +28,7 @@ Modeling reads GD&T labels from the KCL artifact graph. The local renderer ancho
 
 Use `appearance` to set the GLB material color, opacity, roughness and metalness. An explicit `backfaceColor` overrides the viewport default for that material. Clones inherit the current material and can be recolored independently.
 
-Translations, rotations and uniform scales update the native shape. Local transforms follow the accumulated object frame. Global transforms use the world axes. Independent axis scaling works on planar bodies with straight edges and on extrusions with circular or elliptical rims. Complete spheres scale into exact rational B-spline ellipsoids that support further scaling and boolean cuts. Unequal stretches retain native ellipses, including the rims of holes. The renderer picks these curves using a sampled spline.
+Translations, rotations and uniform scales update the native shape. Local transforms follow the accumulated object frame. Global transforms use the world axes. Independent axis scaling works on planar bodies with straight edges and on extrusions with circular or elliptical rims. Revolved rings and chamfered cylinders also support independent axial and radial scales when the rims remain circular and coaxial. Complete spheres scale into exact rational B-spline ellipsoids that support further scaling and boolean cuts. Unequal stretches retain native ellipses, including the rims of holes. The renderer picks these curves using a sampled spline.
 
 `edgeId` and `faceId` use zero-based indices within the selected body’s exported topology. The order can change after an edit and can differ from the Zoo engine.
 
