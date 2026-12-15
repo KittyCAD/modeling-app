@@ -721,9 +721,12 @@ function expectClosedTopology(
     const edge = brep.edges[index]
     const points = sampleEdge(edge, brep.curves3D[edge.curve[0]], brep.vertices)
     if (points instanceof Error) throw points
-    if (edge.closed)
+    if (edge.closed) {
       expect(points[0].distanceTo(points.at(-1)!)).toBeLessThan(1e-8)
-    else expect(points[0].distanceTo(points.at(-1)!)).toBeGreaterThan(0)
+      expect(points.some((point) => point.distanceTo(points[0]) > 1e-8)).toBe(
+        true
+      )
+    } else expect(points[0].distanceTo(points.at(-1)!)).toBeGreaterThan(0)
     const neighbors = brep.faces
       .filter((face) =>
         face.loops.some(([i]) => brep.loops[i].edges.some(([e]) => e === index))
@@ -2067,5 +2070,51 @@ byPoint = edgeId(boss, closestTo = [4mm,2mm,13mm])
       expect(point.z).toBeCloseTo(13)
       expect(Math.hypot(point.x - 4, point.y)).toBeCloseTo(2)
     }
+  }
+)
+
+it.skipIf(!corpus)(
+  'closes each tube manifold wall loop and preserves shared picks across split seams',
+  async () => {
+    const code = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples/tube-manifold/main.kcl'),
+      'utf8'
+    )
+    const result = await modelGeometry(code)
+    const brep =
+      result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+    expectClosedTopology(result, 39, 58)
+    for (const { edges } of brep.loops) {
+      for (const [i, [index, sign]] of edges.entries()) {
+        const edge = brep.edges[index]
+        if (edge.closed) {
+          expect(edges).toHaveLength(1)
+          continue
+        }
+        const [next, dir] = edges[(i + 1) % edges.length]
+        const successor = brep.edges[next]
+        expect(sign === 1 ? edge.end : edge.start).toBe(
+          dir === 1 ? successor.start : successor.end
+        )
+      }
+    }
+  }
+)
+
+it.skipIf(!corpus)(
+  'keeps a tangent contact inside the box wall out of its selectable boundaries',
+  async () => {
+    const result = await modelGeometry(
+      (await faceBox()) +
+        `
+toolSketch = sketch(on = offsetPlane(XY, offset = 2mm)) {
+  circle1 = circle(center = [8mm, 0mm], start = [11mm, 0mm])
+}
+tool = extrude(region(segments = [toolSketch.circle1]), length = 6mm)
+out = subtract(box, tools = [tool])
+`
+    )
+    expect(result.volume).toBeCloseTo(1000)
+    expectClosedTopology(result, 6, 12)
   }
 )

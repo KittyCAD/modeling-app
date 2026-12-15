@@ -100,7 +100,7 @@ export function createEdgeTopology(
         ...(closed ? { closed: true } : { start, end }),
         extras,
       })
-    } else {
+    } else if (curve.GetType() === oc.GeomAbs_CurveType.GeomAbs_Line) {
       curves3D.push({
         type: 'line',
         line: {
@@ -113,6 +113,56 @@ export function createEdgeTopology(
         t: [t[0] * 0.001, t[1] * 0.001],
         start,
         end,
+        extras,
+      })
+    } else {
+      // Cylinder intersections can return to the same vertex. A straight
+      // chord would collapse the entire pick to one point. Encode the OCCT
+      // samples as a clamped linear spline, one span per polyline segment.
+      const point = (u: number) => {
+        const p = curve.Value(u)
+        try {
+          return vector(p, 0.001)
+        } finally {
+          p.delete()
+        }
+      }
+      const controlPoints = [point(t[0])]
+      function span(
+        a: number,
+        b: number,
+        endPoint: KIITYCAD_GLTF_VERTEX,
+        depth: number
+      ) {
+        const from = controlPoints[controlPoints.length - 1]
+        const mid = (a + b) / 2
+        const p = point(mid)
+        // Match the renderer's 0.002 mm chord tolerance, with bounded subdivision.
+        const error = Math.hypot(
+          ...p.map((v, i) => v - (from[i] + endPoint[i]) / 2)
+        )
+        if (depth && error > 0.000002) {
+          span(a, mid, p, depth - 1)
+          span(mid, b, endPoint, depth - 1)
+        } else controlPoints.push(endPoint)
+      }
+      let a = t[0]
+      for (let i = 1; i <= 8; i++) {
+        const b = i === 8 ? t[1] : t[0] + ((t[1] - t[0]) * i) / 8
+        span(a, b, point(b), 7)
+        a = b
+      }
+      const count = controlPoints.length
+      const knots = controlPoints.map((_, i) => i)
+      const last = count - 1
+      curves3D.push({
+        type: 'nurbs',
+        nurbs: { order: 2, controlPoints, knotVector: [0, ...knots, last] },
+      })
+      edges.push({
+        curve: geometry,
+        t: [0, last],
+        ...(start === end ? { closed: true } : { start, end }),
         extras,
       })
     }
@@ -128,11 +178,31 @@ export function createEdgeTopology(
     const found = own(
       new oc.TopExp_Explorer(face, oc.TopAbs_ShapeEnum.TopAbs_EDGE)
     )
+    const seams: TopoDS_Edge[] = []
+    const boundary: TopoDS_Edge[] = []
     for (; found.More(); found.Next()) {
       const edge = own(oc.TopoDS.Edge(own(found.Current())))
-      // A seam appears twice on the periodic wall; only the two rims bound distinct faces.
-      if (oc.BRep_Tool.Degenerated(edge) || oc.BRep_Tool.IsClosed(edge, face))
+      // Internal and external edges can mark contact inside a face without bounding it.
+      if (
+        edge.Orientation() !== forward &&
+        edge.Orientation() !== oc.TopAbs_Orientation.TopAbs_REVERSED
+      )
         continue
+      if (oc.BRep_Tool.Degenerated(edge)) continue
+      // A cut can leave one side of a periodic seam on each of two faces.
+      // IsClosed detects both p-curves on the underlying surface even then.
+      // Only cancel opposite uses of the same edge within this face.
+      if (oc.BRep_Tool.IsClosed(edge, face)) {
+        const other = seams.findIndex(
+          (candidate) =>
+            candidate.IsSame(edge) &&
+            candidate.Orientation() !== edge.Orientation()
+        )
+        if (other < 0) seams.push(edge)
+        else seams.splice(other, 1)
+      } else boundary.push(edge)
+    }
+    for (const edge of boundary.concat(seams)) {
       const i = edgeIndex(edge)
       sides[i - firstEdge].push(id)
       uses.push([i, edge.Orientation() === forward ? 1 : -1])
