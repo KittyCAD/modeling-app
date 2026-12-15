@@ -71,3 +71,17 @@ KCL_CORPUS=/path/to/kcl-corpus npm run test:integration -- src/lib/openCascade/c
 ```
 
 The bench opens the corpus box and cylinder through the editor service. It parses the exported GLB, resolves face and edge UUIDs against the KCL artifact graph, checks the twelve box edges, both circular rims, the profile, height and triangle orientation, and repeats the checks after an unsaved edit changes the height to one inch. It also runs the sketch blocks without extrusion and checks the area of the selectable square and disk. The box tests apply a fillet, chamfer and shell separately and in sequence, then check volume, face picks and the two faces bordering each edge. The boolean tests run a 6 mm diameter cylinder through both caps of the 10 mm box. They check the cylindrical walls and rims, as well as picking when subtraction leaves four separate solids. The bench also revolves the corpus cone and sphere and checks the inch-based washer against its annular volume and four rims. Tests for intersecting circles and lines check region picking and extrusion. Inline KCL examples cover solid and surface operations, including an open line extruded into a sheet. The dodecahedron exercises cloning, rotation, independent axis scaling and eleven intersections. Other tests check a tagged chamfer on a clone, separate materials, pattern placement and selection. The fixtures were verified at corpus revision `b5bb9f0`.
+
+### Compare solid exports with Zoo
+
+Run `uv run scripts/compare_occt.py pairs.jsonl > geometry.csv`. Each line names two trusted glTF or GLB exports relative to the input file, plus each engine's native volume in cubic millimeters. Include the project path and baseline ID for traceability. Use the same fields on every line.
+
+```json
+{"path":"corpus/modeling-app-samples/box/main.kcl","baseline":"2026-05-29-zoo-cli-0.2.172","zoo":"zoo/box.gltf","occt":"occt/box.glb","zoo_mm3":1000,"occt_mm3":1000}
+```
+
+Pair only projects whose KCL files and project.toml match the Zoo manifest's source tree hash. Check the glTF checksum against the manifest before comparing. The script reads local exports and assumes the inputs have already passed these checks.
+
+The comparison keeps world placement and converts glTF meters to millimeters. It samples 16,384 points by triangle area on each surface and measures each point against the other mesh. A high `zoo_unmatched` fraction suggests missing geometry. A high `occt_unmatched` fraction suggests extra geometry. A match requires at most 1% unmatched in each direction, area and volume within 1% of Zoo, and all six bounds within the distance tolerance. That tolerance is the larger of 0.1 mm and 0.1% of the Zoo bounding box diagonal. The command exits with status 1 if any pair differs.
+
+Small details can escape sampling, and tessellation can cause differences on curved surfaces. Inspect flagged pairs before assigning a modeling bug. Run the synthetic checks with `uv run --with numpy --with trimesh --with libigl python scripts/test_compare_occt.py`.
