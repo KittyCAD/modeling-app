@@ -1,3 +1,4 @@
+import { canUseCommandDuringZooKeeper } from '@src/lib/zookeeper/commandAvailability'
 import { useProjectEditingLocked } from '@src/lib/zookeeper/useProjectEditingLocked'
 import { Dialog, Popover } from '@headlessui/react'
 import CommandBarArgument from '@src/components/CommandBar/CommandBarArgument'
@@ -32,9 +33,6 @@ export const CommandBar = () => {
   const commandScopes = registry.optional(commandScopeService)
   const commandBarState = cmd.useState()
   const isCommandBarOpen = !commandBarState.matches('Closed')
-  useEffect(() => {
-    if (editingLocked && isCommandBarOpen) cmd.send({ type: 'Close' })
-  }, [cmd, editingLocked, isCommandBarOpen])
   const [modalCommandBarHost, setModalCommandBarHost] =
     useState<HTMLElement | null>(null)
   const [commandPaletteSession, setCommandPaletteSession] = useState(() => ({
@@ -67,6 +65,12 @@ export const CommandBar = () => {
       reviewValidationDetails,
     },
   } = commandBarState
+  const selectedCommandBlocked =
+    selectedCommand &&
+    !canUseCommandDuringZooKeeper(selectedCommand, editingLocked)
+  useEffect(() => {
+    if (selectedCommandBlocked) cmd.send({ type: 'Close' })
+  }, [cmd, selectedCommandBlocked])
   const isPaletteVisible =
     isCommandBarOpen && !isModelingDialogCommand(selectedCommand)
   const wasPaletteVisible = useRef(isPaletteVisible)
@@ -178,7 +182,7 @@ export const CommandBar = () => {
     }
   }
 
-  if (!isPaletteVisible || editingLocked) return null
+  if (!isPaletteVisible || selectedCommandBlocked) return null
 
   const commandBar = (
     <WrapperComponent
@@ -208,6 +212,7 @@ export const CommandBar = () => {
           <CommandComboBox
             options={commands.filter(
               (command: Command) =>
+                canUseCommandDuringZooKeeper(command, editingLocked) &&
                 isCommandVisibleInSearch(command) &&
                 isCommandSearchable(command, effectiveCommandScopes)
             )}

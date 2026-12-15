@@ -137,12 +137,12 @@ export const ModelingMachineProvider = ({
     toolbarModeNameToKeymapScope[toolbarConfigurationName]
   const keymap = registry.required(keymapService)
   useEffect(() => {
-    if (editingLocked) return
+    if (editingLocked && toolbarConfigurationName !== 'modeling') return
     keymap.applyScope(toolbarModeKeymapScope)
     return () => {
       keymap.removeScope(toolbarModeKeymapScope)
     }
-  }, [keymap, toolbarModeKeymapScope, editingLocked])
+  }, [keymap, toolbarModeKeymapScope, toolbarConfigurationName, editingLocked])
 
   // Assumes all commands are network commands
   useSketchModeMenuEnableDisable(

@@ -11,6 +11,63 @@ import type { CommandBarContext } from '@src/machines/commandBarMachine'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 
 describe('commandBarMachine', () => {
+  it('blocks editing commands through shortcuts and at submission during ZooKeeper', async () => {
+    let editingLocked = false
+    const rename = {
+      scopes: GLOBAL_COMMAND_SCOPES,
+      groupId: 'project',
+      name: 'rename',
+      needsReview: true,
+      args: { name: { inputType: 'text', required: true } },
+      onSubmit: vi.fn(),
+    } satisfies Command
+    const resetLayout = {
+      scopes: GLOBAL_COMMAND_SCOPES,
+      groupId: 'application',
+      name: 'reset-layout',
+      needsReview: false,
+      onSubmit: vi.fn(),
+    } satisfies Command
+    const actor = createActor(commandBarMachine, {
+      input: {
+        commands: [rename, resetLayout],
+        isProjectEditingLocked: () => editingLocked,
+        wasmInstancePromise: Promise.resolve({} as ModuleType),
+        machineManager: {} as MachineManager,
+      },
+    }).start()
+    try {
+      const renameShortcut = {
+        type: 'Find and select command',
+        data: { groupId: rename.groupId, name: rename.name },
+      } as const
+      actor.send(renameShortcut)
+      actor.send({ type: 'Submit argument', data: { name: 'new name' } })
+      await vi.waitFor(() =>
+        expect(actor.getSnapshot().matches('Review')).toBe(true)
+      )
+
+      editingLocked = true
+      actor.send({
+        type: 'Submit command',
+        output: { argumentsToSubmit: { name: 'new name' } },
+      })
+      expect(rename.onSubmit).not.toHaveBeenCalled()
+      actor.send(renameShortcut)
+      expect(actor.getSnapshot().matches('Closed')).toBe(true)
+      actor.send({ type: 'Open' })
+      actor.send({ type: 'Select command', data: { command: rename } })
+      expect(actor.getSnapshot().matches('Selecting command')).toBe(true)
+      actor.send({
+        type: 'Find and select command',
+        data: { groupId: resetLayout.groupId, name: resetLayout.name },
+      })
+      expect(resetLayout.onSubmit).toHaveBeenCalledOnce()
+    } finally {
+      actor.stop()
+    }
+  })
+
   it.each([false, true])(
     'keeps invalid GDT text at the input step and accepts a corrected value (prefilled: %s)',
     async (prefilled) => {

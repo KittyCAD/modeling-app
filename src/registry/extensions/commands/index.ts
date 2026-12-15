@@ -1,3 +1,4 @@
+import { isZooKeeperEditingLocked } from '@src/lib/zookeeper/zookeeperPromptState'
 import { createContextualCommands } from '@src/lib/commands/contextual'
 import { effect, untracked } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
@@ -44,10 +45,16 @@ export const createCommandsExtension = (
     dependencies: {
       commands: commandsObservations,
       machines,
+      projectSession: projectSessionObservations,
       wasm: wasmObservations,
     },
     key: 'commands-extension',
-    create: ({ commands: commandsInputs, machines, wasm: wasmInputs }) => {
+    create: ({
+      commands: commandsInputs,
+      machines,
+      projectSession,
+      wasm: wasmInputs,
+    }) => {
       const commandsSignal = commandsInputs.commandsFacet
       const contextual = createContextualCommands()
       let ownedScopes: readonly string[] = []
@@ -95,6 +102,13 @@ export const createCommandsExtension = (
         commandBarActor = createActor(commandBarMachine, {
           input: {
             commands: [],
+            isProjectEditingLocked: () =>
+              isZooKeeperEditingLocked(
+                projectSession.projectSession.current
+                  .peek()
+                  ?.project.peek()
+                  ?.projectIORefSignal.peek().path
+              ),
             wasmInstancePromise: wasmPromise,
             machineManager,
           },

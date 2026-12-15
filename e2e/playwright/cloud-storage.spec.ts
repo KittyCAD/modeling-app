@@ -1453,25 +1453,24 @@ test(
     await expect(banner).toBeVisible()
     await banner.click()
     await page.keyboard.press('ControlOrMeta+k')
+    const commandSearch = page.getByTestId('cmd-bar-search')
+    await commandSearch.fill('Top view')
+    const topView = page.getByRole('option', { name: /Top view/ })
+    await expect(topView).toBeVisible()
+    await topView.click()
+    await expect(commandSearch).toBeHidden()
+
+    await page.keyboard.press('ControlOrMeta+k')
+    await commandSearch.fill('Switch Environments')
+    const switchEnvironments = page.getByRole('option', {
+      name: /Switch Environments/,
+    })
+    await expect(switchEnvironments).toHaveCount(0)
     finish()
     await expect(banner).toBeHidden()
     await expect(picker).toBeEnabled()
     await expect(page.getByTestId('units-menu')).toBeEnabled()
-    await expect
-      .poll(() =>
-        page.evaluate(() =>
-          window.app.commands.actor.getSnapshot().matches('Closed')
-        )
-      )
-      .toBe(true)
-    await page.keyboard.press('ControlOrMeta+k')
-    await expect
-      .poll(() =>
-        page.evaluate(() =>
-          window.app.commands.actor.getSnapshot().matches('Selecting command')
-        )
-      )
-      .toBe(true)
+    await expect(switchEnvironments).toBeVisible()
     await page.keyboard.press('Escape')
     await page
       .getByTestId('ml-ephant-conversation-input')
