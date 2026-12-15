@@ -8,7 +8,8 @@ import {
   within,
 } from '@testing-library/react'
 import { Suspense, type ComponentType } from 'react'
-import { MemoryRouter } from 'react-router-dom'
+import { MemoryRouter, useLocation } from 'react-router-dom'
+import { getFileRoute } from '@src/lib/paths'
 import { createActor } from 'xstate'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 
@@ -115,7 +116,8 @@ async function setup() {
   const scopes = signal(DEFAULT_COMMAND_SCOPES)
   const app = {
     settings,
-    layout: {},
+    project: { executingPath: '/project/main.kcl' },
+    layout: { openPane: vi.fn() },
     commands: {
       actor: input.commandBarActor,
       send: (event: Parameters<typeof input.commandBarActor.send>[0]) =>
@@ -195,4 +197,51 @@ it('does not invent a Feature Tree shortcut when no keymap service is installed'
   expect(execute.querySelector('kbd')).toBeNull()
   fireEvent.click(execute)
   expect(environment.execute).toHaveBeenCalledOnce()
+})
+
+it('opens an imported module at the beginning of its own file', async () => {
+  environment = await setup()
+  const model = environment.input.kclManager
+  model.hasEditsSinceLastExecutionSignal.value = false
+  const path = '/project/bracket.kcl'
+  model.execStateSignal.value = {
+    ...model.execState,
+    filenames: {
+      1: { type: 'Local', value: path, original_import_path: null },
+    },
+    operations: {
+      map: {
+        0: [
+          {
+            type: 'ModuleInstance',
+            name: 'bracket',
+            moduleId: 1,
+            nodePath: { steps: [] },
+            sourceRange: [120, 145, 0],
+          },
+        ],
+      },
+    },
+  }
+  function PaneWithLocation() {
+    const { pathname } = useLocation()
+    return (
+      <>
+        <output>{pathname}</output>
+        <FeatureTreePaneContents />
+      </>
+    )
+  }
+  await show(PaneWithLocation)
+  const row = screen.getByText('bracket').closest('button')
+  if (!row) throw new Error('Missing imported module row')
+  fireEvent.contextMenu(row)
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'View KCL source code' })
+  )
+  expect(await screen.findByText(getFileRoute(path))).toBeVisible()
+  expect(model.pendingFeatureTreeSourceSelection).toEqual({
+    path,
+    range: [0, 0, 1],
+  })
 })

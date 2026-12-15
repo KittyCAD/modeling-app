@@ -73,10 +73,8 @@ describe('imported feature tree menus', () => {
     expect(source).toBeEnabled()
     expect(within(menu).getAllByRole('button')).toHaveLength(1)
     fireEvent.click(source)
-    expect(revealSource).toHaveBeenCalledWith({
-      moduleId: 1,
-      localRange: item.type === 'ModuleInstance' ? [0, 0, 1] : [0, 10, 1],
-      importedRange: item.type === 'ModuleInstance' ? [0, 10, 0] : [0, 10, 1],
-    })
+    expect(revealSource).toHaveBeenCalledWith(
+      item.type === 'ModuleInstance' ? [0, 0, 1] : [0, 10, 1]
+    )
   })
 })

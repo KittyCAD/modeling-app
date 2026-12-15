@@ -3,6 +3,7 @@ import {
   buildOperationTree,
   getFeatureTreeSketchSelectionContext,
   getFeatureTreeValueDetail,
+  getImportedFeatureTreeSourcePath,
   namedViewTooltipText,
   supportsZ0006AutoFixBeforeFeatureTreeEdit,
 } from '@src/lib/featureTree/FeatureTreePane'
@@ -11,6 +12,24 @@ import { defaultNodePath, type OperationsByModule } from '@src/lang/wasm'
 import { describe, expect, it } from 'vitest'
 
 describe('FeatureTreePane', () => {
+  describe('View KCL source code', () => {
+    it.each([
+      ['', null],
+      ['/project/main.kcl', null],
+      ['/project/parts/bracket.kcl', '/project/parts/bracket.kcl'],
+    ])(
+      'only opens another file for a nonempty, different path (%j)',
+      (value, expected) => {
+        expect(
+          getImportedFeatureTreeSourcePath(
+            { type: 'Local', value, original_import_path: null },
+            '/project/main.kcl'
+          )
+        ).toBe(expected)
+      }
+    )
+  })
+
   describe('getFeatureTreeSketchSelectionContext', () => {
     function modelingActor(liveSketchNoFace: boolean) {
       // Only the snapshot fields read by this helper are needed in the fixture.

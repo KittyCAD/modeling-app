@@ -1,3 +1,5 @@
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import type { ModulePath } from '@rust/kcl-lib/bindings/ModulePath'
 import type { Diagnostic } from '@codemirror/lint'
 import type { EditorSelection } from '@codemirror/state'
 import type { Operation, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
@@ -96,15 +98,9 @@ import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: feature-tree file opening (useNavigate).
 import { useNavigate } from 'react-router-dom'
 
-interface FeatureTreeSourceTarget {
-  moduleId: number
-  localRange: SourceRange
-  importedRange: SourceRange
-}
-
 interface FeatureTreeRowHost {
-  fileOperations: Parameters<typeof exportSketchToDxf>[1]['fileOperations']
-  revealSource: (target: FeatureTreeSourceTarget) => Promise<void>
+  fileOperations: FileOperationsRegistryService
+  revealSource: (range: SourceRange) => Promise<void>
 }
 
 type Singletons = ReturnType<typeof useSingletons>
@@ -166,6 +162,19 @@ export function supportsZ0006AutoFixBeforeFeatureTreeEdit(
     operation.type === 'StdLibCall' &&
     Z0006_AUTO_FIX_BEFORE_EDIT_OPERATION_NAMES.has(operation.name)
   )
+}
+
+export function getImportedFeatureTreeSourcePath(
+  module: ModulePath | undefined,
+  executingPath: string | null | undefined
+): string | null {
+  if (
+    module?.type !== 'Local' ||
+    !module.value ||
+    module.value === executingPath
+  )
+    return null
+  return module.value
 }
 
 export function FeatureTreePane(props: AreaTypeComponentProps) {
@@ -245,22 +254,23 @@ export const FeatureTreePaneContents = memo(() => {
 
   const project = app.project
   const revealSource = useCallback<FeatureTreeRowHost['revealSource']>(
-    async ({ moduleId, localRange, importedRange }) => {
-      const target = kclManager.execState.filenames[moduleId]
-      layout.openPane(DefaultLayoutPaneID.Code)
-      if (
-        target?.type === 'Local' &&
+    async (range) => {
+      const importedPath =
         project &&
-        project.executingPath !== target.value
-      ) {
+        getImportedFeatureTreeSourcePath(
+          kclManager.execState.filenames[range[2]],
+          project.executingPath
+        )
+      layout.openPane(DefaultLayoutPaneID.Code)
+      if (importedPath != null) {
         kclManager.pendingFeatureTreeSourceSelection = {
-          path: target.value,
-          range: importedRange,
+          path: importedPath,
+          range,
         }
-        await navigate(getFileRoute(target.value))
+        await navigate(getFileRoute(importedPath))
         return
       }
-      selectOperation(localRange)
+      selectOperation(range)
     },
     [kclManager, layout, navigate, project, selectOperation]
   )
@@ -1107,20 +1117,12 @@ export const OperationItem = ({
         return
       }
 
-      const targetModuleId =
-        item.type === 'ModuleInstance'
-          ? item.moduleId
-          : (providedSourceRange?.[2] ?? item.sourceRange[2])
-      const moduleStartRange: SourceRange = [0, 0, targetModuleId]
-      await revealSource({
-        moduleId: targetModuleId,
-        localRange:
-          providedSourceRange ??
+      await revealSource(
+        providedSourceRange ??
           (item.type === 'ModuleInstance'
-            ? moduleStartRange
-            : item.sourceRange),
-        importedRange: providedSourceRange ?? item.sourceRange,
-      })
+            ? [0, 0, item.moduleId]
+            : item.sourceRange)
+      )
     },
     [item, revealSource]
   )
