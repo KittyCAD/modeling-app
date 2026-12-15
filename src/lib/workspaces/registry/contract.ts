@@ -1,3 +1,4 @@
+import type { createTabActions } from '@src/lib/workspaces/tabActions'
 import { contract, Facet, service } from 'plankton'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import type {
@@ -65,8 +66,9 @@ export const {
     'workspaces.controls',
     (values) => values
   ),
-  workspaceTabsService:
-    service<ReturnType<typeof createWorkspaceTabs>>('workspaces.tabs'),
+  workspaceTabsService: service<
+    ReturnType<typeof createWorkspaceTabs> & ReturnType<typeof createTabActions>
+  >('workspaces.tabs'),
   workspaceDefinitionsFacet: new Facet<
     WorkspaceCandidate,
     readonly WorkspaceCandidate[]

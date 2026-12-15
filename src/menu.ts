@@ -159,16 +159,16 @@ export function buildAndSetMenuForModelingPage(
 export function buildAndSetMenuForProjectPage(
   mainWindow: BrowserWindow,
   actions: FileMenuActions,
-  history: 'native' | 'editor' = 'native'
+  mode: 'native' | 'workspace' | 'editor' = 'native'
 ): Electron.Menu {
   const template = [
     // Expand empty elements for environments that are not Mac
     ...appMenuMacOnly(),
-    projectFileRole(mainWindow, actions),
-    history === 'editor'
+    projectFileRole(mainWindow, actions, mode !== 'native'),
+    mode === 'editor'
       ? editorEditRole(mainWindow)
       : projectEditRole(mainWindow),
-    projectViewRole(mainWindow),
+    projectViewRole(mainWindow, mode !== 'native'),
     // Help role is the same for all pages
     helpRole(mainWindow),
   ]

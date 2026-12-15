@@ -302,3 +302,46 @@ it('shares the scene policy across Home and two openings until the last claim cl
   tabs.dispose()
   projects.suspend()
 })
+
+it('rebinds the chosen Home in place and protects its project when Back revisits the library', () => {
+  const tabs = createWorkspaceTabs()
+  const projects = createProjectSessionService({
+    readFile: vi.fn(),
+    writeFile: vi.fn(),
+  })
+  tabs.visitHome('/library/first', 'home', 'entry')
+  tabs.visitHome('/library/second', 'home:second')
+  tabs.visitHome('/library/first', 'home', 'entry')
+  const opening = projects.openProject({
+    contents: { name: 'Part', path: '/part', children: [] },
+    metadata: { title: 'Part', readWriteAccess: true },
+  })
+  const file = {
+    scope: 'file' as const,
+    file: {
+      project: { kind: 'local' as const, path: '/part' },
+      path: 'main.kcl',
+    },
+  }
+  tabs.visitProject(
+    file,
+    opening,
+    projects.retain,
+    'modeling',
+    tabs.activeId.peek()
+  )
+  expect(tabs.items.peek()).toMatchObject([
+    { id: 'home', scope: 'file', file: 'main.kcl' },
+    { id: 'home:second', href: '/library/second' },
+  ])
+  projects.suspend()
+  tabs.visitHome('/library/first', 'home', 'entry')
+  expect(opening.signal.aborted).toBe(false)
+  expect(tabs.items.peek()).toMatchObject([
+    { scope: 'file', opening },
+    { scope: 'global', href: '/library/second' },
+    { scope: 'global', href: '/library/first' },
+  ])
+  tabs.dispose()
+  expect(opening.signal.aborted).toBe(true)
+})

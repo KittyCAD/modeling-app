@@ -577,13 +577,13 @@ const Home = () => {
   useEffect(() => {
     if (window.electron) {
       window.electron
-        .createHomePageMenu()
+        .createHomePageMenu(projectShellEnabled)
         .then(() => {
           setNativeFileMenuCreated(true)
         })
         .catch(reportRejection)
     }
-  }, [])
+  }, [projectShellEnabled])
   useEffect(() => {
     billing.send({
       type: BillingTransition.Update,

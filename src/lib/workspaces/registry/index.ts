@@ -1,3 +1,16 @@
+import {
+  createTabActions,
+  showsWorkspaceTabs,
+} from '@src/lib/workspaces/tabActions'
+import { observeService } from '@src/registry/inputs'
+import { routerService } from '@src/registry/contracts/router'
+import { editorsService } from '@src/lib/editors/registry/contract'
+import { editorSaveService } from '@src/lib/save/registry/contract'
+import {
+  commandsFacet,
+  GLOBAL_COMMAND_SCOPES,
+} from '@src/registry/contracts/commands'
+import { provideKeymapItem } from '@src/registry/contracts/keymap'
 import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
 import { WorkspacePicker } from '@src/lib/workspaces/WorkspacePicker'
 import { builtInAreas } from '@src/lib/workspaces/registry/areas'
@@ -138,10 +151,59 @@ export default withProjectShellFeature(
         createElement(Suspense, { fallback: null }, createElement(Tabs)),
     })),
     factory({
-      create: () => {
-        const tabs = createWorkspaceTabs()
+      dependencies: {
+        router: observeService(routerService),
+        editors: observeService(editorsService),
+        save: observeService(editorSaveService),
+      },
+      create: ({ router, editors, save }) => {
+        const store = createWorkspaceTabs()
+        const actions = createTabActions(
+          store,
+          () => router.current.value,
+          () => editors.current.value,
+          () => save.current.value
+        )
+        const tabs = Object.assign(store, actions)
+        const commands = (
+          [
+            ['newTab', 'New Tab', 'mod+t'],
+            ['closeTab', 'Close Tab', 'mod+w'],
+            ['closeAll', 'Close All Tabs', 'mod+shift+w'],
+          ] as const
+        ).flatMap(([action, title, chord]) => {
+          const id = 'workspaces.' + action
+          return [
+            provideKeymapItem({
+              id,
+              command: id,
+              title,
+              source: 'Tabs',
+              keystrokes: [chord],
+            }),
+            contribute(commandsFacet, () => {
+              if (
+                !showsWorkspaceTabs(
+                  router.current.value?.location.value.pathname
+                )
+              )
+                return undefined
+              return {
+                id,
+                name: action,
+                displayName: title,
+                groupId: 'workspaces',
+                description: title,
+                scopes: GLOBAL_COMMAND_SCOPES,
+                needsReview: false,
+                disabled: action !== 'newTab' && !tabs.items.value.length,
+                onSubmit: () => actions[action](),
+              }
+            }),
+          ]
+        })
         return {
-          items: [provide(workspaceTabsService, tabs)],
+          items: [provide(workspaceTabsService, tabs), ...commands],
           dispose: tabs.dispose,
         }
       },

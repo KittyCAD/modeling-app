@@ -1,3 +1,7 @@
+import {
+  keymapFacet,
+  matchKeymapKeystrokes,
+} from '@src/registry/contracts/keymap'
 import { HomeWorkspace } from '@src/lib/workspaces/WorkspaceHost'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import '@src/lib/projectSession/next/testFeature'
@@ -9,6 +13,7 @@ import workspaces from '@src/lib/workspaces/registry'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
 import {
+  commandsFacet,
   commandSystemService,
   type CommandSystemService,
 } from '@src/registry/contracts/commands'
@@ -699,7 +704,22 @@ describe('project screen', () => {
         fireEvent.click(strip.getByRole('button', { name }))
       })
     }
-    await click('New Home tab')
+    async function shortcut(chord: string) {
+      const match = matchKeymapKeystrokes(
+        services.get(keymapFacet),
+        [],
+        [chord]
+      )
+      if (match.type !== 'full') throw new Error('Missing shortcut ' + chord)
+      const command = services
+        .get(commandsFacet)
+        .find((item) => item.id === match.item.command)
+      if (!command?.onSubmit) throw new Error('Missing command for ' + chord)
+      await act(async () => {
+        await command.onSubmit?.({})
+      })
+    }
+    await shortcut('mod+t')
     expect(homes()).toHaveLength(2)
     expect(homes()[1]).toHaveAttribute('aria-current', 'page')
     await act(() => router.navigate(-1))
@@ -713,13 +733,16 @@ describe('project screen', () => {
     })
     expect(homes()).toHaveLength(1)
     expect(homes()[0]).toHaveAttribute('aria-current', 'page')
-    await click('Close Home tab')
+    await shortcut('mod+w')
     expect(homes()).toHaveLength(0)
     expect(screen.queryByText('Project browser')).not.toBeInTheDocument()
     await click('New Home tab')
     expect(screen.getByText('Project browser')).toBeVisible()
     await click('New Home tab')
-    await click('Close all tabs')
+    expect(
+      strip.queryByRole('button', { name: 'Close all tabs' })
+    ).not.toBeInTheDocument()
+    await shortcut('mod+shift+w')
     expect(homes()).toHaveLength(0)
     expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
     router.dispose()

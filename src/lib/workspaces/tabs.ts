@@ -205,25 +205,35 @@ export function createWorkspaceTabs() {
       activeId.value = undefined
     },
     visitHome(href: string, requestedId?: string, locationKey?: string) {
-      const existing = items
-        .peek()
-        .find((tab) => tab.id === activeId.peek() && tab.scope === 'global')
-      const id =
-        requestedId?.startsWith('home:') || requestedId === 'home'
+      const current = items.peek()
+      const entry = locationKey ? homeEntries.get(locationKey) : undefined
+      const requested =
+        requestedId === 'home' || requestedId?.startsWith('home:')
           ? requestedId
-          : ((locationKey ? homeEntries.get(locationKey) : undefined) ??
-            existing?.id ??
-            items.peek().find((tab) => tab.scope === 'global')?.id ??
-            'home')
-      if (locationKey && !requestedId) homeEntries.set(locationKey, id)
-      const previous = items.peek().find((tab) => tab.id === id)
-      const next =
+          : undefined
+      const candidate =
+        entry ??
+        requested ??
+        current.find(
+          (tab) => tab.id === activeId.peek() && tab.scope === 'global'
+        )?.id ??
+        current.find((tab) => tab.scope === 'global')?.id ??
+        'home'
+      const previous = current.find((tab) => tab.id === candidate)
+      // Back may point at a Home now occupied by a project. Keep its claim
+      // and leave any other Home tabs at their own library destinations.
+      const id =
+        previous && previous.scope !== 'global'
+          ? 'home:' + crypto.randomUUID()
+          : candidate
+      if (locationKey && id !== requested) homeEntries.set(locationKey, id)
+      const destination =
         previous?.scope === 'global' ? { ...previous, href } : homeTab(id, href)
       // A reload can land on a second Home's history entry. Adopt its ID
       // before publishing the initial strip.
       if (!activeId.peek() && items.peek()[0] === initialHome)
-        items.value = [next]
-      activate(next)
+        items.value = [destination]
+      activate(destination)
     },
     visitProject(
       binding: ProjectBinding,
@@ -239,8 +249,7 @@ export function createWorkspaceTabs() {
       const file = binding.scope === 'file' ? binding.file.path : undefined
       const id =
         previousTab &&
-        previousTab.scope !== 'global' &&
-        previousTab.opening === opening
+        (previousTab.scope === 'global' || previousTab.opening === opening)
           ? previousTab.id
           : previousTabId?.startsWith('file-tab:')
             ? previousTabId

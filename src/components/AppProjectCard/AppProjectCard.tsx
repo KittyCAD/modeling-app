@@ -1,5 +1,10 @@
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
-import { recentProjectHref } from '@src/lib/workspaces/tabs'
+import {
+  recentProjectHref,
+  workspaceTabHistory,
+  newWorkspaceTabHistory,
+} from '@src/lib/workspaces/tabs'
 import { getFileRoute } from '@src/lib/paths'
 import {
   type ProjectCardClassNames,
@@ -484,9 +489,11 @@ function AppProjectCard({
   )
 
   function openProject({
+    newTab,
     message,
     conversationId,
   }: {
+    newTab?: boolean
     message?: string
     conversationId?: string
   }) {
@@ -494,7 +501,14 @@ function AppProjectCard({
     setIsOpening(true)
     void (async () => {
       if (workspaceHref && !message && !conversationId) {
-        await navigate(workspaceHref)
+        const id = app.registry.optional(workspaceTabsService)?.activeId.peek()
+        await navigate(workspaceHref, {
+          state: newTab
+            ? newWorkspaceTabHistory
+            : id
+              ? workspaceTabHistory(id)
+              : undefined,
+        })
         return
       }
       const result = await projectActions.open(project)
@@ -699,7 +713,7 @@ function AppProjectCard({
       dialogs={dialogs}
       onOpen={(event) => {
         event.preventDefault()
-        openProject({})
+        openProject({ newTab: event.metaKey || event.ctrlKey })
       }}
       renderOpenLink={({ href: _href, children, ...linkProps }) => (
         <Link
