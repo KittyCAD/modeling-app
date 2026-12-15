@@ -10,7 +10,6 @@ export {
   getFeatureTreeValueDetail,
 } from '@src/lib/kcl/featureTree/FeatureTreeRows'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
-import type { ModulePath } from '@rust/kcl-lib/bindings/ModulePath'
 import { ParseFailureNotice } from '@src/lib/kcl/featureTree/ParseFailureNotice'
 import type { EditorSelection } from '@codemirror/state'
 import type { Operation, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
@@ -161,19 +160,6 @@ export function supportsZ0006AutoFixBeforeFeatureTreeEdit(
   )
 }
 
-export function getImportedFeatureTreeSourcePath(
-  module: ModulePath | undefined,
-  executingPath: string | null | undefined
-): string | null {
-  if (
-    module?.type !== 'Local' ||
-    !module.value ||
-    module.value === executingPath
-  )
-    return null
-  return module.value
-}
-
 export function FeatureTreePane(props: AreaTypeComponentProps) {
   return (
     <LayoutPanel
@@ -251,21 +237,20 @@ export const FeatureTreePaneContents = memo(() => {
   const project = app.project
   const revealSource = useCallback<FeatureTreeRowHost['revealSource']>(
     async (range) => {
-      const importedPath =
-        project &&
-        getImportedFeatureTreeSourcePath(
-          kclManager.execState.filenames[range[2]],
-          project.executingPath
-        )
+      const target = kclManager.execState.filenames[range[2]]
       layout.openPane(DefaultLayoutPaneID.Code)
-      if (importedPath != null) {
+      if (
+        target?.type === 'Local' &&
+        project &&
+        project.executingPath !== target.value
+      ) {
         const router = registry.optional(routerService)
         if (!router?.isReady.peek()) return
         kclManager.pendingFeatureTreeSourceSelection = {
-          path: importedPath,
+          path: target.value,
           range,
         }
-        await router.navigate(getFileRoute(importedPath))
+        await router.navigate(getFileRoute(target.value))
         return
       }
       selectOperation(range)
