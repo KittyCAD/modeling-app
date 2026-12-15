@@ -76,6 +76,7 @@ describe('deleteSelectionPromise', () => {
         type: 'sketchBlock',
         id: 'imported-sketch',
         sketchId: 1,
+        visualEditingDisabled: false,
         codeRef: { ...codeRef, nodePath },
       }
       world.kclManager.ast = ast
@@ -140,6 +141,7 @@ s = sketch(on = XY) {
               type,
               id: 'local-sketch',
               sketchId: 3,
+              visualEditingDisabled: false,
               codeRef: { ...codeRef, nodePath },
             }
           : {

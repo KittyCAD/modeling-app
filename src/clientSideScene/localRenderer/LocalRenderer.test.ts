@@ -169,7 +169,9 @@ function fixture(
   claimInitialCameraFrame?: () => boolean
 ) {
   const manager = Object.assign(new EventTarget(), {
-    artifactGraph: new Map([['triangle', { type: 'sweep' }]]),
+    artifactGraph: new Map([
+      ['triangle', { type: 'sweep', surfaceIds: ['face', 'missing'] }],
+    ]),
     engineSceneGenerationSignal: signal(0),
     execState: { engineSceneGeneration: null, namedViews: null },
     isExecutingSignal: signal(false),
@@ -581,8 +583,32 @@ describe('local GLB loading', () => {
     f.state.loadedSceneGeneration = f.manager.engineSceneGenerationSignal.value
     f.state.rebuildSelectionTargets()
     f.picker.pick.mockResolvedValue({ target: face, stale: false })
-    return f
+    return { ...f, face }
   }
+
+  it('centers a selected sweep on its rendered faces before any body pick', async () => {
+    const f = selectionFixture()
+    f.face.geometry.setAttribute(
+      'position',
+      new Float32BufferAttribute([0, 0, 1, 1, 0, 1, 0, 1, 1], 3)
+    )
+    f.manager.engineCommandManager.sendSceneCommand.mockResolvedValue({
+      resp: {
+        type: 'modeling',
+        data: {
+          modeling_response: {
+            type: 'select_get',
+            data: { entity_ids: ['triangle'] },
+          },
+        },
+      },
+    })
+    await f.state.syncSelectionFromEngine()
+    expect(f.renderer.getSelectionBounds()?.getCenter(new Vector3())).toEqual(
+      new Vector3(500, -1000, 500)
+    )
+    f.renderer.dispose()
+  })
 
   it('ignores picks until the faces are merged', async () => {
     const f = selectionFixture()

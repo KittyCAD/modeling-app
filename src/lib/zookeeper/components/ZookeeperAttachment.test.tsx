@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
+import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { afterEach, describe, expect, test, vi } from 'vitest'
 
 describe('attachment preview dialogs', () => {
@@ -92,6 +93,55 @@ describe('attachment preview dialogs', () => {
       fireEvent.click(screen.getByRole('button', { name: file.name }))
       expect(await screen.findByRole('alert')).toHaveTextContent(
         'This file is binary or is not UTF-8 text.'
+      )
+    }
+  )
+
+  test.each(['thumbnail', 'enlarged'])(
+    'copies only the full-size PNG from the %s preview',
+    async (view) => {
+      const file = new File(['image'], 'photo.jpg', { type: 'image/jpeg' })
+      vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:photo')
+      const drawImage = vi.fn()
+      vi.spyOn(OffscreenCanvas.prototype, 'getContext').mockReturnValue({
+        drawImage,
+      } as unknown as OffscreenCanvasRenderingContext2D)
+      const encode = vi
+        .spyOn(OffscreenCanvas.prototype, 'convertToBlob')
+        .mockResolvedValue(new Blob(['pixels'], { type: 'image/png' }))
+      const write = vi.spyOn(navigator.clipboard, 'write').mockResolvedValue()
+      render(
+        <ZookeeperAttachment file={file} className="">
+          <ZookeeperAttachmentPreview file={file} />
+        </ZookeeperAttachment>
+      )
+
+      const thumbnail = screen.getByRole('img')
+      let dialog = null
+      if (view === 'enlarged') {
+        fireEvent.click(thumbnail)
+        dialog = await screen.findByRole('dialog', { name: 'Image preview' })
+      }
+      const image = dialog ? within(dialog).getByRole('img') : thumbnail
+      Object.defineProperties(image, {
+        naturalWidth: { value: 1200 },
+        naturalHeight: { value: 800 },
+      })
+      fireEvent.contextMenu(image)
+      expect(write).not.toHaveBeenCalled()
+      fireEvent.click(await screen.findByRole('button', { name: /Copy image/ }))
+
+      expect(drawImage).toHaveBeenCalledWith(image, 0, 0)
+      expect(encode.mock.contexts[0]).toMatchObject({
+        width: 1200,
+        height: 800,
+      })
+      const [item] = write.mock.calls[0][0]
+      expect(item.types).toEqual(['image/png'])
+      const png = await item.getType('image/png')
+      expect(await png.text()).toBe('pixels')
+      expect(screen.queryByRole('dialog', { name: 'Image preview' })).toBe(
+        dialog
       )
     }
   )

@@ -5,6 +5,7 @@ import {
   mockClientErrorReports,
   setup,
   waitForAppLoad,
+  waitForAuthentication,
   waitForWebKitBillingToSettle,
 } from '@e2e/playwright/lib/appSetup'
 import { PLAYWRIGHT_PROJECT_DIRECTORY } from '@e2e/playwright/storageStates'
@@ -30,6 +31,7 @@ for (const loadDelay of [0, 7_000]) {
       })
       await setup(context, page, testInfo)
       await page.goto('/')
+      await waitForAuthentication(page)
 
       // Avoid interrupting WebKit's in-flight billing request when onboarding
       // replaces the current document.

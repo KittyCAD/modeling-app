@@ -25,6 +25,11 @@ export interface ProjectExplorerRowContextMenuItem {
   disabled?:
     | boolean
     | ((context: ProjectExplorerRowContextMenuItemContext) => boolean)
+  disabledReason?:
+    | string
+    | ((
+        context: ProjectExplorerRowContextMenuItemContext
+      ) => string | undefined)
   isVisible?: (context: ProjectExplorerRowContextMenuItemContext) => boolean
   onSelect: (context: ProjectExplorerRowContextMenuItemContext) => void
 }

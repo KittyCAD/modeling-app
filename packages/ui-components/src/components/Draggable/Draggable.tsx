@@ -157,7 +157,7 @@ export function Draggable({
     (e) => {
       e.preventDefault()
 
-      if (!targetRef.current) {
+      if (!targetRef.current || dragCallback.current) {
         return
       }
 
