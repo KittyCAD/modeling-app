@@ -73,7 +73,7 @@ mod tests {
         let snippet = data.to_autocomplete_snippet();
         assert_eq!(
             snippet,
-            r#"patternCircular3d(instances = ${1:10}, axis = [${2:1}, ${3:0}, ${4:0}], center = [${5:0}, ${6:0}, ${7:0}])"#
+            r#"patternCircular3d(instances = ${1:4}, axis = [${2:0}, ${3:0}, ${4:1}], center = [${5:0}, ${6:0}, ${7:0}])"#
         );
     }
 
