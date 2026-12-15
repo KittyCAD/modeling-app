@@ -898,6 +898,7 @@ describe('ZookeeperConversation', () => {
         isLoading={true}
         onProcess={onProcess}
         localPilotEnabled={true}
+        localKclReadiness={{ status: 'ready' }}
         onReconnect={() => {}}
         onCancel={() => {}}
         needsReconnect={true}
@@ -935,6 +936,7 @@ describe('ZookeeperConversation', () => {
         isLoading={true}
         onProcess={onProcess}
         localPilotEnabled={true}
+        localKclReadiness={{ status: 'ready' }}
         hasLocalSelection={true}
         onReconnect={() => {}}
         onCancel={() => {}}
@@ -955,6 +957,54 @@ describe('ZookeeperConversation', () => {
     fireEvent.click(submit)
     expect(onProcess).toHaveBeenCalledWith(
       'Round this edge by 2 mm',
+      undefined,
+      []
+    )
+  })
+
+  test('shows model preparation and waits before sending a forced mini prompt', () => {
+    const onProcess = vi.fn()
+    const props: ZookeeperConversationProps = {
+      isLoading: false,
+      conversation: { exchanges: [] },
+      contexts: [],
+      onProcess,
+      onCancel: vi.fn(),
+      onReconnect: vi.fn(),
+      needsReconnect: false,
+      hasPromptCompleted: true,
+      isProcessing: false,
+      queue: [],
+      onRemoveFromQueue: vi.fn(),
+      onSteer: vi.fn(),
+      localPilotEnabled: true,
+      localKclReadiness: { status: 'loading', progress: 15 },
+    }
+    const { rerender } = render(<ZookeeperConversation {...props} />)
+    const input = screen.getByTestId('ml-ephant-conversation-input')
+    const submit = screen.getByTestId('ml-ephant-conversation-input-button')
+
+    fireEvent.change(input, {
+      target: { value: 'mini: Round this edge by 2 mm' },
+    })
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Preparing mini model 15%'
+    )
+    expect(submit).toBeDisabled()
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(onProcess).not.toHaveBeenCalled()
+
+    rerender(
+      <ZookeeperConversation
+        {...props}
+        localKclReadiness={{ status: 'ready' }}
+      />
+    )
+    expect(screen.getByRole('status')).toHaveTextContent('Mini ready')
+    expect(submit).toBeEnabled()
+    fireEvent.click(submit)
+    expect(onProcess).toHaveBeenCalledWith(
+      'mini: Round this edge by 2 mm',
       undefined,
       []
     )

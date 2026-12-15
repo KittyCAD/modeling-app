@@ -5,6 +5,7 @@ import {
 } from '@src/lib/constants'
 import { app } from '@src/lib/boot'
 import { isDesktop } from '@src/lib/isDesktop'
+import { localKclReadinessSignal } from '@src/lib/localKclReadiness'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { reportRejection } from '@src/lib/trap'
 import { ZookeeperConversation } from '@src/lib/zookeeper/components/ZookeeperConversation'
@@ -65,6 +66,7 @@ export const ZookeeperConversationPane = (props: {
   const localPilotEnabled =
     (import.meta.env.MODE === 'development' && isDesktop()) ||
     import.meta.env.VERCEL_ENV === 'preview'
+  const localKclReadiness = localKclReadinessSignal.value
   const hasLocalSelection =
     (props.selectionRanges?.graphSelections.length ?? 0) > 0 ||
     (props.selectionRanges?.otherSelections.length ?? 0) > 0
@@ -79,12 +81,19 @@ export const ZookeeperConversationPane = (props: {
     setLocalModelingState(undefined)
   }
 
+  function retryLocalModeling() {
+    void import('@src/lib/localKclEdit')
+      .then(({ preloadLocalKclModel }) => preloadLocalKclModel())
+      .catch(reportRejection)
+  }
+
   function processPrompt(
     prompt: string,
     mode: MlCopilotModeId | undefined,
     attachments: File[]
   ) {
     const route = routeZookeeperPrompt(prompt, localPilotEnabled, {
+      modelReady: localKclReadinessSignal.value.status === 'ready',
       hasSelection: hasLocalSelection,
       hasAttachments: attachments.length > 0,
     })
@@ -363,6 +372,8 @@ export const ZookeeperConversationPane = (props: {
       welcomeMessage={<ZookeeperConversationWelcome />}
       onProcess={processPrompt}
       localPilotEnabled={localPilotEnabled}
+      localKclReadiness={localKclReadiness}
+      onRetryLocalModeling={retryLocalModeling}
       hasLocalSelection={hasLocalSelection}
       localModelingState={localModelingState}
       onCancelLocalModeling={cancelLocalModeling}

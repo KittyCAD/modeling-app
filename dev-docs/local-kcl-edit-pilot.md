@@ -15,6 +15,16 @@ selection to references, validates the returned KCL, saves it, and executes
 the CAD scene. It does not classify a native command, fill a dialog, or run
 Fillet, Shell, or Extrude codemods on behalf of the model.
 
+In a preview or Desktop development build, Studio starts loading the model
+after sign-in, before the first local prompt. The Zookeeper panel shows
+preparation progress and `Mini ready` when Wllama has loaded it. An unprefixed
+candidate goes to Zookeeper until the model is ready; a forced `mini:` prompt
+waits for readiness. This moves the wait away from the first local request,
+but a fresh browser still needs to download the ~1.12 GB base model from
+Hugging Face. A Vercel deployment being ready does not put those weights in
+each user's browser. Wllama caches the base model for later visits when browser
+storage persists.
+
 The pilot covers one selected profile Extrude, one selected face Shell, or one
 selected edge Fillet with an explicit dimension and unit, plus Appearance on
 one selected body or a face of that body with one explicit color. The model
@@ -128,7 +138,8 @@ This remains a preview-only research path. To test the deployment from
 Vercel preview, select an edge, face, or sketch profile, and send a compatible
 request such as `Round these edges by 2 mm` or, with a face selected,
 `change the colour of this to white` in the Zookeeper panel. The first
-request downloads the model; subsequent requests reuse the browser cache.
+fresh browser visit starts loading the model after sign-in. Wait for `Mini
+ready` to test the local path; subsequent visits can reuse the browser cache.
 `Create a cylinder` goes directly to Zookeeper. A forced `mini:` request can
 still test local inference in isolation.
 

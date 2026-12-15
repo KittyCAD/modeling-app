@@ -23,6 +23,25 @@ import ModalContainer from 'react-modal-promise'
 
 /** Start the full application only after the browser handoff is resolved. */
 export function launchApp(root: Root) {
+  if (
+    (window.electron && import.meta.env.MODE === 'development') ||
+    import.meta.env.VERCEL_ENV === 'preview'
+  ) {
+    const preloadMini = () => {
+      void import('@src/lib/localKclEdit')
+        .then(({ preloadLocalKclModel }) => preloadLocalKclModel())
+        .catch(reportRejection)
+    }
+    if (app.auth.isLoggedIn.peek()) {
+      preloadMini()
+    } else {
+      const unsubscribe = app.auth.isLoggedIn.subscribe((loggedIn) => {
+        if (!loggedIn) return
+        unsubscribe()
+        preloadMini()
+      })
+    }
+  }
   initSingletonBehavior(app)
   if (window.electron) {
     initElectronBehavior(window.electron, app)

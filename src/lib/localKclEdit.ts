@@ -1,4 +1,7 @@
-import { generateLocalKclEdit } from '@src/lib/localModelingRuntime'
+import {
+  generateLocalKclEdit,
+  preloadLocalKclModel,
+} from '@src/lib/localModelingRuntime'
 import {
   isLocalKclColorCandidate,
   mentionsColor,
@@ -11,6 +14,8 @@ export type LocalKclEditResult =
   | { status: 'generated'; append: string }
   | { status: 'unsupported'; reason: string }
   | { status: 'unavailable'; reason: string }
+
+export { preloadLocalKclModel }
 
 const unsupportedReason =
   'The local model could not make one KCL edit from this request and selection.'

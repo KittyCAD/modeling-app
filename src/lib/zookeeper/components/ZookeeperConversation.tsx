@@ -11,6 +11,7 @@ import Tooltip from '@src/components/Tooltip'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { isImageMimetype } from '@src/lib/mimeTypes'
+import type { LocalKclReadiness } from '@src/lib/localKclReadiness'
 import { fileNameHasExtension, getEXTWithPeriod } from '@src/lib/paths'
 import { dataUrlToFile } from '@src/lib/screenshot'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
@@ -68,6 +69,8 @@ export interface ZookeeperConversationProps {
   localModelingState?: LocalModelingPanelState
   onCancelLocalModeling?: () => void
   localPilotEnabled?: boolean
+  localKclReadiness?: LocalKclReadiness
+  onRetryLocalModeling?: () => void
   hasLocalSelection?: boolean
   onCancel: () => void
   onReconnect: () => void
@@ -318,6 +321,7 @@ interface ZookeeperConversationInputProps {
   hasPromptCompleted: ZookeeperConversationProps['hasPromptCompleted']
   disabled?: boolean
   localPilotEnabled?: boolean
+  localKclReadiness?: LocalKclReadiness
   hasLocalSelection?: boolean
   needsReconnect: boolean
   defaultPrompt?: string
@@ -403,12 +407,15 @@ export const ZookeeperConversationInput = (
     }
   }, [modeOptions, mode, onMlCopilotModeChange, props.initialMlCopilotMode])
 
-  const canSubmit =
-    !props.disabled ||
+  const isMini =
     routeZookeeperPrompt(value, props.localPilotEnabled ?? false, {
+      modelReady: props.localKclReadiness?.status === 'ready',
       hasSelection: props.hasLocalSelection,
       hasAttachments: attachments.length > 0,
     }).route === 'mini'
+  const canSubmit = isMini
+    ? props.localKclReadiness?.status === 'ready'
+    : !props.disabled
 
   const onClick = () => {
     if (!canSubmit) return
@@ -1077,6 +1084,28 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               onCancel={props.onCancelLocalModeling}
             />
           )}
+          {props.localPilotEnabled && props.localKclReadiness && (
+            <div
+              className="border-t b-4 px-4 py-2 text-xs text-3"
+              role="status"
+            >
+              {props.localKclReadiness.status === 'ready'
+                ? 'Mini ready'
+                : props.localKclReadiness.status === 'loading'
+                  ? props.localKclReadiness.progress === undefined
+                    ? 'Preparing mini model...'
+                    : `Preparing mini model ${props.localKclReadiness.progress}%`
+                  : props.localKclReadiness.status === 'error'
+                    ? `Mini unavailable: ${props.localKclReadiness.reason}`
+                    : 'Preparing mini model...'}
+              {props.localKclReadiness.status === 'error' &&
+                props.onRetryLocalModeling && (
+                  <button type="button" onClick={props.onRetryLocalModeling}>
+                    Retry mini
+                  </button>
+                )}
+            </div>
+          )}
           {props.isLoadingAttachments ? (
             <div className="border-t b-4 px-4 py-2 bg-chalkboard-10 dark:bg-chalkboard-90 text-xs text-chalkboard-70 dark:text-chalkboard-30">
               Progressively loading attachments into context...
@@ -1090,6 +1119,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               needsReconnect={props.needsReconnect}
               onProcess={props.onProcess}
               localPilotEnabled={props.localPilotEnabled}
+              localKclReadiness={props.localKclReadiness}
               hasLocalSelection={props.hasLocalSelection}
               initialMlCopilotMode={props.initialMlCopilotMode}
               onMlCopilotModeChange={props.onMlCopilotModeChange}

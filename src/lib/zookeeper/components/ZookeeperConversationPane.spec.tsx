@@ -3,6 +3,7 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: observe query cleanup in the legacy prompt flow (useLocation).
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { localKclReadinessSignal } from '@src/lib/localKclReadiness'
 
 const conversationRender = vi.hoisted(() => vi.fn())
 const describeLocalKclSelection = vi.hoisted(() => vi.fn())
@@ -232,6 +233,7 @@ const LocationProbe = () => {
 }
 
 beforeEach(() => {
+  localKclReadinessSignal.value = { status: 'ready' }
   conversationRender.mockClear()
   describeLocalKclSelection
     .mockReset()
@@ -264,6 +266,45 @@ describe('ZookeeperConversationPane', () => {
       []
     )
     expect(suggestLocalKclEdit).not.toHaveBeenCalled()
+  })
+
+  test('sends compatible prompts to Zookeeper while mini is preparing', () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      localKclReadinessSignal.value = { status: 'loading', progress: 15 }
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              selectionRanges: {
+                graphSelections: [{ engineEntityId: 'selected-face' }],
+                otherSelections: [],
+              },
+            })}
+          />
+        </MemoryRouter>
+      )
+      expect(latestConversationProps().localKclReadiness).toEqual({
+        status: 'loading',
+        progress: 15,
+      })
+      act(() =>
+        latestConversationProps().onProcess(
+          'change the colour of this to white',
+          'auto',
+          []
+        )
+      )
+      expect(fake.sendOrQueue).toHaveBeenCalledWith(
+        'change the colour of this to white',
+        'auto',
+        []
+      )
+      expect(suggestLocalKclEdit).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
   })
 
   test('writes KCL for an unprefixed request with selected geometry', async () => {

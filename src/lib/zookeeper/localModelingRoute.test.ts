@@ -21,7 +21,7 @@ describe('Zookeeper panel research router', () => {
   })
 
   it('tries the local model for a selected single-operation request', () => {
-    const options = { hasSelection: true }
+    const options = { hasSelection: true, modelReady: true }
     expect(
       routeZookeeperPrompt('Round this edge by 2 mm', true, options)
     ).toEqual({
@@ -50,6 +50,7 @@ describe('Zookeeper panel research router', () => {
     expect(
       routeZookeeperPrompt('Round this edge by 2 mm', true, {
         hasSelection: true,
+        modelReady: true,
         hasAttachments: true,
       })
     ).toEqual({ route: 'zookeeper' })
@@ -64,7 +65,10 @@ describe('Zookeeper panel research router', () => {
       'Round this edge by -2 mm',
     ]) {
       expect(
-        routeZookeeperPrompt(request, true, { hasSelection: true })
+        routeZookeeperPrompt(request, true, {
+          hasSelection: true,
+          modelReady: true,
+        })
       ).toEqual({ route: 'zookeeper' })
     }
     expect(
@@ -72,5 +76,14 @@ describe('Zookeeper panel research router', () => {
     ).toEqual({
       route: 'zookeeper',
     })
+  })
+
+  it('uses Zookeeper until the local model is ready', () => {
+    expect(
+      routeZookeeperPrompt('change the colour of this to white', true, {
+        hasSelection: true,
+        modelReady: false,
+      })
+    ).toEqual({ route: 'zookeeper' })
   })
 })

@@ -44,7 +44,11 @@ function isLocalKclCandidate(request: string): boolean {
 export function routeZookeeperPrompt(
   request: string,
   localPilotEnabled: boolean,
-  options: { hasSelection?: boolean; hasAttachments?: boolean } = {}
+  options: {
+    modelReady?: boolean
+    hasSelection?: boolean
+    hasAttachments?: boolean
+  } = {}
 ):
   | { route: 'mini'; prompt: string; fallbackToZookeeper: boolean }
   | { route: 'zookeeper' } {
@@ -56,7 +60,8 @@ export function routeZookeeperPrompt(
       prompt: request.slice(prefix[0].length).trim(),
       fallbackToZookeeper: false,
     }
-  return options.hasSelection &&
+  return options.modelReady &&
+    options.hasSelection &&
     !options.hasAttachments &&
     isLocalKclCandidate(request)
     ? { route: 'mini', prompt: request, fallbackToZookeeper: true }
