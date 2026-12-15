@@ -1,3 +1,5 @@
+import { routerService } from '@src/registry/contracts/router'
+import { createRouterRegistryService } from '@src/registry/extensions/router'
 import { signal } from '@preact/signals-core'
 import {
   act,
@@ -38,6 +40,7 @@ vi.mock('@src/hooks/useModelingContext', () => ({
 vi.mock('@src/hooks/usePlatform', () => ({ default: () => 'linux' }))
 
 import { Toolbar } from '@src/Toolbar'
+import { DefaultLayoutPaneID } from '@src/lib/layout'
 import { FeatureTreePaneContents } from '@src/lib/kcl/featureTree/FeatureTreePane'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import { createSettings } from '@src/lib/settings/initialSettings'
@@ -119,6 +122,7 @@ async function setup() {
     getCurrentScopes: () => [MODE_MODELING_COMMAND_SCOPE],
   }
   const scopes = signal(DEFAULT_COMMAND_SCOPES)
+  const router = createRouterRegistryService()
   const app = {
     settings,
     project: { executingPath: '/project/main.kcl' },
@@ -132,11 +136,13 @@ async function setup() {
     registry: {
       required: () => keymap,
       optional: (token: unknown) =>
-        token === projectSession
-          ? { executingEditor }
-          : token === keymapService && keymapAvailable.value
-            ? keymap
-            : undefined,
+        token === routerService
+          ? router
+          : token === projectSession
+            ? { executingEditor }
+            : token === keymapService && keymapAvailable.value
+              ? keymap
+              : undefined,
       observe: () => scopes,
     },
   }
@@ -146,7 +152,7 @@ async function setup() {
         resolveKeymapItems(defaults, { version: 2, bindings })
       )
     })
-  return { app, input, actor, execute, setBindings, keymapAvailable }
+  return { app, router, input, actor, execute, setBindings, keymapAvailable }
 }
 
 async function show(Component: ComponentType) {
@@ -232,6 +238,11 @@ it('opens an imported module at the beginning of its own file', async () => {
     { path: '*', element: <FeatureTreePaneContents /> },
   ])
   onTestFinished(() => router.dispose())
+  const unseed = environment.router.seed({
+    location: router.state.location,
+    navigate: router.navigate.bind(router),
+  })
+  onTestFinished(unseed)
   await act(async () => {
     render(
       <Suspense fallback={null}>
@@ -252,4 +263,35 @@ it('opens an imported module at the beginning of its own file', async () => {
     path,
     range: [0, 0, 1],
   })
+})
+
+it('reveals legacy Feature Tree parse errors in Code and applies the suggested fix', async () => {
+  environment = await setup()
+  const { kclManager } = environment.input
+  const source = '@settings(kclVersion = 3.0)\n// π\nanswer = true || false'
+  await act(async () => {
+    kclManager.editorView.dispatch({
+      changes: {
+        from: 0,
+        to: kclManager.editorView.state.doc.length,
+        insert: source,
+      },
+    })
+    await kclManager.safeParse(source)
+  })
+  await show(FeatureTreePaneContents)
+
+  expect(
+    screen.getByText('KCL parse errors are blocking the current feature tree.')
+  ).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'View error' }))
+  expect(environment.app.layout.openPane).toHaveBeenCalledWith(
+    DefaultLayoutPaneID.Code
+  )
+  fireEvent.click(
+    screen.getByRole('button', { name: 'Replace \`||\` with \`|\`' })
+  )
+  expect(kclManager.editorView.state.doc.toString()).toBe(
+    source.replace('||', '|')
+  )
 })
