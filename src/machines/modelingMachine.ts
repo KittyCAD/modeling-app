@@ -320,6 +320,9 @@ async function enterSketchSolveFromSketchBlockArtifact({
   sketchSolveId: number
   initialSceneGraphDelta: SceneGraphDelta
 }> {
+  if (sketchBlockArtifact.visualEditingDisabled) {
+    return reject(new Error('This sketch can be edited in the code editor.'))
+  }
   if (typeof sketchBlockArtifact.sketchId !== 'number') {
     const errorMessage = 'SketchBlock does not have a sketchId'
     toast.error(errorMessage)
@@ -1774,6 +1777,11 @@ export const modelingMachine = setup({
           if (codeMirrorSelection) {
             kclManager.editorView.dispatch({
               selection: codeMirrorSelection,
+              scrollIntoView:
+                setSelections.scrollIntoView === undefined &&
+                !!sel?.entityRef &&
+                !!sel.codeRef?.range[1] &&
+                selections.graphSelections.includes(sel),
               effects: setSelections.scrollIntoView
                 ? [
                     EditorView.scrollIntoView(codeMirrorSelection.ranges[0], {
@@ -4733,7 +4741,7 @@ export const modelingMachine = setup({
               direction: 'positive',
             },
           },
-          storage: 'ascii',
+          storage: 'binary',
           // Convert all units to mm since that is what the slicer expects.
           units: 'mm',
           selection: { type: 'default_scene' },
@@ -7855,7 +7863,7 @@ export const modelingMachine = setup({
               artifact,
               context.kclManager.artifactGraph
             )
-            if (sketchBlock?.id) {
+            if (sketchBlock?.id && !sketchBlock.visualEditingDisabled) {
               return {
                 artifactId: sketchBlock.id,
                 kclManager: context.kclManager,

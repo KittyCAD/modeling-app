@@ -1,0 +1,25 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing sketch_block_compatibility_scoped_return.kcl
+---
+KCL Semantic error
+
+  × semantic: Cannot return from a code block.
+    ╭─[10:7]
+  9 │       edge = line(start = [var 0mm, var 0mm], end = [var 10mm, var 0mm])
+ 10 │       return 42
+    ·       ────┬────
+    ·           ╰── tests/sketch_block_compatibility_scoped_return/input.kcl
+ 11 │     }
+ 12 │     9
+ 13 │   } else {
+ 14 │     8
+ 15 │   }
+ 16 │   return branch
+ 17 │ }
+ 18 │ 
+ 19 │ result = fromBranch()
+    ·          ──────┬─────
+    ·                ╰── tests/sketch_block_compatibility_scoped_return/input.kcl
+ 20 │ secondCall = fromBranch()
+    ╰────

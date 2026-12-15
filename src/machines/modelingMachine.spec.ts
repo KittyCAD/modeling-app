@@ -1740,6 +1740,17 @@ p3 = [342.51, 216.38],
             },
           ]
         )
+        expect(dispatch).toHaveBeenLastCalledWith(
+          expect.objectContaining({ scrollIntoView: true })
+        )
+
+        actor.send({
+          type: 'Set selection',
+          data: { selectionType: 'singleCodeCursor', selection: {} },
+        })
+        expect(dispatch).toHaveBeenLastCalledWith(
+          expect.objectContaining({ scrollIntoView: false })
+        )
 
         actor.stop()
       })
@@ -1823,6 +1834,7 @@ sketch001 = sketch(on = YZ) {
           codeRef: sketchBlockCodeRef,
           planeId: 'plane-1',
           sketchId: 7,
+          visualEditingDisabled: false,
         }
         const path: Artifact = {
           type: 'path',

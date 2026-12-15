@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import toast from 'react-hot-toast'
 
 import type { MlCopilotFile, MlCopilotServerMessage } from '@kittycad/lib'
 import {
@@ -406,6 +407,28 @@ describe('FilesSnapshot', () => {
       'href',
       screen.getByAltText(file.name).getAttribute('src')
     )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  test('reports a failed copy without opening or downloading the snapshot', async () => {
+    const file = {
+      name: 'snapshot.png',
+      mimetype: 'image/png',
+      data: MOCK_PNG_DATA,
+    }
+    const error = vi.spyOn(toast, 'error').mockReturnValue('error')
+    const download = vi.spyOn(HTMLAnchorElement.prototype, 'click')
+    vi.spyOn(OffscreenCanvas.prototype, 'getContext').mockReturnValue(null)
+    render(<FilesSnapshot files={[file]} />)
+    const image = screen.getByRole('img', { name: file.name })
+    Object.defineProperty(image, 'naturalWidth', { value: 1 })
+    fireEvent.contextMenu(image)
+    fireEvent.click(await screen.findByRole('button', { name: /Copy image/ }))
+
+    await vi.waitFor(() =>
+      expect(error).toHaveBeenCalledWith('Failed to copy image to clipboard.')
+    )
+    expect(download).not.toHaveBeenCalled()
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
   })
 

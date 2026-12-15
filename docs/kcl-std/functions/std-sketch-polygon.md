@@ -32,7 +32,7 @@ Legacy sketch functions cannot be used with constraints; strongly prefer
 | `sketchOrSurface` | [`Sketch`](/docs/kcl-std/types/std-types-Sketch) or [`Plane`](/docs/kcl-std/types/std-types-Plane) or [`Face`](/docs/kcl-std/types/std-types-Face) | Plane or surface to sketch on. | Yes |
 | `radius` | [`number(Length)`](/docs/kcl-std/types/std-types-number) | The radius of the polygon. | Yes |
 | `numSides` | [`number(_)`](/docs/kcl-std/types/std-types-number) | The number of sides in the polygon. | Yes |
-| `center` | [`Point2d`](/docs/kcl-std/types/std-types-Point2d) | The center point of the polygon. If not given, defaults to `[0, 0]`. | No |
+| `center` | [`Point2d`](/docs/kcl-std/types/std-types-Point2d) | The center point of the polygon. If not given, defaults to `[0, 0]`. The first vertex lies at 0 degrees in the sketch's positive X direction from the center. To rotate in place, use [`rotate`](/docs/kcl-std/functions/std-transform-rotate) about an axis through the center and perpendicular to the sketch plane. | No |
 | `inscribed` | [`bool`](/docs/kcl-std/types/std-types-bool) | Whether the polygon is inscribed (true, the default) or circumscribed (false) about a circle with the specified radius. | No |
 
 ### Returns
