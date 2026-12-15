@@ -1,3 +1,4 @@
+import { statusBarGlobalItemsFacet } from '@src/registry/contracts/statusBar'
 import { computed } from '@preact/signals-core'
 import type { Registry } from 'plankton'
 import {
@@ -27,6 +28,7 @@ export function projectShellInputs(
     },
     editors: computed(() => registry.required(editorsService)),
     naming: computed(() => registry.optional(editorNamingService)),
+    globalStatusItems: registry.observe(statusBarGlobalItemsFacet),
     indicators: registry.observe(editorTabIndicatorsFacet),
     openEditor: () =>
       commands.send({
