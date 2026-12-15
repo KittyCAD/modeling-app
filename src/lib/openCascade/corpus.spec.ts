@@ -44,6 +44,7 @@ import { jsAppSettings } from '@src/lib/settings/settingsUtils'
 import { createKclRuntime } from '@src/lib/kcl/execution/runtime'
 import { createOcctEngine } from '@src/lib/openCascade/engine'
 import { executeWithOpenCascade } from '@src/lib/openCascade/execute'
+
 type Result = Exclude<Awaited<ReturnType<typeof executeWithOpenCascade>>, Error>
 async function expectSolid(result: Result, model: string, height: number) {
   const gltf = (await new GLTFLoader().parseAsync(
@@ -2286,5 +2287,94 @@ it.skipIf(!corpus)(
         [0, 450, 1550],
       ])
     )
+  }
+)
+
+it.skipIf(!corpus)(
+  'keeps the split washer gap and rise in the selectable helical boundaries',
+  async () => {
+    const code = await readFile(
+      path.join(
+        corpus!,
+        'corpus/modeling-app-samples/split-washer-spring-version/main.kcl'
+      ),
+      'utf8'
+    )
+    const result = await modelGeometry(code)
+    expect(result.volume).toBeCloseTo(Math.PI * (4 ** 2 - 2 ** 2) * 0.95, 3)
+    expectClosedTopology(result, 6, 12)
+    const brep =
+      result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+    const turns = getBodyEdges(result.gltf).flatMap(({ index }) => {
+      const e = brep.edges[index]
+      const c = brep.curves3D[e.curve[0]]
+      if (c.type !== 'nurbs') return []
+      const p = sampleEdge(e, c, brep.vertices)
+      if (p instanceof Error) throw p
+      return p.some((point) => point.distanceTo(p[0]) > 0.003) ? [p] : []
+    })
+    expect(turns).toHaveLength(4)
+    for (const points of turns) {
+      const a = points[0],
+        b = points.at(-1)!
+      expect(Math.abs(b.y - a.y) * 1000).toBeCloseTo(1, 3)
+      const radius = Math.hypot(a.x, a.z)
+      const end = b.y > a.y ? b : a
+      expect(Math.atan2(-end.z, end.x)).toBeCloseTo(-Math.PI / 10, 3)
+      expect(
+        Math.max(
+          ...points.map((p) => Math.abs(Math.hypot(p.x, p.z) - radius))
+        ) * 1000
+      ).toBeLessThan(0.003)
+    }
+  }
+)
+
+it('keeps both caps on a clockwise helical sweep around an extruded cylinder', async () => {
+  const result = await modelGeometry(`@settings(kclVersion = 3.0)
+base = sketch(on = XY) {
+  rim = circle(center = [0mm,0mm], start = [5mm,0mm])
+}
+cyl = extrude(region(segments = [base.rim]), length = 10mm)
+rail = helix(cylinder = cyl, revolutions = 1.25, angleStart = 0deg, ccw = false)
+wire = sketch(on = XZ) {
+  c = circle(center = [5mm,0mm], start = [6mm,0mm])
+}
+spring = sweep(region(segments = [wire.c]), path = rail)
+hide(cyl)
+endPlane = planeOf(spring, face = END)`)
+  expectClosedTopology(result, 3, 2)
+  expect(result.volume).toBeCloseTo(Math.PI * 2 * Math.PI * 5 * 1.25, 1)
+  const brep =
+    result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+  const rims = getBodyEdges(result.gltf).map(({ index }) => {
+    const edge = brep.edges[index]
+    const points = sampleEdge(edge, brep.curves3D[edge.curve[0]], brep.vertices)
+    if (points instanceof Error) throw points
+    return points
+  })
+  // After five clockwise quarter turns the upper cap lies on the negative
+  // KCL Y axis, which is positive Z in the exported GLB.
+  const top = rims.find((points) => points.every((p) => p.y > 0.008))!
+  expect(top.length).toBeGreaterThan(2)
+  expect(Math.min(...top.map((p) => p.z)) * 1000).toBeCloseTo(4, 1)
+  expect(Math.max(...top.map((p) => p.z)) * 1000).toBeCloseTo(6, 1)
+})
+
+it.skipIf(!corpus)(
+  'cuts the full helical groove into the inner-thread bore',
+  async () => {
+    const code = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples/inner-thread/main.kcl'),
+      'utf8'
+    )
+    const result = await modelGeometry(code)
+    const tube = Math.PI * (5 ** 2 - 4 ** 2) * 10
+    // Integrate the 0.5 mm wide groove over a 1.1 mm pitch. The cutter
+    // starts centered on the bottom cap and runs past the top of the tube.
+    const axialCoverage = (10 * 0.5 - 0.25 ** 2 / 2) / 1.1
+    const removed = Math.PI * (4.25 ** 2 - 4 ** 2) * axialCoverage
+    expect(result.volume).toBeCloseTo(tube - removed, 2)
+    expectClosedTopology(result, 17, 43)
   }
 )

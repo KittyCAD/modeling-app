@@ -11,7 +11,7 @@ export function sweepPlacement(
   own: OwnHandle,
   cmd: Extract<ModelingCmd, { type: 'sweep' }>,
   profile: SketchPlane,
-  path: SketchPlane,
+  path: SketchPlane | undefined,
   edge: TopoDS_Edge
 ) {
   const curve = own(new oc.BRepAdaptor_Curve(edge))
@@ -27,7 +27,7 @@ export function sweepPlacement(
     .crossVectors(profile.x_axis, profile.y_axis)
     .normalize()
   const matrix = new Matrix4()
-  if (cmd.relative_to) {
+  if (path && cmd.relative_to) {
     // Legacy planar sweeps align the section's Y axis to the negative
     // trajectory normal about the projected start of the path.
     const binormal = new Vector3()

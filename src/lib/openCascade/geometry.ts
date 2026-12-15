@@ -1,3 +1,4 @@
+import { type Helix, helixWire } from '@src/lib/openCascade/helix'
 import { sweepPlacement } from '@src/lib/openCascade/sweep'
 import { polynomialSection } from '@src/lib/openCascade/loft'
 import type { Matrix4 } from 'three'
@@ -311,7 +312,8 @@ export type Body = Exclude<ReturnType<typeof buildBody>, Error> & {
 export function buildBody(
   oc: OpenCascadeInstance,
   sections: Section[],
-  cmd: Operation
+  cmd: Operation,
+  helix?: Helix
 ) {
   return withHandles((own) => {
     if (!sections.length || (cmd.type === 'loft' && sections.length < 2))
@@ -430,6 +432,47 @@ export function buildBody(
           return loft
         }
         case 'sweep': {
+          if (helix) {
+            const path = helixWire(oc, own, helix)
+            if (path instanceof Error) return path
+            if (
+              'region' in sections[0] &&
+              sections[0].region.loops.length !== 1
+            )
+              return new Error('Helical sweeps require a single profile loop')
+            let profile = boundary
+            if (
+              cmd.translate_profile_to_path ||
+              cmd.orient_profile_perpendicular
+            ) {
+              const placement = sweepPlacement(
+                oc,
+                own,
+                cmd,
+                plane,
+                undefined,
+                path.edge
+              )
+              if (placement instanceof Error) return placement
+              const move = own(
+                new oc.BRepBuilderAPI_Transform(boundary, placement, true)
+              )
+              profile = own(oc.TopoDS.Wire(own(move.Shape())))
+              edges = edges.map((edge) =>
+                own(oc.TopoDS.Edge(own(move.ModifiedShape(edge))))
+              )
+            }
+            const pipe = own(new oc.BRepOffsetAPI_MakePipeShell(path.wire))
+            pipe.SetMode(true)
+            pipe.SetMaxSegments(
+              Math.max(100, Math.ceil(Math.abs(helix.revolutions) * 16))
+            )
+            pipe.Add(profile, false, false)
+            pipe.Build()
+            if (!pipe.IsDone() || (!surface && !pipe.MakeSolid()))
+              return new Error('OpenCascade could not sweep this helix')
+            return pipe
+          }
           const path = sectionWire(sections[1])
           if (path instanceof Error) return path
           if (
@@ -564,6 +607,7 @@ export function buildBody(
             }
           })
     return {
+      ...(helix ? { helical: true } : {}),
       volume: surface ? undefined : Math.abs(properties.Mass()),
       surface,
       mesh,

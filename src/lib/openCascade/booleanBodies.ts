@@ -22,6 +22,14 @@ export function booleanBodies(
   const subtract = cmd.type === 'boolean_subtract'
   const targets = subtract ? cmd.target_ids : cmd.solid_ids.slice(0, 1)
   const tools = subtract ? cmd.tool_ids : cmd.solid_ids.slice(1)
+  // Cut swept grooves before opening a bore. Otherwise OCCT can split
+  // the bore at each turn yet leave the intervening material in place.
+  const ordered = subtract
+    ? [...tools].sort(
+        (a, b) =>
+          Number(!!bodies.get(b)?.helical) - Number(!!bodies.get(a)?.helical)
+      )
+    : tools
   const inputs = new Map<string, Body>()
   for (const key of [...targets, ...tools]) {
     const body = bodies.get(key)
@@ -49,7 +57,7 @@ export function booleanBodies(
           shape,
         }))
         let volume = source.volume!
-        for (const key of tools) {
+        for (const key of ordered) {
           const tool = inputs.get(key)!
           const builder = own(
             cmd.type === 'boolean_union'

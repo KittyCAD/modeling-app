@@ -69,6 +69,10 @@ export function createEdgeTopology(
     const t: [number, number] = [curve.FirstParameter(), curve.LastParameter()]
     const geometry: [number, number] = [curves3D.length, 1]
     const circleEdge = curve.GetType() === oc.GeomAbs_CurveType.GeomAbs_Circle
+    const spline =
+      curve.GetType() === oc.GeomAbs_CurveType.GeomAbs_BSplineCurve
+        ? own(curve.BSpline())
+        : undefined
     const closed = circleEdge && Math.abs(t[1] - t[0] - 2 * Math.PI) < 1e-8
     let start = -1,
       end = -1
@@ -113,6 +117,41 @@ export function createEdgeTopology(
         t: [t[0] * 0.001, t[1] * 0.001],
         start,
         end,
+        extras,
+      })
+    } else if (
+      spline &&
+      !spline.IsPeriodic() &&
+      t[0] >= spline.FirstParameter() &&
+      t[1] <= spline.LastParameter()
+    ) {
+      // Preserve every knot span. Uniform probes can miss a whole number
+      // of turns on a helix and collapse its edge pick to the centerline.
+      const controlPoints = Array.from({ length: spline.NbPoles() }, (_, i) =>
+        vector(own(spline.Pole(i + 1)), 0.001)
+      )
+      const weights = spline.IsRational()
+        ? controlPoints.map((_, i) => spline.Weight(i + 1))
+        : undefined
+      const knotVector: number[] = []
+      for (let i = 1; i <= spline.NbKnots(); i++) {
+        const knot = spline.Knot(i)
+        const n = spline.Multiplicity(i)
+        for (let j = 0; j < n; j++) knotVector.push(knot)
+      }
+      curves3D.push({
+        type: 'nurbs',
+        nurbs: {
+          controlPoints,
+          weights,
+          knotVector,
+          order: spline.Degree() + 1,
+        },
+      })
+      edges.push({
+        curve: geometry,
+        t,
+        ...(start === end ? { closed: true } : { start, end }),
         extras,
       })
     } else {

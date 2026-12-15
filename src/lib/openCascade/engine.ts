@@ -1,7 +1,8 @@
+import { type Helix, onCylinder } from '@src/lib/openCascade/helix'
 import {
   closestEdge,
   relativeEdge,
-  revolutionAxis,
+  edgeAxis,
 } from '@src/lib/openCascade/edgeQueries'
 import {
   facePlane,
@@ -43,6 +44,7 @@ import type { OpenCascadeInstance } from 'replicad-opencascadejs'
 
 import {
   buildBody,
+  withHandles,
   type Body,
   type Profile,
   type Section,
@@ -60,6 +62,7 @@ function contourProfile(contour: Contour): Profile {
 export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
   const planes = new Map<string, SketchPlane>()
   let sketchPlane: SketchPlane | undefined
+  const helices = new Map<string, Helix>()
   const paths = new Map<string, SketchPath>()
   const retained: { delete(): void }[] = []
   function retain<T extends { delete(): void }>(handle: T) {
@@ -230,8 +233,39 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           },
         }
       }
+      case 'entity_make_helix_from_edge': {
+        const line = edgeAxis(oc, paths, regions, bodies, cmd)
+        if (line instanceof Error) return line
+        const { axis, origin } = line
+        return apply(id, {
+          ...cmd,
+          type: 'entity_make_helix_from_params',
+          axis,
+          center: origin,
+          length: cmd.length ?? Math.hypot(axis.x, axis.y, axis.z),
+        })
+      }
+      case 'entity_make_helix':
+      case 'entity_make_helix_from_params': {
+        const helix =
+          cmd.type === 'entity_make_helix'
+            ? withHandles((own) => onCylinder(oc, own, bodies, cmd))
+            : cmd
+        if (helix instanceof Error) return helix
+        const { axis, length, radius, revolutions } = helix
+        if (
+          !Math.hypot(axis.x, axis.y, axis.z) ||
+          !length ||
+          !(radius > 0) ||
+          !revolutions ||
+          Math.abs(revolutions) > 12000
+        )
+          return new Error('Invalid OpenCascade helix')
+        helices.set(id, helix)
+        break
+      }
       case 'revolve_about_edge': {
-        const line = revolutionAxis(oc, paths, regions, bodies, cmd)
+        const line = edgeAxis(oc, paths, regions, bodies, cmd)
         if (line instanceof Error) return line
         return apply(id, {
           ...cmd,
@@ -264,11 +298,15 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
             cmd.v_degree > 25)
         )
           return new Error('Unsupported loft options')
+        const helix =
+          cmd.type === 'sweep' ? helices.get(cmd.trajectory) : undefined
         const ids =
           cmd.type === 'loft'
             ? cmd.section_ids
             : cmd.type === 'sweep'
-              ? [cmd.target, cmd.trajectory]
+              ? helix
+                ? [cmd.target]
+                : [cmd.target, cmd.trajectory]
               : [cmd.target]
         const sections = []
         for (const target of ids) {
@@ -301,7 +339,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
             curves: contour.segments,
           })
         }
-        const result = buildBody(oc, sections, cmd)
+        const result = buildBody(oc, sections, cmd, helix)
         if (result instanceof Error) return result
         const support = sections[0].plane.support
         if (
@@ -597,6 +635,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
     engineSessionId: undefined,
     geometryOnly: true,
     startNewSession: async () => {
+      helices.clear()
       paths.clear()
       hidden.clear()
       regions.clear()

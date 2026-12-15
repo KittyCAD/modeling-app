@@ -110,14 +110,16 @@ export function relativeEdge(body: Body, cmd: RelativeEdge) {
   return new Error('Edge does not belong to the requested OpenCascade face')
 }
 
-// Resolve a directed line in world millimeters before applying the same
-// signed angular extents used for an explicit revolution axis.
-export function revolutionAxis(
+// Retain the directed edge length in world millimeters for helices that omit length.
+export function edgeAxis(
   oc: OpenCascadeInstance,
   paths: Map<string, SketchPath>,
   regions: Map<string, Section>,
   bodies: Map<string, Body>,
-  cmd: Extract<ModelingCmd, { type: 'revolve_about_edge' }>
+  cmd: Extract<
+    ModelingCmd,
+    { type: 'revolve_about_edge' | 'entity_make_helix_from_edge' }
+  >
 ) {
   const ref = cmd.edge_reference
   if (!ref && cmd.edge_id) {
@@ -128,7 +130,7 @@ export function revolutionAxis(
         const a = contour.points[i],
           b = contour.points[i + 1]
         if (contour.circle || b.via)
-          return new Error('Revolution requires a straight edge')
+          return new Error('An axis requires a straight edge')
         const world = (u: number, v: number) =>
           new Vector3()
             .copy(plane.x_axis)
@@ -145,7 +147,7 @@ export function revolutionAxis(
     const line = (shape: TopoDS_Shape) => {
       const curve = own(new oc.BRepAdaptor_Curve(own(oc.TopoDS.Edge(shape))))
       if (curve.GetType() !== oc.GeomAbs_CurveType.GeomAbs_Line)
-        return new Error('Revolution requires a straight edge')
+        return new Error('An axis requires a straight edge')
       const a = own(curve.Value(curve.FirstParameter()))
       const b = own(curve.Value(curve.LastParameter()))
       return {
@@ -169,6 +171,6 @@ export function revolutionAxis(
       const shape = id && mesh.native.edges.get(id)
       if (shape) return line(shape)
     }
-    return new Error('Unknown OpenCascade revolution axis')
+    return new Error('Unknown OpenCascade axis edge')
   })
 }
