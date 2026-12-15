@@ -14,6 +14,7 @@ import {
 } from '@src/lib/paths'
 import type { FileEntry } from '@src/lib/project'
 import type { SubmitByPressOrBlur } from '@src/lib/types'
+import { isArray } from '@src/lib/utils'
 import type {
   ProjectExplorerRowContextMenuItem,
   ProjectExplorerRowContextMenuItemContext,
@@ -43,6 +44,31 @@ export interface FileExplorerEntry extends FileEntry {
  */
 export type FileExplorerDropData = FileEntry & {
   parentPath: string
+}
+
+export const FILE_EXPLORER_DRAG_TYPE = 'application/x-zoo-file-explorer-entry'
+
+export function readFileExplorerDropData(
+  dataTransfer: DataTransfer
+): FileExplorerDropData | null {
+  const raw = dataTransfer.getData(FILE_EXPLORER_DRAG_TYPE)
+  if (!raw) {
+    return null
+  }
+  try {
+    const entry: FileExplorerDropData = JSON.parse(raw)
+    if (
+      typeof entry?.name === 'string' &&
+      typeof entry.path === 'string' &&
+      typeof entry.parentPath === 'string' &&
+      (entry.children === null || isArray(entry.children))
+    ) {
+      return entry
+    }
+  } catch (error) {
+    console.error('Invalid file explorer drop data', error)
+  }
+  return null
 }
 
 /**
@@ -411,9 +437,9 @@ export const STARTING_INDEX_TO_SELECT: number = 0
 
 /**
  * Check if a drag event contains external files (not internal drag)
- * External files have 'Files' type but no 'json' type (which is used for internal drag)
+ * External files have the 'Files' type but no file explorer drag payload.
  */
 export const isExternalFileDrag = (e: React.DragEvent): boolean => {
   const types = e.dataTransfer.types
-  return types.includes('Files') && !types.includes('json')
+  return types.includes('Files') && !types.includes(FILE_EXPLORER_DRAG_TYPE)
 }

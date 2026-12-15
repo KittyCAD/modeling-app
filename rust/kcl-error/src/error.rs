@@ -54,6 +54,9 @@ pub enum KclError {
     Refactor { details: KclErrorDetails },
     #[error("engine: {details:?}")]
     Engine { details: KclErrorDetails },
+    /// The client stopped the execution before the engine could finish it.
+    #[error("execution interrupted: {details:?}")]
+    ExecutionInterrupted { details: KclErrorDetails },
     #[error("engine hangup: {details:?}")]
     EngineHangup {
         details: KclErrorDetails,
@@ -218,6 +221,7 @@ impl KclError {
             KclError::MaxCallStack { .. } => "max call stack",
             KclError::Refactor { .. } => "refactor",
             KclError::Engine { .. } => "engine",
+            KclError::ExecutionInterrupted { .. } => "execution interrupted",
             KclError::EngineHangup { .. } => "engine hangup",
             KclError::EngineInternal { .. } => "engine internal",
             KclError::Internal { .. } => "internal",
@@ -241,6 +245,7 @@ impl KclError {
             | KclError::InvalidExpression { details: e }
             | KclError::MaxCallStack { details: e }
             | KclError::Refactor { details: e }
+            | KclError::ExecutionInterrupted { details: e }
             | KclError::Engine { details: e }
             | KclError::EngineHangup { details: e, .. }
             | KclError::EngineInternal { details: e }
@@ -265,6 +270,7 @@ impl KclError {
             | KclError::InvalidExpression { details: e }
             | KclError::MaxCallStack { details: e }
             | KclError::Refactor { details: e }
+            | KclError::ExecutionInterrupted { details: e }
             | KclError::Engine { details: e }
             | KclError::EngineHangup { details: e, .. }
             | KclError::EngineInternal { details: e }

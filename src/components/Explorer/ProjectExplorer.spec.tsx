@@ -6,6 +6,7 @@ import {
 import { app } from '@src/lib/boot'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import type { FileEntry, Project } from '@src/lib/project'
+import { platform } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import {
   defaultKeymap,
@@ -65,6 +66,8 @@ const fireModKeyDown = (key: string, code: string) => {
     metaKey: true,
   })
 }
+const deleteShortcutKeys =
+  platform() === 'linux' ? ['Backspace', 'Delete'] : ['Backspace']
 const oneFile: FileEntry = createFile('main.kcl')
 const PROJECT_TEMPLATE: Project = {
   metadata: null,
@@ -417,7 +420,7 @@ describe('ProjectExplorer', () => {
       )
     })
   })
-  it('should open delete confirmation with the delete keymap shortcut', async () => {
+  it.each(deleteShortcutKeys)('confirms deletion with Mod+%s', async (key) => {
     project.children = [oneFile]
 
     render(
@@ -444,7 +447,7 @@ describe('ProjectExplorer', () => {
     })
 
     fireEvent.click(screen.getByText('main.kcl'))
-    fireModKeyDown('Backspace', 'Backspace')
+    fireModKeyDown(key, key)
 
     await waitFor(() => {
       expect(screen.getByTestId('delete-confirmation')).toBeInTheDocument()
@@ -568,6 +571,7 @@ describe('ProjectExplorer', () => {
       expect(rows[0].innerText).toBe('parts')
       expect(rows[0]).toHaveAttribute('aria-expanded', 'true')
       expect(rows[1].innerText).toBe('main.kcl')
+      expect(rows[1]).not.toHaveAttribute('aria-expanded')
     })
   })
   it('should render main.kcl on initialization within 3 nested folders', () => {

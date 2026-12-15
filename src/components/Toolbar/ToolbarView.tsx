@@ -416,6 +416,7 @@ export function ToolbarView({
                   bgClassName: bgClassName,
                 }}
                 className={
+                  (itemConfig.id === 'sketch' ? 'min-w-28 ' : '') +
                   'pressed:!text-chalkboard-10 pressed:enabled:hovered:!text-chalkboard-10 ' +
                   buttonBorderClassName +
                   ' ' +
