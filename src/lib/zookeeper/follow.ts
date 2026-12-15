@@ -2,17 +2,10 @@ import { decode } from '@msgpack/msgpack'
 import { signal } from '@preact/signals-core'
 import type { TessellationResponse } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
 
-type View = {
-  up: number[]
-  center: number[]
-  vantage: number[]
-  fit?: boolean
-}
 type Frame = {
   request_id: number
   path: string
   code: string
-  camera?: View
   snapshot?: Uint8Array
   error?: string
   progressive?: boolean
@@ -23,8 +16,6 @@ export type Display = Omit<Frame, 'snapshot' | 'request_id'> & {
 /** Owned by a single project controller. Each prompt gets its own feed and worker. */
 export function createFollowSession() {
   const following = signal(true)
-  const cameraFollow = signal(true)
-  const delaySeconds = signal(15)
   const running = signal(false)
   const handingOff = signal(false)
   const display = signal<Display | null>(null)
@@ -222,8 +213,6 @@ export function createFollowSession() {
 
   return {
     following,
-    cameraFollow,
-    delaySeconds,
     running,
     handingOff,
     display,

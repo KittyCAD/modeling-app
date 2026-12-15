@@ -19,10 +19,7 @@ import {
 } from 'three'
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
 
-function renderer(
-  canvas: HTMLCanvasElement,
-  { cameraFollow, delaySeconds }: FollowSession
-) {
+function renderer(canvas: HTMLCanvasElement) {
   const gl = new WebGLRenderer({ canvas, antialias: true })
   gl.setClearColor(0x202125)
   gl.setPixelRatio(Math.min(2, devicePixelRatio))
@@ -52,16 +49,7 @@ function renderer(
   observer.observe(canvas)
   resize()
   let animation = 0
-  let moved = -Infinity
-  let dragging = false
-  controls.addEventListener('start', () => {
-    dragging = true
-    cancelAnimationFrame(animation)
-  })
-  controls.addEventListener('end', () => {
-    dragging = false
-    moved = performance.now()
-  })
+  controls.addEventListener('start', () => cancelAnimationFrame(animation))
   controls.addEventListener('change', draw)
   let path = ''
   return {
@@ -87,53 +75,38 @@ function renderer(
       camera.near = distance / 10000
       camera.far = distance * 1000
       camera.updateProjectionMatrix()
-      if (path !== frame.path) {
-        cancelAnimationFrame(animation)
-        path = frame.path
-        moved = -Infinity
-        controls.target.copy(center)
-        camera.up.set(0, 1, 0)
-        camera.position
-          .copy(center)
-          .addScaledVector(new Vector3(1, 0.75, 1).normalize(), distance)
-        controls.update()
-      }
-      draw()
-      const view = frame.camera
-      if (
-        !view ||
-        !cameraFollow.value ||
-        dragging ||
-        performance.now() - moved < delaySeconds.value * 1000
-      ) {
+      if (path === frame.path) {
+        draw()
         return
       }
+
       cancelAnimationFrame(animation)
-      const xyz = ([x, y, z]: number[]) => new Vector3(x, z, -y)
-      const target = xyz(view.center).multiplyScalar(0.001)
-      const eye = xyz(view.vantage).multiplyScalar(0.001)
-      if (view.fit) {
-        eye.sub(target).normalize().multiplyScalar(distance).add(center)
-        target.copy(center)
-      }
+      const firstPreview = path === ''
+      path = frame.path
       const from = camera.position.clone()
       const pivot = controls.target.clone()
-      const up = camera.up.clone()
+      const direction = firstPreview
+        ? new Vector3(1, 0.75, 1).normalize()
+        : from.clone().sub(pivot).normalize()
+      const eye = center.clone().addScaledVector(direction, distance)
+
+      if (firstPreview) {
+        controls.target.copy(center)
+        camera.position.copy(eye)
+        controls.update()
+        draw()
+        return
+      }
+
       const start = performance.now()
       const tick = (now: number) => {
-        if (!cameraFollow.value) {
-          return
-        }
-        const t = Math.min(1, (now - start) / 400)
+        const t = Math.min(1, (now - start) / 350)
         const f = t * t * (3 - 2 * t)
-        controls.target.lerpVectors(pivot, target, f)
+        controls.target.lerpVectors(pivot, center, f)
         camera.position.lerpVectors(from, eye, f)
-        camera.up.lerpVectors(up, xyz(view.up), f).normalize()
-        camera.lookAt(controls.target)
+        controls.update()
         draw()
-        if (t < 1) {
-          animation = requestAnimationFrame(tick)
-        }
+        if (t < 1) animation = requestAnimationFrame(tick)
       }
       animation = requestAnimationFrame(tick)
     },
@@ -148,17 +121,17 @@ function renderer(
   }
 }
 
-function Preview({ frame, follow }: { frame: Display; follow: FollowSession }) {
+function Preview({ frame }: { frame: Display }) {
   const ref = useRef<HTMLCanvasElement>(null)
   const viewer = useRef<ReturnType<typeof renderer> | null>(null)
   useEffect(() => {
     if (!ref.current) {
       return
     }
-    const instance = renderer(ref.current, follow)
+    const instance = renderer(ref.current)
     viewer.current = instance
     return () => instance.dispose()
-  }, [follow])
+  }, [])
   useEffect(() => viewer.current?.show(frame), [frame])
   return (
     <canvas
@@ -178,27 +151,15 @@ function LocalPreview({
   frame: Display
   follow: FollowSession
 }) {
-  const { cameraFollow, delaySeconds } = follow
   const { kclManager } = useSingletons()
   const infra = kclManager.sceneInfra
   const controls = infra.camControls
   const path = useRef('')
-  const moved = useRef(-Infinity)
   useEffect(() => {
     const renderer = infra.localRenderer
     const camera = controls.camera.clone()
     const target = controls.target.clone()
-    const record = () => {
-      moved.current = performance.now()
-    }
-    const canvas = controls.domElement
-    canvas.addEventListener('wheel', record)
-    canvas.addEventListener('pointerdown', record)
-    canvas.addEventListener('pointerup', record)
     return () => {
-      canvas.removeEventListener('wheel', record)
-      canvas.removeEventListener('pointerdown', record)
-      canvas.removeEventListener('pointerup', record)
       controls.cancelZoomToFit()
       if (follow.handingOff.peek()) {
         renderer?.retainFollowMeshUntilReplacement()
@@ -225,72 +186,14 @@ function LocalPreview({
       frame.path,
       frame.progressive ? 'partial' : 'completed'
     )
-    const switchedFile = path.current !== frame.path
-    if (switchedFile) {
+    if (path.current !== frame.path) {
       path.current = frame.path
-      moved.current = -Infinity
       controls.cancelZoomToFit()
-    }
-    const cameraIdle =
-      !controls.isDragging &&
-      performance.now() - moved.current >= delaySeconds.value * 1000
-    if (!cameraIdle) return
-
-    const view = frame.camera
-    if (!view || !cameraFollow.value) {
       controls
-        .zoomToFit({
-          padding: 0.2,
-          duration: 350,
-          minScaleChange: switchedFile ? 0 : 0.15,
-        })
+        .zoomToFit({ padding: 0.2, duration: 350 })
         .catch(reportRejection)
-      return
     }
-    const fit = view.fit
-    const target = new Vector3().fromArray(view.center)
-    const eye = new Vector3().fromArray(view.vantage)
-    const up = new Vector3().fromArray(view.up)
-    const from = controls.camera.position.clone()
-    const pivot = controls.target.clone()
-    const oldUp = controls.camera.up.clone()
-    if (fit) {
-      eye
-        .sub(target)
-        .normalize()
-        .multiplyScalar(from.distanceTo(pivot))
-        .add(pivot)
-      target.copy(pivot)
-    }
-    const start = performance.now()
-    let animation = requestAnimationFrame(tick)
-    function tick(now: number) {
-      if (
-        !cameraFollow.value ||
-        controls.isDragging ||
-        moved.current >= start
-      ) {
-        return
-      }
-      const t = Math.min(1, Math.max(0, (now - start) / 400))
-      const f = t * t * (3 - 2 * t)
-      controls
-        .lookAt({
-          center: pivot.clone().lerp(target, f),
-          vantage: from.clone().lerp(eye, f),
-          up: oldUp.clone().lerp(up, f).normalize(),
-        })
-        .catch(reportRejection)
-      if (t < 1) {
-        animation = requestAnimationFrame(tick)
-      } else if (fit) {
-        controls
-          .zoomToFit({ padding: 0.2, duration: 300 })
-          .catch(reportRejection)
-      }
-    }
-    return () => cancelAnimationFrame(animation)
-  }, [frame, controls, infra, cameraFollow, delaySeconds])
+  }, [frame, controls, infra])
   return null
 }
 
@@ -309,7 +212,7 @@ export function FollowZooKeeper({ follow }: { follow: FollowSession }) {
         local ? (
           <LocalPreview frame={display.value} follow={follow} />
         ) : (
-          <Preview frame={display.value} follow={follow} />
+          <Preview frame={display.value} />
         )
       ) : (
         <div
@@ -350,15 +253,7 @@ export function FollowZooKeeperControls({ follow }: { follow: FollowSession }) {
       mutation.disconnect()
     }
   }, [])
-  const {
-    cameraFollow,
-    delaySeconds,
-    display,
-    following,
-    notice,
-    running,
-    setFollow,
-  } = follow
+  const { display, following, notice, running, setFollow } = follow
   const active = following.value && running.value
   return (
     <div
@@ -386,34 +281,6 @@ export function FollowZooKeeperControls({ follow }: { follow: FollowSession }) {
         />{' '}
         Follow ZooKeeper
       </label>
-      {following.value && (
-        <>
-          <label>
-            <input
-              type="checkbox"
-              checked={cameraFollow.value}
-              onChange={(e) => {
-                cameraFollow.value = e.target.checked
-              }}
-            />{' '}
-            Follow ZooKeeper Camera
-          </label>
-          <label>
-            Pause{' '}
-            <input
-              className="w-12 rounded bg-black/40 px-1"
-              aria-label="Camera pause in seconds"
-              type="number"
-              min="0"
-              value={delaySeconds.value}
-              onChange={(e) => {
-                delaySeconds.value = Math.max(0, Number(e.target.value))
-              }}
-            />{' '}
-            s
-          </label>
-        </>
-      )}
       {active && (
         <span className="w-full truncate">
           {notice.value ||
