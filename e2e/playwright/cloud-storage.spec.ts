@@ -1423,7 +1423,7 @@ test(
       .dispatchEvent('click')
     const banner = page
       .getByRole('status')
-      .filter({ hasText: 'Read only while ZooKeeper is working' })
+      .filter({ hasText: 'View-only while Zookeeper is working' })
     await expect(banner).toBeVisible()
     await rename.press('Enter')
     await expect(rename).toBeHidden()
@@ -1447,7 +1447,7 @@ test(
     await expect(page.getByTestId('units-menu')).toBeDisabled()
     await expect(page.getByTestId('export-pane-button')).toBeDisabled()
     await expect(page.locator('#tooltip-export')).toContainText(
-      'Read only while ZooKeeper is working'
+      'View-only while Zookeeper is working'
     )
     await openLayoutPanes(page, DefaultLayoutPaneID.FeatureTree)
     const featureTree = page.locator('#operations-list-pane')
@@ -1493,7 +1493,7 @@ test(
     await expect(
       page
         .getByRole('status', { includeHidden: true })
-        .filter({ hasText: 'Read only while ZooKeeper is working' })
+        .filter({ hasText: 'View-only while Zookeeper is working' })
     ).toBeVisible()
     await confirmDelete.click()
     await expect(confirmDelete).toBeHidden()

@@ -195,7 +195,7 @@ export function OpenedProject() {
               role="status"
               className="bg-2 w-full px-3 py-1 text-center text-xs"
             >
-              Read only while ZooKeeper is working
+              View-only while Zookeeper is working
             </div>
           )}
         </div>

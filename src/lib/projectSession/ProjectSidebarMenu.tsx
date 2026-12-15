@@ -251,7 +251,7 @@ export default function ProjectSidebarMenu({
                   wrapperClassName="!max-w-none min-w-fit"
                 >
                   {editingLocked
-                    ? 'Read only while ZooKeeper is working'
+                    ? 'View-only while Zookeeper is working'
                     : 'Awaiting engine connection'}
                 </Tooltip>
               )}
@@ -302,7 +302,7 @@ export default function ProjectSidebarMenu({
                   wrapperClassName="!max-w-none min-w-fit"
                 >
                   {editingLocked
-                    ? 'Read only while ZooKeeper is working'
+                    ? 'View-only while Zookeeper is working'
                     : 'Awaiting engine connection'}
                 </Tooltip>
               )}

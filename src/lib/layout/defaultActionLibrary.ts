@@ -43,7 +43,7 @@ export const useDefaultActionLibrary = () => {
             const engineIsReady = useReliesOnEngine(
               kclManager.isExecutingSignal.value ?? false
             )
-            if (editingLocked) return 'Read only while ZooKeeper is working'
+            if (editingLocked) return 'View-only while Zookeeper is working'
             return engineIsReady
               ? 'Need engine connection to export'
               : undefined
@@ -73,7 +73,7 @@ export const useDefaultActionLibrary = () => {
         addFileToProject: {
           useHidden: () => false,
           useDisabled: () =>
-            editingLocked ? 'Read only while ZooKeeper is working' : undefined,
+            editingLocked ? 'View-only while Zookeeper is working' : undefined,
           shortcut: 'Mod + Alt + L',
           execute: () => {
             if (kclManager.isProjectEditingLocked()) return
@@ -93,7 +93,7 @@ export const useDefaultActionLibrary = () => {
           useDisabled: () => {
             const { machineManager } = useApp()
             return editingLocked
-              ? 'Read only while ZooKeeper is working'
+              ? 'View-only while Zookeeper is working'
               : machineManager.noMachinesReason()
           },
           shortcut: 'Ctrl + Shift + M',
