@@ -972,6 +972,7 @@ fn remap_artifact_for_clone(
             code_ref: clone_code_ref.clone(),
         }),
         Artifact::SketchBlock(source) => Artifact::SketchBlock(SketchBlock {
+            visual_editing_disabled: source.visual_editing_disabled,
             id: remap_id_for_clone(source.id, entity_id_map),
             standard_plane: source.standard_plane,
             plane_id: remap_opt_id_for_clone(source.plane_id, entity_id_map),

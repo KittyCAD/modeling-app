@@ -222,6 +222,7 @@ pub enum OpKclValue {
         artifact_id: ArtifactId,
     },
     Function {},
+    Block {},
     Module {},
     Type {},
     KclNone {},

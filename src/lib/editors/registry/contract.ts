@@ -1,3 +1,4 @@
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { inputs, observe, observeService } from '@src/registry/inputs'
 import type {
   ChangeSet,
@@ -112,6 +113,8 @@ export interface EditorViewMetadata {
   id: string
   label: string
   matches: EditorMatcher
+  /** Optional filename hint when this mode saves an unnamed buffer; explicit extensions always win. */
+  defaultExtension?: `.${string}`
   /** Higher priorities are preferred by default; ties retain registration order. */
   priority?: number
 }
@@ -194,6 +197,10 @@ export interface EditorNaming {
 export interface EditorsService {
   editors: ReadonlySignal<readonly Editor[]>
   views: ReadonlySignal<readonly EditorViewInstance[]>
+  /** Live views owned by this opening. Defaults to the current project opening. */
+  viewsForProject: (
+    opening?: OpenProjectSession
+  ) => readonly EditorViewInstance[]
   /** A request to select a particular presentation in the pane showing it. */
   viewToReveal: ReadonlySignal<{ id: symbol } | undefined>
   revealView: (id: symbol) => void

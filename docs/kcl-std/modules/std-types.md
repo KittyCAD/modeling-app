@@ -18,6 +18,7 @@ does.
 
 * [`Axis2d`](/docs/kcl-std/types/std-types-Axis2d)
 * [`Axis3d`](/docs/kcl-std/types/std-types-Axis3d)
+* [`Block`](/docs/kcl-std/types/std-types-Block)
 * [`BoundedEdge`](/docs/kcl-std/types/std-types-BoundedEdge)
 * [`Edge`](/docs/kcl-std/types/std-types-Edge)
 * [`Face`](/docs/kcl-std/types/std-types-Face)
