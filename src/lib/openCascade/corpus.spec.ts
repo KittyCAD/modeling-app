@@ -717,6 +717,33 @@ it('rejects the same sketch when the loft wall twists out of plane', async () =>
   )
 })
 
+it.skipIf(!corpus)(
+  'chamfers both tangent chains of the rounded fence in one call',
+  async () => {
+    const directory = path.join(
+      corpus!,
+      'corpus/zoo-public-projects/52f58f94-2cf1-4a26-84f4-8e2ada7b1572'
+    )
+    const code = await readFile(path.join(directory, 'fence.kcl'), 'utf8')
+    const result = await modelGeometry(
+      code.split('beamGuideProfile =')[0],
+      new Map([
+        ['/config.kcl', await readFile(path.join(directory, 'config.kcl'))],
+      ])
+    )
+    const area = 34 * 82 - (4 - Math.PI) * 5 ** 2
+    const perimeter = 2 * (24 + 72) + 2 * Math.PI * 5
+    // The parallel inset at depth d removes perimeter*d - pi*d^2 of area.
+    const bevel = (perimeter * 0.5 ** 2) / 2 - (Math.PI * 0.5 ** 3) / 3
+    expect(result.volume).toBeCloseTo(area * 58 - 2 * bevel)
+    const ids = expectClosedTopology(result, 26, 56)
+    const cuts = ids
+      .map((id) => result.state.artifactGraph.get(id))
+      .filter((a) => a?.type === 'edgeCut' && a.subType === 'chamfer')
+    expect(cuts).toHaveLength(8)
+  }
+)
+
 const boxEdge = 'getCommonEdge(faces = [footprintRegion.tags.line1, top])'
 it.skipIf(!corpus).each([
   {

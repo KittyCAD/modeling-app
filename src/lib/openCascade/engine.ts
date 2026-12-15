@@ -43,6 +43,7 @@ import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
 import { encode } from '@msgpack/msgpack'
 import type {
   ModelingCmd,
+  ModelingCmdReq,
   ExtrusionFaceInfo,
   WebSocketRequest,
   OkModelingCmdResponse,
@@ -57,6 +58,54 @@ import {
   type Section,
   type SketchPlane,
 } from '@src/lib/openCascade/geometry'
+
+// Legacy KCL sends one command per selected chamfer edge. A native bevel
+// follows a tangent chain and can consume the next selection. Submit the
+// edges of one call together, retaining its per-edge command IDs as face IDs.
+function* batchOperations(requests: ModelingCmdReq[], rangesJson: string) {
+  let ranges: Record<string, number[]> | undefined
+  function singleChamfer({ cmd, cmd_id }: ModelingCmdReq) {
+    if (
+      cmd.type !== 'solid3d_cut_edges' ||
+      !('chamfer' in cmd.cut_type) ||
+      cmd.edge_ids?.length !== 1 ||
+      cmd.extra_face_ids?.length ||
+      cmd.version === 'v2'
+    )
+      return
+    ranges ??= JSON.parse(rangesJson || '{}')
+    const range = ranges?.[cmd_id]
+    if (!range) return
+    const { edge_ids, ...settings } = cmd
+    return {
+      key: JSON.stringify([range, settings]),
+      edge: edge_ids[0],
+      settings,
+    }
+  }
+  for (let i = 0; i < requests.length; i++) {
+    const request = requests[i]
+    const first = singleChamfer(request)
+    if (!first) {
+      yield { ...request, grouped: [] }
+      continue
+    }
+    const edge_ids = [first.edge]
+    const extra_face_ids: string[] = []
+    while (i + 1 < requests.length) {
+      const next = singleChamfer(requests[i + 1])
+      if (next?.key !== first.key) break
+      edge_ids.push(next.edge)
+      i++
+      extra_face_ids.push(requests[i].cmd_id)
+    }
+    yield {
+      cmd_id: request.cmd_id,
+      cmd: { ...first.settings, edge_ids, extra_face_ids },
+      grouped: extra_face_ids,
+    }
+  }
+}
 
 // Match EQUAL_POINTS_DIST_EPSILON in kcl-lib when deciding whether close owns a segment.
 const equalPointsDistance = 2 ** -32
@@ -767,7 +816,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
     }
     return { type: 'empty' }
   }
-  function dispatch(id: string, _range: string, json: string) {
+  function dispatch(id: string, _range: string, json: string, ranges = '') {
     const request: WebSocketRequest = JSON.parse(json)
     if (request.type === 'modeling_cmd_req') {
       const response = apply(request.cmd_id, request.cmd)
@@ -781,10 +830,14 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
     if (request.type !== 'modeling_cmd_batch_req')
       return new Error(`Unexpected request: ${request.type}`)
     const responses: Record<string, { response: OkModelingCmdResponse }> = {}
-    for (const { cmd_id, cmd } of request.requests) {
+    for (const { cmd_id, cmd, grouped } of batchOperations(
+      request.requests,
+      ranges
+    )) {
       const response = apply(cmd_id, cmd)
       if (response instanceof Error) return response
       responses[cmd_id] = { response }
+      for (const other of grouped) responses[other] = { response }
     }
     return encode({
       success: true,
@@ -867,9 +920,10 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
     sendModelingCommandFromWasm: async (
       id: string,
       range: string,
-      json: string
+      json: string,
+      ranges = ''
     ) => {
-      const result = dispatch(id, range, json)
+      const result = dispatch(id, range, json, ranges)
       return result instanceof Error ? Promise.reject(result) : result
     },
     fireModelingCommandFromWasm: (id: string, range: string, json: string) => {
