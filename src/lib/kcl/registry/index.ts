@@ -1,4 +1,4 @@
-import { dfmPlugin } from '@src/lib/kcl/dfm/registry'
+import { dfmPlugin, dfmZoo } from '@src/lib/kcl/dfm/registry'
 import { createDebugEditorView } from '@src/lib/kcl/debug/editorView'
 import { createStaleModelIndicator } from '@src/lib/kcl/modeling/StaleIndicator'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
@@ -165,7 +165,6 @@ export const kclEditorsExtension = factory({
       ...geometryInputs,
       attachRender: render.attach,
     })
-    const dfm = dfmPlugin(geometryInputs)
     const debug = createDebugEditorView(
       () =>
         settingsInput.settingsService.current.value?.current.value.debug
@@ -379,9 +378,9 @@ export const kclEditorsExtension = factory({
       Component: KclScene,
     })
     return {
+      exports: geometryInputs,
       items: [
-        ...dfm.items,
-        ...dfm.zoo,
+        dfmZoo,
         contribute(editorTabIndicatorsFacet, () => freshness.indicator),
         contribute(
           modelingInteractionViewsFacet,
@@ -414,6 +413,7 @@ export const kclEditorsExtension = factory({
 export default [
   // The legacy file route needs these inputs even with project-shell editing off.
   kclExecutionSettingsExtension,
+  dfmPlugin(kclEditorsExtension),
   withProjectShellFeature(
     [
       kclEditorsExtension,

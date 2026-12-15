@@ -1,12 +1,13 @@
+import '@src/lib/projectSession/next/testFeature'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
-import { Registry, plugins, slot } from 'plankton'
+import { Registry, plugins, slot, factory } from 'plankton'
 import { expect, it, vi } from 'vitest'
 import { matchesEditor } from '@src/lib/editors/matching'
 import {
   editorViewsFacet,
   editorReadOnlyPoliciesFacet,
 } from '@src/lib/editors/registry/contract'
-import { dfmPlugin } from '@src/lib/kcl/dfm/registry'
+import { dfmPlugin, dfmZoo } from '@src/lib/kcl/dfm/registry'
 import { createKclExecution } from '@src/lib/kcl/execution/executor'
 import { signal } from '@preact/signals-core'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
@@ -26,15 +27,23 @@ it('withdraws KCL inspection with Zoo and keeps binary content read-only across 
   const unused = () => {
     throw new Error('Discovery must not execute a model')
   }
-  const extension = dfmPlugin({
-    ...createKclExecution(unused),
-    getSettings: unused,
-    getExecutors: unused,
-    getWasm: unused,
-    getToken: unused,
-    nativeSettings: { executeRevision: signal('') } as SceneExecutionSettings,
-  })
-  const engine = slot(extension.zoo)
+  const extension = dfmPlugin(
+    factory({
+      create: () => ({
+        exports: {
+          ...createKclExecution(unused),
+          getSettings: unused,
+          getExecutors: unused,
+          getWasm: unused,
+          getToken: unused,
+          nativeSettings: {
+            executeRevision: signal(''),
+          } as SceneExecutionSettings,
+        },
+      }),
+    })
+  )
+  const engine = slot([dfmZoo])
   const views = (src: string, languageId: string) =>
     registry
       .get(editorViewsFacet)
@@ -43,7 +52,7 @@ it('withdraws KCL inspection with Zoo and keeps binary content read-only across 
       )
       .map((view) => view.id)
   try {
-    await registry.configure([engine, extension.items])
+    await registry.configure([engine, extension])
     const controller = registry.required(registry.get(plugins)[0].service)
     expect(views('model.3dm', 'rhino')).toEqual([])
     await controller.enable()

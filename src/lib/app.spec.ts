@@ -1,3 +1,4 @@
+import * as platform from '@src/lib/isDesktop'
 import { executorsService } from '@src/lib/executors/registry/contract'
 import '@src/lib/projectSession/next/testFeature'
 import type { Feature } from '@kittycad/lib'
@@ -940,6 +941,30 @@ describe('project system', () => {
       expect(initialWasmInstance.set_kcl_runtime_flags).not.toHaveBeenCalled()
     } finally {
       await app.dispose()
+    }
+  })
+  it('enables DfM from the user settings on Home before opening a project', async () => {
+    const desktop = vi.spyOn(platform, 'isDesktop').mockReturnValue(true)
+    const app = createAppForTest()
+    try {
+      await waitForSettingsIdle(app)
+      const plugin = app.registry.get(plugins).find((item) => item.id === 'dfm')
+      if (!plugin) return expect.fail('Missing desktop DfM plugin')
+      const controller = app.registry.required(plugin.service)
+      expect(controller.active.value).toBe(false)
+      app.settings.actor.send({
+        type: 'set.plugins.dfm',
+        data: { level: 'user', value: true },
+        doNotPersist: true,
+      })
+      await waitForSettingsIdle(app)
+      expect(
+        getChangedSettingsAtLevel(app.settings.get(), 'user').plugins?.dfm
+      ).toBe(true)
+      expect(controller.active.value).toBe(true)
+    } finally {
+      await app.dispose()
+      desktop.mockRestore()
     }
   })
   it('syncs plugin settings into plugin activation and only persists overrides', async () => {

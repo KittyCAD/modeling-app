@@ -1,4 +1,5 @@
-import { contribute, factory, Facet } from 'plankton'
+import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
+import { contribute, factory, Facet, type Factory } from 'plankton'
 import { signal } from '@preact/signals-core'
 import {
   editorLanguagesFacet,
@@ -12,12 +13,13 @@ import { createAnalysisClient } from '@src/lib/kcl/dfm/analysis'
 import { kclView, type KclInputs } from '@src/lib/kcl/dfm/registry/kclView'
 import { rhinoView } from '@src/lib/kcl/dfm/registry/rhinoView'
 
-export function dfmPlugin(inputs: KclInputs) {
-  if (!isDesktop()) return { items: [], zoo: [] }
-  const zoo = new Facet(
-    'dfm.zoo',
-    (values: readonly boolean[]) => values.length > 0
-  )
+const zoo = new Facet(
+  'dfm.zoo',
+  (values: readonly boolean[]) => values.length > 0
+)
+export const dfmZoo = contribute(zoo, () => true)
+
+export function dfmPlugin(geometry: Factory<KclInputs>) {
   const client = factory({
     create: () => {
       const { analyze, dispose } = createAnalysisClient()
@@ -25,10 +27,10 @@ export function dfmPlugin(inputs: KclInputs) {
     },
   })
   const views = factory({
-    dependencies: { analyze: client, files: filesInput },
-    create: ({ analyze, files }, scope) => {
+    dependencies: { analyze: client, files: filesInput, geometry },
+    create: ({ analyze, files, geometry }, scope) => {
       const active = scope.observe(zoo)
-      const kcl = kclView(analyze, inputs, () => active.value)
+      const kcl = kclView(analyze, geometry, () => active.value)
       const rhino = rhinoView(
         analyze,
         () => files.fileOperationsService.current.value
@@ -41,29 +43,33 @@ export function dfmPlugin(inputs: KclInputs) {
       }
     },
   })
-  const readOnly = signal(true)
-  return {
-    zoo: [contribute(zoo, () => true)],
-    items: [
-      // Disabling the viewer must never enable editing the decoded binary document.
-      contribute(editorReadOnlyPoliciesFacet, () => ({
-        id: 'rhino.binary',
+  const editors = withProjectShellFeature(
+    [
+      contribute(editorLanguagesFacet, () => ({
+        id: 'rhino',
         matches: '.3dm' as const,
-        readOnly,
       })),
-      createZdsPlugin({
-        id: 'dfm',
-        title: 'DfM',
-        description: 'Inspect blind and through holes in KCL and Rhino models.',
-        defaultSetting: 'off',
-        items: [
-          contribute(editorLanguagesFacet, () => ({
-            id: 'rhino',
-            matches: '.3dm' as const,
-          })),
-          views,
-        ],
-      }),
+      views,
     ],
-  }
+    'dfm'
+  )
+
+  // Home builds its settings actor before the project shell can install its editors.
+  const plugin = createZdsPlugin({
+    id: 'dfm',
+    title: 'DfM',
+    description: 'Inspect blind and through holes in KCL and Rhino models.',
+    defaultSetting: 'off',
+    items: [editors],
+  })
+  // Disabling the viewer must never enable editing the decoded binary document.
+  const readOnly = signal(true)
+  const protectRhino = contribute(editorReadOnlyPoliciesFacet, () => ({
+    id: 'rhino.binary',
+    matches: '.3dm' as const,
+    readOnly,
+  }))
+  return factory({
+    create: () => ({ items: isDesktop() ? [protectRhino, plugin] : [] }),
+  })
 }
