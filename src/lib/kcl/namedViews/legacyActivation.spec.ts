@@ -39,6 +39,7 @@ import type { ModulePath } from '@rust/kcl-lib/bindings/ModulePath'
 import type { ResolvedViewBatch } from '@rust/kcl-lib/bindings/ResolvedViewBatch'
 
 import {
+  NamedViewsContents,
   canManageNamedView,
   viewRows,
 } from '@src/lib/kcl/namedViews/NamedViewsContents'
@@ -324,7 +325,8 @@ it('applies a named view from a separate pane to the last active Modeling camera
     projectViews,
     (view) => view === a || view === b
   )
-  const mode = createNamedViewsEditorMode(target, () => {})
+  const navigation = { setView: vi.fn(), revealView: vi.fn() }
+  const mode = createNamedViewsEditorMode(target, () => navigation)
   const stop = target.start()
   const left = modelingTab(execStateWith({ views: ['Left preset'] }))
   const right = modelingTab(execStateWith({ views: ['Right preset'] }))
@@ -354,6 +356,8 @@ it('applies a named view from a separate pane to the last active Modeling camera
     fireEvent.click(applyRight)
     await flush()
     expect(right.controls.setCameraToAxis).toHaveBeenCalledOnce()
+    expect(navigation.revealView).toHaveBeenLastCalledWith(b.id)
+    expect(navigation.setView).not.toHaveBeenCalled()
     expect(left.controls.setCameraToAxis).not.toHaveBeenCalled()
 
     act(() => a.element.value.focus())
@@ -374,6 +378,125 @@ it('applies a named view from a separate pane to the last active Modeling camera
     left.views.dispose()
     right.views.dispose()
     for (const view of [a, b, picker]) view.element.value.remove()
+    documentModel.dispose()
+  }
+})
+
+it.each([
+  {
+    title: 'switches the Named Views tab to Modeling and applies its camera',
+    action: 'Activate',
+    separatePane: false,
+  },
+  {
+    title:
+      'switches the Named Views tab to Modeling and edits the selected view',
+    action: 'Edit',
+    separatePane: false,
+  },
+  {
+    title: 'reveals the last active Modeling pane to edit its named view',
+    action: 'Edit',
+    separatePane: true,
+  },
+])('$title', async ({ action, separatePane }) => {
+  const documentModel = modelingTestContext()
+  const pane = (): EditorViewInstance => ({
+    id: Symbol(),
+    editor: documentModel.editor,
+    element: signal(document.createElement('div')),
+    codeView: signal(undefined),
+  })
+  const picker = pane()
+  const destination = separatePane ? pane() : picker
+  const other = pane()
+  const project = separatePane ? [other, destination, picker] : [picker]
+  const modeling = signal(separatePane ? [other, destination] : [])
+  const target = createModelingPaneTarget(
+    () => project,
+    (view) => modeling.value.includes(view)
+  )
+  const stop = target.start()
+  const revealed = signal<symbol | undefined>()
+  const mode = createNamedViewsEditorMode(target, () => ({
+    setView(id, kind) {
+      if (id === picker.id && kind === 'kcl.modeling') modeling.value = [picker]
+      return undefined
+    },
+    revealView(id) {
+      revealed.value = id
+    },
+  }))
+  const tab = modelingTab(execStateWith())
+  const edit = vi.fn()
+  const detach = mode.attach(destination, {
+    views: tab.views,
+    behavior: {
+      presentation: signal({
+        Component: () => null,
+        pickingEnabled: signal(true),
+        attachCommands: () => () => {},
+        NamedViews: ({ views, showModeling }) =>
+          createElement(NamedViewsContents, {
+            execState: views.execState.value,
+            active: views.active.value,
+            activate: views.activate,
+            actionsDisabled: false,
+            showModeling,
+            management: {
+              busy: false,
+              create: vi.fn(),
+              remove: vi.fn(),
+              edit,
+            },
+          }),
+      }),
+    },
+  })
+  const Bound = mode.contribution.bind({
+    instance: picker,
+    editor: picker.editor,
+    onDispose: () => {},
+  })
+  if (Bound instanceof Error) throw Bound
+  const { unmount } = render(
+    createElement(Bound, {
+      instance: picker,
+      editor: picker.editor,
+      active: true,
+    })
+  )
+  try {
+    if (separatePane) {
+      document.body.append(destination.element.value!)
+      fireEvent.pointerDown(destination.element.value!)
+    }
+    if (action === 'Edit') {
+      fireEvent.doubleClick(
+        await screen.findByRole('button', { name: 'Front' })
+      )
+      expect(edit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          artifact: expect.objectContaining({ name: 'Front' }),
+        })
+      )
+    } else {
+      fireEvent.click(
+        await screen.findByRole('button', { name: 'Apply Front' })
+      )
+      await flush()
+      expect(tab.controls.setCameraToAxis).toHaveBeenCalledOnce()
+    }
+    expect(revealed.value).toBe(destination.id)
+    expect(modeling.value).toEqual(
+      separatePane ? [other, destination] : [picker]
+    )
+  } finally {
+    unmount()
+    destination.element.value?.remove()
+    detach()
+    stop()
+    tab.views.dispose()
     documentModel.dispose()
   }
 })

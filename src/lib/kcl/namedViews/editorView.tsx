@@ -1,6 +1,10 @@
 import { computed, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
+import { reportRejection } from '@src/lib/trap'
+import type {
+  EditorsService,
+  EditorViewInstance,
+} from '@src/lib/editors/registry/contract'
 import type { createModelingPaneTarget } from '@src/lib/kcl/registry/modelingPaneTarget'
 import { defineEditorView } from '@src/lib/editors/views'
 import type { ModelingBehavior } from '@src/lib/kcl/modeling/behavior'
@@ -25,7 +29,7 @@ export function createNamedViewsEditorMode(
     ReturnType<typeof createModelingPaneTarget>,
     'projectViews' | 'modelingViews' | 'preferred'
   >,
-  openModeling: (instance: EditorViewInstance) => void
+  editors: () => Pick<EditorsService, 'setView' | 'revealView'>
 ) {
   const owners = new WeakMap<
     EditorViewInstance,
@@ -44,17 +48,16 @@ export function createNamedViewsEditorMode(
   return {
     contribution: defineEditorView(({ instance }) => {
       const modeling = computed(target.modelingViews)
-      const owner = computed(() => {
-        const views = target.projectViews()
-        if (!views.includes(instance)) return
+      const destination = computed(() => {
+        if (!target.projectViews().includes(instance)) return
         const panes = modeling.value
-        // A single Modeling pane is unambiguous before its first interaction.
-        // Switching the same tab to Named Views also retains its own session.
-        const view = target.preferred(panes)
-        if (view) return slot(view).value
-        if (panes.length === 0) return slot(instance).value
+        return panes.length ? target.preferred(panes) : instance
       })
-      return { owner, modeling, openModeling: () => openModeling(instance) }
+      const owner = computed(() => {
+        const view = destination.value
+        return view && slot(view).value
+      })
+      return { destination, owner, modeling }
     })({
       id: 'kcl.named-views',
       label: 'Named Views',
@@ -63,8 +66,26 @@ export function createNamedViewsEditorMode(
       Component: function NamedViewsEditor({ context }) {
         useSignals()
         const owner = context.owner.value
+        const destination = context.destination.value
+        const showModeling = () => {
+          if (
+            !destination ||
+            context.destination.peek() !== destination ||
+            context.owner.peek() !== owner
+          )
+            return false
+          const service = editors()
+          if (!context.modeling.peek().includes(destination)) {
+            const error = service.setView(destination.id, 'kcl.modeling')
+            if (error) reportRejection(error)
+            if (!target.modelingViews().includes(destination)) return false
+          }
+          service.revealView(destination.id)
+          return true
+        }
         const Pane = owner?.behavior.presentation.value?.NamedViews
-        if (owner && Pane) return <Pane views={owner.views} />
+        if (owner && Pane)
+          return <Pane views={owner.views} showModeling={showModeling} />
         if (owner)
           return (
             <Suspense fallback={null}>
@@ -72,6 +93,7 @@ export function createNamedViewsEditorMode(
                 execState={owner.views.execState.value}
                 active={owner.views.active.value}
                 activate={owner.views.activate}
+                showModeling={showModeling}
                 actionsDisabled={!owner.views.ready.value}
               />
             </Suspense>
@@ -87,7 +109,7 @@ export function createNamedViewsEditorMode(
         }
         return (
           <div className="p-2">
-            <button type="button" onClick={context.openModeling}>
+            <button type="button" onClick={showModeling}>
               Open Modeling
             </button>
           </div>

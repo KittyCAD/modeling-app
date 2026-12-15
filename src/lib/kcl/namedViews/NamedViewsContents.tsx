@@ -245,7 +245,9 @@ export function NamedViewsContents({
   activate,
   actionsDisabled,
   management,
+  showModeling = () => true,
 }: {
+  showModeling?: () => boolean
   execState: ExecState | undefined
   active: ActiveView | null
   activate: (target: ActivationTarget) => void
@@ -262,6 +264,9 @@ export function NamedViewsContents({
       )
     : []
   const rows = viewRows(views, execState?.namedViews)
+  const edit = (view: KclNamedView) => {
+    if (showModeling()) management?.edit(view)
+  }
   return (
     <section className="overflow-auto pb-8">
       <ul className="py-0.5" aria-label="Named views">
@@ -284,7 +289,7 @@ export function NamedViewsContents({
                   ? [
                       <ContextMenuItem
                         disabled={actionsDisabled || management?.busy}
-                        onClick={() => management?.edit(manageableView)}
+                        onClick={() => edit(manageableView)}
                       >
                         Edit
                       </ContextMenuItem>,
@@ -313,7 +318,7 @@ export function NamedViewsContents({
                 aria-pressed={isActive}
                 disabled={target === null || actionsDisabled}
                 onClick={() => {
-                  if (target !== null) activate(target)
+                  if (target !== null && showModeling()) activate(target)
                 }}
               >
                 <CustomIcon
@@ -340,7 +345,7 @@ export function NamedViewsContents({
                   if (!manageableView || actionsDisabled || management?.busy)
                     return
                   event.preventDefault()
-                  management?.edit(manageableView)
+                  edit(manageableView)
                 }}
               >
                 <span

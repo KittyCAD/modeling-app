@@ -59,13 +59,12 @@ export function machinePresentation(
         )
       : undefined,
     Component: () => <MachineModelingView owner={owner} context={context} />,
-    NamedViews: ({ views }: { views: ModelingNamedViews }) => (
+    NamedViews: (props: {
+      views: ModelingNamedViews
+      showModeling: () => boolean
+    }) => (
       <Suspense fallback={null}>
-        <ModelingNamedViewsPanel
-          owner={owner}
-          context={context}
-          views={views}
-        />
+        <ModelingNamedViewsPanel owner={owner} context={context} {...props} />
       </Suspense>
     ),
     Debug: function ModelingDebug() {

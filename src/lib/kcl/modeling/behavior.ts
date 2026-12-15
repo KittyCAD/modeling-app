@@ -33,7 +33,10 @@ export interface ModelingBehaviorContext {
 /** A behavior supplies its controls and input policy without exposing its controller. */
 export interface ModelingBehaviorPresentation {
   Component: ComponentType
-  NamedViews?: ComponentType<{ views: ModelingNamedViews }>
+  NamedViews?: ComponentType<{
+    views: ModelingNamedViews
+    showModeling: () => boolean
+  }>
   Debug?: ComponentType
   pickingEnabled: ReadonlySignal<boolean>
   modelExportActions?: ModelExportTarget

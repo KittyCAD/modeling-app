@@ -15,10 +15,12 @@ import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 
 export function ModelingNamedViewsPanel({
   views,
+  showModeling,
   owner,
   context,
 }: {
   views: ModelingNamedViews
+  showModeling: () => boolean
   owner: MachineModelingOwner
   context: ModelingBehaviorContext
 }) {
@@ -65,6 +67,7 @@ export function ModelingNamedViewsPanel({
         execState={views.execState.value}
         active={views.active.value}
         activate={views.activate}
+        showModeling={showModeling}
         actionsDisabled={disabled}
         management={management}
       />
