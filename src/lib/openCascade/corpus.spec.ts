@@ -2378,3 +2378,26 @@ it.skipIf(!corpus)(
     expectClosedTopology(result, 17, 43)
   }
 )
+
+function almostClosedRectangle(gap: number) {
+  return `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  line(start = [0mm, 0mm], end = [10mm, 0mm])
+  line(start = [10mm, ${gap}mm], end = [10mm, 4mm])
+  line(start = [10mm, 4mm], end = [0mm, 4mm])
+  line(start = [0mm, 4mm], end = [0mm, 0mm])
+}
+body = extrude(region(point = [5mm, 2mm], sketch = profile), length = 3mm)`
+}
+
+it('joins solved sketch endpoints a few nanometers apart and retains all four walls', async () => {
+  const result = await modelGeometry(almostClosedRectangle(0.000012))
+  expect(result.volume).toBeCloseTo(120, 3)
+  expectClosedTopology(result, 6, 12)
+})
+
+it('leaves a one-micron opening in a sketch unbounded', async () => {
+  await expect(modelGeometry(almostClosedRectangle(0.001))).rejects.toThrow(
+    /strictly inside/
+  )
+})

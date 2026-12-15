@@ -69,6 +69,9 @@ export function partitionSketch(
     splitter.SetArguments(args)
     splitter.SetTools(tools)
     splitter.SetNonDestructive(true)
+    // Coincident endpoints from separate solved paths can differ by a few
+    // nanometers. Let OCCT join them while retaining each source edge.
+    splitter.SetFuzzyValue(0.00002)
     splitter.Build()
     if (!splitter.IsDone())
       return new Error('OpenCascade could not partition the sketch')
