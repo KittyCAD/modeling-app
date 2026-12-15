@@ -3021,6 +3021,35 @@ rim = edgeId(part, closestTo = [8mm,0mm,30mm])`
   }
 )
 
+it('preserves the quarter ellipse and side edges of a stretched circular sector', async () => {
+  const result = await modelGeometry(`
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+sector = sketch(on = XY) {
+  base = line(start = [0mm,0mm], end = [5mm,0mm])
+  bend = arc(start = [5mm,0mm], end = [0mm,5mm], center = [0mm,0mm])
+  side = line(start = [0mm,5mm], end = [0mm,0mm])
+}
+profile = region(point = [1mm,1mm], sketch = sector)
+part = extrude(profile,length = 4mm)
+  |> scale(x = 2, y = 1.5, z = 0.5)
+  |> scale(y = 2)
+rim = getOppositeEdge(profile.tags.bend)
+rail = edgeId(part, closestTo = [10mm,0mm,1mm])`)
+  expectClosedTopology(result, 5, 9)
+  expect(result.volume).toBeCloseTo((Math.PI * 10 * 15 * 2) / 4)
+  const arc = queriedEdge(result, 'rim')
+  expect(arc.length).toBeGreaterThan(2)
+  for (const { x, y, z } of arc) {
+    expect(z).toBeCloseTo(2)
+    expect(x).toBeGreaterThanOrEqual(-1e-6)
+    expect(y).toBeGreaterThanOrEqual(-1e-6)
+    expect((x / 10) ** 2 + (y / 15) ** 2).toBeCloseTo(1, 3)
+  }
+  const rail = queriedEdge(result, 'rail')
+  expect(rail[0].distanceTo(rail.at(-1)!)).toBeCloseTo(2)
+  expect(rail[0].x).toBeCloseTo(10)
+})
+
 it('scales a ring into an elliptical tube with four selectable rims', async () => {
   const result = await modelGeometry(`${nested}
 ring = extrude(region(segments = [profile.outer]), length = 4mm)

@@ -1,7 +1,8 @@
 import {
-  mappedRim,
-  scaleRevolution,
-} from '@src/lib/openCascade/scaleRevolution'
+  scaleArcPrism,
+  scaleRoundExtrusion,
+} from '@src/lib/openCascade/scalePrism'
+import { scaleRevolution } from '@src/lib/openCascade/scaleRevolution'
 import { scaleClosedSurface } from '@src/lib/openCascade/scaleClosedSurface'
 import { similarity } from '@src/lib/openCascade/similarity'
 import { scalePolyhedron } from '@src/lib/openCascade/scalePolyhedron'
@@ -242,108 +243,6 @@ export function transformRegion(
   })
 }
 
-// Affine images of circular and elliptical prisms are still prisms, even
-// when the sweep direction is no longer perpendicular to the end faces.
-function scaleRoundExtrusion(
-  oc: OpenCascadeInstance,
-  own: OwnHandle,
-  body: Body,
-  matrix: Matrix4
-) {
-  const { native, groups } = body.mesh
-  const bottom = groups.find((g) => g.info.cap === 'bottom')
-  const top = groups.find((g) => g.info.cap === 'top')
-  if (!bottom || !top || !body.adjacency.length)
-    return new Error('Expected circular extrusion caps')
-  const dir = (v: Vector3) => own(new oc.gp_Dir(v.x, v.y, v.z))
-  const history = new Map<TopoDS_Shape, TopoDS_Shape>()
-  const rims = []
-  for (const { original_info, opposite_info } of body.adjacency) {
-    if (!original_info || !opposite_info)
-      return new Error('Missing extrusion rim')
-    const old = native.edges.get(original_info.edge_id)!
-    const start = mappedRim(oc, own, old, matrix)
-    const end = mappedRim(
-      oc,
-      own,
-      native.edges.get(opposite_info.edge_id)!,
-      matrix
-    )
-    if (!start || !end) return new Error('Expected circular or elliptical rims')
-    const { center, u, v } = start
-    // Diagonalize the Gram matrix of the mapped radius vectors. The
-    // eigenvectors give the parameters of the longest and shortest radii.
-    const theta = Math.atan2(2 * u.dot(v), u.lengthSq() - v.lengthSq()) / 2
-    const major = u
-      .clone()
-      .multiplyScalar(Math.cos(theta))
-      .addScaledVector(v, Math.sin(theta))
-    const minor = v
-      .clone()
-      .multiplyScalar(Math.cos(theta))
-      .addScaledVector(u, -Math.sin(theta))
-    const normal = new Vector3().crossVectors(major, minor)
-    const delta = end.center.sub(center)
-    if (normal.dot(delta) < 0) normal.negate()
-    const axis = own(
-      new oc.gp_Ax2(
-        own(new oc.gp_Pnt(center.x, center.y, center.z)),
-        dir(normal),
-        dir(major)
-      )
-    )
-    const a = major.length(),
-      b = minor.length()
-    const maker =
-      Math.abs(a - b) < 1e-12 * a
-        ? own(new oc.BRepBuilderAPI_MakeEdge(own(new oc.gp_Circ(axis, a))))
-        : own(new oc.BRepBuilderAPI_MakeEdge(own(new oc.gp_Elips(axis, a, b))))
-    if (!maker.IsDone()) return new Error('Could not scale extrusion rim')
-    const edge = own(maker.Edge())
-    history.set(old, edge)
-    rims.push({
-      wire: own(own(new oc.BRepBuilderAPI_MakeWire(edge)).Wire()),
-      area: a * b,
-      delta,
-    })
-  }
-  // The outer ellipse encloses every bore and therefore has greatest area.
-  rims.sort((a, b) => b.area - a.area)
-  const [{ wire, delta }, ...holes] = rims
-  const face = own(new oc.BRepBuilderAPI_MakeFace(wire, true))
-  for (const hole of holes)
-    face.Add(own(oc.TopoDS.Wire(own(hole.wire.Reversed()))))
-  if (!face.IsDone()) return new Error('Could not build scaled extrusion cap')
-  const prism = own(
-    new oc.BRepPrimAPI_MakePrism(
-      own(face.Face()),
-      own(new oc.gp_Vec(delta.x, delta.y, delta.z))
-    )
-  )
-  if (!prism.IsDone()) return new Error('Could not scale circular extrusion')
-  history.set(native.faces.get(bottom.info.face_id)!, own(prism.FirstShape()))
-  history.set(native.faces.get(top.info.face_id)!, own(prism.LastShape()))
-  for (const {
-    original_info: start,
-    opposite_info: finish,
-  } of body.adjacency) {
-    if (!start || !finish) return new Error('Missing circular extrusion edge')
-    const old = native.edges.get(start.edge_id)!
-    const edge = history.get(old)!
-    history.set(old, own(prism.FirstShape(edge)))
-    history.set(native.edges.get(finish.edge_id)!, own(prism.LastShape(edge)))
-    const wall = own(prism.Generated(edge))
-    if (wall.IsEmpty()) return new Error('Missing scaled cylinder wall')
-    history.set(native.faces.get(start.faces[0])!, own(wall.First()))
-  }
-  if (history.size !== native.edges.size + native.faces.size)
-    return new Error('Incomplete circular extrusion history')
-  return {
-    shape: own(prism.Shape()),
-    moved: (s: TopoDS_Shape) => history.get(s)!,
-  }
-}
-
 export function flipBody(oc: OpenCascadeInstance, body: Body): Body | Error {
   return withHandles((own) => {
     const { native, groups } = body.mesh
@@ -377,6 +276,7 @@ export function transformBody(
         ? scaleRoundExtrusion(oc, own, body, matrix)
         : (scaleClosedSurface(oc, own, body, matrix) ??
           scaleRevolution(oc, own, body, matrix) ??
+          scaleArcPrism(oc, own, body, matrix) ??
           scalePolyhedron(oc, own, body, matrix))
     if (transformed instanceof Error) return transformed
     const { shape, moved } = transformed
