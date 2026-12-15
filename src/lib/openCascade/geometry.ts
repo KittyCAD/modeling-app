@@ -384,23 +384,24 @@ export function buildBody(
     if (!surface && !boundary.Closed())
       return new Error('OpenCascade requires a closed solid profile')
     let source: TopoDS_Shape = boundary
-    if (!surface) {
-      if (islands) {
-        // The command returns a single body ID. Sweep a compound so each
-        // island keeps its own caps and all walls have native prism history.
-        const compound = own(new oc.TopoDS_Compound())
-        const builder = own(new oc.TopoDS_Builder())
-        builder.MakeCompound(compound)
-        edges = []
-        for (const section of sections) {
-          if (!('region' in section))
-            return new Error('Expected a bounded extrusion region')
-          builder.Add(compound, section.region.face)
-          for (const loop of section.region.loops)
-            for (const { edge } of loop.edges) edges.push(edge)
-        }
-        source = compound
-      } else if ('region' in sections[0]) source = sections[0].region.face
+    if (islands) {
+      // One KCL body can contain several sheets or disconnected solids.
+      // Sweep them together so the prism records every generating edge.
+      const compound = own(new oc.TopoDS_Compound())
+      const builder = own(new oc.TopoDS_Builder())
+      builder.MakeCompound(compound)
+      edges = []
+      for (const section of sections) {
+        const part = section === sections[0] ? wire : sectionWire(section)
+        if (part instanceof Error) return part
+        if (surface) builder.Add(compound, part.boundary)
+        else if ('region' in section) builder.Add(compound, section.region.face)
+        else return new Error('Expected a bounded extrusion region')
+        edges.push(...part.edges)
+      }
+      source = compound
+    } else if (!surface) {
+      if ('region' in sections[0]) source = sections[0].region.face
       else {
         const face = own(new oc.BRepBuilderAPI_MakeFace(boundary, true))
         if (!face.IsDone()) return new Error('Invalid OpenCascade face')

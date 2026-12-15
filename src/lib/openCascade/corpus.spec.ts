@@ -2801,3 +2801,22 @@ moved = translate(walls,z = 5mm)`)
       .sort()
   ).toEqual([5, 5, 9, 9])
 })
+
+it('extrudes separate strokes into independently pickable sheets with a shared extent', async () => {
+  const result = await modelGeometry(`@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+ a = line(start = [0mm, 0mm], end = [10mm, 0mm])
+ b = line(start = [0mm, 5mm], end = [10mm, 5mm])
+}
+sheets = extrude([profile.a, profile.b], length = 6mm, symmetric = true, bodyType = SURFACE)`)
+  expect(result.volume).toBeUndefined()
+  expect(result.faces).toHaveLength(2)
+  expect(new Set(result.faces.map((f) => f.userData.faceUuid)).size).toBe(2)
+  expect(getBodyEdges(result.gltf)).toHaveLength(8)
+  for (const face of result.faces) {
+    face.geometry.computeBoundingBox()
+    expect(face.geometry.boundingBox!.min.y).toBeCloseTo(-0.003, 6)
+    expect(face.geometry.boundingBox!.max.y).toBeCloseTo(0.003, 6)
+    expect(face.material).toMatchObject({ side: DoubleSide })
+  }
+})

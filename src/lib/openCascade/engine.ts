@@ -384,14 +384,17 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
               })
             continue
           }
-          if (!path || path.contours.length !== 1)
+          const sheets = cmd.type === 'extrude' && cmd.body_type === 'surface'
+          if (!path || (!sheets && path.contours.length !== 1))
             return new Error('Unsupported OpenCascade profile')
-          const contour = path.contours[0]
-          sections.push({
-            profile: contourProfile(contour),
-            plane: path.plane,
-            curves: contour.segments,
-          })
+          for (const contour of path.contours) {
+            if (sheets && !contour.segments.length) continue
+            sections.push({
+              profile: contourProfile(contour),
+              plane: path.plane,
+              curves: contour.segments,
+            })
+          }
         }
         const result =
           cmd.type === 'loft' || cmd.type === 'twist_extrude'
