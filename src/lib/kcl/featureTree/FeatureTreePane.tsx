@@ -1,6 +1,6 @@
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { ModulePath } from '@rust/kcl-lib/bindings/ModulePath'
-import { ParseFailureNotice } from '@src/lib/featureTree/ParseFailureNotice'
+import { ParseFailureNotice } from '@src/lib/kcl/featureTree/ParseFailureNotice'
 import type { Diagnostic } from '@codemirror/lint'
 import type { EditorSelection } from '@codemirror/state'
 import type { Operation, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
@@ -35,7 +35,7 @@ import {
   getOperationTreeNodeKey,
   isOperationTreeBranch,
   type OperationTreeNode,
-} from '@src/lib/featureTree/featureTreeOperationTree'
+} from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import {
   getOperationCalculatedDisplay,
   getOperationIcon,
@@ -55,7 +55,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import { memo, use, useCallback, useMemo } from 'react'
 import toast from 'react-hot-toast'
 
-export { buildOperationTree } from '@src/lib/featureTree/featureTreeOperationTree'
+export { buildOperationTree } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 
 import { Disclosure } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -80,9 +80,9 @@ import {
   resolveFeatureTreeVisibility,
   sendDeleteCommand,
   sendSelectionEvent,
-} from '@src/lib/featureTree'
-import { buildFeatureTreeModel } from '@src/lib/featureTree/model'
-import { FeatureTreeMenu } from '@src/lib/featureTree/FeatureTreeMenu'
+} from '@src/lib/kcl/featureTree'
+import { buildFeatureTreeModel } from '@src/lib/kcl/featureTree/model'
+import { FeatureTreeMenu } from '@src/lib/kcl/featureTree/FeatureTreeMenu'
 import {
   type AreaTypeComponentProps,
   DefaultLayoutPaneID,

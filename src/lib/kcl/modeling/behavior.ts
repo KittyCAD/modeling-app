@@ -7,7 +7,7 @@ import type {
   Editor,
   EditorViewInstance,
 } from '@src/lib/editors/registry/contract'
-import type { ModelingFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
+import type { ModelingFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'

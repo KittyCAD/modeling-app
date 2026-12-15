@@ -4,7 +4,7 @@ import type { Artifact } from '@src/lang/wasm'
 import {
   buildFeatureTreeBodies,
   buildFeatureTreeModel,
-} from '@src/lib/featureTree/model'
+} from '@src/lib/kcl/featureTree/model'
 import { expect, it } from 'vitest'
 
 function parameter(name: string): Operation {

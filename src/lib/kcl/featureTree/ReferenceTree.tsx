@@ -4,7 +4,7 @@ import {
   getOperationTreeNodeKey,
   isOperationTreeBranch,
   type OperationTreeNode,
-} from '@src/lib/featureTree/featureTreeOperationTree'
+} from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import { getOperationLabel } from '@src/lib/operations'
 import { isArray } from '@src/lib/utils'
 

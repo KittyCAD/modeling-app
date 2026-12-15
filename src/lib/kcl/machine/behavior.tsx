@@ -16,13 +16,13 @@ const MachineModelingView = lazy(() =>
   }))
 )
 const ModelingFeatureTree = lazy(() =>
-  import('@src/lib/featureTree/ModelingFeatureTree').then(
+  import('@src/lib/kcl/featureTree/ModelingFeatureTree').then(
     ({ ModelingFeatureTree }) => ({
       default: ModelingFeatureTree,
     })
   )
 )
-import type { ModelingFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
+import type { ModelingFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 const DebugContents = lazy(() =>
   import('@src/lib/kcl/debug/DebugContents').then(({ DebugContents }) => ({
     default: DebugContents,

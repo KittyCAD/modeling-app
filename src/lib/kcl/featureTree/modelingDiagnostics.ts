@@ -1,6 +1,6 @@
 import { toUtf8 } from '@src/lang/errors'
 import { countOperations, ROOT_MODULE_ID } from '@src/lang/wasm'
-import type { ModelingFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
+import type { ModelingFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/behavior'
 import { reportRejection } from '@src/lib/trap'
 

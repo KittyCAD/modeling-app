@@ -3,11 +3,11 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { act, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
 import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
-import { createFeatureTreeEditorMode } from '@src/lib/featureTree/editorView'
+import { createFeatureTreeEditorMode } from '@src/lib/kcl/featureTree/editorView'
 import {
   observeFeatureTreeExecution,
   type ModelingFeatureTreeExecution,
-} from '@src/lib/featureTree/modelingExecution'
+} from '@src/lib/kcl/featureTree/modelingExecution'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 
 it('keeps same-document Feature Tree tabs attached to their own Modeling executions', () => {

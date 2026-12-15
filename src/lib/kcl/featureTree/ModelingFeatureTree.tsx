@@ -1,4 +1,4 @@
-import { featureTreeParseNotice } from '@src/lib/featureTree/modelingDiagnostics'
+import { featureTreeParseNotice } from '@src/lib/kcl/featureTree/modelingDiagnostics'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { resolveToCodeRef } from '@src/lang/queryAst'
@@ -6,9 +6,9 @@ import { ROOT_MODULE_ID, type SourceRange } from '@src/lang/wasm'
 import {
   FeatureTreeContents,
   type FeatureTreeRowHost,
-} from '@src/lib/featureTree/FeatureTreePane'
-import { sendSelectionEvent } from '@src/lib/featureTree'
-import type { ModelingFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
+} from '@src/lib/kcl/featureTree/FeatureTreePane'
+import { sendSelectionEvent } from '@src/lib/kcl/featureTree'
+import type { ModelingFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import { bindModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
 import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'

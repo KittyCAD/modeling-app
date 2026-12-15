@@ -1,14 +1,14 @@
-import { featureTreeParseNotice } from '@src/lib/featureTree/modelingDiagnostics'
-import { ParseFailureNotice } from '@src/lib/featureTree/ParseFailureNotice'
+import { featureTreeParseNotice } from '@src/lib/kcl/featureTree/modelingDiagnostics'
+import { ParseFailureNotice } from '@src/lib/kcl/featureTree/ParseFailureNotice'
 import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/behavior'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { lazy, Suspense, type ComponentType } from 'react'
 import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
 import { defineEditorView } from '@src/lib/editors/views'
-import type { ModelingFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
+import type { ModelingFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 
-const ReferenceTree = lazy(() => import('@src/lib/featureTree/ReferenceTree'))
+const ReferenceTree = lazy(() => import('@src/lib/kcl/featureTree/ReferenceTree'))
 
 export interface ModelingFeatureTreeSurface {
   execution: ModelingFeatureTreeExecution

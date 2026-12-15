@@ -1,6 +1,6 @@
-import { ModelingFeatureTree } from '@src/lib/featureTree/ModelingFeatureTree'
+import { ModelingFeatureTree } from '@src/lib/kcl/featureTree/ModelingFeatureTree'
 import { EditorView } from '@codemirror/view'
-import { observeFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
+import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import type {
   EditorViewInstance,
   EditorsService,
