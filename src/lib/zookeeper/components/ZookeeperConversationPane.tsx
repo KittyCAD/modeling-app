@@ -66,6 +66,9 @@ export const ZookeeperConversationPane = (props: {
   const localPilotEnabled =
     (import.meta.env.MODE === 'development' && isDesktop()) ||
     import.meta.env.VERCEL_ENV === 'preview'
+  const hasLocalSelection =
+    props.selectionRanges.graphSelections.length > 0 ||
+    props.selectionRanges.otherSelections.length > 0
 
   useEffect(() => {
     setIsConfirmingClearChat(false)
@@ -83,7 +86,10 @@ export const ZookeeperConversationPane = (props: {
     mode: MlCopilotModeId | undefined,
     attachments: File[]
   ) {
-    const route = routeZookeeperPrompt(prompt, localPilotEnabled)
+    const route = routeZookeeperPrompt(prompt, localPilotEnabled, {
+      hasSelection: hasLocalSelection,
+      hasAttachments: attachments.length > 0,
+    })
     localModelingRequest.current?.abort()
     if (route.route === 'zookeeper') {
       setLocalModelingState(undefined)
@@ -129,11 +135,22 @@ export const ZookeeperConversationPane = (props: {
           engineCommandManager: app.engineCommandManager,
         })
         if (request.signal.aborted) return
-        if (selection instanceof Error) {
+        if (selection instanceof Error || selection === 'None') {
+          if (route.fallbackToZookeeper && !getContextChange()) {
+            setLocalModelingState(undefined)
+            controller.sendOrQueue(prompt, mode, attachments)
+            return
+          }
           setLocalModelingState({
             status: 'complete',
             request: route.prompt,
-            result: { status: 'unavailable', reason: selection.message },
+            result: {
+              status: 'unavailable',
+              reason:
+                selection instanceof Error
+                  ? selection.message
+                  : 'Select model geometry and try again.',
+            },
           })
           return
         }
@@ -151,6 +168,16 @@ export const ZookeeperConversationPane = (props: {
             }
           }
         )
+        if (
+          !request.signal.aborted &&
+          route.fallbackToZookeeper &&
+          result.status === 'unsupported' &&
+          !getContextChange()
+        ) {
+          setLocalModelingState(undefined)
+          controller.sendOrQueue(prompt, mode, attachments)
+          return
+        }
         const application =
           result.status === 'generated' && !request.signal.aborted
             ? await import('@src/lib/localKclApply').then(
@@ -355,6 +382,7 @@ export const ZookeeperConversationPane = (props: {
         welcomeMessage={<ZookeeperConversationWelcome />}
         onProcess={processPrompt}
         localPilotEnabled={localPilotEnabled}
+        hasLocalSelection={hasLocalSelection}
         localModelingState={localModelingState}
         onCancelLocalModeling={cancelLocalModeling}
         onClickClearChat={() => {

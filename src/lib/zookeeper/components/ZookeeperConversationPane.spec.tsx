@@ -265,6 +265,169 @@ describe('ZookeeperConversationPane', () => {
     expect(suggestLocalKclEdit).not.toHaveBeenCalled()
   })
 
+  test('writes KCL for an unprefixed request with selected geometry', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              selectionRanges: {
+                graphSelections: [{ engineEntityId: 'selected-profile' }],
+                otherSelections: [],
+              },
+            })}
+          />
+        </MemoryRouter>
+      )
+      act(() =>
+        latestConversationProps().onProcess(
+          'Extrude this sketch 20mm',
+          'auto',
+          []
+        )
+      )
+      await waitFor(() =>
+        expect(latestConversationProps().localModelingState).toMatchObject({
+          status: 'complete',
+          application: { status: 'applied' },
+        })
+      )
+      expect(suggestLocalKclEdit).toHaveBeenCalledWith(
+        {
+          code: 'current code',
+          selection: 'Selected Profile: region001',
+          prompt: 'Extrude this sketch 20mm',
+        },
+        expect.any(AbortSignal),
+        expect.any(Function)
+      )
+      expect(fake.sendOrQueue).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('forwards an unsupported unprefixed request once with its mode', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      suggestLocalKclEdit.mockResolvedValue({
+        status: 'unsupported',
+        reason: 'Unsupported request.',
+      })
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              selectionRanges: {
+                graphSelections: [{ engineEntityId: 'selected-edge' }],
+                otherSelections: [],
+              },
+            })}
+          />
+        </MemoryRouter>
+      )
+      act(() =>
+        latestConversationProps().onProcess(
+          'Round this edge by 2 mm',
+          'deep',
+          []
+        )
+      )
+      await waitFor(() =>
+        expect(fake.sendOrQueue).toHaveBeenCalledExactlyOnceWith(
+          'Round this edge by 2 mm',
+          'deep',
+          []
+        )
+      )
+      expect(latestConversationProps().localModelingState).toBeUndefined()
+      expect(applyLocalKclAppend).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('does not forward an unsupported request after the file changes', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      let finishSuggestion: (value: unknown) => void = () => {}
+      suggestLocalKclEdit.mockReturnValue(
+        new Promise((resolve) => {
+          finishSuggestion = resolve
+        })
+      )
+      let activeFile = '/project/main.kcl'
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              selectionRanges: {
+                graphSelections: [{ engineEntityId: 'selected-edge' }],
+                otherSelections: [],
+              },
+            })}
+            getCurrentFilePath={() => activeFile}
+          />
+        </MemoryRouter>
+      )
+      act(() =>
+        latestConversationProps().onProcess(
+          'Round this edge by 2 mm',
+          'auto',
+          []
+        )
+      )
+      await waitFor(() => expect(suggestLocalKclEdit).toHaveBeenCalled())
+      activeFile = '/project/other.kcl'
+      await act(async () => {
+        finishSuggestion({
+          status: 'unsupported',
+          reason: 'Unsupported request.',
+        })
+      })
+      expect(fake.sendOrQueue).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('sends attached requests directly to Zookeeper', () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      const fake = createFakeController()
+      const attachment = new File(['example'], 'example.txt')
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              selectionRanges: {
+                graphSelections: [{ engineEntityId: 'selected-edge' }],
+                otherSelections: [],
+              },
+            })}
+          />
+        </MemoryRouter>
+      )
+      act(() =>
+        latestConversationProps().onProcess('Round this edge by 2 mm', 'auto', [
+          attachment,
+        ])
+      )
+      expect(fake.sendOrQueue).toHaveBeenCalledWith(
+        'Round this edge by 2 mm',
+        'auto',
+        [attachment]
+      )
+      expect(suggestLocalKclEdit).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   test('sends mini requests and current KCL to the local editor', async () => {
     vi.stubEnv('MODE', 'development')
     try {

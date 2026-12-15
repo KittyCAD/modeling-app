@@ -68,6 +68,7 @@ export interface ZookeeperConversationProps {
   localModelingState?: LocalModelingPanelState
   onCancelLocalModeling?: () => void
   localPilotEnabled?: boolean
+  hasLocalSelection?: boolean
   onCancel: () => void
   onClickClearChat: () => void
   onReconnect: () => void
@@ -318,6 +319,7 @@ interface ZookeeperConversationInputProps {
   hasPromptCompleted: ZookeeperConversationProps['hasPromptCompleted']
   disabled?: boolean
   localPilotEnabled?: boolean
+  hasLocalSelection?: boolean
   needsReconnect: boolean
   defaultPrompt?: string
   hasAlreadySentPrompts: boolean
@@ -404,8 +406,10 @@ export const ZookeeperConversationInput = (
 
   const canSubmit =
     !props.disabled ||
-    routeZookeeperPrompt(value, props.localPilotEnabled ?? false).route ===
-      'mini'
+    routeZookeeperPrompt(value, props.localPilotEnabled ?? false, {
+      hasSelection: props.hasLocalSelection,
+      hasAttachments: attachments.length > 0,
+    }).route === 'mini'
 
   const onClick = () => {
     if (!canSubmit) return
@@ -1095,6 +1099,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               needsReconnect={props.needsReconnect}
               onProcess={props.onProcess}
               localPilotEnabled={props.localPilotEnabled}
+              hasLocalSelection={props.hasLocalSelection}
               initialMlCopilotMode={props.initialMlCopilotMode}
               onMlCopilotModeChange={props.onMlCopilotModeChange}
               onCancel={props.onCancel}

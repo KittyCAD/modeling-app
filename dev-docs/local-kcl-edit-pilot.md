@@ -1,9 +1,13 @@
 # Local KCL edit pilot
 
-This research draft routes `mini:` requests in the Zookeeper panel to a local
-KCL-writing model in Desktop development builds and Vercel branch previews.
-Prompts without the prefix use the existing Zookeeper path. There is no
-learned router in this draft.
+This research draft tries a local KCL-writing model for short, single-operation
+requests in the Zookeeper panel in Desktop development builds and Vercel branch
+previews. A compatible request with selected geometry and one explicit dimension
+can use the local path without `mini:`. If the model returns `unsupported`
+before an edit is applied, the original prompt and selected mode go to
+Zookeeper. Requests with attachments, no selection, or broader operations go
+directly to Zookeeper. `mini:` still forces the local path for isolated testing
+and does not fall back automatically. There is no learned router in this draft.
 
 The local model receives the active KCL file, selected KCL references, and the
 request. It returns one new KCL variable assignment. ZDS only resolves the
@@ -70,11 +74,13 @@ the GGUF adapter in browser WASM with different variable names and wording.
   unsupported checks, including existing feature-name collisions and a longer
   KCL file. The three operation probes generated the intended KCL across
   unfamiliar variable names and units.
-- Desktop end-to-end Playwright: 5/5 passed, covering selected Extrude, Shell,
+- Earlier Desktop end-to-end Playwright: 5/5 passed with `mini:`, covering selected Extrude, Shell,
   Fillet, an already-used Extrude feature name with an unconsumed profile, and
   unsupported no-op. The supported cases asserted saved KCL and completed CAD
   execution, without opening a native command dialog. The existing-name case
   also confirmed editor undo removes the generated feature.
+- The updated unprefixed Desktop cases require a fresh run with
+  `VITE_ZOO_API_TOKEN`.
 - TypeScript, repository ESLint and Biome formatting, targeted unit and
   integration tests, and a production renderer build passed. The production
   output contains no LoRA GGUF, Wllama WASM, or model URL.
@@ -110,9 +116,11 @@ across agent calls. Opik costs are estimates, not billing records.
 This remains a preview-only research path. To test the deployment from
 [PR #15475](https://github.com/KittyCAD/modeling-app/pull/15475), open the
 Vercel preview, select an edge, face, or sketch profile, and send a compatible
-`mini:` request in the Zookeeper panel. The first request downloads the model;
-subsequent requests reuse the browser cache. A request without `mini:` uses
-Zookeeper. Color changes are outside this KCL-writing pilot.
+request such as `Round these edges by 2 mm` in the Zookeeper panel. The first
+request downloads the model; subsequent requests reuse the browser cache.
+`Create a cylinder` goes directly to Zookeeper. A forced `mini:` request can
+still test local inference in isolation. Color changes are outside this
+KCL-writing pilot.
 
 The first 1.12 GB model download, CPU time, memory use, and local cache are
 material costs. Inference

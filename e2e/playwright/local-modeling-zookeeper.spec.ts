@@ -67,7 +67,7 @@ test.describe(
       await expect(toolbar.selectionStatus).toContainText('1 edge')
 
       await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
-      await copilot.conversationInput.fill('mini: Round these edges by 2 mm')
+      await copilot.conversationInput.fill('Round these edges by 2 mm')
       await copilot.submitButton.click()
 
       const result = page.getByTestId('local-kcl-edit')
@@ -120,9 +120,7 @@ test.describe(
       await expect(toolbar.selectionStatus).toContainText('1 face')
 
       await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
-      await copilot.conversationInput.fill(
-        'mini: Hollow this with 1.5 mm walls'
-      )
+      await copilot.conversationInput.fill('Hollow this with 1.5 mm walls')
       await copilot.submitButton.click()
 
       const result = page.getByTestId('local-kcl-edit')
@@ -156,7 +154,7 @@ test.describe(
       await editor.selectText('region001 = region')
 
       await toolbar.openPane(DefaultLayoutPaneID.Zookeeper)
-      await copilot.conversationInput.fill('mini: Extrude this sketch 20 mm')
+      await copilot.conversationInput.fill('Extrude this sketch 20 mm')
       await copilot.submitButton.click()
 
       const result = page.getByTestId('local-kcl-edit')

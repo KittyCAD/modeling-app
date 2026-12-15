@@ -8,6 +8,7 @@ describe('Zookeeper panel research router', () => {
       {
         route: 'mini',
         prompt: 'Round this edge by 2 mm',
+        fallbackToZookeeper: false,
       }
     )
     expect(
@@ -15,13 +16,49 @@ describe('Zookeeper panel research router', () => {
     ).toEqual({
       route: 'mini',
       prompt: 'Hollow this with 3mm walls',
+      fallbackToZookeeper: false,
     })
   })
 
-  it('leaves every other prompt on the existing Zookeeper path', () => {
+  it('tries the local model for a selected single-operation request', () => {
+    const options = { hasSelection: true }
+    expect(
+      routeZookeeperPrompt('Round this edge by 2 mm', true, options)
+    ).toEqual({
+      route: 'mini',
+      prompt: 'Round this edge by 2 mm',
+      fallbackToZookeeper: true,
+    })
+    expect(
+      routeZookeeperPrompt('Hollow this with 1.5 mm walls', true, options)
+    ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
+    expect(
+      routeZookeeperPrompt('Extrude this sketch 20 mm', true, options)
+    ).toMatchObject({ route: 'mini', fallbackToZookeeper: true })
+  })
+
+  it('leaves requests without selection, with attachments, or outside scope on Zookeeper', () => {
     expect(routeZookeeperPrompt('Round this edge by 2 mm', true)).toEqual({
       route: 'zookeeper',
     })
+    expect(
+      routeZookeeperPrompt('Round this edge by 2 mm', true, {
+        hasSelection: true,
+        hasAttachments: true,
+      })
+    ).toEqual({ route: 'zookeeper' })
+    for (const request of [
+      'Change the colour of this model to blue',
+      'Create a cube 40 mm wide',
+      'How do I round this edge by 2 mm?',
+      'Round this edge by 2 mm and shell the body by 1 mm',
+      "Don't round this edge by 2 mm",
+      'Round this edge by -2 mm',
+    ]) {
+      expect(
+        routeZookeeperPrompt(request, true, { hasSelection: true })
+      ).toEqual({ route: 'zookeeper' })
+    }
     expect(
       routeZookeeperPrompt('mini: Round this edge by 2 mm', false)
     ).toEqual({
