@@ -1056,6 +1056,57 @@ describe('ZookeeperConversation', () => {
     )
   })
 
+  test('shows a running mini edit and keeps its failure visible', () => {
+    const onProcess = vi.fn()
+    const onCancelLocalModeling = vi.fn()
+    const props: ZookeeperConversationProps = {
+      isLoading: false,
+      conversation: { exchanges: [] },
+      contexts: [],
+      onProcess,
+      onCancel: vi.fn(),
+      onCancelLocalModeling,
+      onReconnect: vi.fn(),
+      needsReconnect: false,
+      hasPromptCompleted: true,
+      isProcessing: false,
+      queue: [],
+      onRemoveFromQueue: vi.fn(),
+      onSteer: vi.fn(),
+      localPilotEnabled: true,
+      localKclReadiness: { status: 'ready' },
+      localKclActivity: { status: 'running', stage: 'generation' },
+    }
+    const { rerender } = render(<ZookeeperConversation {...props} />)
+    const input = screen.getByTestId('ml-ephant-conversation-input')
+    const submit = screen.getByTestId('ml-ephant-conversation-input-button')
+
+    fireEvent.change(input, {
+      target: { value: 'mini: change the colour of this to blue' },
+    })
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Mini generating KCL...'
+    )
+    expect(submit).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel mini' }))
+    expect(onCancelLocalModeling).toHaveBeenCalledOnce()
+
+    rerender(
+      <ZookeeperConversation
+        {...props}
+        localKclActivity={{
+          status: 'failed',
+          reason: 'The CAD scene is disconnected.',
+        }}
+      />
+    )
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Mini readyLast edit failed: The CAD scene is disconnected.'
+    )
+    expect(submit).toBeEnabled()
+    expect(onProcess).not.toHaveBeenCalled()
+  })
+
   function rendersRequestBubbleThenDisplayResponse(
     mode: MlCopilotModeId = 'deep'
   ) {

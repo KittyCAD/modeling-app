@@ -1,4 +1,5 @@
 import { executeAstMock } from '@src/lang/executeAstMock'
+import { findUniqueName } from '@src/lang/create'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import { parse, recast, resultIsOk } from '@src/lang/wasm'
 import { app } from '@src/lib/boot'
@@ -88,10 +89,10 @@ export async function applyLocalKclAppend(
         statement.declaration.id.name === newName
     )
   ) {
-    return {
-      status: 'unavailable',
-      reason: `The proposed KCL reuses the existing name ${newName}.`,
-    }
+    lastStatement.declaration.id.name = findUniqueName(
+      original.program,
+      newName
+    )
   }
 
   const mock = await executeAstMock({

@@ -52,6 +52,17 @@ const MAX_INLINE_PASTE_LENGTH = 5_000
 export const SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN = true
 export type { QueuedMessage }
 
+export type LocalKclActivity =
+  | { status: 'running'; stage: 'selection' | 'generation' | 'application' }
+  | { status: 'applied' }
+  | { status: 'failed'; reason: string }
+
+const localKclStageLabels = {
+  selection: 'Mini reading selection...',
+  generation: 'Mini generating KCL...',
+  application: 'Mini applying KCL...',
+}
+
 export interface ZookeeperConversationProps {
   isLoading: boolean
   conversation?: Conversation
@@ -66,6 +77,8 @@ export interface ZookeeperConversationProps {
   ) => void
   localPilotEnabled?: boolean
   localKclReadiness?: LocalKclReadiness
+  localKclActivity?: LocalKclActivity
+  onCancelLocalModeling?: () => void
   onRetryLocalModeling?: () => void
   hasLocalSelection?: boolean
   onCancel: () => void
@@ -322,6 +335,7 @@ interface ZookeeperConversationInputProps {
   disabled?: boolean
   localPilotEnabled?: boolean
   localKclReadiness?: LocalKclReadiness
+  localKclActivity?: LocalKclActivity
   hasLocalSelection?: boolean
   needsReconnect: boolean
   defaultPrompt?: string
@@ -413,9 +427,9 @@ export const ZookeeperConversationInput = (
       hasSelection: props.hasLocalSelection,
       hasAttachments: attachments.length > 0,
     }).route === 'mini'
-  const canSubmit = isMini
-    ? props.localKclReadiness?.status === 'ready'
-    : !props.disabled
+  const canSubmit =
+    props.localKclActivity?.status !== 'running' &&
+    (isMini ? props.localKclReadiness?.status === 'ready' : !props.disabled)
 
   const onClick = () => {
     if (!canSubmit) return
@@ -1109,8 +1123,27 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                 role="status"
               >
                 {props.localKclReadiness.status === 'ready'
-                  ? 'Mini ready'
+                  ? props.localKclActivity?.status === 'running'
+                    ? localKclStageLabels[props.localKclActivity.stage]
+                    : 'Mini ready'
                   : `Mini unavailable: ${props.localKclReadiness.reason}`}
+                {props.localKclActivity?.status === 'applied' && (
+                  <span className="block">
+                    Last edit: KCL and model updated.
+                  </span>
+                )}
+                {props.localKclActivity?.status === 'failed' && (
+                  <span className="block">
+                    Last edit failed: {props.localKclActivity.reason}
+                  </span>
+                )}
+                {props.localKclActivity?.status === 'running' &&
+                  props.localKclActivity.stage !== 'application' &&
+                  props.onCancelLocalModeling && (
+                    <button type="button" onClick={props.onCancelLocalModeling}>
+                      Cancel mini
+                    </button>
+                  )}
                 {props.localKclReadiness.status === 'error' &&
                   props.onRetryLocalModeling && (
                     <button type="button" onClick={props.onRetryLocalModeling}>
@@ -1133,6 +1166,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               onProcess={props.onProcess}
               localPilotEnabled={props.localPilotEnabled}
               localKclReadiness={props.localKclReadiness}
+              localKclActivity={props.localKclActivity}
               hasLocalSelection={props.hasLocalSelection}
               initialMlCopilotMode={props.initialMlCopilotMode}
               onMlCopilotModeChange={props.onMlCopilotModeChange}

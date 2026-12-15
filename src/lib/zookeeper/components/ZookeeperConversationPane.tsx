@@ -9,7 +9,10 @@ import { isDesktop } from '@src/lib/isDesktop'
 import { localKclReadinessSignal } from '@src/lib/localKclReadiness'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { reportRejection } from '@src/lib/trap'
-import { ZookeeperConversation } from '@src/lib/zookeeper/components/ZookeeperConversation'
+import {
+  type LocalKclActivity,
+  ZookeeperConversation,
+} from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperConversationWelcome } from '@src/lib/zookeeper/components/ZookeeperConversationWelcome'
 import {
   getMigrationOriginal,
@@ -61,6 +64,7 @@ export const ZookeeperConversationPane = (props: {
   const [defaultPrompt, setDefaultPrompt] = useState('')
   const [restoreRequestId, setRestoreRequestId] = useState<string>()
   const [restoring, setRestoring] = useState(false)
+  const [localKclActivity, setLocalKclActivity] = useState<LocalKclActivity>()
   const localModelingRequest = useRef<AbortController | null>(null)
   const latestSelection = useRef(props.selectionRanges)
   latestSelection.current = props.selectionRanges
@@ -85,6 +89,17 @@ export const ZookeeperConversationPane = (props: {
       .catch(reportRejection)
   }
 
+  function cancelLocalModeling() {
+    localModelingRequest.current?.abort()
+    localModelingRequest.current = null
+    setLocalKclActivity(undefined)
+  }
+
+  function showLocalModelingFailure(reason: string) {
+    setLocalKclActivity({ status: 'failed', reason })
+    toast.error(reason)
+  }
+
   function processPrompt(
     prompt: string,
     mode: MlCopilotModeId | undefined,
@@ -95,14 +110,16 @@ export const ZookeeperConversationPane = (props: {
       hasSelection: hasLocalSelection,
       hasAttachments: attachments.length > 0,
     })
-    localModelingRequest.current?.abort()
+    cancelLocalModeling()
     if (route.route === 'zookeeper') {
       controller.sendOrQueue(prompt, mode, attachments)
       return
     }
 
     if (attachments.length > 0) {
-      toast.error('Mini accepts text only. Remove attachments and retry.')
+      showLocalModelingFailure(
+        'Mini accepts text only. Remove attachments and retry.'
+      )
       return
     }
 
@@ -118,6 +135,7 @@ export const ZookeeperConversationPane = (props: {
     }
     const request = new AbortController()
     localModelingRequest.current = request
+    setLocalKclActivity({ status: 'running', stage: 'selection' })
     void (async () => {
       try {
         const { describeLocalKclSelection } = await import(
@@ -135,16 +153,18 @@ export const ZookeeperConversationPane = (props: {
         if (request.signal.aborted) return
         if (selection instanceof Error || selection === 'None') {
           if (route.fallbackToZookeeper && !getContextChange()) {
+            setLocalKclActivity(undefined)
             controller.sendOrQueue(prompt, mode, attachments)
             return
           }
-          toast.error(
+          showLocalModelingFailure(
             selection instanceof Error
               ? selection.message
               : 'Select model geometry and try again.'
           )
           return
         }
+        setLocalKclActivity({ status: 'running', stage: 'generation' })
         const { suggestLocalKclEdit } = await import('@src/lib/localKclEdit')
         const result = await suggestLocalKclEdit(
           { code: codeAtRequest, selection, prompt: route.prompt },
@@ -156,31 +176,38 @@ export const ZookeeperConversationPane = (props: {
           result.status === 'unsupported' &&
           !getContextChange()
         ) {
+          setLocalKclActivity(undefined)
           controller.sendOrQueue(prompt, mode, attachments)
           return
         }
-        const application =
-          result.status === 'generated' && !request.signal.aborted
-            ? await import('@src/lib/localKclApply').then(
-                ({ applyLocalKclAppend }) =>
-                  applyLocalKclAppend(
-                    result.append,
-                    codeAtRequest,
-                    request.signal,
-                    getContextChange
-                  )
-              )
-            : undefined
-        if (!request.signal.aborted) {
-          if (result.status !== 'generated') toast.error(result.reason)
-          else if (application && application.status !== 'applied')
-            toast.error(application.reason)
+        if (request.signal.aborted) return
+        if (result.status !== 'generated') {
+          showLocalModelingFailure(result.reason)
+          return
+        }
+        setLocalKclActivity({ status: 'running', stage: 'application' })
+        const { applyLocalKclAppend } = await import('@src/lib/localKclApply')
+        const application = await applyLocalKclAppend(
+          result.append,
+          codeAtRequest,
+          request.signal,
+          getContextChange
+        )
+        if (request.signal.aborted) return
+        if (application.status === 'applied') {
+          setLocalKclActivity({ status: 'applied' })
+        } else {
+          showLocalModelingFailure(application.reason)
         }
       } catch {
         if (!request.signal.aborted) {
-          toast.error(
+          showLocalModelingFailure(
             'The local model could not run. Check the connection and retry.'
           )
+        }
+      } finally {
+        if (localModelingRequest.current === request) {
+          localModelingRequest.current = null
         }
       }
     })()
@@ -389,6 +416,8 @@ export const ZookeeperConversationPane = (props: {
         onProcess={processPrompt}
         localPilotEnabled={localPilotEnabled}
         localKclReadiness={localKclReadiness}
+        localKclActivity={localKclActivity}
+        onCancelLocalModeling={cancelLocalModeling}
         onRetryLocalModeling={retryLocalModeling}
         hasLocalSelection={hasLocalSelection}
         onReconnect={() => {
@@ -403,7 +432,7 @@ export const ZookeeperConversationPane = (props: {
         onNewChat={
           setupFailed && conversationId !== undefined
             ? () => {
-                localModelingRequest.current?.abort()
+                cancelLocalModeling()
                 void controller.startConversation().catch(reportRejection)
               }
             : undefined

@@ -397,7 +397,68 @@ describe('ZookeeperConversationPane', () => {
           expect.any(Function)
         )
       )
+      await waitFor(() =>
+        expect(latestConversationProps().localKclActivity).toEqual({
+          status: 'applied',
+        })
+      )
       expect(fake.sendOrQueue).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('shows progress and keeps a failed local edit visible', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      let finishSuggestion: (value: unknown) => void = () => {}
+      suggestLocalKclEdit.mockReturnValue(
+        new Promise((resolve) => {
+          finishSuggestion = resolve
+        })
+      )
+      applyLocalKclAppend.mockResolvedValue({
+        status: 'unavailable',
+        reason: 'The CAD scene is disconnected.',
+      })
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              selectionRanges: {
+                graphSelections: [{ engineEntityId: 'selected-face' }],
+                otherSelections: [],
+              },
+            })}
+          />
+        </MemoryRouter>
+      )
+
+      act(() =>
+        latestConversationProps().onProcess(
+          'change the colour of this to white',
+          'auto',
+          []
+        )
+      )
+      await waitFor(() =>
+        expect(latestConversationProps().localKclActivity).toEqual({
+          status: 'running',
+          stage: 'generation',
+        })
+      )
+      await act(async () => {
+        finishSuggestion({
+          status: 'generated',
+          append: 'appearance001 = appearance(block, color = "#FFFFFF")',
+        })
+      })
+      expect(latestConversationProps().localKclActivity).toEqual({
+        status: 'failed',
+        reason: 'The CAD scene is disconnected.',
+      })
+      expect(toastError).toHaveBeenCalledWith('The CAD scene is disconnected.')
     } finally {
       vi.unstubAllEnvs()
     }
