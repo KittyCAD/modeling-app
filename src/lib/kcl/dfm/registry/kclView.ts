@@ -20,11 +20,7 @@ export interface KclInputs {
   nativeSettings: SceneExecutionSettings
 }
 
-export function kclView(
-  analyze: Analyze,
-  inputs: KclInputs,
-  zooActive: () => boolean
-) {
+export function kclView(analyze: Analyze, inputs: KclInputs) {
   return defineEditorView(({ editor, onDispose }) => {
     const lease = inputs.getExecutors().acquireExecutor(editor)
     if (lease instanceof Error) return lease
@@ -99,7 +95,7 @@ export function kclView(
     id: 'kcl.dfm',
     label: 'DfM',
     requireMatch: true,
-    matches: ({ languageId }) => languageId === 'kcl' && zooActive(),
+    matches: ({ languageId }) => languageId === 'kcl',
     Component: DfmView,
   })
 }

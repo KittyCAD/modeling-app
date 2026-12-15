@@ -1,5 +1,5 @@
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
-import { contribute, factory, Facet, type Factory } from 'plankton'
+import { contribute, factory, type Factory } from 'plankton'
 import { signal } from '@preact/signals-core'
 import {
   editorLanguagesFacet,
@@ -15,12 +15,6 @@ import { createAnalysisClient } from '@src/lib/kcl/dfm/analysis'
 import { kclView, type KclInputs } from '@src/lib/kcl/dfm/registry/kclView'
 import { rhinoView } from '@src/lib/kcl/dfm/registry/rhinoView'
 
-const zoo = new Facet(
-  'dfm.zoo',
-  (values: readonly boolean[]) => values.length > 0
-)
-export const dfmZoo = contribute(zoo, () => true)
-
 export function dfmPlugin(geometry: Factory<KclInputs>) {
   const client = factory({
     create: () => {
@@ -30,9 +24,8 @@ export function dfmPlugin(geometry: Factory<KclInputs>) {
   })
   const views = factory({
     dependencies: { analyze: client, files: filesInput, geometry },
-    create: ({ analyze, files, geometry }, scope) => {
-      const active = scope.observe(zoo)
-      const kcl = kclView(analyze, geometry, () => active.value)
+    create: ({ analyze, files, geometry }) => {
+      const kcl = kclView(analyze, geometry)
       const rhino = rhinoView(
         analyze,
         () => files.fileOperationsService.current.value
