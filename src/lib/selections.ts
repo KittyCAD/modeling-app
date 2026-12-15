@@ -1737,8 +1737,8 @@ export async function getEventForQueryEntityTypeWithPoint(
     wasmInstance,
   }: {
     engineCommandManager: ConnectionManager
-    kclManager: KclManager
-    rustContext: RustContext
+    kclManager: Pick<KclManager, 'ast' | 'artifactGraph'>
+    rustContext: Pick<RustContext, 'defaultPlanes'>
     wasmInstance: ModuleType
   }
 ): Promise<ModelingMachineEvent | null> {

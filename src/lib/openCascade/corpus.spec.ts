@@ -1,4 +1,5 @@
 import '@src/lib/projectSession/next/testFeature'
+import { isModelingResponse } from '@src/lib/kcSdkGuards'
 import type { ModelingCmd } from '@kittycad/lib'
 import { getSegmentArtifactForEdgeCut } from '@src/lang/std/artifactGraph'
 import { readFile } from 'node:fs/promises'
@@ -3560,3 +3561,106 @@ it.skipIf(!corpus)(
     expectClosedTopology(result, brep.faces.length, solidEdges.size)
   }
 )
+
+it('enters the default XY plane and resolves a picked disk to its KCL circle for Extrude', async () => {
+  const { openBackend } = await import('@src/lib/openCascade/backend')
+  const { getEventForQueryEntityTypeWithPoint } = await import(
+    '@src/lib/selections'
+  )
+  const settings = createTestSettings()
+  const backend = await openBackend(settings, new AbortController().signal)
+  const wasm = loadAndInitialiseWasmInstance(
+    'rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm'
+  )
+  const runtime = await createKclRuntime(wasm, backend.engine, () =>
+    jsAppSettings(settings.current.peek())
+  )
+  const src = '/main.kcl'
+  const run = (code: string) =>
+    runtime.execute({
+      src,
+      files: new Map([[src, new TextEncoder().encode(code)]]),
+    })
+  try {
+    const blank = await run('@settings(kclVersion = 3.0)')
+    const send = (cmd: ModelingCmd) =>
+      backend.manager.sendSceneCommand({
+        type: 'modeling_cmd_req',
+        cmd_id: crypto.randomUUID(),
+        cmd,
+      })
+    await send({
+      type: 'enable_sketch_mode',
+      entity_id: blank.defaultPlanes!.xy,
+      ortho: true,
+      adjust_camera: false,
+      animated: false,
+    })
+    expect(await send({ type: 'get_sketch_mode_plane' })).toMatchObject({
+      resp: {
+        data: { modeling_response: { data: { z_axis: { x: 0, y: 0, z: 1 } } } },
+      },
+    })
+    await send({ type: 'sketch_mode_disable' })
+    const state = await run(`@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle(center = [0mm, 0mm], start = [10mm, 0mm])
+}`)
+    const files = await backend.exportModel({
+      type: 'gltf',
+      storage: 'binary',
+      presentation: 'compact',
+      tessellation: { mode: 'visual' },
+      extras: ['geometry_uuids', 'sketches', 'regions'],
+    })
+    const gltf = (await new GLTFLoader().parseAsync(
+      files![0].contents.slice().buffer,
+      ''
+    )) as KITTYCAD_GLTF
+    const meshes = createRegionMeshes(gltf, state.artifactGraph)
+    const [hit] = new Raycaster(
+      new Vector3(0.003, 1, 0.001),
+      new Vector3(0, -1, 0)
+    ).intersectObjects(meshes)
+    const region_id = hit.object.userData.faceUuid
+    const segment = gltf.userData.KITTYCAD!.sketches![0].segmentId
+    const response = await send({
+      type: 'query_entity_type',
+      entity_id: region_id,
+    })
+    if (!isModelingResponse(response)) throw new Error('Missing pick response')
+    const query = response.resp.data.modeling_response
+    if (query.type !== 'query_entity_type')
+      throw new Error('Expected picked entity')
+    const event = await getEventForQueryEntityTypeWithPoint(
+      { reference: query.data.reference },
+      {
+        engineCommandManager: backend.manager,
+        kclManager: {
+          ast: runtime.ast.peek()!,
+          artifactGraph: state.artifactGraph,
+        },
+        rustContext: { defaultPlanes: state.defaultPlanes },
+        wasmInstance: await wasm,
+      }
+    )
+    expect(event).toMatchObject({
+      type: 'Set selection',
+      data: {
+        selectionType: 'engineRegionSelection',
+        selection: {
+          id: region_id,
+          resolvableIntersectionInfo: {
+            segment,
+            intersection_segment: segment,
+            intersection_index: 0,
+            intersection_count: 1,
+          },
+        },
+      },
+    })
+  } finally {
+    await runtime.dispose()
+    backend.dispose()
+  }
+})

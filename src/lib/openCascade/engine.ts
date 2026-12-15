@@ -259,6 +259,12 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
     signal.throwIfAborted()
     // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- unimplemented commands return a diagnostic below
     switch (cmd.type) {
+      // Rust sends the new default planes between the clear command and
+      // startNewSession. Clearing them in that callback loses the camera IDs.
+      case 'set_kcl_version':
+      case 'scene_clear_all':
+        planes.clear()
+        break
       case 'make_plane':
         planes.set(id, cmd)
         break
@@ -857,7 +863,6 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         break
       case 'begin_execution':
       case 'end_execution':
-      case 'set_kcl_version':
       case 'edge_lines_visible':
       case 'set_grid_scale':
       case 'set_default_system_properties':
@@ -911,6 +916,37 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
   function sceneCommand(
     cmd: ModelingCmd
   ): OkModelingCmdResponse | Error | undefined {
+    if (cmd.type === 'region_get_resolvable_intersection_info') {
+      // The outer circle identifies the disk or annulus. Split arcs can
+      // belong to several cells and need a different selection strategy.
+      for (const path of paths.values()) {
+        const cells = path.cells
+        const cell = cells?.find((c) => c.id === cmd.region_id)
+        if (!cell || !cells) continue
+        const edges = cell.loops[0].edges
+        const segment = edges[0]?.segment
+        if (
+          edges.length !== 1 ||
+          !segment ||
+          !path.contours.some((c) => c.circle && c.segments[0] === segment) ||
+          cells.some(
+            (c) =>
+              c !== cell && c.loops[0].edges.some((e) => e.segment === segment)
+          )
+        )
+          return
+        return {
+          type: cmd.type,
+          data: {
+            segment,
+            intersection_segment: segment,
+            intersection_index: 0,
+            intersection_count: 1,
+            curve_clockwise: false,
+          },
+        }
+      }
+    }
     if (cmd.type === 'enable_sketch_mode') {
       const plane = resolveSketchPlane(cmd.entity_id)
       cameraPlane = undefined
@@ -967,7 +1003,6 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
       hidden.clear()
       regions.clear()
       dispose()
-      planes.clear()
       cameraPlane = undefined
       sketchPlane = undefined
     },
