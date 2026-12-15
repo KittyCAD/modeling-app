@@ -409,10 +409,8 @@ export interface PendingMessage {
   range: SourceRange
   idToRangeMap: { [key: string]: SourceRange }
   resolve: (data: [WebSocketResponse]) => void
-  // BOTH resolve and reject get passed back to the rust side which
-  // assumes it is this type! Do not change it!
-  // Format your errors as this type!
-  reject: (reason: [WebSocketResponse]) => void
+  // Engine failures carry the WebSocket response. Superseded modeling commands abort locally.
+  reject: (reason: [WebSocketResponse] | DOMException) => void
   promise: Promise<[WebSocketResponse]>
   isSceneCommand: boolean
 }
