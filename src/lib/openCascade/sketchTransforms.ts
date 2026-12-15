@@ -25,6 +25,9 @@ export type Contour = {
   circle?: Extract<Profile, { type: 'circle' }>
 }
 export type SketchPath = {
+  // Closing a legacy path creates a Solid2D. Its placement can change
+  // independently of the outer path that subtract2d reads as a cutter.
+  closedProfile?: { plane: SketchPlane; outer: Contour }
   queryPlane?: SketchPlane
   plane: SketchPlane
   contours: Contour[]
@@ -95,6 +98,7 @@ export function transformPath(
   const origin = new Vector3().setFromMatrixPosition(axes)
   const offset = origin.clone().sub(reference.origin).dot(normal)
   return {
+    closedProfile: copy ? undefined : path.closedProfile,
     queryPlane:
       !copy && parallel
         ? {
@@ -210,7 +214,7 @@ export function copyProfiles(
 // A patterned tool may have its own origin and axes. Store its outer boundary
 // in the target frame so later copies and transforms move the entire profile.
 export function addSketchHole(target: SketchPath, tool: SketchPath) {
-  const outer = tool.contours[0]
+  const outer = tool.closedProfile?.outer ?? tool.contours[0]
   if (
     !outer ||
     !target.contours.length ||
@@ -218,7 +222,9 @@ export function addSketchHole(target: SketchPath, tool: SketchPath) {
     target.contours.slice(1).some((c) => c.holeIndex === undefined)
   )
     return new Error('Expected a legacy profile and a separate hole')
-  const matrix = basis(target.plane).invert().multiply(basis(tool.plane))
+  const matrix = basis(target.plane)
+    .invert()
+    .multiply(basis(tool.closedProfile?.plane ?? tool.plane))
   const m = matrix.elements
   // Legacy subtract2d projects a parallel tool onto the target sketch.
   // The cassette cuts one spline profile into several offset sprockets.

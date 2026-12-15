@@ -9,6 +9,7 @@ import type { Point3d, ModelingCmd, ExtrusionFaceInfo } from '@kittycad/lib'
 import type {
   OpenCascadeInstance,
   TopoDS_Shape,
+  TopoDS_Wire,
   gp_Trsf,
 } from 'replicad-opencascadejs'
 
@@ -433,6 +434,7 @@ export function buildBody(
     const wire = sectionWire(sections[0])
     if (wire instanceof Error) return wire
     const { normal, boundary } = wire
+    let reversedLoft = false
     let edges = wire.edges
     if (!surface && !boundary.Closed())
       return new Error('OpenCascade requires a closed solid profile')
@@ -570,28 +572,8 @@ export function buildBody(
           return loft
         }
         case 'loft': {
-          const loft = own(
-            new oc.BRepOffsetAPI_ThruSections(
-              !surface,
-              cmd.v_degree === 1,
-              cmd.tolerance
-            )
-          )
-          if (cmd.v_degree > 1) loft.SetMaxDegree(cmd.v_degree)
-          // OCCT may rotate the seam of a symmetric wire to match its nearest
-          // neighbor. Cloned sections already identify which edges correspond.
-          const first = sections[0]
-          if (
-            first.sourceSegment &&
-            sections.every(
-              (s) =>
-                s.sourceSegment === first.sourceSegment &&
-                s.curves.length === first.curves.length
-            )
-          ) {
-            loft.CheckCompatibility(false)
-            loft.SetMutableInput(false)
-          }
+          const profiles: { boundary: TopoDS_Wire; edges: TopoDS_Shape[] }[] =
+            []
           for (const [i, section] of sections.entries()) {
             const next = i === 0 ? wire : sectionWire(section)
             if (next instanceof Error) return next
@@ -600,9 +582,47 @@ export function buildBody(
               : next
             if (profile instanceof Error) return profile
             if (i === 0) edges = profile.edges
-            loft.AddWire(profile.boundary)
+            profiles.push(profile)
           }
-          loft.Build()
+          // OCCT uses the first wire to establish the loft seams. A
+          // segmented airfoil can guide the split of a circular root.
+          // Keep the KCL edge history in the original section order.
+          const first = sections[0]
+          const matched =
+            first.sourceSegment &&
+            sections.every(
+              (s) =>
+                s.sourceSegment === first.sourceSegment &&
+                s.curves.length === first.curves.length
+            )
+          const build = (reverse: boolean) => {
+            const loft = own(
+              new oc.BRepOffsetAPI_ThruSections(
+                !surface,
+                cmd.v_degree === 1,
+                cmd.tolerance
+              )
+            )
+            if (cmd.v_degree > 1) loft.SetMaxDegree(cmd.v_degree)
+            // Cloned sections already identify which edges correspond.
+            if (matched) {
+              loft.CheckCompatibility(false)
+              loft.SetMutableInput(false)
+            }
+            for (const profile of reverse ? profiles.toReversed() : profiles)
+              loft.AddWire(profile.boundary)
+            loft.Build()
+            return loft
+          }
+          const loft = build(false)
+          if (
+            !loft.IsDone() &&
+            profiles[0].edges.length === 1 &&
+            profiles.at(-1)!.edges.length > 1
+          ) {
+            reversedLoft = true
+            return build(true)
+          }
           return loft
         }
         case 'sweep': {
@@ -679,11 +699,11 @@ export function buildBody(
     const properties = surface ? undefined : solidProperties(oc, own, solid)
     const topology = [
       {
-        shape: own(builder.FirstShape()),
+        shape: own(reversedLoft ? builder.LastShape() : builder.FirstShape()),
         info: { cap: 'bottom' as const, face_id: crypto.randomUUID() },
       },
       {
-        shape: own(builder.LastShape()),
+        shape: own(reversedLoft ? builder.FirstShape() : builder.LastShape()),
         info: { cap: 'top' as const, face_id: crypto.randomUUID() },
       },
     ]

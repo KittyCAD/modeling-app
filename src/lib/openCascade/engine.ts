@@ -356,6 +356,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         const contour = path?.contours.at(-1)
         if (!path || !contour)
           return new Error('Missing OpenCascade path start')
+        path.closedProfile = { plane: path.plane, outer: contour }
         if (contour.circle) break
         const start = contour.points[0]
         const pen = contour.points.at(-1)!

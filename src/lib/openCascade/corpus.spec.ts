@@ -3530,3 +3530,33 @@ it.skipIf(!corpus)(
   },
   30000
 )
+
+it.skipIf(!corpus)(
+  'lofts the hollow turbine blade from its round root through both rotated airfoils',
+  async () => {
+    const code = await readFile(
+      path.join(
+        corpus!,
+        'corpus/modeling-app-sketch-v1-samples/wind-turbine-blade-root-inserts/main.kcl'
+      ),
+      'utf8'
+    )
+    const blade =
+      code.slice(0, code.indexOf('baseExtrude =')) +
+      code.slice(
+        code.indexOf('baseEnd ='),
+        code.indexOf('loft([baseEnd, blade01, blade02])')
+      ) +
+      'loft([baseEnd, blade01, blade02])'
+    const result = await modelGeometry(blade)
+    const brep =
+      result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+    expect(brep.faces.filter((face) => face.loops.length === 2)).toHaveLength(2)
+    const solidEdges = new Set(
+      brep.faces.flatMap((face) =>
+        face.loops.flatMap(([i]) => brep.loops[i].edges.map(([edge]) => edge))
+      )
+    )
+    expectClosedTopology(result, brep.faces.length, solidEdges.size)
+  }
+)
