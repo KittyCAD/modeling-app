@@ -155,6 +155,10 @@ export async function openMachineTestView(
       true
     )
   const manager = backend?.manager ?? world.engineCommandManager
+  if (backend) {
+    world.sceneInfra.camControls.engineCommandManager = manager
+    world.sceneInfra.camControls.localCameraMode = presentation === 'local'
+  }
   const native = await createKclRuntime(
     Promise.resolve(world.instance),
     backend?.engine ?? {

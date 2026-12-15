@@ -1,3 +1,6 @@
+import { splitCircles } from '@src/lib/openCascade/sketchFixtures'
+import { selectSketchPlane } from '@src/lib/selectSketchPlane'
+import { getSelectedSketchTarget } from '@src/lib/sketchButtonPresentation'
 import { assignFaceUuids } from '@src/clientSideScene/localRenderer/LocalRenderer'
 import { isModelingResponse } from '@src/lib/kcSdkGuards'
 import { Raycaster, Vector3 } from 'three'
@@ -33,6 +36,56 @@ vi.mock('@src/lib/openCascade/load', () => ({
     }),
 }))
 
+type ModelingView = Awaited<ReturnType<typeof openMachineTestView>>
+
+async function exportScene(view: ModelingView) {
+  const files = await view.native.exportModel({
+    type: 'gltf',
+    storage: 'binary',
+    presentation: 'compact',
+    tessellation: { mode: 'visual' },
+    extras: ['geometry_uuids', 'sketches', 'regions'],
+  })
+  return (await new GLTFLoader().parseAsync(
+    files![0].contents.slice().buffer,
+    ''
+  )) as KITTYCAD_GLTF
+}
+
+async function pickFace(
+  view: ModelingView,
+  solid: KITTYCAD_GLTF,
+  ray: Raycaster
+) {
+  const { model, rust } = view.owner
+  const { manager } = view.scene.machineInput
+  assignFaceUuids(solid)
+  const entity_id = ray.intersectObject(solid.scene, true)[0].object.userData
+    .faceUuid
+  const response = await manager.sendSceneCommand({
+    type: 'modeling_cmd_req',
+    cmd_id: crypto.randomUUID(),
+    cmd: { type: 'query_entity_type', entity_id },
+  })
+  assert(isModelingResponse(response))
+  const query = response.resp.data.modeling_response
+  assert(query.type === 'query_entity_type')
+  const event = await getEventForQueryEntityTypeWithPoint(
+    { entity_id, reference: query.data.reference },
+    {
+      engineCommandManager: manager,
+      kclManager: model,
+      rustContext: rust,
+      wasmInstance: await model.wasmInstancePromise,
+    }
+  )
+  assert(
+    event?.type === 'Set selection' &&
+      event.data.selectionType === 'singleCodeCursor'
+  )
+  return { event, selection: event.data.selection, entity_id }
+}
+
 it.each(['rim = ', ''])(
   'renders an extrusion of "%scircle" without reopening the Modeling view',
   async (binding) => {
@@ -50,20 +103,7 @@ profile = sketch(on = XY) {
     )
     try {
       const { model, rust, actor } = view.owner
-      const exportScene = async () => {
-        const files = await view.native.exportModel({
-          type: 'gltf',
-          storage: 'binary',
-          presentation: 'compact',
-          tessellation: { mode: 'visual' },
-          extras: ['geometry_uuids', 'sketches', 'regions'],
-        })
-        return (await new GLTFLoader().parseAsync(
-          files![0].contents.slice().buffer,
-          ''
-        )) as KITTYCAD_GLTF
-      }
-      const initial = await exportScene()
+      const initial = await exportScene(view)
       expect(getBodyEdges(initial)).toHaveLength(0)
       const region_id = initial.userData.KITTYCAD!.regions![0].regionId!
       const pick = await getEventForQueryEntityTypeWithPoint(
@@ -107,39 +147,16 @@ profile = sketch(on = XY) {
       expect(view.native.state.peek().engineSceneGeneration).not.toBe(
         generation
       )
-      const solid = await exportScene()
+      const solid = await exportScene(view)
       expect(getBodyEdges(solid)).toHaveLength(2)
-      assignFaceUuids(solid)
       const ray = new Raycaster(new Vector3(0, 1, 0), new Vector3(0, -1, 0))
-      const entity_id = ray.intersectObject(solid.scene, true)[0].object
-        .userData.faceUuid
-      const response = await backend.manager.sendSceneCommand({
-        type: 'modeling_cmd_req',
-        cmd_id: crypto.randomUUID(),
-        cmd: { type: 'query_entity_type', entity_id },
-      })
-      assert(isModelingResponse(response))
-      const query = response.resp.data.modeling_response
-      assert(query.type === 'query_entity_type')
-      const cap = await getEventForQueryEntityTypeWithPoint(
-        { entity_id, reference: query.data.reference },
-        {
-          engineCommandManager: backend.manager,
-          kclManager: model,
-          rustContext: rust,
-          wasmInstance: await model.wasmInstancePromise,
-        }
-      )
-      assert(
-        cap?.type === 'Set selection' &&
-          cap.data.selectionType === 'singleCodeCursor'
-      )
+      const { selection } = await pickFace(view, solid, ray)
       const afterFirst = view.native.executionRevision.peek()
       actor.send({
         type: 'Extrude',
         data: {
           sketches: {
-            graphSelections: [cap.data.selection],
+            graphSelections: [selection],
             otherSelections: [],
           },
           length,
@@ -153,11 +170,87 @@ profile = sketch(on = XY) {
         { timeout: 3000 }
       )
       expect(view.native.failed.peek()).toBe(false)
-      const extended = await exportScene()
+      const extended = await exportScene(view)
       expect(ray.intersectObject(extended.scene, true)[0].point.y).toBeCloseTo(
         0.004,
         6
       )
+    } finally {
+      await view.dispose()
+    }
+  },
+  15000
+)
+
+it.each([
+  ['wall', 0],
+  ['END', 1],
+  ['START', -1],
+] as const)(
+  'opens Start Sketch on the picked %s face of a symmetric split region',
+  async (side, sign) => {
+    const backend = await openBackend(
+      createTestSettings(),
+      new AbortController().signal
+    )
+    const view = await openMachineTestView(
+      'local',
+      splitCircles +
+        `
+hidden001 = hide(sketch001)
+region001 = region(point = [-2.7125032mm, -0.1413504mm], sketch = sketch001)
+extrude001 = extrude([region001], length = 5, symmetric = true)`,
+      { backend }
+    )
+    try {
+      const { model, rust, actor } = view.owner
+      const solid = await exportScene(view)
+      const ray =
+        side === 'wall'
+          ? new Raycaster(new Vector3(0, 0, 0.0002), new Vector3(-1, 0, 0))
+          : new Raycaster(
+              new Vector3(-0.0035, sign, 0.0002),
+              new Vector3(0, -sign, 0)
+            )
+      const { event, entity_id } = await pickFace(view, solid, ray)
+      actor.send(event)
+      const target = getSelectedSketchTarget(
+        actor.getSnapshot().context.selectionRanges
+      )
+      expect(target?.id).toEqual(entity_id)
+      // Naming the anonymous line rebuilds the solid for the wall. For caps,
+      // force a cold execution so they exercise the same change of face IDs.
+      if (side !== 'wall') {
+        const prepare = rust.hackSetProgram.bind(rust)
+        vi.spyOn(rust, 'hackSetProgram').mockImplementationOnce(
+          async (program, settings) => {
+            await prepare({ ...program, body: [] }, settings)
+            return prepare(program, settings)
+          }
+        )
+      }
+
+      actor.send({
+        type: 'Enter sketch',
+        data: { forceNewSketch: true, keepDefaultPlaneVisibility: true },
+      })
+      selectSketchPlane(target?.id, model)
+      await vi.waitFor(
+        () => expect(actor.getSnapshot().matches('sketchSolveMode')).toBe(true),
+        { timeout: 4000 }
+      )
+      const face = side === 'wall' ? 'region001.tags.line1' : side
+      expect(model.code).toContain(
+        `face001 = faceOf(extrude001, face = ${face})`
+      )
+      expect(model.code).toContain('sketch002 = sketch(on = face001)')
+      const center = view.scene.sceneInfra.camControls.target
+      expect(center.z).toBeCloseTo(sign * 2.5, 4)
+      if (side === 'wall') {
+        expect(model.code).toContain('line1 = line(')
+        // The camera target lies on the divider through the two input points.
+        expect(center.x).toBeCloseTo(-4 + ((center.y + 4.38) * 3.21) / 9.96, 4)
+      }
     } finally {
       await view.dispose()
     }

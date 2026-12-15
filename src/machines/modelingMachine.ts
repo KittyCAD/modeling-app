@@ -3488,6 +3488,22 @@ export const modelingMachine = setup({
           )
         }
 
+        // Creating the sketch can rebuild its support and retire the picked
+        // face ID. The new sketch points to the face in the current scene.
+        if (result.type === 'extrudeFace') {
+          const objects = newSketchResult.sceneGraphDelta.new_graph.objects
+          const sketch = objects[newSketchResult.sketchId]?.kind
+          if (sketch?.type === 'Sketch') {
+            const support = objects[sketch.plane]
+            if (
+              support?.kind.type === 'Face' ||
+              support?.kind.type === 'Cap' ||
+              support?.kind.type === 'Wall'
+            ) {
+              result = { ...result, faceId: support.artifact_id }
+            }
+          }
+        }
         const id =
           result.type === 'extrudeFace' ? result.faceId : result.planeId
         await enterSketchModeAndSyncCamera(
