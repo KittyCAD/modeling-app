@@ -136,7 +136,7 @@ impl EngineManager {
 
         Self {
             session_id: Uuid::new_v4(),
-            transport: Arc::new(Box::new(wasm_transport::WasmTransport::new(manager))),
+            transport: Arc::new(Box::new(wasm_transport::WasmTransport::new(manager, response_context))),
             responses,
             pending_errors,
             socket_health,

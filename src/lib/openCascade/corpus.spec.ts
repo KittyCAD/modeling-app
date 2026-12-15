@@ -381,10 +381,16 @@ it.skipIf(!corpus).each([
   30000
 )
 
-async function modelGeometry(code: string) {
+async function modelGeometry(
+  code: string,
+  imports = new Map<string, Uint8Array>()
+) {
   const src = '/main.kcl'
   const result = await executeWithOpenCascade(
-    { src, files: new Map([[src, new TextEncoder().encode(code)]]) },
+    {
+      src,
+      files: new Map([...imports, [src, new TextEncoder().encode(code)]]),
+    },
     loadAndInitialiseWasmInstance('rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm'),
     await loadOpenCascade(),
     jsAppSettings(createTestSettings().current.peek()),
@@ -631,6 +637,47 @@ it.skipIf(!corpus)(
     }
   }
 )
+
+it.skipIf(!corpus)(
+  'imports both dog house STEP fittings with selectable faces and edges',
+  async () => {
+    const directory = path.join(
+      corpus!,
+      'corpus/modeling-app-sketch-v1-samples/dog-house-great-dane'
+    )
+    const hinge = '1528A31_strap-hinge.stp'
+    const latch = '1614A11_swinging-bar-latch.stp'
+    const files = new Map<string, Uint8Array>([
+      ['/' + hinge, await readFile(path.join(directory, hinge))],
+      ['/' + latch, await readFile(path.join(directory, latch))],
+    ])
+    const result = await modelGeometry(
+      `@settings(kclVersion = 3.0)
+import "${hinge}" as hinge
+import "${latch}" as latch
+appearance(hinge, color = "#b0b0b0")
+rotate(latch, axis = Z, angle = 90deg)`,
+      files
+    )
+    expect(result.volume).toBeCloseTo(6471.4421 + 11769.6667)
+    expect(result.faces).toHaveLength(70 + 63)
+    expect(getBodyEdges(result.gltf).length).toBeGreaterThan(0)
+  }
+)
+
+it('returns a failed STEP import to the waiting KCL program', async () => {
+  const files = new Map([
+    ['/broken.stp', new TextEncoder().encode('invalid STEP')],
+  ])
+  await expect(
+    modelGeometry(
+      `@settings(kclVersion = 3.0)
+import "broken.stp" as fitting
+appearance(fitting, color = "#b0b0b0")`,
+      files
+    )
+  ).rejects.toThrow(/OpenCascade could not read the STEP file/)
+})
 
 const boxEdge = 'getCommonEdge(faces = [footprintRegion.tags.line1, top])'
 it.skipIf(!corpus).each([

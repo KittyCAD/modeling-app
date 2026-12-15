@@ -40,7 +40,7 @@ extern "C" {
         rangeStr: String,
         cmdStr: String,
         idToRangeStr: String,
-    ) -> Result<(), js_sys::Error>;
+    ) -> Result<JsValue, js_sys::Error>;
 
     #[wasm_bindgen(method, js_name = sendModelingCommandFromWasm, catch)]
     fn send_modeling_cmd_from_wasm(
@@ -104,12 +104,14 @@ impl ResponseContext {
 /// engine to transport data to/from the engine.
 pub struct WasmTransport {
     manager: Arc<EngineCommandManager>,
+    responses: Arc<ResponseContext>,
 }
 
 impl WasmTransport {
-    pub fn new(manager: EngineCommandManager) -> Self {
+    pub fn new(manager: EngineCommandManager, responses: Arc<ResponseContext>) -> Self {
         Self {
             manager: Arc::new(manager),
+            responses,
         }
     }
 
@@ -201,10 +203,28 @@ impl EngineTransport for WasmTransport {
         let (source_range_str, cmd_str, id_to_source_range_str) =
             Self::serialize_args(source_range, &cmd, &id_to_source_range)?;
 
-        self.manager
+        let reply = self
+            .manager
             .fire_modeling_cmd_from_wasm(cmd_id.to_string(), source_range_str, cmd_str, id_to_source_range_str)
             .map_err(|e| Self::js_error_to_kcl_error(e.into(), source_range))?;
 
+        // Socket transports deliver replies later. A local executor can finish
+        // the import before returning, including when the import fails.
+        if let Ok(bytes) = reply.dyn_into::<js_sys::Uint8Array>() {
+            let response = kcl_engine_codec::deserialize_response_msgpack(&bytes.to_vec()).map_err(|err| {
+                KclError::new_engine(KclErrorDetails::new(
+                    format!("Invalid immediate modeling response: {err}"),
+                    vec![source_range],
+                ))
+            })?;
+            if response.request_id() != Some(cmd_id) {
+                return Err(KclError::new_engine(KclErrorDetails::new(
+                    "Mismatched immediate modeling response".into(),
+                    vec![source_range],
+                )));
+            }
+            self.responses.add(cmd_id, response).await;
+        }
         Ok(())
     }
 

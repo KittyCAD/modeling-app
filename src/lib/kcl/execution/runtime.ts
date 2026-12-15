@@ -39,11 +39,15 @@ type NativeEngine = Pick<
   | 'engineSessionId'
   | 'geometryOnly'
   | 'sendModelingCommandFromWasm'
-  | 'fireModelingCommandFromWasm'
   | 'startNewSession'
   | 'trackExecution'
   | 'waitForAllModelingCommands'
->
+> & {
+  // Socket commands reply later. A local engine can return the encoded reply immediately.
+  fireModelingCommandFromWasm: (
+    ...args: Parameters<ConnectionManager['fireModelingCommandFromWasm']>
+  ) => ReturnType<ConnectionManager['fireModelingCommandFromWasm']> | Uint8Array
+}
 
 // WASM can reject with a serialized KCL error containing partial geometry.
 // Keep that rejection intact for `executionProgram` to pass to `errFromErrWithOutputs`.

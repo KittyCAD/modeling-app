@@ -1,3 +1,4 @@
+import { importStep } from '@src/lib/openCascade/importStep'
 import { measure } from '@src/lib/openCascade/measurements'
 import { referenceDistance } from '@src/lib/openCascade/referenceDistance'
 import { loftBody } from '@src/lib/openCascade/loftBody'
@@ -735,6 +736,12 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           return { type: cmd.type, data: { face_edge_ids: copies } }
         return { type: cmd.type, data: { entity_face_edge_ids: copies } }
       }
+      case 'import_files': {
+        const body = importStep(oc, cmd)
+        if (body instanceof Error) return body
+        bodies.set(id, body)
+        return { type: cmd.type, data: { object_id: id } }
+      }
       case 'new_annotation':
         // KCL writes the definition into the artifact graph. MbdRenderer
         // attaches it to the GLB after loading the native faces and edges.
@@ -867,9 +874,14 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
     },
     fireModelingCommandFromWasm: (id: string, range: string, json: string) => {
       const result = dispatch(id, range, json)
-      // eslint-disable-next-line suggest-no-throw/suggest-no-throw -- wasm-bindgen observes synchronous transport errors via exceptions.
-      if (result instanceof Error) throw result
-      return undefined
+      // KCL waits for a response by command ID even when importing fails.
+      return result instanceof Error
+        ? encode({
+            success: false,
+            request_id: id,
+            errors: [{ error_code: 'bad_request', message: result.message }],
+          })
+        : result
     },
   }
 }
