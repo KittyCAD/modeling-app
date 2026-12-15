@@ -32,6 +32,9 @@ import {
   type SketchPlane,
 } from '@src/lib/openCascade/geometry'
 
+// Match EQUAL_POINTS_DIST_EPSILON in kcl-lib when deciding whether close owns a segment.
+const equalPointsDistance = 2 ** -32
+
 function contourProfile(contour: Contour): Profile {
   return contour.circle ?? { type: 'path', points: contour.points }
 }
@@ -95,8 +98,13 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         const s = cmd.segment
         if (!contour || contour.circle)
           return new Error('Unsupported OpenCascade contour')
-        if (s.type === 'line' && !s.relative && s.end.z === 0) {
-          contour.points.push(s.end)
+        if (s.type === 'line' && s.end.z === 0) {
+          const pen = contour.points.at(-1)!
+          contour.points.push(
+            s.relative
+              ? { x: pen.x + s.end.x, y: pen.y + s.end.y, z: 0 }
+              : s.end
+          )
         } else if (s.type === 'arc' && !s.relative && s.radius > 0) {
           const radians = (angle: typeof s.start) =>
             angle.value * (angle.unit === 'degrees' ? Math.PI / 180 : 1)
@@ -119,6 +127,23 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         } else
           return new Error(`Unsupported OpenCascade path segment: ${s.type}`)
         contour.segments.push(id)
+        break
+      }
+      case 'close_path': {
+        const path = paths.get(cmd.path_id)
+        const contour = path?.contours.at(-1)
+        if (!path || !contour)
+          return new Error('Missing OpenCascade path start')
+        if (contour.circle) break
+        const start = contour.points[0]
+        const pen = contour.points.at(-1)!
+        if (
+          Math.hypot(pen.x - start.x, pen.y - start.y) > equalPointsDistance
+        ) {
+          path.cells = undefined
+          contour.points.push(start)
+          contour.segments.push(id)
+        }
         break
       }
       case 'create_region_from_query_point':

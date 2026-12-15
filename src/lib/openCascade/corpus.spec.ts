@@ -1440,3 +1440,51 @@ it.skipIf(!corpus)(
     expect(brep.vertices).toHaveLength(20)
   }
 )
+
+it.skipIf(!corpus).each([
+  { model: 'box', volume: 1000, faces: 6, edges: 12 },
+  { model: 'cylinder', volume: 250 * Math.PI, faces: 3, edges: 2 },
+  { model: 'cone', volume: (250 * Math.PI) / 3, faces: 2, edges: 1 },
+])(
+  'builds the legacy $model without duplicate closing edges',
+  async ({ model, volume, faces, edges }) => {
+    const code = await readFile(
+      path.join(
+        corpus!,
+        'corpus/modeling-app-sketch-v1-samples',
+        model,
+        'main.kcl'
+      ),
+      'utf8'
+    )
+    const result = await modelGeometry(code)
+    expect(result.volume).toBeCloseTo(volume)
+    expectClosedTopology(result, faces, edges)
+  }
+)
+
+it.skipIf(!corpus)(
+  'keeps four selectable lines when the legacy box returns to its start before close',
+  async () => {
+    const code = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-sketch-v1-samples/box/main.kcl'),
+      'utf8'
+    )
+    const profile = code
+      .split('// extrude')[0]
+      .replace('|> close()', '|> yLine(length = -width)\n  |> close()')
+    const result = await modelGeometry(profile)
+    const segments = result.gltf.userData.KITTYCAD!.sketches!
+    expect(segments).toHaveLength(4)
+    for (const { segmentId } of segments) {
+      expect(result.state.artifactGraph.get(segmentId!)?.type).toBe('segment')
+      expect(result.references.get(segmentId!)?.type).toBe('segment')
+    }
+    const regions = createRegionMeshes(result.gltf, result.state.artifactGraph)
+    const hits = new Raycaster(
+      new Vector3(0.002, 1, 0),
+      new Vector3(0, -1, 0)
+    ).intersectObjects(regions)
+    expect(hits).toHaveLength(1)
+  }
+)
