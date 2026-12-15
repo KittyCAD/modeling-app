@@ -27,12 +27,12 @@ it('tessellates both caps and the wall of a 10 mm high 3DM cylinder in metres', 
   })
   const mesh = tessellate_snapshot(
     JSON.stringify({ version: scene.version, brep: scene.bodies[0].brep }),
-    0
+    0,
+    scene.bodies.length,
+    200_000
   )
   try {
-    const faces: { vertexCount: number }[] = JSON.parse(mesh.faces())
-    expect(faces).toHaveLength(3)
-    expect(faces.every((face) => face.vertexCount > 0)).toBe(true)
+    expect(mesh.face_count()).toBe(3)
     const z = mesh.positions().filter((_, i) => i % 3 === 2)
     expect(Math.max(...z) - Math.min(...z)).toBeCloseTo(0.01, 6)
   } finally {

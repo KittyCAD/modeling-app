@@ -29,7 +29,7 @@ describe('native B-rep worker', () => {
     mocks.tessellate.mockImplementation(() => ({
       positions: () => new Float32Array([1, 2, 3]),
       normals: () => new Float32Array([0, 1, 0]),
-      faces: () => '[]',
+      face_count: () => 0,
       free,
     }))
     scope = { onmessage: null, postMessage: vi.fn() }
@@ -139,54 +139,34 @@ describe('native B-rep worker', () => {
     }
   })
 
-  it('retries only the body that exceeds its tessellation budget', async () => {
-    const firstFree = vi.fn()
-    const secondFree = vi.fn()
-    const makeMesh = (x: number, release: ReturnType<typeof vi.fn>) => ({
-      positions: () => new Float32Array([x, 2, 3]),
-      normals: () => new Float32Array([0, 1, 0]),
-      faces: () => '[{}]',
-      free: release,
-    })
-    mocks.tessellate
-      .mockReturnValueOnce(makeMesh(1, firstFree))
-      .mockImplementationOnce(() => {
-        throw new Error('Display triangle budget exceeded')
-      })
-      .mockReturnValueOnce(makeMesh(4, secondFree))
+  it('remeshes unchanged geometry after the scene shrinks', async () => {
     const bodies = [
       { id: 'one', brep },
-      {
-        id: 'two',
-        brep: { ...brep, surfaces: [{ type: 'plane', plane: {} }] },
-      },
+      { id: 'two', brep: { ...brep, loops: [{}] } },
     ]
-    scope.onmessage?.({
-      data: {
-        id: 1,
-        snapshot: JSON.stringify({
-          version: 1,
-          coordinateSystem: 'z-up',
-          bodies,
-        }),
-        refinement: 0,
-      },
-    } as MessageEvent)
-    await vi.waitFor(() => expect(scope.postMessage).toHaveBeenCalledOnce())
-    const response = scope.postMessage.mock.calls[0][0]
-    expect(response).toMatchObject({ id: 1, faceCount: 2 })
-    expect(Array.from(response.positions)).toEqual([1, 3, -2, 4, 3, -2])
-    expect(Array.from(response.normals)).toEqual([0, 0, -1, 0, 0, -1])
-    const packed = bodies.map((body) => ({ version: 1, brep: body.brep }))
-    const calls = mocks.tessellate.mock.calls
-    expect(calls.map(([snapshot]) => JSON.parse(snapshot))).toEqual([
-      ...packed,
-      packed[1],
-    ])
-    expect(calls[2][2]).toBe(0)
-    for (const release of [firstFree, secondFree]) {
-      expect(release).toHaveBeenCalledTimes(1)
+    for (const id of [1, 2]) {
+      scope.onmessage?.({
+        data: {
+          id,
+          snapshot: JSON.stringify({
+            version: 1,
+            coordinateSystem: 'z-up',
+            bodies: id === 1 ? bodies : bodies.slice(0, 1),
+          }),
+          refinement: 0,
+        },
+      } as MessageEvent)
+      await vi.waitFor(() =>
+        expect(scope.postMessage).toHaveBeenCalledTimes(id)
+      )
     }
+
+    const calls = mocks.tessellate.mock.calls
+    expect(calls).toHaveLength(3)
+    expect(calls[2][0]).toBe(calls[0][0])
+    expect(calls[0][2]).toBe(2)
+    expect(calls[2][2]).toBe(1)
+    expect(free).toHaveBeenCalledTimes(3)
   })
 
   it('reuses unchanged geometry, remeshes changes under the same body ID, and keeps cached buffers untransformed', async () => {
@@ -240,42 +220,45 @@ describe('native B-rep worker', () => {
     expect(mocks.tessellate).toHaveBeenCalledTimes(6)
   })
 
-  it('coarsens the largest body to fit the scene without remeshing the others', async () => {
+  it('reports a bounded partial scene when the body meshes exceed the combined budget', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     const makeMesh = (triangles: number) => ({
       positions: () => new Float32Array(triangles * 9),
       normals: () => new Float32Array(triangles * 9),
-      faces: () => '[{}]',
+      face_count: () => 1,
       free,
     })
-    mocks.tessellate
-      .mockReturnValueOnce(makeMesh(120_000))
-      .mockReturnValueOnce(makeMesh(90_000))
-      .mockReturnValueOnce(makeMesh(60_000))
-    scope.onmessage?.({
-      data: {
-        id: 1,
-        refinement: 0,
-        snapshot: JSON.stringify({
-          version: 1,
-          coordinateSystem: 'z-up',
-          bodies: [
-            { id: 'one', brep },
-            { id: 'two', brep: { ...brep, loops: [{}] } },
-          ],
-        }),
-      },
-    } as MessageEvent)
-    await vi.waitFor(() => expect(scope.postMessage).toHaveBeenCalledOnce())
-    expect(scope.postMessage.mock.calls[0][0].positions).toHaveLength(
-      150_000 * 9
-    )
-    expect(scope.postMessage.mock.calls[0][0].faceCount).toBe(2)
-    expect(mocks.tessellate).toHaveBeenCalledTimes(3)
-    expect(mocks.tessellate.mock.calls[2][0]).toBe(
-      mocks.tessellate.mock.calls[0][0]
-    )
-    expect(mocks.tessellate.mock.calls[2][2]).toBe(0)
-    expect(free).toHaveBeenCalledTimes(3)
+    try {
+      mocks.tessellate
+        .mockReturnValueOnce(makeMesh(110_000))
+        .mockReturnValueOnce(makeMesh(110_000))
+        .mockReturnValueOnce(makeMesh(20_000))
+      scope.onmessage?.({
+        data: {
+          id: 1,
+          refinement: 0,
+          snapshot: JSON.stringify({
+            version: 1,
+            coordinateSystem: 'z-up',
+            bodies: [
+              { id: 'one', brep },
+              { id: 'two', brep: { ...brep, loops: [{}] } },
+              { id: 'three', brep: { ...brep, loops: [{}, {}] } },
+            ],
+          }),
+        },
+      } as MessageEvent)
+      await vi.waitFor(() => expect(scope.postMessage).toHaveBeenCalledOnce())
+      const response = scope.postMessage.mock.calls[0][0]
+      expect(response.positions).toHaveLength(130_000 * 9)
+      expect(response).toMatchObject({
+        faceCount: 2,
+        omittedBodies: ['two: Scene preview triangle budget exceeded'],
+      })
+      expect(free).toHaveBeenCalledTimes(3)
+    } finally {
+      warn.mockRestore()
+    }
   })
 
   it.each([

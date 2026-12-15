@@ -3,7 +3,6 @@
 
 mod snapshot;
 
-use serde::Serialize;
 use snapshot::Curve;
 use snapshot::Nurbs;
 use snapshot::NurbsCurve;
@@ -14,10 +13,9 @@ use snapshot::Surface;
 use snapshot::Uv;
 use snapshot::VERSION;
 
-#[derive(Debug, Serialize)]
-#[serde(rename_all = "camelCase")]
+#[cfg(test)]
+#[derive(Debug)]
 struct FaceRange {
-    face_index: usize,
     first_vertex: usize,
     vertex_count: usize,
 }
@@ -26,6 +24,8 @@ struct FaceRange {
 struct Mesh {
     positions: Vec<f32>,
     normals: Vec<f32>,
+    face_count: usize,
+    #[cfg(test)]
     faces: Vec<FaceRange>,
 }
 
@@ -240,8 +240,18 @@ impl<'a> SurfaceEvaluation<'a> {
 
 const MAX_TRIM_SAMPLES: usize = 16_384;
 
+// Limit preprocessing per body independently of how many triangles it emits.
+const PREPROCESSING_WORK_LIMIT: usize = 16_000_000;
+
+fn charge_preprocessing(remaining: &mut usize, work: usize) -> Result<(), String> {
+    *remaining = remaining
+        .checked_sub(work)
+        .ok_or("Display preprocessing budget exceeded")?;
+    Ok(())
+}
+
 impl Curve {
-    fn sample_points(&self, interval: [f64; 2]) -> Result<Vec<Uv>, String> {
+    fn sample_points(&self, interval: [f64; 2], remaining: &mut usize) -> Result<Vec<Uv>, String> {
         let linear = matches!(self, Self::Line { .. })
             || matches!(self, Self::Nurbs { nurbs } if nurbs.order == 2 && nurbs.control_points.len() == 2);
         let segments = if linear { 1 } else { 32 };
@@ -249,6 +259,7 @@ impl Curve {
             .map(|i| interval[0] + (interval[1] - interval[0]) * i as f64 / segments as f64)
             .collect();
         if let Self::Nurbs { nurbs } = self {
+            charge_preprocessing(remaining, nurbs.knot_vector.len())?;
             // Short knot spans can contain whole corners that uniform sampling misses.
             for knots in nurbs.knot_vector.windows(2) {
                 for t in [knots[0], (knots[0] + knots[1]) / 2.0] {
@@ -265,13 +276,14 @@ impl Curve {
         }
         if let Self::Nurbs { nurbs } = self {
             let axis = nurbs.axis()?;
+            charge_preprocessing(remaining, parameters.len().saturating_mul(axis.order.pow(2)))?;
             parameters.into_iter().map(|t| nurbs.evaluate(axis, t)).collect()
         } else {
             parameters.into_iter().map(|t| self.evaluate(t)).collect()
         }
     }
 
-    fn sample(&self, interval: [f64; 2], reverse: bool) -> Result<Vec<Uv>, String> {
+    fn sample(&self, interval: [f64; 2], reverse: bool, remaining: &mut usize) -> Result<Vec<Uv>, String> {
         let sampled;
         let points = if let Self::Polyline { points } = self {
             if points.len() < 2 || points.len() > MAX_TRIM_SAMPLES {
@@ -279,9 +291,10 @@ impl Curve {
             }
             points
         } else {
-            sampled = self.sample_points(interval)?;
+            sampled = self.sample_points(interval, remaining)?;
             &sampled
         };
+        charge_preprocessing(remaining, points.len())?;
         let mut min = [f64::INFINITY; 2];
         let mut max = [f64::NEG_INFINITY; 2];
         for p in points {
@@ -294,6 +307,7 @@ impl Curve {
         let mut keep = vec![false; points.len()];
         let mut stack = vec![(0, points.len() - 1)];
         while let Some((start, end)) = stack.pop() {
+            charge_preprocessing(remaining, end - start)?;
             keep[start] = true;
             keep[end] = true;
             let a = points[start];
@@ -382,7 +396,12 @@ fn curved_refinement(
     points: &[Uv],
     indices: &[usize],
     minimum: u32,
+    remaining: &mut usize,
 ) -> Result<u32, String> {
+    if let SurfaceEvaluation::Nurbs { axes, .. } = surface {
+        let evaluation_work = axes[0].order.pow(2) + axes[1].order.pow(2);
+        charge_preprocessing(remaining, indices.len().saturating_mul(7 * evaluation_work))?;
+    }
     let mut error: f64 = 0.0;
     let mut low = [f64::INFINITY; 3];
     let mut high = [f64::NEG_INFINITY; 3];
@@ -443,11 +462,13 @@ fn split_triangle(uv: [Uv; 3], axis: usize, knot: f64) -> Vec<[Uv; 3]> {
 
 // A sweep may have hundreds of knots along straight runs. Keep parameter cuts
 // only where one of its cross-sections departs from a straight chord.
-fn surface_cuts(surface: &SurfaceEvaluation<'_>) -> Result<[Vec<f64>; 2], String> {
+fn surface_cuts(surface: &SurfaceEvaluation<'_>, remaining: &mut usize) -> Result<[Vec<f64>; 2], String> {
     let SurfaceEvaluation::Nurbs { axes, .. } = surface else {
         return Ok([vec![], vec![]]);
     };
     let domains = axes.map(KnotAxis::domain);
+    let evaluation_work = axes[0].order.pow(2) + axes[1].order.pow(2);
+    charge_preprocessing(remaining, evaluation_work)?;
     surface.evaluate([domains[0][0], domains[1][0]])?;
     let mut cuts = [vec![], vec![]];
     for axis in 0..2 {
@@ -468,6 +489,7 @@ fn surface_cuts(surface: &SurfaceEvaluation<'_>) -> Result<[Vec<f64>; 2], String
         if parameters.len() < 3 {
             continue;
         }
+        charge_preprocessing(remaining, parameters.len().saturating_mul(5 * evaluation_work))?;
         let mut points = Vec::new();
         let mut low = [f64::INFINITY; 3];
         let mut high = [f64::NEG_INFINITY; 3];
@@ -490,6 +512,7 @@ fn surface_cuts(surface: &SurfaceEvaluation<'_>) -> Result<[Vec<f64>; 2], String
         let mut keep = vec![false; parameters.len()];
         let mut stack = vec![(0, parameters.len() - 1)];
         while let Some((start, end)) = stack.pop() {
+            charge_preprocessing(remaining, (end - start) * 5)?;
             keep[start] = true;
             keep[end] = true;
             let mut farthest = (start, tolerance2);
@@ -552,9 +575,9 @@ fn triangle(
     reverse: bool,
     circumference_intervals: u32,
     out: &mut Mesh,
-) -> Result<(), String> {
+) -> Result<(), TessellationError> {
     if out.positions.len() / 9 >= samples.triangle_budget {
-        return Err("Display triangle budget exceeded".into());
+        return Err(TessellationError::TriangleBudgetExceeded);
     }
     if depth > 0 {
         let [a, b, c] = uv;
@@ -653,6 +676,45 @@ fn triangle(
     Ok(())
 }
 
+#[derive(Debug, PartialEq, Eq)]
+enum TessellationError {
+    TriangleBudgetExceeded,
+    InvalidGeometry(String),
+}
+
+impl From<String> for TessellationError {
+    fn from(error: String) -> Self {
+        Self::InvalidGeometry(error)
+    }
+}
+
+impl From<&str> for TessellationError {
+    fn from(error: &str) -> Self {
+        error.to_owned().into()
+    }
+}
+
+#[cfg(any(test, target_arch = "wasm32"))]
+const MAX_SCENE_TRIANGLES: usize = 200_000;
+
+#[cfg(any(test, target_arch = "wasm32"))]
+fn tessellate_body(
+    snapshot: &Snapshot,
+    refinement: u32,
+    body_count: usize,
+    max_triangles: usize,
+) -> Result<Mesh, TessellationError> {
+    let max_triangles = max_triangles.min(MAX_SCENE_TRIANGLES);
+    let share = max_triangles / body_count.max(1);
+    let smoothing_budget = share * 3 / 4;
+    match tessellate_limited(snapshot, refinement, smoothing_budget, 5, 32, share) {
+        Err(TessellationError::TriangleBudgetExceeded) if share > 0 => {
+            tessellate_limited(snapshot, refinement, 0, 2, 16, max_triangles)
+        }
+        result => result,
+    }
+}
+
 /// Triangulate UV trim polygons and sample their surface in double precision.
 /// Curved patches choose a bounded subdivision level from estimated chord error.
 #[cfg_attr(
@@ -666,7 +728,7 @@ fn tessellate_limited(
     max_subdivision: u32,
     circumference_intervals: u32,
     triangle_budget: usize,
-) -> Result<Mesh, String> {
+) -> Result<Mesh, TessellationError> {
     if snapshot.version != VERSION || refinement > 5 || snapshot.brep.faces.len() > 10_000 {
         return Err("Unsupported snapshot version or tessellation budget".into());
     }
@@ -674,9 +736,12 @@ fn tessellate_limited(
     let mut out = Mesh {
         positions: vec![],
         normals: vec![],
+        face_count: 0,
+        #[cfg(test)]
         faces: vec![],
     };
-    for (face_index, face) in brep.faces.iter().enumerate() {
+    let mut remaining = PREPROCESSING_WORK_LIMIT;
+    for face in &brep.faces {
         let surface = SurfaceEvaluation::new(brep.surfaces.get(face.surface.0).ok_or("Missing face surface")?)?;
         // The corners of a periodic UV patch can coincide in 3D. Sampling only
         // those corners collapses cylinders and tubes to zero-area triangles.
@@ -703,7 +768,10 @@ fn tessellate_limited(
                 if trace.curve.1 != 1 && trace.curve.1 != -1 {
                     return Err("Invalid trace orientation".into());
                 }
-                ring.extend(curve.sample(trace.t, trace.curve.1 < 0)?);
+                ring.extend(curve.sample(trace.t, trace.curve.1 < 0, &mut remaining)?);
+                if points.len() + ring.len() > 100_000 {
+                    return Err("Invalid trim polygon size".into());
+                }
             }
             if orientation < 0 {
                 ring.reverse();
@@ -725,7 +793,7 @@ fn tessellate_limited(
             refinement
         } else {
             {
-                let desired = curved_refinement(&surface, &points, &indices, refinement)?;
+                let desired = curved_refinement(&surface, &points, &indices, refinement, &mut remaining)?;
                 // Reserve a share for every face, retaining the existing floor.
                 // Extra smoothness must not make previously valid previews fail.
                 let share = smoothing_budget / brep.faces.len().max(1);
@@ -750,7 +818,7 @@ fn tessellate_limited(
         }
         let first_vertex = out.positions.len() / 3;
         let mut samples = SurfaceSamples {
-            cuts: surface_cuts(&surface)?,
+            cuts: surface_cuts(&surface, &mut remaining)?,
             surface,
             triangle_budget,
             vertices: std::collections::HashMap::new(),
@@ -765,8 +833,9 @@ fn tessellate_limited(
                 &mut out,
             )?;
         }
+        out.face_count += usize::from(out.positions.len() / 3 > first_vertex);
+        #[cfg(test)]
         out.faces.push(FaceRange {
-            face_index,
             first_vertex,
             vertex_count: out.positions.len() / 3 - first_vertex,
         });
@@ -796,8 +865,8 @@ mod wasm {
         pub fn normals(&self) -> js_sys::Float32Array {
             js_sys::Float32Array::from(self.mesh.normals.as_slice())
         }
-        pub fn faces(&self) -> Result<String, JsValue> {
-            serde_json::to_string(&self.mesh.faces).map_err(|e| JsValue::from_str(&e.to_string()))
+        pub fn face_count(&self) -> usize {
+            self.mesh.face_count
         }
     }
 
@@ -805,22 +874,16 @@ mod wasm {
     pub fn tessellate_snapshot(
         json: &str,
         refinement: u32,
-        smoothing_budget: Option<u32>,
-        max_subdivision: Option<u32>,
-        circumference_intervals: Option<u32>,
-        triangle_budget: Option<u32>,
+        body_count: usize,
+        max_triangles: usize,
     ) -> Result<DisplayMesh, JsValue> {
         let snapshot: Snapshot = serde_json::from_str(json).map_err(|e| JsValue::from_str(&e.to_string()))?;
-        tessellate_limited(
-            &snapshot,
-            refinement,
-            smoothing_budget.unwrap_or(150_000) as usize,
-            max_subdivision.unwrap_or(5),
-            circumference_intervals.unwrap_or(32),
-            triangle_budget.unwrap_or(200_000).min(200_000) as usize,
-        )
-        .map(|mesh| DisplayMesh { mesh })
-        .map_err(|e| JsValue::from_str(&e))
+        tessellate_body(&snapshot, refinement, body_count, max_triangles)
+            .map(|mesh| DisplayMesh { mesh })
+            .map_err(|error| match error {
+                TessellationError::TriangleBudgetExceeded => JsValue::from_str("Display triangle budget exceeded"),
+                TessellationError::InvalidGeometry(message) => JsValue::from_str(&message),
+            })
     }
 }
 
@@ -830,12 +893,16 @@ mod tests {
 
     use super::*;
 
-    fn tessellate(snapshot: &Snapshot, refinement: u32) -> Result<Mesh, String> {
-        tessellate_with_budget(snapshot, refinement, 150_000)
+    fn tessellate(snapshot: &Snapshot, refinement: u32) -> Result<Mesh, TessellationError> {
+        tessellate_body(snapshot, refinement, 1, MAX_SCENE_TRIANGLES)
     }
 
-    fn tessellate_with_budget(snapshot: &Snapshot, refinement: u32, smoothing_budget: usize) -> Result<Mesh, String> {
-        tessellate_limited(snapshot, refinement, smoothing_budget, 5, 32, 200_000)
+    fn tessellate_with_budget(
+        snapshot: &Snapshot,
+        refinement: u32,
+        smoothing_budget: usize,
+    ) -> Result<Mesh, TessellationError> {
+        tessellate_limited(snapshot, refinement, smoothing_budget, 5, 32, MAX_SCENE_TRIANGLES)
     }
 
     fn sample() -> Snapshot {
@@ -875,6 +942,8 @@ mod tests {
         let mut mesh = Mesh {
             positions: vec![],
             normals: vec![],
+            face_count: 0,
+            #[cfg(test)]
             faces: vec![],
         };
         triangle(
@@ -1065,12 +1134,18 @@ mod tests {
     fn rejects_missing_traces_and_bad_control_net_without_panicking() {
         let mut input = sample();
         input.brep.loops[0].traces.clear();
-        assert!(tessellate(&input, 1).unwrap_err().contains("UV trim traces"));
+        assert!(matches!(
+            tessellate(&input, 1),
+            Err(TessellationError::InvalidGeometry(message)) if message.contains("UV trim traces")
+        ));
         let mut input = sample();
         if let Surface::Nurbs { nurbs } = &mut input.brep.surfaces[1] {
             nurbs.num_knots[0] = usize::MAX;
         }
-        assert!(tessellate(&input, 1).unwrap_err().contains("control net"));
+        assert!(matches!(
+            tessellate(&input, 1),
+            Err(TessellationError::InvalidGeometry(message)) if message.contains("control net")
+        ));
         tessellate(&sample(), 6).unwrap_err();
     }
 
@@ -1315,10 +1390,13 @@ mod tests {
         let input = sample();
         assert_eq!(
             tessellate_limited(&input, 0, 150_000, 5, 32, 1).unwrap_err(),
-            "Display triangle budget exceeded"
+            TessellationError::TriangleBudgetExceeded
         );
         let coarse = tessellate_with_budget(&input, 0, 0).unwrap();
-        let smooth = tessellate_with_budget(&input, 0, 150_000).unwrap();
+        let smooth = tessellate(&input, 0).unwrap();
+        let retried = tessellate_body(&input, 0, MAX_SCENE_TRIANGLES, MAX_SCENE_TRIANGLES).unwrap();
+        assert_eq!(retried.positions, coarse.positions);
+        assert_eq!(retried.face_count, coarse.faces.len());
         assert_eq!(coarse.faces.len(), smooth.faces.len());
         assert!(coarse.faces.iter().all(|face| face.vertex_count > 0));
         assert!(coarse.positions.len() < smooth.positions.len());
@@ -1329,7 +1407,24 @@ mod tests {
         let mut points: Vec<_> = (0..4096).map(|i| [f64::from(i) / 4095.0, 0.0]).collect();
         points.push([1.0, 1.0]);
         let trim = Curve::Polyline { points };
-        assert_eq!(trim.sample([0.0, 1.0], false).unwrap(), [[0.0, 0.0], [1.0, 0.0]]);
+        let mut remaining = PREPROCESSING_WORK_LIMIT;
+        assert_eq!(
+            trim.sample([0.0, 1.0], false, &mut remaining).unwrap(),
+            [[0.0, 0.0], [1.0, 0.0]]
+        );
+    }
+
+    #[test]
+    fn trim_preprocessing_shares_a_budget_across_traces() {
+        let trim = Curve::Polyline {
+            points: vec![[0.0, 0.0], [0.5, 0.0], [1.0, 0.0]],
+        };
+        let mut remaining = 5;
+        trim.sample([0.0, 1.0], false, &mut remaining).unwrap();
+        assert_eq!(
+            trim.sample([0.0, 1.0], false, &mut remaining).unwrap_err(),
+            "Display preprocessing budget exceeded"
+        );
     }
 
     #[test]
@@ -1340,7 +1435,8 @@ mod tests {
             "knotVector":[0,0,0.001,0.002,1,1]}}"#,
         )
         .unwrap();
-        let points = curve.sample([0., 1.], false).unwrap();
+        let mut remaining = PREPROCESSING_WORK_LIMIT;
+        let points = curve.sample([0., 1.], false, &mut remaining).unwrap();
         assert!(points.iter().any(|p| (p[0] - 1.).abs() < 1e-12 && p[1].abs() < 1e-12));
         assert!(
             points

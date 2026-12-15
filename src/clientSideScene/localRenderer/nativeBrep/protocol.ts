@@ -10,5 +10,6 @@ export type TessellationResponse =
       positions: Float32Array
       normals: Float32Array
       faceCount: number
+      omittedBodies?: string[]
     }
   | { id: number; error: string; unsupportedExport?: true }

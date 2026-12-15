@@ -33,9 +33,9 @@ type BodyMesh = {
   positions: Float32Array
   normals: Float32Array
   faceCount: number
-  coarse: boolean
 }
 const bodyCache = new Map<string, BodyMesh>()
+const maxSceneTriangles = 200_000
 const cacheLimit = 32 * 1024 * 1024
 let cacheBytes = 0
 
@@ -79,10 +79,9 @@ async function drain() {
       latest = undefined
       return
     }
-    requests: while (latest) {
+    while (latest) {
       const request = latest
       latest = undefined
-      let mesh: ReturnType<typeof tessellate_snapshot> | undefined
       try {
         if (request.snapshot.length > 32 * 1024 * 1024) {
           self.postMessage({
@@ -120,16 +119,6 @@ async function drain() {
           })
           continue
         }
-        if (input.errors?.length) {
-          if (!input.bodies?.length) {
-            self.postMessage({ id: request.id, error: input.errors.join('; ') })
-            continue
-          }
-          console.warn(
-            '[Native B-rep preview] Skipped bodies',
-            JSON.stringify(input.errors)
-          )
-        }
         const snapshots = input.bodies
           ? input.bodies.map((body) =>
               JSON.stringify({
@@ -137,9 +126,9 @@ async function drain() {
                 brep: body.brep,
               } satisfies NativeBrepSnapshot)
             )
-          : [String(request.snapshot)]
+          : [snapshot]
         const keys = snapshots.map(
-          (snapshot) => `${request.refinement}:${snapshot}`
+          (snapshot) => `${request.refinement}:${snapshots.length}:${snapshot}`
         )
         const currentKeys = new Set(keys)
         for (const [key, mesh] of bodyCache) {
@@ -148,91 +137,46 @@ async function drain() {
           cacheBytes -=
             key.length * 2 + mesh.positions.byteLength + mesh.normals.byteLength
         }
-        const chunks: (BodyMesh | undefined)[] = []
-        const bodyErrors: string[] = []
-        const skipBody = (index: number, error: Error) => {
+        const chunks: BodyMesh[] = []
+        const bodyErrors = [...(input.errors ?? [])]
+        const skipBody = (index: number, message: string) => {
           const id = input.bodies?.[index]?.id
-          bodyErrors.push(id ? `${id}: ${error.message}` : error.message)
+          bodyErrors.push(id ? `${id}: ${message}` : message)
         }
         let length = 0
-        const tessellateBody = (
-          index: number,
-          coarse: boolean
-        ): BodyMesh | Error => {
+        const tessellateBody = (snapshot: string): BodyMesh => {
+          const mesh = tessellate_snapshot(
+            snapshot,
+            request.refinement,
+            snapshots.length,
+            maxSceneTriangles
+          )
           try {
-            mesh = tessellate_snapshot(
-              snapshots[index],
-              request.refinement,
-              coarse ? 0 : Math.floor(150_000 / Math.max(1, snapshots.length)),
-              coarse ? 2 : 5,
-              coarse ? 16 : 32,
-              coarse
-                ? undefined
-                : Math.floor(200_000 / Math.max(1, snapshots.length))
-            )
             return {
               positions: mesh.positions(),
               normals: mesh.normals(),
-              faceCount: (JSON.parse(mesh.faces()) as unknown[]).length,
-              coarse,
+              faceCount: mesh.face_count(),
             }
-          } catch (error) {
-            return error instanceof Error ? error : new Error(String(error))
           } finally {
-            mesh?.free()
-            mesh = undefined
+            mesh.free()
           }
         }
         for (let i = 0; i < snapshots.length; i++) {
-          let chunk = bodyCache.get(keys[i]) ?? tessellateBody(i, false)
-          if (
-            chunk instanceof Error &&
-            chunk.message.toLowerCase().includes('triangle budget')
-          ) {
-            chunk = tessellateBody(i, true)
-          }
-          if (chunk instanceof Error) {
-            skipBody(i, chunk)
-            continue
-          }
-          chunks[i] = chunk
-          cacheBody(keys[i], chunk)
-          length += chunk.positions.length
-          while (length > 200_000 * 9) {
-            let largest = -1
-            let largestLength = 0
-            for (let j = 0; j < chunks.length; j++) {
-              const candidate = chunks[j]
-              if (
-                candidate &&
-                !candidate.coarse &&
-                candidate.positions.length > largestLength
-              ) {
-                largest = j
-                largestLength = candidate.positions.length
-              }
-            }
-            if (largest === -1) {
-              self.postMessage({
-                id: request.id,
-                error: 'Scene preview triangle budget exceeded',
-              })
-              continue requests
-            }
-            const coarse = tessellateBody(largest, true)
-            length -= largestLength
-            if (coarse instanceof Error) {
-              skipBody(largest, coarse)
-              chunks[largest] = undefined
+          try {
+            const chunk = bodyCache.get(keys[i]) ?? tessellateBody(snapshots[i])
+            if (length + chunk.positions.length > maxSceneTriangles * 9) {
+              skipBody(i, 'Scene preview triangle budget exceeded')
               continue
             }
-            length += coarse.positions.length
-            chunks[largest] = coarse
-            cacheBody(keys[largest], coarse)
+            chunks.push(chunk)
+            cacheBody(keys[i], chunk)
+            length += chunk.positions.length
+          } catch (error) {
+            skipBody(i, error instanceof Error ? error.message : String(error))
           }
         }
         if (bodyErrors.length > 0) {
-          if (bodyErrors.length === snapshots.length) {
+          if (chunks.length === 0) {
             self.postMessage({ id: request.id, error: bodyErrors.join('; ') })
             continue
           }
@@ -246,7 +190,6 @@ async function drain() {
         let offset = 0
         let faceCount = 0
         for (const chunk of chunks) {
-          if (!chunk) continue
           faceCount += chunk.faceCount
           positions.set(chunk.positions, offset)
           normals.set(chunk.normals, offset)
@@ -266,6 +209,7 @@ async function drain() {
           positions,
           normals,
           faceCount,
+          ...(bodyErrors.length > 0 ? { omittedBodies: bodyErrors } : {}),
         }
         self.postMessage(response, {
           transfer: [positions.buffer, normals.buffer],
@@ -276,8 +220,6 @@ async function drain() {
           error: error instanceof Error ? error.message : String(error),
         }
         self.postMessage(response)
-      } finally {
-        mesh?.free()
       }
     }
   } catch (error) {
