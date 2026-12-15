@@ -1,12 +1,9 @@
 import { signal } from '@preact/signals-core'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import { projectSessionService } from '@src/lib/projectSession/next/contract'
-import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { ProjectSettings } from '@src/lib/settings/ProjectSettings'
 import { Settings } from '@src/routes/Settings'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { factory, provide, Registry } from 'plankton'
+import { Registry } from 'plankton'
 import {
   MemoryRouter,
   createMemoryRouter,
@@ -72,17 +69,8 @@ it('uses captured project settings without reading a legacy project or modeling 
     files: { readBytes: vi.fn(), read: vi.fn(), write: vi.fn() },
   }
   const selected = signal<OpenProjectSession | undefined>(session)
-  const projects = {
-    ...createProjectSessionService(testFileOperations),
-    currentSession: selected,
-  }
-  await registry.configure([
-    factory({
-      create: () => ({ items: [provide(projectSessionService, projects)] }),
-    }),
-  ])
   const router = createMemoryRouter(
-    [{ path: '*', element: <ProjectSettings /> }],
+    [{ path: '*', element: <ProjectSettings currentSession={selected} /> }],
     { initialEntries: ['/project/part/settings?pool=existing&tab=project'] }
   )
   render(<RouterProvider router={router} />)

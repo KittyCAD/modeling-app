@@ -3,6 +3,7 @@ import type { MlCopilotFile } from '@kittycad/lib'
 import { ActionIcon } from '@src/components/ActionIcon'
 import { MAX_TEXT_FILE_BYTES } from '@src/lib/constants'
 import { isImageMimetype } from '@src/lib/mimeTypes'
+import { ZookeeperAttachmentImage } from '@src/lib/zookeeper/components/ZookeeperAttachmentImage'
 import { decodeTextFile } from '@src/lib/textFiles'
 import type { ZookeeperAttachmentFetchState } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { isErr, reportRejection } from '@src/lib/trap'
@@ -178,7 +179,7 @@ function AttachmentContents({
     return <p role="alert">{preview.error}</p>
   }
   return isImage ? (
-    <img
+    <ZookeeperAttachmentImage
       src={preview.content}
       alt="Attachment preview"
       className="mx-auto max-h-[70vh] max-w-full object-contain"
