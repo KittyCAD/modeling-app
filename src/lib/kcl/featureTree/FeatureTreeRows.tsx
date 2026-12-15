@@ -100,9 +100,7 @@ export function OperationRow({
       type={item.type}
       customSuffix={
         item.type === 'ModuleInstance' && item.glob ? (
-          <span className="text-chalkboard-60 dark:text-chalkboard-50 text-xs">
-            *
-          </span>
+          <span className="text-3 text-xs">*</span>
         ) : undefined
       }
       onClick={
@@ -421,7 +419,7 @@ export const OperationItemWrapper = memo(
                 ) : null}
                 <code
                   data-testid="value-detail"
-                  className="block min-w-[0px] flex-auto overflow-hidden whitespace-nowrap overflow-ellipsis text-chalkboard-70 dark:text-chalkboard-40 text-xs"
+                  className="block min-w-[0px] flex-auto overflow-hidden whitespace-nowrap overflow-ellipsis text-2 text-xs"
                 >
                   {getOperationCalculatedDisplay(valueDetail.calculated)}
                 </code>
