@@ -261,8 +261,8 @@ it.each(['Export', 'Make'] as const)(
     const { addView, commands, contextual, show } = await setup()
     const first = addView('/part/main.kcl')
     const second = addView('/part/main.kcl')
-    fireEvent.pointerDown(first.instance.element.peek()!)
-    fireEvent.pointerDown(second.instance.element.peek()!)
+    fireEvent.pointerDown(first.instance.element.peek())
+    fireEvent.pointerDown(second.instance.element.peek())
     expect(contextual.active.peek()).toBeUndefined()
     show(action.toLowerCase())
     const button = screen.getByRole('button', {
