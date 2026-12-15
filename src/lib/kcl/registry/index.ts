@@ -4,6 +4,7 @@ import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
 import { observations as projectsInput } from '@src/lib/projectSession/next/contract'
+import { createBodiesEditorMode } from '@src/lib/kcl/featureTree/bodiesEditorView'
 import { createFeatureTreeEditorMode } from '@src/lib/kcl/featureTree/editorView'
 import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import { createModelingBehavior } from '@src/lib/kcl/modeling/behavior'
@@ -169,6 +170,7 @@ export const kclEditorsExtension = factory({
       const result = editors.setView(instance.id, 'kcl.modeling')
       if (isErr(result)) reportRejection(result)
     }
+    const bodies = createBodiesEditorMode()
     const featureTree = createFeatureTreeEditorMode(openModeling)
     const debug = createDebugEditorView(
       () =>
@@ -373,6 +375,12 @@ export const kclEditorsExtension = factory({
           tree: computed(() => behavior.presentation.value?.FeatureTree),
         })
       )
+      onDispose(
+        bodies.attach(
+          instance,
+          computed(() => behavior.presentation.value?.Bodies)
+        )
+      )
       onDispose(debug.attach(instance, behavior))
       const stopRecovery = effect(() => {
         const state = context.session.state.value
@@ -409,6 +417,7 @@ export const kclEditorsExtension = factory({
           'drawings'
         ),
         contribute(editorViewsFacet, () => featureTree.view),
+        contribute(editorViewsFacet, () => bodies.view),
         contribute(editorLanguagesFacet, () => ({
           id: 'kcl',
           matches: '.kcl' as const,

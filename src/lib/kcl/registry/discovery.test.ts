@@ -25,6 +25,7 @@ it('discovers the real Modeling presentation without starting the app or WASM', 
         'kcl.modeling',
         'kcl.variables',
         'kcl.feature-tree',
+        'kcl.bodies',
         'kcl.logs',
         'kcl.debug',
       ])

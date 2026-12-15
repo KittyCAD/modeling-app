@@ -23,6 +23,11 @@ const ModelingFeatureTree = lazy(() =>
   )
 )
 import type { ModelingFeatureTreeProps } from '@src/lib/kcl/featureTree/editorView'
+const BodiesContents = lazy(() =>
+  import('@src/lib/kcl/featureTree/BodiesPane').then(({ BodiesContents }) => ({
+    default: BodiesContents,
+  }))
+)
 const DebugContents = lazy(() =>
   import('@src/lib/kcl/debug/DebugContents').then(({ DebugContents }) => ({
     default: DebugContents,
@@ -51,6 +56,20 @@ export function machinePresentation(
         )
       : undefined,
     Component: () => <MachineModelingView owner={owner} context={context} />,
+    Bodies: function ModelingBodies() {
+      useSignals()
+      return (
+        <BodiesContents
+          host={{
+            kclManager: owner.model,
+            actor: owner.actor,
+            context: owner.modelingSnapshot.value.context,
+            send: owner.scene.sceneInfra.modelingSend,
+            readOnly: context.editor.readOnly.value,
+          }}
+        />
+      )
+    },
     Debug: function ModelingDebug() {
       useSignals()
       const scene = owner.scene
