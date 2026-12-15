@@ -82,6 +82,9 @@ endif
 rust/display-tessellation/pkg/display_tessellation_bg.wasm: rust/display-tessellation/Cargo.toml rust/Cargo.toml rust/Cargo.lock $(wildcard rust/display-tessellation/src/*.rs)
 	npm run build:display-tessellation
 
+public/preview-rhino/reader.wasm: tools/preview-3dm/build.sh tools/preview-3dm/CMakeLists.txt tools/preview-3dm/reader.cpp
+	npm run build:preview-reader
+
 public/kcl-samples/manifest.json: $(KCL_SOURCES)
 ifndef WINDOWS
 	cd rust/kcl-lib && EXPECTORATE=overwrite cargo test generate_manifest
@@ -160,7 +163,7 @@ test-properties: install
 	npm run test:properties
 
 .PHONY: test-integration
-test-integration: install public/kcl_wasm_lib_bg.wasm ## Run the integration tests
+test-integration: install public/kcl_wasm_lib_bg.wasm rust/display-tessellation/pkg/display_tessellation_bg.wasm public/preview-rhino/reader.wasm ## Run the integration tests
 	npm run test:integration
 
 .PHONY: test-e2e
