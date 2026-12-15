@@ -1,3 +1,5 @@
+import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
+import { useProjectExperimentalFeaturesCommand } from '@src/lib/kcl/registry/projectExperimentalFeatures'
 import { filterStatusBarItemsForScopes } from '@src/registry/contracts/statusBar'
 import { useSignals } from '@preact/signals-react/runtime'
 import { AppHeader } from '@src/lib/appHeader/AppHeader'
@@ -50,8 +52,6 @@ export function ProjectView({
       .then(() => setNativeFileMenuCreated(true))
       .catch(reportRejection)
   }, [])
-  const editors = inputs.editors.value
-  const naming = inputs.naming.value
   const { contents, metadata } = session.project.value
   const [layout, setLayout] = useState(() => structuredClone(tempLayout))
   const areaLibrary = useMemo<AreaLibrary>(
@@ -59,17 +59,11 @@ export function ProjectView({
       editors: {
         hide: () => false,
         Component: (props) => (
-          <EditorsPane
-            {...props}
-            editors={editors}
-            naming={naming}
-            indicators={inputs.indicators}
-            onOpenEditor={inputs.openEditor}
-          />
+          <ProjectEditorsPane {...props} inputs={inputs} session={session} />
         ),
       },
     }),
-    [editors, naming, inputs]
+    [inputs, session]
   )
   return (
     <div
@@ -130,5 +124,33 @@ export function ProjectView({
         ]}
       />
     </div>
+  )
+}
+
+function ProjectEditorsPane({
+  inputs,
+  session,
+  ...props
+}: Pick<React.ComponentProps<typeof EditorsPane>, 'layout' | 'onClose'> &
+  Pick<React.ComponentProps<typeof ProjectView>, 'inputs' | 'session'>) {
+  useSignals()
+  const [active, setActive] = useState<EditorViewInstance>()
+  useProjectExperimentalFeaturesCommand({
+    commands: inputs.commands,
+    editor: active?.editor,
+    wasm: inputs.wasm.value,
+    save: inputs.save.value,
+    render: active && inputs.renderEditor(active.editor),
+    projectLifetime: session.signal,
+  })
+  return (
+    <EditorsPane
+      {...props}
+      editors={inputs.editors.value}
+      naming={inputs.naming.value}
+      onActiveViewChange={setActive}
+      indicators={inputs.indicators}
+      onOpenEditor={inputs.openEditor}
+    />
   )
 }
