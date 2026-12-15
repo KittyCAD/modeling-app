@@ -7,26 +7,45 @@ import type {
 } from '@kittycad/lib'
 import type { OpenCascadeInstance } from 'replicad-opencascadejs'
 
-import { prismVolume, type Profile } from '@src/lib/openCascade/geometry'
+import {
+  buildPrism,
+  type Profile,
+  type SketchPlane,
+  type SolidMesh,
+} from '@src/lib/openCascade/geometry'
 
 /** Per-run topology for single-contour regions. Measurements use modeling protocol units (mm). */
 export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
+  const planes = new Map<string, SketchPlane>()
+  let sketchPlane: SketchPlane | undefined
   const paths = new Map<
     string,
     {
+      plane: SketchPlane
       segments: string[]
       points: Point3d[]
       circle?: Extract<Profile, { type: 'circle' }>
     }
   >()
-  const regions = new Map<string, Profile>()
-  const volumes: number[] = []
+  const regions = new Map<string, { profile: Profile; plane: SketchPlane }>()
+  let solid: { volume: number; mesh: SolidMesh } | undefined
   function apply(id: string, cmd: ModelingCmd): OkModelingCmdResponse | Error {
     signal.throwIfAborted()
     // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- unimplemented commands return a diagnostic below
     switch (cmd.type) {
+      case 'make_plane':
+        planes.set(id, cmd)
+        break
+      case 'enable_sketch_mode':
+        sketchPlane = planes.get(cmd.entity_id)
+        break
+      case 'sketch_mode_disable':
+        sketchPlane = undefined
+        break
       case 'start_path':
-        paths.set(id, { segments: [], points: [] })
+        if (!sketchPlane)
+          return new Error('Unsupported OpenCascade sketch plane')
+        paths.set(id, { segments: [], points: [], plane: sketchPlane })
         break
       case 'move_path_pen': {
         const path = paths.get(cmd.path)
@@ -65,10 +84,13 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           !path.segments.includes(cmd.intersection_segment)
         )
           return new Error('Unsupported OpenCascade region')
-        regions.set(
-          id,
-          path.circle ?? { type: 'polygon', points: path.points.slice() }
-        )
+        regions.set(id, {
+          plane: path.plane,
+          profile: path.circle ?? {
+            type: 'polygon',
+            points: path.points.slice(),
+          },
+        })
         return {
           type: cmd.type,
           data: {
@@ -79,9 +101,9 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         }
       }
       case 'extrude': {
-        const profile = cmd.target && regions.get(cmd.target)
+        const region = cmd.target && regions.get(cmd.target)
         if (
-          !profile ||
+          !region ||
           cmd.distance === 0 ||
           cmd.draft_angle ||
           cmd.direction ||
@@ -90,14 +112,19 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           cmd.faces ||
           (cmd.opposite && cmd.opposite !== 'None') ||
           (cmd.body_type && cmd.body_type !== 'solid') ||
-          volumes.length
+          solid
         )
           return new Error(
-            'OpenCascade currently measures one straight extrusion'
+            'OpenCascade currently supports one straight extrusion'
           )
-        const volume = prismVolume(oc, profile, cmd.distance)
-        if (volume instanceof Error) return volume
-        volumes.push(volume)
+        const result = buildPrism(
+          oc,
+          region.profile,
+          region.plane,
+          cmd.distance
+        )
+        if (result instanceof Error) return result
+        solid = result
         break
       }
       case 'solid3d_get_extrusion_face_info':
@@ -107,9 +134,6 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
       case 'begin_execution':
       case 'end_execution':
       case 'set_kcl_version':
-      case 'make_plane':
-      case 'enable_sketch_mode':
-      case 'sketch_mode_disable':
       case 'edge_lines_visible':
       case 'object_visible':
       case 'set_grid_scale':
@@ -149,13 +173,17 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
     })
   }
   return {
-    volumes,
+    get solid() {
+      return solid
+    },
     engineSessionId: undefined,
     geometryOnly: true,
     startNewSession: async () => {
       paths.clear()
       regions.clear()
-      volumes.length = 0
+      solid = undefined
+      planes.clear()
+      sketchPlane = undefined
     },
     trackExecution: () => () => {},
     waitForAllModelingCommands: async () => [],

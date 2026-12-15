@@ -918,7 +918,7 @@ it('keeps a view’s chosen behavior while new views use the newly contributed i
 
 vi.mock('@src/lib/openCascade/load', () => ({ loadOpenCascade: vi.fn(async () => ({})) }))
 vi.mock('@src/lib/openCascade/execute', () => ({
-  measureWithOpenCascade: async () => ({ volume: 1000 }),
+  executeWithOpenCascade: async () => ({ volume: 1000 }),
 }))
 
 it('switches the active Modeling view between engines without opening the inactive backend', async () => {

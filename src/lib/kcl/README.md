@@ -40,7 +40,7 @@ may be waiting for a reply. That path also drains before native memory is freed.
 
 ## KCL engine selection
 
-The project shell reads the user’s **KCL engine** setting before binding Modeling. Each engine contributes its Modeling implementation to `kclEnginesFacet`. Changing the setting replaces those contributions and releases the previous view’s session. Zoo supplies the interactive scene and Drawings. The [OpenCascade executor](../openCascade/README.md) measures supported extrusions locally.
+The project shell reads the user’s **KCL engine** setting before binding Modeling. Each engine contributes its Modeling implementation to `kclEnginesFacet`. Changing the setting replaces those contributions and releases the previous view’s session. Zoo supplies the interactive scene and Drawings. The [OpenCascade executor](../openCascade/README.md) renders supported extrusions locally.
 
 ## Zoo rendering
 

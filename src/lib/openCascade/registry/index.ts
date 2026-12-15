@@ -1,7 +1,7 @@
 import type { OpenCascadeInstance } from 'replicad-opencascadejs'
 import { computed } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import { createElement } from 'react'
+import { createElement, lazy, Suspense } from 'react'
 import { contribute, factory } from 'plankton'
 import { editorViewsFacet } from '@src/lib/editors/registry/contract'
 import { defineEditorView } from '@src/lib/editors/views'
@@ -19,6 +19,10 @@ import { renderCommands } from '@src/lib/kcl/registry/renderCommands'
 import { observations as settingsInput } from '@src/registry/contracts/settings'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'
 import { isErr } from '@src/lib/trap'
+
+const SolidViewport = lazy(async () => ({
+  default: (await import('@src/lib/openCascade/SolidViewport')).SolidViewport,
+}))
 
 const extension = factory({
   dependencies: {
@@ -50,7 +54,7 @@ const extension = factory({
         })
         if (isErr(snapshot)) return snapshot
         signal.throwIfAborted()
-        const [{ measureWithOpenCascade }, { loadOpenCascade }] =
+        const [{ executeWithOpenCascade }, { loadOpenCascade }] =
           await Promise.all([
             import('@src/lib/openCascade/execute'),
             import('@src/lib/openCascade/load'),
@@ -60,7 +64,7 @@ const extension = factory({
           kernel = undefined
           return Promise.reject(error)
         })
-        return measureWithOpenCascade(
+        return executeWithOpenCascade(
           snapshot,
           kcl,
           await kernel,
@@ -96,14 +100,32 @@ const extension = factory({
         useSignals()
         const state = context.result.value
         return createElement(
-          'p',
-          { className: 'p-4', role: 'status' },
-          state.running
-            ? 'Measuring solid...'
-            : (state.error?.message ??
-                (state.data
-                  ? `Volume: ${state.data.volume} mm³${state.stale ? ' (out of date)' : ''}`
-                  : 'Waiting for KCL'))
+          'div',
+          {
+            className:
+              'relative min-h-0 min-w-0 h-full w-full flex-1 overflow-hidden bg-2',
+          },
+          state.data?.mesh &&
+            !state.error &&
+            createElement(
+              Suspense,
+              { fallback: null },
+              createElement(SolidViewport, { mesh: state.data.mesh })
+            ),
+          createElement(
+            'p',
+            {
+              className:
+                'pointer-events-none absolute bottom-3 left-3 rounded bg-2 px-2 py-1 text-sm',
+              role: 'status',
+            },
+            state.running
+              ? 'Rendering solid...'
+              : (state.error?.message ??
+                  (state.data
+                    ? `Volume: ${Number(state.data.volume.toPrecision(8))} mm³${state.stale ? ' (out of date)' : ''}`
+                    : 'Waiting for KCL'))
+          )
         )
       },
     })

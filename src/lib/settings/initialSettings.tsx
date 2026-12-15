@@ -231,7 +231,7 @@ function createCoreSettings() {
       kclEngine: new Setting<'zoo' | 'opencascade'>({
         title: 'KCL engine',
         description:
-          'Choose the engine for the Modeling view. OpenCascade measures single-profile extrusions locally.',
+          'Choose the engine for the Modeling view. OpenCascade renders single-profile extrusions locally.',
         hideOnLevel: 'project',
         hideWithoutFeature: 'zds_project_shell_refactor',
         defaultValue: 'zoo',
