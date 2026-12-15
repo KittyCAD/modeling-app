@@ -20,30 +20,36 @@ function diagnostic(error: unknown) {
     : 'KCL execution failed.'
 }
 
-/** A candidate is a single in-memory document. Its imports cannot reach Studio's filesystem. */
+/** A preview can only read the KCL files supplied for this execution. */
 export async function executeIsolatedKcl(
   source: string,
   engine: NativeEngine,
   configuration: string,
   onReady: () => void,
-  wasm?: ModuleType
+  wasm?: ModuleType,
+  options?: { entrypoint?: string; imports?: Record<string, string> }
 ) {
   const runtime = wasm ?? (await initialiseWasm())
   onReady()
-  const path = 'main.kcl'
+  const path = options?.entrypoint ?? 'main.kcl'
+  const files = new Map(Object.entries(options?.imports ?? {}))
+  files.set(path, source)
+  const key = (name: string) =>
+    name.replaceAll('\\', '/').replace(/^([.]?\/)+/, '')
   const native = createNativeContext(runtime, engine, {
     async readFile(name: string) {
-      if (name !== path)
+      const text = files.get(key(name))
+      if (text === undefined)
         return Promise.reject(
-          new Error('Only main.kcl is available in this preview')
+          new Error('Import is missing from the supplied KCL sources')
         )
-      return new TextEncoder().encode(source)
+      return new TextEncoder().encode(text)
     },
     async exists(name: string) {
-      return name === path
+      return files.has(key(name))
     },
     async getAllFiles() {
-      return JSON.stringify([path])
+      return JSON.stringify([...files.keys()])
     },
   })
   try {

@@ -1,3 +1,8 @@
+import {
+  renderSnapshot,
+  type SnapshotView,
+} from '@src/lib/openCascade/snapshot'
+import { exportSketches } from '@src/lib/openCascade/sketchExport'
 import { executeIsolatedKcl } from '@src/lib/kcl/execution/isolated'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { createOcctEngine } from '@src/lib/openCascade/engine'
@@ -8,7 +13,12 @@ export async function previewKcl(
   oc: OpenCascadeInstance,
   configuration: string,
   onReady: () => void,
-  wasm?: ModuleType
+  wasm?: ModuleType,
+  options?: {
+    views?: SnapshotView[]
+    entrypoint?: string
+    imports?: Record<string, string>
+  }
 ) {
   const engine = createOcctEngine(oc, new AbortController().signal)
   try {
@@ -17,7 +27,8 @@ export async function previewKcl(
       engine,
       configuration,
       onReady,
-      wasm
+      wasm,
+      options
     )
     if (status === 'error') return { status, diagnostics }
     const bodies = engine.visibleBodies.map(([, body]) => body)
@@ -26,7 +37,24 @@ export async function previewKcl(
         status: 'error',
         diagnostics: [...diagnostics, 'No visible geometry produced'],
       }
+    let jpeg: string | undefined
+    if (options?.views) {
+      const sketches = exportSketches(oc, engine.sketches)
+      if (sketches instanceof Error)
+        return { status: 'error', diagnostics: [sketches.message] }
+      try {
+        jpeg = await renderSnapshot(bodies, sketches, options.views)
+      } catch (error) {
+        return {
+          status: 'error',
+          diagnostics: [
+            error instanceof Error ? error.message : 'Snapshot failed',
+          ],
+        }
+      }
+    }
     return {
+      jpeg,
       status: 'success',
       diagnostics,
       geometry: {

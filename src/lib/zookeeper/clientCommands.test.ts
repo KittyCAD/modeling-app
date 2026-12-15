@@ -66,6 +66,6 @@ it('rejects filesystem arguments and oversized UTF-8 input before starting a pre
   ]) {
     await expect(
       command.execute(args, new AbortController().signal)
-    ).rejects.toThrow('Supply only source')
+    ).rejects.toThrow('Supply valid KCL source')
   }
 })

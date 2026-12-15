@@ -3888,6 +3888,16 @@ t = sketch(on = XY) {
 }
 tool = extrude(region(segments = [t.rim]), length = 12mm)
 part = subtract(base, tools = [tool])`
+  const withImport = source
+    .replace('s = sketch', 'import height from "dims.kcl"\ns = sketch')
+    .replace('length = 10mm', 'length = height')
+  expect((await run(withImport)).status).toBe('error')
+  const imported = await previewKcl(withImport, oc, config, () => {}, wasm, {
+    imports: {
+      'dims.kcl': '@settings(kclVersion = 3.0)\nexport height = 10mm\n',
+    },
+  })
+  expect(imported.geometry?.volumeMm3).toBeCloseTo((400 - Math.PI * 9) * 10, 6)
   const failed = await run(
     source.replace('tools = [tool]', 'tools = [missingTool]')
   )
@@ -3923,12 +3933,15 @@ it('offers Zookeeper local previews only while OpenCascade is selected', async (
       registry.get(zookeeperCommandsFacet).map((c) => c.definition.id)
     await settle()
     expect(commands()).not.toContain('kcl.execute')
+    expect(commands()).not.toContain('kcl.snapshot')
     settings.current.peek().modeling.kclEngine.user = 'opencascade'
     await settle()
     expect(commands()).toContain('kcl.execute')
+    expect(commands()).toContain('kcl.snapshot')
     settings.current.peek().modeling.kclEngine.user = 'zoo'
     await settle()
     expect(commands()).not.toContain('kcl.execute')
+    expect(commands()).not.toContain('kcl.snapshot')
   } finally {
     await registry.dispose()
   }

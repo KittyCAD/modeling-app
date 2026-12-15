@@ -64,13 +64,13 @@ Solid extrusions, revolutions and planar sweeps use the selected planar face wit
 
 ## Trying a local Zookeeper preview
 
-Select OpenCascade in the project shell. On accounts with Zookeeper client commands enabled, try this in a new chat.
+Use the matching `codex/occt-zookeeper` branch of text-to-cad with client commands enabled. Select OpenCascade before starting a turn in the project shell. To test a dedicated service without the Zoo modeling startup probe, set `ZOOKEEPER_REQUIRE_CLIENT_MODELING=true`.
 
-> Use only search_client_commands and request_client_command. Find kcl.execute and stop if unavailable. Preview a self-contained KCL 3.0 box measuring 20 × 20 × 10 mm with a centered 3 mm radius through-hole. If its volume exceeds 3,600 mm³, increase the radius to 4 mm and run the preview again. Report both returned volumes. Leave the project unchanged and skip server-side CAD tools.
+> Make a 20 × 20 × 10 mm box with a centered 3 mm radius through-hole. Use execute_project to check the volume and review top and isometric snapshots. If the volume exceeds 3,600 mm³, increase the radius to 4 mm and check again.
 
-The expected volumes are 3,717.257 and 3,497.345 mm³. In the Zookeeper WebSocket frames, look for two `client_command_request` messages for `kcl.execute` and two matching `client_command_response` messages. The browser sends diagnostics and counts alongside the volume. Execution errors appear in the result even when the command transport succeeded.
+Expect volumes of 3,717.257 and 3,497.345 mm³. Look for `kcl.execute` and `kcl.snapshot` requests on the Zookeeper WebSocket. Snapshots include execution and can replace a separate execution request. The service also checks changed files before delivery. Switching engines cancels outstanding requests. Start a fresh turn after switching.
 
-Each request runs up to 48 KiB of source as an isolated `main.kcl`. The worker has 90 seconds to load and 30 seconds to evaluate. It cannot read project files or update the viewport. Switching engines withdraws the command and cancels pending work. The Zookeeper conversation still runs remotely. Asking it to use only this tool cannot prevent the service from calling its own validation, snapshot or export tools.
+The conversation runs remotely. Each worker reads only the submitted KCL sources, uses Studio settings, and leaves the viewport alone. The entrypoint is limited to 48 KiB and the command arguments to 64 KiB. The worker has 90 seconds to load and 30 seconds to evaluate. Snapshots need WebGL in a worker and support up to four views. Unsupported imports and tools report errors. Standard mixed deployments still probe Zoo at service startup.
 
 ## Corpus bench
 

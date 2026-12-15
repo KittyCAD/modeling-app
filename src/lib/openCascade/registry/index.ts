@@ -60,11 +60,13 @@ const extension = factory({
         )
       },
     })
+    const snapshot = previewCommand(() => settings.configuration.peek(), true)
     const preview = previewCommand(() => settings.configuration.peek())
     return {
       items: [
         contribute(executorCapabilityFacet, () => capability),
         contribute(zookeeperCommandsFacet, () => preview),
+        contribute(zookeeperCommandsFacet, () => snapshot),
       ],
     }
   },
