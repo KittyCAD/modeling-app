@@ -164,6 +164,6 @@ export function modifyBody(
       )
     const mesh = tessellate(oc, shape, edges, faces, true)
     if (mesh instanceof Error) return mesh
-    return { mesh, volume, surface: false, adjacency: [] }
+    return { ...body, mesh, volume, surface: false, adjacency: [] }
   })
 }

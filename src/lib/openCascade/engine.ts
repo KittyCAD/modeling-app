@@ -1,8 +1,18 @@
+import { Matrix4 } from 'three'
 import {
-  partitionSketch,
-  selectRegion,
-  type Region,
-} from '@src/lib/openCascade/regions'
+  copyProfiles,
+  transformPath,
+  type SketchPath,
+  type Contour,
+} from '@src/lib/openCascade/sketchTransforms'
+import {
+  childIds,
+  objectTransform,
+  transformBody,
+  transformRegion,
+  copyBodies,
+} from '@src/lib/openCascade/bodyTransforms'
+import { partitionSketch, selectRegion } from '@src/lib/openCascade/regions'
 import { booleanBodies } from '@src/lib/openCascade/booleanBodies'
 import { modifyBody } from '@src/lib/openCascade/modifyBody'
 import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
@@ -18,16 +28,10 @@ import {
   buildBody,
   type Body,
   type Profile,
-  type ProfilePoint,
   type Section,
   type SketchPlane,
 } from '@src/lib/openCascade/geometry'
 
-type Contour = {
-  segments: string[]
-  points: ProfilePoint[]
-  circle?: Extract<Profile, { type: 'circle' }>
-}
 function contourProfile(contour: Contour): Profile {
   return contour.circle ?? { type: 'path', points: contour.points }
 }
@@ -36,17 +40,17 @@ function contourProfile(contour: Contour): Profile {
 export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
   const planes = new Map<string, SketchPlane>()
   let sketchPlane: SketchPlane | undefined
-  type Path = { plane: SketchPlane; contours: Contour[]; cells?: Region[] }
-  const paths = new Map<string, Path>()
+  const paths = new Map<string, SketchPath>()
   const retained: { delete(): void }[] = []
-  function cellsFor(path: Path) {
+  function retain<T extends { delete(): void }>(handle: T) {
+    retained.push(handle)
+    return handle
+  }
+  function cellsFor(path: SketchPath) {
     if (path.cells) return path.cells
     const cells = partitionSketch(
       oc,
-      (handle) => {
-        retained.push(handle)
-        return handle
-      },
+      retain,
       path.plane,
       path.contours
         .filter((c) => c.segments.length)
@@ -252,6 +256,67 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           type: cmd.type,
           data: { edges: bodies.get(cmd.object_id)?.adjacency ?? [] },
         }
+      case 'object_set_material_params_pbr': {
+        const body = bodies.get(cmd.object_id)
+        if (!body)
+          return new Error('Expected an OpenCascade body for appearance')
+        body.material = cmd
+        break
+      }
+      case 'set_object_transform': {
+        const body = bodies.get(cmd.object_id)
+        if (!body) {
+          const section = regions.get(cmd.object_id)
+          if (!section) {
+            const path = paths.get(cmd.object_id)
+            if (!path) return new Error('Unknown OpenCascade transform target')
+            const matrix = objectTransform(
+              path.frame ?? new Matrix4(),
+              cmd.transforms
+            )
+            if (matrix instanceof Error) return matrix
+            const next = transformPath(path, matrix, false)
+            if (next instanceof Error) return next
+            paths.set(cmd.object_id, next)
+            break
+          }
+          const moved = transformRegion(oc, retain, section, cmd.transforms)
+          if (moved instanceof Error) return moved
+          regions.set(cmd.object_id, moved)
+          break
+        }
+        const matrix = objectTransform(
+          body.frame ?? new Matrix4(),
+          cmd.transforms
+        )
+        if (matrix instanceof Error) return matrix
+        const next = transformBody(oc, body, matrix, false)
+        if (next instanceof Error) return next
+        bodies.set(cmd.object_id, next)
+        body.mesh.native.dispose()
+        break
+      }
+      case 'entity_get_all_child_uuids': {
+        const body = bodies.get(cmd.entity_id)
+        const ids = body
+          ? childIds(body)
+          : (regions.get(cmd.entity_id)?.curves ??
+            paths.get(cmd.entity_id)?.contours.flatMap((c) => c.segments))
+        if (!ids) return new Error('Unknown OpenCascade entity')
+        return { type: cmd.type, data: { entity_ids: ids } }
+      }
+      case 'entity_clone':
+      case 'entity_linear_pattern':
+      case 'entity_linear_pattern_transform':
+      case 'entity_circular_pattern': {
+        const copies = bodies.has(cmd.entity_id)
+          ? copyBodies(oc, bodies, id, cmd)
+          : copyProfiles(oc, retain, paths, regions, id, cmd)
+        if (copies instanceof Error) return copies
+        if (cmd.type === 'entity_clone')
+          return { type: cmd.type, data: { face_edge_ids: copies } }
+        return { type: cmd.type, data: { entity_face_edge_ids: copies } }
+      }
       case 'object_visible':
         if (cmd.hidden) hidden.add(cmd.object_id)
         else hidden.delete(cmd.object_id)

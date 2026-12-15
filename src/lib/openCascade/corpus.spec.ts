@@ -29,7 +29,13 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { getBodyEdges } from '@src/clientSideScene/localRenderer/EdgeRenderer'
 import { sampleEdge } from '@src/clientSideScene/localRenderer/sampleEdge'
 import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
-import { DoubleSide, Mesh, Vector3, Raycaster } from 'three'
+import {
+  DoubleSide,
+  Mesh,
+  MeshStandardMaterial,
+  Vector3,
+  Raycaster,
+} from 'three'
 import { assignFaceUuids } from '@src/clientSideScene/localRenderer/LocalRenderer'
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 import { loadOpenCascade } from '@src/lib/openCascade/load'
@@ -1175,3 +1181,262 @@ it.each([
 body = ${operation}`)
   ).rejects.toThrow(/nonzero sweep extent/)
 })
+
+const post = `${offsetDisk}
+post = extrude(r, length = 4mm)`
+
+function postCenters(result: Awaited<ReturnType<typeof modelGeometry>>) {
+  return rimCenters(result).map(([x, y, z]) =>
+    [x, -z, y].map((n) => Math.round(1000 * n) || 0)
+  )
+}
+
+it('applies KCL color, opacity and physical material properties to the loaded mesh', async () => {
+  const result = await modelGeometry(`${post}
+painted = appearance(post, color = "#8040ff", backfaceColor = "#00ff00", metalness = 25, roughness = 70, opacity = 40)`)
+  for (const face of result.faces) {
+    const material = face.material
+    expect(material).toMatchObject({
+      userData: { KITTYCAD: { backfaceColor: [0, 1, 0] } },
+      metalness: expect.closeTo(0.25),
+      roughness: expect.closeTo(0.7),
+      transparent: true,
+      opacity: expect.closeTo(0.4),
+    })
+    expect(
+      material instanceof MeshStandardMaterial && material.color.getHexString()
+    ).toBe('8040ff')
+  }
+})
+
+it('moves and scales a body in its rotated local frame and preserves picking', async () => {
+  const result = await modelGeometry(`${post}
+moved = rotate(post, yaw = 90deg)
+  |> translate(x = 3mm)
+  |> scale(factor = 2)
+  |> translate(z = 2mm, global = true)`)
+  expectClosedTopology(result, 3, 2)
+  expect(postCenters(result)).toEqual(
+    expect.arrayContaining([
+      [0, 23, 2],
+      [0, 23, 10],
+    ])
+  )
+  expect(result.volume).toBeCloseTo(128 * Math.PI)
+})
+
+it('recolors and moves a clone independently of its source', async () => {
+  const result = await modelGeometry(`${post}
+red = appearance(post, color = "#ff0000")
+copy = clone(red) |> translate(x = 8mm) |> appearance(color = "#00ff00")`)
+  expectClosedTopology(result, 6, 4)
+  expect(postCenters(result)).toEqual(
+    expect.arrayContaining([
+      [10, 0, 0],
+      [18, 0, 0],
+    ])
+  )
+  expect(result.volume).toBeCloseTo(32 * Math.PI)
+  expect(
+    result.faces.map(
+      (f) =>
+        f.material instanceof MeshStandardMaterial &&
+        f.material.color.getHexString()
+    )
+  ).toEqual(['ff0000', 'ff0000', 'ff0000', '00ff00', '00ff00', '00ff00'])
+})
+
+it('subtracts a translated native clone from its source', async () => {
+  const result = await modelGeometry(`${post}
+tool = clone(post) |> translate(z = 2mm)
+cut = subtract(post, tools = [tool])`)
+  expectClosedTopology(result, 3, 2)
+  expect(result.volume).toBeCloseTo(8 * Math.PI)
+  expect(postCenters(result)).toEqual(
+    expect.arrayContaining([
+      [10, 0, 0],
+      [10, 0, 2],
+    ])
+  )
+})
+
+it.each([
+  [
+    'patternLinear3d(post, instances = 3, distance = 6mm, axis = [1, 0, 0])',
+    [
+      [10, 0, 0],
+      [16, 0, 0],
+      [22, 0, 0],
+    ],
+  ],
+  [
+    'patternCircular3d(post, instances = 4, axis = [0, 0, 1])',
+    [
+      [10, 0, 0],
+      [0, 10, 0],
+      [-10, 0, 0],
+      [0, -10, 0],
+    ],
+  ],
+  [
+    'patternCircular3d(post, instances = 3, axis = [0, 0, 1], center = [2mm,0mm,0mm], arcDegrees = 180deg, rotateDuplicates = false)',
+    [
+      [10, 0, 0],
+      [2, 8, 0],
+      [-6, 0, 0],
+    ],
+  ],
+] as const)(
+  'places independent selectable instances with %s',
+  async (operation, centers) => {
+    const result = await modelGeometry(`${post}
+copies = ${operation}`)
+    const faceIds = expectClosedTopology(
+      result,
+      centers.length * 3,
+      centers.length * 2
+    )
+    const pattern = [...result.state.artifactGraph.values()].find(
+      (a) => a.type === 'pattern'
+    )
+    if (!pattern) throw new Error('Missing KCL pattern')
+    expect(pattern.copyIds).toHaveLength(centers.length - 1)
+    expect(new Set(pattern.copyFaceIds)).toEqual(new Set(faceIds.slice(3)))
+    expect(new Set(pattern.copyEdgeIds)).toEqual(
+      new Set(
+        getBodyEdges(result.gltf)
+          .slice(2)
+          .map((e) => e.uuid)
+      )
+    )
+    expect(postCenters(result)).toEqual(expect.arrayContaining([...centers]))
+    expect(result.volume).toBeCloseTo(16 * Math.PI * centers.length)
+  }
+)
+
+it.skipIf(!corpus)(
+  'keeps the scaled corpus box editable after independent axis scaling',
+  async () => {
+    const code = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples/box/main.kcl'),
+      'utf8'
+    )
+    const result = await modelGeometry(`${code}
+scaled = scale(box, x = 2, y = 3, z = 0.5)
+tool = clone(scaled) |> translate(x = 10mm, global = true)
+cut = subtract(scaled, tools = [tool])`)
+    expectClosedTopology(result, 6, 12)
+    expect(result.volume).toBeCloseTo(1500)
+  }
+)
+it('moves a region before extruding it along its rotated normal', async () => {
+  const result = await modelGeometry(`${offsetDisk}
+moved = rotate(r, axis = [0,1,0], angle = 90deg) |> translate(x = 5mm, global = true)
+body = extrude(moved, length = 4mm)`)
+  expectClosedTopology(result, 3, 2)
+  expect(postCenters(result)).toEqual(
+    expect.arrayContaining([
+      [5, 0, -10],
+      [9, 0, -10],
+    ])
+  )
+})
+
+it('patterns a sketch along the second axis of its XZ plane before extrusion', async () => {
+  const result = await modelGeometry(`@settings(kclVersion = 3.0)
+p = sketch(on = XZ) {
+ disk = circle(center = [0mm,0mm],start = [2mm,0mm])
+}
+profiles = patternLinear2d(region(segments = [p.disk]),instances = 3,distance = 6mm,axis = [0,1])
+posts = extrude(profiles,length = 4mm)`)
+  expectClosedTopology(result, 9, 6)
+  expect(postCenters(result)).toEqual(
+    expect.arrayContaining([
+      [0, 0, 0],
+      [0, 0, 6],
+      [0, 0, 12],
+    ])
+  )
+})
+it('extrudes a selected region and its independently moved clone', async () => {
+  const result = await modelGeometry(`${offsetDisk}
+copy = clone(r) |> translate(y = 10mm)
+posts = extrude([r,copy],length = 4mm)`)
+  expectClosedTopology(result, 6, 4)
+  expect(postCenters(result)).toEqual(
+    expect.arrayContaining([
+      [10, 0, 0],
+      [10, 10, 0],
+    ])
+  )
+})
+
+it('scales both radii of a ring independently from its height', async () => {
+  const result = await modelGeometry(`${nested}
+ring = extrude(region(segments = [profile.outer]), length = 4mm)
+scaled = scale(ring, x = 2, y = 2, z = 3)`)
+  expectClosedTopology(result, 4, 4)
+  expect(result.volume).toBeCloseTo(84 * Math.PI * 4 * 12)
+  expect(
+    postCenters(result)
+      .map((p) => p[2])
+      .sort((a, b) => a - b)
+  ).toEqual([0, 0, 12, 12])
+  const brep =
+    result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+  const radii = getBodyEdges(result.gltf).map(({ index }) => {
+    const curve = brep.curves3D[brep.edges[index].curve[0]]
+    return curve.type === 'circle' && curve.circle.radius * 1000
+  })
+  expect(radii).toEqual(expect.arrayContaining([8, 20]))
+})
+
+it.skipIf(!corpus)(
+  'chamfers the tagged walls of a colored clone without editing the original box',
+  async () => {
+    const code = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples/box/main.kcl'),
+      'utf8'
+    )
+    const result = await modelGeometry(`${code}
+painted = appearance(box, color = "#123456")
+copy = clone(painted) |> translate(x = 20mm)
+bevel = chamfer(copy, edges = [{sideFaces = [copy.sketch.tags.line1,copy.sketch.tags.line2]}], length = 1mm)`)
+    expectClosedTopology(result, 13, 27)
+    expect(result.volume).toBeCloseTo(1995)
+    for (const { material } of result.faces)
+      expect(
+        material instanceof MeshStandardMaterial &&
+          material.color.getHexString()
+      ).toBe('123456')
+  }
+)
+it('separates a transformed pattern copy from the original and skips omitted instances', async () => {
+  const result = await modelGeometry(`${post}
+fn step(@i) {
+  return {translate = [i * 10mm,0mm,0mm], replicate = i != 2}
+}
+copies = patternTransform(post, instances = 4, transform = step)`)
+  expectClosedTopology(result, 9, 6)
+  expect(postCenters(result)).toEqual(
+    expect.arrayContaining([
+      [10, 0, 0],
+      [20, 0, 0],
+      [40, 0, 0],
+    ])
+  )
+})
+it.skipIf(!corpus)(
+  'keeps the twelve faces of the corpus dodecahedron selectable through eleven intersections',
+  async () => {
+    const code = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples/dodecahedron/main.kcl'),
+      'utf8'
+    )
+    const result = await modelGeometry(code)
+    expectClosedTopology(result, 12, 30)
+    const brep =
+      result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+    expect(brep.vertices).toHaveLength(20)
+  }
+)

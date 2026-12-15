@@ -354,12 +354,13 @@ export class LocalRenderer {
     this.onModelLoadSettled = props.onModelLoadSettled
     this.onRendererFailed = props.onRendererFailed
     this.backfaceColor.value.set(props.backfaceColor)
-    const materialPlugin = modelMaterialPlugin(this.backfaceColor, {
-      current: () => this.settings.viewportRendering,
-      output: (style, lit) =>
-        modelStyleOutput(style, this.retroCadGridSpacing, lit),
-    })
-    this.gltfLoader.register(() => materialPlugin)
+    this.gltfLoader.register((parser) =>
+      modelMaterialPlugin(parser, this.backfaceColor, {
+        current: () => this.settings.viewportRendering,
+        output: (style, lit) =>
+          modelStyleOutput(style, this.retroCadGridSpacing, lit),
+      })
+    )
     this.gltfLoader.register(sharedMaterialsPlugin)
 
     this.container.style.opacity = '0'
@@ -2014,15 +2015,25 @@ export class LocalRenderer {
 // This makes GLTFLoader build double-sided materials. It also gives them the
 // rendering style.
 function modelMaterialPlugin(
+  parser: GLTFParser,
   backfaceColor: Node<'color'>,
   style: ModelStyle
 ): GLTFLoaderPlugin {
   return {
     name: 'zoo_model_material',
     getMaterialType: () => ModelMaterial,
-    extendMaterialParams: (_materialIndex, params) => {
+    extendMaterialParams: (materialIndex, params) => {
       params.side = DoubleSide
-      params.backfaceColor = backfaceColor
+      const rgb: unknown =
+        parser.json.materials?.[materialIndex]?.extras?.KITTYCAD?.backfaceColor
+      params.backfaceColor =
+        isArray(rgb) &&
+        rgb.length === 3 &&
+        rgb.every(
+          (v): v is number => typeof v === 'number' && Number.isFinite(v)
+        )
+          ? uniform(new Color(rgb[0], rgb[1], rgb[2]))
+          : backfaceColor
       params.style = style
       return null
     },

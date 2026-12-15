@@ -1,3 +1,4 @@
+import { Color, SRGBColorSpace } from 'three'
 import type { exportSketches } from '@src/lib/openCascade/sketchExport'
 import type { Body } from '@src/lib/openCascade/geometry'
 import { emptyBoundaryRepresentation } from '@src/lib/openCascade/edgeTopology'
@@ -90,14 +91,31 @@ export function exportModelGlb(
         surfaces: faces.map((g) => g.surface),
       },
     },
-    materials: bodies.map((body) => ({
-      doubleSided: body.surface,
-      pbrMetallicRoughness: {
-        baseColorFactor: [0.72, 0.72, 0.72, 1],
-        metallicFactor: 0,
-        roughnessFactor: 0.6,
-      },
-    })),
+    materials: bodies.map(({ surface, material }) => {
+      const c = material?.color
+      const back = material?.backface_color
+      const rgb = c
+        ? new Color().setRGB(c.r, c.g, c.b, SRGBColorSpace).toArray()
+        : [0.72, 0.72, 0.72]
+      return {
+        doubleSided: surface,
+        extras: back
+          ? {
+              KITTYCAD: {
+                backfaceColor: new Color()
+                  .setRGB(back.r, back.g, back.b, SRGBColorSpace)
+                  .toArray(),
+              },
+            }
+          : undefined,
+        alphaMode: c && c.a < 1 ? 'BLEND' : 'OPAQUE',
+        pbrMetallicRoughness: {
+          baseColorFactor: [...rgb, c?.a ?? 1],
+          metallicFactor: material?.metalness ?? 0,
+          roughnessFactor: material?.roughness ?? 0.6,
+        },
+      }
+    }),
     meshes: parts.map(({ primitives }) => ({ primitives })),
     buffers: [{ byteLength: offset }],
     bufferViews: parts.flatMap((p) => p.bufferViews),

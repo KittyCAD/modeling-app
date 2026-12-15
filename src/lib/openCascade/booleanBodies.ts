@@ -118,6 +118,8 @@ export function booleanBodies(
           if (mesh instanceof Error) return mesh
           const key = results.size ? crypto.randomUUID() : id
           results.set(key, {
+            material: source.material,
+            frame: source.frame,
             mesh,
             volume: Math.abs(props.Mass()),
             surface: false,

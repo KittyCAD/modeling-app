@@ -1,3 +1,4 @@
+import type { Matrix4 } from 'three'
 import type { Region } from '@src/lib/openCascade/regions'
 import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
 import { createEdgeTopology } from '@src/lib/openCascade/edgeTopology'
@@ -238,10 +239,11 @@ export function buildProfileWire(
   return { normal, boundary, edges }
 }
 
-export type Section = { plane: SketchPlane; curves: string[] } & (
-  | { profile: Profile }
-  | { region: Region }
-)
+export type Section = {
+  plane: SketchPlane
+  curves: string[]
+  frame?: Matrix4
+} & ({ profile: Profile } | { region: Region })
 type Operation = Extract<
   ModelingCmd,
   { type: 'extrude' | 'revolve' | 'loft' | 'sweep' }
@@ -287,7 +289,10 @@ function sweepExtent(cmd: Extract<Operation, { type: 'extrude' | 'revolve' }>) {
 }
 
 /** A retained OCCT shape, its renderer geometry and the IDs used to select subshapes. */
-export type Body = Exclude<ReturnType<typeof buildBody>, Error>
+export type Body = Exclude<ReturnType<typeof buildBody>, Error> & {
+  frame?: Matrix4
+  material?: Extract<ModelingCmd, { type: 'object_set_material_params_pbr' }>
+}
 
 export function buildBody(
   oc: OpenCascadeInstance,
