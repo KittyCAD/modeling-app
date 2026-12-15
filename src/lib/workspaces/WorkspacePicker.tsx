@@ -2,7 +2,16 @@ import { Combobox } from '@headlessui/react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { reportRejection } from '@src/lib/trap'
 import type { Workspace } from '@src/lib/workspaces/layout'
-import { useState } from 'react'
+import { createContext, useState } from 'react'
+
+export const WorkspaceSelectionContext = createContext<
+  | {
+      workspace?: Workspace
+      options: readonly Workspace[]
+      select: (id: string) => void | Promise<void>
+    }
+  | undefined
+>(undefined)
 
 export function WorkspacePicker({
   options,

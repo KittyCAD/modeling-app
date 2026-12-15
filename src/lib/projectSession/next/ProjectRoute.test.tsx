@@ -1,3 +1,5 @@
+import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import {
   keymapFacet,
   matchKeymapKeystrokes,
@@ -192,6 +194,7 @@ describe('project screen', () => {
       ),
       provide(routerService, createRouterRegistryService()),
       provide(authService, {
+        user: signal(undefined),
         useUser: () => undefined,
         hasMultipleSignedInEnvironments: async () => false,
         isLoggedIn: signal(false),
@@ -700,21 +703,51 @@ describe('project screen', () => {
       ).toEqual({ type: 'none' })
     }
   })
+  function Home() {
+    const location = useLocation()
+    return (
+      <>
+        <RouterServiceSync router={services.required(routerService)} />
+        <HomeWorkspace
+          header={<HomeAppHeader registry={services} />}
+          welcome="Welcome"
+          registry={services}
+          location={location}
+        >
+          Project browser
+        </HomeWorkspace>
+      </>
+    )
+  }
+  it('switches a single global tab between Home and API and restores Home on Back', async () => {
+    await services.replace(menuEntries, [workspaces])
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home?sort_by=name'],
+    })
+    render(<RouterProvider router={router} />)
+    expect(await screen.findByRole('region', { name: 'Welcome' })).toBeVisible()
+    expect(screen.getByRole('region', { name: 'Libraries' })).toHaveTextContent(
+      'Project browser'
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'API' }))
+    expect(await screen.findByRole('link', { name: 'API' })).toHaveAttribute(
+      'aria-current',
+      'page'
+    )
+    expect(screen.queryByRole('link', { name: 'Home' })).toBeNull()
+    expect(router.state.location.search).toBe('?sort_by=name&workspace=api')
+    expect(screen.queryByText('Project browser')).toBeNull()
+    await act(() => router.navigate(-1))
+    expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
+      'Home'
+    )
+    expect(screen.getByText('Project browser')).toBeVisible()
+    router.dispose()
+  })
   it('switches between Home tabs, closes the last tab and starts again from an empty strip', async () => {
     vi.spyOn(desktop, 'isDesktop').mockReturnValue(true)
     await services.replace(menuEntries, [workspaces])
-    function Home() {
-      const location = useLocation()
-      return (
-        <>
-          <RouterServiceSync router={services.required(routerService)} />
-          <HomeAppHeader registry={services} />
-          <HomeWorkspace registry={services} location={location}>
-            Project browser
-          </HomeWorkspace>
-        </>
-      )
-    }
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home'],
     })
@@ -976,6 +1009,29 @@ describe('project screen', () => {
     expect(header).toHaveTextContent('Bracket /../ side.kcl')
   })
 
+  it('shows the files of the bound project in Modeling before a file is selected', async () => {
+    const wasm = Promise.resolve({} as ModuleType)
+    await services.replace(menuEntries, [
+      contribute(wasmPromiseFacet, () => wasm),
+    ])
+    const session = openProject('Bracket', [
+      { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
+      { name: 'notes.md', path: '/projects/Bracket/notes.md', children: null },
+    ])
+    await act(async () => {
+      render(
+        <MemoryRouter>
+          <ProjectView inputs={inputs()} session={session} />
+        </MemoryRouter>
+      )
+      await wasm
+    })
+    const files = within(
+      await screen.findByRole('tree', { name: 'Files Explorer' })
+    )
+    expect(await files.findByText('main.kcl')).toBeVisible()
+    expect(files.getByText('notes.md')).toBeVisible()
+  })
   it('reveals an opened document and preserves its buffer when the workspace remounts', async () => {
     const project = createSession('Bracket', [
       {

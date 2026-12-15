@@ -22,8 +22,12 @@ export type ProjectAreaProps = AreaProps & {
   active?: EditorAreaGroup
   Files: ComponentType<AreaProps & { active: EditorAreaGroup | undefined }>
 }
+export interface GlobalAreaProps {
+  welcome: React.ReactNode
+  libraries: React.ReactNode
+}
 export type AreaContext =
-  | { scope: 'global'; browser: React.ReactNode }
+  | ({ scope: 'global' } & GlobalAreaProps)
   | ({ scope: 'project' | 'file'; editors: EditorsService } & Omit<
       ProjectAreaProps,
       keyof AreaProps
@@ -41,13 +45,13 @@ export type AreaContribution =
       scope: 'global'
       id: string
       label: string
-      Component: ComponentType<{ browser: React.ReactNode }>
+      Component: ComponentType<GlobalAreaProps>
     }
 export type PaneControl = {
   pane: string
   label: string
   icon: CustomIconName
-  command: 'import' | 'archive' | 'export' | 'make' | 'commands'
+  command: 'import' | 'archive' | 'export' | 'make'
 }
 type Navigation = {
   read: (

@@ -1,3 +1,4 @@
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { CommandBarOpenButton } from '@src/lib/commandBar/CommandBarOpenButton'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
@@ -18,15 +19,16 @@ import { createElement } from 'react'
 
 const commandBarHeaderItem = factory({
   dependencies: {
+    tabs: observeService(workspaceTabsService),
     commands: observeService(commandSystemService),
     keymap: observeService(keymapService),
     scopes: observe(keymapScopesFacet),
   },
-  create: ({ commands, keymap, scopes }) => {
+  create: ({ commands, keymap, scopes, tabs }) => {
     function CommandBarHeaderItem() {
       useSignals()
       const service = commands.current.value
-      if (!service) return null
+      if (!service || tabs.current.value) return null
       const shortcuts = keymap.current.value
       return createElement(CommandBarOpenButton, {
         open: () => service.send({ type: 'Open' }),

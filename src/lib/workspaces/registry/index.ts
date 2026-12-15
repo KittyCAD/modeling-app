@@ -12,8 +12,10 @@ import {
   GLOBAL_COMMAND_SCOPES,
 } from '@src/registry/contracts/commands'
 import { provideKeymapItem } from '@src/registry/contracts/keymap'
-import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
-import { WorkspacePicker } from '@src/lib/workspaces/WorkspacePicker'
+import {
+  WorkspaceSelectionContext,
+  WorkspacePicker,
+} from '@src/lib/workspaces/WorkspacePicker'
 import { builtInAreas } from '@src/lib/workspaces/registry/areas'
 import type { PaneControl } from '@src/lib/workspaces/registry/contract'
 import { contribute, factory, provide } from 'plankton'
@@ -79,8 +81,35 @@ export const presets: WorkspaceCandidate[] = [
       id: 'home',
       label: 'Home',
       defaultScope: 'global',
+      defaultVersion: 2,
+      layout: {
+        kind: 'split',
+        id: 'home',
+        direction: 'horizontal',
+        sizes: [26, 74],
+        children: [
+          area('home.welcome', 'Welcome', 'person', 'global'),
+          area('home.libraries', 'Libraries', 'folder', 'global'),
+        ],
+      },
+    },
+  },
+  {
+    workspace: {
+      id: 'api',
+      label: 'API',
+      defaultScope: 'global',
       defaultVersion: 1,
-      layout: area('home.projects', 'Project Browser', 'folder', 'global'),
+      layout: {
+        kind: 'split',
+        id: 'api',
+        direction: 'horizontal',
+        sizes: [45, 55],
+        children: [
+          area('api.tokens', 'API tokens', 'code', 'global'),
+          area('api.usage', 'API usage', 'logs', 'global'),
+        ],
+      },
     },
   },
   {
@@ -137,7 +166,7 @@ export default withProjectShellFeature(
       id: 'workspace.picker',
       order: 10,
       Component: function WorkspaceHeaderPicker() {
-        const selection = useContext(ProjectHeaderSessionContext)?.selection
+        const selection = useContext(WorkspaceSelectionContext)
         if (!selection?.workspace || selection.options.length < 2) return null
         return createElement(WorkspacePicker, {
           ...selection,

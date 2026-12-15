@@ -5,6 +5,7 @@ import {
   Suspense,
   useLayoutEffect,
   useRef,
+  useState,
   type ReactNode,
 } from 'react'
 import {
@@ -24,8 +25,13 @@ import {
   type AreaContribution,
   type PaneControl,
 } from '@src/lib/workspaces/registry/contract'
-import { resolveWorkspace } from '@src/lib/workspaces/matching'
-import type { Layout } from '@src/lib/workspaces/layout'
+import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
+import { routerService } from '@src/registry/contracts/router'
+import { createArrangement, type Layout } from '@src/lib/workspaces/layout'
+import {
+  matchesWorkspace,
+  resolveWorkspace,
+} from '@src/lib/workspaces/matching'
 import { PATHS } from '@src/lib/routePaths'
 import { Link, type Location } from 'react-router-dom'
 import { workspaceTabId } from '@src/lib/workspaces/tabs'
@@ -57,11 +63,7 @@ function Area({
   )
   if (!area) return <p className="p-2">{layout.label} is unavailable</p>
   if (area.scope === 'global')
-    return (
-      <area.Component
-        browser={context.scope === 'global' ? context.browser : null}
-      />
-    )
+    return context.scope === 'global' ? <area.Component {...context} /> : null
   if (context.scope === 'global') return null
   if (area.scope === 'project')
     return (
@@ -215,6 +217,7 @@ function Tree({
               />
             )}
             <Panel
+              className="flex min-h-0 min-w-0 flex-col"
               id={child.id}
               order={i}
               minSize={5}
@@ -247,17 +250,28 @@ export function WorkspaceHost({ layout, ...host }: Host & { layout: Layout }) {
 export function HomeWorkspace({
   registry,
   location,
+  header,
+  welcome,
   children,
 }: {
   registry: Registry
   location: Location
+  header: ReactNode
+  welcome: ReactNode
   children: ReactNode
 }) {
   useSignals()
   const tabs = registry.optional(workspaceTabsService)
+  const [, redraw] = useState(0)
+  const context = { tab: { scope: 'global' as const } }
+  const candidates = registry
+    .observe(workspaceDefinitionsFacet)
+    .value.filter((candidate) => matchesWorkspace(candidate, context))
+  const params = new URLSearchParams(location.search)
   const workspace = resolveWorkspace(
-    registry.observe(workspaceDefinitionsFacet).value,
-    { tab: { scope: 'global' } }
+    candidates,
+    context,
+    params.get('workspace') ?? undefined
   )
   const empty = location.state?.emptyWorkspace === true
   const href = location.pathname + location.search
@@ -272,26 +286,78 @@ export function HomeWorkspace({
       )
     )
       return
-    tabs.visitHome(href, id, location.key)
-  }, [tabs, empty, href, id, location.pathname, location.key])
-  if (!tabs || !workspace) return <>{children}</>
+    tabs.visitHome(href, id, location.key, workspace?.label)
+  }, [tabs, empty, href, id, location.pathname, location.key, workspace?.label])
+  if (!tabs || !workspace)
+    return (
+      <>
+        {header}
+        <div className="overflow-y-auto max-lg:grid-rows-[auto_auto_max-content] [@media(max-height:640px)]:lg:grid-rows-[auto_max-content] self-stretch w-full flex-1 home-layout max-w-4xl lg:max-w-5xl xl:max-w-7xl px-4 mx-auto mt-8 lg:mt-24 lg:px-0">
+          {welcome}
+          {children}
+        </div>
+      </>
+    )
   if (empty)
     return (
-      <main className="grid flex-1 place-items-center">
-        <Link
-          replace
-          to={PATHS.HOME}
-          className="rounded px-3 py-2 text-sm hover:bg-3"
-        >
-          Open Home
-        </Link>
-      </main>
+      <>
+        <WorkspaceSelectionContext.Provider value={undefined}>
+          {header}
+        </WorkspaceSelectionContext.Provider>
+        <main className="grid flex-1 place-items-center">
+          <Link
+            replace
+            to={PATHS.HOME}
+            className="rounded px-3 py-2 text-sm hover:bg-3"
+          >
+            Open Home
+          </Link>
+        </main>
+      </>
     )
+  const tabId = tabs.activeId.value
+  const areas = registry.observe(workspaceAreasFacet).value
+  const arrangement = tabId
+    ? tabs.arrangement(tabId, workspace.id, () =>
+        createArrangement(workspace, undefined, undefined, areas)
+      )
+    : undefined
+  const layout = arrangement?.get() ?? workspace.layout
+  const select = (next: string) => {
+    if (next === 'home') params.delete('workspace')
+    else params.set('workspace', next)
+    return registry
+      .required(routerService)
+      .navigate(
+        { ...location, search: params.toString() },
+        { state: { ...location.state, workspaceTabId: tabId } }
+      )
+  }
   return (
-    <WorkspaceHost
-      context={{ scope: 'global', browser: children }}
-      areas={registry.observe(workspaceAreasFacet).value}
-      layout={workspace.layout}
-    />
+    <>
+      <WorkspaceSelectionContext.Provider
+        value={{
+          workspace,
+          options: candidates.map((candidate) => candidate.workspace),
+          select,
+        }}
+      >
+        {header}
+      </WorkspaceSelectionContext.Provider>
+      <main className="isolate min-h-0 flex-1">
+        <WorkspaceHost
+          key={JSON.stringify([tabId, workspace.id])}
+          context={{ scope: 'global', welcome, libraries: children }}
+          areas={areas}
+          layout={layout}
+          resize={(id, sizes) => {
+            if (layout.kind === 'split' && layout.id === id && arrangement) {
+              arrangement.set({ ...layout, sizes })
+              redraw((n) => n + 1)
+            }
+          }}
+        />
+      </main>
+    </>
   )
 }

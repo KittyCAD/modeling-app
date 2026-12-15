@@ -17,6 +17,7 @@ export type WorkspaceTab =
       readonly id: string
       readonly href: string
       readonly scope: 'global'
+      readonly label: string
       readonly query: Signal<string>
       readonly preferred?: never
     }
@@ -29,8 +30,8 @@ export type WorkspaceTab =
       readonly preferred?: string
     }
 
-function homeTab(id: string, href: string): WorkspaceTab {
-  return { id, href, scope: 'global', query: signal('') }
+function homeTab(id: string, href: string, label = 'Home'): WorkspaceTab {
+  return { id, href, label, scope: 'global', query: signal('') }
 }
 export function recentProjectHref(
   entry: Pick<HomeProjectEntry, 'localProjectPath' | 'remoteProjectId'>
@@ -204,7 +205,12 @@ export function createWorkspaceTabs() {
         close(initialHome.id)
       activeId.value = undefined
     },
-    visitHome(href: string, requestedId?: string, locationKey?: string) {
+    visitHome(
+      href: string,
+      requestedId?: string,
+      locationKey?: string,
+      label = 'Home'
+    ) {
       const current = items.peek()
       const entry = locationKey ? homeEntries.get(locationKey) : undefined
       const requested =
@@ -228,7 +234,9 @@ export function createWorkspaceTabs() {
           : candidate
       if (locationKey && id !== requested) homeEntries.set(locationKey, id)
       const destination =
-        previous?.scope === 'global' ? { ...previous, href } : homeTab(id, href)
+        previous?.scope === 'global'
+          ? { ...previous, href, label }
+          : homeTab(id, href, label)
       // A reload can land on a second Home's history entry. Adopt its ID
       // before publishing the initial strip.
       if (!activeId.peek() && items.peek()[0] === initialHome)

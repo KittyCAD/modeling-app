@@ -10,7 +10,7 @@ import { routerService } from '@src/registry/contracts/router'
 import { Link } from 'react-router-dom'
 
 function tabLabel(tab: WorkspaceTab, showProject: boolean) {
-  if (tab.scope === 'global') return 'Home'
+  if (tab.scope === 'global') return tab.label
   const project = tab.opening.project.value.metadata.title
   if (tab.scope !== 'file' || !tab.file) return project
   const name = posix.basename(tab.file)

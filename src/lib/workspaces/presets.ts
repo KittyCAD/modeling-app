@@ -1,5 +1,4 @@
 import type { CustomIconName } from '@src/components/CustomIcon'
-import { isDesktop } from '@src/lib/isDesktop'
 import type { Layout } from '@src/lib/workspaces/layout'
 export function area(
   id: string,
@@ -30,8 +29,8 @@ export const modeling: Layout = {
       kind: 'panes',
       id: 'left-toolbar',
       side: 'left',
-      open: isDesktop() ? ['feature-tree', 'files'] : ['feature-tree'],
-      sizes: isDesktop() ? [50, 50] : [100],
+      open: ['feature-tree', 'files'],
+      sizes: [50, 50],
       children: [
         area(
           'feature-tree',

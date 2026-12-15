@@ -145,8 +145,6 @@ export function ProjectLayout({
         return {
           execute: () => selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND),
         }
-      case 'commands':
-        return { execute: () => commands.send({ type: 'Open' }) }
       case 'make':
       case 'export': {
         if (

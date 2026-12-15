@@ -1,3 +1,4 @@
+import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 import { useWorkspace } from '@src/lib/workspaces/useWorkspace'
 import { useSignal } from '@preact/signals-react'
 import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
@@ -98,9 +99,11 @@ export function ProjectView({
       data-native-file-menu={nativeFileMenuCreated}
     >
       <ProjectHeaderSessionContext.Provider
-        value={{ session, activeEditor: active?.editor, selection: selected }}
+        value={{ session, activeEditor: active?.editor }}
       >
-        <AppHeader items={inputs.header} appearance="project-shell" />
+        <WorkspaceSelectionContext.Provider value={selected}>
+          <AppHeader items={inputs.header} appearance="project-shell" />
+        </WorkspaceSelectionContext.Provider>
       </ProjectHeaderSessionContext.Provider>
       <ProjectConversationProvider
         opening={session}

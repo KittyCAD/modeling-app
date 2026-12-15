@@ -694,12 +694,18 @@ const Home = () => {
       data-testid="native-file-menu"
       data-native-file-menu={nativeFileMenuCreated}
     >
-      <HomeAppHeader registry={registry} />
-      <HomeWorkspace registry={registry} location={location}>
-        <div className="overflow-y-auto max-lg:grid-rows-[auto_auto_max-content] [@media(max-height:640px)]:lg:grid-rows-[auto_max-content] self-stretch w-full flex-1 home-layout max-w-4xl lg:max-w-5xl xl:max-w-7xl px-4 mx-auto mt-8 lg:mt-24 lg:px-0">
+      <HomeWorkspace
+        registry={registry}
+        location={location}
+        header={<HomeAppHeader registry={registry} />}
+        welcome={
           <aside
             data-testid="home-sidebar"
-            className="grid sm:grid-cols-2 lg:row-span-2 lg:mb-12 lg:flex flex-col justify-between"
+            className={
+              tabs
+                ? 'flex min-h-full flex-col justify-between gap-6'
+                : 'grid sm:grid-cols-2 lg:row-span-2 lg:mb-12 lg:flex flex-col justify-between'
+            }
           >
             <ul className="flex flex-col">
               {needsToOnboard(onboardingStatus) && (
@@ -842,90 +848,91 @@ const Home = () => {
               </li>
             </ul>
           </aside>
-          <HomeHeader
-            data-testid="home-header"
-            onRefresh={refreshProjectList}
-            isRefreshing={!projectsLoaded}
-            title={
-              selectedProjectLibrary
-                ? selectedProjectLibrary.title
-                : libraryId
-                  ? 'Library not found'
-                  : 'Project Libraries'
-            }
-            library={selectedProjectLibrary}
-            isOverview={!libraryId}
-            showLibraryBackLink={Boolean(selectedProjectLibrary)}
-            libraryMenu={
-              selectedProjectLibrary && (
-                <ProjectLibraryMenuSlot
-                  library={selectedProjectLibrary}
-                  projectLibraryTypes={projectLibraryTypes}
-                />
-              )
-            }
-            query={query}
-            setQuery={setQuery}
-            sort={sort}
-            setSearchParams={setSearchParams}
-            readWriteProjectDir={readWriteProjectDir}
-            projectSearchKeybinding={projectSearchKeybinding}
-            libraryDetails={
-              selectedProjectLibrary && LibraryDetails ? (
-                <LibraryDetails
-                  library={selectedProjectLibrary}
-                  registry={registry}
-                />
-              ) : undefined
-            }
-            className="lg:col-start-2 lg:-col-end-1"
-          />
-          <div
-            className={`home-project-list min-h-0 lg:col-start-2 lg:-col-end-1 ${
-              selectedProjectLibrary &&
-              projectLibraryDrag.isLibraryDragOver(selectedProjectLibrary)
-                ? 'rounded-sm ring-2 ring-inset ring-primary/30'
-                : ''
-            }`}
-            {...(selectedProjectLibrary &&
-              projectLibraryDrag.getLibraryDropTargetProps(
-                selectedProjectLibrary
-              ))}
-          >
-            {libraryId ? (
-              <ProjectGrid
-                projectShellEnabled={projectShellEnabled}
-                searchResults={searchResults ?? []}
-                projects={scopedHomeProjectEntries}
-                projectsLoaded={projectsInitiallyLoaded}
-                query={query}
-                sort={sort}
-                projectStatuses={projectStatuses}
-                projectActions={homeProjectActions}
-                fileOperations={app.fileOperations}
-                onDuplicateToLibrary={duplicateProjectToLibrary}
-                projectLibraryEmptyTestId="project-library-empty"
-              />
-            ) : (
-              <ProjectLibraryOverview
-                projectShellEnabled={projectShellEnabled}
-                libraries={visibleLibraries}
-                searchResults={searchResults ?? []}
-                projects={scopedHomeProjectEntries}
-                projectsLoaded={projectsInitiallyLoaded}
-                settledLibraryIds={settledLibraryIds}
-                query={query}
-                sort={sort}
-                projectStatuses={projectStatuses}
-                projectActions={homeProjectActions}
-                fileOperations={app.fileOperations}
-                onDuplicateToLibrary={duplicateProjectToLibrary}
-                projectLibraryDrag={projectLibraryDrag}
+        }
+      >
+        <HomeHeader
+          data-testid="home-header"
+          onRefresh={refreshProjectList}
+          isRefreshing={!projectsLoaded}
+          title={
+            selectedProjectLibrary
+              ? selectedProjectLibrary.title
+              : libraryId
+                ? 'Library not found'
+                : 'Project Libraries'
+          }
+          library={selectedProjectLibrary}
+          isOverview={!libraryId}
+          showLibraryBackLink={Boolean(selectedProjectLibrary)}
+          libraryMenu={
+            selectedProjectLibrary && (
+              <ProjectLibraryMenuSlot
+                library={selectedProjectLibrary}
                 projectLibraryTypes={projectLibraryTypes}
-                librarySections={librarySections}
               />
-            )}
-          </div>
+            )
+          }
+          query={query}
+          setQuery={setQuery}
+          sort={sort}
+          setSearchParams={setSearchParams}
+          readWriteProjectDir={readWriteProjectDir}
+          projectSearchKeybinding={projectSearchKeybinding}
+          libraryDetails={
+            selectedProjectLibrary && LibraryDetails ? (
+              <LibraryDetails
+                library={selectedProjectLibrary}
+                registry={registry}
+              />
+            ) : undefined
+          }
+          className={tabs ? '' : 'lg:col-start-2 lg:-col-end-1'}
+        />
+        <div
+          className={`home-project-list min-h-0 ${tabs ? '' : 'lg:col-start-2 lg:-col-end-1'} ${
+            selectedProjectLibrary &&
+            projectLibraryDrag.isLibraryDragOver(selectedProjectLibrary)
+              ? 'rounded-sm ring-2 ring-inset ring-primary/30'
+              : ''
+          }`}
+          {...(selectedProjectLibrary &&
+            projectLibraryDrag.getLibraryDropTargetProps(
+              selectedProjectLibrary
+            ))}
+        >
+          {libraryId ? (
+            <ProjectGrid
+              projectShellEnabled={projectShellEnabled}
+              searchResults={searchResults ?? []}
+              projects={scopedHomeProjectEntries}
+              projectsLoaded={projectsInitiallyLoaded}
+              query={query}
+              sort={sort}
+              projectStatuses={projectStatuses}
+              projectActions={homeProjectActions}
+              fileOperations={app.fileOperations}
+              onDuplicateToLibrary={duplicateProjectToLibrary}
+              projectLibraryEmptyTestId="project-library-empty"
+            />
+          ) : (
+            <ProjectLibraryOverview
+              projectShellEnabled={projectShellEnabled}
+              libraries={visibleLibraries}
+              searchResults={searchResults ?? []}
+              projects={scopedHomeProjectEntries}
+              projectsLoaded={projectsInitiallyLoaded}
+              settledLibraryIds={settledLibraryIds}
+              query={query}
+              sort={sort}
+              projectStatuses={projectStatuses}
+              projectActions={homeProjectActions}
+              fileOperations={app.fileOperations}
+              onDuplicateToLibrary={duplicateProjectToLibrary}
+              projectLibraryDrag={projectLibraryDrag}
+              projectLibraryTypes={projectLibraryTypes}
+              librarySections={librarySections}
+            />
+          )}
         </div>
       </HomeWorkspace>
       <StatusBar
