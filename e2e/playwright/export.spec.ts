@@ -1,22 +1,85 @@
+import path from 'path'
 import fsp from 'fs/promises'
 
+import { throwTronAppMissing } from '@e2e/playwright/lib/electron-helpers'
+import { getPlaywrightDownloadDir } from '@e2e/playwright/lib/exportSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { Download } from '@playwright/test'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 
-async function expectGlbDownload(download: Download, minBytes: number) {
-  const outputGlb = await fsp.readFile(await download.path())
+function expectGlbBytes(outputGlb: Buffer, minBytes: number) {
   expect(outputGlb.subarray(0, 4).toString('utf8')).toBe('glTF')
   expect(outputGlb.byteLength).toBeGreaterThan(minBytes)
   expect(outputGlb.readUInt32LE(4)).toBe(2)
   expect(outputGlb.readUInt32LE(8)).toBe(outputGlb.byteLength)
 }
 
+async function expectGlbDownload(download: Download, minBytes: number) {
+  expectGlbBytes(await fsp.readFile(await download.path()), minBytes)
+}
+
+async function expectGlbFile(filePath: string, minBytes: number) {
+  await expect
+    .poll(
+      async () => {
+        try {
+          return (await fsp.readFile(filePath)).subarray(0, 4).toString('utf8')
+        } catch (error: unknown) {
+          void error
+          return ''
+        }
+      },
+      { timeout: 15_000 }
+    )
+    .toBe('glTF')
+  expectGlbBytes(await fsp.readFile(filePath), minBytes)
+}
+
 async function expectDxfDownload(download: Download, minBytes: number) {
   const outputDxf = await fsp.readFile(await download.path())
   expect(outputDxf.byteLength).toBeGreaterThan(minBytes)
 }
+
+test.describe('Export on desktop', { tag: '@desktop' }, () => {
+  test('glTF export downloads a valid binary file', async ({
+    page,
+    homePage,
+    scene,
+    tronApp,
+    cmdBar,
+    folderSetupFn,
+    fs,
+  }) => {
+    if (!tronApp) throwTronAppMissing()
+
+    await folderSetupFn(async (directory) => {
+      const project = await fs.join(directory, 'bracket')
+      await fs.mkdir(project, { recursive: true })
+      await fs.writeFile(
+        await fs.join(project, 'main.kcl'),
+        await fsp.readFile(executorInputPath('e2e-can-sketch-on-chamfer.kcl'))
+      )
+    })
+    await homePage.openProject('bracket')
+    await scene.settled()
+    await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
+
+    await page.getByTestId('export-pane-button').click()
+    await expect(cmdBar.selectOption({ name: 'glTF' })).toBeVisible()
+    await page.keyboard.press('Enter')
+    await cmdBar.submit()
+
+    await expectGlbFile(
+      path.resolve(
+        getPlaywrightDownloadDir(tronApp.projectDirName),
+        'bracket.glb'
+      ),
+      30_000
+    )
+    await expect(page.getByText('Exported successfully').first()).toBeVisible()
+  })
+})
 
 test.describe('Export', { tag: '@web' }, () => {
   test('glTF export downloads a valid binary file', async ({
