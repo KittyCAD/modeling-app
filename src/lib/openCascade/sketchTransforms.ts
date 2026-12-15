@@ -17,6 +17,8 @@ import type {
 import type { Region } from '@src/lib/openCascade/regions'
 
 export type Contour = {
+  // Copies receive new segment IDs but retain the same ordered profile.
+  sourceSegment?: string
   holeIndex?: number
   segments: string[]
   points: ProfilePoint[]
@@ -51,7 +53,13 @@ export function transformPath(
     return new Error('Invalid sketch transform')
   const scale = (p: Point3d) => ({ x: p.x * sx, y: p.y * sy, z: 0 })
   const contours: Contour[] = []
-  for (const { points, segments, circle, holeIndex } of path.contours) {
+  for (const {
+    points,
+    segments,
+    circle,
+    holeIndex,
+    sourceSegment,
+  } of path.contours) {
     if (
       (circle || points.some((p) => p.via)) &&
       Math.abs(sx - sy) > 1e-9 * Math.max(sx, sy)
@@ -61,6 +69,7 @@ export function transformPath(
       )
     contours.push({
       holeIndex,
+      sourceSegment: sourceSegment ?? segments[0],
       segments: copy ? segments.map(() => crypto.randomUUID()) : segments,
       points: points.map((p) => ({
         ...scale(p),

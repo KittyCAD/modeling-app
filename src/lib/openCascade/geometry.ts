@@ -282,6 +282,7 @@ export function buildProfileWire(
 }
 
 export type Section = {
+  sourceSegment?: string
   plane: SketchPlane
   curves: string[]
   frame?: Matrix4
@@ -525,6 +526,20 @@ export function buildBody(
             )
           )
           if (cmd.v_degree > 1) loft.SetMaxDegree(cmd.v_degree)
+          // OCCT may rotate the seam of a symmetric wire to match its nearest
+          // neighbor. Cloned sections already identify which edges correspond.
+          const first = sections[0]
+          if (
+            first.sourceSegment &&
+            sections.every(
+              (s) =>
+                s.sourceSegment === first.sourceSegment &&
+                s.curves.length === first.curves.length
+            )
+          ) {
+            loft.CheckCompatibility(false)
+            loft.SetMutableInput(false)
+          }
           for (const [i, section] of sections.entries()) {
             const next = i === 0 ? wire : sectionWire(section)
             if (next instanceof Error) return next

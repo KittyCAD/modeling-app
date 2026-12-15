@@ -2383,6 +2383,54 @@ body = revolve(r, axis = profile.axisLine, angle = 90deg)`)
   expectClosedTopology(result, 3, 2)
 })
 
+it.skipIf(!corpus)(
+  'keeps the two helical pump rotors symmetric through cloned loft stations',
+  async () => {
+    const directory = path.join(
+      corpus!,
+      'corpus/zoo-public-projects/377fb4cd-4de4-4c4b-991e-2d42077087cc'
+    )
+    const code = await readFile(path.join(directory, 'rotors.kcl'), 'utf8')
+    const imports = new Map<string, Uint8Array>()
+    for (const name of [
+      'params.kcl',
+      'libs/main.kcl',
+      'libs/lib_cycloidal.kcl',
+      'libs/lib_pdpump.kcl',
+      'libs/lib_gears.kcl',
+    ]) {
+      imports.set('/' + name, await readFile(path.join(directory, name)))
+    }
+    const result = await modelGeometry(code, imports)
+    expectClosedTopology(result, 28, 72)
+    const brep =
+      result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+    const seams = brep.edges.flatMap(({ start, end }) => {
+      if (start == null || end == null) return []
+      const a = new Vector3(...brep.vertices[start])
+      const b = new Vector3(...brep.vertices[end])
+      if (Math.abs(a.y - b.y) < 0.02) return []
+      return [a.y < b.y ? { base: a, top: b } : { base: b, top: a }]
+    })
+    // Each rotor has twelve longitudinal edges. The top of every edge
+    // must rotate thirty degrees around its own shaft, in opposite hands.
+    for (const hand of [-1, 1]) {
+      const center = new Vector3(-hand * 0.016, 0, 0)
+      const matched = seams.filter(({ base, top }) => {
+        const expected = base
+          .clone()
+          .sub(center)
+          .applyAxisAngle(new Vector3(0, 1, 0), (hand * Math.PI) / 6)
+          .add(center)
+        expected.y += 0.024
+        return expected.distanceTo(top) < 1e-7
+      })
+      expect(matched).toHaveLength(12)
+    }
+  },
+  30000
+)
+
 const loftSections = `@settings(kclVersion = 3.0)
 bottom = sketch(on = XY) {
   a = circle(center = [0mm, 0mm], start = [2mm, 0mm])

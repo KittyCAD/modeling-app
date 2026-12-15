@@ -523,6 +523,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
               profile: contourProfile(contour),
               plane: path.plane,
               curves: contour.segments,
+              sourceSegment: contour.sourceSegment ?? contour.segments[0],
             })
           }
         }
