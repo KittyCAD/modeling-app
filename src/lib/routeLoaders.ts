@@ -553,6 +553,5 @@ export const homeLoader =
       if (!tabs) return app.closeProject()
       app.registry.optional(projectSessionService)?.suspend()
       app.closeLegacyProject()
-      tabs.visitHome(PATHS.HOME)
     })
   }

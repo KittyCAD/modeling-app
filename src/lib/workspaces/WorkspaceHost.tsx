@@ -1,6 +1,12 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import type { Registry } from 'plankton'
-import { Fragment, Suspense, useEffect, useRef, type ReactNode } from 'react'
+import {
+  Fragment,
+  Suspense,
+  useLayoutEffect,
+  useRef,
+  type ReactNode,
+} from 'react'
 import {
   Panel,
   PanelGroup,
@@ -21,6 +27,8 @@ import {
 import { resolveWorkspace } from '@src/lib/workspaces/matching'
 import type { Layout } from '@src/lib/workspaces/layout'
 import { PATHS } from '@src/lib/routePaths'
+import { Link, type Location } from 'react-router-dom'
+import { workspaceTabId } from '@src/lib/workspaces/tabs'
 
 type Host = {
   context: AreaContext
@@ -238,9 +246,11 @@ export function WorkspaceHost({ layout, ...host }: Host & { layout: Layout }) {
 }
 export function HomeWorkspace({
   registry,
+  location,
   children,
 }: {
   registry: Registry
+  location: Location
   children: ReactNode
 }) {
   useSignals()
@@ -249,10 +259,34 @@ export function HomeWorkspace({
     registry.observe(workspaceDefinitionsFacet).value,
     { tab: { scope: 'global' } }
   )
-  useEffect(() => {
-    tabs?.visitHome(PATHS.HOME)
-  }, [tabs])
+  const empty = location.state?.emptyWorkspace === true
+  const href = location.pathname + location.search
+  const id = workspaceTabId(location.state, location.key)
+  useLayoutEffect(() => {
+    if (!tabs) return
+    if (empty) return tabs.visitEmpty()
+    if (
+      !(
+        location.pathname === PATHS.HOME ||
+        location.pathname.startsWith(PATHS.LIBRARY + '/')
+      )
+    )
+      return
+    tabs.visitHome(href, id, location.key)
+  }, [tabs, empty, href, id, location.pathname, location.key])
   if (!tabs || !workspace) return <>{children}</>
+  if (empty)
+    return (
+      <main className="grid flex-1 place-items-center">
+        <Link
+          replace
+          to={PATHS.HOME}
+          className="rounded px-3 py-2 text-sm hover:bg-3"
+        >
+          Open Home
+        </Link>
+      </main>
+    )
   return (
     <WorkspaceHost
       context={{ scope: 'global', browser: children }}

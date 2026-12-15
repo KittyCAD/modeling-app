@@ -13,7 +13,7 @@ import {
 import legacyProjectSession from '@src/lib/projectSession/registry/legacy'
 import { useSignals } from '@preact/signals-react/runtime'
 import { createElement, useContext, lazy, Suspense } from 'react'
-import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
+import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
 import { ProjectSessionMenu } from '@src/lib/projectSession/next/ProjectSessionMenu'
 import { observe, observeService } from '@src/registry/inputs'
@@ -101,13 +101,13 @@ export const createProjectSessionExtension = (
         return {
           items: [
             provide(projectSessionService, service),
-            contribute(appHeaderStartItemsFacet, () => ({
+            contribute(appHeaderEndItemsFacet, () => ({
               id: 'project-session.menu',
               order: 0,
               Component: ProjectMenuHeaderItem,
             })),
             provide(projectHistoryService, { forSession }),
-            contribute(appHeaderStartItemsFacet, () => ({
+            contribute(appHeaderEndItemsFacet, () => ({
               id: 'project-session.history',
               order: 30,
               Component: HistoryHeader,

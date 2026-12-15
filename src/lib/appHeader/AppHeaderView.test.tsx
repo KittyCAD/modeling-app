@@ -95,11 +95,8 @@ it('updates both header zones when extensions are installed and removed', async 
       })),
     ])
   })
-  expect(
-    [...start.getByText('Projects').parentElement!.children].map(
-      (item) => item.textContent
-    )
-  ).toEqual(['Projects', APP_NAME])
+  expect(start.getByText('Projects')).toBeVisible()
+  expect(start.queryByText(APP_NAME)).not.toBeInTheDocument()
   expect(end.getByRole('button', { name: 'Account' })).toBeInTheDocument()
   expect(
     start.queryByRole('button', { name: 'Account' })
@@ -108,6 +105,6 @@ it('updates both header zones when extensions are installed and removed', async 
     await registry!.replace(contributions, [])
   })
   expect(start.queryByText('Projects')).not.toBeInTheDocument()
-  expect(start.getByText(APP_NAME)).toBeVisible()
+  expect(screen.getByTestId('app-header-start')).toBeEmptyDOMElement()
   expect(end.queryByRole('button', { name: 'Account' })).not.toBeInTheDocument()
 })

@@ -1,3 +1,4 @@
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { HomeWorkspace } from '@src/lib/workspaces/WorkspaceHost'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -457,8 +458,13 @@ const Home = () => {
             visibleLibraries.some((library) => library.id === id)
           )
         )
+  const tabs = registry.optional(workspaceTabsService)
+  const currentTab = tabs?.items.value.find(
+    (tab) => tab.id === tabs.activeId.value
+  )
   const { searchResults, query, setQuery } = useProjectSearch(
-    scopedHomeProjectEntries
+    scopedHomeProjectEntries,
+    currentTab?.scope === 'global' ? currentTab.query : undefined
   )
   const projectSearchKeybinding = keymapKeystrokesDisplay(
     keymap
@@ -689,7 +695,7 @@ const Home = () => {
       data-native-file-menu={nativeFileMenuCreated}
     >
       <HomeAppHeader registry={registry} />
-      <HomeWorkspace registry={registry}>
+      <HomeWorkspace registry={registry} location={location}>
         <div className="overflow-y-auto max-lg:grid-rows-[auto_auto_max-content] [@media(max-height:640px)]:lg:grid-rows-[auto_max-content] self-stretch w-full flex-1 home-layout max-w-4xl lg:max-w-5xl xl:max-w-7xl px-4 mx-auto mt-8 lg:mt-24 lg:px-0">
           <aside
             data-testid="home-sidebar"
@@ -858,6 +864,7 @@ const Home = () => {
                 />
               )
             }
+            query={query}
             setQuery={setQuery}
             sort={sort}
             setSearchParams={setSearchParams}

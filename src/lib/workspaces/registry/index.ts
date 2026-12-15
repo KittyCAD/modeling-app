@@ -1,7 +1,12 @@
+import { ProjectHeaderSessionContext } from '@src/lib/projectSession/next/headerContext'
+import { WorkspacePicker } from '@src/lib/workspaces/WorkspacePicker'
 import { builtInAreas } from '@src/lib/workspaces/registry/areas'
 import type { PaneControl } from '@src/lib/workspaces/registry/contract'
 import { contribute, factory, provide } from 'plankton'
-import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
+import {
+  appHeaderStartItemsFacet,
+  appHeaderEndItemsFacet,
+} from '@src/lib/appHeader/registry/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { modeling, area, withFiles } from '@src/lib/workspaces/presets'
 import {
@@ -10,7 +15,7 @@ import {
   EXPORT_PROJECT_ARCHIVE_LABEL,
   EXPORT_PROJECT_ARCHIVE_ICON,
 } from '@src/lib/constants'
-import { lazy, createElement, Suspense } from 'react'
+import { lazy, createElement, Suspense, useContext } from 'react'
 import {
   createWorkspaceTabs,
   projectWorkspaceHref,
@@ -113,6 +118,18 @@ export default withProjectShellFeature(
         workspace: url.searchParams.get('workspace'),
       }),
       publish: projectWorkspaceHref,
+    })),
+    contribute(appHeaderEndItemsFacet, () => ({
+      id: 'workspace.picker',
+      order: 10,
+      Component: function WorkspaceHeaderPicker() {
+        const selection = useContext(ProjectHeaderSessionContext)?.selection
+        if (!selection?.workspace || selection.options.length < 2) return null
+        return createElement(WorkspacePicker, {
+          ...selection,
+          workspace: selection.workspace,
+        })
+      },
     })),
     contribute(appHeaderStartItemsFacet, () => ({
       id: 'workspace.tabs',

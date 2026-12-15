@@ -21,7 +21,7 @@ afterEach(async () => {
   await registry.dispose()
 })
 
-it('can omit or replace the logo without removing header identity or account actions', async () => {
+it('can omit or replace the logo without removing account actions', async () => {
   registry = new Registry()
   const branding = slot([])
   await registry.configure([
@@ -42,7 +42,7 @@ it('can omit or replace the logo without removing header identity or account act
   expect(
     screen.queryByRole('link', { name: 'Projects' })
   ).not.toBeInTheDocument()
-  expect(screen.getByText(APP_NAME)).toBeVisible()
+  expect(screen.queryByText(APP_NAME)).not.toBeInTheDocument()
   expect(screen.getByTestId('user-sidebar-toggle')).toBeVisible()
 
   await act(async () => {
@@ -66,6 +66,6 @@ it('can omit or replace the logo without removing header identity or account act
     screen.queryByRole('link', { name: 'Projects' })
   ).not.toBeInTheDocument()
   expect(screen.getByRole('link', { name: 'Customer workspace' })).toBeVisible()
-  expect(screen.getByText(APP_NAME)).toBeVisible()
+  expect(screen.queryByText(APP_NAME)).not.toBeInTheDocument()
   expect(screen.getByTestId('user-sidebar-toggle')).toBeVisible()
 })

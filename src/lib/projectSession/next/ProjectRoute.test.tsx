@@ -1,3 +1,5 @@
+import { HomeWorkspace } from '@src/lib/workspaces/WorkspaceHost'
+import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import '@src/lib/projectSession/next/testFeature'
 import {
   newWorkspaceTabHistory,
@@ -600,7 +602,9 @@ describe('project screen', () => {
         <ProjectView inputs={inputs()} session={session} />
       </MemoryRouter>
     )
-    const controls = within(await screen.findByTestId('app-header-undo-redo'))
+    const end = within(screen.getByTestId('app-header-end'))
+    const controls = within(await end.findByTestId('app-header-undo-redo'))
+    expect(end.getByTestId('project-sidebar-toggle')).toBeVisible()
     expect(controls.getByRole('button', { name: 'Reload' })).toBeEnabled()
     const undo = controls.getByRole('button', { name: 'Undo' })
     const redo = controls.getByRole('button', { name: 'Redo' })
@@ -667,6 +671,58 @@ describe('project screen', () => {
     expect(read).not.toHaveBeenCalled()
     expect(write).not.toHaveBeenCalled()
     expect(readFile).not.toHaveBeenCalled()
+  })
+  it('switches between Home tabs, closes the last tab and starts again from an empty strip', async () => {
+    await services.replace(menuEntries, [workspaces])
+    function Home() {
+      const location = useLocation()
+      return (
+        <>
+          <RouterServiceSync router={services.required(routerService)} />
+          <HomeAppHeader registry={services} />
+          <HomeWorkspace registry={services} location={location}>
+            Project browser
+          </HomeWorkspace>
+        </>
+      )
+    }
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home'],
+    })
+    render(<RouterProvider router={router} />)
+    const strip = within(
+      await screen.findByRole('navigation', { name: 'Workspace tabs' })
+    )
+    const homes = () => strip.queryAllByRole('link', { name: 'Home' })
+    const click = async (name: string) => {
+      await act(async () => {
+        fireEvent.click(strip.getByRole('button', { name }))
+      })
+    }
+    await click('New Home tab')
+    expect(homes()).toHaveLength(2)
+    expect(homes()[1]).toHaveAttribute('aria-current', 'page')
+    await act(() => router.navigate(-1))
+    expect(homes()[0]).toHaveAttribute('aria-current', 'page')
+    await act(() => router.navigate(1))
+    expect(homes()[1]).toHaveAttribute('aria-current', 'page')
+    await act(async () => {
+      fireEvent.click(
+        strip.getAllByRole('button', { name: 'Close Home tab' })[1]
+      )
+    })
+    expect(homes()).toHaveLength(1)
+    expect(homes()[0]).toHaveAttribute('aria-current', 'page')
+    await click('Close Home tab')
+    expect(homes()).toHaveLength(0)
+    expect(screen.queryByText('Project browser')).not.toBeInTheDocument()
+    await click('New Home tab')
+    expect(screen.getByText('Project browser')).toBeVisible()
+    await click('New Home tab')
+    await click('Close all tabs')
+    expect(homes()).toHaveLength(0)
+    expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
+    router.dispose()
   })
   it('retains the project and its working buffer through Home and Back', async () => {
     await services.replace(menuEntries, [workspaces])

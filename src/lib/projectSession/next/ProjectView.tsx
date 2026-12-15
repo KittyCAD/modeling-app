@@ -1,5 +1,4 @@
 import { useWorkspace } from '@src/lib/workspaces/useWorkspace'
-import { WorkspacePicker } from '@src/lib/workspaces/WorkspacePicker'
 import { useSignal } from '@preact/signals-react'
 import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
 import { modelingStatusBarItems } from '@src/lib/kcl/modeling/ModelingStatusBar'
@@ -99,19 +98,10 @@ export function ProjectView({
       data-native-file-menu={nativeFileMenuCreated}
     >
       <ProjectHeaderSessionContext.Provider
-        value={{ session, activeEditor: active?.editor }}
+        value={{ session, activeEditor: active?.editor, selection: selected }}
       >
         <AppHeader items={inputs.header} appearance="project-shell" />
       </ProjectHeaderSessionContext.Provider>
-      {selected.workspace && selected.options.length > 1 && (
-        <div className="flex justify-end border-b b-4">
-          <WorkspacePicker
-            workspace={selected.workspace}
-            options={selected.options}
-            select={selected.select}
-          />
-        </div>
-      )}
       <ProjectConversationProvider
         opening={session}
         inputs={inputs}

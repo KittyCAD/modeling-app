@@ -5,7 +5,7 @@ import type {
   EditorsService,
   EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
-import { batch, signal } from '@preact/signals-core'
+import { batch, signal, type Signal } from '@preact/signals-core'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { PATHS } from '@src/lib/routePaths'
 import type { TabBinding } from '@src/lib/workspaces/scope'
@@ -14,9 +14,10 @@ type ProjectBinding = Exclude<TabBinding, { scope: 'global' }>
 
 export type WorkspaceTab =
   | {
-      readonly id: 'home'
+      readonly id: string
       readonly href: string
       readonly scope: 'global'
+      readonly query: Signal<string>
       readonly preferred?: never
     }
   | {
@@ -28,7 +29,9 @@ export type WorkspaceTab =
       readonly preferred?: string
     }
 
-const home: WorkspaceTab = { id: 'home', href: PATHS.HOME, scope: 'global' }
+function homeTab(id: string, href: string): WorkspaceTab {
+  return { id, href, scope: 'global', query: signal('') }
+}
 export function recentProjectHref(
   entry: Pick<HomeProjectEntry, 'localProjectPath' | 'remoteProjectId'>
 ) {
@@ -93,8 +96,12 @@ export function workspaceTabId(state: unknown, locationKey: string) {
 }
 
 export function createWorkspaceTabs() {
-  const items = signal<readonly WorkspaceTab[]>([home])
+  const initialHome = homeTab('home', PATHS.HOME)
+  const items = signal<readonly WorkspaceTab[]>([initialHome])
   const activeId = signal<string>()
+  // Bare Home and library links have no Tab ID. Remember which Home owned
+  // each history entry so Back can distinguish identical /home destinations.
+  const homeEntries = new Map<string, string>()
   const layouts = new Map<
     string,
     Map<string, ReturnType<typeof createArrangement>>
@@ -119,6 +126,8 @@ export function createWorkspaceTabs() {
       items.value = items.peek().filter((tab) => tab.id !== id)
       if (activeId.peek() === id) activeId.value = undefined
     })
+    for (const [key, owner] of homeEntries)
+      if (owner === id) homeEntries.delete(key)
     const release = releases.get(id)
     layouts.delete(id)
     const views = presentations.get(id)
@@ -190,8 +199,31 @@ export function createWorkspaceTabs() {
       }
       return current
     },
-    visitHome(href: string) {
-      activate({ ...home, href })
+    visitEmpty() {
+      if (!activeId.peek() && items.peek()[0] === initialHome)
+        close(initialHome.id)
+      activeId.value = undefined
+    },
+    visitHome(href: string, requestedId?: string, locationKey?: string) {
+      const existing = items
+        .peek()
+        .find((tab) => tab.id === activeId.peek() && tab.scope === 'global')
+      const id =
+        requestedId?.startsWith('home:') || requestedId === 'home'
+          ? requestedId
+          : ((locationKey ? homeEntries.get(locationKey) : undefined) ??
+            existing?.id ??
+            items.peek().find((tab) => tab.scope === 'global')?.id ??
+            'home')
+      if (locationKey && !requestedId) homeEntries.set(locationKey, id)
+      const previous = items.peek().find((tab) => tab.id === id)
+      const next =
+        previous?.scope === 'global' ? { ...previous, href } : homeTab(id, href)
+      // A reload can land on a second Home's history entry. Adopt its ID
+      // before publishing the initial strip.
+      if (!activeId.peek() && items.peek()[0] === initialHome)
+        items.value = [next]
+      activate(next)
     },
     visitProject(
       binding: ProjectBinding,
