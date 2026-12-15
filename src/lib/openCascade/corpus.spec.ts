@@ -29,10 +29,12 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { getBodyEdges } from '@src/clientSideScene/localRenderer/EdgeRenderer'
 import { sampleEdge } from '@src/clientSideScene/localRenderer/sampleEdge'
 import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
-import { Mesh, Vector3 } from 'three'
+import { Mesh, Vector3, Raycaster } from 'three'
 import { assignFaceUuids } from '@src/clientSideScene/localRenderer/LocalRenderer'
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
-import type { executeWithOpenCascade } from '@src/lib/openCascade/execute'
+import { loadOpenCascade } from '@src/lib/openCascade/load'
+import { jsAppSettings } from '@src/lib/settings/settingsUtils'
+import { executeWithOpenCascade } from '@src/lib/openCascade/execute'
 type Result = Exclude<Awaited<ReturnType<typeof executeWithOpenCascade>>, Error>
 const { present } = vi.hoisted(() => ({
   present: vi.fn<(result: Result) => void>(),
@@ -166,6 +168,53 @@ vi.mock('@src/lib/openCascade/load', () => ({
 
 beforeAll(() =>
   moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+)
+it.each([
+  [10, 4],
+  [4, 10],
+])(
+  'picks the ring and disk separately with circle radii %i then %i',
+  async (first, second) => {
+    const src = '/main.kcl'
+    const code = `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  circle(center = [0mm, 0mm], start = [${first}mm, 0mm])
+  circle(center = [0mm, 0mm], start = [${second}mm, 0mm])
+}`
+    const result = await executeWithOpenCascade(
+      { src, files: new Map([[src, new TextEncoder().encode(code)]]) },
+      loadAndInitialiseWasmInstance(
+        'rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm'
+      ),
+      await loadOpenCascade(),
+      jsAppSettings(createTestSettings().current.peek()),
+      new AbortController().signal
+    )
+    if (result instanceof Error) throw result
+    const gltf = (await new GLTFLoader().parseAsync(
+      result.glb.buffer,
+      ''
+    )) as KITTYCAD_GLTF
+    const regions = gltf.userData.KITTYCAD!.regions!
+    expect(regions).toHaveLength(2)
+    const ring = regions.find((r) => r.holeLoops?.length === 1)!
+    const disk = regions.find((r) => !r.holeLoops?.length)!
+    expect(ring.holeLoops).toEqual([disk.outerLoop])
+    expect(ring.regionId).not.toBe(disk.regionId)
+    const meshes = createRegionMeshes(gltf, result.state.artifactGraph)
+    const pick = (x: number) =>
+      new Raycaster(new Vector3(x / 1000, 1, 0.0003), new Vector3(0, -1, 0))
+        .intersectObjects(meshes)
+        .map((hit) => hit.object.userData.faceUuid)
+    expect(pick(7)).toEqual([ring.regionId])
+    expect(pick(1)).toEqual([disk.regionId])
+    expect(pick(12)).toEqual([])
+    for (const region of [ring, disk])
+      expect(result.references.get(region.regionId!)).toMatchObject({
+        type: 'region',
+        region_id: region.regionId,
+      })
+  }
 )
 it.skipIf(!corpus).each([
   { model: 'box', area: 100, parameter: 'height' },

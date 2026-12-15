@@ -13,25 +13,26 @@ import {
   type SketchPlane,
 } from '@src/lib/openCascade/geometry'
 
-/** Per-run topology for single-contour regions. Measurements use modeling protocol units (mm). */
+type Contour = {
+  segments: string[]
+  points: Point3d[]
+  circle?: Extract<Profile, { type: 'circle' }>
+  regionId?: string
+}
+function contourProfile(contour: Contour): Profile {
+  return contour.circle ?? { type: 'polygon', points: contour.points }
+}
+
+/** Each pen move begins a contour in the current sketch path. Coordinates are in modeling protocol units (mm). */
 export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
   const planes = new Map<string, SketchPlane>()
   let sketchPlane: SketchPlane | undefined
-  const paths = new Map<
-    string,
-    {
-      plane: SketchPlane
-      segments: string[]
-      points: Point3d[]
-      circle?: Extract<Profile, { type: 'circle' }>
-    }
-  >()
+  const paths = new Map<string, { plane: SketchPlane; contours: Contour[] }>()
   const regions = new Map<
     string,
     { profile: Profile; plane: SketchPlane; curves: string[] }
   >()
   const hidden = new Set<string>()
-  const regionByPath = new Map<string, string>()
   let solid: Exclude<ReturnType<typeof buildPrism>, Error> | undefined
   function apply(id: string, cmd: ModelingCmd): OkModelingCmdResponse | Error {
     signal.throwIfAborted()
@@ -49,60 +50,60 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
       case 'start_path':
         if (!sketchPlane)
           return new Error('Unsupported OpenCascade sketch plane')
-        paths.set(id, { segments: [], points: [], plane: sketchPlane })
+        paths.set(id, { contours: [], plane: sketchPlane })
         break
       case 'move_path_pen': {
         const path = paths.get(cmd.path)
-        if (!path || path.points.length || cmd.to.z !== 0)
+        if (!path || cmd.to.z !== 0)
           return new Error('Unsupported OpenCascade path start')
-        path.points.push(cmd.to)
+        path.contours.push({ points: [cmd.to], segments: [] })
         break
       }
       case 'extend_path': {
-        const path = paths.get(cmd.path)
+        const contour = paths.get(cmd.path)?.contours.at(-1)
         const s = cmd.segment
-        if (!path || path.circle || !path.points.length)
+        if (!contour || contour.circle)
           return new Error('Unsupported OpenCascade contour')
         if (s.type === 'line' && !s.relative && s.end.z === 0) {
-          path.points.push(s.end)
+          contour.points.push(s.end)
         } else if (
           s.type === 'arc' &&
           !s.relative &&
-          !path.segments.length &&
+          !contour.segments.length &&
           s.radius > 0 &&
           s.start.unit === 'radians' &&
           s.end.unit === 'radians' &&
           Math.abs(Math.abs(s.end.value - s.start.value) - 2 * Math.PI) < 1e-8
         ) {
-          path.circle = { type: 'circle', ...s.center, radius: s.radius }
+          contour.circle = { type: 'circle', ...s.center, radius: s.radius }
         } else
           return new Error(`Unsupported OpenCascade path segment: ${s.type}`)
-        path.segments.push(id)
+        contour.segments.push(id)
         break
       }
       case 'create_region': {
         const path = paths.get(cmd.object_id)
+        const contour = path?.contours[0]
         if (
           !path ||
-          !path.segments.includes(cmd.segment) ||
-          !path.segments.includes(cmd.intersection_segment)
+          path.contours.length !== 1 ||
+          !contour ||
+          !contour.segments.includes(cmd.segment) ||
+          !contour.segments.includes(cmd.intersection_segment)
         )
           return new Error('Unsupported OpenCascade region')
-        const curves = path.segments.map(() => crypto.randomUUID())
-        regionByPath.set(cmd.object_id, id)
+        const curves = contour.segments.map(() => crypto.randomUUID())
+        contour.regionId = id
         regions.set(id, {
           curves,
           plane: path.plane,
-          profile: path.circle ?? {
-            type: 'polygon',
-            points: path.points.slice(),
-          },
+          profile: contourProfile(contour),
         })
         return {
           type: cmd.type,
           data: {
             region_mapping: Object.fromEntries(
-              path.segments.map((segment, i) => [curves[i], segment])
+              contour.segments.map((segment, i) => [curves[i], segment])
             ),
           },
         }
@@ -188,25 +189,24 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
   }
   return {
     get hasSketchGeometry() {
-      return [...paths.values()].some((path) => path.segments.length > 0)
+      return [...paths.values()].some((path) =>
+        path.contours.some((c) => c.segments.length > 0)
+      )
     },
     get sketches() {
-      return [...paths].flatMap(([sketchId, path]) =>
-        path.segments.length && !hidden.has(sketchId)
-          ? [
-              {
-                sketchId,
-                plane: path.plane,
-                segments: path.segments,
-                regionId: regionByPath.get(sketchId),
-                profile: path.circle ?? {
-                  type: 'polygon' as const,
-                  points: path.points,
-                },
-              },
-            ]
-          : []
-      )
+      return [...paths]
+        .filter(([id]) => !hidden.has(id))
+        .map(([sketchId, path]) => ({
+          sketchId,
+          plane: path.plane,
+          contours: path.contours
+            .filter((c) => c.segments.length)
+            .map((c) => ({
+              segments: c.segments,
+              regionId: c.regionId,
+              profile: contourProfile(c),
+            })),
+        }))
     },
     get solid() {
       return solid
@@ -216,7 +216,6 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
     startNewSession: async () => {
       paths.clear()
       hidden.clear()
-      regionByPath.clear()
       regions.clear()
       solid = undefined
       planes.clear()
