@@ -2401,3 +2401,53 @@ it('leaves a one-micron opening in a sketch unbounded', async () => {
     /strictly inside/
   )
 })
+
+it.skipIf(!corpus)(
+  'joins all 21 spur gear teeth and keeps each involute flank pickable',
+  async () => {
+    const code = await readFile(
+      path.join(
+        corpus!,
+        'corpus/modeling-app-sketch-v1-samples/spur-gear/main.kcl'
+      ),
+      'utf8'
+    )
+    const result = await modelGeometry(code)
+    expectClosedTopology(result, 91, 267)
+    const brep =
+      result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+    const flanks = getBodyEdges(result.gltf).flatMap(({ index }) => {
+      const edge = brep.edges[index]
+      const curve = brep.curves3D[edge.curve[0]]
+      if (curve.type !== 'nurbs') return []
+      const samples = sampleEdge(edge, curve, brep.vertices)
+      if (samples instanceof Error) throw samples
+      return [samples]
+    })
+    // Two flanks per tooth, repeated on the top and bottom of the extrusion.
+    expect(flanks).toHaveLength(21 * 2 * 2)
+    const pitch = (21 * 1.5) / 2
+    const base = pitch * Math.cos((14 * Math.PI) / 180)
+    const tip = pitch + 1.5
+    const t = Math.sqrt((tip / base) ** 2 - 1)
+    const angle = t - Math.atan(t)
+    const chord = Math.hypot(
+      tip * Math.cos(angle) - base,
+      tip * Math.sin(angle)
+    )
+    const roots = []
+    for (const flank of flanks) {
+      const radii = flank.map((p) => Math.hypot(p.x, p.z) * 1000)
+      roots.push(Math.min(...radii))
+      expect(Math.max(...radii)).toBeCloseTo(tip, 4)
+      expect(flank[0].distanceTo(flank.at(-1)!) * 1000).toBeCloseTo(chord, 4)
+    }
+    // The reverse flank starts at the sample's explicit 160°/21 tip.
+    // That shifts its root slightly inwards relative to the base circle.
+    roots.sort((a, b) => a - b)
+    expect(roots.slice(0, 42)).toEqual(
+      Array(42).fill(expect.closeTo(15.27064051, 5))
+    )
+    expect(roots.slice(42)).toEqual(Array(42).fill(expect.closeTo(base, 5)))
+  }
+)

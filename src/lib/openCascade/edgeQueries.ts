@@ -129,7 +129,7 @@ export function edgeAxis(
         if (i < 0) continue
         const a = contour.points[i],
           b = contour.points[i + 1]
-        if (contour.circle || b.via)
+        if (contour.circle || b.via || b.controls)
           return new Error('An axis requires a straight edge')
         const world = (u: number, v: number) =>
           new Vector3()

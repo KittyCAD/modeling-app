@@ -12,8 +12,9 @@ import type {
   gp_Trsf,
 } from 'replicad-opencascadejs'
 
-// For arcs the intermediate point selects which side of the chord to follow.
-export type ProfilePoint = Point3d & { via?: Point3d }
+// Each endpoint owns the incoming segment. A via point selects an arc.
+// Spline controls omit the two endpoints shared with neighboring segments.
+export type ProfilePoint = Point3d & { via?: Point3d; controls?: Point3d[] }
 export type Profile =
   | { type: 'circle'; x: number; y: number; radius: number }
   | { type: 'path'; points: ProfilePoint[] }
@@ -226,20 +227,46 @@ export function buildProfileWire(
   } else {
     const points = profile.points.map((p) => worldPoint(p.x, p.y))
     for (let i = 1; i < points.length; i++) {
-      const via = profile.points[i].via
-      const arc = via
-        ? own(
-            new oc.GC_MakeArcOfCircle(
-              points[i - 1],
-              worldPoint(via.x, via.y),
-              points[i]
-            )
+      const makeEdge = () => {
+        const controls = profile.points[i].controls
+        if (controls) {
+          const spans = (controls.length + 1) / 3
+          const poles = own(
+            new oc.NCollection_Array1_gp_Pnt(1, controls.length + 2)
           )
-        : undefined
-      if (arc && !arc.IsDone()) return new Error('Invalid three-point arc')
-      const edge = arc
-        ? own(new oc.BRepBuilderAPI_MakeEdge(own(arc.Value())))
-        : own(new oc.BRepBuilderAPI_MakeEdge(points[i - 1], points[i]))
+          poles.SetValue(1, points[i - 1])
+          controls.forEach((p, j) =>
+            poles.SetValue(j + 2, worldPoint(p.x, p.y))
+          )
+          poles.SetValue(controls.length + 2, points[i])
+          const knots = own(new oc.NCollection_Array1_double(1, spans + 1))
+          const mult = own(new oc.NCollection_Array1_int(1, spans + 1))
+          for (let j = 0; j <= spans; j++) {
+            knots.SetValue(j + 1, j)
+            mult.SetValue(j + 1, j === 0 || j === spans ? 4 : 3)
+          }
+          const spline = own(
+            new oc.Geom_BSplineCurve(poles, knots, mult, 3, false)
+          )
+          return own(new oc.BRepBuilderAPI_MakeEdge(spline))
+        }
+        const via = profile.points[i].via
+        const arc = via
+          ? own(
+              new oc.GC_MakeArcOfCircle(
+                points[i - 1],
+                worldPoint(via.x, via.y),
+                points[i]
+              )
+            )
+          : undefined
+        if (arc && !arc.IsDone()) return new Error('Invalid three-point arc')
+        return arc
+          ? own(new oc.BRepBuilderAPI_MakeEdge(own(arc.Value())))
+          : own(new oc.BRepBuilderAPI_MakeEdge(points[i - 1], points[i]))
+      }
+      const edge = makeEdge()
+      if (edge instanceof Error) return edge
       if (!edge.IsDone()) return new Error('Invalid OpenCascade edge')
       const segment = own(edge.Edge())
       wire.Add(segment)

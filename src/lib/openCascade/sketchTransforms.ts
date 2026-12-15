@@ -62,7 +62,11 @@ export function transformPath(
     contours.push({
       holeIndex,
       segments: copy ? segments.map(() => crypto.randomUUID()) : segments,
-      points: points.map((p) => ({ ...scale(p), via: p.via && scale(p.via) })),
+      points: points.map((p) => ({
+        ...scale(p),
+        via: p.via && scale(p.via),
+        controls: p.controls?.map(scale),
+      })),
       circle: circle && {
         ...circle,
         x: circle.x * sx,
@@ -112,6 +116,17 @@ export function copyProfiles(
     cmd.type === 'entity_circular_pattern'
       ? { ...cmd, axis: { x: 0, y: 0, z: 1 } }
       : cmd
+  // A pattern can extend one open path. Zoo returns object IDs only for
+  // disconnected copies, so close() still receives one sketch for a gear.
+  const seed = path?.contours.length === 1 ? path.contours[0] : undefined
+  const chain =
+    seed &&
+    !seed.circle &&
+    seed.segments.length &&
+    cmd.type !== 'entity_clone' &&
+    vec(seed.points[0]).distanceTo(vec(seed.points.at(-1)!)) > 1e-5
+      ? { points: [...seed.points], segments: [...seed.segments] }
+      : undefined
   for (const local of placements(pattern, center)) {
     const matrix = frame.clone().multiply(local).multiply(inverse)
     const object_id = cmd.type === 'entity_clone' ? id : crypto.randomUUID()
@@ -128,6 +143,29 @@ export function copyProfiles(
     } else if (path) {
       const moved = transformPath(path, matrix, true)
       if (moved instanceof Error) return moved
+      if (chain) {
+        const inPlane = inverse.clone().multiply(basis(moved.plane))
+        const point = (p: Point3d) => {
+          const { x, y, z } = vec(p).applyMatrix4(inPlane)
+          return { x, y, z }
+        }
+        const copy = moved.contours[0]
+        const start = point(copy.points[0])
+        if (
+          vec(chain.points.at(-1)!).distanceTo(start) < 1e-5 &&
+          Math.abs(inPlane.elements[2]) < 1e-9 &&
+          Math.abs(inPlane.elements[6]) < 1e-9
+        ) {
+          for (const p of copy.points.slice(1))
+            chain.points.push({
+              ...point(p),
+              via: p.via && point(p.via),
+              controls: p.controls?.map(point),
+            })
+          chain.segments.push(...copy.segments)
+          continue
+        }
+      }
       paths.set(object_id, moved)
       copies.push({
         object_id,
@@ -135,6 +173,10 @@ export function copyProfiles(
         edges: moved.contours.flatMap((c) => c.segments),
       })
     }
+  }
+  if (path && seed && chain && chain.segments.length > seed.segments.length) {
+    path.contours = [chain]
+    path.cells = undefined
   }
   return copies
 }
@@ -152,8 +194,10 @@ export function addSketchHole(target: SketchPath, tool: SketchPath) {
     return new Error('Expected a legacy profile and a separate hole')
   const matrix = basis(target.plane).invert().multiply(basis(tool.plane))
   const m = matrix.elements
-  if (Math.abs(m[14]) > 1e-7 || Math.abs(m[2]) > 1e-9 || Math.abs(m[6]) > 1e-9)
-    return new Error('Expected coplanar sketch profiles')
+  // Legacy subtract2d projects a parallel tool onto the target sketch.
+  // The cassette cuts one spline profile into several offset sprockets.
+  if (Math.abs(m[2]) > 1e-9 || Math.abs(m[6]) > 1e-9)
+    return new Error('Expected parallel sketch profiles')
   const local = (p: Point3d) => {
     const { x, y } = vec(p).applyMatrix4(matrix)
     return { x, y, z: 0 }
@@ -165,6 +209,7 @@ export function addSketchHole(target: SketchPath, tool: SketchPath) {
     points: outer.points.map((p) => ({
       ...local(p),
       via: p.via && local(p.via),
+      controls: p.controls?.map(local),
     })),
     circle: circle && { ...circle, ...local({ ...circle, z: 0 }) },
   })
@@ -206,7 +251,10 @@ export function mirrorSketch(path: SketchPath, axis: Point3d, origin: Point3d) {
       // Drop the shared straight edge of a closed half before joining.
       const seam = segments.findIndex(
         (_, i) =>
-          !points[i + 1].via && onAxis(points[i]) && onAxis(points[i + 1])
+          !points[i + 1].controls &&
+          !points[i + 1].via &&
+          onAxis(points[i]) &&
+          onAxis(points[i + 1])
       )
       if (seam >= 0) {
         points = [
@@ -226,6 +274,7 @@ export function mirrorSketch(path: SketchPath, axis: Point3d, origin: Point3d) {
         points: points.map((p) => ({
           ...reflect(p),
           via: p.via && reflect(p.via),
+          controls: p.controls?.map(reflect),
         })),
       })
       continue
@@ -233,11 +282,12 @@ export function mirrorSketch(path: SketchPath, axis: Point3d, origin: Point3d) {
     if (path.contours.length !== 1)
       return new Error('Joining a mirrored profile requires a single contour')
     joined = true
-    // Arc midpoints belong to the arriving segment, so reversing traversal
-    // also moves each midpoint to the other endpoint.
+    // Reversal moves each incoming curve to the opposite endpoint and
+    // reverses the order of its spline controls.
     const reversed: ProfilePoint[] = points
       .map((p, i) => ({
         ...reflect(p),
+        controls: points[i + 1]?.controls?.map(reflect).reverse(),
         via: points[i + 1]?.via && reflect(points[i + 1].via!),
       }))
       .reverse()
@@ -250,7 +300,9 @@ export function mirrorSketch(path: SketchPath, axis: Point3d, origin: Point3d) {
       Math.abs((b.x - a.x) * ny - (b.y - a.y) * nx) < 1e-8
     const join = segments.length
     if (
+      !combined[join].controls &&
       !combined[join].via &&
+      !combined[join + 1].controls &&
       !combined[join + 1].via &&
       perpendicular(combined[join - 1], combined[join])
     ) {
@@ -261,10 +313,13 @@ export function mirrorSketch(path: SketchPath, axis: Point3d, origin: Point3d) {
       combined[combined.length - 1] = {
         ...combined[0],
         via: combined.at(-1)?.via,
+        controls: combined.at(-1)?.controls,
       }
       if (
         edges.length > 2 &&
+        !combined[1].controls &&
         !combined[1].via &&
+        !combined.at(-1)?.controls &&
         !combined.at(-1)?.via &&
         perpendicular(combined[0], combined[1])
       ) {

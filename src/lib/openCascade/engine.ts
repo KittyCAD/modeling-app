@@ -1,3 +1,4 @@
+import { involute } from '@src/lib/openCascade/involute'
 import { type Helix, onCylinder } from '@src/lib/openCascade/helix'
 import {
   closestEdge,
@@ -155,6 +156,10 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
               ? { x: pen.x + s.end.x, y: pen.y + s.end.y, z: 0 }
               : s.end
           )
+        } else if (s.type === 'circular_involute') {
+          const end = involute(contour.points.at(-1)!, s)
+          if (end instanceof Error) return end
+          contour.points.push(end)
         } else if (
           s.type === 'arc_to' ||
           s.type === 'tangential_arc' ||

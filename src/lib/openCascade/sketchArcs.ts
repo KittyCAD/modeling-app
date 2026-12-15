@@ -10,6 +10,12 @@ const heading = (a: Point3d, b: Point3d) => Math.atan2(b.y - a.y, b.x - a.x)
 // The tangent turns through twice the angle between the two chords of
 // an arc. Using the intermediate point preserves the direction of major arcs.
 function endHeading(start: Point3d, end: ProfilePoint) {
+  if (end.controls) {
+    // At the base circle the involute derivative vanishes, so the last
+    // two poles can coincide. Use the first distinct incoming pole.
+    const prev = end.controls.findLast((p) => p.x !== end.x || p.y !== end.y)
+    return heading(prev ?? start, end)
+  }
   const chord = heading(start, end)
   return end.via
     ? chord + heading(end.via, end) - heading(start, end.via)
