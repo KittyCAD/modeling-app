@@ -61,7 +61,7 @@ export function createOnIceCandidate({
       candidate: {
         candidate: event.candidate.candidate,
         sdpMid: event.candidate.sdpMid || undefined,
-        sdpMLineIndex: event.candidate.sdpMLineIndex || undefined,
+        sdpMLineIndex: event.candidate.sdpMLineIndex ?? undefined,
         usernameFragment: event.candidate.usernameFragment || undefined,
       },
     })
