@@ -10,7 +10,7 @@ vi.mock('@src/lib/boot', () => ({
   useSingletons: vi.fn(),
 }))
 
-import { OperationItem } from '@src/lib/featureTree/FeatureTreePane'
+import { OperationItem } from '@src/lib/kcl/featureTree/FeatureTreePane'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 
 type OperationItemProps = ComponentProps<typeof OperationItem>

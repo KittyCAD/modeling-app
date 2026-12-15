@@ -12,8 +12,8 @@ import {
 } from '@src/lang/std/artifactGraph'
 import type { ArtifactGraph } from '@src/lang/wasm'
 import { useSingletons } from '@src/lib/boot'
-import { sendSelectionEvent } from '@src/lib/featureTree'
-import { buildFeatureTreeBodies } from '@src/lib/featureTree/model'
+import { sendSelectionEvent } from '@src/lib/kcl/featureTree'
+import { buildFeatureTreeBodies } from '@src/lib/kcl/featureTree/model'
 import type { AreaTypeComponentProps } from '@src/lib/layout'
 import {
   type HideOperation,
