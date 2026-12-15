@@ -68,6 +68,7 @@ jobs:
           repository: kittycad/modeling-app # required for 'workflow_call'
 
       - name: Track setup (snapshots)
+        if: github.repository == 'kittycad/modeling-app'
         run: .github/ci-cd-scripts/track-step.sh
         env:
           TAB_API_URL: ${{ vars.TAB_API_URL }}
@@ -88,6 +89,7 @@ jobs:
           CI_STEP: setup
 
       - name: Track setup (desktop)
+        if: github.repository == 'kittycad/modeling-app'
         run: .github/ci-cd-scripts/track-step.sh
         env:
           TAB_API_URL: ${{ vars.TAB_API_URL }}
@@ -113,7 +115,7 @@ jobs:
         continue-on-error: true
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
-          max_timeout: 800 # average build times are <9 minutes
+          max_timeout: 600 # average build times are <7 minutes
           check_interval: 10
           vercel_protection_bypass_header: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
 
@@ -125,7 +127,7 @@ jobs:
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
           environment: staging
-          max_timeout: 1000 # average build times are <11 minutes
+          max_timeout: 600 # average build times are <7 minutes
           check_interval: 10
           vercel_protection_bypass_header: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
 
@@ -137,6 +139,7 @@ jobs:
 
   build-wasm:
     needs: track-setup
+    if: github.repository == 'kittycad/modeling-app'
     uses: ./.github/workflows/build-wasm.yml
     secrets:
       TAB_API_KEY: ${{ secrets.TAB_API_KEY }}
@@ -503,6 +506,7 @@ jobs:
   desktop:
     name: e2e:desktop (${{ contains(matrix.os, 'ubuntu') && 'ubuntu' || (contains(matrix.os, 'windows') && 'windows' || 'macos') }}, shard ${{ matrix.shardIndex }})
     needs: build-wasm
+    if: github.repository == 'kittycad/modeling-app'
     runs-on: ${{ matrix.os }}
     env:
       OS_NAME: ${{ contains(matrix.os, 'ubuntu') && 'ubuntu' || (contains(matrix.os, 'windows') && 'windows' || 'macos') }}
