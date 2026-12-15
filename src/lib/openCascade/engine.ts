@@ -394,6 +394,22 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         if (result instanceof Error) return result
         return { type: cmd.type, data: result }
       }
+      // Indices are local to a single body's exported topology. They can
+      // change after an edit, so return the UUID used by viewport picking.
+      case 'solid3d_get_edge_uuid': {
+        const edge = bodies.get(cmd.object_id)?.mesh.topology.brep.edges[
+          cmd.edge_index
+        ]
+        if (!edge)
+          return new Error('No such edge exists at the requested index')
+        return { type: cmd.type, data: { edge_id: edge.extras.KITTYCAD.uuid } }
+      }
+      case 'solid3d_get_face_uuid': {
+        const face = bodies.get(cmd.object_id)?.mesh.groups[cmd.face_index]
+        if (!face)
+          return new Error('No such face exists at the requested index')
+        return { type: cmd.type, data: { face_id: face.info.face_id } }
+      }
       case 'closest_edge': {
         const edge_id = closestEdge(oc, bodies, cmd)
         if (edge_id instanceof Error) return edge_id

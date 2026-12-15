@@ -2663,3 +2663,71 @@ it.skipIf(!corpus)(
     expectClosedTopology(solid, 12, 24)
   }
 )
+
+it('scales a ring into an elliptical tube with four selectable rims', async () => {
+  const result = await modelGeometry(`${nested}
+ring = extrude(region(segments = [profile.outer]), length = 4mm)
+scaled = scale(ring, x = 2, y = 3, z = 0.5)`)
+  expectClosedTopology(result, 4, 4)
+  expect(result.volume).toBeCloseTo(84 * Math.PI * 6 * 2)
+  const brep =
+    result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+  const axes = getBodyEdges(result.gltf).map(({ index }) => {
+    const edge = brep.edges[index]
+    const points = sampleEdge(edge, brep.curves3D[edge.curve[0]], brep.vertices)
+    if (points instanceof Error) throw points
+    return ['x', 'z'].map((k) =>
+      Math.round(
+        1000 * Math.max(...points.map((p) => Math.abs(k === 'x' ? p.x : p.z)))
+      )
+    )
+  })
+  expect(axes.sort()).toEqual([
+    [20, 30],
+    [20, 30],
+    [8, 12],
+    [8, 12],
+  ])
+})
+
+it('recovers circular rims after inverse stretches of an offset cylinder', async () => {
+  const result = await modelGeometry(`${offsetDisk}
+post = extrude(r, length = 4mm)
+  |> scale(x = 2, y = 0.5, z = 1)
+  |> scale(x = 0.5, y = 2, z = 1)`)
+  expectClosedTopology(result, 3, 2)
+  expect(result.volume).toBeCloseTo(16 * Math.PI)
+  expect(postCenters(result)).toEqual(
+    expect.arrayContaining([
+      [10, 0, 0],
+      [10, 0, 4],
+    ])
+  )
+})
+
+it('resolves body-local edge and face indices on a second elliptical post', async () => {
+  const result = await modelGeometry(`${offsetDisk}
+post = extrude(r,length = 4mm)
+copy = clone(post) |> scale(x = 2,y = 3,z = 1)
+rim = edgeId(copy,index = 1)
+cap = faceId(copy,index = 2)`)
+  const brep =
+    result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+  expect(result.state.variables.rim).toMatchObject({
+    value: brep.edges[3].extras.KITTYCAD.uuid,
+  })
+  expect(result.state.variables.cap).toMatchObject({
+    value: 'face_id_' + brep.faces[5].extras.KITTYCAD.uuid.replaceAll('-', '_'),
+  })
+})
+
+it.each(['edgeId(post, index = 2)', 'faceId(post, index = 3)'])(
+  'rejects a missing cylinder index in %s',
+  async (query) => {
+    await expect(
+      modelGeometry(`${offsetDisk}
+post = extrude(r, length = 4mm)
+pick = ${query}`)
+    ).rejects.toThrow(/requested index/)
+  }
+)

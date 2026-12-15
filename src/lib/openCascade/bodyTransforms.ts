@@ -237,74 +237,98 @@ export function transformRegion(
   })
 }
 
-// An axial stretch changes the depth independently from the radius.
-// Transform the circular base in its own plane and sweep it to the new end.
+// Affine images of circular and elliptical prisms are still prisms, even
+// when the sweep direction is no longer perpendicular to the end faces.
 function scaleRoundExtrusion(
   oc: OpenCascadeInstance,
   own: OwnHandle,
   body: Body,
   matrix: Matrix4
 ) {
-  const { native, groups, topology } = body.mesh
+  const { native, groups } = body.mesh
   const bottom = groups.find((g) => g.info.cap === 'bottom')
   const top = groups.find((g) => g.info.cap === 'top')
   if (!bottom || !top || !body.adjacency.length)
     return new Error('Expected circular extrusion caps')
-  const ends = body.adjacency[0]
-  const center = (uuid?: string) => {
-    const edge = topology.brep.edges.find(
-      (e) => e.extras.KITTYCAD.uuid === uuid
+  const rim = (shape: TopoDS_Shape) => {
+    const curve = own(new oc.BRepAdaptor_Curve(own(oc.TopoDS.Edge(shape))))
+    if (
+      curve.GetType() !== oc.GeomAbs_CurveType.GeomAbs_Circle &&
+      curve.GetType() !== oc.GeomAbs_CurveType.GeomAbs_Ellipse
     )
-    const curve = edge && topology.brep.curves3D[edge.curve[0]]
-    if (curve?.type !== 'circle' || !curve.circle.origin) return
-    const [x, y, z] = curve.circle.origin
-    return new Vector3(x, -z, y).multiplyScalar(1000)
+      return
+    const point = (t: number) => {
+      const p = own(curve.Value(t))
+      return new Vector3(p.X(), p.Y(), p.Z()).applyMatrix4(matrix)
+    }
+    const center = point(0).add(point(Math.PI)).multiplyScalar(0.5)
+    return {
+      center,
+      u: point(0).sub(center),
+      v: point(Math.PI / 2).sub(center),
+    }
   }
-  const base = center(ends.original_info?.edge_id),
-    end = center(ends.opposite_info?.edge_id)
-  if (!base || !end) return new Error('Missing circular rims')
-  const normal = end.clone().sub(base).normalize()
-  const x = new Vector3(
-    Math.abs(normal.x) < 0.9 ? 1 : 0,
-    Math.abs(normal.x) < 0.9 ? 0 : 1,
-    0
-  )
-    .cross(normal)
-    .normalize()
-  const y = new Vector3().crossVectors(normal, x)
-  const frame = new Matrix4().makeBasis(x, y, normal).setPosition(base)
-  const mapped = matrix.clone().multiply(frame)
-  const u = new Vector3().setFromMatrixColumn(mapped, 0),
-    v = new Vector3().setFromMatrixColumn(mapped, 1)
-  const w = new Vector3()
-    .crossVectors(u, v)
-    .normalize()
-    .multiplyScalar(u.length())
-  const planeMap = mapped
-    .makeBasis(u, v, w)
-    .setPosition(base.clone().applyMatrix4(matrix))
-    .multiply(frame.invert())
-  const trsf = similarity(oc, own, planeMap)
-  if (!trsf || trsf instanceof Error)
-    return new Error(
-      'Nonuniform scale would turn a circular rim into an ellipse'
+  const dir = (v: Vector3) => own(new oc.gp_Dir(v.x, v.y, v.z))
+  const history = new Map<TopoDS_Shape, TopoDS_Shape>()
+  const rims = []
+  for (const { original_info, opposite_info } of body.adjacency) {
+    if (!original_info || !opposite_info)
+      return new Error('Missing extrusion rim')
+    const old = native.edges.get(original_info.edge_id)!
+    const start = rim(old)
+    const end = rim(native.edges.get(opposite_info.edge_id)!)
+    if (!start || !end) return new Error('Expected circular or elliptical rims')
+    const { center, u, v } = start
+    // Diagonalize the Gram matrix of the mapped radius vectors. The
+    // eigenvectors give the parameters of the longest and shortest radii.
+    const theta = Math.atan2(2 * u.dot(v), u.lengthSq() - v.lengthSq()) / 2
+    const major = u
+      .clone()
+      .multiplyScalar(Math.cos(theta))
+      .addScaledVector(v, Math.sin(theta))
+    const minor = v
+      .clone()
+      .multiplyScalar(Math.cos(theta))
+      .addScaledVector(u, -Math.sin(theta))
+    const normal = new Vector3().crossVectors(major, minor)
+    const delta = end.center.sub(center)
+    if (normal.dot(delta) < 0) normal.negate()
+    const axis = own(
+      new oc.gp_Ax2(
+        own(new oc.gp_Pnt(center.x, center.y, center.z)),
+        dir(normal),
+        dir(major)
+      )
     )
-  const source = moveShape(
-    oc,
-    own,
-    native.faces.get(bottom.info.face_id)!,
-    trsf
-  )
-  if (source instanceof Error) return source
-  const delta = end.applyMatrix4(matrix).sub(base.applyMatrix4(matrix))
+    const a = major.length(),
+      b = minor.length()
+    const maker =
+      Math.abs(a - b) < 1e-12 * a
+        ? own(new oc.BRepBuilderAPI_MakeEdge(own(new oc.gp_Circ(axis, a))))
+        : own(new oc.BRepBuilderAPI_MakeEdge(own(new oc.gp_Elips(axis, a, b))))
+    if (!maker.IsDone()) return new Error('Could not scale extrusion rim')
+    const edge = own(maker.Edge())
+    history.set(old, edge)
+    rims.push({
+      wire: own(own(new oc.BRepBuilderAPI_MakeWire(edge)).Wire()),
+      area: a * b,
+      delta,
+    })
+  }
+  // The outer ellipse encloses every bore and therefore has greatest area.
+  rims.sort((a, b) => b.area - a.area)
+  const [{ wire, delta }, ...holes] = rims
+  const face = own(new oc.BRepBuilderAPI_MakeFace(wire, true))
+  for (const hole of holes)
+    face.Add(own(oc.TopoDS.Wire(own(hole.wire.Reversed()))))
+  if (!face.IsDone()) return new Error('Could not build scaled extrusion cap')
   const prism = own(
     new oc.BRepPrimAPI_MakePrism(
-      source.shape,
+      own(face.Face()),
       own(new oc.gp_Vec(delta.x, delta.y, delta.z))
     )
   )
   if (!prism.IsDone()) return new Error('Could not scale circular extrusion')
-  const history = new Map<TopoDS_Shape, TopoDS_Shape>()
   history.set(native.faces.get(bottom.info.face_id)!, own(prism.FirstShape()))
   history.set(native.faces.get(top.info.face_id)!, own(prism.LastShape()))
   for (const {
@@ -313,7 +337,7 @@ function scaleRoundExtrusion(
   } of body.adjacency) {
     if (!start || !finish) return new Error('Missing circular extrusion edge')
     const old = native.edges.get(start.edge_id)!
-    const edge = source.moved(old)
+    const edge = history.get(old)!
     history.set(old, own(prism.FirstShape(edge)))
     history.set(native.edges.get(finish.edge_id)!, own(prism.LastShape(edge)))
     const wall = own(prism.Generated(edge))

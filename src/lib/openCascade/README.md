@@ -24,7 +24,9 @@ Use `mirror2d` to reflect a sketch across a line in sketch coordinates. A profil
 
 Use `appearance` to set the GLB material color, opacity, roughness and metalness. An explicit `backfaceColor` overrides the viewport default for that material. Clones inherit the current material and can be recolored independently.
 
-Translations, rotations and uniform scales update the native shape. Local transforms follow the accumulated object frame. Global transforms use the world axes. Independent axis scaling works on planar bodies with straight edges and on circular extrusions when the rims stay circular. Scaling a circular rim into an ellipse is unsupported.
+Translations, rotations and uniform scales update the native shape. Local transforms follow the accumulated object frame. Global transforms use the world axes. Independent axis scaling works on planar bodies with straight edges and on extrusions with circular or elliptical rims. Unequal stretches retain native ellipses, including the rims of holes. The renderer picks these curves using a sampled spline.
+
+`edgeId` and `faceId` use zero-based indices within the selected body’s exported topology. The order can change after an edit and can differ from the Zoo engine.
 
 `mirror3d` reflects a body across a plane or a line. `flipSurface` reverses its orientation without moving its edges.
 
