@@ -2603,7 +2603,15 @@ export function setUpOnDragAndSelectionClickCallbacks({
         getCurrentSketchObjectsById(objects, snapshot.context.sketchId),
         context.sceneInfra
       )
-      const targetId = target?.selectionId ?? null
+      const targetId =
+        target && isInvisibleConstraintObject(target.apiObject)
+          ? (findClosestApiObjects(
+              [planeIntersectPoint.twoD.x, planeIntersectPoint.twoD.y],
+              getCurrentSketchObjectsById(objects, snapshot.context.sketchId),
+              context.sceneInfra
+            ).find((hit) => isPointSegment(hit.apiObject))?.apiObject.id ??
+            target.selectionId)
+          : (target?.selectionId ?? null)
       if (!isObjectSelectionId(targetId)) {
         // Only api objects can be dragged, ORIGIN cannot be.
         return false
