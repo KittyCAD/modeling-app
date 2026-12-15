@@ -87,6 +87,7 @@ import type { Artifact } from '@src/lang/wasm'
 type RendererInternals = {
   initialize(): Promise<void>
   scheduleRender(): void
+  prepareDepth(): void
   gpu: FakeGpu | null
   currentModel: Group | null
   executionPreviewModel: Object3D | null
@@ -154,6 +155,7 @@ function fakeGpu() {
       dispose: vi.fn(),
     },
     mbdRenderer: {
+      setVisible: vi.fn(),
       setGeometry: vi.fn(),
       update: vi.fn(() => Promise.resolve()),
       updateView: vi.fn(),
@@ -189,7 +191,7 @@ function fixture(
       ['triangle', { type: 'sweep', surfaceIds: ['face', 'missing'] }],
     ]),
     engineSceneGenerationSignal: signal(0),
-    execState: { engineSceneGeneration: null },
+    execState: { engineSceneGeneration: null as number | null },
     isExecutingSignal: signal(false),
     selectionFilter: signal<EntityType[]>([...defaultSelectionFilter]),
     get isExecuting() {
@@ -1457,6 +1459,18 @@ describe('local GLB loading', () => {
     expect(worker.terminate).toHaveBeenCalledOnce()
   })
 
+  it('fits orthographic depth to a preview extending past the committed model', async () => {
+    const f = fixture()
+    f.done()
+    await f.renderer.modelLoadSettled
+    const camera = new OrthographicCamera()
+    f.state.camera = camera
+    f.state.executionPreviewModel = new Mesh(new BoxGeometry(1, 1, 10))
+    f.state.prepareDepth()
+    expect(camera.far - camera.near).toBeGreaterThan(10)
+    f.renderer.dispose()
+  })
+
   it('retains the committed model while a preview is displayed, then replaces both with the final scene', async () => {
     const worker = stubPreviewWorker()
     const f = fixture()
@@ -1482,12 +1496,14 @@ describe('local GLB loading', () => {
     expect(preview).not.toBeNull()
     expect(f.state.currentModel).toBe(committed)
     expect(committed?.visible).toBe(false)
+    expect(f.gpu.mbdRenderer.setVisible).toHaveBeenLastCalledWith(false)
     expect(f.onModelLoadSettled).not.toHaveBeenCalled()
     expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
     f.done()
     expect(f.state.executionPreviewModel).toBe(preview)
     await vi.waitFor(() => expect(f.state.executionPreviewModel).toBeNull())
     expect(f.state.currentModel).not.toBe(committed)
+    expect(f.gpu.mbdRenderer.setVisible).toHaveBeenLastCalledWith(true)
     expect(f.onModelLoadSettled).toHaveBeenCalledExactlyOnceWith(true)
     f.renderer.dispose()
   })
@@ -1682,12 +1698,26 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
+  it('does not preview the previous file when the new run fails before reaching the engine', async () => {
+    const f = fixture()
+    f.done()
+    await f.renderer.modelLoadSettled
+    f.manager.engineCommandManager.sendCommand.mockClear()
+    f.manager.path = '/other.kcl'
+    f.manager.dispatchEvent(new CustomEvent('file-changed'))
+    f.manager.isExecutingSignal.value = true
+    f.done(false, false)
+    expect(f.manager.engineCommandManager.sendCommand).not.toHaveBeenCalled()
+    f.renderer.dispose()
+  })
+
   it('captures surviving geometry for an early failure without requesting final GLTF', async () => {
     const worker = stubPreviewWorker()
     const f = fixture()
     f.manager.engineCommandManager.sendCommand.mockResolvedValue(
       nativeExportResponse()
     )
+    f.manager.execState.engineSceneGeneration = 1
     f.done(false)
     await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalledOnce())
     const onmessage = worker.onmessage
