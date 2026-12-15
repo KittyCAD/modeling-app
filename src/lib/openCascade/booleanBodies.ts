@@ -7,6 +7,7 @@ import {
   tessellate,
   withHandles,
 } from '@src/lib/openCascade/geometry'
+import { modifyBody } from '@src/lib/openCascade/modifyBody'
 
 type BooleanCommand = Extract<
   ModelingCmd,
@@ -18,7 +19,8 @@ export function booleanBodies(
   oc: OpenCascadeInstance,
   bodies: Map<string, Body>,
   id: string,
-  cmd: BooleanCommand
+  cmd: BooleanCommand,
+  retainedInputs?: Body[]
 ) {
   const subtract = cmd.type === 'boolean_subtract'
   const targets = subtract ? cmd.target_ids : cmd.solid_ids.slice(0, 1)
@@ -141,7 +143,8 @@ export function booleanBodies(
     }
     for (const [key, body] of inputs) {
       bodies.delete(key)
-      body.mesh.native.dispose()
+      if (retainedInputs) retainedInputs.push(body)
+      else body.mesh.native.dispose()
     }
     for (const [key, body] of results) bodies.set(key, body)
     committed = true
@@ -155,6 +158,73 @@ export function booleanBodies(
   }
 }
 
+/** Only the latest additive extrusion can be retried. Both operands are
+ * owned here until the next merge or the end of this execution. */
+export class ExtrusionHistory {
+  private entry?: { merged: Body; base: Body; tool: Body }
+
+  clear() {
+    this.entry?.base.mesh.native.dispose()
+    this.entry?.tool.mesh.native.dispose()
+    this.entry = undefined
+  }
+
+  capture(merged: Body, base: Body, tool: Body) {
+    this.clear()
+    this.entry = { merged, base, tool }
+  }
+
+  // A lip can overhang a rounded base. OCCT may fail where the new
+  // round meets the base tangentially. Round the unchanged tool edges
+  // first, then fuse, provided the cut removes material only from the lip.
+  fillet(
+    oc: OpenCascadeInstance,
+    solid: Body,
+    id: string,
+    cmd: Extract<ModelingCmd, { type: 'solid3d_cut_edges' }>
+  ) {
+    if (solid !== this.entry?.merged || !('fillet' in cmd.cut_type)) return
+    const { base, tool } = this.entry
+    if (
+      !cmd.edge_ids?.every((key) => {
+        const edge = tool.mesh.native.edges.get(key)
+        const current = solid.mesh.native.edges.get(key)
+        return edge && current && edge.IsSame(current)
+      })
+    )
+      return
+    const rounded = modifyBody(oc, tool, id, cmd)
+    if (rounded instanceof Error) return
+    const parts = new Map([
+      [cmd.object_id, base],
+      [id, rounded],
+    ])
+    try {
+      if (!(rounded.volume! < tool.volume!)) return
+      const result = booleanBodies(oc, parts, cmd.object_id, {
+        type: 'boolean_union',
+        solid_ids: [cmd.object_id, id],
+        tolerance: oc.Precision.Confusion(),
+      })
+      if (result instanceof Error) return
+      const joined = parts.get(cmd.object_id)
+      if (!joined || parts.size !== 1) return
+      const removed = tool.volume! - rounded.volume!
+      if (
+        Math.abs(solid.volume! - joined.volume! - removed) >
+        oc.Precision.Confusion() * Math.max(1, removed)
+      )
+        return
+      parts.delete(cmd.object_id)
+      return { ...joined, material: solid.material, frame: solid.frame }
+    } finally {
+      for (const part of parts.values())
+        if (part !== base) part.mesh.native.dispose()
+      this.clear()
+    }
+  }
+}
+
 // A face feature edits the parent in place. Its base cap disappears in the
 // boolean, so KCL's START and base edges must refer to the surviving support.
 export function mergeFaceExtrusion(
@@ -163,8 +233,11 @@ export function mergeFaceExtrusion(
   support: { bodyId: string; faceId: string },
   toolId: string,
   tool: Body,
-  distance: number
+  distance: number,
+  history: ExtrusionHistory
 ) {
+  history.clear()
+  const inputs: Body[] = []
   const { bodyId, faceId } = support
   const bottom = tool.mesh.groups.find((g) => g.info.cap === 'bottom')?.info
     .face_id
@@ -183,10 +256,19 @@ export function mergeFaceExtrusion(
             target_ids: [bodyId],
             tool_ids: [toolId],
             tolerance,
-          }
+          },
+      distance > 0 ? inputs : undefined
     )
     if (merged instanceof Error) return merged
     const parent = bodies.get(bodyId)
+    if (
+      parent &&
+      inputs.length === 2 &&
+      !merged.extra_solid_ids.length &&
+      !merged.any_intersections
+    )
+      history.capture(parent, inputs[0], inputs[1])
+    else for (const input of inputs) input.mesh.native.dispose()
     if (!parent) return
     const remap = (entry: Body['adjacency'][number]['original_info']) => {
       if (!entry) return

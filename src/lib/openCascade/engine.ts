@@ -40,6 +40,7 @@ import {
   sketchCoincidence,
 } from '@src/lib/openCascade/regions'
 import {
+  ExtrusionHistory,
   booleanBodies,
   mergeFaceExtrusion,
 } from '@src/lib/openCascade/booleanBodies'
@@ -243,6 +244,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
   const regions = new Map<string, Section>()
   const hidden = new Set<string>()
   const bodies = new Map<string, Body>()
+  const extrusionHistory = new ExtrusionHistory()
   // KCL keeps the primary output UUID even when a boolean leaves no solid.
   // Appearance can target that result alongside other members of an array.
   const emptyResults = new Set<string>()
@@ -592,7 +594,8 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
             support,
             bodyId,
             result,
-            cmd.distance
+            cmd.distance,
+            extrusionHistory
           )
           if (error) return error
           break
@@ -682,7 +685,10 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         const solid = bodies.get(cmd.object_id)
         if (!solid || solid.surface)
           return new Error('Expected an OpenCascade solid')
-        const next = modifyBody(oc, solid, id, cmd)
+        let next = modifyBody(oc, solid, id, cmd)
+        if (next instanceof Error && cmd.type === 'solid3d_cut_edges') {
+          next = extrusionHistory.fillet(oc, solid, id, cmd) ?? next
+        }
         if (next instanceof Error) return next
         solid.mesh.native.dispose()
         bodies.set(cmd.object_id, next)
@@ -893,6 +899,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
     })
   }
   function dispose() {
+    extrusionHistory.clear()
     for (const body of bodies.values()) body.mesh.native.dispose()
     bodies.clear()
     emptyResults.clear()

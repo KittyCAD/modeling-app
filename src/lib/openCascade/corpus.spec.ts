@@ -3509,3 +3509,24 @@ it.skipIf(!corpus)(
     expectClosedTopology(result, 7, 6)
   }
 )
+
+it.skipIf(!corpus)(
+  'rounds the four enclosure lip corners without cutting into the lid plate',
+  async () => {
+    const code = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples/enclosure/main.kcl'),
+      'utf8'
+    )
+    const square = await modelGeometry(
+      code.slice(0, code.lastIndexOf('|> fillet('))
+    )
+    const rounded = await modelGeometry(code)
+    // Four square corners become quarter circles through the 3 mm lip.
+    expect(square.volume! - rounded.volume!).toBeCloseTo(
+      3 * 9 ** 2 * (4 - Math.PI),
+      4
+    )
+    expectClosedTopology(rounded, 66, 128)
+  },
+  30000
+)
