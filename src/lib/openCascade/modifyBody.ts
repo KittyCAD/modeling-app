@@ -1,8 +1,14 @@
 import type { ModelingCmd, ExtrusionFaceInfo } from '@kittycad/lib'
-import type { OpenCascadeInstance, TopoDS_Shape } from 'replicad-opencascadejs'
+import { Vector3 } from 'three'
+import type {
+  OpenCascadeInstance,
+  TopoDS_Shape,
+  BRepBuilderAPI_MakeShape,
+} from 'replicad-opencascadejs'
 import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
 import {
   type Body,
+  type OwnHandle,
   withHandles,
   tessellate,
 } from '@src/lib/openCascade/geometry'
@@ -16,6 +22,82 @@ type Modification = Extract<
       | 'solid3d_shell_face'
   }
 >
+
+// The 3D offset can fail at tangent arcs or return the unchanged extrusion.
+// For a right prism, an inward offset of its opening swept toward the other
+// cap removes the same cavity. An inset may split into several pockets.
+function cutInsetPockets(
+  oc: OpenCascadeInstance,
+  own: OwnHandle,
+  body: Body,
+  opening: string,
+  thickness: number
+) {
+  const { native, groups } = body.mesh
+  const caps = groups.filter((g) => g.info.cap !== 'none')
+  const cap = caps.find((g) => g.info.face_id === opening)
+  const floor = caps.find((g) => g.info.face_id !== opening)
+  if (
+    !body.adjacency.length ||
+    caps.length !== 2 ||
+    !cap ||
+    !floor ||
+    cap.loops.length !== 1 ||
+    !(thickness > 0)
+  )
+    return
+  const face = own(oc.TopoDS.Face(native.faces.get(opening)!))
+  const plane = own(new oc.BRepAdaptor_Surface(face))
+  if (plane.GetType() !== oc.GeomAbs_SurfaceType.GeomAbs_Plane) return
+  function center(shape: TopoDS_Shape) {
+    const props = own(new oc.GProp_GProps())
+    oc.BRepGProp.SurfaceProperties(shape, props, false, false)
+    const point = own(props.CentreOfMass())
+    return new Vector3(point.X(), point.Y(), point.Z())
+  }
+  const across = center(native.faces.get(floor.info.face_id)!).sub(center(face))
+  const axis = own(own(own(plane.Plane()).Axis()).Direction())
+  const normal = new Vector3(axis.X(), axis.Y(), axis.Z())
+  const depth = across.dot(normal)
+  if (
+    Math.abs(depth) <= thickness ||
+    across.cross(normal).length() > oc.Precision.Confusion()
+  )
+    return
+  normal.multiplyScalar(depth - Math.sign(depth) * thickness)
+  const sweep = own(new oc.gp_Vec(normal.x, normal.y, normal.z))
+  const inset = own(
+    new oc.BRepOffsetAPI_MakeOffset(
+      face,
+      oc.GeomAbs_JoinType.GeomAbs_Arc,
+      false
+    )
+  )
+  inset.Perform(-thickness)
+  if (!inset.IsDone()) return
+  const tools = own(new oc.NCollection_List_TopoDS_Shape())
+  const wires = own(
+    new oc.TopExp_Explorer(own(inset.Shape()), oc.TopAbs_ShapeEnum.TopAbs_WIRE)
+  )
+  for (; wires.More(); wires.Next()) {
+    const wire = own(oc.TopoDS.Wire(own(wires.Current())))
+    if (!wire.Closed()) return
+    const profile = own(new oc.BRepBuilderAPI_MakeFace(wire, true))
+    if (!profile.IsDone()) return
+    const pocket = own(new oc.BRepPrimAPI_MakePrism(own(profile.Face()), sweep))
+    if (!pocket.IsDone()) return
+    own(tools.Append(own(pocket.Shape())))
+  }
+  if (tools.IsEmpty()) return
+  const args = own(new oc.NCollection_List_TopoDS_Shape())
+  own(args.Append(native.shape))
+  const cut = own(new oc.BRepAlgoAPI_Cut())
+  cut.SetArguments(args)
+  cut.SetTools(tools)
+  cut.SetNonDestructive(true)
+  cut.Build()
+  return cut
+}
 
 /** Build a replacement before releasing the previous shape. Failed edits leave the original selectable. */
 export function modifyBody(
@@ -115,56 +197,74 @@ export function modifyBody(
     }
     const builder = construct()
     if (builder instanceof Error) return builder
-    if (!builder.IsDone())
-      return new Error(
-        'OpenCascade could not complete the requested modification'
-      )
-    const shape = own(builder.Shape())
-    if (shape.IsNull() || !own(new oc.BRepCheck_Analyzer(shape)).IsValid())
-      return new Error('Invalid OpenCascade modification')
-    const faces: {
-      shape: TopoDS_Shape
-      info: ExtrusionFaceInfo & { face_id: string }
-    }[] = []
-    const edges: { shape: TopoDS_Shape; id: string }[] = []
-    const successor = (original: TopoDS_Shape) => {
-      const modified = own(builder.Modified(original))
-      return modified.IsEmpty() ? original : own(modified.First())
-    }
-    for (const { info } of body.mesh.groups) {
-      if (
-        cmd.type === 'solid3d_shell_face' &&
-        cmd.face_ids.includes(info.face_id)
-      )
-        continue
-      faces.push({ shape: successor(native.faces.get(info.face_id)!), info })
-    }
-    for (const [id, edge] of native.edges)
-      edges.push({ id, shape: successor(edge) })
-    for (const entry of generated) {
-      const list = own(builder.Generated(entry.shape))
-      if (!list.IsEmpty())
-        faces.push({
-          shape: own(list.First()),
-          info: { cap: 'none', face_id: entry.id },
-        })
-    }
-    const props = own(new oc.GProp_GProps())
-    oc.BRepGProp.VolumeProperties(shape, props, true, false, false)
-    const volume = Math.abs(props.Mass())
-    // OCCT can report success yet return the input unchanged for an impossible offset.
+    const result = finish(builder)
     if (
-      !Number.isFinite(volume) ||
-      volume <= 0 ||
-      (body.volume != null &&
-        Math.abs(volume - body.volume) <= Number.EPSILON * body.volume * 16)
-    )
-      return new Error(
-        'OpenCascade could not change the solid with these parameters'
+      result instanceof Error &&
+      cmd.type === 'solid3d_shell_face' &&
+      cmd.face_ids.length === 1
+    ) {
+      const cut = cutInsetPockets(
+        oc,
+        own,
+        body,
+        cmd.face_ids[0],
+        cmd.shell_thickness
       )
-    const mesh = tessellate(oc, shape, edges, faces, true)
-    if (mesh instanceof Error) return mesh
-    return { ...body, mesh, volume, surface: false, adjacency: [] }
+      if (cut) return finish(cut)
+    }
+    return result
+    function finish(builder: BRepBuilderAPI_MakeShape): Body | Error {
+      if (!builder.IsDone())
+        return new Error(
+          'OpenCascade could not complete the requested modification'
+        )
+      const shape = own(builder.Shape())
+      if (shape.IsNull() || !own(new oc.BRepCheck_Analyzer(shape)).IsValid())
+        return new Error('Invalid OpenCascade modification')
+      const faces: {
+        shape: TopoDS_Shape
+        info: ExtrusionFaceInfo & { face_id: string }
+      }[] = []
+      const edges: { shape: TopoDS_Shape; id: string }[] = []
+      const successor = (original: TopoDS_Shape) => {
+        const modified = own(builder.Modified(original))
+        return modified.IsEmpty() ? original : own(modified.First())
+      }
+      for (const { info } of body.mesh.groups) {
+        if (
+          cmd.type === 'solid3d_shell_face' &&
+          cmd.face_ids.includes(info.face_id)
+        )
+          continue
+        faces.push({ shape: successor(native.faces.get(info.face_id)!), info })
+      }
+      for (const [id, edge] of native.edges)
+        edges.push({ id, shape: successor(edge) })
+      for (const entry of generated) {
+        const list = own(builder.Generated(entry.shape))
+        if (!list.IsEmpty())
+          faces.push({
+            shape: own(list.First()),
+            info: { cap: 'none', face_id: entry.id },
+          })
+      }
+      const props = own(new oc.GProp_GProps())
+      oc.BRepGProp.VolumeProperties(shape, props, true, false, false)
+      const volume = Math.abs(props.Mass())
+      // OCCT can report success yet return the input unchanged for an impossible offset.
+      if (
+        !Number.isFinite(volume) ||
+        volume <= 0 ||
+        (body.volume != null &&
+          Math.abs(volume - body.volume) <= Number.EPSILON * body.volume * 16)
+      )
+        return new Error(
+          'OpenCascade could not change the solid with these parameters'
+        )
+      const mesh = tessellate(oc, shape, edges, faces, true)
+      if (mesh instanceof Error) return mesh
+      return { ...body, mesh, volume, surface: false, adjacency: [] }
+    }
   })
 }
 

@@ -561,6 +561,35 @@ body = sweep(r, path = [spine.seg], bodyType = SURFACE)`,
   }
 )
 
+it.skipIf(!corpus).each([
+  { opening: 'END', rim: 2, floor: 1.5, side: 1 },
+  { opening: 'START', rim: 0, floor: 0.5, side: -1 },
+])(
+  'picks the bench divider rim and pocket floor from the $opening cap',
+  async ({ opening, rim, floor, side }) => {
+    const code = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples/bench/main.kcl'),
+      'utf8'
+    )
+    const result =
+      await modelGeometry(`${code.split('dividerCenterLeftBase =')[0]}
+hide(dividerProfile)
+opened = shell(dividerCenterRightBase, thickness = dividerShellThickness, faces = [${opening}])`)
+    const pick = (height: number) =>
+      new Raycaster(
+        new Vector3(side * 0.004, height / 1000, 0),
+        new Vector3(-side, 0, 0)
+      ).intersectObjects(result.faces)[0]
+    const lip = pick(19)
+    const bottom = pick(15)
+    expect(lip.point.x * 1000).toBeCloseTo(rim)
+    expect(bottom.point.x * 1000).toBeCloseTo(floor)
+    expect(bottom.object.userData.faceUuid).not.toBe(
+      lip.object.userData.faceUuid
+    )
+  }
+)
+
 const boxEdge = 'getCommonEdge(faces = [footprintRegion.tags.line1, top])'
 it.skipIf(!corpus).each([
   {

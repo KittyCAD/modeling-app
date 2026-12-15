@@ -38,7 +38,7 @@ Translations, rotations and uniform scales update the native shape. Local transf
 
 For an asymmetric chamfer, use `edges = [{ sideFaces = [wall, top] }]` to apply `length` on the wall and `secondLength` on the top. Reversing the faces reverses the setbacks. Specify `angle` instead of `secondLength` to set the second setback to `length * tan(angle)`. The angle must be strictly between 0° and 90°. Legacy edge IDs use the face order recorded in the body topology.
 
-OpenCascade tracks surviving faces and edges through operation history and gives new shell surfaces their own pick IDs. Replacing the body or closing the session releases its native handles. Drafts, target-based extents and Drawings require further backend support.
+OpenCascade tracks surviving faces and edges through operation history and gives new shell surfaces their own pick IDs. If the native shell operation fails on a straight extrusion with a single boundary and one open cap, OpenCascade can cut pockets from a planar inset. The inset rounds concave corners and leaves the requested thickness under each pocket. Replacing the body or closing the session releases its native handles. Drafts, target-based extents and Drawings require further backend support.
 
 `edgeId` with `closestTo` measures the distance to each selectable native edge on the requested body. The result uses the same UUID as the GLB edge pick. Next and previous adjacent edges follow the direction of the tagged sketch segment on an extrusion wall. After a cut, queries follow the surviving boundary loop on the requested face. Opposite edges lie two steps apart on a four-edge loop. A complete cylindrical wall pairs its two circular rims and has no selectable seam.
 
