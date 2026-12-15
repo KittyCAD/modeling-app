@@ -6,6 +6,7 @@ import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSour
 import { observations as projectsInput } from '@src/lib/projectSession/next/contract'
 import { createModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { machineBehaviorExtension } from '@src/lib/kcl/registry/machineBehavior'
+import { modelingViewActions } from '@src/lib/kcl/registry/projectMenu'
 import { streamedSketchPresentation } from '@src/lib/kcl/sketch/streamPresentation'
 import {
   modelingInteractionViewsFacet,
@@ -54,6 +55,7 @@ import {
   type KclViewExecution,
 } from '@src/lib/kcl/modeling/viewExecution'
 import { createKclExecution } from '@src/lib/kcl/execution/executor'
+import { createLogsView } from '@src/lib/kcl/registry/logs'
 import { defineDrawingsView } from '@src/lib/kcl/drawings/registry'
 import { defineVariablesView } from '@src/lib/kcl/registry/variables'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
@@ -87,6 +89,7 @@ import { getResolvedTheme, Themes } from '@src/lib/theme'
 export const kclEditorsExtension = factory({
   key: 'kcl',
   dependencies: {
+    modelExportActions: modelingViewActions,
     camera: cameraCommands,
     render: renderCommands,
     nativeSettings: kclExecutionSettingsFactory,
@@ -101,6 +104,7 @@ export const kclEditorsExtension = factory({
     modelingInput,
   },
   create: ({
+    modelExportActions,
     camera,
     render,
     nativeSettings,
@@ -135,16 +139,18 @@ export const kclEditorsExtension = factory({
       })
       return Promise.all([captured, extensions]).then(([snapshot]) => snapshot)
     }, sources.revision)
+    const readTheme = () =>
+      getResolvedTheme(
+        settingsInput.settingsService.current.value?.current.value.app.theme
+          .currentSignal.value ?? Themes.System
+      )
+    const logs = createLogsView(readTheme)
     const variablesView = defineVariablesView({
       capability: execution.capability,
       getExecutors: () => executorsInput.executorsService.required(),
       getWasm: () => wasmInput.wasmPromiseFacet.value,
       nativeSettings,
-      readTheme: () =>
-        getResolvedTheme(
-          settingsInput.settingsService.current.value?.current.value.app.theme
-            .currentSignal.value ?? Themes.System
-        ),
+      readTheme,
     })
     const drawingsView = defineDrawingsView({
       capability: execution.capability,
@@ -251,6 +257,12 @@ export const kclEditorsExtension = factory({
         () => nativeSettings.configuration.peek()
       )
       onDispose(viewExecution.dispose)
+      onDispose(
+        logs.track(
+          editor,
+          computed(() => session.resource.value?.runtime)
+        )
+      )
       onDispose(freshness.track(instance, viewExecution.state))
       onDispose(
         acquireKclExecutionPolicy(
@@ -292,6 +304,9 @@ export const kclEditorsExtension = factory({
         get behavior() {
           return behavior
         },
+        get behaviorError() {
+          return behavior.error
+        },
         selection: createActiveSelection(
           () => context.interactions.active.value?.selection
         ),
@@ -316,6 +331,7 @@ export const kclEditorsExtension = factory({
       behavior = createModelingBehavior(
         {
           editor,
+          view: instance,
           scene: session.resource,
           sourceRunning: computed(() => executor.output.value.running),
           settings,
@@ -334,6 +350,7 @@ export const kclEditorsExtension = factory({
         },
         behaviorProvider
       )
+      onDispose(modelExportActions.attach(instance, behavior))
       onDispose(() => {
         behavior.dispose().catch(reportRejection)
       })
@@ -367,6 +384,7 @@ export const kclEditorsExtension = factory({
         contribute(editorViewsFacet, () => modelingView),
         contribute(editorViewsFacet, () => debug.contribution),
         contribute(editorViewsFacet, () => variablesView),
+        contribute(editorViewsFacet, () => logs.view),
         withUserFeature(
           contribute(editorViewsFacet, () => drawingsView),
           'drawings'

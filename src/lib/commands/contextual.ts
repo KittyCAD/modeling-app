@@ -1,8 +1,10 @@
 import { signal, type ReadonlySignal } from '@preact/signals-core'
+import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
 import type { Command } from '@src/lib/commandTypes'
 
 /** A view's command definitions and the scopes to apply while it is active. */
 export interface ContextualCommandSource {
+  view?: EditorViewInstance
   commands: ReadonlySignal<readonly Command[]>
   scopes: ReadonlySignal<readonly string[]>
 }
@@ -58,5 +60,5 @@ export function createContextualCommands() {
 }
 export type ContextualCommandsService = Pick<
   ReturnType<typeof createContextualCommands>,
-  'register' | 'clear'
+  'register' | 'clear' | 'active'
 >

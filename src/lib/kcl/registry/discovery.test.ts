@@ -21,7 +21,12 @@ it('discovers the real Modeling presentation without starting the app or WASM', 
   try {
     await registry.configure([kclEditorsExtension])
     expect(registry.get(editorViewsFacet).map((view) => view.id)).toEqual(
-      expect.arrayContaining(['kcl.modeling', 'kcl.variables', 'kcl.debug'])
+      expect.arrayContaining([
+        'kcl.modeling',
+        'kcl.variables',
+        'kcl.logs',
+        'kcl.debug',
+      ])
     )
     expect(initialization).not.toHaveBeenCalled()
   } finally {
