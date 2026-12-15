@@ -1101,28 +1101,24 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               ))}
             </div>
           )}
-          {props.localPilotEnabled && props.localModelingReadiness && (
-            <div
-              className="border-t b-4 px-4 py-2 text-xs text-3"
-              role="status"
-            >
-              {props.localModelingReadiness.status === 'ready'
-                ? 'Mini ready'
-                : props.localModelingReadiness.status === 'loading'
-                  ? props.localModelingReadiness.progress === undefined
-                    ? 'Preparing mini model...'
-                    : `Preparing mini model ${props.localModelingReadiness.progress}%`
-                  : props.localModelingReadiness.status === 'error'
-                    ? `Mini unavailable: ${props.localModelingReadiness.reason}`
-                    : 'Preparing mini model...'}
-              {props.localModelingReadiness.status === 'error' &&
-                props.onRetryLocalModeling && (
-                  <button type="button" onClick={props.onRetryLocalModeling}>
-                    Retry
-                  </button>
-                )}
-            </div>
-          )}
+          {props.localPilotEnabled &&
+            (props.localModelingReadiness?.status === 'ready' ||
+              props.localModelingReadiness?.status === 'error') && (
+              <div
+                className="border-t b-4 px-4 py-2 text-xs text-3"
+                role="status"
+              >
+                {props.localModelingReadiness.status === 'ready'
+                  ? 'Mini ready'
+                  : `Mini unavailable: ${props.localModelingReadiness.reason}`}
+                {props.localModelingReadiness.status === 'error' &&
+                  props.onRetryLocalModeling && (
+                    <button type="button" onClick={props.onRetryLocalModeling}>
+                      Retry
+                    </button>
+                  )}
+              </div>
+            )}
           {props.isLoadingAttachments ? (
             <div className="border-t b-4 px-4 py-2 bg-chalkboard-10 dark:bg-chalkboard-90 text-xs text-chalkboard-70 dark:text-chalkboard-30">
               Progressively loading attachments into context...

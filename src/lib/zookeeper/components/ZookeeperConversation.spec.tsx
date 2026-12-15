@@ -1015,9 +1015,8 @@ describe('ZookeeperConversation', () => {
     fireEvent.change(input, {
       target: { value: 'mini: Round this edge by 2 mm' },
     })
-    expect(screen.getByRole('status')).toHaveTextContent(
-      'Preparing mini model 15%'
-    )
+    expect(screen.queryByText(/Preparing mini model/)).not.toBeInTheDocument()
+    expect(screen.queryByText('Mini ready')).not.toBeInTheDocument()
     expect(submit).toBeDisabled()
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(onProcess).not.toHaveBeenCalled()
