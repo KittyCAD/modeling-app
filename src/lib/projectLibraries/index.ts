@@ -1,4 +1,5 @@
 import { PROJECT_FOLDER } from '@src/lib/constants'
+import type { Project } from '@src/lib/project'
 import { hashString } from '@src/lib/stringUtils'
 import { isArray } from '@src/lib/utils'
 
@@ -11,6 +12,19 @@ export const PERSONAL_CLOUD_PROJECT_LIBRARY_TITLE = 'Personal Cloud'
 export const CLOUD_PROJECT_LIBRARY_TYPE = 'cloud'
 export const LEGACY_PERSONAL_CLOUD_PROJECT_LIBRARY_PATH = '/personal'
 export const DEFAULT_PERSONAL_CLOUD_PROJECT_LIBRARY_LOCAL_PATH = `/documents/${PROJECT_FOLDER}`
+
+export function shouldHideEmptyProject(
+  project: Project,
+  canReadWriteProjectDirectory: boolean
+) {
+  return (
+    project.kcl_file_count === 0 &&
+    !project.title &&
+    !project.projectId &&
+    project.readWriteAccess &&
+    canReadWriteProjectDirectory
+  )
+}
 
 export function getProjectLibrarySummaryDescription(
   library: Pick<ProjectLibrary, 'path' | 'type' | 'presentation'>
