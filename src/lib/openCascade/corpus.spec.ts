@@ -2231,3 +2231,60 @@ it('keeps the polynomial loft rims on the requested circles', async () => {
       expect(Math.hypot(p.x, p.z) * 1000).toBeCloseTo(2, 3)
   }
 })
+
+it.each([true, false])(
+  'aligns the sweep section to a horizontal path with translateProfileToPath = %s',
+  async (translate) => {
+    const result = await modelGeometry(`@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+r = region(segments = [profile.c])
+path = sketch(on = XY) {
+  rail = line(start = [5mm, 7mm], end = [15mm, 7mm])
+}
+body = sweep(r, path = [path.rail], translateProfileToPath = ${translate}, orientProfilePerpendicular = true)`)
+    expect(result.volume).toBeCloseTo(40 * Math.PI)
+    expect(postCenters(result)).toEqual(
+      expect.arrayContaining(
+        translate
+          ? [
+              [5, 7, 0],
+              [15, 7, 0],
+            ]
+          : [
+              [0, 0, 0],
+              [10, 0, 0],
+            ]
+      )
+    )
+    expectClosedTopology(result, 3, 2)
+  }
+)
+
+it.skipIf(!corpus)(
+  'sweeps the legacy ladder rails around both bends with pickable section joints',
+  async () => {
+    const code = await readFile(
+      path.join(
+        corpus!,
+        'corpus/modeling-app-sketch-v1-samples/marine-ladder/main.kcl'
+      ),
+      'utf8'
+    )
+    const result = await modelGeometry(code.split('rails = translate')[0])
+    expect(result.volume).toBeCloseTo(
+      Math.PI * 15 ** 2 * (1775 + 225 * Math.PI + 225),
+      3
+    )
+    expectClosedTopology(result, 5, 4)
+    expect(postCenters(result)).toEqual(
+      expect.arrayContaining([
+        [0, 0, 0],
+        [0, 0, 1775],
+        [0, 450, 1775],
+        [0, 450, 1550],
+      ])
+    )
+  }
+)

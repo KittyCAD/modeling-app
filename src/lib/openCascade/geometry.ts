@@ -1,3 +1,4 @@
+import { sweepPlacement } from '@src/lib/openCascade/sweep'
 import { polynomialSection } from '@src/lib/openCascade/loft'
 import type { Matrix4 } from 'three'
 import type { Region } from '@src/lib/openCascade/regions'
@@ -431,6 +432,22 @@ export function buildBody(
         case 'sweep': {
           const path = sectionWire(sections[1])
           if (path instanceof Error) return path
+          if (
+            cmd.relative_to ||
+            cmd.translate_profile_to_path ||
+            cmd.orient_profile_perpendicular
+          ) {
+            const placement = sweepPlacement(
+              oc,
+              own,
+              cmd,
+              plane,
+              sections[1].plane,
+              path.edges[0]
+            )
+            if (placement instanceof Error) return placement
+            moveProfile(placement)
+          }
           return own(new oc.BRepOffsetAPI_MakePipe(path.boundary, source))
         }
       }

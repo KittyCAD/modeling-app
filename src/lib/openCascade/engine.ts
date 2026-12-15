@@ -258,14 +258,6 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         )
           return new Error('Unsupported OpenCascade extrusion options')
         if (
-          cmd.type === 'sweep' &&
-          (cmd.sectional ||
-            cmd.relative_to ||
-            cmd.translate_profile_to_path ||
-            cmd.orient_profile_perpendicular)
-        )
-          return new Error('Unsupported sweep alignment')
-        if (
           cmd.type === 'loft' &&
           (cmd.base_curve_index != null ||
             cmd.v_degree < 1 ||
