@@ -162,4 +162,21 @@ describe('unit testing engine connection', () => {
       expect(connection.pingIntervalId).toBeUndefined()
     }
   )
+
+  it('tears down the manager when the remote description is rejected', async () => {
+    const { connection } = createUnitTestConnection({})
+    connection.peerConnection = {
+      setRemoteDescription: vi.fn(() => Promise.reject(new Error('answer'))),
+    } as unknown as RTCPeerConnection
+    connection.sdpAnswer = { type: 'answer', sdp: '' }
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    await connection.initiateConnectionExclusive()
+
+    expect(connection.tearDownManager).toHaveBeenCalledExactlyOnceWith({
+      route: 'connection-attempt-failed',
+      initiatedBy: 'client',
+      reason: 'setRemoteDescription failed',
+    })
+  })
 })
