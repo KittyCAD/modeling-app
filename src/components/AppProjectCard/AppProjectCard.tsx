@@ -330,8 +330,23 @@ function AppProjectCard({
     <>
       {project.kclFileCount !== undefined && (
         <span className="px-2 text-chalkboard-60 text-xs">
-          <span data-testid="project-file-count">{project.kclFileCount}</span>{' '}
-          file{project.kclFileCount === 1 ? '' : 's'}{' '}
+          {project.source === 'local' &&
+          project.status === 'local' &&
+          !remoteProjectId &&
+          !project.cloudRelationshipId &&
+          !project.readWriteAccess &&
+          project.defaultFile === '' &&
+          project.kclFileCount === 0 &&
+          project.directoryCount === 0 ? (
+            'Check folder access'
+          ) : (
+            <>
+              <span data-testid="project-file-count">
+                {project.kclFileCount}
+              </span>{' '}
+              file{project.kclFileCount === 1 ? '' : 's'}{' '}
+            </>
+          )}
           {(project.directoryCount ?? 0) > 0 && (
             <>
               {'/ '}

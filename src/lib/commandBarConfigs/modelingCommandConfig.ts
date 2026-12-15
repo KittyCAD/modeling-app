@@ -489,7 +489,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             case 'gltf':
               return 'binary'
             case 'stl':
-              return 'ascii'
+              return 'binary'
             case 'ply':
               return 'ascii'
             default:
@@ -519,8 +519,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
               ]
             case 'stl':
               return [
-                { name: 'binary', isCurrent: false, value: 'binary' },
-                { name: 'ascii', isCurrent: true, value: 'ascii' },
+                { name: 'binary', isCurrent: true, value: 'binary' },
+                { name: 'ascii', isCurrent: false, value: 'ascii' },
               ]
             case 'ply':
               return [
