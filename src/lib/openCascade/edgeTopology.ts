@@ -68,7 +68,21 @@ export function createEdgeTopology(
     const extras = { KITTYCAD: { uuid: id } }
     const t: [number, number] = [curve.FirstParameter(), curve.LastParameter()]
     const geometry: [number, number] = [curves3D.length, 1]
-    if (curve.GetType() === oc.GeomAbs_CurveType.GeomAbs_Circle) {
+    const circleEdge = curve.GetType() === oc.GeomAbs_CurveType.GeomAbs_Circle
+    const closed = circleEdge && Math.abs(t[1] - t[0] - 2 * Math.PI) < 1e-8
+    let start = -1,
+      end = -1
+    if (!closed) {
+      const endpoints = own(
+        new oc.TopExp_Explorer(edge, oc.TopAbs_ShapeEnum.TopAbs_VERTEX)
+      )
+      for (; endpoints.More(); endpoints.Next()) {
+        const v = own(oc.TopoDS.Vertex(own(endpoints.Current())))
+        if (v.Orientation() === forward) start = vertexIndex(v)
+        else end = vertexIndex(v)
+      }
+    }
+    if (circleEdge) {
       const circle = own(curve.Circle())
       const frame = own(circle.Position())
       curves3D.push({
@@ -80,18 +94,13 @@ export function createEdgeTopology(
           radius: circle.Radius() * 0.001,
         },
       })
-      edges.push({ curve: geometry, t, closed: true, extras })
+      edges.push({
+        curve: geometry,
+        t,
+        ...(closed ? { closed: true } : { start, end }),
+        extras,
+      })
     } else {
-      const endpoints = own(
-        new oc.TopExp_Explorer(edge, oc.TopAbs_ShapeEnum.TopAbs_VERTEX)
-      )
-      let start = -1,
-        end = -1
-      for (; endpoints.More(); endpoints.Next()) {
-        const v = own(oc.TopoDS.Vertex(own(endpoints.Current())))
-        if (v.Orientation() === forward) start = vertexIndex(v)
-        else end = vertexIndex(v)
-      }
       curves3D.push({
         type: 'line',
         line: {
@@ -122,7 +131,8 @@ export function createEdgeTopology(
     for (; found.More(); found.Next()) {
       const edge = own(oc.TopoDS.Edge(own(found.Current())))
       // A seam appears twice on the periodic wall; only the two rims bound distinct faces.
-      if (oc.BRep_Tool.IsClosed(edge, face)) continue
+      if (oc.BRep_Tool.Degenerated(edge) || oc.BRep_Tool.IsClosed(edge, face))
+        continue
       const i = edgeIndex(edge)
       sides[i - firstEdge].push(id)
       uses.push([i, edge.Orientation() === forward ? 1 : -1])
@@ -149,6 +159,8 @@ export function createEdgeTopology(
   function finish() {
     const references = new Map<string, EdgeReference>()
     const ids = new Map<string, string>()
+    // Several open sheet boundaries may belong to the same face.
+    const occurrences = new Map<string, number>()
     edges.slice(firstEdge).forEach((edge, i) => {
       const uuid = edge.extras.KITTYCAD.uuid
       const reference: EdgeReference = {
@@ -156,6 +168,10 @@ export function createEdgeTopology(
         side_faces: sides[i],
         end_faces: [],
       }
+      const key = entityReferenceKey(reference)!
+      const count = occurrences.get(key) ?? 0
+      if (count) reference.index = count
+      occurrences.set(key, count + 1)
       references.set(uuid, reference)
       ids.set(entityReferenceKey(reference)!, uuid)
     })

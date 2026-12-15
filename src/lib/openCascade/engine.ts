@@ -1,26 +1,27 @@
 import { encode } from '@msgpack/msgpack'
 import type {
   ModelingCmd,
-  Point3d,
   WebSocketRequest,
   OkModelingCmdResponse,
 } from '@kittycad/lib'
 import type { OpenCascadeInstance } from 'replicad-opencascadejs'
 
 import {
-  buildPrism,
+  buildBody,
   type Profile,
+  type ProfilePoint,
+  type Section,
   type SketchPlane,
 } from '@src/lib/openCascade/geometry'
 
 type Contour = {
   segments: string[]
-  points: Point3d[]
+  points: ProfilePoint[]
   circle?: Extract<Profile, { type: 'circle' }>
   regionId?: string
 }
 function contourProfile(contour: Contour): Profile {
-  return contour.circle ?? { type: 'polygon', points: contour.points }
+  return contour.circle ?? { type: 'path', points: contour.points }
 }
 
 /** Each pen move begins a contour in the current sketch path. Coordinates are in modeling protocol units (mm). */
@@ -28,12 +29,9 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
   const planes = new Map<string, SketchPlane>()
   let sketchPlane: SketchPlane | undefined
   const paths = new Map<string, { plane: SketchPlane; contours: Contour[] }>()
-  const regions = new Map<
-    string,
-    { profile: Profile; plane: SketchPlane; curves: string[] }
-  >()
+  const regions = new Map<string, Section>()
   const hidden = new Set<string>()
-  let solid: Exclude<ReturnType<typeof buildPrism>, Error> | undefined
+  let solid: Exclude<ReturnType<typeof buildBody>, Error> | undefined
   function apply(id: string, cmd: ModelingCmd): OkModelingCmdResponse | Error {
     signal.throwIfAborted()
     // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- unimplemented commands return a diagnostic below
@@ -66,16 +64,25 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           return new Error('Unsupported OpenCascade contour')
         if (s.type === 'line' && !s.relative && s.end.z === 0) {
           contour.points.push(s.end)
-        } else if (
-          s.type === 'arc' &&
-          !s.relative &&
-          !contour.segments.length &&
-          s.radius > 0 &&
-          s.start.unit === 'radians' &&
-          s.end.unit === 'radians' &&
-          Math.abs(Math.abs(s.end.value - s.start.value) - 2 * Math.PI) < 1e-8
-        ) {
-          contour.circle = { type: 'circle', ...s.center, radius: s.radius }
+        } else if (s.type === 'arc' && !s.relative && s.radius > 0) {
+          const radians = (angle: typeof s.start) =>
+            angle.value * (angle.unit === 'degrees' ? Math.PI / 180 : 1)
+          const start = radians(s.start),
+            end = radians(s.end)
+          const span = end - start
+          if (
+            !contour.segments.length &&
+            Math.abs(Math.abs(span) - 2 * Math.PI) < 1e-8
+          ) {
+            contour.circle = { type: 'circle', ...s.center, radius: s.radius }
+          } else {
+            const point = (angle: number) => ({
+              x: s.center.x + s.radius * Math.cos(angle),
+              y: s.center.y + s.radius * Math.sin(angle),
+              z: 0,
+            })
+            contour.points.push({ ...point(end), via: point(start + span / 2) })
+          }
         } else
           return new Error(`Unsupported OpenCascade path segment: ${s.type}`)
         contour.segments.push(id)
@@ -108,32 +115,72 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           },
         }
       }
-      case 'extrude': {
-        const region = cmd.target && regions.get(cmd.target)
+      case 'extrude':
+      case 'revolve':
+      case 'loft':
+      case 'sweep': {
+        if (solid)
+          return new Error('Multiple OpenCascade bodies are not supported yet')
         if (
-          !region ||
-          cmd.distance === 0 ||
-          cmd.draft_angle ||
-          cmd.direction ||
-          cmd.direction_reference ||
-          cmd.target_reference ||
-          cmd.faces ||
-          (cmd.opposite && cmd.opposite !== 'None') ||
-          (cmd.body_type && cmd.body_type !== 'solid') ||
-          solid
+          cmd.type === 'extrude' &&
+          (!cmd.distance ||
+            cmd.draft_angle ||
+            cmd.direction ||
+            cmd.direction_reference ||
+            cmd.target_reference ||
+            cmd.faces)
         )
-          return new Error(
-            'OpenCascade currently supports one straight extrusion'
-          )
-        const result = buildPrism(
-          oc,
-          region.profile,
-          region.plane,
-          cmd.distance,
-          region.curves
+          return new Error('Unsupported OpenCascade extrusion options')
+        if (
+          (cmd.type === 'extrude' || cmd.type === 'revolve') &&
+          cmd.opposite &&
+          cmd.opposite !== 'None'
         )
+          return new Error('Unsupported opposite extent')
+        if (
+          cmd.type === 'sweep' &&
+          (cmd.sectional ||
+            cmd.relative_to ||
+            cmd.translate_profile_to_path ||
+            cmd.orient_profile_perpendicular)
+        )
+          return new Error('Unsupported sweep alignment')
+        if (
+          cmd.type === 'loft' &&
+          (cmd.bez_approximate_rational ||
+            cmd.base_curve_index != null ||
+            cmd.v_degree !== 2)
+        )
+          return new Error('Unsupported loft options')
+        const ids =
+          cmd.type === 'loft'
+            ? cmd.section_ids
+            : cmd.type === 'sweep'
+              ? [cmd.target, cmd.trajectory]
+              : [cmd.target]
+        const sections = []
+        for (const target of ids) {
+          if (!target) return new Error('Missing OpenCascade profile')
+          const region = regions.get(target)
+          if (region) {
+            sections.push(region)
+            continue
+          }
+          const path = paths.get(target)
+          if (!path || path.contours.length !== 1)
+            return new Error('Unsupported OpenCascade profile')
+          const contour = path.contours[0]
+          sections.push({
+            profile: contourProfile(contour),
+            plane: path.plane,
+            curves: contour.segments,
+          })
+        }
+        const result = buildBody(oc, sections, cmd)
         if (result instanceof Error) return result
         solid = result
+        if (cmd.type === 'loft')
+          return { type: cmd.type, data: { solid_id: id } }
         break
       }
       case 'solid3d_get_extrusion_face_info':

@@ -3,9 +3,11 @@ import { createEdgeTopology } from '@src/lib/openCascade/edgeTopology'
 import type { Point3d, ModelingCmd, ExtrusionFaceInfo } from '@kittycad/lib'
 import type { OpenCascadeInstance, TopoDS_Shape } from 'replicad-opencascadejs'
 
+// For arcs the intermediate point selects which side of the chord to follow.
+export type ProfilePoint = Point3d & { via?: Point3d }
 export type Profile =
   | { type: 'circle'; x: number; y: number; radius: number }
-  | { type: 'polygon'; points: Point3d[] }
+  | { type: 'path'; points: ProfilePoint[] }
 
 export type SketchPlane = Extract<ModelingCmd, { type: 'make_plane' }>
 type OwnHandle = <T extends { delete(): void }>(handle: T) => T
@@ -50,11 +52,11 @@ function tessellate(
     for (; faces.More(); faces.Next()) {
       const group = withHandles((own) => {
         const shape = own(faces.Current())
-        const info = topology.find((entry) => entry.shape.IsSame(shape))?.info
+        const info = topology.find(
+          (entry) => !entry.shape.IsNull() && entry.shape.IsSame(shape)
+        )?.info
         if (!info)
-          return new Error(
-            'Extrusion face missing from OpenCascade prism history'
-          )
+          return new Error('Face missing from OpenCascade operation history')
         const first = indices.length
         const face = own(oc.TopoDS.Face(shape))
         const location = own(new oc.TopLoc_Location())
@@ -99,12 +101,14 @@ function tessellate(
             : undefined
         const frame = cylinder
           ? own(cylinder.Position())
-          : own(own(adaptor.Plane()).Position())
+          : adaptor.GetType() === oc.GeomAbs_SurfaceType.GeomAbs_Plane
+            ? own(own(adaptor.Plane()).Position())
+            : undefined
         const vector = (
           v: { X(): number; Y(): number; Z(): number },
           scale: number
         ) => [v.X() * scale, v.Z() * scale, -v.Y() * scale]
-        const axes = {
+        const axes = frame && {
           origin: vector(own(frame.Location()), 0.001),
           xAxis: vector(own(frame.XDirection()), 1),
           yAxis: vector(own(frame.YDirection()), 1),
@@ -114,7 +118,9 @@ function tessellate(
               type: 'cylinder',
               cylinder: { ...axes, radius: cylinder.Radius() * 0.001 },
             }
-          : { type: 'plane', plane: axes }
+          : axes
+            ? { type: 'plane', plane: axes }
+            : undefined
         const loops = boundaries.faceLoops(face, info.face_id)
         if (loops instanceof Error) return loops
         return {
@@ -172,69 +178,163 @@ export function buildProfileWire(
   } else {
     const points = profile.points.map((p) => worldPoint(p.x, p.y))
     for (let i = 1; i < points.length; i++) {
-      const edge = own(new oc.BRepBuilderAPI_MakeEdge(points[i - 1], points[i]))
+      const via = profile.points[i].via
+      const edge = via
+        ? own(
+            new oc.BRepBuilderAPI_MakeEdge(
+              own(
+                own(
+                  new oc.GC_MakeArcOfCircle(
+                    points[i - 1],
+                    worldPoint(via.x, via.y),
+                    points[i]
+                  )
+                ).Value()
+              )
+            )
+          )
+        : own(new oc.BRepBuilderAPI_MakeEdge(points[i - 1], points[i]))
+      if (!edge.IsDone()) return new Error('Invalid OpenCascade edge')
       const segment = own(edge.Edge())
       wire.Add(segment)
       if (!wire.IsDone()) return new Error('Disconnected OpenCascade profile')
-      // MakeWire may copy the edge to join its vertices. Prism history
+      // MakeWire may copy the edge to join its vertices. Operation history
       // identifies the edge that was added to the wire.
       edges.push(own(wire.Edge()))
     }
   }
+  if (!wire.IsDone()) return new Error('Empty OpenCascade profile')
   const boundary = own(wire.Wire())
   return { normal, boundary, edges }
 }
 
-export function buildPrism(
+export type Section = { profile: Profile; plane: SketchPlane; curves: string[] }
+type Operation = Extract<
+  ModelingCmd,
+  { type: 'extrude' | 'revolve' | 'loft' | 'sweep' }
+>
+
+export function buildBody(
   oc: OpenCascadeInstance,
-  profile: Profile,
-  plane: SketchPlane,
-  distance: number,
-  curves: string[]
+  sections: Section[],
+  cmd: Operation
 ) {
   return withHandles((own) => {
+    if (!sections.length || (cmd.type === 'loft' && sections.length < 2))
+      return new Error('Missing OpenCascade section')
+    const { profile, plane, curves } = sections[0]
     const profileWire = buildProfileWire(oc, own, profile, plane)
     if (profileWire instanceof Error) return profileWire
     const { normal, boundary, edges } = profileWire
-    if (!boundary.Closed())
-      return new Error('OpenCascade requires a closed profile')
-    const face = own(own(new oc.BRepBuilderAPI_MakeFace(boundary, true)).Face())
-    if (!own(new oc.BRepCheck_Analyzer(face)).IsValid())
+    const surface = cmd.body_type === 'surface'
+    if (!surface && !boundary.Closed())
+      return new Error('OpenCascade requires a closed solid profile')
+    const face = surface
+      ? undefined
+      : own(new oc.BRepBuilderAPI_MakeFace(boundary, true))
+    if (face && !face.IsDone()) return new Error('Invalid OpenCascade face')
+    const source = face ? own(face.Face()) : boundary
+    if (!own(new oc.BRepCheck_Analyzer(source)).IsValid())
       return new Error('Invalid OpenCascade profile')
-    const direction = own(
-      new oc.gp_Vec(
-        normal.X() * distance,
-        normal.Y() * distance,
-        normal.Z() * distance
-      )
-    )
-    const prism = own(new oc.BRepPrimAPI_MakePrism(face, direction))
-    const solid = own(prism.Shape())
+    function construct() {
+      switch (cmd.type) {
+        case 'extrude': {
+          const d = cmd.distance
+          const direction = own(
+            new oc.gp_Vec(normal.X() * d, normal.Y() * d, normal.Z() * d)
+          )
+          return own(new oc.BRepPrimAPI_MakePrism(source, direction))
+        }
+        case 'revolve': {
+          const world = (v: Point3d, origin: boolean) =>
+            (['x', 'y', 'z'] as const).map((k) =>
+              cmd.axis_is_2d
+                ? (origin ? plane.origin[k] : 0) +
+                  plane.x_axis[k] * v.x +
+                  plane.y_axis[k] * v.y
+                : v[k]
+            )
+          const [x, y, z] = world(cmd.origin, true)
+          const [a, b, c] = world(cmd.axis, false)
+          const axis = own(
+            new oc.gp_Ax1(
+              own(new oc.gp_Pnt(x, y, z)),
+              own(new oc.gp_Dir(a, b, c))
+            )
+          )
+          const radians =
+            cmd.angle.value * (cmd.angle.unit === 'degrees' ? Math.PI / 180 : 1)
+          return own(new oc.BRepPrimAPI_MakeRevol(source, axis, radians))
+        }
+        case 'loft': {
+          const loft = own(
+            new oc.BRepOffsetAPI_ThruSections(!surface, false, cmd.tolerance)
+          )
+          loft.AddWire(boundary)
+          for (const section of sections.slice(1)) {
+            const next = buildProfileWire(
+              oc,
+              own,
+              section.profile,
+              section.plane
+            )
+            if (next instanceof Error) return next
+            loft.AddWire(next.boundary)
+          }
+          loft.Build()
+          return loft
+        }
+        case 'sweep': {
+          const path = buildProfileWire(
+            oc,
+            own,
+            sections[1].profile,
+            sections[1].plane
+          )
+          if (path instanceof Error) return path
+          return own(new oc.BRepOffsetAPI_MakePipe(path.boundary, source))
+        }
+      }
+    }
+    const builder = construct()
+    if (builder instanceof Error) return builder
+    if (!builder.IsDone())
+      return new Error('OpenCascade could not construct the requested body')
+    const solid = own(builder.Shape())
+    if (solid.IsNull() || !own(new oc.BRepCheck_Analyzer(solid)).IsValid())
+      return new Error('Invalid OpenCascade body')
     const properties = own(new oc.GProp_GProps())
-    oc.BRepGProp.VolumeProperties(solid, properties, true, false, false)
+    if (!surface)
+      oc.BRepGProp.VolumeProperties(solid, properties, true, false, false)
     const topology = [
       {
-        shape: own(prism.FirstShape()),
+        shape: own(builder.FirstShape()),
         info: { cap: 'bottom' as const, face_id: crypto.randomUUID() },
       },
       {
-        shape: own(prism.LastShape()),
+        shape: own(builder.LastShape()),
         info: { cap: 'top' as const, face_id: crypto.randomUUID() },
       },
     ]
-    const walls = edges.map((edge, i) => ({
-      shape: own(own(prism.Generated(edge)).First()),
-      info: {
-        cap: 'none' as const,
-        curve_id: curves[i],
-        face_id: crypto.randomUUID(),
-      },
-    }))
+    const walls = edges.flatMap((edge, i) => {
+      const generated = own(builder.Generated(edge))
+      if (generated.IsEmpty()) return []
+      return [
+        {
+          shape: own(generated.First()),
+          info: {
+            cap: 'none' as const,
+            curve_id: curves[i],
+            face_id: crypto.randomUUID(),
+          },
+        },
+      ]
+    })
     const mesh = tessellate(
       oc,
       solid,
       edges.map((edge, i) => ({
-        shape: own(prism.FirstShape(edge)),
+        shape: edge,
         id: curves[i],
       })),
       [...topology, ...walls]
@@ -248,24 +348,35 @@ export function buildPrism(
       )
       return uuid ? { edge_id: uuid, faces: [a, b] } : undefined
     }
-    const adjacency = walls.map(({ info }, i) => {
-      const wall = info.face_id
-      return {
-        original_info: edgeBetween(wall, topology[0].info.face_id),
-        opposite_info: edgeBetween(wall, topology[1].info.face_id),
-        adjacent_info:
-          walls.length > 1
-            ? edgeBetween(wall, walls[(i + 1) % walls.length].info.face_id)
-            : undefined,
-        previous_adjacent_info:
-          walls.length > 1
-            ? edgeBetween(
-                wall,
-                walls[(i + walls.length - 1) % walls.length].info.face_id
-              )
-            : undefined,
-      }
-    })
-    return { volume: Math.abs(properties.Mass()), mesh, adjacency }
+    const adjacency =
+      surface || cmd.type !== 'extrude'
+        ? []
+        : walls.map(({ info }, i) => {
+            const wall = info.face_id
+            return {
+              original_info: edgeBetween(wall, topology[0].info.face_id),
+              opposite_info: edgeBetween(wall, topology[1].info.face_id),
+              adjacent_info:
+                walls.length > 1
+                  ? edgeBetween(
+                      wall,
+                      walls[(i + 1) % walls.length].info.face_id
+                    )
+                  : undefined,
+              previous_adjacent_info:
+                walls.length > 1
+                  ? edgeBetween(
+                      wall,
+                      walls[(i + walls.length - 1) % walls.length].info.face_id
+                    )
+                  : undefined,
+            }
+          })
+    return {
+      volume: surface ? undefined : Math.abs(properties.Mass()),
+      surface,
+      mesh,
+      adjacency,
+    }
   })
 }

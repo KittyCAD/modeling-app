@@ -1,11 +1,11 @@
 import type { exportSketches } from '@src/lib/openCascade/sketchExport'
-import type { buildPrism } from '@src/lib/openCascade/geometry'
+import type { buildBody } from '@src/lib/openCascade/geometry'
 
-type Prism = Exclude<ReturnType<typeof buildPrism>, Error>
+type Body = Exclude<ReturnType<typeof buildBody>, Error>
 
 /** One mesh per solid and one indexed primitive per topological face, as in Zoo's visual export. */
 export function exportModelGlb(
-  solid: Prism | undefined,
+  solid: Body | undefined,
   sketch: Exclude<ReturnType<typeof exportSketches>, Error>
 ) {
   const brep = 'KITTYCAD_boundary_representation'
@@ -60,6 +60,7 @@ export function exportModelGlb(
     },
     materials: [
       {
+        doubleSided: solid.surface,
         pbrMetallicRoughness: {
           baseColorFactor: [0.72, 0.72, 0.72, 1],
           metallicFactor: 0,

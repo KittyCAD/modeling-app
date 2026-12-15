@@ -28,7 +28,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { getBodyEdges } from '@src/clientSideScene/localRenderer/EdgeRenderer'
 import { sampleEdge } from '@src/clientSideScene/localRenderer/sampleEdge'
 import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
-import { Mesh, Vector3, Raycaster } from 'three'
+import { DoubleSide, Mesh, Vector3, Raycaster } from 'three'
 import { assignFaceUuids } from '@src/clientSideScene/localRenderer/LocalRenderer'
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 import { loadOpenCascade } from '@src/lib/openCascade/load'
@@ -368,4 +368,159 @@ it.skipIf(!corpus).each([
     }
   },
   30000
+)
+
+async function modelGeometry(code: string) {
+  const src = '/main.kcl'
+  const result = await executeWithOpenCascade(
+    { src, files: new Map([[src, new TextEncoder().encode(code)]]) },
+    loadAndInitialiseWasmInstance('rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm'),
+    await loadOpenCascade(),
+    jsAppSettings(createTestSettings().current.peek()),
+    new AbortController().signal
+  )
+  if (result instanceof Error) throw result
+  const gltf = (await new GLTFLoader().parseAsync(
+    result.glb.buffer,
+    ''
+  )) as KITTYCAD_GLTF
+  assignFaceUuids(gltf)
+  const faces: Mesh[] = []
+  gltf.scene.traverse((o) => {
+    if (o instanceof Mesh) faces.push(o)
+  })
+  expect(faces.length).toBeGreaterThan(0)
+  for (const face of faces) {
+    expect(face.geometry.index!.count).toBeGreaterThan(0)
+    expect(result.references.get(face.userData.faceUuid)).toMatchObject({
+      type: 'face',
+    })
+  }
+  for (const { uuid } of getBodyEdges(gltf)) {
+    const ref = result.references.get(uuid!)!
+    expect(result.edgeIds.get(entityReferenceKey(ref)!)).toBe(uuid)
+  }
+  return { faces, volume: result.volume }
+}
+
+it.skipIf(!corpus).each([
+  { model: 'sphere', volume: (4 * Math.PI * 125) / 3, faces: 1 },
+  { model: 'cone', volume: (Math.PI * 250) / 3, faces: 2 },
+])(
+  'revolves the corpus $model around its sketch axis',
+  async ({ model, volume, faces }) => {
+    const code = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples', model, 'main.kcl'),
+      'utf8'
+    )
+    const result = await modelGeometry(code)
+    expect(result.volume).toBeCloseTo(volume)
+    expect(result.faces).toHaveLength(faces)
+  }
+)
+
+it.each([
+  {
+    name: 'surface extrusion',
+    code: `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  seg = line(start = [0mm, 0mm], end = [10mm, 0mm])
+}
+sheet = extrude(profile.seg, length = 5mm, bodyType = SURFACE)`,
+    volume: undefined,
+    faceCount: 1,
+  },
+  {
+    name: 'revolve',
+    code: `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  c = circle(center = [10mm, 0mm], start = [12mm, 0mm])
+}
+r = region(segments = [profile.c])
+body = revolve(r, axis = Y)`,
+    volume: 80 * Math.PI ** 2,
+    faceCount: 1,
+  },
+  {
+    name: 'loft',
+    code: `@settings(kclVersion = 3.0)
+
+lower = sketch(on = XY) {
+  edge = circle(start = [30mm, 0mm], center = [20mm, 0mm])
+}
+upper = sketch(on = offsetPlane(XY, offset = 20mm)) {
+  edge = circle(start = [28mm, 0mm], center = [20mm, 0mm])
+}
+lowerRegion = region(segments = [lower.edge])
+upperRegion = region(segments = [upper.edge])
+lofted = loft([lowerRegion, upperRegion], tagStart = $startCap)`,
+    volume: (Math.PI * 20 * 244) / 3,
+    faceCount: 3,
+  },
+  {
+    name: 'sweep',
+    code: `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+r = region(segments = [profile.c])
+spine = sketch(on = XZ) {
+  seg = line(start = [0mm, 0mm], end = [0mm, 10mm])
+}
+body = sweep(r, path = [spine.seg])`,
+    volume: 40 * Math.PI,
+    faceCount: 3,
+  },
+  {
+    name: 'surface revolve',
+    code: `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  c = circle(center = [10mm, 0mm], start = [12mm, 0mm])
+}
+r = region(segments = [profile.c])
+body = revolve(r, axis = Y, bodyType = SURFACE)`,
+    volume: undefined,
+    faceCount: 1,
+  },
+  {
+    name: 'surface loft',
+    code: `@settings(kclVersion = 3.0)
+
+lower = sketch(on = XY) {
+  edge = circle(start = [30mm, 0mm], center = [20mm, 0mm])
+}
+upper = sketch(on = offsetPlane(XY, offset = 20mm)) {
+  edge = circle(start = [28mm, 0mm], center = [20mm, 0mm])
+}
+lowerRegion = region(segments = [lower.edge])
+upperRegion = region(segments = [upper.edge])
+lofted = loft([lowerRegion, upperRegion], bodyType = SURFACE)`,
+    volume: undefined,
+    faceCount: 1,
+  },
+  {
+    name: 'surface sweep',
+    code: `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+r = region(segments = [profile.c])
+spine = sketch(on = XZ) {
+  seg = line(start = [0mm, 0mm], end = [0mm, 10mm])
+}
+body = sweep(r, path = [spine.seg], bodyType = SURFACE)`,
+    volume: undefined,
+    faceCount: 1,
+  },
+])(
+  'exports $name geometry through the Modeling GLB loader',
+  async ({ code, volume, faceCount }) => {
+    const result = await modelGeometry(code)
+    expect(result.faces).toHaveLength(faceCount)
+    if (volume === undefined) {
+      expect(result.volume).toBeUndefined()
+      for (const face of result.faces)
+        expect(face.material).toMatchObject({ side: DoubleSide })
+    } else expect(result.volume).toBeCloseTo(volume)
+  }
 )
