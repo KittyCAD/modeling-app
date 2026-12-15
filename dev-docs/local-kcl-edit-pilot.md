@@ -17,7 +17,7 @@ Fillet, Shell, or Extrude codemods on behalf of the model.
 
 In a preview or Desktop development build, Studio starts loading the model
 after sign-in, before the first local prompt. The Zookeeper panel shows
-preparation progress and `Mini ready` when Wllama has loaded it. An unprefixed
+`Mini ready` when Wllama has loaded it. An unprefixed
 candidate goes to Zookeeper until the model is ready; a forced `mini:` prompt
 waits for readiness. This moves the wait away from the first local request,
 but a fresh browser still needs to download the ~1.12 GB base model from
