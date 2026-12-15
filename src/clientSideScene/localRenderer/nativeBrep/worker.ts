@@ -1,4 +1,4 @@
-import type { NativeBrepSceneSnapshot, NativeBrepSnapshot } from '@kittycad/lib'
+import type { NativeBrepSceneSnapshot, NativeBrepSnapshot } from './snapshot'
 import init, {
   tessellate_snapshot,
 } from '@rust/display-tessellation/pkg/display_tessellation.js'
@@ -8,7 +8,7 @@ import type {
   TessellationResponse,
 } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
 
-type RhinoReader = { readPreview(bytes: Uint8Array): string }
+type RhinoReader = { readPreview(bytes: Uint8Array): string | Error }
 let rhinoReader: Promise<RhinoReader> | undefined
 
 async function readRhinoPreview(bytes: Uint8Array): Promise<unknown> {
@@ -17,7 +17,9 @@ async function readRhinoPreview(bytes: Uint8Array): Promise<unknown> {
     ({ default: initialize }) => initialize()
   )
   const reader = await rhinoReader
-  return JSON.parse(reader.readPreview(bytes))
+  const result = reader.readPreview(bytes)
+  if (typeof result !== 'string') throw result
+  return JSON.parse(result)
 }
 
 const initialized = init({ module_or_path: wasmUrl }).then(

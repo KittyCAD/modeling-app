@@ -193,5 +193,11 @@ std::string readPreview(emscripten::val bytes) {
 
 EMSCRIPTEN_BINDINGS(preview_reader) {
     ON::Begin();
-    emscripten::function("readPreview", &readPreview);
+    emscripten::function("readPreview", +[](emscripten::val bytes) {
+        try {
+            return emscripten::val(readPreview(bytes));
+        } catch (const std::exception& e) {
+            return emscripten::val::global("Error").new_(std::string(e.what()));
+        }
+    });
 }

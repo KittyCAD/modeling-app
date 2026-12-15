@@ -31,6 +31,8 @@ runs:
       if: hashFiles('rust/display-tessellation/Cargo.toml') != ''
       shell: bash
       run: wasm-pack build rust/display-tessellation --release --target web --out-dir pkg -- --locked
+    - if: hashFiles('tools/preview-3dm/build.sh') != ''
+      uses: ./.github/actions/build-preview-reader
     - name: Record Wasm provenance and reject lockfile drift
       shell: bash
       run: node .performance-pipeline/e2e/performance/build-comparison.cjs wasm .
@@ -53,5 +55,14 @@ runs:
       with:
         name: prepared-display-tessellation-interaction-${{ inputs.variant }}
         path: rust/display-tessellation/pkg/display_tessellation*
+        if-no-files-found: error
+        retention-days: 7
+    - uses: actions/upload-artifact@v7
+      if: hashFiles('tools/preview-3dm/build.sh') != ''
+      with:
+        name: prepared-preview-reader-interaction-${{ inputs.variant }}
+        path: |
+          public/preview-rhino/reader.mjs
+          public/preview-rhino/reader.wasm
         if-no-files-found: error
         retention-days: 7
