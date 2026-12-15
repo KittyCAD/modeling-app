@@ -1,7 +1,6 @@
 import { inputs, observeService, observe } from '@src/registry/inputs'
 import type { Feature } from '@kittycad/lib'
 import type {
-  ActionLibrary,
   AreaLibrary,
   Layout,
   LayoutContribution,
@@ -32,10 +31,6 @@ export const layoutContract = contract({
   layoutService: service<LayoutService>('layout.service'),
   layoutAreaLibraryFacet: new Facet<Partial<AreaLibrary>, AreaLibrary>(
     'layout.areaLibrary',
-    (inputs) => Object.assign({}, ...inputs)
-  ),
-  layoutActionLibraryFacet: new Facet<Partial<ActionLibrary>, ActionLibrary>(
-    'layout.actionLibrary',
     (inputs) => Object.assign({}, ...inputs)
   ),
   layoutPaneToolbarsFacet: new Facet<
@@ -75,7 +70,6 @@ export const layoutContract = contract({
 export const {
   layoutService,
   layoutAreaLibraryFacet,
-  layoutActionLibraryFacet,
   layoutPaneToolbarsFacet,
   layoutContributionsFacet,
   layoutUserFeatureTransformationsFacet,

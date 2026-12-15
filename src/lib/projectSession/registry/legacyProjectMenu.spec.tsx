@@ -1,3 +1,8 @@
+import {
+  keymapFacet,
+  matchKeymapKeystrokes,
+  MODE_MODELING_KEYMAP_SCOPE,
+} from '@src/registry/contracts/keymap'
 import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
@@ -128,6 +133,8 @@ async function createProjectMenu() {
     provide(commandSystemService, commands as unknown as CommandSystemService),
   ])
   return {
+    registry,
+    router,
     Menu: registry
       .get(appHeaderStartItemsFacet)
       .find((item) => item.id === 'project.menu')!.Component,
@@ -138,6 +145,36 @@ async function createProjectMenu() {
   }
 }
 describe('project explorer project menu', () => {
+  test('keeps Modeling shortcuts independent of panes and releases legacy import outside file routes', async () => {
+    const { registry, router, dispose } = await createProjectMenu()
+    try {
+      const match = (chord: string) =>
+        matchKeymapKeystrokes(
+          registry.get(keymapFacet),
+          [MODE_MODELING_KEYMAP_SCOPE],
+          [chord]
+        )
+      expect(match('ctrl+shift+e')).toMatchObject({
+        type: 'full',
+        item: { command: 'modeling:Export' },
+      })
+      expect(match('ctrl+shift+m')).toMatchObject({
+        type: 'full',
+        item: { command: 'modeling:Make' },
+      })
+      expect(match('mod+alt+l')).toMatchObject({
+        type: 'full',
+        item: { command: 'project.add-file' },
+      })
+      router.setLocation({
+        ...router.getLocation(),
+        pathname: '/project/another',
+      })
+      expect(match('mod+alt+l')).toEqual({ type: 'none' })
+    } finally {
+      await dispose()
+    }
+  })
   test('shows the contributed desktop app link on web', async () => {
     vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Chrome')
     const { Menu, dispose } = await createProjectMenu()

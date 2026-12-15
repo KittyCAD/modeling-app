@@ -3,15 +3,12 @@ import { LAYOUT_SAVE_THROTTLE } from '@src/lib/constants'
 import {
   DefaultLayoutToolbarID,
   defaultLayoutConfig,
-  exportModelAction,
-  exportProjectArchiveAction,
   featureTreePaneConfig,
   isDefaultLayoutPaneID,
   namedViewsPaneConfig,
 } from '@src/lib/layout/configs/default'
 import { parseLayoutInner } from '@src/lib/layout/parse'
 import type {
-  Action,
   Direction,
   Layout,
   LayoutContribution,
@@ -26,7 +23,7 @@ import type {
   Side,
   PaneOpenBehavior,
 } from '@src/lib/layout/types'
-import { ActionType, AreaType, LayoutType } from '@src/lib/layout/types'
+import { AreaType, LayoutType } from '@src/lib/layout/types'
 import { isErr } from '@src/lib/trap'
 import { capitaliseFC, isArray, throttle } from '@src/lib/utils'
 import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
@@ -334,22 +331,6 @@ function getInsertionIndex(
   return placement.position === 'start' ? 0 : ids.length
 }
 
-function actionExists(rootLayout: Layout, actionId: string): boolean {
-  if (
-    rootLayout.type === LayoutType.Panes &&
-    rootLayout.controlBar.type === 'standard' &&
-    rootLayout.controlBar.actions.some((action) => action.id === actionId)
-  ) {
-    return true
-  }
-
-  if ('children' in rootLayout && rootLayout.children) {
-    return rootLayout.children.some((child) => actionExists(child, actionId))
-  }
-
-  return false
-}
-
 function recomputePaneActiveState({
   paneLayout,
   activePaneIds,
@@ -406,63 +387,7 @@ export function applyLayoutContribution({
     paneOpenBehavior: PaneOpenBehavior
   }
 }): LayoutContributionResult {
-  if (contribution.kind === 'area') {
-    if (
-      findLayoutChildNode({ rootLayout, targetNodeId: contribution.pane.id })
-    ) {
-      return { applied: false, reason: 'already-present' }
-    }
-
-    const target = findLayoutChildNode({
-      rootLayout,
-      targetNodeId: contribution.placement.targetPaneId,
-    })
-
-    if (!target) {
-      return { applied: false, reason: 'target-not-found' }
-    }
-
-    if (target.type !== LayoutType.Panes) {
-      return { applied: false, reason: 'invalid-target' }
-    }
-
-    const activePaneIds = target.activeIndices
-      .map((activeIndex) => target.children[activeIndex]?.id)
-      .filter((id) => id !== undefined)
-    const sizeByPaneId = new Map(
-      target.activeIndices.map((activeIndex, sizeIndex) => [
-        target.children[activeIndex]?.id,
-        target.sizes[sizeIndex],
-      ])
-    )
-    const insertionIndex = getInsertionIndex(
-      target.children.map((child) => child.id),
-      contribution.placement
-    )
-
-    target.children.splice(
-      insertionIndex,
-      0,
-      structuredClone(contribution.pane)
-    )
-    recomputePaneActiveState({
-      paneLayout: target,
-      activePaneIds,
-      sizeByPaneId: new Map(
-        Array.from(sizeByPaneId.entries()).filter(
-          (entry): entry is [string, number] =>
-            entry[0] !== undefined && entry[1] !== undefined
-        )
-      ),
-      insertedPaneId: contribution.pane.id,
-      initiallyOpen: contribution.initiallyOpen ?? false,
-      paneOpenBehavior: config.paneOpenBehavior,
-    })
-
-    return { applied: true, reason: 'applied' }
-  }
-
-  if (actionExists(rootLayout, contribution.action.id)) {
+  if (findLayoutChildNode({ rootLayout, targetNodeId: contribution.pane.id })) {
     return { applied: false, reason: 'already-present' }
   }
 
@@ -475,25 +400,38 @@ export function applyLayoutContribution({
     return { applied: false, reason: 'target-not-found' }
   }
 
-  if (
-    target.type !== LayoutType.Panes ||
-    target.controlBar.type !== 'standard'
-  ) {
+  if (target.type !== LayoutType.Panes) {
     return { applied: false, reason: 'invalid-target' }
   }
 
-  const { actions } = target.controlBar
+  const activePaneIds = target.activeIndices
+    .map((activeIndex) => target.children[activeIndex]?.id)
+    .filter((id) => id !== undefined)
+  const sizeByPaneId = new Map(
+    target.activeIndices.map((activeIndex, sizeIndex) => [
+      target.children[activeIndex]?.id,
+      target.sizes[sizeIndex],
+    ])
+  )
   const insertionIndex = getInsertionIndex(
-    actions.map((action) => action.id),
+    target.children.map((child) => child.id),
     contribution.placement
   )
 
-  target.controlBar.actions = [...actions]
-  target.controlBar.actions.splice(
-    insertionIndex,
-    0,
-    structuredClone(contribution.action)
-  )
+  target.children.splice(insertionIndex, 0, structuredClone(contribution.pane))
+  recomputePaneActiveState({
+    paneLayout: target,
+    activePaneIds,
+    sizeByPaneId: new Map(
+      Array.from(sizeByPaneId.entries()).filter(
+        (entry): entry is [string, number] =>
+          entry[0] !== undefined && entry[1] !== undefined
+      )
+    ),
+    insertedPaneId: contribution.pane.id,
+    initiallyOpen: contribution.initiallyOpen ?? false,
+    paneOpenBehavior: config.paneOpenBehavior,
+  })
 
   return { applied: true, reason: 'applied' }
 }
@@ -1136,37 +1074,7 @@ function getLayoutMigrations(): LayoutMigrationMap {
       'v4',
       {
         newVersion: 'v5',
-        transformationSets: [
-          {
-            matcher: (layout) => layout.type === LayoutType.Panes,
-            transformations: [
-              (layout) => {
-                const { actions } = layout as { actions?: Action[] }
-                if (!isArray(actions)) return layout
-
-                const index = actions.findIndex(
-                  (action) => action?.actionType === ActionType.Export
-                )
-                const exportAction = actions[index]
-                if (!exportAction) return layout
-
-                exportAction.label = exportModelAction.label
-                exportAction.icon = exportModelAction.icon
-
-                if (
-                  !actions.some(
-                    (action) => action?.id === exportProjectArchiveAction.id
-                  )
-                ) {
-                  actions.splice(index + 1, 0, {
-                    ...exportProjectArchiveAction,
-                  })
-                }
-                return layout
-              },
-            ],
-          },
-        ],
+        transformationSets: [],
       },
     ],
     [
@@ -1183,9 +1091,7 @@ function getLayoutMigrations(): LayoutMigrationMap {
                   layout.side !== 'inline-end' ||
                   !isArray(layout.children) ||
                   layout.children.length !== 1 ||
-                  ('actions' in layout &&
-                    isArray(layout.actions) &&
-                    layout.actions.length > 0)
+                  layout.controlBar?.type === 'contributed'
                 ) {
                   return layout
                 }

@@ -1,8 +1,4 @@
-import { DefaultLayoutToolbarID } from '@src/lib/layout/configs/default'
-import {
-  layoutActionLibraryFacet,
-  layoutContributionsFacet,
-} from '@src/lib/layout/registry/contract'
+import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import {
   type CommandSystemService,
   commandSystemService,
@@ -10,7 +6,6 @@ import {
 } from '@src/registry/contracts/commands'
 import { settingsFacet } from '@src/registry/contracts/settings'
 import {
-  EXPORT_TO_SLICER_ACTION_TYPE,
   EXPORT_TO_SLICER_COMMAND_GROUP_ID,
   EXPORT_TO_SLICER_COMMAND_ID,
   EXPORT_TO_SLICER_COMMAND_NAME,
@@ -29,7 +24,7 @@ function createCommandSystemService(send: CommandSystemService['send']) {
 }
 
 describe('slicer plugin', () => {
-  it('registers a toggleable Export to Slicer command and toolbar action', async () => {
+  it('registers a toggleable Export to Slicer command and header button', async () => {
     const send = vi.fn()
     const commandSystemItem = [
       provide(commandSystemService, createCommandSystemService(send)),
@@ -49,8 +44,7 @@ describe('slicer plugin', () => {
     ).toBe(false)
 
     expect(registry.get(commandsFacet)).toEqual([])
-    expect(registry.get(layoutActionLibraryFacet)).toEqual({})
-    expect(registry.get(layoutContributionsFacet)).toEqual([])
+    expect(registry.get(appHeaderEndItemsFacet)).toEqual([])
 
     await toggle.enable()
 
@@ -75,40 +69,14 @@ describe('slicer plugin', () => {
     })
     expect(command.args?.slicer.valueSummary?.('cura')).toBe('UltiMaker Cura')
 
-    const actionLibrary = registry.get(layoutActionLibraryFacet)
-    expect(actionLibrary).toHaveProperty(EXPORT_TO_SLICER_ACTION_TYPE)
-    actionLibrary[EXPORT_TO_SLICER_ACTION_TYPE].execute()
-    expect(send).toHaveBeenCalledWith({
-      type: 'Find and select command',
-      data: {
-        name: EXPORT_TO_SLICER_COMMAND_NAME,
-        groupId: EXPORT_TO_SLICER_COMMAND_GROUP_ID,
-      },
-    })
-
-    expect(registry.get(layoutContributionsFacet)).toEqual([
-      expect.objectContaining({
-        id: 'slicer.left-toolbar.action',
-        kind: 'action',
-        action: expect.objectContaining({
-          id: 'export-to-slicer',
-          label: EXPORT_TO_SLICER_COMMAND_NAME,
-          icon: 'printer3d',
-          actionType: EXPORT_TO_SLICER_ACTION_TYPE,
-        }),
-        placement: {
-          targetPaneId: DefaultLayoutToolbarID.Left,
-          position: 'end',
-        },
-      }),
+    expect(registry.get(appHeaderEndItemsFacet)).toMatchObject([
+      { id: EXPORT_TO_SLICER_COMMAND_ID },
     ])
-
     await toggle.disable()
 
     expect(toggle.active.value).toBe(false)
     expect(registry.get(commandsFacet)).toEqual([])
-    expect(registry.get(layoutActionLibraryFacet)).toEqual({})
-    expect(registry.get(layoutContributionsFacet)).toEqual([])
+    expect(registry.get(appHeaderEndItemsFacet)).toEqual([])
     await registry.dispose()
   })
 })

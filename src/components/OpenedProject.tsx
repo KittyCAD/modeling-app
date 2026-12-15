@@ -1,3 +1,4 @@
+import { LegacyModelingHeader } from '@src/lib/projectSession/ModelingTools'
 import { useSignalEffect } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
@@ -25,7 +26,6 @@ import { useApp, useSingletons } from '@src/lib/boot'
 import { WASM_INIT_FAILED_TOAST_ID } from '@src/lib/constants'
 import { isDesktop } from '@src/lib/isDesktop'
 import { defaultLayout, LayoutRootNode } from '@src/lib/layout'
-import { useDefaultActionLibrary } from '@src/lib/layout/defaultActionLibrary'
 import { useDefaultAreaLibrary } from '@src/lib/layout/defaultAreaLibrary'
 import { PATHS } from '@src/lib/paths'
 import { maybeWriteToDisk } from '@src/lib/telemetry'
@@ -55,7 +55,6 @@ export function OpenedProject() {
   const { auth, billing, settings, layout, project, registry } = app
   const { kclManager } = useSingletons()
   const defaultAreaLibrary = useDefaultAreaLibrary()
-  const defaultActionLibrary = useDefaultActionLibrary()
   const { state: modelingState } = useModelingContext()
   useQueryParamEffects()
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
@@ -169,7 +168,9 @@ export function OpenedProject() {
     >
       <div className="relative flex flex-1 flex-col">
         <div className="relative flex items-center flex-col">
-          <LegacyAppHeader />
+          <LegacyModelingHeader.Provider value={true}>
+            <LegacyAppHeader />
+          </LegacyModelingHeader.Provider>
         </div>
         <ModalContainer enterTimeout={0} exitTimeout={0} />
         <section className="pointer-events-auto flex-1">
@@ -178,7 +179,6 @@ export function OpenedProject() {
             getLayout={layout.get}
             setLayout={layout.set}
             areaLibrary={defaultAreaLibrary}
-            actionLibrary={defaultActionLibrary}
             paneToolbars={registry.get(layoutPaneToolbarsFacet)}
             paneOpenBehavior={settingsValues.layout.paneOpenBehavior.current}
             showDebugPanel={settingsValues.debug.showPanel.current}

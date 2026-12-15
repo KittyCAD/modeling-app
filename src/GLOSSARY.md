@@ -72,7 +72,7 @@ A kind of Split Layout that lets users toggle which Layout elements are active w
 
 An element which contains a row of buttons that allow users to toggle the activity of Panes. It can be on the top, bottom, left, or right side of a Pane Layout.
 
-A Pane Layout selects either the standard control bar, which can include actions, or a control bar supplied by a plugin.
+A Pane Layout selects the standard control bar or one supplied by a plugin. Commands such as Add file to project and Export 3D model appear in the app header and stay available when the user closes a pane.
 
 **Related:** a tab strip is a related UI control. An editor tab selects a buffer, while a pane control bar toggles Layout elements. The [Tabs component](../packages/ui-components/src/components/Tabs/Tabs.tsx) provides tab-strip interaction.
 

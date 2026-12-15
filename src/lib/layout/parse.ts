@@ -1,7 +1,5 @@
 import { isCustomIconName } from '@src/components/CustomIcon'
 import type {
-  Action,
-  ActionTypeId,
   AreaTypeId,
   BaseLayout,
   Layout,
@@ -65,10 +63,6 @@ function validateLayoutType(l: string): l is LayoutType {
 function validateAreaType(a: unknown): a is AreaTypeId {
   return typeof a === 'string' && a.length > 0
 }
-function validateActionType(a: unknown): a is ActionTypeId {
-  return typeof a === 'string' && a.length > 0
-}
-
 /** Basic record (object) type narrowing */
 function isRecord(x: unknown): x is Record<string, unknown> {
   return typeof x === 'object' && x !== null
@@ -194,49 +188,6 @@ function validateSide(s: unknown): s is Side {
 }
 
 /**
- * Healable properties: `id`, `label`
- * Fatal: `actionType`, `icon`
- */
-export function parseAction(action: unknown): Action | Error {
-  if (!isRecord(action)) {
-    return new Error('Action is not object')
-  }
-
-  // Heal an invalid ID
-  const id = typeof action.id === 'string' ? action.id : crypto.randomUUID()
-
-  // Heal invalid label
-  const label =
-    typeof action.label === 'string' ? action.label : 'Unlabeled action'
-
-  // Invalid actionType is fatal
-  if (
-    !(
-      typeof action.actionType === 'string' &&
-      validateActionType(action.actionType)
-    )
-  ) {
-    return new Error(
-      `Action has ${action.actionType ? 'invalid' : 'missing'} type ${action.actionType ?? ''}. It will be dropped.`
-    )
-  }
-
-  // Having a missing or invalid icon is fatal
-  if (!(typeof action.icon === 'string' && isCustomIconName(action.icon))) {
-    return new Error(
-      `Action with ID $${action.id} is missing or invalid icon name. It will be dropped.`
-    )
-  }
-
-  return {
-    actionType: action.actionType,
-    icon: action.icon,
-    id,
-    label,
-  } satisfies Action
-}
-
-/**
  * Healable properties:
  *  - `children`: drop invalid children
  *  - `sizes`: fall back to even division
@@ -246,15 +197,12 @@ function parsePaneLayout(
   layout: Omit<BaseLayout, 'type'> &
     Partial<Omit<PaneLayout, 'type' | 'controlBar'>> & {
       controlBar?: unknown
-      actions?: unknown
     }
 ): PaneLayout | Error {
   // No children is fatal
   if (!isArray(layout.children)) {
     return new Error('Pane layout with no children, invalid')
   }
-
-  const { controlBar, actions: legacyActions, ...pane } = layout
 
   // Invalid side is healable, default to the inline-start (left in LTR)
   const side = validateSide(layout.side) ? layout.side : 'block-start'
@@ -311,9 +259,13 @@ function parsePaneLayout(
       : fallbackSizes
 
   return {
-    ...pane,
+    id: layout.id,
+    label: layout.label,
+    ...(typeof layout.onExpandSize === 'number'
+      ? { onExpandSize: layout.onExpandSize }
+      : {}),
     type: LayoutType.Panes,
-    controlBar: parsePaneControlBar(controlBar, legacyActions),
+    controlBar: parsePaneControlBar(layout.controlBar),
     activeIndices,
     children: newChildren,
     side,
@@ -322,10 +274,7 @@ function parsePaneLayout(
   } satisfies PaneLayout
 }
 
-function parsePaneControlBar(
-  controlBar: unknown,
-  legacyActions: unknown
-): PaneControlBar {
+function parsePaneControlBar(controlBar: unknown): PaneControlBar {
   if (
     isRecord(controlBar) &&
     controlBar.type === 'contributed' &&
@@ -335,20 +284,5 @@ function parsePaneControlBar(
     return { type: 'contributed', id: controlBar.id }
   }
 
-  const rawActions =
-    isRecord(controlBar) && controlBar.type === 'standard'
-      ? controlBar.actions
-      : legacyActions
-  const actions: Action[] = []
-  if (isArray(rawActions)) {
-    for (const action of rawActions) {
-      const parsed = parseAction(action)
-      if (isErr(parsed)) {
-        console.error(`ACTION PARSE ERROR ${parsed.message}`)
-      } else {
-        actions.push(parsed)
-      }
-    }
-  }
-  return { type: 'standard', actions }
+  return { type: 'standard' }
 }

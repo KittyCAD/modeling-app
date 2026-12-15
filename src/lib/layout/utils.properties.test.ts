@@ -1,6 +1,6 @@
 import type {
   Layout,
-  LayoutAreaContribution,
+  LayoutContribution,
   PaneLayout,
   PaneOpenBehavior,
   SplitLayout,
@@ -51,7 +51,7 @@ function makePanes(
     id,
     label: id,
     type: LayoutType.Panes,
-    controlBar: { type: 'standard', actions: [] },
+    controlBar: { type: 'standard' },
     side: 'inline-start',
     splitOrientation: 'block',
     activeIndices,
@@ -115,7 +115,7 @@ function expectValidPaneState(panes: PaneLayout) {
 function contributionAt(
   index: number,
   initiallyOpen: boolean
-): LayoutAreaContribution {
+): LayoutContribution {
   return {
     id: 'contribution',
     kind: 'area',

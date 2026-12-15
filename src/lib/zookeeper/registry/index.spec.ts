@@ -45,7 +45,7 @@ function zookeeperPaneLayout(activeIndices: number[] = [0]) {
     id: DefaultLayoutToolbarID.Right,
     label: DefaultLayoutToolbarID.Right,
     type: LayoutType.Panes,
-    controlBar: { type: 'standard', actions: [] },
+    controlBar: { type: 'standard' },
     side: 'inline-end',
     activeIndices,
     sizes: [100],

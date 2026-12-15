@@ -1,15 +1,8 @@
 import {
   DefaultLayoutPaneID,
   DefaultLayoutToolbarID,
-  exportModelAction,
-  exportProjectArchiveAction,
 } from '@src/lib/layout/configs/default'
-import {
-  ActionType,
-  AreaType,
-  type Layout,
-  LayoutType,
-} from '@src/lib/layout/types'
+import { AreaType, type Layout, LayoutType } from '@src/lib/layout/types'
 
 /**
  * This predefined layout is meant for users to
@@ -69,25 +62,7 @@ export const zookeeperFocusConfig: Layout = {
           icon: 'logs',
         },
       ],
-      controlBar: {
-        type: 'standard',
-        actions: [
-          {
-            id: 'add-file-to-project',
-            label: 'Add file to project',
-            icon: 'importFile',
-            actionType: ActionType.AddFile,
-          },
-          exportModelAction,
-          exportProjectArchiveAction,
-          {
-            id: 'make',
-            label: 'Make part',
-            icon: 'printer3d',
-            actionType: ActionType.Make,
-          },
-        ],
-      },
+      controlBar: { type: 'standard' },
     },
     {
       id: 'modeling-scene',
@@ -100,7 +75,7 @@ export const zookeeperFocusConfig: Layout = {
       label: DefaultLayoutToolbarID.Right,
       type: LayoutType.Panes,
       side: 'inline-end',
-      controlBar: { type: 'standard', actions: [] },
+      controlBar: { type: 'standard' },
       activeIndices: [0],
       sizes: [100],
       splitOrientation: 'block',

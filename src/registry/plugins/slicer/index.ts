@@ -7,11 +7,12 @@ import type { Command } from '@src/lib/commandTypes'
 import { selectCommand } from '@src/lib/commandUtils'
 import { EngineConnectionStateType } from '@src/lib/engineConnection/utils'
 import { isDesktop } from '@src/lib/isDesktop'
-import { DefaultLayoutToolbarID } from '@src/lib/layout/configs/default'
+import { createElement, useContext } from 'react'
+import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import {
-  layoutActionLibraryFacet,
-  layoutContributionsFacet,
-} from '@src/lib/layout/registry/contract'
+  LegacyModelingHeader,
+  ModelingTool,
+} from '@src/lib/projectSession/ModelingTools'
 import {
   observations as commandsObservations,
   MODE_MODELING_COMMAND_SCOPE,
@@ -24,7 +25,6 @@ import {
 import { observations as projectSessionObservations } from '@src/registry/contracts/projectSession'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
 import {
-  EXPORT_TO_SLICER_ACTION_TYPE,
   EXPORT_TO_SLICER_COMMAND_GROUP_ID,
   EXPORT_TO_SLICER_COMMAND_ID,
   EXPORT_TO_SLICER_COMMAND_NAME,
@@ -36,12 +36,7 @@ import {
   SLICER_COMMAND_OPTIONS,
   type SlicerId,
 } from '@src/registry/plugins/slicer/slicerDefinitions'
-import {
-  factory as defineFactory,
-  contribute,
-  type InputOf,
-  type Factory,
-} from 'plankton'
+import { factory as defineFactory, contribute, type Factory } from 'plankton'
 type ExportToSlicerCommandArgs = {
   slicer: SlicerId
 }
@@ -117,13 +112,13 @@ function createExportToSlicerCommand({
     },
   }
 }
-const exportToSlicerSidebarItem: Factory = defineFactory({
+const exportToSlicerHeaderItem: Factory = defineFactory({
   dependencies: {
     commands: commandsObservations,
     projectSession: projectSessionObservations,
     fileOperations: fileOperationsObservations,
   },
-  key: 'slicer.left-toolbar.item',
+  key: 'slicer.header.item',
   create: ({
     commands: commandsInputs,
     projectSession: projectSessionInputs,
@@ -142,47 +137,32 @@ const exportToSlicerSidebarItem: Factory = defineFactory({
     const useExportToSlicerDisabled = createUseExportToSlicerDisabled({
       getKclManager,
     })
-    const _layoutActionLibraryContribution: InputOf<
-      typeof layoutActionLibraryFacet
-    > = {
-      [EXPORT_TO_SLICER_ACTION_TYPE]: {
-        useHidden: () => !isDesktop(),
-        useDisabled: useExportToSlicerDisabled,
-        execute: () => {
-          selectCommand(getCommandSystem(), {
-            name: EXPORT_TO_SLICER_COMMAND_NAME,
-            groupId: EXPORT_TO_SLICER_COMMAND_GROUP_ID,
-          })
-        },
-      },
-    } satisfies InputOf<typeof layoutActionLibraryFacet>
-    const _layoutContributionsContribution: InputOf<
-      typeof layoutContributionsFacet
-    > = {
-      id: 'slicer.left-toolbar.action',
-      kind: 'action',
-      action: {
+    function ExportToSlicer() {
+      const disabled = useExportToSlicerDisabled()
+      return createElement(ModelingTool, {
         id: 'export-to-slicer',
         label: EXPORT_TO_SLICER_COMMAND_NAME,
         icon: 'printer3d',
-        actionType: EXPORT_TO_SLICER_ACTION_TYPE,
-      },
-      placement: {
-        targetPaneId: DefaultLayoutToolbarID.Left,
-        position: 'end',
-      },
-    } satisfies InputOf<typeof layoutContributionsFacet>
+        disabled,
+        onClick: () =>
+          selectCommand(getCommandSystem(), {
+            name: EXPORT_TO_SLICER_COMMAND_NAME,
+            groupId: EXPORT_TO_SLICER_COMMAND_GROUP_ID,
+          }),
+      })
+    }
     return {
       items: [
         provideCommand(exportToSlicerCommand),
-        contribute(
-          layoutActionLibraryFacet,
-          () => _layoutActionLibraryContribution
-        ),
-        contribute(
-          layoutContributionsFacet,
-          () => _layoutContributionsContribution
-        ),
+        contribute(appHeaderEndItemsFacet, () => ({
+          id: EXPORT_TO_SLICER_COMMAND_ID,
+          order: 21,
+          Component: function SlicerHeaderItem() {
+            return useContext(LegacyModelingHeader) && isDesktop()
+              ? createElement(ExportToSlicer)
+              : null
+          },
+        })),
       ],
     }
   },
@@ -192,7 +172,7 @@ const slicer = createZdsPlugin({
   title: 'Slicer export',
   description:
     'Adds an Export to Slicer command that exports the current part as STL and opens it in the selected slicer.',
-  items: [exportToSlicerSidebarItem],
+  items: [exportToSlicerHeaderItem],
   defaultSetting: 'off',
 })
 export const order = 30

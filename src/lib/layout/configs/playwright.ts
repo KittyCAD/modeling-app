@@ -1,4 +1,3 @@
-import { exportModelAction } from '@src/lib/layout/configs/default'
 import type { Layout } from '@src/lib/layout/types'
 
 /**
@@ -100,24 +99,7 @@ export const playwrightLayoutConfig = {
           icon: 'namedView',
         },
       ],
-      controlBar: {
-        type: 'standard',
-        actions: [
-          {
-            id: 'add-file-to-project',
-            label: 'Add file to project',
-            icon: 'importFile',
-            actionType: 'addFileToProject',
-          },
-          exportModelAction,
-          {
-            id: 'make',
-            label: 'Make part',
-            icon: 'printer3d',
-            actionType: 'make',
-          },
-        ],
-      },
+      controlBar: { type: 'standard' },
     },
     {
       id: 'modeling-scene',

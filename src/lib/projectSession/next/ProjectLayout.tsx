@@ -2,7 +2,6 @@ import { builtInAreas } from '@src/lib/workspaces/registry/areas'
 import type {
   AreaContribution,
   AreaProps,
-  PaneControl,
 } from '@src/lib/workspaces/registry/contract'
 import { modeling, area, withFiles } from '@src/lib/workspaces/presets'
 import {
@@ -12,7 +11,6 @@ import {
 } from '@src/lib/workspaces/layout'
 import type { useWorkspace } from '@src/lib/workspaces/useWorkspace'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { ModelExportTarget } from '@src/lib/kcl/modeling/modelExportActions'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type {
@@ -21,13 +19,6 @@ import type {
 } from '@src/lib/editors/registry/contract'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
-import type { CommandSystemService } from '@src/registry/contracts/commands'
-import { selectCommand } from '@src/lib/commandUtils'
-import {
-  PROJECT_ARCHIVE_COMMAND,
-  PROJECT_IMPORT_COMMAND,
-} from '@src/lib/projectSession/registry/menuCommands'
-import { isDesktop } from '@src/lib/isDesktop'
 import { SceneConnectionPolicyContext } from '@src/lib/kcl/modeling/SceneConnectionPolicyContext'
 import { createSceneConnectionHandoff } from '@src/lib/kcl/scene/connectionHandoff'
 
@@ -64,25 +55,19 @@ export function useActiveAreaGroup(
 export function ProjectLayout({
   opening,
   areas,
-  controls,
   selected,
   active,
   editors,
   settings,
-  commands,
   files: Files,
-  modelExportTarget,
   projectLifetime,
 }: {
   opening: OpenProjectSession
   areas?: readonly AreaContribution[]
-  controls: readonly PaneControl[]
   selected?: ReturnType<typeof useWorkspace>
   active?: EditorAreaGroup
   editors: EditorsService
   settings: SettingsRegistryService
-  commands: CommandSystemService
-  modelExportTarget?: ModelExportTarget
   projectLifetime: AbortSignal
   files: React.ComponentType<AreaProps & ProjectPaneContext>
 }) {
@@ -135,39 +120,6 @@ export function ProjectLayout({
   useEffect(() => {
     if (reveal?.areaId === 'editors.code') openCode.current()
   }, [reveal])
-  function command(id: PaneControl['command']) {
-    switch (id) {
-      case 'import':
-        return {
-          execute: () => selectCommand(commands.actor, PROJECT_IMPORT_COMMAND),
-        }
-      case 'archive':
-        return {
-          execute: () => selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND),
-        }
-      case 'make':
-      case 'export': {
-        if (
-          id === 'make' &&
-          (!isDesktop() ||
-            !settings.current.value.app.machineApi.currentSignal.value)
-        )
-          return
-        const name = id === 'make' ? 'Make' : 'Export'
-        return {
-          disabled: modelExportTarget
-            ? (modelExportTarget.disabledReason(name) ?? undefined)
-            : 'Awaiting a connected Modeling Area',
-          execute: () => {
-            const command = modelExportTarget?.prepare(name)
-            if (!command) return
-            commands.send({ type: 'Open' })
-            commands.send({ type: 'Select command', data: { command } })
-          },
-        }
-      }
-    }
-  }
   return (
     <SceneConnectionPolicyContext.Provider value={connectionPolicy}>
       <WorkspaceHost
@@ -183,8 +135,6 @@ export function ProjectLayout({
           Files,
           editors,
         }}
-        controls={controls}
-        command={command}
         debug={showDebugPanel}
         toggle={(id) =>
           update(togglePane(layout, id, paneOpenBehavior === 'single'))

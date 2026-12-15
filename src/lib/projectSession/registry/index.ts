@@ -1,3 +1,4 @@
+import { ModelingHeaderTools } from '@src/lib/projectSession/next/ModelingHeaderTools'
 import {
   createProjectHistory,
   projectHistoryService,
@@ -105,6 +106,17 @@ export const createProjectSessionExtension = (
               id: 'project-session.menu',
               order: 0,
               Component: ProjectMenuHeaderItem,
+            })),
+            contribute(appHeaderEndItemsFacet, () => ({
+              id: 'project-session.modeling-tools',
+              order: 20,
+              Component: function ActiveModelingTools() {
+                useSignals()
+                const header = useContext(ProjectHeaderSessionContext)
+                return header && header.session === service.currentSession.value
+                  ? createElement(ModelingHeaderTools)
+                  : null
+              },
             })),
             provide(projectHistoryService, { forSession }),
             contribute(appHeaderEndItemsFacet, () => ({

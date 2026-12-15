@@ -3,7 +3,6 @@ import {
   workspaceTabsService,
   workspaceDefinitionsFacet,
   workspaceAreasFacet,
-  workspaceControlsFacet,
   navigationFacet,
 } from '@src/lib/workspaces/registry/contract'
 import { statusBarGlobalItemsFacet } from '@src/registry/contracts/statusBar'
@@ -45,7 +44,6 @@ export function projectShellInputs(registry: Registry) {
     router: computed(() => registry.required(routerService)),
     tabs: computed(() => registry.optional(workspaceTabsService)),
     workspaces: registry.observe(workspaceDefinitionsFacet),
-    controls: registry.observe(workspaceControlsFacet),
     areas: registry.observe(workspaceAreasFacet),
     navigation: registry.observe(navigationFacet),
     session: computed(

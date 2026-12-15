@@ -32,9 +32,6 @@ vi.mock('@src/lib/layout', async (original) => ({
 vi.mock('@src/lib/layout/defaultAreaLibrary', () => ({
   useDefaultAreaLibrary: () => ({}),
 }))
-vi.mock('@src/lib/layout/defaultActionLibrary', () => ({
-  useDefaultActionLibrary: () => ({}),
-}))
 vi.mock('@src/hooks/useEngineConnectionSubscriptions', () => ({
   useEngineConnectionSubscriptions: () => {},
 }))

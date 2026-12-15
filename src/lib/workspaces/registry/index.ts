@@ -17,7 +17,6 @@ import {
   WorkspacePicker,
 } from '@src/lib/workspaces/WorkspacePicker'
 import { builtInAreas } from '@src/lib/workspaces/registry/areas'
-import type { PaneControl } from '@src/lib/workspaces/registry/contract'
 import { contribute, factory, provide } from 'plankton'
 import {
   appHeaderStartItemsFacet,
@@ -25,12 +24,6 @@ import {
 } from '@src/lib/appHeader/registry/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { modeling, area, withFiles } from '@src/lib/workspaces/presets'
-import {
-  EXPORT_MODEL_LABEL,
-  EXPORT_MODEL_ICON,
-  EXPORT_PROJECT_ARCHIVE_LABEL,
-  EXPORT_PROJECT_ARCHIVE_ICON,
-} from '@src/lib/constants'
 import { lazy, createElement, Suspense, useContext } from 'react'
 import {
   createWorkspaceTabs,
@@ -38,7 +31,6 @@ import {
 } from '@src/lib/workspaces/tabs'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import {
-  workspaceControlsFacet,
   workspaceDefinitionsFacet,
   workspaceAreasFacet,
   workspaceTabsService,
@@ -49,32 +41,6 @@ const Tabs = lazy(async () => ({
   default: (await import('@src/lib/workspaces/WorkspaceTabs')).WorkspaceTabs,
 }))
 
-const controls: PaneControl[] = [
-  {
-    pane: 'left-toolbar',
-    label: 'Add file to project',
-    icon: 'importFile',
-    command: 'import',
-  },
-  {
-    pane: 'left-toolbar',
-    label: EXPORT_MODEL_LABEL,
-    icon: EXPORT_MODEL_ICON,
-    command: 'export',
-  },
-  {
-    pane: 'left-toolbar',
-    label: EXPORT_PROJECT_ARCHIVE_LABEL,
-    icon: EXPORT_PROJECT_ARCHIVE_ICON,
-    command: 'archive',
-  },
-  {
-    pane: 'left-toolbar',
-    label: 'Make part',
-    icon: 'printer3d',
-    command: 'make',
-  },
-]
 export const presets: WorkspaceCandidate[] = [
   {
     workspace: {
@@ -152,9 +118,6 @@ export default withProjectShellFeature(
       contribute(workspaceDefinitionsFacet, () => candidate)
     ),
     ...builtInAreas.map((area) => contribute(workspaceAreasFacet, () => area)),
-    ...controls.map((control) =>
-      contribute(workspaceControlsFacet, () => control)
-    ),
     contribute(navigationFacet, () => ({
       read: (url: URL) => ({
         file: url.searchParams.get('file'),

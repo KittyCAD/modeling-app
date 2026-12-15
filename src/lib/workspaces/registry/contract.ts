@@ -6,7 +6,6 @@ import type {
   projectWorkspaceHref,
 } from '@src/lib/workspaces/tabs'
 import type { ComponentType } from 'react'
-import type { CustomIconName } from '@src/components/CustomIcon'
 import type {
   EditorAreaContribution,
   EditorAreaGroup,
@@ -47,12 +46,6 @@ export type AreaContribution =
       label: string
       Component: ComponentType<GlobalAreaProps>
     }
-export type PaneControl = {
-  pane: string
-  label: string
-  icon: CustomIconName
-  command: 'import' | 'archive' | 'export' | 'make'
-}
 type Navigation = {
   read: (
     url: URL
@@ -60,16 +53,11 @@ type Navigation = {
   publish: typeof projectWorkspaceHref
 }
 export const {
-  workspaceControlsFacet,
   workspaceDefinitionsFacet,
   workspaceAreasFacet,
   workspaceTabsService,
   navigationFacet,
 } = contract({
-  workspaceControlsFacet: new Facet<PaneControl, readonly PaneControl[]>(
-    'workspaces.controls',
-    (values) => values
-  ),
   workspaceTabsService: service<
     ReturnType<typeof createWorkspaceTabs> & ReturnType<typeof createTabActions>
   >('workspaces.tabs'),

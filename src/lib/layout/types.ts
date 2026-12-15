@@ -49,30 +49,6 @@ export type AreaTypeDefinition = {
   Component: React.FC<AreaTypeComponentProps>
 }
 
-export enum ActionType {
-  Export = 'export',
-  ExportProjectArchive = 'exportProjectArchive',
-  AddFile = 'addFileToProject',
-  Make = 'make',
-  CommandBar = 'openCommandBar',
-  Share = 'share',
-}
-
-export type ActionTypeId = string
-export type ActionLibrary = Record<ActionTypeId, ActionTypeDefinition>
-
-export type ActionTypeDefinition = {
-  execute: () => void
-  label?: string
-  icon?: CustomIconName
-  /** A custom hook for the Action to detect if it should be enabled */
-  useDisabled?: () => string | undefined
-  shortcut?: string
-  /** Display a shortcut that is registered through the keymap. */
-  shortcutKeystrokes?: readonly string[]
-  useHidden?: () => boolean
-}
-
 export enum LayoutType {
   Splits = 'split',
   // @TODO: bring the tabs type back when we need it for file buffers, etc
@@ -108,10 +84,6 @@ export type SplitLayout = BaseLayout &
   WithOrientation & {
     type: LayoutType.Splits
   }
-export type Action = HasIdAndLabel &
-  WithIcon & {
-    actionType: ActionTypeId
-  }
 export type PaneChild = Layout & WithIcon
 export type PaneChildCssOverrides = Partial<{
   button: string
@@ -119,7 +91,7 @@ export type PaneChildCssOverrides = Partial<{
 }>
 
 export type PaneControlBar =
-  | { type: 'standard'; actions: Action[] }
+  | { type: 'standard' }
   | { type: 'contributed'; id: string }
 
 export type PaneLayout = BaseLayout &
@@ -152,24 +124,13 @@ export type LayoutContributionPlacement = {
   index?: number
 }
 
-export type LayoutAreaContribution = {
+export type LayoutContribution = {
   id: string
   kind: 'area'
   pane: PaneChild
   placement: LayoutContributionPlacement
   initiallyOpen?: boolean
 }
-
-export type LayoutActionContribution = {
-  id: string
-  kind: 'action'
-  action: Action
-  placement: LayoutContributionPlacement
-}
-
-export type LayoutContribution =
-  | LayoutAreaContribution
-  | LayoutActionContribution
 
 export type LayoutContributionResult = {
   applied: boolean

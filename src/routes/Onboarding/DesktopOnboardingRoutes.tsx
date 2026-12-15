@@ -612,9 +612,8 @@ function Imports() {
       <OnboardingCard>
         <h1 className="text-xl font-bold">Add file(s) to project</h1>
         <p className="my-4">
-          "Add file(s) to project" is available in the left sidebar. Use it to
-          bring files into your project, whether from the sample library or from
-          your local drive.
+          Choose Add file to project in the app header to bring in files from
+          the sample library or your local drive.
         </p>
         <h1 className="text-xl font-bold">Import parts</h1>
         <p className="my-4">
@@ -643,8 +642,8 @@ function Exports() {
       <OnboardingCard>
         <h1 className="text-xl font-bold">Exporting</h1>
         <p className="my-4">
-          You can export the current model by clicking the Export button in the
-          left sidebar. We support exporting to STEP, gLTF, STL, OBJ, and more.
+          Choose Export 3D model in the app header to save the current model as
+          STEP, glTF, STL, OBJ, or another supported format.
         </p>
         <OnboardingButtons
           currentSlug={thisOnboardingStatus}

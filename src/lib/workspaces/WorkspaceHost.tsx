@@ -23,7 +23,6 @@ import {
   workspaceTabsService,
   type AreaContext,
   type AreaContribution,
-  type PaneControl,
 } from '@src/lib/workspaces/registry/contract'
 import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 import { routerService } from '@src/registry/contracts/router'
@@ -39,10 +38,6 @@ import { workspaceTabId } from '@src/lib/workspaces/tabs'
 type Host = {
   context: AreaContext
   areas: readonly AreaContribution[]
-  controls?: readonly PaneControl[]
-  command?: (
-    command: PaneControl['command']
-  ) => { execute: () => void; disabled?: string } | undefined
   toggle?: (id: string) => void
   resize?: (id: string, sizes: number[]) => void
   debug?: boolean
@@ -122,27 +117,6 @@ function Rail({ host, node }: { host: Host; node: Panes }) {
             <CustomIcon name={child.icon} className="w-5 h-5" />
           </button>
         ))}
-      <div className="flex-1" />
-      {host.controls
-        ?.filter((control) => control.pane === node.id)
-        .map((control) => {
-          const action = host.command?.(control.command)
-          return (
-            action && (
-              <button
-                type="button"
-                key={control.command}
-                onClick={action.execute}
-                disabled={!!action.disabled}
-                title={action.disabled || control.label}
-                aria-label={control.label}
-                className="rounded p-1.5 hover:bg-3 disabled:opacity-40"
-              >
-                <CustomIcon name={control.icon} className="w-5 h-5" />
-              </button>
-            )
-          )
-        })}
     </div>
   )
 }

@@ -99,7 +99,14 @@ export function ProjectView({
       data-native-file-menu={nativeFileMenuCreated}
     >
       <ProjectHeaderSessionContext.Provider
-        value={{ session, activeEditor: active?.editor }}
+        value={{
+          session,
+          activeEditor: active?.editor,
+          commands,
+          modelExportTarget: model?.modelExportTarget?.value,
+          machineApiEnabled:
+            settings.current.value.app.machineApi.currentSignal.value,
+        }}
       >
         <WorkspaceSelectionContext.Provider value={selected}>
           <AppHeader items={inputs.header} appearance="project-shell" />
@@ -118,15 +125,12 @@ export function ProjectView({
             key={selected.tabId}
             opening={session}
             areas={inputs.areas.value}
-            controls={inputs.controls.value}
             selected={selected}
             projectLifetime={session.signal}
             active={active}
             editors={editors}
             settings={settings}
-            commands={commands}
             files={Files}
-            modelExportTarget={model?.modelExportTarget?.value}
           />
         </main>
       </ProjectConversationProvider>

@@ -74,17 +74,7 @@ const legacy: Layout = {
       splitOrientation: 'block',
       sizes: [100],
       activeIndices: [0],
-      controlBar: {
-        type: 'standard',
-        actions: [
-          {
-            id: 'export',
-            label: 'Export',
-            actionType: 'export',
-            icon: 'code',
-          },
-        ],
-      },
+      controlBar: { type: 'standard' },
       children: [
         {
           type: LayoutType.Simple,
@@ -113,7 +103,7 @@ function memory(initial: string | null = null) {
   }
 }
 describe('Workspace arrangements', () => {
-  it('preserves split ratios and open panes from v6 without carrying commands into a new Tab', () => {
+  it('preserves split ratios and open panes from a legacy layout in a new Tab', () => {
     fc.assert(
       fc.property(
         fc.integer({ min: 1, max: 99 }),
@@ -132,7 +122,6 @@ describe('Workspace arrangements', () => {
           const first = createArrangement(workspace, old, storage)
           const independent = createArrangement(workspace, undefined, storage)
           first.set(first.get())
-          expect(storage.getItem()).not.toContain('export')
           const reopened = createArrangement(workspace, undefined, storage)
           expect(reopened.get()).toEqual(first.get())
           expect(reopened.get()).toMatchObject({

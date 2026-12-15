@@ -1,14 +1,13 @@
 import { defaultLayoutConfig } from '@src/lib/layout/configs/default'
 import { testLayoutConfig } from '@src/lib/layout/configs/test'
-import { parseAction, parseLayoutInner } from '@src/lib/layout/parse'
+import { parseLayoutInner } from '@src/lib/layout/parse'
 import type {
-  Action,
   Layout,
   PaneLayout,
   SimpleLayout,
   SplitLayout,
 } from '@src/lib/layout/types'
-import { ActionType, AreaType, LayoutType } from '@src/lib/layout/types'
+import { AreaType, LayoutType } from '@src/lib/layout/types'
 import { describe, expect, it } from 'vitest'
 
 const validSimpleLayout = {
@@ -30,13 +29,6 @@ const validSplitLayout = {
   ],
 } satisfies SplitLayout
 
-const validAction = {
-  id: crypto.randomUUID(),
-  label: 'Test action',
-  icon: 'filePlus',
-  actionType: ActionType.AddFile,
-} satisfies Action
-
 const validPaneLayout = {
   type: LayoutType.Panes,
   id: 'test',
@@ -51,7 +43,7 @@ const validPaneLayout = {
     { ...validSimpleLayout, icon: 'code' },
     { ...validSimpleLayout, icon: 'logs' },
   ],
-  controlBar: { type: 'standard', actions: [structuredClone(validAction)] },
+  controlBar: { type: 'standard' },
 } satisfies PaneLayout
 
 describe('Layout utils', () => {
@@ -63,12 +55,18 @@ describe('Layout utils', () => {
       ).toHaveProperty('controlBar', controlBar)
     })
 
-    it('moves legacy actions into the standard pane control bar in order', () => {
-      const { controlBar: _controlBar, ...legacy } = validPaneLayout
-      const actions = [validAction, { ...validAction, id: 'another-action' }]
-      const parsed = parseLayoutInner({ ...legacy, actions })
-      expect(parsed).toHaveProperty('controlBar', { type: 'standard', actions })
-      expect(parsed).not.toHaveProperty('actions')
+    it('drops both older button formats while retaining the pane arrangement', () => {
+      const actions = [
+        { id: 'export', actionType: 'export', label: 'Export', icon: 'code' },
+      ]
+      for (const fields of [
+        { actions },
+        { controlBar: { type: 'standard', actions } },
+      ]) {
+        expect(
+          parseLayoutInner({ ...validPaneLayout, ...fields })
+        ).toStrictEqual(validPaneLayout)
+      }
     })
 
     it.each([undefined, 42, { type: 'contributed', id: ' ' }])(
@@ -76,7 +74,7 @@ describe('Layout utils', () => {
       (controlBar) => {
         expect(
           parseLayoutInner({ ...validPaneLayout, controlBar })
-        ).toHaveProperty('controlBar', { type: 'standard', actions: [] })
+        ).toHaveProperty('controlBar', { type: 'standard' })
       }
     )
 
@@ -162,45 +160,6 @@ describe('Layout utils', () => {
       })
     })
 
-    describe('actions', () => {
-      it('should parse valid action', () => {
-        // Nothing should be altered if the layout is valid
-        expect(parseAction(validAction)).toStrictEqual(validAction)
-      })
-
-      it('should parse extension actionType strings', () => {
-        const extensionAction = {
-          ...validAction,
-          actionType: 'myExtension.myAction',
-        } as unknown as Action
-
-        expect(parseAction(extensionAction)).toStrictEqual(extensionAction)
-      })
-
-      it('should heal a missing label', () => {
-        const { label: _, ...missingLabel } = structuredClone(validAction)
-
-        expect(parseAction(missingLabel)).toHaveProperty('label')
-      })
-
-      it('should heal a missing id', () => {
-        const { id: _, ...missingID } = structuredClone(validAction)
-
-        expect(parseAction(missingID)).not.toBeInstanceOf(Error)
-        expect(parseAction(missingID)).toHaveProperty('id')
-      })
-
-      it('should fail on missing or bad icon', () => {
-        const { icon: _, ...missingIcon } = structuredClone(validAction)
-        const badIcon = {
-          ...validAction,
-          icon: 'bad-bad',
-        } as unknown as Action
-        expect(parseAction(missingIcon)).toBeInstanceOf(Error)
-        expect(parseAction(badIcon)).toBeInstanceOf(Error)
-      })
-    })
-
     describe('pane layouts', () => {
       it('should parse valid pane layout', () => {
         // Nothing should be altered if the layout is valid
@@ -262,27 +221,6 @@ describe('Layout utils', () => {
         expect(parsedLayout.children).toHaveLength(2)
         // The invalid children result in unsafe activeIndices, which are also dropped
         expect(parsedLayout.activeIndices).toStrictEqual([0])
-      })
-
-      it('should drop invalid actions', () => {
-        const hasInvalidAction = structuredClone(validPaneLayout)
-        hasInvalidAction.controlBar.actions = [
-          structuredClone(validAction),
-          structuredClone(validAction),
-        ]
-        // @ts-expect-error: We're breaking a valid Layout
-        hasInvalidAction.controlBar.actions[1].icon = 'bad-icon'
-
-        const parsedLayout = parseLayoutInner(hasInvalidAction)
-
-        expect(parsedLayout).not.toBeInstanceOf(Error)
-        if (parsedLayout instanceof Error || parsedLayout.type !== 'panes') {
-          throw new Error('this is for TS type narrowing within the test')
-        }
-        expect(parsedLayout.controlBar).toEqual({
-          type: 'standard',
-          actions: [validAction],
-        })
       })
 
       it('should clear sizes if there are no activeIndices', () => {
