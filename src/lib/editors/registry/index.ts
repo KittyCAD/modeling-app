@@ -53,6 +53,7 @@ import { createElement } from 'react'
 
 /** All resources for an editor share one owner, including while contributed code initializes it. */
 interface EditorRecord {
+  projectLifetime: AbortSignal | undefined
   editor: Editor
   language: ReturnType<typeof createEditorClassification>
   source: Signal<string | undefined>
@@ -117,6 +118,16 @@ const extension: Factory = defineFactory({
     const service: EditorsService = {
       editors,
       views: presentations,
+      viewsForProject: (
+        opening = nextProjectSessionInputs.projectSessionService.current.value
+          ?.currentSession.value
+      ) =>
+        opening && !opening.signal.aborted
+          ? presentations.value.filter(
+              (view) =>
+                records.get(view.editor.id)?.projectLifetime === opening.signal
+            )
+          : [],
       viewToReveal,
       revealView: (id) => {
         if (presentationRecords.has(id)) viewToReveal.value = { id }
@@ -203,6 +214,7 @@ const extension: Factory = defineFactory({
         try {
           // Register before contributed code runs, so project shutdown can release partial initialization.
           records.set(editor.id, {
+            projectLifetime: lifetime,
             editor,
             source,
             language,

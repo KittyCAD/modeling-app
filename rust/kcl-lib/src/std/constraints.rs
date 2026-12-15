@@ -5577,6 +5577,30 @@ mod tests {
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn solved_point_coordinates_keep_physical_lengths() {
+        for version in LEGACY_KCL_VERSIONS.into_iter().chain([KCL_4_PREVIEW]) {
+            for (at, x_mm, y_mm, legacy_y_mm) in [
+                ("1in, 2mm", 25.4, 2.0, 50.8),
+                ("1mm, 2in", 1.0, 50.8, 2.0),
+                ("1in, 2in", 25.4, 50.8, 50.8),
+                ("1in, var 2mm", 25.4, 2.0, 50.8),
+                ("var 1mm, 2in", 1.0, 50.8, 2.0),
+                ("var 1in, var 2mm", 25.4, 2.0, 2.0),
+            ] {
+                let code = format!(
+                    "@settings(kclVersion = {version}, defaultLengthUnit = mm)\ns = sketch(on = XY) {{ p = point(at = [{at}]) }}\nx = s.p.at[0]\ny = s.p.at[1]"
+                );
+                let result = parse_execute(&code).await.unwrap();
+                let expected_y = if version == KCL_4_PREVIEW { y_mm } else { legacy_y_mm };
+                for (axis, expected) in [("x", x_mm), ("y", expected_y)] {
+                    let actual = result.variable(axis).as_ty_f64().unwrap().to_mm().unwrap();
+                    assert!((actual - expected).abs() < 1e-8, "{version} [{at}] {axis}: {actual}");
+                }
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn coincident_fixed_points_allow_unit_conversion_roundoff() {
         for (y, same) in [("0mm", true), ("0.000000005mm", true), ("0.00000002mm", false)] {
             let code = format!(

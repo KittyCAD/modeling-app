@@ -1,0 +1,13 @@
+---
+source: kcl-lib/src/simulation_tests.rs
+description: Error from executing kcl4_blocks_parameter_default.kcl
+---
+KCL Semantic error
+
+  × semantic: Block parameter `body` cannot have a default value.
+   ╭─[4:23]
+ 3 │ type Code = Block
+ 4 │ fn read(body?: Code = 1) { return body }
+   ·                       ┬
+   ·                       ╰── tests/kcl4_blocks_parameter_default/input.kcl
+   ╰────
