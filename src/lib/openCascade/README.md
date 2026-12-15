@@ -12,6 +12,8 @@ Legacy sketches support absolute and relative lines, three-point arcs, tangent a
 
 For solid or surface extrusion and revolution, `symmetric = true` centers the total length or angle on the sketch. A 10 mm symmetric extrusion spans −5 to +5 mm. With `length = 10mm` and `bidirectionalLength = 3mm`, the same sketch spans −3 to +10 mm. Revolutions use `bidirectionalAngle` in the same way. A negative primary extent reverses the direction. A negative opposite extent moves the start toward the primary end. Coincident endpoints are rejected.
 
+Twisted extrusions rotate sections around `twistCenter` in sketch coordinates and move them along the sketch normal. The quadratic loft follows Zoo’s section count, with the angle step clamped to 4–90 degrees. A twist is limited to 4,096 sections.
+
 A revolution can use a straight sketch segment or body edge as its axis. The edge direction determines the sign of the turn. A loft with `vDegree = 1` joins consecutive sections with ruled faces. Higher degrees use OCCT interpolation with the requested maximum degree. With `bezApproximateRational = true`, loft sections approximate circular arcs with cubic splines.
 
 Helical sweeps use a cylindrical guide defined by an axis, a straight edge or the widest cylindrical wall of a body. The profile must have a single boundary. The GLB stores nonperiodic B-spline edges with their native control points, knots and weights so the viewport can follow each turn when picking. Standalone helix guides are not rendered.
@@ -36,7 +38,7 @@ Visible finished sketches export their OpenCascade wire geometry in the GLB B-re
 
 Legacy `subtract2d` uses the outer boundary of each tool as a hole. Tools must be coplanar, separate and fully inside the target. Only the material left around the holes is selectable as a region.
 
-Solid extrusions, revolutions and planar sweeps use the selected planar face with all its inner loops. For example, extruding the ring leaves a through hole and selectable inner rims. Surface operations and lofts still require profiles without holes.
+Solid extrusions, revolutions and planar sweeps use the selected planar face with all its inner loops. For example, extruding the ring leaves a through hole and selectable inner rims. Solid lofts require the same number of holes in each section. Each inner loop lofts to the corresponding loop in the next section, and the resulting solid cuts the bore. Surface operations require profiles without holes.
 
 ## Corpus bench
 

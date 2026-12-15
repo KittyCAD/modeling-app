@@ -508,6 +508,17 @@ body = revolve(r, axis = Y, bodyType = SURFACE)`,
     faceCount: 1,
   },
   {
+    name: 'surface twist',
+    code: `@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  c = circle(center = [6mm, 0mm], start = [7mm, 0mm])
+}
+r = region(segments = [profile.c])
+body = extrude(r, length = 10mm, twistAngle = -60deg, bodyType = SURFACE)`,
+    volume: undefined,
+    faceCount: 1,
+  },
+  {
     name: 'surface loft',
     code: `@settings(kclVersion = 3.0)
 
@@ -2451,3 +2462,49 @@ it.skipIf(!corpus)(
     expect(roots.slice(42)).toEqual(Array(42).fill(expect.closeTo(base, 5)))
   }
 )
+
+it('twists a section around a displaced center while extruding downward', async () => {
+  const result = await modelGeometry(`@settings(kclVersion = 3.0)
+profile = sketch(on = XY) {
+  line(start = [4mm,0mm], end = [6mm,0mm])
+  line(start = [6mm,0mm], end = [6mm,1mm])
+  line(start = [6mm,1mm], end = [4mm,1mm])
+  line(start = [4mm,1mm], end = [4mm,0mm])
+}
+part = extrude(region(point = [5mm,0.5mm], sketch = profile), length = -10mm, twistAngle = 90deg, twistAngleStep = 5deg, twistCenter = [2mm,0mm])
+cap = planeOf(part, face = END)`)
+  expectClosedTopology(result, 6, 12)
+  expect(result.volume).toBeCloseTo(20, 1)
+  const brep =
+    result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+  const top = brep.vertices
+    .filter(([, y]) => Math.abs(y + 0.01) < 1e-7)
+    .map(([x, , z]) => [Math.round(x * 1000), Math.round(-z * 1000)])
+  expect(top).toHaveLength(4)
+  expect(top).toEqual(
+    expect.arrayContaining([
+      [2, 2],
+      [2, 4],
+      [1, 4],
+      [1, 2],
+    ])
+  )
+})
+
+it('lofts a pipe with a tapered bore and four pickable rims', async () => {
+  const result = await modelGeometry(`@settings(kclVersion = 3.0)
+a = sketch(on = XY) {
+  circle(center = [0mm,0mm], start = [5mm,0mm])
+  circle(center = [0mm,0mm], start = [1mm,0mm])
+}
+b = sketch(on = offsetPlane(XY, offset = 6mm)) {
+  circle(center = [0mm,0mm], start = [5mm,0mm])
+  circle(center = [0mm,0mm], start = [2mm,0mm])
+}
+lower = region(point = [3mm,0mm], sketch = a)
+upper = region(point = [3mm,0mm], sketch = b)
+pipe = loft([lower,upper])
+endCap=planeOf(pipe, face = END)`)
+  expectClosedTopology(result, 4, 4)
+  expect(result.volume).toBeCloseTo(Math.PI * (25 * 6 - 2 * (1 + 2 + 4)), 2)
+})

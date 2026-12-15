@@ -1,3 +1,4 @@
+import { loftBody } from '@src/lib/openCascade/loftBody'
 import { involute } from '@src/lib/openCascade/involute'
 import { type Helix, onCylinder } from '@src/lib/openCascade/helix'
 import {
@@ -279,6 +280,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           ...line,
         })
       }
+      case 'twist_extrude':
       case 'extrude':
       case 'revolve':
       case 'loft':
@@ -344,7 +346,10 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
             curves: contour.segments,
           })
         }
-        const result = buildBody(oc, sections, cmd, helix)
+        const result =
+          cmd.type === 'loft' || cmd.type === 'twist_extrude'
+            ? loftBody(oc, sections, cmd)
+            : buildBody(oc, sections, cmd, { helix })
         if (result instanceof Error) return result
         const support = sections[0].plane.support
         if (

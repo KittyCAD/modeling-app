@@ -288,7 +288,7 @@ export type Section = {
 } & ({ profile: Profile } | { region: Region })
 type Operation = Extract<
   ModelingCmd,
-  { type: 'extrude' | 'revolve' | 'loft' | 'sweep' }
+  { type: 'extrude' | 'revolve' | 'loft' | 'sweep' | 'twist_extrude' }
 >
 
 function radians(angle: unknown) {
@@ -340,17 +340,27 @@ export function buildBody(
   oc: OpenCascadeInstance,
   sections: Section[],
   cmd: Operation,
-  helix?: Helix
+  { helix, loopIndex }: { helix?: Helix; loopIndex?: number } = {}
 ) {
   return withHandles((own) => {
     if (!sections.length || (cmd.type === 'loft' && sections.length < 2))
       return new Error('Missing OpenCascade section')
-    const { plane, curves } = sections[0]
+    const { plane } = sections[0]
+    const curves = sections[0].curves
+    const curveOffset =
+      loopIndex !== undefined && 'region' in sections[0]
+        ? sections[0].region.loops
+            .slice(0, loopIndex)
+            .reduce((sum, loop) => sum + loop.edges.length, 0)
+        : 0
     const surface = cmd.body_type === 'surface'
     function sectionWire(section: Section) {
       if ('profile' in section)
         return buildProfileWire(oc, own, section.profile, section.plane)
-      const { loops } = section.region
+      const loops =
+        loopIndex === undefined
+          ? section.region.loops
+          : [section.region.loops[loopIndex]]
       if (
         loops.length > 1 &&
         (surface || cmd.type === 'loft' || section !== sections[0])
@@ -435,6 +445,57 @@ export function buildBody(
           return own(
             new oc.BRepPrimAPI_MakeRevol(source, axis, extent.span, true)
           )
+        }
+        case 'twist_extrude': {
+          // Match Zoo's quadratic loft and section count. Preserve the start
+          // of every wire so OCCT cannot realign away the rotation.
+          const angle = radians(cmd.total_rotation_angle)
+          const step = Math.min(
+            90,
+            Math.max(
+              4,
+              Math.trunc(
+                cmd.angle_step_size?.unit === 'radians'
+                  ? (cmd.angle_step_size.value * 180) / Math.PI
+                  : (cmd.angle_step_size?.value ?? 15)
+              )
+            )
+          )
+          const count = Math.max(
+            2,
+            Math.ceil(Math.abs((angle * 180) / Math.PI) / step)
+          )
+          if (!cmd.distance || !Number.isFinite(count) || count > 4096)
+            return new Error('Invalid twist extent')
+          const c = cmd.center_2d ?? { x: 0, y: 0 }
+          const coord = (k: 'x' | 'y' | 'z') =>
+            plane.origin[k] + plane.x_axis[k] * c.x + plane.y_axis[k] * c.y
+          const center = own(new oc.gp_Pnt(coord('x'), coord('y'), coord('z')))
+          const axis = own(new oc.gp_Ax1(center, normal))
+          const loft = own(
+            new oc.BRepOffsetAPI_ThruSections(!surface, false, cmd.tolerance)
+          )
+          loft.SetMaxDegree(2)
+          loft.CheckCompatibility(false)
+          loft.SetMutableInput(false)
+          loft.AddWire(boundary)
+          for (let i = 1; i < count; i++) {
+            const t = i / (count - 1)
+            const transform = own(new oc.gp_Trsf())
+            transform.SetRotation(axis, angle * t)
+            const move = own(new oc.gp_Trsf())
+            const d = cmd.distance * t
+            move.SetTranslation(
+              own(new oc.gp_Vec(d * normal.X(), d * normal.Y(), d * normal.Z()))
+            )
+            move.Multiply(transform)
+            const copy = own(
+              new oc.BRepBuilderAPI_Transform(boundary, move, true)
+            )
+            loft.AddWire(own(oc.TopoDS.Wire(own(copy.Shape()))))
+          }
+          loft.Build()
+          return loft
         }
         case 'loft': {
           const loft = own(
@@ -556,7 +617,7 @@ export function buildBody(
             shape,
             info: {
               cap: 'none' as const,
-              curve_id: curves[i],
+              curve_id: curves[curveOffset + i],
               face_id: crypto.randomUUID(),
             },
           })
@@ -569,7 +630,7 @@ export function buildBody(
       solid,
       edges.map((edge, i) => ({
         shape: edge,
-        id: curves[i],
+        id: curves[curveOffset + i],
       })),
       [...topology, ...walls].map(({ shape, info }) => ({
         shape,
