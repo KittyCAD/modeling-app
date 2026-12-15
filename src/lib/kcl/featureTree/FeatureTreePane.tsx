@@ -1,12 +1,21 @@
+import {
+  FeatureTreeRows,
+  OperationItemWrapper,
+  getFeatureTreeValueDetail,
+  OperationRow,
+  type OpValueProps,
+} from '@src/lib/kcl/featureTree/FeatureTreeRows'
+export {
+  OperationItemWrapper,
+  getFeatureTreeValueDetail,
+} from '@src/lib/kcl/featureTree/FeatureTreeRows'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type { ModulePath } from '@rust/kcl-lib/bindings/ModulePath'
 import { ParseFailureNotice } from '@src/lib/kcl/featureTree/ParseFailureNotice'
-import type { Diagnostic } from '@codemirror/lint'
 import type { EditorSelection } from '@codemirror/state'
 import type { Operation, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
 import type { PlaneName } from '@rust/kcl-lib/bindings/PlaneName'
-import { type ContextMenu, ContextMenuItem } from '@src/components/ContextMenu'
-import type { CustomIconName } from '@src/components/CustomIcon'
+import { ContextMenuItem } from '@src/components/ContextMenu'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { selectSketchPlane } from '@src/hooks/useEngineConnectionSubscriptions'
 import { useModelingContext } from '@src/hooks/useModelingContext'
@@ -32,16 +41,11 @@ import {
   buildOperationTree,
   findSameVisibleStdLibOperationAfterSourceChange,
   getOperationKey,
-  getOperationTreeNodeKey,
-  isOperationTreeBranch,
-  type OperationTreeNode,
 } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import {
   getOperationCalculatedDisplay,
-  getOperationIcon,
   getOperationLabel,
   getOperationVariableName,
-  getOpTypeLabel,
   getHideOperations,
   onHide,
   onUnhide,
@@ -50,21 +54,17 @@ import {
 import { getFileRoute } from '@src/lib/paths'
 import { defaultPlaneNameToKcl } from '@src/lib/planes'
 import { err, isErr, reportRejection } from '@src/lib/trap'
-import { isArray, isOverlap, stripQuotes, uuidv4 } from '@src/lib/utils'
-import type { ComponentProps, ReactNode } from 'react'
+import { isArray, isOverlap, uuidv4 } from '@src/lib/utils'
 import { memo, use, useCallback, useMemo } from 'react'
 import toast from 'react-hot-toast'
 
 export { buildOperationTree } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 
-import { Disclosure } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { SceneEntities } from '@src/clientSideScene/sceneEntities'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
-import { RowItemWithIconMenuAndToggle } from '@src/components/RowItemWithIconMenuAndToggle'
 import Tooltip from '@src/components/Tooltip'
-import { VisibilityToggle } from '@src/components/VisibilityToggle'
 import usePlatform from '@src/hooks/usePlatform'
 import { sourceRangeToUtf16, toUtf16 } from '@src/lang/errors'
 import {
@@ -107,12 +107,6 @@ export interface FeatureTreeRowHost {
 }
 
 type Singletons = ReturnType<typeof useSingletons>
-type ModuleInstanceOperation = Extract<
-  Operation,
-  {
-    type: 'ModuleInstance'
-  }
->
 type StdLibCallOperation = Extract<
   Operation,
   {
@@ -399,9 +393,11 @@ export function FeatureTreeContents({
   editorSelection,
 }: FeatureTreeContentProps) {
   const sketchNoFace = modelingState.matches('Sketch no face')
-  const tree = useMemo(
-    () => buildOperationTree(model.operations, ROOT_MODULE_ID),
-    [model.operations]
+  const hasReference = useMemo(
+    () =>
+      hasParseErrors &&
+      buildOperationTree(model.operations, ROOT_MODULE_ID).length > 0,
+    [hasParseErrors, model.operations]
   )
   const visibilityOperations = useMemo(
     () => getHideOperations(getAllOperations(operations)),
@@ -455,429 +451,38 @@ export function FeatureTreeContents({
           )}
           {hasParseErrors && (
             <ParseFailureNotice
-              hasReference={tree.length > 0}
+              hasReference={hasReference}
               message={parseMessage}
               showError={showError}
               quickFix={quickFix}
             />
           )}
-          {tree.map((node, index) => (
-            <OperationTreeNodeItem
-              key={getOperationTreeNodeKey(node, index)}
-              node={node}
-              rowHost={rowHost}
-              code={model.code}
-              isStaleReference={model.readOnly}
-              sketchNoFace={sketchNoFace}
-              systemDeps={systemDeps}
-              modelingActor={modelingActor}
-              engineCommandManager={engineCommandManager}
-              onSelect={selectOperation}
-              visibilityOperations={visibilityOperations}
-              editorSelection={editorSelection}
-              liveActiveModuleId={liveActiveModuleId}
-              liveLatestOperationKey={liveLatestOperationKey}
-            />
-          ))}
+          <FeatureTreeRows
+            operations={model.operations}
+            code={model.code}
+            liveActiveModuleId={liveActiveModuleId}
+            renderRow={(row) => (
+              <OperationItem
+                {...row}
+                rowHost={rowHost}
+                code={model.code}
+                isStaleReference={model.readOnly}
+                sketchNoFace={sketchNoFace}
+                systemDeps={systemDeps}
+                modelingActor={modelingActor}
+                engineCommandManager={engineCommandManager}
+                onSelect={selectOperation}
+                visibilityOperations={visibilityOperations}
+                editorSelection={editorSelection}
+                liveLatestOperationKey={liveLatestOperationKey}
+              />
+            )}
+          />
         </>
       </section>
     </div>
   )
 }
-
-interface VisibilityToggleProps {
-  visible: boolean
-  onVisibilityChange: () => unknown
-}
-
-/**
- * A grouping of operation items into a disclosure (or dropdown)
- */
-function OperationItemGroup({
-  items,
-  rowHost,
-  code,
-  isStaleReference,
-  sketchNoFace,
-  systemDeps,
-  modelingActor,
-  engineCommandManager,
-  onSelect,
-  visibilityOperations,
-  editorSelection,
-  isModuleOwned = false,
-  liveLatestOperationKey,
-}: Omit<OperationProps, 'item'> & {
-  items: Operation[]
-  isModuleOwned?: boolean
-}) {
-  const contentItems = items.filter((item) => item.type !== 'GroupEnd')
-  if (contentItems.length === 0) {
-    return null
-  }
-
-  const parentItem =
-    contentItems[0]?.type === 'GroupBegin' &&
-    items.some((i) => i.type === 'GroupEnd')
-      ? contentItems[0]
-      : undefined
-  const childItems = parentItem
-    ? contentItems.filter((i) => i !== parentItem)
-    : []
-
-  if (parentItem) {
-    if (childItems.length === 0) {
-      return (
-        <OperationItem
-          item={parentItem}
-          rowHost={rowHost}
-          code={code}
-          isStaleReference={isStaleReference}
-          sketchNoFace={sketchNoFace}
-          systemDeps={systemDeps}
-          modelingActor={modelingActor}
-          engineCommandManager={engineCommandManager}
-          onSelect={onSelect}
-          visibilityOperations={visibilityOperations}
-          editorSelection={editorSelection}
-          isModuleOwned={isModuleOwned}
-          liveLatestOperationKey={liveLatestOperationKey}
-        />
-      )
-    }
-
-    return (
-      <Disclosure>
-        <div className="flex items-start gap-1">
-          <Disclosure.Button
-            data-testid="operation-group-caret"
-            className="reset !px-0 !py-1 self-stretch !border-transparent focus-within:bg-primary/25 hover:!bg-2 hover:focus-within:bg-primary/25"
-          >
-            <CustomIcon
-              name="caretDown"
-              className="w-4 h-4 block -rotate-90 ui-open:rotate-0 ui-open:transform"
-              aria-hidden
-            />
-          </Disclosure.Button>
-          <div className="flex-1 min-w-0">
-            <OperationItem
-              item={parentItem}
-              rowHost={rowHost}
-              code={code}
-              isStaleReference={isStaleReference}
-              sketchNoFace={sketchNoFace}
-              systemDeps={systemDeps}
-              modelingActor={modelingActor}
-              engineCommandManager={engineCommandManager}
-              onSelect={onSelect}
-              visibilityOperations={visibilityOperations}
-              editorSelection={editorSelection}
-              isModuleOwned={isModuleOwned}
-              liveLatestOperationKey={liveLatestOperationKey}
-            />
-          </div>
-        </div>
-        <Disclosure.Panel>
-          <div className="border-l b-4 ml-6">
-            {childItems.map((item, index) => {
-              return (
-                <OperationItem
-                  key={getOperationTreeNodeKey(item, index)}
-                  item={item}
-                  rowHost={rowHost}
-                  code={code}
-                  isStaleReference={isStaleReference}
-                  sketchNoFace={sketchNoFace}
-                  systemDeps={systemDeps}
-                  modelingActor={modelingActor}
-                  engineCommandManager={engineCommandManager}
-                  onSelect={onSelect}
-                  visibilityOperations={visibilityOperations}
-                  editorSelection={editorSelection}
-                  size="sm"
-                  isModuleOwned={isModuleOwned}
-                  liveLatestOperationKey={liveLatestOperationKey}
-                />
-              )
-            })}
-          </div>
-        </Disclosure.Panel>
-      </Disclosure>
-    )
-  }
-
-  return (
-    <Disclosure>
-      <Disclosure.Button className="reset w-full min-w-[0px] !px-1 flex items-center gap-2 text-left text-base !border-transparent focus-within:bg-primary/25 hover:!bg-2 hover:focus-within:bg-primary/25">
-        <CustomIcon
-          name="caretDown"
-          className="w-6 h-6 block self-start -rotate-90 ui-open:rotate-0 ui-open:transform"
-          aria-hidden
-        />
-        <span className="text-sm flex-1">
-          {contentItems.length} {getOpTypeLabel(contentItems[0].type)}s
-        </span>
-      </Disclosure.Button>
-      <Disclosure.Panel as="ul" className="border-b b-4">
-        <div className="border-l b-4 ml-4">
-          {contentItems.map((op, index) => {
-            return (
-              <OperationItem
-                key={getOperationTreeNodeKey(op, index)}
-                item={op}
-                rowHost={rowHost}
-                code={code}
-                isStaleReference={isStaleReference}
-                sketchNoFace={sketchNoFace}
-                systemDeps={systemDeps}
-                modelingActor={modelingActor}
-                engineCommandManager={engineCommandManager}
-                onSelect={onSelect}
-                visibilityOperations={visibilityOperations}
-                editorSelection={editorSelection}
-                size="sm"
-                isModuleOwned={isModuleOwned}
-                liveLatestOperationKey={liveLatestOperationKey}
-              />
-            )
-          })}
-        </div>
-      </Disclosure.Panel>
-    </Disclosure>
-  )
-}
-
-function OperationBranchGroup({
-  parentItem,
-  rowHost,
-  childItems,
-  code,
-  isStaleReference,
-  sketchNoFace,
-  systemDeps,
-  modelingActor,
-  engineCommandManager,
-  onSelect,
-  visibilityOperations,
-  editorSelection,
-  isModuleOwned = false,
-  liveActiveModuleId,
-  liveLatestOperationKey,
-}: Omit<OperationProps, 'item'> & {
-  parentItem: ModuleInstanceOperation
-  childItems: OperationTreeNode[]
-  isModuleOwned?: boolean
-}) {
-  if (childItems.length === 0) {
-    return (
-      <OperationItem
-        item={parentItem}
-        rowHost={rowHost}
-        code={code}
-        isStaleReference={isStaleReference}
-        sketchNoFace={sketchNoFace}
-        systemDeps={systemDeps}
-        modelingActor={modelingActor}
-        engineCommandManager={engineCommandManager}
-        onSelect={onSelect}
-        visibilityOperations={visibilityOperations}
-        editorSelection={editorSelection}
-        isModuleOwned={true}
-        liveLatestOperationKey={liveLatestOperationKey}
-      />
-    )
-  }
-
-  // During live execution, only expand the branch whose module received the
-  // latest operation.  Outside live execution every branch defaults open.
-  // Changing the key forces a Disclosure remount with the new defaultOpen
-  // (headlessui v1 does not support a controlled `open` prop).
-  const isLive = liveActiveModuleId != null
-  const shouldBeOpen = !isLive || liveActiveModuleId === parentItem.moduleId
-
-  return (
-    <Disclosure
-      key={`${parentItem.moduleId}-${shouldBeOpen}`}
-      defaultOpen={shouldBeOpen}
-    >
-      <div
-        className="flex items-start gap-1"
-        data-module-branch={parentItem.moduleId}
-      >
-        <Disclosure.Button
-          data-testid="operation-group-caret"
-          className="reset !px-0 !py-1 self-stretch !border-transparent focus-within:bg-primary/25 hover:!bg-2 hover:focus-within:bg-primary/25"
-        >
-          <CustomIcon
-            name="caretDown"
-            className="w-4 h-4 block -rotate-90 ui-open:rotate-0 ui-open:transform"
-            aria-hidden
-          />
-        </Disclosure.Button>
-        <div className="flex-1 min-w-0">
-          <OperationItem
-            item={parentItem}
-            rowHost={rowHost}
-            code={code}
-            isStaleReference={isStaleReference}
-            sketchNoFace={sketchNoFace}
-            systemDeps={systemDeps}
-            modelingActor={modelingActor}
-            engineCommandManager={engineCommandManager}
-            onSelect={onSelect}
-            visibilityOperations={visibilityOperations}
-            editorSelection={editorSelection}
-            isModuleOwned={true}
-            liveLatestOperationKey={liveLatestOperationKey}
-          />
-        </div>
-      </div>
-      <Disclosure.Panel>
-        <div className="border-l b-4 ml-6">
-          {childItems.map((node, index) => {
-            return (
-              <OperationTreeNodeItem
-                key={getOperationTreeNodeKey(node, index)}
-                node={node}
-                rowHost={rowHost}
-                code={code}
-                isStaleReference={isStaleReference}
-                sketchNoFace={sketchNoFace}
-                systemDeps={systemDeps}
-                modelingActor={modelingActor}
-                engineCommandManager={engineCommandManager}
-                onSelect={onSelect}
-                visibilityOperations={visibilityOperations}
-                editorSelection={editorSelection}
-                isModuleOwned={true}
-                liveLatestOperationKey={liveLatestOperationKey}
-              />
-            )
-          })}
-        </div>
-      </Disclosure.Panel>
-    </Disclosure>
-  )
-}
-
-const OperationTreeNodeItem = memo(function OperationTreeNodeItem({
-  node,
-  ...props
-}: Omit<OperationProps, 'item'> & {
-  node: OperationTreeNode
-  isModuleOwned?: boolean
-}) {
-  if (isArray(node)) {
-    return <OperationItemGroup items={node} {...props} />
-  }
-
-  if (isOperationTreeBranch(node)) {
-    return (
-      <OperationBranchGroup
-        parentItem={node.parent}
-        childItems={node.children}
-        {...props}
-      />
-    )
-  }
-
-  // A plain ModuleInstance node (not a branch) is a deduplicated reference.
-  // Clicking it should scroll to the expanded branch for that module.
-  const referenceModuleId =
-    node.type === 'ModuleInstance' ? node.moduleId : undefined
-
-  return (
-    <OperationItem
-      item={node}
-      {...props}
-      referenceModuleId={referenceModuleId}
-    />
-  )
-})
-
-type OpValueProps = {
-  name: string
-  type?: Operation['type']
-  variableName?: string
-  valueDetail?: {
-    calculated: OpKclValue
-    display: string
-  }
-  /** A named view is described by the name it declares, not by its variable. */
-  isNamedView?: boolean
-}
-
-/**
- * More generic version of OperationListItem,
- * to be used for default planes after we fix them and
- * add them to the artifact graph / feature tree
- */
-export const OperationItemWrapper = memo(
-  ({
-    icon,
-    name,
-    type,
-    variableName,
-    visibilityToggle,
-    valueDetail,
-    isNamedView,
-    menuItems,
-    errors,
-    customSuffix,
-    className,
-    Tooltip,
-    size = 'default',
-    ...props
-  }: Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'type'> & {
-    icon: CustomIconName
-    visibilityToggle?: VisibilityToggleProps
-    customSuffix?: React.JSX.Element
-    menuItems?: ComponentProps<typeof ContextMenu>['items']
-    errors?: Diagnostic[]
-    onContextMenu?: (e: MouseEvent) => void
-    Tooltip?: ReactNode
-    isSelected?: boolean
-    size?: 'default' | 'sm'
-  } & OpValueProps) => {
-    return (
-      <RowItemWithIconMenuAndToggle
-        {...props}
-        icon={icon}
-        size={size}
-        LabelSecondary={
-          <>
-            {valueDetail ? (
-              <>
-                {variableName ? (
-                  <span className="text-sm">{variableName}</span>
-                ) : null}
-                <code
-                  data-testid="value-detail"
-                  className="block min-w-[0px] flex-auto overflow-hidden whitespace-nowrap overflow-ellipsis text-chalkboard-70 dark:text-chalkboard-40 text-xs"
-                >
-                  {getOperationCalculatedDisplay(valueDetail.calculated)}
-                </code>
-              </>
-            ) : null}
-            {customSuffix ?? null}
-          </>
-        }
-        Warning={
-          errors && errors.length > 0 ? (
-            <em className="text-destroy-80 text-xs">has error</em>
-          ) : null
-        }
-        Tooltip={Tooltip}
-        Toggle={
-          visibilityToggle ? <VisibilityToggle {...visibilityToggle} /> : null
-        }
-        menuItems={menuItems}
-      >
-        {variableName && valueDetail ? name : (variableName ?? name)}
-      </RowItemWithIconMenuAndToggle>
-    )
-  }
-)
 
 export function namedViewTooltipText({
   name,
@@ -1547,20 +1152,12 @@ export const OperationItem = ({
       })
 
   return (
-    <OperationItemWrapper
-      icon={getOperationIcon(item)}
-      name={name}
-      type={item.type}
+    <OperationRow
+      item={item}
+      referenceModuleId={referenceModuleId}
       variableName={variableName}
       valueDetail={valueDetail}
       isNamedView={isNamedView}
-      customSuffix={
-        item.type === 'ModuleInstance' && item.glob ? (
-          <span className="text-chalkboard-60 dark:text-chalkboard-50 text-xs">
-            *
-          </span>
-        ) : undefined
-      }
       Tooltip={
         isModuleOwned ? undefined : (
           <Tooltip
@@ -1580,33 +1177,11 @@ export const OperationItem = ({
       }
       menuItems={menuItems}
       onClick={
-        referenceModuleId != null
-          ? (e) => {
-              const container = (e.target as HTMLElement).closest(
-                '[data-testid="debug-panel"]'
-              )
-              const branch = container?.querySelector(
-                `[data-module-branch="${referenceModuleId}"]`
-              ) as HTMLElement | null
-              if (branch) {
-                branch.scrollIntoView({ block: 'center', behavior: 'instant' })
-                // Brief highlight on the module heading row.
-                const row = branch.querySelector<HTMLElement>(
-                  '[data-testid="feature-tree-operation-item"]'
-                )
-                if (row) {
-                  row.classList.add('bg-primary/25')
-                  setTimeout(() => {
-                    row.classList.remove('bg-primary/25')
-                  }, 1500)
-                }
-              }
+        isStaleReference || isModuleOwned
+          ? undefined
+          : () => {
+              void selectOperation()
             }
-          : isStaleReference || isModuleOwned
-            ? undefined
-            : () => {
-                void selectOperation()
-              }
       }
       onContextMenu={
         isStaleReference || isModuleOwned
@@ -1800,66 +1375,4 @@ const DefaultPlanes = ({
       <div className="h-px bg-chalkboard-50/20 my-2" />
     </div>
   )
-}
-
-/**
- * Helper function to get value detail for operations (variable declarations,
- * datums, and named views)
- * @param operation - The operation to extract value detail from
- * @param code - The source code string to extract values from
- * @returns Value detail object with display string and calculated value, or undefined if no value
- */
-export function getFeatureTreeValueDetail(
-  operation: Operation,
-  code: string
-):
-  | {
-      calculated: OpKclValue
-      display: string
-    }
-  | undefined {
-  if (operation.type === 'VariableDeclaration') {
-    return {
-      display: code.slice(
-        ...operation.sourceRange.map((r) => toUtf16(r, code))
-      ),
-      calculated: operation.value,
-    }
-  }
-
-  // Show datum name for GDT Datum operations
-  if (operation.type === 'StdLibCall' && operation.name === 'gdt::datum') {
-    const nameArg = operation.labeledArgs?.name
-    if (nameArg?.sourceRange) {
-      const nameRaw = code.slice(
-        ...nameArg.sourceRange.map((r) => toUtf16(r, code))
-      )
-      const datumName = stripQuotes(nameRaw)
-      if (datumName) {
-        const stringValue: OpKclValue = {
-          type: 'String',
-          value: datumName,
-        }
-        return {
-          display: datumName,
-          calculated: stringValue,
-        }
-      }
-    }
-  }
-
-  // Show the view name from the unlabeled first argument
-  if (operation.type === 'StdLibCall' && operation.name === 'view::named') {
-    const nameArg = operation.unlabeledArg
-    if (nameArg?.value.type === 'String') {
-      return {
-        display: code.slice(
-          ...nameArg.sourceRange.map((r) => toUtf16(r, code))
-        ),
-        calculated: nameArg.value,
-      }
-    }
-  }
-
-  return undefined
 }
