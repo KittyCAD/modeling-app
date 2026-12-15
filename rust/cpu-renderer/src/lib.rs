@@ -2,6 +2,7 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
+use std::str::FromStr;
 use std::time::Instant;
 
 use image::DynamicImage;
@@ -18,10 +19,10 @@ type Mat4 = nalgebra::Matrix4<f32>;
 type Vec3 = nalgebra::Vector3<f32>;
 
 pub const HELP: &str = r#"Usage:
-  kcl-render <MODEL.glb> [X Y]
+  render <MODEL.glb> [IMAGE_OPTIONS]
 
 Arguments:
-  X Y                             Maximum width and height in pixels (default: 1024 1024)
+  IMAGE_OPTIONS                    Maximum dimensions using sm1k, md2k, or lg4k (default sm1k)
 
 Options:
   -h, --help                       Print this help
@@ -29,7 +30,7 @@ Options:
 The renderer reads one local Zoo GLB and writes edges.png (x-ray B-rep edges)
 and faces.png (flat-colored faces with green mesh silhouettes and blue B-rep
 edges) in the current directory. Unused space in the image dimensions is trimmed to leave 5% margins.
-Rasterization runs directly onthe CPU."#;
+Rasterization runs directly on the CPU."#;
 
 const BACKGROUND: Rgba<u8> = Rgba([255, 255, 255, 0]);
 const EDGE_COLOR: Rgba<u8> = Rgba([0, 107, 184, 255]);
@@ -37,35 +38,59 @@ const SILHOUETTE_COLOR: Rgba<u8> = Rgba([0, 180, 0, 255]);
 const LINE_WIDTH: f32 = 2.5;
 const FRAME_PADDING: f32 = 0.05;
 
-/// Set the maximum dimensions of the output image.
-/// If the image does not fit inside the basic
-#[derive(Debug)]
-pub struct ImageSize {
-    pub x: u32,
-    pub y: u32,
+/// Presets for the maximum dimensions of the output image.
+#[derive(Default, Debug)]
+pub enum ImageOptions {
+    #[default]
+    Sm1k,
+    Md2k,
+    Lg4k,
 }
 
-impl std::default::Default for ImageSize {
-    fn default() -> Self {
-        ImageSize { x: 1024, y: 1024 }
+impl ImageOptions {
+    fn size(&self) -> ImageSize {
+        match self {
+            Self::Sm1k => ImageSize { x: 1024, y: 1024 },
+            Self::Md2k => ImageSize { x: 2048, y: 2048 },
+            Self::Lg4k => ImageSize { x: 4096, y: 4096 },
+        }
     }
+}
+
+impl FromStr for ImageOptions {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        match value.to_ascii_lowercase().as_str() {
+            "sm1k" => Ok(Self::Sm1k),
+            "md2k" => Ok(Self::Md2k),
+            "lg4k" => Ok(Self::Lg4k),
+            _ => Err(format!("unknown image preset {value:?} (expected sm1k, md2k, or lg4k)")),
+        }
+    }
+}
+
+#[derive(Debug)]
+struct ImageSize {
+    pub x: u32,
+    pub y: u32,
 }
 
 #[derive(Debug)]
 struct BatchRenderOptions {
     glb: PathBuf,
-    image_size: ImageSize,
+    image_options: ImageOptions,
 }
 
 /// Render a Zoo GLB with flat-colored faces, green mesh silhouettes and blue
 /// depth-aware B-rep edges, without reading or writing files. The image fits
-/// within 1024x1024, trimming unused space to leave five percent margins.
+/// within the selected preset, trimming unused space to leave five percent margins.
 ///
 /// Returns an error if the GLB or its required Zoo B-rep data cannot be parsed
 /// or rendered.
-pub fn render(glb: &[u8], image_size: ImageSize) -> Result<DynamicImage, String> {
+pub fn render(glb: &[u8], image_options: ImageOptions) -> Result<DynamicImage, String> {
     let (edges, gltf) = parse_glb(glb)?;
-    let view = ViewProjection::from_model(&gltf, &edges, image_size.x, image_size.y)?;
+    let view = ViewProjection::from_model(&gltf, &edges, image_options.size().x, image_options.size().y)?;
     render_image(gltf, &edges, view).map(DynamicImage::ImageRgba8)
 }
 
@@ -97,7 +122,7 @@ pub fn render_from_disk(args: Vec<OsString>) -> Result<(), String> {
     };
     let bytes = fs::read(&options.glb).map_err(|error| format!("could not read {}: {error}", options.glb.display()))?;
     let (edges, gltf) = parse_glb(&bytes)?;
-    let image_size = options.image_size;
+    let image_size = options.image_options.size();
 
     let render_started = Instant::now();
     let view = ViewProjection::from_model(&gltf, &edges, image_size.x, image_size.y)?;
@@ -628,29 +653,22 @@ fn parse_args(args: Vec<OsString>) -> Result<Option<BatchRenderOptions>, String>
     if args.len() == 1 && (args[0] == "-h" || args[0] == "--help") {
         return Ok(None);
     }
-    if args.len() != 1 && args.len() != 3 {
-        return Err(format!("expected a GLB path optionally followed by X Y\n\n{HELP}"));
+    if !(1..=2).contains(&args.len()) {
+        return Err(format!(
+            "expected a GLB path optionally followed by an image preset\n\n{HELP}"
+        ));
     }
     let glb = PathBuf::from(&args[0]);
     if !glb.extension().is_some_and(|extension| extension == "glb") {
         return Err(format!("input must be a .glb file: {}", glb.display()));
     }
-    let image_size = if args.len() == 3 {
-        let parse_dimension = |value: &OsString, name: &str| {
-            value
-                .to_str()
-                .and_then(|value| value.parse::<u32>().ok())
-                .filter(|value| *value > 0)
-                .ok_or_else(|| format!("{name} must be a positive integer no greater than {}", u32::MAX))
-        };
-        ImageSize {
-            x: parse_dimension(&args[1], "X")?,
-            y: parse_dimension(&args[2], "Y")?,
-        }
+    let image_options = if let Some(value) = args.get(1) {
+        let value = value.to_str().ok_or("image preset must be valid UTF-8")?;
+        value.parse()?
     } else {
-        ImageSize::default()
+        ImageOptions::default()
     };
-    Ok(Some(BatchRenderOptions { glb, image_size }))
+    Ok(Some(BatchRenderOptions { glb, image_options }))
 }
 
 #[cfg(test)]
@@ -764,13 +782,13 @@ mod tests {
     #[test]
     fn framing_trims_wide_tall_and_square_views_within_default_size() {
         let basis = ViewProjection::from_points([Vec3::zeros(), Vec3::repeat(1.0)], 1024, 1024).unwrap();
-        let image_size = ImageSize::default();
+        let options = ImageOptions::default();
         for (horizontal, vertical) in [(4.0, 1.0), (1.0, 4.0), (1.0, 1.0), (1000.0, 0.01)] {
             let points = [
                 -basis.right * horizontal - basis.up * vertical,
                 basis.right * horizontal + basis.up * vertical,
             ];
-            let view = ViewProjection::from_points(points, image_size.x, image_size.y).unwrap();
+            let view = ViewProjection::from_points(points, options.size().x, options.size().y).unwrap();
             assert_padded_fit(view, &points);
             assert_eq!(view.width.max(view.height), 1024);
             if horizontal > vertical {
@@ -921,8 +939,8 @@ mod tests {
 
     #[test]
     fn rejects_invalid_glb_bytes() {
-        render(&[] as &[u8; 0], ImageSize::default()).unwrap_err();
-        render(b"not a GLB".as_slice(), ImageSize::default()).unwrap_err();
+        render(&[] as &[u8; 0], ImageOptions::default()).unwrap_err();
+        render(b"not a GLB".as_slice(), ImageOptions::default()).unwrap_err();
     }
 
     #[test]
@@ -945,7 +963,7 @@ mod tests {
         }});
         glb.json = serde_json::to_vec(&json).unwrap().into();
         let bytes = glb.to_vec().unwrap();
-        let image = render(&bytes, ImageSize::default()).unwrap().into_rgba8();
+        let image = render(&bytes, ImageOptions::default()).unwrap().into_rgba8();
         assert!(image.pixels().any(|pixel| *pixel == EDGE_COLOR));
         assert!(image.pixels().any(|pixel| *pixel == SILHOUETTE_COLOR));
         assert!(parse_glb(&bytes[..bytes.len() - 8]).is_err());
@@ -955,23 +973,22 @@ mod tests {
     fn parses_glb_argument() {
         let options = parse_args(vec!["model.glb".into()]).unwrap().unwrap();
         assert_eq!(options.glb, PathBuf::from("model.glb"));
-        assert_eq!((options.image_size.x, options.image_size.y), (1024, 1024));
+        assert!(matches!(options.image_options, ImageOptions::Sm1k));
     }
 
     #[test]
-    fn parses_image_dimensions() {
-        let options = parse_args(vec!["model.glb".into(), "1280".into(), "720".into()])
-            .unwrap()
-            .unwrap();
-        assert_eq!((options.image_size.x, options.image_size.y), (1280, 720));
+    fn parses_image_presets() {
+        for (preset, maximum) in [("sm1k", 1024), ("Md2k", 2048), ("lg4k", 4096)] {
+            let options = parse_args(vec!["model.glb".into(), preset.into()]).unwrap().unwrap();
+            let size = options.image_options.size();
+            assert_eq!((size.x, size.y), (maximum, maximum));
+        }
     }
 
     #[test]
-    fn rejects_invalid_image_dimensions() {
-        for invalid in ["0", "-1", "1.5", "abc", "4294967296"] {
-            for dimensions in [[invalid, "720"], ["1280", invalid]] {
-                parse_args(vec!["model.glb".into(), dimensions[0].into(), dimensions[1].into()]).unwrap_err();
-            }
+    fn rejects_invalid_image_presets() {
+        for invalid in ["", "unknown", "1280"] {
+            parse_args(vec!["model.glb".into(), invalid.into()]).unwrap_err();
         }
     }
 
@@ -980,8 +997,8 @@ mod tests {
         parse_args(vec!["one.glb".into(), "two.glb".into()]).unwrap_err();
         parse_args(vec!["model.kcl".into()]).unwrap_err();
         parse_args(vec![]).unwrap_err();
-        parse_args(vec!["model.glb".into(), "1280".into()]).unwrap_err();
-        parse_args(vec!["model.glb".into(), "1280".into(), "720".into(), "extra".into()]).unwrap_err();
+        parse_args(vec!["model.glb".into(), "1280".into(), "720".into()]).unwrap_err();
+        parse_args(vec!["model.glb".into(), "sm1k".into(), "extra".into()]).unwrap_err();
     }
 
     #[test]

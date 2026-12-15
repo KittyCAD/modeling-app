@@ -174,7 +174,7 @@ async fn execute_export_and_render_locally(
             contents: vec![],
         })
         .into();
-    let image = cpu_renderer::render(&glb.bytes, cpu_renderer::ImageSize::default())
+    let image = cpu_renderer::render(&glb.bytes, cpu_renderer::ImageOptions::default())
         .map_err(|e| ExecErrorWithState::new(ExecError::BadExport(e), exec_state.clone(), None))?;
 
     let snap_3d = Snapshot3d { image, glb };

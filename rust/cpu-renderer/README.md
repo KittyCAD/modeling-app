@@ -9,8 +9,10 @@ More rendering options and modes will be introduced as needed.
 ## Crate CLI
 The crate includes a binary you can run.
 ```sh
-cargo run -p cpu-renderer --bin render -- model.glb 1024 1024
+cargo run -p cpu-renderer --bin render -- model.glb md2k
 ```
+The optional preset is `sm1k` (default), `md2k`, or `lg4k`.
+
 Will yield 2 images.
 - x-ray view of NURBS edges only
 - solid view with face colors and silhouette lines
