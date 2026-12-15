@@ -677,7 +677,31 @@ describe('project screen', () => {
     expect(write).not.toHaveBeenCalled()
     expect(readFile).not.toHaveBeenCalled()
   })
+  it('keeps tab commands available without claiming browser shortcuts', async () => {
+    vi.spyOn(desktop, 'isDesktop').mockReturnValue(false)
+    services.required(routerService).setLocation({
+      pathname: '/home',
+      search: '',
+      hash: '',
+      state: null,
+      key: 'home',
+    })
+    await services.replace(menuEntries, [workspaces])
+    expect(services.get(commandsFacet).map((command) => command.id)).toEqual(
+      expect.arrayContaining([
+        'workspaces.newTab',
+        'workspaces.closeTab',
+        'workspaces.closeAll',
+      ])
+    )
+    for (const chord of ['mod+t', 'mod+w', 'mod+shift+w']) {
+      expect(
+        matchKeymapKeystrokes(services.get(keymapFacet), [], [chord])
+      ).toEqual({ type: 'none' })
+    }
+  })
   it('switches between Home tabs, closes the last tab and starts again from an empty strip', async () => {
+    vi.spyOn(desktop, 'isDesktop').mockReturnValue(true)
     await services.replace(menuEntries, [workspaces])
     function Home() {
       const location = useLocation()

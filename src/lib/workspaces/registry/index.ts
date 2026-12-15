@@ -1,3 +1,4 @@
+import { isDesktop } from '@src/lib/isDesktop'
 import {
   createTabActions,
   showsWorkspaceTabs,
@@ -173,32 +174,33 @@ export default withProjectShellFeature(
           ] as const
         ).flatMap(([action, title, chord]) => {
           const id = 'workspaces.' + action
+          const command = contribute(commandsFacet, () => {
+            if (
+              !showsWorkspaceTabs(router.current.value?.location.value.pathname)
+            )
+              return undefined
+            return {
+              id,
+              name: action,
+              displayName: title,
+              groupId: 'workspaces',
+              description: title,
+              scopes: GLOBAL_COMMAND_SCOPES,
+              needsReview: false,
+              disabled: action !== 'newTab' && !tabs.items.value.length,
+              onSubmit: () => actions[action](),
+            }
+          })
+          // Browsers reserve these chords for their own tabs and windows.
+          if (!isDesktop()) return [command]
           return [
+            command,
             provideKeymapItem({
               id,
               command: id,
               title,
               source: 'Tabs',
               keystrokes: [chord],
-            }),
-            contribute(commandsFacet, () => {
-              if (
-                !showsWorkspaceTabs(
-                  router.current.value?.location.value.pathname
-                )
-              )
-                return undefined
-              return {
-                id,
-                name: action,
-                displayName: title,
-                groupId: 'workspaces',
-                description: title,
-                scopes: GLOBAL_COMMAND_SCOPES,
-                needsReview: false,
-                disabled: action !== 'newTab' && !tabs.items.value.length,
-                onSubmit: () => actions[action](),
-              }
             }),
           ]
         })
