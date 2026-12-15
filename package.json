@@ -102,6 +102,7 @@
     "build": "npm run install:rust && . ./scripts/load-rust-env.sh && npm run install:wasm-pack:sh && npm run build:wasm && vite build",
     "build:e2e:web": "cross-env NODE_ENV=development E2E_USE_PREBUILT_APP=1 vite build --mode=development",
     "build:wasm": "./scripts/build-wasm.sh",
+    "pack:wasm": "node scripts/pack-kcl-wasm-package.mjs",
     "build:wasm:windows": "powershell -ExecutionPolicy Bypass -File ./scripts/build-wasm.ps1",
     "build:wasm:dev": "./scripts/build-wasm-dev.sh",
     "build:wasm:dev:only": "node scripts/build-wasm-dev-only.mjs",
