@@ -1,8 +1,15 @@
+import { installVercelProtectionBypass } from '@e2e/playwright/lib/appSetup'
 import { expect, test } from '@playwright/test'
 
 test('3DM reader initializes in a worker without unsafe-eval @web @browsers', async ({
+  context,
   page,
 }) => {
+  await installVercelProtectionBypass(context)
+  // A real response sets the bypass cookie before the worker loads its imports.
+  const asset = await page.goto('/preview-rhino/THIRD-PARTY-NOTICES.txt')
+  expect(asset?.ok(), '3DM reader assets must be accessible').toBe(true)
+
   await page.route('**/preview-test.html', (route) =>
     route.fulfill({ contentType: 'text/html', body: '<html></html>' })
   )
