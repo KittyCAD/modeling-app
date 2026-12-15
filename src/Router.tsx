@@ -1,3 +1,4 @@
+import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { useSignals } from '@preact/signals-react/runtime'
 import RootLayout from '@src/Root'
 import { ActionButton } from '@src/components/ActionButton'
@@ -15,21 +16,22 @@ import { createFileRouteRevalidation } from '@src/lib/fileRouteRevalidation'
 import { TestLayout } from '@src/lib/layout/TestLayout'
 import makeUrlPathRelative from '@src/lib/makeUrlPathRelative'
 import { PATHS } from '@src/lib/paths'
+import { closeLegacyProjectOnRouteExit } from '@src/lib/projectSession/legacyRouteLifecycle'
 import {
   baseLoader,
   fileLoader,
   homeLoader,
-  localLoader,
   projectLoader,
+  localLoader,
 } from '@src/lib/routeLoaders'
 import Home from '@src/routes/Home'
 import { OnboardingRootRoute, onboardingRoutes } from '@src/routes/Onboarding'
 import { Settings } from '@src/routes/Settings'
-import { ProjectRoute } from '@src/lib/projectSession/next/ProjectRoute'
+import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
 import SignIn from '@src/routes/SignIn'
 import { Telemetry } from '@src/routes/Telemetry'
 import { IS_STAGING_OR_DEBUG } from '@src/routes/utils'
-import { Suspense, useMemo } from 'react'
+import { Suspense, useEffect, useMemo } from 'react'
 import {
   Outlet,
   RouterProvider,
@@ -61,30 +63,11 @@ export const Router = () => {
               errorElement: <ErrorPage />,
               loader: baseLoader({ app }),
             },
-            {
-              id: PATHS.PROJECT,
-              path: PATHS.PROJECT.concat('/:id'),
-              errorElement: <ErrorPage />,
-              loader: projectLoader({ app }),
-              element: (
-                <>
-                  <ProjectRoute />
-                  <CommandBar />
-                </>
-              ),
-            },
-            {
-              id: PATHS.LOCAL,
-              path: PATHS.LOCAL.concat('/:path'),
-              errorElement: <ErrorPage />,
-              loader: localLoader({ app }),
-              element: (
-                <>
-                  <ProjectRoute />
-                  <CommandBar />
-                </>
-              ),
-            },
+            ...createProjectShellRoutes({
+              inputs: projectShellInputs(app.registry, app.commands),
+              project: projectLoader({ app }),
+              local: localLoader({ app }),
+            }),
             {
               loader: fileLoader({
                 app,
@@ -243,6 +226,11 @@ export const Router = () => {
         },
       ]),
     [app]
+  )
+  // TODO: Remove this effect and closeLegacyProjectOnRouteExit when the legacy file route is retired.
+  useEffect(
+    () => closeLegacyProjectOnRouteExit(router, () => app.closeLegacyProject()),
+    [app, router]
   )
 
   return (

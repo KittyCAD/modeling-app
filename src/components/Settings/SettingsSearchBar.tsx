@@ -25,8 +25,8 @@ import {
 } from '@src/registry/contracts/keymap'
 import Fuse from 'fuse.js'
 import { useCallback, useMemo, useRef, useState } from 'react'
-// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: settings search publishes tab and hash (useNavigate).
-import { useNavigate } from 'react-router-dom'
+// eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: settings search publishes tab and hash (useLocation, useNavigate).
+import { useLocation, useNavigate } from 'react-router-dom'
 
 type ExtendedSettingsLevel = SettingsLevel | 'keybindings'
 
@@ -71,6 +71,7 @@ export function SettingsSearchBar({
     inputRef.current?.focus()
   })
   const navigate = useNavigate()
+  const location = useLocation()
   const [query, setQuery] = useState('')
   const settingsValues = settings.useSettings()
   const userFeaturesContext = userFeatures.useContext()
@@ -135,7 +136,12 @@ export function SettingsSearchBar({
   )
 
   function handleSelection({ level, name }: SettingsSearchItem) {
-    void navigate(`?tab=${level}#${encodeURIComponent(name)}`)
+    const search = new URLSearchParams(location.search)
+    search.set('tab', level)
+    void navigate({
+      search: `?${search}`,
+      hash: `#${encodeURIComponent(name)}`,
+    })
   }
 
   return (

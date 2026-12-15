@@ -1,6 +1,7 @@
 import type { MlCopilotFile } from '@kittycad/lib'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { isImageMimetype } from '@src/lib/mimeTypes'
+import { ZookeeperAttachmentImage } from '@src/lib/zookeeper/components/ZookeeperAttachmentImage'
 import { reportRejection } from '@src/lib/trap'
 import { useEffect, useState } from 'react'
 
@@ -61,7 +62,7 @@ export const ZookeeperAttachmentPreview = ({
         title={file.name}
       >
         {imageUrl ? (
-          <img
+          <ZookeeperAttachmentImage
             src={imageUrl}
             alt="Attachment preview"
             className="h-full w-full object-cover"
