@@ -74,8 +74,9 @@ import {
 import { PlaneRenderer } from '@src/clientSideScene/localRenderer/PlaneRenderer'
 import { reportClientError } from '@src/lib/clientErrors'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
-import type { Artifact, Program } from '@src/lang/wasm'
-import type { Node } from '@rust/kcl-lib/bindings/Node'
+import { createEmptyAst } from '@src/editor/plugins/ast'
+import { createImportStatement } from '@src/lang/create'
+import type { Artifact } from '@src/lang/wasm'
 
 // Exercise the real export/GLTFLoader lifecycle without requesting a GPU device.
 type RendererInternals = {
@@ -170,7 +171,7 @@ function fixture(
     artifactGraph: new Map<string, Artifact>([
       ['triangle', { type: 'sweep' } as Artifact],
     ]),
-    ast: null as Node<Program> | null,
+    ast: createEmptyAst(),
     engineSceneGenerationSignal: signal(0),
     execState: { engineSceneGeneration: null },
     isExecutingSignal: signal(false),
@@ -900,19 +901,12 @@ describe('local GLB loading', () => {
 
   it('warns when a mesh import is omitted from a scene that still has solids', async () => {
     const f = fixture()
-    const site = { start: 0, end: 26, moduleId: 0, commentStart: 0 }
-    f.manager.ast = {
-      ...site,
-      type: 'Program',
-      body: [
-        {
-          ...site,
-          type: 'ImportStatement',
-          path: { type: 'Foreign', path: 'reference.stl' },
-          selector: { type: 'None', alias: null },
-        },
-      ],
-    }
+    const statement = createImportStatement(
+      { type: 'None', alias: null },
+      { type: 'Foreign', path: 'reference.stl' }
+    )
+    statement.end = 26
+    f.manager.ast.body.push(statement)
     f.manager.artifactGraph.set('import', {
       type: 'importedGeometry',
       id: 'import',
@@ -982,12 +976,6 @@ describe('local GLB loading', () => {
       // Once for the first model, once for the failure.
       expect(f.onModelLoadSettled).toHaveBeenCalledTimes(2)
       expect(f.onModelLoadSettled).toHaveBeenLastCalledWith(undefined)
-      expect(f.onModelWarning).toHaveBeenLastCalledWith(
-        expect.objectContaining({
-          generation: f.manager.engineSceneGenerationSignal.value,
-          details: expect.any(String),
-        })
-      )
       expect(f.manager.rustContext.export).toHaveBeenCalledTimes(2)
       f.renderer.dispose()
     }
@@ -1004,6 +992,9 @@ describe('local GLB loading', () => {
     await vi.waitFor(() => expect(errorLog).toHaveBeenCalledOnce())
     expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
     expect(f.onModelLoadSettled).toHaveBeenCalledTimes(2)
+    expect(f.onModelWarning).toHaveBeenLastCalledWith(
+      expect.objectContaining({ details: expect.stringContaining('no GLB') })
+    )
     f.renderer.dispose()
   })
 

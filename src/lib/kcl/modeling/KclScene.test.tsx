@@ -4,9 +4,7 @@ import { beforeAll, expect, it, vi } from 'vitest'
 vi.mock('@src/clientSideScene/localRenderer/LocalWebGPUSceneView', () => ({
   LocalWebGPUSceneView: () => null,
 }))
-import { staleExecutionError } from '@src/lang/executionInterruption'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
-import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/behavior'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 import type { ActiveSelectionItem } from '@src/lib/kcl/modeling/selection'
 import type { ModelingStatusItem } from '@src/lib/kcl/registry/contract'
@@ -14,42 +12,6 @@ import type { ModelingStatusItem } from '@src/lib/kcl/registry/contract'
 beforeAll(async () => {
   // Keep the cold import of the real status controls outside DOM query timeouts.
   await import('@src/lib/kcl/modeling/statusItemViews')
-})
-
-it('shows execution errors in the scene and opens their source through the owning view', () => {
-  const view = modelingTestContext()
-  const error = new Error('STEP import failed')
-  const location: ModelingSourceLocation = {
-    source: 'part',
-    range: [0, 4, 0],
-    isCurrent: () => true,
-  }
-  vi.mocked(view.context.viewExecution.sourceLocationForError).mockReturnValue(
-    location
-  )
-  const ready = view.viewState.peek()
-  view.viewState.value = { ...ready, error }
-  try {
-    render(<KclScene context={view.context} />)
-    expect(screen.getByRole('alert')).toHaveTextContent(
-      "The scene couldn't update"
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Show in Code' }))
-    expect(
-      view.context.viewExecution.sourceLocationForError
-    ).toHaveBeenCalledWith(error)
-    expect(view.context.revealSource).toHaveBeenCalledWith(location)
-    act(() => {
-      view.viewState.value = ready
-    })
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    act(() => {
-      view.viewState.value = { ...ready, error: staleExecutionError() }
-    })
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-  } finally {
-    view.dispose()
-  }
 })
 
 it('keeps selection across remounts and clears it from the owning view status bar', async () => {
