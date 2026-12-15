@@ -34,7 +34,11 @@ import {
   transformRegion,
   copyBodies,
 } from '@src/lib/openCascade/bodyTransforms'
-import { partitionSketch, selectRegion } from '@src/lib/openCascade/regions'
+import {
+  partitionSketch,
+  selectRegion,
+  sketchCoincidence,
+} from '@src/lib/openCascade/regions'
 import {
   booleanBodies,
   mergeFaceExtrusion,
@@ -113,6 +117,24 @@ const equalPointsDistance = 2 ** -32
 
 function contourProfile(contour: Contour): Profile {
   return contour.circle ?? { type: 'path', points: contour.points }
+}
+
+// KCL can lift the pen between consecutive segments of the same sweep.
+// Keep their order and source IDs, dropping only repeated start vertices.
+function sweepTrajectory([first, ...rest]: Contour[]): Contour | Error {
+  if (!first || first.circle)
+    return new Error('Expected an open sweep trajectory')
+  const points = [...first.points]
+  const segments = [...first.segments]
+  for (const next of rest) {
+    const a = points.at(-1)!
+    const b = next.points[0]
+    if (next.circle || Math.hypot(a.x - b.x, a.y - b.y) > sketchCoincidence)
+      return new Error('Disconnected sweep trajectory')
+    points.push(...next.points.slice(1))
+    segments.push(...next.segments)
+  }
+  return { points, segments, sourceSegment: first.sourceSegment }
 }
 
 // A solved line may collapse to a point. Keep it in the editable sketch,
@@ -519,9 +541,20 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
             continue
           }
           const sheets = cmd.type === 'extrude' && cmd.body_type === 'surface'
-          if (!path || (!sheets && path.contours.length !== 1))
+          if (!path) return new Error('Missing OpenCascade path')
+          let contours = path.contours
+          if (
+            cmd.type === 'sweep' &&
+            target === cmd.trajectory &&
+            contours.length > 1
+          ) {
+            const trajectory = sweepTrajectory(contours)
+            if (trajectory instanceof Error) return trajectory
+            contours = [trajectory]
+          }
+          if (!sheets && contours.length !== 1)
             return new Error('Unsupported OpenCascade profile')
-          for (const original of path.contours) {
+          for (const original of contours) {
             if (sheets && !original.segments.length) continue
             const contour =
               cmd.body_type !== 'surface' &&

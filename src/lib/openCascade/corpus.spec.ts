@@ -1205,6 +1205,8 @@ profile = sketch(on = XY) {
 }`
 it.each([
   ['point = [7mm, 0mm], sketch = profile', 84, 4],
+  ['point = [4.00000001mm, 0mm], sketch = profile', 84, 4],
+  ['point = [3.99999999mm, 0mm], sketch = profile', 16, 3],
   ['segments = [profile.outer]', 84, 4],
   ['point = [1mm, 0mm], sketch = profile', 16, 3],
 ] as const)(
@@ -1225,6 +1227,25 @@ body = extrude(region(point = [${x}mm, 0mm], sketch = profile), length = 5mm)`)
     ).rejects.toThrow(/strictly inside/)
   }
 )
+it('queries transformed curves in the original sketch coordinates on an offset plane', async () => {
+  const result = await modelGeometry(`@settings(kclVersion = 3.0)
+profile = sketch(on = offsetPlane(XY, offset = 8mm)) {
+  c = circle(center = [4mm, 0mm], start = [6mm, 0mm])
+}
+rotate(profile, axis = Z, angle = 90deg)
+scale(profile, x = 0.5, y = 0.5, z = 0.5)
+translate(profile, x = 6mm)
+body = extrude(region(point = [0mm, 5mm], sketch = profile), length = 3mm)`)
+  expect(result.volume).toBeCloseTo(3 * Math.PI)
+  expect(postCenters(result)).toEqual(
+    expect.arrayContaining([
+      [0, 5, 8],
+      [0, 5, 11],
+    ])
+  )
+  expectClosedTopology(result, 3, 2)
+})
+
 it('picks three regions of crossing circles and extrudes only their lens', async () => {
   const result = await modelGeometry(`@settings(kclVersion = 3.0)
 profile = sketch(on = XY) {
@@ -2564,6 +2585,30 @@ it('keeps the polynomial loft rims on the requested circles', async () => {
     for (const p of points)
       expect(Math.hypot(p.x, p.z) * 1000).toBeCloseTo(2, 3)
   }
+})
+
+function twoStrokeSweep(secondStart: number) {
+  return `@settings(kclVersion = 3.0)
+profile = sketch(on = YZ) {
+  c = circle(center = [0mm, 0mm], start = [2mm, 0mm])
+}
+path = sketch(on = XY) {
+  first = line(start = [0mm, 0mm], end = [5mm, 0mm])
+  second = line(start = [${secondStart}mm, 0mm], end = [10mm, 0mm])
+}
+body = sweep(region(segments = [profile.c]), path = [path.first, path.second])`
+}
+
+it('sweeps both strokes when their endpoints coincide within sketch tolerance', async () => {
+  const result = await modelGeometry(twoStrokeSweep(5.00008))
+  expect(result.volume).toBeCloseTo(40 * Math.PI)
+  expectClosedTopology(result, 4, 3)
+})
+
+it('rejects a disconnected sweep instead of bridging the gap', async () => {
+  await expect(modelGeometry(twoStrokeSweep(5.00012))).rejects.toThrow(
+    /Disconnected sweep trajectory/
+  )
 })
 
 it.each([true, false])(

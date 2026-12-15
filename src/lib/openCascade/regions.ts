@@ -257,11 +257,29 @@ export function selectRegion(
       d.Perform()
       return d.IsDone() && d.Value() <= oc.Precision.Confusion()
     }
-    const selected = cells.filter((cell) => touches(cell.face))
-    if (
-      selected.length !== 1 ||
-      selected[0].loops.some((loop) => touches(loop.wire))
-    )
+    // The kernel's shape distance snaps points within Confusion to the
+    // wire. A complete circle has a direct inside test even at that scale.
+    const circleSide = (loop: RegionLoop) => {
+      if (loop.edges.length !== 1) return
+      const curve = own(new oc.BRepAdaptor_Curve(loop.edges[0].edge))
+      if (
+        curve.GetType() !== oc.GeomAbs_CurveType.GeomAbs_Circle ||
+        Math.abs(curve.LastParameter() - curve.FirstParameter() - Math.PI * 2) >
+          1e-10
+      )
+        return
+      const circle = own(curve.Circle())
+      return point.Distance(own(circle.Location())) - circle.Radius()
+    }
+    const selected = cells.filter((cell) => {
+      const sides = cell.loops.map(circleSide)
+      if (sides.every((side): side is number => side !== undefined))
+        return sides[0] < 0 && sides.slice(1).every((s) => s > 0)
+      return (
+        touches(cell.face) && !cell.loops.some((loop) => touches(loop.wire))
+      )
+    })
+    if (selected.length !== 1)
       return new Error(
         'Query point must be strictly inside a bounded sketch region'
       )
