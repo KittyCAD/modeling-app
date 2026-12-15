@@ -1,4 +1,7 @@
-import type { NativeBrepSceneSnapshot, NativeBrepSnapshot } from './snapshot'
+import type {
+  NativeBrepSceneSnapshot,
+  NativeBrepSnapshot,
+} from '@src/clientSideScene/localRenderer/nativeBrep/snapshot'
 import init, {
   tessellate_snapshot,
 } from '@rust/display-tessellation/pkg/display_tessellation.js'
@@ -11,15 +14,13 @@ import type {
 type RhinoReader = { readPreview(bytes: Uint8Array): string | Error }
 let rhinoReader: Promise<RhinoReader> | undefined
 
-async function readRhinoPreview(bytes: Uint8Array): Promise<unknown> {
+async function readRhinoPreview(bytes: Uint8Array): Promise<string | Error> {
   const readerUrl = new URL('/preview-rhino/reader.mjs', import.meta.url).href
   rhinoReader ??= import(/* @vite-ignore */ readerUrl).then(
     ({ default: initialize }) => initialize()
   )
   const reader = await rhinoReader
-  const result = reader.readPreview(bytes)
-  if (typeof result !== 'string') throw result
-  return JSON.parse(result)
+  return reader.readPreview(bytes)
 }
 
 const initialized = init({ module_or_path: wasmUrl }).then(
@@ -90,11 +91,16 @@ async function drain() {
           })
           continue
         }
-        const input = (
+        const snapshot =
           typeof request.snapshot === 'string'
-            ? JSON.parse(request.snapshot)
+            ? request.snapshot
             : await readRhinoPreview(request.snapshot)
-        ) as Partial<NativeBrepSceneSnapshot> & Partial<NativeBrepSnapshot>
+        if (snapshot instanceof Error) {
+          self.postMessage({ id: request.id, error: snapshot.message })
+          continue
+        }
+        const input = JSON.parse(snapshot) as Partial<NativeBrepSceneSnapshot> &
+          Partial<NativeBrepSnapshot>
         const { version } = input
         if (version !== 1) {
           self.postMessage({
