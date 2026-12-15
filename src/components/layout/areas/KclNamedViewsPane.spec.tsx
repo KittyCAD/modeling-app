@@ -23,6 +23,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
+    projectSignal: signal(undefined),
     commands: {
       useState: () => ({ context: { commands: [] } }),
     },

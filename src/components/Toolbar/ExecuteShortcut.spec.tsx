@@ -113,6 +113,7 @@ async function setup() {
   }
   const scopes = signal(DEFAULT_COMMAND_SCOPES)
   const app = {
+    projectSignal: signal(undefined),
     settings,
     layout: {},
     commands: {
