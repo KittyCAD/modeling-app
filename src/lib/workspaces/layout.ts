@@ -9,6 +9,7 @@ type Scope = TabBinding['scope']
 export interface Workspace {
   id: string
   label: string
+  icon?: CustomIconName
   defaultScope: Scope
   fileRules?: readonly (typeof WorkspaceFileRule.Type)[]
   layout: Layout
