@@ -1,3 +1,4 @@
+import { exportPrismGlb } from '@src/lib/openCascade/glb'
 import { createOcctEngine } from '@src/lib/openCascade/engine'
 import { executeWithModelingEngine } from '@src/lib/kcl/execution/runtime'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
@@ -13,7 +14,15 @@ export async function executeWithOpenCascade(
 ) {
   signal.throwIfAborted()
   const engine = createOcctEngine(oc, signal)
-  await executeWithModelingEngine(snapshot, wasm, engine, configuration)
+  const state = await executeWithModelingEngine(
+    snapshot,
+    wasm,
+    engine,
+    configuration
+  )
   signal.throwIfAborted()
-  return engine.solid ?? new Error('No supported solid was produced')
+  const solid = engine.solid
+  return solid
+    ? { volume: solid.volume, glb: exportPrismGlb(solid), state }
+    : new Error('No supported solid was produced')
 }

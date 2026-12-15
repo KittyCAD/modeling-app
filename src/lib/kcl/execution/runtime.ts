@@ -418,7 +418,7 @@ export async function executeWithModelingEngine(
 ) {
   const runtime = await createKclRuntime(wasm, engine, () => configuration)
   try {
-    await runtime.execute(snapshot)
+    return await runtime.execute(snapshot)
   } finally {
     await runtime.dispose()
   }

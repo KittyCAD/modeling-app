@@ -11,7 +11,6 @@ import {
   buildPrism,
   type Profile,
   type SketchPlane,
-  type SolidMesh,
 } from '@src/lib/openCascade/geometry'
 
 /** Per-run topology for single-contour regions. Measurements use modeling protocol units (mm). */
@@ -27,8 +26,11 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
       circle?: Extract<Profile, { type: 'circle' }>
     }
   >()
-  const regions = new Map<string, { profile: Profile; plane: SketchPlane }>()
-  let solid: { volume: number; mesh: SolidMesh } | undefined
+  const regions = new Map<
+    string,
+    { profile: Profile; plane: SketchPlane; curves: string[] }
+  >()
+  let solid: Exclude<ReturnType<typeof buildPrism>, Error> | undefined
   function apply(id: string, cmd: ModelingCmd): OkModelingCmdResponse | Error {
     signal.throwIfAborted()
     // eslint-disable-next-line @typescript-eslint/switch-exhaustiveness-check -- unimplemented commands return a diagnostic below
@@ -84,7 +86,9 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           !path.segments.includes(cmd.intersection_segment)
         )
           return new Error('Unsupported OpenCascade region')
+        const curves = path.segments.map(() => crypto.randomUUID())
         regions.set(id, {
+          curves,
           plane: path.plane,
           profile: path.circle ?? {
             type: 'polygon',
@@ -95,7 +99,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           type: cmd.type,
           data: {
             region_mapping: Object.fromEntries(
-              path.segments.map((segment) => [crypto.randomUUID(), segment])
+              path.segments.map((segment, i) => [curves[i], segment])
             ),
           },
         }
@@ -121,14 +125,18 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           oc,
           region.profile,
           region.plane,
-          cmd.distance
+          cmd.distance,
+          region.curves
         )
         if (result instanceof Error) return result
         solid = result
         break
       }
       case 'solid3d_get_extrusion_face_info':
-        return { type: cmd.type, data: { faces: [] } }
+        return {
+          type: cmd.type,
+          data: { faces: solid?.mesh.groups.map((group) => group.info) ?? [] },
+        }
       case 'solid3d_get_adjacency_info':
         return { type: cmd.type, data: { edges: [] } }
       case 'begin_execution':

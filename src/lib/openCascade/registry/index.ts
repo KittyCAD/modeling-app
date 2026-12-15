@@ -105,12 +105,16 @@ const extension = factory({
             className:
               'relative min-h-0 min-w-0 h-full w-full flex-1 overflow-hidden bg-2',
           },
-          state.data?.mesh &&
+          state.data?.glb &&
             !state.error &&
             createElement(
               Suspense,
               { fallback: null },
-              createElement(SolidViewport, { mesh: state.data.mesh })
+              createElement(SolidViewport, {
+                result: state.data,
+                wasm: wasm.wasmPromiseFacet.value!,
+                settings: preferences.settingsService.required(),
+              })
             ),
           createElement(
             'p',

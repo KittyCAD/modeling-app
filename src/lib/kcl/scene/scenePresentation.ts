@@ -70,8 +70,6 @@ function createLocalPresentation({
   settings,
   selection,
 }: PresentationContext): PresentationAdapter {
-  sceneInfra.camControls.localCameraMode = true
-  sceneInfra.camControls.resetLocalCameraToDefaultView()
   let initialCameraFramePending = true
   return {
     localHost: {
@@ -94,13 +92,17 @@ function createLocalPresentation({
       hasErrors: () => model.failed.peek(),
       exportModel: model.exportModel,
     },
-    video: undefined,
-    // Local appearance is supplied as React props by `KclScene`.
-    applyAppearance: async () => {},
-    frameModel: async () => {},
-    resume: () => {},
-    dispose: () => {},
+    ...localViewportOperations,
   }
+}
+
+const localViewportOperations = {
+  video: undefined,
+  // Local appearance is supplied as React props by `KclScene`.
+  applyAppearance: async () => {},
+  frameModel: async () => {},
+  resume: () => {},
+  dispose: () => {},
 }
 
 /** Video sits below the Three.js canvas, which supplies camera input and sketch overlays in stream mode too. */
@@ -157,18 +159,59 @@ export function createSceneViewport(
   preferences: ScenePresentationPreferences,
   isClosed: () => boolean
 ): SceneViewport | Error {
-  const { element, sceneInfra, connection } = context
-  const camera = sceneInfra.camControls
-  sceneInfra.renderer.domElement.classList.add(styles.canvas)
-  element.append(
-    sceneInfra.renderer.domElement,
-    sceneInfra.labelRenderer.domElement
-  )
   const adapter =
     presentation === 'local'
       ? createLocalPresentation(context)
       : createStreamedPresentation(context)
   if (isErr(adapter)) return adapter
+  return attachSceneViewport(
+    context.element,
+    context.sceneInfra,
+    context.connection.resize,
+    adapter,
+    presentation,
+    preferences,
+    isClosed
+  )
+}
+
+export function attachLocalSceneViewport(
+  element: HTMLElement,
+  host: LocalRendererHost,
+  resize: SceneConnection['resize'],
+  preferences: ScenePresentationPreferences,
+  isClosed: () => boolean
+) {
+  return attachSceneViewport(
+    element,
+    host.sceneInfra,
+    resize,
+    { localHost: host, ...localViewportOperations },
+    'local',
+    preferences,
+    isClosed
+  )
+}
+
+function attachSceneViewport(
+  element: HTMLElement,
+  sceneInfra: SceneInfra,
+  resize: SceneConnection['resize'],
+  adapter: PresentationAdapter,
+  presentation: ScenePresentation,
+  preferences: ScenePresentationPreferences,
+  isClosed: () => boolean
+): SceneViewport {
+  const camera = sceneInfra.camControls
+  if (presentation === 'local') {
+    camera.localCameraMode = true
+    camera.resetLocalCameraToDefaultView()
+  }
+  sceneInfra.renderer.domElement.classList.add(styles.canvas)
+  element.append(
+    sceneInfra.renderer.domElement,
+    sceneInfra.labelRenderer.domElement
+  )
   const stopDensity = observeViewportDensity(() => {
     if (isClosed()) return
     resizeSceneCanvas(sceneInfra)
@@ -195,7 +238,7 @@ export function createSceneViewport(
     resize: async (size: { width: number; height: number }) => {
       if (isClosed() || size.width < 4 || size.height < 4) return
       resizeSceneCanvas(sceneInfra)
-      await connection.resize(getDimensions(size.width, size.height))
+      await resize(getDimensions(size.width, size.height))
     },
     applySettings: async () => {
       if (isClosed()) return

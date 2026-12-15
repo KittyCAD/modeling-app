@@ -24,48 +24,64 @@ import openCascade from '@src/lib/openCascade/registry'
 import { settingsService } from '@src/registry/contracts/settings'
 import { provideWasmPromise } from '@src/registry/contracts/wasm'
 
-import type { SolidMesh } from '@src/lib/openCascade/geometry'
-import { Mesh, Vector3, type Scene } from 'three'
-import type * as Three from 'three'
-
-const { draw } = vi.hoisted(() => ({ draw: vi.fn<(scene: Scene) => void>() }))
-// Capture the Three.js geometry at the GPU boundary. The scene, controls,
-// OpenCascade tessellator and Modeling binding all run normally.
-vi.mock('three', async (importOriginal) => ({
-  ...(await importOriginal<typeof Three>()),
-  WebGLRenderer: class {
-    setPixelRatio() {}
-    setSize() {}
-    render = draw
-    dispose() {}
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { Mesh, Vector3 } from 'three'
+import { assignFaceUuids } from '@src/clientSideScene/localRenderer/LocalRenderer'
+import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
+import type { executeWithOpenCascade } from '@src/lib/openCascade/execute'
+type Result = Exclude<Awaited<ReturnType<typeof executeWithOpenCascade>>, Error>
+const { present } = vi.hoisted(() => ({
+  present: vi.fn<(result: Result) => void>(),
+}))
+vi.mock('./SolidViewport', () => ({
+  SolidViewport: ({ result }: { result: Result }) => {
+    present(result)
+    return null
   },
 }))
 
-function expectSolidMesh(mesh: SolidMesh, model: string, height: number) {
-  const vertices = Array.from({ length: mesh.positions.length / 3 }, (_, i) =>
-    new Vector3().fromArray(mesh.positions, i * 3)
-  )
-  const z = vertices.map((p) => p.z)
-  expect(Math.min(...z)).toBeCloseTo(0)
-  expect(Math.max(...z)).toBeCloseTo(height)
-  for (const p of vertices) {
-    if (model === 'box') {
-      expect(Math.abs(p.x)).toBeCloseTo(5)
-      expect(Math.abs(p.y)).toBeCloseTo(5)
-    } else expect(Math.hypot(p.x, p.y)).toBeCloseTo(5)
-  }
-  // Integrating the signed triangle volumes exercises the cap, wall and winding
-  // independently of the B-rep mass calculation.
-  let signedVolume = 0
-  for (let i = 0; i < mesh.indices.length; i += 3) {
-    const [a, b, c] = [0, 1, 2].map((n) => vertices[mesh.indices[i + n]])
-    const cross = b.clone().sub(a).cross(c.clone().sub(a))
-    const normal = new Vector3().fromArray(mesh.normals, mesh.indices[i] * 3)
-    expect(normal.dot(cross.normalize())).toBeGreaterThan(0.95)
-    signedVolume += a.dot(b.clone().cross(c)) / 6
-  }
-  const expected = (model === 'box' ? 100 : Math.PI * 25) * height
-  expect(Math.abs(signedVolume / expected - 1)).toBeLessThan(0.005)
+async function expectSolid(result: Result, model: string, height: number) {
+  const gltf = (await new GLTFLoader().parseAsync(
+    result.glb.buffer,
+    ''
+  )) as KITTYCAD_GLTF
+  const planes = assignFaceUuids(gltf)
+  const ids = new Set<string>()
+  let volume = 0
+  gltf.scene.traverse((face) => {
+    if (!(face instanceof Mesh)) return
+    ids.add(face.userData.faceUuid)
+    const artifact = result.state.artifactGraph.get(face.userData.faceUuid)
+    const geom = face.geometry
+    const point = (index: number) =>
+      new Vector3()
+        .fromBufferAttribute(geom.attributes.position, geom.index!.getX(index))
+        .multiplyScalar(1000)
+    for (let i = 0; i < geom.index!.count; i += 3) {
+      const a = point(i),
+        b = point(i + 1),
+        c = point(i + 2)
+      expect(Math.min(Math.abs(a.y), Math.abs(a.y - height))).toBeLessThan(
+        0.001
+      )
+      if (model === 'box') {
+        expect(Math.abs(a.x)).toBeCloseTo(5)
+        expect(Math.abs(a.z)).toBeCloseTo(5)
+      } else expect(Math.hypot(a.x, a.z)).toBeCloseTo(5)
+      const normal = new Vector3().fromBufferAttribute(
+        geom.attributes.normal,
+        geom.index!.getX(i)
+      )
+      expect(artifact?.type).toBe(Math.abs(normal.y) > 0.99 ? 'cap' : 'wall')
+      expect(
+        normal.dot(b.clone().sub(a).cross(c.clone().sub(a)).normalize())
+      ).toBeGreaterThan(0.95)
+      volume += a.dot(b.cross(c)) / 6
+    }
+  })
+  expect(ids.size).toBe(model === 'box' ? 6 : 3)
+  expect(planes.size).toBe(model === 'box' ? 6 : 2)
+  expect(Math.abs(volume / result.volume - 1)).toBeLessThan(0.005)
 }
 
 const corpus = process.env.KCL_CORPUS
@@ -87,7 +103,7 @@ it.skipIf(!corpus).each([
   { model: 'box', area: 100, parameter: 'height' },
   { model: 'cylinder', area: Math.PI * 25, parameter: 'length' },
 ])(
-  'draws the corpus $model and updates its mesh after an unsaved height edit',
+  'exports selectable faces for the corpus $model before and after a height edit',
   async ({ model, area, parameter }) => {
     const registry = new Registry()
     try {
@@ -138,12 +154,6 @@ it.skipIf(!corpus).each([
       const { unmount } = render(
         createElement(binding.Component, { editor, instance, active: true })
       )
-      const width = vi
-        .spyOn(HTMLElement.prototype, 'clientWidth', 'get')
-        .mockReturnValue(640)
-      const heightPx = vi
-        .spyOn(HTMLElement.prototype, 'clientHeight', 'get')
-        .mockReturnValue(480)
       try {
         for (const [expression, height] of [
           ['10', 10],
@@ -153,7 +163,7 @@ it.skipIf(!corpus).each([
             `${parameter} = 10`,
             `${parameter} = ${expression}`
           )
-          draw.mockClear()
+          present.mockClear()
           await act(async () => {
             editor.dispatch({
               changes: { from: 0, to: editor.state.doc.length, insert: text },
@@ -162,24 +172,8 @@ it.skipIf(!corpus).each([
           })
           const result = lease.executor.result(capability).value
           expect(result.error).toBeUndefined()
-          await vi.waitFor(() => {
-            const scene = draw.mock.lastCall?.[0]
-            const solid = scene?.children.find(
-              (object) => object instanceof Mesh
-            )
-            expect(solid).toBeInstanceOf(Mesh)
-            if (!(solid instanceof Mesh)) return
-            const geometry = solid.geometry
-            expectSolidMesh(
-              {
-                positions: geometry.getAttribute('position').array,
-                normals: geometry.getAttribute('normal').array,
-                indices: geometry.index!.array,
-              },
-              model,
-              height
-            )
-          })
+          await vi.waitFor(() => expect(present).toHaveBeenCalled())
+          await expectSolid(present.mock.lastCall![0], model, height)
           expect(result.data?.volume).toBeCloseTo(area * height, 7)
         }
         editor.dispatch({
@@ -195,8 +189,6 @@ it.skipIf(!corpus).each([
         )
       } finally {
         unmount()
-        width.mockRestore()
-        heightPx.mockRestore()
         lease.release()
       }
       settings.current.peek().modeling.kclEngine.user = 'zoo'

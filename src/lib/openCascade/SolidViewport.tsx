@@ -1,118 +1,207 @@
+import { computed, effect, signal } from '@preact/signals-core'
+import { useSignals } from '@preact/signals-react/runtime'
 import { useEffect, useRef, useState } from 'react'
+import { LocalWebGPUSceneView } from '@src/clientSideScene/localRenderer/LocalWebGPUSceneView'
+import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
+import { getEntityRefId } from '@src/lib/kcl/scene/entityReference'
+import { SceneInfra } from '@src/clientSideScene/sceneInfra'
+import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import {
-  AmbientLight,
-  BufferAttribute,
-  BufferGeometry,
-  DirectionalLight,
-  Mesh,
-  MeshStandardMaterial,
-  OrthographicCamera,
-  Scene,
-  Vector3,
-  WebGLRenderer,
-} from 'three'
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js'
-import type { SolidMesh } from '@src/lib/openCascade/geometry'
+  attachLocalSceneViewport,
+  createSceneElement,
+} from '@src/lib/kcl/scene/scenePresentation'
+import { createSceneSelection } from '@src/lib/kcl/scene/selection'
+import {
+  sceneSelectionAdapter,
+  attachSceneSelectionInput,
+} from '@src/lib/kcl/scene/selectionAdapter'
+import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
+import { observeViewportSize } from '@src/lib/kcl/scene/viewport'
+import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
+import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { executeWithOpenCascade } from '@src/lib/openCascade/execute'
+import { reportRejection } from '@src/lib/trap'
 
-function createViewport(canvas: HTMLCanvasElement) {
-  const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true })
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2))
-  const scene = new Scene()
-  const camera = new OrthographicCamera()
-  camera.up.set(0, 0, 1)
-  const controls = new OrbitControls(camera, canvas)
-  const material = new MeshStandardMaterial({
-    color: 0x87a9c4,
-    roughness: 0.68,
-  })
-  const model = new Mesh(new BufferGeometry(), material)
-  scene.add(model, new AmbientLight(0xffffff, 1.45))
-  const sun = new DirectionalLight(0xffffff, 2.2)
-  sun.position.set(4, -2, 7)
-  scene.add(sun)
-  let radius = 1
-  let previousCenter: Vector3 | undefined
-  const draw = () => renderer.render(scene, camera)
-  const resize = () => {
-    const { clientWidth: width, clientHeight: height } = canvas
-    if (!width || !height) return
-    renderer.setSize(width, height, false)
-    const aspect = width / height
-    camera.top = radius * 1.2 * Math.max(1, 1 / aspect)
-    camera.bottom = -camera.top
-    camera.right = camera.top * aspect
-    camera.left = -camera.right
-    camera.updateProjectionMatrix()
-    draw()
+type Result = Exclude<Awaited<ReturnType<typeof executeWithOpenCascade>>, Error>
+
+function mount(
+  container: HTMLElement,
+  settings: SettingsRegistryService,
+  wasm: Promise<ModuleType>,
+  initial: Result
+) {
+  const current = signal(initial)
+  const generation = signal(1)
+  const executing = signal(false)
+  const events = new EventTarget()
+  // The manager dispatches selection commands to LocalRenderer. Its network transport is never started.
+  const manager = new ConnectionManager({ settingsActor: settings.actor })
+  const sceneInfra = new SceneInfra(manager, wasm, () =>
+    settings.current.peek()
+  )
+  const canvas = sceneInfra.renderer.domElement
+  const selection = createSceneSelection(
+    sceneSelectionAdapter(manager, canvas),
+    defaultSelectionFilter
+  )
+  const stopInput = attachSceneSelectionInput(
+    canvas,
+    sceneInfra.camControls,
+    selection
+  )
+  const prefs = createScenePresentationPreferences(() => settings.current.value)
+  let initialFrame = true
+  // The local renderer asks for select_get after a click or Escape. This view's
+  // selection controller owns the references for the in-process engine.
+  const host: LocalRendererHost = {
+    executing,
+    executionEvents: events,
+    sceneGeneration: generation,
+    currentSceneGeneration: () => generation.peek(),
+    selectionFilter: computed(() => [...selection.filter.value]),
+    commands: {
+      pendingCommands: manager.pendingCommands,
+      setLocalSelectionCommandHandler: (handler) =>
+        manager.setLocalSelectionCommandHandler(handler),
+      sendSceneCommand: async (request) => {
+        if (
+          request.type === 'modeling_cmd_req' &&
+          request.cmd.type === 'select_get'
+        ) {
+          const entity_ids = selection.displayed
+            .peek()
+            .flatMap(({ reference }) => getEntityRefId(reference) ?? [])
+          return {
+            success: true,
+            request_id: request.cmd_id,
+            resp: {
+              type: 'modeling',
+              data: {
+                modeling_response: { type: 'select_get', data: { entity_ids } },
+              },
+            },
+          }
+        }
+        return manager.sendSceneCommand(request)
+      },
+    },
+    sceneInfra,
+    settingsActor: settings.actor,
+    artifacts: () => current.peek().state.artifactGraph,
+    defaultView: () => current.peek().state.namedViews?.batch.defaultView ?? {},
+    defaultPlanes: () => current.peek().state.defaultPlanes,
+    hasErrors: () => false,
+    exportModel: async () => [
+      { name: 'model.glb', contents: current.peek().glb },
+    ],
+    claimInitialCameraFrame: () => {
+      const pending = initialFrame
+      initialFrame = false
+      return pending
+    },
   }
-  const observer = new ResizeObserver(resize)
-  observer.observe(canvas)
-  controls.addEventListener('change', draw)
+  const element = createSceneElement()
+  container.append(element)
+  let closed = false
+  const viewport = attachLocalSceneViewport(
+    element,
+    host,
+    async (size) => {
+      manager.streamDimensions = size
+    },
+    prefs,
+    () => closed
+  )
+  const resize = () =>
+    void viewport
+      .resize({ width: element.clientWidth, height: element.clientHeight })
+      .catch(reportRejection)
+  const stopSize = observeViewportSize(element, resize)
+  resize()
+  const stopPreferences = effect(() => {
+    void prefs.camera.value
+    void prefs.appearance.value
+    sceneInfra.baseUnit = prefs.defaultUnit.value
+    void viewport.applySettings().catch(reportRejection)
+  })
+  sceneInfra.animate()
+  const sceneId = Symbol()
+  selection.setModel({ sceneId, executionId: Symbol() })
   return {
-    show(mesh: SolidMesh) {
-      const geometry = new BufferGeometry()
-      geometry.setAttribute('position', new BufferAttribute(mesh.positions, 3))
-      geometry.setAttribute('normal', new BufferAttribute(mesh.normals, 3))
-      geometry.setIndex(new BufferAttribute(mesh.indices, 1))
-      geometry.computeBoundingSphere()
-      model.geometry.dispose()
-      model.geometry = geometry
-      const bounds = geometry.boundingSphere!
-      const direction = previousCenter
-        ? camera.position.clone().sub(controls.target).normalize()
-        : new Vector3(1.5, -2, 1.25).normalize()
-      const pan = previousCenter
-        ? controls.target.clone().sub(previousCenter)
-        : new Vector3()
-      previousCenter = bounds.center
-      radius = Math.max(bounds.radius, 1e-6)
-      controls.target.copy(bounds.center).add(pan)
-      camera.position
-        .copy(controls.target)
-        .addScaledVector(direction, radius * 4)
-      camera.near = radius / 1000
-      camera.far = radius * 100 + pan.length()
-      controls.update()
-      resize()
+    host,
+    prefs,
+    selection,
+    update(next: Result) {
+      if (current.peek() === next) return
+      executing.value = true
+      selection.invalidate()
+      current.value = next
+      generation.value++
+      selection.setModel({ sceneId, executionId: Symbol() })
+      executing.value = false
+      events.dispatchEvent(
+        new CustomEvent(SceneExecutionEvents.ExecutionDone, {
+          detail: { successful: true, isInterrupted: false, hasErrors: false },
+        })
+      )
     },
     dispose() {
-      observer.disconnect()
-      controls.removeEventListener('change', draw)
-      controls.dispose()
-      model.geometry.dispose()
-      material.dispose()
-      renderer.dispose()
+      closed = true
+      stopSize()
+      stopPreferences()
+      stopInput()
+      selection.dispose()
+      viewport.dispose()
+      prefs.dispose()
+      sceneInfra.localRenderer?.dispose()
+      sceneInfra.localRenderer = null
+      sceneInfra.dispose()
+      element.remove()
     },
   }
 }
 
-export function SolidViewport({ mesh }: { mesh: SolidMesh }) {
-  const canvas = useRef<HTMLCanvasElement>(null)
-  const viewport = useRef<ReturnType<typeof createViewport> | undefined>(
-    undefined
-  )
+export function SolidViewport({
+  result,
+  wasm,
+  settings,
+}: {
+  result: Result
+  wasm: Promise<ModuleType>
+  settings: SettingsRegistryService
+}) {
+  useSignals()
+  const element = useRef<HTMLDivElement>(null)
+  const initial = useRef(result)
+  const [scene, setScene] = useState<ReturnType<typeof mount>>()
   const [error, setError] = useState<string>()
   useEffect(() => {
-    if (!canvas.current) return
+    if (!element.current) return
     try {
-      viewport.current = createViewport(canvas.current)
-    } catch {
-      setError('The OpenCascade viewport could not start WebGL.')
-      return
+      const view = mount(element.current, settings, wasm, initial.current)
+      setScene(view)
+      return () => view.dispose()
+    } catch (cause) {
+      setError(String(cause))
     }
-    return () => {
-      viewport.current?.dispose()
-      viewport.current = undefined
-    }
-  }, [])
-  useEffect(() => viewport.current?.show(mesh), [mesh])
-  if (error) return <p role="alert">{error}</p>
+  }, [wasm, settings])
+  useEffect(() => scene?.update(result), [scene, result])
+  const prefs = scene?.prefs.localRenderer.value
   return (
-    <canvas
-      ref={canvas}
-      className="absolute inset-0 block h-full w-full touch-none"
-      aria-label="OpenCascade solid"
-      role="img"
-    />
+    <>
+      <div className="absolute inset-0" ref={element} />
+      {error && <p role="alert">{error}</p>}
+      {scene && prefs && (
+        <LocalWebGPUSceneView
+          host={scene.host}
+          {...prefs}
+          shouldHighlightEdges={prefs.highlightEdges}
+          pickingEnabled={scene.selection.pickingEnabled.value}
+          defaultPlaneVisibility={{ xy: false, yz: false, xz: false }}
+        />
+      )}
+    </>
   )
 }
