@@ -2627,3 +2627,39 @@ it.each([true, false])(
     }
   }
 )
+
+it.skipIf(!corpus)(
+  'keeps both sides pickable when a legacy subtract2d slot splits the box',
+  async () => {
+    const code = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-sketch-v1-samples/box/main.kcl'),
+      'utf8'
+    )
+    const split =
+      code.split('// extrude')[0] +
+      `
+  |> subtract2d(tool = startProfile(sketch, at = [-1, -6])
+    |> xLine(length = 2)
+    |> yLine(length = 12)
+    |> xLine(length = -2)
+    |> close())
+`
+    const sketch = await modelGeometry(split)
+    const regions = createRegionMeshes(sketch.gltf, sketch.state.artifactGraph)
+    expect(regions).toHaveLength(2)
+    const pick = (x: number) =>
+      new Raycaster(
+        new Vector3(x / 1000, 1, 0.0007),
+        new Vector3(0, -1, 0)
+      ).intersectObjects(regions)[0]?.object.userData.faceUuid
+    expect(pick(0)).toBeUndefined()
+    expect(pick(-3)).not.toBe(pick(3))
+    for (const x of [-3, 3])
+      expect(sketch.references.get(pick(x))?.type).toBe('region')
+    const solid = await modelGeometry(
+      split + 'box = extrude(profile, length = height)'
+    )
+    expect(solid.volume).toBeCloseTo(800)
+    expectClosedTopology(solid, 12, 24)
+  }
+)

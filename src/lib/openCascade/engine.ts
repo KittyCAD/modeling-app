@@ -81,21 +81,14 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
       path.plane,
       path.contours
         .filter((c) => c.segments.length)
-        .map((c) => ({ profile: contourProfile(c), segments: c.segments }))
+        .map((c) => ({
+          profile: contourProfile(c),
+          segments: c.segments,
+          holeIndex: c.holeIndex,
+        }))
     )
     if (cells instanceof Error) return cells
-    if (path.contours[1]?.holeIndex !== undefined) {
-      // Only the material cell is selectable. The other cells are the removed disks.
-      const outer = new Set(path.contours[0].segments)
-      const material = cells.find((cell) =>
-        cell.loops[0].edges.every((e) => outer.has(e.segment))
-      )
-      if (!material || material.loops.length !== path.contours.length)
-        return new Error(
-          'subtract2d requires separate holes inside the profile'
-        )
-      path.cells = [material]
-    } else path.cells = cells
+    path.cells = cells
     return path.cells
   }
   const regions = new Map<string, Section>()
@@ -338,14 +331,23 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
           if (path?.contours[1]?.holeIndex !== undefined) {
             const cells = cellsFor(path)
             if (cells instanceof Error) return cells
-            const region = cells[0]
-            sections.push({
-              region,
-              plane: path.plane,
-              curves: region.loops.flatMap((loop) =>
-                loop.edges.map((e) => e.segment)
-              ),
-            })
+            if (!cells.length)
+              return new Error('subtract2d removed the entire profile')
+            if (
+              cells.length > 1 &&
+              (cmd.type !== 'extrude' || cmd.body_type === 'surface')
+            )
+              return new Error(
+                'Disconnected sketch regions require a solid extrusion'
+              )
+            for (const region of cells)
+              sections.push({
+                region,
+                plane: path.plane,
+                curves: region.loops.flatMap((loop) =>
+                  loop.edges.map((e) => e.segment)
+                ),
+              })
             continue
           }
           if (!path || path.contours.length !== 1)

@@ -39,14 +39,26 @@ export function partitionSketch(
     const cells: Region[] = []
     if (!contours.length) return cells
     const tools = own(new oc.NCollection_List_TopoDS_Shape())
+    const subtract = contours[1]?.holeIndex !== undefined
+    const args = own(new oc.NCollection_List_TopoDS_Shape())
     const bounds = own(new oc.Bnd_Box())
     const sources: BoundaryEdge[] = []
     for (const contour of contours) {
       const wire = buildProfileWire(oc, own, contour.profile, plane)
       if (wire instanceof Error) return wire
+      if (subtract) {
+        if (!wire.boundary.Closed())
+          return new Error('subtract2d requires closed contours')
+        const face = own(new oc.BRepBuilderAPI_MakeFace(wire.boundary, true))
+        if (!face.IsDone()) return new Error('Invalid subtract2d face')
+        const list = contour.holeIndex === undefined ? args : tools
+        own(list.Append(own(face.Face())))
+      }
       wire.edges.forEach((edge, i) => {
-        own(tools.Append(edge))
-        oc.BRepBndLib.Add(edge, bounds, false)
+        if (!subtract) {
+          own(tools.Append(edge))
+          oc.BRepBndLib.Add(edge, bounds, false)
+        }
         sources.push({ edge, segment: contour.segments[i] })
       })
     }
@@ -56,16 +68,21 @@ export function partitionSketch(
     const origin = own(new oc.gp_Pnt(o.x, o.y, o.z))
     const normal = sketchNormal(oc, own, plane)
     const surface = own(new oc.gp_Pln(origin, normal))
-    const size =
-      1 +
-      own(bounds.CornerMin()).Distance(origin) +
-      own(bounds.CornerMax()).Distance(origin)
-    const sheet = own(
-      new oc.BRepBuilderAPI_MakeFace(surface, -size, size, -size, size)
+    if (!subtract) {
+      const size =
+        1 +
+        own(bounds.CornerMin()).Distance(origin) +
+        own(bounds.CornerMax()).Distance(origin)
+      const sheet = own(
+        new oc.BRepBuilderAPI_MakeFace(surface, -size, size, -size, size)
+      )
+      own(args.Append(own(sheet.Face())))
+    }
+    // A planar cut keeps all surviving islands and the history of trimmed
+    // edges, even when the cutter crosses the outline or another cutter.
+    const splitter = own(
+      subtract ? new oc.BRepAlgoAPI_Cut() : new oc.BRepAlgoAPI_Splitter()
     )
-    const args = own(new oc.NCollection_List_TopoDS_Shape())
-    own(args.Append(own(sheet.Face())))
-    const splitter = own(new oc.BRepAlgoAPI_Splitter())
     splitter.SetArguments(args)
     splitter.SetTools(tools)
     splitter.SetNonDestructive(true)
@@ -112,6 +129,8 @@ export function partitionSketch(
           const edge = own(oc.TopoDS.Edge(own(found.Current())))
           const source = fragments.find((f) => f.shape.IsSame(edge))
           if (!source) {
+            if (subtract)
+              return new Error('Missing subtract2d boundary history')
             exterior = true
             break
           }
@@ -122,6 +141,15 @@ export function partitionSketch(
         else loops.push({ wire, edges })
       }
       if (exterior || !loops.length) continue
+      if (subtract) {
+        // Cut faces can use the cutter's surface. Keep its p-curves with that surface.
+        cells.push({
+          id: crypto.randomUUID(),
+          face: retain(oc.TopoDS.Face(face)),
+          loops: retainLoops(loops),
+        })
+        continue
+      }
       // Internal strokes don't bound material. Rebuild the face using just its loops.
       const maker = own(
         new oc.BRepBuilderAPI_MakeFace(surface, loops[0].wire, true)
@@ -131,14 +159,17 @@ export function partitionSketch(
       cells.push({
         id: crypto.randomUUID(),
         face: retain(maker.Face()),
-        loops: loops.map(({ wire, edges }) => ({
-          wire: retain(oc.TopoDS.Wire(wire)),
-          edges: edges.map(({ edge, segment }) => ({
-            edge: retain(oc.TopoDS.Edge(edge)),
-            segment,
-          })),
-        })),
+        loops: retainLoops(loops),
       })
+    }
+    function retainLoops(loops: RegionLoop[]) {
+      return loops.map(({ wire, edges }) => ({
+        wire: retain(oc.TopoDS.Wire(wire)),
+        edges: edges.map(({ edge, segment }) => ({
+          edge: retain(oc.TopoDS.Edge(edge)),
+          segment,
+        })),
+      }))
     }
     return cells
   })

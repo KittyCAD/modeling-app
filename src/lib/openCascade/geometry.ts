@@ -346,7 +346,10 @@ export function buildBody(
     if (!sections.length || (cmd.type === 'loft' && sections.length < 2))
       return new Error('Missing OpenCascade section')
     const { plane } = sections[0]
-    const curves = sections[0].curves
+    const islands = cmd.type === 'extrude' && sections.length > 1
+    const curves = islands
+      ? sections.flatMap((section) => section.curves)
+      : sections[0].curves
     const curveOffset =
       loopIndex !== undefined && 'region' in sections[0]
         ? sections[0].region.loops
@@ -382,7 +385,22 @@ export function buildBody(
       return new Error('OpenCascade requires a closed solid profile')
     let source: TopoDS_Shape = boundary
     if (!surface) {
-      if ('region' in sections[0]) source = sections[0].region.face
+      if (islands) {
+        // The command returns a single body ID. Sweep a compound so each
+        // island keeps its own caps and all walls have native prism history.
+        const compound = own(new oc.TopoDS_Compound())
+        const builder = own(new oc.TopoDS_Builder())
+        builder.MakeCompound(compound)
+        edges = []
+        for (const section of sections) {
+          if (!('region' in section))
+            return new Error('Expected a bounded extrusion region')
+          builder.Add(compound, section.region.face)
+          for (const loop of section.region.loops)
+            for (const { edge } of loop.edges) edges.push(edge)
+        }
+        source = compound
+      } else if ('region' in sections[0]) source = sections[0].region.face
       else {
         const face = own(new oc.BRepBuilderAPI_MakeFace(boundary, true))
         if (!face.IsDone()) return new Error('Invalid OpenCascade face')
@@ -603,6 +621,21 @@ export function buildBody(
         info: { cap: 'top' as const, face_id: crypto.randomUUID() },
       },
     ]
+    const caps = islands
+      ? topology.flatMap(({ shape, info }) => {
+          const faces = own(
+            new oc.TopExp_Explorer(shape, oc.TopAbs_ShapeEnum.TopAbs_FACE)
+          )
+          const groups = []
+          for (; faces.More(); faces.Next()) {
+            groups.push({
+              shape: own(faces.Current()),
+              info: { ...info, face_id: crypto.randomUUID() },
+            })
+          }
+          return groups
+        })
+      : topology
     const walls = edges.flatMap((edge, i) => {
       const generated = own(builder.Generated(edge))
       // Ruled lofts and segmented sweeps can generate several faces per edge.
@@ -625,14 +658,18 @@ export function buildBody(
       }
       return walls
     })
+    // A cutter can divide one source segment into several selectable edges.
+    const seen = new Set<string>()
     const mesh = tessellate(
       oc,
       solid,
-      edges.map((edge, i) => ({
-        shape: edge,
-        id: curves[curveOffset + i],
-      })),
-      [...topology, ...walls].map(({ shape, info }) => ({
+      edges.map((edge, i) => {
+        const segment = curves[curveOffset + i]
+        const id = seen.has(segment) ? crypto.randomUUID() : segment
+        seen.add(segment)
+        return { shape: edge, id }
+      }),
+      [...caps, ...walls].map(({ shape, info }) => ({
         shape,
         info: {
           ...info,
@@ -659,22 +696,31 @@ export function buildBody(
     // meets the end of the original segment when the cap reverses its use.
     const neighbors = new Map<string, { next: string; previous: string }>()
     if (cmd.type === 'extrude' && !surface) {
-      const cap = mesh.groups.find((g) => g.info.cap === 'bottom')
-      const { brep, references } = mesh.topology
-      for (const [loop] of cap?.loops ?? []) {
-        const uses = brep.loops[loop].edges
-        if (uses.length < 2) continue
-        const ids = uses.map(([i]) =>
-          references
-            .get(brep.edges[i].extras.KITTYCAD.uuid)
-            ?.side_faces?.find((id) => id !== cap?.info.face_id)
-        )
-        uses.forEach(([, sign], i) => {
-          const id = ids[i]
-          const next = ids[(i + sign + ids.length) % ids.length]
-          const previous = ids[(i - sign + ids.length) % ids.length]
-          if (id && next && previous) neighbors.set(id, { next, previous })
-        })
+      for (const cap of mesh.groups) {
+        if (cap.info.cap !== 'bottom') continue
+        const { brep, references } = mesh.topology
+        for (const [loop] of cap.loops) {
+          const uses = brep.loops[loop].edges
+          if (uses.length < 2) continue
+          const ids = uses.map(([i]) =>
+            references
+              .get(brep.edges[i].extras.KITTYCAD.uuid)
+              ?.side_faces?.find((id) => id !== cap.info.face_id)
+          )
+          uses.forEach(([, sign], i) => {
+            const id = ids[i]
+            const next = ids[(i + sign + ids.length) % ids.length]
+            const previous = ids[(i - sign + ids.length) % ids.length]
+            if (id && next && previous) neighbors.set(id, { next, previous })
+          })
+        }
+      }
+    }
+    const capEdge = (wall: string, end: 'bottom' | 'top') => {
+      for (const { info } of caps) {
+        if (info.cap !== end) continue
+        const edge = edgeBetween(wall, info.face_id)
+        if (edge) return edge
       }
     }
     const adjacency =
@@ -684,8 +730,8 @@ export function buildBody(
             const wall = info.face_id
             const adjacent = neighbors.get(wall)
             return {
-              original_info: edgeBetween(wall, topology[0].info.face_id),
-              opposite_info: edgeBetween(wall, topology[1].info.face_id),
+              original_info: capEdge(wall, 'bottom'),
+              opposite_info: capEdge(wall, 'top'),
               adjacent_info: adjacent
                 ? edgeBetween(wall, adjacent.next)
                 : undefined,
