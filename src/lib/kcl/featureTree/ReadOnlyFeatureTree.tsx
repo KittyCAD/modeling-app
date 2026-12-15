@@ -50,7 +50,7 @@ function ReferenceNode({ node }: { node: OperationTreeNode }) {
   )
 }
 
-export default function ReferenceTree({
+export default function ReadOnlyFeatureTree({
   operations,
 }: {
   operations: OperationsByModule

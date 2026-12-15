@@ -9,8 +9,8 @@ import { defineEditorView } from '@src/lib/editors/views'
 import type { ModelingFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 
-const ReferenceTree = lazy(
-  () => import('@src/lib/kcl/featureTree/ReferenceTree')
+const ReadOnlyFeatureTree = lazy(
+  () => import('@src/lib/kcl/featureTree/ReadOnlyFeatureTree')
 )
 
 export interface ModelingFeatureTreeProps {
@@ -72,7 +72,7 @@ export function FeatureTreeEditorView({
       )}
       {operations && (
         <Suspense fallback={null}>
-          <ReferenceTree operations={operations} />
+          <ReadOnlyFeatureTree operations={operations} />
         </Suspense>
       )}
       <button type="button" onClick={context.openModeling}>
