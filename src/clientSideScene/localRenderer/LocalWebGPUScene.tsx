@@ -3,7 +3,9 @@ import { LocalWebGPUSceneView } from '@src/clientSideScene/localRenderer/LocalWe
 import { legacyLocalRendererHost } from '@src/clientSideScene/localRenderer/legacyHost'
 import { useModelingContext } from '@src/hooks/useModelingContext'
 import { useApp, useSingletons } from '@src/lib/boot'
+import { isModelingDialogCommand } from '@src/lib/commandUtils'
 import { reportRejection } from '@src/lib/trap'
+import { shallowEqual, useSelector } from '@xstate/react'
 import { useCallback, useMemo } from 'react'
 import { waitFor } from 'xstate'
 
@@ -31,7 +33,17 @@ export const LocalWebGPUScene = (props: LocalRendererProps) => {
       host={host}
       onSwitchToStreaming={switchToStreaming}
       pickingEnabled={state.matches('idle') || state.matches('Sketch no face')}
-      defaultPlaneVisibility={state.context.defaultPlaneVisibility}
+      defaultPlaneVisibility={useSelector(
+        state.context.commandBarActor,
+        (command) =>
+          !command.matches('Closed') &&
+          command.context.selectedCommand?.name === 'Offset plane' &&
+          isModelingDialogCommand(command.context.selectedCommand) &&
+          !command.context.argumentsToSubmit.nodeToEdit
+            ? { xy: true, xz: true, yz: true }
+            : state.context.defaultPlaneVisibility,
+        shallowEqual
+      )}
     />
   )
 }

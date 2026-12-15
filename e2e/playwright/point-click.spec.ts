@@ -359,6 +359,7 @@ sketch001 = extrude(region001, length = -12)`
   })
 
   test(`Offset plane point-and-click`, async ({
+    page,
     homePage,
     scene,
     editor,
@@ -387,6 +388,23 @@ sketch001 = extrude(region001, length = -12)`
         activeLines: [expectedOutput],
         highlightedCode: '',
       })
+    })
+
+    await test.step('Show default planes while choosing another offset', async () => {
+      await scene.settled()
+      const planesVisible = () =>
+        page.evaluate(
+          () =>
+            window.app.singletons.kclManager.sceneInfra.localRenderer
+              ?.hasVisibleDefaultPlanes
+        )
+      await expect.poll(planesVisible).toBe(false)
+      await toolbar.offsetPlaneButton.click()
+      await expect(modelingDialog.selection('Plane')).toBeVisible()
+      await expect.poll(planesVisible).toBe(true)
+      await modelingDialog.cancelButton.click()
+      await expect(modelingDialog.locator).not.toBeAttached()
+      await expect.poll(planesVisible).toBe(false)
     })
 
     await test.step('Delete offset plane via feature tree selection', async () => {
