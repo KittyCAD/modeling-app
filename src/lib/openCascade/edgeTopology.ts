@@ -177,5 +177,5 @@ export function createEdgeTopology(
     })
     return { brep: { edges, vertices, curves3D, loops }, references, ids }
   }
-  return { edgeIndex, faceLoops, finish }
+  return { edgeIndex, faceLoops, finish, shapes }
 }

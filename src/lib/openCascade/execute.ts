@@ -15,15 +15,19 @@ export async function executeWithOpenCascade(
 ) {
   signal.throwIfAborted()
   const engine = createOcctEngine(oc, signal)
-  const state = await executeWithModelingEngine(
-    snapshot,
-    wasm,
-    engine,
-    configuration
-  )
-  signal.throwIfAborted()
-  const result = exportGeometry(oc, engine)
-  return result instanceof Error ? result : { ...result, state }
+  try {
+    const state = await executeWithModelingEngine(
+      snapshot,
+      wasm,
+      engine,
+      configuration
+    )
+    signal.throwIfAborted()
+    const result = exportGeometry(oc, engine)
+    return result instanceof Error ? result : { ...result, state }
+  } finally {
+    engine.dispose()
+  }
 }
 export function exportGeometry(
   oc: OpenCascadeInstance,
@@ -36,8 +40,14 @@ export function exportGeometry(
   const sketch = exportSketches(oc, paths, solid?.mesh.topology.brep)
   if (sketch instanceof Error) return sketch
   const references = sketch.references
-  for (const { info } of solid?.mesh.groups ?? [])
-    references.set(info.face_id, { type: 'face', face_id: info.face_id })
+  const parent_id = engine.bodyId
+  solid?.mesh.groups.forEach(({ info }, primitive_index) => {
+    references.set(info.face_id, {
+      type: 'face',
+      face_id: info.face_id,
+      topology_fallback: parent_id ? { parent_id, primitive_index } : undefined,
+    })
+  })
   for (const path of paths)
     for (const contour of path.contours)
       for (const segment_id of contour.segments)

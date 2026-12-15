@@ -335,11 +335,18 @@ export function getSweepEdgeCodeRef(
   if (err(seg)) return seg
   return seg.codeRef
 }
-/** Read consumed edge id from EdgeCut; Rust bindings use camelCase (edgeIds). */
+/** A cut can consume a sketch segment directly or an edge generated from it by a sweep. */
 export function getSegmentForEdgeCut(
   edgeCutId: string,
   artifactGraph: ArtifactGraph
 ): Extract<Artifact, { type: 'segment' }> | null {
+  const cut = artifactGraph.get(edgeCutId)
+  if (cut?.type === 'edgeCut' && cut.consumedEdgeId) {
+    const edge = artifactGraph.get(cut.consumedEdgeId)
+    const segment =
+      edge?.type === 'sweepEdge' ? artifactGraph.get(edge.segId) : edge
+    if (segment?.type === 'segment') return segment
+  }
   for (const artifact of artifactGraph.values()) {
     if (artifact.type === 'segment' && artifact.edgeCutId === edgeCutId)
       return artifact

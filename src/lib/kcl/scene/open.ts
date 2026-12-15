@@ -88,6 +88,7 @@ export type LocalModelingBackend = (
   manager: ConnectionManager
   engine: Parameters<typeof createKclRuntime>[1]
   exportModel: LocalRendererHost['exportModel']
+  dispose: () => void
 }>
 
 /** Build the connection, native runtime, and `SceneInfra`; return an `Error` and dispose partial startup resources on failure. */
@@ -172,7 +173,7 @@ export async function openKclScene({
           resize: manager.handleResize.bind(manager),
           attachVideo: () =>
             new Error('Local geometry uses the WebGPU viewport'),
-          dispose: () => {},
+          dispose: local.dispose,
         }
       : await connectScene({
           manager,

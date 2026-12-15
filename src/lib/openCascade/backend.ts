@@ -87,6 +87,7 @@ export const openBackend: LocalModelingBackend = async (settings, signal) => {
   return {
     manager,
     engine,
+    dispose: engine.dispose,
     exportModel: async (format) => {
       if (format.type !== 'gltf' || format.storage !== 'binary')
         return Promise.reject(

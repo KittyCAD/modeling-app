@@ -1,3 +1,5 @@
+import { modifyBody } from '@src/lib/openCascade/modifyBody'
+import { entityReferenceKey } from '@src/lib/kcl/scene/entityReference'
 import { encode } from '@msgpack/msgpack'
 import type {
   ModelingCmd,
@@ -31,6 +33,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
   const paths = new Map<string, { plane: SketchPlane; contours: Contour[] }>()
   const regions = new Map<string, Section>()
   const hidden = new Set<string>()
+  let bodyId: string | undefined
   let solid: Exclude<ReturnType<typeof buildBody>, Error> | undefined
   function apply(id: string, cmd: ModelingCmd): OkModelingCmdResponse | Error {
     signal.throwIfAborted()
@@ -178,9 +181,38 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
         }
         const result = buildBody(oc, sections, cmd)
         if (result instanceof Error) return result
+        bodyId = cmd.type === 'loft' ? id : (cmd.target ?? id)
         solid = result
         if (cmd.type === 'loft')
           return { type: cmd.type, data: { solid_id: id } }
+        break
+      }
+      case 'solid3d_get_common_edge': {
+        const key = entityReferenceKey({
+          type: 'edge',
+          side_faces: cmd.face_ids,
+        })!
+        return {
+          type: cmd.type,
+          data: { edge: solid?.mesh.topology.ids.get(key) },
+        }
+      }
+      case 'solid3d_get_all_edge_faces': {
+        const faces = solid?.mesh.topology.references.get(
+          cmd.edge_id
+        )?.side_faces
+        if (!faces) return new Error('Unknown OpenCascade edge')
+        return { type: cmd.type, data: { faces } }
+      }
+      case 'solid3d_cut_edges':
+      case 'solid3d_cut_edge_references':
+      case 'solid3d_shell_face': {
+        if (!solid || solid.surface || cmd.object_id !== bodyId)
+          return new Error('Expected an OpenCascade solid')
+        const next = modifyBody(oc, solid, id, cmd)
+        if (next instanceof Error) return next
+        solid.mesh.native.dispose()
+        solid = next
         break
       }
       case 'solid3d_get_extrusion_face_info':
@@ -234,7 +266,13 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
       resp: { type: 'modeling_batch', data: { responses } },
     })
   }
+  function dispose() {
+    solid?.mesh.native.dispose()
+    solid = undefined
+    bodyId = undefined
+  }
   return {
+    dispose,
     get hasSketchGeometry() {
       return [...paths.values()].some((path) =>
         path.contours.some((c) => c.segments.length > 0)
@@ -255,6 +293,9 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
             })),
         }))
     },
+    get bodyId() {
+      return bodyId
+    },
     get solid() {
       return solid
     },
@@ -264,7 +305,7 @@ export function createOcctEngine(oc: OpenCascadeInstance, signal: AbortSignal) {
       paths.clear()
       hidden.clear()
       regions.clear()
-      solid = undefined
+      dispose()
       planes.clear()
       sketchPlane = undefined
     },

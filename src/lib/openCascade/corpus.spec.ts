@@ -1,4 +1,5 @@
 import '@src/lib/projectSession/next/testFeature'
+import { getSegmentArtifactForEdgeCut } from '@src/lang/std/artifactGraph'
 import { readFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -33,6 +34,8 @@ import { assignFaceUuids } from '@src/clientSideScene/localRenderer/LocalRendere
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 import { loadOpenCascade } from '@src/lib/openCascade/load'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
+import { createKclRuntime } from '@src/lib/kcl/execution/runtime'
+import { createOcctEngine } from '@src/lib/openCascade/engine'
 import { executeWithOpenCascade } from '@src/lib/openCascade/execute'
 type Result = Exclude<Awaited<ReturnType<typeof executeWithOpenCascade>>, Error>
 async function expectSolid(result: Result, model: string, height: number) {
@@ -400,7 +403,7 @@ async function modelGeometry(code: string) {
     const ref = result.references.get(uuid!)!
     expect(result.edgeIds.get(entityReferenceKey(ref)!)).toBe(uuid)
   }
-  return { faces, volume: result.volume }
+  return { faces, gltf, ...result }
 }
 
 it.skipIf(!corpus).each([
@@ -522,5 +525,180 @@ body = sweep(r, path = [spine.seg], bodyType = SURFACE)`,
       for (const face of result.faces)
         expect(face.material).toMatchObject({ side: DoubleSide })
     } else expect(result.volume).toBeCloseTo(volume)
+  }
+)
+
+const boxEdge = 'getCommonEdge(faces = [footprintRegion.tags.line1, top])'
+it.skipIf(!corpus).each([
+  {
+    operation: 'fillet',
+    edit: `rounded = fillet(box, tags = ${boxEdge}, radius = 1mm)`,
+    volume: 1000 - 10 * (1 - Math.PI / 4),
+    faces: 7,
+    edges: 15,
+    cuts: 1,
+  },
+  {
+    operation: 'chamfer',
+    edit: `beveled = chamfer(box, tags = ${boxEdge}, length = 1mm)`,
+    volume: 995,
+    faces: 7,
+    edges: 15,
+    cuts: 1,
+  },
+  {
+    operation: 'shell',
+    edit: 'opened = shell(box, faces = [top], thickness = 1mm)',
+    volume: 1000 - 8 * 8 * 9,
+    faces: 11,
+    edges: 24,
+    cuts: 0,
+  },
+  {
+    operation: 'fillet, chamfer and shell in sequence',
+    edit: `rounded = fillet(box, tags = getCommonEdge(faces = [footprintRegion.tags.line1, footprintRegion.tags.line2]), radius = 1mm)
+beveled = chamfer(rounded, tags = getCommonEdge(faces = [footprintRegion.tags.line3, footprintRegion.tags.line4]), length = 1mm)
+opened = shell(beveled, faces = [top], thickness = 0.5mm)`,
+    // The inner profile is inset 0.5 mm on each side, including the diagonal bevel.
+    volume:
+      10 * (100 - (1 - Math.PI / 4) - 0.5) -
+      9.5 * (81 - 0.25 * (1 - Math.PI / 4) - 0.25),
+    faces: 15,
+    edges: 36,
+    cuts: 2,
+  },
+])(
+  'keeps the corpus box selectable after $operation',
+  async ({ operation, edit, volume, faces, edges, cuts }) => {
+    const box = await readFile(
+      path.join(corpus!, 'corpus/modeling-app-samples/box/main.kcl'),
+      'utf8'
+    )
+    const result = await modelGeometry(
+      box.replace('length = height)', 'length = height, tagEnd = $top)') +
+        '\n' +
+        edit
+    )
+    expect(result.volume).toBeCloseTo(volume, 5)
+    expect(result.faces).toHaveLength(faces)
+    const graph = result.state.artifactGraph
+    const brep =
+      result.gltf.userData.gltfExtensions!.KITTYCAD_boundary_representation!
+    const drawn = getBodyEdges(result.gltf)
+    expect(drawn).toHaveLength(edges)
+    expect(new Set(drawn.map((e) => e.uuid)).size).toBe(edges)
+    const faceIds = result.faces.map((face) => face.userData.faceUuid)
+    expect(new Set(faceIds).size).toBe(faces)
+    const treatments = faceIds
+      .map((id) => graph.get(id))
+      .filter((a) => a?.type === 'edgeCut')
+    expect(treatments).toHaveLength(cuts)
+    for (const cut of treatments)
+      expect(getSegmentArtifactForEdgeCut(cut, graph)?.type).toBe('segment')
+    for (const { index, uuid } of drawn) {
+      const edge = brep.edges[index]
+      const points = sampleEdge(
+        edge,
+        brep.curves3D[edge.curve[0]],
+        brep.vertices
+      )
+      if (points instanceof Error) throw points
+      expect(points[0].distanceTo(points.at(-1)!)).toBeGreaterThan(0)
+      const neighbors = brep.faces
+        .filter((face) =>
+          face.loops.some(([i]) =>
+            brep.loops[i].edges.some(([e]) => e === index)
+          )
+        )
+        .map((face) => face.extras.KITTYCAD.uuid)
+      expect(neighbors).toHaveLength(2)
+      const ref = result.references.get(uuid!)!
+      expect(ref.type === 'edge' && ref.side_faces?.toSorted()).toEqual(
+        neighbors.toSorted()
+      )
+    }
+    const hit =
+      operation === 'shell' || cuts === 2
+        ? new Raycaster(new Vector3(0, 0.005, 0), new Vector3(1, 0, 0))
+        : new Raycaster(
+            new Vector3(0, 0.011, 0.006),
+            new Vector3(0, -1, -1).normalize()
+          )
+    const [pick] = hit.intersectObjects(result.faces)
+    expect(result.references.get(pick.object.userData.faceUuid)).toMatchObject({
+      type: 'face',
+      topology_fallback: { parent_id: expect.any(String) },
+    })
+    if (operation === 'shell' || cuts === 2)
+      expect(pick.distance * 1000).toBeCloseTo(cuts === 2 ? 4.5 : 4)
+    else
+      expect(graph.get(pick.object.userData.faceUuid)).toMatchObject({
+        type: 'edgeCut',
+        subType: operation,
+      })
+  }
+)
+
+// Embind exposes isDeleted on handles, but the generated OCCT declarations omit it.
+function isDeleted(handle: object): boolean {
+  if (!('isDeleted' in handle) || typeof handle.isDeleted !== 'function')
+    throw new Error('Expected an Embind handle')
+  return handle.isDeleted()
+}
+
+it.skipIf(!corpus)(
+  'keeps the rendered box available for appended cuts and releases retired shapes',
+  async () => {
+    const box = (
+      await readFile(
+        path.join(corpus!, 'corpus/modeling-app-samples/box/main.kcl'),
+        'utf8'
+      )
+    ).replace('length = height)', 'length = height, tagEnd = $top)')
+    const engine = createOcctEngine(
+      await loadOpenCascade(),
+      new AbortController().signal
+    )
+    const settings = createTestSettings()
+    const runtime = await createKclRuntime(
+      loadAndInitialiseWasmInstance(
+        'rust/kcl-wasm-lib/pkg/kcl_wasm_lib_bg.wasm'
+      ),
+      engine,
+      () => jsAppSettings(settings.current.peek())
+    )
+    const src = '/main.kcl'
+    const run = (code: string) =>
+      runtime.execute({
+        src,
+        files: new Map([[src, new TextEncoder().encode(code)]]),
+      })
+    try {
+      await run(box)
+      const original = engine.solid!.mesh.native
+      const bottom = engine.solid!.mesh.groups.find(
+        (g) => g.info.cap === 'bottom'
+      )!.info.face_id
+      const cut =
+        box + `\nrounded = fillet(box, tags = ${boxEdge}, radius = 1mm)`
+      await run(cut)
+      expect(engine.solid?.volume).toBeCloseTo(990 + Math.PI * 2.5)
+      expect(engine.solid?.mesh.native.faces.has(bottom)).toBe(true)
+      expect(isDeleted(original.shape)).toBe(true)
+      const rounded = engine.solid!.mesh.native
+      await run(cut)
+      expect(engine.solid?.mesh.native).toBe(rounded)
+      expect(isDeleted(rounded.shape)).toBe(false)
+      engine.dispose()
+      expect(isDeleted(rounded.shape)).toBe(true)
+      for (const shape of [
+        ...rounded.edges.values(),
+        ...rounded.faces.values(),
+      ])
+        expect(isDeleted(shape)).toBe(true)
+    } finally {
+      await runtime.dispose()
+      engine.dispose()
+    }
   }
 )

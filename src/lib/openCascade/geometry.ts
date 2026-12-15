@@ -26,14 +26,15 @@ export function withHandles<T>(run: (own: OwnHandle) => T): T {
 }
 
 /** Node indices are local to each OCCT face. Keep face vertices separate at sharp creases. */
-function tessellate(
+export function tessellate(
   oc: OpenCascadeInstance,
   solid: TopoDS_Shape,
   baseEdges: { shape: TopoDS_Shape; id: string }[],
   topology: {
     shape: TopoDS_Shape
     info: ExtrusionFaceInfo & { face_id: string }
-  }[]
+  }[],
+  allowNewFaces = false
 ) {
   return withHandles((own) => {
     const mesher = own(
@@ -48,15 +49,21 @@ function tessellate(
     const normals: number[] = []
     const indices: number[] = []
     const groups = []
+    const faceShapes = new Map<string, TopoDS_Shape>()
     const boundaries = createEdgeTopology(oc, own, baseEdges)
     for (; faces.More(); faces.Next()) {
+      const shape = own(faces.Current())
       const group = withHandles((own) => {
-        const shape = own(faces.Current())
-        const info = topology.find(
-          (entry) => !entry.shape.IsNull() && entry.shape.IsSame(shape)
-        )?.info
+        const info =
+          topology.find(
+            (entry) => !entry.shape.IsNull() && entry.shape.IsSame(shape)
+          )?.info ??
+          (allowNewFaces
+            ? { cap: 'none' as const, face_id: crypto.randomUUID() }
+            : undefined)
         if (!info)
           return new Error('Face missing from OpenCascade operation history')
+        faceShapes.set(info.face_id, shape)
         const first = indices.length
         const face = own(oc.TopoDS.Face(shape))
         const location = own(new oc.TopLoc_Location())
@@ -135,9 +142,19 @@ function tessellate(
       if (group instanceof Error) return group
       groups.push(group)
     }
+    const boundaryData = boundaries.finish()
+    const edgeShapes = new Map(
+      boundaryData.brep.edges.map((edge, i) => [
+        edge.extras.KITTYCAD.uuid,
+        boundaries.shapes[i],
+      ])
+    )
+    const native = retainBody(solid, faceShapes, edgeShapes)
+    if (native instanceof Error) return native
     return {
+      native,
       groups,
-      topology: boundaries.finish(),
+      topology: boundaryData,
       positions: new Float32Array(positions),
       normals: new Float32Array(normals),
       indices: new Uint32Array(indices),
@@ -379,4 +396,35 @@ export function buildBody(
       adjacency,
     }
   })
+}
+
+// Oriented returns an independent handle to the same underlying OCCT topology.
+// Only the current body and its selectable subshapes outlive tessellation.
+function retainBody(
+  body: TopoDS_Shape,
+  faces: Map<string, TopoDS_Shape>,
+  edges: Map<string, TopoDS_Shape>
+) {
+  const owned: TopoDS_Shape[] = []
+  function retain(shape: TopoDS_Shape) {
+    const copy = shape.Oriented(shape.Orientation())
+    owned.push(copy)
+    return copy
+  }
+  const copyMap = (items: Map<string, TopoDS_Shape>) =>
+    new Map([...items].map(([id, shape]) => [id, retain(shape)]))
+  const dispose = () => {
+    for (const handle of owned.splice(0)) handle.delete()
+  }
+  try {
+    return {
+      shape: retain(body),
+      faces: copyMap(faces),
+      edges: copyMap(edges),
+      dispose,
+    }
+  } catch (error) {
+    dispose()
+    return new Error('Could not retain OpenCascade body', { cause: error })
+  }
 }
