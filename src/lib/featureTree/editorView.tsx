@@ -4,8 +4,8 @@ import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/behavior'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { lazy, Suspense, type ComponentType } from 'react'
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
-import { defineEditorView } from '@src/lib/editors/views'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import type { ModelingFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
 
 const ReferenceTree = lazy(() => import('@src/lib/featureTree/ReferenceTree'))
@@ -71,14 +71,14 @@ export function FeatureTreeEditorView({
 }
 
 /** A tab's modes share the Modeling instance retained by that tab. */
-export function createFeatureTreeEditorMode(
-  openModeling: (instance: EditorViewInstance) => void
+export function createFeatureTreeArea(
+  openModeling: (instance: EditorAreaGroup) => void
 ) {
-  const owners = new WeakMap<EditorViewInstance, ReturnType<typeof newSlot>>()
+  const owners = new WeakMap<EditorAreaGroup, ReturnType<typeof newSlot>>()
   function newSlot() {
     return signal<ModelingFeatureTreeSurface | undefined>(undefined)
   }
-  function slot(instance: EditorViewInstance) {
+  function slot(instance: EditorAreaGroup) {
     const existing = owners.get(instance)
     if (existing) return existing
     const created = newSlot()
@@ -86,7 +86,7 @@ export function createFeatureTreeEditorMode(
     return created
   }
   return {
-    view: defineEditorView(({ instance }) => ({
+    view: defineEditorArea(({ instance }) => ({
       surface: slot(instance),
       openModeling: () => openModeling(instance),
     }))({
@@ -97,7 +97,7 @@ export function createFeatureTreeEditorMode(
       Component: FeatureTreeEditorView,
     }),
     attach: (
-      instance: EditorViewInstance,
+      instance: EditorAreaGroup,
       surface: ModelingFeatureTreeSurface
     ) => {
       const active = slot(instance)

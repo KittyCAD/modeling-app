@@ -1,10 +1,10 @@
 import { signal, type ReadonlySignal } from '@preact/signals-core'
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { Command } from '@src/lib/commandTypes'
 
 /** A view's command definitions and the scopes to apply while it is active. */
 export interface ContextualCommandSource {
-  view?: EditorViewInstance
+  view?: EditorAreaGroup
   commands: ReadonlySignal<readonly Command[]>
   scopes: ReadonlySignal<readonly string[]>
 }

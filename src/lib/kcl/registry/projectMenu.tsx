@@ -7,7 +7,7 @@ import { isDesktop } from '@src/lib/isDesktop'
 import type { Command } from '@src/lib/commandTypes'
 import {
   editorsService,
-  type EditorViewInstance,
+  type EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
 import type { ModelingBehaviorHost } from '@src/lib/kcl/modeling/behavior'
 import {
@@ -42,16 +42,17 @@ export const modelingViewActions = factory({
     commands: observeService(commandSystemService),
   },
   create: ({ settings, contextual, editors, commands }) => {
-    const mounted = signal(new Map<EditorViewInstance, ModelingBehaviorHost>())
+    const mounted = signal(new Map<EditorAreaGroup, ModelingBehaviorHost>())
     // Header menus move DOM focus outside the viewport. Keep the last Modeling
     // view for project-menu actions without keeping its keyboard shortcuts active.
-    let lastActiveView: EditorViewInstance | undefined
-    function modelTarget(view: EditorViewInstance) {
+    let lastActiveView: EditorAreaGroup | undefined
+    function modelTarget(view: EditorAreaGroup) {
       return mounted.value.get(view)?.presentation.value?.modelExportActions
     }
     function focusedTarget() {
       const view = contextual.current.value?.active.value?.view
-      return view && editors.current.value?.viewsForProject().includes(view)
+      return view &&
+        editors.current.value?.areaGroupsForProject().includes(view)
         ? modelTarget(view)
         : undefined
     }
@@ -93,9 +94,9 @@ export const modelingViewActions = factory({
     }: ProjectMenuItemProps & { action: ModelExportAction }) {
       useSignals()
       const views = (
-        editors.current.value?.viewsForProject(session) ?? []
+        editors.current.value?.areaGroupsForProject(session) ?? []
       ).filter((view) => mounted.value.has(view))
-      function reasonFor(view: EditorViewInstance) {
+      function reasonFor(view: EditorAreaGroup) {
         if (session.signal.aborted) return 'This project has closed.'
         const target = modelTarget(view)
         if (!target) return 'This Modeling view is unavailable.'
@@ -120,7 +121,7 @@ export const modelingViewActions = factory({
           system.send({ type: 'Open' })
           system.send({ type: 'Select command', data: { command } })
         }
-        function commandFor(view: EditorViewInstance) {
+        function commandFor(view: EditorAreaGroup) {
           if (!reasonFor(view)) return modelTarget(view)?.prepare(action)
         }
         const eligible = views.filter((view) => !reasonFor(view))
@@ -216,7 +217,7 @@ export const modelingViewActions = factory({
           if (view && mounted.value.has(view)) lastActiveView = view
         }),
       exports: {
-        attach(view: EditorViewInstance, behavior: ModelingBehaviorHost) {
+        attach(view: EditorAreaGroup, behavior: ModelingBehaviorHost) {
           mounted.value = new Map(mounted.peek()).set(view, behavior)
           return () => {
             if (mounted.peek().get(view) !== behavior) return

@@ -5,7 +5,7 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { signal } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
 import type {
-  EditorViewInstance,
+  EditorAreaGroup,
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -54,8 +54,8 @@ async function setup() {
   })
   const settings = createTestSettings()
   const close = vi.fn()
-  const views = signal<readonly EditorViewInstance[]>([])
-  const owners = new Map<EditorViewInstance, AbortSignal>()
+  const views = signal<readonly EditorAreaGroup[]>([])
+  const owners = new Map<EditorAreaGroup, AbortSignal>()
   const captureActions = vi.fn()
   const registry = new Registry()
   disposers.push(() => registry.dispose())
@@ -67,8 +67,8 @@ async function setup() {
     ),
     provideWasmPromise(() => new Promise<ModuleType>(() => {})),
     provide(editorsService, {
-      views,
-      viewsForProject: (opening = session): readonly EditorViewInstance[] =>
+      areaGroups: views,
+      areaGroupsForProject: (opening = session): readonly EditorAreaGroup[] =>
         views.value.filter((view) => owners.get(view) === opening.signal),
     } as EditorsService),
     provide(settingsService, settings),
@@ -91,7 +91,7 @@ async function setup() {
     const instance = {
       id: Symbol(),
       editor: { src: path },
-    } as EditorViewInstance
+    } as EditorAreaGroup
     const ready = signal(true)
     const exportModel = vi.fn()
     const makePart = vi.fn()

@@ -1,9 +1,19 @@
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { LayoutType, type Layout } from '@src/lib/layout/types'
-import { createArrangement, type Workspace } from '@src/lib/workspaces/layout'
+import {
+  createArrangement,
+  togglePane,
+  type Layout as WorkspaceLayout,
+  type Workspace,
+} from '@src/lib/workspaces/layout'
 import { resolveWorkspace } from '@src/lib/workspaces/matching'
-import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
+import { modeling } from '@src/lib/workspaces/presets'
+import {
+  createWorkspaceTabs,
+  projectWorkspaceHref,
+} from '@src/lib/workspaces/tabs'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
 import { vi } from 'vitest'
 
@@ -16,49 +26,82 @@ const workspace: Workspace = {
   defaultScope: 'file',
   defaultVersion: 1,
   layout: {
-    type: LayoutType.Splits,
+    kind: 'split',
     id: 'root',
-    label: 'Editor',
-    orientation: 'inline',
+    direction: 'horizontal',
     sizes: [25, 75],
     children: [
       {
-        type: LayoutType.Panes,
+        kind: 'panes',
         id: 'tools',
-        side: 'inline-start',
-        label: 'Tools',
-        splitOrientation: 'block',
+        side: 'left',
+        open: ['files'],
         sizes: [100],
-        activeIndices: [0],
-        controlBar: {
-          type: 'standard',
-          actions: [
-            {
-              id: 'export',
-              label: 'Export',
-              actionType: 'export',
-              icon: 'code',
-            },
-          ],
-        },
         children: [
           {
-            type: LayoutType.Simple,
+            kind: 'area',
             id: 'files',
-            areaType: 'files',
-            icon: 'folder',
+            areaId: 'files',
+            scope: 'project',
             label: 'Files',
+            icon: 'folder',
           },
         ],
       },
       {
-        type: LayoutType.Simple,
+        kind: 'area',
         id: 'editor',
-        areaType: 'codeEditor',
+        areaId: 'editors.code',
+        scope: 'file',
         label: 'Code',
+        icon: 'code',
       },
     ],
   },
+}
+const legacy: Layout = {
+  type: LayoutType.Splits,
+  id: 'root',
+  label: 'Editor',
+  orientation: 'inline',
+  sizes: [25, 75],
+  children: [
+    {
+      type: LayoutType.Panes,
+      id: 'tools',
+      side: 'inline-start',
+      label: 'Tools',
+      splitOrientation: 'block',
+      sizes: [100],
+      activeIndices: [0],
+      controlBar: {
+        type: 'standard',
+        actions: [
+          {
+            id: 'export',
+            label: 'Export',
+            actionType: 'export',
+            icon: 'code',
+          },
+        ],
+      },
+      children: [
+        {
+          type: LayoutType.Simple,
+          id: 'files',
+          areaType: 'files',
+          icon: 'folder',
+          label: 'Files',
+        },
+      ],
+    },
+    {
+      type: LayoutType.Simple,
+      id: 'editor',
+      areaType: 'codeEditor',
+      label: 'Code',
+    },
+  ],
 }
 function memory(initial: string | null = null) {
   let value = initial
@@ -77,7 +120,7 @@ describe('Workspace arrangements', () => {
         fc.boolean(),
         (percent, open) => {
           const storage = memory()
-          const old: Layout = structuredClone(workspace.layout)
+          const old: Layout = structuredClone(legacy)
           if (
             old.type !== LayoutType.Splits ||
             old.children[0].type !== LayoutType.Panes
@@ -91,7 +134,14 @@ describe('Workspace arrangements', () => {
           first.set(first.get())
           expect(storage.getItem()).not.toContain('export')
           const reopened = createArrangement(workspace, undefined, storage)
-          expect(reopened.get()).toEqual(old)
+          expect(reopened.get()).toEqual(first.get())
+          expect(reopened.get()).toMatchObject({
+            sizes: old.sizes,
+            children: [
+              { open: open ? ['files'] : [], sizes: open ? [100] : [] },
+              {},
+            ],
+          })
           expect(reopened.get()).not.toBe(first.get())
           expect(independent.get()).toEqual(workspace.layout)
         }
@@ -174,4 +224,81 @@ it('shares only the active file and Workspace and distinguishes explicit Project
     url.searchParams.set('file', invalid)
     expect(projectRouteFile(url, snapshot)).toBeInstanceOf(Error)
   }
+})
+
+it('keeps visible pane sizes paired with their IDs through toggles and exclusive opens', () => {
+  fc.assert(
+    fc.property(
+      fc.array(
+        fc.tuple(
+          fc.constantFrom('feature-tree', 'files', 'code', 'logs'),
+          fc.boolean()
+        )
+      ),
+      (steps) => {
+        let layout: WorkspaceLayout = structuredClone(modeling)
+        if (layout.kind !== 'split' || layout.children[0].kind !== 'panes')
+          throw new Error('Expected Modeling sidebar')
+        const expected = new Set(layout.children[0].open)
+        for (const [id, single] of steps) {
+          if (expected.has(id)) expected.delete(id)
+          else {
+            if (single) expected.clear()
+            expected.add(id)
+          }
+          layout = togglePane(layout, id, single)
+          if (layout.kind !== 'split' || layout.children[0].kind !== 'panes')
+            throw new Error('Lost Modeling sidebar')
+          const left = layout.children[0]
+          expect(left.open).toEqual([...expected])
+          expect(left.sizes).toHaveLength(expected.size)
+          expect(left.sizes.reduce((a, b) => a + b, 0)).toBeCloseTo(
+            expected.size ? 100 : 0
+          )
+        }
+      }
+    )
+  )
+})
+
+it('shares the scene policy across Home and two openings until the last claim closes', () => {
+  const tabs = createWorkspaceTabs()
+  const projects = createProjectSessionService({
+    readFile: vi.fn(),
+    writeFile: vi.fn(),
+  })
+  function visit(path: string) {
+    const opening = projects.openProject({
+      contents: { name: path, path, children: [] },
+      metadata: { title: path, readWriteAccess: true },
+    })
+    tabs.visitProject(
+      {
+        scope: 'file',
+        file: { project: { kind: 'local', path }, path: 'main.kcl' },
+      },
+      opening,
+      projects.retain
+    )
+    const id = tabs.activeId.peek()
+    if (!id) throw new Error('No active Tab')
+    return { opening, id }
+  }
+  const first = visit('/one')
+  const policy = tabs.connectionPolicy
+  projects.suspend()
+  tabs.visitHome('/home')
+  const second = visit('/two')
+  expect(tabs.connectionPolicy).toBe(policy)
+  expect(first.opening.signal.aborted).toBe(false)
+  tabs.close(first.id)
+  expect(first.opening.signal.aborted).toBe(true)
+  expect(tabs.connectionPolicy).toBe(policy)
+  projects.suspend()
+  tabs.close(second.id)
+  expect(second.opening.signal.aborted).toBe(true)
+  visit('/three')
+  expect(tabs.connectionPolicy).not.toBe(policy)
+  tabs.dispose()
+  projects.suspend()
 })

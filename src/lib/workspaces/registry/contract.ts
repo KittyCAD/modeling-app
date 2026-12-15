@@ -4,40 +4,49 @@ import type {
   createWorkspaceTabs,
   projectWorkspaceHref,
 } from '@src/lib/workspaces/tabs'
-import type { AreaTypeDefinition, Action } from '@src/lib/layout/types'
+import type { ComponentType } from 'react'
+import type { CustomIconName } from '@src/components/CustomIcon'
 import type {
-  Editor,
+  EditorAreaContribution,
+  EditorAreaGroup,
   EditorsService,
-  EditorViewInstance,
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+export type AreaProps = {
+  layout: { id: string; label: string }
+  onClose?: () => void
+}
+export type ProjectAreaProps = AreaProps & {
+  opening: OpenProjectSession
+  active?: EditorAreaGroup
+  Files: ComponentType<AreaProps & { active: EditorAreaGroup | undefined }>
+}
 export type AreaContext =
-  | { scope: 'global' }
-  | { scope: 'project'; opening: OpenProjectSession }
+  | { scope: 'global'; browser: React.ReactNode }
+  | ({ scope: 'project' | 'file'; editors: EditorsService } & Omit<
+      ProjectAreaProps,
+      keyof AreaProps
+    >)
+/** File Areas bind once per presentation group. React owns the lifetime of project and global Areas. */
+export type AreaContribution =
+  | EditorAreaContribution
   | {
-      scope: 'file'
-      opening: OpenProjectSession
-      editor: Editor
-      instance: EditorViewInstance
-      editors: EditorsService
+      scope: 'project'
+      id: string
+      label: string
+      Component: ComponentType<ProjectAreaProps>
     }
-export type EditorArea = {
-  mode: string
-  icon: NonNullable<AreaTypeDefinition['icon']>
-  shortcut?: string
-  closeWith?: string
-}
-export type AreaFactories = {
-  surfaces: Record<string, AreaTypeDefinition>
-  editor?: (area: EditorArea) => AreaTypeDefinition
-}
-export type AreaContribution = {
-  id: string
-  scope: AreaContext['scope']
-  bind: (
-    context: AreaContext,
-    factories: AreaFactories
-  ) => AreaTypeDefinition | undefined
+  | {
+      scope: 'global'
+      id: string
+      label: string
+      Component: ComponentType<{ browser: React.ReactNode }>
+    }
+export type PaneControl = {
+  pane: string
+  label: string
+  icon: CustomIconName
+  command: 'import' | 'archive' | 'export' | 'make' | 'commands'
 }
 type Navigation = {
   read: (
@@ -52,10 +61,10 @@ export const {
   workspaceTabsService,
   navigationFacet,
 } = contract({
-  workspaceControlsFacet: new Facet<
-    { pane: string; actions: Action[] },
-    readonly { pane: string; actions: Action[] }[]
-  >('workspaces.controls', (values) => values),
+  workspaceControlsFacet: new Facet<PaneControl, readonly PaneControl[]>(
+    'workspaces.controls',
+    (values) => values
+  ),
   workspaceTabsService:
     service<ReturnType<typeof createWorkspaceTabs>>('workspaces.tabs'),
   workspaceDefinitionsFacet: new Facet<

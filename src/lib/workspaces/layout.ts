@@ -1,7 +1,7 @@
 import * as Schema from 'effect/Schema'
-import { LayoutType, type Layout } from '@src/lib/layout/types'
+import { LayoutType, type Layout as LegacyLayout } from '@src/lib/layout/types'
 import type { WorkspaceFileRule } from '@src/lib/workspaces/matching'
-import { builtInAreas } from '@src/lib/workspaces/registry/areas'
+import type { CustomIconName } from '@src/components/CustomIcon'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import type { TabBinding } from '@src/lib/workspaces/scope'
 
@@ -65,124 +65,150 @@ const document = Schema.Struct({
   root: node,
 })
 
-/** Only placement and bindings persist. Controls and presentation come from the current definition. */
+/** Presets supply presentation. Only the tree of bindings and mutable geometry is saved. */
+export type Layout =
+  | LayoutLeaf
+  | {
+      kind: 'split'
+      id: string
+      direction: 'horizontal' | 'vertical'
+      sizes: number[]
+      children: Layout[]
+    }
+  | {
+      kind: 'panes'
+      id: string
+      side: 'left' | 'right'
+      sizes: number[]
+      open: string[]
+      children: LayoutLeaf[]
+    }
+type LayoutLeaf = typeof area.Type & { label: string; icon: CustomIconName }
 type Bindings = readonly Pick<AreaContribution, 'id' | 'scope'>[]
-function scopeFor(areaId: string, areas: Bindings) {
-  return areas.find((area) => area.id === areaId)?.scope
+function knownAreas(layout: Layout, areas?: Bindings): boolean {
+  return layout.kind === 'area'
+    ? !areas ||
+        areas.some((a) => a.id === layout.areaId && a.scope === layout.scope)
+    : layout.children.every((c) => knownAreas(c, areas))
 }
-function arrangement(layout: Layout, areas: Bindings): Node {
-  if (layout.type === LayoutType.Simple) {
-    const scope = scopeFor(layout.areaType, areas)
+function snapshot(layout: Layout): Node {
+  if (layout.kind === 'area')
+    return {
+      kind: 'area',
+      id: layout.id,
+      areaId: layout.areaId,
+      scope: layout.scope,
+    }
+  const base = {
+    id: layout.id,
+    sizes: layout.sizes,
+    children: layout.children.map(snapshot),
+  }
+  return layout.kind === 'split'
+    ? { ...base, kind: 'split' }
+    : { ...base, kind: 'panes', open: layout.open }
+}
+const formerIds: Record<string, string> = {
+  modeling: 'kcl.modeling',
+  codeEditor: 'editors.code',
+  featureTree: 'kcl.feature-tree',
+  namedViews: 'kcl.named-views',
+  variables: 'kcl.variables',
+  logs: 'kcl.logs',
+  debug: 'kcl.debug',
+}
+function migrateV6(layout: LegacyLayout): Node {
+  if (layout.type === LayoutType.Simple)
     return {
       kind: 'area',
       id: layout.id,
       areaId: layout.areaType,
-      scope: scope ?? 'file',
+      scope:
+        layout.areaType === 'files' || layout.areaType === 'ttc'
+          ? 'project'
+          : 'file',
     }
+  const base = {
+    id: layout.id,
+    sizes: layout.sizes,
+    children: layout.children.map(migrateV6),
   }
-  const children = layout.children.map((child) => arrangement(child, areas))
-  const common = { id: layout.id, sizes: layout.sizes, children }
   return layout.type === LayoutType.Splits
-    ? { ...common, kind: 'split' }
+    ? { ...base, kind: 'split' }
     : {
-        ...common,
+        ...base,
         kind: 'panes',
-        open: layout.activeIndices.map((i) => children[i].id),
+        open: layout.activeIndices.map((i) => layout.children[i].id),
       }
 }
-
-function restore(layout: Layout, saved: Node, areas: Bindings): Layout | Error {
-  if (layout.id !== saved.id) return new Error('Unexpected layout node')
-  if (layout.type === LayoutType.Simple) {
+// Older presets split Feature Tree into operations and an unimplemented Bodies placeholder.
+function restore(layout: Layout, saved: Node): boolean {
+  if (layout.id !== saved.id) return false
+  if (layout.kind === 'area') {
     if (
-      saved.kind !== 'area' ||
-      saved.areaId !== layout.areaType ||
-      saved.scope !== scopeFor(layout.areaType, areas)
+      saved.kind === 'split' &&
+      saved.id === 'feature-tree' &&
+      saved.children.length === 2 &&
+      saved.children[1].kind === 'area' &&
+      saved.children[1].areaId === 'bodies' &&
+      saved.children[0].kind === 'area'
     )
-      return new Error('Unknown Area binding')
-    return layout
+      saved = saved.children[0]
+    return (
+      saved.kind === 'area' &&
+      layout.scope === saved.scope &&
+      (formerIds[saved.areaId] ?? saved.areaId) === layout.areaId
+    )
   }
-  if (saved.kind === 'area' || saved.children.length !== layout.children.length)
-    return new Error('Unexpected children')
-  for (const [i, child] of layout.children.entries()) {
-    const restored = restore(child, saved.children[i], areas)
-    if (restored instanceof Error) return restored
-  }
-  if (layout.type === LayoutType.Panes) {
-    if (saved.kind !== 'panes' || !saved.open)
-      return new Error('Expected Panes')
-    const indices = saved.open.map((id) =>
-      layout.children.findIndex((child) => child.id === id)
-    )
-    if (
-      indices.includes(-1) ||
-      new Set(indices).size !== indices.length ||
-      indices.length !== saved.sizes.length
-    )
-      return new Error('Invalid open Panes')
-    layout.activeIndices = indices
-  } else if (
-    saved.kind !== 'split' ||
-    saved.sizes.length !== layout.children.length
+  if (
+    saved.kind === 'area' ||
+    layout.kind !== saved.kind ||
+    layout.children.length !== saved.children.length
   )
-    return new Error('Invalid Split')
-  layout.sizes = [...saved.sizes]
-  return layout
-}
-// The settings parser has already applied the legacy migrations through v6.
-// The first Workspace schema replaces pane indices with stable child IDs.
-function migrateV6(
-  workspace: Workspace,
-  layout: Layout,
-  areas: Bindings
-): typeof document.Type {
-  return {
-    version: 1,
-    workspace: workspace.id,
-    defaultVersion: workspace.defaultVersion,
-    root: arrangement(layout, areas),
+    return false
+  if (!layout.children.every((c, i) => restore(c, saved.children[i])))
+    return false
+  if (layout.kind === 'panes' && saved.kind === 'panes') {
+    if (
+      new Set(saved.open).size !== saved.open.length ||
+      !saved.open.every((id) => layout.children.some((c) => c.id === id))
+    )
+      return false
+    layout.open = [...saved.open]
   }
+  if (
+    saved.sizes.length !==
+    (layout.kind === 'panes' ? layout.open.length : layout.children.length)
+  )
+    return false
+  if (saved.sizes.length && !saved.sizes.some((size) => size > 0)) return false
+  layout.sizes = [...saved.sizes]
+  return true
 }
-function knownAreas(layout: Layout, areas: Bindings): boolean {
-  return layout.type === LayoutType.Simple
-    ? !!scopeFor(layout.areaType, areas)
-    : layout.children.every((child) => knownAreas(child, areas))
-}
-
 export function createArrangement(
   workspace: Workspace,
-  legacy?: Layout,
+  legacy?: LegacyLayout,
   storage?: Pick<Storage, 'getItem' | 'setItem'>,
-  areas: Bindings = builtInAreas
+  areas?: Bindings
 ) {
   const key = 'zds.workspace.' + workspace.id
   let layout = structuredClone(workspace.layout)
-  let writable = knownAreas(workspace.layout, areas)
+  let writable = knownAreas(layout, areas)
   try {
     storage ??= window.localStorage
     const raw = storage.getItem(key)
+    const candidate = structuredClone(layout)
     if (raw !== null) {
       const parsed = Schema.decodeUnknownSync(document)(JSON.parse(raw))
-      const restored = restore(
-        structuredClone(workspace.layout),
-        parsed.root,
-        areas
-      )
       if (
-        parsed.workspace !== workspace.id ||
-        parsed.defaultVersion !== workspace.defaultVersion ||
-        restored instanceof Error
+        parsed.workspace === workspace.id &&
+        parsed.defaultVersion === workspace.defaultVersion &&
+        restore(candidate, parsed.root)
       )
-        writable = false
-      else layout = restored
-    } else if (legacy) {
-      const restored = restore(
-        structuredClone(workspace.layout),
-        migrateV6(workspace, legacy, areas).root,
-        areas
-      )
-      if (!(restored instanceof Error)) layout = restored
-    }
+        layout = candidate
+      else writable = false
+    } else if (legacy && restore(candidate, migrateV6(legacy)))
+      layout = candidate
   } catch {
     writable = false
   }
@@ -198,12 +224,44 @@ export function createArrangement(
             version: 1,
             workspace: workspace.id,
             defaultVersion: workspace.defaultVersion,
-            root: arrangement(next, areas),
+            root: snapshot(next),
           })
         )
       } catch {
         writable = false
       }
     },
+  }
+}
+export function togglePane(
+  root: Layout,
+  id: string,
+  single: boolean,
+  forceOpen = false
+): Layout {
+  if (root.kind === 'area') return root
+  if (root.kind === 'split')
+    return {
+      ...root,
+      children: root.children.map((child) =>
+        togglePane(child, id, single, forceOpen)
+      ),
+    }
+  if (!root.children.some((child) => child.id === id)) return root
+  const expanded = root.open.includes(id)
+  if (expanded && forceOpen) return root
+  const open = expanded
+    ? root.open.filter((key) => key !== id)
+    : single
+      ? [id]
+      : [...root.open, id]
+  const weights = open.map(
+    (key) => root.sizes[root.open.indexOf(key)] ?? 100 / (root.open.length || 1)
+  )
+  const total = weights.reduce((a, b) => a + b, 0)
+  return {
+    ...root,
+    open,
+    sizes: weights.map((n) => (total ? (100 * n) / total : 100 / open.length)),
   }
 }

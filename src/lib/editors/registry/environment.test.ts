@@ -6,7 +6,7 @@ import editorsExtension from '@src/lib/editors/registry'
 import {
   codeEditorsExtensionFacet,
   editorsService,
-  editorViewsFacet,
+  workspaceAreasFacet,
 } from '@src/lib/editors/registry/contract'
 import kclExtension from '@src/lib/kcl/registry'
 import markdownExtension from '@src/lib/markdown/registry'
@@ -47,7 +47,7 @@ describe('experimental editor registration', () => {
       for (const active of [enabled, !enabled]) {
         granted.value = active
         await vi.waitFor(() => {
-          expect(registry!.get(editorViewsFacet).length > 0).toBe(active)
+          expect(registry!.get(workspaceAreasFacet).length > 0).toBe(active)
           expect(registry!.optional(editorsService) !== undefined).toBe(active)
           expect(registry!.optional(editorSaveService) !== undefined).toBe(
             active

@@ -1,10 +1,15 @@
 import { builtInAreas } from '@src/lib/workspaces/registry/areas'
-import type { Action } from '@src/lib/layout/types'
+import type { PaneControl } from '@src/lib/workspaces/registry/contract'
 import { contribute, factory, provide } from 'plankton'
 import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
-import { defaultLayoutConfig } from '@src/lib/layout/configs/default'
-import { LayoutType, type Layout } from '@src/lib/layout/types'
+import { modeling, area, withFiles } from '@src/lib/workspaces/presets'
+import {
+  EXPORT_MODEL_LABEL,
+  EXPORT_MODEL_ICON,
+  EXPORT_PROJECT_ARCHIVE_LABEL,
+  EXPORT_PROJECT_ARCHIVE_ICON,
+} from '@src/lib/constants'
 import { lazy, createElement, Suspense } from 'react'
 import {
   createWorkspaceTabs,
@@ -23,37 +28,32 @@ const Tabs = lazy(async () => ({
   default: (await import('@src/lib/workspaces/WorkspaceTabs')).WorkspaceTabs,
 }))
 
-const area = (areaType: string, label: string): Layout => ({
-  type: LayoutType.Simple,
-  id: areaType,
-  areaType,
-  label,
-})
-function withFiles(main: Layout): Layout {
-  return {
-    type: LayoutType.Splits,
-    id: 'project-content',
-    label: 'Project',
-    orientation: 'inline',
-    sizes: [24, 76],
-    children: [area('files', 'Files'), main],
-  }
-}
-// LayoutRootNode also serves the legacy route. Extract the toolbar before publishing its preset.
-const controls: { pane: string; actions: Action[] }[] = []
-function extractControls(layout: Layout) {
-  if (layout.type === LayoutType.Simple) return
-  if (
-    layout.type === LayoutType.Panes &&
-    layout.controlBar.type === 'standard'
-  ) {
-    controls.push({ pane: layout.id, actions: layout.controlBar.actions })
-    layout.controlBar.actions = []
-  }
-  layout.children.forEach(extractControls)
-}
-const modeling = structuredClone(defaultLayoutConfig)
-extractControls(modeling)
+const controls: PaneControl[] = [
+  {
+    pane: 'left-toolbar',
+    label: 'Add file to project',
+    icon: 'importFile',
+    command: 'import',
+  },
+  {
+    pane: 'left-toolbar',
+    label: EXPORT_MODEL_LABEL,
+    icon: EXPORT_MODEL_ICON,
+    command: 'export',
+  },
+  {
+    pane: 'left-toolbar',
+    label: EXPORT_PROJECT_ARCHIVE_LABEL,
+    icon: EXPORT_PROJECT_ARCHIVE_ICON,
+    command: 'archive',
+  },
+  {
+    pane: 'left-toolbar',
+    label: 'Make part',
+    icon: 'printer3d',
+    command: 'make',
+  },
+]
 export const presets: WorkspaceCandidate[] = [
   {
     workspace: {
@@ -61,7 +61,7 @@ export const presets: WorkspaceCandidate[] = [
       label: 'Home',
       defaultScope: 'global',
       defaultVersion: 1,
-      layout: area('home.projects', 'Project Browser'),
+      layout: area('home.projects', 'Project Browser', 'folder', 'global'),
     },
   },
   {
@@ -70,7 +70,7 @@ export const presets: WorkspaceCandidate[] = [
       label: 'Project',
       defaultScope: 'project',
       defaultVersion: 1,
-      layout: withFiles(area('ttc', 'Zookeeper')),
+      layout: withFiles(area('ttc', 'Zookeeper', 'sparkles', 'project')),
     },
   },
   {
@@ -92,7 +92,9 @@ export const presets: WorkspaceCandidate[] = [
       label: 'Code',
       defaultScope: 'file',
       defaultVersion: 1,
-      layout: withFiles(area('codeEditor', 'Code')),
+      layout: withFiles(
+        area('codeEditor', 'Code', 'code', 'file', 'editors.code')
+      ),
     },
   },
 ]

@@ -6,10 +6,10 @@ import {
   codeEditorsExtensionFacet,
   editorCapabilityFacet,
   editorsService,
-  editorViewsFacet,
+  workspaceAreasFacet,
 } from '@src/lib/editors/registry/contract'
 import { requireSuccess } from '@src/lib/editors/testViews'
-import { defineEditorView } from '@src/lib/editors/views'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import {
   factory as defineFactory,
@@ -35,8 +35,10 @@ afterEach(() => registry?.dispose())
 it('shares edits and document history while preserving each Code surface selection', async () => {
   const editors = await setup()
   const editor = requireSuccess(editors.createEditor('one two'))
-  const first = requireSuccess(editors.createView(editor)).codeView.peek()!
-  const second = requireSuccess(editors.createView(editor)).codeView.peek()!
+  const first = requireSuccess(editors.createAreaGroup(editor)).codeView.peek()!
+  const second = requireSuccess(
+    editors.createAreaGroup(editor)
+  ).codeView.peek()!
   second.dispatch({
     selection: {
       anchor: 4,
@@ -80,28 +82,27 @@ it('selects modes per presentation and releases the buffer only after its last v
       onDispose(releaseDocument)
     },
   } satisfies InputOf<typeof editorCapabilityFacet>
-  const _editorViewsContribution: InputOf<typeof editorViewsFacet> =
-    defineEditorView({
-      id: 'preview',
-      label: 'Preview',
-      matches: '*',
-      Component: () => null,
-    })
+  const codeArea: InputOf<typeof workspaceAreasFacet> = defineEditorArea({
+    id: 'preview',
+    label: 'Preview',
+    matches: '*',
+    Component: () => null,
+  })
   await registry.configure([
     editorsExtension,
     [
       contribute(editorCapabilityFacet, () => _editorCapabilityContribution),
-      contribute(editorViewsFacet, () => _editorViewsContribution),
+      contribute(workspaceAreasFacet, () => codeArea),
     ],
   ])
   const editors = registry.required(editorsService)
   const editor = requireSuccess(editors.createEditor())
-  const first = requireSuccess(editors.createView(editor, 'editors.code'))
-  const second = requireSuccess(editors.createView(editor, 'preview'))
-  expect(editors.viewState(first).peek().selected?.id).toBe('editors.code')
-  expect(editors.viewState(second).peek().selected?.id).toBe('preview')
+  const first = requireSuccess(editors.createAreaGroup(editor, 'editors.code'))
+  const second = requireSuccess(editors.createAreaGroup(editor, 'preview'))
+  expect(editors.areaState(first).peek().selected?.id).toBe('editors.code')
+  expect(editors.areaState(second).peek().selected?.id).toBe('preview')
   const destroy = vi.spyOn(first.codeView.peek()!, 'destroy')
-  editors.closeView(first.id)
+  editors.closeAreaGroup(first.id)
   expect(destroy).toHaveBeenCalledOnce()
   expect(editor.signal.aborted).toBe(false)
   expect(releaseDocument).not.toHaveBeenCalled()
@@ -111,7 +112,7 @@ it('selects modes per presentation and releases the buffer only after its last v
       insert: 'still open',
     },
   })
-  editors.closeView(second.id)
+  editors.closeAreaGroup(second.id)
   expect(editor.signal.aborted).toBe(true)
   expect(releaseDocument).toHaveBeenCalledOnce()
   expect(editors.editors.peek()).toEqual([])
@@ -141,8 +142,8 @@ it('preserves Code selection events for argument picking without moving another 
   ])
   const editors = registry.required(editorsService)
   const editor = requireSuccess(editors.createEditor('sketch = circle()'))
-  const first = requireSuccess(editors.createView(editor))
-  const second = requireSuccess(editors.createView(editor))
+  const first = requireSuccess(editors.createAreaGroup(editor))
+  const second = requireSuccess(editors.createAreaGroup(editor))
   first.codeView.peek()!.dispatch({
     selection: {
       anchor: 11,
@@ -183,24 +184,24 @@ it('releases Code contribution resources on withdrawal and reacquires them per s
   ])
   const editors = registry.required(editorsService)
   const editor = requireSuccess(editors.createEditor('original'))
-  const first = requireSuccess(editors.createView(editor))
-  const second = requireSuccess(editors.createView(editor))
+  const first = requireSuccess(editors.createAreaGroup(editor))
+  const second = requireSuccess(editors.createAreaGroup(editor))
   await registry.replace(slot, [])
   expect(release).toHaveBeenCalledTimes(2)
   expect(first.codeView.peek()!.state.tabSize).toBe(4)
   expect(editor.signal.aborted).toBe(false)
   await registry.replace(slot, [contribution])
   expect(second.codeView.peek()!.state.tabSize).toBe(8)
-  editors.closeView(first.id)
+  editors.closeAreaGroup(first.id)
   expect(release).toHaveBeenCalledTimes(3)
   expect(second.codeView.peek()!.state.doc.toString()).toBe('original')
-  editors.closeView(second.id)
+  editors.closeAreaGroup(second.id)
   expect(release).toHaveBeenCalledTimes(4)
 })
 it('retains multiple cursor positions in document undo history', async () => {
   const editors = await setup()
   const editor = requireSuccess(editors.createEditor('abcd'))
-  const view = requireSuccess(editors.createView(editor)).codeView.peek()!
+  const view = requireSuccess(editors.createAreaGroup(editor)).codeView.peek()!
   view.dispatch({
     selection: EditorSelection.create([
       EditorSelection.cursor(1),
@@ -260,7 +261,9 @@ it.each(['return', 'throw'] as const)(
       ])
       const editors = registry.required(editorsService)
       const editor = requireSuccess(editors.createEditor())
-      const view = requireSuccess(editors.createView(editor)).codeView.peek()!
+      const view = requireSuccess(
+        editors.createAreaGroup(editor)
+      ).codeView.peek()!
       // Exercise reconfiguration queued during an actual CodeMirror update.
       view.dispatch({
         changes: {
@@ -298,7 +301,7 @@ it('binds a pane mode alongside the selected mode and releases both with the vie
       onDispose(release)
     }
   )
-  const _editorViewsContribution = defineEditorView(bind)({
+  const codeArea = defineEditorArea(bind)({
     id: 'side-pane',
     label: 'Side Pane',
     matches: '*',
@@ -306,24 +309,24 @@ it('binds a pane mode alongside the selected mode and releases both with the vie
   })
   await registry.configure([
     editorsExtension,
-    contribute(editorViewsFacet, () => _editorViewsContribution),
+    contribute(workspaceAreasFacet, () => codeArea),
   ])
   const editors = registry.required(editorsService)
   const editor = requireSuccess(editors.createEditor('one'))
-  const view = requireSuccess(editors.createView(editor, 'editors.code'))
+  const view = requireSuccess(editors.createAreaGroup(editor, 'editors.code'))
   const code = view.codeView.peek()
   const pane = editors.observeBinding?.(view, 'side-pane')
 
-  editors.bindMode?.(view, 'side-pane')
+  editors.bindArea?.(view, 'side-pane')
   const binding = pane?.peek()
   expect(binding?.type).toBe('ready')
-  expect(editors.viewState(view).peek().selected?.id).toBe('editors.code')
+  expect(editors.areaState(view).peek().selected?.id).toBe('editors.code')
   expect(view.codeView.peek()).toBe(code)
 
-  editors.bindMode?.(view, 'side-pane')
+  editors.bindArea?.(view, 'side-pane')
   expect(pane?.peek()).toBe(binding)
   expect(bind).toHaveBeenCalledOnce()
-  editors.closeView(view.id)
+  editors.closeAreaGroup(view.id)
   expect(release).toHaveBeenCalledOnce()
   expect(view.codeView.peek()).toBeUndefined()
 })

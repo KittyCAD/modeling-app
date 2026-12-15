@@ -1,4 +1,4 @@
-import { editorViewForTarget } from '@src/lib/editors/focus'
+import { areaGroupForTarget } from '@src/lib/editors/focus'
 import { factory, contribute, provide } from 'plankton'
 import { observations as savingObservations } from '@src/lib/save/registry/contract'
 import { observations as editorsObservations } from '@src/lib/editors/registry/contract'
@@ -67,11 +67,11 @@ const extension = factory({
       {
         defaultExtension: (editor, viewId) => {
           const editors = editorsInputs.editorsService.current.value
-          const instance = editors?.views
+          const instance = editors?.areaGroups
             .peek()
             .find((view) => view.id === viewId && view.editor === editor)
           const selected =
-            instance && editors?.viewState(instance).peek().selected
+            instance && editors?.areaState(instance).peek().selected
           if (selected?.defaultExtension) return selected.defaultExtension
           if (typeof selected?.matches === 'string' && selected.matches !== '*')
             return selected.matches
@@ -86,8 +86,8 @@ const extension = factory({
       }
     )
     const editorForEvent = (event: Event) =>
-      editorViewForTarget(
-        editorsInputs.editorsService.current.value?.views.peek() ?? [],
+      areaGroupForTarget(
+        editorsInputs.editorsService.current.value?.areaGroups.peek() ?? [],
         event.composedPath()[0] ?? event.target
       )?.editor
     const onFocus = (event: FocusEvent) => {
@@ -96,8 +96,8 @@ const extension = factory({
     }
     const currentEditor = () => {
       const candidate =
-        editorViewForTarget(
-          editorsInputs.editorsService.current.value?.views.peek() ?? [],
+        areaGroupForTarget(
+          editorsInputs.editorsService.current.value?.areaGroups.peek() ?? [],
           document.activeElement
         )?.editor ?? saving.service.lastFocusedEditor.peek()
       if (

@@ -5,7 +5,7 @@ import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
 import type {
   Editor,
   EditorsService,
-  EditorViewInstance,
+  EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
 import type { EditorView } from '@codemirror/view'
 import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/behavior'
@@ -16,7 +16,7 @@ import type { FileOperationsRegistryService } from '@src/registry/contracts/file
 // Creating or revealing a Code tab schedules its mount in the editor pane.
 async function waitForCodeView(
   editors: EditorsService,
-  instance: EditorViewInstance,
+  instance: EditorAreaGroup,
   signal: AbortSignal,
   docked: boolean
 ) {
@@ -28,10 +28,10 @@ async function waitForCodeView(
     const view = instance.codeView.value
     if (view) ready.resolve(view)
     else if (
-      !editors.views.value.includes(instance) ||
+      !editors.areaGroups.value.includes(instance) ||
       (docked
         ? !editors.docked?.value
-        : editors.viewState(instance).value.selected?.id !== 'editors.code')
+        : editors.areaState(instance).value.selected?.id !== 'editors.code')
     )
       cancel()
   })
@@ -99,23 +99,23 @@ export function createModelingSourceNavigation({
       }
       const docked = editors.docked?.peek() ?? false
       const instance =
-        editors.views
+        editors.areaGroups
           .peek()
           .find(
             (view) =>
               view.editor === target &&
               (docked ||
-                editors.viewState(view).peek().selected?.id === 'editors.code')
-          ) ?? editors.createView(target, 'editors.code')
+                editors.areaState(view).peek().selected?.id === 'editors.code')
+          ) ?? editors.createAreaGroup(target, 'editors.code')
       if (isErr(instance)) {
         trap(instance)
         return
       }
       if (request.signal.aborted) return
       if (docked) {
-        editors.bindMode?.(instance, 'editors.code')
-        editors.revealView(instance.id, 'editors.code')
-      } else editors.revealView(instance.id)
+        editors.bindArea?.(instance, 'editors.code')
+        editors.revealArea(instance.id, 'editors.code')
+      } else editors.revealArea(instance.id)
       const code = await waitForCodeView(
         editors,
         instance,

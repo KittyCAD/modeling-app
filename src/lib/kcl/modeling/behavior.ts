@@ -9,7 +9,7 @@ import type { ModelingFeatureTreeExecution } from '@src/lib/featureTree/modeling
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type {
   Editor,
-  EditorViewInstance,
+  EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
 import type { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
@@ -29,7 +29,7 @@ export interface ModelingSourceLocation {
 /** Resources lent to one behavior implementation; the view retains their lifetime. */
 export interface ModelingBehaviorContext {
   editor: Editor
-  view: EditorViewInstance
+  view: EditorAreaGroup
   sourceRunning: ReadonlySignal<boolean>
   scene: ReadonlySignal<KclSceneResource | undefined>
   isSceneParked?: () => boolean

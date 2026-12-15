@@ -2,8 +2,8 @@ import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { act, render, screen, within } from '@testing-library/react'
 import { expect, it, vi } from 'vitest'
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
-import { createFeatureTreeEditorMode } from '@src/lib/featureTree/editorView'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import { createFeatureTreeArea } from '@src/lib/featureTree/editorView'
 import {
   observeFeatureTreeExecution,
   type ModelingFeatureTreeExecution,
@@ -13,7 +13,7 @@ import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
 it('keeps same-document Feature Tree tabs attached to their own Modeling executions', () => {
   const first = modelingTestContext()
   const second = modelingTestContext()
-  const instance = (): EditorViewInstance => ({
+  const instance = (): EditorAreaGroup => ({
     id: Symbol(),
     editor: first.editor,
     element: signal(undefined),
@@ -22,8 +22,8 @@ it('keeps same-document Feature Tree tabs attached to their own Modeling executi
   const left = instance()
   const right = instance()
   const openModeling = vi.fn()
-  const mode = createFeatureTreeEditorMode(openModeling)
-  const bind = (view: EditorViewInstance) => {
+  const mode = createFeatureTreeArea(openModeling)
+  const bind = (view: EditorAreaGroup) => {
     const Bound = mode.view.bind({
       instance: view,
       editor: view.editor,
@@ -40,7 +40,7 @@ it('keeps same-document Feature Tree tabs attached to their own Modeling executi
     return observeFeatureTreeExecution({
       editor: first.editor,
       scene: view.context.session.resource,
-      execution: view.viewState,
+      execution: view.areaState,
     })
   }
   const leftExecution = observe(first)

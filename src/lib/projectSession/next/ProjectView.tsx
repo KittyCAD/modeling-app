@@ -18,15 +18,15 @@ import {
   autoUpdateReadySignal,
 } from '@src/lib/autoUpdate'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { ProjectFilesPane } from '@src/lib/projectSession/next/ProjectFilesPane'
 import {
   ProjectLayout,
-  useActiveProjectView,
+  useActiveAreaGroup,
   type ProjectPaneContext,
 } from '@src/lib/projectSession/next/ProjectLayout'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
-import type { AreaTypeComponentProps } from '@src/lib/layout'
+import type { AreaProps } from '@src/lib/workspaces/registry/contract'
 import { reportRejection } from '@src/lib/trap'
 
 import { useEffect, useMemo, useState, Suspense } from 'react'
@@ -50,12 +50,12 @@ export function ProjectView({
   }, [])
   const editors = inputs.editors.value
   const selected = useWorkspace(inputs, session)
-  const fallback = useActiveProjectView(editors, session)
+  const fallback = useActiveAreaGroup(editors, session)
   const active = selected.tabs ? selected.view : fallback
   const openFile = selected.tabs ? selected.openFile : undefined
   const model = active && inputs.modelingContexts.value?.value.get(active)
   const modelingStatus = modelingStatusBarItems(model)
-  const activeChatView = useSignal<EditorViewInstance>()
+  const activeChatView = useSignal<EditorAreaGroup>()
   useEffect(() => {
     activeChatView.value = active
   }, [active, activeChatView])
@@ -63,7 +63,7 @@ export function ProjectView({
   const settings = inputs.settings.value
   const Files = useMemo(
     () =>
-      function Files(props: AreaTypeComponentProps & ProjectPaneContext) {
+      function Files(props: AreaProps & ProjectPaneContext) {
         useSignals()
         const wasm = inputs.wasm.value
         if (!wasm) return null

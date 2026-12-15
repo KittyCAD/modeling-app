@@ -10,7 +10,7 @@ import type {
   EditorsService,
   EditorNaming,
 } from '@src/lib/editors/registry/contract'
-import { EditorView } from '@src/lib/editors/EditorView'
+import { EditorArea } from '@src/lib/editors/EditorArea'
 import { TabViewPicker } from '@src/components/TabViewPicker'
 import fsZds from '@src/lib/fs-zds'
 import { trap } from '@src/lib/trap'
@@ -39,8 +39,8 @@ export function EditorsPane({
   onOpenEditor?: () => void
 }) {
   useSignals()
-  const views = service.views.value
-  const viewToReveal = service.viewToReveal.value
+  const views = service.areaGroups.value
+  const areaToReveal = service.areaToReveal.value
   const previousViews = useRef(views)
   const [activeId, setActiveId] = useState<symbol | null>(
     () => views.at(-1)?.id ?? null
@@ -65,11 +65,11 @@ export function EditorsPane({
 
   useEffect(() => {
     if (
-      viewToReveal &&
-      service.views.peek().some(({ id }) => id === viewToReveal.id)
+      areaToReveal &&
+      service.areaGroups.peek().some(({ id }) => id === areaToReveal.id)
     )
-      setActiveId(viewToReveal.id)
-  }, [service, viewToReveal])
+      setActiveId(areaToReveal.id)
+  }, [service, areaToReveal])
 
   const tabIndicators = [...(indicators?.value ?? [])].sort(
     (a, b) => (a.order ?? 0) - (b.order ?? 0)
@@ -97,7 +97,7 @@ export function EditorsPane({
               onClick={() => {
                 const editor = service.createEditor()
                 if (trap(editor)) return
-                const view = service.createView(editor)
+                const view = service.createAreaGroup(editor)
                 if (trap(view)) service.closeEditor(editor.id)
               }}
             >
@@ -184,11 +184,11 @@ export function EditorsPane({
                     ? fsZds.basename(editor.src.value)
                     : 'Untitled'
                 }
-                view={service.viewState(instance).value.selected}
-                views={service.viewState(instance).value.available}
+                view={service.areaState(instance).value.selected}
+                views={service.areaState(instance).value.available}
                 onFocus={() => setActiveId(instance.id)}
                 onChange={(viewId) => {
-                  trap(service.setView(instance.id, viewId))
+                  trap(service.selectArea(instance.id, viewId))
                 }}
               />
             ),
@@ -196,11 +196,11 @@ export function EditorsPane({
               label: `Close ${editor.src.value ?? 'Untitled'}`,
               tooltip: 'Close editor',
               onClose: () => {
-                trap(service.closeView(instance.id))
+                trap(service.closeAreaGroup(instance.id))
               },
             },
             renderPanel: (active) => (
-              <EditorView
+              <EditorArea
                 instance={instance}
                 editors={service}
                 active={active}

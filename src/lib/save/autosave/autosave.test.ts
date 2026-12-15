@@ -116,8 +116,8 @@ it('shares one autosave across views and cancels it when the document closes', a
   required.value = true
   const editors = registry.required(editorsService)
   const editor = open()
-  requireSuccess(editors.createView(editor))
-  requireSuccess(editors.createView(editor))
+  requireSuccess(editors.createAreaGroup(editor))
+  requireSuccess(editors.createAreaGroup(editor))
   change(editor, 'shared edit')
   await vi.advanceTimersByTimeAsync(1500)
   expect(writeFile).toHaveBeenCalledTimes(1)

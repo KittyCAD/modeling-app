@@ -677,11 +677,11 @@ describe('project screen', () => {
     ]).project.peek()
     const loader = () => {
       const opening = projects.openProject(project, { reuse: true })
-      if (!editors.viewsForProject(opening).length) {
+      if (!editors.areaGroupsForProject(opening).length) {
         const editor = requireSuccess(
           editors.openEditor('/projects/Bracket/notes.md', 'notes')
         )
-        requireSuccess(editors.createView(editor))
+        requireSuccess(editors.createAreaGroup(editor))
       }
       return opening
     }
@@ -848,12 +848,12 @@ describe('project screen', () => {
     })
     const editors = services.required(editorsService)
     const root = requireSuccess(
-      editors.createView(
+      editors.createAreaGroup(
         requireSuccess(editors.openEditor('/projects/Bracket/main.kcl', 'one'))
       )
     )
     const nested = requireSuccess(
-      editors.createView(
+      editors.createAreaGroup(
         requireSuccess(
           editors.openEditor('/projects/Bracket/parts/side.kcl', 'two')
         )
@@ -867,9 +867,9 @@ describe('project screen', () => {
     const header = screen.getByTestId('project-sidebar-toggle')
     expect(header).toHaveTextContent('Bracket /../ side.kcl')
 
-    act(() => editors.revealView(root.id))
+    act(() => editors.revealArea(root.id))
     expect(header).toHaveTextContent('Bracket / main.kcl')
-    act(() => editors.revealView(nested.id))
+    act(() => editors.revealArea(nested.id))
     expect(header).toHaveTextContent('Bracket /../ side.kcl')
   })
 

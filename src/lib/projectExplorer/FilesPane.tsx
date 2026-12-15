@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { useState } from 'react'
 import { FileExplorerHeaderActions } from '@src/components/Explorer/FileExplorerHeaderActions'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
-import type { AreaTypeComponentProps } from '@src/lib/layout'
+import type { AreaProps } from '@src/lib/workspaces/registry/contract'
 
 interface TreeRequests {
   createFilePressed: number
@@ -18,7 +18,7 @@ export function FilesPane({
   readOnly,
   downloadProject,
   renderTree,
-}: AreaTypeComponentProps & {
+}: AreaProps & {
   readOnly: boolean
   downloadProject?: () => void
   renderTree: (requests: TreeRequests) => ReactNode

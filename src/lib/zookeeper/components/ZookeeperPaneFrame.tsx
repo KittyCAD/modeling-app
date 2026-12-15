@@ -1,7 +1,7 @@
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
-import type { AreaTypeComponentProps } from '@src/lib/layout'
+import type { AreaProps } from '@src/lib/workspaces/registry/contract'
 
-type PaneFrameProps = Pick<AreaTypeComponentProps, 'layout' | 'onClose'>
+type PaneFrameProps = Pick<AreaProps, 'layout' | 'onClose'>
 
 export function ZookeeperPaneFrame({
   layout,

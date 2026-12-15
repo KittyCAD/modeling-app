@@ -115,7 +115,7 @@ export function createEditorNaming(
     }
     const views =
       getEditors()
-        ?.views.peek()
+        ?.areaGroups.peek()
         .filter((view) => view.editor === editor) ?? []
     entry.state.value = {
       viewId:

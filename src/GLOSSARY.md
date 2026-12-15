@@ -66,7 +66,7 @@ A kind of Layout that consists of two or more Layouts divided, with a draggable 
 
 A kind of Split Layout that lets users toggle which Layout elements are active within it. It consists of a pane control bar and a Split Layout of all active panes.
 
-**Related:** the [Editors pane](#editors-pane) is an [Area](#areas) containing editor tabs. Editor tabs select view instances within that Area; the Panes Layout toggles which Layout elements are active.
+**Related:** the [Editors pane](#editors-pane) is an [Area](#areas) containing editor tabs. Editor tabs select presentations within that Area; the Panes Layout toggles which Layout elements are active.
 
 ### Pane control bar
 
@@ -96,7 +96,7 @@ An Area showing the operations used in the CAD assembly. You can think of it as 
 
 An Area housing a code editor for our underlying language for CAD, called [KCL](https://zoo.dev/docs/kcl-book/intro.html). From here you can edit the model directly, and often use features that we are still developing "point & click" workflows for within the Scene.
 
-**Related:** [Editor](#editor) names the live buffer object in the tabbed editor system; [Editor mode](#editor-mode) names a component that displays it. The Code mode supplies that system's CodeMirror interface. These concepts distinguish the buffer and its display from the Code Editor Area. The [Editors pane](#editors-pane) groups these editors into tabs.
+The [Editor](#editor) owns the buffer and undo history. The Code Area presents it using CodeMirror.
 
 ## Zookeeper
 
@@ -140,13 +140,13 @@ A live text buffer managed by the editors service. An editor has a stable identi
 
 **Also called:** open editor; editor instance.
 
-**Related:** a file can supply its initial contents; a text buffer holds its working contents; an [Editor mode](#editor-mode) displays it. The [Code Editor](#code-editor) entry describes a UI Area.
+**Related:** a file can supply its initial contents; a text buffer holds its working contents; an [Editor-bound Area](#editor-bound-area) displays it. The [Code Editor](#code-editor) entry describes a UI Area.
 
 **Search anchors:** `Editor`, `EditorsService` in the [editors contract](lib/editors/registry/contract.ts).
 
 ### Unnamed buffer
 
-An [Editor](#editor) without a source path, shown as Untitled until its first save assigns one. It can hold working text and undo history before a backing file exists, and offers every registered [Editor mode](#editor-mode) until naming establishes which modes match.
+An [Editor](#editor) without a source path, shown as Untitled until its first save assigns one. It can hold working text and undo history before a backing file exists, and offers every registered [Editor-bound Area](#editor-bound-area) until naming establishes which Areas match.
 
 ## Interactive edit
 
@@ -159,39 +159,25 @@ undo history.
 
 **Related:** [Editor](#editor) owns the working document and undo history.
 
-## Editor view instance
+## Editor Area group
 
-One presentation of an editor, with its own selected mode, selection, and viewport. Closing the last view closes the backing editor; changing modes retains the view and document.
-
-**Related:** [Editor](#editor) owns the working document; [Editor mode](#editor-mode) supplies its presentation.
+The Areas that present one Editor in one Tab share an `EditorAreaGroup`. Modeling and Feature Tree use the same model in that group. A second Tab displaying the same Editor has its own group, including its own scene and Code selection.
 
 ## Code editor extension
 
 A contribution of CodeMirror behavior to each matching Code surface, such as syntax highlighting, keybindings, or selection decorations. Its lifetime is separate from the document behavior supplied by an [Editor capability](#editor-capability).
 
-## Editor mode
+## Editor-bound Area
 
-A contributed component that displays an editor's buffer. An editor can offer several matching modes; each view instance retains its own selected mode. Switching modes preserves the editor's identity, contents, and history. The Code mode supplies the CodeMirror editing interface.
+An [Area](#areas) that displays an [Editor](#editor). Code and Modeling can display the same document at the same time. Each contribution declares which Editors it matches and binds its resources to the Tab’s [Editor Area group](#editor-area-group).
 
-**Also called:** editor presentation mode; editor view, in the contribution API; contributed surface, in implementation comments. Qualify these names because view also refers to CodeMirror's `EditorView`.
-
-**Related:** [Editor](#editor) supplies the buffer; [Editors pane](#editors-pane) presents the mode chooser; [Code Editor](#code-editor) describes the familiar editing Area; [Workspace definition](#workspace-definition) describes the whole arrangement.
-
-**Search anchors:** `EditorViewContribution`, `editorViewValueSpec` in the [editors contract](lib/editors/registry/contract.ts).
-
-### Mode context
-
-Data supplied to a mode's component by an optional context provider. The context belongs to a particular view instance and mode. It is created when that mode is first selected, survives mode switches and component remounts, and is released when its view closes, the contribution is removed, or the mode stops matching.
-
-**Related:** the context provider creates the value; the [Editor mode](#editor-mode) receives it; registered cleanup releases resources acquired for it. A provider and its returned context are distinct concepts.
-
-**Search anchors:** `EditorViewHost` in the [editors contract](lib/editors/registry/contract.ts), `defineEditorView(provider)` in [views.ts](lib/editors/views.ts).
+**Search anchors:** `workspaceAreasFacet` in the [Workspace contract](lib/workspaces/registry/contract.ts) and `defineEditorArea` in [areas.ts](lib/editors/areas.ts).
 
 ## Editor capability
 
 A contribution that acquires document behavior for matching editors. Capabilities provide behavior such as persistence or collaboration independently of how the document is displayed. Applicability can depend on the source path, contents, language classification, or a wildcard.
 
-**Related:** [Editor](#editor) receives the behavior; [Editor language classification](#editor-language-classification) helps determine applicability; [Editor mode](#editor-mode) determines the component displaying the buffer.
+**Related:** [Editor](#editor) receives the behavior; [Editor language classification](#editor-language-classification) helps determine applicability; [Editor-bound Area](#editor-bound-area) determines the component displaying the buffer.
 
 **Search anchors:** `EditorCapability`, `editorCapabilityValueSpec` in the [editors contract](lib/editors/registry/contract.ts); `EditorMatcher` and `matchesEditor` in [matching.ts](lib/editors/matching.ts).
 
@@ -213,25 +199,25 @@ The language ID and optional media type associated with an editor. Registered la
 
 **Also called:** editor classification, in the editor-service documentation.
 
-**Related:** a filename extension can help infer classification; a media type, also called a MIME type, describes the format; an [Editor mode](#editor-mode) is a separate display choice.
+**Related:** a filename extension can help infer classification; a media type, also called a MIME type, describes the format; an [Editor-bound Area](#editor-bound-area) is a separate display choice.
 
 **Search anchors:** `EditorClassification`, `EditorsService.setLanguage` in the [editors contract](lib/editors/registry/contract.ts). See [editor-contributions.md](../docs/editor-contributions.md) for matching and explicit language choices.
 
 ## Editors pane
 
-The Area that presents open editors as tabs and provides New and Open actions. Each tab represents a view instance. Multiple tabs can display one editor in different modes; independent editors for the same source remain supported.
+The Area that presents open editors as tabs and provides New and Open actions. Each tab represents an Editor Area group. Multiple tabs can display one Editor.
 
 **Also called:** Editors, in the layout label.
 
-**Related:** [Areas](#areas) identifies its role in the [Layout](#layout); [Editor](#editor) supplies each tab's buffer; [Editor mode](#editor-mode) supplies its displayed component. The [Panes](#panes) entry describes a separate Layout structure.
+**Related:** [Areas](#areas) identifies its role in the [Layout](#layout); [Editor](#editor) supplies each tab's buffer; [Editor-bound Area](#editor-bound-area) supplies its displayed component. The [Panes](#panes) entry describes a separate Layout structure.
 
-**Search anchors:** `EditorsPane` in [EditorsPane.tsx](lib/editors/EditorsPane.tsx), `areaType: 'editors'` in [ProjectView.tsx](lib/projectSession/next/ProjectView.tsx). The shared UI controls are `Tabs`, `TabPicker`, and `EmptyState`; tab strip and popover are useful related search terms. See the [ui-components guide](../packages/ui-components/README.md).
+**Search anchors:** `EditorsPane` in [EditorsPane.tsx](lib/editors/EditorsPane.tsx). The shared UI controls are `Tabs`, `TabPicker`, and `EmptyState`; tab strip and popover are useful related search terms. See the [ui-components guide](../packages/ui-components/README.md).
 
 ### Editor tab indicator
 
 A contributed status component displayed beside an editor's tab label. The component receives the associated editor and determines what information to show. Contributions can specify their display order.
 
-**Related:** [Editors pane](#editors-pane) renders indicators; [Editor](#editor) supplies their context. An indicator reports information independently of the control used to select an [Editor mode](#editor-mode).
+**Related:** [Editors pane](#editors-pane) renders indicators; [Editor](#editor) supplies their context. An indicator reports information independently of the control used to select an [Editor-bound Area](#editor-bound-area).
 
 **Search anchors:** `EditorTabIndicator`, `editorTabIndicatorValueSpec` in the [editors contract](lib/editors/registry/contract.ts).
 
@@ -239,7 +225,7 @@ A contributed status component displayed beside an editor's tab label. The compo
 
 The current activity within a Modeling presentation, such as inspecting a model or editing a sketch. It determines which modeling tools and interactions are available without selecting a different editor presentation mode.
 
-**Related:** [Editor mode](#editor-mode) chooses a presentation of the document; a [Sketch editing session](#sketch-editing-session) is a sustained modeling interaction.
+**Related:** [Editor-bound Area](#editor-bound-area) chooses a presentation of the document; a [Sketch editing session](#sketch-editing-session) is a sustained modeling interaction.
 
 ## Sketch editing session
 

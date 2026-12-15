@@ -1,8 +1,9 @@
+import { createSceneConnectionHandoff } from '@src/lib/kcl/scene/connectionHandoff'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { createArrangement } from '@src/lib/workspaces/layout'
 import type {
   EditorsService,
-  EditorViewInstance,
+  EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
 import { batch, signal } from '@preact/signals-core'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
@@ -98,8 +99,10 @@ export function createWorkspaceTabs() {
     string,
     Map<string, ReturnType<typeof createArrangement>>
   >()
-  const presentations = new Map<string, Map<symbol, EditorViewInstance>>()
-  const owners = new Map<EditorViewInstance, EditorsService>()
+  const presentations = new Map<string, Map<symbol, EditorAreaGroup>>()
+  const owners = new Map<EditorAreaGroup, EditorsService>()
+  let scenes: AbortController | undefined
+  let policy: ReturnType<typeof createSceneConnectionHandoff> | undefined
   const releases = new Map<string, () => void>()
   function activate(tab: WorkspaceTab) {
     const previous = items.peek()
@@ -126,25 +129,34 @@ export function createWorkspaceTabs() {
       // Closing the last presentation also closes its buffer. Keep that buffer
       // until the opening retires so a later Tab can recover unsaved work.
       if (
-        editors?.views
+        editors?.areaGroups
           .peek()
           .some((other) => other !== view && other.editor === view.editor)
       )
-        editors.closeView(view.id)
+        editors.closeAreaGroup(view.id)
     }
     releases.delete(id)
     release?.()
+    if (!releases.size) {
+      scenes?.abort()
+      scenes = undefined
+      policy = undefined
+    }
   }
 
   return {
     items,
     activeId,
+    get connectionPolicy() {
+      scenes ??= new AbortController()
+      return (policy ??= createSceneConnectionHandoff(scenes.signal))
+    },
     presentation(tab: string, editorId: symbol) {
       return presentations.get(tab)?.get(editorId)
     },
     bindPresentation(
       tab: string,
-      view: EditorViewInstance,
+      view: EditorAreaGroup,
       editors: EditorsService
     ) {
       let owned = presentations.get(tab)
@@ -156,7 +168,7 @@ export function createWorkspaceTabs() {
       const shared = [...presentations.values()].some(
         (other) => other.get(view.editor.id) === view
       )
-      const instance = shared ? editors.createView(view.editor) : view
+      const instance = shared ? editors.createAreaGroup(view.editor) : view
       if (instance instanceof Error) return instance
       owners.set(instance, editors)
       owned.set(view.editor.id, instance)

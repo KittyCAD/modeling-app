@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
-import { defineEditorView } from '@src/lib/editors/views'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import { defineEditorArea } from '@src/lib/editors/areas'
 import type { ModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
 import { lazy, Suspense } from 'react'
@@ -19,17 +19,14 @@ interface NamedViewsOwner {
   behavior: Pick<ModelingBehavior, 'presentation'>
 }
 
-export function createNamedViewsEditorMode(
-  openModeling: (instance: EditorViewInstance) => void
+export function createNamedViewsArea(
+  openModeling: (instance: EditorAreaGroup) => void
 ) {
-  const owners = new WeakMap<
-    EditorViewInstance,
-    ReturnType<typeof createSlot>
-  >()
+  const owners = new WeakMap<EditorAreaGroup, ReturnType<typeof createSlot>>()
   function createSlot() {
     return signal<NamedViewsOwner | undefined>()
   }
-  function slot(instance: EditorViewInstance) {
+  function slot(instance: EditorAreaGroup) {
     const previous = owners.get(instance)
     if (previous) return previous
     const owner = createSlot()
@@ -37,7 +34,7 @@ export function createNamedViewsEditorMode(
     return owner
   }
   return {
-    contribution: defineEditorView(({ instance }) => ({
+    contribution: defineEditorArea(({ instance }) => ({
       owner: slot(instance),
       openModeling: () => openModeling(instance),
     }))({
@@ -70,7 +67,7 @@ export function createNamedViewsEditorMode(
         )
       },
     }),
-    attach(instance: EditorViewInstance, owner: NamedViewsOwner) {
+    attach(instance: EditorAreaGroup, owner: NamedViewsOwner) {
       const current = slot(instance)
       current.value = owner
       return () => {

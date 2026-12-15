@@ -55,7 +55,7 @@ export function useWorkspace(
   )
   const initialView = resolved
     ? inputs.editors.value
-        .viewsForProject(opening)
+        .areaGroupsForProject(opening)
         .find((item) => item.editor.src.value === resolved.path)
     : undefined
   const editors = inputs.editors.value

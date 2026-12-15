@@ -79,7 +79,7 @@ export function modelingTestContext(
     },
     dispose: vi.fn(),
   } satisfies KclSession
-  const viewState = signal<
+  const areaState = signal<
     ModelingViewContext['viewExecution']['state']['value']
   >({
     revision: undefined,
@@ -101,7 +101,7 @@ export function modelingTestContext(
     executor: execution.executor,
     session,
     viewExecution: {
-      state: viewState,
+      state: areaState,
       run: vi.fn(),
       refresh: vi.fn(),
       dispose: vi.fn(),
@@ -141,7 +141,7 @@ export function modelingTestContext(
     context,
     resource,
     editor,
-    viewState,
+    areaState,
     dispose: () => {
       stopContext()
       preferences.dispose()

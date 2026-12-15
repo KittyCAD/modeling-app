@@ -170,16 +170,20 @@ it.each([false, true])(
         editors.createEditor('@settings(kclVersion = 3.0)\nanswer = 42')
       )
       requireSuccess(editors.setLanguage(editor.id, 'kcl'))
-      const first = requireSuccess(editors.createView(editor, 'kcl.modeling'))
-      const second = requireSuccess(editors.createView(editor, 'kcl.modeling'))
+      const first = requireSuccess(
+        editors.createAreaGroup(editor, 'kcl.modeling')
+      )
+      const second = requireSuccess(
+        editors.createAreaGroup(editor, 'kcl.modeling')
+      )
       await vi.waitFor(() =>
-        expect(editors.viewState(first).peek().binding.type).toBe('ready')
+        expect(editors.areaState(first).peek().binding.type).toBe('ready')
       )
       expect(registry.required(executorsService).executors.peek()).toHaveLength(
         1
       )
-      const a = editors.viewState(first).peek().binding
-      const b = editors.viewState(second).peek().binding
+      const a = editors.areaState(first).peek().binding
+      const b = editors.areaState(second).peek().binding
       if (a.type !== 'ready' || b.type !== 'ready')
         return expect.fail('Modeling did not bind')
       const mounted = render(
@@ -295,11 +299,13 @@ it.each([false, true])(
           expect(resource.runtime.execute).toHaveBeenCalledTimes(executions)
       })
       const existing = [...resources]
-      const third = requireSuccess(editors.createView(editor, 'kcl.modeling'))
-      await vi.waitFor(() =>
-        expect(editors.viewState(third).peek().binding.type).toBe('ready')
+      const third = requireSuccess(
+        editors.createAreaGroup(editor, 'kcl.modeling')
       )
-      const next = editors.viewState(third).peek().binding
+      await vi.waitFor(() =>
+        expect(editors.areaState(third).peek().binding.type).toBe('ready')
+      )
+      const next = editors.areaState(third).peek().binding
       if (next.type !== 'ready')
         return expect.fail('New Modeling view did not bind')
       const thirdMounted = render(
@@ -327,7 +333,7 @@ it.each([false, true])(
       mounted.unmount()
       expect(resources[0].dispose).not.toHaveBeenCalled()
       await act(async () => {
-        requireSuccess(editors.closeView(first.id))
+        requireSuccess(editors.closeAreaGroup(first.id))
       })
       await vi.waitFor(() =>
         expect(resources[0].dispose).toHaveBeenCalledOnce()
@@ -402,11 +408,13 @@ it.each([false, true])(
         editors.createEditor('@settings(kclVersion = 3.0)\nanswer = 42')
       )
       requireSuccess(editors.setLanguage(editor.id, 'kcl'))
-      const view = requireSuccess(editors.createView(editor, 'kcl.modeling'))
-      await vi.waitFor(() =>
-        expect(editors.viewState(view).peek().binding.type).toBe('ready')
+      const view = requireSuccess(
+        editors.createAreaGroup(editor, 'kcl.modeling')
       )
-      const binding = editors.viewState(view).peek().binding
+      await vi.waitFor(() =>
+        expect(editors.areaState(view).peek().binding.type).toBe('ready')
+      )
+      const binding = editors.areaState(view).peek().binding
       if (binding.type !== 'ready')
         throw new Error('Modeling view did not bind')
       const mounted = render(
@@ -441,8 +449,8 @@ it.each([false, true])(
 
 it('reports execution failures in the status bar of a ready scene', async () => {
   const view = modelingTestContext()
-  view.viewState.value = {
-    ...view.viewState.peek(),
+  view.areaState.value = {
+    ...view.areaState.peek(),
     error: new Error('Model failed to execute'),
   }
   const mounted = render(<KclScene context={view.context} />)
@@ -491,10 +499,14 @@ it('keeps a pending shared capture alive when one Modeling view closes', async (
       editors.createEditor('@settings(kclVersion = 3.0)\nanswer = 42')
     )
     requireSuccess(editors.setLanguage(editor.id, 'kcl'))
-    const first = requireSuccess(editors.createView(editor, 'kcl.modeling'))
-    const second = requireSuccess(editors.createView(editor, 'kcl.modeling'))
-    const a = editors.viewState(first).peek().binding,
-      b = editors.viewState(second).peek().binding
+    const first = requireSuccess(
+      editors.createAreaGroup(editor, 'kcl.modeling')
+    )
+    const second = requireSuccess(
+      editors.createAreaGroup(editor, 'kcl.modeling')
+    )
+    const a = editors.areaState(first).peek().binding,
+      b = editors.areaState(second).peek().binding
     if (a.type !== 'ready' || b.type !== 'ready')
       throw new Error('Modeling did not bind')
     const mounted = render(
@@ -509,7 +521,7 @@ it('keeps a pending shared capture alive when one Modeling view closes', async (
         1
       )
       await act(async () => {
-        requireSuccess(editors.closeView(first.id))
+        requireSuccess(editors.closeAreaGroup(first.id))
       })
       await vi.waitFor(() =>
         expect(resources[0].dispose).toHaveBeenCalledOnce()
@@ -522,7 +534,7 @@ it('keeps a pending shared capture alive when one Modeling view closes', async (
       expect(resources[0].runtime.execute).not.toHaveBeenCalled()
       expect(readKclFileExtensions).toHaveBeenCalledOnce()
       await act(async () => {
-        requireSuccess(editors.closeView(second.id))
+        requireSuccess(editors.closeAreaGroup(second.id))
       })
       await vi.waitFor(() =>
         expect(resources[1].dispose).toHaveBeenCalledOnce()
@@ -571,10 +583,14 @@ it.each([false, true])(
         editors.createEditor('@settings(kclVersion = 3.0)\nanswer = 42')
       )
       requireSuccess(editors.setLanguage(editor.id, 'kcl'))
-      const first = requireSuccess(editors.createView(editor, 'kcl.modeling'))
-      const second = requireSuccess(editors.createView(editor, 'kcl.modeling'))
-      const a = editors.viewState(first).peek().binding
-      const b = editors.viewState(second).peek().binding
+      const first = requireSuccess(
+        editors.createAreaGroup(editor, 'kcl.modeling')
+      )
+      const second = requireSuccess(
+        editors.createAreaGroup(editor, 'kcl.modeling')
+      )
+      const a = editors.areaState(first).peek().binding
+      const b = editors.areaState(second).peek().binding
       if (a.type !== 'ready' || b.type !== 'ready')
         return expect.fail('Modeling did not bind')
       render(
@@ -687,11 +703,13 @@ it('shows stale tabs with Automatically Render Off and refreshes through the Ren
       editors.createEditor('@settings(kclVersion = 3.0)\nanswer = 42')
     )
     requireSuccess(editors.setLanguage(editor.id, 'kcl'))
-    const instance = requireSuccess(editors.createView(editor, 'kcl.modeling'))
-    await vi.waitFor(() =>
-      expect(editors.viewState(instance).peek().binding.type).toBe('ready')
+    const instance = requireSuccess(
+      editors.createAreaGroup(editor, 'kcl.modeling')
     )
-    const binding = editors.viewState(instance).peek().binding
+    await vi.waitFor(() =>
+      expect(editors.areaState(instance).peek().binding.type).toBe('ready')
+    )
+    const binding = editors.areaState(instance).peek().binding
     if (binding.type !== 'ready') return expect.fail('Modeling did not bind')
     mounted = render(
       <EditorsPane
@@ -822,11 +840,13 @@ it('keeps a view’s chosen behavior while new views use the newly contributed i
       editors.createEditor('@settings(kclVersion = 3.0)\nanswer = 42')
     )
     requireSuccess(editors.setLanguage(editor.id, 'kcl'))
-    const instance = requireSuccess(editors.createView(editor, 'kcl.modeling'))
-    await vi.waitFor(() =>
-      expect(editors.viewState(instance).peek().binding.type).toBe('ready')
+    const instance = requireSuccess(
+      editors.createAreaGroup(editor, 'kcl.modeling')
     )
-    const binding = editors.viewState(instance).peek().binding
+    await vi.waitFor(() =>
+      expect(editors.areaState(instance).peek().binding.type).toBe('ready')
+    )
+    const binding = editors.areaState(instance).peek().binding
     if (binding.type !== 'ready') throw new Error('Modeling did not bind')
     render(<binding.Component editor={editor} instance={instance} active />)
     const controls = await screen.findByRole('button', {
@@ -845,14 +865,14 @@ it('keeps a view’s chosen behavior while new views use the newly contributed i
     fireEvent.click(controls)
     expect(clicked).toHaveBeenCalledTimes(2)
     const missingProviderView = requireSuccess(
-      editors.createView(editor, 'kcl.modeling')
+      editors.createAreaGroup(editor, 'kcl.modeling')
     )
     await vi.waitFor(() =>
-      expect(editors.viewState(missingProviderView).peek().binding.type).toBe(
+      expect(editors.areaState(missingProviderView).peek().binding.type).toBe(
         'error'
       )
     )
-    const failedBinding = editors.viewState(missingProviderView).peek().binding
+    const failedBinding = editors.areaState(missingProviderView).peek().binding
     if (failedBinding.type !== 'error')
       throw new Error('Expected a missing-provider error')
     expect(failedBinding.error.message).toContain('modeling-view.behavior')
@@ -872,14 +892,14 @@ it('keeps a view’s chosen behavior while new views use the newly contributed i
     const secondScene = createTestKclScene()
     vi.mocked(openKclScene).mockResolvedValueOnce(secondScene)
     const secondInstance = requireSuccess(
-      editors.createView(editor, 'kcl.modeling')
+      editors.createAreaGroup(editor, 'kcl.modeling')
     )
     await vi.waitFor(() =>
-      expect(editors.viewState(secondInstance).peek().binding.type).toBe(
+      expect(editors.areaState(secondInstance).peek().binding.type).toBe(
         'ready'
       )
     )
-    const secondBinding = editors.viewState(secondInstance).peek().binding
+    const secondBinding = editors.areaState(secondInstance).peek().binding
     if (secondBinding.type !== 'ready')
       throw new Error('Second Modeling view did not bind')
     render(

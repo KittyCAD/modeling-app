@@ -2,7 +2,7 @@ import { ModelingFeatureTree } from '@src/lib/featureTree/ModelingFeatureTree'
 import { EditorView } from '@codemirror/view'
 import { observeFeatureTreeExecution } from '@src/lib/featureTree/modelingExecution'
 import type {
-  EditorViewInstance,
+  EditorAreaGroup,
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
@@ -72,25 +72,25 @@ it('shows parse and partial execution results in the Feature Tree for the owning
   const execution = observeFeatureTreeExecution({
     editor: view.editor,
     scene: view.context.session.resource,
-    execution: view.viewState,
+    execution: view.areaState,
   })
   const codeView = signal<EditorView | undefined>(undefined)
-  const codeTab: EditorViewInstance = {
+  const codeTab: EditorAreaGroup = {
     id: Symbol(),
     editor: view.editor,
     element: signal(undefined),
     codeView,
   }
-  const tabs = signal<readonly EditorViewInstance[]>([])
-  const revealView = vi.fn()
+  const tabs = signal<readonly EditorAreaGroup[]>([])
+  const revealArea = vi.fn()
   const editors = {
-    views: tabs,
-    viewState: () => signal({ selected: { id: 'editors.code' } }),
-    createView: () => {
+    areaGroups: tabs,
+    areaState: () => signal({ selected: { id: 'editors.code' } }),
+    createAreaGroup: () => {
       tabs.value = [codeTab]
       return codeTab
     },
-    revealView,
+    revealArea,
   } as unknown as EditorsService
   const revealSource = createModelingSourceNavigation({
     editor: view.editor,
@@ -126,7 +126,7 @@ it('shows parse and partial execution results in the Feature Tree for the owning
         .execute(sources)
         .catch((cause: unknown) => cause)
       assert(error instanceof Error)
-      view.viewState.value = {
+      view.areaState.value = {
         running: false,
         stale: true,
         error,
@@ -148,7 +148,7 @@ it('shows parse and partial execution results in the Feature Tree for the owning
     expect(screen.getByRole('button', { name: /lastGood/ })).toBeVisible()
 
     fireEvent.click(screen.getByRole('button', { name: 'View error' }))
-    expect(revealView).toHaveBeenCalledWith(codeTab.id)
+    expect(revealArea).toHaveBeenCalledWith(codeTab.id)
     const code = new EditorView({ doc: invalid })
     try {
       await act(async () => {

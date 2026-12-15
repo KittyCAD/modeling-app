@@ -2,45 +2,49 @@ import type { Signal } from '@preact/signals-core'
 import { useEffect, useMemo, useRef } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import type {
-  EditorViewInstance,
+  EditorAreaGroup,
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 
 /** Render the selected contribution while the editor retains its buffer and resources. */
-export function EditorView({
+export function EditorArea({
   instance,
   editors,
   active = true,
-  modeId,
+  areaId,
+  primary = true,
 }: {
-  instance: EditorViewInstance
+  instance: EditorAreaGroup
   editors: EditorsService
   active?: boolean
-  modeId?: string
+  areaId?: string
+  primary?: boolean
 }) {
   useSignals()
   const root = useRef<HTMLDivElement>(null)
   useEffect(() => {
+    if (!primary) return
     const element = instance.element as Signal<HTMLElement | undefined>
     const mounted = root.current ?? undefined
     element.value = mounted
     return () => {
       if (element.peek() === mounted) element.value = undefined
     }
-  }, [instance])
+  }, [instance, primary])
   const {
     selected,
     binding: selectedBinding,
     available,
-  } = editors.viewState(instance).value
-  const preferred = available.find(({ id }) => id === modeId)
+  } = editors.areaState(instance).value
+  const preferred = available.find(({ id }) => id === areaId)
   const docked = useMemo(
-    () => modeId && editors.observeBinding?.(instance, modeId),
-    [editors, instance, modeId]
+    () => areaId && editors.observeBinding?.(instance, areaId),
+    [editors, instance, areaId]
   )
   useEffect(() => {
-    if (preferred) editors.bindMode?.(instance, preferred.id)
+    if (preferred) editors.bindArea?.(instance, preferred.id)
   }, [editors, instance, preferred])
+  if (areaId && !preferred) return null
   const binding =
     preferred && preferred !== selected && docked
       ? (docked.value ?? { type: 'unbound' as const })
@@ -72,8 +76,8 @@ export function EditorView({
           {binding.type === 'error'
             ? binding.error.message
             : selected
-              ? 'Preparing mode...'
-              : 'No mode is available for this buffer.'}
+              ? 'Preparing Area...'
+              : 'No Area is available for this buffer.'}
         </p>
       )}
     </div>

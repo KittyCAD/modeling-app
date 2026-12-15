@@ -3,53 +3,53 @@ import { createEditorContextBoundary } from '@src/lib/editors/contextBoundary'
 import { createEditorCleanup } from '@src/lib/editors/lifecycle'
 import { editorMatchContext, matchesEditor } from '@src/lib/editors/matching'
 import type {
-  EditorViewInstance,
-  EditorViewBinding,
-  EditorViewContribution,
-  EditorViewState,
+  EditorAreaGroup,
+  EditorAreaBinding,
+  EditorAreaContribution,
+  EditorAreaState,
 } from '@src/lib/editors/registry/contract'
 import { isErr } from '@src/lib/trap'
 
-/** A bound mode survives React remounts and switches; losing its match releases its resources. */
-export function createEditorModes(
-  presentation: EditorViewInstance,
-  views: ReadonlySignal<readonly EditorViewContribution[]>,
+/** A bound Area survives React remounts and switches; losing its match releases its resources. */
+export function createAreaBindings(
+  presentation: EditorAreaGroup,
+  areas: ReadonlySignal<readonly EditorAreaContribution[]>,
   contextBoundary = createEditorContextBoundary()
 ) {
   const editor = presentation.editor
   const lifetime = createEditorCleanup()
   const choice = signal<string | undefined>(undefined)
   const options = computed(() => {
-    const available = views.value
+    const available = areas.value
       .filter(
-        (view) =>
+        (area) =>
           !editor.src.value ||
-          matchesEditor(view.matches, editorMatchContext(editor))
+          matchesEditor(area.matches, editorMatchContext(editor))
       )
       .sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0))
     return {
       available,
       selected:
-        available.find((view) => view.id === choice.value) ?? available[0],
+        available.find((area) => area.id === choice.value) ?? available[0],
     }
   })
   const instances = new Map<
-    EditorViewContribution,
-    { binding: EditorViewBinding; dispose: () => void }
+    EditorAreaContribution,
+    { binding: EditorAreaBinding; dispose: () => void }
   >()
   const bound = signal<
-    { view: EditorViewContribution; binding: EditorViewBinding } | undefined
+    { area: EditorAreaContribution; binding: EditorAreaBinding } | undefined
   >(undefined)
   const bindings = signal(0)
   const additional = new Set<string>()
-  function acquire(view: EditorViewContribution) {
-    let instance = instances.get(view)
+  function acquire(area: EditorAreaContribution) {
+    let instance = instances.get(area)
     if (!instance) {
       const resources = createEditorCleanup()
-      let component: ReturnType<EditorViewContribution['bind']>
+      let component: ReturnType<EditorAreaContribution['bind']>
       try {
         component = contextBoundary.run(() =>
-          view.bind({
+          area.bind({
             editor,
             instance: presentation,
             onDispose: (callback) =>
@@ -59,7 +59,7 @@ export function createEditorModes(
       } catch (cause) {
         component = isErr(cause) ? cause : new Error(String(cause))
       }
-      const binding: EditorViewBinding = isErr(component)
+      const binding: EditorAreaBinding = isErr(component)
         ? { type: 'error', error: component }
         : { type: 'ready', Component: component }
       if (isErr(component)) resources.dispose()
@@ -68,7 +68,7 @@ export function createEditorModes(
         return
       }
       instance = { binding, dispose: resources.dispose }
-      instances.set(view, instance)
+      instances.set(area, instance)
     }
     return instance
   }
@@ -78,15 +78,15 @@ export function createEditorModes(
     refreshing = true
     try {
       const available = options.peek().available
-      for (const [view, instance] of instances) {
-        if (available.includes(view)) continue
+      for (const [area, instance] of instances) {
+        if (available.includes(area)) continue
         // Detach before invoking contributed cleanup, even if it fails.
-        instances.delete(view)
+        instances.delete(area)
         instance.dispose()
         if (lifetime.closed) return
       }
-      for (const view of available) {
-        if (additional.has(view.id)) acquire(view)
+      for (const area of available) {
+        if (additional.has(area.id)) acquire(area)
       }
       const { selected } = options.peek()
       if (!selected) {
@@ -95,7 +95,7 @@ export function createEditorModes(
       }
       const instance = acquire(selected)
       if (!instance) return
-      bound.value = { view: selected, binding: instance.binding }
+      bound.value = { area: selected, binding: instance.binding }
     } finally {
       refreshing = false
       bindings.value = bindings.peek() + 1
@@ -118,10 +118,10 @@ export function createEditorModes(
       })
     })
   )
-  const state = computed<EditorViewState>(() => ({
+  const state = computed<EditorAreaState>(() => ({
     ...options.value,
     binding:
-      bound.value?.view === options.value.selected
+      bound.value?.area === options.value.selected
         ? (bound.value?.binding ?? { type: 'unbound' })
         : { type: 'unbound' },
   }))
@@ -131,16 +131,16 @@ export function createEditorModes(
     observeBinding: (id: string) =>
       computed(() => {
         void bindings.value
-        const view = options.value.available.find((item) => item.id === id)
-        return view ? instances.get(view)?.binding : undefined
+        const area = options.value.available.find((item) => item.id === id)
+        return area ? instances.get(area)?.binding : undefined
       }),
-    bindMode: (id: string) => {
+    bindArea: (id: string) => {
       if (additional.has(id)) return
       additional.add(id)
       refresh()
     },
     select: (id: string) => {
-      if (options.peek().available.some((view) => view.id === id))
+      if (options.peek().available.some((area) => area.id === id))
         choice.value = id
       refresh()
     },

@@ -17,7 +17,7 @@ import {
 } from '@src/lib/zookeeper/registry/controller'
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import { useContext, useEffect } from 'react'
-import type { AreaTypeComponentProps } from '@src/lib/layout'
+import type { AreaProps } from '@src/lib/workspaces/registry/contract'
 
 const pendingDisposals = new Map<string, Promise<void>>()
 const emptySelection = { graphSelections: [], otherSelections: [] }
@@ -185,7 +185,7 @@ export function ProjectZookeeperConnection({
   return null
 }
 
-export function ProjectZookeeperPane(props: AreaTypeComponentProps) {
+export function ProjectZookeeperPane(props: AreaProps) {
   useSignals()
   const chat = useContext(ProjectZookeeperContext)
   const opening = chat?.opening

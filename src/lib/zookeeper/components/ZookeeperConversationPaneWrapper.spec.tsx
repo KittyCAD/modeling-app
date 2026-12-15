@@ -1,4 +1,3 @@
-import { AreaType, LayoutType } from '@src/lib/layout/types'
 import { ZookeeperConversationPaneWrapper } from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import { act, fireEvent, render, screen } from '@testing-library/react'
@@ -148,10 +147,8 @@ function renderWrapper(onClose = vi.fn()) {
       <ZookeeperConversationPaneWrapper
         controller={controller}
         layout={{
-          areaType: AreaType.Zookeeper,
           id: 'zookeeper',
           label: 'Zookeeper',
-          type: LayoutType.Simple,
         }}
         onClose={onClose}
       />
@@ -237,10 +234,8 @@ describe('ZookeeperConversationPaneWrapper', () => {
       <ZookeeperConversationPaneWrapper
         readOnlyProjectPath={path}
         layout={{
-          areaType: AreaType.Zookeeper,
           id: 'zookeeper',
           label: 'Zookeeper',
-          type: LayoutType.Simple,
         }}
       />
     )

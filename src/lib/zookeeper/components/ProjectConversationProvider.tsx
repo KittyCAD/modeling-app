@@ -1,7 +1,7 @@
 import { computed, type ReadonlySignal } from '@preact/signals-core'
 import { useSignal } from '@preact/signals-react'
 import { lazy, Suspense, useMemo, type ReactNode } from 'react'
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
@@ -23,7 +23,7 @@ export function ProjectConversationProvider({
 }: {
   opening: OpenProjectSession
   inputs: Omit<ProjectShellInputs, 'session'>
-  active: ReadonlySignal<EditorViewInstance | undefined>
+  active: ReadonlySignal<EditorAreaGroup | undefined>
   children: ReactNode
 }) {
   const controller = useSignal<ZookeeperSessionController>()

@@ -16,7 +16,7 @@ import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 import { useModelingContext } from '@src/hooks/useModelingContext'
 import { useApp } from '@src/lib/boot'
 import { browserSaveFile } from '@src/lib/browserSaveFile'
-import type { AreaTypeComponentProps } from '@src/lib/layout'
+import type { AreaProps } from '@src/lib/workspaces/registry/contract'
 import { ZookeeperConversationPane } from '@src/lib/zookeeper/components/ZookeeperConversationPane'
 import {
   ZookeeperNotice,
@@ -30,7 +30,7 @@ import {
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 
 export function ZookeeperConversationPaneWrapper(
-  props: Pick<AreaTypeComponentProps, 'layout' | 'onClose'> &
+  props: Pick<AreaProps, 'layout' | 'onClose'> &
     (
       | { controller: ZookeeperSessionController; readOnlyProjectPath?: never }
       | { controller?: never; readOnlyProjectPath: string }
@@ -77,7 +77,7 @@ export function ZookeeperConversationPaneWrapper(
 
 type ConversationProps = React.ComponentProps<typeof ZookeeperConversationPane>
 export function ZookeeperPane(
-  props: Pick<AreaTypeComponentProps, 'layout' | 'onClose'> &
+  props: Pick<AreaProps, 'layout' | 'onClose'> &
     (
       | ({ controller: ZookeeperSessionController } & Pick<
           ConversationProps,

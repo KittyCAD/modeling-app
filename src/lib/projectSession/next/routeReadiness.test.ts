@@ -138,7 +138,9 @@ it.each(['local', 'cloud'] as const)(
       expect(applyToSession).toHaveBeenCalledWith(current.signal)
       const editors = registry.required(editorsService)
       expect(editors.editors.peek()[0].contents.peek()).toBe('opened contents')
-      expect(editors.views.peek()[0].editor).toBe(editors.editors.peek()[0])
+      expect(editors.areaGroups.peek()[0].editor).toBe(
+        editors.editors.peek()[0]
+      )
     } finally {
       await vi.waitFor(() =>
         expect(registry.optional(editorsService)).toBeDefined()

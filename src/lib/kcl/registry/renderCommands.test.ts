@@ -30,7 +30,7 @@ it('routes Render to the focused editor, retains the palette target, and release
   const first = requireSuccess(editors.createEditor('first'))
   const second = requireSuccess(editors.createEditor('second'))
   const views = [first, second].map((editor) => {
-    const view = requireSuccess(editors.createView(editor, 'editors.code'))
+    const view = requireSuccess(editors.createAreaGroup(editor, 'editors.code'))
     const element = document.createElement('div')
     element.tabIndex = -1
     document.body.append(element)

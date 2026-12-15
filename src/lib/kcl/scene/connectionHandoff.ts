@@ -31,7 +31,7 @@ const warmConnectionMs = 30_000
 
 /**
  * The default layout displays one Modeling viewport at a time. Its leases
- * serialize access to one transport for that project; each lease still builds
+ * serialize access to one transport across Tabs. Each lease still builds
  * and retires its own runtime, viewport, and scene.
  */
 export function createSceneConnectionHandoff(

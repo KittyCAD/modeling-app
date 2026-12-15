@@ -18,7 +18,7 @@ import {
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import fsZds from '@src/lib/fs-zds'
-import type { AreaTypeComponentProps } from '@src/lib/layout'
+import type { AreaProps } from '@src/lib/workspaces/registry/contract'
 import type {
   OpenProjectSession,
   ProjectSessionService,
@@ -58,7 +58,7 @@ export function createProjectPaneFiles(
     })
     if (isErr(error)) return Promise.reject(error)
   }
-  const open = async (path: string, modeId?: string) => {
+  const open = async (path: string, areaId?: string) => {
     if (!isCurrent()) return
     openRequest?.abort()
     const controller = new AbortController()
@@ -77,10 +77,10 @@ export function createProjectPaneFiles(
     if (signal.aborted || !isCurrent()) return
     if (isErr(editor)) return Promise.reject(editor)
     const view =
-      editors.views.peek().find((view) => view.editor === editor) ??
-      editors.createView(editor)
+      editors.areaGroups.peek().find((view) => view.editor === editor) ??
+      editors.createAreaGroup(editor)
     if (isErr(view)) return Promise.reject(view)
-    editors.revealView(view.id, modeId)
+    editors.revealArea(view.id, areaId)
   }
   const flush = async (
     editor: Parameters<EditorSave['save']>[0] | undefined
@@ -246,7 +246,7 @@ export function ProjectFilesPane({
   openFile,
   active,
   ...pane
-}: AreaTypeComponentProps &
+}: AreaProps &
   ProjectPaneContext & {
     session: OpenProjectSession
     editors: EditorsService
