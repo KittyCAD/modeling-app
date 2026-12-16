@@ -158,6 +158,7 @@ function WorkspaceManager({
       defaultScope: scope,
       defaultVersion: editing?.defaultVersion ?? 1,
       layout: editing?.layout ?? current.get(),
+      statusBar: editing ? editing.statusBar : current.statusBar.value,
       fileRules:
         scope !== 'file' || rule === 'any'
           ? undefined
@@ -236,7 +237,11 @@ function WorkspaceManager({
               <button
                 className={button}
                 onClick={() => {
-                  library.save({ ...workspace, layout: current.get() })
+                  library.save({
+                    ...workspace,
+                    layout: current.get(),
+                    statusBar: current.statusBar.value,
+                  })
                   close()
                 }}
               >

@@ -1,3 +1,7 @@
+import {
+  companionsFacet,
+  resourceCompanions,
+} from '@src/lib/workspaces/registry/companions'
 import { projectDefinitions } from '@src/lib/workspaces/projectDefinitions'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createWorkspaceLibrary } from '@src/lib/workspaces/library'
@@ -6,7 +10,7 @@ import {
   createTabActions,
   showsWorkspaceTabs,
 } from '@src/lib/workspaces/tabActions'
-import { observeService } from '@src/registry/inputs'
+import { observeService, observe } from '@src/registry/inputs'
 import { routerService } from '@src/registry/contracts/router'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
@@ -44,9 +48,17 @@ const Tabs = lazy(async () => ({
   default: (await import('@src/lib/workspaces/WorkspaceTabs')).WorkspaceTabs,
 }))
 
+const statusBar = {
+  start: [],
+  end: [
+    { kind: 'launcher', areaType: 'activity', companionId: 'activity.unread' },
+  ],
+  hidden: [],
+} as const
 export const presets: WorkspaceCandidate[] = [
   {
     workspace: {
+      statusBar,
       id: 'home',
       label: 'Home',
       defaultScope: 'global',
@@ -65,6 +77,7 @@ export const presets: WorkspaceCandidate[] = [
   },
   {
     workspace: {
+      statusBar,
       id: 'api',
       label: 'API',
       defaultScope: 'global',
@@ -80,6 +93,7 @@ export const presets: WorkspaceCandidate[] = [
   },
   {
     workspace: {
+      statusBar,
       id: 'project',
       label: 'Project',
       defaultScope: 'project',
@@ -89,6 +103,7 @@ export const presets: WorkspaceCandidate[] = [
   },
   {
     workspace: {
+      statusBar,
       id: 'modeling',
       label: 'Modeling',
       defaultScope: 'file',
@@ -102,6 +117,7 @@ export const presets: WorkspaceCandidate[] = [
   },
   {
     workspace: {
+      statusBar,
       id: 'code',
       label: 'Code',
       defaultScope: 'file',
@@ -112,6 +128,7 @@ export const presets: WorkspaceCandidate[] = [
 ]
 export default withProjectShellFeature(
   [
+    ...resourceCompanions,
     ...presets.map((candidate) =>
       contribute(workspaceDefinitionsFacet, () => candidate)
     ),
@@ -149,7 +166,13 @@ export default withProjectShellFeature(
     factory({
       dependencies: {
         library: factory({
-          create: () => ({ exports: createWorkspaceLibrary() }),
+          dependencies: {
+            companions: observe(companionsFacet),
+            areas: observe(workspaceAreasFacet),
+          },
+          create: ({ companions, areas }) => ({
+            exports: createWorkspaceLibrary(undefined, companions, areas),
+          }),
         }),
         projects: observeService(projectSessionService),
         router: observeService(routerService),

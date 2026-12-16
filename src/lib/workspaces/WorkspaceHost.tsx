@@ -1,3 +1,5 @@
+import { linked, placeStatus, statusKey } from '@src/lib/workspaces/status'
+import { companionsFor } from '@src/lib/workspaces/registry/companions'
 import { ArrangeBar } from '@src/lib/workspaces/ArrangeBar'
 import { Divider } from '@src/lib/workspaces/Divider'
 import {
@@ -271,6 +273,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
   return (
     <section
       aria-label={label}
+      tabIndex={-1}
       className={`${styles.area} ${styles.tile} bg-default ${host.edit.reveal && !host.edit.arranging ? styles.reveal : ''}`}
     >
       <AreaHeader host={host} layout={layout} menu={setTarget} />
@@ -590,8 +593,39 @@ export function WorkspaceHost({
     document.addEventListener('keydown', cancel)
     return () => document.removeEventListener('keydown', cancel)
   }, [source])
-  const drag = useLayoutDrag(layout, disabled, update)
+  const request = arrangement?.reveal.value
+  useLayoutEffect(() => {
+    if (!request || !arrangement) return
+    const frame = requestAnimationFrame(() => {
+      if (arrangement.reveal.peek() !== request) return
+      placement.focus(request.placementId)
+      arrangement.reveal.value = undefined
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [request, arrangement, placement])
+  const companions = library?.companions.value ?? []
+  const drag = useLayoutDrag(layout, disabled, update, arrangement, companions)
   const edit: Editing = {
+    pins(item) {
+      if (!arrangement) return []
+      const status = arrangement.statusBar.value
+      return companionsFor(companions, item).map((c) => {
+        const pin = linked(item, c.id)
+        const pinned = [...status.start, ...status.end].some(
+          (p) => statusKey(p) === statusKey(pin)
+        )
+        return {
+          label:
+            (pinned ? 'Unpin from status bar' : 'Pin to status bar') +
+            ' · ' +
+            c.label,
+          run: () =>
+            arrangement.setStatus(
+              placeStatus(status, pin, pinned ? undefined : { side: 'end' })
+            ),
+        }
+      })
+    },
     start: drag.start,
     track: drag.track,
     root: layout,

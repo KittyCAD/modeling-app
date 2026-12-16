@@ -1,3 +1,11 @@
+import {
+  emptyStatus,
+  pruneStatus,
+  statusSchema,
+  type StatusLayout,
+  type StatusPlacement,
+  type Destination,
+} from '@src/lib/workspaces/status'
 import { batch, computed, signal } from '@preact/signals-core'
 import * as Schema from 'effect/Schema'
 import { LayoutType, type Layout as LegacyLayout } from '@src/lib/layout/types'
@@ -14,6 +22,7 @@ export interface Workspace {
   defaultScope: Scope
   fileRules?: readonly (typeof WorkspaceFileRule.Type)[]
   layout: Layout
+  statusBar?: StatusLayout
   defaultVersion: number
 }
 
@@ -87,6 +96,12 @@ const v1Node: Schema.Schema<V1Node> = Schema.suspend(() =>
 )
 const metadata = { defaultVersion: Schema.Int, workspace: id }
 const document = Schema.Union(
+  Schema.Struct({
+    ...metadata,
+    version: Schema.Literal(4),
+    root: layoutSchema,
+    statusBar: statusSchema,
+  }),
   Schema.Struct({ ...metadata, version: Schema.Literal(1), root: v1Node }),
   Schema.Struct({
     ...metadata,
@@ -219,6 +234,7 @@ export function createArrangement(
     'zds.workspace.' +
     (namespace ? JSON.stringify([namespace, workspace.id]) : workspace.id)
   let layout = structuredClone(workspace.layout)
+  let statusBar = workspace.statusBar ?? emptyStatus
   const bindings = () => (typeof areas === 'function' ? areas() : areas)
   let writable = true
   try {
@@ -233,19 +249,28 @@ export function createArrangement(
         parsed.defaultVersion === workspace.defaultVersion &&
         candidate &&
         validLayout(candidate, workspace.defaultScope)
-      )
+      ) {
         layout = candidate
-      else writable = false
+        if (parsed.version === 4) statusBar = parsed.statusBar
+      } else writable = false
     } else if (legacy) layout = migrateV1(layout, migrateV6(legacy)) ?? layout
   } catch {
     writable = false
   }
   let saved = layout
-  const current = signal(layout)
-  const history = () => ({ undo: [] as Layout[], redo: [] as Layout[] })
+  type Snapshot = { root: Layout; statusBar: StatusLayout }
+  const current = signal<Snapshot>({
+    root: layout,
+    statusBar: pruneStatus(statusBar, layout),
+  })
+  const reveal = signal<{ placementId: string } | undefined>()
+  const dropPreview = signal<
+    { placement: StatusPlacement; to: Destination } | undefined
+  >()
+  const history = () => ({ undo: [] as Snapshot[], redo: [] as Snapshot[] })
   const committed = history()
   // A draft belongs to this Tab. Other Tabs only inherit the last submitted layout.
-  const draft = signal<ReturnType<typeof history> & { initial: Layout }>()
+  const draft = signal<ReturnType<typeof history> & { initial: Snapshot }>()
   const arranging = computed(() => !!draft.value)
   function begin() {
     if (!draft.peek()) draft.value = { ...history(), initial: current.peek() }
@@ -257,7 +282,7 @@ export function createArrangement(
     batch(() => {
       current.value = session.initial
       draft.value = undefined
-      if (submit && next !== session.initial) set(next)
+      if (submit && next !== session.initial) record(next)
     })
   }
   const submit = () => finish(true)
@@ -267,11 +292,11 @@ export function createArrangement(
       ? undefined
       : 'This saved layout could not be read. Edits will stay in this Tab.'
   )
-  function apply(next: Layout) {
+  function apply(next: Snapshot) {
     current.value = next
     if (draft.peek() || !writable || !storage) return
     const available = bindings()
-    if (!knownAreas(next, available) || !knownAreas(saved, available)) {
+    if (!knownAreas(next.root, available) || !knownAreas(saved, available)) {
       problem.value =
         'An Area is unavailable. The saved arrangement has been preserved.'
       return
@@ -280,21 +305,21 @@ export function createArrangement(
       storage.setItem(
         key,
         JSON.stringify({
-          version: 3,
+          version: 4,
           workspace: workspace.id,
           defaultVersion: workspace.defaultVersion,
-          root: next,
+          ...next,
         })
       )
-      saved = next
+      saved = next.root
       problem.value = undefined
     } catch {
       problem.value = 'Could not save the layout. Edits will stay in this Tab.'
     }
   }
-  function set(next: Layout) {
+  function record(next: Snapshot) {
     const previous = current.peek()
-    if (!validLayout(next, workspace.defaultScope)) return
+    if (!validLayout(next.root, workspace.defaultScope)) return
     if (next === previous) {
       apply(next)
       return
@@ -305,9 +330,35 @@ export function createArrangement(
     redo.length = 0
     apply(next)
   }
+  function set(root: Layout) {
+    const previous = current.peek()
+    record(
+      root === previous.root
+        ? previous
+        : { root, statusBar: pruneStatus(previous.statusBar, root) }
+    )
+  }
   return {
     definition: workspace,
-    get: () => current.value,
+    get: () => current.value.root,
+    statusBar: computed(() => current.value.statusBar),
+    setStatus(statusBar: StatusLayout) {
+      record({
+        ...current.peek(),
+        statusBar: pruneStatus(statusBar, current.peek().root),
+      })
+    },
+    statusTarget: signal<{ element: HTMLElement; layout: StatusLayout }>(),
+    dropPreview,
+    reveal,
+    revealPlacement(placementId: string) {
+      const root = current.peek().root
+      const item = leaves(root).find((a) => a.id === placementId)
+      if (!item || item.areaId === emptyId) return
+      if (item.collapsed)
+        set(updateLayout(root, item.id, () => ({ ...item, collapsed: false })))
+      reveal.value = { placementId }
+    },
     set,
     arranging,
     begin,
@@ -340,7 +391,11 @@ export function createArrangement(
         apply(next)
       }
     },
-    reset: (definition: Workspace) => set(structuredClone(definition.layout)),
+    reset: (definition: Workspace) =>
+      record({
+        root: structuredClone(definition.layout),
+        statusBar: definition.statusBar ?? emptyStatus,
+      }),
   }
 }
 

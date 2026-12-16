@@ -1,3 +1,8 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import {
+  WorkspaceStatus,
+  type StatusContext,
+} from '@src/lib/workspaces/WorkspaceStatus'
 import { Popover } from '@headlessui/react'
 import { ActionButton } from '@src/components/ActionButton'
 import { ActionIcon } from '@src/components/ActionIcon'
@@ -10,49 +15,72 @@ import type { ReactNode } from 'react'
 
 export function StatusBar({
   visible,
+  workspace,
   globalItems,
   localItems,
   activeFileRoutePath,
 }: {
   visible: boolean
+  workspace?: StatusContext
   globalItems: StatusBarItemType[]
   localItems: StatusBarItemType[]
   activeFileRoutePath?: string
 }) {
-  if (!visible) return null
+  useSignals()
+  const current = workspace?.library.active.value
+  if (!visible && !current?.arranging.value) return null
   return (
     <StatusBarFrame
       id="statusbar"
       className="box-content h-8 bg-chalkboard-20 dark:bg-chalkboard-90 text-chalkboard-80 dark:text-chalkboard-30 border-t-chalkboard-30 dark:border-t-chalkboard-80"
     >
-      <menu id="statusbar-globals" className="flex items-stretch">
-        {globalItems.map((item, index, arr) => (
-          <Fragment key={item.id}>
+      {current && workspace ? (
+        <WorkspaceStatus
+          key={current.definition.id}
+          current={current}
+          context={workspace}
+          start={globalItems}
+          end={localItems}
+          render={(item, side) => (
             <StatusBarItem
               {...item}
-              position="left"
+              position={side === 'start' ? 'left' : 'right'}
               activeFileRoutePath={activeFileRoutePath}
             />
-            {index < arr.length - 1 && (
-              <div className="w-[1px] self-stretch bg-chalkboard-30 dark:bg-chalkboard-80" />
-            )}
-          </Fragment>
-        ))}
-      </menu>
-      <menu id="statusbar-locals" className="flex items-stretch">
-        {localItems.map((item, index, arr) => (
-          <Fragment key={item.id}>
-            <StatusBarItem
-              {...item}
-              position="right"
-              activeFileRoutePath={activeFileRoutePath}
-            />
-            {index < arr.length - 1 && (
-              <div className="w-[1px] self-stretch bg-chalkboard-30 dark:bg-chalkboard-80" />
-            )}
-          </Fragment>
-        ))}
-      </menu>
+          )}
+        />
+      ) : (
+        <>
+          <menu id="statusbar-globals" className="flex items-stretch">
+            {globalItems.map((item, index, arr) => (
+              <Fragment key={item.id}>
+                <StatusBarItem
+                  {...item}
+                  position="left"
+                  activeFileRoutePath={activeFileRoutePath}
+                />
+                {index < arr.length - 1 && (
+                  <div className="w-[1px] self-stretch bg-chalkboard-30 dark:bg-chalkboard-80" />
+                )}
+              </Fragment>
+            ))}
+          </menu>
+          <menu id="statusbar-locals" className="flex items-stretch">
+            {localItems.map((item, index, arr) => (
+              <Fragment key={item.id}>
+                <StatusBarItem
+                  {...item}
+                  position="right"
+                  activeFileRoutePath={activeFileRoutePath}
+                />
+                {index < arr.length - 1 && (
+                  <div className="w-[1px] self-stretch bg-chalkboard-30 dark:bg-chalkboard-80" />
+                )}
+              </Fragment>
+            ))}
+          </menu>
+        </>
+      )}
     </StatusBarFrame>
   )
 }

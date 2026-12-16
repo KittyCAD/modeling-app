@@ -1,3 +1,15 @@
+import {
+  linked,
+  placeStatus,
+  statusDestination,
+  type Destination as StatusDestination,
+  type StatusPlacement,
+} from '@src/lib/workspaces/status'
+import {
+  companionsFor,
+  type Companion,
+} from '@src/lib/workspaces/registry/companions'
+import type { Arrangement } from '@src/lib/workspaces/layout'
 import styles from './AreaHeader.module.css'
 import { useSignal } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -161,7 +173,9 @@ export function layoutCandidates(
 export function useLayoutDrag(
   layout: Layout,
   hidden: ReadonlySet<string>,
-  update: (next: Layout) => void
+  update: (next: Layout) => void,
+  arrangement?: Arrangement,
+  companions: readonly Companion[] = []
 ) {
   const surface = useRef<HTMLDivElement>(null)
   const preview = useSignal<{
@@ -169,7 +183,8 @@ export function useLayoutDrag(
     source: string
     point: Point
   }>()
-  const begin = useGesture<Preview>(layout)
+  type Pin = { placement: StatusPlacement; to: StatusDestination }
+  const begin = useGesture<Preview | Pin>(layout)
   const pointer = useSignal<Point>()
   const track = (point?: Point) => {
     pointer.value = point
@@ -241,19 +256,48 @@ export function useLayoutDrag(
         },
       ]
     }
+    const companion =
+      !resize && !adding && arrangement?.arranging.peek()
+        ? companionsFor(companions, item)[0]
+        : undefined
     begin(event, {
-      candidates: (p) => (resize ? shrink(local(p)) : candidates(local(p))),
+      candidates: (p) => {
+        const target = arrangement?.statusTarget.peek()
+        if (companion && target) {
+          const to = statusDestination(p, target.element)
+          if (to)
+            return [
+              {
+                key: 'pin',
+                distance: 0,
+                value: { placement: linked(item, companion.id), to },
+              },
+            ]
+        }
+        return resize ? shrink(local(p)) : candidates(local(p))
+      },
       preview: (result, p) => {
         track(p)
-        preview.value = result
-          ? { source: item.id, result, point: local(p) }
-          : undefined
+        if (arrangement)
+          arrangement.dropPreview.value =
+            result && 'placement' in result ? result : undefined
+        preview.value =
+          result && 'layout' in result
+            ? { source: item.id, result, point: local(p) }
+            : undefined
       },
       commit: (result) => {
-        if (result.layout !== layout) update(result.layout)
+        if ('placement' in result) {
+          const target = arrangement?.statusTarget.peek()
+          if (target)
+            arrangement?.setStatus(
+              placeStatus(target.layout, result.placement, result.to)
+            )
+        } else if (result.layout !== layout) update(result.layout)
       },
       clear: () => {
         track()
+        if (arrangement) arrangement.dropPreview.value = undefined
         preview.value = undefined
       },
     })

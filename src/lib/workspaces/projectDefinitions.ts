@@ -1,3 +1,4 @@
+import { statusSchema } from '@src/lib/workspaces/status'
 import { effect, signal } from '@preact/signals-core'
 import * as Schema from 'effect/Schema'
 import type {
@@ -24,6 +25,7 @@ const document = Schema.Struct({
   defaultVersion: Schema.Positive.pipe(Schema.int()),
   fileRules: Schema.optional(Schema.Array(WorkspaceFileRule)),
   layout: layoutSchema,
+  statusBar: Schema.optional(statusSchema),
 })
 export function parseDefinition(text: string): Workspace | undefined {
   try {

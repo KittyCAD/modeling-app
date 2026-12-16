@@ -1,3 +1,7 @@
+import type { ReadonlySignal } from '@preact/signals-core'
+import type { Companion } from '@src/lib/workspaces/registry/companions'
+import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+import { statusSchema } from '@src/lib/workspaces/status'
 import { signal } from '@preact/signals-core'
 import * as Schema from 'effect/Schema'
 import {
@@ -15,6 +19,7 @@ const definition = Schema.Struct({
   defaultScope: Scope,
   fileRules: Schema.optional(Schema.Array(WorkspaceFileRule)),
   layout: layoutSchema,
+  statusBar: Schema.optional(statusSchema),
   defaultVersion: Schema.Int,
 })
 const document = Schema.Struct({
@@ -27,7 +32,11 @@ type StorageAccess = Pick<Storage, 'getItem' | 'setItem'>
 export type WorkspaceLibrary = ReturnType<typeof createWorkspaceLibrary>
 
 /** Definitions are shared. Each Tab keeps its own history and live Layout. */
-export function createWorkspaceLibrary(storage?: StorageAccess) {
+export function createWorkspaceLibrary(
+  storage?: StorageAccess,
+  companions: ReadonlySignal<readonly Companion[]> = signal([]),
+  areas: ReadonlySignal<readonly AreaContribution[]> = signal([])
+) {
   const definitions = signal<readonly Workspace[]>([])
   const revealHeaders = signal(false)
   const active = signal<Arrangement>()
@@ -106,6 +115,8 @@ export function createWorkspaceLibrary(storage?: StorageAccess) {
   }
   return {
     definitions,
+    companions,
+    areas,
     active,
     revealHeaders,
     problem,

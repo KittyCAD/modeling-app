@@ -1,3 +1,4 @@
+import type { Editor } from '@src/lib/editors/registry/contract'
 import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 import { useWorkspace } from '@src/lib/workspaces/useWorkspace'
 import { useSignal } from '@preact/signals-react'
@@ -136,6 +137,7 @@ export function ProjectView({
       <ProjectStatusBar
         session={session}
         inputs={inputs}
+        editor={active?.editor}
         modelingStatus={modelingStatus}
       />
     </div>
@@ -143,18 +145,24 @@ export function ProjectView({
 }
 
 function ProjectStatusBar({
+  editor,
   session,
   inputs,
   modelingStatus,
 }: {
   session: OpenProjectSession
   inputs: Omit<ProjectShellInputs, 'session'>
+  editor?: Editor
   modelingStatus: ReturnType<typeof modelingStatusBarItems>
 }) {
   useSignals()
   const { contents, metadata } = session.project.value
+  const tabs = inputs.tabs.value
   return (
     <StatusBar
+      workspace={
+        tabs ? { library: tabs.library, opening: session, editor } : undefined
+      }
       visible={
         inputs.settings.value.current.value.layout.alwaysShowStatusBar
           .currentSignal.value

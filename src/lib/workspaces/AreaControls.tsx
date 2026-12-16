@@ -16,6 +16,7 @@ import {
 } from '@src/lib/workspaces/layoutEdits'
 
 export type Editing = {
+  pins: (item: LayoutLeaf) => { label: string; run: () => void }[]
   track: (point?: Point) => void
   start: (
     event: PointerEvent<HTMLElement>,
@@ -121,6 +122,7 @@ export function AreaControls({
         >
           {item.areaId !== emptyId &&
             action('Move or swap', () => edit.pick(item.id))}
+          {edit.pins(item).map((pin) => action(pin.label, pin.run))}
           {action('Duplicate to right', () =>
             edit.update(duplicateArea(edit.root, item.id, 'right'))
           )}
