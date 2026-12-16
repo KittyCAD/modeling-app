@@ -22,7 +22,7 @@ it('offers command name prefixes while keeping ordinary prose in the prompt', ()
     '',
     'a',
     'please arrange this',
-    'arragne',
+    'a range',
     'arrange a table',
   ]) {
     expect(matchComposerCommands(commands, text)).toEqual([])
