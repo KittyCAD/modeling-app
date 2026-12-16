@@ -54,11 +54,15 @@ Open the [example Project](../../../docs/app/examples/bracket) and choose **Manu
 
 ## Ask Zookeeper to arrange a Workspace
 
+The **Home** Workspace opens with Composer. Send a prompt to create a project
+and continue the conversation there. To browse existing projects, choose
+**Libraries** in the Workspace picker.
+
 Use the **Composer** Area to message Zookeeper. The command-palette shortcut
-focuses Composer in a project or opens it in a dialog when it has no visible
-placement. Command completions start with a command name. Use the arrow keys
-and Enter to choose a command, or press Enter with no completion selected to
-send the prompt.
+focuses Composer on Home or in a project. In a project with no visible
+Composer, the shortcut opens a dialog. Command completions start with a
+command name. Use Tab or the arrow keys to select a completion and Enter
+to confirm it. Press Enter with no completion selected to send the prompt.
 
 The microphone button adds recognized speech to the draft. It shows the waveform
 below the prompt while listening. Stop dictation before sending. This control
