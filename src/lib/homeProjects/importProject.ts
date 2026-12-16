@@ -15,6 +15,7 @@ import {
   type GitignoreStackEntry,
   isPathIgnoredByGitignore,
 } from '@src/lib/gitignore'
+import { webSafePathSplit } from '@src/lib/pathUtils'
 import { readProjectMetadataFromToml } from '@src/lib/projectTomlMetadata'
 
 export const IMPORT_PROJECT_COMMAND = {
@@ -23,9 +24,54 @@ export const IMPORT_PROJECT_COMMAND = {
 } as const
 
 export type ProjectImportSource =
-  | { kind: 'folder'; name: string; files: readonly File[] }
+  | { kind: 'folder'; name: string; files: readonly File[]; rootPath?: string }
   | { kind: 'directory-entry'; name: string; entry: FileSystemDirectoryEntry }
   | { kind: 'zip'; name: string; file: File }
+
+function projectImportSourceFromZip(
+  file: File
+): ProjectImportSource | undefined {
+  if (/\.zip$/i.test(file.name)) return { kind: 'zip', name: file.name, file }
+}
+
+export interface ProjectImportLocation {
+  folder: Extract<ProjectImportSource, { kind: 'folder' }>
+  entries: ProjectImportSource[]
+}
+
+export function projectImportLocationFromFiles(
+  files: readonly File[]
+): ProjectImportLocation | undefined {
+  const [name] = webSafePathSplit(files[0]?.webkitRelativePath ?? '')
+  if (!name) return undefined
+
+  const folders = new Map<string, File[]>()
+  const entries: ProjectImportSource[] = []
+  for (const file of files) {
+    const [root, entryName, child] = webSafePathSplit(file.webkitRelativePath)
+    if (root !== name || !entryName || isExcludedProjectPath(entryName)) {
+      continue
+    }
+    if (child !== undefined) {
+      const folderFiles = folders.get(entryName)
+      if (folderFiles) folderFiles.push(file)
+      else folders.set(entryName, [file])
+    } else {
+      const source = projectImportSourceFromZip(file)
+      if (source) entries.push(source)
+    }
+  }
+  for (const [folderName, folderFiles] of folders) {
+    entries.push({
+      kind: 'folder',
+      name: folderName,
+      rootPath: posix.join(name, folderName),
+      files: folderFiles,
+    })
+  }
+  entries.sort((a, b) => a.name.localeCompare(b.name))
+  return { folder: { kind: 'folder', name, files }, entries }
+}
 
 export function projectImportSourceFromDrop(
   dataTransfer: DataTransfer
@@ -43,13 +89,9 @@ export function projectImportSourceFromDrop(
       }
     }
   }
-  const file = dataTransfer.files[0]
-  if (
-    items.length <= 1 &&
-    dataTransfer.files.length === 1 &&
-    /\.zip$/i.test(file.name)
-  ) {
-    return { kind: 'zip', name: file.name, file }
+  if (items.length <= 1 && dataTransfer.files.length === 1) {
+    const source = projectImportSourceFromZip(dataTransfer.files[0])
+    if (source) return source
   }
   return new Error('Drop one project folder or ZIP archive at a time.')
 }
@@ -74,15 +116,19 @@ async function* walkDroppedProject(
 async function readProjectFolder(
   source: Exclude<ProjectImportSource, { kind: 'zip' }>
 ) {
+  const rootPath =
+    source.kind === 'folder'
+      ? (source.rootPath ?? source.name)
+      : source.entry.fullPath
   const entries =
     source.kind === 'folder'
       ? source.files.map((file) => ({
-          relativePath: file.webkitRelativePath.startsWith(`${source.name}/`)
-            ? file.webkitRelativePath.slice(source.name.length + 1)
+          relativePath: file.webkitRelativePath.startsWith(`${rootPath}/`)
+            ? file.webkitRelativePath.slice(rootPath.length + 1)
             : '',
           file,
         }))
-      : walkDroppedProject(source.entry, source.entry.fullPath)
+      : walkDroppedProject(source.entry, rootPath)
   const filesByPath = new Map<string, File>()
   for await (const { relativePath, file } of entries) {
     if (isExcludedProjectPath(relativePath)) continue

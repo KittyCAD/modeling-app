@@ -4,11 +4,13 @@ import { ActionButton } from '@src/components/ActionButton'
 import { noAutofillFormProps, noAutofillInputProps } from '@src/lib/autofill'
 import { useApp } from '@src/lib/boot'
 import type { CommandArgument } from '@src/lib/commandTypes'
+import { ProjectImportSourceList } from '@src/lib/homeProjects/ProjectImportSourceList'
 import {
+  type ProjectImportLocation,
   type ProjectImportSource,
+  projectImportLocationFromFiles,
   projectImportSourceFromDrop,
 } from '@src/lib/homeProjects/importProject'
-import { webSafePathSplit } from '@src/lib/pathUtils'
 import { reportRejection, trap } from '@src/lib/trap'
 import { toSync } from '@src/lib/utils'
 import { useSelector } from '@xstate/react'
@@ -33,10 +35,12 @@ function CommandBarPathInput({
   const { wasmPromise, commands } = useApp()
   const { context } = commands.useState()
   const fileInputRef = useRef<HTMLInputElement>(null)
+  const pathInputRef = useRef<HTMLInputElement>(null)
   const projectPicker = arg.picker === 'project'
   const electron = window.electron
   const usesNativePicker = !projectPicker && !!electron
-  const browseLabel = projectPicker ? 'Browse' : 'Open file'
+  const browseLabel = projectPicker ? 'Browse location' : 'Open file'
+  const [location, setLocation] = useState<ProjectImportLocation>()
   const [selection, setSelection] = useState<
     string | File | ProjectImportSource | undefined
   >(() => {
@@ -70,14 +74,22 @@ function CommandBarPathInput({
   function handleFileChange(event: React.ChangeEvent<HTMLInputElement>) {
     const files = Array.from(event.currentTarget.files ?? [])
     event.currentTarget.value = ''
-    const [file] = files
-    if (!file) return
     if (projectPicker) {
-      const [name] = webSafePathSplit(file.webkitRelativePath)
-      setSelection({ kind: 'folder', name, files })
+      const nextLocation = projectImportLocationFromFiles(files)
+      if (nextLocation) {
+        setLocation(nextLocation)
+        setSelection(undefined)
+      }
     } else {
-      setSelection(file)
+      const [file] = files
+      if (file) setSelection(file)
     }
+  }
+
+  function selectProjectSource(source: ProjectImportSource) {
+    setLocation(undefined)
+    setSelection(source)
+    pathInputRef.current?.focus()
   }
 
   function handleDragOver(event: React.DragEvent) {
@@ -91,7 +103,7 @@ function CommandBarPathInput({
     event.preventDefault()
     event.stopPropagation()
     const source = projectImportSourceFromDrop(event.dataTransfer)
-    if (!trap(source)) setSelection(source)
+    if (!trap(source)) selectProjectSource(source)
   }
 
   useEffect(() => {
@@ -123,6 +135,7 @@ function CommandBarPathInput({
         </label>
         <input
           {...noAutofillInputProps}
+          ref={pathInputRef}
           type="text"
           data-testid="cmd-bar-arg-value"
           id="cmd-bar-path-input"
@@ -150,7 +163,7 @@ function CommandBarPathInput({
             }}
             type="file"
             aria-label={
-              projectPicker ? 'Choose project folder' : 'Choose a file'
+              projectPicker ? 'Choose a folder to browse' : 'Choose a file'
             }
             hidden
             onChange={handleFileChange}
@@ -173,6 +186,12 @@ function CommandBarPathInput({
           {browseLabel}
         </ActionButton>
       </div>
+      {location && (
+        <ProjectImportSourceList
+          location={location}
+          onSelect={selectProjectSource}
+        />
+      )}
       {arg.description && (
         <p
           id="cmd-bar-path-description"

@@ -43,7 +43,7 @@ export function createImportProjectCommand({
       source: {
         displayName: 'Project source',
         description:
-          'Browse for a project folder, or drop a folder or ZIP archive here.',
+          'Browse to the project folder or the folder containing the ZIP. You can also drop either here.',
         inputType: 'path',
         picker: 'project',
         filters: [],
