@@ -117,6 +117,7 @@ function CommandBarReview({ stepBack }: { stepBack: () => void }) {
       : selectedCommand?.reviewMessage
   return (
     <CommandBarHeaderFooter
+      key={Object.keys(argumentsToSubmit).length}
       stepBack={stepBack}
       submitDisabled={!!reviewValidationError}
     >

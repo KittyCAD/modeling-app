@@ -180,7 +180,7 @@ function CommandBarHeaderFooter({
                   return []
                 }
 
-                return (
+                return [
                   <button
                     data-testid="cmd-bar-input-tab"
                     data-is-current-arg={
@@ -311,8 +311,31 @@ function CommandBarHeaderFooter({
                           </Tooltip>
                         </>
                       )}
-                  </button>
-                )
+                  </button>,
+                  isReviewing &&
+                    !isRequired &&
+                    submittedValue !== undefined && (
+                      <button
+                        key={`clear-${argName}`}
+                        type="button"
+                        onClick={() =>
+                          commands.send({
+                            type: 'Remove argument',
+                            data: { arg: { ...arg, name: argName } },
+                          })
+                        }
+                      >
+                        <CustomIcon
+                          name="trash"
+                          className="mr-1 inline-block w-4 h-4"
+                          aria-hidden
+                        />
+                        Clear{' '}
+                        {arg.displayName ||
+                          capitaliseFC(decamelize(argName, { separator: ' ' }))}
+                      </button>
+                    ),
+                ]
               }
             )}
           </div>
