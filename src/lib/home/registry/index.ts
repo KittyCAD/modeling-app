@@ -97,6 +97,15 @@ const homeAreas: AreaContribution[] = [
         .ComposerPlaceholder,
     })),
   },
+  {
+    id: 'home.chat',
+    scope: 'global',
+    label: 'Zookeeper Chat',
+    icon: 'elephant',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/home/ChatPreview')).ChatPreview,
+    })),
+  },
   ...widgets,
 ]
 
