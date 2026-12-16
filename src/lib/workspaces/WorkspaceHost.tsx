@@ -743,18 +743,159 @@ export function WorkspaceHost({
           )}
         </div>
       </div>
-      {items
-        .filter((item) => !item.collapsed || !duplicates.has(item.id))
-        .map((item) => (
-          <AreaPortal
-            key={item.id}
-            id={item.id}
-            placement={placement}
-            visible={!item.collapsed}
+      {items.map((item) => (
+        <AreaPortal
+          key={item.id}
+          id={item.id}
+          placement={placement}
+          visible={!item.collapsed}
+        >
+          <Area host={host} layout={item} />
+        </AreaPortal>
+      ))}
+    </>
+  )
+}
+export function HomeWorkspace({
+  registry,
+  location,
+  header,
+  welcome,
+  children,
+}: {
+  registry: Registry
+  location: Location
+  header: ReactNode
+  welcome: ReactNode
+  children: ReactNode
+}) {
+  useSignals()
+  const tabs = registry.optional(workspaceTabsService)
+  const context = { tab: { scope: 'global' as const } }
+  const candidates = registry
+    .observe(workspaceDefinitionsFacet)
+    .value.filter((candidate) => matchesWorkspace(candidate, context))
+  const params = new URLSearchParams(location.search)
+  const defaultWorkspace = location.pathname.startsWith(PATHS.LIBRARY + '/')
+    ? 'home'
+    : 'home.composer'
+  const retained = tabs?.retainedDefinition(
+    tabs.activeId.value,
+    params.get('workspace') ?? undefined
+  )
+  if (retained && matchesWorkspace({ workspace: retained }, context))
+    candidates.push({ workspace: retained })
+  const workspace = resolveWorkspace(
+    candidates,
+    context,
+    params.get('workspace') ?? defaultWorkspace
+  )
+  const empty = location.state?.emptyWorkspace === true
+  const href = location.pathname + location.search
+  const id = workspaceTabId(location.state, location.key)
+  useLayoutEffect(() => {
+    if (!tabs) return
+    if (empty) return tabs.visitEmpty()
+    if (
+      !(
+        location.pathname === PATHS.HOME ||
+        location.pathname.startsWith(PATHS.LIBRARY + '/')
+      )
+    )
+      return
+    tabs.visitHome(href, id, location.key, workspace?.label)
+  }, [tabs, empty, href, id, location.pathname, location.key, workspace?.label])
+  if (!tabs || !workspace)
+    return (
+      <>
+        {header}
+        <div className="overflow-y-auto max-lg:grid-rows-[auto_auto_max-content] [@media(max-height:640px)]:lg:grid-rows-[auto_max-content] self-stretch w-full flex-1 home-layout max-w-4xl lg:max-w-5xl xl:max-w-7xl px-4 mx-auto mt-8 lg:mt-24 lg:px-0">
+          {welcome}
+          {children}
+        </div>
+      </>
+    )
+  if (empty)
+    return (
+      <>
+        <WorkspaceSelectionContext.Provider value={undefined}>
+          {header}
+        </WorkspaceSelectionContext.Provider>
+        <main className="grid flex-1 place-items-center">
+          <Link
+            replace
+            to={PATHS.HOME}
+            className="rounded px-3 py-2 text-sm hover:bg-3"
           >
-            <Area host={host} layout={item} />
-          </AreaPortal>
-        ))}
+            Open Home
+          </Link>
+        </main>
+      </>
+    )
+  const tabId = tabs.activeId.value
+  const areas = tabs.library.areas.value
+  const arrangement = tabId
+    ? tabs.arrangement(tabId, workspace.id, () =>
+        createArrangement(
+          workspace,
+          undefined,
+          undefined,
+          () => tabs.library.areas.value
+        )
+      )
+    : undefined
+  const layout = arrangement?.get() ?? workspace.layout
+  const select = (next: string) => {
+    const inSettings = location.pathname.endsWith(PATHS.SETTINGS)
+    if (inSettings) params.delete('tab')
+    const pathname =
+      next === 'home.composer'
+        ? PATHS.HOME
+        : location.pathname.replace(/\/settings$/, '')
+    if (next === 'home.composer' || next === defaultWorkspace)
+      params.delete('workspace')
+    else params.set('workspace', next)
+    return registry.required(routerService).navigate(
+      {
+        pathname,
+        search: params.toString(),
+      },
+      {
+        replace: inSettings,
+        state: { ...location.state, workspaceTabId: tabId },
+      }
+    )
+  }
+  return (
+    <>
+      <WorkspaceSelectionContext.Provider
+        value={{
+          workspace,
+          settingsHref: workspaceSettingsHref(location),
+          library: tabs.library,
+          options: candidates.map((candidate) => candidate.workspace),
+          select,
+        }}
+      >
+        {header}
+      </WorkspaceSelectionContext.Provider>
+      <main className="isolate flex flex-col min-h-0 flex-1">
+        <WorkspaceHost
+          key={JSON.stringify([tabId, workspace.id])}
+          context={{ scope: 'global', welcome, libraries: children }}
+          areas={areas}
+          layout={layout}
+          revealHeaders={
+            registry.optional(settingsService)?.current.value.layout
+              .alwaysShowAreaHeaders.currentSignal.value === false
+          }
+          library={tabs.library}
+          arrangement={arrangement}
+          update={(next) => {
+            arrangement?.set(next)
+          }}
+        />
+      </main>
     </>
   )
 }

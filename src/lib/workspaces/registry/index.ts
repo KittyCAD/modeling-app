@@ -50,8 +50,18 @@ const Tabs = lazy(async () => ({
 export const presets: WorkspaceCandidate[] = [
   {
     workspace: {
-      id: 'home',
+      id: 'home.composer',
       label: 'Home',
+      defaultScope: 'global',
+      defaultVersion: 1,
+      layout: area('home.composer', 'global'),
+    },
+  },
+  {
+    workspace: {
+      statusBar,
+      id: 'home',
+      label: 'Libraries',
       defaultScope: 'global',
       defaultVersion: 2,
       layout: {

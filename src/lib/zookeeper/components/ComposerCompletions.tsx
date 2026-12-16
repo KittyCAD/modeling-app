@@ -118,6 +118,16 @@ export function useComposerCompletions(
         dismiss(true)
         return true
       }
+      if (event.key === 'Tab' && !event.shiftKey) {
+        if (selected >= options.length - 1) {
+          select(-1)
+          dismiss(true)
+          return false
+        }
+        event.preventDefault()
+        select(selected + 1)
+        return true
+      }
       if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
         event.preventDefault()
         const direction = event.key === 'ArrowDown' ? 1 : -1

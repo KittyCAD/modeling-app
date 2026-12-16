@@ -5,6 +5,8 @@ import { NIL as uuidNIL } from 'uuid'
 import { computed, type Signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import env, { getEnvironmentNameFromEnv } from '@src/env'
+import { useApp } from '@src/lib/boot'
+import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
@@ -49,7 +51,9 @@ export function ProjectZookeeperConnection({
 }) {
   useSignals()
   const chat = useContext(ProjectZookeeperContext)
-  const document = chat?.document
+  const { registry } = useApp()
+  const homePrompts = registry.optional(homeComposerPrompts)
+  const model = chat?.model
   const editor = chat?.editor
   const commands = inputs.projectClientCommands?.value
   const connections = inputs.connections.value
@@ -186,7 +190,10 @@ export function ProjectZookeeperConnection({
         lifetime.signal,
         () => projects.retain(opening)
       )
-      if (!lifetime.signal.aborted) output.value = controller
+      const prompt = homePrompts?.take(path)
+      if (prompt)
+        controller.sendOrQueue(prompt.text, undefined, prompt.attachments)
+      output.value = controller
     })().catch(reportRejection)
     return () => {
       opening.signal.removeEventListener('abort', stop)
@@ -199,11 +206,9 @@ export function ProjectZookeeperConnection({
     editors,
     saving,
     files,
-    connections,
-    accountId,
-    activeGroup,
-    commands,
-    document,
+    loggedIn,
+    homePrompts,
+    model,
     opening,
     output,
     projectOperations,

@@ -10,4 +10,17 @@ export const zookeeperArea = {
   label: 'Composer',
   icon: 'sparkles',
   Component: Zookeeper,
-} satisfies AreaContribution
+}
+
+const HomeComposer = lazy(async () => ({
+  default: (await import('@src/lib/zookeeper/components/HomeComposer'))
+    .HomeComposer,
+}))
+
+export const homeComposerArea: AreaContribution = {
+  id: 'home.composer',
+  scope: 'global',
+  label: 'Composer',
+  icon: 'sparkles',
+  Component: HomeComposer,
+}

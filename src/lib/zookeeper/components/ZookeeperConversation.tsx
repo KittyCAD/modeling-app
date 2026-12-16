@@ -60,7 +60,7 @@ export const SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN = true
 export type { QueuedMessage }
 
 export interface ZookeeperConversationProps {
-  composer?: { autoFocus: boolean; onCommand?: () => void }
+  composer?: { autoFocus: boolean; onCommand?: () => void; home?: boolean }
   isLoading: boolean
   conversation?: Conversation
   contexts: ZookeeperManagerPromptContext[]
@@ -205,6 +205,7 @@ const MlCopilotModes = (props: MlCopilotModesProps) => {
 
 export interface ZookeeperExtraInputsProps {
   hideReasoning?: boolean
+  hideViewportActions?: boolean
   context?: Extract<ZookeeperManagerPromptContext, { type: 'selections' }>
   mode?: MlCopilotModeId
   onSetMode: (mode: MlCopilotModeId) => void
@@ -257,37 +258,41 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
             <span>Attach files</span>
           </Tooltip>
         </button>
-        <button
-          type="button"
-          data-testid="ml-ephant-screenshot-button"
-          onClick={props.onCaptureScreenshot}
-          disabled={props.attachmentsDisabled}
-          className="h-7 w-7 bg-default flex items-center justify-center rounded-sm m-0 p-0 flex-none disabled:opacity-60"
-          aria-label="Capture viewport screenshot"
-        >
-          <CustomIcon name="camera" className="w-5 h-5" />
-          <Tooltip position="top" hoverOnly={true}>
-            <span>Capture viewport screenshot</span>
-          </Tooltip>
-        </button>
-        <button
-          type="button"
-          data-testid="ml-ephant-annotate-screenshot-button"
-          onClick={props.onAnnotateScreenshot}
-          disabled={props.attachmentsDisabled && !props.isZoodleActive}
-          aria-pressed={props.isZoodleActive ?? false}
-          className={`h-7 w-7 flex items-center justify-center rounded-sm m-0 p-0 flex-none disabled:opacity-60 ${
-            props.isZoodleActive
-              ? 'bg-ml-green text-chalkboard-100 hover:bg-ml-green'
-              : 'bg-default'
-          }`}
-          aria-label="Zoodle"
-        >
-          <CustomIcon name="sketch" className="w-5 h-5" />
-          <Tooltip position="top" hoverOnly={true}>
-            <span>Zoodle</span>
-          </Tooltip>
-        </button>
+        {!props.hideViewportActions && (
+          <>
+            <button
+              type="button"
+              data-testid="ml-ephant-screenshot-button"
+              onClick={props.onCaptureScreenshot}
+              disabled={props.attachmentsDisabled}
+              className="h-7 w-7 bg-default flex items-center justify-center rounded-sm m-0 p-0 flex-none disabled:opacity-60"
+              aria-label="Capture viewport screenshot"
+            >
+              <CustomIcon name="camera" className="w-5 h-5" />
+              <Tooltip position="top" hoverOnly={true}>
+                <span>Capture viewport screenshot</span>
+              </Tooltip>
+            </button>
+            <button
+              type="button"
+              data-testid="ml-ephant-annotate-screenshot-button"
+              onClick={props.onAnnotateScreenshot}
+              disabled={props.attachmentsDisabled && !props.isZoodleActive}
+              aria-pressed={props.isZoodleActive ?? false}
+              className={`h-7 w-7 flex items-center justify-center rounded-sm m-0 p-0 flex-none disabled:opacity-60 ${
+                props.isZoodleActive
+                  ? 'bg-ml-green text-chalkboard-100 hover:bg-ml-green'
+                  : 'bg-default'
+              }`}
+              aria-label="Zoodle"
+            >
+              <CustomIcon name="sketch" className="w-5 h-5" />
+              <Tooltip position="top" hoverOnly={true}>
+                <span>Zoodle</span>
+              </Tooltip>
+            </button>
+          </>
+        )}
       </div>
     </div>
   )
@@ -365,7 +370,13 @@ function ZookeeperSelectionBadge({
 interface ZookeeperConversationInputProps {
   composer?: ZookeeperConversationProps['composer']
   contexts: ZookeeperManagerPromptContext[]
-  onProcess: ZookeeperConversationProps['onProcess']
+  onProcess:
+    | ZookeeperConversationProps['onProcess']
+    | ((
+        value: string,
+        mode: MlCopilotModeId | undefined,
+        files: File[]
+      ) => Promise<boolean>)
   onCancel: ZookeeperConversationProps['onCancel']
   onMigrateKcl?: ZookeeperConversationProps['onMigrateKcl']
   onRestoreMigration?: () => void
@@ -490,21 +501,25 @@ export const ZookeeperConversationInput = (
     if (!value && attachments.length === 0) return
     if (!refDiv.current) return
 
-    const zoodle = isZoodleActive ? captureZoodleAttachment(true) : undefined
-    if (trap(zoodle)) return
-    const files = attachments.map(({ file }) => file)
-    if (zoodle) {
-      files.push(zoodle)
-      stopZoodleRuntimeExtension()
-    }
-
-    props.onProcess(
+    const submitted = props.onProcess(
       value,
       getSelectableModeOption(mode, modeOptions)?.id,
       files
     )
-    setValue('')
-    setAttachments([])
+    if (submitted instanceof Promise) {
+      void submitted
+        .then((accepted) => {
+          if (!accepted) return
+          setValue((draft) => (draft === value ? '' : draft))
+          setAttachments((draft) =>
+            draft.filter((attachment) => !attachments.includes(attachment))
+          )
+        })
+        .catch(reportRejection)
+    } else {
+      setValue('')
+      setAttachments([])
+    }
   }
 
   const deduplicateFileName = (
@@ -849,6 +864,7 @@ export const ZookeeperConversationInput = (
           )}
           <ZookeeperExtraInputs
             hideReasoning={!!props.composer}
+            hideViewportActions={props.composer?.home}
             context={selectionsContext}
             mode={mode}
             onSetMode={(m) => {
@@ -915,8 +931,9 @@ export const ZookeeperConversationInput = (
       </div>
       {props.composer && <ComposerCompletions completions={completions} />}
       <div className="text-3 text-xs">
-        Zookeeper can make mistakes. We send selection context to help. Always
-        verify information.
+        {props.composer?.home
+          ? 'Sending starts a new project.'
+          : 'Zookeeper can make mistakes. We send selection context to help. Always verify information.'}
       </div>
     </div>
   )
