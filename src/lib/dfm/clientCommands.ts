@@ -72,6 +72,7 @@ const definitions: ClientCommandDefinition[] = [
 interface SavedReport {
   id: string
   body: string
+  singleSolid: boolean
   path: string
   cutter?: number
   revision: number
@@ -92,8 +93,8 @@ export function createDfmCommands(deps: {
   const reports = new Map<string, SavedReport>()
   let revision = 0
   let running = false
-  const token = deps.token()
-  const url = deps.baseUrl()
+  let account = deps.token()
+  let endpoint = deps.baseUrl()
   const stale = () =>
     new ClientCommandError('Run a fresh analysis of the active rendered file.')
   const invalid = () => new ClientCommandError('Check the command arguments.')
@@ -106,6 +107,8 @@ export function createDfmCommands(deps: {
     }
   }
   async function analyze(group: EditorAreaGroup, cutter?: number) {
+    const token = account
+    const url = endpoint
     const view = deps.view(group)
     const scene = view?.session.resource.peek()
     const state = view?.viewExecution.state.peek()
@@ -164,6 +167,7 @@ export function createDfmCommands(deps: {
       const report: SavedReport = {
         id: uuidv4(),
         body: body.id,
+        singleSolid: bodies.length === 1,
         path,
         cutter,
         revision,
@@ -194,14 +198,14 @@ export function createDfmCommands(deps: {
 
   async function execute({ command_id, arguments: args }: ClientRequest) {
     const group = deps.active()
-    if (
-      !group ||
-      deps.signal.aborted ||
-      !token ||
-      token !== deps.token() ||
-      url !== deps.baseUrl()
-    )
-      return stale()
+    const token = deps.token()
+    const url = deps.baseUrl()
+    if (account !== token || endpoint !== url) {
+      reports.clear()
+      account = token
+      endpoint = url
+    }
+    if (!group || deps.signal.aborted || !token) return stale()
     const schema = definitions.find((d) => d.id === command_id)?.input_schema
     if (
       !schema ||
@@ -267,6 +271,13 @@ export function createDfmCommands(deps: {
     )
       return new ClientCommandError(
         'Use an earlier and a current report for the same file and cutter.'
+      )
+    if (
+      before.body !== after.body &&
+      !(before.singleSolid && after.singleSolid)
+    )
+      return new ClientCommandError(
+        'The solid identity changed in a multi-body file. Inspect the reports separately.'
       )
     return {
       before: summary(before),

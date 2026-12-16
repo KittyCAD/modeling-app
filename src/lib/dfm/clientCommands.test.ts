@@ -27,12 +27,13 @@ test('analyzes on demand without a DfM pane and compares an earlier report only 
     viewExecution: { state },
   } as unknown as ModelingViewContext
   const session = new AbortController()
+  let token = 'synthetic'
   const commands = createDfmCommands({
     root: '/project',
     signal: session.signal,
     active: () => group,
     view: () => view,
-    token: () => 'synthetic',
+    token: () => token,
     baseUrl: () => 'https://api.test',
   })
   let depth = 7
@@ -117,6 +118,14 @@ test('analyzes on demand without a DfM pane and compares an earlier report only 
       },
     ],
   })
+  token = 'changed'
+  expect(await call('query', { ...query, report_id: after })).toBeInstanceOf(
+    ClientCommandError
+  )
+  const fresh = await analyze()
+  expect(
+    await call('compare', { ...compare, after_report_id: fresh })
+  ).toBeInstanceOf(ClientCommandError)
   session.abort()
   expect(await call('compare', compare)).toBeInstanceOf(ClientCommandError)
 })

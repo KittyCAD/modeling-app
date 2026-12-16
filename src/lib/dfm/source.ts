@@ -64,7 +64,8 @@ export function bindDfmSource(
             baseUrl,
             { bytes: archive.bytes, format: '3dm' },
             signal,
-            cutter
+            cutter,
+            valid
           )
           if (response instanceof Error) return response
           return parseLiveReview(response, archive.liveFaces)

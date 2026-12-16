@@ -132,6 +132,19 @@ test('locates the picked face in its body and opens the finding group', async ()
     picked.value = []
   })
   expect(row).toHaveAttribute('aria-pressed', 'false')
+  const first = screen.getByRole('region', { name: 'Solid 1' })
+  const disclosures = first.querySelectorAll('details')
+  expect(disclosures).toHaveLength(2)
+  disclosures.forEach((item) => {
+    item.open = false
+  })
+  act(() => {
+    picked.value = ['face-1']
+  })
+  disclosures.forEach((item) => expect(item.open).toBe(true))
+  act(() => {
+    picked.value = []
+  })
   unmount()
   expect(picked.value).toEqual([])
 })

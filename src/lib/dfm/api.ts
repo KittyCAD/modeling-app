@@ -9,7 +9,8 @@ export async function requestReview(
   baseUrl: string | undefined,
   archive: ReviewArchive,
   signal: AbortSignal,
-  cutter?: number
+  cutter?: number,
+  isCurrent: () => boolean = () => true
 ) {
   const client = createKCClient(token, baseUrl, { signal })
   const fetch = client.fetch
@@ -46,6 +47,7 @@ export async function requestReview(
         if (signal.aborted) finish()
       })
       signal.throwIfAborted()
+      if (!isCurrent()) return new Error('The active model or account changed.')
       response = await send()
     }
   }

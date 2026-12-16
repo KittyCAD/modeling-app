@@ -127,3 +127,21 @@ test('cancels a pending busy retry when the review is abandoned', async () => {
   expect(send).toHaveBeenCalledTimes(1)
   expect(vi.getTimerCount()).toBe(0)
 })
+
+test('does not retry with a retired account or view', async () => {
+  let current = true
+  const send = vi.fn<typeof fetch>().mockImplementation(async () => {
+    current = false
+    return new Response(null, { status: 429, headers: { 'Retry-After': '0' } })
+  })
+  vi.stubGlobal('fetch', send)
+  await requestReview(
+    'fixture-token',
+    'https://api.test',
+    { format: '3dm', bytes: new ArrayBuffer(1) },
+    new AbortController().signal,
+    undefined,
+    () => current
+  )
+  expect(send).toHaveBeenCalledTimes(1)
+})

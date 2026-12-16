@@ -126,8 +126,17 @@ export function DfmArea({ source, unavailable }: Props) {
   const bodies = 'bodies' in review ? review.bodies : []
   const located = focus ?? locatePickedFace(bodies, tab, pickedFaces)
   useEffect(() => {
-    if (!focus) locatedRow.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [focus, located?.bodyId, located?.row.id])
+    const row = locatedRow.current
+    if (focus || !row) return
+    // A user can close a native disclosure even when its initial open prop is true.
+    const group = row.closest('details')
+    if (group) {
+      group.open = true
+      const bucket = group.parentElement?.closest('details')
+      if (bucket && tab === 'dfm') bucket.open = true
+    }
+    row.scrollIntoView?.({ block: 'nearest' })
+  }, [focus, located?.bodyId, located?.row.id, tab, pickedFaces])
   const busy = review.state === 'loading'
   const statuses = [
     { id: 'features', name: 'Features' },
@@ -275,11 +284,7 @@ function ReportGroups({
     const counts = new Map<string, number>()
     for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1)
     return (
-      <details
-        className={styles.group}
-        key={group.id}
-        open={open || group.rows.some((row) => row.id === selected)}
-      >
+      <details className={styles.group} key={group.id} open={open}>
         <summary>
           {group.label} <span>{group.rows.length}</span>
         </summary>
@@ -334,12 +339,7 @@ function ReportGroups({
     <details
       className={styles.bucket}
       key={section.id}
-      open={
-        section.id === 'review' ||
-        section.groups.some((group) =>
-          group.rows.some((row) => row.id === selected)
-        )
-      }
+      open={section.id === 'review'}
     >
       <summary>
         {section.label}{' '}
