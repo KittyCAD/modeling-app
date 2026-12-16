@@ -9,15 +9,15 @@ use nalgebra::Vector3;
 use serde::Deserialize;
 
 use crate::KittyCadExtras;
-use crate::LINE_WIDTH;
 use crate::LineCap;
 use crate::ViewProjection;
 use crate::WORLD_SCALE;
 use crate::draw_line;
 
 const AXIS_LENGTH: f32 = 0.06;
-const AXIS_WIDTH: f32 = LINE_WIDTH * 4.0;
-const AXIS_GAP: f32 = AXIS_WIDTH * 1.2;
+const AXIS_WIDTH: f32 = 0.0075;
+const MIN_AXIS_WIDTH: f32 = 4.0;
+const AXIS_GAP: f32 = 0.01;
 const CIRCLE_RADIUS: f32 = 0.5;
 const X_COLOR: Rgba<u8> = Rgba([255, 0, 0, 255]);
 const Y_COLOR: Rgba<u8> = Rgba([0, 255, 0, 255]);
@@ -100,7 +100,10 @@ impl Anchor {
 }
 
 pub(super) fn draw_anchors(image: &mut RgbaImage, anchors: &[Anchor], view: ViewProjection) {
-    let axis_length = AXIS_LENGTH * view.width.min(view.height) as f32;
+    let short_side = view.width.min(view.height) as f32;
+    let axis_length = AXIS_LENGTH * short_side;
+    let axis_width = libm::fmaxf(AXIS_WIDTH * short_side, MIN_AXIS_WIDTH);
+    let axis_gap = AXIS_GAP * short_side;
     let mut anchors: Vec<_> = anchors
         .iter()
         .map(|anchor| (view.project(anchor.location.cast()), anchor))
@@ -117,16 +120,16 @@ pub(super) fn draw_anchors(image: &mut RgbaImage, anchors: &[Anchor], view: View
         fill_planar_circle(image, center, Matrix2::from_columns(&[x, y]) * CIRCLE_RADIUS);
         for (axis, color) in [(x, X_COLOR), (y, Y_COLOR), (z, Z_COLOR)] {
             let length = axis.norm();
-            if length <= AXIS_GAP {
+            if length <= axis_gap {
                 continue;
             }
-            let start = center + axis * (AXIS_GAP / length);
+            let start = center + axis * (axis_gap / length);
             let end = center + axis;
             draw_line(
                 image,
                 (start.x, start.y),
                 (end.x, end.y),
-                AXIS_WIDTH,
+                axis_width,
                 color,
                 LineCap::Butt,
             );
@@ -247,17 +250,45 @@ mod tests {
         let mut image = RgbaImage::from_pixel(view.width, view.height, crate::BACKGROUND);
         draw_anchors(&mut image, &[anchor], view);
 
-        assert_eq!(*image.get_pixel(611, 500), CIRCLE_COLOR);
-        assert_eq!(*image.get_pixel(612, 504), X_COLOR);
-        assert_eq!(*image.get_pixel(659, 504), X_COLOR);
+        assert_eq!(*image.get_pixel(609, 500), CIRCLE_COLOR);
+        assert_eq!(*image.get_pixel(610, 503), X_COLOR);
+        assert_eq!(*image.get_pixel(659, 503), X_COLOR);
         assert_eq!(*image.get_pixel(660, 500), crate::BACKGROUND);
         let x_width = (490..510).filter(|&y| *image.get_pixel(650, y) == X_COLOR).count();
         let y_width = (590..610).filter(|&x| *image.get_pixel(x, 475) == Y_COLOR).count();
         let z_width = (590..610).filter(|&x| *image.get_pixel(x, 540) == Z_COLOR).count();
-        assert_eq!([x_width, y_width, z_width], [10; 3]);
+        assert_eq!([x_width, y_width, z_width], [8; 3]);
         assert_eq!(*image.get_pixel(579, 506), CIRCLE_COLOR);
         assert_eq!(*image.get_pixel(579, 511), crate::BACKGROUND);
         assert_eq!(*image.get_pixel(579, 521), crate::BACKGROUND);
+    }
+
+    #[test]
+    fn scales_axis_gap_and_width_to_the_shorter_side() {
+        for (width, height) in [(1024, 180), (180, 1024)] {
+            let view = ViewProjection {
+                center: Vec3::zeros(),
+                forward: -Vec3::z(),
+                right: Vec3::x(),
+                up: Vec3::y(),
+                scale: 1.0,
+                width,
+                height,
+            };
+            let anchor = Anchor {
+                location: Vector3::zeros(),
+                orientation: UnitQuaternion::identity(),
+            };
+            let mut image = RgbaImage::from_pixel(width, height, crate::BACKGROUND);
+            draw_anchors(&mut image, &[anchor], view);
+
+            let (x, y) = (width / 2, height / 2);
+            assert_eq!(*image.get_pixel(x + 1, y), CIRCLE_COLOR);
+            assert_eq!(*image.get_pixel(x + 2, y), X_COLOR);
+            assert_eq!(*image.get_pixel(x + 2, y + 1), X_COLOR);
+            assert_eq!(*image.get_pixel(x + 2, y + 2), CIRCLE_COLOR);
+            assert_eq!(*image.get_pixel(x, y - 3), Y_COLOR);
+        }
     }
 
     #[test]
