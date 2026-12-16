@@ -4,7 +4,9 @@ import { KclViewControls } from '@src/lib/kcl/modeling/KclViewControls'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LocalWebGPUSceneView } from '@src/clientSideScene/localRenderer/LocalWebGPUSceneView'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
-import { useEffect, useRef, Suspense } from 'react'
+import { SavedKclViewport } from '@src/lib/kcl/modeling/SavedKclViewport'
+import Loading from '@src/components/Loading'
+import { useCallback, useEffect, useRef, Suspense } from 'react'
 
 const hiddenPlanes = { xy: false, xz: false, yz: false }
 
@@ -17,22 +19,47 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
   useSignals()
   const viewport = useRef<HTMLDivElement>(null)
   const container = useRef<HTMLDivElement>(null)
+  const liveStarted = useRef<number | undefined>(undefined)
   const { session, attachCameraViewport } = context
+  const saved = context.savedScene
+  const savedState = saved?.opening.state.value
+  const isLive = !savedState || savedState.type === 'live'
+  const preview =
+    savedState?.type === 'saved'
+      ? savedState.scene
+      : savedState?.type === 'live' && saved?.opening.canRetain()
+        ? savedState.previousScene
+        : undefined
+  const showingPreview = isLive && Boolean(preview)
   const resource = session.resource.value
   const behavior = context.behavior.presentation.value
   const BehaviorView = behavior?.Component
   const preferences = resource?.preferences.localRenderer.value
   const selection = resource?.selection
   useEffect(() => {
-    if (container.current) return session.attach(container.current)
-  }, [session])
+    if (isLive && container.current) {
+      liveStarted.current = performance.now()
+      return session.attach(container.current)
+    }
+  }, [isLive, session])
+  const onLiveModelPresented = useCallback(() => {
+    const start = liveStarted.current
+    if (start !== undefined) {
+      liveStarted.current = undefined
+      performance.measure('Live scene first frame', { start })
+    }
+    const opening = saved?.opening
+    const current = opening?.state.peek()
+    if (current?.type === 'live' && current.previousScene)
+      opening?.releasePreview()
+  }, [saved?.opening])
   useEffect(() => {
-    if (viewport.current)
+    if (isLive && viewport.current)
       return attachCameraViewport(
         viewport.current,
         () => session.resource.value
       )
-  }, [attachCameraViewport, session])
+  }, [attachCameraViewport, isLive, session])
   useEffect(() => {
     if (viewport.current && behavior)
       return behavior.attachCommands(viewport.current)
@@ -41,9 +68,32 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
     <div className="flex h-full min-h-0 w-full flex-col">
       <div ref={viewport} className="relative min-h-0 flex-1 overflow-hidden">
         <div ref={container} className="absolute inset-0" />
-        {resource?.localHost && preferences && (
+        {savedState?.type === 'loading' && (
+          <Loading
+            dataTestId="loading-saved-scene"
+            className="absolute inset-0 z-50"
+          >
+            Loading model…
+          </Loading>
+        )}
+        {saved && preview && (
+          <SavedKclViewport
+            model={preview}
+            opening={saved.opening}
+            waitingForLive={showingPreview}
+            settings={context.settings}
+            preferences={saved.preferences}
+            wasm={context.wasm}
+            files={context.fileOperations}
+            rememberCamera={session.rememberSavedSceneCamera}
+            revealSource={saved.revealSource}
+          />
+        )}
+        {isLive && resource?.localHost && preferences && (
           <LocalWebGPUSceneView
             host={resource.localHost}
+            onModelPresented={onLiveModelPresented}
+            savedModelVisible={showingPreview}
             theme={preferences.theme}
             enableSSAO={preferences.enableSSAO}
             viewportRendering={preferences.viewportRendering}
@@ -51,9 +101,10 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
             fixedSizeGrid={preferences.fixedSizeGrid}
             backfaceColor={preferences.backfaceColor}
             pickingEnabled={
-              behavior
+              !showingPreview &&
+              (behavior
                 ? behavior.pickingEnabled.value
-                : (selection?.pickingEnabled.value ?? false)
+                : (selection?.pickingEnabled.value ?? false))
             }
             defaultPlaneVisibility={
               context.interactions.active.value?.defaultPlanes.value ??
@@ -77,9 +128,14 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
             selectionActions={behavior?.selectionActions?.value}
           />
         )}
-        <KclConnectionStatus session={session} />
+        {isLive && (
+          <KclConnectionStatus
+            session={session}
+            showingPreview={showingPreview}
+          />
+        )}
       </div>
-      <ModelingStatusBar context={context} />
+      {isLive && <ModelingStatusBar context={context} />}
     </div>
   )
 }

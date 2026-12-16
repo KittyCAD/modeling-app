@@ -331,6 +331,9 @@ export function createKclSession<
     state,
     resource,
     element,
+    rememberSavedSceneCamera: (view: CameraViewState) => {
+      if (!disposed) savedCamera = { view, projection: 'snapshot' }
+    },
     /** Replace renderer-bound resources while retaining this view's camera and executor input. */
     replaceScene: () => {
       retryCount = 0

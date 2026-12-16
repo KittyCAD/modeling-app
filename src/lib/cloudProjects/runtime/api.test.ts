@@ -10,6 +10,7 @@ import {
   createRemoteProjectLibrary,
   deleteRemoteProjectLibrary,
   downloadRemoteProjectArchive,
+  downloadRemoteProjectScene,
   getRemoteProject,
   getRemoteProjectVersion,
   deleteRemoteProject,
@@ -874,7 +875,7 @@ test('passes cancellation through metadata and archive requests', async () => {
   )
   vi.stubGlobal('fetch', fetchMock)
   const config = { enabled: true, baseUrl: 'https://api.dev.zoo.dev' }
-  await getRemoteProject(config, 'one', controller.signal)
+  await getRemoteProject(config, 'one', { signal: controller.signal })
   await downloadRemoteProjectArchive(
     config,
     'one',
@@ -886,4 +887,184 @@ test('passes cancellation through metadata and archive requests', async () => {
     controller.signal,
     controller.signal,
   ])
+})
+
+describe('saved project scenes', () => {
+  const config = {
+    enabled: true,
+    baseUrl: 'https://preview.example.test',
+    token: 'project-read-token',
+  }
+  const scene = {
+    version_id: 'saved-version',
+    glb_artifact_id: 'model-artifact',
+    artifact_graph_id: 'graph-artifact',
+    kcl_lib_version: '0.1.0',
+    graph_schema_version: 1,
+    filenames: { '0': { type: 'Main' } },
+  }
+  const summary = { id: 'one', revision: 'saved-version', title: 'Bracket' }
+  const files = [{ id: 'main-file', relative_path: 'main.kcl' }]
+
+  test('reads the opted-in preview response with the active API and credentials', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ summary, files, scene }))
+    vi.stubGlobal('fetch', fetchMock)
+    const { signal } = new AbortController()
+
+    await expect(
+      getRemoteProject(config, 'one', { includeScene: true, signal })
+    ).resolves.toEqual({ ...summary, files, scene })
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      'https://preview.example.test/user/projects/one?include_scene=true',
+      expect.objectContaining({ method: 'GET', credentials: 'include', signal })
+    )
+    expect(
+      new Headers(fetchMock.mock.calls[0][1]?.headers).get('authorization')
+    ).toBe('Bearer project-read-token')
+  })
+
+  test.each([
+    ['missing', undefined],
+    ['different version', { ...scene, version_id: 'other-version' }],
+    ['unknown graph schema', { ...scene, graph_schema_version: 2 }],
+    ['missing graph', { ...scene, artifact_graph_id: undefined }],
+    ['invalid filenames', { ...scene, filenames: [] }],
+  ])('preserves project metadata with a %s scene', async (_, savedScene) => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn<typeof fetch>()
+        .mockResolvedValueOnce(
+          Response.json({ summary, files, scene: savedScene })
+        )
+    )
+
+    await expect(
+      getRemoteProject(config, 'one', { includeScene: true })
+    ).resolves.toEqual({ ...summary, files })
+  })
+
+  test('accepts the released API response without requesting scenes by default', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(Response.json({ ...summary, files }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    await expect(getRemoteProject(config, 'one')).resolves.toEqual({
+      ...summary,
+      files,
+    })
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith(
+      'https://preview.example.test/user/projects/one',
+      expect.objectContaining({ method: 'GET' })
+    )
+  })
+
+  test('uses the selected saved version and clears the previous scene when absent', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockResolvedValueOnce(
+        Response.json({ id: 'saved-version', files, scene })
+      )
+      .mockResolvedValueOnce(Response.json({ id: 'older-version', files }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const project = await getRemoteProjectVersion(
+      config,
+      { ...summary, revision: 'latest-version' },
+      'saved-version',
+      { includeScene: true }
+    )
+    expect(project).toMatchObject({
+      id: 'one',
+      revision: 'saved-version',
+      scene,
+    })
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      'https://preview.example.test/user/projects/one/versions/saved-version?include_scene=true',
+      expect.objectContaining({ method: 'GET' })
+    )
+    const older = await getRemoteProjectVersion(
+      config,
+      project,
+      'older-version',
+      {
+        includeScene: true,
+      }
+    )
+    expect(older.revision).toBe('older-version')
+    expect(older.scene).toBeUndefined()
+  })
+
+  const projectId = '00000000-0000-4000-8000-000000000001'
+  const descriptor = {
+    ...scene,
+    version_id: '00000000-0000-4000-8000-000000000002',
+    glb_artifact_id: '00000000-0000-4000-8000-000000000003',
+    artifact_graph_id: '00000000-0000-4000-8000-000000000004',
+  }
+
+  test('downloads both artifacts in parallel from the scene version with the project credentials', async () => {
+    const model = Promise.withResolvers<Response>()
+    const graph = Promise.withResolvers<Response>()
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockReturnValueOnce(model.promise)
+      .mockReturnValueOnce(graph.promise)
+    vi.stubGlobal('fetch', fetchMock)
+    const pending = downloadRemoteProjectScene(
+      config,
+      projectId,
+      descriptor,
+      new AbortController().signal
+    )
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    const prefix = `${config.baseUrl}/user/projects/${projectId}/versions/${descriptor.version_id}/artifacts`
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
+      `${prefix}/${descriptor.glb_artifact_id}/contents`,
+      `${prefix}/${descriptor.artifact_graph_id}/contents`,
+    ])
+    for (const [, request] of fetchMock.mock.calls) {
+      expect(request).toMatchObject({ method: 'GET', credentials: 'include' })
+      expect(new Headers(request?.headers).get('authorization')).toBe(
+        'Bearer project-read-token'
+      )
+    }
+    const glb = new Uint8Array([1, 2, 3])
+    model.resolve(new Response(glb))
+    graph.resolve(Response.json({ map: {}, itemCount: 0 }))
+    await expect(pending).resolves.toEqual({
+      glb: glb.buffer,
+      graph: { map: {}, itemCount: 0 },
+    })
+  })
+
+  test('cancels the remaining artifact when one artifact is unavailable', async () => {
+    const fetchMock = vi
+      .fn<typeof fetch>()
+      .mockImplementationOnce(
+        async (_url, request) =>
+          new Promise((_, reject) => {
+            request?.signal?.addEventListener(
+              'abort',
+              () => reject(request.signal?.reason),
+              { once: true }
+            )
+          })
+      )
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+    vi.stubGlobal('fetch', fetchMock)
+    await expect(
+      downloadRemoteProjectScene(
+        config,
+        projectId,
+        descriptor,
+        new AbortController().signal
+      )
+    ).rejects.toMatchObject({ status: 404 })
+    expect(fetchMock.mock.calls[0][1]?.signal?.aborted).toBe(true)
+  })
 })

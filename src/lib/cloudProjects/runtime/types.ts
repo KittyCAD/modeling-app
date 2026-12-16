@@ -19,8 +19,18 @@ export type RemoteProjectFile = Pick<
   'id' | 'relative_path' | 'byte_size' | 'sha256'
 >
 
+export type RemoteProjectScene = {
+  version_id: Revision
+  glb_artifact_id: string
+  artifact_graph_id: string
+  kcl_lib_version: string
+  graph_schema_version: number
+  filenames: Record<string, unknown>
+}
+
 export type RemoteProject = RemoteProjectSummary & {
   files?: readonly RemoteProjectFile[]
+  scene?: RemoteProjectScene
 }
 
 /** Metadata fields sent alongside whole-project cloud archive uploads. */

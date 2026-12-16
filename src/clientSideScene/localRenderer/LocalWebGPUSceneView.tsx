@@ -3,7 +3,10 @@ import {
   type LocalRendererFailure,
   type LocalRendererProps,
 } from '@src/clientSideScene/localRenderer/LocalRenderer'
-import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
+import type {
+  LocalRendererHost,
+  LocalSavedModel,
+} from '@src/clientSideScene/localRenderer/host'
 import { ActionButton } from '@src/components/ActionButton'
 import { Spinner } from '@src/components/Spinner'
 import { PROJECT_THUMBNAIL_SIZE } from '@src/lib/screenshot'
@@ -23,12 +26,18 @@ export const LocalWebGPUSceneView = ({
   host,
   pickingEnabled,
   defaultPlaneVisibility,
+  savedModel,
+  savedModelVisible = false,
   onSwitchToStreaming,
+  onModelLoadSettled,
+  onRendererFailed,
   ...props
 }: LocalRendererProps & {
   host: LocalRendererHost
   pickingEnabled: boolean
   defaultPlaneVisibility: PlaneVisibilityMap
+  savedModel?: LocalSavedModel
+  savedModelVisible?: boolean
   /** Offered when the renderer fails; the button is hidden when omitted. */
   onSwitchToStreaming?: () => void
 }) => {
@@ -48,7 +57,8 @@ export const LocalWebGPUSceneView = ({
   const [isAwaitingModel, setIsAwaitingModel] = useState(false)
   const [pendingCommandCount, setPendingCommandCount] = useState(0)
   const [failure, setFailure] = useState<LocalRendererFailure | null>(null)
-  const isLoadingModel = !failure && (isExecuting || isAwaitingModel)
+  const isLoadingModel =
+    !failure && !savedModelVisible && (isExecuting || isAwaitingModel)
 
   latestPropsRef.current = props
 
@@ -73,6 +83,7 @@ export const LocalWebGPUSceneView = ({
 
   const handleModelLoadSettled = useCallback(
     (isNewModel?: boolean) => {
+      onModelLoadSettled?.(isNewModel)
       if (!host.executing.value) {
         setIsAwaitingModel(false)
       }
@@ -98,7 +109,14 @@ export const LocalWebGPUSceneView = ({
         })
       })
     },
-    [cancelThumbnail, host]
+    [cancelThumbnail, host, onModelLoadSettled]
+  )
+  const handleRendererFailed = useCallback(
+    (failure: LocalRendererFailure) => {
+      setFailure(failure)
+      onRendererFailed?.(failure)
+    },
+    [onRendererFailed]
   )
 
   useEffect(() => {
@@ -110,7 +128,7 @@ export const LocalWebGPUSceneView = ({
     const renderer = new LocalRenderer(container, host, {
       ...latestPropsRef.current,
       onModelLoadSettled: handleModelLoadSettled,
-      onRendererFailed: setFailure,
+      onRendererFailed: handleRendererFailed,
     })
     rendererRef.current = renderer
     host.sceneInfra.localRenderer = renderer
@@ -125,7 +143,7 @@ export const LocalWebGPUSceneView = ({
       }
       renderer.dispose()
     }
-  }, [cancelThumbnail, handleModelLoadSettled, host])
+  }, [cancelThumbnail, handleModelLoadSettled, handleRendererFailed, host])
 
   useEffect(() => {
     rendererRef.current?.setTheme(theme)
@@ -134,6 +152,10 @@ export const LocalWebGPUSceneView = ({
   useEffect(() => {
     rendererRef.current?.setPickingEnabled(pickingEnabled)
   }, [pickingEnabled, host])
+
+  useEffect(() => {
+    rendererRef.current?.setSavedModel(savedModel)
+  }, [savedModel, host])
 
   useEffect(() => {
     rendererRef.current?.setDefaultPlaneVisibility(defaultPlaneVisibility)
@@ -163,7 +185,7 @@ export const LocalWebGPUSceneView = ({
     <>
       <div
         ref={containerRef}
-        className="pointer-events-none absolute inset-0 h-full w-full transition-opacity duration-200 opacity-0"
+        className={`pointer-events-none absolute inset-0 h-full w-full opacity-0 ${savedModelVisible ? '' : 'transition-opacity duration-200'}`}
       />
       {isLoadingModel && (
         <output
@@ -184,7 +206,11 @@ export const LocalWebGPUSceneView = ({
         <div
           role="alert"
           data-testid="local-renderer-failure"
-          className="absolute inset-0 z-40 flex items-center justify-center p-4"
+          className={
+            savedModelVisible
+              ? 'absolute bottom-0 left-0 z-50 flex p-4'
+              : 'absolute inset-0 z-40 flex items-center justify-center p-4'
+          }
         >
           <div className="flex max-w-md flex-col gap-3 rounded-md border b-4 bg-default p-4 text-default shadow-md">
             <h2 className="text-base font-semibold">

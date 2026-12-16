@@ -1,5 +1,6 @@
 import { effect } from '@preact/signals-core'
-import { EditorSelection } from '@codemirror/state'
+import { EditorSelection, type TransactionSpec } from '@codemirror/state'
+import type { EditorView } from '@codemirror/view'
 import { sourceRangeToUtf16 } from '@src/lang/errors'
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
 import type { Editor, EditorsService } from '@src/lib/editors/registry/contract'
@@ -73,23 +74,33 @@ export function createModelingSourceNavigation({
       editors.revealView(instance.id)
       const code = instance.codeView.peek()
       if (!code) return
-      if (!code.state.doc.eq(code.state.toText(source))) {
+      if (!revealKclSourceRange(code, { range, source })) {
         trap(
           new Error('Render the model again to locate the current KCL source.')
         )
-        return
       }
-      const [from, to] = sourceRangeToUtf16(range, source)
-      code.dispatch({
-        selection: EditorSelection.range(
-          code.state.toText(source.slice(0, from)).length,
-          code.state.toText(source.slice(0, to)).length
-        ),
-        scrollIntoView: true,
-      })
     } finally {
       stop()
       if (pending === request) pending = undefined
     }
   }
+}
+
+export function revealKclSourceRange(
+  editor: EditorView,
+  { range, source }: Pick<ModelingSourceLocation, 'range' | 'source'>,
+  annotations?: TransactionSpec['annotations']
+) {
+  const { state } = editor
+  if (!state.doc.eq(state.toText(source))) return false
+  const [from, to] = sourceRangeToUtf16(range, source)
+  editor.dispatch({
+    selection: EditorSelection.range(
+      state.toText(source.slice(0, from)).length,
+      state.toText(source.slice(0, to)).length
+    ),
+    scrollIntoView: true,
+    annotations,
+  })
+  return true
 }

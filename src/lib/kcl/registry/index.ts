@@ -4,6 +4,7 @@ import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
 import { observations as projectsInput } from '@src/lib/projectSession/next/contract'
+import { observations as cloudInput } from '@src/lib/cloudProjects/registry/contract'
 import { createModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import { machineBehaviorExtension } from '@src/lib/kcl/registry/machineBehavior'
 import { modelingViewActions } from '@src/lib/kcl/registry/projectMenu'
@@ -61,6 +62,8 @@ import { defineVariablesView } from '@src/lib/kcl/registry/variables'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { openKclScene } from '@src/lib/kcl/scene/open'
 import { createKclSession } from '@src/lib/kcl/modeling/session'
+import { openSavedKclScene } from '@src/lib/kcl/modeling/savedScene'
+import { getKclVersion } from '@src/lang/wasm'
 import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import projectSourcesExtension from '@src/lib/projectSession/registry/sources'
 import {
@@ -95,6 +98,7 @@ export const kclEditorsExtension = factory({
     nativeSettings: kclExecutionSettingsFactory,
     sources: projectSourcesExtension,
     projectsInput,
+    cloudInput,
     settingsInput: settingsInputs,
     auth: authInputs,
     wasmInput: wasmInputs,
@@ -110,6 +114,7 @@ export const kclEditorsExtension = factory({
     nativeSettings,
     sources,
     projectsInput,
+    cloudInput,
     settingsInput,
     auth,
     wasmInput,
@@ -192,6 +197,42 @@ export const kclEditorsExtension = factory({
       const settingsRevision = nativeSettings.revision(
         () => presentation.value === 'local'
       )
+      const projects = projectsInput.projectSessionService.current.peek()
+      const projectOpening = projects?.currentSession.peek()
+      const projectId = projectOpening?.project.peek().storage?.projectId
+      const cloud = cloudInput.cloudStorageService.current.peek()
+      const source = editor.src.peek()
+      const account = auth.authService.current.peek()?.user.peek()?.id
+      const savedScene =
+        presentation.peek() === 'local' &&
+        projectOpening &&
+        projectId &&
+        cloud &&
+        source
+          ? openSavedKclScene({
+              cloud,
+              projectId,
+              source,
+              projectSignal: projectOpening.signal,
+              readInput: () => [
+                projects?.currentSession.value,
+                cloudInput.cloudStorageService.current.value,
+                auth.authService.current.value?.user.value?.id,
+                source === editor.src.value,
+                sources.revision.value,
+                nativeSettings.legacyExecuteRevision.value,
+                presentation.value,
+              ],
+              getLibraryVersion: async () => getKclVersion(await getWasm()),
+              canRetain: () =>
+                projects?.currentSession.value === projectOpening &&
+                cloudInput.cloudStorageService.current.value === cloud &&
+                auth.authService.current.value?.user.value?.id === account &&
+                editor.src.value === source &&
+                presentation.value === 'local',
+            })
+          : undefined
+      if (savedScene) onDispose(savedScene.dispose)
       const viewId = uuidv4()
       let viewExecution: KclViewExecution | undefined
       const session = createKclSession(
@@ -273,7 +314,8 @@ export const kclEditorsExtension = factory({
             getAutomaticallyRenderEnabledFromSettings(settings.current.value, {
               reactive: true,
             }),
-          () => settingsRevision.value
+          () => settingsRevision.value,
+          () => !savedScene || savedScene.state.value.type === 'live'
         )
       )
       onDispose(
@@ -296,8 +338,23 @@ export const kclEditorsExtension = factory({
         measurement.close()
         physicalAnalysis.close()
       })
-      const requestRender = () => executor.run(execution.capability)
+      const requestRender = () => {
+        if (savedScene?.isCurrent()) return Promise.resolve()
+        return batch(() => {
+          const requested = executor.run(execution.capability)
+          savedScene?.fallBack()
+          return requested
+        })
+      }
       onDispose(render.attach(editor, requestRender))
+      const fileOperations = filesInput.fileOperationsService.required()
+      const revealSource = createModelingSourceNavigation({
+        editor,
+        editors: editorsInput.editorsService.required(),
+        projects: projectsInput.projectSessionService.current.peek(),
+        files: fileOperations,
+        onDispose,
+      })
       let behavior: ReturnType<typeof createModelingBehavior>
       const context: ModelingViewRuntime = {
         settings,
@@ -317,13 +374,16 @@ export const kclEditorsExtension = factory({
         executor,
         session,
         viewExecution,
+        savedScene: savedScene
+          ? { opening: savedScene, preferences, revealSource }
+          : undefined,
         render: requestRender,
         attachCameraViewport: camera.attach,
         cameraShortcuts: camera.shortcuts,
         get wasm() {
           return getWasm()
         },
-        fileOperations: filesInput.fileOperationsService.required(),
+        fileOperations,
         measurement,
         physicalAnalysis,
         statusItems: modelingInput.modelingStatusItemsFacet,
@@ -339,13 +399,7 @@ export const kclEditorsExtension = factory({
             return getWasm()
           },
           render: requestRender,
-          revealSource: createModelingSourceNavigation({
-            editor,
-            editors: editorsInput.editorsService.required(),
-            projects: projectsInput.projectSessionService.current.peek(),
-            files: context.fileOperations,
-            onDispose,
-          }),
+          revealSource,
           interactions: context.interactions,
         },
         behaviorProvider

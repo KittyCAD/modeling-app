@@ -1,5 +1,6 @@
 import { activateSceneEntityAtPoint } from '@src/lib/kcl/scene/activateEntity'
 import { useAppState } from '@src/AppState'
+import { useSignals } from '@preact/signals-react/runtime'
 import { ClientSideScene } from '@src/clientSideScene/ClientSideSceneComp'
 import { LocalWebGPUScene } from '@src/clientSideScene/localRenderer/LocalWebGPUScene'
 import Loading from '@src/components/Loading'
@@ -18,11 +19,18 @@ import { useOnEngineOnline } from '@src/hooks/network/useOnEngineOnline'
 import { useOnWebsocketClose } from '@src/hooks/network/useOnWebsocketClose'
 import { useOnWindowOnlineOffline } from '@src/hooks/network/useOnWindowOnlineOffline'
 import { useTryConnect } from '@src/hooks/network/useTryConnect'
+import { useLegacySavedScene } from '@src/lib/kcl/modeling/useLegacySavedScene'
+import { SavedKclViewport } from '@src/lib/kcl/modeling/SavedKclViewport'
+import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/behavior'
+import { revealKclSourceRange } from '@src/lib/kcl/modeling/revealSource'
+import { updateOutsideEditorEvent } from '@src/lang/KclManager'
+import { createScenePresentationPreferences } from '@src/lib/kcl/scene/presentationPreferences'
 import { useModelingContext } from '@src/hooks/useModelingContext'
 import { useNetworkContext } from '@src/hooks/useNetworkContext'
 import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { btnName } from '@src/lib/cameraControls'
+import type { CameraViewState } from '@kittycad/lib'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { NUMBER_OF_ENGINE_RETRIES } from '@src/lib/constants'
 import { EngineDebugger } from '@src/lib/debugger'
@@ -55,8 +63,113 @@ interface ConnectionStreamProps {
 }
 
 export const ConnectionStream = (props: ConnectionStreamProps) => {
+  useSignals()
+  const { settings, wasmPromise, fileOperations, layout } = useApp()
+  const { kclManager } = useSingletons()
+  const wasmInstance = use(wasmPromise)
+  // The renderer is chosen when the scene mounts.
+  const [isLocalRendering] = useState(
+    () => settings.get().modeling.useLocalRenderer.current
+  )
+  const saved = useLegacySavedScene(
+    isLocalRendering,
+    wasmInstance,
+    props.authToken
+  )
+  const preferences = useMemo(
+    () => createScenePresentationPreferences(() => settings.current.value),
+    [settings]
+  )
+  useEffect(() => preferences.dispose, [preferences])
+  const opening = 'opening' in saved ? saved.opening : undefined
+  const cameraForLive = useRef<
+    { opening: typeof opening; view: CameraViewState } | undefined
+  >(undefined)
+  const rememberCamera = useCallback(
+    (view: CameraViewState) => {
+      cameraForLive.current = { opening, view }
+    },
+    [opening]
+  )
+  const getInitialCamera = useCallback(() => {
+    const camera = cameraForLive.current
+    return camera?.opening === opening ? camera?.view : undefined
+  }, [opening])
+  const livePresented = useCallback(() => {
+    const state = opening?.state.peek()
+    if (state?.type === 'live' && state.previousScene) opening?.releasePreview()
+  }, [opening])
+  const isLive = saved.type === 'live'
+  const preview =
+    saved.type === 'saved'
+      ? saved.scene
+      : 'previousScene' in saved && saved.previousScene
+  const revealSource = (location: ModelingSourceLocation) => {
+    if (location.path !== kclManager.path || !location.isCurrent()) return
+    const editor = kclManager.editorView
+    layout.openPane('code')
+    requestAnimationFrame(() => {
+      if (!location.isCurrent() || kclManager.editorView !== editor) return
+      if (revealKclSourceRange(editor, location, updateOutsideEditorEvent))
+        editor.focus()
+    })
+  }
+
+  return (
+    <div
+      className={props.streamClassName ?? 'absolute inset-[-4px] z-0'}
+      data-testid="stream"
+      id="stream"
+    >
+      {isLive && (
+        <LiveConnectionStream
+          {...props}
+          isLocalRendering={isLocalRendering}
+          showingPreview={Boolean(preview)}
+          getInitialCamera={getInitialCamera}
+          onModelPresented={livePresented}
+        />
+      )}
+      {saved.type === 'loading' && (
+        <Loading className="absolute inset-0" dataTestId="loading-saved-scene">
+          Loading model…
+        </Loading>
+      )}
+      {opening && preview && (
+        <SavedKclViewport
+          model={preview}
+          opening={opening}
+          waitingForLive={isLive}
+          settings={settings}
+          preferences={preferences}
+          wasm={wasmPromise}
+          files={fileOperations}
+          selectionFilter={kclManager.selectionFilter}
+          rememberCamera={rememberCamera}
+          revealSource={revealSource}
+        />
+      )}
+    </div>
+  )
+}
+
+const LiveConnectionStream = (
+  props: ConnectionStreamProps & {
+    isLocalRendering: boolean
+    showingPreview: boolean
+    getInitialCamera: () => CameraViewState | undefined
+    onModelPresented: () => void
+  }
+) => {
+  useSignals()
   const { settings, project, wasmPromise, commands } = useApp()
   const wasmInstance = use(wasmPromise)
+  const {
+    isLocalRendering,
+    showingPreview,
+    getInitialCamera,
+    onModelPresented,
+  } = props
   const { kclManager } = useSingletons()
   const engineCommandManager = kclManager.engineCommandManager
   const sceneInfra = kclManager.sceneInfra
@@ -64,11 +177,6 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
   const isIdle = useRef(false)
   const [isSceneReady, setIsSceneReady] = useState(false)
   const settingsValues = settings.useSettings()
-  // Each renderer needs its own kind of engine session, so the choice is fixed
-  // when the scene mounts instead of following the setting live.
-  const [isLocalRendering] = useState(
-    () => settingsValues.modeling.useLocalRenderer.current
-  )
   const theme = getResolvedTheme(settingsValues.app.theme.current)
   const { setAppState } = useAppState()
   const { overallState } = useNetworkContext()
@@ -138,7 +246,7 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
 
   const handleMouseUp: MouseEventHandler<HTMLDivElement> = useCallback(
     (e) => {
-      if (!isNetworkOkay) return
+      if (!isNetworkOkay || showingPreview) return
       if (!videoRef.current) return
       // If we're in sketch mode, don't send a engine-side select event
       if (modelingMachineState.matches('Sketch')) return
@@ -155,6 +263,7 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [
       isNetworkOkay,
+      showingPreview,
       modelingMachineState.value,
       sceneInfra.camControls.wasDragging,
     ]
@@ -169,6 +278,7 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
       (e) => {
         if (
           !isNetworkOkay ||
+          showingPreview ||
           !videoRef.current ||
           modelingMachineState.matches('Sketch') ||
           sceneInfra.camControls.wasDragging === true ||
@@ -193,6 +303,7 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
         commands.actor,
         engineCommandManager,
         isNetworkOkay,
+        showingPreview,
         modelingMachineState.value,
         sceneInfra.camControls.wasDragging,
         kclManager.artifactGraph,
@@ -417,22 +528,22 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
     // The engine gives a streamed scene its starting view. A local scene has
     // to set its own, or it opens with the previous project's camera.
     if (isLocalRendering) {
-      cameraControls.resetLocalCameraToDefaultView()
+      const view = getInitialCamera()
+      if (view) cameraControls.setCameraView(view).catch(reportRejection)
+      else cameraControls.resetLocalCameraToDefaultView()
     }
 
     return () => {
       cameraControls.localCameraMode = wasLocalCameraMode
     }
-  }, [sceneInfra.camControls, isLocalRendering])
+  }, [sceneInfra.camControls, isLocalRendering, getInitialCamera])
 
   return (
     <div
       role="presentation"
       ref={videoWrapperRef}
-      className={props.streamClassName ?? 'absolute inset-[-4px] z-0'}
+      className="absolute inset-0"
       style={style}
-      id="stream"
-      data-testid="stream"
       onMouseUp={handleMouseUp}
       onDoubleClick={enterSketchModeIfSelectingSketch}
       onContextMenu={(e) => e.preventDefault()}
@@ -460,12 +571,16 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
       </canvas>
       {isLocalRendering && (
         <LocalWebGPUScene
+          key={projectIORef?.path}
           theme={theme}
           enableSSAO={settingsValues.modeling.enableSSAO.current}
           viewportRendering={settingsValues.modeling.viewportRendering.current}
           shouldHighlightEdges={settingsValues.modeling.highlightEdges.current}
           fixedSizeGrid={settingsValues.modeling.fixedSizeGrid.current}
           backfaceColor={settingsValues.modeling.backfaceColor.current}
+          savedModelVisible={showingPreview}
+          getInitialCamera={getInitialCamera}
+          onModelPresented={onModelPresented}
         />
       )}
       <ClientSideScene
@@ -491,12 +606,16 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
         guard={viewControlContextMenuGuard}
         menuTargetElement={videoWrapperRef}
       />
-      {(!isSceneReady || showManualConnect) && (
+      {(showManualConnect || (!isSceneReady && !showingPreview)) && (
         <Loading
           isRetrying={false}
           retryAttemptCountdown={0}
           dataTestId="loading-engine"
-          className="absolute inset-0 h-screen"
+          className={
+            showingPreview
+              ? 'absolute bottom-4 left-4 z-50 max-h-[80%] rounded border b-4'
+              : 'absolute inset-0 h-screen'
+          }
           showManualConnect={showManualConnect}
           callback={() => {
             abnormalCloseRetries.current = 0
