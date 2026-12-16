@@ -81,7 +81,7 @@ function GeometryPreview({
     <StepViewer
       cam={cam}
       viewport={viewport}
-      source={resource.runtime.exportModel}
+      source={resource.runtime}
       revision={state.result}
     />
   )

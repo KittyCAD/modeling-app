@@ -1,3 +1,10 @@
+import type { KclValueView } from '@src/lang/wasm'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import type { KclRuntime } from '@src/lib/kcl/execution/runtime'
+import { openFacingExpressions, facingSettings } from '@src/lib/cam/expressions'
+import { isKclCommandValue } from '@src/lib/commandUtils'
+import { reportRejection } from '@src/lib/trap'
 import { signal } from '@preact/signals-core'
 import {
   ModelingDialogView,
@@ -13,11 +20,7 @@ import type {
 } from '@src/machines/modelingSharedTypes'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
-import {
-  initialDirection,
-  type PlanarFace,
-  type FacingSettings,
-} from '@src/lib/cam/facing'
+import { initialDirection, type PlanarFace } from '@src/lib/cam/facing'
 import type { CamExecutor } from '@src/lib/cam/executor'
 import type { mountModel } from '@src/lib/cam/model'
 import styles from './viewer.module.css'
@@ -28,6 +31,7 @@ type Model = Pick<
 >
 type Selection = PlanarFace | Error
 
+const emptyGraphSelections: Selections['graphSelections'] = []
 const fields: DialogField[] = [
   {
     name: 'face',
@@ -55,17 +59,20 @@ const fields: DialogField[] = [
     name: 'diameter',
     required: true,
     arg: {
-      inputType: 'number',
-      displayName: 'Diameter (mm)',
+      inputType: 'kcl',
+      createVariable: 'disallow',
+      displayName: 'Diameter',
       required: true,
-      documentation: 'The cutting diameter of the tool in millimetres.',
+      documentation:
+        'Enter a length such as 6mm or 0.25in. Bare numbers use millimetres.',
     },
   },
   {
     name: 'stepover',
     required: true,
     arg: {
-      inputType: 'number',
+      inputType: 'kcl',
+      createVariable: 'disallow',
       displayName: 'Stepover (%)',
       required: true,
       documentation:
@@ -74,25 +81,21 @@ const fields: DialogField[] = [
   },
 ]
 
-function parseDirection(text: string): FacingSettings['direction'] | Error {
-  const value = text.trim()
-  const parts = (
-    value.startsWith('[') && value.endsWith(']') ? value.slice(1, -1) : value
-  ).split(',')
-  if (
-    parts.length !== 3 ||
-    parts.some((part) => !part.trim() || !Number.isFinite(Number(part)))
-  )
-    return new Error('Enter three direction components, such as [0, 1, 0].')
-  return [Number(parts[0]), Number(parts[1]), Number(parts[2])]
-}
+type Evaluation = { text: string; value?: KclValueView }
+type Expressions = Awaited<ReturnType<typeof openFacingExpressions>>
 
 export function FacingTool({
+  settings,
+  wasmPromise,
+  runtime,
   model,
   cam,
   authored,
   onClose,
 }: {
+  settings: SettingsRegistryService
+  wasmPromise?: Promise<ModuleType>
+  runtime?: KclRuntime
   model: Model
   cam: CamExecutor
   authored: Selection[]
@@ -102,6 +105,35 @@ export function FacingTool({
   const container = useRef<HTMLDivElement>(null)
   const file = useRef<HTMLInputElement>(null)
   const planner = cam.planner.value
+  const [inputs, setInputs] = useState<Expressions | Error>()
+  useEffect(() => {
+    if (!wasmPromise) {
+      setInputs(new Error('KCL is unavailable.'))
+      return
+    }
+    let closed = false
+    const opened = openFacingExpressions(wasmPromise, settings, runtime)
+    void opened.then(
+      (result) => {
+        if (!closed) setInputs(result)
+      },
+      () => {
+        if (!closed)
+          setInputs(new Error('Could not initialize KCL expressions.'))
+      }
+    )
+    return () => {
+      closed = true
+      void opened
+        .then(
+          (result) => result.dispose(),
+          () => {}
+        )
+        .catch(reportRejection)
+    }
+  }, [runtime, settings, wasmPromise])
+  const [results, setResults] = useState<Record<string, Evaluation>>({})
+
   const [editing, setEditing] = useState(true)
   const [picked] = useState(() =>
     signal<readonly SceneSelection[]>(model.selection.selected.peek().slice(-1))
@@ -155,7 +187,7 @@ export function FacingTool({
       }
     : undefined
   const ranges: Selections = {
-    graphSelections: [],
+    graphSelections: emptyGraphSelections,
     otherSelections: primitive ? [primitive] : [],
   }
   const chooseSource = (index: number) => {
@@ -178,21 +210,16 @@ export function FacingTool({
   const direction =
     axis ?? '[' + (face ? initialDirection(face) : [0, 1, 0]).join(', ') + ']'
   const path = useMemo(() => {
-    const vector = parseDirection(direction)
-    if (vector instanceof Error) return vector
-    const width = Number(diameter),
-      percent = Number(stepover)
-    if (!Number.isFinite(width) || width <= 0)
-      return new Error('Diameter must be greater than zero.')
-    if (!(percent > 0 && percent <= 100))
-      return new Error('Stepover must be above 0% and at most 100%.')
     if (!face || !planner || planner instanceof Error) return
-    return cam.execute(
-      face,
-      { direction: vector, diameter: width, stepover: percent / 100 },
-      planner
-    )
-  }, [cam, diameter, direction, face, planner, stepover])
+    const current = (name: string, text: string) =>
+      results[name]?.text === text.trim() ? results[name].value : undefined
+    const vector = current('direction', direction),
+      width = current('diameter', diameter),
+      percent = current('stepover', stepover)
+    if (!vector || !width || !percent) return
+    const args = facingSettings(vector, width, percent)
+    return args instanceof Error ? args : cam.execute(face, args, planner)
+  }, [cam, diameter, direction, face, planner, stepover, results])
   const error = [pickError, selection, path, planner].find(
     (value) => value instanceof Error
   )
@@ -224,6 +251,8 @@ export function FacingTool({
   useEffect(() => {
     model.seek(time)
   }, [model, preview, time])
+  if (!inputs) return <p role="status">Preparing KCL inputs…</p>
+  if (inputs instanceof Error) return <p role="alert">{inputs.message}</p>
   return (
     <>
       {(editing || !preview) && (
@@ -273,6 +302,9 @@ export function FacingTool({
               fields={dialogFields}
               renderFields={(visible) => (
                 <ModelingArgumentFields
+                  model={inputs.context}
+                  settings={settings}
+                  wasmPromise={inputs.context.rustContext.wasmInstancePromise}
                   uniqueInputIds
                   fields={visible}
                   firstFieldName="face"
@@ -287,7 +319,19 @@ export function FacingTool({
                     },
                   }}
                   submittedValues={{}}
-                  save={(name, value) => {
+                  save={(name, value, origin, evaluated) => {
+                    if (origin === 'calculation') {
+                      const text = isKclCommandValue(value)
+                        ? value.valueText
+                        : typeof value === 'string'
+                          ? value
+                          : ''
+                      setResults((previous) => ({
+                        ...previous,
+                        [name]: { text: text.trim(), value: evaluated },
+                      }))
+                      return
+                    }
                     if (name === 'source' && typeof value === 'number')
                       chooseSource(value)
                     if (typeof value !== 'string') return

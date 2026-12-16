@@ -2,7 +2,9 @@
 
 Open a STEP or KCL file in a CAM Area. Choose **Facing**, then **Load planner (.wasm)** and select a trusted planner. The app keeps the module in origin-private storage and loads it on subsequent starts. Each browser profile and app origin needs its own installation. The project contains no planner binary.
 
-Pick a flat face or open [facing.kcl](./facing.kcl) to try an authored operation. Enter a direction such as `[1, 0, 0]`, a cutter diameter in millimetres, and a stepover percentage. The passes update as you edit. Choose **Done** to hide the dialog while scrubbing **Time**, then **Edit facing** to reopen it. These edits affect only the preview. The preview assumes constant speed along the path. It covers a rectangle around the face, including any holes or concavities. It does not simulate collisions or produce machine instructions.
+Pick a flat face or open [facing.kcl](./facing.kcl) to try an authored operation. All three fields accept KCL expressions. Try `[1, 2 - 2, 0]` for direction, `0.25in * 2` for diameter and `70 / 2` for stepover. Bare diameters use millimetres and stepover uses a unitless percentage. KCL files can reference variables from the displayed model. STEP files evaluate expressions locally without an engine connection.
+
+The passes update as you edit. Choose **Done** to hide the dialog while scrubbing **Time**, then **Edit facing** to reopen it. These edits affect only the preview. The preview assumes constant speed along the path. It covers a rectangle around the face, including any holes or concavities. It does not simulate collisions or produce machine instructions.
 
 ## Viewport
 

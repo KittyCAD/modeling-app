@@ -1,4 +1,7 @@
-import { act, fireEvent, render, screen } from '@testing-library/react'
+import { createTestSettings } from '@src/lib/kcl/testFixtures'
+import { loadWasm } from '@src/unitTestUtils'
+import { EditorView } from '@codemirror/view'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { it, expect, vi, onTestFinished } from 'vitest'
 import { Vector3 } from 'three'
 import { createSceneSelection } from '@src/lib/kcl/scene/selection'
@@ -38,34 +41,59 @@ it('previews one picked face with the dialog values and restores the view select
   ])
   cam.planner.value = planner
   const view = render(
-    <FacingTool model={model} cam={cam} authored={[]} onClose={vi.fn()} />
+    <FacingTool
+      settings={createTestSettings()}
+      wasmPromise={loadWasm()}
+      model={model}
+      cam={cam}
+      authored={[]}
+      onClose={vi.fn()}
+    />
   )
-  expect(screen.getByText('Face 2')).toBeVisible()
+  expect(await screen.findByText('Face 2')).toBeVisible()
   await act(async () => pick(3))
   expect(screen.queryByText('Face 2')).toBeNull()
   expect(screen.getByText('Face 4')).toBeVisible()
-  const edit = (name: RegExp, value: string) =>
-    fireEvent.change(screen.getByRole('textbox', { name }), {
-      target: { value },
-    })
-  edit(/Direction/, '[1, , 0]')
-  expect(screen.getByText(/Enter three direction components/)).toBeVisible()
+  const edit = (name: RegExp, value: string) => {
+    const view = EditorView.findFromDOM(screen.getByRole('textbox', { name }))
+    if (!view) throw new Error('Missing KCL editor')
+    act(() =>
+      view.dispatch({
+        changes: { from: 0, to: view.state.doc.length, insert: value },
+      })
+    )
+  }
+  await screen.findByRole('slider')
+  edit(/Direction/, '[1,0]')
+  expect(
+    await screen.findByText(/Enter three unitless direction components/)
+  ).toBeVisible()
   expect(screen.queryByRole('slider')).toBeNull()
-  edit(/Direction/, '[1, 0, 0]')
-  edit(/Diameter/, '8')
-  edit(/Stepover/, '35')
-  expect(planner).toHaveBeenLastCalledWith(20, 10, {
-    direction: [1, 0, 0],
-    diameter: 8,
-    stepover: 0.35,
-  })
+  edit(/Direction/, '[1, 2 - 2, 0]')
+  edit(/Diameter/, '0.25in * 2')
+  edit(/Stepover/, '70 / 2')
+  await waitFor(() =>
+    expect(planner).toHaveBeenLastCalledWith(20, 10, {
+      direction: [1, 0, 0],
+      diameter: 12.7,
+      stepover: 0.35,
+    })
+  )
+  edit(/Stepover/, '10mm')
+  expect(await screen.findByText(/Stepover must be a percentage/)).toBeVisible()
   edit(/Stepover/, '101')
   expect(screen.getByRole('button', { name: 'Done' })).toBeDisabled()
   expect(screen.queryByRole('slider')).toBeNull()
   fireEvent.click(screen.getByText('Reset to defaults'))
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled()
+  )
   fireEvent.click(screen.getByRole('button', { name: 'Done' }))
   expect(screen.getByRole('slider')).toBeVisible()
   fireEvent.click(screen.getByText('Edit facing'))
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Done' })).toBeEnabled()
+  )
   fireEvent.click(
     screen.getByRole('button', { name: 'Remove Face 4 from selection' })
   )

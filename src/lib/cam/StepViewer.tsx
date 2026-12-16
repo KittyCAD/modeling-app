@@ -21,7 +21,9 @@ import { mountModel } from '@src/lib/cam/model'
 import StepWorker from '@src/lib/cam/step.worker?worker'
 import styles from './viewer.module.css'
 
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 export interface ViewportServices {
+  wasmPromise?: Promise<ModuleType>
   settings: SettingsRegistryService
   camera: {
     attach: AttachCameraViewport
@@ -29,11 +31,11 @@ export interface ViewportServices {
   }
 }
 
-type Source = string | KclRuntime['exportModel']
+type Source = string | KclRuntime
 
 async function stepBytes(source: Source) {
   if (typeof source === 'string') return new TextEncoder().encode(source)
-  const files = await source({
+  const files = await source.exportModel({
     type: 'step',
     schema: 'ap242',
     units: 'mm',
@@ -51,7 +53,7 @@ export default function StepViewer({
   source,
   revision,
   cam,
-  viewport: { settings, camera },
+  viewport: { settings, camera, wasmPromise },
 }: {
   source: Source
   revision?: ExecState
@@ -79,7 +81,7 @@ export default function StepViewer({
       const ids = cam.requests(revision)
       if (ids.length) {
         setEquipped(true)
-        void kclFaces(source, ids)
+        void kclFaces(source.exportModel, ids)
           .then((result) => {
             if (closed) return
             const faces = result instanceof Error ? [result] : result
@@ -209,6 +211,9 @@ export default function StepViewer({
       </div>
       {model && equipped && (
         <FacingTool
+          settings={settings}
+          wasmPromise={wasmPromise}
+          runtime={typeof source === 'string' ? undefined : source}
           model={model}
           cam={cam}
           authored={authored}

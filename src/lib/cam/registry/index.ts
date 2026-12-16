@@ -1,3 +1,4 @@
+import { observations as wasmInputs } from '@src/registry/contracts/wasm'
 import { cameraCommands } from '@src/lib/cadViewport/registry/cameraCommands'
 import { observations as settingsInputs } from '@src/registry/contracts/settings'
 import { contribute, factory } from 'plankton'
@@ -27,12 +28,17 @@ const camExtension = factory({
     cam: camExecutor,
     camera: cameraCommands,
     settings: settingsInputs,
+    wasm: wasmInputs,
   },
-  create: ({ kcl, cam, camera, settings }) => {
+  create: ({ kcl, cam, camera, settings, wasm }) => {
     const area = defineEditorArea(() => ({
       ...kcl,
       cam,
-      viewport: { settings: settings.settingsService.required(), camera },
+      viewport: {
+        settings: settings.settingsService.required(),
+        camera,
+        wasmPromise: wasm.wasmPromiseFacet.value,
+      },
     }))({
       id: 'cam.step',
       label: 'CAM',
