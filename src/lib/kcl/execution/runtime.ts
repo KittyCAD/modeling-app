@@ -349,9 +349,7 @@ export async function createKclRuntime(
           events.dispatchEvent(
             new CustomEvent<SceneExecutionDoneDetail>(
               SceneExecutionEvents.ExecutionDone,
-              {
-                detail: { ...detail, machineOwned: true },
-              }
+              { detail }
             )
           )
         },

@@ -10,7 +10,7 @@ import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { sceneSelectionAdapter } from '@src/lib/kcl/scene/selectionAdapter'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 import type { EntityType } from '@kittycad/lib'
-import { signal } from '@preact/signals-core'
+import { type ReadonlySignal, signal } from '@preact/signals-core'
 import type { TessellationResponse } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
 import type { KclManager } from '@src/lang/KclManager'
 import { legacyLocalRendererHost } from '@src/clientSideScene/localRenderer/legacyHost'
@@ -184,7 +184,8 @@ function fixture(
     0.1,
     10000
   ),
-  claimInitialCameraFrame?: () => boolean
+  claimInitialCameraFrame?: () => boolean,
+  executionRevision?: ReadonlySignal<number>
 ) {
   const manager = Object.assign(new EventTarget(), {
     path: '/model.kcl',
@@ -243,6 +244,7 @@ function fixture(
     {
       ...legacyLocalRendererHost(manager as unknown as KclManager),
       claimInitialCameraFrame,
+      executionRevision,
     },
     {
       theme: Themes.Light,
@@ -482,8 +484,7 @@ describe('local GLB loading', () => {
     }
   )
 
-  function planeFixture(id = 'plane-xy') {
-    const f = fixture()
+  function planeFixture(id = 'plane-xy', f = fixture()) {
     const {
       planeRenderer: planes,
       integerIdPicker: picker,
@@ -1363,30 +1364,38 @@ describe('local GLB loading', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('discards an old capture without releasing the next execution capture', async () => {
-    const worker = stubPreviewWorker()
-    const f = fixture()
-    const old = Promise.withResolvers<unknown[]>()
-    const current = Promise.withResolvers<unknown[]>()
-    const send = f.manager.engineCommandManager.sendCommand
-    send.mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise)
-    f.manager.isExecutingSignal.value = true
-    f.state.nextExecutionPreviewAt = 0
-    const oldCapture = f.state.captureExecutionPreview(previewCheckpoint)
-    f.manager.isExecutingSignal.value = false
-    f.manager.isExecutingSignal.value = true
-    f.state.nextExecutionPreviewAt = 0
-    const newCapture = f.state.captureExecutionPreview(previewCheckpoint)
-    old.resolve(nativeExportResponse())
-    await oldCapture
-    expect(worker.postMessage).not.toHaveBeenCalled()
-    await f.state.captureExecutionPreview(previewCheckpoint)
-    expect(send).toHaveBeenCalledTimes(2)
-    current.resolve(nativeExportResponse())
-    await newCapture
-    expect(worker.postMessage).toHaveBeenCalledOnce()
-    f.renderer.dispose()
-  })
+  it.each(['runtime', 'legacy'] as const)(
+    'discards a pending %s preview as soon as the next run starts',
+    async (host) => {
+      const worker = stubPreviewWorker()
+      const revision = host === 'runtime' ? signal(0) : undefined
+      const f = fixture(undefined, undefined, revision)
+      const start = () => {
+        if (revision) revision.value++
+        f.manager.isExecutingSignal.value = true
+      }
+      const old = Promise.withResolvers<unknown[]>()
+      const current = Promise.withResolvers<unknown[]>()
+      const send = f.manager.engineCommandManager.sendCommand
+      send.mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise)
+      start()
+      f.state.nextExecutionPreviewAt = 0
+      const oldCapture = f.state.captureExecutionPreview(previewCheckpoint)
+      f.manager.isExecutingSignal.value = false
+      start()
+      f.state.nextExecutionPreviewAt = 0
+      const newCapture = f.state.captureExecutionPreview(previewCheckpoint)
+      old.resolve(nativeExportResponse())
+      await oldCapture
+      expect(worker.postMessage).not.toHaveBeenCalled()
+      await f.state.captureExecutionPreview(previewCheckpoint)
+      expect(send).toHaveBeenCalledTimes(2)
+      current.resolve(nativeExportResponse())
+      await newCapture
+      expect(worker.postMessage).toHaveBeenCalledOnce()
+      f.renderer.dispose()
+    }
+  )
 
   it.each(['constructor', 'postMessage'])(
     'recovers a synchronous worker %s failure without blocking final export',
@@ -1663,9 +1672,11 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
-  it('loads a successful machine-owned execution after failure without a busy signal', async () => {
-    const f = planeFixture()
+  it('loads the next revision after a failed run without a busy signal', async () => {
+    const revision = signal(0)
+    const f = planeFixture('plane-xy', fixture(undefined, undefined, revision))
     const complete = (successful: boolean) => {
+      revision.value++
       f.manager.engineSceneGenerationSignal.value += 1
       f.manager.dispatchEvent(
         new CustomEvent('execution-done', {
@@ -1673,7 +1684,6 @@ describe('local GLB loading', () => {
             successful,
             isInterrupted: false,
             hasErrors: !successful,
-            machineOwned: true,
           },
         })
       )

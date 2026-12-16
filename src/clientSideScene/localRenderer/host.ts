@@ -14,6 +14,8 @@ export interface LocalRendererHost {
     EventTarget,
     'addEventListener' | 'removeEventListener'
   >
+  /** The scene runtime advances this at run start or when a borrowed model completes. */
+  readonly executionRevision?: ReadonlySignal<number>
   readonly executing: ReadonlySignal<boolean>
   /** Published together with the artifact graph, after execution finishes. */
   readonly sceneGeneration: ReadonlySignal<number | null>

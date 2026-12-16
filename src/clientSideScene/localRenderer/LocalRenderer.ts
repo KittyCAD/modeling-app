@@ -427,6 +427,17 @@ export class LocalRenderer {
       SceneExecutionEvents.FileRenamed,
       this.onFileRenamed
     )
+    const revision = host.executionRevision
+    if (revision) {
+      let observed = revision.peek()
+      this.disposers.push(
+        revision.subscribe((current) => {
+          if (current === observed) return
+          observed = current
+          this.invalidateExecution()
+        })
+      )
+    }
     const dprDetector = new DprDetector(this.updateLocalCamera)
     this.disposers.push(
       () =>
@@ -453,7 +464,7 @@ export class LocalRenderer {
       host.executing.subscribe((isExecuting) => {
         if (isExecuting) {
           this.previousSceneGeneration = host.currentSceneGeneration()
-          this.invalidateExecution()
+          if (!revision) this.invalidateExecution()
         }
       }),
       host.selectionFilter.subscribe(() => this.rebuildSelectionTargets()),
@@ -2192,8 +2203,7 @@ export class LocalRenderer {
     if (this.disposed || this.host.executing.peek()) return
 
     const { detail } = event as CustomEvent<SceneExecutionDoneDetail>
-    if (detail.machineOwned) this.invalidateExecution()
-    else this.cancelDeferredPreview()
+    this.cancelDeferredPreview()
 
     // A parse failure can retain the generation of the previous build.
     const generation = this.host.currentSceneGeneration()
