@@ -1,4 +1,4 @@
-import { Facet, contribute } from 'plankton'
+import { Facet } from 'plankton'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
@@ -35,38 +35,3 @@ export function companionsFor(items: readonly Companion[], leaf: LayoutLeaf) {
     (c) => c.areaType === leaf.areaId && c.scope === leaf.scope
   )
 }
-
-export const resourceCompanions = [
-  contribute(
-    companionsFacet,
-    (): Companion => ({
-      id: 'files.project',
-      scope: 'project',
-      areaType: 'files',
-      label: 'Project name',
-      present: (opening) => ({
-        icon: 'folder',
-        label: opening.project.value.metadata.title,
-        detail: 'Reveal Files',
-      }),
-    })
-  ),
-  contribute(
-    companionsFacet,
-    (): Companion => ({
-      id: 'code.lines',
-      scope: 'file',
-      areaType: 'editors.code',
-      label: 'Line count',
-      present: (editor) => {
-        const contents = editor.contents.value
-        const lines = editor.state.doc.lines
-        return {
-          icon: 'file',
-          label: lines + ' ' + (lines === 1 ? 'line' : 'lines'),
-          detail: contents.length + ' characters · Reveal Code',
-        }
-      },
-    })
-  ),
-]

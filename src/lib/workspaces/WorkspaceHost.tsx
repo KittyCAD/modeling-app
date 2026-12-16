@@ -53,7 +53,6 @@ import type {
 import { reportRejection } from '@src/lib/trap'
 import { EditorArea } from '@src/lib/editors/EditorArea'
 import {
-  workspaceAreasFacet,
   workspaceDefinitionsFacet,
   workspaceTabsService,
   type AreaContext,
@@ -862,14 +861,14 @@ export function HomeWorkspace({
       </>
     )
   const tabId = tabs.activeId.value
-  const areas = registry.observe(workspaceAreasFacet).value
+  const areas = tabs.library.areas.value
   const arrangement = tabId
     ? tabs.arrangement(tabId, workspace.id, () =>
         createArrangement(
           workspace,
           undefined,
           undefined,
-          () => registry.observe(workspaceAreasFacet).value
+          () => tabs.library.areas.value
         )
       )
     : undefined

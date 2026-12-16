@@ -1,12 +1,18 @@
 import { createElement, lazy } from 'react'
-import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
+import { contribute } from 'plankton'
+import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
+import {
+  workspaceAreasFacet,
+  type AreaContribution,
+} from '@src/lib/workspaces/registry/contract'
+
 const WelcomeLink = lazy(async () => ({
   default: (await import('@src/lib/home/GlobalContent')).WelcomeLink,
 }))
 const LibraryLinks = lazy(async () => ({
   default: (await import('@src/lib/home/GlobalContent')).LibraryLinks,
 }))
-export const homeAreas: AreaContribution[] = [
+const homeAreas: AreaContribution[] = [
   {
     id: 'home.welcome',
     scope: 'global',
@@ -41,3 +47,8 @@ export const homeAreas: AreaContribution[] = [
           ),
   },
 ]
+
+export default withProjectShellFeature(
+  homeAreas.map((area) => contribute(workspaceAreasFacet, () => area)),
+  'home.areas'
+)

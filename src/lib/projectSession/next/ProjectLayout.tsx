@@ -1,5 +1,4 @@
 import { projectKey } from '@src/lib/workspaces/projectDefinitions'
-import { builtInAreas } from '@src/lib/workspaces/registry/areas'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import { modeling, area, withFiles } from '@src/lib/workspaces/presets'
 import {
@@ -61,7 +60,7 @@ export function ProjectLayout({
   projectLifetime,
 }: {
   opening: OpenProjectSession
-  areas?: readonly AreaContribution[]
+  areas: readonly AreaContribution[]
   selected?: ReturnType<typeof useWorkspace>
   active?: EditorAreaGroup
   editors: EditorsService
@@ -120,9 +119,7 @@ export function ProjectLayout({
       <WorkspaceHost
         key={workspace?.id}
         layout={layout}
-        areas={
-          selected?.tabs && areas ? areas : [...builtInAreas, ...available]
-        }
+        areas={areas}
         context={{
           scope: active ? 'file' : 'project',
           opening,

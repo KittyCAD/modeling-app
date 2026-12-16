@@ -1,3 +1,7 @@
+import {
+  companionsFacet,
+  type Companion,
+} from '@src/lib/workspaces/registry/companions'
 import { projectHistoryObservation } from '@src/lib/projectSession/next/history'
 import { inputs } from '@src/registry/inputs'
 import { matchesEditor } from '@src/lib/editors/matching'
@@ -393,4 +397,27 @@ const extension: Factory = defineFactory({
     }
   },
 })
-export default withProjectShellFeature(extension, 'editors')
+export default withProjectShellFeature(
+  [
+    extension,
+    contribute(
+      companionsFacet,
+      (): Companion => ({
+        id: 'code.lines',
+        scope: 'file',
+        areaType: 'editors.code',
+        label: 'Line count',
+        present: (editor) => {
+          const contents = editor.contents.value
+          const lines = editor.state.doc.lines
+          return {
+            icon: 'file',
+            label: lines + ' ' + (lines === 1 ? 'line' : 'lines'),
+            detail: contents.length + ' characters · Reveal Code',
+          }
+        },
+      })
+    ),
+  ],
+  'editors'
+)

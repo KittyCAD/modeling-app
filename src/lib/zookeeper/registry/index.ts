@@ -1,3 +1,6 @@
+import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
+import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { zookeeperArea } from '@src/lib/zookeeper/registry/area'
 import { computed } from '@preact/signals-core'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { getOpenPanes } from '@src/lib/layout/utils'
@@ -56,7 +59,14 @@ const zookeeper = createZdsPlugin({
   id: 'zookeeper',
   title: 'Zookeeper',
   description: 'AI-assisted modeling conversation and project editing tools.',
-  items: [zookeeperRuntimeRegistryItem, zookeeperCreditsStatusBarItem],
+  items: [
+    zookeeperRuntimeRegistryItem,
+    zookeeperCreditsStatusBarItem,
+    withProjectShellFeature(
+      contribute(workspaceAreasFacet, () => zookeeperArea),
+      'zookeeper.area'
+    ),
+  ],
   defaultSetting: 'core',
 })
 

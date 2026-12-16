@@ -1,6 +1,12 @@
 import { lazy } from 'react'
-import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
-export const apiAreas: AreaContribution[] = [
+import { contribute } from 'plankton'
+import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
+import {
+  workspaceAreasFacet,
+  type AreaContribution,
+} from '@src/lib/workspaces/registry/contract'
+
+const apiAreas: AreaContribution[] = [
   {
     id: 'api.tokens',
     scope: 'global',
@@ -20,3 +26,8 @@ export const apiAreas: AreaContribution[] = [
     })),
   },
 ]
+
+export default withProjectShellFeature(
+  apiAreas.map((area) => contribute(workspaceAreasFacet, () => area)),
+  'apiAccount.areas'
+)

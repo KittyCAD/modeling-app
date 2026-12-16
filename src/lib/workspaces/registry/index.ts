@@ -1,7 +1,4 @@
-import {
-  companionsFacet,
-  resourceCompanions,
-} from '@src/lib/workspaces/registry/companions'
+import { companionsFacet } from '@src/lib/workspaces/registry/companions'
 import { projectDefinitions } from '@src/lib/workspaces/projectDefinitions'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createWorkspaceLibrary } from '@src/lib/workspaces/library'
@@ -23,7 +20,6 @@ import {
   WorkspaceSelectionContext,
   WorkspacePicker,
 } from '@src/lib/workspaces/WorkspacePicker'
-import { builtInAreas } from '@src/lib/workspaces/registry/areas'
 import { contribute, factory, provide } from 'plankton'
 import {
   appHeaderStartItemsFacet,
@@ -128,11 +124,9 @@ export const presets: WorkspaceCandidate[] = [
 ]
 export default withProjectShellFeature(
   [
-    ...resourceCompanions,
     ...presets.map((candidate) =>
       contribute(workspaceDefinitionsFacet, () => candidate)
     ),
-    ...builtInAreas.map((area) => contribute(workspaceAreasFacet, () => area)),
     contribute(
       navigationFacet,
       () => ({
@@ -165,21 +159,15 @@ export default withProjectShellFeature(
     })),
     factory({
       dependencies: {
-        library: factory({
-          dependencies: {
-            companions: observe(companionsFacet),
-            areas: observe(workspaceAreasFacet),
-          },
-          create: ({ companions, areas }) => ({
-            exports: createWorkspaceLibrary(undefined, companions, areas),
-          }),
-        }),
+        companions: observe(companionsFacet),
+        areas: observe(workspaceAreasFacet),
         projects: observeService(projectSessionService),
         router: observeService(routerService),
         editors: observeService(editorsService),
         save: observeService(editorSaveService),
       },
-      create: ({ router, editors, save, library, projects }) => {
+      create: ({ router, editors, save, companions, areas, projects }) => {
+        const library = createWorkspaceLibrary(undefined, companions, areas)
         const shared = projectDefinitions(
           () => projects.current.value?.currentSession.value
         )

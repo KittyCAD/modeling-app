@@ -16,6 +16,9 @@ import {
   newWorkspaceTabHistory,
   workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
+import homeAreas from '@src/lib/home/registry'
+import apiAreas from '@src/lib/apiAccount/registry'
+import projectExplorer from '@src/lib/projectExplorer/registry'
 import workspaces from '@src/lib/workspaces/registry'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
@@ -181,6 +184,9 @@ describe('project screen', () => {
     menuEntries = slot([])
     await services.configure([
       menuEntries,
+      homeAreas,
+      apiAreas,
+      projectExplorer,
       editorsExtension,
       accountMenu,
       appLogoExtension,
