@@ -1,18 +1,29 @@
 import { ActionButton } from '@src/components/ActionButton'
+import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import type { parseBillOfMaterials } from '@src/lib/billOfMaterials/billOfMaterials'
-import { useEffect, useState } from 'react'
+import fsZds from '@src/lib/fs-zds'
+import type { Layout } from '@src/lib/layout/types'
+import { getRelativePathIfContained } from '@src/lib/paths'
+import { useEffect, useId, useState } from 'react'
 import { createPortal, flushSync } from 'react-dom'
 import styles from './BillOfMaterials.module.css'
 
 export default function BillOfMaterialsReport({
+  layout,
   source,
+  project,
   result,
   onClose,
 }: {
-  source: string
+  layout?: Pick<Layout, 'id' | 'label'>
+  source?: string
+  project?: { path: string; title: string }
   result: ReturnType<typeof parseBillOfMaterials> | undefined
   onClose?: () => void
 }) {
+  const viewId = useId()
+  const id = layout?.id ?? viewId
+  const title = layout?.label ?? 'Bill of materials'
   const bom = result instanceof Error ? undefined : result
   const [printing, setPrinting] = useState(false)
   useEffect(() => {
@@ -25,9 +36,10 @@ export default function BillOfMaterialsReport({
   }, [printing])
   const contents = (
     <>
-      <p className="mb-3 text-2">{source}</p>
-      {!bom ? (
-        <p role="alert">{result instanceof Error && result.message}</p>
+      {result instanceof Error ? (
+        <p role="alert">{result.message}</p>
+      ) : !bom ? (
+        <p>Open a KCL file to see its bill of materials.</p>
       ) : (
         <>
           {bom.total === null && (
@@ -89,17 +101,21 @@ export default function BillOfMaterialsReport({
   )
 
   return (
-    <section
-      aria-label="Bill of materials"
-      className="min-w-0 flex-1 overflow-auto p-5 text-sm"
+    <LayoutPanel
+      title={title}
+      id={`${id}-pane`}
+      className="min-h-0 min-w-0 border-none"
     >
-      <div className="mx-auto max-w-3xl">
-        <header className="mb-3 flex items-center justify-between gap-3">
-          <h1 className="mr-auto text-lg font-semibold">Bill of materials</h1>
+      <LayoutPanelHeader
+        id={id}
+        icon="clipboard"
+        title={title}
+        onClose={onClose}
+        Menu={
           <ActionButton
             Element="button"
             type="button"
-            className="text-xs px-2 py-1"
+            className="shrink-0 py-1"
             disabled={!bom?.parts.length}
             onClick={() => {
               flushSync(() => setPrinting(true))
@@ -109,25 +125,30 @@ export default function BillOfMaterialsReport({
           >
             Print BOM
           </ActionButton>
-          {onClose && (
-            <ActionButton
-              Element="button"
-              iconStart={{ icon: 'close' }}
-              aria-label="Close bill of materials"
-              onClick={() => onClose()}
-            />
-          )}
-        </header>
-        {contents}
+        }
+      />
+      <div className="min-h-0 min-w-0 overflow-auto p-3 text-sm">
+        <div className="mx-auto max-w-3xl">{contents}</div>
       </div>
       {printing &&
         createPortal(
           <article className={styles.printSheet}>
-            <h1>Bill of materials</h1>
+            <h1>{title}</h1>
+            {source && <p>{printSource(source, project)}</p>}
             {contents}
           </article>,
           document.body
         )}
-    </section>
+    </LayoutPanel>
   )
+}
+
+function printSource(
+  source: string,
+  project?: { path: string; title: string }
+) {
+  const relative = project && getRelativePathIfContained(project.path, source)
+  return project && relative
+    ? `${project.title} / ${relative.replaceAll(fsZds.sep, ' / ')}`
+    : fsZds.basename(source)
 }

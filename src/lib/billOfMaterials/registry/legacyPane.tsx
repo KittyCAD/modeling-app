@@ -19,13 +19,18 @@ export const legacyPane = factory({
       contribute(layoutAreaLibraryFacet, () => ({
         bom: {
           hide: () => false,
-          Component: ({ onClose }: AreaTypeComponentProps) => (
+          Component: ({ layout, onClose }: AreaTypeComponentProps) => (
             <Suspense fallback={<output>Preparing bill of materials…</output>}>
               <LegacyBillOfMaterialsPane
-                getEditor={() =>
-                  session.projectSession.current.value?.project.value
-                    ?.executingEditor.value
-                }
+                layout={layout}
+                getSource={() => {
+                  const project =
+                    session.projectSession.current.value?.project.value
+                  return {
+                    editor: project?.executingEditor.value,
+                    project: project?.projectIORefSignal.value,
+                  }
+                }}
                 onClose={onClose}
               />
             </Suspense>

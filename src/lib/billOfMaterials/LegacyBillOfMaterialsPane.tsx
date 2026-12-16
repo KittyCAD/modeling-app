@@ -2,20 +2,26 @@ import { useSignals } from '@preact/signals-react/runtime'
 import type { KclManager } from '@src/lang/KclManager'
 import { parseBillOfMaterials } from '@src/lib/billOfMaterials/billOfMaterials'
 import BillOfMaterialsReport from '@src/lib/billOfMaterials/BillOfMaterialsReport'
+import type { AreaTypeComponentProps } from '@src/lib/layout/types'
+import type { Project } from '@src/lib/project'
+import { getProjectDisplayName } from '@src/lib/projectDisplayName'
 import { use, useMemo } from 'react'
 
 export default function LegacyBillOfMaterialsPane({
-  getEditor,
+  getSource,
+  layout,
   onClose,
-}: {
-  getEditor: () =>
-    | Pick<KclManager, 'path' | 'codeSignal' | 'wasmInstancePromise'>
-    | null
-    | undefined
-  onClose?: () => void
+}: Pick<AreaTypeComponentProps, 'layout' | 'onClose'> & {
+  getSource: () => {
+    editor:
+      | Pick<KclManager, 'path' | 'codeSignal' | 'wasmInstancePromise'>
+      | null
+      | undefined
+    project?: Project
+  }
 }) {
   useSignals()
-  const editor = getEditor()
+  const { editor, project } = getSource()
   const path = editor?.path
   const isKcl = path?.toLowerCase().endsWith('.kcl')
   const contents = isKcl ? editor?.codeSignal.value : undefined
@@ -27,9 +33,15 @@ export default function LegacyBillOfMaterialsPane({
         : undefined,
     [contents, wasm]
   )
-  if (!isKcl || !path)
-    return <p>Open a KCL file to see its bill of materials.</p>
   return (
-    <BillOfMaterialsReport source={path} result={result} onClose={onClose} />
+    <BillOfMaterialsReport
+      layout={layout}
+      source={path}
+      project={
+        project && { path: project.path, title: getProjectDisplayName(project) }
+      }
+      result={result}
+      onClose={onClose}
+    />
   )
 }

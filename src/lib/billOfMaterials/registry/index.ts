@@ -6,6 +6,7 @@ import {
 } from '@src/lib/executors/registry/contract'
 import { editorViewsFacet } from '@src/lib/editors/registry/contract'
 import { defineEditorView } from '@src/lib/editors/views'
+import { observations as projectInputs } from '@src/lib/projectSession/next/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { observations as wasmInputs } from '@src/registry/contracts/wasm'
 import { createZdsPlugin } from '@src/registry/createZdsPlugin'
@@ -18,8 +19,12 @@ const BillOfMaterialsView = lazy(
 )
 
 const view = factory({
-  dependencies: { wasm: wasmInputs, executors: executorInputs },
-  create: ({ wasm, executors }) => {
+  dependencies: {
+    wasm: wasmInputs,
+    executors: executorInputs,
+    projects: projectInputs,
+  },
+  create: ({ wasm, executors, projects }) => {
     const capability = createBillOfMaterialsCapability(wasm.wasmPromiseFacet)
     const bom = defineEditorView(
       executionContext(capability, () => executors.executorsService.required())
@@ -32,6 +37,8 @@ const view = factory({
         createElement(BillOfMaterialsView, {
           active,
           executor: context.executor,
+          getProject: () =>
+            projects.projectSessionService.current.value?.currentProject.value,
           capability,
         }),
     })

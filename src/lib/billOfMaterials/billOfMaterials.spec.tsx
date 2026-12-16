@@ -1,8 +1,10 @@
 import '@src/lib/projectSession/next/testFeature'
 import { readFileSync } from 'node:fs'
+import { signal } from '@preact/signals-core'
 import { assertParse } from '@src/lang/wasm'
 import { initialiseWasmNode } from '@src/lang/wasmUtilsNode'
 import { billOfMaterials } from '@src/lib/billOfMaterials/billOfMaterials'
+import LegacyBillOfMaterialsPane from '@src/lib/billOfMaterials/LegacyBillOfMaterialsPane'
 import bomPlugin from '@src/lib/billOfMaterials/registry'
 import { EditorView } from '@src/lib/editors/EditorView'
 import executorsExtension from '@src/lib/executors/registry'
@@ -15,6 +17,8 @@ import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { presentation, requireSuccess } from '@src/lib/editors/testViews'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
+import { LayoutType } from '@src/lib/layout/types'
+import { createProjectForTest } from '@src/lib/projectTestUtils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import {
   act,
@@ -216,6 +220,52 @@ plate`)
   ).toEqual({ quantities: { 'plate.kcl': 1 }, total: null })
 })
 
+it('uses the pane header and prints the project title without the cloud mount', async () => {
+  await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
+  const project = createProjectForTest('/__zoo_cloud__/project-id', {
+    title: 'Roller assembly',
+  })
+  const editor = {
+    path: project.default_file,
+    codeSignal: signal(benchRoller),
+    wasmInstancePromise: Promise.resolve(wasm),
+  }
+  const onClose = vi.fn()
+  const print = vi.fn()
+  vi.stubGlobal('print', print)
+  try {
+    await act(async () => {
+      render(
+        <LegacyBillOfMaterialsPane
+          layout={{
+            type: LayoutType.Simple,
+            id: 'bom',
+            areaType: 'bom',
+            label: 'Bill of materials',
+          }}
+          getSource={() => ({ project, editor })}
+          onClose={onClose}
+        />
+      )
+    })
+    const pane = screen.getByRole('region', { name: 'Bill of materials' })
+    expect(within(pane).getByTestId('bom-header')).toHaveTextContent(
+      'Bill of materials'
+    )
+    expect(pane).not.toHaveTextContent(project.path)
+    fireEvent.click(within(pane).getByRole('button', { name: 'Print BOM' }))
+    expect(print).toHaveBeenCalledOnce()
+    const sheet = screen.getByRole('article', { hidden: true })
+    expect(sheet).toHaveTextContent('Roller assembly / main.kcl')
+    expect(sheet).not.toHaveTextContent(project.path)
+    fireEvent.click(within(pane).getByRole('button', { name: /close/i }))
+    expect(onClose).toHaveBeenCalledOnce()
+  } finally {
+    cleanup()
+    vi.unstubAllGlobals()
+  }
+})
+
 it('shares a calculation across visible BOM views, catches up after hidden edits, and prints the current report', async () => {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   const registry = new Registry()
@@ -278,12 +328,13 @@ it('shares a calculation across visible BOM views, catches up after hidden edits
     replace(carWheel)
     await screen.findAllByText('Partial BOM.')
     const [view] = screen.getAllByRole('region', { name: 'Bill of materials' })
+    expect(view).not.toHaveTextContent('/assembly/')
     fireEvent.click(within(view).getByRole('button', { name: 'Print BOM' }))
     expect(print).toHaveBeenCalledOnce()
-    for (const surface of [
-      view,
-      screen.getByRole('article', { hidden: true }),
-    ]) {
+    const printed = screen.getByRole('article', { hidden: true })
+    expect(within(printed).getByText('main.kcl')).toBeTruthy()
+    expect(printed).not.toHaveTextContent('/assembly/')
+    for (const surface of [view, printed]) {
       const sheet = within(surface)
       expect(sheet.getByText('Partial BOM.')).toBeTruthy()
       expect(sheet.getAllByRole('row', { hidden: true })).toHaveLength(5)
