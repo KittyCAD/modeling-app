@@ -33,6 +33,7 @@ import {
   lineNumbers,
   rectangularSelection,
 } from '@codemirror/view'
+import { KclLanguage } from '@kittycad/codemirror-lang-kcl'
 import interact from '@replit/codemirror-interact'
 import { localHistoryTarget } from '@src/editor/HistoryView'
 import { historyCompartment } from '@src/editor/compartments'
@@ -57,6 +58,7 @@ export function baseEditorExtensions() {
     // Toggled on while in sketch mode
     sketchSceneGraphCompartment.of([]),
     writeEffectsExtension(),
+    KclLanguage,
     kclLspExtension(),
     lineWrappingCompartment.of([]),
     cursorBlinkingCompartment.of(
