@@ -1,3 +1,5 @@
+import { zookeeperFollowService } from '@src/lib/zookeeper/registry/contract'
+import { observeService } from '@src/registry/inputs'
 import { createContextualCommands } from '@src/lib/commands/contextual'
 import { effect, untracked } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
@@ -222,11 +224,13 @@ export const toolbarCommandsItem = defineFactory({
   dependencies: {
     projectSession: projectSessionObservations,
     userFeatures: userFeaturesObservations,
+    follow: observeService(zookeeperFollowService),
   },
   key: 'toolbar-commands',
   create: ({
     projectSession: projectSessionInputs,
     userFeatures: userFeaturesInputs,
+    follow,
   }) => {
     const getExecutingEditor = () =>
       untracked(
@@ -241,7 +245,10 @@ export const toolbarCommandsItem = defineFactory({
             getExecutingEditor,
             () => userFeaturesInputs.userFeaturesService.current.value
           ),
-          ...createAppCommands(getExecutingEditor),
+          ...createAppCommands(getExecutingEditor, () => {
+            const session = follow.current.peek()?.current.peek()
+            return session?.running.peek() === true && session.following.peek()
+          }),
         ].map((command) =>
           contribute(commandsFacet, () => command, {
             key: commandKey(command),

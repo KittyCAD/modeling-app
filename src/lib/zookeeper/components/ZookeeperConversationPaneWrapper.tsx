@@ -14,6 +14,9 @@ import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 import { useModelingContext } from '@src/hooks/useModelingContext'
+import { FollowToggle } from '@src/lib/zookeeper/components/FollowToggle'
+import { findLayoutParentNode } from '@src/lib/layout/utils'
+import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
 import { useApp } from '@src/lib/boot'
 import { browserSaveFile } from '@src/lib/browserSaveFile'
 import type { AreaTypeComponentProps } from '@src/lib/layout'
@@ -36,7 +39,8 @@ export function ZookeeperConversationPaneWrapper(
     )
 ) {
   useSignals()
-  const { auth, settings, registry, userFeatures, projectSignal } = useApp()
+  const { auth, settings, registry, layout, userFeatures, projectSignal } =
+    useApp()
   const migrationEnabled = userFeatures.useHas('zookeeper_kcl_migration', false)
   const canMigrateKcl =
     migrationEnabled &&
@@ -46,6 +50,15 @@ export function ZookeeperConversationPaneWrapper(
   const user = auth.useUser()
   const { context: contextModeling } = useModelingContext()
   const { controller, readOnlyProjectPath } = props
+  const root = controller?.follow?.available.value && layout.signal.value
+  const parent =
+    root &&
+    findLayoutParentNode({ rootLayout: root, targetNodeId: props.layout.id })
+  const hasDrawer =
+    parent &&
+    'controlBar' in parent &&
+    parent.controlBar.type === 'contributed' &&
+    parent.controlBar.id === ZOOKEEPER_PROJECT_DRAWER
   const onCopy =
     readOnlyProjectPath === undefined
       ? undefined
@@ -73,6 +86,7 @@ export function ZookeeperConversationPaneWrapper(
           controller && <ZookeeperConversationMenu actor={controller.actor} />
         }
       />
+      {root && !hasDrawer && <FollowToggle expanded compact={false} />}
       {controller ? (
         <ZookeeperConversationPane
           controller={controller}

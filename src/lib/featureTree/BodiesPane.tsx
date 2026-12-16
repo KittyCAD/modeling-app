@@ -1,3 +1,4 @@
+import { useIsFollowingZooKeeper } from '@src/lib/zookeeper/useFollowSession'
 import type { PropsOf } from '@headlessui/react/dist/types'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ContextMenuItem } from '@src/components/ContextMenu'
@@ -32,6 +33,7 @@ type SolidArtifact = Artifact & { type: 'compositeSolid' | 'sweep' | 'pattern' }
 
 export function BodiesPane(props: AreaTypeComponentProps) {
   useSignals()
+  const tracking = useIsFollowingZooKeeper()
   const { kclManager } = useSingletons()
   const execState = kclManager.execStateSignal.value
   const artifactGraph = execState.artifactGraph
@@ -67,6 +69,7 @@ export function BodiesPane(props: AreaTypeComponentProps) {
 
   return (
     <LayoutPanel
+      inert={tracking}
       title={props.layout.label}
       id={`${props.layout.id}-pane`}
       className="border-none"

@@ -178,16 +178,12 @@ it('keeps the original editor and scene intact until the ZooKeeper turn ends, ev
     url = 'ws://localhost:8086/ws/ml/zookeeper'
     send = vi.fn()
     close = vi.fn()
-    onmessage?: (message: { data: string }) => void
-    constructor() {
-      super()
-      queueMicrotask(() => this.onmessage?.({ data: 'test-feed' }))
-    }
   }
   vi.stubGlobal('WebSocket', Socket)
   const ws = new Socket() as unknown as WebSocket
   try {
-    await follow.start(ws)
+    follow.handleMessage(ws, { type: 'follow_preview_available' })
+    follow.start(ws)
     s.receive(1)
     const otherProject = setupProcessor(
       'local',

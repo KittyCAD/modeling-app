@@ -1,3 +1,4 @@
+import { useIsFollowingZooKeeper } from '@src/lib/zookeeper/useFollowSession'
 import { selectCommand } from '@src/lib/commandUtils'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { ArtifactCameraLook } from '@rust/kcl-lib/bindings/Artifact'
@@ -225,6 +226,7 @@ function NamedViewRow({
 
 export function KclNamedViewsPane(props: AreaTypeComponentProps) {
   useSignals()
+  const tracking = useIsFollowingZooKeeper()
   const app = useApp()
   const commandState = app.commands.useState()
   const isEditingNamedView =
@@ -295,6 +297,7 @@ export function KclNamedViewsPane(props: AreaTypeComponentProps) {
 
   return (
     <LayoutPanel
+      inert={tracking}
       title={props.layout.label}
       id={`${props.layout.id}-pane`}
       className="border-none"

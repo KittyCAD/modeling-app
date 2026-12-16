@@ -1,5 +1,6 @@
-import { decode } from '@msgpack/msgpack'
+import { encode } from '@msgpack/msgpack'
 import { signal } from '@preact/signals-core'
+import { isRecord, uuidv4 } from '@src/lib/utils'
 import type { TessellationResponse } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
 
 type Frame = {
@@ -15,21 +16,24 @@ export type Display = Omit<Frame, 'snapshot' | 'request_id'> & {
 }
 /** Owned by a single project controller. Each prompt gets its own feed and worker. */
 export function createFollowSession() {
+  const available = signal<WebSocket>()
   const following = signal(true)
   const running = signal(false)
+  const stopping = signal(false)
   const handingOff = signal(false)
   const display = signal<Display | null>(null)
   const notice = signal('')
   let turn:
     | {
         socket: WebSocket
-        feed: WebSocket
+        id: string
         dispose: () => void
       }
     | undefined
   let worker: Worker | undefined
   let revision = 0
   let meshing = false
+  let workerFailed = false
   let nextPreviewTimer: ReturnType<typeof setTimeout> | undefined
   let nextRequestId = 0
   let requested: number | undefined
@@ -42,6 +46,7 @@ export function createFollowSession() {
     worker?.terminate()
     worker = undefined
     meshing = false
+    workerFailed = false
     requested = undefined
     display.value = null
     notice.value = ''
@@ -50,15 +55,28 @@ export function createFollowSession() {
   function requestPreview(action: 'latest' | 'next') {
     if (
       !following.peek() ||
+      stopping.peek() ||
       meshing ||
       requested !== undefined ||
-      turn?.feed.readyState !== WebSocket.OPEN
+      turn?.socket.readyState !== WebSocket.OPEN
     )
       return
 
     requested = ++nextRequestId
     console.info('[Follow preview] requested', action, requested)
-    turn.feed.send(`${action}:${requested}`)
+    sendControl(action, requested)
+  }
+
+  function sendControl(action: string, requestId?: number) {
+    if (turn?.socket.readyState !== WebSocket.OPEN) return
+    turn.socket.send(
+      encode({
+        type: 'follow_preview',
+        turn_id: turn.id,
+        action,
+        request_id: requestId,
+      })
+    )
   }
 
   function setFollow(value: boolean) {
@@ -67,8 +85,15 @@ export function createFollowSession() {
       requestPreview('latest')
     } else {
       clear()
-      if (turn?.feed.readyState === WebSocket.OPEN) turn.feed.send('pause')
+      sendControl('pause')
     }
+  }
+
+  function requestStop(socket: WebSocket) {
+    if (turn?.socket !== socket || stopping.peek()) return
+    stopping.value = true
+    clear()
+    sendControl('pause')
   }
 
   function finish(socket?: WebSocket, keepPreview = false) {
@@ -82,6 +107,7 @@ export function createFollowSession() {
       keepPreview: handingOff.peek(),
     })
     running.value = false
+    stopping.value = false
     clear()
   }
 
@@ -102,13 +128,32 @@ export function createFollowSession() {
       snapshot.byteLength
     )
     const id = ++revision
-    worker ??= new Worker(
-      new URL(
-        '../../clientSideScene/localRenderer/nativeBrep/worker.ts',
-        import.meta.url
-      ),
-      { type: 'module' }
-    )
+    const workerFailedToRun = () => {
+      if (id !== revision) return
+      revision++
+      notice.value = 'Could not load preview worker'
+      worker?.terminate()
+      worker = undefined
+      meshing = false
+      if (!workerFailed) {
+        workerFailed = true
+        requestPreview('next')
+      } else {
+        sendControl('pause')
+      }
+    }
+    try {
+      worker ??= new Worker(
+        new URL(
+          '../../clientSideScene/localRenderer/nativeBrep/worker.ts',
+          import.meta.url
+        ),
+        { type: 'module' }
+      )
+    } catch {
+      workerFailedToRun()
+      return
+    }
     worker.onmessage = ({ data }: MessageEvent<TessellationResponse>) => {
       if (id !== revision || data.id !== id) {
         return
@@ -126,6 +171,7 @@ export function createFollowSession() {
         display.value = { ...details, mesh: data }
       }
       meshing = false
+      workerFailed = false
       if (!('error' in data) && frame.progressive === false) {
         // Let the completed module and its camera fit reach the screen.
         nextPreviewTimer = setTimeout(() => requestPreview('next'), 350)
@@ -133,93 +179,90 @@ export function createFollowSession() {
         requestPreview('next')
       }
     }
-    worker.onerror = () => {
-      if (id !== revision) return
-      notice.value = 'Could not load preview worker'
-      worker?.terminate()
-      worker = undefined
-      meshing = false
-    }
+    worker.onerror = workerFailedToRun
     meshing = true
-    worker.postMessage({ id, snapshot, refinement: 0 })
-  }
-  async function start(socket: WebSocket, signal?: AbortSignal) {
-    if (
-      !import.meta.env.DEV ||
-      signal?.aborted ||
-      socket.readyState !== WebSocket.OPEN ||
-      !socket.url ||
-      !['127.0.0.1', 'localhost'].includes(new URL(socket.url).hostname)
-    ) {
-      return {}
+    try {
+      worker.postMessage({ id, snapshot, refinement: 0 })
+    } catch {
+      workerFailedToRun()
     }
+  }
+  function start(socket: WebSocket) {
+    if (available.peek() !== socket || socket.readyState !== WebSocket.OPEN)
+      return
     finish()
     handingOff.value = false
-    const feed = new WebSocket(new URL('/ws/ml/follow', socket.url))
-    feed.binaryType = 'arraybuffer'
-    let releaseWrites: () => void = () => {}
-    let settleHandshake: (key?: string) => void = () => {}
+    const id = uuidv4()
     const stop = () => {
-      if (turn === next) finish()
+      if (turn?.id === id) finish(socket)
     }
-    const next = {
-      socket,
-      feed,
-      dispose() {
-        socket.removeEventListener('close', stop)
-        signal?.removeEventListener('abort', stop)
-        feed.onmessage = null
-        feed.onerror = null
-        feed.onclose = null
-        feed.close()
-        settleHandshake()
-        releaseWrites()
-      },
-    }
-    turn = next
-    socket.addEventListener('close', stop, { once: true })
-    signal?.addEventListener('abort', stop, { once: true })
-    feed.onclose = stop
-
-    const key = await new Promise<string | undefined>((resolve) => {
-      const timeout = setTimeout(stop, 2500)
-      settleHandshake = (key) => {
-        clearTimeout(timeout)
-        resolve(key)
-      }
-      feed.onmessage = ({ data }) => {
-        if (typeof data === 'string') settleHandshake(data)
-      }
-      feed.onerror = stop
-    })
-    signal?.removeEventListener('abort', stop)
-    if (turn !== next) return {}
-    if (!key || signal?.aborted || socket.readyState !== WebSocket.OPEN) {
-      stop()
-      return {}
-    }
+    let releaseWrites: () => void = () => {}
     writesReady = new Promise<void>((resolve) => {
       releaseWrites = resolve
     })
-    running.value = true
-    feed.onmessage = ({ data }) => {
-      if (turn === next && following.value) {
-        receive(decode(new Uint8Array(data)) as Frame)
-      }
+    turn = {
+      socket,
+      id,
+      dispose() {
+        socket.removeEventListener('close', stop)
+        releaseWrites()
+      },
     }
-    setFollow(following.value)
-    return { follow_id: key }
+    socket.addEventListener('close', stop, { once: true })
+    running.value = true
+    return { follow_preview: id }
+  }
+
+  function handleMessage(socket: WebSocket, message: unknown) {
+    if (!isRecord(message)) return false
+    if (message.type === 'follow_preview_available') {
+      available.value = socket
+      socket.addEventListener(
+        'close',
+        () => {
+          if (available.peek() === socket) available.value = undefined
+        },
+        { once: true }
+      )
+      return true
+    }
+    if (!isRecord(message.follow_preview)) return false
+    const frame = message.follow_preview
+    if (
+      turn?.socket === socket &&
+      frame.turn_id === turn.id &&
+      following.peek() &&
+      typeof frame.request_id === 'number' &&
+      typeof frame.path === 'string' &&
+      (frame.code === undefined || typeof frame.code === 'string') &&
+      (frame.snapshot === undefined || frame.snapshot instanceof Uint8Array)
+    ) {
+      receive({
+        request_id: frame.request_id,
+        path: frame.path,
+        code: typeof frame.code === 'string' ? frame.code : '',
+        snapshot: frame.snapshot,
+        error: typeof frame.error === 'string' ? frame.error : undefined,
+        progressive: frame.progressive === true,
+      })
+    }
+    return true
   }
 
   return {
+    available,
     following,
     running,
+    stopping,
     handingOff,
     display,
     notice,
     setFollow,
     start,
+    handleMessage,
+    requestFirst: () => requestPreview('latest'),
     finish,
+    requestStop,
     waitForWrites: () => writesReady,
   }
 }

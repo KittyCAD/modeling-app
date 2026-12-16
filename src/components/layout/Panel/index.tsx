@@ -13,6 +13,7 @@ export interface LayoutPanelProps {
   title: ReactNode
   Menu?: React.ReactNode | React.FC
   detailsTestId?: string
+  inert?: boolean
   onClose?: () => void
 }
 

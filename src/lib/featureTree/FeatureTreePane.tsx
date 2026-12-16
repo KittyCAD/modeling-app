@@ -1,3 +1,4 @@
+import { useIsFollowingZooKeeper } from '@src/lib/zookeeper/useFollowSession'
 import type { Diagnostic } from '@codemirror/lint'
 import type { EditorSelection } from '@codemirror/state'
 import type { Operation, OpKclValue } from '@rust/kcl-lib/bindings/Operation'
@@ -159,8 +160,11 @@ export function supportsZ0006AutoFixBeforeFeatureTreeEdit(
 }
 
 export function FeatureTreePane(props: AreaTypeComponentProps) {
+  useSignals()
+  const tracking = useIsFollowingZooKeeper()
   return (
     <LayoutPanel
+      inert={tracking}
       title={props.layout.label}
       id={`${props.layout.id}-pane`}
       className="border-none"

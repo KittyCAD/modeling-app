@@ -2,6 +2,7 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
+import { FollowToggle } from '@src/lib/zookeeper/components/FollowToggle'
 import { useApp } from '@src/lib/boot'
 import {
   getHomeProjectDisplayName,
@@ -247,6 +248,7 @@ export function ZookeeperProjectDrawer({
               <CustomIcon name="sidebarRight" aria-hidden className="size-5" />
               <Tooltip position="left">{projectChatsLabel}</Tooltip>
             </button>
+            <FollowToggle expanded={expanded} compact={!showProjectChats} />
             <ProjectConversationList
               rows={visibleRows}
               fileOperations={app.fileOperations}

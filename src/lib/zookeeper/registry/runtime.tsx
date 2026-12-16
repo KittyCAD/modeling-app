@@ -812,11 +812,6 @@ const FollowZooKeeper = lazy(async () => ({
     .FollowZooKeeper,
 }))
 
-const FollowZooKeeperControls = lazy(async () => ({
-  default: (await import('@src/lib/zookeeper/components/FollowZooKeeper'))
-    .FollowZooKeeperControls,
-}))
-
 export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
   dependencies: {
     auth: authObservations,
@@ -873,7 +868,8 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     const follow = computed(() => {
       const controller = runtime.session.value
       const path = runtime.currentProject.value?.path
-      return controller && controller.projectPath === path
+      return controller?.follow?.available.value &&
+        controller.projectPath === path
         ? controller.follow
         : undefined
     })
@@ -889,21 +885,6 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
               key={runtime.currentProject.value?.path}
               follow={session}
             />
-          </Suspense>
-        ) : null
-      },
-    })
-    const followControls = defineEngineSceneViewExtension({
-      id: 'zookeeper.follow-controls',
-      zone: 'top',
-      order: 10,
-      wrapperClassName: '!pointer-events-none',
-      Component: function FollowControls() {
-        useSignals()
-        const session = follow.value
-        return session ? (
-          <Suspense fallback={null}>
-            <FollowZooKeeperControls follow={session} />
           </Suspense>
         ) : null
       },
@@ -1254,16 +1235,9 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
       items: [
         provide(zookeeperHomeService, home),
         provide(zookeeperFollowService, { current: follow }),
-        ...(import.meta.env.DEV
-          ? [
-              contribute(engineSceneStreamLayersFacet, () => followLayer, {
-                key: followLayer.id,
-              }),
-              contribute(engineSceneViewExtensionsFacet, () => followControls, {
-                key: followControls.id,
-              }),
-            ]
-          : []),
+        contribute(engineSceneStreamLayersFacet, () => followLayer, {
+          key: followLayer.id,
+        }),
         contribute(layoutAreaLibraryFacet, () => areaLibrary.value),
         contribute(engineSceneViewExtensionsFacet, () => projectSwitchOverlay, {
           key: projectSwitchOverlay.id,

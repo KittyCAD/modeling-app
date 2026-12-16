@@ -21,10 +21,13 @@ import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 import { RouteProviderContext } from '@src/components/RouteProvider'
 import { Spinner } from '@src/components/Spinner'
 import {
+  editorKclHighlight,
   editorMarkdownHighlight,
   editorTheme,
   editorVisualTheme,
 } from '@src/editor/plugins/theme'
+import { editorAppearance } from '@src/editor/plugins/theme/appearance'
+import { CodeMirrorView } from '@src/lib/editors/CodeMirrorView'
 import usePlatform from '@src/hooks/usePlatform'
 import { useConvertToVariable } from '@src/hooks/useToolbarGuards'
 import {
@@ -45,7 +48,10 @@ import {
 import { getResolvedTheme } from '@src/lib/theme'
 import { reportRejection, trap } from '@src/lib/trap'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
-import { useFollowSession } from '@src/lib/zookeeper/useFollowSession'
+import {
+  useFollowSession,
+  useIsFollowingZooKeeper,
+} from '@src/lib/zookeeper/useFollowSession'
 import {
   findKeymapItemForCommand,
   keymapKeystrokesDisplay,
@@ -54,7 +60,7 @@ import {
 } from '@src/registry/contracts/keymap'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
-import { use, useContext, useEffect, useRef } from 'react'
+import { use, useContext, useEffect, useRef, useState } from 'react'
 import toast from 'react-hot-toast'
 import styles from './KclEditorMenu.module.css'
 
@@ -68,6 +74,8 @@ export const editorShortcutMeta = {
   },
 }
 export const EditorPane = (props: AreaTypeComponentProps) => {
+  useSignals()
+  const tracking = useIsFollowingZooKeeper()
   return (
     <LayoutPanel
       title={props.layout.label}
@@ -78,7 +86,7 @@ export const EditorPane = (props: AreaTypeComponentProps) => {
         id={props.layout.id}
         icon="code"
         title={props.layout.label}
-        Menu={KclEditorMenu}
+        Menu={tracking ? undefined : KclEditorMenu}
         onClose={props.onClose}
       />
       <EditorPaneContents />
@@ -99,20 +107,10 @@ export const EditorPaneContents = () => {
       ? !app.projectSession.storageFor(project.path).writeAvailability.value
           .writable
       : false)
-  const editorPath = kclManager.path
   const activeTextFile = activeTextFileSignal.value
   const { isFileLoading } = useContext(RouteProviderContext)
   const loading = isFileLoading || activeTextFile?.status === 'loading'
   const editorParent = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    kclManager.editorView.dispatch({
-      effects: kclManager.storageReadOnlyCompartment.reconfigure([
-        EditorState.readOnly.of(readOnly),
-        EditorView.editable.of(!readOnly),
-      ]),
-    })
-  }, [kclManager, editorPath, readOnly])
-
   // When this pane unmounts (e.g. the Code pane is closed), stop showing the
   // text file so a KCL file is shown again the next time it opens.
   useEffect(() => {
@@ -129,10 +127,10 @@ export const EditorPaneContents = () => {
   return (
     <div className="relative h-full" aria-busy={loading}>
       {tracking && display && (
-        <div className="absolute inset-0 z-10 flex flex-col bg-chalkboard-100 text-chalkboard-10">
+        <div className="absolute inset-0 z-10 flex flex-col bg-chalkboard-10 text-chalkboard-100 dark:bg-chalkboard-100 dark:text-chalkboard-10">
           <div
             data-testid="follow-zookeeper-editor-header"
-            className="shrink-0 bg-[#503387] px-2 py-2 text-center text-xs text-white shadow-[inset_0_0_14px_#a78bfa77]"
+            className="shrink-0 border-b border-ml-green bg-ml-green px-2 py-2 text-center text-xs text-chalkboard-100"
           >
             <strong className="block truncate">{display.path}</strong>
             <span>Read only</span>
@@ -165,43 +163,40 @@ export const EditorPaneContents = () => {
   )
 }
 function FollowCode({ code }: { code: string }) {
-  const { settings } = useApp()
-  const theme = getResolvedTheme(settings.useSettings().app.theme.current)
-  const parent = useRef<HTMLDivElement>(null)
-  const editor = useRef<EditorView | null>(null)
+  const [view, setView] = useState<EditorView>()
   const initial = useRef(code)
   useEffect(() => {
-    if (!parent.current) {
-      return
-    }
-    const view = new EditorView({
-      parent: parent.current,
+    const editor = new EditorView({
       doc: initial.current,
       extensions: [
         kcl(),
-        editorTheme[theme],
+        editorAppearance(),
+        editorKclHighlight,
         lineNumbers(),
-        textFileEditorTheme,
+        highlightSpecialChars(),
         EditorState.readOnly.of(true),
         EditorView.editable.of(false),
+        EditorView.contentAttributes.of({
+          'aria-label': 'ZooKeeper code preview',
+        }),
       ],
     })
-    editor.current = view
-    return () => {
-      editor.current = null
-      view.destroy()
-    }
-  }, [theme])
+    setView(editor)
+    return () => editor.destroy()
+  }, [])
   useEffect(() => {
-    const view = editor.current
+    initial.current = code
     if (view && view.state.doc.toString() !== code) {
       view.dispatch({
         changes: { from: 0, to: view.state.doc.length, insert: code },
       })
     }
-    initial.current = code
-  }, [code])
-  return <div className="min-h-0 flex-1 overflow-hidden" ref={parent} />
+  }, [code, view])
+  return (
+    <div className="relative min-h-0 flex-1 overflow-hidden pr-1">
+      {view && <CodeMirrorView view={view} active />}
+    </div>
+  )
 }
 
 const textFileEditorTheme = EditorView.theme({

@@ -2,7 +2,7 @@ import { useApp, useSingletons } from '@src/lib/boot'
 import { reportRejection } from '@src/lib/trap'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { Display, FollowSession } from '@src/lib/zookeeper/follow'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import {
   Box3,
   BufferAttribute,
@@ -189,9 +189,7 @@ function LocalPreview({
     if (path.current !== frame.path) {
       path.current = frame.path
       controls.cancelZoomToFit()
-      controls
-        .zoomToFit({ padding: 0.2, duration: 350 })
-        .catch(reportRejection)
+      controls.zoomToFit({ padding: 0.2, duration: 350 }).catch(reportRejection)
     }
   }, [frame, controls, infra])
   return null
@@ -205,7 +203,7 @@ export function FollowZooKeeper({ follow }: { follow: FollowSession }) {
   const [local] = useState(
     () => settingsValues.modeling.useLocalRenderer.current
   )
-  if (!following.value || !running.value) return null
+  if (!following.value || !running.value || follow.stopping.value) return null
   return (
     <div className="pointer-events-none absolute inset-0 z-40">
       {display.value ? (
@@ -218,77 +216,8 @@ export function FollowZooKeeper({ follow }: { follow: FollowSession }) {
         <div
           data-testid="follow-zookeeper-waiting"
           aria-hidden="true"
-          className="absolute inset-0 bg-violet-400/10 motion-safe:animate-pulse"
+          className="absolute inset-0 bg-ml-green/10 motion-safe:animate-pulse"
         />
-      )}
-    </div>
-  )
-}
-
-export function FollowZooKeeperControls({ follow }: { follow: FollowSession }) {
-  useSignals()
-  const { kclManager } = useSingletons()
-  const panel = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const element = panel.current
-    const zone = element?.closest(
-      '[data-engine-scene-view-extension-zone="top"]'
-    )
-    if (!element || !zone) return
-    const observer = new ResizeObserver(update)
-    function update() {
-      const toolbar = zone?.querySelector('[data-testid="toolbar"]')
-      const overlay = element?.offsetParent
-      if (toolbar && overlay && element) {
-        element.style.top = `${toolbar.getBoundingClientRect().bottom - overlay.getBoundingClientRect().top + 8}px`
-        observer.observe(toolbar)
-      }
-    }
-    const mutation = new MutationObserver(update)
-    mutation.observe(zone, { childList: true, subtree: true })
-    observer.observe(zone)
-    update()
-    return () => {
-      observer.disconnect()
-      mutation.disconnect()
-    }
-  }, [])
-  const { display, following, notice, running, setFollow } = follow
-  const active = following.value && running.value
-  return (
-    <div
-      ref={panel}
-      className="pointer-events-auto absolute top-2 left-3 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border px-3 py-2 text-xs text-white shadow-md"
-      style={{
-        background: active ? '#503387' : '#28282c',
-        transition: 'background 250ms',
-        width: 'max-content',
-        maxWidth: 'calc(100% - 1.5rem)',
-        accentColor: '#a78bfa',
-      }}
-      onPointerDown={(e) => e.stopPropagation()}
-    >
-      <label>
-        <input
-          type="checkbox"
-          checked={following.value}
-          onChange={(e) => {
-            if (!e.target.checked && follow.handingOff.peek()) {
-              kclManager.sceneInfra.localRenderer?.setFollowMesh(null)
-            }
-            setFollow(e.target.checked)
-          }}
-        />{' '}
-        Follow ZooKeeper
-      </label>
-      {active && (
-        <span className="w-full truncate">
-          {notice.value ||
-            (display.value?.progressive
-              ? `Building ${display.value.path}…`
-              : display.value?.path) ||
-            'Waiting for the first preview…'}
-        </span>
       )}
     </div>
   )

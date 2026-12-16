@@ -309,6 +309,33 @@ class ZookeeperProjectTooLargeError extends Error {
   }
 }
 
+async function sendProjectRequest(
+  ws: WebSocket,
+  request: MlCopilotClientMessageWithDiscoveredMode,
+  session: FollowSession | undefined,
+  signal: AbortSignal,
+  continueMessage?: string
+) {
+  signal.throwIfAborted()
+  const follow = session?.start(ws)
+  let sent = false
+  try {
+    const encoded = msgpackEncode(
+      follow ? { ...request, ...follow } : request,
+      { ignoreUndefined: true }
+    )
+    if (encoded.byteLength > ZOOKEEPER_MAX_MESSAGE_BYTES) {
+      return Promise.reject(new ZookeeperProjectTooLargeError())
+    }
+    if (continueMessage) ws.send(continueMessage)
+    ws.send(encoded)
+    sent = true
+    if (follow) session?.requestFirst()
+  } finally {
+    if (!sent) session?.finish(ws)
+  }
+}
+
 class ZookeeperSetupConnectionError extends Error {
   closeReason?: string
   accessDeniedCode?: MlCopilotAccessDeniedCode
@@ -1860,6 +1887,8 @@ export const zookeeperManagerMachine = setup({
               }
             }
 
+            if (args.input.context.follow?.handleMessage(ws, response)) return
+
             if (
               isRecord(response) &&
               ('end_of_stream' in response || 'error' in response)
@@ -2318,20 +2347,11 @@ export const zookeeperManagerMachine = setup({
           },
         }
       }
-      const encodedRequest = msgpackEncode(wireRequest, {
-        ignoreUndefined: true,
-      })
-      if (encodedRequest.byteLength > ZOOKEEPER_MAX_MESSAGE_BYTES) {
-        return Promise.reject(new ZookeeperProjectTooLargeError())
-      }
-      const follow = event.migration
-        ? undefined
-        : await context.follow?.start(context.ws, args.signal)
-      args.signal.throwIfAborted()
-      context.ws.send(
-        follow?.follow_id
-          ? msgpackEncode({ ...request, ...follow }, { ignoreUndefined: true })
-          : encodedRequest
+      await sendProjectRequest(
+        context.ws,
+        wireRequest,
+        event.migration ? undefined : context.follow,
+        args.signal
       )
       recordMigrationRestoreCandidate(
         event.projectForPromptOutput.path,
@@ -2405,22 +2425,12 @@ export const zookeeperManagerMachine = setup({
         command: 'continue',
       }
 
-      const encodedRequest = msgpackEncode(requestProjectContext, {
-        ignoreUndefined: true,
-      })
-      if (encodedRequest.byteLength > ZOOKEEPER_MAX_MESSAGE_BYTES) {
-        return Promise.reject(new ZookeeperProjectTooLargeError())
-      }
-      context.ws.send(JSON.stringify(requestContinue))
-      const follow = await context.follow?.start(context.ws, args.signal)
-      args.signal.throwIfAborted()
-      context.ws.send(
-        follow?.follow_id
-          ? msgpackEncode(
-              { ...requestProjectContext, ...follow },
-              { ignoreUndefined: true }
-            )
-          : encodedRequest
+      await sendProjectRequest(
+        context.ws,
+        requestProjectContext,
+        context.follow,
+        args.signal,
+        JSON.stringify(requestContinue)
       )
 
       return {
@@ -2441,8 +2451,8 @@ export const zookeeperManagerMachine = setup({
         type: 'system',
         command: 'cancel',
       }
-      context.follow?.finish(context.ws)
       context.ws.send(JSON.stringify(request))
+      context.follow?.requestStop(context.ws)
 
       return {}
     }),
@@ -2459,8 +2469,8 @@ export const zookeeperManagerMachine = setup({
         type: 'system',
         command: 'interrupt',
       }
-      context.follow?.finish(context.ws)
       context.ws.send(JSON.stringify(request))
+      context.follow?.requestStop(context.ws)
 
       return {}
     }),

@@ -897,6 +897,7 @@ export class LocalRenderer {
 
   /** Reports that the execution's model has loaded. */
   private settle(isNewModel?: boolean) {
+    if (this.retainingFollowMesh) this.setFollowMesh(null)
     this.settledVersion = this.executionVersion
     this.onModelLoadSettled?.(isNewModel)
   }
@@ -2218,6 +2219,7 @@ export class LocalRenderer {
   private readonly onFileChanged = () => {
     if (this.activeFilePath === this.host.filePath?.()) return
     this.activeFilePath = this.host.filePath?.()
+    if (this.retainingFollowMesh) this.setFollowMesh(null)
     this.host.sceneInfra.camControls.cancelZoomToFit()
     this.cameraFraming = { phase: 'initial-load', reset: 'host-policy' }
     this.executionZoomRevision =
@@ -2276,7 +2278,6 @@ export class LocalRenderer {
 
     // A cache hit leaves the engine scene as it was, so keep the loaded model.
     if (this.isLoadedSceneCurrent()) {
-      if (this.retainingFollowMesh) this.setFollowMesh(null)
       this.rebuildSelectionTargets()
       this.settle()
       return

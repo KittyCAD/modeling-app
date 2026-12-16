@@ -2878,8 +2878,10 @@ export class KclManager extends File {
   }
 
   async format() {
+    if (this.editorView.state.readOnly) return
     const originalCode = this.code
     const ast = await this.safeParse(originalCode)
+    if (this.editorView.state.readOnly) return
     if (!ast) {
       this.clearAst()
       return
@@ -2889,7 +2891,7 @@ export class KclManager extends File {
       console.error(code)
       return
     }
-    if (originalCode === code) return
+    if (this.editorView.state.readOnly || originalCode === code) return
 
     // Update the code state and the editor.
     this.updateCodeEditor(code, { shouldExecute: true })
@@ -3600,10 +3602,12 @@ export class KclManager extends File {
     )
   }
   undo() {
+    if (this.editorView.state.readOnly) return
     if (this.viewHost) this.viewHost.document.undo()
     else this._globalHistoryView.undo(this._editorView)
   }
   redo() {
+    if (this.editorView.state.readOnly) return
     if (this.viewHost) this.viewHost.document.redo()
     else this._globalHistoryView.redo(this._editorView)
   }
@@ -3768,6 +3772,7 @@ export class KclManager extends File {
     this._convertToVariableCallback = callback
   }
   convertToVariable() {
+    if (this.editorView.state.readOnly) return
     if (this._convertToVariableEnabled) {
       this._convertToVariableCallback()
       return true

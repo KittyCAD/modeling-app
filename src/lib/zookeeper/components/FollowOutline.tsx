@@ -48,7 +48,7 @@ export function FollowOutline() {
       ref={outline}
       data-testid="follow-zookeeper-outline"
       aria-hidden="true"
-      className="pointer-events-none absolute z-40 opacity-0 shadow-[inset_0_0_0_4px_#a78bfa,inset_0_0_36px_#9160ef77] transition-opacity duration-300"
+      className="pointer-events-none absolute z-40 opacity-0 shadow-[inset_0_0_0_4px_var(--follow-accent),inset_0_0_36px_color-mix(in_srgb,var(--follow-accent)_45%,transparent)] [--follow-accent:theme(colors.ml-green)] transition-opacity duration-300"
     />
   )
 }

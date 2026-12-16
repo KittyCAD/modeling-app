@@ -1,3 +1,6 @@
+import { EditorState } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
+import { useIsFollowingZooKeeper } from '@src/lib/zookeeper/useFollowSession'
 import { FollowOutline } from '@src/lib/zookeeper/components/FollowOutline'
 import { useSignalEffect } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -45,6 +48,7 @@ import ModalContainer from 'react-modal-promise'
 import { useLocation } from 'react-router-dom'
 export function OpenedProject() {
   useSignals()
+  const tracking = useIsFollowingZooKeeper()
   const app = useApp()
   useEffect(() => {
     if (window.electron) {
@@ -55,6 +59,22 @@ export function OpenedProject() {
   }, [app.fileOperations])
   const { auth, billing, settings, layout, project, registry } = app
   const { kclManager } = useSingletons()
+  const readOnly =
+    tracking ||
+    Boolean(
+      project &&
+        !app.projectSession.storageFor(project.path).writeAvailability.value
+          .writable
+    )
+  const editorPath = kclManager.path
+  useEffect(() => {
+    kclManager.editorView.dispatch({
+      effects: kclManager.storageReadOnlyCompartment.reconfigure([
+        EditorState.readOnly.of(readOnly),
+        EditorView.editable.of(!readOnly),
+      ]),
+    })
+  }, [kclManager, editorPath, readOnly])
   const defaultAreaLibrary = useDefaultAreaLibrary()
   const defaultActionLibrary = useDefaultActionLibrary()
   const { state: modelingState } = useModelingContext()
@@ -169,7 +189,7 @@ export function OpenedProject() {
       data-native-file-menu={nativeFileMenuCreated}
     >
       <div className="relative flex flex-1 flex-col">
-        <div className="relative flex items-center flex-col">
+        <div className="relative flex items-center flex-col" inert={tracking}>
           <LegacyAppHeader />
         </div>
         <ModalContainer enterTimeout={0} exitTimeout={0} />
