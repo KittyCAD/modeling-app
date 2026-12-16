@@ -90,6 +90,14 @@ struct BatchRenderOptions {
     image_options: ImageOptions,
 }
 
+struct KittyCadExtras<'a>(&'a serde_json::Map<String, Value>);
+
+impl<'a> KittyCadExtras<'a> {
+    fn from_extras(extras: &'a Value) -> Option<Self> {
+        extras.get("KITTYCAD")?.as_object().map(Self)
+    }
+}
+
 struct LoadedGlb {
     gltf: gltf::Gltf,
     edges: BrepRenderData,
@@ -121,8 +129,13 @@ impl LoadedGlb {
         visit_extras(&json, "", &mut |path, extras| {
             writeln!(extras_output, "GLB extras at {path} = {extras}")
                 .map_err(|error| format!("could not report GLB extras: {error}"))?;
-            Anchor::read_extras(extras, &mut anchors)
-                .map_err(|error| format!("could not read anchors at {path}: {error}"))
+            let Some(metadata) = KittyCadExtras::from_extras(extras) else {
+                return Ok(());
+            };
+            anchors.extend(
+                Anchor::from_extras(metadata).map_err(|error| format!("could not read anchors at {path}: {error}"))?,
+            );
+            Ok(())
         })?;
         gltf.document = gltf::Document::from_json_without_validation(root);
         let edges = BrepRenderData::from_document(&gltf.document)
@@ -131,10 +144,31 @@ impl LoadedGlb {
     }
 
     fn view(&self, size: ImageSize) -> Result<ViewProjection, String> {
-        ViewProjection::from_model(&self.gltf, &self.edges, &self.anchors, size.x, size.y)
+        let blob = self
+            .gltf
+            .blob
+            .as_deref()
+            .ok_or_else(|| "exported GLB has no binary mesh buffer".to_string())?;
+        let scene = self
+            .gltf
+            .default_scene()
+            .or_else(|| self.gltf.scenes().next())
+            .ok_or_else(|| "exported GLB has no scene".to_string())?;
+        let points = mesh_positions(scene, blob)?;
+        ViewProjection::from_points(
+            self.edges
+                .edge_polylines
+                .iter()
+                .flatten()
+                .copied()
+                .chain(points)
+                .chain(self.anchors.iter().map(Anchor::world_origin)),
+            size.x,
+            size.y,
+        )
     }
 
-    fn render_image(self, view: ViewProjection) -> Result<RgbaImage, String> {
+    fn render_image(&self, view: ViewProjection) -> Result<RgbaImage, String> {
         let mut face_pass = render_faces(&self.gltf, view)?;
         draw_silhouettes(&mut face_pass, view);
         draw_depth_tested_edges(&mut face_pass, &self.edges, view);
@@ -166,7 +200,7 @@ fn visit_extras(
                 }
             }
         }
-        _ => (),
+        Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) => {}
     }
     Ok(())
 }
@@ -301,38 +335,6 @@ fn draw_silhouettes(pass: &mut FacePass, view: ViewProjection) {
 }
 
 impl ViewProjection {
-    fn from_model(
-        gltf: &gltf::Gltf,
-        edges: &BrepRenderData,
-        anchors: &[Anchor],
-        width: u32,
-        height: u32,
-    ) -> Result<Self, String> {
-        let blob = gltf
-            .blob
-            .as_deref()
-            .ok_or_else(|| "exported GLB has no binary mesh buffer".to_string())?;
-        let scene = gltf
-            .default_scene()
-            .or_else(|| gltf.scenes().next())
-            .ok_or_else(|| "exported GLB has no scene".to_string())?;
-        let mut points = Vec::new();
-        for node in scene.nodes() {
-            collect_mesh_positions(node, Mat4::identity(), blob, &mut points)?;
-        }
-        Self::from_points(
-            edges
-                .edge_polylines
-                .iter()
-                .flatten()
-                .copied()
-                .chain(points)
-                .chain(anchors.iter().map(Anchor::world_origin)),
-            width,
-            height,
-        )
-    }
-
     fn from_points(points: impl IntoIterator<Item = Vec3>, width: u32, height: u32) -> Result<Self, String> {
         if width == 0 || height == 0 {
             return Err("render dimensions must be nonzero".into());
@@ -402,48 +404,45 @@ impl ViewProjection {
 
 // Include transformed face vertices as well as B-rep edges: curved silhouettes
 // can extend beyond their analytic boundary curves in the chosen view.
-fn collect_mesh_positions(
-    node: gltf::Node<'_>,
-    parent_transform: Mat4,
-    blob: &[u8],
-    points: &mut Vec<Vec3>,
-) -> Result<(), String> {
-    let world_transform = parent_transform * Mat4::from_column_slice(node.transform().matrix().as_flattened());
-    if let Some(mesh) = node.mesh() {
-        for primitive in mesh.primitives() {
-            if primitive.mode() != gltf::mesh::Mode::Triangles || material_color(primitive.material())[3] == 0 {
-                continue;
-            }
-            let reader = primitive.reader(|buffer| match buffer.source() {
-                gltf::buffer::Source::Bin => Some(blob),
-                gltf::buffer::Source::Uri(_) => None,
-            });
-            let positions = reader
-                .read_positions()
-                .ok_or_else(|| "GLB mesh primitive has no positions".to_string())?
-                .collect::<Vec<_>>();
-            let transform = |position| {
-                world_transform
-                    .transform_point(&Point3::from(Vec3::from(position)))
-                    .coords
-                    * WORLD_SCALE
-            };
-            if let Some(indices) = reader.read_indices() {
-                for index in indices.into_u32() {
-                    let position = positions
-                        .get(index as usize)
-                        .ok_or_else(|| "GLB mesh primitive contains an invalid index".to_string())?;
-                    points.push(transform(*position));
+fn mesh_positions(scene: gltf::Scene<'_>, blob: &[u8]) -> Result<Vec<Vec3>, String> {
+    let mut points = Vec::new();
+    let mut pending: Vec<_> = scene.nodes().map(|node| (node, Mat4::identity())).collect();
+    while let Some((node, parent_transform)) = pending.pop() {
+        let world_transform = parent_transform * Mat4::from_column_slice(node.transform().matrix().as_flattened());
+        if let Some(mesh) = node.mesh() {
+            for primitive in mesh.primitives() {
+                if primitive.mode() != gltf::mesh::Mode::Triangles || material_color(primitive.material())[3] == 0 {
+                    continue;
                 }
-            } else {
-                points.extend(positions.into_iter().map(transform));
+                let reader = primitive.reader(|buffer| match buffer.source() {
+                    gltf::buffer::Source::Bin => Some(blob),
+                    gltf::buffer::Source::Uri(_) => None,
+                });
+                let positions = reader
+                    .read_positions()
+                    .ok_or_else(|| "GLB mesh primitive has no positions".to_string())?
+                    .collect::<Vec<_>>();
+                let transform = |position| {
+                    world_transform
+                        .transform_point(&Point3::from(Vec3::from(position)))
+                        .coords
+                        * WORLD_SCALE
+                };
+                if let Some(indices) = reader.read_indices() {
+                    for index in indices.into_u32() {
+                        let position = positions
+                            .get(index as usize)
+                            .ok_or_else(|| "GLB mesh primitive contains an invalid index".to_string())?;
+                        points.push(transform(*position));
+                    }
+                } else {
+                    points.extend(positions.into_iter().map(transform));
+                }
             }
         }
+        pending.extend(node.children().map(|child| (child, world_transform)));
     }
-    for child in node.children() {
-        collect_mesh_positions(child, world_transform, blob, points)?;
-    }
-    Ok(())
+    Ok(points)
 }
 
 fn render_edges(data: &BrepRenderData, anchors: &[Anchor], view: ViewProjection) -> RgbaImage {
@@ -923,25 +922,28 @@ mod tests {
     fn framing_includes_transformed_mesh_silhouettes_and_brep_geometry() {
         let triangles = square_triangles();
         let nodes = r#"{"translation":[0.04,0,0],"children":[1]},{"mesh":0,"translation":[0,0,0.02],"scale":[2,1,1]}"#;
-        let bytes = triangle_glb(&triangles, 1.0, nodes);
-        let glb = gltf::Gltf::from_slice(&bytes).unwrap();
-        let edges = BrepRenderData {
-            edge_polylines: vec![vec![Vec3::zeros(), Vec3::new(0.0, 30.0, 0.0)]],
+        let model_with_alpha = |alpha| LoadedGlb {
+            gltf: gltf::Gltf::from_slice(&triangle_glb(&triangles, alpha, nodes)).unwrap(),
+            edges: BrepRenderData {
+                edge_polylines: vec![vec![Vec3::zeros(), Vec3::new(0.0, 30.0, 0.0)]],
+            },
+            anchors: Vec::new(),
         };
-        let mut points = edges.edge_polylines[0].clone();
+
+        let opaque = model_with_alpha(1.0);
+        let mut points = opaque.edges.edge_polylines[0].clone();
         points.extend(
             triangles
                 .into_iter()
                 .flatten()
                 .map(|p| (p.component_mul(&Vec3::new(2.0, 1.0, 1.0)) + Vec3::new(0.04, 0.0, 0.02)) * 1_000.0),
         );
-        let view = ViewProjection::from_model(&glb, &edges, &[], 1280, 720).unwrap();
+        let view = opaque.view(ImageSize { x: 1280, y: 720 }).unwrap();
         assert_padded_fit(view, &points);
 
-        let hidden = triangle_glb(&triangles, 0.0, nodes);
-        let hidden = gltf::Gltf::from_slice(&hidden).unwrap();
-        let view = ViewProjection::from_model(&hidden, &edges, &[], 1280, 720).unwrap();
-        assert_padded_fit(view, &edges.edge_polylines[0]);
+        let transparent = model_with_alpha(0.0);
+        let view = transparent.view(ImageSize { x: 1280, y: 720 }).unwrap();
+        assert_padded_fit(view, &transparent.edges.edge_polylines[0]);
     }
 
     #[test]
@@ -1048,6 +1050,32 @@ mod tests {
     fn rejects_invalid_glb_bytes() {
         render(&[] as &[u8; 0], ImageOptions::default()).unwrap_err();
         render(b"not a GLB".as_slice(), ImageOptions::default()).unwrap_err();
+    }
+
+    #[test]
+    fn ignores_anchors_outside_kittycad_metadata() {
+        let extras = serde_json::json!({"anchors": null, "vendor": {"anchor": {}}});
+        assert!(KittyCadExtras::from_extras(&extras).is_none());
+    }
+
+    #[test]
+    fn visits_arbitrary_extras_without_descending_into_their_payloads() {
+        let json = serde_json::json!({
+            "extras": {"vendor": {"extras": "opaque"}},
+            "extensions": {"a/b~": [{"extras": [1, 2]}, {"extras": "label"}]}
+        });
+        let mut paths = Vec::new();
+        visit_extras(&json, "", &mut |path, extras| {
+            assert_eq!(json.pointer(path), Some(extras));
+            paths.push(path.to_owned());
+            Ok(())
+        })
+        .unwrap();
+        paths.sort();
+        assert_eq!(
+            paths,
+            ["/extensions/a~1b~0/0/extras", "/extensions/a~1b~0/1/extras", "/extras"]
+        );
     }
 
     #[test]

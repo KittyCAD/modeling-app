@@ -7,6 +7,7 @@ use nalgebra::UnitQuaternion;
 use nalgebra::Vector2;
 use serde::Deserialize;
 
+use crate::KittyCadExtras;
 use crate::LINE_WIDTH;
 use crate::LineCap;
 use crate::Vec3;
@@ -37,19 +38,35 @@ pub(super) struct Anchor {
     rotation: UnitQuaternion<f32>,
 }
 
+#[derive(Debug, thiserror::Error)]
+enum InvalidAnchor {
+    #[error("anchor {0} has a non-finite origin")]
+    Origin(uuid::Uuid),
+    #[error("anchor {0} rotation must be a finite, nonzero quaternion")]
+    Rotation(uuid::Uuid),
+}
+
+#[derive(Debug, thiserror::Error)]
+pub(super) enum AnchorError {
+    #[error("KITTYCAD.anchors must be an array")]
+    ExpectedArray,
+    #[error(transparent)]
+    Invalid(#[from] serde_json::Error),
+}
+
 impl TryFrom<AnchorExtension> for Anchor {
-    type Error = String;
+    type Error = InvalidAnchor;
 
     fn try_from(extension: AnchorExtension) -> Result<Self, Self::Error> {
         let AnchorExtension { id, origin, rotation } = extension;
         let world_origin = origin * WORLD_SCALE;
         if !world_origin.iter().all(|coordinate| coordinate.is_finite()) {
-            return Err(format!("anchor {id} has a non-finite origin"));
+            return Err(InvalidAnchor::Origin(id));
         }
         let rotation = rotation.cast::<f64>();
         let norm = rotation.norm();
         if !norm.is_finite() || norm == 0.0 {
-            return Err(format!("anchor {id} rotation must be a finite, nonzero quaternion"));
+            return Err(InvalidAnchor::Rotation(id));
         }
         Ok(Self {
             world_origin,
@@ -59,17 +76,18 @@ impl TryFrom<AnchorExtension> for Anchor {
 }
 
 impl Anchor {
-    pub(super) fn read_extras(extras: &Value, anchors: &mut Vec<Self>) -> Result<(), String> {
-        let metadata = &extras["KITTYCAD"];
+    pub(super) fn from_extras(KittyCadExtras(metadata): KittyCadExtras<'_>) -> Result<Vec<Self>, AnchorError> {
         let values = match metadata.get("anchors") {
             Some(Value::Array(values)) => values.as_slice(),
-            Some(_) => return Err("KITTYCAD.anchors must be an array".into()),
+            Some(_) => return Err(AnchorError::ExpectedArray),
             None => &[],
         };
-        for value in metadata.get("anchor").into_iter().chain(values) {
-            anchors.push(Self::deserialize(value).map_err(|error| error.to_string())?);
-        }
-        Ok(())
+        metadata
+            .get("anchor")
+            .into_iter()
+            .chain(values)
+            .map(|value| Self::deserialize(value).map_err(AnchorError::from))
+            .collect()
     }
 
     pub(super) fn world_origin(&self) -> Vec3 {
@@ -132,6 +150,32 @@ fn fill_planar_circle(image: &mut RgbaImage, center: Vector2<f32>, screen_from_c
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_single_anchor_before_anchor_list() {
+        let anchor = |x| {
+            serde_json::json!({
+                "id": uuid::Uuid::nil(),
+                "origin": [x, 0, 0],
+                "rotation": [0, 0, 0, 1],
+            })
+        };
+        let extras = serde_json::json!({"KITTYCAD": {
+            "anchor": anchor(1), "anchors": [anchor(2), anchor(3)]
+        }});
+        let anchors = Anchor::from_extras(KittyCadExtras::from_extras(&extras).unwrap()).unwrap();
+        let origins: Vec<_> = anchors.iter().map(|anchor| anchor.world_origin().x).collect();
+        assert_eq!(origins, [1000.0, 2000.0, 3000.0]);
+    }
+
+    #[test]
+    fn rejects_malformed_anchor_list() {
+        let extras = serde_json::json!({"KITTYCAD": {"anchors": null}});
+        assert!(matches!(
+            Anchor::from_extras(KittyCadExtras::from_extras(&extras).unwrap()),
+            Err(AnchorError::ExpectedArray)
+        ));
+    }
 
     #[test]
     fn deserializes_anchor_origin_and_xyzw_rotation() {
