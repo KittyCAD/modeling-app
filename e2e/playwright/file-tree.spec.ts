@@ -1,5 +1,8 @@
 import { createProject } from '@e2e/playwright/lib/projectSupport'
-import { executorInputPath } from '@e2e/playwright/lib/testPaths'
+import {
+  executorInputPath,
+  testsInputPath,
+} from '@e2e/playwright/lib/testPaths'
 import { PLAYWRIGHT_TEST_SCOPE_KEY } from '@e2e/playwright/lib/appSetup'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import {
@@ -29,6 +32,7 @@ test(
   async ({ folderSetupFn, fs, homePage, toolbar, page, fileTree }) => {
     const projectName = 'text-files'
     const encoder = new TextEncoder()
+    const csvRow = 'Bracket,2,Standard hardware for the base plate assembly\n'
     const { dir } = await folderSetupFn(async (dir) => {
       const projectPath = await fs.join(dir, projectName)
       await fs.mkdir(projectPath, { recursive: true })
@@ -50,7 +54,14 @@ test(
       )
       await fs.writeFile(
         await fs.join(projectPath, 'large.csv'),
-        new Uint8Array(MAX_EDITOR_TEXT_FILE_BYTES + 1).fill(97)
+        encoder.encode(
+          'part,quantity,notes\n' +
+            csvRow.repeat(Math.ceil(MAX_EDITOR_TEXT_FILE_BYTES / csvRow.length))
+        )
+      )
+      await fs.writeFile(
+        await fs.join(projectPath, 'sample.step'),
+        Uint8Array.from(await nodeFsP.readFile(testsInputPath('cube.step')))
       )
     })
     await page.setBodyDimensions({ width: 1200, height: 800 })
@@ -91,10 +102,13 @@ test(
 
     await fileTree.openFile('large.csv')
     await expect(
-      page.getByText(
-        'This file is too large to show in the editor. Try asking Zookeeper to read it.'
-      )
+      page.getByText('This file is large and may slow down the editor.', {
+        exact: false,
+      })
     ).toBeVisible()
+    await expect(textEditor).not.toBeVisible()
+    await page.getByRole('button', { name: 'Open anyway', exact: true }).click()
+    await expect(textEditor).toContainText('part,quantity,notes')
 
     await fileTree.openFile('config')
     await expect(textEditor).toHaveText('No extension')
@@ -106,6 +120,13 @@ test(
     ).toHaveAttribute('aria-selected', 'true')
     await tree.press('Enter')
     await expect(textEditor).toHaveText('No extension')
+
+    await fileTree.openFile('sample.step')
+    await expect(textEditor).toContainText('ISO-10303-21;')
+    await page
+      .locator('#code-pane')
+      .getByRole('button', { name: 'Import in current file', exact: true })
+      .click({ trial: true })
 
     await fileTree.openFile('main.kcl')
     await expect(page.locator('.cm-content[data-language="kcl"]')).toBeVisible()

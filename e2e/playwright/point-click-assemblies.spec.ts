@@ -581,10 +581,11 @@ test.describe(
             })
           ).toBeVisible()
           await expect(
-            page.getByText('This file is too large to show in the editor.', {
-              exact: false,
+            page.locator('#code-pane').getByRole('button', {
+              name: 'Open anyway',
+              exact: true,
             })
-          ).not.toBeVisible()
+          ).toBeVisible()
           await insertPartIntoAssembly(
             'cube.step',
             'cube',

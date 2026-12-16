@@ -164,6 +164,32 @@ describe('text file detection', () => {
       text,
     })
   })
+
+  it('allows an oversized file after confirmation while it stays selected', async () => {
+    const path = '/proj/large.csv'
+    const text = 'a'.repeat(TEN_MIB + 1)
+    mocks.stat.mockResolvedValue({ size: text.length })
+    mocks.readFile.mockResolvedValue(text)
+
+    await mod.openActiveTextFile(fileOperations, path, { allowOversized: true })
+    expect(mod.activeTextFileSignal.value).toMatchObject({
+      status: 'ready',
+      text,
+    })
+
+    await mod.openActiveTextFile(fileOperations, path)
+    expect(mod.activeTextFileSignal.value).toMatchObject({
+      status: 'ready',
+      text,
+    })
+
+    await mod.openActiveTextFile(fileOperations, '/proj/other.csv')
+    await mod.openActiveTextFile(fileOperations, path)
+    expect(mod.activeTextFileSignal.value).toMatchObject({
+      status: 'too-large',
+    })
+    expect(mocks.readFile).toHaveBeenCalledTimes(2)
+  })
 })
 
 describe('openActiveTextFile', () => {
