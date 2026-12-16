@@ -1,0 +1,24 @@
+{
+  "title": "Install the crankshaft",
+  "blocks": [
+    {
+      "text": "Bring the long journal through the bronze bush. Keep the short, offset crankpin facing the open side of the frame. Scrub the insertion to see where the web stops."
+    },
+    {
+      "scene": {
+        "parts": [
+          "crankcase.kcl",
+          "main-bearing.kcl",
+          {
+            "part": "crankshaft.kcl",
+            "from": [0, -36, 0]
+          }
+        ],
+        "camera": [1, -2, 0.85]
+      }
+    },
+    {
+      "text": "The offset pin stays accessible for the large eye of the connecting rod."
+    }
+  ]
+}
