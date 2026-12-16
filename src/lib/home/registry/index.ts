@@ -87,6 +87,16 @@ const homeAreas: AreaContribution[] = [
             libraries
           ),
   },
+  {
+    id: 'home.composer',
+    scope: 'global',
+    label: 'Zookeeper Home',
+    icon: 'elephant',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/home/GlobalContent'))
+        .ComposerPlaceholder,
+    })),
+  },
   ...widgets,
 ]
 
@@ -108,7 +118,7 @@ export default withProjectShellFeature(
             direction: 'vertical',
             sizes: [70, 30],
             children: [
-              area('home.libraries', 'global'),
+              area('home.composer', 'global'),
               {
                 kind: 'split',
                 id: 'widgets',
