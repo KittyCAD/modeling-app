@@ -30,7 +30,7 @@ export enum ColorType {
   hex = 'HEX',
 }
 
-const hexRegex = /(^|\b)(#[0-9a-f]{3,9})(\b|$)/i
+const hexRegex = /^(["']?)(#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8}))\1$/i
 
 function discoverColorsInKCL(
   syntaxTree: Tree,
@@ -111,12 +111,11 @@ function discoverColorsInKCL(
 }
 
 export function parseColorLiteral(colorLiteral: string): ColorData | null {
-  const literal = colorLiteral.replace(/"/g, '').replace(/'/g, '')
-  const match = hexRegex.exec(literal)
+  const match = hexRegex.exec(colorLiteral)
   if (!match) {
     return null
   }
-  const [color, alpha] = toFullHex(literal)
+  const [color, alpha] = toFullHex(match[2])
 
   return {
     colorType: ColorType.hex,
