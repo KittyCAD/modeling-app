@@ -118,8 +118,12 @@ export function DfmArea({ source, unavailable }: Props) {
     try {
       await source?.focus(row.faceIds)
     } catch {
-      if (!active.current?.signal.aborted && focusRequest.current === request)
-        setFocusError('The selected faces could not be highlighted.')
+      if (!active.current?.signal.aborted && focusRequest.current === request) {
+        setFocus(undefined)
+        setFocusError(
+          'Could not highlight these faces. Finish any open modeling dialog and try again.'
+        )
+      }
     }
   }
 

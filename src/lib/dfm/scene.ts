@@ -131,7 +131,10 @@ export function sceneFocus(
   return {
     focus: (faces: readonly string[]) =>
       schedule(async () => {
-        if (!isCurrent() || !canSelect()) return
+        if (!isCurrent() || !canSelect())
+          return Promise.reject(
+            new Error('The modeling view cannot accept a face selection.')
+          )
         const reply = await select(
           faces.map((face_id) => ({ type: 'face', face_id }))
         )

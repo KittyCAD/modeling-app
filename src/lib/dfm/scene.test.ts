@@ -14,6 +14,7 @@ function sceneFixture() {
     sceneId: Symbol(),
     executionId: Symbol(),
   })
+  const dialogOpen = signal(false)
   const displayed = signal<readonly SceneSelection[]>([])
   let selected: string[] = []
   const send = vi.fn(async (cmd: ModelingCmd) => {
@@ -40,12 +41,12 @@ function sceneFixture() {
   })
   const scene = {
     isConnected: () => true,
-    selection: { model, displayed, dialogOpen: signal(false) },
+    selection: { model, displayed, dialogOpen },
     commands: {
       sendSceneCommand: ({ cmd }: { cmd: ModelingCmd }) => send(cmd),
     },
   } as unknown as ModelingSceneAccess
-  return { scene, model, displayed, send }
+  return { scene, model, displayed, send, dialogOpen }
 }
 
 test('clears report highlight when the report becomes stale on the displayed model', async () => {
@@ -124,4 +125,13 @@ test('keeps a report highlight owned by another pane', async () => {
     'select_get',
     'select_clear',
   ])
+})
+
+test('reports a blocked selection while a modeling dialog owns the viewport', async () => {
+  const { scene, dialogOpen, send } = sceneFixture()
+  dialogOpen.value = true
+  await expect(
+    sceneFocus(scene, () => true).focus(['report-face'])
+  ).rejects.toThrow('cannot accept')
+  expect(send).not.toHaveBeenCalled()
 })
