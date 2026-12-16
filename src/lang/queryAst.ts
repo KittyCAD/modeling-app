@@ -42,7 +42,7 @@ import {
   getConstraintType,
 } from '@src/lang/std/sketchcombos'
 import type { ToolTip } from '@src/lang/toolTips'
-import { findKwArg, isSketchBlock, topLevelRange } from '@src/lang/util'
+import { findKwArg, isSketchBlock } from '@src/lang/util'
 import type {
   ArrayExpression,
   Artifact,
@@ -793,22 +793,6 @@ export function isLinesParallelAndConstrained(
   }
 }
 
-export function artifactIsPlaneWithPaths(
-  selectionRanges: Selections,
-  artifactGraph: ArtifactGraph
-) {
-  if (selectionRanges.graphSelections.length === 0) return false
-  const first = selectionRanges.graphSelections[0]
-  const resolved = resolveToCodeRef(first, artifactGraph)
-  if (!resolved?.artifact) return false
-  const artifact = resolved.artifact
-  return (
-    artifact.type === 'plane' &&
-    'pathIds' in artifact &&
-    artifact.pathIds.length > 0
-  )
-}
-
 export function isSingleCursorInPipe(
   selectionRanges: Selections,
   ast: Program
@@ -823,81 +807,6 @@ export function isSingleCursorInPipe(
   if (!nodeTypes.includes('VariableDeclaration')) return false
   if (nodeTypes.includes('PipeExpression')) return true
   return false
-}
-
-export function findUsesOfTagInPipe(
-  ast: Program,
-  pathToNode: PathToNode,
-  wasmInstance: ModuleType
-): SourceRange[] {
-  const stdlibFunctionsThatTakeTagInputs = [
-    'segAng',
-    'segEndX',
-    'segEndY',
-    'segLen',
-  ]
-  const nodeMeta = getNodeFromPath<CallExpressionKw>(
-    ast,
-    pathToNode,
-    wasmInstance,
-    ['CallExpressionKw']
-  )
-  if (err(nodeMeta)) {
-    console.error(nodeMeta)
-    return []
-  }
-  const node = nodeMeta.node
-  if (node.type !== 'CallExpressionKw') return []
-  // TODO: Handle all tags declared in a function, e.g.
-  // a function may declare extrude(length = 1, tag = $myShape, tagStart = $myShapeBase)
-  const args: Expr[] = node.arguments?.map((labeledArg) => labeledArg.arg) ?? []
-  const tagParam = args.find((arg) => arg?.type === 'TagDeclarator')
-  if (tagParam === undefined) {
-    return []
-  }
-  const tag = String(tagParam.value)
-
-  const varDec = getNodeFromPath<Node<VariableDeclaration>>(
-    ast,
-    pathToNode,
-    wasmInstance,
-    'VariableDeclaration'
-  )
-  if (err(varDec)) {
-    console.error(varDec)
-    return []
-  }
-  const dependentRanges: SourceRange[] = []
-
-  traverse(varDec.node, {
-    enter: (node) => {
-      if (
-        node.type !== 'CallExpressionKw' ||
-        !stdlibFunctionsThatTakeTagInputs.includes(node.callee.name.name)
-      )
-        return
-      // Get all the args
-      const args: Expr[] =
-        node.arguments?.map((labeledArg) => labeledArg.arg) ?? []
-      if (node.unlabeled !== null) {
-        args.push(node.unlabeled)
-      }
-      for (const tagArg of args) {
-        if (!('type' in tagArg)) {
-          continue
-        }
-        // TODO: COnsider removing this 'name' and see if anything breaks.
-        if (!(tagArg.type === 'TagDeclarator' || tagArg.type === 'Name')) return
-        const tagArgValue =
-          tagArg.type === 'TagDeclarator'
-            ? String(tagArg.value)
-            : tagArg.name.name
-        if (tagArgValue === tag)
-          dependentRanges.push(topLevelRange(node.start, node.end))
-      }
-    },
-  })
-  return dependentRanges
 }
 
 export function hasSketchPipeBeenExtruded(
@@ -1101,30 +1010,6 @@ export function isCallExprWithName(
   return false
 }
 
-export function doesSketchPipeNeedSplitting(
-  ast: Node<Program>,
-  pathToPipe: PathToNode,
-  wasmInstance: ModuleType
-): boolean | Error {
-  const varDec = getNodeFromPath<VariableDeclarator>(
-    ast,
-    pathToPipe,
-    wasmInstance,
-    'VariableDeclarator'
-  )
-  if (err(varDec)) return varDec
-  if (varDec.node.type !== 'VariableDeclarator') return new Error('Not a var')
-  const pipeExpression = varDec.node.init
-  if (pipeExpression.type !== 'PipeExpression') return false
-  const [firstPipe, secondPipe] = pipeExpression.body
-  if (!firstPipe || !secondPipe) return false
-  if (
-    isCallExprWithName(firstPipe, 'startSketchOn') &&
-    isCallExprWithName(secondPipe, 'startProfile')
-  )
-    return true
-  return false
-}
 /**
  * Given KCL, returns the settings annotation object if it exists.
  */
@@ -1152,63 +1037,6 @@ function pathToNodeKeys(pathToNode: PathToNode): (string | number)[] {
 
 export function stringifyPathToNode(pathToNode: PathToNode): string {
   return JSON.stringify(pathToNodeKeys(pathToNode))
-}
-
-/**
- * Updates PathToNodes to account for changes in body indices when variables are added/removed above
- * This is specifically for handling the common case where a user adds/removes variables above a node,
- * which changes the body index in the PathToNode
- * @param oldAst The AST before user edits
- * @param newAst The AST after user edits
- * @param pathToUpdate Array of PathToNodes that need to be updated
- * @returns updated PathToNode, or Error if any path couldn't be updated
- */
-export function updatePathToNodesAfterEdit(
-  oldAst: Node<Program>,
-  newAst: Node<Program>,
-  pathToUpdate: PathToNode,
-  wasmInstance: ModuleType
-): PathToNode | Error {
-  // First, let's find all topLevel the variable declarations in both ASTs
-  // and map their name to their body index
-  const oldVarDecls = new Map<string, number>()
-  const newVarDecls = new Map<string, number>()
-
-  const maxBodyLength = Math.max(oldAst.body.length, newAst.body.length)
-  for (let bodyIndex = 0; bodyIndex < maxBodyLength; bodyIndex++) {
-    const oldNode = oldAst.body[bodyIndex]
-    const newNode = newAst.body[bodyIndex]
-    if (oldNode?.type === 'VariableDeclaration') {
-      oldVarDecls.set(oldNode.declaration.id.name, bodyIndex)
-    }
-    if (newNode?.type === 'VariableDeclaration') {
-      newVarDecls.set(newNode.declaration.id.name, bodyIndex)
-    }
-  }
-
-  // For the path, get the variable name this path points to
-  const oldNodeResult = getNodeFromPath<VariableDeclaration>(
-    oldAst,
-    pathToUpdate,
-    wasmInstance,
-    'VariableDeclaration'
-  )
-  if (err(oldNodeResult)) return oldNodeResult
-  const oldNode = oldNodeResult.node
-  const varName = oldNode.declaration.id.name
-
-  // Find the old and new indices for this variable
-  const oldIndex = oldVarDecls.get(varName)
-  const newIndex = newVarDecls.get(varName)
-
-  if (oldIndex === undefined || newIndex === undefined) {
-    return new Error(`Could not find variable ${varName} in one of the ASTs`)
-  }
-
-  // Create a new path with the updated body index
-  const newPath = structuredClone(pathToUpdate)
-  newPath[1][0] = newIndex // Update the body index
-  return newPath
 }
 
 export const valueOrVariable = (variable: KclCommandValue) => {
@@ -2521,20 +2349,6 @@ export function findPipesWithImportAlias(
   }
 
   return pipes
-}
-
-export const getPathNormalisedForTruncatedAst = (
-  entryNodePath: PathToNode,
-  sketchNodePaths: PathToNode[]
-): PathToNode => {
-  const nodePathWithCorrectedIndexForTruncatedAst =
-    structuredClone(entryNodePath)
-  const minIndex = Math.min(
-    ...sketchNodePaths.map((path) => Number(path[1][0]))
-  )
-  nodePathWithCorrectedIndexForTruncatedAst[1][0] =
-    Number(nodePathWithCorrectedIndexForTruncatedAst[1][0]) - minIndex
-  return nodePathWithCorrectedIndexForTruncatedAst
 }
 
 /** returns all children of a given artifact, and sorts them DESC by start sourceRange

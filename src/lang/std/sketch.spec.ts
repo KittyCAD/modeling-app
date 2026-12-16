@@ -4,7 +4,6 @@ import { getNodeFromPath } from '@src/lang/queryAst'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import {
   addTagForSketchOnFace,
-  changeSketchArguments,
   getConstraintInfoKw,
   getXComponent,
   getYComponent,
@@ -105,47 +104,6 @@ describe('testing getXComponent', () => {
     result = getXComponent(270, 1)
     expect(result[0]).toBeCloseTo(0)
     expect(result[1]).toBe(-1)
-  })
-})
-
-describe('testing changeSketchArguments', () => {
-  const lineToChange = 'line(endAbsolute = [-1.59, -1.54])'
-  const lineAfterChange = 'line(endAbsolute = [2, 3])'
-  test('changeSketchArguments', async () => {
-    // Enable rotations #152
-    const genCode = (line: string) => `mySketch001 = startSketchOn(XY)
-  |> startProfile(at = [0, 0])
-  |> ${line}
-  |> line(endAbsolute = [0.46, -5.82])
-// |> rx(45)
-`
-    const code = genCode(lineToChange)
-    const expectedCode = genCode(lineAfterChange)
-    const ast = assertParse(code, instanceInThisFile)
-
-    const execState = await enginelessExecutor(ast, rustContextInThisFile)
-    const sourceStart = code.indexOf(lineToChange)
-    const changeSketchArgsRetVal = changeSketchArguments(
-      ast,
-      execState.variables,
-      {
-        type: 'sourceRange',
-        sourceRange: topLevelRange(
-          sourceStart,
-          sourceStart + lineToChange.length
-        ),
-      },
-      {
-        type: 'straight-segment',
-        from: [0, 0],
-        to: [2, 3],
-      },
-      instanceInThisFile
-    )
-    if (err(changeSketchArgsRetVal)) return changeSketchArgsRetVal
-    expect(recast(changeSketchArgsRetVal.modifiedAst, instanceInThisFile)).toBe(
-      expectedCode
-    )
   })
 })
 

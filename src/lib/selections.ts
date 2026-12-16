@@ -20,11 +20,9 @@ import {
   EXTRA_SEGMENT_HANDLE,
   SEGMENT_BLUE,
   SEGMENT_BODIES_PLUS_PROFILE_START,
-  getParentGroup,
 } from '@src/clientSideScene/sceneConstants'
 import type { SceneEntities } from '@src/clientSideScene/sceneEntities'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
-import { AXIS_GROUP, X_AXIS } from '@src/clientSideScene/sceneUtils'
 import { showSketchOnImportToast } from '@src/components/SketchOnImportToast'
 import type { KclManager } from '@src/lang/KclManager'
 import {
@@ -82,7 +80,6 @@ import {
   getSweepFromSuspectedSweepSurface,
   getWallCodeRef,
 } from '@src/lang/std/artifactGraph'
-import type { PathToNodeMap } from '@src/lang/util'
 import {
   findKwArg,
   isCursorInSketchCommandRange,
@@ -2049,88 +2046,6 @@ export async function getEventForQueryEntityTypeWithPoint(
   }
 }
 
-export function getEventForSegmentSelection(
-  obj: Object3D,
-  ast: Node<Program>,
-  artifactGraph: ArtifactGraph,
-  wasmInstance: ModuleType
-): ModelingMachineEvent | null {
-  const group = getParentGroup(obj, SEGMENT_BODIES_PLUS_PROFILE_START)
-  const axisGroup = getParentGroup(obj, [AXIS_GROUP])
-  if (!group && !axisGroup) return null
-  if (axisGroup?.userData.type === AXIS_GROUP) {
-    return {
-      type: 'Set selection',
-      data: {
-        selectionType: 'axisSelection',
-        selection: obj?.userData?.type === X_AXIS ? 'x-axis' : 'y-axis',
-      },
-    }
-  }
-  // id does not match up with the artifact graph when in sketch mode, because mock executions
-  // do not update the artifact graph, therefore we match up the pathToNode instead
-  // we can reliably use `type === 'segment'` since it's in sketch mode and we're concerned with segments
-  const segWithMatchingPathToNode__Id = [...artifactGraph].find((entry) => {
-    return (
-      entry[1].type === 'segment' &&
-      JSON.stringify(entry[1].codeRef.pathToNode) ===
-        JSON.stringify(group?.userData?.pathToNode)
-    )
-  })?.[0]
-
-  const id = segWithMatchingPathToNode__Id
-
-  if (!id && group) {
-    const node = getNodeFromPath<Expr>(
-      ast,
-      group.userData.pathToNode,
-      wasmInstance
-    )
-    if (err(node)) return null
-    return {
-      type: 'Set selection',
-      data: {
-        selectionType: 'singleCodeCursor',
-        selection: {
-          codeRef: {
-            range: topLevelRange(node.node.start, node.node.end),
-            pathToNode: group.userData.pathToNode,
-          },
-        },
-      },
-    }
-  }
-  if (!id || !group) return null
-  const artifact = artifactGraph.get(id)
-  if (!artifact) return null
-  const node = getNodeFromPath<Expr>(
-    ast,
-    group.userData.pathToNode,
-    wasmInstance
-  )
-  if (err(node)) return null
-  const entityRef = artifactToEntityRef(
-    artifact.type,
-    artifact.id,
-    artifact.type === 'segment'
-      ? (artifact as { pathId: string }).pathId
-      : undefined
-  )
-  return {
-    type: 'Set selection',
-    data: {
-      selectionType: 'singleCodeCursor',
-      selection: {
-        entityRef,
-        codeRef: {
-          pathToNode: group?.userData?.pathToNode,
-          range: [node.node.start, node.node.end, 0],
-        },
-      },
-    },
-  }
-}
-
 export function handleSelectionBatch({
   selections,
   artifactGraph,
@@ -3076,74 +2991,6 @@ export async function sendQueryEntityTypeWithPoint(
     videoRef,
     systemDeps.engineCommandManager
   )
-}
-
-export function updateSelections(
-  pathToNodeMap: PathToNodeMap,
-  prevSelectionRanges: Selections,
-  ast: Program | Error,
-  artifactGraph: ArtifactGraph,
-  wasmInstance: ModuleType
-): Selections | Error {
-  if (err(ast)) return ast
-
-  const newSelections = Object.entries(pathToNodeMap)
-    .map(([index, pathToNode]): Selection | undefined => {
-      const previousV2 = prevSelectionRanges.graphSelections[Number(index)]
-      const previousResolved =
-        previousV2 != null ? resolveToCodeRef(previousV2, artifactGraph) : null
-      const nodeMeta = getNodeFromPath<Expr>(ast, pathToNode, wasmInstance)
-      if (err(nodeMeta)) return undefined
-      const node = nodeMeta.node
-      let artifact: Artifact | null = null
-      let artifactId: string | undefined
-      for (const [id, a] of artifactGraph) {
-        if (previousResolved?.artifact?.type === a.type) {
-          const codeRefs = getCodeRefsByArtifactId(id, artifactGraph)
-          if (!codeRefs) continue
-          if (
-            JSON.stringify(codeRefs[0].pathToNode) ===
-            JSON.stringify(pathToNode)
-          ) {
-            artifact = a
-            artifactId = id
-            break
-          }
-        }
-      }
-      if (!artifact || artifactId == null) return undefined
-      const codeRef = {
-        range: topLevelRange(node.start, node.end),
-        pathToNode: pathToNode,
-      }
-      const pathId =
-        artifact.type === 'segment'
-          ? (artifact as { pathId: string }).pathId
-          : undefined
-      const entityRef = artifactToEntityRef(artifact.type, artifactId, pathId)
-      return { entityRef, codeRef }
-    })
-    .filter((x?: Selection) => x !== undefined)
-
-  const pathToNodeBasedSelections: Selection[] = []
-  for (const pathToNode of Object.values(pathToNodeMap)) {
-    const node = getNodeFromPath<Expr>(ast, pathToNode, wasmInstance)
-    if (err(node)) return node
-    pathToNodeBasedSelections.push({
-      codeRef: {
-        range: topLevelRange(node.node.start, node.node.end),
-        pathToNode: pathToNode,
-      },
-    })
-  }
-
-  return {
-    graphSelections:
-      newSelections.length >= pathToNodeBasedSelections.length
-        ? newSelections
-        : pathToNodeBasedSelections,
-    otherSelections: prevSelectionRanges.otherSelections,
-  }
 }
 
 const semanticEntityNames: {

@@ -1,7 +1,6 @@
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { trackSelectionModifiers } from '@src/lib/selectionModifiers'
-import { getResolvedTheme } from '@src/lib/theme'
 import { bindMachinePicking } from '@src/lib/kcl/machine/picking'
 import type { KeymapTree, KeymapScope } from '@src/registry/contracts/keymap'
 import { createToolbarCommands } from '@src/registry/extensions/commands/toolbarCommands'
@@ -254,12 +253,8 @@ export async function openMachineModelingOwner(
       () => stopSketchSubscription?.()
     )
     const stopTheme = scene.sceneInfra.themeChange.add(() => {
-      model.sceneEntitiesManager.updateSegmentBaseColor(
-        getResolvedTheme(scene.sceneInfra.theme)
-      )
       const current = sketchSnapshot.peek()?.context
       if (current) refreshSketchSolveScale(current)
-      scene.sceneInfra.resumeRendering()
     })
     rollback.push(stopTheme)
     const done = (event: Event) =>

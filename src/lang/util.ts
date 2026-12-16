@@ -1,7 +1,6 @@
 import type { KCLNode } from '@src/lang/queryAst'
 import { filterArtifacts, getFaceCodeRef } from '@src/lang/std/artifactGraph'
 import type {
-  ArrayExpression,
   ArtifactGraph,
   BinaryExpression,
   CallExpressionKw,
@@ -14,7 +13,6 @@ import type {
 import { isArray, isOverlap } from '@src/lib/utils'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 
-import type { Point3d } from '@rust/kcl-lib/bindings/ModelingCmd'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
 
@@ -69,32 +67,6 @@ export function updatePathToNodePostExprInjection(
   const clone = structuredClone(pathToNode)
   clone[1][0] = bodyIndex + 1
   return clone
-}
-
-export function updateSketchDetailsNodePaths({
-  sketchEntryNodePath,
-  sketchNodePaths,
-  planeNodePath,
-  exprInsertIndex,
-}: {
-  sketchEntryNodePath: PathToNode
-  sketchNodePaths: Array<PathToNode>
-  planeNodePath: PathToNode
-  exprInsertIndex: number
-}) {
-  return {
-    updatedSketchEntryNodePath: updatePathToNodePostExprInjection(
-      sketchEntryNodePath,
-      exprInsertIndex
-    ),
-    updatedSketchNodePaths: sketchNodePaths.map((path) =>
-      updatePathToNodePostExprInjection(path, exprInsertIndex)
-    ),
-    updatedPlaneNodePath: updatePathToNodePostExprInjection(
-      planeNodePath,
-      exprInsertIndex
-    ),
-  }
 }
 
 export function isCursorInSketchCommandRange(
@@ -157,14 +129,6 @@ export function isSketchBlock(expr: KCLNode): expr is Node<CallExpressionKw> & {
     case 'sketch':
       return true
   }
-}
-
-export function isCallExpressionKw(e: any): e is CallExpressionKw {
-  return e && e.type === 'CallExpressionKw'
-}
-
-export function isArrayExpression(e: any): e is ArrayExpression {
-  return e && e.type === 'ArrayExpression'
 }
 
 export function isLiteral(e: any): e is Literal {
@@ -246,14 +210,6 @@ export function isLiteralValueNumber(
     'suffix' in e &&
     typeof e.suffix === 'string'
   )
-}
-
-export function crossProduct(a: Point3d, b: Point3d): Point3d {
-  return {
-    x: a.y * b.z - a.z * b.y,
-    y: a.z * b.x - a.x * b.z,
-    z: a.x * b.y - a.y * b.x,
-  }
 }
 
 export type Coords2d = [number, number]

@@ -32,7 +32,6 @@ vi.mock('@src/hooks/useModelingContext', () => ({
     state: { matches: (mode: unknown) => mode === mocks.mode },
     context: {
       mouseState: { type: 'idle' },
-      segmentOverlays: {},
       sketchSolveToolName: null,
     },
     send: vi.fn(),

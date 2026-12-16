@@ -1,6 +1,4 @@
-import type { BodyItem } from '@rust/kcl-lib/bindings/BodyItem'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
-import type { NonCodeMeta } from '@rust/kcl-lib/bindings/NonCodeMeta'
 
 import {
   createArrayExpression,
@@ -14,7 +12,6 @@ import {
   createLocalName,
   createMemberExpression,
   createPipeExpression,
-  createUnaryExpression,
   createVariableDeclaration,
   findUniqueName,
 } from '@src/lang/create'
@@ -26,14 +23,12 @@ import {
   getSketchSegmentName,
   getVariableExprsFromSelection,
   getSketchVariableNameFromNodePath,
-  isCallExprWithName,
   isNodeSafeToReplace,
   isNodeSafeToReplacePath,
   stringifyPathToNode,
   valueOrVariable,
 } from '@src/lang/queryAst'
 import { ARG_INDEX_FIELD, LABELED_ARG_FIELD } from '@src/lang/queryAstConstants'
-import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import type { SimplifiedArgDetails } from '@src/lang/std/stdTypes'
 import type { PathToNodeMap } from '@src/lang/util'
 import type {
@@ -47,15 +42,9 @@ import type {
   PipeExpression,
   Program,
   SourceRange,
-  VariableDeclaration,
-  VariableDeclarator,
   VariableMap,
 } from '@src/lang/wasm'
-import {
-  baseUnitToNumericSuffix,
-  isPathToNodeNumber,
-  parse,
-} from '@src/lang/wasm'
+import { baseUnitToNumericSuffix } from '@src/lang/wasm'
 import type {
   KclCommandValue,
   KclExpression,
@@ -65,7 +54,6 @@ import {
   DEFAULT_LENGTH_UNIT_CONVERSION_DECIMAL_PLACES,
   KCL_DEFAULT_CONSTANT_PREFIXES,
 } from '@src/lib/constants'
-import type { DefaultPlaneStr } from '@src/lib/planes'
 
 import { ARG_AT } from '@src/lang/constants'
 import {
@@ -73,114 +61,17 @@ import {
   getSketchBlockForArtifact,
 } from '@src/lang/std/artifactGraph'
 import {
-  type addTagForSketchOnFace as AddTagForSketchOnFaceFn,
-  type getConstraintInfoKw as GetConstraintInfoKwFn,
-} from '@src/lang/std/sketch'
-import {
   type removeSingleConstraint as RemoveSingleConstraintFn,
   type transformAstSketchLines as TransformAstSketchLinesFn,
 } from '@src/lang/std/sketchcombos'
-import { type Coords2d, isLiteralArrayOrStatic } from '@src/lang/util'
+import { isLiteralArrayOrStatic } from '@src/lang/util'
 import { err, trap } from '@src/lib/trap'
-import { isArray, isOverlap, roundOff } from '@src/lib/utils'
+import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type {
   EngineRegionSelection,
-  ExtrudeFacePlane,
   Selections,
 } from '@src/machines/modelingSharedTypes'
-
-export function startSketchOnDefault(
-  node: Node<Program>,
-  axis: DefaultPlaneStr,
-  wasmInstance: ModuleType,
-  name = ''
-): { modifiedAst: Node<Program>; id: string; pathToNode: PathToNode } {
-  const _node = { ...node }
-  const _name =
-    name || findUniqueName(node, KCL_DEFAULT_CONSTANT_PREFIXES.SKETCH)
-
-  const startSketchOn = createCallExpressionStdLibKw(
-    'startSketchOn',
-    createLiteral(axis, wasmInstance),
-    []
-  )
-
-  const variableDeclaration = createVariableDeclaration(_name, startSketchOn)
-  _node.body = [...node.body, variableDeclaration]
-  const sketchIndex = _node.body.length - 1
-
-  let pathToNode: PathToNode = [
-    ['body', ''],
-    [sketchIndex, 'index'],
-    ['declaration', 'VariableDeclaration'],
-    ['init', 'VariableDeclarator'],
-  ]
-
-  return {
-    modifiedAst: _node,
-    id: _name,
-    pathToNode,
-  }
-}
-
-export function insertNewStartProfileAt(
-  node: Node<Program>,
-  sketchNodePaths: PathToNode[],
-  planeNodePath: PathToNode,
-  at: Coords2d,
-  insertType: 'start' | 'end' = 'end',
-  wasmInstance: ModuleType
-):
-  | {
-      modifiedAst: Node<Program>
-      updatedSketchNodePaths: PathToNode[]
-      updatedEntryNodePath: PathToNode
-    }
-  | Error {
-  const varDec = getNodeFromPath<VariableDeclarator>(
-    node,
-    planeNodePath,
-    wasmInstance,
-    'VariableDeclarator'
-  )
-  if (err(varDec)) return varDec
-  if (varDec.node.type !== 'VariableDeclarator') return new Error('not a var')
-
-  const newExpression = createVariableDeclaration(
-    findUniqueName(node, 'profile'),
-    createCallExpressionStdLibKw(
-      'startProfile',
-      createLocalName(varDec.node.id.name),
-      [
-        createLabeledArg(
-          ARG_AT,
-          createArrayExpression([
-            createLiteral(roundOff(at[0]), wasmInstance),
-            createLiteral(roundOff(at[1]), wasmInstance),
-          ])
-        ),
-      ]
-    )
-  )
-  const insertIndex = getInsertIndex(sketchNodePaths, planeNodePath, insertType)
-
-  const _node = structuredClone(node)
-  // TODO the rest of this function will not be robust to work for sketches defined within a function declaration
-  _node.body.splice(insertIndex, 0, newExpression)
-
-  const { updatedEntryNodePath, updatedSketchNodePaths } =
-    updateSketchNodePathsWithInsertIndex({
-      insertIndex,
-      insertType,
-      sketchNodePaths,
-    })
-  return {
-    modifiedAst: _node,
-    updatedSketchNodePaths,
-    updatedEntryNodePath,
-  }
-}
 
 export function addSketchTo(
   node: Node<Program>,
@@ -274,27 +165,6 @@ export function mutateKwArg(
 }
 
 /**
-Set the keyword argument to the given value.
-Returns true if it overwrote an existing argument.
-Returns false if no argument with the label existed before.
-*/
-export function mutateKwArgOnly(
-  label: string,
-  node: CallExpressionKw,
-  val: Expr
-): boolean {
-  for (let i = 0; i < node.arguments.length; i++) {
-    const arg = node.arguments[i]
-    if (arg.label?.name === label) {
-      node.arguments[i].arg = val
-      return true
-    }
-  }
-  node.arguments.push(createLabeledArg(label, val))
-  return false
-}
-
-/**
 Mutates the given node by removing the labeled arguments.
 */
 export function removeKwArgs(labels: string[], node: CallExpressionKw) {
@@ -304,113 +174,6 @@ export function removeKwArgs(labels: string[], node: CallExpressionKw) {
       continue
     }
     node.arguments.splice(i, 1)
-  }
-}
-
-export function sketchOnExtrudedFace(
-  node: Node<Program>,
-  sketchPathToNode: PathToNode,
-  extrudePathToNode: PathToNode,
-  addTagForSketchOnFace: typeof AddTagForSketchOnFaceFn,
-  wasmInstance: ModuleType,
-  info: ExtrudeFacePlane['faceInfo'] = { type: 'wall' }
-): { modifiedAst: Node<Program>; pathToNode: PathToNode } | Error {
-  let _node = { ...node }
-  const newSketchName = findUniqueName(
-    node,
-    KCL_DEFAULT_CONSTANT_PREFIXES.SKETCH
-  )
-  const _node1 = getNodeFromPath<VariableDeclarator>(
-    _node,
-    sketchPathToNode,
-    wasmInstance,
-    'VariableDeclarator',
-    true
-  )
-  if (err(_node1)) return _node1
-  const { node: oldSketchNode } = _node1
-
-  const oldSketchName = oldSketchNode.id.name
-  const _node2 = getNodeFromPath<CallExpressionKw>(
-    _node,
-    sketchPathToNode,
-    wasmInstance,
-    ['CallExpressionKw']
-  )
-  if (err(_node2)) return _node2
-  const { node: expression } = _node2
-
-  const _node3 = getNodeFromPath<VariableDeclarator>(
-    _node,
-    extrudePathToNode,
-    wasmInstance,
-    'VariableDeclarator'
-  )
-  if (err(_node3)) return _node3
-  const { node: extrudeVarDec } = _node3
-  const extrudeName = extrudeVarDec.id?.name
-
-  let _tag
-  if (info.type !== 'cap') {
-    const __tag = addTagForSketchOnFace(
-      {
-        pathToNode: sketchPathToNode,
-        node: _node,
-        wasmInstance,
-      },
-      expression.callee.name.name,
-      info.type === 'edgeCut' ? info : null,
-      wasmInstance
-    )
-    if (err(__tag)) return __tag
-    const { modifiedAst, tag } = __tag
-    _tag = createLocalName(tag)
-    _node = modifiedAst
-  } else {
-    const capCall = getNodeFromPath<CallExpressionKw>(
-      _node,
-      extrudePathToNode,
-      wasmInstance,
-      ['CallExpressionKw']
-    )
-    const capTagLabel = info.subType === 'end' ? 'tagEnd' : 'tagStart'
-    const existingCapTag = err(capCall)
-      ? undefined
-      : capCall.node.arguments.find(
-          (argument) => argument.label?.name === capTagLabel
-        )?.arg
-    _tag =
-      existingCapTag?.type === 'TagDeclarator'
-        ? createLocalName(existingCapTag.value)
-        : createLiteral(info.subType.toUpperCase(), wasmInstance)
-  }
-  const newSketch = createVariableDeclaration(
-    newSketchName,
-    createCallExpressionStdLibKw(
-      'startSketchOn',
-      createLocalName(extrudeName ? extrudeName : oldSketchName),
-      [createLabeledArg('face', _tag)]
-    ),
-    undefined,
-    'const'
-  )
-
-  const expressionIndex = Math.max(
-    sketchPathToNode[1][0] as number,
-    extrudePathToNode[1][0] as number,
-    node.body.length - 1
-  )
-  _node.body.splice(expressionIndex + 1, 0, newSketch)
-  const newpathToNode: PathToNode = [
-    ['body', ''],
-    [expressionIndex + 1, 'index'],
-    ['declaration', 'VariableDeclaration'],
-    ['init', 'VariableDeclarator'],
-  ]
-
-  return {
-    modifiedAst: _node,
-    pathToNode: newpathToNode,
   }
 }
 
@@ -479,66 +242,6 @@ export function insertNamedConstant({
     newExpression.variableDeclarationAst
   )
   return ast
-}
-
-/**
- * Modify the AST to create a new sketch using the variable declaration
- * of an offset plane. The new sketch just has to come after the offset
- * plane declaration.
- */
-export function sketchOnOffsetPlane(
-  node: Node<Program>,
-  offsetPathToNode: PathToNode,
-  negated: boolean = false,
-  wasmInstance: ModuleType
-) {
-  let _node = { ...node }
-
-  // Find the offset plane declaration
-  const offsetPlaneDeclarator = getNodeFromPath<VariableDeclarator>(
-    _node,
-    offsetPathToNode,
-    wasmInstance,
-    'VariableDeclarator',
-    true
-  )
-  if (err(offsetPlaneDeclarator)) return offsetPlaneDeclarator
-  const { node: offsetPlaneNode } = offsetPlaneDeclarator
-  const offsetPlaneName = offsetPlaneNode.id.name
-
-  // Create the plane argument - either the plane name or negated plane name
-  const planeArgument = negated
-    ? createUnaryExpression(createLocalName(offsetPlaneName), '-')
-    : createLocalName(offsetPlaneName)
-
-  // Create a new sketch declaration
-  const newSketchName = findUniqueName(
-    node,
-    KCL_DEFAULT_CONSTANT_PREFIXES.SKETCH
-  )
-  const newSketch = createVariableDeclaration(
-    newSketchName,
-    createCallExpressionStdLibKw('startSketchOn', planeArgument, []),
-    undefined,
-    'const'
-  )
-
-  // Decide where to insert the new sketch declaration
-  const offsetIndex = offsetPathToNode[1][0]
-
-  if (!isPathToNodeNumber(offsetIndex)) {
-    return new Error('Expected offsetIndex to be a number')
-  }
-  // and insert it
-  _node.body.splice(offsetIndex + 1, 0, newSketch)
-  const newPathToNode = structuredClone(offsetPathToNode)
-  newPathToNode[1][0] = offsetIndex + 1
-
-  // Return the modified AST and the path to the new sketch declaration
-  return {
-    modifiedAst: _node,
-    pathToNode: newPathToNode,
-  }
 }
 
 export function splitPathAtLastIndex(pathToNode: PathToNode): {
@@ -650,98 +353,6 @@ export function moveValueIntoNewVariable(
     createVariableDeclaration(variableName, value)
   )
   return { modifiedAst: _node, pathToReplacedNode: pathToReplaced }
-}
-
-/**
- * Deletes a segment from a pipe expression, if the segment has a tag that other segments use, it will remove that value and replace it with the equivalent literal
- * @param dependentRanges - The ranges of the segments that are dependent on the segment being deleted, this is usually the output of `findUsesOfTagInPipe`
- */
-export function deleteSegmentOrProfileFromPipeExpression(
-  dependentRanges: SourceRange[],
-  modifiedAst: Node<Program>,
-  memVars: VariableMap,
-  code: string,
-  pathToNodes: PathToNode[],
-  getConstraintInfoKw: typeof GetConstraintInfoKwFn,
-  removeSingleConstraint: typeof RemoveSingleConstraintFn,
-  transformAstSketchLines: typeof TransformAstSketchLinesFn,
-  wasmInstance: ModuleType
-): Node<Program> | Error {
-  let _modifiedAst = structuredClone(modifiedAst)
-
-  dependentRanges.forEach((range) => {
-    const path = getNodePathFromSourceRange(_modifiedAst, range)
-
-    const callExp = getNodeFromPath<Node<CallExpressionKw>>(
-      _modifiedAst,
-      path,
-      wasmInstance,
-      ['CallExpressionKw'],
-      true
-    )
-    if (err(callExp)) return callExp
-
-    const constraintInfo = getConstraintInfoKw(callExp.node, code, path).find(
-      ({ sourceRange }) => isOverlap(sourceRange, range)
-    )
-    if (!constraintInfo) return
-
-    if (!constraintInfo.argPosition) return
-    const transform = removeSingleConstraintInfo(
-      callExp.shallowPath,
-      constraintInfo.argPosition,
-      _modifiedAst,
-      memVars,
-      removeSingleConstraint,
-      transformAstSketchLines,
-      wasmInstance
-    )
-    if (!transform) return
-    _modifiedAst = transform.modifiedAst
-  })
-
-  for (const pathToNode of pathToNodes) {
-    const expr = getNodeFromPath<PipeExpression | CallExpressionKw>(
-      _modifiedAst,
-      pathToNode,
-      wasmInstance,
-      'PipeExpression'
-    )
-    if (err(expr)) {
-      return expr
-    }
-
-    if (expr.node.type === 'CallExpressionKw') {
-      const topLevelDeleteResult = deleteTopLevelStatement(
-        _modifiedAst,
-        pathToNode
-      )
-      if (topLevelDeleteResult instanceof Error) {
-        return topLevelDeleteResult
-      }
-    } else {
-      const pipeInPathIndex = pathToNode.findIndex(
-        ([_, desc]) => desc === 'PipeExpression'
-      )
-      const segmentIndexInPipe = pathToNode[pipeInPathIndex + 1]
-      expr.node.body.splice(segmentIndexInPipe[0] as number, 1) // Note that this mutates _modifiedAst
-      if (!expr.node.body.length) {
-        // this pipe is empty now, it should be deleted
-        const topLevelDeleteResult = deleteTopLevelStatement(
-          _modifiedAst,
-          pathToNode
-        )
-        if (topLevelDeleteResult instanceof Error) {
-          return topLevelDeleteResult
-        }
-      }
-
-      // Move up to the next segment.
-      segmentIndexInPipe[0] = Math.max((segmentIndexInPipe[0] as number) - 1, 0)
-    }
-  }
-
-  return _modifiedAst
 }
 
 /**
@@ -884,199 +495,6 @@ export function removeSingleConstraintInfo(
   })
   if (err(retval)) return false
   return retval
-}
-
-export function getInsertIndex(
-  sketchNodePaths: PathToNode[],
-  planeNodePath: PathToNode,
-  insertType: 'start' | 'end'
-) {
-  let minIndex = 0
-  let maxIndex = 0
-  for (const path of sketchNodePaths) {
-    const index = Number(path[1][0])
-    if (index < minIndex) minIndex = index
-    if (index > maxIndex) maxIndex = index
-  }
-
-  const insertIndex = !sketchNodePaths.length
-    ? Number(planeNodePath[1][0]) + 1
-    : insertType === 'start'
-      ? minIndex
-      : maxIndex + 1
-  return insertIndex
-}
-
-export function updateSketchNodePathsWithInsertIndex({
-  insertIndex,
-  insertType,
-  sketchNodePaths,
-}: {
-  insertIndex: number
-  insertType: 'start' | 'end'
-  sketchNodePaths: PathToNode[]
-}): {
-  updatedEntryNodePath: PathToNode
-  updatedSketchNodePaths: PathToNode[]
-} {
-  // TODO the rest of this function will not be robust to work for sketches defined within a function declaration
-  const newExpressionPathToNode: PathToNode = [
-    ['body', ''],
-    [insertIndex, 'index'],
-    ['declaration', 'VariableDeclaration'],
-    ['init', 'VariableDeclarator'],
-  ]
-  let updatedSketchNodePaths = structuredClone(sketchNodePaths)
-  if (insertType === 'start') {
-    updatedSketchNodePaths = updatedSketchNodePaths.map((path) => {
-      path[1][0] = Number(path[1][0]) + 1
-      return path
-    })
-    updatedSketchNodePaths.unshift(newExpressionPathToNode)
-  } else {
-    updatedSketchNodePaths.push(newExpressionPathToNode)
-  }
-  return {
-    updatedSketchNodePaths,
-    updatedEntryNodePath: newExpressionPathToNode,
-  }
-}
-
-/**
- *
- * Split the following pipe expression into
- * ```ts
- * part001 = startSketchOn(XZ)
-  |> startProfile(at = [1, 2])
-  |> line(end = [3, 4])
-  |> line(end = [5, 6])
-  |> close()
-extrude001 = extrude(part001, length = 5)
-```
-into
-```ts
-sketch001 = startSketchOn(XZ)
-part001 = startProfile(sketch001, at = [1, 2])
-  |> line(end = [3, 4])
-  |> line(end = [5, 6])
-  |> close()
-extrude001 = extrude(part001, length = 5)
-```
-Notice that the `startSketchOn` is what gets the new variable name, this is so part001 still has the same data as before
-making it safe for later code that uses part001 (the extrude in this example)
- *
- */
-export function splitPipedProfile(
-  ast: Node<Program>,
-  pathToPipe: PathToNode,
-  wasmInstance: ModuleType
-):
-  | {
-      modifiedAst: Node<Program>
-      pathToProfile: PathToNode
-      pathToPlane: PathToNode
-    }
-  | Error {
-  const _ast = structuredClone(ast)
-  const varDec = getNodeFromPath<Node<VariableDeclaration>>(
-    _ast,
-    pathToPipe,
-    wasmInstance,
-    'VariableDeclaration'
-  )
-  if (err(varDec)) return varDec
-  if (
-    varDec.node.type !== 'VariableDeclaration' ||
-    varDec.node.declaration.init.type !== 'PipeExpression'
-  ) {
-    return new Error('pathToNode does not point to pipe')
-  }
-  const init = varDec.node.declaration.init
-  const firstCall = init.body[0]
-  if (!isCallExprWithName(firstCall, 'startSketchOn'))
-    return new Error('First call is not startSketchOn')
-  const secondCall = init.body[1]
-  if (!isCallExprWithName(secondCall, 'startProfile'))
-    return new Error('Second call is not startProfileAt')
-
-  const varName = varDec.node.declaration.id.name
-  const newVarName = findUniqueName(_ast, 'sketch')
-  // const secondCallArgs = structuredClone(secondCall.arguments)
-  // secondCallArgs[1] = createLocalName(newVarName)
-  secondCall.unlabeled = createLocalName(newVarName)
-  const startSketchOnBrokenIntoNewVarDec = structuredClone(varDec.node)
-  const profileBrokenIntoItsOwnVar = structuredClone(varDec.node)
-  if (
-    startSketchOnBrokenIntoNewVarDec.declaration.init.type !== 'PipeExpression'
-  ) {
-    return new Error('clonedVarDec1 is not a PipeExpression')
-  }
-  varDec.node.declaration.init =
-    startSketchOnBrokenIntoNewVarDec.declaration.init.body[0]
-  varDec.node.declaration.id.name = newVarName
-  if (profileBrokenIntoItsOwnVar.declaration.init.type !== 'PipeExpression') {
-    return new Error('clonedVarDec2 is not a PipeExpression')
-  }
-  profileBrokenIntoItsOwnVar.declaration.init.body =
-    profileBrokenIntoItsOwnVar.declaration.init.body.slice(1)
-  if (
-    !(
-      profileBrokenIntoItsOwnVar.declaration.init.body[0].type ===
-        'CallExpressionKw' &&
-      profileBrokenIntoItsOwnVar.declaration.init.body[0].callee.name.name ===
-        'startProfile'
-    )
-  ) {
-    return new Error('problem breaking pipe, expect startProfileAt to be first')
-  }
-  profileBrokenIntoItsOwnVar.declaration.init.body[0].unlabeled =
-    createLocalName(newVarName)
-  profileBrokenIntoItsOwnVar.declaration.id.name = varName
-  profileBrokenIntoItsOwnVar.preComments = [] // we'll duplicate the comments since the new variable will have it to
-
-  // new pipe has one less from the start, so need to decrement comments for them to remain in the same place
-  if (profileBrokenIntoItsOwnVar.declaration.init?.nonCodeMeta?.nonCodeNodes) {
-    let decrementedNonCodeMeta: NonCodeMeta['nonCodeNodes'] = {}
-    decrementedNonCodeMeta =
-      Object.entries(
-        profileBrokenIntoItsOwnVar.declaration.init?.nonCodeMeta?.nonCodeNodes
-      ).reduce((acc, [key, value]) => {
-        acc[Number(key) - 1] = value
-        return acc
-      }, decrementedNonCodeMeta) || {}
-    profileBrokenIntoItsOwnVar.declaration.init.nonCodeMeta.nonCodeNodes =
-      decrementedNonCodeMeta
-  }
-
-  const index = getBodyIndex(pathToPipe)
-  if (err(index)) return index
-  _ast.body.splice(index + 1, 0, profileBrokenIntoItsOwnVar)
-  const pathToPlane = structuredClone(pathToPipe)
-  const pathToProfile = structuredClone(pathToPipe)
-  pathToProfile[1][0] = index + 1
-
-  return {
-    modifiedAst: _ast,
-    pathToProfile,
-    pathToPlane,
-  }
-}
-
-export function buildSnippetParser(wasmInstance: ModuleType) {
-  return function createNodeFromExprSnippet(
-    strings: TemplateStringsArray,
-    ...expressions: any[]
-  ): Node<BodyItem> | Error {
-    const code = strings.reduce(
-      (acc, str, i) => acc + str + (expressions[i] || ''),
-      ''
-    )
-    let program = parse(code, wasmInstance)
-    if (err(program)) return program
-    const node = program.program?.body[0]
-    if (!node) return new Error('No node found')
-    return node
-  }
 }
 
 export function insertVariableAndOffsetPathToNode(

@@ -65,10 +65,7 @@ import { hasProperty } from '@src/lib/utils'
 import type { CommandBarContext } from '@src/machines/commandBarMachine'
 import type { modelingMachine } from '@src/machines/modelingMachine'
 import type { Selections } from '@src/machines/modelingSharedTypes'
-import type {
-  ModelingMachineContext,
-  SketchTool,
-} from '@src/machines/modelingSharedTypes'
+import type { ModelingMachineContext } from '@src/machines/modelingSharedTypes'
 
 import { getNextAvailableDatumName } from '@src/lang/modifyAst/gdt'
 import type { StdLibModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandStdLibTypes'
@@ -256,9 +253,6 @@ export type ModelingCommandSchema = {
   }
   Make: {
     machine: components['schemas']['MachineInfoResponse']
-  }
-  'change tool': {
-    tool: SketchTool
   }
   'Constrain length': {
     selection: Selections

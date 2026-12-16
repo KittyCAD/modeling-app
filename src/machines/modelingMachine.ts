@@ -15,11 +15,9 @@ import type {
   MouseState,
   OffsetPlane,
   PlaneVisibilityMap,
-  SegmentOverlayPayload,
   Selections,
   SetSelections,
   SketchDetails,
-  SketchTool,
 } from '@src/machines/modelingSharedTypes'
 
 import type {
@@ -31,11 +29,6 @@ import type { Node } from '@rust/kcl-lib/bindings/Node'
 
 import type { OutputFormat3d } from '@rust/kcl-lib/bindings/ModelingCmd'
 import { enterSketchModeAndSyncCamera } from '@src/clientSideScene/CameraControls'
-import { deleteSegmentsOrProfiles } from '@src/clientSideScene/deleteSegment'
-import {
-  SEGMENT_BODIES_PLUS_PROFILE_START,
-  getParentGroup,
-} from '@src/clientSideScene/sceneConstants'
 import type { KclManager } from '@src/lang/KclManager'
 import { updateModelingState } from '@src/lang/modelingWorkflows'
 import {
@@ -338,14 +331,6 @@ export type ModelingMachineEvent =
   | { type: 'Sketch no face' }
   | { type: 'Cancel'; cleanup?: () => void }
   | { type: 'Exit sketch' }
-  | {
-      type: 'Add start point' | 'Continue existing profile'
-      data: {
-        sketchNodePaths: PathToNode[]
-        sketchEntryNodePath: PathToNode
-      }
-    }
-  | { type: 'Close sketch' }
   | { type: 'Make segment horizontal' }
   | { type: 'Make segment vertical' }
   | { type: 'Constrain horizontal distance' }
@@ -479,22 +464,6 @@ export type ModelingMachineEvent =
   | { type: 'GDT Note'; data: ModelingCommandSchema['GDT Note'] }
   | { type: 'Flip Surface'; data: ModelingCommandSchema['Flip Surface'] }
   | { type: 'Join Surfaces'; data: ModelingCommandSchema['Join Surfaces'] }
-  | {
-      type:
-        | 'Add circle origin'
-        | 'Add circle center'
-        | 'Add center rectangle origin'
-        | 'click in scene'
-        | 'Add first point'
-      data: [x: number, y: number]
-    }
-  | {
-      type: 'Add second point'
-      data: {
-        p1: [x: number, y: number]
-        p2: [x: number, y: number]
-      }
-    }
   | { type: 'Set mouse state'; data: MouseState }
   | { type: 'toggle non-visual constraints' }
   | {
@@ -502,31 +471,12 @@ export type ModelingMachineEvent =
       data: { value: boolean }
     }
   | {
-      type: 'Set Segment Overlays'
-      data: SegmentOverlayPayload
-    }
-  | {
       type: 'Center camera on selection'
-    }
-  | {
-      type: 'Delete segments'
-      data: PathToNode[]
     }
   | {
       type: 'Constrain with named value'
       data: ModelingCommandSchema['Constrain with named value']
     }
-  | {
-      type: 'change tool'
-      data: {
-        tool: SketchTool
-      }
-    }
-  | { type: 'Finish rectangle' }
-  | { type: 'Finish center rectangle' }
-  | { type: 'Finish circle' }
-  | { type: 'Finish circle three point' }
-  | { type: 'Finish arc' }
   | { type: 'Artifact graph populated' }
   | { type: 'Artifact graph emptied' }
   | { type: 'Artifact graph initialized' }
@@ -568,7 +518,6 @@ function getSketchSolveActor(self: AnyActorRef) {
 }
 
 const NO_INPUT_PROVIDED_MESSAGE = 'No input provided'
-const OVERLAY_TIMEOUT_MS = 1_000
 
 export const modelingMachine = setup({
   types: {
@@ -696,38 +645,6 @@ export const modelingMachine = setup({
     /** TODO: this action is hiding unawaited asynchronous code */
     'set selection filter to defaults': ({ context }) => {
       context.kclManager.setSelectionFilterToDefault(context.wasmInstance)
-    },
-    'Delete segments': ({
-      context: {
-        sketchDetails,
-        kclManager,
-        rustContext,
-        kclManager: { sceneEntitiesManager, sceneInfra },
-      },
-      event,
-    }) => {
-      if (event.type !== 'Delete segments') return
-      if (!sketchDetails || !event.data) return
-
-      deleteSegmentsOrProfiles({
-        pathToNodes: event.data,
-        sketchDetails,
-        dependencies: {
-          kclManager,
-          rustContext,
-          sceneEntitiesManager,
-          sceneInfra,
-        },
-      })
-        .then(() => {
-          return kclManager.updateEditorWithAstAndWriteToFile(
-            kclManager.ast,
-            undefined
-          )
-        })
-        .catch((e) => {
-          console.warn('error', e)
-        })
     },
     'Set selection': assign(
       ({
@@ -1044,94 +961,9 @@ export const modelingMachine = setup({
         return {}
       }
     ),
-    'Set mouse state': assign(({ context, event, self }) => {
+    'Set mouse state': assign(({ event }) => {
       if (event.type !== 'Set mouse state') return {}
-      const nextSegmentHoverMap = () => {
-        if (event.data.type === 'isHovering') {
-          const parent = getParentGroup(
-            event.data.on,
-            SEGMENT_BODIES_PLUS_PROFILE_START
-          )
-          const pathToNode = parent?.userData?.pathToNode
-          const pathToNodeString = JSON.stringify(pathToNode)
-          if (!parent || !pathToNode) return context.segmentHoverMap
-          if (context.segmentHoverMap[pathToNodeString] !== undefined)
-            clearTimeout(context.segmentHoverMap[pathToNodeString])
-          return {
-            ...context.segmentHoverMap,
-            [pathToNodeString]: 0,
-          }
-        } else if (
-          event.data.type === 'idle' &&
-          context.mouseState.type === 'isHovering'
-        ) {
-          const mouseOnParent = getParentGroup(
-            context.mouseState.on,
-            SEGMENT_BODIES_PLUS_PROFILE_START
-          )
-          if (!mouseOnParent || !mouseOnParent?.userData?.pathToNode)
-            return context.segmentHoverMap
-          const pathToNodeString = JSON.stringify(
-            mouseOnParent?.userData?.pathToNode
-          )
-          const filePath = context.kclManager.path
-          const projectPath = context.kclManager.systemDeps.projectPath.peek()
-          // zds-performance-exception: feedback-lifetime -- Keep the visible toolbar reachable while the pointer crosses its 20px gap to the controls.
-          const timeoutId = window.setTimeout(() => {
-            const snapshot = self.getSnapshot()
-            if (
-              snapshot.status !== 'active' ||
-              snapshot.context.kclManager.path !== filePath ||
-              snapshot.context.kclManager.systemDeps.projectPath.peek() !==
-                projectPath ||
-              snapshot.context.segmentHoverMap[pathToNodeString] !== timeoutId
-            )
-              return
-            self.send({
-              type: 'Set mouse state',
-              data: {
-                type: 'timeoutEnd',
-                pathToNodeString,
-              },
-            })
-          }, OVERLAY_TIMEOUT_MS)
-          return {
-            ...context.segmentHoverMap,
-            [pathToNodeString]: timeoutId,
-          }
-        } else if (event.data.type === 'timeoutEnd') {
-          const copy = { ...context.segmentHoverMap }
-          delete copy[event.data.pathToNodeString]
-          return copy
-        }
-        return {}
-      }
-      return {
-        mouseState: event.data,
-        segmentHoverMap: nextSegmentHoverMap(),
-      }
-    }),
-    'Set Segment Overlays': assign({
-      segmentOverlays: ({ context: { segmentOverlays }, event }) => {
-        if (event.type !== 'Set Segment Overlays') return {}
-        if (event.data.type === 'set-many') {
-          return {
-            ...event.data.overlays,
-          }
-        }
-        if (event.data.type === 'set-one')
-          return {
-            ...segmentOverlays,
-            [event.data.pathToNodeString]: event.data.seg,
-          }
-        if (event.data.type === 'delete-one') {
-          const copy = { ...segmentOverlays }
-          delete copy[event.data.pathToNodeString]
-          return copy
-        }
-        // data.type === 'clear'
-        return {}
-      },
+      return { mouseState: event.data }
     }),
     'Center camera on selection': ({ context: { kclManager } }) => {
       kclManager.sceneInfra.camControls
@@ -1249,7 +1081,6 @@ export const modelingMachine = setup({
           camControls.enablePan = true
           camControls.enableRotate = true
           camControls.syncDirection = 'engineToClient'
-          kclManager.sceneEntitiesManager.resetOverlays()
           kclManager.sceneInfra.stop()
         }
       }
@@ -3756,11 +3587,6 @@ export const modelingMachine = setup({
     'Set mouse state': {
       reenter: false,
       actions: 'Set mouse state',
-    },
-
-    'Set Segment Overlays': {
-      reenter: false,
-      actions: 'Set Segment Overlays',
     },
 
     'Update sketch details': {

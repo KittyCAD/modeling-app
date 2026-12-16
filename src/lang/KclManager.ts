@@ -3160,12 +3160,11 @@ export class KclManager extends File {
   async updateTheme(newTheme: Themes, updateEngine = true) {
     const resolvedTheme = getResolvedTheme(newTheme)
     const settings = getSettingsFromActorContext(this.systemDeps.settings)
-    const opposingTheme = applySceneOverlayTheme(
+    applySceneOverlayTheme(
       this.sceneInfra,
       newTheme,
       settings.modeling.viewportRendering.current
     )
-    this.sceneEntitiesManager.updateSegmentBaseColor(opposingTheme)
     this.setEditorTheme(resolvedTheme)
     if (updateEngine && this.engineCommandManager.connection) {
       return this.engineCommandManager.setTheme(newTheme).catch(reportRejection)

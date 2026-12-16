@@ -41,7 +41,6 @@ import {
 } from '@src/lang/modifyAst'
 import { getNodeFromPath, getNodeFromPathCurry } from '@src/lang/queryAst'
 import { ARG_INDEX_FIELD, LABELED_ARG_FIELD } from '@src/lang/queryAstConstants'
-import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import { addTagKw } from '@src/lang/std/sketchTaggingHelpers'
 import type {
   ArrayItemInput,
@@ -54,7 +53,6 @@ import type {
   SimplifiedArgDetails,
   SingleValueInput,
   SketchLineHelperKw,
-  addCall,
 } from '@src/lang/std/stdTypes'
 import type { ToolTip } from '@src/lang/toolTips'
 import { toolTips } from '@src/lang/toolTips'
@@ -76,7 +74,6 @@ import type {
   PipeExpression,
   Program,
   Sketch,
-  SourceRange,
   VariableDeclaration,
   VariableDeclarator,
   VariableMap,
@@ -3286,60 +3283,6 @@ export const angledLineThatIntersects: SketchLineHelperKw = {
   },
 }
 
-export const updateStartProfileAtArgs: SketchLineHelperKw['updateArgs'] = ({
-  node,
-  pathToNode,
-  input,
-  wasmInstance,
-}) => {
-  if (input.type !== 'straight-segment') return STRAIGHT_SEGMENT_ERR()
-  const { to } = input
-  const _node = { ...node }
-  const nodeMeta = getNodeFromPath<CallExpressionKw>(
-    _node,
-    pathToNode,
-    wasmInstance
-  )
-  if (err(nodeMeta)) {
-    console.error(nodeMeta)
-    return {
-      modifiedAst: {
-        type: 'Program',
-        start: 0,
-        end: 0,
-        shebang: null,
-        moduleId: 0,
-        body: [],
-
-        nonCodeMeta: {
-          start: 0,
-          end: 0,
-          moduleId: 0,
-          startNodes: [],
-          nonCodeNodes: [],
-        },
-        innerAttrs: [],
-        outerAttrs: [],
-        preComments: [],
-        commentStart: 0,
-      },
-      pathToNode,
-    }
-  }
-
-  const { node: callExpression } = nodeMeta
-  const toArrExp = createArrayExpression([
-    createLiteral(roundOff(to[0]), wasmInstance),
-    createLiteral(roundOff(to[1]), wasmInstance),
-  ])
-
-  mutateKwArg(ARG_AT, callExpression, toArrExp)
-  return {
-    modifiedAst: _node,
-    pathToNode,
-  }
-}
-
 export const sketchLineHelperMapKw: { [key: string]: SketchLineHelperKw } = {
   arc,
   arcTo,
@@ -3361,62 +3304,6 @@ export const sketchLineHelperMapKw: { [key: string]: SketchLineHelperKw } = {
   tangentialArcTo,
   startProfile,
 } as const
-
-export function changeSketchArguments(
-  node: Node<Program>,
-  variables: VariableMap,
-  sourceRangeOrPath:
-    | {
-        type: 'sourceRange'
-        sourceRange: SourceRange
-      }
-    | {
-        type: 'path'
-        pathToNode: PathToNode
-      },
-  input: SegmentInputs,
-  wasmInstance: ModuleType
-): { modifiedAst: Node<Program>; pathToNode: PathToNode } | Error {
-  // TODO/less-than-ideal, this obvious relies on node getting mutated, as changing the following with `_node = structuredClone(node)` breaks the draft line animation.
-  const _node = { ...node }
-  const thePath =
-    sourceRangeOrPath.type === 'sourceRange'
-      ? getNodePathFromSourceRange(_node, sourceRangeOrPath.sourceRange)
-      : sourceRangeOrPath.pathToNode
-  const nodeMeta = getNodeFromPath<CallExpressionKw>(
-    _node,
-    thePath,
-    wasmInstance
-  )
-  if (err(nodeMeta)) return nodeMeta
-
-  const { node: callExpression, shallowPath } = nodeMeta
-
-  const fnName = callExpression?.callee?.name.name
-  if (fnName in sketchLineHelperMapKw) {
-    const correctFnName =
-      callExpression.type === 'CallExpressionKw'
-        ? fnNameToTooltip(allLabels(callExpression), fnName)
-        : fnName
-    if (err(correctFnName)) {
-      return correctFnName
-    }
-    const { updateArgs } = sketchLineHelperMapKw[correctFnName]
-    if (!updateArgs) {
-      return new Error('not a sketch line keyword helper')
-    }
-
-    return updateArgs({
-      node: _node,
-      variables,
-      pathToNode: shallowPath,
-      input,
-      wasmInstance,
-    })
-  }
-
-  return new Error(`not a sketch line helper: ${fnName}`)
-}
 
 /**
  * Converts a function name to a ToolTip (UI hint/identifier) based on the segment type.
@@ -3606,115 +3493,6 @@ export function vec2WithinDistance(
   const y = a[1] - b[1]
   const distanceSquared = x * x + y * y
   return distanceSquared < threshold * threshold
-}
-
-interface CreateLineFnCallArgs {
-  node: Node<Program>
-  variables: VariableMap
-  input: SegmentInputs
-  fnName: ToolTip
-  pathToNode: PathToNode
-  wasmInstance: ModuleType
-  spliceBetween?: boolean
-  snaps?: addCall['snaps']
-}
-
-export function addNewSketchLn({
-  node: _node,
-  variables,
-  fnName,
-  pathToNode,
-  wasmInstance,
-  input: segmentInput,
-  spliceBetween = false,
-  snaps,
-}: CreateLineFnCallArgs):
-  | {
-      modifiedAst: Node<Program>
-      pathToNode: PathToNode
-    }
-  | Error {
-  const node = structuredClone(_node)
-  const { add, updateArgs } = sketchLineHelperMapKw?.[fnName] || {}
-  if (!add || !updateArgs) {
-    return new Error(`${fnName} is not a sketch line helper`)
-  }
-
-  getNodeFromPath<Node<VariableDeclarator>>(
-    node,
-    pathToNode,
-    wasmInstance,
-    'VariableDeclarator'
-  )
-  getNodeFromPath<Node<PipeExpression | CallExpressionKw>>(
-    node,
-    pathToNode,
-    wasmInstance,
-    'PipeExpression'
-  )
-  return add({
-    node,
-    variables,
-    pathToNode,
-    segmentInput,
-    spliceBetween,
-    snaps,
-    wasmInstance,
-  })
-}
-export function addCallExpressionsToPipe({
-  node,
-  pathToNode,
-  expressions,
-  wasmInstance,
-}: {
-  node: Node<Program>
-  variables: VariableMap
-  pathToNode: PathToNode
-  expressions: Node<CallExpressionKw>[]
-  wasmInstance: ModuleType
-}) {
-  const _node: Node<Program> = structuredClone(node)
-  const pipeExpression = getNodeFromPath<Node<PipeExpression>>(
-    _node,
-    pathToNode,
-    wasmInstance,
-    'PipeExpression'
-  )
-  if (err(pipeExpression)) return pipeExpression
-
-  if (pipeExpression.node.type !== 'PipeExpression') {
-    return new Error('not a pipe expression')
-  }
-  pipeExpression.node.body = [...pipeExpression.node.body, ...expressions]
-  return _node
-}
-
-export function addCloseToPipe({
-  node,
-  pathToNode,
-  wasmInstance,
-}: {
-  node: Node<Program>
-  variables: VariableMap
-  pathToNode: PathToNode
-  wasmInstance: ModuleType
-}) {
-  const _node = { ...node }
-  const closeExpression = createCallExpressionStdLibKw('close', null, [])
-  const pipeExpression = getNodeFromPath<PipeExpression>(
-    _node,
-    pathToNode,
-    wasmInstance,
-    'PipeExpression'
-  )
-  if (err(pipeExpression)) return pipeExpression
-
-  if (pipeExpression.node.type !== 'PipeExpression') {
-    return new Error('not a pipe expression')
-  }
-  pipeExpression.node.body = [...pipeExpression.node.body, closeExpression]
-  return _node
 }
 
 export function replaceSketchLine({

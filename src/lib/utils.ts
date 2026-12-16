@@ -65,10 +65,6 @@ export function areArraysEqual<T>(a: T[], b: T[]): boolean {
   return b.every((element) => set1.has(element))
 }
 
-export type SafeArray<T> = Omit<Array<T>, number> & {
-  [index: number]: T | undefined
-}
-
 /**
  * An alternative to `Object.keys()` that returns an array of keys with types.
  *
