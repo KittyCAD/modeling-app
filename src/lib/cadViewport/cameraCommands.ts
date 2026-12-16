@@ -2,7 +2,7 @@ import {
   cameraViewDefinitions,
   type CameraViewAction,
 } from '@src/lib/cameraViewCommands'
-import { signal } from '@preact/signals-core'
+import { createViewportFocus } from '@src/lib/cadViewport/commandFocus'
 import { ZOOM_TO_FIT_PADDING } from '@src/lib/constants'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { CadViewControlHost } from '@src/lib/cadViewport/CadViewControls'
@@ -19,47 +19,10 @@ export type AttachCameraViewport = (
   readScene: () => CameraTarget | undefined
 ) => () => void
 
-interface CameraViewport {
-  element: HTMLElement
-  readScene: () => CameraTarget | undefined
-}
-
 /** Owns only command targeting; camera and selection remain owned by each scene. */
 export function createCameraCommands(preserveFocus: () => boolean) {
-  const focused = signal<CameraViewport | undefined>(undefined)
-  const attach: AttachCameraViewport = (element, readScene) => {
-    const registration = { element, readScene }
-    const update = () => {
-      const target = element.ownerDocument.activeElement
-      const editing = target?.closest(
-        'input, textarea, select, [contenteditable]'
-      )
-      if (target && element.contains(target) && !editing) {
-        focused.value = registration
-      } else if (focused.peek() === registration) {
-        focused.value = undefined
-      }
-    }
-    element.addEventListener('focusin', update)
-    // During focusout activeElement can still be the old node. relatedTarget
-    // identifies whether focus stays inside this viewport.
-    const blur = (event: FocusEvent) => {
-      if (
-        !(event.relatedTarget instanceof Node) ||
-        !element.contains(event.relatedTarget)
-      ) {
-        if (focused.peek() === registration && !preserveFocus())
-          focused.value = undefined
-      }
-    }
-    element.addEventListener('focusout', blur)
-    update()
-    return () => {
-      element.removeEventListener('focusin', update)
-      element.removeEventListener('focusout', blur)
-      if (focused.peek() === registration) focused.value = undefined
-    }
-  }
+  const focus = createViewportFocus<CameraTarget>(preserveFocus)
+  const { focused } = focus
   const readReadyScene = () => {
     const scene = focused.value?.readScene()
     return scene?.viewControls && !scene.runtime.executing.value
@@ -67,16 +30,7 @@ export function createCameraCommands(preserveFocus: () => boolean) {
       : undefined
   }
   return {
-    attach,
-    focused,
-    releaseIfOutside: () => {
-      const target = focused.peek()
-      if (
-        target &&
-        !target.element.contains(target.element.ownerDocument.activeElement)
-      )
-        focused.value = undefined
-    },
+    ...focus,
     available: (selectionRequired = false) => {
       const scene = readReadyScene()
       return (
