@@ -1,4 +1,4 @@
-//! Direct round trips of runtime values, independent of memory snapshots.
+//! Direct round trips of runtime values.
 
 use proptest::prelude::*;
 
@@ -269,6 +269,67 @@ fn function_source_requires_a_body_and_rebinds_native_properties() {
     json.as_object_mut().unwrap().remove("body");
     let error = serde_json::from_value::<FunctionSource>(json).unwrap_err();
     assert!(error.to_string().contains("missing field `body`"));
+}
+
+#[tokio::test]
+async fn deserialized_closure_reads_its_captured_binding() {
+    let ctx = crate::ExecutorContext::new_mock(None).await;
+    let program = crate::Program::parse_no_errs(
+        r#"
+@settings(kclVersion = 3.0)
+fn makeClosure(@offset: number) {
+    fn addOffset(@input: number): number { return input + offset }
+    return addOffset
+}
+original = makeClosure(37)
+"#,
+    )
+    .unwrap();
+    ctx.run_mock(&program, &crate::execution::MockConfig::default())
+        .await
+        .unwrap();
+
+    let original = ctx.cache.read_old_memory_var("original").await.unwrap();
+    let json = serde_json::to_vec(&original).unwrap();
+    let msgpack = rmp_serde::to_vec_named(&original).unwrap();
+
+    // The value carries a reference to its captured environment. Reuse the
+    // execution's arena, keeping the binding from the completed factory call.
+    let mut memory = ctx.cache.read_old_memory().await.unwrap();
+    memory.stack.push_new_env_for_scope().unwrap();
+    for (name, closure) in [
+        ("fromJson", serde_json::from_slice(&json).unwrap()),
+        ("fromMsgpack", rmp_serde::from_slice(&msgpack).unwrap()),
+    ] {
+        memory.stack.add(name.into(), closure, SourceRange::default()).unwrap();
+    }
+    ctx.cache.write_old_memory(memory).await;
+
+    let calls = crate::Program::parse_no_errs(
+        r#"
+@settings(kclVersion = 3.0)
+offset = 100
+jsonResult = fromJson(5)
+msgpackResult = fromMsgpack(5)
+"#,
+    )
+    .unwrap();
+    let outcome = ctx
+        .run_mock(
+            &calls,
+            &crate::execution::MockConfig {
+                use_prev_memory: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    for name in ["jsonResult", "msgpackResult"] {
+        let Some(crate::execution::KclValueView::Number { value, .. }) = outcome.variables.get(name) else {
+            panic!("expected a numeric result for {name}");
+        };
+        assert_eq!(*value, 42.0, "{name} should use the captured offset");
+    }
 }
 
 #[tokio::test]
