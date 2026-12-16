@@ -1,6 +1,7 @@
 .area {
   container: factory / inline-size;
   min-height: 0;
+  height: 100%;
   width: 100%;
   flex: 1;
   overflow: auto;
@@ -67,7 +68,7 @@
 .drop[data-dragging="true"] {
   @apply border-primary bg-primary/10;
 }
-.area .drop .primary {
+.area .drop button:is(.primary, .secondary) {
   @apply mt-2 self-center;
 }
 .area .secondary,
@@ -83,7 +84,13 @@
 }
 .projectList {
   @apply flex flex-col gap-1.5 overflow-auto;
-  max-height: 21rem;
+  min-height: 0;
+}
+.projectList a[aria-current] {
+  @apply bg-primary/15 text-primary ring-1 ring-inset ring-primary/40;
+}
+.empty {
+  @apply flex h-full w-full flex-col items-center justify-center gap-3 overflow-auto p-4 text-center text-sm text-2;
 }
 .area :is(button, a, select, input, textarea):focus-visible {
   @apply outline outline-2 outline-primary;
@@ -153,13 +160,18 @@
     gap: 0.25rem;
   }
   .steps span {
-    display: none;
+    @apply h-5 w-5;
   }
   .title {
     @apply text-base;
   }
   .drop {
     @apply py-4;
+  }
+}
+@container factory (width < 18rem) {
+  .steps span {
+    display: none;
   }
 }
 @container factory (width < 14rem) {

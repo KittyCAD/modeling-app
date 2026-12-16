@@ -4,14 +4,21 @@ import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 import { Client } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { provide, Registry, slot } from 'plankton'
+import { contribute, provide, Registry, slot } from 'plankton'
 import { afterEach, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { createFactoryAccount } from '@src/lib/manufacturing/account'
+import homeProjects from '@src/registry/extensions/homeProjects'
+import {
+  homeProjectEntriesFacet,
+  type HomeProjectEntryContribution,
+} from '@src/registry/contracts/homeProjects'
+import { Projects } from '@src/lib/manufacturing/Browser'
 import { GlobalFactoryArea } from '@src/lib/manufacturing/FactoryArea'
 import manufacture from '@src/lib/manufacturing/registry'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import {
+  navigationFacet,
   workspaceDefinitionsFacet,
   workspaceAreasFacet,
 } from '@src/lib/workspaces/registry/contract'
@@ -47,6 +54,9 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
   for (let i = 0; i < 2; i++) {
     await registry.replace(extensions, manufacture)
     expect(areas.value.map((area) => area.id)).toEqual([
+      'factory.projects',
+      'factory.files',
+      'factory.viewer',
       'factory.jobs',
       'factory.part',
     ])
@@ -63,7 +73,38 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
         tab: { scope: 'file', file: { path, project } },
       })
     expect(match('main.kcl')?.id).toBe('manufacture-kcl')
+    expect(match('main.kcl')?.layout).toMatchObject({
+      kind: 'split',
+      direction: 'horizontal',
+      children: [
+        { areaId: 'factory.projects' },
+        { areaId: 'files' },
+        { areaId: 'kcl.modeling' },
+        { areaId: 'factory.part' },
+      ],
+    })
     expect(match('README.md')).toBeUndefined()
+    const [navigation] = registry.get(navigationFacet)
+    const target = (search: string) =>
+      navigation.read(new URL('https://app.zoo.dev/project/id?' + search))
+    expect(
+      target('workspace=manufacture-project&file=main.kcl')?.workspace
+    ).toBe('manufacture-kcl')
+    expect(
+      target('workspace=manufacture-kcl&file=bracket.STEP')?.workspace
+    ).toBe('manufacture-file')
+    expect(target('workspace=manufacture-file&file=main.kcl')?.workspace).toBe(
+      'manufacture-kcl'
+    )
+    expect(target('workspace=other&file=main.kcl')).toBeUndefined()
+    expect(match('bracket.STEP')?.layout).toMatchObject({
+      children: [
+        { areaId: 'factory.projects' },
+        { areaId: 'files' },
+        { areaId: 'factory.viewer' },
+        { areaId: 'factory.part' },
+      ],
+    })
     await registry.replace(extensions, [])
     expect(areas.value).toEqual([])
     expect(definitions.value).toEqual([])
@@ -97,11 +138,13 @@ it('handles a dropped part, reviews and edits the draft locally, and writes only
       return new Response(null, { status: 404 })
     })
   vi.stubGlobal('fetch', request)
-  render(
-    <MemoryRouter>
-      <GlobalFactoryArea />
-    </MemoryRouter>
-  )
+  const show = () =>
+    render(
+      <MemoryRouter>
+        <GlobalFactoryArea />
+      </MemoryRouter>
+    )
+  const initial = show()
   const drop = (files: File[]) =>
     fireEvent.drop(screen.getByText('Drop a part here'), {
       dataTransfer: { files },
@@ -131,8 +174,16 @@ it('handles a dropped part, reviews and edits the draft locally, and writes only
     fireEvent.click(screen.getByRole('button', { name }))
   const writes = () =>
     request.mock.calls.filter(([, init]) => init?.method === 'POST')
+  initial.unmount()
+  const back = show()
+  expect(await screen.findByLabelText('Quantity')).toHaveValue(3)
+  expect(screen.getByLabelText('Recipient')).toHaveValue('Person')
   click('Review job')
   expect(await screen.findByText('Confirm and submit')).toBeVisible()
+  back.unmount()
+  show()
+  expect(await screen.findByText('Confirm and submit')).toBeVisible()
+  await screen.findByText('Review job')
   click('Edit details')
   expect(screen.getByLabelText('Quantity')).toHaveValue(3)
   click('Review job')
@@ -179,4 +230,53 @@ it('opens Manufacture for the current KCL file from the header and hides the sho
   expect(select).toHaveBeenCalledWith('manufacture-kcl')
   view.rerender(header('manufacture-kcl'))
   expect(screen.queryByRole('button')).toBeNull()
+})
+
+it('searches accessible projects independently and opens them in Manufacture', async () => {
+  registry = new Registry()
+  await registry.configure([
+    homeProjects,
+    provide(routerService, createRouterRegistryService()),
+    contribute(homeProjectEntriesFacet, (): HomeProjectEntryContribution[] => [
+      {
+        source: 'remote',
+        status: 'cloud-only',
+        readWriteAccess: true,
+        remoteProjectId: 'one/two',
+        name: 'Plate',
+      },
+      {
+        source: 'remote',
+        status: 'cloud-only',
+        readWriteAccess: true,
+        remoteProjectId: 'block',
+        name: 'Block',
+      },
+      {
+        source: 'local',
+        status: 'local',
+        readWriteAccess: false,
+        localProjectPath: '/private',
+        name: 'Private',
+      },
+    ]),
+  ])
+  render(
+    <MemoryRouter>
+      <Projects />
+      <Projects />
+    </MemoryRouter>
+  )
+  const [left, right] = screen.getAllByRole('searchbox')
+  fireEvent.change(left, { target: { value: 'plate' } })
+  expect(screen.getAllByRole('link', { name: 'Plate' })).toHaveLength(2)
+  expect(screen.getAllByRole('link', { name: 'Block' })).toHaveLength(1)
+  expect(screen.queryByText('Private')).toBeNull()
+  expect(right).toHaveValue('')
+  expect(screen.getAllByRole('link', { name: 'Plate' })[0]).toHaveAttribute(
+    'href',
+    '/project/one%2Ftwo?workspace=manufacture-project'
+  )
+  fireEvent.change(left, { target: { value: 'missing' } })
+  expect(screen.getByText('No matching projects.')).toBeVisible()
 })

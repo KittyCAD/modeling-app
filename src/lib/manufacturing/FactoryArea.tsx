@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -8,9 +9,10 @@ import { withSiteBaseURL } from '@src/lib/withBaseURL'
 import type { ProjectAreaProps } from '@src/lib/workspaces/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
-import type { FactoryAccount } from '@src/lib/manufacturing/account'
-import type { Order, Outcome } from '@src/lib/manufacturing/api'
-import type { Part } from '@src/lib/manufacturing/part'
+import type {
+  FactoryAccount,
+  FactoryDraft,
+} from '@src/lib/manufacturing/account'
 import { JobForm } from '@src/lib/manufacturing/JobForm'
 import { PartPicker, type Binding } from '@src/lib/manufacturing/PartPicker'
 import styles from './Factory.module.css'
@@ -98,9 +100,13 @@ function Request({
   message?: string
 }) {
   useSignals()
-  const [part, select] = useState<Part>()
-  const [order, review] = useState<Order>()
-  const [receipt, finish] = useState<Extract<Outcome, { kind: 'submitted' }>>()
+  const [local] = useState(() => signal<FactoryDraft>({}))
+  const draft = account?.draft ?? local
+  const { part, projectRoot, order, receipt } = draft.value
+  const root = binding?.opening.project.value.contents.path
+  const reset = () => {
+    draft.value = {}
+  }
   const body = useRef<HTMLDivElement>(null)
   const step = order ? 2 : part ? 1 : 0
   useLayoutEffect(() => {
@@ -129,8 +135,7 @@ function Request({
               <button
                 className={styles.secondary}
                 onClick={() => {
-                  review(undefined)
-                  select(undefined)
+                  reset()
                   account.uncertain.value = false
                 }}
               >
@@ -145,14 +150,7 @@ function Request({
               </span>
               <div className={styles.actions}>
                 <Portal job={receipt.id} />
-                <button
-                  className={styles.primary}
-                  onClick={() => {
-                    select(undefined)
-                    review(undefined)
-                    finish(undefined)
-                  }}
-                >
+                <button className={styles.primary} onClick={reset}>
                   New job
                 </button>
               </div>
@@ -179,24 +177,46 @@ function Request({
                   {message}
                 </div>
               )}
+              {binding &&
+                part &&
+                (projectRoot !== root ||
+                  part.files[0].path !== binding.activePath) && (
+                  <div role="status" className="rounded-md bg-primary/10 p-3">
+                    This job still uses <strong>{part.files[0].path}</strong>
+                    {projectRoot && (
+                      <>
+                        {' '}
+                        from <strong>{part.source}</strong>
+                      </>
+                    )}
+                    . Browsing other files won’t change it.
+                  </div>
+                )}
               {!part ? (
-                <PartPicker binding={binding} select={select} />
+                <PartPicker
+                  key={JSON.stringify([root, binding?.activePath])}
+                  binding={binding}
+                  select={(part, projectRoot) => {
+                    draft.value = { part, projectRoot }
+                  }}
+                />
               ) : account ? (
                 <JobForm
                   part={part}
                   account={account}
-                  change={() => select(undefined)}
+                  change={reset}
                   order={order}
-                  review={review}
-                  finish={finish}
+                  review={(order) => {
+                    draft.value = { ...draft.peek(), order }
+                  }}
+                  finish={(receipt) => {
+                    draft.value = { part, receipt }
+                  }}
                 />
               ) : (
                 <div className={styles.stack}>
                   <span>{part.files[0].path}</span>
-                  <button
-                    className={styles.secondary}
-                    onClick={() => select(undefined)}
-                  >
+                  <button className={styles.secondary} onClick={reset}>
                     Change part
                   </button>
                   <Portal />
@@ -240,10 +260,5 @@ export function ProjectFactoryArea({ opening, active }: ProjectAreaProps) {
   const activePath = src
     ? getRelativePathIfContained(root, src)?.replaceAll('\\', '/')
     : undefined
-  return (
-    <FactoryArea
-      key={JSON.stringify([root, activePath])}
-      binding={{ opening, activePath }}
-    />
-  )
+  return <FactoryArea binding={{ opening, activePath }} />
 }

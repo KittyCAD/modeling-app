@@ -1,3 +1,4 @@
+import type { Part } from '@src/lib/manufacturing/part'
 import { factory } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
 import { createKCClient } from '@src/lib/kcClient'
@@ -8,6 +9,16 @@ import {
   type Order,
   type Outcome,
 } from '@src/lib/manufacturing/api'
+
+// The selected part is a snapshot, independent of the current editor.
+// Keep one quote in memory for this signed-in account across project changes.
+export interface FactoryDraft {
+  part?: Part
+  projectRoot?: string
+  order?: Order
+  receipt?: Extract<Outcome, { kind: 'submitted' }>
+  fields?: Readonly<Record<string, string>>
+}
 
 function summary(job: { id: string; status: string }): FactoryJob {
   const status = job.status.replaceAll('_', ' ')
@@ -29,6 +40,7 @@ export function createFactoryAccount(
   owner: string
 ) {
   const lifetime = new AbortController()
+  const draft = signal<FactoryDraft>({})
   const jobs = signal<FactoryJob[]>([])
   const loading = signal(false)
   const failed = signal(false)
@@ -60,13 +72,17 @@ export function createFactoryAccount(
   }
   return {
     owner,
+    draft,
     jobs,
     loading,
     failed,
     pending,
     uncertain,
     refresh,
-    dispose: () => lifetime.abort(),
+    dispose: () => {
+      lifetime.abort()
+      draft.value = {}
+    },
     catalog: (signal: AbortSignal) =>
       loadCatalog(clientFor(AbortSignal.any([lifetime.signal, signal])), org),
     // One account can have several Areas. A confirmed upload belongs to the account

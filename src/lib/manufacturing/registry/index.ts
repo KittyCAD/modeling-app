@@ -1,3 +1,8 @@
+import { routerService } from '@src/registry/contracts/router'
+import { partExtension } from '@src/lib/manufacturing/part'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
+import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
 import { effect, signal } from '@preact/signals-core'
 import { lazy } from 'react'
 import { contribute, factory, provide } from 'plankton'
@@ -12,6 +17,7 @@ import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import { area } from '@src/lib/workspaces/presets'
 import {
+  navigationFacet,
   workspaceAreasFacet,
   workspaceDefinitionsFacet,
   type AreaContribution,
@@ -76,9 +82,39 @@ const account = factory({
 
 const areas: AreaContribution[] = [
   {
-    id: 'factory.jobs',
+    id: 'factory.projects',
     scope: 'global',
-    label: 'Factory jobs',
+    label: 'Projects',
+    icon: 'folder',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/manufacturing/Browser')).Projects,
+    })),
+  },
+  {
+    id: 'factory.files',
+    fallbackFor: 'files',
+    scope: 'global',
+    label: 'Project Files',
+    icon: 'folder',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/manufacturing/Browser')).EmptyFiles,
+    })),
+  },
+  {
+    id: 'factory.viewer',
+    fallbackFor: 'kcl.modeling',
+    scope: 'global',
+    label: '3D Viewer',
+    icon: 'model',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/manufacturing/Browser')).EmptyViewer,
+    })),
+  },
+  {
+    id: 'factory.jobs',
+    fallbackFor: 'factory.part',
+    scope: 'global',
+    label: 'Factory Job',
     icon: 'clipboardCheckmark',
     Component: lazy(async () => ({
       default: (await import('@src/lib/manufacturing/FactoryArea'))
@@ -88,8 +124,8 @@ const areas: AreaContribution[] = [
   {
     id: 'factory.part',
     scope: 'project',
-    label: 'Project part',
-    icon: 'model',
+    label: 'Factory Job',
+    icon: 'clipboardCheckmark',
     Component: lazy(async () => ({
       default: (await import('@src/lib/manufacturing/FactoryArea'))
         .ProjectFactoryArea,
@@ -97,57 +133,108 @@ const areas: AreaContribution[] = [
   },
 ]
 
-const workspaces: WorkspaceCandidate[] = [
-  {
+function manufactureWorkspace(
+  id: string,
+  scope: 'global' | 'project' | 'file'
+): WorkspaceCandidate {
+  const hasProject = scope !== 'global'
+  const modeling = id === 'manufacture-kcl'
+  return {
     priority: -1,
     workspace: {
-      id: 'manufacture',
+      id,
       label: 'Manufacture',
-      defaultScope: 'global',
-      defaultVersion: 1,
-      layout: area('factory.jobs', 'global'),
-    },
-  },
-  {
-    priority: -1,
-    workspace: {
-      id: 'manufacture-project',
-      label: 'Manufacture',
-      defaultScope: 'project',
-      defaultVersion: 1,
-      layout: area('factory.part', 'project'),
-    },
-  },
-  {
-    priority: -1,
-    workspace: {
-      id: 'manufacture-kcl',
-      label: 'Manufacture',
-      defaultScope: 'file',
-      defaultVersion: 1,
-      fileRules: [{ kind: 'extension', extension: '.kcl' }],
+      defaultScope: scope,
+      defaultVersion: 2,
+      fileRules: modeling
+        ? [{ kind: 'extension', extension: '.kcl' }]
+        : undefined,
       layout: {
         kind: 'split',
         id: 'manufacture',
         direction: 'horizontal',
-        sizes: [57, 43],
+        sizes: [17, 17, 40, 26],
         children: [
-          {
-            kind: 'split',
-            id: 'part',
-            direction: 'vertical',
-            sizes: [68, 32],
-            children: [
-              area('kcl.modeling', 'file'),
-              area('editors.code', 'file'),
-            ],
-          },
-          area('factory.part', 'project'),
+          area('projects', 'global', 'factory.projects'),
+          hasProject
+            ? area('files', 'project')
+            : area('files', 'global', 'factory.files'),
+          modeling
+            ? area('viewer', 'file', 'kcl.modeling')
+            : area('viewer', 'global', 'factory.viewer'),
+          hasProject
+            ? area('job', 'project', 'factory.part')
+            : area('job', 'global', 'factory.jobs'),
         ],
       },
     },
-  },
+  }
+}
+
+const workspaces = [
+  manufactureWorkspace('manufacture', 'global'),
+  manufactureWorkspace('manufacture-project', 'project'),
+  manufactureWorkspace('manufacture-kcl', 'file'),
 ]
+
+const otherFile = manufactureWorkspace('manufacture-file', 'file')
+function isManufactureProject(id: string | null) {
+  return (
+    id === 'manufacture-project' ||
+    id === 'manufacture-kcl' ||
+    id === 'manufacture-file'
+  )
+}
+
+// A project link can resolve to its default file or to the project itself.
+// Keep the browser in Manufacture when the Files Area changes the binding.
+const navigation = factory({
+  key: 'factory.navigation',
+  dependencies: {
+    projects: observeService(projectSessionService),
+    router: observeService(routerService),
+  },
+  create: ({ projects, router }) => ({
+    items: [
+      contribute(workspaceDefinitionsFacet, () => ({
+        ...otherFile,
+        matches({ tab }) {
+          if (tab.scope !== 'file' || /\.kcl$/i.test(tab.file.path))
+            return false
+          // Allow browsing support files without offering Manufacture for unrelated documents.
+          const search = router.current.value?.location.value.search
+          return (
+            partExtension.test(tab.file.path) ||
+            isManufactureProject(new URLSearchParams(search).get('workspace'))
+          )
+        },
+      })),
+      contribute(navigationFacet, () => ({
+        read(url) {
+          const workspace = url.searchParams.get('workspace')
+          if (!isManufactureProject(workspace)) return
+          const file = url.searchParams.get('file')
+          const project = projects.current.value?.currentProject.value
+          const resolved =
+            file === null && project
+              ? projectRouteFile({ file, workspace }, project)
+              : undefined
+          const path =
+            file ?? (resolved instanceof Error ? undefined : resolved?.relative)
+          return {
+            file,
+            workspace: !path
+              ? 'manufacture-project'
+              : /\.kcl$/i.test(path)
+                ? 'manufacture-kcl'
+                : 'manufacture-file',
+          }
+        },
+        publish: projectWorkspaceHref,
+      })),
+    ],
+  }),
+})
 
 export default createZdsPlugin({
   id: 'factory',
@@ -157,6 +244,7 @@ export default createZdsPlugin({
     withProjectShellFeature(
       [
         account,
+        navigation,
         contribute(appHeaderEndItemsFacet, () => ({
           id: 'factory.request',
           order: 750,
