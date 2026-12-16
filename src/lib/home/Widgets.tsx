@@ -8,6 +8,7 @@ import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
 import {
   factoryJobsFacet,
+  factoryJobsNoticeFacet,
   personalPluginsFacet,
 } from '@src/lib/home/registry/contract'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
@@ -246,7 +247,9 @@ const tones = {
 function ManufactureWidget() {
   useSignals()
   const open = useOpenWorkspace('Manufacture')
-  const jobs = useApp().registry.observe(factoryJobsFacet).value
+  const { registry } = useApp()
+  const jobs = registry.observe(factoryJobsFacet).value
+  const notice = registry.observe(factoryJobsNoticeFacet).value
   return (
     <Widget section="Manufacture" icon="clipboardCheckmark">
       <RecentWork
@@ -273,7 +276,7 @@ function ManufactureWidget() {
             </button>
           ))
         ) : (
-          <p className="p-2 text-2">No active quotes.</p>
+          <p className="p-2 text-2">{notice ?? 'No active quotes.'}</p>
         )}
       </RecentWork>
     </Widget>

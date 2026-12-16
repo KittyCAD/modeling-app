@@ -1,0 +1,175 @@
+.area {
+  container: factory / inline-size;
+  min-height: 0;
+  width: 100%;
+  flex: 1;
+  overflow: auto;
+  @apply text-sm text-default;
+  overflow-wrap: anywhere;
+}
+.layout {
+  @apply mx-auto grid items-start;
+  max-width: 70rem;
+  grid-template-columns: minmax(0, 1fr) minmax(14rem, 26%);
+  padding: clamp(1rem, 4cqw, 3rem);
+  gap: clamp(1.25rem, 5cqw, 4rem);
+}
+.main,
+.sections,
+.stack,
+.history,
+.job {
+  @apply flex min-w-0 flex-col gap-3;
+}
+.main,
+.sections {
+  @apply gap-6;
+}
+.main {
+  @apply mx-auto w-full max-w-2xl;
+}
+.main:only-child {
+  grid-column: 1 / -1;
+}
+.title {
+  @apply m-0 text-xl font-semibold tracking-tight;
+}
+.caption {
+  @apply m-0 text-sm font-semibold;
+}
+.steps {
+  @apply m-0 mt-1 flex list-none items-center gap-3 p-0 text-2;
+}
+.steps li {
+  @apply flex flex-1 items-center gap-2 text-sm font-medium whitespace-nowrap;
+}
+.steps li:last-child {
+  flex: none;
+}
+.steps li:not(:last-child)::after {
+  content: "";
+  @apply flex-1 border-t b-4;
+}
+.steps span {
+  @apply grid h-6 w-6 place-items-center rounded-full bg-2 text-xs;
+}
+.steps li[aria-current],
+.steps li[data-complete="true"] {
+  @apply text-primary;
+}
+.steps li[aria-current] span,
+.steps li[data-complete="true"] span {
+  @apply bg-primary/15;
+}
+.drop {
+  @apply flex flex-col items-center gap-2 rounded-xl border border-dashed b-4 bg-2/30 px-4 py-9 text-center;
+}
+.drop[data-dragging="true"] {
+  @apply border-primary bg-primary/10;
+}
+.area .drop .primary {
+  @apply mt-2 self-center;
+}
+.area .secondary,
+.area .primary,
+.area .row {
+  @apply m-0 inline-flex max-w-full items-center justify-center gap-2 self-start rounded-md border b-4 bg-2 px-3 py-1.5 text-sm font-medium text-default no-underline hover:bg-3/60 disabled:opacity-50;
+}
+.area .primary {
+  @apply border-primary bg-primary text-white dark:text-chalkboard-100 hover:bg-primary/90;
+}
+.area .row {
+  @apply w-full justify-start gap-3 border-0 px-3 py-2.5;
+}
+.projectList {
+  @apply flex flex-col gap-1.5 overflow-auto;
+  max-height: 21rem;
+}
+.area :is(button, a, select, input, textarea):focus-visible {
+  @apply outline outline-2 outline-primary;
+  outline-offset: -2px;
+}
+.history {
+  @apply rounded-xl bg-2/30 p-4;
+}
+.jobs {
+  max-height: 32rem;
+  overflow: auto;
+}
+.jobs:empty {
+  display: none;
+}
+.job {
+  @apply gap-1 border-0 border-t b-4 py-3;
+}
+.job[aria-current="true"] {
+  @apply text-primary;
+}
+.job .secondary {
+  @apply border-0 bg-transparent p-0 text-xs text-primary;
+}
+.fields {
+  @apply grid grid-cols-2 gap-3;
+}
+.area label {
+  @apply flex min-w-0 flex-col gap-1.5;
+}
+.area .check {
+  @apply flex-row items-center;
+}
+.area :is(input:not([type="checkbox"], [type="file"]), textarea, select) {
+  @apply m-0 min-w-0 w-full rounded-md border b-4 bg-2 px-2.5 py-2 text-sm text-default;
+}
+.area [role="alert"] {
+  @apply rounded-md border b-4 bg-2 p-3;
+}
+.actions {
+  @apply flex flex-wrap items-center justify-end gap-2;
+}
+.summary {
+  @apply m-0 grid grid-cols-[auto_1fr] gap-x-4 gap-y-3;
+}
+.summary dt {
+  @apply text-2;
+}
+.summary dd {
+  @apply m-0 min-w-0 whitespace-pre-wrap;
+}
+@container factory (width < 48rem) {
+  .layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .history {
+    @apply mx-auto w-full max-w-2xl;
+  }
+}
+@container factory (width < 27rem) {
+  .fields,
+  .summary {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .steps,
+  .steps li {
+    gap: 0.25rem;
+  }
+  .steps span {
+    display: none;
+  }
+  .title {
+    @apply text-base;
+  }
+  .drop {
+    @apply py-4;
+  }
+}
+@container factory (width < 14rem) {
+  .layout {
+    padding: 0.5rem;
+  }
+  .steps {
+    display: none;
+  }
+  .row {
+    flex-wrap: wrap;
+  }
+}

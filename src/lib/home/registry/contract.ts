@@ -13,7 +13,15 @@ export interface PersonalPlugin {
 }
 
 // Providers own the account, order and lifetime of the items shown on Homebase.
-export const { factoryJobsFacet, personalPluginsFacet } = contract({
+export const {
+  factoryJobsFacet,
+  factoryJobsNoticeFacet,
+  personalPluginsFacet,
+} = contract({
+  factoryJobsNoticeFacet: new Facet<string | undefined, string | undefined>(
+    'home.factoryJobsNotice',
+    (items) => items.find(Boolean)
+  ),
   factoryJobsFacet: new Facet<readonly FactoryJob[], readonly FactoryJob[]>(
     'home.factoryJobs',
     (items) => items.flat()
