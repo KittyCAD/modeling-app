@@ -19,8 +19,10 @@ import {
   createMemberExpression,
   createPipeSubstitution,
 } from '@src/lang/create'
-import { splitPathAtLastIndex } from '@src/lang/modifyAst'
-import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
+import {
+  getNodePathFromSourceRange,
+  splitPathAtLastIndex,
+} from '@src/lang/queryAstNodePathUtils'
 import type { CodeRef } from '@src/lang/std/artifactGraph'
 import {
   getArtifactFromRange,
