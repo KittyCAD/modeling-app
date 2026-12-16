@@ -6,7 +6,7 @@ import {
 import { observeService } from '@src/registry/inputs'
 import { computed, effect, untracked } from '@preact/signals-core'
 import { factory } from 'plankton'
-import { createCameraCommands } from '@src/lib/kcl/modeling/cameraCommands'
+import { createCameraCommands } from '@src/lib/cadViewport/cameraCommands'
 import {
   COMMAND_PALETTE_OPEN_COMMAND_SCOPE,
   observations,
@@ -20,7 +20,7 @@ import {
 
 export const MODELING_VIEW_FOCUSED_SCOPE = 'kcl.modeling-view-focused'
 
-/** Registers camera actions once; mounted Modeling viewports supply their targets. */
+/** Registers camera actions once; mounted CAD viewports supply their targets. */
 export const cameraCommands = factory({
   key: 'kcl-camera-commands',
   dependencies: {
@@ -53,7 +53,7 @@ export const cameraCommands = factory({
       items: [
         provideCommandScope({
           id: MODELING_VIEW_FOCUSED_SCOPE,
-          displayName: 'Modeling view focused',
+          displayName: 'CAD viewport focused',
           priority: 1200,
           userEditable: false,
         }),
@@ -64,7 +64,7 @@ export const cameraCommands = factory({
             name: id,
             groupId: 'kcl.camera',
             displayName: title,
-            description: 'Move the camera in the focused Modeling view.',
+            description: 'Move the camera in the focused CAD viewport.',
             needsReview: false,
             scopes: [MODELING_VIEW_FOCUSED_SCOPE],
             get disabled() {

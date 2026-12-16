@@ -1,3 +1,4 @@
+import type { BufferGeometry, Group, Color } from 'three'
 import type { EntityType } from '@kittycad/lib'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
@@ -36,3 +37,27 @@ export interface LocalRendererHost {
   claimInitialCameraFrame?: () => boolean
   captureThumbnail?: (canvas?: HTMLCanvasElement) => void
 }
+
+/** Imported faces already have identity and triangulation. No execution,
+ * artifact graph, remote topology lookup or GLB export is needed. */
+export interface ImportedModel {
+  faces: { id: string; body: number; geometry: BufferGeometry; color: Color }[]
+  edges: number[]
+}
+export interface ImportedRendererHost
+  extends Pick<
+    LocalRendererHost,
+    'commands' | 'settingsActor' | 'selectionFilter' | 'executing'
+  > {
+  sceneInfra: Pick<
+    SceneInfra,
+    'baseUnitChange' | 'baseUnitMultiplier' | 'camControls' | 'localRenderer'
+  >
+  imported: {
+    build: () => ImportedModel
+    selection: ReadonlySignal<string[]>
+    overlay: Group
+    revision: ReadonlySignal<number>
+  }
+}
+export type RendererHost = LocalRendererHost | ImportedRendererHost

@@ -23,7 +23,7 @@ export interface ContextualCommandSource {
  * Future tool extensions can register commands once through provideCommand and
  * keybindings through provideKeymapItem, then resolve the intended view when a
  * command runs. Availability can follow that view's state through command scopes
- * and disabled checks. The camera commands in lib/kcl/registry/cameraCommands.ts
+ * and disabled checks. The camera commands in lib/cadViewport/registry/cameraCommands.ts
  * use this approach and retain the originating view while the palette is open.
  * Once the remaining commands use it, this service and the commands extension's
  * handling of contextual definitions and scopes can be removed.

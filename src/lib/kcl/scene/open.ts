@@ -1,15 +1,15 @@
 import { base64ToBytes } from '@src/lib/base64'
-import type { KclViewControlHost } from '@src/lib/kcl/modeling/KclViewControls'
+import type { CadViewControlHost } from '@src/lib/cadViewport/CadViewControls'
 import {
   observeEngineHealth,
   type EngineHealth,
 } from '@src/lib/engineConnection/health'
 import type { ReadonlySignal } from '@preact/signals-core'
-import { engineStreamZoomToFit, uuidv4 } from '@src/lib/utils'
-import { resetCameraPosition } from '@src/lib/resetCameraPosition'
+import { engineStreamZoomToFit } from '@src/lib/utils'
+import { createViewControls } from '@src/lib/cadViewport/viewControls'
 import { createKclSceneSelection } from '@src/lib/kcl/scene/sceneSelection'
 import type { SceneSelectionController } from '@src/lib/kcl/scene/selection'
-import { computed, effect } from '@preact/signals-core'
+import { effect } from '@preact/signals-core'
 import type { CameraViewState } from '@kittycad/lib'
 import {
   captureViewportScreenshot,
@@ -67,7 +67,7 @@ export interface KclSceneResource {
   readonly runtime: KclRuntime
   readonly presentation: ScenePresentation
   readonly localHost: LocalRendererHost | undefined
-  readonly viewControls?: KclViewControlHost
+  readonly viewControls?: CadViewControlHost
   readonly selection: SceneSelectionController
   readonly commands: Pick<
     ConnectionManager,
@@ -278,27 +278,7 @@ export async function openKclScene({
               localRenderer: sceneInfra.localRenderer,
             }),
       preferences,
-      viewControls: {
-        id: uuidv4(),
-        sceneInfra,
-        theme: computed(() => preferences.appearance.value.theme),
-        gizmoType: computed(
-          () => settings.current.value.modeling.gizmoType.currentSignal.value
-        ),
-        toggleGizmo: () =>
-          settings.send({
-            type: 'set.modeling.gizmoType',
-            data: {
-              level: 'user',
-              value:
-                settings.current.peek().modeling.gizmoType.current === 'axis'
-                  ? 'cube'
-                  : 'axis',
-            },
-          }),
-        reset: () =>
-          resetCameraPosition({ sceneInfra, settingsActor: settings.actor }),
-      },
+      viewControls: createViewControls(sceneInfra, settings, preferences),
       snapshotCamera: () => sceneInfra.camControls.snapshotCameraView(),
       restoreCamera: (cameraView) => {
         // A restored camera replaces initial framing, even if the local GLB

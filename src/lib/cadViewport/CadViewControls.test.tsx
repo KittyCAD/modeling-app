@@ -1,3 +1,4 @@
+import { selectionMenu } from '@src/lib/kcl/modeling/selectionMenu'
 import { signal } from '@preact/signals-core'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { useRef } from 'react'
@@ -10,7 +11,7 @@ vi.mock('@src/components/gizmo/GizmoView', () => ({
 import { CameraControls } from '@src/clientSideScene/CameraControls'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import type { ModelingSelectionActions } from '@src/lib/kcl/modeling/behavior'
-import { KclViewControls } from '@src/lib/kcl/modeling/KclViewControls'
+import { CadViewControls } from '@src/lib/cadViewport/CadViewControls'
 import {
   createTestKclScene,
   createTestSettings,
@@ -70,10 +71,12 @@ function View({
   const target = useRef<HTMLDivElement>(null)
   return (
     <div ref={target} data-testid={id}>
-      <KclViewControls
+      <CadViewControls
         resource={resource}
         target={target}
-        selectionActions={selectionActions}
+        menuItems={
+          selectionActions ? selectionMenu(selectionActions) : undefined
+        }
       />
     </div>
   )
@@ -123,8 +126,8 @@ it('offers selection actions from the viewport that opened the menu', () => {
 
   fireEvent.mouseUp(screen.getByTestId('second'), { button: 2 })
   expect(
-    screen.getByRole('button', { name: 'View KCL source code' })
-  ).toBeDisabled()
+    screen.queryByRole('button', { name: 'View KCL source code' })
+  ).not.toBeInTheDocument()
   fireEvent.click(screen.getByRole('button', { name: 'Top view' }))
 
   fireEvent.mouseUp(screen.getByTestId('first'), { button: 2 })

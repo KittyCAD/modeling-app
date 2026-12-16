@@ -14,7 +14,7 @@ export async function resetCameraPosition({
   sceneInfra,
   settingsActor,
 }: {
-  sceneInfra: SceneInfra
+  sceneInfra: Pick<SceneInfra, 'camControls'>
   settingsActor: SettingsActorType
 }) {
   // We need a padding of 0.1 for zoom_to_fit for all E2E tests since they were originally

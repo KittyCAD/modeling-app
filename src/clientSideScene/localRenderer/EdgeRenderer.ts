@@ -173,7 +173,7 @@ export class EdgeRenderer {
   // buffers freed now. Replacing attributes with setPositions would leave the old
   // buffers until garbage collection: three only disposes a geometry's current
   // attributes.
-  private setSegments(positions: number[]) {
+  setSegments(positions: number[]) {
     const geometry = this.createGeometry(positions)
     this.lines.geometry.dispose()
     this.lines.geometry = geometry

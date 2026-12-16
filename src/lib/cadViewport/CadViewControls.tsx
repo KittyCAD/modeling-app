@@ -2,7 +2,7 @@ import type { CameraShortcutHints } from '@src/lib/cameraViewCommands'
 import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { lazy, Suspense } from 'react'
-import type { RefObject } from 'react'
+import type { RefObject, ReactElement } from 'react'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import { createCameraViewMenuItems } from '@src/components/CameraViewMenu'
 import {
@@ -10,9 +10,7 @@ import {
   ContextMenuItem,
   ContextMenuDivider,
 } from '@src/components/ContextMenu'
-import type { KclSceneResource } from '@src/lib/kcl/scene/open'
-import type { ModelingSelectionActions } from '@src/lib/kcl/modeling/behavior'
-import { reportRejection } from '@src/lib/trap'
+import type { CameraTarget } from '@src/lib/cadViewport/cameraCommands'
 import type { ResolvedTheme } from '@src/lib/theme'
 
 const GizmoView = lazy(async () => ({
@@ -20,7 +18,7 @@ const GizmoView = lazy(async () => ({
 }))
 
 /** Camera presentation borrowed by this view; the scene resource owns its lifetime. */
-export interface KclViewControlHost {
+export interface CadViewControlHost {
   id: string
   sceneInfra: Pick<SceneInfra, 'camControls'>
   theme: ReadonlySignal<ResolvedTheme>
@@ -29,15 +27,15 @@ export interface KclViewControlHost {
   reset: () => Promise<void>
 }
 
-export function KclViewControls({
+export function CadViewControls({
   resource,
   target,
   shortcuts,
-  selectionActions,
+  menuItems = [],
 }: {
-  resource: KclSceneResource
+  resource: CameraTarget
   shortcuts?: CameraShortcutHints
-  selectionActions?: ModelingSelectionActions
+  menuItems?: ReactElement[]
   target: RefObject<HTMLDivElement | null>
 }) {
   useSignals()
@@ -55,27 +53,11 @@ export function KclViewControls({
       disabled,
       centerDisabled: disabled || !selected,
     }),
-    <ContextMenuItem
-      key="view-source"
-      disabled={!selectionActions?.revealSource}
-      onClick={() => {
-        selectionActions?.revealSource?.().catch(reportRejection)
-      }}
-    >
-      View KCL source code
-    </ContextMenuItem>,
     <ContextMenuDivider key="gizmo-divider" />,
     <ContextMenuItem key="gizmo-toggle" onClick={host.toggleGizmo}>
       {host.gizmoType.value === 'axis' ? 'Use cube gizmo' : 'Use axis gizmo'}
     </ContextMenuItem>,
-    <ContextMenuDivider key="sketch-divider" />,
-    <ContextMenuItem
-      key="start-sketch-on-selection"
-      disabled={!selectionActions?.startSketch}
-      onClick={selectionActions?.startSketch}
-    >
-      Start sketch on selection
-    </ContextMenuItem>,
+    ...menuItems,
   ]
   return (
     <>

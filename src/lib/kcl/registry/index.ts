@@ -27,7 +27,7 @@ import { observations as filesInput } from '@src/registry/contracts/fileOperatio
 import { defaultModelingStatusItems } from '@src/lib/kcl/modeling/statusItems'
 import { createMeasurementToolService } from '@src/registry/extensions/engineScene/measurementToolService'
 import { createPhysicalAnalysisService } from '@src/registry/extensions/engineScene/physicalAnalysis/physicalAnalysisService'
-import { cameraCommands } from '@src/lib/kcl/registry/cameraCommands'
+import { cameraCommands } from '@src/lib/cadViewport/registry/cameraCommands'
 import { renderCommands } from '@src/lib/kcl/registry/renderCommands'
 import { acquireKclExecutionPolicy } from '@src/lib/kcl/modeling/executionPolicy'
 import { getAutomaticallyRenderEnabledFromSettings } from '@src/lib/automaticRendering'

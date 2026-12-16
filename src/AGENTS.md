@@ -35,7 +35,7 @@ This file applies to TypeScript and React development under `src/`. It supplemen
 
 ## Reviewing code
 
-- Check whether any new keyboard handler bypasses registered commands and the keymap extension. Application shortcuts must use command and keymap facet contributions; direct handlers are for intrinsic widget interactions. Check focus routing, availability, cleanup, and user remapping. See the [Modeling camera contributions](lib/kcl/registry/cameraCommands.ts) and their [regression tests](lib/kcl/registry/cameraCommands.spec.ts).
+- Check whether any new keyboard handler bypasses registered commands and the keymap extension. Application shortcuts must use command and keymap facet contributions; direct handlers are for intrinsic widget interactions. Check focus routing, availability, cleanup, and user remapping. See the [Modeling camera contributions](lib/cadViewport/registry/cameraCommands.ts) and their [regression tests](lib/cadViewport/registry/cameraCommands.spec.ts).
 
 - Treat KCL, engine behavior, generated artifacts, selections, constraints, and API changes as compatibility-sensitive. Ask whether old KCL, samples, or customer-like projects could now produce different geometry, no geometry, or subtly wrong geometry. Breaking changes need versioning, migration behavior, a feature flag, or clear rollout notes.
 - Treat project loading, filesystem state, cloud/local storage, editor state, Zookeeper, and app/project context as data-integrity risks. Look for one clear source of truth, synchronization rules, and coverage for reloads, large projects, nested files, project switching, web, and desktop.
@@ -91,7 +91,7 @@ After reviewing, tell the human what should be smoke tested and whether the PR's
 - Before adding a keyboard handler, inspect the existing keymap extension and reuse its dispatch and customization mechanisms.
 - Reserve direct keyboard handlers for intrinsic widget interactions, such as arrow-key navigation, Escape dismissal, and text editing. Do not use them to implement application shortcuts.
 - Cover focus routing, command availability, and user remapping when adding shortcuts.
-- See the [Modeling camera contributions](src/lib/kcl/registry/cameraCommands.ts) for command, scope, and keymap registration, and the [focus adapter](src/lib/kcl/modeling/cameraCommands.ts) for targeting a view.
+- See the [Modeling camera contributions](src/lib/cadViewport/registry/cameraCommands.ts) for command, scope, and keymap registration, and the [focus adapter](src/lib/cadViewport/cameraCommands.ts) for targeting a view.
 
 ## Tests
 

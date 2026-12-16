@@ -1,3 +1,4 @@
+import { openImportedScene } from '@src/lib/cadViewport/importedScene'
 import type { CameraShortcutHints } from '@src/lib/cameraViewCommands'
 import { createSceneSelection } from '@src/lib/kcl/scene/selection'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -7,11 +8,11 @@ import { factory, provide, Registry, service } from 'plankton'
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { CameraControls } from '@src/clientSideScene/CameraControls'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
-import type { AttachCameraViewport } from '@src/lib/kcl/modeling/cameraCommands'
+import type { AttachCameraViewport } from '@src/lib/cadViewport/cameraCommands'
 import {
   cameraCommands,
   MODELING_VIEW_FOCUSED_SCOPE,
-} from '@src/lib/kcl/registry/cameraCommands'
+} from '@src/lib/cadViewport/registry/cameraCommands'
 import {
   createTestKclScene,
   createTestSettings,
@@ -293,3 +294,33 @@ it.each(['streamed', 'local'] as const)(
     expect(first.reset).toHaveBeenCalledOnce()
   }
 )
+
+it('routes fit to the focused imported model without opening an engine connection or consuming input shortcuts', async () => {
+  const { attach } = await setup()
+  const container = viewport()
+  const canvas = document.createElement('canvas')
+  const input = document.createElement('input')
+  container.append(canvas, input)
+  const start = vi.spyOn(ConnectionManager.prototype, 'start')
+  onTestFinished(() => {
+    start.mockRestore()
+  })
+  const imported = openImportedScene(
+    canvas,
+    () => ({ faces: [], edges: [] }),
+    createTestSettings(),
+    vi.fn()
+  )
+  onTestFinished(() => imported.dispose())
+  const fit = vi
+    .spyOn(imported.viewControls.sceneInfra.camControls, 'zoomToFit')
+    .mockResolvedValue()
+  onTestFinished(attach(container, () => imported))
+  canvas.focus()
+  expect(press(canvas, 'f').defaultPrevented).toBe(true)
+  expect(fit).toHaveBeenCalledOnce()
+  input.focus()
+  expect(press(input, 'f').defaultPrevented).toBe(false)
+  expect(fit).toHaveBeenCalledOnce()
+  expect(start).not.toHaveBeenCalled()
+})

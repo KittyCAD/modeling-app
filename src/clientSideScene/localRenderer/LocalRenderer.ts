@@ -40,7 +40,7 @@ import { IntegerIdPicker } from '@src/clientSideScene/localRenderer/IntegerIdPic
 import { HDR_ENV_MAP_URL } from '@src/clientSideScene/localRenderer/maps'
 import { SelectionHighlightRenderer } from '@src/clientSideScene/localRenderer/SelectionHighlightRenderer'
 import { MbdRenderer } from '@src/clientSideScene/localRenderer/mbd/MbdRenderer'
-import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
+import type { RendererHost } from '@src/clientSideScene/localRenderer/host'
 import {
   SceneExecutionEvents,
   type SceneExecutionDoneDetail,
@@ -252,7 +252,7 @@ export interface LocalRendererProps {
 
 export class LocalRenderer {
   private readonly container: HTMLDivElement
-  private readonly host: LocalRendererHost
+  private readonly host: RendererHost
   private readonly settings: RendererSettings
   private readonly onModelLoadSettled: LocalRendererProps['onModelLoadSettled']
   private readonly onRendererFailed: LocalRendererProps['onRendererFailed']
@@ -312,7 +312,7 @@ export class LocalRenderer {
 
   constructor(
     container: HTMLDivElement,
-    host: LocalRendererHost,
+    host: RendererHost,
     props: LocalRendererProps
   ) {
     this.container = container
@@ -333,13 +333,15 @@ export class LocalRenderer {
     this.gltfLoader.register(sharedMaterialsPlugin)
 
     this.container.style.opacity = '0'
-    host.executionEvents.addEventListener(
-      SceneExecutionEvents.ExecutionDone,
-      this.onExecutionDone
-    )
+    if (!('imported' in host))
+      host.executionEvents.addEventListener(
+        SceneExecutionEvents.ExecutionDone,
+        this.onExecutionDone
+      )
     const dprDetector = new DprDetector(this.updateLocalCamera)
     this.disposers.push(
       () =>
+        !('imported' in host) &&
         host.executionEvents.removeEventListener(
           SceneExecutionEvents.ExecutionDone,
           this.onExecutionDone
@@ -394,7 +396,8 @@ export class LocalRenderer {
   private getSelectedTargets() {
     return this.selectedEntityIds
       .flatMap((id) => {
-        const artifact = this.host.artifacts().get(id)
+        const artifact =
+          'imported' in this.host ? undefined : this.host.artifacts().get(id)
         return artifact?.type === 'sweep' &&
           !this.bodyFacesById.has(id) &&
           !this.targetsByEntityId.has(id)
@@ -457,7 +460,9 @@ export class LocalRenderer {
     const { gpu } = this
     if (!gpu) return
     const { planeRenderer, edgeRenderer, sketchLineRenderer } = gpu
-    planeRenderer.updateDefaultPlanes(this.host.defaultPlanes())
+    planeRenderer.updateDefaultPlanes(
+      'imported' in this.host ? null : this.host.defaultPlanes()
+    )
     planeRenderer.setDefaultVisibility(this.settings.defaultPlaneVisibility)
     const targets = Array.from(planeRenderer.planes.values()).flatMap(
       ({ meshes }) => meshes
@@ -548,7 +553,8 @@ export class LocalRenderer {
     if (this.gpu?.planeRenderer.planes.has(entityId)) {
       return { type: 'plane' as const, plane_id: entityId }
     }
-    const artifact = this.host.artifacts().get(entityId)
+    const artifact =
+      'imported' in this.host ? undefined : this.host.artifacts().get(entityId)
     if (!artifact) {
       return undefined
     }
@@ -708,8 +714,10 @@ export class LocalRenderer {
       let reference: EntityReference | undefined = annotationId
         ? { type: 'annotation', annotation_id: annotationId }
         : entityId
-          ? ((await this.getEngineEntityReference(entityId)) ??
-            this.getLocalEntityReference(entityId))
+          ? 'imported' in this.host
+            ? { type: 'face', face_id: entityId }
+            : ((await this.getEngineEntityReference(entityId)) ??
+              this.getLocalEntityReference(entityId))
           : undefined
       if (
         executionVersion !== this.executionVersion ||
@@ -791,6 +799,7 @@ export class LocalRenderer {
    * its current execution generation over the published generation.
    */
   isLoadedSceneCurrent() {
+    if ('imported' in this.host) return this.currentModel !== null
     return (
       this.loadedSceneGeneration ===
       (this.host.currentSceneGeneration() ?? this.host.sceneGeneration.peek())
@@ -1063,6 +1072,10 @@ export class LocalRenderer {
     depthBounds.union(gpu.planeRenderer.getDrawnBounds())
     // Annotations can sit well outside the model.
     depthBounds.union(gpu.mbdRenderer.getBounds())
+    // Tools can extend beyond the stock, especially when looking straight
+    // down the tool axis. Keep them in the depth range without changing fit.
+    if ('imported' in this.host)
+      depthBounds.expandByObject(this.host.imported.overlay)
     fitOrthographicDepthRange(camera, depthBounds)
     gpu.integerIdPicker.invalidate()
   }
@@ -1650,6 +1663,23 @@ export class LocalRenderer {
     this.scheduleRender()
 
     this.container.style.opacity = '1'
+    if ('imported' in host) {
+      const { imported } = host
+      this.gpu.scene.add(imported.overlay)
+      this.disposers.push(
+        imported.selection.subscribe((ids) => {
+          this.selectedEntityIds = ids
+          this.updateSelection()
+        }),
+        imported.revision.subscribe(() => {
+          imported.overlay.updateMatrixWorld(true)
+          this.invalidateBaseRender()
+        }),
+        () => imported.overlay.removeFromParent()
+      )
+      this.modelLoad = this.refreshModel().catch(reportRejection)
+      return
+    }
     // Models load on ExecutionDone, which this renderer misses if the execution
     // finished before it was created or while initialize() waited for the GPU.
     // So load the current file's finished execution here, in case ExecutionDone
@@ -1669,6 +1699,7 @@ export class LocalRenderer {
   private readonly onExecutionDone = (event: Event) => {
     if (this.disposed || this.host.executing.peek()) return
 
+    if ('imported' in this.host) return
     const { detail } = event as CustomEvent<SceneExecutionDoneDetail>
     if (!detail.successful) {
       if (!this.isLoadedSceneCurrent()) {
@@ -1699,7 +1730,71 @@ export class LocalRenderer {
     return this.modelLoad
   }
 
+  private drawFaces(model: Group) {
+    const { gpu } = this
+    const drawnModel = LOCAL_WEBGPU_BATCH_FACES ? new Group() : model
+    if (LOCAL_WEBGPU_BATCH_FACES) {
+      drawnModel.name = 'drawn_model'
+      this.drawnModel = drawnModel
+    }
+    gpu?.scene.add(drawnModel)
+
+    gpu?.edgeRenderer.addTo(drawnModel)
+
+    gpu?.sketchLineRenderer.addTo(drawnModel)
+    if (LOCAL_WEBGPU_BATCH_FACES) {
+      // The batches are in world space, so the model needs its matrices.
+      model.updateMatrixWorld(true)
+      this.mergeFaces()
+    }
+    if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) {
+      // The scene doesn't update matrices in each frame. The model never moves.
+      drawnModel.updateMatrixWorld(true)
+    }
+
+    this.rebuildSelectionTargets()
+    const bounds = new Box3().setFromObject(model)
+    // Edges and sketch lines are only in the drawn model.
+    if (drawnModel !== model) {
+      bounds.union(new Box3().setFromObject(drawnModel))
+    }
+    this.modelBounds.copy(bounds)
+    this.updateAmbientOcclusionScale(bounds)
+    this.invalidateBaseRender()
+  }
+
   private async refreshModel() {
+    if ('imported' in this.host) {
+      try {
+        const { faces, edges } = this.host.imported.build()
+        const group = new Group()
+        const materials = new Map<number, ModelMaterial>()
+        for (const { id, body, color, geometry } of faces) {
+          let material = materials.get(body)
+          if (!material) {
+            material = new ModelMaterial({
+              color,
+              side: DoubleSide,
+              backfaceColor: this.backfaceColor,
+              roughness: 0.65,
+            })
+            materials.set(body, material)
+          }
+          const mesh = new Mesh(geometry, material)
+          mesh.userData.faceUuid = id
+          mesh.userData.bodyMeshIndex = body
+          group.add(mesh)
+        }
+        this.currentModel = group
+        this.gpu?.edgeRenderer.setSegments(edges)
+        this.drawFaces(group)
+        const framed = await this.frameLoadedModel(null, () => !this.disposed)
+        if (!this.disposed) this.settle(framed)
+      } catch (error) {
+        if (!this.disposed) this.handleModelLoadError(error)
+      }
+      return
+    }
     // Loads only start between executions, so two loads never overlap without
     // an execution starting in between.
     const version = this.executionVersion
@@ -1774,38 +1869,10 @@ export class LocalRenderer {
         reportRejection(error)
       }
       const { gpu } = this
-      const drawnModel = LOCAL_WEBGPU_BATCH_FACES ? new Group() : gltf.scene
-      if (LOCAL_WEBGPU_BATCH_FACES) {
-        drawnModel.name = 'drawn_model'
-        this.drawnModel = drawnModel
-      }
-      gpu?.scene.add(drawnModel)
-
       gpu?.edgeRenderer.buildEdges(gltf, getBodyEdges(gltf))
-      gpu?.edgeRenderer.addTo(drawnModel)
       gpu?.sketchLineRenderer.buildEdges(gltf, getSketchSegmentEdges(gltf))
-      gpu?.sketchLineRenderer.addTo(drawnModel)
-      if (LOCAL_WEBGPU_BATCH_FACES) {
-        // The batches are in world space, so the model needs its matrices.
-        gltf.scene.updateMatrixWorld(true)
-        this.mergeFaces()
-      }
-      if (LOCAL_WEBGPU_FREEZE_SCENE_MATRICES) {
-        // The scene doesn't update matrices in each frame. The model never moves.
-        drawnModel.updateMatrixWorld(true)
-      }
-      // When a new GLB is accepted: build the face lookup from the B-rep.
       gpu?.mbdRenderer.setGeometry(gltf)
-
-      this.rebuildSelectionTargets()
-      const bounds = new Box3().setFromObject(gltf.scene)
-      // Edges and sketch lines are only in the drawn model.
-      if (drawnModel !== gltf.scene) {
-        bounds.union(new Box3().setFromObject(drawnModel))
-      }
-      this.modelBounds.copy(bounds)
-      this.updateAmbientOcclusionScale(bounds)
-      this.invalidateBaseRender()
+      this.drawFaces(gltf.scene)
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
       const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       if (!isCurrent()) return
@@ -1883,7 +1950,8 @@ export class LocalRenderer {
     const framing = this.cameraFraming
     const frameInitialModel =
       framing.phase === 'initial-load' &&
-      (this.host.claimInitialCameraFrame?.() ?? true)
+      ('imported' in this.host ||
+        (this.host.claimInitialCameraFrame?.() ?? true))
     this.cameraFraming = { phase: 'subsequent-loads', reset: 'preserve' }
     if (framing.reset === 'requested' || frameInitialModel) {
       return this.resetCamera()

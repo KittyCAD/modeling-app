@@ -4,17 +4,24 @@ import {
 } from '@src/lib/cameraViewCommands'
 import { signal } from '@preact/signals-core'
 import { ZOOM_TO_FIT_PADDING } from '@src/lib/constants'
-import type { KclSceneResource } from '@src/lib/kcl/scene/open'
+import type { ReadonlySignal } from '@preact/signals-core'
+import type { CadViewControlHost } from '@src/lib/cadViewport/CadViewControls'
+
+export interface CameraTarget {
+  viewControls?: CadViewControlHost
+  runtime: { executing: ReadonlySignal<boolean> }
+  selection: { displayed: ReadonlySignal<readonly unknown[]> }
+}
 
 /** A mounted viewport supplies its current scene, including after reconnects. */
 export type AttachCameraViewport = (
   element: HTMLElement,
-  readScene: () => KclSceneResource | undefined
+  readScene: () => CameraTarget | undefined
 ) => () => void
 
 interface CameraViewport {
   element: HTMLElement
-  readScene: () => KclSceneResource | undefined
+  readScene: () => CameraTarget | undefined
 }
 
 /** Owns only command targeting; camera and selection remain owned by each scene. */

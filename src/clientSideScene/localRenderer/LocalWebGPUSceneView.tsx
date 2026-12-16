@@ -3,7 +3,7 @@ import {
   type LocalRendererFailure,
   type LocalRendererProps,
 } from '@src/clientSideScene/localRenderer/LocalRenderer'
-import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
+import type { RendererHost } from '@src/clientSideScene/localRenderer/host'
 import { ActionButton } from '@src/components/ActionButton'
 import { Spinner } from '@src/components/Spinner'
 import { PROJECT_THUMBNAIL_SIZE } from '@src/lib/screenshot'
@@ -14,7 +14,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 const PENDING_COMMAND_POLL_MS = 100
 
 /** Engine commands sent and not yet answered, as the status bar counts them. */
-function getPendingCommandCount(host: LocalRendererHost) {
+function getPendingCommandCount(host: RendererHost) {
   return Object.keys(host.commands.pendingCommands).length
 }
 
@@ -26,7 +26,7 @@ export const LocalWebGPUSceneView = ({
   onSwitchToStreaming,
   ...props
 }: LocalRendererProps & {
-  host: LocalRendererHost
+  host: RendererHost
   pickingEnabled: boolean
   defaultPlaneVisibility: PlaneVisibilityMap
   /** Offered when the renderer fails; the button is hidden when omitted. */
@@ -77,6 +77,7 @@ export const LocalWebGPUSceneView = ({
       }
       cancelThumbnail()
       const renderer = rendererRef.current
+      if ('imported' in host) return
       const captureThumbnail = host.captureThumbnail
       if (!isNewModel || !renderer || !captureThumbnail) return
 

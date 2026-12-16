@@ -1,8 +1,8 @@
+import { selectionMenu } from '@src/lib/kcl/modeling/selectionMenu'
 import { ModelingStatusBar } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import type { ModelingViewRuntime as ModelingViewContext } from '@src/lib/kcl/registry/contract'
-import { KclViewControls } from '@src/lib/kcl/modeling/KclViewControls'
+import { CadViewport } from '@src/lib/cadViewport/CadViewport'
 import { useSignals } from '@preact/signals-react/runtime'
-import { LocalWebGPUSceneView } from '@src/clientSideScene/localRenderer/LocalWebGPUSceneView'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
 import { useContext, useEffect, useRef, Suspense } from 'react'
 import { SceneConnectionPolicyContext } from '@src/lib/kcl/modeling/SceneConnectionPolicyContext'
@@ -31,13 +31,6 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
       return session.attach(container.current, connectionPolicy)
   }, [session, connectionPolicy])
   useEffect(() => {
-    if (viewport.current)
-      return attachCameraViewport(
-        viewport.current,
-        () => session.resource.value
-      )
-  }, [attachCameraViewport, session])
-  useEffect(() => {
     if (viewport.current && behavior)
       return behavior.attachCommands(viewport.current)
   }, [behavior])
@@ -46,27 +39,23 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
   }, [behavior, docked])
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
-      <div ref={viewport} className="relative min-h-0 flex-1 overflow-hidden">
-        <div ref={container} className="absolute inset-0" />
-        {resource?.localHost && preferences && (
-          <LocalWebGPUSceneView
-            host={resource.localHost}
-            theme={preferences.theme}
-            enableSSAO={preferences.enableSSAO}
-            shouldHighlightEdges={preferences.highlightEdges}
-            fixedSizeGrid={preferences.fixedSizeGrid}
-            backfaceColor={preferences.backfaceColor}
-            pickingEnabled={
-              behavior
-                ? behavior.pickingEnabled.value
-                : (selection?.pickingEnabled.value ?? false)
-            }
-            defaultPlaneVisibility={
-              context.interactions.active.value?.defaultPlanes.value ??
-              hiddenPlanes
-            }
-          />
-        )}
+      <CadViewport
+        viewport={viewport}
+        resource={resource}
+        attach={attachCameraViewport}
+        shortcuts={context.cameraShortcuts.value}
+        menuItems={selectionMenu(behavior?.selectionActions?.value)}
+        preferences={preferences}
+        pickingEnabled={
+          behavior
+            ? behavior.pickingEnabled.value
+            : (selection?.pickingEnabled.value ?? false)
+        }
+        planes={
+          context.interactions.active.value?.defaultPlanes.value ?? hiddenPlanes
+        }
+        surface={<div ref={container} className="absolute inset-0" />}
+      >
         {context.interactions.views.value.map(({ id, Component }) => (
           <Component key={id} />
         ))}
@@ -75,16 +64,8 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
             <BehaviorView />
           </Suspense>
         )}
-        {resource && (
-          <KclViewControls
-            resource={resource}
-            target={viewport}
-            shortcuts={context.cameraShortcuts.value}
-            selectionActions={behavior?.selectionActions?.value}
-          />
-        )}
         <KclConnectionStatus session={session} />
-      </div>
+      </CadViewport>
       {/* TODO: Restore <ModelingStatusBar context={context} /> in the project
           shell as users transition to independent Modeling views. */}
       {!docked && <ModelingStatusBar context={context} />}
