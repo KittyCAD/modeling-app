@@ -1,4 +1,13 @@
 import { statusBarGlobalItemsFacet } from '@src/registry/contracts/statusBar'
+import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
+import { editorSaveService } from '@src/lib/save/registry/contract'
+import { settingsService } from '@src/registry/contracts/settings'
+import { fileOperationsService } from '@src/registry/contracts/fileOperations'
+import { keymapService } from '@src/registry/contracts/keymap'
+import { projectHistoryService } from '@src/lib/projectSession/next/history'
+import { projectStorageProvidersFacet } from '@src/lib/projectSession/storage'
+import { projectExplorerRowContextMenuItemsFacet } from '@src/registry/contracts/projectExplorer'
+import { commandSystemService } from '@src/registry/contracts/commands'
 import { computed } from '@preact/signals-core'
 import type { Registry } from 'plankton'
 import {
@@ -22,6 +31,16 @@ export function projectShellInputs(
     session: computed(
       () => registry.optional(projectSessionService)?.currentSession.value
     ),
+    wasm: registry.observe(wasmPromiseFacet),
+    save: computed(() => registry.optional(editorSaveService)),
+    projects: computed(() => registry.required(projectSessionService)),
+    settings: computed(() => registry.required(settingsService)),
+    files: computed(() => registry.required(fileOperationsService)),
+    keymap: computed(() => registry.optional(keymapService)),
+    history: computed(() => registry.optional(projectHistoryService)),
+    storage: registry.observe(projectStorageProvidersFacet),
+    rowItems: registry.observe(projectExplorerRowContextMenuItemsFacet),
+    commands: computed(() => registry.required(commandSystemService)),
     header: {
       start: registry.observe(appHeaderStartItemsFacet),
       end: registry.observe(appHeaderEndItemsFacet),

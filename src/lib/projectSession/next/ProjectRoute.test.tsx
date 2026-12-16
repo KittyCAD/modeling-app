@@ -1,3 +1,6 @@
+import { createTestSettings } from '@src/lib/kcl/testFixtures'
+import type { CommandSystemService } from '@src/registry/contracts/commands'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { CodeMirrorView } from '@src/lib/editors/CodeMirrorView'
 import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
@@ -645,6 +648,32 @@ describe('project screen', () => {
     await act(async () => fireEvent.click(redo))
     expect(first.contents.peek()).toBe('first')
     expect(second.contents.peek()).toBe('two')
+  })
+
+  it('closes Project Files from its header and reopens it from the same rail', async () => {
+    const session = openProject('Bracket')
+    const shell = {
+      ...inputs(),
+      wasm: signal(Promise.resolve({} as ModuleType)),
+      settings: signal(createTestSettings()),
+      commands: signal(commands as unknown as CommandSystemService),
+    }
+    render(
+      <MemoryRouter>
+        <ProjectView inputs={shell} session={session} />
+      </MemoryRouter>
+    )
+    const rail = screen.getByRole('switch', { name: 'Project Files' })
+    const pane = await screen.findByRole('region', { name: 'Project Files' })
+    expect(rail).toBeChecked()
+    fireEvent.click(within(pane).getByRole('button', { name: /close/i }))
+    expect(pane).not.toBeInTheDocument()
+    expect(rail).not.toBeChecked()
+    fireEvent.click(rail)
+    expect(
+      await screen.findByRole('region', { name: 'Project Files' })
+    ).toBeVisible()
+    expect(rail).toBeChecked()
   })
 
   it('shows the captured project without reading or writing files', () => {
