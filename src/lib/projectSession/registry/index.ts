@@ -95,7 +95,6 @@ export const createProjectSessionExtension = (
           if (!session || service.currentSession.value !== session) return null
           return createElement(ProjectSessionMenu, {
             session,
-            activeEditor: header.activeEditor,
             items: menuItems.value,
           })
         }

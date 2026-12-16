@@ -1168,7 +1168,7 @@ describe('project screen', () => {
       })
     ).not.toBeInTheDocument()
   })
-  it('follows the active file in the project header', async () => {
+  it('keeps the project menu label stable when switching between nested and root files', async () => {
     const project = createSession('Bracket').project.value
     const session = services.required(projectSessionService).openProject({
       ...project,
@@ -1193,12 +1193,12 @@ describe('project screen', () => {
       </MemoryRouter>
     )
     const header = screen.getByTestId('project-sidebar-toggle')
-    expect(header).toHaveTextContent('Bracket /../ side.kcl')
+    expect(header).toHaveAccessibleName('Bracket')
 
     act(() => editors.revealArea(root.id))
-    expect(header).toHaveTextContent('Bracket / main.kcl')
+    expect(header).toHaveAccessibleName('Bracket')
     act(() => editors.revealArea(nested.id))
-    expect(header).toHaveTextContent('Bracket /../ side.kcl')
+    expect(header).toHaveAccessibleName('Bracket')
   })
 
   it('shows the files of the bound project in Modeling before a file is selected', async () => {

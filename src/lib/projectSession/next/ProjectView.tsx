@@ -101,7 +101,6 @@ export function ProjectView({
       <ProjectHeaderSessionContext.Provider
         value={{
           session,
-          activeEditor: active?.editor,
           commands,
           modelExportTarget: model?.modelExportTarget?.value,
           machineApiEnabled:

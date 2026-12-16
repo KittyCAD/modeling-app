@@ -16,7 +16,6 @@ export type HeaderMenuItem =
 
 export const projectMenuTriggerClassName =
   'm-0 flex h-7 min-w-0 max-w-full items-center gap-1 rounded-md border-0 bg-transparent px-1.5 py-0 hover:bg-black/5 dark:hover:bg-white/10 focus-visible:outline focus-visible:outline-primary'
-export const projectMenuLabelClassName = 'flex min-w-0 items-baseline text-sm'
 export const projectMenuCaretClassName =
   'w-4 h-4 shrink-0 text-2 ui-open:rotate-180'
 
