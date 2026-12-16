@@ -36,6 +36,7 @@ export type EnginePrimitiveSelection = {
   parentEntityId?: string
   primitiveIndex: number
   primitiveType: EntityType
+  edgeReference?: Extract<EntityReference, { type: 'edge' }>
 }
 
 type EngineRegionSelectionBase = {
