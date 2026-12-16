@@ -333,15 +333,21 @@ export class ConnectionManager extends EventTarget {
     this.activeRecoveries.clear()
   }
 
+  get hasPendingWork(): boolean {
+    return (
+      this.activeExecutions.size > 0 ||
+      this.activeRecoveries.size > 0 ||
+      Object.keys(this.pendingCommands).length > 0
+    )
+  }
+
   private tryReconnectWhenIdle() {
     const connection = this.reconnectingConnection
     if (
       !connection ||
       connection !== this.connection ||
       this.reconnectPreparation ||
-      this.activeExecutions.size > 0 ||
-      this.activeRecoveries.size > 0 ||
-      Object.keys(this.pendingCommands).length > 0
+      this.hasPendingWork
     ) {
       return
     }

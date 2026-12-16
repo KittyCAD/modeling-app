@@ -293,17 +293,12 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
 
   const onWebSocketCloseParams = useMemo(
     () => ({
-      callback: (code: string | undefined, reconnectRequested: boolean) => {
-        if (!reconnectRequested) {
-          reportEngineDisconnect(
-            EngineConnectionManagerEvents.WebsocketClosed,
-            {
-              websocketCloseCode: code,
-            }
-          )
-        }
-        connectToEngine()
+      onUnexpectedClose: (code: string | undefined) => {
+        reportEngineDisconnect(EngineConnectionManagerEvents.WebsocketClosed, {
+          websocketCloseCode: code,
+        })
       },
+      callback: connectToEngine,
       infiniteDetectionLoopCallback: (code: string | undefined) => {
         // Also exhaust any retry already running when the close budget is spent.
         numberOfConnectionAttempts.current = NUMBER_OF_ENGINE_RETRIES
