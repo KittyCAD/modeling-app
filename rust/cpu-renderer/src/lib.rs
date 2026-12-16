@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::collections::HashSet;
 use std::ffi::OsString;
 use std::fs;
 use std::io;
@@ -118,10 +119,64 @@ pub fn render(glb: &[u8], image_options: ImageOptions) -> Result<DynamicImage, S
     model.render_image(&view).map(DynamicImage::ImageRgba8)
 }
 
+fn current_scene(document: &gltf::Document) -> Result<gltf::Scene<'_>, String> {
+    document
+        .default_scene()
+        .or_else(|| document.scenes().next())
+        .ok_or_else(|| "exported GLB has no scene".to_string())
+}
+
+struct SceneObjects(HashSet<(&'static str, usize)>);
+
+impl SceneObjects {
+    fn new(scene: gltf::Scene<'_>) -> Self {
+        let mut objects = HashSet::from([("scenes", scene.index())]);
+        let mut pending: Vec<_> = scene.nodes().collect();
+        while let Some(node) = pending.pop() {
+            if !objects.insert(("nodes", node.index())) {
+                continue;
+            }
+            pending.extend(node.children());
+            if let Some(solid) = node.solid() {
+                objects.insert(("solids", solid.index()));
+            }
+            if let Some(mesh) = node.mesh()
+                && objects.insert(("meshes", mesh.index()))
+            {
+                for primitive in mesh.primitives() {
+                    if let Some(index) = primitive.material().index() {
+                        objects.insert(("materials", index));
+                    }
+                }
+            }
+        }
+        Self(objects)
+    }
+
+    fn contains_extras(&self, path: &str) -> bool {
+        let mut parts = path.trim_start_matches('/').split('/');
+        let collection = match parts.next() {
+            Some("extras" | "asset") => return true,
+            Some("extensions") => match (parts.next(), parts.next()) {
+                (Some("KITTYCAD_boundary_representation"), Some("solids")) => "solids",
+                (_, Some("extras")) => return true,
+                _ => return false,
+            },
+            Some(collection) => collection,
+            None => return false,
+        };
+        parts
+            .next()
+            .and_then(|index| index.parse().ok())
+            .is_some_and(|index| self.0.contains(&(collection, index)))
+    }
+}
+
 impl LoadedGlb {
     fn parse(glb: &[u8], mut extras_output: impl Write) -> Result<Self, String> {
         let mut gltf =
             gltf::Gltf::from_slice(glb).map_err(|error| format!("could not read B-rep data from GLB: {error}"))?;
+        let objects = SceneObjects::new(current_scene(&gltf)?);
         let root = gltf.document.into_json();
         let json = root
             .to_value()
@@ -133,6 +188,9 @@ impl LoadedGlb {
             let Some(metadata) = KittyCadExtras::from_extras(extras) else {
                 return Ok(());
             };
+            if !objects.contains_extras(path) {
+                return Ok(());
+            }
             anchors.extend(
                 Anchor::from_extras(metadata).map_err(|error| format!("could not read anchors at {path}: {error}"))?,
             );
@@ -150,12 +208,7 @@ impl LoadedGlb {
             .blob
             .as_deref()
             .ok_or_else(|| "exported GLB has no binary mesh buffer".to_string())?;
-        let scene = self
-            .gltf
-            .default_scene()
-            .or_else(|| self.gltf.scenes().next())
-            .ok_or_else(|| "exported GLB has no scene".to_string())?;
-        let points = mesh_positions(scene, blob)?;
+        let points = mesh_positions(current_scene(&self.gltf)?, blob)?;
         ViewProjection::fit(
             self.edges.edge_polylines.iter().flatten().copied().chain(points),
             &self.anchors,
@@ -537,11 +590,7 @@ fn render_faces(gltf: &gltf::Gltf, view: ViewProjection) -> Result<FacePass, Str
         depth_tolerance: 3.0 / view.scale,
         silhouettes: Vec::new(),
     };
-    let scene = gltf
-        .default_scene()
-        .or_else(|| gltf.scenes().next())
-        .ok_or_else(|| "exported GLB has no scene".to_string())?;
-    for node in scene.nodes() {
+    for node in current_scene(gltf)?.nodes() {
         rasterize_node(node, Mat4::identity(), blob, view, &mut pass)?;
     }
     Ok(pass)
@@ -1130,6 +1179,47 @@ mod tests {
     }
 
     #[test]
+    fn collects_anchors_only_from_the_selected_scene() {
+        let bytes = triangle_glb(&square_triangles(), 1.0, r#"{"mesh":0}"#);
+        let mut glb = gltf::binary::Glb::from_slice(&bytes).unwrap();
+        let mut json: Value = serde_json::from_slice(&glb.json).unwrap();
+        let extras = |x: i32| {
+            serde_json::json!({"KITTYCAD": {"anchor": {
+                "id": uuid::Uuid::nil(), "location": [x, 0, 0], "orientation": [0, 0, 0, 1]
+            }}})
+        };
+        json["scene"] = 1.into();
+        json["scenes"] = serde_json::json!([
+            {"nodes": [0], "extras": extras(1)},
+            {"nodes": [1], "extras": extras(2)}
+        ]);
+        json["nodes"] = serde_json::json!([
+            {"mesh": 0, "extras": extras(3), "extensions": {"KITTYCAD_boundary_representation": {"solid": 0}}},
+            {"children": [2, 3]},
+            {"mesh": 1, "extras": extras(4), "extensions": {"KITTYCAD_boundary_representation": {"solid": 1}}},
+            {"mesh": 1}
+        ]);
+        json["meshes"] = serde_json::json!([json["meshes"][0], json["meshes"][0]]);
+        json["meshes"][0]["primitives"][0]["extras"] = extras(5);
+        json["meshes"][1]["primitives"][0]["extras"] = extras(6);
+        json["extensionsUsed"] = serde_json::json!(["KITTYCAD_boundary_representation"]);
+        json["extensions"] = serde_json::json!({"KITTYCAD_boundary_representation": {
+            "vertices": [], "edges": [], "curves3D": [],
+            "solids": [{"shells": [], "extras": extras(7)}, {"shells": [], "extras": extras(8)}]
+        }});
+        let mut locations = |json: &Value| {
+            glb.json = serde_json::to_vec(json).unwrap().into();
+            let model = LoadedGlb::parse(&glb.to_vec().unwrap(), io::sink()).unwrap();
+            let mut xs: Vec<_> = model.anchors.iter().map(|a| a.world_location().x).collect();
+            xs.sort_by(f64::total_cmp);
+            xs
+        };
+        assert_eq!(locations(&json), [2000., 4000., 6000., 8000.]);
+        json.as_object_mut().unwrap().remove("scene");
+        assert_eq!(locations(&json), [1000., 3000., 5000., 7000.]);
+    }
+
+    #[test]
     fn renders_glb_with_typed_brep_and_anchor_extras() {
         let bytes = triangle_glb(&square_triangles(), 1.0, r#"{"mesh":0}"#);
         let mut extras_output = Vec::new();
@@ -1142,6 +1232,7 @@ mod tests {
         assert!(extras_output.is_empty());
         let mut glb = gltf::binary::Glb::from_slice(&bytes).unwrap();
         let mut json: serde_json::Value = serde_json::from_slice(&glb.json).unwrap();
+        json["nodes"][0]["extensions"] = serde_json::json!({"KITTYCAD_boundary_representation": {"solid": 0}});
         json["extras"] = serde_json::json!({"source": "test"});
         json["meshes"][0]["primitives"][0]["extras"] = serde_json::json!({"KITTYCAD": {"faceIndex": 0}});
         json["extensionsRequired"] = serde_json::json!(["KITTYCAD_boundary_representation"]);
