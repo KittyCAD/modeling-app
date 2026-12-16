@@ -2404,7 +2404,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             inputType: 'text',
             validation: ({ data }) =>
               validateGdtText({
-                data: typeof data === 'string' ? data : data.note,
+                data: typeof data === 'string' ? data : data?.note,
+                isNote: true,
               }),
             defaultValue: 'Note:',
           },
