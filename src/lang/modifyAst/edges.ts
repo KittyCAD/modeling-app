@@ -99,6 +99,47 @@ function insertKclVariables(
   }
 }
 
+function preferTopologyForFunctionLocalEdges(
+  selections: Selections,
+  artifactGraph: ArtifactGraph
+): Selections | Error {
+  const graphSelections: Selection[] = []
+  const otherSelections = [...selections.otherSelections]
+  for (const selection of selections.graphSelections) {
+    const reference = selection.entityRef
+    const topology = getEngineTopologyFallbackNormalized(selection)
+    // A function-local tag cannot be referenced by a top-level edge treatment.
+    // Multiple calls to the function can also produce the same tag names.
+    if (
+      reference?.type === 'edge' &&
+      topology &&
+      [...reference.side_faces, ...(reference.end_faces ?? [])].some((faceId) =>
+        getCodeRefsByArtifactId(faceId, artifactGraph)?.some((codeRef) =>
+          codeRef.pathToNode.some(([, owner]) => owner === 'FunctionExpression')
+        )
+      )
+    ) {
+      const body = getBodySelectionFromPrimitiveParentEntityId(
+        topology.parentId,
+        artifactGraph
+      )
+      if (!body?.artifact || !body.codeRef) {
+        return new Error('Could not resolve the body of the selected edge')
+      }
+      otherSelections.push({
+        type: 'enginePrimitive',
+        entityId: selection.engineEntityId ?? topology.parentId,
+        parentEntityId: topology.parentId,
+        primitiveIndex: topology.primitiveIndex,
+        primitiveType: 'edge',
+      })
+    } else {
+      graphSelections.push(selection)
+    }
+  }
+  return { graphSelections, otherSelections }
+}
+
 export function addFillet({
   ast,
   artifactGraph,
@@ -166,15 +207,20 @@ export function addFillet({
     return { modifiedAst, pathToNode: [pathToNode] }
   }
 
+  const edgeSelections = preferTopologyForFunctionLocalEdges(
+    selection,
+    artifactGraph
+  )
+  if (isErr(edgeSelections)) return edgeSelections
   // Resolve selections before inserting argument variables, which can shift
   // the AST paths recorded in the artifact graph.
   const edgeRefsBodyData = groupSelectionsByBodyAndCreateEdgeRefs(
-    selection,
+    edgeSelections,
     artifactGraph,
     modifiedAst,
     wasmInstance
   )
-  let unhandledSelections = selection
+  let unhandledSelections = edgeSelections
   if (!err(edgeRefsBodyData)) {
     modifiedAst = edgeRefsBodyData.modifiedAst
     unhandledSelections = edgeRefsBodyData.unhandledSelections
@@ -326,8 +372,13 @@ export function addChamfer({
     return { modifiedAst, pathToNode: [pathToNode] }
   }
 
-  const edgeRefsBodyData = groupSelectionsByBodyAndCreateEdgeRefs(
+  const edgeSelections = preferTopologyForFunctionLocalEdges(
     selection,
+    artifactGraph
+  )
+  if (isErr(edgeSelections)) return edgeSelections
+  const edgeRefsBodyData = groupSelectionsByBodyAndCreateEdgeRefs(
+    edgeSelections,
     artifactGraph,
     modifiedAst,
     wasmInstance
@@ -357,7 +408,7 @@ export function addChamfer({
     }
   } else {
     bodyData = groupSelectionsByBodyAndAddTags(
-      selection,
+      edgeSelections,
       artifactGraph,
       modifiedAst,
       wasmInstance,

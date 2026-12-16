@@ -31,6 +31,7 @@ import {
   recast,
 } from '@src/lang/wasm'
 import type { KclCommandValue } from '@src/lib/commandTypes'
+import { getModelingData } from '@src/lib/engineConnection/utils'
 import { stringToKclExpression } from '@src/lib/kclHelpers'
 import type RustContext from '@src/lib/rustContext'
 import {
@@ -47,6 +48,7 @@ import type {
   Selections,
 } from '@src/machines/modelingSharedTypes'
 import { describe, expect, it } from 'vitest'
+import { v4 as uuidv4 } from 'uuid'
 
 let instanceInThisFile: ModuleType = null!
 let kclManagerInThisFile: KclManager = null!
@@ -435,6 +437,106 @@ edge001 = edgeId(extrude001, index = 2)
 fillet001 = fillet(extrude001, tags = edge001, radius = 1)`
       )
       await enginelessExecutor(result.modifiedAst, rustContextInThisFile)
+    })
+
+    it('fillets the selected edge of a union of function-generated solids', async () => {
+      const code = `@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+fn block(@x) {
+  profile = sketch(on = XY) {
+    bottom = line(start = [x, 0mm], end = [x + 20mm, 0mm])
+    right = line(start = [x + 20mm, 0mm], end = [x + 20mm, 12mm])
+    top = line(start = [x + 20mm, 12mm], end = [x, 12mm])
+    left = line(start = [x, 12mm], end = [x, 0mm])
+  }
+  section = region(segments = [profile.bottom, profile.right, profile.top, profile.left])
+  return extrude(section, length = 8mm + x / 5)
+}
+
+blocks = map([0mm, 10mm], f = block)
+joined = union(blocks)`
+      const { ast, artifactGraph, variables } = await getAstAndArtifactGraph(
+        code,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      const { blocks, joined } = variables
+      const secondBlock = blocks?.type === 'HomArray' ? blocks.value[1] : null
+      if (joined?.type !== 'Solid' || secondBlock?.type !== 'Solid') {
+        throw new Error('Could not build the joined blocks')
+      }
+
+      const engine = kclManagerInThisFile.engineCommandManager
+      const edge = getModelingData(
+        await engine.sendSceneCommand({
+          type: 'modeling_cmd_req',
+          cmd_id: uuidv4(),
+          cmd: {
+            type: 'closest_edge',
+            object_id: joined.value.id,
+            closest_to: { x: 30, y: 6, z: 10 },
+          },
+        }),
+        'closest_edge',
+        'Could not pick the top edge of the second block'
+      )
+      if (edge.type === 'error') throw edge.error
+      if (!edge.data.edge_id) throw new Error('No edge at the pick point')
+      const query = getModelingData(
+        await engine.sendSceneCommand({
+          type: 'modeling_cmd_req',
+          cmd_id: uuidv4(),
+          cmd: { type: 'query_entity_type', entity_id: edge.data.edge_id },
+        }),
+        'query_entity_type',
+        'Could not look up the selected edge'
+      )
+      if (query.type === 'error') throw query.error
+      const reference = query.data.reference
+      if (reference.type !== 'edge' || !reference.topology_fallback) {
+        throw new Error('Expected an edge with a topology fallback')
+      }
+      expect(reference.side_faces).toContain(secondBlock.value.endCapId)
+      const { parent_id, primitive_index } = reference.topology_fallback
+      expect(parent_id).toBe(joined.value.artifactId)
+
+      const radius = await stringToKclExpression('1mm', rustContextInThisFile)
+      if (radius instanceof Error || 'errors' in radius) {
+        throw new Error('Invalid fillet radius')
+      }
+      const result = addFillet({
+        ast,
+        artifactGraph,
+        selection: {
+          graphSelections: [
+            {
+              entityRef: reference,
+              engineTopologyFallback: {
+                parentId: parent_id,
+                primitiveIndex: primitive_index,
+              },
+            },
+          ],
+          otherSelections: [],
+        },
+        radius,
+        wasmInstance: instanceInThisFile,
+      })
+      if (err(result)) throw result
+
+      const output = recast(result.modifiedAst, instanceInThisFile)
+      if (err(output)) throw output
+      await getAstAndArtifactGraph(
+        output,
+        instanceInThisFile,
+        kclManagerInThisFile
+      )
+      expect(kclManagerInThisFile.errors.map((error) => error.message)).toEqual(
+        []
+      )
+      expect(output).toContain(
+        `edge001 = edgeId(joined, index = ${primitive_index})`
+      )
     })
 
     it('keeps mixed face-reference and primitive edges on the same resolved Boolean body', async () => {
