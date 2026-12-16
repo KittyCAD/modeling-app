@@ -17,7 +17,7 @@ use nalgebra::Point3;
 mod anchor;
 mod sampling;
 
-use crate::anchor::AnchorExtension;
+use crate::anchor::Anchor;
 use crate::anchor::draw_anchors;
 use crate::sampling::BrepRenderData;
 
@@ -93,7 +93,7 @@ struct BatchRenderOptions {
 struct LoadedGlb {
     gltf: gltf::Gltf,
     edges: BrepRenderData,
-    anchors: Vec<AnchorExtension>,
+    anchors: Vec<Anchor>,
 }
 
 /// Render a Zoo GLB with flat-colored faces, green mesh silhouettes and blue
@@ -104,31 +104,43 @@ struct LoadedGlb {
 /// or rendered.
 pub fn render(glb: &[u8], image_options: ImageOptions) -> Result<DynamicImage, String> {
     let image_size = image_options.size();
-    let model = parse_glb(glb, None)?;
-    let view = ViewProjection::from_model(&model.gltf, &model.edges, &model.anchors, image_size.x, image_size.y)?;
-    render_image(model.gltf, &model.edges, &model.anchors, view).map(DynamicImage::ImageRgba8)
+    let model = LoadedGlb::parse(glb, io::sink())?;
+    let view = model.view(image_size)?;
+    model.render_image(view).map(DynamicImage::ImageRgba8)
 }
 
-fn parse_glb(glb: &[u8], mut extras_output: Option<&mut dyn Write>) -> Result<LoadedGlb, String> {
-    let mut gltf =
-        gltf::Gltf::from_slice(glb).map_err(|error| format!("could not read B-rep data from GLB: {error}"))?;
-    let root = gltf.document.into_json();
-    let json = root
-        .to_value()
-        .map_err(|error| format!("could not inspect GLB extras: {error}"))?;
-    let mut anchors = Vec::new();
-    visit_extras(&json, "", &mut |path, extras| {
-        if let Some(output) = extras_output.as_deref_mut() {
-            writeln!(output, "GLB extras at {path} = {extras}")
+impl LoadedGlb {
+    fn parse(glb: &[u8], mut extras_output: impl Write) -> Result<Self, String> {
+        let mut gltf =
+            gltf::Gltf::from_slice(glb).map_err(|error| format!("could not read B-rep data from GLB: {error}"))?;
+        let root = gltf.document.into_json();
+        let json = root
+            .to_value()
+            .map_err(|error| format!("could not inspect GLB extras: {error}"))?;
+        let mut anchors = Vec::new();
+        visit_extras(&json, "", &mut |path, extras| {
+            writeln!(extras_output, "GLB extras at {path} = {extras}")
                 .map_err(|error| format!("could not report GLB extras: {error}"))?;
-        }
-        AnchorExtension::read_extras(extras, &mut anchors)
-            .map_err(|error| format!("could not read anchors at {path}: {error}"))
-    })?;
-    gltf.document = gltf::Document::from_json_without_validation(root);
-    let edges = BrepRenderData::from_document(&gltf.document)
-        .map_err(|error| format!("could not sample B-rep data from GLB: {error}"))?;
-    Ok(LoadedGlb { gltf, edges, anchors })
+            Anchor::read_extras(extras, &mut anchors)
+                .map_err(|error| format!("could not read anchors at {path}: {error}"))
+        })?;
+        gltf.document = gltf::Document::from_json_without_validation(root);
+        let edges = BrepRenderData::from_document(&gltf.document)
+            .map_err(|error| format!("could not sample B-rep data from GLB: {error}"))?;
+        Ok(Self { gltf, edges, anchors })
+    }
+
+    fn view(&self, size: ImageSize) -> Result<ViewProjection, String> {
+        ViewProjection::from_model(&self.gltf, &self.edges, &self.anchors, size.x, size.y)
+    }
+
+    fn render_image(self, view: ViewProjection) -> Result<RgbaImage, String> {
+        let mut face_pass = render_faces(&self.gltf, view)?;
+        draw_silhouettes(&mut face_pass, view);
+        draw_depth_tested_edges(&mut face_pass, &self.edges, view);
+        draw_anchors(&mut face_pass.image, &self.anchors, view);
+        Ok(face_pass.image)
+    }
 }
 
 fn visit_extras(
@@ -159,19 +171,6 @@ fn visit_extras(
     Ok(())
 }
 
-fn render_image(
-    gltf: gltf::Gltf,
-    edges: &BrepRenderData,
-    anchors: &[AnchorExtension],
-    view: ViewProjection,
-) -> Result<RgbaImage, String> {
-    let mut face_pass = render_faces(gltf, view)?;
-    draw_silhouettes(&mut face_pass, view);
-    draw_depth_tested_edges(&mut face_pass, edges, view);
-    draw_anchors(&mut face_pass.image, anchors, view);
-    Ok(face_pass.image)
-}
-
 fn save(image: DynamicImage, name: &str) -> Result<(), String> {
     let name = format!("{name}.png");
     image
@@ -185,16 +184,13 @@ pub fn render_from_disk(args: Vec<OsString>) -> Result<(), String> {
         return Ok(());
     };
     let bytes = fs::read(&options.glb).map_err(|error| format!("could not read {}: {error}", options.glb.display()))?;
-    let model = parse_glb(&bytes, Some(&mut io::stderr().lock()))?;
+    let model = LoadedGlb::parse(&bytes, io::stderr().lock())?;
     let image_size = options.image_options.size();
 
     let render_started = Instant::now();
-    let view = ViewProjection::from_model(&model.gltf, &model.edges, &model.anchors, image_size.x, image_size.y)?;
+    let view = model.view(image_size)?;
     save(render_edges(&model.edges, &model.anchors, view).into(), "edges")?;
-    save(
-        render_image(model.gltf, &model.edges, &model.anchors, view)?.into(),
-        "faces",
-    )?;
+    save(model.render_image(view)?.into(), "faces")?;
 
     let render_time = render_started.elapsed();
 
@@ -308,7 +304,7 @@ impl ViewProjection {
     fn from_model(
         gltf: &gltf::Gltf,
         edges: &BrepRenderData,
-        anchors: &[AnchorExtension],
+        anchors: &[Anchor],
         width: u32,
         height: u32,
     ) -> Result<Self, String> {
@@ -331,7 +327,7 @@ impl ViewProjection {
                 .flatten()
                 .copied()
                 .chain(points)
-                .chain(anchors.iter().map(AnchorExtension::world_origin)),
+                .chain(anchors.iter().map(Anchor::world_origin)),
             width,
             height,
         )
@@ -450,7 +446,7 @@ fn collect_mesh_positions(
     Ok(())
 }
 
-fn render_edges(data: &BrepRenderData, anchors: &[AnchorExtension], view: ViewProjection) -> RgbaImage {
+fn render_edges(data: &BrepRenderData, anchors: &[Anchor], view: ViewProjection) -> RgbaImage {
     let mut image = RgbaImage::from_pixel(view.width, view.height, BACKGROUND);
     draw_edges(&mut image, data, view);
     draw_anchors(&mut image, anchors, view);
@@ -493,7 +489,7 @@ fn draw_depth_tested_edges(pass: &mut FacePass, data: &BrepRenderData, view: Vie
     }
 }
 
-fn render_faces(gltf: gltf::Gltf, view: ViewProjection) -> Result<FacePass, String> {
+fn render_faces(gltf: &gltf::Gltf, view: ViewProjection) -> Result<FacePass, String> {
     let blob = gltf
         .blob
         .as_deref()
@@ -971,13 +967,17 @@ mod tests {
         let bytes = triangle_glb(&square_triangles(), 1.0, r#"{"mesh":0}"#);
         let glb = gltf::Gltf::from_slice(&bytes).unwrap();
         let view = silhouette_view();
-        let pass = render_faces(glb, view).unwrap();
+        let pass = render_faces(&glb, view).unwrap();
         assert_eq!(pass.silhouettes.len(), 4, "the shared diagonal is not a silhouette");
         let edges = BrepRenderData {
             edge_polylines: vec![vec![Vec3::new(-10.0, -10.0, 0.0), Vec3::new(10.0, -10.0, 0.0)]],
         };
-        let glb = gltf::Gltf::from_slice(&bytes).unwrap();
-        let image = render_image(glb, &edges, &[], view).unwrap();
+        let model = LoadedGlb {
+            gltf: glb,
+            edges,
+            anchors: Vec::new(),
+        };
+        let image = model.render_image(view).unwrap();
         assert_eq!(*image.get_pixel(16, 6), SILHOUETTE_COLOR);
         assert_eq!(*image.get_pixel(16, 26), EDGE_COLOR);
         assert_eq!(*image.get_pixel(16, 16), Rgba([255, 0, 0, 255]));
@@ -1004,7 +1004,7 @@ mod tests {
     fn transparent_meshes_have_no_silhouettes() {
         let glb = triangle_glb(&square_triangles(), 0.0, r#"{"mesh":0}"#);
         let glb = gltf::Gltf::from_slice(&glb).unwrap();
-        let mut pass = render_faces(glb, silhouette_view()).unwrap();
+        let mut pass = render_faces(&glb, silhouette_view()).unwrap();
         assert!(pass.silhouettes.is_empty());
         draw_silhouettes(&mut pass, silhouette_view());
         assert!(pass.image.pixels().all(|pixel| *pixel == BACKGROUND));
@@ -1017,7 +1017,7 @@ mod tests {
         let glb = triangle_glb(&square_triangles(), 1.0, nodes);
         let glb = gltf::Gltf::from_slice(&glb).unwrap();
         let view = silhouette_view();
-        let mut pass = render_faces(glb, view).unwrap();
+        let mut pass = render_faces(&glb, view).unwrap();
         assert_eq!(pass.silhouettes.len(), 8);
         draw_silhouettes(&mut pass, view);
         assert_eq!(*pass.image.get_pixel(16, 6), Rgba([255, 0, 0, 255]));
@@ -1055,7 +1055,7 @@ mod tests {
         let bytes = triangle_glb(&square_triangles(), 1.0, r#"{"mesh":0}"#);
         let mut extras_output = Vec::new();
         assert!(
-            parse_glb(&bytes, Some(&mut extras_output))
+            LoadedGlb::parse(&bytes, &mut extras_output)
                 .err()
                 .unwrap()
                 .contains("KITTYCAD_boundary_representation")
@@ -1078,7 +1078,7 @@ mod tests {
         }});
         glb.json = serde_json::to_vec(&json).unwrap().into();
         let bytes = glb.to_vec().unwrap();
-        let model = parse_glb(&bytes, Some(&mut extras_output)).unwrap();
+        let model = LoadedGlb::parse(&bytes, &mut extras_output).unwrap();
         assert_eq!(model.anchors.len(), 1);
         let extras_output = String::from_utf8(extras_output).unwrap();
         assert_eq!(extras_output.lines().count(), 3);
@@ -1092,7 +1092,7 @@ mod tests {
         for color in [Rgba([255, 0, 0, 255]), Rgba([0, 255, 0, 255]), Rgba([0, 0, 255, 255])] {
             assert!(image.pixels().any(|pixel| *pixel == color));
         }
-        assert!(parse_glb(&bytes[..bytes.len() - 8], None).is_err());
+        assert!(LoadedGlb::parse(&bytes[..bytes.len() - 8], io::sink()).is_err());
     }
 
     #[test]

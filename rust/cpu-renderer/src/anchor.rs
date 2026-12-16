@@ -6,7 +6,6 @@ use nalgebra::Quaternion;
 use nalgebra::UnitQuaternion;
 use nalgebra::Vector2;
 use serde::Deserialize;
-use serde::Deserializer;
 
 use crate::LINE_WIDTH;
 use crate::LineCap;
@@ -24,48 +23,65 @@ const Y_COLOR: Rgba<u8> = Rgba([0, 255, 0, 255]);
 const Z_COLOR: Rgba<u8> = Rgba([0, 0, 255, 255]);
 const CIRCLE_COLOR: Rgba<u8> = Rgba([211, 211, 211, 255]);
 
-/// The wire format of the Anchor in GLTF extras
 #[derive(Deserialize)]
-pub(super) struct AnchorExtension {
+struct AnchorExtension {
     id: uuid::Uuid,
     origin: Vec3,
-    #[serde(deserialize_with = "deserialize_rotation")]
+    rotation: Quaternion<f32>,
+}
+
+#[derive(Deserialize)]
+#[serde(try_from = "AnchorExtension")]
+pub(super) struct Anchor {
+    world_origin: Vec3,
     rotation: UnitQuaternion<f32>,
 }
 
-impl AnchorExtension {
+impl TryFrom<AnchorExtension> for Anchor {
+    type Error = String;
+
+    fn try_from(extension: AnchorExtension) -> Result<Self, Self::Error> {
+        let AnchorExtension { id, origin, rotation } = extension;
+        let world_origin = origin * WORLD_SCALE;
+        if !world_origin.iter().all(|coordinate| coordinate.is_finite()) {
+            return Err(format!("anchor {id} has a non-finite origin"));
+        }
+        let rotation = rotation.cast::<f64>();
+        let norm = rotation.norm();
+        if !norm.is_finite() || norm == 0.0 {
+            return Err(format!("anchor {id} rotation must be a finite, nonzero quaternion"));
+        }
+        Ok(Self {
+            world_origin,
+            rotation: UnitQuaternion::new_unchecked((rotation / norm).cast()),
+        })
+    }
+}
+
+impl Anchor {
     pub(super) fn read_extras(extras: &Value, anchors: &mut Vec<Self>) -> Result<(), String> {
         let metadata = &extras["KITTYCAD"];
-        if let Some(anchor) = metadata.get("anchor") {
-            anchors.push(Self::read(anchor)?);
-        }
-        if let Some(values) = metadata.get("anchors") {
-            let values = values.as_array().ok_or("KITTYCAD.anchors must be an array")?;
-            for value in values {
-                anchors.push(Self::read(value)?);
-            }
+        let values = match metadata.get("anchors") {
+            Some(Value::Array(values)) => values.as_slice(),
+            Some(_) => return Err("KITTYCAD.anchors must be an array".into()),
+            None => &[],
+        };
+        for value in metadata.get("anchor").into_iter().chain(values) {
+            anchors.push(Self::deserialize(value).map_err(|error| error.to_string())?);
         }
         Ok(())
     }
 
-    fn read(value: &Value) -> Result<Self, String> {
-        let anchor = Self::deserialize(value).map_err(|error| error.to_string())?;
-        if !anchor.world_origin().iter().all(|coordinate| coordinate.is_finite()) {
-            return Err(format!("anchor {} has a non-finite origin", anchor.id));
-        }
-        Ok(anchor)
-    }
-
     pub(super) fn world_origin(&self) -> Vec3 {
-        self.origin * WORLD_SCALE
+        self.world_origin
     }
 }
 
-pub(super) fn draw_anchors(image: &mut RgbaImage, anchors: &[AnchorExtension], view: ViewProjection) {
+pub(super) fn draw_anchors(image: &mut RgbaImage, anchors: &[Anchor], view: ViewProjection) {
     let axis_length = AXIS_LENGTH * view.width.min(view.height) as f32;
     let mut anchors: Vec<_> = anchors
         .iter()
-        .map(|anchor| (view.project(anchor.world_origin()), anchor))
+        .map(|anchor| (view.project(anchor.world_origin), anchor))
         .collect();
     anchors.sort_by(|(a, _), (b, _)| b.depth.total_cmp(&a.depth));
 
@@ -113,20 +129,6 @@ fn fill_planar_circle(image: &mut RgbaImage, center: Vector2<f32>, screen_from_c
     }
 }
 
-fn deserialize_rotation<'de, D>(deserializer: D) -> Result<UnitQuaternion<f32>, D::Error>
-where
-    D: Deserializer<'de>,
-{
-    let rotation = Quaternion::<f32>::deserialize(deserializer)?.cast::<f64>();
-    let norm = rotation.norm();
-    if !norm.is_finite() || norm == 0.0 {
-        return Err(serde::de::Error::custom(
-            "rotation must be a finite, nonzero quaternion",
-        ));
-    }
-    Ok(UnitQuaternion::new_unchecked((rotation / norm).cast()))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -134,21 +136,30 @@ mod tests {
     #[test]
     fn deserializes_anchor_origin_and_xyzw_rotation() {
         let id = uuid::Uuid::nil();
-        let anchor: AnchorExtension = serde_json::from_value(serde_json::json!({
+        let anchor: Anchor = serde_json::from_value(serde_json::json!({
             "id": id,
             "origin": [1.0, 2.0, 3.0],
             "rotation": [0.0, 0.0, 2.0, 2.0],
         }))
         .unwrap();
 
-        assert_eq!(anchor.id, id);
-        assert_eq!(anchor.origin, Vec3::new(1.0, 2.0, 3.0));
+        assert_eq!(anchor.world_origin, Vec3::new(1000.0, 2000.0, 3000.0));
         assert!((anchor.rotation * Vec3::x() - Vec3::y()).norm() < 1.0e-6);
     }
 
     #[test]
+    fn rejects_origin_that_overflows_world_coordinates() {
+        let anchor = serde_json::from_value::<Anchor>(serde_json::json!({
+            "id": uuid::Uuid::nil(),
+            "origin": [f32::MAX, 0.0, 0.0],
+            "rotation": [0.0, 0.0, 0.0, 1.0],
+        }));
+        assert!(anchor.is_err());
+    }
+
+    #[test]
     fn rejects_zero_anchor_rotation() {
-        let anchor = serde_json::from_value::<AnchorExtension>(serde_json::json!({
+        let anchor = serde_json::from_value::<Anchor>(serde_json::json!({
             "id": uuid::Uuid::nil(),
             "origin": [1.0, 2.0, 3.0],
             "rotation": [0.0, 0.0, 0.0, 0.0],
@@ -168,16 +179,15 @@ mod tests {
             width: 1200,
             height: 1000,
         };
-        let anchor = AnchorExtension {
-            id: uuid::Uuid::nil(),
-            origin: Vec3::zeros(),
+        let anchor = Anchor {
+            world_origin: Vec3::zeros(),
             rotation: UnitQuaternion::identity(),
         };
         let mut image = RgbaImage::from_pixel(view.width, view.height, crate::BACKGROUND);
         draw_anchors(&mut image, &[anchor], view);
 
-        assert_eq!(*image.get_pixel(619, 500), CIRCLE_COLOR);
-        assert_eq!(*image.get_pixel(620, 504), X_COLOR);
+        assert_eq!(*image.get_pixel(611, 500), CIRCLE_COLOR);
+        assert_eq!(*image.get_pixel(612, 504), X_COLOR);
         assert_eq!(*image.get_pixel(659, 504), X_COLOR);
         assert_eq!(*image.get_pixel(660, 500), crate::BACKGROUND);
         let x_width = (490..510).filter(|&y| *image.get_pixel(650, y) == X_COLOR).count();
@@ -200,14 +210,12 @@ mod tests {
             width: 1000,
             height: 1000,
         };
-        let near = AnchorExtension {
-            id: uuid::Uuid::nil(),
-            origin: Vec3::new(0.0, 0.0, 0.01),
+        let near = Anchor {
+            world_origin: Vec3::new(0.0, 0.0, 10.0),
             rotation: UnitQuaternion::identity(),
         };
-        let far = AnchorExtension {
-            id: uuid::Uuid::nil(),
-            origin: Vec3::zeros(),
+        let far = Anchor {
+            world_origin: Vec3::zeros(),
             rotation: UnitQuaternion::from_axis_angle(&Vec3::z_axis(), -std::f32::consts::FRAC_PI_2),
         };
         let anchors = [near, far];
