@@ -196,6 +196,7 @@ export interface ProjectExplorerHost {
   refresh: () => Promise<void>
   rename: (from: string, to: string) => Promise<unknown>
   open: (path: string) => Promise<unknown>
+  openCreatedFile?: (path: string) => Promise<unknown>
   reopenAfterMove?: boolean
   remove: (path: string, wasActive: boolean, fallback: string) => Promise<void>
   flush: () => Promise<boolean>
@@ -1275,7 +1276,8 @@ export function ProjectExplorerTree({
                         contents
                       )
                       toast.success('Successfully created file.')
-                      if (host.isCurrent()) await host.open(createdPath)
+                      if (host.isCurrent())
+                        await (host.openCreatedFile ?? host.open)(createdPath)
                     })
                   })
                   .catch(reportRejection)

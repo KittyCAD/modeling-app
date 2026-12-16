@@ -661,10 +661,16 @@ describe('project screen', () => {
     expect(second.contents.peek()).toBe('two')
   })
 
+  const starterKcl = '@settings(kclVersion = 3.0)\n'
+
   async function renderFilesPane(session: OpenProjectSession) {
     const shell = {
       ...inputs(),
-      wasm: signal(Promise.resolve({} as ModuleType)),
+      wasm: signal(
+        Promise.resolve({
+          change_kcl_version: () => starterKcl,
+        } as unknown as ModuleType)
+      ),
       settings: signal(createTestSettings()),
       commands: signal(commands as unknown as CommandSystemService),
     }
@@ -704,6 +710,62 @@ describe('project screen', () => {
       await rm(root, { recursive: true, force: true })
     }
   })
+
+  it.each([
+    { existingNames: ['main.kcl'], createdName: 'widget.kcl' },
+    { existingNames: ['main.kcl', 'widget.kcl'], createdName: 'widget-1.kcl' },
+  ])(
+    'creates and opens $createdName from the Files sidebar',
+    async ({ existingNames, createdName }) => {
+      const root = await mkdtemp(join(tmpdir(), 'project-sidebar-'))
+      try {
+        const children = existingNames.map((name) => ({
+          name,
+          path: join(root, name),
+          children: null,
+        }))
+        for (const { path } of children) await writeFile(path, starterKcl)
+        const projects = services.required(projectSessionService)
+        const session = projects.openProject({
+          contents: { name: basename(root), path: root, children },
+          metadata: { title: 'Bracket', readWriteAccess: true },
+        })
+        const editors = services.required(editorsService)
+        const main = requireSuccess(
+          editors.openEditor(join(root, 'main.kcl'), starterKcl)
+        )
+        editors.revealView(requireSuccess(editors.createView(main)).id)
+        await renderFilesPane(session)
+        expect(
+          await screen.findByRole('tab', { name: 'main.kcl' })
+        ).toHaveAttribute('aria-selected', 'true')
+
+        const pane = within(
+          await screen.findByRole('region', { name: 'Project Files' })
+        )
+        fireEvent.click(pane.getByRole('button', { name: 'New file' }))
+        const field = await pane.findByRole('textbox')
+        fireEvent.change(field, { target: { value: 'widget' } })
+        fireEvent.keyUp(field, { key: 'Enter' })
+
+        const createdPath = join(root, createdName)
+        await vi.waitFor(async () => {
+          expect(await readDisk(createdPath, 'utf8')).toBe(starterKcl)
+        })
+        expect(
+          await pane.findByRole('treeitem', { name: createdName })
+        ).toBeVisible()
+        expect(projects.listFiles()).toContainEqual(
+          expect.objectContaining({ path: createdPath })
+        )
+        expect(
+          await screen.findByRole('tab', { name: createdName })
+        ).toHaveAttribute('aria-selected', 'true')
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    }
+  )
 
   it.each(['file rename', 'folder rename', 'folder drag'])(
     'keeps the active editor and Files sidebar in sync after a %s',

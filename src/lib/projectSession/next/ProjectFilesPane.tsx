@@ -89,6 +89,12 @@ export function createProjectPaneFiles(
     }
     editors.revealView(view.id)
   }
+  const openCreatedFile = async (path: string) => {
+    if (!isCurrent()) return
+    const error = projects.applyFileMutation(session, { type: 'created', path })
+    if (isErr(error)) return Promise.reject(error)
+    await open(path)
+  }
   const flush = async (
     editor: Parameters<EditorSave['save']>[0] | undefined
   ) => {
@@ -231,7 +237,7 @@ export function createProjectPaneFiles(
         )
     if (next) await open(next.path)
   }
-  return { refresh, open, rename, remove, flush, isCurrent }
+  return { refresh, open, openCreatedFile, rename, remove, flush, isCurrent }
 }
 
 function projectPaneData(
