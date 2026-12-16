@@ -15,7 +15,7 @@ import type {
   KclExpressionWithVariable,
 } from '@src/lib/commandTypes'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
-import { capitaliseFC, roundOffWithUnits } from '@src/lib/utils'
+import { capitaliseFC, platform, roundOffWithUnits } from '@src/lib/utils'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 
 function CommandBarHeaderFooter({
@@ -405,6 +405,8 @@ function StepBackButton({
   iconClassName,
   stepBack,
 }: ButtonProps & { stepBack: () => void }) {
+  const os = platform()
+  const modifier = os === 'macos' ? 'Cmd' : os === 'windows' ? 'Win' : 'Super'
   return (
     <ActionButton
       Element="button"
@@ -423,7 +425,7 @@ function StepBackButton({
       <span className={`pr-2 ${iconClassName}`}>Step back</span>
       <Tooltip position="bottom">
         Step back
-        <kbd className="hotkey ml-4 dark:!bg-chalkboard-80">Shift</kbd>
+        <kbd className="hotkey ml-4 dark:!bg-chalkboard-80">{modifier}</kbd>
         <kbd className="hotkey ml-2 dark:!bg-chalkboard-80">Bksp</kbd>
       </Tooltip>
     </ActionButton>
