@@ -1,0 +1,348 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import type { ReactNode } from 'react'
+import toast from 'react-hot-toast'
+import { Link } from 'react-router-dom'
+import { CustomIcon } from '@src/components/CustomIcon'
+import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
+import { useApp } from '@src/lib/boot'
+import { selectCommand } from '@src/lib/commandUtils'
+import {
+  factoryJobsFacet,
+  personalPluginsFacet,
+} from '@src/lib/home/registry/contract'
+import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
+import { PATHS } from '@src/lib/routePaths'
+import { reportRejection } from '@src/lib/trap'
+import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
+import { matchesWorkspace } from '@src/lib/workspaces/matching'
+import { workspaceDefinitionsFacet } from '@src/lib/workspaces/registry/contract'
+import {
+  newWorkspaceTabHistory,
+  recentProjectHref,
+  workspaceTabHistory,
+} from '@src/lib/workspaces/tabs'
+import {
+  type HomeProjectEntry,
+  homeProjectActionsService,
+  homeProjectEntriesFacet,
+  homeProjectLoadingLibraryIdsFacet,
+} from '@src/registry/contracts/homeProjects'
+import { routerService } from '@src/registry/contracts/router'
+import styles from './Widgets.module.css'
+
+const destinations = {
+  Design: ['design', 'home'],
+  Manufacture: ['manufacture'],
+  Extend: ['extend'],
+  Interface: ['interface', 'api'],
+}
+
+type Section = keyof typeof destinations
+
+type Target =
+  | { action: 'new-job' | 'new-plugin' | 'new-token' }
+  | { job: string }
+  | { plugin: string }
+
+function useOpenWorkspace(section: Section) {
+  const { registry } = useApp()
+  return (params?: Target) => {
+    const candidates = registry.get(workspaceDefinitionsFacet)
+    const workspace = destinations[section].find((id) =>
+      candidates.some(
+        (candidate) =>
+          candidate.workspace.id === id &&
+          matchesWorkspace(candidate, { tab: { scope: 'global' } })
+      )
+    )
+    // An unknown workspace would silently fall back to Home.
+    if (!workspace) {
+      toast.error(`The ${section} workspace isn't available yet.`)
+      return
+    }
+    const search = new URLSearchParams({ workspace, ...params })
+    void Promise.resolve(
+      registry.required(routerService).navigate(
+        { pathname: PATHS.HOME, search: search.toString() },
+        {
+          state: workspaceTabHistory('home:' + crypto.randomUUID()),
+        }
+      )
+    ).catch(reportRejection)
+  }
+}
+
+function Widget({
+  section,
+  children,
+}: {
+  section: Section
+  children: ReactNode
+}) {
+  const open = useOpenWorkspace(section)
+  const label = `Open ${section} workspace`
+  return (
+    <>
+      <AreaMenu>
+        <button
+          type="button"
+          onClick={() => open()}
+          title={label}
+          aria-label={label}
+          className="m-0 grid h-7 w-7 place-items-center rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
+        >
+          <CustomIcon
+            name="arrowRight"
+            className="h-5 w-5 -rotate-45"
+            aria-hidden
+          />
+        </button>
+      </AreaMenu>
+      <div className={`${styles.widget} text-sm leading-tight text-default`}>
+        {children}
+      </div>
+    </>
+  )
+}
+
+function RecentWork({
+  children,
+  startLabel,
+  start,
+  browseLabel,
+  browse,
+}: {
+  children: ReactNode
+  startLabel: string
+  start: () => void
+  browseLabel: string
+  browse: () => void
+}) {
+  return (
+    <div className={styles.body}>
+      <div className={styles.list}>{children}</div>
+      <div className={styles.footer}>
+        <button type="button" className={styles.action} onClick={start}>
+          {startLabel}
+        </button>
+        <button type="button" className={styles.action} onClick={browse}>
+          {browseLabel}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function RecentProject({
+  project,
+  href,
+}: {
+  project: HomeProjectEntry
+  href: string
+}) {
+  useSignals()
+  const { fileOperations, registry } = useApp()
+  const actions = registry.required(homeProjectActionsService)
+  const url = useProjectThumbnailUrl(
+    project.thumbnail,
+    project.localProjectPath ?? project.projectPath,
+    fileOperations,
+    project.remoteProjectId && project.thumbnail?.type !== 'local'
+      ? { id: project.remoteProjectId, watch: actions.watchRemoteThumbnail }
+      : undefined
+  )
+  const title = getHomeProjectDisplayName(project)
+  return (
+    <Link
+      to={href}
+      state={newWorkspaceTabHistory}
+      title={title}
+      className={`${styles.action} flex shrink-0 items-center gap-2 !py-1 font-medium`}
+    >
+      <span className="grid h-8 w-10 shrink-0 place-items-center overflow-hidden rounded bg-default">
+        {url ? (
+          <img src={url} alt="" className="h-8 w-10 object-cover" />
+        ) : (
+          <CustomIcon name="folder" className="h-4 w-4 text-2" aria-hidden />
+        )}
+      </span>
+      <span className="truncate">{title}</span>
+    </Link>
+  )
+}
+
+export function DesignWidget() {
+  useSignals()
+  const { registry, commands } = useApp()
+  const open = useOpenWorkspace('Design')
+  const actions = registry.required(homeProjectActionsService)
+  const loading =
+    registry.observe(homeProjectLoadingLibraryIdsFacet).value.length > 0
+  const entries = registry.observe(homeProjectEntriesFacet).value
+  const recent = []
+  for (const project of entries.toSorted(
+    (a, b) => (b.modified ?? 0) - (a.modified ?? 0)
+  )) {
+    const href = recentProjectHref(project)
+    if (
+      !href ||
+      actions.pendingActions.value.has(project.id) ||
+      !actions.canOpen(project, true)
+    )
+      continue
+    recent.push({ project, href })
+    if (recent.length === 6) break
+  }
+  return (
+    <Widget section="Design">
+      <RecentWork
+        startLabel="New Design"
+        start={() =>
+          selectCommand(commands, {
+            groupId: 'projects',
+            name: 'Create project',
+          })
+        }
+        browseLabel="All Projects"
+        browse={() => open()}
+      >
+        {recent.length ? (
+          recent.map(({ project, href }) => (
+            <RecentProject key={project.id} project={project} href={href} />
+          ))
+        ) : (
+          <p className="p-2 text-2" role="status">
+            {loading ? 'Loading projects...' : 'No recent projects.'}
+          </p>
+        )}
+      </RecentWork>
+    </Widget>
+  )
+}
+
+const tones = {
+  active: 'text-river-80 dark:text-river-30',
+  pending: 'text-warn-80 dark:text-warn-30',
+  complete: 'text-succeed-80 dark:text-succeed-30',
+}
+
+export function ManufactureWidget() {
+  useSignals()
+  const open = useOpenWorkspace('Manufacture')
+  const jobs = useApp().registry.observe(factoryJobsFacet).value
+  return (
+    <Widget section="Manufacture">
+      <RecentWork
+        startLabel="Submit Factory Job"
+        start={() => open({ action: 'new-job' })}
+        browseLabel="Factory Portal"
+        browse={() => open()}
+      >
+        {jobs.length ? (
+          jobs.map((job) => (
+            <button
+              type="button"
+              key={job.id}
+              title={job.title}
+              className={`${styles.action} ${styles.job} flex shrink-0 items-center justify-between gap-2`}
+              onClick={() => open({ job: job.id })}
+            >
+              <span className="max-w-full truncate">{job.title}</span>
+              <span
+                className={`max-w-full shrink-0 ${job.tone ? tones[job.tone] : 'text-2'}`}
+              >
+                {job.status}
+              </span>
+            </button>
+          ))
+        ) : (
+          <p className="p-2 text-2">No active quotes.</p>
+        )}
+      </RecentWork>
+    </Widget>
+  )
+}
+
+export function ExtendWidget() {
+  useSignals()
+  const open = useOpenWorkspace('Extend')
+  const plugins = useApp().registry.observe(personalPluginsFacet).value
+  return (
+    <Widget section="Extend">
+      <RecentWork
+        startLabel="Create a Plugin"
+        start={() => open({ action: 'new-plugin' })}
+        browseLabel="Manage Plugins"
+        browse={() => open()}
+      >
+        {plugins.length ? (
+          plugins.map((plugin) => (
+            <button
+              type="button"
+              key={plugin.id}
+              title={plugin.title}
+              className={`${styles.action} flex shrink-0 flex-wrap items-center justify-between gap-2`}
+              onClick={() => open({ plugin: plugin.id })}
+            >
+              <span className="max-w-full truncate font-semibold">
+                {plugin.title}
+              </span>
+              <span className="rounded bg-default px-2 py-1">Edit Plugin</span>
+            </button>
+          ))
+        ) : (
+          <p className="p-2 text-2">Create a personal plugin with Zookeeper.</p>
+        )}
+      </RecentWork>
+    </Widget>
+  )
+}
+
+const guides = [
+  { title: 'API Docs', url: 'https://zoo.dev/docs/developer-tools/api' },
+  {
+    title: 'Connect an AI Assistant (MCP)',
+    url: 'https://zoo.dev/docs/developer-tools/mcp',
+  },
+  {
+    title: 'Use the Zoo CLI',
+    url: 'https://zoo.dev/docs/developer-tools/cli/manual',
+  },
+  {
+    title: 'Set Up an Editor (LSP)',
+    url: 'https://github.com/KittyCAD/modeling-app/tree/main/rust/kcl-language-server#vscode',
+  },
+]
+
+export function InterfaceWidget() {
+  const open = useOpenWorkspace('Interface')
+  return (
+    <Widget section="Interface">
+      <div className={styles.tiles}>
+        <button
+          type="button"
+          className={styles.action}
+          onClick={() => open({ action: 'new-token' })}
+        >
+          Create API Token
+        </button>
+        <button type="button" className={styles.action} onClick={() => open()}>
+          Manage API Tokens
+        </button>
+        {guides.map(({ title, url }) => (
+          <a
+            key={url}
+            className={styles.action}
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={openExternalBrowserIfDesktop(url)}
+          >
+            {title}
+          </a>
+        ))}
+      </div>
+    </Widget>
+  )
+}
