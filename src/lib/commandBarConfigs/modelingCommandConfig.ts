@@ -473,6 +473,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             case 'step':
             case 'obj':
             case 'fbx':
+            case 'iges':
             case 'rhino':
             default:
               return []
