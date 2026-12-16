@@ -453,24 +453,29 @@ const KclEditorKclMenu = () => {
           </button>
         </Menu.Item>
       )}
-      <Menu.Item>
-        <a
-          className={styles.button}
-          href={withSiteBaseURL('/docs/kcl-lang')}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={openExternalBrowserIfDesktop()}
-        >
-          <span>Read the KCL docs</span>
-          <small>
-            zoo.dev
-            <CustomIcon
-              name="link"
-              className="inline-block ml-1 text-align-top w-3 h-3 text-chalkboard-70 dark:text-chalkboard-40"
-            />
-          </small>
-        </a>
-      </Menu.Item>
+      {[
+        { label: 'Read the KCL docs', path: '/docs/kcl-lang' },
+        { label: 'Read the KCL Book', path: '/docs/kcl-book/intro.html' },
+      ].map(({ label, path }) => (
+        <Menu.Item key={path}>
+          <a
+            className={styles.button}
+            href={withSiteBaseURL(path)}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={openExternalBrowserIfDesktop()}
+          >
+            <span>{label}</span>
+            <small>
+              zoo.dev
+              <CustomIcon
+                name="link"
+                className="inline-block ml-1 text-align-top w-3 h-3 text-chalkboard-70 dark:text-chalkboard-40"
+              />
+            </small>
+          </a>
+        </Menu.Item>
+      ))}
       <Menu.Item>
         <button
           type="button"
