@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   contextModeling: { selectionRanges: [] },
   conversation: { exchanges: [] },
   markdown: vi.fn(() => '# Conversation'),
+  kclVersion: '2.0',
   paneProps: undefined as Record<string, unknown> | undefined,
   settings: {
     app: { zookeeperMode: { project: undefined, user: undefined } },
@@ -103,6 +104,13 @@ vi.mock('@src/lib/boot', () => ({
     auth: {
       useUser: () => mocks.user,
     },
+    projectSignal: {
+      value: {
+        executingEditor: {
+          value: { kclProgramVersionSignal: { value: mocks.kclVersion } },
+        },
+      },
+    },
     settings: {
       actor: { send: mocks.settingsSend },
       useSettings: () => mocks.settings,
@@ -151,6 +159,7 @@ describe('ZookeeperConversationPaneWrapper', () => {
     mocks.browserSaveFile.mockClear()
     mocks.markdown.mockClear()
     mocks.paneProps = undefined
+    mocks.kclVersion = '2.0'
     mocks.settingsSend.mockClear()
   })
 
@@ -187,6 +196,19 @@ describe('ZookeeperConversationPaneWrapper', () => {
       data: { level: 'project', value: 'text-to-cad' },
     })
   })
+
+  test.each([
+    { version: '2.0', eligible: true },
+    { version: '3.0', eligible: false },
+  ])(
+    'offers migration only for KCL 2 entrypoints ($version)',
+    ({ version, eligible }) => {
+      mocks.kclVersion = version
+      renderWrapper()
+
+      expect(mocks.paneProps?.canMigrateKcl).toBe(eligible)
+    }
+  )
 
   test('offers an editable copy when the view-only project becomes available', async () => {
     await using currentRegistry = new Registry()
