@@ -271,6 +271,7 @@ export class ConnectionManager extends EventTarget {
   }
 
   executionBatchPreview?: (command: EngineCommand) => Promise<void>
+  endExecutionPreview?: () => void
 
   trackExecution(): () => void {
     const execution = Symbol('execution')
@@ -2008,6 +2009,12 @@ export class ConnectionManager extends EventTarget {
       return Promise.reject(staleExecutionError())
     }
     try {
+      if (
+        command.type === 'modeling_cmd_req' &&
+        command.cmd.type === 'end_execution'
+      ) {
+        this.endExecutionPreview?.()
+      }
       const resp = await this.sendCommand(id, {
         command,
         range,

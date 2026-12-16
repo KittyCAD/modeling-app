@@ -27,6 +27,7 @@ export interface LocalRendererHost {
     | 'pendingCommands'
     | 'sendCommand'
     | 'executionBatchPreview'
+    | 'endExecutionPreview'
     | 'executionIsStale'
     | 'connection'
   >
