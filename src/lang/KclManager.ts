@@ -23,6 +23,10 @@ import {
   compilationIssuesToDiagnostics,
   kclErrorsToDiagnostics,
 } from '@src/lang/errors'
+import {
+  executionDiagnosticMessages,
+  executionResultMessages,
+} from '@src/lib/kcl/logs/diagnosticMessages'
 import { executeAst, executeAstMock, lintAst } from '@src/lang/langHelpers'
 import { refactorZ0006Unified } from '@src/lang/modifyAst/edges'
 import {
@@ -64,7 +68,6 @@ import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   EDITOR_SAVE_DEBOUNCE_MS,
   DEFAULT_EXPERIMENTAL_FEATURES,
-  EXECUTE_AST_INTERRUPT_ERROR_MESSAGE,
 } from '@src/lib/constants'
 import { getOperationKey } from '@src/lib/featureTree/featureTreeOperationTree'
 import { DEFAULT_KCL_VERSION } from '@src/lib/kclVersion'
@@ -1400,9 +1403,7 @@ export class KclManager extends File {
     if (!this.isExecuting) return
     this.cancelAllExecutions()
     this.engineCommandManager.executionIsStale = true
-    this.engineCommandManager.rejectAllModelingCommands(
-      EXECUTE_AST_INTERRUPT_ERROR_MESSAGE
-    )
+    this.engineCommandManager.rejectAllModelingCommands()
     await this.waitForExecutionQueueToIdle()
   }
 
@@ -1418,9 +1419,7 @@ export class KclManager extends File {
       this.executeIsStale = null
       this.cancelAllExecutions()
       this.engineCommandManager.executionIsStale = true
-      this.engineCommandManager.rejectAllModelingCommands(
-        EXECUTE_AST_INTERRUPT_ERROR_MESSAGE
-      )
+      this.engineCommandManager.rejectAllModelingCommands()
     }
     // Capture ownership before the delay, not when the callback starts.
     this.deferredExecution({
@@ -2400,6 +2399,7 @@ export class KclManager extends File {
       this._kclProgramVersion.value = null
       const kclError: KCLError = result as KCLError
       this.diagnostics = kclErrorsToDiagnostics([kclError], code)
+      this.logs = executionDiagnosticMessages([kclError])
       this._astParseFailed = true
 
       return null
@@ -2418,6 +2418,7 @@ export class KclManager extends File {
     this.addDiagnostics(compilationIssuesToDiagnostics(result.errors, code))
     this.addDiagnostics(compilationIssuesToDiagnostics(result.warnings, code))
     if (result.errors.length > 0) {
+      this.logs = executionDiagnosticMessages(result.errors)
       this._astParseFailed = true
 
       return null
@@ -2444,9 +2445,7 @@ export class KclManager extends File {
 
       // The previous executeAst will be rejected and cleaned up. The execution will be marked as stale.
       // A new executeAst will start.
-      this.engineCommandManager.rejectAllModelingCommands(
-        EXECUTE_AST_INTERRUPT_ERROR_MESSAGE
-      )
+      this.engineCommandManager.rejectAllModelingCommands()
       // Exit early if we are already executing.
       return
     }
@@ -2542,7 +2541,12 @@ export class KclManager extends File {
       }
       this.fileSettings = fileSettings
 
-      this.logs = logs
+      this.logs = executionResultMessages({
+        logs,
+        errors,
+        execState,
+        isInterrupted,
+      })
       this.errors = errors
       if (!isInterrupted) {
         this.markCodeAsExecuted(codeThatExecuted)
@@ -2563,7 +2567,7 @@ export class KclManager extends File {
         this.lastSuccessfulCode,
         codeThatExecuted
       )
-      if (!errors.length) {
+      if (!isInterrupted && !errors.length) {
         this.lastSuccessfulVariables = execState.variables
         this.lastSuccessfulOperations = execState.operations
         this.lastSuccessfulCode = codeThatExecuted
@@ -2625,7 +2629,7 @@ export class KclManager extends File {
       completedExecution = {
         successful: !isInterrupted && errors.length === 0,
         isInterrupted,
-        hasErrors: errors.length > 0,
+        hasErrors: !isInterrupted && errors.length > 0,
       }
     } finally {
       try {
@@ -2789,22 +2793,27 @@ export class KclManager extends File {
     this.ast = { ...newAst }
 
     const codeThatExecuted = this.code
-    const { logs, errors, execState } = await executeAstMock({
+    const { logs, errors, execState, isInterrupted } = await executeAstMock({
       ast: newAst,
       rustContext: this.rustContext,
     })
 
-    this.logs = logs
+    this.logs = executionResultMessages({
+      logs,
+      errors,
+      execState,
+      isInterrupted,
+    })
     this.execState = {
       ...execState,
       namedViews: this.execState.namedViews,
     }
-    if (!errors.length) {
+    if (!isInterrupted && !errors.length) {
       this.lastSuccessfulVariables = execState.variables
       this.lastSuccessfulOperations = execState.operations
       this.lastSuccessfulCode = codeThatExecuted
     }
-    this.markCodeAsExecuted(codeThatExecuted)
+    if (!isInterrupted) this.markCodeAsExecuted(codeThatExecuted)
     await this.updateArtifactGraph(execState.artifactGraph)
     return null
   }
@@ -3102,7 +3111,7 @@ export class KclManager extends File {
       })
     }
     return selection.filter(isTopLevelModule).map((s): [number, number] => {
-      const safeEnd = Math.min(s[1], this._editorView?.state.doc.length || s[1])
+      const safeEnd = Math.min(s[1], this._editorView?.state.doc.length ?? s[1])
       return [Math.min(s[0], safeEnd), safeEnd]
     })
   }
@@ -3158,14 +3167,10 @@ export class KclManager extends File {
   async updateTheme(newTheme: Themes, updateEngine = true) {
     const resolvedTheme = getResolvedTheme(newTheme)
     const settings = getSettingsFromActorContext(this.systemDeps.settings)
-    const useLocalRenderer =
-      this.engineCommandManager.connection?.geometryOnly ??
-      settings.modeling.useLocalRenderer.current
     const opposingTheme = applySceneOverlayTheme(
       this.sceneInfra,
       newTheme,
-      settings.modeling.viewportRendering.current,
-      useLocalRenderer
+      settings.modeling.viewportRendering.current
     )
     this.sceneEntitiesManager.updateSegmentBaseColor(opposingTheme)
     this.setEditorTheme(resolvedTheme)

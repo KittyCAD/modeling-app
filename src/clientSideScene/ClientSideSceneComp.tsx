@@ -1,8 +1,5 @@
 import type { ComponentProps } from 'react'
-import {
-  ClientSideSceneView,
-  CamDebugSettingsView,
-} from '@src/clientSideScene/ClientSideSceneView'
+import { ClientSideSceneView } from '@src/clientSideScene/ClientSideSceneView'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { useToolbarConfig } from '@src/hooks/useToolbarConfig'
 
@@ -17,17 +14,6 @@ export function ClientSideScene(
     <ClientSideSceneView
       {...props}
       host={{ kclManager, commands, settings, toolbarConfig }}
-    />
-  )
-}
-
-export function CamDebugSettings() {
-  const { commands } = useApp()
-  const { kclManager } = useSingletons()
-  return (
-    <CamDebugSettingsView
-      commands={commands}
-      sceneInfra={kclManager.sceneInfra}
     />
   )
 }

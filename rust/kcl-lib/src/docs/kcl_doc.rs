@@ -745,6 +745,8 @@ impl FnData {
             );
         } else if self.name == "loft" {
             return "loft([${1:sketch000}, ${2:sketch001}])".to_owned();
+        } else if self.name == "shell" {
+            return "shell(${1:extrude001}, thickness = ${2:0.5mm}, faces = [${3:END}])".to_owned();
         } else if self.name == "union" {
             return "union([${1:extrude001}, ${2:extrude002}])".to_owned();
         } else if self.name == "split" {
@@ -763,6 +765,8 @@ impl FnData {
             return "extrude(length = ${1:10})".to_owned();
         } else if self.name == "translate" {
             return "translate(x = ${1:0}, y = ${2:0}, z = ${3:0})".to_owned();
+        } else if self.name == "patternCircular3d" {
+            return "patternCircular3d(instances = ${1:4}, axis = [${2:0}, ${3:0}, ${4:1}], center = [${5:0}, ${6:0}, ${7:0}])".to_owned();
         }
         let mut args = Vec::new();
         // LSP reserves tab stop 0 for the final cursor position.

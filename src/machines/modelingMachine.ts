@@ -155,7 +155,13 @@ import type {
   VariableDeclaration,
   VariableDeclarator,
 } from '@src/lang/wasm'
-import { parse, recast, resultIsOk, sketchFromKclValue } from '@src/lang/wasm'
+import {
+  errFromErrWithOutputs,
+  parse,
+  recast,
+  resultIsOk,
+  sketchFromKclValue,
+} from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
@@ -314,6 +320,9 @@ async function enterSketchSolveFromSketchBlockArtifact({
   sketchSolveId: number
   initialSceneGraphDelta: SceneGraphDelta
 }> {
+  if (sketchBlockArtifact.visualEditingDisabled) {
+    return reject(new Error('This sketch can be edited in the code editor.'))
+  }
   if (typeof sketchBlockArtifact.sketchId !== 'number') {
     const errorMessage = 'SketchBlock does not have a sketchId'
     toast.error(errorMessage)
@@ -1768,6 +1777,11 @@ export const modelingMachine = setup({
           if (codeMirrorSelection) {
             kclManager.editorView.dispatch({
               selection: codeMirrorSelection,
+              scrollIntoView:
+                setSelections.scrollIntoView === undefined &&
+                !!sel?.entityRef &&
+                !!sel.codeRef?.range[1] &&
+                selections.graphSelections.includes(sel),
               effects: setSelections.scrollIntoView
                 ? [
                     EditorView.scrollIntoView(codeMirrorSelection.ranges[0], {
@@ -3397,6 +3411,16 @@ export const modelingMachine = setup({
           jsAppSettings(rustContext.settingsActor)
         )
         if (result.type === 'defaultPlane') {
+          if (
+            setProgramOutcome.type === 'ExecFailure' &&
+            kclManager.errors.some(
+              (error) =>
+                error.kind === setProgramOutcome.error.error.kind &&
+                error.msg === setProgramOutcome.error.error.details.msg
+            )
+          ) {
+            return reject(errFromErrWithOutputs(setProgramOutcome.error))
+          }
           sketchArgs = {
             on: { default: toPlaneName(result.plane) },
           }
@@ -4717,7 +4741,7 @@ export const modelingMachine = setup({
               direction: 'positive',
             },
           },
-          storage: 'ascii',
+          storage: 'binary',
           // Convert all units to mm since that is what the slicer expects.
           units: 'mm',
           selection: { type: 'default_scene' },
@@ -7839,7 +7863,7 @@ export const modelingMachine = setup({
               artifact,
               context.kclManager.artifactGraph
             )
-            if (sketchBlock?.id) {
+            if (sketchBlock?.id && !sketchBlock.visualEditingDisabled) {
               return {
                 artifactId: sketchBlock.id,
                 kclManager: context.kclManager,
