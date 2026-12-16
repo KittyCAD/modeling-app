@@ -1470,6 +1470,19 @@ describe('hover queries', () => {
   )
 })
 
+// Looking straight down from 100 mm above the pivot. The engine's camera
+// looks along its local -Z, so no rotation means looking down the world Z.
+const savedView = (isOrtho: boolean): CameraViewState => ({
+  pivot_rotation: { x: 0, y: 0, z: 0, w: 1 },
+  pivot_position: { x: 10, y: 20, z: 0 },
+  eye_offset: 100,
+  fov_y: 30,
+  is_ortho: isOrtho,
+  ortho_scale_factor: 1.6,
+  ortho_scale_enabled: true,
+  world_coord_system: 'right_handed_up_z',
+})
+
 describe('local camera view restore', () => {
   function setup() {
     const manager = makeConnectionManager({ width: 1024, height: 768 })
@@ -1482,41 +1495,21 @@ describe('local camera view restore', () => {
     return controls
   }
 
-  // Looking straight down from 100 mm above the pivot. The engine's camera
-  // looks along its local -Z, so no rotation means looking down the world Z.
-  const view = (isOrtho: boolean): CameraViewState => ({
-    pivot_rotation: { x: 0, y: 0, z: 0, w: 1 },
-    pivot_position: { x: 10, y: 20, z: 0 },
-    eye_offset: 100,
-    fov_y: 30,
-    is_ortho: isOrtho,
-    ortho_scale_factor: 1.6,
-    ortho_scale_enabled: true,
-    world_coord_system: 'right_handed_up_z',
-  })
-
-  it('takes over automatic framing when a saved view arrives during loading', async () => {
-    const controls = setup()
-    const revision = controls.zoomInteractionRevision
-    await controls.setCameraView(view(false))
-    expect(controls.zoomInteractionRevision).toBeGreaterThan(revision)
-  })
-
   it('restores a perspective view onto an orthographic camera', async () => {
     const controls = setup()
     controls.useOrthographicCamera()
-    await controls.setCameraView(view(false))
+    await controls.setCameraView(savedView(false))
     expect(controls.camera).toBeInstanceOf(PerspectiveCamera)
     expect((controls.camera as PerspectiveCamera).fov).toBe(30)
-    await expectViewRestored(controls, view(false))
+    await expectViewRestored(controls, savedView(false))
   })
 
   it('restores an orthographic view onto a perspective camera', async () => {
     const controls = setup()
-    await controls.setCameraView(view(true))
+    await controls.setCameraView(savedView(true))
     expect(controls.camera).toBeInstanceOf(OrthographicCamera)
     expect(controls.lastPerspectiveFov).toBe(30)
-    await expectViewRestored(controls, view(true))
+    await expectViewRestored(controls, savedView(true))
   })
 })
 
@@ -1542,65 +1535,15 @@ async function expectViewRestored(
   expect({ ...restored, eye_offset: view.eye_offset }).toEqual(view)
 }
 
-describe('animated local bounds fit', () => {
-  it('interpolates for 100 ms while preserving a rotation made during the fit', async () => {
-    vi.stubGlobal('matchMedia', () => ({ matches: false }))
-    let nextFrame: FrameRequestCallback | undefined
-    vi.stubGlobal(
-      'requestAnimationFrame',
-      vi.fn((callback: FrameRequestCallback) => {
-        nextFrame = callback
-        return 1
-      })
-    )
-    vi.stubGlobal('cancelAnimationFrame', vi.fn())
-    const bounds = new Box3(new Vector3(-10, -10, -10), new Vector3(10, 10, 10))
-    const controls = new CameraControls(
-      makeCanvas(800, 600),
-      makeConnectionManager({ width: 800, height: 600 }),
-      unusedSettings,
-      () => ({
-        getFitBounds: () => bounds,
-        getSelectionBounds: () => undefined,
-      })
-    )
-    controls.localCameraMode = true
-    controls.camera.position.set(0, 0, 1000)
-    controls.target.set(0, 0, 0)
-    controls.camera.lookAt(controls.target)
-    const started = performance.now()
-    const pending = controls.zoomToFit({ padding: 0.1, duration: 100 })
-    expect(controls.camera.position.z).toBe(1000)
-    nextFrame?.(started + 50)
-    const midway = controls.camera.position.length()
-    expect(midway).toBeLessThan(1000)
-    controls.camera.rotateY(0.2)
-    const rotation = controls.camera.quaternion.clone()
-    nextFrame?.(started + 110)
-    await pending
-    expect(controls.camera.position.length()).toBeLessThan(midway)
-    expect(controls.camera.quaternion.equals(rotation)).toBe(true)
-    expect(controls.zoomInteractionRevision).toBe(0)
-    expect(
-      controls.camera.position
-        .clone()
-        .normalize()
-        .distanceTo(new Vector3(0, 0, 1).applyQuaternion(rotation))
-    ).toBeLessThan(1e-8)
-  })
-})
-
-describe('manual zoom takeover', () => {
-  it('cancels an active refit when a local zoom is applied', async () => {
+describe('automatic local camera fitting', () => {
+  function setup() {
+    vi.useFakeTimers({ toFake: ['performance'] })
     vi.stubGlobal('matchMedia', () => ({ matches: false }))
     let frame: FrameRequestCallback | undefined
-    vi.stubGlobal(
-      'requestAnimationFrame',
-      vi.fn((callback: FrameRequestCallback) => {
-        frame = callback
-        return 1
-      })
-    )
+    vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => {
+      frame = callback
+      return 1
+    })
     const cancel = vi.fn()
     vi.stubGlobal('cancelAnimationFrame', cancel)
     const bounds = new Box3(new Vector3(-10, -10, -10), new Vector3(10, 10, 10))
@@ -1616,38 +1559,94 @@ describe('manual zoom takeover', () => {
     controls.localCameraMode = true
     controls.camera.position.set(0, 0, 1000)
     controls.target.set(0, 0, 0)
-    const pending = controls.zoomToFit({ padding: 0.1, duration: 100 })
-    const time = performance.now()
-    frame?.(time + 30)
-    controls.pendingZoom = 0.8
-    controls.update()
-    const position = controls.camera.position.clone()
-    await pending
-    expect(controls.zoomInteractionRevision).toBe(1)
-    expect(cancel).toHaveBeenCalled()
-    frame?.(time + 200)
-    expect(controls.camera.position.equals(position)).toBe(true)
-  })
-})
+    controls.camera.lookAt(controls.target)
+    const advanceFrame = (ms: number) => {
+      vi.advanceTimersByTime(ms)
+      if (!frame) throw new Error('No camera animation frame scheduled')
+      frame(performance.now())
+    }
+    return { controls, bounds, advanceFrame, cancel }
+  }
 
-describe('cumulative automatic fit threshold', () => {
+  it('interpolates for 100 ms while preserving a rotation made during the fit', async () => {
+    const { controls, advanceFrame } = setup()
+    const pending = controls.zoomToFit({ padding: 0.1, duration: 100 })
+    expect(controls.camera.position.z).toBe(1000)
+    advanceFrame(50)
+    const midway = controls.camera.position.length()
+    expect(midway).toBeLessThan(1000)
+    controls.camera.rotateY(0.2)
+    const rotation = controls.camera.quaternion.clone()
+    advanceFrame(50)
+    await pending
+    expect(controls.camera.position.length()).toBeLessThan(midway)
+    expect(controls.camera.quaternion.equals(rotation)).toBe(true)
+    expect(controls.zoomInteractionRevision).toBe(0)
+    expect(
+      controls.camera.position
+        .clone()
+        .normalize()
+        .distanceTo(new Vector3(0, 0, 1).applyQuaternion(rotation))
+    ).toBeLessThan(1e-8)
+  })
+
+  it.each(['zoom', 'pan', 'saved view'])(
+    'cancels a refit on %s',
+    async (input) => {
+      const { controls, advanceFrame, cancel } = setup()
+      const pending = controls.zoomToFit({ padding: 0.1, duration: 100 })
+      advanceFrame(30)
+      if (input === 'saved view') {
+        await controls.setCameraView(savedView(false))
+        await expectViewRestored(controls, savedView(false))
+      } else {
+        if (input === 'zoom') controls.pendingZoom = 0.8
+        else controls.pendingPan = new Vector3(5, 0, 0)
+        controls.update()
+      }
+
+      expect(controls.zoomInteractionRevision).toBe(1)
+      expect(cancel).toHaveBeenCalledOnce()
+      const pose = controls.snapshotCameraView()
+      advanceFrame(70)
+      await pending
+      expect(controls.snapshotCameraView()).toEqual(pose)
+    }
+  )
+
+  it('fits the same bounds again after interrupting an unfinished fit', async () => {
+    const { controls, advanceFrame } = setup()
+    const pending = controls.zoomToFit({ padding: 0.1, duration: 100 })
+    advanceFrame(50)
+    controls.cancelZoomToFit()
+    await pending
+    const interrupted = controls.camera.position.z
+
+    await controls.zoomToFit({ padding: 0.1, minScaleChange: 0.5 })
+    expect(controls.camera.position.z).toBeLessThan(interrupted)
+  })
+
+  it('cancels an in-flight fit when a newer preview fits in the current view', async () => {
+    const { controls, bounds, advanceFrame, cancel } = setup()
+    await controls.zoomToFit({ padding: 0.1 })
+    const original = bounds.clone()
+    bounds.expandByScalar(40)
+    const pending = controls.zoomToFit({ padding: 0.1, duration: 100 })
+    advanceFrame(30)
+    const pose = controls.snapshotCameraView()
+
+    bounds.copy(original)
+    await controls.zoomToFit({ padding: 0.1, minScaleChange: 0.5 })
+    expect(cancel).toHaveBeenCalledOnce()
+    advanceFrame(70)
+    await pending
+    expect(controls.snapshotCameraView()).toEqual(pose)
+  })
+
   it.each([false, true])(
     'compares against the last applied scale (orthographic: %s)',
     async (orthographic) => {
-      const bounds = new Box3(
-        new Vector3(-10, -10, -10),
-        new Vector3(10, 10, 10)
-      )
-      const controls = new CameraControls(
-        makeCanvas(800, 600),
-        makeConnectionManager({ width: 800, height: 600 }),
-        unusedSettings,
-        () => ({
-          getFitBounds: () => bounds,
-          getSelectionBounds: () => undefined,
-        })
-      )
-      controls.localCameraMode = true
+      const { controls, bounds } = setup()
       if (orthographic) controls.useOrthographicCamera()
       await controls.zoomToFit({ padding: 0.1 })
       const original = controls.camera.position.clone()
@@ -1665,13 +1664,21 @@ describe('cumulative automatic fit threshold', () => {
         original.length() * 1.69
       )
       expect(controls.camera.quaternion.equals(rotation)).toBe(true)
+      if (orthographic) {
+        expect(controls.camera.zoom).toBeCloseTo(zoom / 1.69)
+      }
       const applied = controls.camera.position.clone()
       bounds.translate(new Vector3(1, 0, 0))
       await controls.zoomToFit({ padding: 0.1, minScaleChange: 0.5 })
       expect(controls.camera.position.equals(applied)).toBe(true)
-      bounds.translate(new Vector3(1000, 0, 0))
+      controls.camera.updateMatrixWorld()
+      const center = bounds.getCenter(new Vector3())
+      const offset = center.clone().project(controls.camera)
+      offset.x = 0.85
+      const shifted = offset.unproject(controls.camera)
+      bounds.translate(shifted.clone().sub(center))
       await controls.zoomToFit({ padding: 0.1, minScaleChange: 0.5 })
-      expect(controls.target.x).toBeCloseTo(1001)
+      expect(controls.target.distanceTo(shifted)).toBeLessThan(1e-8)
     }
   )
 })

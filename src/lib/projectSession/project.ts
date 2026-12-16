@@ -311,6 +311,7 @@ export class ZDSProject {
             await resetCameraAfterExecution({
               sceneInfra: newEditor.sceneInfra,
               settingsActor: this.app.settings.actor,
+              respectManualInteraction: true,
             })
           },
         })

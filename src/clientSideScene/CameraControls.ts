@@ -1094,6 +1094,13 @@ export class CameraControls {
     }
 
     if (this.pendingPan) {
+      if (
+        this.effectiveCameraMode === 'local' &&
+        this.pendingPan.lengthSq() > 0
+      ) {
+        this.zoomInteractionRevision += 1
+        this.cancelZoomToFit()
+      }
       if (this.camera instanceof PerspectiveCamera) {
         // move camera left/right and up/down
         const forward = this.camera.position
@@ -1329,6 +1336,7 @@ export class CameraControls {
     minScaleChange?: number
   }): Promise<void> {
     if (this.effectiveCameraMode === 'local') {
+      this.cancelZoomToFit()
       const bounds = this.getLocalScene()?.getFitBounds()
       if (bounds) {
         const camera = this.camera
@@ -1347,20 +1355,11 @@ export class CameraControls {
           minScaleChange > 0 &&
           this.lastLocalFitDistance !== undefined &&
           Math.abs(endDistance - this.lastLocalFitDistance) <
-            this.lastLocalFitDistance * minScaleChange
+            this.lastLocalFitDistance * minScaleChange &&
+          boundsFitInCamera(bounds, camera)
         ) {
-          // A translation can move the model off screen without changing its size.
-          camera.updateMatrixWorld()
-          const center = target.clone().project(camera)
-          if (
-            Math.abs(center.x) <= 1 &&
-            Math.abs(center.y) <= 1 &&
-            Math.abs(center.z) <= 1
-          )
-            return
+          return
         }
-        this.lastLocalFitDistance = endDistance
-        this.cancelFitTween?.()
         if (
           duration <= 0 ||
           window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -1370,6 +1369,7 @@ export class CameraControls {
           camera.zoom = destination.zoom
           camera.updateProjectionMatrix()
           this.target.copy(target)
+          this.lastLocalFitDistance = endDistance
           this.onCameraChange()
         } else {
           const startTarget = this.target.clone()
@@ -1404,9 +1404,12 @@ export class CameraControls {
                 .add(this.target)
               camera.zoom = MathUtils.lerp(startZoom, destination.zoom, t)
               camera.updateProjectionMatrix()
+              if (progress === 1) {
+                this.lastLocalFitDistance = endDistance
+                finish()
+              }
               this.onCameraChange()
-              if (progress === 1) finish()
-              else frame = requestAnimationFrame(update)
+              if (!finished) frame = requestAnimationFrame(update)
             }
             frame = requestAnimationFrame(update)
           })
@@ -2673,4 +2676,29 @@ function frameLocalCamera(
     camera.zoom = getLocalOrthoZoom(camera, eyeOffset, perspectiveFov)
   }
   camera.updateProjectionMatrix()
+}
+
+function boundsFitInCamera(
+  bounds: Box3,
+  camera: PerspectiveCamera | OrthographicCamera
+): boolean {
+  camera.updateMatrixWorld()
+  const corner = new Vector3()
+  for (const x of [bounds.min.x, bounds.max.x]) {
+    for (const y of [bounds.min.y, bounds.max.y]) {
+      for (const z of [bounds.min.z, bounds.max.z]) {
+        corner.set(x, y, z).project(camera)
+        if (
+          !(
+            Math.abs(corner.x) <= 1 &&
+            Math.abs(corner.y) <= 1 &&
+            Math.abs(corner.z) <= 1
+          )
+        ) {
+          return false
+        }
+      }
+    }
+  }
+  return true
 }
