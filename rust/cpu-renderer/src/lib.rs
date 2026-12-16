@@ -18,7 +18,7 @@ mod anchor;
 mod sampling;
 
 use crate::anchor::Anchor;
-use crate::anchor::draw_anchors;
+use crate::anchor::FittedView;
 use crate::sampling::BrepRenderData;
 
 type Mat4 = nalgebra::Matrix4<f32>;
@@ -114,7 +114,7 @@ pub fn render(glb: &[u8], image_options: ImageOptions) -> Result<DynamicImage, S
     let image_size = image_options.size();
     let model = LoadedGlb::parse(glb, io::sink())?;
     let view = model.view(image_size)?;
-    model.render_image(view).map(DynamicImage::ImageRgba8)
+    model.render_image(&view).map(DynamicImage::ImageRgba8)
 }
 
 impl LoadedGlb {
@@ -143,7 +143,7 @@ impl LoadedGlb {
         Ok(Self { gltf, edges, anchors })
     }
 
-    fn view(&self, size: ImageSize) -> Result<ViewProjection, String> {
+    fn view(&self, size: ImageSize) -> Result<FittedView, String> {
         let blob = self
             .gltf
             .blob
@@ -169,11 +169,12 @@ impl LoadedGlb {
         Ok(view.fit_anchors(&self.anchors))
     }
 
-    fn render_image(&self, view: ViewProjection) -> Result<RgbaImage, String> {
+    fn render_image(&self, fitted: &FittedView) -> Result<RgbaImage, String> {
+        let view = fitted.projection();
         let mut face_pass = render_faces(&self.gltf, view)?;
         draw_silhouettes(&mut face_pass, view);
         draw_depth_tested_edges(&mut face_pass, &self.edges, view);
-        draw_anchors(&mut face_pass.image, &self.anchors, view);
+        fitted.draw_anchors(&mut face_pass.image);
         Ok(face_pass.image)
     }
 }
@@ -224,8 +225,8 @@ pub fn render_from_disk(args: Vec<OsString>) -> Result<(), String> {
 
     let render_started = Instant::now();
     let view = model.view(image_size)?;
-    save(render_edges(&model.edges, &model.anchors, view).into(), "edges")?;
-    save(model.render_image(view)?.into(), "faces")?;
+    save(render_edges(&model.edges, &view).into(), "edges")?;
+    save(model.render_image(&view)?.into(), "faces")?;
 
     let render_time = render_started.elapsed();
 
@@ -446,10 +447,11 @@ fn mesh_positions(scene: gltf::Scene<'_>, blob: &[u8]) -> Result<Vec<Vec3>, Stri
     Ok(points)
 }
 
-fn render_edges(data: &BrepRenderData, anchors: &[Anchor], view: ViewProjection) -> RgbaImage {
+fn render_edges(data: &BrepRenderData, fitted: &FittedView) -> RgbaImage {
+    let view = fitted.projection();
     let mut image = RgbaImage::from_pixel(view.width, view.height, BACKGROUND);
     draw_edges(&mut image, data, view);
-    draw_anchors(&mut image, anchors, view);
+    fitted.draw_anchors(&mut image);
     image
 }
 
@@ -939,11 +941,11 @@ mod tests {
                 .flatten()
                 .map(|p| (p.component_mul(&Vec3::new(2.0, 1.0, 1.0)) + Vec3::new(0.04, 0.0, 0.02)) * 1_000.0),
         );
-        let view = opaque.view(ImageSize { x: 1280, y: 720 }).unwrap();
+        let view = opaque.view(ImageSize { x: 1280, y: 720 }).unwrap().projection();
         assert_padded_fit(view, &points);
 
         let transparent = model_with_alpha(0.0);
-        let view = transparent.view(ImageSize { x: 1280, y: 720 }).unwrap();
+        let view = transparent.view(ImageSize { x: 1280, y: 720 }).unwrap().projection();
         assert_padded_fit(view, &transparent.edges.edge_polylines[0]);
     }
 
@@ -980,7 +982,7 @@ mod tests {
             edges,
             anchors: Vec::new(),
         };
-        let image = model.render_image(view).unwrap();
+        let image = model.render_image(&view.fit_anchors(&model.anchors)).unwrap();
         assert_eq!(*image.get_pixel(16, 6), SILHOUETTE_COLOR);
         assert_eq!(*image.get_pixel(16, 26), EDGE_COLOR);
         assert_eq!(*image.get_pixel(16, 16), Rgba([255, 0, 0, 255]));
@@ -1163,7 +1165,7 @@ mod tests {
             edge_polylines: vec![vec![Vec3::new(-1.0, 0.0, 0.0), Vec3::new(1.0, 0.0, 0.0)]],
         };
         let view = ViewProjection::from_points(data.edge_polylines.iter().flatten().copied(), 32, 32).unwrap();
-        let image = render_edges(&data, &[], view);
+        let image = render_edges(&data, &view.fit_anchors(&[]));
         assert!(image.pixels().any(|pixel| *pixel != BACKGROUND));
         assert!(image.pixels().all(|pixel| *pixel == BACKGROUND || *pixel == EDGE_COLOR));
     }
