@@ -1,5 +1,4 @@
-import type { WebSocketResponse } from '@kittycad/lib'
-import type { EngineCommand } from '@src/lang/std/artifactGraph'
+import type { WebSocketRequest, WebSocketResponse } from '@kittycad/lib'
 
 type StreamDimensions = {
   width: number
@@ -23,6 +22,6 @@ export type LocalSelectionCommandResult = {
  * to answer, so the caller can still send it in the same step.
  */
 export type LocalSelectionCommandHandler = (
-  command: EngineCommand,
+  command: WebSocketRequest,
   context: { streamDimensions: StreamDimensions }
 ) => Promise<LocalSelectionCommandResult | null> | null
