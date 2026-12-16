@@ -1,3 +1,4 @@
+import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import { posix } from '@chainner/node-path'
 import * as Schema from 'effect/Schema'
 import type { Workspace } from '@src/lib/workspaces/layout'
@@ -73,4 +74,29 @@ export function resolveWorkspace(
     if (!best || priority > bestPriority) best = candidate
   }
   return best?.workspace
+}
+
+const scopeOrder = { file: 0, project: 1, global: 2 }
+
+export function areaChoices(
+  areas: readonly AreaContribution[],
+  scope: TabBinding['scope'],
+  available: readonly { id: string }[]
+) {
+  const disabled = new Set(
+    areas
+      .filter((a) => a.scope === 'file' && a.enabled && !a.enabled())
+      .map((a) => a.id)
+  )
+  const choices = areas
+    .filter(
+      (a) =>
+        a.scope === 'global' ||
+        (scope !== 'global' &&
+          (a.scope === 'project' ||
+            (!disabled.has(a.id) &&
+              available.some((item) => item.id === a.id))))
+    )
+    .sort((a, b) => scopeOrder[a.scope] - scopeOrder[b.scope])
+  return { choices, disabled }
 }

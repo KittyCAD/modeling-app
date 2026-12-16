@@ -71,6 +71,7 @@ import {
   type Layout,
 } from '@src/lib/workspaces/layout'
 import {
+  areaChoices,
   matchesWorkspace,
   resolveWorkspace,
 } from '@src/lib/workspaces/matching'
@@ -545,8 +546,6 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
   )
 }
 
-const scopeOrder = { file: 0, project: 1, global: 2 }
-
 export function WorkspaceHost({
   layout,
   context,
@@ -564,21 +563,7 @@ export function WorkspaceHost({
   const [placement] = useState(createAreaPlacement)
   const [source, pick] = useState<string>()
   const arranging = arrangement?.arranging.value ?? false
-  const disabled = new Set(
-    areas
-      .filter((a) => a.scope === 'file' && a.enabled && !a.enabled())
-      .map((a) => a.id)
-  )
-  const choices = areas
-    .filter(
-      (a) =>
-        a.scope === 'global' ||
-        (context.scope !== 'global' &&
-          (a.scope === 'project' ||
-            (!disabled.has(a.id) &&
-              available.some((item) => item.id === a.id))))
-    )
-    .sort((a, b) => scopeOrder[a.scope] - scopeOrder[b.scope])
+  const { choices, disabled } = areaChoices(areas, context.scope, available)
   if (leaves(layout).every((a) => disabled.has(a.areaId))) disabled.clear()
   const items = leaves(layout).filter((a) => !disabled.has(a.areaId))
   const files = items.filter(

@@ -1,6 +1,14 @@
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import { areaChoices } from '@src/lib/workspaces/matching'
+import { createWorkspaceCommands } from '@src/lib/workspaces/registry/clientCommands'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { NIL as uuidNIL } from 'uuid'
-import { computed, effect, type Signal } from '@preact/signals-core'
+import {
+  computed,
+  effect,
+  type Signal,
+  type ReadonlySignal,
+} from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import env, { getEnvironmentNameFromEnv } from '@src/env'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
@@ -23,11 +31,15 @@ const emptySelection = { graphSelections: [], otherSelections: [] }
 /** Keep the chat connected for the project opening, including while its pane is closed. */
 export function ProjectZookeeperConnection({
   opening,
+  activeGroup,
   inputs,
   output,
 }: {
+  activeGroup: ReadonlySignal<EditorAreaGroup | undefined>
   inputs: Pick<
     ProjectShellInputs,
+    | 'tabs'
+    | 'editors'
     | 'auth'
     | 'billing'
     | 'files'
@@ -43,6 +55,8 @@ export function ProjectZookeeperConnection({
   const chat = useContext(ProjectZookeeperContext)
   const model = chat?.model
   const editor = chat?.editor
+  const tabs = inputs.tabs.value
+  const editors = inputs.editors.value
   const projects = inputs.projects.value
   const auth = inputs.auth.value
   const billing = inputs.billing.value
@@ -123,6 +137,30 @@ export function ProjectZookeeperConnection({
         projectReference,
         projectOperations,
         session: { refreshProject },
+        clientCommands: tabs
+          ? createWorkspaceCommands({
+              getApiToken: () => auth.token.peek() ?? '',
+              confirm: (message) => window.confirm(message),
+              context: () => {
+                if (!active || !project.peek() || !auth.isLoggedIn.peek())
+                  return
+                const tab = tabs.items
+                  .peek()
+                  .find((t) => t.id === tabs.activeId.peek())
+                if (!tab || tab.scope === 'global' || tab.opening !== opening)
+                  return
+                const group = activeGroup.peek()
+                const { choices } = areaChoices(
+                  tabs.library.areas.peek(),
+                  tab.scope,
+                  tab.scope === 'file' && group
+                    ? editors.areaState(group).peek().available
+                    : []
+                )
+                return { tab, library: tabs.library, choices }
+              },
+            })
+          : undefined,
         projectHost: {
           identity: () => (project.value ? opening : undefined),
           project: () => project.value,
@@ -166,6 +204,9 @@ export function ProjectZookeeperConnection({
       stop()
     }
   }, [
+    activeGroup,
+    editors,
+    tabs,
     auth,
     billing,
     editor,

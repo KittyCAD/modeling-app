@@ -51,3 +51,16 @@ Pull the lower-right corner inward to create space. Move an Area within a Split 
 Open the [example Project](../../../docs/app/examples/bracket) and choose **Manufacturing Review**. Its [definition](../../../docs/app/examples/bracket/.zoo/workspaces/manufacturing-review.json) places Project Files beside Modeling and Code.
 
 **Save to Project** creates a new `<uuid>.workspace.json` at the Project root. The [loader](projectDefinitions.ts) also accepts `.zoo/workspaces/*.json`. Commit the file alongside the design to share it. Keep the ID stable across renames. File rules use the same matching system as personal Workspaces. Project definitions cannot contribute executable code. Local layout edits use a storage key scoped to the Project and definition.
+
+## Ask Zookeeper to arrange a Workspace
+
+In a writable Project, open Zookeeper and try one of these requests.
+
+- “Preview Project Files on the left, Modeling in the center, and Code above Zookeeper on the right.”
+- “Save this as a personal Workspace called Review and match it to .kcl files.”
+- “Rename Review to Design Review and switch to it.”
+- “Create a Global Workspace with Libraries and Activity side by side.”
+
+A preview opens Arrange. Choose **Submit** to keep it or **Cancel** to restore the previous layout. Finish an existing draft before asking for another change. Creating or editing a personal definition saves it immediately. Switching Workspaces uses the active Tab. Deleting a personal definition and saving a new copy to the Project each ask for confirmation.
+
+The [Workspace client commands](registry/clientCommands.ts) use the same Area choices as the header picker. Zookeeper starts with `workspaces.inspect` and uses the returned token for one change. If the Tab, file, layout, account, or personal library changes, Zookeeper must inspect again.

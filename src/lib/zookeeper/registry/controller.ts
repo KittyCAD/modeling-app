@@ -16,6 +16,7 @@ import { getParentAbsolutePath } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
 import { beginProjectThumbnailGeneration } from '@src/lib/projectThumbnailRevision'
 import { reportRejection, trap } from '@src/lib/trap'
+import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import { createProjectReferenceCommands } from '@src/lib/zookeeper/projectReferenceCommands'
 import { ZookeeperEditPatchHistory } from '@src/lib/zookeeper/registry/legacy/ZookeeperEditPatchHistory'
 import {
@@ -115,6 +116,7 @@ export type ZookeeperSessionControllerDependencies =
       'kclManager' | 'project' | 'session' | 'background'
     > & {
       background?: never
+      clientCommands?: ClientCommandTransport
       projectHost: ProjectHost
       session: Pick<ProjectSessionService, 'refreshProject'>
       refreshCloudStorage: (
@@ -360,13 +362,16 @@ class SessionController implements ZookeeperSessionController {
         fileNames: {},
       }
     }
-    const clientCommands = deps.libraryProjects
-      ? createProjectReferenceCommands({
-          entries: deps.libraryProjects,
-          fileOperations: deps.fileOperations,
-          getApiToken: () => this.apiToken,
-        })
-      : undefined
+    const clientCommands =
+      'projectHost' in deps
+        ? deps.clientCommands
+        : deps.libraryProjects
+          ? createProjectReferenceCommands({
+              entries: deps.libraryProjects,
+              fileOperations: deps.fileOperations,
+              getApiToken: () => this.apiToken,
+            })
+          : undefined
     this.actor = createZookeeperManagerActor(
       deps.apiToken,
       clientCommands,
