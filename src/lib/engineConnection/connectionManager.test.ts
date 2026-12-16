@@ -984,7 +984,9 @@ describe('ConnectionManager', () => {
       const manager = createConnectionManager()
       manager.connection = {} as Connection
       const finish = manager.trackExecution()
-      vi.spyOn(manager, 'sendCommand').mockResolvedValue([
+      const endPreview = vi.fn()
+      manager.endExecutionPreview = endPreview
+      const send = vi.spyOn(manager, 'sendCommand').mockResolvedValue([
         {
           success: true,
           resp: { type: 'modeling_batch', data: { responses: {} } },
@@ -1005,6 +1007,12 @@ describe('ConnectionManager', () => {
         '{}'
       )
       expect(manager.executionBatchPreview).not.toHaveBeenCalled()
+      if (type === 'end_execution') {
+        expect(endPreview).toHaveBeenCalledOnce()
+        expect(endPreview).toHaveBeenCalledBefore(send)
+      } else {
+        expect(endPreview).not.toHaveBeenCalled()
+      }
       finish()
     }
   )
