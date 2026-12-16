@@ -1,6 +1,10 @@
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { ComposerDictation } from '@src/lib/zookeeper/components/ComposerDictation'
+import {
+  ComposerDictation,
+  discardDictation,
+  finishDictation,
+} from '@src/lib/zookeeper/components/ComposerDictation'
 
 function mockMicrophone() {
   const stopTrack = vi.fn()
@@ -59,7 +63,7 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-it('inserts only final speech and releases the microphone after finishing', async () => {
+it('shows live and finalized speech and releases the microphone after finishing', async () => {
   const audio = mockMicrophone()
   try {
     const update = vi.fn()
@@ -82,7 +86,10 @@ it('inserts only final speech and releases the microphone after finishing', asyn
         ],
       })
     )
-    expect(update.mock.calls).toEqual([['Make a bracket']])
+    expect(update.mock.calls).toEqual([
+      ['Make a bracket', true],
+      ['with', false],
+    ])
     fireEvent.click(screen.getByRole('button', { name: 'Stop dictation' }))
     expect(audio.recognition.stop).toHaveBeenCalledOnce()
     act(() => audio.recognition.onend?.())
@@ -115,6 +122,84 @@ it('releases a microphone grant that arrives after the Composer has closed', asy
     await waitFor(() => expect(audio.stopTrack).toHaveBeenCalledOnce())
     expect(audio.recognition.start).not.toHaveBeenCalled()
   } finally {
+    audio.restore()
+  }
+})
+
+it('keeps listening across Workspace remounts and discards speech when leaving the conversation', async () => {
+  const audio = mockMicrophone()
+  const owner = {}
+  const discard = vi.fn()
+  const update = vi.fn()
+  const composer = (
+    <ComposerDictation
+      persistent
+      owner={owner}
+      disabled={false}
+      onTranscript={update}
+      onDiscard={discard}
+      onActiveChange={() => {}}
+    />
+  )
+  try {
+    const first = render(composer)
+    fireEvent.click(screen.getByRole('button', { name: 'Start dictation' }))
+    await screen.findByText('Listening for dictation')
+    first.unmount()
+    expect(audio.stopTrack).not.toHaveBeenCalled()
+    render(composer)
+    expect(screen.getByRole('button', { name: 'Stop dictation' })).toBeVisible()
+    expect(audio.getUserMedia).toHaveBeenCalledOnce()
+    const lateResult = audio.recognition.onresult
+    act(() => discardDictation())
+    lateResult?.({
+      resultIndex: 0,
+      results: [{ isFinal: true, 0: { transcript: 'late words' } }],
+    })
+    expect(update).not.toHaveBeenCalled()
+    expect(discard).toHaveBeenCalledOnce()
+    expect(audio.stopTrack).toHaveBeenCalledOnce()
+    expect(audio.recognition.abort).toHaveBeenCalledOnce()
+  } finally {
+    discardDictation()
+    audio.restore()
+  }
+})
+
+it('waits for the final transcript before allowing a send', async () => {
+  const audio = mockMicrophone()
+  const owner = {}
+  const events: string[] = []
+  try {
+    render(
+      <ComposerDictation
+        owner={owner}
+        disabled={false}
+        onTranscript={(text) => events.push(text)}
+        onActiveChange={() => {}}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Start dictation' }))
+    await screen.findByText('Listening for dictation')
+    let sent: Promise<void> | undefined
+    act(() => {
+      sent = finishDictation(owner)?.then((ok) => {
+        if (ok) events.push('sent')
+      })
+    })
+    await Promise.resolve()
+    expect(events).toEqual([])
+    act(() => {
+      audio.recognition.onresult?.({
+        resultIndex: 0,
+        results: [{ isFinal: true, 0: { transcript: 'final words' } }],
+      })
+      audio.recognition.onend?.()
+    })
+    await sent
+    expect(events).toEqual(['final words', 'sent'])
+  } finally {
+    discardDictation()
     audio.restore()
   }
 })
