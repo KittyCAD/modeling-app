@@ -25,6 +25,7 @@ import {
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import {
   ZookeeperConversationToMarkdown,
+  type MlCopilotModeId,
   type ZookeeperManagerActor,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 
@@ -40,22 +41,54 @@ export function ZookeeperConversationPaneWrapper(
   const canMigrateKcl =
     projectSignal.value?.executingEditor.value?.kclProgramVersionSignal
       .value === '2.0'
+  const { context: contextModeling } = useModelingContext()
   const settingsValues = settings.useSettings()
   const user = auth.useUser()
-  const { context: contextModeling } = useModelingContext()
-  const { controller, readOnlyProjectPath } = props
-  const onCopy =
-    readOnlyProjectPath === undefined
-      ? undefined
-      : getEditableCopyAction(
-          findHomeProjectByPath(
-            registry.observe(homeProjectEntriesFacet).value,
-            readOnlyProjectPath
-          ),
-          registry.optional(commandSystemService),
-          registry.optional(homeProjectActionsService)
-        )
+  const { readOnlyProjectPath } = props
+  if (readOnlyProjectPath !== undefined) {
+    const onCopy = getEditableCopyAction(
+      findHomeProjectByPath(
+        registry.observe(homeProjectEntriesFacet).value,
+        readOnlyProjectPath
+      ),
+      registry.optional(commandSystemService),
+      registry.optional(homeProjectActionsService)
+    )
+    return <ZookeeperPane {...props} onCopy={onCopy} />
+  }
+  return (
+    <ZookeeperPane
+      {...props}
+      canMigrateKcl={canMigrateKcl}
+      selectionRanges={contextModeling.selectionRanges}
+      zookeeperMode={settingsValues.app.zookeeperMode}
+      userAvatarSrc={user?.image}
+      onMlCopilotModeChange={(mode: MlCopilotModeId | undefined) =>
+        settings.actor.send({
+          type: 'set.app.zookeeperMode',
+          data: { level: 'project', value: mode },
+        })
+      }
+    />
+  )
+}
 
+type ConversationProps = React.ComponentProps<typeof ZookeeperConversationPane>
+export function ZookeeperPane(
+  props: Pick<AreaTypeComponentProps, 'layout' | 'onClose'> &
+    (
+      | ({ controller: ZookeeperSessionController } & Pick<
+          ConversationProps,
+          | 'canMigrateKcl'
+          | 'selectionRanges'
+          | 'zookeeperMode'
+          | 'userAvatarSrc'
+          | 'onMlCopilotModeChange'
+        >)
+      | { controller?: undefined; onCopy?: () => void }
+    )
+) {
+  const { controller } = props
   return (
     <LayoutPanel
       title={props.layout.label}
@@ -74,16 +107,11 @@ export function ZookeeperConversationPaneWrapper(
       {controller ? (
         <ZookeeperConversationPane
           controller={controller}
-          canMigrateKcl={canMigrateKcl}
-          selectionRanges={contextModeling.selectionRanges}
-          zookeeperMode={settingsValues.app.zookeeperMode}
-          userAvatarSrc={user?.image}
-          onMlCopilotModeChange={(mode) => {
-            settings.actor.send({
-              type: 'set.app.zookeeperMode',
-              data: { level: 'project', value: mode },
-            })
-          }}
+          canMigrateKcl={props.canMigrateKcl}
+          selectionRanges={props.selectionRanges}
+          zookeeperMode={props.zookeeperMode}
+          userAvatarSrc={props.userAvatarSrc}
+          onMlCopilotModeChange={props.onMlCopilotModeChange}
         />
       ) : (
         <div className="max-h-full self-end overflow-y-auto">
@@ -92,9 +120,9 @@ export function ZookeeperConversationPaneWrapper(
             title="This project is view-only"
             description="Zookeeper needs edit access to the open project."
           >
-            {onCopy && (
+            {props.onCopy && (
               <EditableCopyButton
-                onClick={onCopy}
+                onClick={props.onCopy}
                 className={getActionButtonClasses({
                   className: zookeeperNoticeActionClassName,
                 })}

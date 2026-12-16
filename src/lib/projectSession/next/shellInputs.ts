@@ -1,4 +1,15 @@
 import { statusBarGlobalItemsFacet } from '@src/registry/contracts/statusBar'
+import { authService } from '@src/lib/auth/registry/contract'
+import { billingService } from '@src/lib/billing/registry/contract'
+import { projectOperationsService } from '@src/registry/contracts/fileOperations'
+import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
+import { getEditableCopyAction } from '@src/lib/cloudProjects/EditableCopyButton'
+import { findHomeProjectByPath } from '@src/lib/homeProjects'
+import {
+  homeProjectActionsService,
+  homeProjectEntriesFacet,
+} from '@src/registry/contracts/homeProjects'
+
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
@@ -30,6 +41,23 @@ export function projectShellInputs(
   return {
     session: computed(
       () => registry.optional(projectSessionService)?.currentSession.value
+    ),
+    auth: computed(() => registry.optional(authService)),
+    editableCopy: (path: string) =>
+      getEditableCopyAction(
+        findHomeProjectByPath(
+          registry.observe(homeProjectEntriesFacet).value,
+          path
+        ),
+        registry.optional(commandSystemService),
+        registry.optional(homeProjectActionsService)
+      ),
+    billing: computed(() => registry.optional(billingService)),
+    projectOperations: computed(() =>
+      registry.optional(projectOperationsService)
+    ),
+    modelingContexts: computed(() =>
+      registry.optional(modelingViewContextsService)
     ),
     wasm: registry.observe(wasmPromiseFacet),
     save: computed(() => registry.optional(editorSaveService)),

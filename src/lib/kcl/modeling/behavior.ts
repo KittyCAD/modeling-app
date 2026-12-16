@@ -1,4 +1,5 @@
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
+import type { ZookeeperModel } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { ModelExportTarget } from '@src/lib/kcl/modeling/modelExportActions'
 import type { ComponentType } from 'react'
@@ -32,6 +33,7 @@ export interface ModelingBehaviorContext {
 
 /** A behavior supplies its controls and input policy without exposing its controller. */
 export interface ModelingBehaviorPresentation {
+  zookeeperModel?: ZookeeperModel
   Component: ComponentType
   NamedViews?: ComponentType<{
     views: ModelingNamedViews

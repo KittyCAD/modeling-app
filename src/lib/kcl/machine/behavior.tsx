@@ -58,6 +58,13 @@ export function machinePresentation(
           </Suspense>
         )
       : undefined,
+    zookeeperModel: {
+      model: owner.model,
+      signal: owner.signal,
+      selection: computed(
+        () => owner.modelingSnapshot.value.context.selectionRanges
+      ),
+    },
     Component: () => <MachineModelingView owner={owner} context={context} />,
     NamedViews: (props: {
       views: ModelingNamedViews
