@@ -887,7 +887,7 @@ export class SceneFixture {
   }
 
   isNativeFileMenuCreated = async () => {
-    await expect(this.appHeader).toHaveAttribute(
+    await expect(this.page.getByTestId('native-file-menu')).toHaveAttribute(
       'data-native-file-menu',
       'true'
     )

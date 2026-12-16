@@ -157,6 +157,7 @@ export async function installVercelProtectionBypass(context: BrowserContext) {
         headers: {
           ...route.request().headers(),
           'X-Vercel-Protection-Bypass': secret,
+          'X-Vercel-Set-Bypass-Cookie': 'true',
           'X-Vercel-Skip-Toolbar': 'true',
         },
       })

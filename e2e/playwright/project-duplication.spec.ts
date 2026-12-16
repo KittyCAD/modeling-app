@@ -408,7 +408,7 @@ for (const [source, destination] of [
         source === destination
       )
       await storage.openProject(storage.root)
-      await expect(page.getByTestId('app-header')).toHaveAttribute(
+      await expect(page.getByTestId('native-file-menu')).toHaveAttribute(
         'data-native-file-menu',
         'true'
       )

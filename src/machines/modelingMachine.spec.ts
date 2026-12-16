@@ -188,6 +188,53 @@ body = profile |> sweep(path = path)
   )
 })
 
+describe('sketch entry on default planes', () => {
+  useEngineWorld()
+
+  it('reports the missing variable without retrying sketch creation', async () => {
+    const kclManager = kclManagerInThisFile
+    const rustContext = rustContextInThisFile
+    const code = '@settings(kclVersion = 3.0)\nfault = missingName'
+    kclManager.updateCodeEditor(code, { shouldWriteToDisk: false })
+    await kclManager.executeCode(code)
+    expect(kclManager.errors[0]?.kind).toBe('undefined_value')
+
+    const implementation =
+      modelingMachine.implementations.actors['animate-to-sketch-solve']
+    const logic = 'src' in implementation ? implementation.src : implementation
+    const actor = createActor(logic, {
+      input: {
+        artifactOrPlaneId: rustContext.defaultPlanes?.xy,
+        kclManager,
+        rustContext,
+        engineCommandManager: engineCommandManagerInThisFile,
+        wasmInstance: instanceInThisFile,
+        projectRef: { current: createProjectForTest() },
+      },
+    })
+    const setProgram = vi.spyOn(rustContext, 'hackSetProgram')
+    const clear = vi.spyOn(rustContext, 'clearSketchCheckpoints')
+    const newSketch = vi.spyOn(rustContext, 'newSketch')
+    try {
+      const done = toPromise(actor)
+      actor.start()
+      await expect(done).rejects.toMatchObject({
+        kind: 'undefined_value',
+        message: expect.stringContaining('missingName'),
+      })
+      expect(setProgram).toHaveBeenCalledOnce()
+      expect(clear).not.toHaveBeenCalled()
+      expect(newSketch).not.toHaveBeenCalled()
+      expect(kclManager.code).toBe(code)
+    } finally {
+      actor.stop()
+      newSketch.mockRestore()
+      clear.mockRestore()
+      setProgram.mockRestore()
+    }
+  }, 15_000)
+})
+
 describe('model export requests', () => {
   async function exportFormat(
     data: ModelingCommandSchema['Export'],
@@ -1693,6 +1740,17 @@ p3 = [342.51, 216.38],
             },
           ]
         )
+        expect(dispatch).toHaveBeenLastCalledWith(
+          expect.objectContaining({ scrollIntoView: true })
+        )
+
+        actor.send({
+          type: 'Set selection',
+          data: { selectionType: 'singleCodeCursor', selection: {} },
+        })
+        expect(dispatch).toHaveBeenLastCalledWith(
+          expect.objectContaining({ scrollIntoView: false })
+        )
 
         actor.stop()
       })
@@ -1776,6 +1834,7 @@ sketch001 = sketch(on = YZ) {
           codeRef: sketchBlockCodeRef,
           planeId: 'plane-1',
           sketchId: 7,
+          visualEditingDisabled: false,
         }
         const path: Artifact = {
           type: 'path',

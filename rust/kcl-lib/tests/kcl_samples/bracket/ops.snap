@@ -2289,6 +2289,13 @@ description: Operations executed bracket.kcl
             }
           },
           "sourceRange": []
+        },
+        "tangentChain": {
+          "value": {
+            "type": "Bool",
+            "value": false
+          },
+          "sourceRange": []
         }
       },
       "nodePath": {
@@ -2359,6 +2366,13 @@ description: Operations executed bracket.kcl
                 "angle": "degrees"
               }
             }
+          },
+          "sourceRange": []
+        },
+        "tangentChain": {
+          "value": {
+            "type": "Bool",
+            "value": false
           },
           "sourceRange": []
         }
@@ -2491,6 +2505,13 @@ description: Operations executed bracket.kcl
                 "angle": "degrees"
               }
             }
+          },
+          "sourceRange": []
+        },
+        "tangentChain": {
+          "value": {
+            "type": "Bool",
+            "value": false
           },
           "sourceRange": []
         }
