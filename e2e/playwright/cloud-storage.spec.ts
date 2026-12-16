@@ -1,4 +1,5 @@
 import {
+  projectHistoryButtons,
   readEditorCode,
   holdFileRead,
   holdModelingOpen,
@@ -939,9 +940,8 @@ test(
         () => window.app.singletons.kclManager.globalHistoryView.undoDepth
       )
     ).toBe(historyBefore + 1)
-    await page
-      .getByRole('button', { name: 'arrow turn left', exact: true })
-      .click()
+    const { undo, redo } = projectHistoryButtons(page)
+    await undo.click()
     await expect(note).toBeVisible()
     expect(
       await page.evaluate(
@@ -950,9 +950,7 @@ test(
         root
       )
     ).toBe('local backup contents')
-    await page
-      .getByRole('button', { name: 'arrow turn right', exact: true })
-      .click()
+    await redo.click()
     await expect(note).not.toBeVisible()
     await page.reload({ waitUntil: 'domcontentloaded' })
     await waitForAppLoad(page)
