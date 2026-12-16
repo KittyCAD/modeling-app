@@ -1681,7 +1681,7 @@ export class LocalRenderer {
       return
     if (
       !commands.some((cmd) =>
-        /^(extrude|revolve|loft|sweep|boolean_|surface_blend|import_files|set_object_transform|object_visible|remove_scene_objects|solid3d_(fillet|cut|shell|join)|entity_(linear_pattern|circular_pattern|mirror|clone))/.test(
+        /^(extrude|twist_extrude|revolve|loft|sweep|boolean_|surface_blend|import_files|set_object_transform|object_visible|remove_scene_objects|solid3d_(fillet|cut|shell|join)|entity_(linear_pattern|circular_pattern|mirror|clone))/.test(
           cmd.type
         )
       )

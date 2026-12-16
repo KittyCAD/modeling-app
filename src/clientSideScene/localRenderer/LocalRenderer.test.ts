@@ -1036,8 +1036,22 @@ describe('local GLB loading', () => {
         ],
       },
     },
+    {
+      type: 'modeling_cmd_req',
+      cmd_id: 'twist',
+      cmd: {
+        type: 'twist_extrude',
+        target: 'profile',
+        distance: 10,
+        center_2d: { x: 0, y: 0 },
+        total_rotation_angle: { unit: 'degrees', value: 45 },
+        angle_step_size: { unit: 'degrees', value: 15 },
+        tolerance: 0.01,
+        body_type: 'solid',
+      },
+    },
   ] satisfies EngineCommand[])(
-    'captures geometry changes for $type and skips selection-only commands',
+    'captures geometry changes for $type (case %#) and skips selection-only commands',
     async (command) => {
       const worker = stubPreviewWorker()
       const f = fixture()
