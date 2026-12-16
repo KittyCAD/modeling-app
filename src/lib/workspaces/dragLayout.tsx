@@ -1,6 +1,7 @@
+import styles from './AreaHeader.module.css'
 import { useSignal } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useRef, type PointerEvent } from 'react'
+import { useId, useRef, type PointerEvent } from 'react'
 import {
   type Point,
   type Rect,
@@ -13,6 +14,9 @@ import {
   emptyId,
   floatInSpace,
   grid,
+  gutter,
+  areaRadius,
+  snapEnd,
   measureLayout,
   placeInSpace,
 } from '@src/lib/workspaces/geometry'
@@ -194,11 +198,9 @@ export function useLayoutDrag(
     const shrink = (point: Point) => {
       if (!original) return []
       const span = (start: number, size: number, position: number) => {
-        const aligned = point.alt
-          ? position
-          : Math.round(position / grid) * grid
+        const aligned = point.alt ? position : snapEnd(position)
         const value = Math.max(
-          Math.min(size, grid),
+          Math.min(size, grid - gutter),
           Math.min(size, aligned - start)
         )
         return size - value < Math.max(16, size * 0.05) ? size : value
@@ -250,19 +252,38 @@ export function Grid({
 }) {
   useSignals()
   const preview = current.value
+  const pattern = useId()
+  const cell = grid - gutter
   return (
     <div
       aria-hidden
-      className="pointer-events-none absolute inset-0 z-40 overflow-hidden"
-      style={{
-        backgroundImage:
-          'linear-gradient(to right, rgb(100 140 200 / 18%) 1px, transparent 1px),linear-gradient(to bottom, rgb(100 140 200 / 18%) 1px, transparent 1px)',
-        backgroundSize: grid + 'px ' + grid + 'px',
-      }}
+      className={`pointer-events-none absolute inset-0 overflow-hidden ${preview ? 'z-40 ' + styles.canvasColor : '-z-10'}`}
     >
+      <svg
+        className={`absolute inset-0 h-full w-full ${styles.pattern}`}
+        aria-hidden
+      >
+        <defs>
+          <pattern
+            id={pattern}
+            width={grid}
+            height={grid}
+            patternUnits="userSpaceOnUse"
+          >
+            <rect
+              className={styles.cell}
+              x={0.5}
+              y={0.5}
+              width={cell - 1}
+              height={cell - 1}
+              rx={areaRadius - 0.5}
+            />
+          </pattern>
+        </defs>
+        <rect width="100%" height="100%" fill={`url(#${pattern})`} />
+      </svg>
       {preview && (
         <>
-          <div className="absolute inset-0 bg-default/60" />
           {leaves(preview.result.layout).map((item) => {
             const r = preview.result.boxes.get(item.id)
             if (!r || item.areaId === emptyId) return null
@@ -270,10 +291,9 @@ export function Grid({
               <div
                 key={item.id}
                 className={
-                  'absolute grid place-items-center overflow-hidden rounded-md border text-sm font-medium motion-safe:transition-all motion-safe:duration-150 ' +
-                  (item.id === preview.source
-                    ? 'border-primary bg-primary/20'
-                    : 'b-4 bg-2/80')
+                  styles.tile +
+                  ' absolute grid place-items-center overflow-hidden border text-sm font-medium motion-safe:transition-all motion-safe:duration-150 ' +
+                  (item.id === preview.source ? styles.destination : 'b-4 bg-2')
                 }
                 style={{
                   left: r.x,

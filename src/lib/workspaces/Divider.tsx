@@ -1,3 +1,4 @@
+import styles from './AreaHeader.module.css'
 import { useGesture, snap, type Point } from '@src/lib/dragging/gesture'
 import { detents, resizePanels } from '@src/lib/workspaces/geometry'
 import type { ImperativePanelGroupHandle } from 'react-resizable-panels'
@@ -37,10 +38,9 @@ export function Divider({
           .reduce((a, b) => a + b, 0) ?? 50
       )}
       className={
-        'relative m-0 rounded-none border-0 p-0 shrink-0 touch-none bg-3 hover:bg-primary focus-visible:bg-primary after:absolute after:inset-0 after:z-10 ' +
-        (horizontal
-          ? 'w-1 cursor-col-resize after:-inset-x-1'
-          : 'h-1 cursor-row-resize after:-inset-y-1')
+        styles.divider +
+        ' ' +
+        (horizontal ? 'cursor-col-resize' : 'cursor-row-resize')
       }
       onKeyDown={(e) => {
         const delta =

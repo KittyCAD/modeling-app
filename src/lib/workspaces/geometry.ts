@@ -9,7 +9,13 @@ import {
 import { area } from '@src/lib/workspaces/presets'
 
 export { emptyId } from '@src/lib/workspaces/layout'
-export const grid = 40
+// A grid step includes the gutter after each square. Split weights exclude it.
+export const gutter = 6
+export const grid = 60
+export const areaRadius = 10
+export function snapEnd(position: number) {
+  return Math.round((position + gutter) / grid) * grid - gutter
+}
 export function empty(id: string = crypto.randomUUID()) {
   return area(id, 'global', emptyId)
 }
@@ -44,13 +50,11 @@ export function measureLayout(
       0,
       length -
         36 * (parts.length - open.length) -
-        4 * Math.max(0, open.length - 1)
+        gutter * Math.max(0, parts.length - 1)
     )
     const total = open.reduce((n, p) => n + p.weight, 0)
-    let offset = 0,
-      seen = false
+    let offset = 0
     for (const part of parts) {
-      if (part.visible && seen) offset += 4
       const size = part.visible
         ? free * (total ? part.weight / total : 1 / open.length)
         : 36
@@ -58,8 +62,7 @@ export function measureLayout(
         ? { ...box, x: box.x + offset, width: size }
         : { ...box, y: box.y + offset, height: size }
       if (part.visible) visit(part.child, childBox)
-      if (part.visible) seen = true
-      offset += size
+      offset += size + gutter
     }
   }
   visit(root, bounds)
@@ -82,7 +85,7 @@ export function detents(
   ]
   if (arranging)
     for (
-      let i = Math.ceil(origin / grid) * grid;
+      let i = Math.ceil((origin + gutter) / grid) * grid - gutter;
       i < origin + length;
       i += grid
     )
@@ -107,11 +110,11 @@ export function placeInSpace(
       sizes = [size]
     if (before >= 1) {
       children.unshift(empty())
-      sizes.unshift(Math.max(1, before - 4))
+      sizes.unshift(Math.max(1, before - gutter))
     }
     if (after >= 1) {
       children.push(empty())
-      sizes.push(Math.max(1, after - 4))
+      sizes.push(Math.max(1, after - gutter))
     }
     return children.length === 1
       ? node
@@ -143,7 +146,7 @@ export function floatInSpace(
   ) {
     const size = Math.min(
       length,
-      Math.max(grid, alt ? desired : Math.round(desired / grid) * grid)
+      Math.max(grid - gutter, alt ? desired : snapEnd(desired))
     )
     const raw = center - size / 2
     const pos = alt

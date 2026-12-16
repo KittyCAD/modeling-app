@@ -4,6 +4,8 @@ import { closest, snap } from '@src/lib/dragging/gesture'
 import { layoutCandidates } from '@src/lib/workspaces/dragLayout'
 import {
   resizePanels,
+  detents,
+  snapEnd,
   empty,
   measureLayout,
   placeInSpace,
@@ -13,7 +15,7 @@ import { leaves, validLayout, type Layout } from '@src/lib/workspaces/layout'
 import { area } from '@src/lib/workspaces/presets'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 
-const bounds = { x: 0, y: 0, width: 804, height: 600 }
+const bounds = { x: 0, y: 0, width: 806, height: 600 }
 const source = area('left', 'global')
 const right = area('right', 'global')
 const root: Layout = {
@@ -33,7 +35,7 @@ it('measures occupied space after subtracting dividers and collapsed headers', (
   }
   const boxes = measureLayout({ ...root, children: [source, nested] }, bounds)
   expect(boxes.get('left')).toEqual({ ...bounds, width: 400 })
-  expect(boxes.get('right')).toEqual({ x: 404, y: 36, width: 400, height: 564 })
+  expect(boxes.get('right')).toEqual({ x: 406, y: 42, width: 400, height: 558 })
   expect(boxes.has('closed')).toBe(false)
 })
 it('previews a swap at the center and a vertical split at the top edge', () => {
@@ -75,7 +77,7 @@ it('keeps an inset Area inside its frame throughout free movement', () => {
   const options = layoutCandidates(tree, source, bounds, new Set())
   fc.assert(
     fc.property(
-      fc.integer({ min: 0, max: 803 }),
+      fc.integer({ min: 0, max: bounds.width - 1 }),
       fc.integer({ min: 0, max: 599 }),
       (x, y) => {
         const { layout, boxes } = options({ x, y, alt: false })[0].value
@@ -87,7 +89,7 @@ it('keeps an inset Area inside its frame throughout free movement', () => {
         if (!box) throw new Error('Missing source')
         expect(box.x).toBeGreaterThanOrEqual(0)
         expect(box.y).toBeGreaterThanOrEqual(0)
-        expect(box.x + box.width).toBeLessThanOrEqual(804.001)
+        expect(box.x + box.width).toBeLessThanOrEqual(bounds.width + 0.001)
         expect(box.y + box.height).toBeLessThanOrEqual(600.001)
       }
     )
@@ -131,4 +133,24 @@ it('lifts a collapsed Area from a rail into the visible split', () => {
     direction: 'vertical',
     children: [right, source],
   })
+})
+
+it('aligns corner and divider snaps with the same cell edge and gutter', () => {
+  const end = snapEnd(177)
+  expect(end).toBe(174)
+  expect(detents(500, 60, [], true)).toContain(end - 60)
+  const layout = placeInSpace(source, bounds, {
+    x: 60,
+    y: 60,
+    width: end - 60,
+    height: end - 60,
+  })
+  const boxes = measureLayout(layout, bounds)
+  const occupied = boxes.get(source.id)
+  expect(occupied?.x).toBeCloseTo(60)
+  expect(occupied?.y).toBeCloseTo(60)
+  expect(occupied?.width).toBeCloseTo(114)
+  expect(occupied?.height).toBeCloseTo(114)
+  const bottom = leaves(layout).at(-1)
+  expect(bottom && boxes.get(bottom.id)?.y).toBeCloseTo(180)
 })

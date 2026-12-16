@@ -49,10 +49,7 @@ export function AreaSlot({
     [id, placement]
   )
   return (
-    <div
-      ref={slot}
-      className="flex h-full w-full min-h-0 min-w-0 flex-1 bg-default"
-    />
+    <div ref={slot} className="flex h-full w-full min-h-0 min-w-0 flex-1" />
   )
 }
 

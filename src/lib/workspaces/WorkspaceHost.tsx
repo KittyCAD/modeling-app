@@ -1,5 +1,11 @@
 import { Divider } from '@src/lib/workspaces/Divider'
-import { emptyId, placeInSpace } from '@src/lib/workspaces/geometry'
+import {
+  emptyId,
+  placeInSpace,
+  gutter,
+  grid,
+  areaRadius,
+} from '@src/lib/workspaces/geometry'
 import { Grid, useLayoutDrag } from '@src/lib/workspaces/dragLayout'
 import {
   AreaSlot,
@@ -26,6 +32,7 @@ import {
   useRef,
   useState,
   type ReactNode,
+  type CSSProperties,
 } from 'react'
 import {
   Panel,
@@ -180,7 +187,7 @@ function AreaHeader({
   return (
     <header
       data-rail-id={layout.collapsed ? layout.id : undefined}
-      className="flex h-9 shrink-0 items-center gap-1 border-b b-4 bg-2 p-1"
+      className={`flex h-9 shrink-0 items-center gap-1 border-b b-4 bg-2 p-1 ${layout.collapsed ? styles.tile : ''}`}
     >
       {host.edit.arranging && (
         <MoveHandle edit={host.edit} item={layout} label={label} />
@@ -264,7 +271,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
   return (
     <section
       aria-label={label}
-      className={`${styles.area} bg-default ${host.edit.reveal && !host.edit.arranging ? styles.reveal : ''} ${host.edit.arranging ? 'ring-1 ring-inset ring-primary/50' : ''}`}
+      className={`${styles.area} ${styles.tile} bg-default ${host.edit.reveal && !host.edit.arranging ? styles.reveal : ''}`}
     >
       <AreaHeader host={host} layout={layout} menu={setTarget} />
       {host.edit.arranging && !host.edit.source && (
@@ -272,7 +279,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
           type="button"
           title="Drag to leave space"
           aria-label={'Inset ' + label}
-          className="absolute bottom-0 right-0 z-30 m-0 grid h-5 w-5 touch-none cursor-nwse-resize place-items-center rounded-tl-md border-0 bg-primary p-0 text-white"
+          className="absolute bottom-0 right-0 z-30 m-0 grid h-5 w-5 touch-none cursor-nwse-resize place-items-center rounded-tl-md border-0 bg-2 p-0 text-2 hover:bg-primary hover:text-white focus-visible:bg-primary focus-visible:text-white"
           onPointerDown={(e) => host.edit.start(e, layout, true)}
           onClick={() =>
             host.edit.update(
@@ -332,7 +339,9 @@ function Rail({
   const [writingMode, setWritingMode] =
     useState<React.CSSProperties['writingMode']>('horizontal-tb')
   useLayoutEffect(() => {
-    const parent = ref.current?.closest('[data-layout-surface]')?.parentElement
+    const parent = ref.current?.closest(
+      '[data-workspace-canvas]'
+    )?.parentElement
     if (!parent) return
     const mode = getComputedStyle(parent).writingMode
     if (
@@ -350,7 +359,7 @@ function Rail({
       role="toolbar"
       aria-label="Collapsed areas"
       aria-orientation={vertical ? 'vertical' : 'horizontal'}
-      className={`flex shrink-0 gap-1 bg-2 p-1 [writing-mode:horizontal-tb] ${vertical ? 'w-9 flex-col overflow-y-auto' : 'h-9 overflow-x-auto'}`}
+      className={`${styles.tile} flex shrink-0 gap-1 bg-2 p-1 [writing-mode:horizontal-tb] ${vertical ? 'w-9 flex-col overflow-y-auto' : 'h-9 overflow-x-auto'}`}
     >
       {items.map((item) => {
         const area = host.areas.find(
@@ -452,6 +461,7 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
     <PanelGroup
       ref={group}
       direction={node.direction}
+      style={{ gap: gutter }}
       className="min-h-0 min-w-0 flex-1"
     >
       {children.map((c) => {
@@ -610,17 +620,29 @@ export function WorkspaceHost({
     <>
       {edit.arranging && <ArrangeBar current={arrangement} edit={edit} />}
       <div
-        ref={drag.surface}
-        data-layout-surface=""
-        className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+        data-workspace-canvas=""
+        className={styles.canvas}
+        style={
+          {
+            '--area-radius': areaRadius + 'px',
+            '--gutter': gutter + 'px',
+            '--step': grid + 'px',
+          } as CSSProperties
+        }
       >
-        <Tree node={layout} host={host} />
-        {edit.arranging && (
-          <Grid
-            preview={drag.preview}
-            labels={new Map(areas.map((a) => [a.id, a.label]))}
-          />
-        )}
+        <div
+          ref={drag.surface}
+          data-layout-surface=""
+          className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col"
+        >
+          <Tree node={layout} host={host} />
+          {edit.arranging && (
+            <Grid
+              preview={drag.preview}
+              labels={new Map(areas.map((a) => [a.id, a.label]))}
+            />
+          )}
+        </div>
       </div>
       {items.map((item) => (
         <AreaPortal
