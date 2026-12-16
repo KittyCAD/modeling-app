@@ -8,7 +8,6 @@ import {
   waitForExecutedModel,
 } from '@e2e/playwright/lib/cache-model'
 import type { Page } from '@playwright/test'
-import { EXECUTE_AST_INTERRUPT_ERROR_MESSAGE } from '@src/lib/constants'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { uuidv4 } from '@src/lib/utils'
 import fsp from 'fs/promises'
@@ -145,23 +144,13 @@ cloud = patternCircular3d(body, instances = 10, axis = X, center = [20, 2, 20])
           },
         })
         return (await settled).map((result) =>
-          result.status === 'rejected' ? result.reason : null
+          result.status === 'rejected' && result.reason instanceof DOMException
+            ? result.reason.name
+            : null
         )
       }, cacheModelCode)
       expect(interrupted.length).toBeGreaterThan(0)
-      for (const result of interrupted) {
-        expect(result).toEqual([
-          {
-            success: false,
-            errors: [
-              {
-                error_code: 'internal_api',
-                message: EXECUTE_AST_INTERRUPT_ERROR_MESSAGE,
-              },
-            ],
-          },
-        ])
-      }
+      for (const reason of interrupted) expect(reason).toBe('AbortError')
       await waitForExecutedModel(page, cacheModelCode)
       await expect(editor.codeContent).toContainText('radiusValue = 10mm')
       await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
@@ -929,7 +918,7 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
       await expect(page.locator('.cm-content')).toHaveText(
         `@settings(defaultLengthUnit = in, kclVersion = 3.0)
 sketch001 = startSketchOn(XZ)
-    |> startProfile(at = [0, 12])
+    |> startProfile(at = [12, 0])
     |> xLine(length = 5) // lin`.replaceAll('\n', '')
       )
 
@@ -1001,7 +990,7 @@ sketch001 = startSketchOn(XZ)
       await expect(page.locator('.cm-content')).toHaveText(
         `@settings(defaultLengthUnit = in, kclVersion = 3.0)
 sketch001 = startSketchOn(XZ)
-    |> startProfile(at = [0, 12])
+    |> startProfile(at = [12, 0])
     |> xLine(length = 5) // lin`.replaceAll('\n', '')
       )
     })

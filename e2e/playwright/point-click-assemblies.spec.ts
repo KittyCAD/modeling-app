@@ -273,7 +273,6 @@ test.describe(
             stream: { x: 0.75, y: 0.92, format: 'ratio' },
           })
           await clickBracketInScene()
-          await expect(toolbar.selectionStatus).toContainText(/1 (path|face)/)
           return
         } else if (selectionType === 'feature-tree') {
           const op = await toolbar.getFeatureTreeOperation('bracket', 0)
@@ -299,7 +298,7 @@ test.describe(
             ),
             fs.writeFile(
               await fs.join(bracketDir, 'main.kcl'),
-              new TextEncoder().encode('')
+              new TextEncoder().encode('@settings(kclVersion = 3.0)\n')
             ),
           ])
         })
@@ -477,6 +476,11 @@ test.describe(
         await page.getByTestId('context-menu-delete').click()
         await scene.settled()
         await selectBracket()
+        if (selectionType === 'scene') {
+          await expect(
+            toolbar.selectionStatus.getByText('1 face', { exact: true })
+          ).toBeVisible()
+        }
         await page.keyboard.press('Delete')
         await scene.settled()
         await scene.settled()

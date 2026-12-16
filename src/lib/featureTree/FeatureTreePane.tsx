@@ -1129,6 +1129,7 @@ export const OperationItem = ({
         item.group.type === 'SketchBlock' &&
         artifact?.type === 'sketchBlock' &&
         artifact.id &&
+        !artifact.visualEditingDisabled &&
         typeof artifact.sketchId === 'number'
       ) {
         // Allow double clicking on any sketch even with shift pressed
