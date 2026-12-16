@@ -12,10 +12,9 @@ import { reportFileOperationError } from '@src/lib/fileSystem/operationErrors'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 
 /**
- * A non-KCL text file (e.g. Markdown or plain text) opened for editing in the
- * code pane. This lives entirely outside the KCL execution pipeline
- * (`KclManager`) so that opening/editing these files never triggers execution,
- * LSP, or WASM project loading.
+ * A non-KCL file selected in the code pane for editing or import. This lives
+ * outside the KCL execution pipeline (`KclManager`), so selecting these files
+ * never triggers execution, LSP, or WASM project loading.
  *
  * Note: the live edit buffer is intentionally NOT stored on this signal. Only
  * load state and the initially-loaded text are held here, so keystrokes don't
@@ -33,7 +32,7 @@ export type ActiveTextFile =
       path: string
       name: string
       text: ''
-      status: 'loading'
+      status: 'loading' | 'import'
     }
   | {
       path: string
@@ -170,6 +169,7 @@ export function adoptStorageTextSnapshot(
     activeTextFileSignal.value = null
     return
   }
+  if (active.status === 'import') return
   const text = decodeTextFile(contents)
   if (isErr(text)) {
     setActiveTextFileError(active.path, active.name, text.message)
@@ -237,12 +237,13 @@ export function clearActiveTextFile(): void {
 }
 
 /**
- * Open a text file for editing in the code pane. Persists any pending edits to
- * the previously-open file first, then reads the requested file from disk.
+ * Open a file in the code pane, persisting any pending edits first.
+ * Files selected for import skip the text read.
  */
 export async function openActiveTextFile(
   fileOperations: FileOperationsRegistryService,
-  path: string
+  path: string,
+  { importOnly = false }: { importOnly?: boolean } = {}
 ): Promise<void> {
   const requestId = ++latestOpenRequestId
   // The outgoing write owns its path and buffer; display the next file immediately.
@@ -255,8 +256,9 @@ export async function openActiveTextFile(
     path,
     name,
     text: '',
-    status: 'loading',
+    status: importOnly ? 'import' : 'loading',
   }
+  if (importOnly) return
 
   try {
     const stat = await fileOperations.stat(path)

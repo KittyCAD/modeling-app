@@ -6,6 +6,7 @@ import type { FileExplorerEntry } from '@src/components/Explorer/utils'
 import { getProjectExplorerProjectWithPlaceholders } from '@src/components/layout/areas/ProjectExplorerPane.utils'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { useModelingContext } from '@src/hooks/useModelingContext'
+import { importFileExtensions } from '@src/lang/wasmFileExtensions'
 import {
   clearActiveTextFile,
   openActiveTextFile,
@@ -16,6 +17,7 @@ import {
   type AreaTypeComponentProps,
   DefaultLayoutPaneID,
 } from '@src/lib/layout'
+import { isExtensionAnImportExtension } from '@src/lib/paths'
 import type { Project } from '@src/lib/project'
 import { reportRejection } from '@src/lib/trap'
 import { use, useCallback, useEffect, useRef, useState, useMemo } from 'react'
@@ -90,12 +92,9 @@ export function ProjectExplorerPane(props: AreaTypeComponentProps) {
 
   const onRowClicked = useCallback(
     (entry: FileExplorerEntry) => {
-      // Only open the file if it is a kcl file.
-      if (
-        projectRef.current?.value.name &&
-        entry.children == null &&
-        entry.path.endsWith(FILE_EXT)
-      ) {
+      if (!projectRef.current?.value.name || entry.children != null) return
+
+      if (entry.path.endsWith(FILE_EXT)) {
         // Leaving any open text file for the KCL editor.
         clearActiveTextFile()
 
@@ -121,20 +120,34 @@ export function ProjectExplorerPane(props: AreaTypeComponentProps) {
           // The current project captures outgoing saves without blocking selection.
           navigateHelper()
         }
-      } else if (projectRef.current?.value.name && entry.children == null) {
-        // Inspect file contents before allowing edits, regardless of extension.
+      } else {
         openCodeEditorPaneIfClosed()
-        openActiveTextFile(fileOperations, entry.path).catch(reportRejection)
+        const importOnly =
+          !readOnly &&
+          metadata?.readWriteAccess === true &&
+          !!file?.path &&
+          file.path !== entry.path &&
+          isExtensionAnImportExtension(
+            entry.path,
+            importFileExtensions(wasmInstance)
+          )
+        openActiveTextFile(fileOperations, entry.path, { importOnly }).catch(
+          reportRejection
+        )
       }
     },
     [
+      file,
       fileOperations,
+      metadata,
       modelingActor,
       modelingMachineState,
       modelingSend,
       openCodeEditorPaneIfClosed,
       app,
       project,
+      readOnly,
+      wasmInstance,
     ]
   )
 

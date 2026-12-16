@@ -37,10 +37,7 @@ import { useApp, useSingletons } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
 import type { AreaTypeComponentProps } from '@src/lib/layout'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
-import {
-  isExtensionARelevantExtension,
-  toProjectRelativePath,
-} from '@src/lib/paths'
+import { toProjectRelativePath } from '@src/lib/paths'
 import { getResolvedTheme } from '@src/lib/theme'
 import { reportRejection, trap } from '@src/lib/trap'
 import { withSiteBaseURL } from '@src/lib/withBaseURL'
@@ -50,9 +47,8 @@ import {
   keymapScopesFacet,
   keymapService,
 } from '@src/registry/contracts/keymap'
-import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
-import { use, useContext, useEffect, useRef } from 'react'
+import { useContext, useEffect, useRef } from 'react'
 import toast from 'react-hot-toast'
 import styles from './KclEditorMenu.module.css'
 
@@ -199,14 +195,7 @@ function TextFileEditor({
 }) {
   useSignals()
   const app = useApp()
-  const {
-    commands,
-    fileOperations,
-    settings,
-    registry,
-    project,
-    projectSession,
-  } = app
+  const { commands, fileOperations, settings, project, projectSession } = app
   const settingsValues = settings.useSettings()
   const resolvedTheme = getResolvedTheme(settingsValues.app.theme.current)
   const editorParent = useRef<HTMLDivElement>(null)
@@ -298,49 +287,43 @@ function TextFileEditor({
     return null
   }
   if (activeTextFile.status === 'error') {
+    return (
+      <p className="h-full p-3 text-sm text-destroy-80">
+        Failed to open {activeTextFile.name}: {activeTextFile.error}
+      </p>
+    )
+  }
+  if (activeTextFile.status === 'import') {
     const currentProject = project?.projectIORefSignal.value
-    const currentFile = project?.executingFileEntry.value
-    const wasmPromise = registry.observe(wasmPromiseFacet).value
-    const wasm = wasmPromise ? use(wasmPromise) : undefined
+    const destination = project?.executingPath
     const canImport =
+      !readOnly &&
       currentProject?.readWriteAccess &&
-      currentFile &&
-      currentFile.path !== activeTextFile.path &&
-      wasm &&
-      isExtensionARelevantExtension(activeTextFile.path, [
-        'kcl',
-        ...wasm.import_file_extensions(),
-      ])
+      !!destination &&
+      destination !== activeTextFile.path
     return (
       <div className="h-full p-3 text-sm">
-        {canImport ? (
-          <ActionButton
-            Element="button"
-            className="py-2"
-            tabIndex={0}
-            onClick={() => {
-              commands.send({
-                type: 'Find and select command',
-                data: {
-                  name: 'Import',
-                  groupId: 'code',
-                  argDefaultValues: {
-                    path: toProjectRelativePath(
-                      currentProject.path,
-                      activeTextFile.path
-                    ),
-                  },
-                },
-              })
-            }}
-          >
-            Import in current file
-          </ActionButton>
-        ) : (
-          <p className="text-destroy-80">
-            Failed to open {activeTextFile.name}: {activeTextFile.error}
-          </p>
-        )}
+        <ActionButton
+          Element="button"
+          className="py-2"
+          tabIndex={0}
+          disabled={!canImport}
+          onClick={() => {
+            if (!canImport) return
+            selectCommand(commands, {
+              name: 'Import',
+              groupId: 'code',
+              argDefaultValues: {
+                path: toProjectRelativePath(
+                  currentProject.path,
+                  activeTextFile.path
+                ),
+              },
+            })
+          }}
+        >
+          Import in current file
+        </ActionButton>
       </div>
     )
   }
@@ -373,7 +356,7 @@ function copyKclCodeToClipboard(kclManager: Singletons['kclManager']) {
 export const KclEditorMenu = () => {
   useSignals()
   // The KCL-specific menu items (format, convert to variable, KCL docs, add KCL
-  // file) don't apply when a plain text/markdown file is open in the pane.
+  // file) don't apply when a non-KCL file is selected in the pane.
   if (activeTextFileSignal.value) {
     return null
   }
