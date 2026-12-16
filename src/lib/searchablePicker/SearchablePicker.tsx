@@ -53,7 +53,7 @@ export function SearchablePicker({
   return (
     <Combobox
       as="div"
-      className={`relative text-sm text-default ${placement === 'area' ? 'min-w-14 max-w-44 flex-1' : 'w-36 shrink-0'}`}
+      className={`relative text-sm text-default ${placement === 'area' ? 'min-w-14 max-w-44 flex-1' : 'w-28 shrink-0'}`}
       value={value}
       onChange={(id) => {
         setQuery('')
@@ -66,7 +66,7 @@ export function SearchablePicker({
             <Combobox.Button
               ref={trigger}
               aria-label={buttonLabel}
-              className="absolute inset-0 m-0 flex cursor-pointer items-center justify-between rounded-md border border-transparent dark:border-white/10 bg-transparent px-1.5 text-2 hover:bg-transparent"
+              className="absolute inset-0 m-0 flex cursor-pointer items-center justify-between rounded-md border-0 bg-transparent px-1.5 text-2 hover:bg-transparent"
               onMouseDown={(event) => event.preventDefault()}
               onClick={(event) => {
                 if (open) event.preventDefault()

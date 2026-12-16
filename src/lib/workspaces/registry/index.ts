@@ -129,7 +129,8 @@ export default withProjectShellFeature(
     ),
     contribute(appHeaderEndItemsFacet, () => ({
       id: 'workspace.picker',
-      order: 10,
+      // Keep the picker beside the account menu as project tools come and go.
+      order: 900,
       Component: function WorkspaceHeaderPicker() {
         const selection = useContext(WorkspaceSelectionContext)
         if (!selection?.workspace) return null

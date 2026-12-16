@@ -49,7 +49,7 @@ export function WorkspaceTabs() {
       aria-label="Workspace tabs"
       className="flex min-w-0 items-center gap-1 [-webkit-app-region:no-drag]"
     >
-      <div className="flex min-w-0 gap-1 overflow-x-auto py-1">
+      <div className="flex min-w-0 gap-1 overflow-x-auto py-0.5">
         {items.map((tab) => {
           const label = tabLabel(tab, showProject)
           const selected = active === tab.id
@@ -60,7 +60,7 @@ export function WorkspaceTabs() {
                 transform: 'translateX(' + (preview?.get(tab.id) ?? 0) + 'px)',
                 transition: preview ? 'transform 140ms ease-out' : 'none',
               }}
-              className={`flex h-7 max-w-48 shrink-0 items-center rounded-md border pr-1 ${selected ? 'b-4 bg-default text-default shadow-sm dark:!border-white/10 dark:!bg-white/15' : 'border-transparent text-2 hover:bg-3/50 hover:text-default'}`}
+              className={`flex h-7 max-w-48 shrink-0 items-center rounded-md pr-1 ${selected ? 'bg-default text-default shadow-sm dark:!bg-white/15' : 'text-2 hover:bg-3/50 hover:text-default'}`}
             >
               <Link
                 aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"

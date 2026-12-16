@@ -29,7 +29,7 @@ export function ProjectSessionMenu({
   )
   const project = session.project.value
   return (
-    <div className="flex min-w-0 items-stretch gap-2">
+    <div className="flex min-w-0 max-w-[22vw] items-center">
       <ProjectMenuView
         items={visible.map(({ id, group, Component }) => ({
           id,
@@ -44,7 +44,7 @@ export function ProjectSessionMenu({
           ),
         }))}
         trigger={
-          <h1 className="min-w-0 text-sm font-normal text-default">
+          <h1 className="m-0 min-w-0 text-sm font-normal text-default">
             <Popover.Button
               data-testid="project-sidebar-toggle"
               className={projectMenuTriggerClassName}

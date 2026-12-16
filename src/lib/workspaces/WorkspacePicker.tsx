@@ -38,7 +38,7 @@ export function WorkspacePicker({
   const choose = (id: string) =>
     void Promise.resolve(select(id)).catch(reportRejection)
   return (
-    <div className="flex items-center gap-1 [-webkit-app-region:no-drag]">
+    <div className="flex shrink-0 items-center gap-0.5 [-webkit-app-region:no-drag]">
       <SearchablePicker
         label="Workspace"
         buttonLabel="Show workspaces"
@@ -50,7 +50,7 @@ export function WorkspacePicker({
         <>
           <Menu as="div" className="relative">
             <Menu.Button
-              className="m-0 inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent bg-transparent text-default hover:bg-black/5 focus-visible:outline focus-visible:outline-primary disabled:opacity-50 dark:border-white/10 dark:bg-white/10 dark:hover:bg-white/15"
+              className="m-0 inline-flex h-7 w-7 items-center justify-center rounded-md border-0 bg-transparent p-0 text-default hover:bg-black/5 focus-visible:outline focus-visible:outline-primary disabled:opacity-50 dark:hover:bg-white/10"
               disabled={current.arranging.value}
               title="Workspace options"
               aria-label="Workspace options"

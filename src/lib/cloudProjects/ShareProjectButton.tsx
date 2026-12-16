@@ -17,6 +17,7 @@ type ProjectSharing = {
 }
 
 interface ShareProjectButtonProps {
+  triggerClassName?: string
   projectKey?: string
   sharing?: ProjectSharing
   getMoveAction: (projectId: string) => (() => void) | undefined
@@ -25,6 +26,7 @@ interface ShareProjectButtonProps {
 }
 
 export function ShareProjectButton({
+  triggerClassName,
   projectKey,
   sharing,
   getMoveAction,
@@ -44,7 +46,7 @@ export function ShareProjectButton({
             <Popover.Button
               type="button"
               disabled={!projectKey}
-              className={`${getProjectHeaderButtonClasses()} disabled:cursor-default disabled:opacity-50`}
+              className={`${triggerClassName ?? getProjectHeaderButtonClasses()} disabled:cursor-default disabled:opacity-50`}
             >
               <CustomIcon name="link" className="h-5 w-5" aria-hidden="true" />
               Share

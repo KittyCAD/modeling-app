@@ -5,7 +5,10 @@ import { ShareProjectButton } from '@src/lib/cloudProjects/ShareProjectButton'
 import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { PATHS } from '@src/lib/routePaths'
-import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
+import {
+  appHeaderEndItemsFacet,
+  type AppHeaderItemProps,
+} from '@src/lib/appHeader/registry/contract'
 import { authService } from '@src/lib/auth/registry/contract'
 import { projectLibraryTypesFacet } from '@src/registry/contracts/projectLibraries'
 import { projectSession } from '@src/registry/contracts/projectSession'
@@ -37,7 +40,7 @@ export default function shareProject(
       router,
       runtime,
     }) => {
-      function ShareProjectHeaderItem() {
+      function ShareProjectHeaderItem({ className }: AppHeaderItemProps) {
         useSignals()
         const pathname = router.current.value?.location.value.pathname
         const onProjectRoute = pathname?.startsWith(`${PATHS.PROJECT}/`)
@@ -93,6 +96,7 @@ export default function shareProject(
                 ? `${projectKey}:${account.user.value?.id ?? ''}`
                 : undefined
             }
+            triggerClassName={onFileRoute ? undefined : className}
             projectKey={projectKey}
             sharing={sharing}
             getMoveAction={getMoveAction}

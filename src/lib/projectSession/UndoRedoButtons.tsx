@@ -15,7 +15,7 @@ import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { type HTMLProps, type MouseEventHandler } from 'react'
 
 export const headerHistoryControlsClassName =
-  'flex items-center px-2 border-x border-chalkboard-30 dark:border-chalkboard-80'
+  'flex shrink-0 items-center gap-0.5 [&>button]:grid [&>button]:size-7 [&>button]:place-items-center [&>button]:rounded-md [&>button]:border-0 [&>button:enabled:hover]:bg-black/5 dark:[&>button:enabled:hover]:bg-white/10 [&>button:focus-visible]:outline [&>button:focus-visible]:outline-primary'
 
 export function UndoRedoButtons({
   kclManager,
