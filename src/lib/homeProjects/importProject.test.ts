@@ -144,3 +144,26 @@ test('imports to a library using its create project operation', async () => {
     expect.objectContaining({ library })
   )
 })
+
+test.each(['STEP', 'stp', '3dm'])(
+  'wraps %s imports without inserting the filename into KCL',
+  async (extension) => {
+    const data = new Uint8Array([0, 255, 17])
+    const name = `a"\nmalicious.${extension}`
+    const file = new File([data], name)
+    const result = await readProjectImport({ kind: 'model', file, name })
+    const path = 'model.' + extension.toLowerCase()
+    expect(result).toMatchObject({
+      entrypointFilePath: 'main.kcl',
+      files: [
+        { relativePath: path, data },
+        {
+          relativePath: 'main.kcl',
+          data: new TextEncoder().encode(
+            `@settings(kclVersion = 3.0)\n${extension === '3dm' ? '' : '@(targetRepresentation = brep)\n'}import "${path}" as part\n`
+          ),
+        },
+      ],
+    })
+  }
+)

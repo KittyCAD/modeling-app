@@ -129,6 +129,17 @@ describe('CommandBarPathInput', () => {
     expect(click).toHaveBeenCalledOnce()
     expect(mocks.open).not.toHaveBeenCalled()
 
+    const model = new File([''], 'Bracket.step')
+    fireEvent.change(screen.getByLabelText('Choose ZIP, STEP or 3DM'), {
+      target: { files: [model] },
+    })
+    fireEvent.submit(form)
+    expect(onSubmit).toHaveBeenLastCalledWith({
+      kind: 'model',
+      name: model.name,
+      file: model,
+    })
+
     const dropped = new File([''], 'Dropped.zip')
     const dataTransfer = new DataTransfer()
     dataTransfer.items.add(dropped)

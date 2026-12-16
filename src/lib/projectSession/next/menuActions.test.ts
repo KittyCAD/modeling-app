@@ -2,7 +2,7 @@ import * as samples from '@src/lib/kclSamples'
 import '@src/lib/projectSession/next/testFeature'
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, basename, extname, join } from 'node:path'
 import editorsExtension from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { testFileOperations as files } from '@src/lib/fileSystem/testScheduler'
@@ -49,8 +49,11 @@ async function setup(readWriteAccess = true) {
       Promise.all(
         entries.map((entry) =>
           files.createUniqueFile(
-            root,
-            { stem: entry.path.replace(/\.kcl$/, ''), extension: '.kcl' },
+            dirname(join(root, entry.path)),
+            {
+              stem: basename(entry.path, extname(entry.path)),
+              extension: extname(entry.path),
+            },
             entry.contents
           )
         )
@@ -96,6 +99,42 @@ describe('session project imports', () => {
     expect(editors.areaGroups.value[0].editor).toBe(editors.editors.value[0])
   })
 
+  it('opens the model wrapper in a fresh directory while preserving an existing model', async () => {
+    const setupResult = await setup()
+    const { root, session, editors } = setupResult
+    await files.createUniqueDirectory(root, 'part')
+    const existing = join(root, 'part', 'model.3dm')
+    await files.writeFile(existing, 'original')
+    const command = createSessionImportCommand(session, {
+      ...setupResult,
+      files,
+    })
+    const bytes = new Uint8Array([0, 255, 42])
+    await command.onSubmit({
+      source: 'local',
+      files: new File([bytes], 'part.3DM'),
+    })
+    const editor = editors.editors.value[0]
+    expect(editor.contents.value).toContain('import "model.3dm" as part')
+    expect(
+      new Uint8Array(
+        await files.readFile(
+          join(
+            dirname(
+              requireValue(
+                editor.src.value ?? new Error('Missing model entrypoint')
+              )
+            ),
+            'model.3dm'
+          )
+        )
+      )
+    ).toEqual(bytes)
+    expect(new TextDecoder().decode(await files.readFile(existing))).toBe(
+      'original'
+    )
+  })
+
   it('imports a sample into its own folder and opens the sample entrypoint', async () => {
     const setupResult = await setup()
     const { root, session, editors } = setupResult
@@ -115,17 +154,6 @@ describe('session project imports', () => {
     const command = createSessionImportCommand(session, {
       ...setupResult,
       files,
-      operations: {
-        writeFiles: async (root, entries) => {
-          const paths: string[] = []
-          for (const entry of entries) {
-            const path = join(root, entry.path)
-            await files.writeFile(path, entry.contents)
-            paths.push(path)
-          }
-          return paths
-        },
-      },
     })
     await command.onSubmit({
       source: 'kcl-samples',

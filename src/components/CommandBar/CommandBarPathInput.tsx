@@ -7,6 +7,7 @@ import type { CommandArgument } from '@src/lib/commandTypes'
 import {
   type ProjectImportSource,
   projectImportSourceFromDrop,
+  projectFileSource,
 } from '@src/lib/homeProjects/importProject'
 import { webSafePathSplit } from '@src/lib/pathUtils'
 import { reportRejection, trap } from '@src/lib/trap'
@@ -32,6 +33,7 @@ function CommandBarPathInput({
 }) {
   const { wasmPromise, commands } = useApp()
   const { context } = commands.useState()
+  const projectFileRef = useRef<HTMLInputElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const projectPicker = arg.picker === 'project'
   const electron = window.electron
@@ -72,7 +74,10 @@ function CommandBarPathInput({
     event.currentTarget.value = ''
     const [file] = files
     if (!file) return
-    if (projectPicker) {
+    if (projectPicker && event.currentTarget === projectFileRef.current) {
+      const source = projectFileSource(file)
+      if (!trap(source)) setSelection(source)
+    } else if (projectPicker) {
       const [name] = webSafePathSplit(file.webkitRelativePath)
       setSelection({ kind: 'folder', name, files })
     } else {
@@ -155,6 +160,25 @@ function CommandBarPathInput({
             hidden
             onChange={handleFileChange}
           />
+        )}
+        {projectPicker && (
+          <>
+            <input
+              type="file"
+              hidden
+              ref={projectFileRef}
+              accept=".zip,.step,.stp,.3dm"
+              aria-label="Choose ZIP, STEP or 3DM"
+              onChange={handleFileChange}
+            />
+            <ActionButton
+              Element="button"
+              type="button"
+              onClick={() => projectFileRef.current?.click()}
+            >
+              Open file
+            </ActionButton>
+          </>
         )}
         <ActionButton
           Element="button"

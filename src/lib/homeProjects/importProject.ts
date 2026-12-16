@@ -1,3 +1,4 @@
+import { modelExtension, modelFiles } from '@src/lib/modelImport'
 import { posix } from '@chainner/node-path'
 import { getProjectArchiveEntrypointPath } from '@src/lib/cloudProjects/runtime/archive'
 import {
@@ -25,6 +26,7 @@ export const IMPORT_PROJECT_COMMAND = {
 export type ProjectImportSource =
   | { kind: 'folder'; name: string; files: readonly File[] }
   | { kind: 'directory-entry'; name: string; entry: FileSystemDirectoryEntry }
+  | { kind: 'model'; name: string; file: File }
   | { kind: 'zip'; name: string; file: File }
 
 export function projectImportSourceFromDrop(
@@ -44,14 +46,15 @@ export function projectImportSourceFromDrop(
     }
   }
   const file = dataTransfer.files[0]
-  if (
-    items.length <= 1 &&
-    dataTransfer.files.length === 1 &&
-    /\.zip$/i.test(file.name)
-  ) {
-    return { kind: 'zip', name: file.name, file }
-  }
-  return new Error('Drop one project folder or ZIP archive at a time.')
+  if (items.length <= 1 && dataTransfer.files.length === 1)
+    return projectFileSource(file)
+  return new Error('Drop one folder, ZIP, STEP or 3DM file at a time.')
+}
+
+export function projectFileSource(file: File): ProjectImportSource | Error {
+  if (/\.zip$/i.test(file.name)) return { kind: 'zip', name: file.name, file }
+  if (modelExtension(file.name)) return { kind: 'model', name: file.name, file }
+  return new Error('Choose a ZIP, STEP or 3DM file.')
 }
 
 async function* walkDroppedProject(
@@ -72,7 +75,7 @@ async function* walkDroppedProject(
 }
 
 async function readProjectFolder(
-  source: Exclude<ProjectImportSource, { kind: 'zip' }>
+  source: Exclude<ProjectImportSource, { kind: 'zip' | 'model' }>
 ) {
   const entries =
     source.kind === 'folder'
@@ -157,6 +160,20 @@ async function readImportZip(file: File) {
 }
 
 export async function readProjectImport(source: ProjectImportSource) {
+  if (source.kind === 'model') {
+    const extension = modelExtension(source.file.name)
+    if (!extension) return new Error('Choose a STEP or 3DM model.')
+    if (source.file.size > PROJECT_ARCHIVE_LIMITS.maxBytes)
+      return new Error('Model exceeds the project size limit.')
+    return {
+      title: posix.parse(source.file.name).name || 'Model',
+      files: modelFiles(
+        extension,
+        new Uint8Array(await source.file.arrayBuffer())
+      ),
+      entrypointFilePath: 'main.kcl',
+    }
+  }
   const contents =
     source.kind === 'zip'
       ? await readImportZip(source.file)

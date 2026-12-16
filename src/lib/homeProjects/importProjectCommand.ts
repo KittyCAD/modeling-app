@@ -35,15 +35,15 @@ export function createImportProjectCommand({
 
   return {
     ...IMPORT_PROJECT_COMMAND,
-    description: 'Import a project folder or ZIP archive into a library',
+    description:
+      'Import a project folder, ZIP, STEP or 3DM file into a library',
     scopes: GLOBAL_COMMAND_SCOPES,
     icon: 'importFolder',
     needsReview: true,
     args: {
       source: {
         displayName: 'Project source',
-        description:
-          'Browse for a project folder, or drop a folder or ZIP archive here.',
+        description: 'Choose or drop a folder, ZIP, STEP or 3DM file.',
         inputType: 'path',
         picker: 'project',
         filters: [],
@@ -80,7 +80,8 @@ export function createImportProjectCommand({
       return `Import "${source?.name ?? 'project'}" into "${libraryLabel(libraryId)}"?`
     },
     onSubmit: async (data) => {
-      if (!data?.source) return new Error('Choose a project folder or ZIP.')
+      if (!data?.source)
+        return new Error('Choose a folder, ZIP, STEP or 3DM file.')
       const destination = getTargets().find(
         ({ library }) => library.id === data.libraryId
       )?.library

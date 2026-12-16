@@ -1,3 +1,5 @@
+import { modelExtension, modelFiles } from '@src/lib/modelImport'
+import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
 import { isArray } from '@src/lib/utils'
 import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
@@ -31,7 +33,7 @@ export function createSessionImportCommand(
     isAvailable: () => session.project.value.metadata.readWriteAccess,
     onSubmit: async (data) => {
       if (session.signal.aborted) return new Error('The project is closed.')
-      if (!project.metadata.readWriteAccess)
+      if (!session.project.peek().metadata.readWriteAccess)
         return new Error('Project is read-only')
       let imported: { path: string; contents: Uint8Array }[]
       let entrypoint: string | undefined
@@ -61,14 +63,31 @@ export function createSessionImportCommand(
           file instanceof File
             ? new Uint8Array(await file.arrayBuffer())
             : await deps.files.readFile(file)
-        imported = [
-          {
-            path: file instanceof File ? file.name : fsZds.basename(file),
-            contents,
-          },
-        ]
+        const name = file instanceof File ? file.name : fsZds.basename(file)
+        const extension = modelExtension(name)
+        if (extension) {
+          session.signal.throwIfAborted()
+          if (!session.project.peek().metadata.readWriteAccess)
+            return new Error('Project is read-only')
+          const folder = await deps.files.createUniqueDirectory(
+            root,
+            getProjectDirectoryNameFromTitle(
+              fsZds.basename(name, fsZds.extname(name)),
+              'model'
+            )
+          )
+          imported = modelFiles(extension, new Uint8Array(contents)).map(
+            ({ relativePath, data }) => ({
+              path: fsZds.relative(root, fsZds.join(folder, relativePath)),
+              contents: data,
+            })
+          )
+          entrypoint = fsZds.join(folder, 'main.kcl')
+        } else imported = [{ path: name, contents }]
       } else return new Error('Choose a file or sample to import.')
       session.signal.throwIfAborted()
+      if (!session.project.peek().metadata.readWriteAccess)
+        return new Error('Project is read-only')
       const paths = await deps.operations.writeFiles(root, imported)
       if (
         session.signal.aborted ||
