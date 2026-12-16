@@ -175,7 +175,7 @@ struct TagInfo {
 
 #[derive(Serialize, Deserialize)]
 enum TagGeometry {
-    Sketch(SketchValue),
+    Sketch(Box<SketchValue>),
     Solid(Box<SolidValue>),
 }
 
@@ -629,7 +629,7 @@ impl TagValue {
             .iter()
             .map(|(epoch, info)| {
                 let geometry = match &info.geometry {
-                    Geometry::Sketch(sketch) => TagGeometry::Sketch(SketchValue::capture(sketch)?),
+                    Geometry::Sketch(sketch) => TagGeometry::Sketch(Box::new(SketchValue::capture(sketch)?)),
                     Geometry::Solid(solid) => TagGeometry::Solid(Box::new(SolidValue::capture(solid)?)),
                 };
                 Ok((

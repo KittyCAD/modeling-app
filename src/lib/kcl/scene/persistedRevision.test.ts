@@ -1,6 +1,6 @@
 import { IDBFactory } from 'fake-indexeddb'
 import { afterEach, expect, it, vi } from 'vitest'
-import { PersistentFileSceneCache } from './persistentFileSceneCache'
+import { PersistentFileSceneCache } from '@src/lib/kcl/scene/persistentFileSceneCache'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -11,7 +11,9 @@ it.each([undefined, 999])(
     vi.stubGlobal('indexedDB', new IDBFactory())
     const decompress = vi.fn()
     vi.stubGlobal('DecompressionStream', decompress)
-    const { readPersistedFileScene } = await import('./persistedRevision')
+    const { readPersistedFileScene } = await import(
+      '@src/lib/kcl/scene/persistedRevision'
+    )
 
     const invalid = { bytes: new Uint8Array([0xff]), gzip: true }
     const storage = new PersistentFileSceneCache()

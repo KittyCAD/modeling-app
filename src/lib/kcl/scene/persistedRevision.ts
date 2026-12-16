@@ -3,8 +3,8 @@ import type { KclVersion } from '@rust/kcl-lib/bindings/KclVersion'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
-import type { CachedViewport } from './fileSceneCache'
-import { PersistentFileSceneCache } from './persistentFileSceneCache'
+import type { CachedViewport } from '@src/lib/kcl/scene/fileSceneCache'
+import { PersistentFileSceneCache } from '@src/lib/kcl/scene/persistentFileSceneCache'
 
 export interface FileSceneRevision {
   viewport: CachedViewport
