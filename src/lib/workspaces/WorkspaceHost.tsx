@@ -1,3 +1,6 @@
+import { Divider } from '@src/lib/workspaces/Divider'
+import { emptyId, placeInSpace } from '@src/lib/workspaces/geometry'
+import { Grid, useLayoutDrag } from '@src/lib/workspaces/dragLayout'
 import {
   AreaSlot,
   AreaPortal,
@@ -27,7 +30,6 @@ import {
 import {
   Panel,
   PanelGroup,
-  PanelResizeHandle,
   type ImperativePanelGroupHandle,
 } from 'react-resizable-panels'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -176,7 +178,10 @@ function AreaHeader({
     options.find((a) => a.id === layout.areaId)?.label ?? layout.areaId
   const action = `${layout.collapsed ? 'Expand' : 'Collapse'} ${label}`
   return (
-    <header className="flex shrink-0 items-center gap-1 border-b b-4 bg-2 p-1">
+    <header
+      data-rail-id={layout.collapsed ? layout.id : undefined}
+      className="flex h-9 shrink-0 items-center gap-1 border-b b-4 bg-2 p-1"
+    >
       {host.edit.arranging && (
         <MoveHandle edit={host.edit} item={layout} label={label} />
       )}
@@ -227,6 +232,34 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
   const area = host.areas.find(
     (a) => a.id === layout.areaId && a.scope === layout.scope
   )
+  if (layout.areaId === emptyId)
+    return (
+      <section
+        aria-label="Empty Area"
+        className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center"
+      >
+        {host.edit.source ? (
+          <button
+            type="button"
+            className="absolute inset-0 border border-dashed border-primary bg-primary/10"
+            onClick={() => host.edit.drop(layout.id, 'swap')}
+          >
+            Place here
+          </button>
+        ) : (
+          host.edit.arranging && (
+            <div className="max-w-full overflow-auto">
+              <AreaControls
+                item={layout}
+                edit={host.edit}
+                areas={host.areas}
+                label="Empty Area"
+              />
+            </div>
+          )
+        )}
+      </section>
+    )
   const label = area?.label ?? layout.areaId
   return (
     <section
@@ -234,6 +267,34 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
       className={`${styles.area} bg-default ${host.edit.reveal && !host.edit.arranging ? styles.reveal : ''} ${host.edit.arranging ? 'ring-1 ring-inset ring-primary/50' : ''}`}
     >
       <AreaHeader host={host} layout={layout} menu={setTarget} />
+      {host.edit.arranging && !host.edit.source && (
+        <button
+          type="button"
+          title="Drag to leave space"
+          aria-label={'Inset ' + label}
+          className="absolute bottom-0 right-0 z-30 m-0 grid h-5 w-5 touch-none cursor-nwse-resize place-items-center rounded-tl-md border-0 bg-primary p-0 text-white"
+          onPointerDown={(e) => host.edit.start(e, layout, true)}
+          onClick={() =>
+            host.edit.update(
+              updateLayout(host.edit.root, layout.id, () =>
+                placeInSpace(
+                  layout,
+                  { x: 0, y: 0, width: 400, height: 400 },
+                  { x: 0, y: 0, width: 300, height: 300 }
+                )
+              )
+            )
+          }
+        >
+          <svg width="14" height="14" aria-hidden>
+            <path
+              d="M3 12 12 3 M8 12 12 8"
+              stroke="currentColor"
+              strokeWidth="1.5"
+            />
+          </svg>
+        </button>
+      )}
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
         {host.edit.source && host.edit.source !== layout.id && (
           <Targets edit={host.edit} item={layout} label={label} />
@@ -271,7 +332,7 @@ function Rail({
   const [writingMode, setWritingMode] =
     useState<React.CSSProperties['writingMode']>('horizontal-tb')
   useLayoutEffect(() => {
-    const parent = ref.current?.parentElement
+    const parent = ref.current?.closest('[data-layout-surface]')?.parentElement
     if (!parent) return
     const mode = getComputedStyle(parent).writingMode
     if (
@@ -299,18 +360,13 @@ function Rail({
         return (
           <button
             key={item.id}
-            draggable={host.edit.arranging}
-            onDragStart={(e) => {
-              e.dataTransfer.setData('application/x-zds-area', item.id)
-              host.edit.pick(item.id)
+            data-rail-id={item.id}
+            onPointerDown={(e) => {
+              if (host.edit.arranging) host.edit.start(e, item)
             }}
-            onDragEnd={() => host.edit.pick()}
-            onDragOver={(e) => {
-              if (host.edit.source) e.preventDefault()
-            }}
-            onDrop={(e) => {
-              e.preventDefault()
-              host.edit.drop(item.id, 'swap')
+            style={{
+              writingMode,
+              touchAction: host.edit.arranging ? 'none' : undefined,
             }}
             type="button"
             aria-label={`Expand ${label}`}
@@ -321,7 +377,6 @@ function Rail({
                 ? host.edit.drop(item.id, 'swap')
                 : host.change(item.id, () => ({ ...item, collapsed: false }))
             }
-            style={{ writingMode }}
             className="m-0 flex min-h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
           >
             <CustomIcon
@@ -385,8 +440,7 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
     )
       panel.setLayout(ratios)
   }, [ratios])
-  const resize = () => {
-    const sizes = group.current?.getLayout()
+  const resize = (sizes: number[]) => {
     if (!sizes || sizes.length !== visible.length) return
     const weights = [...node.sizes]
     visible.forEach(({ index }, i) => {
@@ -421,16 +475,13 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
         return (
           <Fragment key={child.id}>
             {position > 0 && (
-              <PanelResizeHandle
-                onDragging={(dragging) => {
-                  if (!dragging) resize()
-                }}
-                onKeyUp={resize}
-                className={
-                  horizontal
-                    ? 'w-1 bg-3 hover:bg-primary'
-                    : 'h-1 bg-3 hover:bg-primary'
-                }
+              <Divider
+                group={group}
+                index={position}
+                model={host.edit.root}
+                horizontal={horizontal}
+                arranging={host.edit.arranging}
+                commit={resize}
               />
             )}
             <Panel
@@ -528,7 +579,9 @@ export function WorkspaceHost({
     document.addEventListener('keydown', cancel)
     return () => document.removeEventListener('keydown', cancel)
   }, [source])
+  const drag = useLayoutDrag(layout, disabled, update)
   const edit: Editing = {
+    start: drag.start,
     root: layout,
     update(next) {
       pick(undefined)
@@ -556,7 +609,19 @@ export function WorkspaceHost({
   return (
     <>
       {edit.arranging && <ArrangeBar current={arrangement} edit={edit} />}
-      <Tree node={layout} host={host} />
+      <div
+        ref={drag.surface}
+        data-layout-surface=""
+        className="relative flex min-h-0 min-w-0 flex-1 flex-col"
+      >
+        <Tree node={layout} host={host} />
+        {edit.arranging && (
+          <Grid
+            preview={drag.preview}
+            labels={new Map(areas.map((a) => [a.id, a.label]))}
+          />
+        )}
+      </div>
       {items.map((item) => (
         <AreaPortal
           key={item.id}

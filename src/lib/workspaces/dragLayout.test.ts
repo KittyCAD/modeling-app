@@ -1,0 +1,134 @@
+import { expect, it } from 'vitest'
+import fc from 'fast-check'
+import { closest, snap } from '@src/lib/dragging/gesture'
+import { layoutCandidates } from '@src/lib/workspaces/dragLayout'
+import {
+  resizePanels,
+  empty,
+  measureLayout,
+  placeInSpace,
+  emptyId,
+} from '@src/lib/workspaces/geometry'
+import { leaves, validLayout, type Layout } from '@src/lib/workspaces/layout'
+import { area } from '@src/lib/workspaces/presets'
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+
+const bounds = { x: 0, y: 0, width: 804, height: 600 }
+const source = area('left', 'global')
+const right = area('right', 'global')
+const root: Layout = {
+  kind: 'split',
+  id: 'root',
+  direction: 'horizontal',
+  sizes: [1, 1],
+  children: [source, right],
+}
+it('measures occupied space after subtracting dividers and collapsed headers', () => {
+  const nested: Layout = {
+    kind: 'split',
+    id: 'side',
+    direction: 'vertical',
+    children: [area('closed', 'global', 'x', true), right],
+    sizes: [4, 1],
+  }
+  const boxes = measureLayout({ ...root, children: [source, nested] }, bounds)
+  expect(boxes.get('left')).toEqual({ ...bounds, width: 400 })
+  expect(boxes.get('right')).toEqual({ x: 404, y: 36, width: 400, height: 564 })
+  expect(boxes.has('closed')).toBe(false)
+})
+it('previews a swap at the center and a vertical split at the top edge', () => {
+  const options = layoutCandidates(root, source, bounds, new Set())
+  const at = (y: number) =>
+    closest(options({ x: 604, y, alt: false }))?.value.layout
+  expect(at(300)).toMatchObject({
+    direction: 'horizontal',
+    children: [right, source],
+  })
+  expect(at(10)).toMatchObject({
+    direction: 'vertical',
+    children: [source, right],
+  })
+  expect(at(-1)).toBeUndefined()
+})
+it('moves into empty space without duplicating the placement or deleting the source gap', () => {
+  const tree = {
+    ...root,
+    children: [source, right, empty('gap')],
+    sizes: [1, 1, 2],
+  }
+  const options = layoutCandidates(tree, source, bounds, new Set())
+  const result = options({ x: 600, y: 300, alt: false })[0].value.layout
+  expect(validLayout(result, 'global')).toBe(true)
+  expect(leaves(result)[0].areaId).toBe(emptyId)
+  expect(leaves(result).filter((a) => a.areaId !== emptyId)).toEqual([
+    right,
+    source,
+  ])
+})
+it('keeps an inset Area inside its frame throughout free movement', () => {
+  const tree = placeInSpace(source, bounds, {
+    x: 0,
+    y: 0,
+    width: 200,
+    height: 240,
+  })
+  const options = layoutCandidates(tree, source, bounds, new Set())
+  fc.assert(
+    fc.property(
+      fc.integer({ min: 0, max: 803 }),
+      fc.integer({ min: 0, max: 599 }),
+      (x, y) => {
+        const { layout, boxes } = options({ x, y, alt: false })[0].value
+        expect(validLayout(layout, 'global')).toBe(true)
+        expect(leaves(layout).filter((a) => a.areaId !== emptyId)).toEqual([
+          source,
+        ])
+        const box = boxes.get(source.id)
+        if (!box) throw new Error('Missing source')
+        expect(box.x).toBeGreaterThanOrEqual(0)
+        expect(box.y).toBeGreaterThanOrEqual(0)
+        expect(box.x + box.width).toBeLessThanOrEqual(804.001)
+        expect(box.y + box.height).toBeLessThanOrEqual(600.001)
+      }
+    )
+  )
+})
+it('resists jitter at a detent but releases on a deliberate move', () => {
+  expect(snap(96, [100], 6)).toBe(100)
+  expect(snap(108, [100], 6, 100)).toBe(100)
+  expect(snap(111, [100], 6, 100)).toBe(111)
+})
+it('reorders identical Home destinations without selecting a different Tab', () => {
+  const tabs = createWorkspaceTabs()
+  tabs.visitHome('/home', 'home')
+  tabs.visitHome('/home', 'home:b')
+  tabs.visitHome('/home', 'home:c')
+  const before = tabs.items.peek()
+  tabs.reorder('home', 2)
+  expect(tabs.items.value).toEqual([before[1], before[2], before[0]])
+  expect(tabs.activeId.value).toBe('home:c')
+  tabs.dispose()
+})
+
+it('pushes the next neighbor only once the adjacent panel reaches its minimum', () => {
+  expect(resizePanels([30, 20, 50], 1, 10)).toEqual([40, 10, 50])
+  expect(resizePanels([30, 20, 50], 1, 25)).toEqual([55, 5, 40])
+  expect(resizePanels([30, 20, 50], 2, -100)).toEqual([5, 5, 90])
+})
+
+it('lifts a collapsed Area from a rail into the visible split', () => {
+  const closed = { ...source, collapsed: true }
+  const options = layoutCandidates(
+    { ...root, children: [closed, right] },
+    closed,
+    bounds,
+    new Set(),
+    undefined,
+    new Map([['left', { x: 0, y: 0, width: 36, height: 600 }]])
+  )
+  const target = closest(options({ x: 400, y: 595, alt: false }))
+  expect(target?.value.layout).toMatchObject({
+    direction: 'vertical',
+    children: [right, source],
+  })
+})

@@ -158,6 +158,14 @@ export function createWorkspaceTabs(library = createWorkspaceLibrary()) {
   return {
     library,
     items,
+    reorder(id: string, index: number) {
+      const next = items.peek().slice()
+      const from = next.findIndex((t) => t.id === id)
+      if (from < 0 || from === index || index < 0 || index >= next.length)
+        return
+      next.splice(index, 0, ...next.splice(from, 1))
+      items.value = next
+    },
     activeId,
     get connectionPolicy() {
       scenes ??= new AbortController()

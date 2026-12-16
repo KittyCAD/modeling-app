@@ -1,6 +1,7 @@
 import { Menu, Portal } from '@headlessui/react'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { useRef, useState } from 'react'
+import { clearArea, empty, emptyId } from '@src/lib/workspaces/geometry'
+import { useRef, useState, type PointerEvent } from 'react'
 import type {
   LayoutLeaf,
   Layout,
@@ -10,6 +11,7 @@ import { leaves } from '@src/lib/workspaces/layout'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import {
   edges,
+  insertArea,
   changeType,
   duplicateArea,
   removeArea,
@@ -17,6 +19,11 @@ import {
 } from '@src/lib/workspaces/layoutEdits'
 
 export type Editing = {
+  start: (
+    event: PointerEvent<HTMLElement>,
+    item: LayoutLeaf,
+    resize?: boolean
+  ) => void
   root: Layout
   update: (layout: Layout) => void
   source?: string
@@ -40,18 +47,12 @@ export function MoveHandle({
   return (
     <button
       type="button"
-      draggable
-      className={control + ' cursor-grab aria-pressed:bg-primary/20'}
+      onPointerDown={(e) => edit.start(e, item)}
+      className={control + ' touch-none cursor-grab aria-pressed:bg-primary/20'}
       aria-pressed={edit.source === item.id}
       title={'Move ' + label}
       aria-label={'Move ' + label}
       onClick={() => edit.pick(edit.source === item.id ? undefined : item.id)}
-      onDragStart={(e) => {
-        e.dataTransfer.setData('application/x-zds-area', item.id)
-        e.dataTransfer.effectAllowed = 'move'
-        edit.pick(item.id)
-      }}
-      onDragEnd={() => edit.pick()}
     >
       <svg aria-hidden width="16" height="16" fill="currentColor">
         {[4, 8, 12].flatMap((y) =>
@@ -90,9 +91,13 @@ export function AreaControls({
     <Menu>
       <Menu.Button
         ref={trigger}
-        aria-label={'Arrange ' + label}
+        aria-label={item.areaId === emptyId ? 'Add Area' : 'Arrange ' + label}
         title="Area options"
-        className={control}
+        className={
+          item.areaId === emptyId
+            ? 'm-0 flex items-center gap-1 rounded border border-dashed b-4 bg-default p-2 text-xs hover:bg-3'
+            : control
+        }
         onClick={() => {
           const box = trigger.current?.getBoundingClientRect()
           if (box)
@@ -102,20 +107,38 @@ export function AreaControls({
             })
         }}
       >
-        <CustomIcon name="layout" className="h-4 w-4" aria-hidden />
+        {item.areaId === emptyId ? (
+          <>
+            <CustomIcon name="plus" className="h-4 w-4" aria-hidden />
+            Add Area
+          </>
+        ) : (
+          <CustomIcon name="layout" className="h-4 w-4" aria-hidden />
+        )}
       </Menu.Button>
       <Portal>
         <Menu.Items
           style={position}
           className="fixed z-50 flex max-h-[min(20rem,90vh)] w-56 flex-col overflow-y-auto rounded-lg border b-4 bg-default p-1 text-sm text-default shadow-lg"
         >
-          {action('Move or swap', () => edit.pick(item.id))}
+          {item.areaId !== emptyId &&
+            action('Move or swap', () => edit.pick(item.id))}
           {action('Duplicate to right', () =>
             edit.update(duplicateArea(edit.root, item.id, 'right'))
           )}
           {action('Split below', () =>
             edit.update(duplicateArea(edit.root, item.id, 'below'))
           )}
+          {action('Add space to right', () =>
+            edit.update(insertArea(edit.root, item.id, empty(), 'right'))
+          )}
+          {action('Add space below', () =>
+            edit.update(insertArea(edit.root, item.id, empty(), 'below'))
+          )}
+          {item.areaId !== emptyId &&
+            action('Clear Area', () =>
+              edit.update(clearArea(edit.root, item.id))
+            )}
           {leaves(edit.root).length > 1 &&
             action('Remove Area', () =>
               edit.update(removeArea(edit.root, item.id))
@@ -123,7 +146,8 @@ export function AreaControls({
           {(['global', 'project', 'file'] as const)
             .filter(
               (scope) =>
-                scope !== item.scope && areas.some((a) => a.scope === scope)
+                (item.areaId === emptyId || scope !== item.scope) &&
+                areas.some((a) => a.scope === scope)
             )
             .map((scope) => (
               <div key={scope} className="mt-1 flex flex-col border-t b-4 pt-1">
@@ -190,15 +214,6 @@ export function Targets({
             positions[edge]
           }
           aria-label={edge + ' ' + label}
-          onDragOver={(e) => {
-            e.preventDefault()
-            setOver(edge)
-          }}
-          onDragLeave={() => setOver(undefined)}
-          onDrop={(e) => {
-            e.preventDefault()
-            edit.drop(item.id, edge)
-          }}
           onFocus={() => setOver(edge)}
           onMouseEnter={() => setOver(edge)}
           onMouseLeave={() => setOver(undefined)}
@@ -230,7 +245,7 @@ export function ArrangeBar({
       <span className="mr-auto text-2">
         {edit.source
           ? 'Choose an edge to move, or the center to swap.'
-          : 'Drag a handle or select it to move an Area.'}
+          : 'Drag a handle to move or swap. Pull a corner inward to leave space.'}
       </span>
       {edit.source && (
         <button type="button" onClick={() => edit.pick()}>

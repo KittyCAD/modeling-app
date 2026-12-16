@@ -1,3 +1,5 @@
+import { useGesture } from '@src/lib/dragging/gesture'
+import { useState } from 'react'
 import { posix } from '@chainner/node-path'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
@@ -30,6 +32,8 @@ export function WorkspaceTabs() {
   useSignals()
   const store = app.registry.optional(workspaceTabsService)
   const router = app.registry.optional(routerService)
+  const drag = useGesture<number>(store?.items.value)
+  const [preview, show] = useState<Map<string, number>>()
   const path = router?.location.value.pathname
   if (!store || !showsWorkspaceTabs(path)) return null
 
@@ -52,14 +56,75 @@ export function WorkspaceTabs() {
           return (
             <div
               key={tab.id}
+              style={{
+                transform: 'translateX(' + (preview?.get(tab.id) ?? 0) + 'px)',
+                transition: preview ? 'transform 140ms ease-out' : 'none',
+              }}
               className={`flex h-7 max-w-48 shrink-0 items-center rounded-md border pr-1 ${selected ? 'b-4 bg-default text-default shadow-sm' : 'border-transparent text-2 hover:bg-3/50 hover:text-default'}`}
             >
               <Link
+                aria-keyshortcuts="Alt+Shift+ArrowLeft Alt+Shift+ArrowRight"
+                draggable={false}
+                onPointerDown={(event) => {
+                  const strip = event.currentTarget.parentElement?.parentElement
+                  if (!strip || items.length < 2) return
+                  const boxes = Array.from(strip.children).map((c) =>
+                    c.getBoundingClientRect()
+                  )
+                  const from = items.indexOf(tab)
+                  const orders = items.map((_, i) => {
+                    const next = items.slice()
+                    next.splice(i, 0, ...next.splice(from, 1))
+                    let left = boxes[0].left
+                    const offsets = new Map<string, number>()
+                    const gap = boxes[1].left - boxes[0].right
+                    for (const t of next) {
+                      const box = boxes[items.indexOf(t)]
+                      offsets.set(t.id, left - box.left)
+                      left += box.width + gap
+                    }
+                    return offsets
+                  })
+                  const grab = event.clientX - boxes[from].left
+                  const bounds = strip.getBoundingClientRect()
+                  drag(event, {
+                    candidates: (point) =>
+                      point.y < bounds.top - 24 || point.y > bounds.bottom + 24
+                        ? []
+                        : orders.map((order, index) => ({
+                            key: items[index].id,
+                            value: index,
+                            distance: Math.abs(
+                              boxes[from].left +
+                                (order.get(tab.id) ?? 0) +
+                                grab -
+                                point.x
+                            ),
+                          })),
+                    preview: (index) =>
+                      show(index === undefined ? undefined : orders[index]),
+                    clear: () => show(undefined),
+                    commit: (index) => store.reorder(tab.id, index),
+                  })
+                }}
+                onKeyDown={(event) => {
+                  if (
+                    !event.altKey ||
+                    !event.shiftKey ||
+                    !['ArrowLeft', 'ArrowRight'].includes(event.key)
+                  )
+                    return
+                  event.preventDefault()
+                  store.reorder(
+                    tab.id,
+                    items.indexOf(tab) + (event.key === 'ArrowLeft' ? -1 : 1)
+                  )
+                }}
                 to={tab.href}
                 state={historyForTab(tab)}
                 aria-current={selected ? 'page' : undefined}
                 title={tab.scope === 'file' ? tab.file : label}
-                className="flex h-full min-w-0 items-center gap-1.5 rounded px-2 text-sm font-medium !text-inherit no-underline focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary"
+                className="flex touch-pan-y select-none h-full min-w-0 items-center gap-1.5 rounded px-2 text-sm font-medium !text-inherit no-underline focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary"
               >
                 <CustomIcon
                   name={tabIcons[tab.scope]}

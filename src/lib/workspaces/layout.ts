@@ -5,6 +5,8 @@ import type { WorkspaceFileRule } from '@src/lib/workspaces/matching'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import type { TabBinding } from '@src/lib/workspaces/scope'
 
+// A reserved placement has no mounted contribution or resource binding.
+export const emptyId = 'workspace.empty'
 type Scope = TabBinding['scope']
 export interface Workspace {
   id: string
@@ -95,7 +97,8 @@ const document = Schema.Union(
 type Bindings = readonly Pick<AreaContribution, 'id' | 'scope'>[]
 function knownAreas(layout: Layout, areas?: Bindings): boolean {
   return layout.kind === 'area'
-    ? !areas ||
+    ? layout.areaId === emptyId ||
+        !areas ||
         areas.some((a) => a.id === layout.areaId && a.scope === layout.scope)
     : layout.children.every((c) => knownAreas(c, areas))
 }
@@ -186,6 +189,8 @@ export function validLayout(root: Layout, scope: Scope): boolean {
   function visit(node: Layout): boolean {
     if (ids.has(node.id)) return false
     ids.add(node.id)
+    if (node.kind === 'area' && node.areaId === emptyId)
+      return node.scope === 'global' && !node.collapsed
     if (node.kind === 'area')
       return (
         node.scope === 'global' ||
@@ -207,9 +212,12 @@ export function createArrangement(
   workspace: Workspace,
   legacy?: LegacyLayout,
   storage?: Pick<Storage, 'getItem' | 'setItem'>,
-  areas?: Bindings | (() => Bindings)
+  areas?: Bindings | (() => Bindings),
+  namespace?: string
 ) {
-  const key = 'zds.workspace.' + workspace.id
+  const key =
+    'zds.workspace.' +
+    (namespace ? JSON.stringify([namespace, workspace.id]) : workspace.id)
   let layout = structuredClone(workspace.layout)
   const bindings = () => (typeof areas === 'function' ? areas() : areas)
   let writable = true
