@@ -1,4 +1,5 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { EditorView } from '@codemirror/view'
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { expect, it, onTestFinished, vi } from 'vitest'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
@@ -17,8 +18,8 @@ it('keeps vector coordinate expressions editable and rejects partial vectors', a
   })
   const validation = vi.fn()
   const settings = createTestSettings()
-  function Harness({ initialValue = '[1mm + 2mm, 4mm, 5mm]' }) {
-    const [value, setValue] = useState(initialValue)
+  function Harness() {
+    const [value, setValue] = useState('[1mm + 2mm, 4mm, 5mm]')
     return (
       <VectorInput
         arg={{
@@ -44,10 +45,8 @@ it('keeps vector coordinate expressions editable and rejects partial vectors', a
       />
     )
   }
-  const { rerender } = render(<Harness />)
-  expect(await screen.findByRole('textbox', { name: 'X' })).toHaveValue(
-    '1mm + 2mm'
-  )
+  await act(async () => render(<Harness />))
+  expect(screen.getByRole('textbox', { name: 'X' })).toHaveValue('1mm + 2mm')
   await waitFor(() =>
     expect(validation).toHaveBeenLastCalledWith({
       canSubmit: true,
@@ -76,17 +75,23 @@ it('keeps vector coordinate expressions editable and rejects partial vectors', a
     })
   )
   fireEvent.click(screen.getByRole('button', { name: 'Use KCL expression' }))
-  expect(
-    screen.getByRole('textbox', { name: 'Translation' })
-  ).toHaveTextContent('[1mm + 2mm, 6mm, 5mm]')
+  const expression = screen.getByRole('textbox', { name: 'Translation' })
+  expect(expression).toHaveTextContent('[1mm + 2mm, 6mm, 5mm]')
   expect(
     screen.getByRole('button', { name: 'Use coordinate inputs' })
   ).toBeVisible()
 
-  rerender(<Harness key="four-axis" initialValue="[1mm, 2mm, 3mm, 4mm]" />)
-  expect(
-    await screen.findByRole('textbox', { name: 'Translation' })
-  ).toHaveTextContent('[1mm, 2mm, 3mm, 4mm]')
+  const editor = EditorView.findFromDOM(expression)
+  await act(async () => {
+    editor?.dispatch({
+      changes: {
+        from: 0,
+        to: editor.state.doc.length,
+        insert: '[1mm, 2mm, 3mm, 4mm]',
+      },
+    })
+  })
+  expect(expression).toHaveTextContent('[1mm, 2mm, 3mm, 4mm]')
   expect(
     screen.queryByRole('button', { name: 'Use coordinate inputs' })
   ).not.toBeInTheDocument()
