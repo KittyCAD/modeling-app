@@ -1,11 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import {
-  use,
-  useEffect,
-  useEffectEvent,
-  useState,
-  type ComponentProps,
-} from 'react'
+import { use, useEffect, useRef, useState, type ComponentProps } from 'react'
 import { CommandKclInput } from '@src/components/CommandBar/CommandKclInput'
 import { toUtf16 } from '@src/lang/errors'
 import { parse, resultIsOk } from '@src/lang/wasm'
@@ -107,10 +101,13 @@ function CoordinateInputs({
     variables: kclManager.variablesSignal.value,
     options: arrayOptions,
   })
-  const reportValidity = useEffectEvent(onValidationChange)
+  const reportValidity = useRef(onValidationChange)
   const canSubmit = isEmpty ? !isRequired : isComplete && calcResult !== 'NAN'
   useEffect(() => {
-    reportValidity({ canSubmit, isChecking: isExecuting })
+    reportValidity.current = onValidationChange
+  }, [onValidationChange])
+  useEffect(() => {
+    reportValidity.current({ canSubmit, isChecking: isExecuting })
   }, [canSubmit, isExecuting])
 
   return (
