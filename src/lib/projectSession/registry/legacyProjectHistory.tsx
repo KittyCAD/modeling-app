@@ -1,7 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { UndoRedoButtons } from '@src/lib/projectSession/UndoRedoButtons'
 import { PATHS } from '@src/lib/paths'
-import { appHeaderLeftItemsFacet } from '@src/registry/contracts/appHeader'
+import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
 import {
   keymapScopesFacet,
   keymapService,
@@ -43,7 +43,7 @@ export default factory({
     }
     return {
       items: [
-        contribute(appHeaderLeftItemsFacet, () => ({
+        contribute(appHeaderStartItemsFacet, () => ({
           id: 'project.history',
           order: 1,
           Component: LegacyProjectHistory,

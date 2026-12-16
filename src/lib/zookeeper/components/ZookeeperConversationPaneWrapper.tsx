@@ -1,5 +1,15 @@
 import { Menu } from '@headlessui/react'
-import { CreateEditableCopyButton } from '@src/components/CreateEditableCopyButton'
+import { useSignals } from '@preact/signals-react/runtime'
+import {
+  EditableCopyButton,
+  getEditableCopyAction,
+} from '@src/lib/cloudProjects/EditableCopyButton'
+import { findHomeProjectByPath } from '@src/lib/homeProjects'
+import { commandSystemService } from '@src/registry/contracts/commands'
+import {
+  homeProjectActionsService,
+  homeProjectEntriesFacet,
+} from '@src/registry/contracts/homeProjects'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
@@ -25,11 +35,28 @@ export function ZookeeperConversationPaneWrapper(
       | { controller?: never; readOnlyProjectPath: string }
     )
 ) {
-  const { auth, settings, registry } = useApp()
+  useSignals()
+  const { auth, settings, registry, userFeatures, projectSignal } = useApp()
+  const migrationEnabled = userFeatures.useHas('zookeeper_kcl_migration', false)
+  const canMigrateKcl =
+    migrationEnabled &&
+    projectSignal.value?.executingEditor.value?.kclProgramVersionSignal
+      .value === '2.0'
   const settingsValues = settings.useSettings()
   const user = auth.useUser()
   const { context: contextModeling } = useModelingContext()
-  const { controller } = props
+  const { controller, readOnlyProjectPath } = props
+  const onCopy =
+    readOnlyProjectPath === undefined
+      ? undefined
+      : getEditableCopyAction(
+          findHomeProjectByPath(
+            registry.observe(homeProjectEntriesFacet).value,
+            readOnlyProjectPath
+          ),
+          registry.optional(commandSystemService),
+          registry.optional(homeProjectActionsService)
+        )
 
   return (
     <LayoutPanel
@@ -49,6 +76,7 @@ export function ZookeeperConversationPaneWrapper(
       {controller ? (
         <ZookeeperConversationPane
           controller={controller}
+          canMigrateKcl={canMigrateKcl}
           selectionRanges={contextModeling.selectionRanges}
           zookeeperMode={settingsValues.app.zookeeperMode}
           userAvatarSrc={user?.image}
@@ -66,13 +94,14 @@ export function ZookeeperConversationPaneWrapper(
             title="This project is view-only"
             description="Zookeeper needs edit access to the open project."
           >
-            <CreateEditableCopyButton
-              registry={registry}
-              projectPath={props.readOnlyProjectPath}
-              className={getActionButtonClasses({
-                className: zookeeperNoticeActionClassName,
-              })}
-            />
+            {onCopy && (
+              <EditableCopyButton
+                onClick={onCopy}
+                className={getActionButtonClasses({
+                  className: zookeeperNoticeActionClassName,
+                })}
+              />
+            )}
           </ZookeeperNotice>
         </div>
       )}

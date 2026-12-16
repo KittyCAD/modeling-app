@@ -50,7 +50,11 @@ import {
   ZOOKEEPER_MAX_MESSAGE_BYTES,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import * as zookeeperPromptRequest from '@src/lib/zookeeper/zookeeperPromptRequest'
-import * as projectFileTransport from '@src/lib/zookeeper/projectFileTransport'
+import {
+  getRestorableMigrationOriginal,
+  recordMigrationRestoreCandidate,
+  saveMigrationOriginal,
+} from '@src/lib/zookeeper/kclMigrationRestore'
 import { S } from '@src/machines/utils'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -170,6 +174,8 @@ describe('completed live edit retention', () => {
   const actors: ReturnType<typeof createZookeeperManagerActor>[] = []
   afterEach(() => {
     for (const actor of actors.splice(0)) actor.stop()
+    localStorage.removeItem('zookeeper.migrationOriginals.conversation-id')
+    localStorage.removeItem('zookeeper.migrationRestoreCandidate./demo')
     vi.restoreAllMocks()
   })
 
@@ -226,6 +232,7 @@ describe('completed live edit retention', () => {
     await waitFor(actor, (state) => state.matches(ZookeeperManagerStates.Ready))
     return {
       actor,
+      ws,
       receive: (response: MlCopilotServerMessage) =>
         actor.send({
           type: ZookeeperManagerTransitions.ResponseReceive,
@@ -236,6 +243,162 @@ describe('completed live edit retention', () => {
       exchange: () => actor.getSnapshot().context.conversation?.exchanges[0],
     }
   }
+
+  it.each(['admitted', 'rejected'])('Restore when %s', async (status) => {
+    const { actor, ws, receive } = await ready()
+    receive(answer('Ready'))
+    const send = vi.spyOn(ws, 'send')
+    const code = '@settings(kclVersion = 2.0)'
+    const projectSnapshot = {
+      project_id: 'local:demo',
+      snapshot_id: 'snapshot-1',
+    }
+    const files = {
+      'parts/main.kcl': Array.from(new TextEncoder().encode(code)),
+    }
+    vi.spyOn(
+      zookeeperPromptRequest,
+      'constructZookeeperUserPromptRequest'
+    ).mockResolvedValueOnce({
+      body: {
+        prompt: 'Migrate this project to KCL 3.0.',
+        project_name: 'demo',
+      },
+      activeFile: 'parts/main.kcl',
+      files: Object.entries(files).map(([name, data]) => ({
+        name,
+        data: new Blob([new Uint8Array(data)]),
+      })),
+    })
+    const { kclManager, engineCommandManager, instance } =
+      await buildTheWorldAndNoEngineConnection(true)
+    actor.send({
+      type: ZookeeperManagerTransitions.MessageSend,
+      prompt: 'Migrate this project to KCL 3.0.',
+      projectForPromptOutput: {
+        name: 'demo',
+        path: '/demo',
+        children: [],
+        default_file: '/demo/parts/main.kcl',
+        directory_count: 0,
+        kcl_file_count: 1,
+        metadata: null,
+        readWriteAccess: true,
+      },
+      applicationProjectDirectory: '/',
+      fileSelectedDuringPrompting: {
+        entry: {
+          name: 'main.kcl',
+          path: '/demo/parts/main.kcl',
+          children: null,
+        },
+        content: code,
+      },
+      projectFiles: [],
+      selections: null,
+      artifactGraph: new Map(),
+      kclManager,
+      engineCommandManager,
+      wasmInstance: instance,
+      migration: { request_id: 'request-1', project_snapshot: projectSnapshot },
+    })
+    await waitFor(actor, (state) => state.context.awaitingResponse)
+    expect(send).toHaveBeenCalledOnce()
+    const payload: unknown = send.mock.calls[0][0]
+    if (!(payload instanceof Uint8Array))
+      throw new Error('Expected MessagePack payload')
+    expect(msgpack.decode(payload)).toEqual({
+      type: 'migrate_kcl',
+      request: {
+        request_id: 'request-1',
+        project_snapshot: projectSnapshot,
+        target: '3.0',
+        entrypoint: 'parts/main.kcl',
+        current_files: files,
+      },
+    })
+    expect(
+      actor.getSnapshot().context.conversation?.exchanges.at(-1)?.request
+    ).toMatchObject({
+      type: 'user',
+      content: 'Migrate this project to KCL 3.0.',
+    })
+    const beforeAck = await ready()
+    expect(
+      beforeAck.actor.getSnapshot().context.migrationOriginals
+    ).toContainEqual(
+      expect.objectContaining({
+        requestId: 'request-1',
+        projectId: projectSnapshot.project_id,
+      })
+    )
+    const error = { error: { detail: 'Migration could not complete.' } }
+    const getExchanges = () =>
+      actor.getSnapshot().context.conversation?.exchanges ?? []
+    if (status === 'rejected') {
+      receive(error)
+      expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
+      expect(getExchanges().at(-1)).toMatchObject({ responses: [error] })
+      const reconnected = await ready()
+      expect(
+        reconnected.actor.getSnapshot().context.migrationOriginals
+      ).toEqual([])
+      return
+    }
+
+    receive({
+      kcl_migration_operation: {
+        operation: {
+          id: 'request-1',
+          project_snapshot: projectSnapshot,
+          target: '3.0',
+          deadline: '2026-11-10T12:00:00Z',
+          status: 'running',
+        },
+      },
+    })
+    const appliedEdit = edit()
+    receive(appliedEdit)
+    receive(error)
+    expect(actor.getSnapshot().context.awaitingResponse).toBe(true)
+    expect(hasBeenInterruptedOnLast(getExchanges())).toBe(true)
+
+    const completion = {
+      end_of_stream: {
+        id: 'prompt-1',
+        whole_response: 'Partial edits may remain.',
+      },
+    }
+    receive(completion)
+    expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
+    const exchange = getExchanges().at(-1)
+    expect(exchange).toMatchObject({
+      request: { type: 'user', content: 'Migrate this project to KCL 3.0.' },
+      responses: [appliedEdit, error, completion],
+      deltasAggregated: completion.end_of_stream.whole_response,
+    })
+    expect(
+      getRestorableMigrationOriginal(
+        '/demo',
+        exchange,
+        actor.getSnapshot().context.migrationOriginals
+      )
+    ).toMatchObject({ requestId: 'request-1', promptId: 'prompt-1' })
+    actor.send({
+      type: ZookeeperManagerTransitions.MigrationRestored,
+      requestId: 'request-1',
+    })
+    const restored = expect.objectContaining({
+      requestId: 'request-1',
+      promptId: 'prompt-1',
+      restored: true,
+    })
+    expect(actor.getSnapshot().context.migrationOriginals).toEqual([restored])
+    const reconnected = await ready()
+    expect(reconnected.actor.getSnapshot().context.migrationOriginals).toEqual([
+      restored,
+    ])
+  })
 
   it('releases applied snapshots at the final answer without changing visible messages or the worker payload', async () => {
     const { receive, applied, exchange } = await ready()
@@ -1565,21 +1728,16 @@ describe('zookeeperManagerMachine', () => {
   })
 
   it.each([
-    ['local', false],
-    ['cloud', false],
-    ['local', true],
-    ['cloud', true],
+    ['local', false, undefined],
+    ['cloud', false, 'saved-rev'],
+    ['local', true, 'saved-rev'],
+    ['cloud', true, 'saved-rev'],
+    ['cloud', true, undefined],
   ] as const)(
-    'sends project files on prompts and resume (%s, SDK project tools: %s)',
-    async (storage, sdkHasProjectTools) => {
-      const selectTransport = projectFileTransport.usesCloudProjectTools
-      vi.spyOn(
-        projectFileTransport,
-        'usesCloudProjectTools'
-      ).mockImplementation((projectId) =>
-        selectTransport(projectId, sdkHasProjectTools)
-      )
-      const cloudTools = storage === 'cloud' && sdkHasProjectTools
+    'sends project files on prompts and resume (%s, worker cloud save: %s, saved revision: %s)',
+    async (storage, workerSupportsSave, savedCloudRevision) => {
+      const cloudTools =
+        storage === 'cloud' && workerSupportsSave && Boolean(savedCloudRevision)
       const ws = new TestSocket() as TestWebSocket
       const send = vi.fn()
       ws.send = send
@@ -1587,7 +1745,7 @@ describe('zookeeperManagerMachine', () => {
         await buildTheWorldAndNoEngineConnection(true)
       const binaryFile = new Blob([new Uint8Array([0, 255, 128])])
       const readBinary = vi.spyOn(binaryFile, 'arrayBuffer')
-      const slowRead = storage === 'cloud' && !sdkHasProjectTools
+      const slowRead = storage === 'cloud' && !workerSupportsSave
       if (slowRead) {
         vi.useFakeTimers()
         readBinary.mockImplementation(async () => {
@@ -1607,6 +1765,7 @@ describe('zookeeperManagerMachine', () => {
       ]
       const context = {
         ...zookeeperDefaultContext({}),
+        cloudProjectSave: workerSupportsSave,
         ws,
         conversation: {
           exchanges: [
@@ -1624,6 +1783,7 @@ describe('zookeeperManagerMachine', () => {
       > = {
         type: ZookeeperManagerTransitions.MessageSend,
         prompt: 'Inspect the project',
+        savedCloudRevision,
         projectForPromptOutput: createProjectForTest('/demo', {
           name: 'demo',
           default_file: '/demo/parts/main.kcl',
@@ -1690,8 +1850,8 @@ describe('zookeeperManagerMachine', () => {
         expect(request.project_id).toMatch(new RegExp(`^${storage}:`))
         expect(request.active_file).toBe('parts/main.kcl')
         expect(request.current_files).toEqual(
-          cloudTools
-            ? {}
+          cloudTools && request.type === 'user'
+            ? undefined
             : {
                 'parts/main.kcl': Array.from(
                   new TextEncoder().encode('@settings(kclVersion = 3.0)\n')
@@ -1700,7 +1860,13 @@ describe('zookeeperManagerMachine', () => {
               }
         )
       }
-      expect(readBinary).toHaveBeenCalledTimes(cloudTools ? 0 : 2)
+      expect(requests[0].cloud_project).toEqual(
+        cloudTools
+          ? { project_id: 'cloud:remote-one', expected_revision: 'saved-rev' }
+          : undefined
+      )
+      expect(requests[1].cloud_project).toBeUndefined()
+      expect(readBinary).toHaveBeenCalledTimes(cloudTools ? 1 : 2)
       expect(requests[0].additional_files).toStrictEqual([
         {
           name: 'reference.pdf',
@@ -2899,10 +3065,11 @@ describe('mirrored conversation messages', () => {
 
   async function connect(
     format: 'json' | 'msgpack',
-    conversationId = 'conversation-id'
+    conversationId = 'conversation-id',
+    projectPath?: string
   ) {
     const actor = createActor(zookeeperManagerMachine, {
-      input: { apiToken: 'token' },
+      input: { apiToken: 'token', projectPath },
     }).start()
     actors.push(actor)
     actor.send({
@@ -3056,6 +3223,68 @@ describe('mirrored conversation messages', () => {
     receive(final)
     expect(actor.getSnapshot().context.awaitingResponse).toBe(false)
     expect(actor.getSnapshot().context.replayNextCursor).toBe('older-cursor')
+  })
+
+  it('shows the final answer and original files for a resumed KCL migration', async () => {
+    const conversationId = 'resumed-migration-conversation'
+    const projectPath = '/demo/resumed-migration'
+    const projectId = 'local:resumed-migration'
+    const original = { requestId: 'migration-1', projectId, savedAt: 1 }
+    const content = 'Migrate this project to KCL 3.0.'
+    saveMigrationOriginal(conversationId, [], original)
+    recordMigrationRestoreCandidate(projectPath, original.requestId)
+    try {
+      const { actor, receive, ready } = await connect(
+        'msgpack',
+        conversationId,
+        projectPath
+      )
+      receive({
+        replay_page: {
+          conversation_id: conversationId,
+          messages: [
+            {
+              type: 'user',
+              content,
+              project_name: projectId,
+              active_file: 'main.kcl',
+            },
+            reasoning,
+          ].map(encodeReplayMessage),
+        },
+      })
+      await ready()
+      expect(actor.getSnapshot().context.awaitingResponse).toBe(true)
+
+      receive({ error: { detail: 'Migration could not complete.' } })
+      expect(actor.getSnapshot().context.awaitingResponse).toBe(true)
+      receive({
+        end_of_stream: { whole_response: 'Partial edits may remain.' },
+      })
+      const restorableOriginal = () => {
+        const { conversation, migrationOriginals } = actor.getSnapshot().context
+        return getRestorableMigrationOriginal(
+          projectPath,
+          conversation?.exchanges.at(-1),
+          migrationOriginals
+        )
+      }
+      expect(
+        actor.getSnapshot().context.conversation?.exchanges.at(-1)
+      ).toHaveProperty('deltasAggregated', 'Partial edits may remain.')
+      expect(restorableOriginal()).toEqual(original)
+
+      receive({ ...user(content), project_name: projectId })
+      receive({
+        end_of_stream: { id: 'ordinary-prompt', whole_response: 'Done.' },
+      })
+      expect(restorableOriginal()).toBeUndefined()
+    } finally {
+      localStorage.removeItem(`zookeeper.migrationOriginals.${conversationId}`)
+      localStorage.removeItem(
+        `zookeeper.migrationRestoreCandidate.${projectPath}`
+      )
+    }
   })
 
   it('loads a 15,601-message history one requested page at a time', async () => {

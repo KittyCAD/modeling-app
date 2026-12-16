@@ -316,9 +316,9 @@ export const commandsContract = contract({
     (inputs) => (inputs.length ? combineCommandScopes(inputs) : [])
   ),
   commandSystemService: service<CommandSystemService>('command-system'),
-  commandsFacet: new Facet<Command, readonly Command[]>(
+  commandsFacet: new Facet<Command | undefined, readonly Command[]>(
     'commands',
-    (inputs) => inputs
+    (inputs) => inputs.filter((command) => command !== undefined)
   ),
 })
 

@@ -1,3 +1,4 @@
+import { modelExportActionMetadata } from '@src/lib/kcl/modeling/modelExportActions'
 import type {
   AxisDirectionPair,
   EntityType,
@@ -33,8 +34,6 @@ import type {
 import { isKclCommandValue } from '@src/lib/commandUtils'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
-  EXPORT_MODEL_ICON,
-  EXPORT_MODEL_LABEL,
   KCL_AXIS_X,
   KCL_AXIS_Y,
   KCL_AXIS_Z,
@@ -456,14 +455,14 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     },
   ],
   Export: {
-    displayName: EXPORT_MODEL_LABEL,
+    ...modelExportActionMetadata.Export,
     forceCommandBar: true,
-    description: 'Export the current model.',
-    icon: EXPORT_MODEL_ICON,
     needsReview: true,
     args: {
       type: {
         inputType: 'options',
+        description:
+          'Use STEP for CAD exchange, STL for 3D printing, and glTF for web viewing. Choose 3DM for Rhino, OBJ for mesh editing, or PLY for 3D scanning tools.',
         defaultValue: 'gltf',
         required: true,
         options: (_, context) => {
@@ -492,7 +491,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             case 'gltf':
               return 'binary'
             case 'stl':
-              return 'ascii'
+              return 'binary'
             case 'ply':
               return 'ascii'
             default:
@@ -522,8 +521,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
               ]
             case 'stl':
               return [
-                { name: 'binary', isCurrent: false, value: 'binary' },
-                { name: 'ascii', isCurrent: true, value: 'ascii' },
+                { name: 'binary', isCurrent: true, value: 'binary' },
+                { name: 'ascii', isCurrent: false, value: 'ascii' },
               ]
             case 'ply':
               return [
@@ -543,6 +542,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             case 'step':
             case 'obj':
             case 'fbx':
+            case 'iges':
             case 'rhino':
             default:
               return []
@@ -635,10 +635,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
   },
   Make: {
     hide: 'web',
-    displayName: 'Make',
-    description:
-      'Export the current part and send to a 3D printer on the network.',
-    icon: 'printer3d',
+    ...modelExportActionMetadata.Make,
     needsReview: true,
     args: {
       machine: {
@@ -1993,6 +1990,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2018,6 +2016,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2043,6 +2042,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2100,6 +2100,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2130,6 +2131,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2156,6 +2158,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: [
               'cap',
               'wall',
@@ -2197,6 +2200,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         objects: {
           inputType: 'selection',
           validation: validateSolidEdgeSelectionArg('objects'),
+          selectionFilter: ['edge', 'face'],
           selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
           multiple: true,
           required: true,
@@ -2222,6 +2226,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2248,6 +2253,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2277,6 +2283,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2306,6 +2313,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2335,6 +2343,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2361,6 +2370,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,

@@ -1,6 +1,6 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { getFileRoute, PATHS } from '@src/lib/paths'
-import { appHeaderLeftItemsFacet } from '@src/registry/contracts/appHeader'
+import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { sendAddFileToProjectCommandForCurrentProject } from '@src/lib/commandBarConfigs/applicationCommandConfig'
 import { selectCommand } from '@src/lib/commandUtils'
 import { findHomeProjectByPath } from '@src/lib/homeProjects'
@@ -113,7 +113,7 @@ export default factory({
 
     return {
       items: [
-        contribute(appHeaderLeftItemsFacet, () => ({
+        contribute(appHeaderStartItemsFacet, () => ({
           id: 'project.menu',
           order: 0,
           Component: LegacyProjectMenu,

@@ -298,7 +298,7 @@ test.describe(
             ),
             fs.writeFile(
               await fs.join(bracketDir, 'main.kcl'),
-              new TextEncoder().encode('')
+              new TextEncoder().encode('@settings(kclVersion = 3.0)\n')
             ),
           ])
         })
