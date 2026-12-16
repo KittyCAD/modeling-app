@@ -344,6 +344,70 @@ fn decode_with_ast_fallback<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Res
 }
 
 #[cfg(test)]
+#[tokio::test]
+async fn sketch_seed_restores_distinct_closure_captures_in_a_new_arena() {
+    use super::ExecutorContext;
+    use super::KclValueView;
+    use super::MockConfig;
+    use crate::Program;
+
+    let (bytes, original_arena) = {
+        let ctx = ExecutorContext::new_mock(None).await;
+        let program = Program::parse_no_errs(
+            r#"
+@settings(kclVersion = 3.0)
+fn makeClosure(@offset: number) {
+    fn addOffset(@input: number): number { return input + offset }
+    return addOffset
+}
+first = makeClosure(37)
+second = makeClosure(-12)
+"#,
+        )
+        .unwrap();
+        ctx.run_mock(&program, &MockConfig::default()).await.unwrap();
+        let state = ctx.cache.read_old_memory().await.unwrap();
+        let original_arena = std::sync::Arc::downgrade(&state.stack.memory);
+        let bytes = encode_sketch_seed(state).unwrap();
+        ctx.close().await;
+        (bytes, original_arena)
+    };
+    assert!(
+        original_arena.upgrade().is_none(),
+        "the original arena must be gone before restore"
+    );
+
+    let ctx = ExecutorContext::new_mock(None).await;
+    ctx.cache.write_old_memory(decode_sketch_seed(&bytes).unwrap()).await;
+    let calls = Program::parse_no_errs(
+        r#"
+@settings(kclVersion = 3.0)
+offset = 100
+firstResult = first(5)
+secondResult = second(5)
+"#,
+    )
+    .unwrap();
+    let outcome = ctx
+        .run_mock(
+            &calls,
+            &MockConfig {
+                use_prev_memory: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    for (name, expected) in [("firstResult", 42.0), ("secondResult", -7.0)] {
+        let Some(KclValueView::Number { value, .. }) = outcome.variables.get(name) else {
+            panic!("expected a numeric result for {name}");
+        };
+        assert_eq!(*value, expected, "{name} should use its own captured offset");
+    }
+    ctx.close().await;
+}
+
+#[cfg(test)]
 mod benchmark {
     use std::time::Instant;
 
