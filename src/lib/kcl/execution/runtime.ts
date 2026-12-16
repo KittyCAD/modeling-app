@@ -347,7 +347,12 @@ export async function createKclRuntime(
           executionRevision.value++
           failed.value = !detail.successful
           events.dispatchEvent(
-            new CustomEvent(SceneExecutionEvents.ExecutionDone, { detail })
+            new CustomEvent<SceneExecutionDoneDetail>(
+              SceneExecutionEvents.ExecutionDone,
+              {
+                detail: { ...detail, machineOwned: true },
+              }
+            )
           )
         },
         release: () => {

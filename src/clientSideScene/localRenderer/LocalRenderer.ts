@@ -339,6 +339,7 @@ export class LocalRenderer {
   /** Bumped when an execution starts. Async work started before it is stale. */
   private executionVersion = 0
   private activeFilePath: string | undefined
+  private previousSceneGeneration: number | null
   private failedPreviewVersion: number | null = null
   /** The execution whose model has settled; see settle(). */
   private settledVersion = -1
@@ -382,6 +383,7 @@ export class LocalRenderer {
   ) {
     this.container = container
     this.activeFilePath = host.filePath?.()
+    this.previousSceneGeneration = host.currentSceneGeneration()
     this.host = host
     this.executionZoomRevision =
       host.sceneInfra.camControls.zoomInteractionRevision
@@ -429,8 +431,17 @@ export class LocalRenderer {
       SceneExecutionEvents.FileChanged,
       this.onFileChanged
     )
+    host.executionEvents.addEventListener(
+      SceneExecutionEvents.FileRenamed,
+      this.onFileRenamed
+    )
     const dprDetector = new DprDetector(this.updateLocalCamera)
     this.disposers.push(
+      () =>
+        host.executionEvents.removeEventListener(
+          SceneExecutionEvents.FileRenamed,
+          this.onFileRenamed
+        ),
       () =>
         host.executionEvents.removeEventListener(
           SceneExecutionEvents.FileChanged,
@@ -449,26 +460,11 @@ export class LocalRenderer {
         ),
       host.executing.subscribe((isExecuting) => {
         if (isExecuting) {
-          // A new execution invalidates exports, GLB parses, picks and engine
-          // queries still in flight.
-          this.cancelDeferredPreview()
           host.sceneInfra.camControls.cancelZoomToFit()
           this.executionZoomRevision =
             host.sceneInfra.camControls.zoomInteractionRevision
-          this.failedPreviewVersion = null
-          this.nativeFinalExportFailed = false
-          this.pickingSuspendedForPreview = false
-          this.executionVersion += 1
-          this.stopNativePreviewWorker()
-          this.nativePreviewUnavailable = false
-          this.previewSizeLimitReached = false
-          this.nativePreviewFailures = 0
-          this.executionPreviewInFlight = false
-          this.executionPreviewEnded = false
-          this.clearExecutionPreview()
-          this.nextExecutionPreviewAt = performance.now() + 50
-          this.modelLoad = undefined
-          this.clearHover()
+          this.previousSceneGeneration = host.currentSceneGeneration()
+          this.invalidateExecution()
         }
       }),
       host.selectionFilter.subscribe(() => this.rebuildSelectionTargets()),
@@ -1750,7 +1746,7 @@ export class LocalRenderer {
       return
     if (
       !commands.some((cmd) =>
-        /^(extrude|revolve|loft|sweep|boolean_|surface_blend|import_files|set_object_transform|object_visible|remove_scene_objects|solid3d_(fillet|cut|shell|join)|entity_(linear_pattern|circular_pattern|mirror|clone))/.test(
+        /^(extrude|twist_extrude|revolve|loft|sweep|boolean_|surface_blend|import_files|set_object_transform|object_visible|remove_scene_objects|solid3d_(fillet|cut|shell|join)|entity_(linear_pattern|circular_pattern|mirror|clone))/.test(
           cmd.type
         )
       )
@@ -2196,14 +2192,34 @@ export class LocalRenderer {
       if (host.hasErrors()) {
         this.failedPreviewVersion = this.executionVersion
         this.settleFailedPreview()
-        this.captureFailedPreview()
       } else this.settle()
     }
+  }
+
+  private invalidateExecution() {
+    // A new execution invalidates exports, GLB parses, picks and engine
+    // queries still in flight.
+    this.cancelDeferredPreview()
+    this.failedPreviewVersion = null
+    this.nativeFinalExportFailed = false
+    this.pickingSuspendedForPreview = false
+    this.executionVersion += 1
+    this.stopNativePreviewWorker()
+    this.nativePreviewUnavailable = false
+    this.previewSizeLimitReached = false
+    this.nativePreviewFailures = 0
+    this.executionPreviewInFlight = false
+    this.executionPreviewEnded = false
+    this.clearExecutionPreview()
+    this.nextExecutionPreviewAt = performance.now() + 50
+    this.modelLoad = undefined
+    this.clearHover()
   }
 
   private readonly onFileChanged = () => {
     if (this.activeFilePath === this.host.filePath?.()) return
     this.activeFilePath = this.host.filePath?.()
+    this.previousSceneGeneration = this.host.currentSceneGeneration()
     this.host.sceneInfra.camControls.cancelZoomToFit()
     this.cameraFraming = { phase: 'initial-load', reset: 'host-policy' }
     this.executionZoomRevision =
@@ -2214,7 +2230,12 @@ export class LocalRenderer {
     this.executionPreviewInFlight = false
     this.cancelDeferredPreview()
     this.stopNativePreviewWorker()
+    this.gpu?.planeRenderer.updateOffsetPlanes(new Map())
     this.clearModel()
+  }
+
+  private readonly onFileRenamed = () => {
+    this.activeFilePath = this.host.filePath?.()
   }
 
   private settleFailedPreview() {
@@ -2241,8 +2262,19 @@ export class LocalRenderer {
     if (this.disposed || this.host.executing.peek()) return
 
     const { detail } = event as CustomEvent<SceneExecutionDoneDetail>
-    this.cancelDeferredPreview()
+    if (detail.machineOwned) this.invalidateExecution()
+    else this.cancelDeferredPreview()
+
+    // A parse failure can retain the generation of the previous build.
+    const generation = this.host.currentSceneGeneration()
+    const sceneChanged =
+      generation !== null && generation !== this.previousSceneGeneration
+    this.previousSceneGeneration = generation
     if (!detail.successful) {
+      if (sceneChanged) {
+        this.gpu?.planeRenderer.updateOffsetPlanes(this.host.artifacts())
+        this.syncPlaneScale()
+      }
       if (detail.isInterrupted) {
         this.failedPreviewVersion = null
         this.clearExecutionPreview()
@@ -2252,7 +2284,7 @@ export class LocalRenderer {
       }
       this.failedPreviewVersion = this.executionVersion
       this.settleFailedPreview()
-      this.captureFailedPreview()
+      if (sceneChanged) this.captureFailedPreview()
       return
     }
 
@@ -2296,7 +2328,6 @@ export class LocalRenderer {
   private captureFailedPreview() {
     if (
       this.gpu &&
-      this.host.currentSceneGeneration() !== null &&
       !this.executionPreviewModel &&
       !this.executionPreviewInFlight &&
       !this.nativePreviewBusy &&
