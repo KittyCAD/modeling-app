@@ -43,6 +43,10 @@ import {
 } from '@src/lib/zookeeper/zookeeperPromptState'
 import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
 import {
+  pendingProjectMutations,
+  watchProjectMutations,
+} from '@src/lib/projectSession/pendingProjectMutations'
+import {
   fetchMigrationOriginal,
   getRestorableMigrationOriginal,
   KCL_MIGRATION_PROMPT,
@@ -789,8 +793,9 @@ class SessionController implements ZookeeperSessionController {
   cancel() {
     if (this.active) {
       this.stopPendingResume()
-      const pending = this.pendingTurn.peek()
-      if (pending) this.removeQueued(pending.messageId)
+      const id =
+        this.pendingTurn.peek()?.messageId ?? this.activeSubmission?.messageId
+      if (id) this.removeQueued(id)
       this.actor.send({ type: ZookeeperManagerTransitions.Cancel })
     }
   }
@@ -1075,6 +1080,41 @@ class SessionController implements ZookeeperSessionController {
         context = current
       }
     }
+    for (
+      let pending = pendingProjectMutations(this.projectPath);
+      pending;
+      pending = pendingProjectMutations(this.projectPath)
+    ) {
+      await pending
+      const current = this.projectInputs(message.context)
+      if (
+        !this.active ||
+        !isCurrent() ||
+        !current ||
+        current.live !== context.live ||
+        current.editor !== context.editor ||
+        current.path !== context.path
+      )
+        return false
+      context = current
+    }
+    const mutations = watchProjectMutations(this.projectPath)
+    try {
+      return await this.submitPrompt(
+        message,
+        () => isCurrent() && mutations.isCurrent(),
+        context
+      )
+    } finally {
+      mutations.release()
+    }
+  }
+
+  private async submitPrompt(
+    message: QueuedPrompt,
+    isCurrent: () => boolean,
+    context: QueuedProjectContext & { live?: ZDSProject }
+  ): Promise<boolean> {
     const {
       text: prompt,
       mode,
@@ -1677,11 +1717,17 @@ class SessionController implements ZookeeperSessionController {
     this.continueCheckInFlight = true
     const generation = ++this.continueCheckGeneration
     this.isResumingInterruptedTurnSignal.value = true
-    const files = zdsProject
-      ? this.collectFiles(context, context.code ?? '')
-      : readTextFile(this.deps.fileOperations, path).then((code) =>
-          this.collectFiles(context, code)
-        )
+    const collect = () =>
+      zdsProject
+        ? this.collectFiles(context, context.code ?? '')
+        : readTextFile(this.deps.fileOperations, path).then((code) =>
+            this.collectFiles(context, code)
+          )
+    const pending = pendingProjectMutations(this.projectPath)
+    const mutations = pending
+      ? undefined
+      : watchProjectMutations(this.projectPath)
+    const files = pending ?? collect()
     void files
       .then((projectFiles) => {
         if (
@@ -1692,6 +1738,10 @@ class SessionController implements ZookeeperSessionController {
             .getSnapshot()
             .matches(ZookeeperManagerStates.WaitForContinueCheck)
         ) {
+          return
+        }
+        if (!mutations?.isCurrent() || !projectFiles) {
+          this.resumeInterruptedTurnPending = true
           return
         }
         const exit = zdsProject
@@ -1728,12 +1778,13 @@ class SessionController implements ZookeeperSessionController {
         reportRejection(error)
       })
       .finally(() => {
+        mutations?.release()
         if (this.continueCheckGeneration === generation) {
           this.continueCheckInFlight = false
           this.isResumingInterruptedTurnSignal.value = false
           if (
             this.resumeInterruptedTurnPending &&
-            this.getReadyZdsProject() !== undefined
+            this.projectInputs(context)
           ) {
             queueMicrotask(() => {
               this.continueCheck(this.actor.getSnapshot(), true)

@@ -1,3 +1,4 @@
+import { beginProjectMutation } from '@src/lib/projectSession/pendingProjectMutations'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import fsZds from '@src/lib/fs-zds'
 import { posix } from 'node:path'
@@ -906,6 +907,55 @@ describe('Zookeeper session controller', () => {
     expect(controller.queue.value).toHaveLength(0)
   })
 
+  it.each([false, true])(
+    'waits for the project import before collecting a prompt (cancelled: %s)',
+    async (cancelled) => {
+      const { actor, controller } = createHarness({ actorState: 'ready-await' })
+      const finishImport = beginProjectMutation(projectPath)
+      const finishOtherProject = beginProjectMutation('/other-project')
+      try {
+        controller.sendOrQueue('use the imported parts', undefined, [])
+        await flushPromises()
+        expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+        if (cancelled) controller.cancel()
+        finishImport()
+        if (cancelled) {
+          await flushPromises()
+          expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+          expect(
+            sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+          ).toHaveLength(0)
+        } else {
+          await vi.waitFor(() =>
+            expect(
+              sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+            ).toHaveLength(1)
+          )
+          expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
+        }
+      } finally {
+        finishImport()
+        finishOtherProject()
+      }
+    }
+  )
+
+  it('recollects files if an import starts and finishes during snapshot collection', async () => {
+    const firstCollection = Promise.withResolvers<[]>()
+    projectFilesMocks.collect.mockReturnValueOnce(firstCollection.promise)
+    const { actor, controller } = createHarness({ actorState: 'ready-await' })
+    controller.sendOrQueue('use all project files', undefined, [])
+    expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
+    beginProjectMutation(projectPath)()
+    firstCollection.resolve([])
+    await vi.waitFor(() =>
+      expect(
+        sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+      ).toHaveLength(1)
+    )
+    expect(projectFilesMocks.collect).toHaveBeenCalledTimes(2)
+  })
+
   it('does not submit a queued prompt removed during project collection', async () => {
     const collectedFiles = Promise.withResolvers<[]>()
     projectFilesMocks.collect.mockReturnValueOnce(collectedFiles.promise)
@@ -1667,14 +1717,23 @@ describe('Zookeeper session controller', () => {
 
     expect(projectFilesMocks.collect).not.toHaveBeenCalled()
 
-    processor.hasPendingRequests = false
-    processor.onQueueIdle()
-    await flushPromises()
+    const finishImport = beginProjectMutation(projectPath)
+    try {
+      processor.hasPendingRequests = false
+      processor.onQueueIdle()
+      await flushPromises()
+      expect(projectFilesMocks.collect).not.toHaveBeenCalled()
 
-    expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
-    expect(
-      sentEvents(actor, ZookeeperManagerStates.ContinueCheck)
-    ).toHaveLength(1)
+      finishImport()
+      await vi.waitFor(() =>
+        expect(
+          sentEvents(actor, ZookeeperManagerStates.ContinueCheck)
+        ).toHaveLength(1)
+      )
+      expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
+    } finally {
+      finishImport()
+    }
   })
 
   it('invalidates a pending resume after leaving the continue state', async () => {

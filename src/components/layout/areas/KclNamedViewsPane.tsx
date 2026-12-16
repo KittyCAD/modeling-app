@@ -248,8 +248,9 @@ export function KclNamedViewsPane(props: AreaTypeComponentProps) {
   )
   const rows = viewRows(views, execState.namedViews)
   const active = activeViewSignal.value
+  const editingLocked = useProjectEditingLocked()
   const actionsDisabled =
-    cannotReachEngine || inSketchMode || isEditingNamedView
+    editingLocked || cannotReachEngine || inSketchMode || isEditingNamedView
 
   const editView = (view: KclNamedView, identity: ActiveView) => {
     prepareNamedViewEditCommand({
@@ -294,10 +295,8 @@ export function KclNamedViewsPane(props: AreaTypeComponentProps) {
     }
   }
 
-  const editingLocked = useProjectEditingLocked()
   return (
     <LayoutPanel
-      inert={editingLocked}
       title={props.layout.label}
       id={`${props.layout.id}-pane`}
       className="border-none"
@@ -332,7 +331,7 @@ export function KclNamedViewsPane(props: AreaTypeComponentProps) {
         }
         onClose={props.onClose}
       />
-      <section className="overflow-auto pb-8">
+      <section className="overflow-auto pb-8" inert={editingLocked}>
         <ul className="py-0.5" aria-label="Named views">
           {rows.map((row, index) => {
             const manageableView =
