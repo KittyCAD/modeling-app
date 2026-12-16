@@ -1,3 +1,4 @@
+import { batch } from '@preact/signals-core'
 import type { ProjectHistory } from '@src/lib/projectSession/next/history'
 import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import type { Project as SessionProject } from '@src/lib/projectSession/next/types'
@@ -111,36 +112,59 @@ export function createProjectPaneFiles(
     if (isErr(source)) return Promise.reject(source)
     if (isErr(destination)) return Promise.reject(destination)
     if (!source || !destination || from === to) return false
-    const related = editors.editors
-      .peek()
-      .filter((editor) =>
-        isPathWithinFileExplorerEntry(editor.src.peek(), from)
-      )
-    for (const editor of related) if (!(await flush(editor))) return false
+    const related = () =>
+      editors.editors
+        .peek()
+        .filter((editor) =>
+          isPathWithinFileExplorerEntry(editor.src.peek(), from)
+        )
+    for (const editor of related()) if (!(await flush(editor))) return false
     if (!isCurrent()) return false
-    await files.rename(from, to)
-    if (!isCurrent()) return false
-    for (const editor of related) {
-      const src = editor.src.peek()
-      if (!src || editor.signal.aborted) continue
-      const error = editors.setSource(
-        editor.id,
-        fsZds.join(to, fsZds.relative(from, src))
-      )
-      if (isErr(error)) return Promise.reject(error)
+
+    const mutate = async () => {
+      if (!isCurrent()) return false
+      if (!session.project.peek().metadata.readWriteAccess)
+        return new Error('The project is read-only.')
+      await files.rename(from, to)
+      if (!isCurrent()) return false
+      return batch(() => {
+        const treeError = projects.applyFileMutation(session, {
+          type: 'renamed',
+          source: from,
+          destination: to,
+        })
+        for (const editor of related()) {
+          const src = editor.src.peek()
+          if (!src || editor.signal.aborted) continue
+          const error = editors.setSource(
+            editor.id,
+            fsZds.join(to, fsZds.relative(from, src))
+          )
+          if (isErr(error)) return error
+        }
+        return treeError ?? true
+      })
     }
-    return true
-  }
-  const replayMove = async (from: string, to: string) => {
-    if (!(await move(from, to))) return false
-    await refresh().catch(reportRejection)
-    return true
+    // Include unopened files in case an in-flight open finishes during the move.
+    const sources = [
+      from,
+      ...projects
+        .listFiles()
+        .map(({ path }) => path)
+        .filter((path) => isPathWithinFileExplorerEntry(path, from)),
+      ...related().flatMap((editor) => editor.src.peek() ?? []),
+    ]
+    const result = save
+      ? await save.withSourceLock(sources, mutate)
+      : await mutate()
+    if (isErr(result)) return Promise.reject(result)
+    return result
   }
   const rename: ProjectExplorerHost['rename'] = async (from, to) => {
     if (!(await move(from, to))) return
     history?.record({
-      undo: () => replayMove(to, from),
-      redo: () => replayMove(from, to),
+      undo: () => move(to, from),
+      redo: () => move(from, to),
     })
   }
 

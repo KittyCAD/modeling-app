@@ -1,6 +1,14 @@
-import { mkdtemp, rm, stat } from 'node:fs/promises'
+import {
+  mkdir,
+  mkdtemp,
+  readFile as readDisk,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { basename, join } from 'node:path'
+import { FILE_EXPLORER_DRAG_TYPE } from '@src/components/Explorer/utils'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import type { CommandSystemService } from '@src/registry/contracts/commands'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -696,6 +704,104 @@ describe('project screen', () => {
       await rm(root, { recursive: true, force: true })
     }
   })
+
+  it.each(['file rename', 'folder rename', 'folder drag'])(
+    'keeps the active editor and Files sidebar in sync after a %s',
+    async (action) => {
+      const root = await mkdtemp(join(tmpdir(), 'project-sidebar-'))
+      try {
+        const folder = { name: 'parts', path: join(root, 'parts') }
+        const target = {
+          name: 'target',
+          path: join(root, 'target'),
+          children: [],
+        }
+        const part = {
+          name: 'part.txt',
+          path: join(folder.path, 'part.txt'),
+          children: null,
+        }
+        const entry = { ...folder, children: [part] }
+        await mkdir(folder.path)
+        await mkdir(target.path)
+        await writeFile(part.path, 'original')
+        const projects = services.required(projectSessionService)
+        const session = projects.openProject({
+          contents: {
+            name: basename(root),
+            path: root,
+            children: [entry, target],
+          },
+          metadata: { title: 'Bracket', readWriteAccess: true },
+        })
+        const editors = services.required(editorsService)
+        const editor = requireSuccess(editors.openEditor(part.path, 'original'))
+        const view = requireSuccess(editors.createView(editor))
+        editors.revealView(view.id)
+        editor.dispatch({ selection: { anchor: 3 } })
+        await renderFilesPane(session)
+        const pane = within(
+          await screen.findByRole('region', { name: 'Project Files' })
+        )
+        const fileRename = action === 'file rename'
+        const destination = fileRename
+          ? join(folder.path, 'renamed.txt')
+          : action === 'folder rename'
+            ? join(root, 'renamed', part.name)
+            : join(target.path, folder.name, part.name)
+        const folderRow = await pane.findByRole('treeitem', {
+          name: folder.name,
+        })
+        if (action === 'folder drag') {
+          const dataTransfer = new DataTransfer()
+          dataTransfer.setData(
+            FILE_EXPLORER_DRAG_TYPE,
+            JSON.stringify({
+              ...entry,
+              parentPath: root,
+            })
+          )
+          fireEvent.drop(pane.getByRole('treeitem', { name: /target/ }), {
+            dataTransfer,
+          })
+        } else {
+          if (fileRename && folderRow.getAttribute('aria-expanded') !== 'true')
+            fireEvent.click(folderRow)
+          const row = fileRename
+            ? await pane.findByRole('treeitem', { name: part.name })
+            : folderRow
+          fireEvent.contextMenu(row)
+          fireEvent.click(await screen.findByTestId('context-menu-rename'))
+          const field = pane.getByRole('textbox')
+          fireEvent.change(field, {
+            target: { value: fileRename ? 'renamed.txt' : 'renamed' },
+          })
+          fireEvent.keyUp(field, { key: 'Enter' })
+        }
+        await vi.waitFor(() => {
+          expect(projects.listFiles().map(({ path }) => path)).toEqual([
+            destination,
+          ])
+          expect(editor.src.peek()).toBe(destination)
+        })
+        expect(
+          await pane.findByText(
+            fileRename
+              ? 'renamed.txt'
+              : action === 'folder rename'
+                ? 'renamed'
+                : 'parts'
+          )
+        ).toBeVisible()
+        expect(editors.views.peek()).toContain(view)
+        expect(editor.state.selection.main.anchor).toBe(3)
+        expect(await readDisk(destination, 'utf8')).toBe('original')
+        await expect(stat(part.path)).rejects.toHaveProperty('code', 'ENOENT')
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    }
+  )
 
   it('closes Project Files from its header and reopens it from the same rail', async () => {
     await renderFilesPane(openProject('Bracket'))

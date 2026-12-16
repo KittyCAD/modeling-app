@@ -196,6 +196,7 @@ export interface ProjectExplorerHost {
   refresh: () => Promise<void>
   rename: (from: string, to: string) => Promise<unknown>
   open: (path: string) => Promise<unknown>
+  reopenAfterMove?: boolean
   remove: (path: string, wasActive: boolean, fallback: string) => Promise<void>
   flush: () => Promise<boolean>
   recordMove?: (
@@ -222,6 +223,7 @@ export function ProjectExplorer(props: ProjectExplorerProps) {
     isCurrent: () => app.project === project,
     refresh: () => refreshOpenProject(app),
     rename: (from, to) => app.projectSession.rename(from, to),
+    reopenAfterMove: true,
     open: (path) =>
       app.projectSession.openFile(path, { projectPath: props.project.path }),
     remove: async (path, wasActive, fallback) => {
@@ -386,6 +388,7 @@ export function ProjectExplorerTree({
       await host.rename(sourcePath, targetPath)
       setLastRecursiveMoveTarget(targetPath)
       if (
+        host.reopenAfterMove &&
         activePath &&
         isPathWithinFileExplorerEntry(activePath, sourcePath) &&
         canNavigate &&
@@ -1208,8 +1211,7 @@ export function ProjectExplorerTree({
                     requestedName
                   )
                   const shouldWeNavigate =
-                    oldPath !== undefined &&
-                    newPath !== undefined &&
+                    host.reopenAfterMove &&
                     isPathWithinFileExplorerEntry(file?.path, oldPath) &&
                     canNavigate
                   if (shouldWeNavigate && file && file.path) {
@@ -1297,6 +1299,7 @@ export function ProjectExplorerTree({
               // If your router loader is within the file you are renaming then reroute to the new path on disk
               // If you are renaming a file you are not loaded into, do not reload!
               const shouldWeNavigate =
+                host.reopenAfterMove &&
                 requestedAbsoluteFilePathWithExtension === file?.path &&
                 canNavigate
               void runFileTreeMutation(async () => {
