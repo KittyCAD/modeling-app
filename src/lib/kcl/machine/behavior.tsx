@@ -15,6 +15,14 @@ const MachineModelingView = lazy(() =>
     default: MachineModelingView,
   }))
 )
+const ModelingFeatureTree = lazy(() =>
+  import('@src/lib/kcl/featureTree/ModelingFeatureTree').then(
+    ({ ModelingFeatureTree }) => ({
+      default: ModelingFeatureTree,
+    })
+  )
+)
+import type { ModelingFeatureTreeProps } from '@src/lib/kcl/featureTree/editorView'
 const DebugContents = lazy(() =>
   import('@src/lib/kcl/debug/DebugContents').then(({ DebugContents }) => ({
     default: DebugContents,
@@ -28,7 +36,20 @@ export function machinePresentation(
   owner: MachineModelingOwner,
   context: ModelingBehaviorContext
 ) {
+  const { revealSource } = context
   return {
+    FeatureTree: revealSource
+      ? (props: ModelingFeatureTreeProps) => (
+          <Suspense fallback={null}>
+            <ModelingFeatureTree
+              {...props}
+              owner={owner}
+              context={context}
+              revealSource={revealSource}
+            />
+          </Suspense>
+        )
+      : undefined,
     Component: () => <MachineModelingView owner={owner} context={context} />,
     Debug: function ModelingDebug() {
       useSignals()
