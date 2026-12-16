@@ -14,44 +14,6 @@ const WelcomeLink = lazy(async () => ({
 const LibraryLinks = lazy(async () => ({
   default: (await import('@src/lib/home/GlobalContent')).LibraryLinks,
 }))
-const widgets = [
-  {
-    id: 'home.design',
-    scope: 'global',
-    label: 'Design',
-    icon: 'folder',
-    Component: lazy(async () => ({
-      default: (await import('@src/lib/home/Widgets')).DesignWidget,
-    })),
-  },
-  {
-    id: 'home.manufacture',
-    scope: 'global',
-    label: 'Manufacture',
-    icon: 'clipboardCheckmark',
-    Component: lazy(async () => ({
-      default: (await import('@src/lib/home/Widgets')).ManufactureWidget,
-    })),
-  },
-  {
-    id: 'home.extend',
-    scope: 'global',
-    label: 'Extend',
-    icon: 'code',
-    Component: lazy(async () => ({
-      default: (await import('@src/lib/home/Widgets')).ExtendWidget,
-    })),
-  },
-  {
-    id: 'home.interface',
-    scope: 'global',
-    label: 'Interface',
-    icon: 'layout',
-    Component: lazy(async () => ({
-      default: (await import('@src/lib/home/Widgets')).InterfaceWidget,
-    })),
-  },
-] satisfies AreaContribution[]
 
 const homeAreas: AreaContribution[] = [
   {
@@ -106,7 +68,15 @@ const homeAreas: AreaContribution[] = [
       default: (await import('@src/lib/home/ChatPreview')).ChatPreview,
     })),
   },
-  ...widgets,
+  {
+    id: 'home.widgets',
+    scope: 'global',
+    label: 'Welcome Area',
+    icon: 'layout',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/home/Widgets')).WelcomeArea,
+    })),
+  },
 ]
 
 export default withProjectShellFeature(
@@ -128,13 +98,7 @@ export default withProjectShellFeature(
             sizes: [70, 30],
             children: [
               area('home.composer', 'global'),
-              {
-                kind: 'split',
-                id: 'widgets',
-                direction: 'horizontal',
-                sizes: widgets.map(() => 1),
-                children: widgets.map(({ id }) => area(id, 'global')),
-              },
+              area('home.widgets', 'global'),
             ],
           },
         },

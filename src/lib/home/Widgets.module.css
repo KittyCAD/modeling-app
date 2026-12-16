@@ -1,3 +1,36 @@
+.welcomeArea {
+  container: welcomeArea / size;
+  min-height: 0;
+  flex: 1;
+  overflow: auto;
+}
+
+.widgetGrid {
+  @apply grid h-full grid-cols-4 gap-1.5 p-1.5;
+  grid-auto-rows: minmax(7rem, 1fr);
+}
+
+@container welcomeArea (width < 41rem) {
+  .widgetGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-rows: minmax(11rem, 1fr);
+  }
+}
+
+@container welcomeArea (width < 21rem) {
+  .widgetGrid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.card {
+  @apply flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg bg-2/30 text-sm leading-tight text-default;
+}
+
+.heading {
+  @apply m-0 flex h-9 shrink-0 items-center gap-1.5 rounded-none border-0 border-b b-4/50 bg-transparent px-2 text-sm font-semibold text-default hover:bg-2 focus-visible:outline focus-visible:-outline-offset-2 focus-visible:outline-primary;
+}
+
 .widget {
   container: homeWidget / size;
   min-height: 0;
