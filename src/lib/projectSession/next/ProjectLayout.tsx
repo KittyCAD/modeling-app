@@ -1,3 +1,4 @@
+import { projectKey } from '@src/lib/workspaces/projectDefinitions'
 import { builtInAreas } from '@src/lib/workspaces/registry/areas'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import { modeling, area, withFiles } from '@src/lib/workspaces/presets'
@@ -89,7 +90,8 @@ export function ProjectLayout({
             workspace,
             workspace.id === 'modeling' ? saved : undefined,
             undefined,
-            () => bindings?.value ?? []
+            () => bindings?.value ?? [],
+            workspace.id.startsWith('shared.') ? projectKey(opening) : undefined
           )
         )
       : undefined

@@ -1,3 +1,4 @@
+import type { ReadonlySignal } from '@preact/signals-core'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { createTabActions } from '@src/lib/workspaces/tabActions'
 import { contract, Facet, service } from 'plankton'
@@ -55,7 +56,10 @@ export const {
   navigationFacet,
 } = contract({
   workspaceTabsService: service<
-    ReturnType<typeof createWorkspaceTabs> & ReturnType<typeof createTabActions>
+    ReturnType<typeof createWorkspaceTabs> &
+      ReturnType<typeof createTabActions> & {
+        projectProblem?: ReadonlySignal<string | undefined>
+      }
   >('workspaces.tabs'),
   workspaceDefinitionsFacet: new Facet<
     WorkspaceCandidate | readonly WorkspaceCandidate[],

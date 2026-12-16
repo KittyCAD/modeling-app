@@ -883,6 +883,65 @@ describe('project screen', () => {
     expect(screen.queryByRole('group', { name: 'Modeling tools' })).toBeNull()
     router.dispose()
   })
+  it('resolves a shared Project Workspace link after its definition arrives', async () => {
+    await services.replace(menuEntries, [workspaces])
+    readFile.mockResolvedValueOnce(
+      new TextEncoder().encode(
+        JSON.stringify({
+          version: 1,
+          defaultVersion: 1,
+          id: 'review',
+          label: 'Team review',
+          defaultScope: 'project',
+          layout: {
+            kind: 'area',
+            id: 'spacer',
+            areaId: 'workspace.empty',
+            scope: 'global',
+            collapsed: false,
+          },
+        })
+      )
+    )
+    const opening = openProject('Bracket', [
+      { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
+      {
+        name: 'review.workspace.json',
+        path: '/projects/Bracket/review.workspace.json',
+        children: null,
+      },
+    ])
+    const router = createMemoryRouter(
+      [
+        {
+          element: (
+            <>
+              <RouterServiceSync router={services.required(routerService)} />
+              <Outlet />
+            </>
+          ),
+          children: createProjectShellRoutes({
+            inputs: inputs(),
+            local: () => opening,
+            project: () => opening,
+          }),
+        },
+      ],
+      {
+        initialEntries: [
+          '/local/%2Fprojects%2FBracket?workspace=shared.project.review',
+        ],
+      }
+    )
+    render(<RouterProvider router={router} />)
+    expect(await screen.findByDisplayValue('Team review')).toBeVisible()
+    expect(screen.getByRole('region', { name: 'Empty Area' })).toBeVisible()
+    expect(router.state.location.search).toBe(
+      '?workspace=shared.project.review'
+    )
+    expect(services.required(editorsService).editors.peek()).toHaveLength(0)
+    router.dispose()
+  })
   it('retains the project and its working buffer through Home and Back', async () => {
     await services.replace(menuEntries, [workspaces])
     const projects = services.required(projectSessionService)

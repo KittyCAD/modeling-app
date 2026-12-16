@@ -1,3 +1,5 @@
+import { saveToProject } from '@src/lib/workspaces/projectDefinitions'
+import type { Workspace } from '@src/lib/workspaces/layout'
 import { useLayoutEffect, useCallback, useMemo } from 'react'
 import { webSafeJoin } from '@src/lib/pathUtils'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -197,6 +199,16 @@ export function useWorkspace(
   return {
     tabs,
     library: tabs?.library,
+    projectProblem: tabs?.projectProblem?.value,
+    share: project.metadata.readWriteAccess
+      ? (item: Workspace) =>
+          saveToProject(
+            opening,
+            projects,
+            inputs.storage.value.map((resolve) => resolve(root)).find(Boolean),
+            item
+          )
+      : undefined,
     bindings: inputs.areas,
     tabId,
     view,

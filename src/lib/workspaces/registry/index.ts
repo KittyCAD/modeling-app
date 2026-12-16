@@ -1,3 +1,5 @@
+import { projectDefinitions } from '@src/lib/workspaces/projectDefinitions'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { createWorkspaceLibrary } from '@src/lib/workspaces/library'
 import { isDesktop } from '@src/lib/isDesktop'
 import {
@@ -148,11 +150,15 @@ export default withProjectShellFeature(
         library: factory({
           create: () => ({ exports: createWorkspaceLibrary() }),
         }),
+        projects: observeService(projectSessionService),
         router: observeService(routerService),
         editors: observeService(editorsService),
         save: observeService(editorSaveService),
       },
-      create: ({ router, editors, save, library }) => {
+      create: ({ router, editors, save, library, projects }) => {
+        const shared = projectDefinitions(
+          () => projects.current.value?.currentSession.value
+        )
         const store = createWorkspaceTabs(library)
         const actions = createTabActions(
           store,
@@ -160,7 +166,9 @@ export default withProjectShellFeature(
           () => editors.current.value,
           () => save.current.value
         )
-        const tabs = Object.assign(store, actions)
+        const tabs = Object.assign(store, actions, {
+          projectProblem: shared.problem,
+        })
         const commands = (
           [
             ['newTab', 'New Tab', 'mod+t'],
@@ -202,6 +210,10 @@ export default withProjectShellFeature(
         return {
           items: [
             provide(workspaceTabsService, tabs),
+            contribute(
+              workspaceDefinitionsFacet,
+              () => shared.candidates.value
+            ),
             ...commands,
             contribute(workspaceDefinitionsFacet, () =>
               library.definitions.value.map((workspace) => ({
@@ -242,6 +254,7 @@ export default withProjectShellFeature(
               })
             ),
           ],
+          start: shared.start,
           dispose: tabs.dispose,
         }
       },

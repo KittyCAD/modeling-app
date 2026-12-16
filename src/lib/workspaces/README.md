@@ -14,7 +14,7 @@ A Tab supplies the resource binding and owns its live Workspace. The Workspace d
 | Change type | Keep the placement. Release the old type's presentation and bind the replacement. |
 | Remove | Remove only the chosen placement. Preserve the Tab's project and Editor. |
 
-Reserve space in the model for an **intentionally empty Area**. It may occupy a position and carry a size without a selected type. Keep its representation and interactions open for design. Avoid normalization rules that discard a placement just because it has no rendered content. A missing plugin, a collapsed Area, and an Area with no data are also distinct states. Cover these distinctions before pruning or merging Splits.
+**Clear Area** replaces a placement with `workspace.empty`. It keeps its size and shows **Add Area** during arrangement. The host mounts no resource in that position. **Remove Area** reclaims the space. A missing contribution retains its original type ID so it can return.
 
 ## Shared interactions
 
@@ -30,4 +30,16 @@ Arrange mode should expose headers, placement handles, and valid destinations to
 - [Arrangements](layout.ts) keep up to 50 undo steps per open Workspace. The version 3 document stores the Split tree under `zds.workspace.<id>`. If a saved contribution is missing, the Tab can still change its layout without overwriting the saved tree.
 - [The library](library.ts) stores user definitions and the header preference under `zds.workspaceLibrary`. Renaming a definition keeps its ID. **Update default** replaces its reset target. Editing an arrangement affects future Tabs independently of the reset target.
 - [Workspace contributions](registry/index.ts) give matching user file rules priority over automatic built-in matches. A compatible explicit choice wins. [The picker](WorkspacePicker.tsx) lets users choose any file, language, extension, or exact project-relative path.
-- Navigation carries the Workspace ID. Other devices without that definition select a compatible fallback. Project-provided definitions and cross-Tab moves remain future work.
+- Navigation carries the Workspace ID. Other devices without that definition select a compatible fallback.
+
+## Dragging
+
+[Pointer gestures](../dragging/gesture.ts) capture a single pointer and choose among candidate results. Each feature supplies candidates, a preview, cleanup, and a commit. Tab reordering measures the strip once. [Area dragging](dragLayout.tsx) evaluates possible Split trees as rectangles. Only the overlay subscribes to pointer movement. A canceled gesture leaves history untouched.
+
+Pull the lower-right corner inward to create space. Move an Area within a Split whose other children are empty to reposition it freely. Crossing into another occupied Area previews a swap or insertion. Dividers snap to common proportions, nearby aligned dividers and, in Arrange mode, the square grid. Hold Alt or Option to bypass snapping. Only Split weights persist.
+
+## Share a Workspace with a Project
+
+Open the [example Project](../../../docs/app/examples/bracket) and choose **Manufacturing Review**. Its [definition](../../../docs/app/examples/bracket/.zoo/workspaces/manufacturing-review.json) places Project Files beside Modeling and Code.
+
+**Save to Project** creates a new `<uuid>.workspace.json` at the Project root. The [loader](projectDefinitions.ts) also accepts `.zoo/workspaces/*.json`. Commit the file alongside the design to share it. Keep the ID stable across renames. File rules use the same matching system as personal Workspaces. Project definitions cannot contribute executable code. Local layout edits use a storage key scoped to the Project and definition.

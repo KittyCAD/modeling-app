@@ -11,6 +11,8 @@ type Selection = {
   workspace?: Workspace
   options: readonly Workspace[]
   select: (id: string) => void | Promise<void>
+  projectProblem?: string
+  share?: (item: Workspace) => Promise<string | Error | undefined>
   library?: WorkspaceLibrary
 }
 export const WorkspaceSelectionContext = createContext<Selection | undefined>(
@@ -23,6 +25,8 @@ const field =
   'm-0 w-full rounded-md border b-4 bg-default px-2 py-1.5 text-sm text-default'
 
 export function WorkspacePicker({
+  share,
+  projectProblem,
   options,
   workspace,
   select,
@@ -68,6 +72,8 @@ export function WorkspacePicker({
           </button>
           {open && (
             <WorkspaceManager
+              share={share}
+              projectProblem={projectProblem}
               workspace={workspace}
               options={options}
               library={library}
@@ -83,6 +89,8 @@ export function WorkspacePicker({
 }
 
 function WorkspaceManager({
+  share,
+  projectProblem,
   workspace,
   options,
   library,
@@ -90,6 +98,8 @@ function WorkspaceManager({
   close,
   select,
 }: {
+  share?: Selection['share']
+  projectProblem?: string
   workspace: Workspace
   options: readonly Workspace[]
   library: WorkspaceLibrary
@@ -120,7 +130,8 @@ function WorkspaceManager({
     setConfirm(undefined)
   }
   const scope = editing?.defaultScope ?? workspace.defaultScope
-  function save() {
+  const [saving, setSaving] = useState(false)
+  function save(shared = false) {
     const name = label.trim()
     if (
       !name ||
@@ -146,6 +157,21 @@ function WorkspaceManager({
             : rule === 'language'
               ? [{ kind: 'language', id: value.trim() }]
               : [{ kind: 'path', path: value.trim() }],
+    }
+    if (shared && share) {
+      setSaving(true)
+      void share(item)
+        .then((id) => {
+          if (id instanceof Error) setError(id.message)
+          else if (id) close()
+        })
+        .catch((err: unknown) =>
+          setError(
+            err instanceof Error ? err.message : 'Could not save Workspace'
+          )
+        )
+        .finally(() => setSaving(false))
+      return
     }
     const failure = library.save(item)
     if (failure) {
@@ -275,7 +301,18 @@ function WorkspaceManager({
                   Cancel
                 </button>
               )}
+              {share && !editing && (
+                <button
+                  type="button"
+                  className={button}
+                  disabled={saving}
+                  onClick={() => save(true)}
+                >
+                  Save to Project
+                </button>
+              )}
               <button
+                disabled={saving}
                 type="submit"
                 className={button + ' !bg-primary !text-white'}
               >
@@ -310,6 +347,7 @@ function WorkspaceManager({
               ))}
             </div>
           )}
+          {projectProblem && <p role="status">{projectProblem}</p>}
           {(library.problem.value || current.problem.value) && (
             <p role="status">
               {library.problem.value ?? current.problem.value}

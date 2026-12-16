@@ -32,7 +32,11 @@ export function projectRouteFile(
   let relative = target?.file ?? params.get('file')
   if (relative === null) {
     const workspace = target?.workspace ?? params.get('workspace')
-    if (workspace === 'project' || workspace?.startsWith('user.project.'))
+    if (
+      workspace === 'project' ||
+      workspace?.startsWith('user.project.') ||
+      workspace?.startsWith('shared.project.')
+    )
       return
     const configured = project.metadata.defaultFile
     relative =

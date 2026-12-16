@@ -18,7 +18,7 @@ function convertFileStatToFileMetadata(stats: FileStat): FileMetadata {
     modified: stats.modifiedAt,
     accessed: stats.accessedAt,
     created: stats.createdAt,
-    type: null,
+    type: stats.kind === 'symlink' ? 'symlink' : null,
     size: stats.size,
     permission: null,
   }
