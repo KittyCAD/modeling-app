@@ -19,6 +19,7 @@ export function ModelingDialogView({
   command,
   children,
   canSubmit,
+  submitLabel = 'Submit',
   checking = false,
   error,
   onSubmit,
@@ -31,6 +32,7 @@ export function ModelingDialogView({
   command: Pick<Command, 'name' | 'icon' | 'displayName' | 'description'>
   children: ReactNode
   canSubmit: boolean
+  submitLabel?: string
   checking?: boolean
   error?: string
   onSubmit: FormEventHandler<HTMLFormElement>
@@ -104,7 +106,7 @@ export function ModelingDialogView({
             disabled={!canSubmit}
             className="m-0 ml-auto rounded-sm bg-primary px-3 py-1 text-white enabled:hover:bg-primary/90 disabled:opacity-50"
           >
-            {checking ? 'Checking...' : 'Submit'}
+            {checking ? 'Checking...' : submitLabel}
           </button>
         </footer>
       </form>

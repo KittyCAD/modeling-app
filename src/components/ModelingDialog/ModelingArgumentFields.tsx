@@ -48,10 +48,7 @@ export function ModelingArgumentFields({
   fields: DialogField[]
   context: Pick<CommandBarContext, 'selectedCommand' | 'argumentsToSubmit'>
   submittedValues: Record<string, unknown>
-  model?: KclExpressionInputContext
   artifactGraph?: ArtifactGraph
-  settings: AppSettingsSystem
-  wasmPromise: Promise<ModuleType>
   commandScopes?: CommandScopeService
   selection: {
     activeName?: string
@@ -61,14 +58,32 @@ export function ModelingArgumentFields({
     update: (name: string, value: Selections) => void
   }
   save: (name: string, value: unknown, source?: 'edit' | 'calculation') => void
-  updateValidation: (name: string, state: CommandInputValidationState) => void
   firstFieldName?: string
   cameraControls?: ComponentProps<typeof CommandCameraInput>['controls']
   renderSelectionList?: (
     value: Selections,
     onChange?: (value: Selections) => void
   ) => ReactNode
-}) {
+} & (
+  | {
+      model: KclExpressionInputContext
+      settings: AppSettingsSystem
+      wasmPromise: Promise<ModuleType>
+      updateValidation: (
+        name: string,
+        state: CommandInputValidationState
+      ) => void
+    }
+  | {
+      model?: undefined
+      settings?: AppSettingsSystem
+      wasmPromise?: Promise<ModuleType>
+      updateValidation?: (
+        name: string,
+        state: CommandInputValidationState
+      ) => void
+    }
+)) {
   const fieldIdPrefix = useId()
   const selectionInputs = useRef(new Map<string, HTMLButtonElement>())
   function renderField({ name, arg, required }: DialogField) {
@@ -95,6 +110,25 @@ export function ModelingArgumentFields({
       </div>
     )
     const machineContext = arg.machineActor?.getSnapshot().context
+    // A geometry-only tool can edit literal vectors without an expression runtime.
+    function literalInput() {
+      const Input = arg.inputType === 'text' ? 'textarea' : 'input'
+      return (
+        <div key={name} className="flex flex-col gap-1">
+          {fieldLabel}
+          <Input
+            {...noAutofillInputProps}
+            id={fieldId}
+            rows={arg.inputType === 'text' ? 3 : undefined}
+            autoFocus={name === firstFieldName}
+            className="rounded-sm border border-chalkboard-30 bg-transparent px-2 py-1 text-xs dark:border-chalkboard-70"
+            value={fieldText(value)}
+            onChange={(event) => save(name, event.target.value)}
+          />
+          {description}
+        </div>
+      )
+    }
     switch (arg.inputType) {
       case 'camera':
         if (!cameraControls)
@@ -108,23 +142,13 @@ export function ModelingArgumentFields({
               saved={hasValue(value)}
               captured={isRecord(value) && 'look' in value}
               onChange={(camera) => save(name, camera)}
-              onValidationChange={(next) => updateValidation(name, next)}
+              onValidationChange={(next) => updateValidation?.(name, next)}
             />
             {description}
           </div>
         )
       case 'kcl':
-        if (!model)
-          return (
-            <label key={name} className="flex flex-col gap-1">
-              {label}
-              <input
-                value={fieldText(value)}
-                onChange={(event) => save(name, event.target.value)}
-                className="rounded border border-3 bg-transparent px-2 py-1"
-              />
-            </label>
-          )
+        if (!model) return literalInput()
         return (
           <CommandKclInput
             key={name}
@@ -152,21 +176,12 @@ export function ModelingArgumentFields({
             }
             selectionRanges={selection.selectionRanges}
             onChange={(change) => save(name, change.value, change.source)}
-            onValidationChange={(next) => updateValidation(name, next)}
+            onValidationChange={(next) => updateValidation?.(name, next)}
           />
         )
       case 'vector2d':
       case 'vector3d': {
-        if (!model)
-          return (
-            <label key={name}>
-              {label}
-              <input
-                value={fieldText(value)}
-                onChange={(event) => save(name, event.target.value)}
-              />
-            </label>
-          )
+        if (!model) return literalInput()
         const vectorArg: CommandKclArgument = {
           ...arg,
           inputType: 'kcl',
@@ -195,7 +210,7 @@ export function ModelingArgumentFields({
             nodeToEdit={submittedValues.nodeToEdit}
             selectionRanges={selection.selectionRanges}
             onChange={(change) => save(name, change.value, change.source)}
-            onValidationChange={(next) => updateValidation(name, next)}
+            onValidationChange={(next) => updateValidation?.(name, next)}
           />
         )
       }
@@ -348,24 +363,8 @@ export function ModelingArgumentFields({
       case 'string':
       case 'number':
       case 'text':
-      case 'path': {
-        const Input = arg.inputType === 'text' ? 'textarea' : 'input'
-        return (
-          <div key={name} className="flex flex-col gap-1">
-            {fieldLabel}
-            <Input
-              {...noAutofillInputProps}
-              id={fieldId}
-              rows={arg.inputType === 'text' ? 3 : undefined}
-              autoFocus={name === firstFieldName}
-              className="rounded-sm border border-chalkboard-30 bg-transparent px-2 py-1 text-xs dark:border-chalkboard-70"
-              value={fieldText(value)}
-              onChange={(event) => save(name, event.target.value)}
-            />
-            {description}
-          </div>
-        )
-      }
+      case 'path':
+        return literalInput()
     }
   }
 
