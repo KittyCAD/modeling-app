@@ -34,6 +34,8 @@ export type AreaContribution =
     }
   | {
       scope: 'global'
+      /** Offer this Area only when its project or file counterpart is unavailable. */
+      fallbackFor?: string
       id: string
       label: string
       icon: CustomIconName
