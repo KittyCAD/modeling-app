@@ -120,6 +120,53 @@ it('executes current KCL and resolves imports from the captured project bytes', 
   )
   expect(updated.variables.answer).toMatchObject({ value: 44 })
 })
+it('identifies machine-owned completions emitted without an executing transition', async () => {
+  const model = await runtime()
+  const lease = model.borrowModel(async () => {})
+  if (lease instanceof Error) throw lease
+  const done = vi.fn((event: Event) => ({
+    detail: (event as CustomEvent).detail,
+    executing: model.executing.peek(),
+  }))
+  model.events.addEventListener(SceneExecutionEvents.ExecutionDone, done)
+  try {
+    lease.completed({
+      successful: false,
+      hasErrors: true,
+      isInterrupted: false,
+    })
+    expect(model.failed.peek()).toBe(true)
+    lease.completed({
+      successful: true,
+      hasErrors: false,
+      isInterrupted: false,
+    })
+    expect(model.failed.peek()).toBe(false)
+    expect(done.mock.results.map(({ value }) => value)).toEqual([
+      {
+        detail: {
+          machineOwned: true,
+          successful: false,
+          hasErrors: true,
+          isInterrupted: false,
+        },
+        executing: false,
+      },
+      {
+        detail: {
+          machineOwned: true,
+          successful: true,
+          hasErrors: false,
+          isInterrupted: false,
+        },
+        executing: false,
+      },
+    ])
+  } finally {
+    lease.release()
+  }
+})
+
 it('reports warnings from a successful execution and clears them after a clean run', async () => {
   const model = await runtime()
   const answer = await model.execute(

@@ -9,4 +9,6 @@ export interface SceneExecutionDoneDetail {
   successful: boolean
   isInterrupted: boolean
   hasErrors: boolean
+  /** The scene runtime publishes completion without changing its executing signal. */
+  machineOwned?: true
 }

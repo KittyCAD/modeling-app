@@ -1769,6 +1769,56 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
+  it('loads a successful machine-owned execution after failure without a busy signal', async () => {
+    const f = fixture()
+    const complete = (successful: boolean) => {
+      f.manager.engineSceneGenerationSignal.value += 1
+      f.manager.dispatchEvent(
+        new CustomEvent('execution-done', {
+          detail: {
+            successful,
+            isInterrupted: false,
+            hasErrors: !successful,
+            machineOwned: true,
+          },
+        })
+      )
+    }
+
+    try {
+      complete(false)
+      expect(f.state.pickingSuspendedForPreview).toBe(true)
+      complete(true)
+      await f.renderer.modelLoadSettled
+      expect(f.state.currentModel).not.toBeNull()
+      expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
+      expect(f.state.pickingSuspendedForPreview).toBe(false)
+      expect(f.state.nativePreviewNotice).toBeNull()
+      expect(f.onModelLoadSettled).toHaveBeenLastCalledWith(true)
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
+  it('clears offset planes on switching to a file that cannot execute', () => {
+    const f = fixture()
+    const { planeRenderer } = f.gpu
+    planeRenderer.updateDefaultPlanes(f.manager.rustContext.defaultPlanes)
+    const offset = offsetPlane()
+    planeRenderer.updateOffsetPlanes(new Map([[offset.id, offset]]))
+    expect(planeRenderer.planes.has(offset.id)).toBe(true)
+
+    try {
+      f.manager.path = '/invalid.kcl'
+      f.manager.dispatchEvent(new CustomEvent('file-changed'))
+      f.manager.diagnosticsSignal.value = [{ severity: 'error' }]
+      expect(planeRenderer.planes.has(offset.id)).toBe(false)
+      expect(planeRenderer.planes.has('plane-xy')).toBe(true)
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
   it('does not preview the previous file when the new run fails before reaching the engine', async () => {
     const f = fixture()
     f.done()

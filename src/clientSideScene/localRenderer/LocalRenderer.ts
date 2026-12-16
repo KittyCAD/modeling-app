@@ -441,23 +441,7 @@ export class LocalRenderer {
         ),
       host.executing.subscribe((isExecuting) => {
         if (isExecuting) {
-          // A new execution invalidates exports, GLB parses, picks and engine
-          // queries still in flight.
-          this.cancelDeferredPreview()
-          this.failedPreviewVersion = null
-          this.nativeFinalExportFailed = false
-          this.pickingSuspendedForPreview = false
-          this.executionVersion += 1
-          this.stopNativePreviewWorker()
-          this.nativePreviewUnavailable = false
-          this.previewSizeLimitReached = false
-          this.nativePreviewFailures = 0
-          this.executionPreviewInFlight = false
-          this.executionPreviewEnded = false
-          this.clearExecutionPreview()
-          this.nextExecutionPreviewAt = performance.now() + 50
-          this.modelLoad = undefined
-          this.clearHover()
+          this.invalidateExecution()
         }
       }),
       host.selectionFilter.subscribe(() => this.rebuildSelectionTargets()),
@@ -2135,6 +2119,26 @@ export class LocalRenderer {
     }
   }
 
+  private invalidateExecution() {
+    // A new execution invalidates exports, GLB parses, picks and engine
+    // queries still in flight.
+    this.cancelDeferredPreview()
+    this.failedPreviewVersion = null
+    this.nativeFinalExportFailed = false
+    this.pickingSuspendedForPreview = false
+    this.executionVersion += 1
+    this.stopNativePreviewWorker()
+    this.nativePreviewUnavailable = false
+    this.previewSizeLimitReached = false
+    this.nativePreviewFailures = 0
+    this.executionPreviewInFlight = false
+    this.executionPreviewEnded = false
+    this.clearExecutionPreview()
+    this.nextExecutionPreviewAt = performance.now() + 50
+    this.modelLoad = undefined
+    this.clearHover()
+  }
+
   private readonly onFileChanged = () => {
     if (this.activeFilePath === this.host.filePath?.()) return
     this.activeFilePath = this.host.filePath?.()
@@ -2144,6 +2148,7 @@ export class LocalRenderer {
     this.executionPreviewInFlight = false
     this.cancelDeferredPreview()
     this.stopNativePreviewWorker()
+    this.gpu?.planeRenderer.updateOffsetPlanes(new Map())
     this.clearModel()
   }
 
@@ -2171,7 +2176,8 @@ export class LocalRenderer {
     if (this.disposed || this.host.executing.peek()) return
 
     const { detail } = event as CustomEvent<SceneExecutionDoneDetail>
-    this.cancelDeferredPreview()
+    if (detail.machineOwned) this.invalidateExecution()
+    else this.cancelDeferredPreview()
     if (!detail.successful) {
       if (detail.isInterrupted) {
         this.failedPreviewVersion = null
