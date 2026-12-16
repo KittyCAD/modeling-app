@@ -158,7 +158,38 @@ it('switches between Homebase previews and keeps sample chats local', async () =
   expect(router.state.location.search).toBe('?workspace=homebase')
 })
 
-it('offers a starting action in all four Areas and keeps Homebase open in its own Tab', async () => {
+it('places all four widgets under a single Welcome Area header', async () => {
+  await setup()
+  const welcome = within(screen.getByRole('region', { name: 'Welcome Area' }))
+  expect(welcome.getAllByRole('combobox', { name: 'Area type' })).toHaveLength(
+    1
+  )
+  expect(welcome.getAllByRole('group')).toHaveLength(4)
+  for (const name of ['Design', 'Manufacture', 'Extend', 'Interface']) {
+    const widget = within(welcome.getByRole('group', { name }))
+    expect(
+      widget.getByRole('button', { name: `Open ${name} workspace` })
+    ).toBeVisible()
+  }
+  const user = userEvent.setup()
+  await user.click(welcome.getByRole('button', { name: 'Show area types' }))
+  expect(screen.getByRole('option', { name: 'Welcome Area' })).toBeVisible()
+  expect(
+    screen.queryByRole('option', {
+      name: /^(Design|Manufacture|Extend|Interface)$/,
+    })
+  ).toBeNull()
+  await user.keyboard('{Escape}')
+  click('Collapse Welcome Area')
+  expect(screen.queryByRole('button', { name: 'New Design' })).toBeNull()
+  expect(screen.getByRole('region', { name: 'Zookeeper Home' })).toBeVisible()
+  click('Expand Welcome Area')
+  expect(
+    await screen.findByRole('button', { name: 'New Design' })
+  ).toBeVisible()
+})
+
+it('offers a starting action in all four widgets and keeps Homebase open in its own Tab', async () => {
   const { router, providers } = await setup()
   expect(screen.getByText('No recent projects.')).toBeVisible()
   expect(screen.getByText('No active quotes.')).toBeVisible()
@@ -247,7 +278,7 @@ it('links the most recently modified accessible projects to their own project ro
     ])
   )
   const links = within(
-    screen.getByRole('region', { name: 'Design' })
+    screen.getByRole('group', { name: 'Design' })
   ).getAllByRole('link')
   expect(links.map((item) => item.textContent)).toEqual(['Bracket', 'Block'])
   expect(links[0]).toHaveAttribute('href', '/project/one%2Ftwo')

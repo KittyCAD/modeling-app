@@ -2,7 +2,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import type { ReactNode } from 'react'
 import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
-import { CustomIcon } from '@src/components/CustomIcon'
+import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
 import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
@@ -14,7 +14,6 @@ import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
-import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { matchesWorkspace } from '@src/lib/workspaces/matching'
 import { workspaceDefinitionsFacet } from '@src/lib/workspaces/registry/contract'
 import {
@@ -73,36 +72,53 @@ function useOpenWorkspace(section: Section) {
   }
 }
 
+export function WelcomeArea() {
+  return (
+    <div className={styles.welcomeArea}>
+      <div className={styles.widgetGrid}>
+        <DesignWidget />
+        <ManufactureWidget />
+        <ExtendWidget />
+        <InterfaceWidget />
+      </div>
+    </div>
+  )
+}
+
 function Widget({
   section,
+  icon,
   children,
 }: {
   section: Section
+  icon: CustomIconName
   children: ReactNode
 }) {
   const open = useOpenWorkspace(section)
   const label = `Open ${section} workspace`
   return (
-    <>
-      <AreaMenu>
-        <button
-          type="button"
-          onClick={() => open()}
-          title={label}
-          aria-label={label}
-          className="m-0 grid h-7 w-7 place-items-center rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
-        >
-          <CustomIcon
-            name="arrowRight"
-            className="h-5 w-5 -rotate-45"
-            aria-hidden
-          />
-        </button>
-      </AreaMenu>
-      <div className={`${styles.widget} text-sm leading-tight text-default`}>
-        {children}
-      </div>
-    </>
+    <div role="group" aria-label={section} className={styles.card}>
+      <button
+        type="button"
+        onClick={() => open()}
+        title={label}
+        aria-label={label}
+        className={styles.heading}
+      >
+        <CustomIcon
+          name={icon}
+          className="h-5 w-5 shrink-0 text-primary"
+          aria-hidden
+        />
+        <span className="truncate">{section}</span>
+        <CustomIcon
+          name="arrowRight"
+          className="ml-auto h-4 w-4 shrink-0 -rotate-45 text-2"
+          aria-hidden
+        />
+      </button>
+      <div className={styles.widget}>{children}</div>
+    </div>
   )
 }
 
@@ -172,7 +188,7 @@ function RecentProject({
   )
 }
 
-export function DesignWidget() {
+function DesignWidget() {
   useSignals()
   const { registry, commands } = useApp()
   const open = useOpenWorkspace('Design')
@@ -195,7 +211,7 @@ export function DesignWidget() {
     if (recent.length === 6) break
   }
   return (
-    <Widget section="Design">
+    <Widget section="Design" icon="folder">
       <RecentWork
         startLabel="New Design"
         start={() =>
@@ -227,12 +243,12 @@ const tones = {
   complete: 'text-succeed-80 dark:text-succeed-30',
 }
 
-export function ManufactureWidget() {
+function ManufactureWidget() {
   useSignals()
   const open = useOpenWorkspace('Manufacture')
   const jobs = useApp().registry.observe(factoryJobsFacet).value
   return (
-    <Widget section="Manufacture">
+    <Widget section="Manufacture" icon="clipboardCheckmark">
       <RecentWork
         startLabel="Submit Factory Job"
         start={() => open({ action: 'new-job' })}
@@ -264,12 +280,12 @@ export function ManufactureWidget() {
   )
 }
 
-export function ExtendWidget() {
+function ExtendWidget() {
   useSignals()
   const open = useOpenWorkspace('Extend')
   const plugins = useApp().registry.observe(personalPluginsFacet).value
   return (
-    <Widget section="Extend">
+    <Widget section="Extend" icon="code">
       <RecentWork
         startLabel="Create a Plugin"
         start={() => open({ action: 'new-plugin' })}
@@ -315,10 +331,10 @@ const guides = [
   },
 ]
 
-export function InterfaceWidget() {
+function InterfaceWidget() {
   const open = useOpenWorkspace('Interface')
   return (
-    <Widget section="Interface">
+    <Widget section="Interface" icon="layout">
       <div className={styles.tiles}>
         <button
           type="button"
