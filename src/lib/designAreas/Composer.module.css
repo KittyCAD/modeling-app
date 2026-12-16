@@ -1,0 +1,110 @@
+.area {
+  container: composer / size;
+  display: flex;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.area button {
+  margin: 0;
+  border: 0;
+  padding: 0;
+  cursor: default;
+}
+
+.area :is(button, textarea):focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.history {
+  flex: 0 0 clamp(9rem, 28%, 18rem);
+  padding: 6px;
+  overflow: auto;
+}
+
+.history button {
+  padding: 7px 8px;
+}
+
+.conversation {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow: auto;
+  padding: clamp(4px, 2cqi, 12px);
+}
+
+.controls,
+.actions {
+  display: flex;
+  gap: 2px;
+}
+
+.controls button,
+.actions button {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+}
+
+.controls button:last-child {
+  margin-left: auto;
+}
+
+.prompt {
+  display: grid;
+  width: min(100%, 540px);
+  grid-template-columns: minmax(0, 1fr);
+  margin: auto;
+  gap: 5px;
+}
+
+.logo {
+  justify-self: center;
+  width: min(126px, 60%);
+  margin-bottom: clamp(2px, 4cqb, 15px);
+}
+
+.prompt textarea {
+  field-sizing: content;
+  min-height: 44px;
+  max-height: 112px;
+  padding: 12px 14px;
+  line-height: 20px;
+}
+
+.actions {
+  justify-self: end;
+}
+
+@container composer (width < 27rem) or (height < 10rem) {
+  .history,
+  .controls button:first-child {
+    display: none;
+  }
+}
+
+@container composer (height < 15rem) or (width < 11rem) {
+  .logo {
+    display: none;
+  }
+}
+
+@container composer (height < 8rem) {
+  .controls {
+    display: none;
+  }
+
+  .conversation {
+    padding: 4px;
+  }
+
+  .prompt textarea {
+    min-height: 32px;
+    padding: 6px;
+  }
+}

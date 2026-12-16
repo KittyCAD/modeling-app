@@ -7,6 +7,27 @@ export function area(
 ): LayoutLeaf {
   return { kind: 'area', id, scope, areaId, collapsed }
 }
+export const home: Layout = {
+  kind: 'split',
+  id: 'home-dashboard',
+  direction: 'vertical',
+  sizes: [69.781, 30.219],
+  children: [
+    area('composer', 'global'),
+    {
+      kind: 'split',
+      id: 'home-tools',
+      direction: 'horizontal',
+      sizes: [36.366, 33.155, 30.479],
+      children: [
+        area('cad', 'global'),
+        area('manufacturing', 'global'),
+        area('interface', 'global'),
+      ],
+    },
+  ],
+}
+
 const files = area('files', 'project')
 export function withFiles(main: Layout): Layout {
   return {

@@ -27,7 +27,9 @@ import {
   appHeaderStartItemsFacet,
   appHeaderEndItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
-import { lazy, createElement, Suspense } from 'react'
+import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
+import { home, modeling, area, withFiles } from '@src/lib/workspaces/presets'
+import { lazy, createElement, Suspense, useContext } from 'react'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import {
@@ -50,8 +52,19 @@ const Tabs = lazy(async () => ({
 export const presets: WorkspaceCandidate[] = [
   {
     workspace: {
-      id: 'home',
+      statusBar,
+      id: 'home.dashboard',
       label: 'Home',
+      defaultScope: 'global',
+      defaultVersion: 1,
+      layout: home,
+    },
+  },
+  {
+    workspace: {
+      statusBar,
+      id: 'home',
+      label: 'Deprecated Home',
       defaultScope: 'global',
       defaultVersion: 2,
       layout: {
