@@ -1,24 +1,17 @@
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { ModelExportTarget } from '@src/lib/kcl/modeling/modelExportActions'
 import type { ComponentType } from 'react'
-import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
+import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
 import type {
   Editor,
   EditorViewInstance,
 } from '@src/lib/editors/registry/contract'
+import type { ModelingFeatureTreeProps } from '@src/lib/kcl/featureTree/editorView'
 import type { createModelingInteractions } from '@src/lib/kcl/modeling/interactions'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { isErr, reportRejection } from '@src/lib/trap'
-
-/** A selected location is meaningful only for the execution that supplied its text. */
-export interface ModelingSourceLocation {
-  path?: string
-  range: SourceRange
-  source: string
-  isCurrent: () => boolean
-}
 
 /** Resources lent to one behavior implementation; the view retains their lifetime. */
 export interface ModelingBehaviorContext {
@@ -43,6 +36,7 @@ export interface ModelingBehaviorPresentation {
   pickingEnabled: ReadonlySignal<boolean>
   modelExportActions?: ModelExportTarget
   selectionActions?: ReadonlySignal<ModelingSelectionActions>
+  FeatureTree?: ComponentType<ModelingFeatureTreeProps>
   attachCommands: (viewport: HTMLElement) => () => void
 }
 

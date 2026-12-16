@@ -18,7 +18,7 @@ import { namedViewDisplayNames } from '@src/lang/std/kclNamedViews'
 import type { ExecState } from '@src/lang/wasm'
 import { ROOT_MODULE_ID } from '@src/lang/wasm'
 import { useApp, useSingletons } from '@src/lib/boot'
-import { sendDeleteCommand } from '@src/lib/featureTree'
+import { sendDeleteCommand } from '@src/lib/kcl/featureTree'
 import type {
   ActivationTarget,
   ActiveView,

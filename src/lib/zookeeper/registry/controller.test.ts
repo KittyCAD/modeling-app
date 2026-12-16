@@ -252,11 +252,28 @@ function createHarness({
     },
     zookeeperHistoryRecordingInProgress: false,
   }
+  const dirty = vi.fn(() => false)
+  const readFile = vi.fn(async () => new TextEncoder().encode(kclManager.code))
+  const savedRevision = vi.fn<() => string | undefined>(() => undefined)
   const executingEditor = signal<typeof kclManager | undefined>(kclManager)
   const reloadFiles = vi.fn(async () => undefined)
   const zdsProject = {
+    path: projectPath,
+    files: [loaderFile],
+    editors: new Map([
+      [
+        loaderFile.path,
+        {
+          path: loaderFile.path,
+          flushWriteToFile: vi.fn(async () => true),
+          synchronizeCurrentEditorAfterDirectGlobalReplay: vi.fn(),
+          hasUnsavedLocalChanges: dirty,
+          writingPromise: signal(undefined),
+          getPendingFileCode: () => undefined,
+        },
+      ],
+    ]),
     executingEditor,
-    editors: new Map(),
     reloadFilesFromStorage: reloadFiles,
     executingFileEntry: signal(loaderFile),
     projectIORefSignal: signal(project),
@@ -274,7 +291,7 @@ function createHarness({
     billing: { send: billingSend },
     conversationStore,
     fileOperations: {
-      readFile: vi.fn(async () => new Uint8Array()),
+      readFile,
       exists: fileExists,
     },
     kclManager,
@@ -285,6 +302,7 @@ function createHarness({
       refreshProject: readFolders,
       openFile: navigateToFile,
       storageFor: () => ({
+        savedRevision,
         writeAvailability: signal({ writable: true }),
         refresh: (isCurrent: () => boolean, revision?: string) =>
           refreshProject(cloudProjectId!, isCurrent, revision),
@@ -297,6 +315,9 @@ function createHarness({
 
   return {
     actor,
+    dirty,
+    readFile,
+    savedRevision,
     applyEdits: dependencies.projectOperations.applyEdits,
     fileExists,
     reloadFiles,
@@ -464,6 +485,57 @@ describe('Zookeeper session controller', () => {
     expect(h.reloadFiles).toHaveBeenCalledOnce()
     expect(h.readFolders).not.toHaveBeenCalled()
   })
+
+  it('leaves a newly dirty editor alone when a batch save is acknowledged', async () => {
+    const h = createHarness({ cloudProjectId: 'remote-one' })
+    const gate = Promise.withResolvers<undefined>()
+    h.refreshProject.mockReturnValueOnce(gate.promise)
+    h.actor.emit('ready', {
+      cloudProjectChange: {
+        callId: 'save',
+        projectId: 'remote-one',
+        revision: '2',
+        refreshLatest: true,
+      },
+    })
+    await waitFor(() => expect(h.refreshProject).toHaveBeenCalledOnce())
+    const [, isCurrent, revision] = h.refreshProject.mock.calls[0]
+    expect(revision).toBeUndefined()
+    h.dirty.mockReturnValue(true)
+    expect(isCurrent?.()).toBe(false)
+    gate.resolve(undefined)
+    await flushPromises()
+    expect(h.reloadFiles).not.toHaveBeenCalled()
+  })
+
+  it.each(['saved', 'dirty', 'different buffer', 'revision changed'] as const)(
+    'uses the saved revision only for matching editor contents (%s)',
+    async (state) => {
+      const h = createHarness({
+        cloudProjectId: 'remote-one',
+        actorState: 'ready-await',
+        actorContext: { cloudProjectSave: true },
+      })
+      h.savedRevision.mockReturnValue('1')
+      if (state === 'dirty') h.dirty.mockReturnValue(true)
+      if (state === 'different buffer')
+        h.readFile.mockResolvedValue(new Uint8Array())
+      if (state === 'revision changed') h.savedRevision.mockReturnValueOnce('0')
+      h.controller.sendOrQueue('edit this bracket', undefined, [])
+      await waitFor(() =>
+        expect(
+          sentEvents(h.actor, ZookeeperManagerTransitions.MessageSend)
+        ).toHaveLength(1)
+      )
+      expect(
+        sentEvents(h.actor, ZookeeperManagerTransitions.MessageSend)[0]
+          .savedCloudRevision
+      ).toBe(state === 'saved' ? '1' : undefined)
+      expect(
+        projectFilesMocks.collect.mock.lastCall?.[0].kclOnly ?? false
+      ).toBe(state === 'saved')
+    }
+  )
 
   it('supersedes an in-flight refresh when a newer mutation arrives', async () => {
     const h = createHarness({ cloudProjectId: 'remote-one' })
@@ -745,48 +817,59 @@ describe('Zookeeper session controller', () => {
     })
   })
 
-  it('queues migration after ordinary prompts until the actor is ready', async () => {
-    const { actor, controller } = createHarness({
-      actorState: 'ready-await',
-      actorContext: { awaitingResponse: true },
-    })
-    controller.sendOrQueue('finish the bracket', undefined, [])
-    controller.migrateKcl()
-    const submission = controller.queue.value[1]
-    expect(controller.queue.value).toHaveLength(2)
-    expect(projectFilesMocks.collect).not.toHaveBeenCalled()
-
-    actor.emit('ready-await', { awaitingResponse: false })
-
-    await vi.waitFor(() => {
-      expect(
-        sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
-      ).toHaveLength(2)
-    })
-    expect(
-      sentEvents(actor, ZookeeperManagerTransitions.MessageSend).map(
-        ({ prompt }) => prompt
-      )
-    ).toEqual(['finish the bracket', 'Migrate this project to KCL 3.0.'])
-    expect(projectFilesMocks.collect).toHaveBeenLastCalledWith(
-      expect.objectContaining({
-        skipUnreadableFiles: false,
+  it.each([undefined, 'remote-one'])(
+    'queues a full migration snapshot after ordinary prompts (%s)',
+    async (cloudProjectId) => {
+      const { actor, controller, savedRevision } = createHarness({
+        actorState: 'ready-await',
+        cloudProjectId,
+        actorContext: { awaitingResponse: true, cloudProjectSave: true },
       })
-    )
-    expect(
-      sentEvents(actor, ZookeeperManagerTransitions.MessageSend)[1]
-    ).toMatchObject({
-      prompt: 'Migrate this project to KCL 3.0.',
-      additionalFiles: [],
-      migration: {
-        request_id: submission.id,
-        project_snapshot: {
-          project_id: `local:${projectId}`,
-          snapshot_id: submission.id,
+      savedRevision.mockReturnValue('saved-rev')
+      controller.sendOrQueue('finish the bracket', undefined, [])
+      controller.migrateKcl()
+      const submission = controller.queue.value[1]
+      expect(controller.queue.value).toHaveLength(2)
+      expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+
+      actor.emit('ready-await', { awaitingResponse: false })
+
+      await vi.waitFor(() => {
+        expect(
+          sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+        ).toHaveLength(2)
+      })
+      expect(
+        sentEvents(actor, ZookeeperManagerTransitions.MessageSend).map(
+          ({ prompt }) => prompt
+        )
+      ).toEqual(['finish the bracket', 'Migrate this project to KCL 3.0.'])
+      expect(projectFilesMocks.collect).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          skipUnreadableFiles: false,
+        })
+      )
+      expect(
+        projectFilesMocks.collect.mock.lastCall?.[0].kclOnly
+      ).toBeUndefined()
+      expect(
+        sentEvents(actor, ZookeeperManagerTransitions.MessageSend)[1]
+      ).toMatchObject({
+        prompt: 'Migrate this project to KCL 3.0.',
+        additionalFiles: [],
+        savedCloudRevision: undefined,
+        migration: {
+          request_id: submission.id,
+          project_snapshot: {
+            project_id: cloudProjectId
+              ? `cloud:${cloudProjectId}`
+              : `local:${projectId}`,
+            snapshot_id: submission.id,
+          },
         },
-      },
-    })
-  })
+      })
+    }
+  )
 
   it('updates one bottom-center progress notification without a mounted pane', () => {
     const loading = vi
