@@ -20,11 +20,9 @@ import {
   EXTRA_SEGMENT_HANDLE,
   SEGMENT_BLUE,
   SEGMENT_BODIES_PLUS_PROFILE_START,
-  getParentGroup,
 } from '@src/clientSideScene/sceneConstants'
 import type { SceneEntities } from '@src/clientSideScene/sceneEntities'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
-import { AXIS_GROUP, X_AXIS } from '@src/clientSideScene/sceneUtils'
 import { showSketchOnImportToast } from '@src/components/SketchOnImportToast'
 import type { KclManager } from '@src/lang/KclManager'
 import {
@@ -71,6 +69,7 @@ import {
   getArtifactOfTypes,
   getCapCodeRef,
   getCodeRefsByArtifactId,
+  getGdtAnnotationsFromRange,
   getOriginalSegmentArtifact,
   getSegmentArtifactForEdgeCut,
   getPatternArtifactForCopyId,
@@ -81,7 +80,6 @@ import {
   getSweepFromSuspectedSweepSurface,
   getWallCodeRef,
 } from '@src/lang/std/artifactGraph'
-import type { PathToNodeMap } from '@src/lang/util'
 import {
   findKwArg,
   isCursorInSketchCommandRange,
@@ -138,6 +136,7 @@ import type {
   Selections,
 } from '@src/machines/modelingSharedTypes'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
+import { getParentEntityIdForEntity } from '@src/lib/engineConnection/utils'
 import toast from 'react-hot-toast'
 import { CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer'
 export const X_AXIS_UUID = 'ad792545-7fd3-482a-a602-a93924e3055b'
@@ -169,24 +168,6 @@ type NormalizableVertexReference = Partial<
   sideFaces?: unknown
   /** Legacy alias accepted by older engine/API payloads. */
   faces?: unknown
-}
-
-async function getParentEntityIdForEntity(
-  entityId: string,
-  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
-): Promise<string | undefined> {
-  const parentResponse = await engineCommandManager.sendSceneCommand({
-    type: 'modeling_cmd_req',
-    cmd_id: uuidv4(),
-    cmd: {
-      type: 'entity_get_parent_id',
-      entity_id: entityId,
-    },
-  })
-  if (!isModelingResponse(parentResponse)) return undefined
-  const parentIdResponse = parentResponse.resp.data.modeling_response
-  if (parentIdResponse.type !== 'entity_get_parent_id') return undefined
-  return parentIdResponse.data.entity_id
 }
 
 /**
@@ -2065,88 +2046,6 @@ export async function getEventForQueryEntityTypeWithPoint(
   }
 }
 
-export function getEventForSegmentSelection(
-  obj: Object3D,
-  ast: Node<Program>,
-  artifactGraph: ArtifactGraph,
-  wasmInstance: ModuleType
-): ModelingMachineEvent | null {
-  const group = getParentGroup(obj, SEGMENT_BODIES_PLUS_PROFILE_START)
-  const axisGroup = getParentGroup(obj, [AXIS_GROUP])
-  if (!group && !axisGroup) return null
-  if (axisGroup?.userData.type === AXIS_GROUP) {
-    return {
-      type: 'Set selection',
-      data: {
-        selectionType: 'axisSelection',
-        selection: obj?.userData?.type === X_AXIS ? 'x-axis' : 'y-axis',
-      },
-    }
-  }
-  // id does not match up with the artifact graph when in sketch mode, because mock executions
-  // do not update the artifact graph, therefore we match up the pathToNode instead
-  // we can reliably use `type === 'segment'` since it's in sketch mode and we're concerned with segments
-  const segWithMatchingPathToNode__Id = [...artifactGraph].find((entry) => {
-    return (
-      entry[1].type === 'segment' &&
-      JSON.stringify(entry[1].codeRef.pathToNode) ===
-        JSON.stringify(group?.userData?.pathToNode)
-    )
-  })?.[0]
-
-  const id = segWithMatchingPathToNode__Id
-
-  if (!id && group) {
-    const node = getNodeFromPath<Expr>(
-      ast,
-      group.userData.pathToNode,
-      wasmInstance
-    )
-    if (err(node)) return null
-    return {
-      type: 'Set selection',
-      data: {
-        selectionType: 'singleCodeCursor',
-        selection: {
-          codeRef: {
-            range: topLevelRange(node.node.start, node.node.end),
-            pathToNode: group.userData.pathToNode,
-          },
-        },
-      },
-    }
-  }
-  if (!id || !group) return null
-  const artifact = artifactGraph.get(id)
-  if (!artifact) return null
-  const node = getNodeFromPath<Expr>(
-    ast,
-    group.userData.pathToNode,
-    wasmInstance
-  )
-  if (err(node)) return null
-  const entityRef = artifactToEntityRef(
-    artifact.type,
-    artifact.id,
-    artifact.type === 'segment'
-      ? (artifact as { pathId: string }).pathId
-      : undefined
-  )
-  return {
-    type: 'Set selection',
-    data: {
-      selectionType: 'singleCodeCursor',
-      selection: {
-        entityRef,
-        codeRef: {
-          pathToNode: group?.userData?.pathToNode,
-          range: [node.node.start, node.node.end, 0],
-        },
-      },
-    },
-  }
-}
-
 export function handleSelectionBatch({
   selections,
   artifactGraph,
@@ -2892,7 +2791,8 @@ function findOverlappingArtifactsFromIndex(
 
   for (let i = 0; i < index.length; i++) {
     const { range, entry } = index[i]
-    if (isOverlap(range, selectionRange)) {
+    // Ranges in different files can share byte offsets.
+    if (range[2] === selectionRange[2] && isOverlap(range, selectionRange)) {
       results.push(entry)
     }
   }
@@ -2928,6 +2828,16 @@ function getBestCandidates(
   )
   if (sketchBlock) {
     return [sketchBlock]
+  }
+
+  // A gdt call can make several annotations, such as one per face, and a
+  // frame plane that would otherwise be picked below.
+  const overlappingAnnotations = entries.filter(
+    (entry) =>
+      entry.artifact.type === 'gdtAnnotation' && !entry.artifact.consumed
+  )
+  if (overlappingAnnotations.length) {
+    return overlappingAnnotations
   }
 
   for (const entry of entries) {
@@ -3013,6 +2923,25 @@ export function codeToIdSelections(
       }
 
       const resolved = resolveToCodeRef(selection, artifactGraph)
+      // A gdt call can make several annotations with the call's range, and
+      // the range lookup returns one of them. Select them all from code, like
+      // the feature tree does.
+      if (
+        resolved?.artifact?.type === 'gdtAnnotation' &&
+        !selection.artifact &&
+        !selection.entityRef
+      ) {
+        // A later delete() can consume them all. Keep the selected range then.
+        const annotations = getGdtAnnotationsFromRange(
+          resolved.codeRef.range,
+          artifactGraph
+        )
+        return annotations.length
+          ? annotations.map((annotation) =>
+              createSelectionToEngine(selection, annotation.id)
+            )
+          : [createSelectionToEngine(selection)]
+      }
       if (resolved?.artifact?.id) {
         const selectionWithArtifact = {
           ...selection,
@@ -3062,74 +2991,6 @@ export async function sendQueryEntityTypeWithPoint(
     videoRef,
     systemDeps.engineCommandManager
   )
-}
-
-export function updateSelections(
-  pathToNodeMap: PathToNodeMap,
-  prevSelectionRanges: Selections,
-  ast: Program | Error,
-  artifactGraph: ArtifactGraph,
-  wasmInstance: ModuleType
-): Selections | Error {
-  if (err(ast)) return ast
-
-  const newSelections = Object.entries(pathToNodeMap)
-    .map(([index, pathToNode]): Selection | undefined => {
-      const previousV2 = prevSelectionRanges.graphSelections[Number(index)]
-      const previousResolved =
-        previousV2 != null ? resolveToCodeRef(previousV2, artifactGraph) : null
-      const nodeMeta = getNodeFromPath<Expr>(ast, pathToNode, wasmInstance)
-      if (err(nodeMeta)) return undefined
-      const node = nodeMeta.node
-      let artifact: Artifact | null = null
-      let artifactId: string | undefined
-      for (const [id, a] of artifactGraph) {
-        if (previousResolved?.artifact?.type === a.type) {
-          const codeRefs = getCodeRefsByArtifactId(id, artifactGraph)
-          if (!codeRefs) continue
-          if (
-            JSON.stringify(codeRefs[0].pathToNode) ===
-            JSON.stringify(pathToNode)
-          ) {
-            artifact = a
-            artifactId = id
-            break
-          }
-        }
-      }
-      if (!artifact || artifactId == null) return undefined
-      const codeRef = {
-        range: topLevelRange(node.start, node.end),
-        pathToNode: pathToNode,
-      }
-      const pathId =
-        artifact.type === 'segment'
-          ? (artifact as { pathId: string }).pathId
-          : undefined
-      const entityRef = artifactToEntityRef(artifact.type, artifactId, pathId)
-      return { entityRef, codeRef }
-    })
-    .filter((x?: Selection) => x !== undefined)
-
-  const pathToNodeBasedSelections: Selection[] = []
-  for (const pathToNode of Object.values(pathToNodeMap)) {
-    const node = getNodeFromPath<Expr>(ast, pathToNode, wasmInstance)
-    if (err(node)) return node
-    pathToNodeBasedSelections.push({
-      codeRef: {
-        range: topLevelRange(node.node.start, node.node.end),
-        pathToNode: pathToNode,
-      },
-    })
-  }
-
-  return {
-    graphSelections:
-      newSelections.length >= pathToNodeBasedSelections.length
-        ? newSelections
-        : pathToNodeBasedSelections,
-    otherSelections: prevSelectionRanges.otherSelections,
-  }
 }
 
 const semanticEntityNames: {
@@ -3333,23 +3194,6 @@ export async function getPlaneDataFromSketchBlock(
   return null
 }
 
-export function selectDefaultSketchPlane(
-  defaultPlaneId: string,
-  systemDeps: {
-    sceneInfra: SceneInfra
-    rustContext: RustContext
-  }
-): Error | boolean {
-  const { sceneInfra } = systemDeps
-  const result = getDefaultSketchPlaneData(defaultPlaneId, systemDeps)
-  if (err(result) || result === false) return result
-  sceneInfra.modelingSend({
-    type: 'Select sketch plane',
-    data: result,
-  })
-  return true
-}
-
 // Uses the executed sketch `on` plane so editing an offset-plane sketch is
 // independent of camera-facing scene data.
 export function getStableOffsetPlaneData(
@@ -3360,7 +3204,7 @@ export function getStableOffsetPlaneData(
     sketchBlock?: Extract<Artifact, { type: 'sketchBlock' }>
   }
 ): Error | false | OffsetPlane {
-  if (artifact?.type !== 'plane') {
+  if (artifact?.type !== 'plane' && artifact?.type !== 'planeOfFace') {
     return false
   }
 
@@ -3462,29 +3306,6 @@ export async function getOffsetSketchPlaneData(
   }
 }
 
-export async function selectOffsetSketchPlane(
-  artifact: Artifact | undefined,
-  systemDeps: {
-    sceneInfra: SceneInfra
-    sceneEntitiesManager: SceneEntities
-  }
-): Promise<Error | boolean> {
-  const { sceneInfra } = systemDeps
-  const result = await getOffsetSketchPlaneData(artifact, systemDeps)
-  if (isErr(result) || result === false) return result
-
-  try {
-    sceneInfra.modelingSend({
-      type: 'Select sketch plane',
-      data: result,
-    })
-  } catch (err) {
-    console.error(err)
-    return false
-  }
-  return true
-}
-
 function getSweepForFace(
   faceId: ArtifactId,
   artifactGraph: ArtifactGraph,
@@ -3546,20 +3367,14 @@ export async function selectionBodyFace(
   }
 ): Promise<ExtrudeFacePlane | undefined> {
   const { sceneInfra } = systemDeps
-  const defaultSketchPlaneSelected = selectDefaultSketchPlane(
-    planeOrFaceId,
-    systemDeps
-  )
-  if (!isErr(defaultSketchPlaneSelected) && defaultSketchPlaneSelected) {
+  const defaultPlaneData = getDefaultSketchPlaneData(planeOrFaceId, systemDeps)
+  if (!isErr(defaultPlaneData) && defaultPlaneData) {
     return
   }
 
   const artifact = artifactGraph.get(planeOrFaceId)
-  const offsetPlaneSelected = await selectOffsetSketchPlane(
-    artifact,
-    systemDeps
-  )
-  if (!isErr(offsetPlaneSelected) && offsetPlaneSelected) {
+  const offsetPlaneData = await getOffsetSketchPlaneData(artifact, systemDeps)
+  if (!isErr(offsetPlaneData) && offsetPlaneData) {
     return
   }
 

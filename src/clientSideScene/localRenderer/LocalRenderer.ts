@@ -28,6 +28,7 @@ import {
   projectEntityPoint,
 } from '@src/clientSideScene/localRenderer/projectEntityPoint'
 import {
+  EDGE_COLOR,
   EdgeRenderer,
   getBodyEdges,
   getSketchLineColor,
@@ -39,6 +40,7 @@ import { EnvMapLoader } from '@src/clientSideScene/localRenderer/EnvMapLoader'
 import { IntegerIdPicker } from '@src/clientSideScene/localRenderer/IntegerIdPicker'
 import { HDR_ENV_MAP_URL } from '@src/clientSideScene/localRenderer/maps'
 import { SelectionHighlightRenderer } from '@src/clientSideScene/localRenderer/SelectionHighlightRenderer'
+import { MbdRenderer } from '@src/clientSideScene/localRenderer/mbd/MbdRenderer'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import {
   SceneExecutionEvents,
@@ -48,7 +50,11 @@ import { artifactToEntityRef } from '@src/lang/queryAst'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 import { DprDetector } from '@src/lib/DprDetector'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
-import { type ResolvedTheme, getThemeBackgroundColor } from '@src/lib/theme'
+import {
+  type ResolvedTheme,
+  Themes,
+  getThemeBackgroundColor,
+} from '@src/lib/theme'
 import { isModelingResponse } from '@src/lib/kcSdkGuards'
 import { reportRejection, trap } from '@src/lib/trap'
 import { isArray, isNonNullable, uuidv4 } from '@src/lib/utils'
@@ -111,7 +117,17 @@ import type {
   KITTYCAD_GLTF_BREP,
 } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 
+import {
+  PHOSPHOR_EDGE_COLOR,
+  RETRO_CAD_EDGE_COLOR,
+  modelStyleOutput,
+  phosphorOutput,
+} from '@src/clientSideScene/localRenderer/viewportStyles'
+import type { ViewportRendering } from '@src/lib/settings/viewportRendering'
+
 const ENGINE_MILLIMETERS_TO_GLTF_METERS = 1 / 1000
+// About how many Retro CAD grid cells span the model's largest dimension.
+const RETRO_CAD_GRID_CELLS = 32
 
 const MODEL_LOAD_ERROR_TOAST_ID = 'local-renderer-model-load-error'
 
@@ -215,11 +231,13 @@ type GpuResources = {
   planeRenderer: PlaneRenderer
   integerIdPicker: IntegerIdPicker
   selectionHighlightRenderer: SelectionHighlightRenderer
+  mbdRenderer: MbdRenderer
 }
 /** What LocalWebGPUScene last passed in, through the constructor or a setter. */
 type RendererSettings = {
   theme: ResolvedTheme
   enableSSAO: boolean
+  viewportRendering: ViewportRendering
   shouldHighlightEdges: boolean
   fixedSizeGrid: boolean
   pickingEnabled: boolean
@@ -240,6 +258,7 @@ type CameraFraming =
 export interface LocalRendererProps {
   theme: ResolvedTheme
   enableSSAO: boolean
+  viewportRendering: ViewportRendering
   shouldHighlightEdges: boolean
   fixedSizeGrid: boolean
   backfaceColor: string
@@ -271,6 +290,14 @@ export class LocalRenderer {
   // In renderGroup, which is updated in every render: three.js skips unchanged
   // meshes, so they would miss a new color.
   private readonly backfaceColor = uniform(new Color()).setGroup(renderGroup)
+  // Shared by all model materials, so a new model size doesn't rebuild their
+  // shaders. In renderGroup for the same reason as backfaceColor.
+  private readonly retroCadGridSpacing = uniform(0.01).setGroup(renderGroup)
+  private phosphorPipeline: {
+    camera: PerspectiveCamera | OrthographicCamera
+    pipeline: RenderPipeline
+    scenePass: PassNode
+  } | null = null
   /** Bumped when an execution starts. Async work started before it is stale. */
   private executionVersion = 0
   /** The execution whose model has settled; see settle(). */
@@ -278,6 +305,7 @@ export class LocalRenderer {
   private initializationFailed = false
   /** The engine scene generation of the model on screen, once it has loaded. */
   private loadedSceneGeneration: number | null = null
+  private modelLoad: Promise<void> | undefined
   private cameraFraming: CameraFraming = {
     phase: 'initial-load',
     reset: 'host-policy',
@@ -317,6 +345,7 @@ export class LocalRenderer {
     this.settings = {
       theme: props.theme,
       enableSSAO: props.enableSSAO,
+      viewportRendering: props.viewportRendering,
       shouldHighlightEdges: props.shouldHighlightEdges,
       fixedSizeGrid: props.fixedSizeGrid,
       pickingEnabled: false,
@@ -325,8 +354,12 @@ export class LocalRenderer {
     this.onModelLoadSettled = props.onModelLoadSettled
     this.onRendererFailed = props.onRendererFailed
     this.backfaceColor.value.set(props.backfaceColor)
-    const backfacePlugin = backfaceColorPlugin(this.backfaceColor)
-    this.gltfLoader.register(() => backfacePlugin)
+    const materialPlugin = modelMaterialPlugin(this.backfaceColor, {
+      current: () => this.settings.viewportRendering,
+      output: (style, lit) =>
+        modelStyleOutput(style, this.retroCadGridSpacing, lit),
+    })
+    this.gltfLoader.register(() => materialPlugin)
     this.gltfLoader.register(sharedMaterialsPlugin)
 
     this.container.style.opacity = '0'
@@ -346,6 +379,7 @@ export class LocalRenderer {
           // A new execution invalidates exports, GLB parses, picks and engine
           // queries still in flight.
           this.executionVersion += 1
+          this.modelLoad = undefined
           this.clearHover()
         }
       }),
@@ -389,6 +423,14 @@ export class LocalRenderer {
 
   private getSelectedTargets() {
     return this.selectedEntityIds
+      .flatMap((id) => {
+        const artifact = this.host.artifacts().get(id)
+        return artifact?.type === 'sweep' &&
+          !this.bodyFacesById.has(id) &&
+          !this.targetsByEntityId.has(id)
+          ? artifact.surfaceIds
+          : id
+      })
       .flatMap(
         (id) =>
           this.bodyFacesById.get(id) ??
@@ -405,6 +447,10 @@ export class LocalRenderer {
 
   private updateSelection() {
     this.gpu?.selectionHighlightRenderer.setSelection(this.getSelectedTargets())
+    // Annotations are recoloured in the base scene rather than overlaid.
+    if (this.gpu?.mbdRenderer.setSelected(this.selectedEntityIds)) {
+      this.invalidateBaseRender()
+    }
     this.scheduleRender()
   }
 
@@ -412,6 +458,9 @@ export class LocalRenderer {
     this.hoverRequestVersion++
     this.hoveredTarget = null
     this.gpu?.selectionHighlightRenderer.setHover([])
+    if (this.gpu?.mbdRenderer.setHovered(null)) {
+      this.invalidateBaseRender()
+    }
     this.scheduleRender()
   }
 
@@ -419,7 +468,8 @@ export class LocalRenderer {
   // body with a body filter, otherwise all the meshes of its face, or just the
   // target for edges.
   private getHoverTargets(target: Mesh | null, filter: readonly EntityType[]) {
-    if (!target) {
+    // An annotation is recoloured by MbdRenderer instead.
+    if (!target || annotationIdOf(target)) {
       return []
     }
     const planeTargets = this.getPlaneTargets(target.name)
@@ -475,7 +525,7 @@ export class LocalRenderer {
     const filter = this.host.selectionFilter.peek()
     const isSelectable = (target: Mesh) => this.isSelectable(target, filter)
     gpu.integerIdPicker.setTargets(
-      targets.filter(isSelectable),
+      [...targets, ...gpu.mbdRenderer.getPickTargets()].filter(isSelectable),
       // Batched faces block picks behind them on their own.
       LOCAL_WEBGPU_BATCH_FACES ? null : this.currentModel,
       filter.includes('edge')
@@ -508,6 +558,10 @@ export class LocalRenderer {
   // Decides if the target can be selected by the currently set filter.
   // Edges and sketch lines are handled in rebuildSelectionTargets.
   private isSelectable(target: Mesh, filter: readonly EntityType[]) {
+    if (annotationIdOf(target)) {
+      // Like the object filter of named views, which lists annotations.
+      return filter.includes('object') || filter.includes('annotation')
+    }
     if (this.gpu?.planeRenderer.planes.has(target.name)) {
       // Only "object" filter allows planes ("All", "Faces" and ['object'] but not "Edges" or "Bodies")
       return filter.includes('object')
@@ -652,7 +706,9 @@ export class LocalRenderer {
       )
         return {}
       const target = result?.target ?? null
+      const annotationId = annotationIdOf(target)
       const entityId =
+        annotationId ||
         (typeof target?.userData.edgeUuid === 'string' &&
           target.userData.edgeUuid) ||
         (typeof target?.userData.faceUuid === 'string' &&
@@ -666,6 +722,9 @@ export class LocalRenderer {
           this.gpu?.selectionHighlightRenderer.setHover(
             this.getHoverTargets(target, filter)
           )
+          if (this.gpu?.mbdRenderer.setHovered(annotationId ?? null)) {
+            this.invalidateBaseRender()
+          }
           this.scheduleRender()
         }
         return {
@@ -675,10 +734,13 @@ export class LocalRenderer {
           },
         }
       }
-      let reference: EntityReference | undefined = entityId
-        ? ((await this.getEngineEntityReference(entityId)) ??
-          this.getLocalEntityReference(entityId))
-        : undefined
+      // The artifact graph already has an annotation's reference.
+      let reference: EntityReference | undefined = annotationId
+        ? { type: 'annotation', annotation_id: annotationId }
+        : entityId
+          ? ((await this.getEngineEntityReference(entityId)) ??
+            this.getLocalEntityReference(entityId))
+          : undefined
       if (
         executionVersion !== this.executionVersion ||
         filter !== this.host.selectionFilter.peek()
@@ -750,7 +812,67 @@ export class LocalRenderer {
   }
 
   private get backgroundColor() {
-    return getThemeBackgroundColor(this.settings.theme)
+    return this.settings.viewportRendering === 'default'
+      ? getThemeBackgroundColor(this.settings.theme)
+      : 'rgb(0, 0, 0)'
+  }
+
+  /** Retro CAD and Phosphor always draw on black, so they use the dark theme's foregrounds. */
+  private get viewportTheme(): ResolvedTheme {
+    return this.settings.viewportRendering === 'default'
+      ? this.settings.theme
+      : Themes.Dark
+  }
+
+  private applyTheme() {
+    const theme = this.viewportTheme
+    this.gpu?.selectionHighlightRenderer.setBackgroundColor(
+      this.backgroundColor
+    )
+    this.gpu?.planeRenderer.setTheme(theme)
+    this.gpu?.sketchLineRenderer.setColor(getSketchLineColor(theme))
+    this.gpu?.mbdRenderer.setTheme(theme)
+  }
+
+  /**
+   * Model materials compile the style into their shaders, so they need new
+   * ones. Every model material that is drawn is in the scene.
+   */
+  private rebuildModelShaders() {
+    this.gpu?.scene.traverse((object) => {
+      const { material } = object as Mesh
+      if (material instanceof ModelMaterial) {
+        material.needsUpdate = true
+      }
+    })
+  }
+
+  // Edges always show in the stylized modes, which draw them in their own color.
+  private applyEdgeStyle() {
+    const { viewportRendering, shouldHighlightEdges } = this.settings
+    const edgeRenderer = this.gpu?.edgeRenderer
+    if (!edgeRenderer) return
+    edgeRenderer.setVisible(
+      shouldHighlightEdges || viewportRendering !== 'default'
+    )
+    edgeRenderer.setColor(
+      viewportRendering === 'retrocad'
+        ? RETRO_CAD_EDGE_COLOR
+        : viewportRendering === 'phosphor'
+          ? PHOSPHOR_EDGE_COLOR
+          : EDGE_COLOR
+    )
+  }
+
+  setViewportRendering(viewportRendering: ViewportRendering) {
+    if (this.settings.viewportRendering === viewportRendering) return
+    this.settings.viewportRendering = viewportRendering
+    this.rebuildModelShaders()
+    this.applyTheme()
+    this.applyEdgeStyle()
+    this.disposeAmbientOcclusionPipeline()
+    this.disposePhosphorPipeline()
+    this.invalidateBaseRender()
   }
 
   /**
@@ -768,11 +890,7 @@ export class LocalRenderer {
   setTheme(theme: ResolvedTheme) {
     if (this.settings.theme === theme) return
     this.settings.theme = theme
-    this.gpu?.selectionHighlightRenderer.setBackgroundColor(
-      this.backgroundColor
-    )
-    this.gpu?.planeRenderer.setTheme(theme)
-    this.gpu?.sketchLineRenderer.setColor(getSketchLineColor(theme))
+    this.applyTheme()
     this.invalidateBaseRender()
   }
 
@@ -795,7 +913,7 @@ export class LocalRenderer {
     }
 
     this.settings.shouldHighlightEdges = shouldHighlightEdges
-    this.gpu?.edgeRenderer.setVisible(shouldHighlightEdges)
+    this.applyEdgeStyle()
     this.gpu?.integerIdPicker.setEdgesVisible(shouldHighlightEdges)
     this.invalidateBaseRender()
   }
@@ -823,6 +941,7 @@ export class LocalRenderer {
       this.animationFrameId = -1
     }
     this.disposeAmbientOcclusionPipeline()
+    this.disposePhosphorPipeline()
     const { gpu } = this
     this.gpu = null
     if (gpu) {
@@ -831,6 +950,7 @@ export class LocalRenderer {
       gpu.sketchLineRenderer.dispose()
       gpu.integerIdPicker.dispose()
       gpu.selectionHighlightRenderer.dispose()
+      gpu.mbdRenderer.dispose()
       gpu.envMapLoader.dispose()
       gpu.renderer.domElement.remove()
       // The renderer frees its resources asynchronously, so the device has to outlive that.
@@ -976,6 +1096,12 @@ export class LocalRenderer {
     }
   }
 
+  private disposePhosphorPipeline() {
+    this.phosphorPipeline?.pipeline.dispose()
+    this.phosphorPipeline?.scenePass.dispose()
+    this.phosphorPipeline = null
+  }
+
   private disposeAmbientOcclusionPipeline() {
     this.ambientOcclusionPipeline?.pipeline.dispose()
     this.ambientOcclusionPipeline?.scenePass.dispose()
@@ -999,6 +1125,7 @@ export class LocalRenderer {
     // Local geometry is expressed in meters. Keep the sampling radius
     // proportional to the part instead of GTAO's room-scale default.
     this.ambientOcclusionRadius = Math.max(modelScale * 0.5, 0.00001)
+    this.retroCadGridSpacing.value = niceStep(modelScale / RETRO_CAD_GRID_CELLS)
     if (this.ambientOcclusionPipeline) {
       this.configureAmbientOcclusion(
         this.ambientOcclusionPipeline.aoPass,
@@ -1007,15 +1134,28 @@ export class LocalRenderer {
     }
   }
 
+  // Before drawing or picking.
   private prepareDepth() {
+    const { camera, gpu } = this
+    if (camera && gpu) {
+      // Before the depth range is fitted, which includes the annotations
+      // where they are drawn. The shared camera, because fitting an
+      // orthographic depth range moves this one.
+      const controls = this.host.sceneInfra.camControls
+      gpu.mbdRenderer.updateView(
+        camera,
+        controls.camera.position.distanceTo(controls.target)
+      )
+    }
     if (!this.depthDirty) return
     this.depthDirty = false
-    const { camera, gpu } = this
     if (!gpu || !(camera instanceof OrthographicCamera)) return
     const depthBounds = this.modelBounds.clone()
     // Reference planes change size with zoom. Include their actual drawn
     // bounds (and labels), while keeping model bounds cached across frames.
     depthBounds.union(gpu.planeRenderer.getDrawnBounds())
+    // Annotations can sit well outside the model.
+    depthBounds.union(gpu.mbdRenderer.getBounds())
     fitOrthographicDepthRange(camera, depthBounds)
     gpu.integerIdPicker.invalidate()
   }
@@ -1063,7 +1203,22 @@ export class LocalRenderer {
       // private renderer._nodes which felt wrong to call.
       // Simplest solution: draw thumbnails without SSAO. If this becomes a problem
       // revisit the above options.
-      if (!this.settings.enableSSAO || size) {
+      const { viewportRendering } = this.settings
+      if (viewportRendering === 'phosphor' && !size) {
+        if (this.phosphorPipeline?.camera !== camera) {
+          this.disposePhosphorPipeline()
+          const scenePass = pass(scene, camera)
+          const pipeline = new RenderPipeline(renderer)
+          pipeline.outputColorTransform = false
+          pipeline.outputNode = phosphorOutput(scenePass.getTextureNode())
+          this.phosphorPipeline = { camera, pipeline, scenePass }
+        }
+        this.phosphorPipeline.pipeline.render()
+      } else if (
+        !this.settings.enableSSAO ||
+        size ||
+        viewportRendering !== 'default'
+      ) {
         renderer.render(scene, camera)
       } else {
         if (this.ambientOcclusionPipeline?.camera !== camera) {
@@ -1369,6 +1524,12 @@ export class LocalRenderer {
     for (const target of this.getSelectedTargets()) {
       bounds.union(new Box3().setFromObject(target))
     }
+    const annotationBounds = this.gpu?.mbdRenderer.getSelectionBounds(
+      this.selectedEntityIds
+    )
+    if (annotationBounds) {
+      bounds.union(annotationBounds)
+    }
     return bounds.isEmpty() ? undefined : gltfToEngineBounds(bounds)
   }
 
@@ -1380,6 +1541,7 @@ export class LocalRenderer {
     this.bodyFacesById.clear()
     gpu?.integerIdPicker.clearModel()
     gpu?.selectionHighlightRenderer.clearModel()
+    gpu?.mbdRenderer.clear()
     if (this.currentModel) {
       gpu?.scene.remove(this.currentModel)
       if (this.drawnModel) {
@@ -1518,12 +1680,16 @@ export class LocalRenderer {
       return
     }
 
-    const { theme, shouldHighlightEdges } = this.settings
+    const { shouldHighlightEdges } = this.settings
+    const theme = this.viewportTheme
     // Keep reference planes separate from the GLB and its fit-to-model bounds.
     const planeRenderer = new PlaneRenderer(theme)
     planeRenderer.addTo(scene)
     const integerIdPicker = new IntegerIdPicker(renderer)
     integerIdPicker.setEdgesVisible(shouldHighlightEdges)
+    // Outside the GLB's scene, so annotations don't affect picking or model bounds.
+    const mbdRenderer = new MbdRenderer(theme)
+    mbdRenderer.addTo(scene)
     this.gpu = {
       renderer,
       device: device ?? null,
@@ -1541,7 +1707,10 @@ export class LocalRenderer {
         renderer,
         this.backgroundColor
       ),
+      mbdRenderer,
     }
+
+    this.applyEdgeStyle()
 
     // updateLocalCamera() below matches this to the shared camera.
     this.camera = new PerspectiveCamera()
@@ -1602,7 +1771,7 @@ export class LocalRenderer {
       host.currentSceneGeneration() !== null &&
       !host.hasErrors()
     ) {
-      void this.refreshModel().catch(reportRejection)
+      this.modelLoad = this.refreshModel().catch(reportRejection)
     } else if (!host.executing.peek()) {
       this.settle()
     }
@@ -1632,8 +1801,13 @@ export class LocalRenderer {
 
     // Before initialization finishes, initialize() loads the completed scene.
     if (this.gpu) {
-      void this.refreshModel().catch(reportRejection)
+      this.modelLoad = this.refreshModel().catch(reportRejection)
     }
+  }
+
+  /** The model load started by the latest completed execution, if any. */
+  get modelLoadSettled() {
+    return this.modelLoad
   }
 
   private async refreshModel() {
@@ -1653,7 +1827,10 @@ export class LocalRenderer {
     if (this.host.artifacts().size === 0) {
       this.clearModel()
       this.rebuildSelectionTargets()
-      await this.settleModelLoad(sceneGeneration, isCurrent)
+      const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
+      if (isCurrent()) {
+        this.settle(framed)
+      }
       return
     }
     this.rebuildSelectionTargets()
@@ -1728,6 +1905,8 @@ export class LocalRenderer {
         // The scene doesn't update matrices in each frame. The model never moves.
         drawnModel.updateMatrixWorld(true)
       }
+      // When a new GLB is accepted: build the face lookup from the B-rep.
+      gpu?.mbdRenderer.setGeometry(gltf)
 
       this.rebuildSelectionTargets()
       const bounds = new Box3().setFromObject(gltf.scene)
@@ -1739,7 +1918,30 @@ export class LocalRenderer {
       this.updateAmbientOcclusionScale(bounds)
       this.invalidateBaseRender()
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
-      await this.settleModelLoad(sceneGeneration, isCurrent)
+      const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
+      if (!isCurrent()) return
+      const model = gltf.scene
+      // Read the annotations, find their anchors in that lookup, lay them out
+      // and build the meshes. Awaited so the project thumbnail includes them.
+      await gpu?.mbdRenderer.update(
+        this.host.artifacts(),
+        this.host.defaultView()
+      )
+      // The annotations' label rectangles are pick targets. A cache hit since
+      // this load started keeps the model, so check the model instead of the
+      // execution.
+      if (
+        !this.disposed &&
+        this.currentModel === model &&
+        gpu?.mbdRenderer.getPickTargets().length
+      ) {
+        this.rebuildSelectionTargets()
+        this.invalidateBaseRender()
+      }
+      // A newer execution settles its own load.
+      if (isCurrent()) {
+        this.settle(framed)
+      }
     } catch (error) {
       if (isCurrent()) this.handleModelLoadError(error)
     }
@@ -1756,7 +1958,9 @@ export class LocalRenderer {
     this.settle()
   }
 
-  private async settleModelLoad(
+  // Frames the camera and marks the scene as loaded. Returns whether the
+  // camera was framed, which the caller reports once the model is ready.
+  private async frameLoadedModel(
     sceneGeneration: number | null,
     isCurrent: () => boolean
   ) {
@@ -1767,9 +1971,10 @@ export class LocalRenderer {
       reportRejection(error)
       framed = false
     }
-    if (!isCurrent()) return
-    this.loadedSceneGeneration = sceneGeneration
-    this.settle(framed)
+    if (isCurrent()) {
+      this.loadedSceneGeneration = sceneGeneration
+    }
+    return framed
   }
 
   /**
@@ -1806,14 +2011,19 @@ export class LocalRenderer {
 
 // The glTF materials are single-sided, but the engine draws the backs of faces
 // in the backface color, which shows on open surfaces.
-// This makes GLTFLoader build double-sided materials.
-function backfaceColorPlugin(backfaceColor: Node<'color'>): GLTFLoaderPlugin {
+// This makes GLTFLoader build double-sided materials. It also gives them the
+// rendering style.
+function modelMaterialPlugin(
+  backfaceColor: Node<'color'>,
+  style: ModelStyle
+): GLTFLoaderPlugin {
   return {
-    name: 'zoo_backface_color',
+    name: 'zoo_model_material',
     getMaterialType: () => ModelMaterial,
     extendMaterialParams: (_materialIndex, params) => {
       params.side = DoubleSide
       params.backfaceColor = backfaceColor
+      params.style = style
       return null
     },
   }
@@ -1837,8 +2047,17 @@ function sharedMaterialsPlugin(parser: GLTFParser): GLTFLoaderPlugin {
   }
 }
 
+/** The rendering style of model materials, shared by all of them. */
+type ModelStyle = {
+  /** The current style, read when a material's shader is built. */
+  current: () => ViewportRendering
+  /** Turns a material's lit color into the given style's color. */
+  output: (style: ViewportRendering, lit: Node<'vec4'>) => Node<'vec4'>
+}
+
 type ModelMaterialParameters = MeshStandardNodeMaterialParameters & {
   backfaceColor?: Node<'color'> | null
+  style?: ModelStyle | null
 }
 
 class ModelMaterial extends MeshStandardNodeMaterial {
@@ -1846,15 +2065,20 @@ class ModelMaterial extends MeshStandardNodeMaterial {
   // updates all its meshes in every frame, even if they haven't changed. That is
   // slow on models with thousands of faces. Its check loops over the material's
   // properties with for...in, which skips # fields but not TypeScript "private"
-  // ones, so the backface color node is using # instead of private.
+  // ones, so the backface color node uses # instead of private. For the same
+  // reason the style is applied in setupOutput() rather than set as outputNode:
+  // three.js checks the material's properties while the shader is built.
   #backfaceColor: Node<'color'> | null
+  #style: ModelStyle | null
 
   constructor({
     backfaceColor = null,
+    style = null,
     ...parameters
   }: ModelMaterialParameters = {}) {
     super(parameters)
     this.#backfaceColor = backfaceColor
+    this.#style = style
   }
 
   // Part of the shader cache key, so it has to differ from the base class.
@@ -1862,10 +2086,26 @@ class ModelMaterial extends MeshStandardNodeMaterial {
     return 'ModelMaterial'
   }
 
+  // Each style is compiled into its own shader, so the default style's shader
+  // has none of the others' work. three.js reads this key again only after
+  // needsUpdate, which rebuildModelShaders() sets when the style changes.
+  customProgramCacheKey() {
+    return `${super.customProgramCacheKey()}:${this.#style?.current() ?? ''}`
+  }
+
   copy(source: this) {
     super.copy(source)
     this.#backfaceColor = source.#backfaceColor
+    this.#style = source.#style
     return this
+  }
+
+  setupOutput(builder: NodeBuilder, outputNode: Node<'vec4'>) {
+    const style = this.#style
+    return super.setupOutput(
+      builder,
+      style ? style.output(style.current(), outputNode) : outputNode
+    )
   }
 
   setupDiffuseColor(builder: NodeBuilder) {
@@ -1876,6 +2116,15 @@ class ModelMaterial extends MeshStandardNodeMaterial {
       )
     }
   }
+}
+
+/** Rounds up to 1, 2 or 5 times a power of ten, like ruler markings. */
+function niceStep(value: number) {
+  const magnitude = 10 ** Math.floor(Math.log10(value))
+  const fraction = value / magnitude
+  return (
+    (fraction <= 1 ? 1 : fraction <= 2 ? 2 : fraction <= 5 ? 5 : 10) * magnitude
+  )
 }
 
 function disposeObject3D(root: Object3D) {
@@ -1928,6 +2177,12 @@ function fillEmptyBrepArrays(gltf: KITTYCAD_GLTF) {
     curves3D: [],
     ...brep,
   }
+}
+
+// Label rectangles carry their annotation's ID.
+function annotationIdOf(target: Mesh | null) {
+  const id = target?.userData.annotationId
+  return typeof id === 'string' ? id : undefined
 }
 
 /** Attach B-rep face IDs to the corresponding glTF primitive meshes. */

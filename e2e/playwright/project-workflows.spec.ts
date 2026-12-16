@@ -114,7 +114,7 @@ for (const localRenderer of [false, true]) {
   test(
     `frames the thumbnail after reopening with ${localRenderer ? 'local rendering' : 'streaming'}`,
     {
-      tag: ['@web', localRenderer ? '@localRenderer' : '@streamRenderer'],
+      tag: localRenderer ? '@web' : ['@web', '@streamRenderer'],
     },
     async ({ page, context }, testInfo) => {
       const storage = await prepareStorage('cloud', page, context, testInfo, {

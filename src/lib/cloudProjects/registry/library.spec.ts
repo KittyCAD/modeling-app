@@ -16,7 +16,7 @@ import {
 import {
   authService,
   type AuthRegistryService,
-} from '@src/registry/contracts/auth'
+} from '@src/lib/auth/registry/contract'
 import {
   cloudStorageService,
   type CloudStorageService,
@@ -34,7 +34,8 @@ import cloudProjects from '@src/lib/cloudProjects/registry/library'
 import { afterEach, expect, it, vi } from 'vitest'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { createElement } from 'react'
-import { SaveStatusHeaderItem } from '@src/components/SaveStatusHeaderItem'
+import saveStatus from '@src/lib/projectSession/registry/saveStatus'
+import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
 import {
   projectSession,
   type ProjectSessionService,
@@ -71,7 +72,7 @@ afterEach(async () => {
   clearSessionExpiredNotice()
 })
 
-it.each(['success', 'failure'] as const)(
+it.each(['success', 'failure', 'superseded success'] as const)(
   'edits populated libraries and keeps Delete visible after project list %s',
   async (initialListing) => {
     let deleted = false
@@ -123,6 +124,8 @@ it.each(['success', 'failure'] as const)(
     const listing = Promise.withResolvers<RemoteProjectSummary[]>()
     const projects = signal<RemoteProjectSummary[]>([])
     const projectsLoading = signal(false)
+    const projectListStatus =
+      signal<CloudStorageService['projectListStatus']['value']>('unloaded')
     const listProjects = vi
       .fn()
       .mockImplementationOnce(() => {
@@ -131,7 +134,10 @@ it.each(['success', 'failure'] as const)(
           projectsLoading.value = false
         })
       })
-      .mockResolvedValue([])
+      .mockImplementation(async () => {
+        projectListStatus.value = 'loaded'
+        return []
+      })
     const navigate = vi.fn()
     const commandBar = createActor(commandBarMachine, {
       input: {
@@ -169,6 +175,7 @@ it.each(['success', 'failure'] as const)(
       provide(cloudStorageService, {
         projects,
         projectsLoading,
+        projectListStatus,
         listProjects,
         thumbnails: signal(new Map()),
         root: '/__zoo_cloud__',
@@ -219,15 +226,18 @@ it.each(['success', 'failure'] as const)(
     openMenu()
     await expectDisabledDelete('Wait for cloud projects to finish loading.')
     await act(async () => {
-      if (initialListing === 'success') listing.resolve([])
-      else listing.reject(new Error('Project list failed'))
+      projectListStatus.value =
+        initialListing === 'success' ? 'loaded' : 'failed'
+      if (initialListing === 'failure')
+        listing.reject(new Error('Project list failed'))
+      else listing.resolve([])
       await listing.promise.catch(() => undefined)
     })
     const command = () =>
       registry!
         .get(commandsFacet)
         .find((command) => command.name === DELETE_CLOUD_LIBRARY_COMMAND)!
-    if (initialListing === 'failure') {
+    if (initialListing !== 'success') {
       expect(command().disabled).toBe(true)
       await expectDisabledDelete(
         'Refresh Cloud Libraries on Home to check whether this library is empty.'
@@ -482,6 +492,7 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
   registry = new Registry()
   await registry.configure([
     cloudProjects,
+    saveStatus,
     provide(projectSession, {
       project: signal({
         path: '/__zoo_cloud__/model',
@@ -514,6 +525,8 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
     } as unknown as RuntimeRegistryService),
     provide(cloudStorageService, {
       projects,
+      projectListStatus: signal('loaded'),
+      projectsLoading: signal(false),
       thumbnails: signal(new Map()),
       root: '/__zoo_cloud__',
       idFor: () => 'model',
@@ -587,9 +600,8 @@ it('discovers paged libraries, groups read-only projects, and drops an old accou
       'cloneProjectFrom'
     )?.canCloneProject?.({ library: dataset, project: entries[0] })
   ).toBe(true)
-  const view = render(
-    createElement(SaveStatusHeaderItem, { app: { registry } })
-  )
+  const [{ Component }] = registry.get(appHeaderStartItemsFacet)
+  const view = render(createElement(Component, { className: '' }))
   fireEvent.click(
     screen.getByRole('button', { name: 'Create an editable copy' })
   )

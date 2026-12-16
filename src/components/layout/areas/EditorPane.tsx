@@ -297,7 +297,7 @@ function TextFileEditor({
   if (activeTextFile.status === 'loading') {
     return null
   }
-  if (activeTextFile.status === 'error') {
+  if (activeTextFile.status !== 'ready') {
     const currentProject = project?.projectIORefSignal.value
     const currentFile = project?.executingFileEntry.value
     const wasmPromise = registry.observe(wasmPromiseFacet).value
@@ -313,13 +313,10 @@ function TextFileEditor({
       ])
     return (
       <div className="h-full p-3 text-sm">
-        <p className="text-destroy-80">
-          Failed to open {activeTextFile.name}: {activeTextFile.error}
-        </p>
-        {canImport && (
+        {canImport ? (
           <ActionButton
             Element="button"
-            className="mt-3 py-2"
+            className="py-2"
             tabIndex={0}
             onClick={() => {
               commands.send({
@@ -339,6 +336,15 @@ function TextFileEditor({
           >
             Import in current file
           </ActionButton>
+        ) : activeTextFile.status === 'error' ? (
+          <p className="text-destroy-80">
+            Failed to open {activeTextFile.name}: {activeTextFile.error}
+          </p>
+        ) : (
+          <p className="text-2">
+            This file is too large to show in the editor. Try asking Zookeeper
+            to read it.
+          </p>
         )}
       </div>
     )
@@ -452,24 +458,29 @@ const KclEditorKclMenu = () => {
           </button>
         </Menu.Item>
       )}
-      <Menu.Item>
-        <a
-          className={styles.button}
-          href={withSiteBaseURL('/docs/kcl-lang')}
-          target="_blank"
-          rel="noopener noreferrer"
-          onClick={openExternalBrowserIfDesktop()}
-        >
-          <span>Read the KCL docs</span>
-          <small>
-            zoo.dev
-            <CustomIcon
-              name="link"
-              className="inline-block ml-1 text-align-top w-3 h-3 text-chalkboard-70 dark:text-chalkboard-40"
-            />
-          </small>
-        </a>
-      </Menu.Item>
+      {[
+        { label: 'Read the KCL docs', path: '/docs/kcl-lang' },
+        { label: 'Read the KCL Book', path: '/docs/kcl-book/intro.html' },
+      ].map(({ label, path }) => (
+        <Menu.Item key={path}>
+          <a
+            className={styles.button}
+            href={withSiteBaseURL(path)}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={openExternalBrowserIfDesktop()}
+          >
+            <span>{label}</span>
+            <small>
+              zoo.dev
+              <CustomIcon
+                name="link"
+                className="inline-block ml-1 text-align-top w-3 h-3 text-chalkboard-70 dark:text-chalkboard-40"
+              />
+            </small>
+          </a>
+        </Menu.Item>
+      ))}
       <Menu.Item>
         <button
           type="button"

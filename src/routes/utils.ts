@@ -22,8 +22,21 @@ export function generateSignInUrl(callbackUrl?: string) {
           isDesktop()
         ).replace(IMMEDIATE_SIGN_IN_IF_NECESSARY_QUERY_PARAM, '')
       : ''
+  const pendingCallback =
+    typeof window !== 'undefined' && window.location.pathname === PATHS.SIGN_IN
+      ? URL.parse(
+          new URLSearchParams(window.location.search).get('callbackUrl') ?? ''
+        )
+      : null
+  const localCallback =
+    pendingCallback &&
+    pendingCallback.origin === window.location.origin &&
+    pendingCallback.protocol === window.location.protocol
+      ? pendingCallback.href
+      : undefined
   const finalURL =
     callbackUrl ??
+    localCallback ??
     (typeof window !== 'undefined' &&
       (window.location.origin + encodeURIComponent(queryParamsNext)).replace(
         '?&',

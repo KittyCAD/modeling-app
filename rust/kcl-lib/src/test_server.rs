@@ -9,7 +9,6 @@ use serde::Deserialize;
 use crate::ConnectionError;
 use crate::ExecError;
 use crate::ExecOutcome;
-use crate::KclError;
 use crate::KclErrorWithOutputs;
 use crate::Program;
 use crate::engine::new_zoo_client;
@@ -175,7 +174,7 @@ async fn execute_export_and_render_locally(
             contents: vec![],
         })
         .into();
-    let image = glb_render::render(&glb.bytes)
+    let image = cpu_renderer::render(&glb.bytes, cpu_renderer::ImageOptions::default())
         .map_err(|e| ExecErrorWithState::new(ExecError::BadExport(e), exec_state.clone(), None))?;
 
     let snap_3d = Snapshot3d { image, glb };
@@ -382,7 +381,7 @@ async fn do_execute(
     for issue in exec_state.issues() {
         if issue.severity.is_err() {
             return Err(ExecErrorWithState::new(
-                KclErrorWithOutputs::no_outputs(KclError::new_semantic(issue.clone().into())).into(),
+                exec_state.error_from_issue(issue).into(),
                 exec_state.clone(),
                 None,
             ));
@@ -477,7 +476,7 @@ pub async fn execute_and_export_step(
     for issue in exec_state.issues() {
         if issue.severity.is_err() {
             return Err(ExecErrorWithState::new(
-                KclErrorWithOutputs::no_outputs(KclError::new_semantic(issue.clone().into())).into(),
+                exec_state.error_from_issue(issue).into(),
                 exec_state.clone(),
                 None,
             ));

@@ -89,6 +89,7 @@ function createLocalPresentation({
       sceneInfra,
       settingsActor: settings.actor,
       artifacts: () => model.state.peek().artifactGraph,
+      defaultView: () => model.state.peek().namedViews?.batch.defaultView ?? {},
       defaultPlanes: () => model.state.peek().defaultPlanes,
       hasErrors: () => model.failed.peek(),
       exportModel: model.exportModel,
@@ -179,14 +180,11 @@ export function createSceneViewport(
   let appliedAppearance: SceneAppearancePreferences | undefined
   const applyOverlayTheme = () => {
     const appearance = preferences.appearance.peek()
-    const previousTheme = sceneInfra.theme
     applySceneOverlayTheme(
       sceneInfra,
       appearance.theme,
-      appearance.viewportRendering,
-      presentation === 'local'
+      appearance.viewportRendering
     )
-    if (sceneInfra.theme !== previousTheme) sceneInfra.resumeRendering()
   }
   applyOverlayTheme()
   return {

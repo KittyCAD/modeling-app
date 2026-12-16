@@ -1,3 +1,11 @@
+import { ModelingFeatureTree } from '@src/lib/kcl/featureTree/ModelingFeatureTree'
+import { EditorView } from '@codemirror/view'
+import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
+import type {
+  EditorViewInstance,
+  EditorsService,
+} from '@src/lib/editors/registry/contract'
+import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
 import { browserSaveFile } from '@src/lib/browserSaveFile'
 import { openMachineTestView } from '@src/lib/kcl/machine/hostTestUtils'
 import { createMachineProjectMetadata } from '@src/lib/kcl/machine/projectMetadata'
@@ -55,6 +63,121 @@ vi.mock('@src/registry/extensions/keymap/persistence', () => ({
   readUserKeymapFile: async () => ({ version: 2, bindings: [] }),
   writeUserKeymapFile: async () => {},
 }))
+
+it('shows parse and partial execution results in the Feature Tree for the owning view', async () => {
+  const kcl = (text: string) => '@settings(kclVersion = 3.0)\n' + text
+  const opened = await openMachineTestView('streamed', kcl('lastGood = 42'))
+  const { view, owner, native, behavior, deps } = opened
+  const execution = observeFeatureTreeExecution({
+    editor: view.editor,
+    scene: view.context.session.resource,
+    execution: view.viewState,
+  })
+  const codeView = signal<EditorView | undefined>(undefined)
+  const codeTab: EditorViewInstance = {
+    id: Symbol(),
+    editor: view.editor,
+    element: signal(undefined),
+    codeView,
+  }
+  const tabs = signal<readonly EditorViewInstance[]>([])
+  const revealView = vi.fn()
+  const editors = {
+    views: tabs,
+    viewState: () => signal({ selected: { id: 'editors.code' } }),
+    createView: () => {
+      tabs.value = [codeTab]
+      return codeTab
+    },
+    revealView,
+  } as unknown as EditorsService
+  const revealSource = createModelingSourceNavigation({
+    editor: view.editor,
+    editors,
+    projects: undefined,
+    files: deps.fileOperations,
+    onDispose: () => {},
+  })
+  await act(async () =>
+    render(
+      <ModelingFeatureTree
+        owner={owner}
+        context={behavior}
+        execution={execution.state}
+        revealSource={revealSource}
+        fileOperations={deps.fileOperations}
+        openModeling={() => {}}
+      />
+    )
+  )
+  const failedRun = async (text: string) => {
+    const sources = {
+      src: '/main.kcl',
+      files: new Map([['/main.kcl', new TextEncoder().encode(text)]]),
+    }
+    await act(async () => {
+      view.editor.dispatch({
+        changes: { from: 0, to: view.editor.state.doc.length, insert: text },
+      })
+      const error = await native
+        .execute(sources)
+        .catch((cause: unknown) => cause)
+      assert(error instanceof Error)
+      view.viewState.value = {
+        running: false,
+        stale: true,
+        error,
+        failedSources: sources,
+      }
+    })
+  }
+  try {
+    expect(
+      await screen.findByRole('button', { name: /lastGood/ })
+    ).toBeVisible()
+    const invalid = kcl('// π\nanswer = true || false')
+    await failedRun(invalid)
+    expect(
+      screen.getByText(
+        'KCL parse errors are blocking the current feature tree.'
+      )
+    ).toBeVisible()
+    expect(screen.getByRole('button', { name: /lastGood/ })).toBeVisible()
+
+    fireEvent.click(screen.getByRole('button', { name: 'View error' }))
+    expect(revealView).toHaveBeenCalledWith(codeTab.id)
+    const code = new EditorView({ doc: invalid })
+    try {
+      await act(async () => {
+        codeView.value = code
+      })
+      const selection = code.state.selection.main
+      expect(code.state.sliceDoc(selection.from, selection.to)).toBe('||')
+
+      await act(async () => {
+        fireEvent.click(
+          screen.getByRole('button', { name: 'Replace \`||\` with \`|\`' })
+        )
+      })
+      expect(code.state.doc.toString()).toBe(kcl('// π\nanswer = true | false'))
+    } finally {
+      codeView.value = undefined
+      code.destroy()
+    }
+
+    await failedRun(kcl('partial = 18\nbroken = missingValue'))
+    expect(screen.getByRole('button', { name: /partial/ })).toBeVisible()
+    expect(screen.queryByText('lastGood')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'View error' })
+    ).not.toBeInTheDocument()
+    expect(execution.state.value.readOnly).toBe(true)
+  } finally {
+    cleanupReact()
+    execution.dispose()
+    await opened.dispose()
+  }
+})
 
 it('keeps selection changes in one Modeling view separate from its sibling', async () => {
   const first = await openMachineTestView()
@@ -1302,49 +1425,6 @@ profile = sketch(on = XY) {
   }
 })
 
-it('releases a legacy sketch owner before another native editing owner is acquired', async () => {
-  // This explicitly exercises the pre-sketch-block machine path.
-  const view = await openMachineTestView(
-    'streamed',
-    '@settings(kclVersion = 1.0)\nanswer = 42'
-  )
-  try {
-    view.owner.actor.send({ type: 'Enter sketch' })
-    await vi.waitFor(() =>
-      expect(view.owner.modelingSnapshot.peek().matches('Sketch no face')).toBe(
-        true
-      )
-    )
-    const planes = view.owner.rust.defaultPlanes
-    if (!planes) throw new Error('Default planes were not adopted')
-    view.owner.actor.send({
-      type: 'Select sketch plane',
-      data: {
-        type: 'defaultPlane',
-        plane: 'XY',
-        planeId: planes.xy,
-        zAxis: [0, 0, 1],
-        yAxis: [0, 1, 0],
-      },
-    })
-    await vi.waitFor(() =>
-      expect(view.owner.modelingSnapshot.peek().matches('Sketch')).toBe(true)
-    )
-    let closed = false
-    const closing = view.owner.dispose().then(() => {
-      closed = true
-    })
-    await vi.waitFor(() => expect(closed).toBe(true), { timeout: 2000 })
-    await closing
-    const next = view.native.borrowModel(async () => {})
-    if (next instanceof Error) throw next
-    next.release()
-  } finally {
-    view.owner.actor.stop()
-    await view.dispose()
-  }
-})
-
 it('uses the shared Render action and follows its remapped or unbound shortcut in the toolbar', async () => {
   const view = await openMachineTestView()
   const renderModel = vi.spyOn(view.view.context, 'render').mockResolvedValue()
@@ -1392,6 +1472,112 @@ it('uses the shared Render action and follows its remapped or unbound shortcut i
     cleanupReact()
     renderModel.mockRestore()
     legacyExecute.mockRestore()
+    await view.dispose()
+  }
+})
+
+it('closes the palette when the prepared export loses its Modeling owner', async () => {
+  const view = await openMachineTestView()
+  try {
+    const command = view.owner.modelExportActions.prepare('Export')
+    assert(command)
+    view.commandEnv.commands.send({ type: 'Open' })
+    view.commandEnv.commands.send({ type: 'Select command', data: { command } })
+    expect(
+      view.commandEnv.commands.actor.getSnapshot().context.selectedCommand
+        ?.machineActor
+    ).toBe(view.owner.actor)
+    await view.owner.dispose()
+    expect(view.commandEnv.commands.actor.getSnapshot().matches('Closed')).toBe(
+      true
+    )
+    expect(view.owner.modelExportActions.prepare('Export')).toBeUndefined()
+  } finally {
+    await view.dispose()
+  }
+})
+
+it('keeps model export available in a read-only project without enabling editing commands', async () => {
+  const view = await openMachineTestView()
+  await view.owner.dispose()
+  view.view.editor.readOnly.value = true
+  const host = createMachineModelingHost(() => view.behavior, view.deps)
+  try {
+    await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
+    const owner = host.owner.peek()
+    assert(owner)
+    const command = owner.modelExportActions.prepare('Export')
+    assert(command)
+    expect(command.disabled).toBe(false)
+    expect(
+      owner.commandDefinitions.peek().every((command) => command.disabled)
+    ).toBe(true)
+    const exported = vi
+      .spyOn(owner.rust, 'export')
+      .mockResolvedValue([
+        { name: 'model.step', contents: new Uint8Array([1, 2, 3]) },
+      ])
+    view.commandEnv.commands.send({ type: 'Open' })
+    view.commandEnv.commands.send({ type: 'Select command', data: { command } })
+    expect(
+      view.commandEnv.commands.actor.getSnapshot().context.selectedCommand
+        ?.machineActor
+    ).toBe(owner.actor)
+    command.onSubmit({ type: 'step', up: 'y', scale: 'mm' })
+    await vi.waitFor(() => expect(exported).toHaveBeenCalled())
+    owner.model.updateCodeEditor('disallowed edit')
+    expect(view.view.editor.contents.peek()).toContain('answer = 42')
+  } finally {
+    await host.dispose()
+    await view.dispose()
+  }
+})
+
+it('retires an active interaction when editing becomes read-only and reopens only export commands', async () => {
+  const view = await openMachineTestView()
+  await view.owner.dispose()
+  const host = createMachineModelingHost(() => view.behavior, view.deps)
+  try {
+    await vi.waitFor(() => expect(host.owner.peek()).toBeDefined())
+    const editingOwner = host.owner.peek()
+    assert(editingOwner)
+    editingOwner.actor.send({ type: 'Enter sketch' })
+    await vi.waitFor(() =>
+      expect(
+        editingOwner.modelingSnapshot.peek().matches('Sketch no face')
+      ).toBe(true)
+    )
+    expect(editingOwner.modelExportActions.disabledReason('Export')).toMatch(
+      /finish or cancel/i
+    )
+    view.view.editor.readOnly.value = true
+    await vi.waitFor(() => {
+      expect(host.owner.peek()).toBeDefined()
+      expect(host.owner.peek()).not.toBe(editingOwner)
+    })
+    const exportOwner = host.owner.peek()
+    assert(exportOwner)
+    expect(editingOwner.actor.getSnapshot().status).toBe('stopped')
+    expect(exportOwner.modelingSnapshot.peek().matches('idle')).toBe(true)
+    expect(
+      exportOwner.commandDefinitions.peek().every((command) => command.disabled)
+    ).toBe(true)
+    expect(
+      exportOwner.modelExportActions.disabledReason('Export')
+    ).toBeUndefined()
+    view.view.editor.readOnly.value = false
+    await vi.waitFor(() => {
+      expect(host.owner.peek()).toBeDefined()
+      expect(host.owner.peek()).not.toBe(exportOwner)
+    })
+    expect(
+      host.owner
+        .peek()
+        ?.commandDefinitions.peek()
+        .find((command) => command.name === 'Extrude')?.disabled
+    ).toBe(false)
+  } finally {
+    await host.dispose()
     await view.dispose()
   }
 })

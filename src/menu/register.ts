@@ -1,9 +1,10 @@
 import { selectCommand } from '@src/lib/commandUtils'
 import type { KclManager } from '@src/lang/KclManager'
 import { AxisNames, EXPORT_PROJECT_ARCHIVE_COMMAND } from '@src/lib/constants'
+import { findHomeProjectByPath } from '@src/lib/homeProjects'
+import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
 import { PATHS } from '@src/lib/paths'
 import type { Project } from '@src/lib/project'
-import { findHomeProjectByPath } from '@src/lib/homeProjects'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { SettingsType } from '@src/lib/settings/initialSettings'
 import { reportRejection } from '@src/lib/trap'
@@ -46,6 +47,8 @@ export function modelingMenuCallbackMostActions({
           name: settings.projects.defaultProjectName.current,
         },
       })
+    } else if (data.menuLabel === 'File.Import project') {
+      selectCommand(commandBarActor, IMPORT_PROJECT_COMMAND)
     } else if (data.menuLabel === 'File.Duplicate project') {
       if (!currentProject) {
         return
@@ -65,14 +68,13 @@ export function modelingMenuCallbackMostActions({
         name: 'Open project',
       })
     } else if (data.menuLabel === 'Edit.Rename project') {
-      const currentProject = settingsActor.getSnapshot().context.currentProject
+      const project = currentProject
+        ? findHomeProjectByPath(getHomeProjectEntries(), currentProject.path)
+        : undefined
       selectCommand(commandBarActor, {
         groupId: 'projects',
         name: 'Rename project',
-        argDefaultValues: {
-          oldName: currentProject?.name,
-          newName: currentProject?.name,
-        },
+        argDefaultValues: project ? { oldName: project.id } : undefined,
       })
     } else if (data.menuLabel === 'Edit.Delete project') {
       const currentProject = settingsActor.getSnapshot().context.currentProject

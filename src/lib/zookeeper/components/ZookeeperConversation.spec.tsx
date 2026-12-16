@@ -636,12 +636,13 @@ describe('ZookeeperConversation', () => {
 
   test('shows recovery actions after conversation loading gives up', () => {
     const onReconnect = vi.fn()
+    const onNewChat = vi.fn()
     const recoveryProps = {
       isLoading: true,
       connectionError:
         "Zookeeper couldn't load this conversation after 3 attempts.",
       connectionFailed: true,
-      canClearChat: true,
+      onNewChat,
       onProcess: () => {},
       onReconnect,
       onCancel: () => {},
@@ -662,29 +663,31 @@ describe('ZookeeperConversation', () => {
     expect(screen.queryByTestId('loading')).not.toBeInTheDocument()
 
     const reconnectButton = screen.getByRole('button', { name: 'Reconnect' })
-    expect(
-      screen.queryByRole('button', { name: 'Clear chat' })
-    ).not.toBeInTheDocument()
+    const newChatButton = screen.getByRole('button', { name: 'New chat' })
 
     fireEvent.click(reconnectButton)
 
     expect(onReconnect).toHaveBeenCalledTimes(1)
+    expect(onNewChat).not.toHaveBeenCalled()
+    fireEvent.click(newChatButton)
+    expect(onNewChat).toHaveBeenCalledOnce()
 
     rerender(<ZookeeperConversation {...recoveryProps} isClearingChat={true} />)
 
     expect(screen.getByRole('button', { name: 'Reconnect' })).toBeDisabled()
+    expect(newChatButton).toBeDisabled()
 
     rerender(
       <ZookeeperConversation
         {...recoveryProps}
         connectionError="Zookeeper couldn't connect after 3 attempts."
-        canClearChat={false}
+        onNewChat={undefined}
       />
     )
 
     expect(screen.getByRole('button', { name: 'Reconnect' })).toBeEnabled()
     expect(
-      screen.queryByRole('button', { name: 'Clear chat' })
+      screen.queryByRole('button', { name: 'New chat' })
     ).not.toBeInTheDocument()
     expect(screen.getByRole('alert')).not.toHaveTextContent('a last resort')
   })
@@ -759,7 +762,7 @@ describe('ZookeeperConversation', () => {
     ).not.toBeInTheDocument()
   })
 
-  test('shows billing recovery without offering to clear the chat', () => {
+  test('shows billing recovery without offering a new chat', () => {
     const onCheckBilling = vi.fn()
     const onOpenBilling = vi.fn()
     const billingError = 'Update your payment method.'
@@ -770,7 +773,7 @@ describe('ZookeeperConversation', () => {
         connectionError={billingError}
         accessDeniedCode="payment_method_failed"
         connectionFailed={true}
-        canClearChat={true}
+        onNewChat={vi.fn()}
         onProcess={() => {}}
         onReconnect={() => {}}
         onCheckBilling={onCheckBilling}
@@ -792,7 +795,7 @@ describe('ZookeeperConversation', () => {
     expect(alert).toHaveTextContent('Your payment needs attention.')
     expect(alert).toHaveTextContent('Update or confirm your payment method')
     expect(
-      screen.queryByRole('button', { name: 'Clear chat' })
+      screen.queryByRole('button', { name: 'New chat' })
     ).not.toBeInTheDocument()
     const billingLink = screen.getByRole('link', { name: 'Update payment' })
     expect(billingLink).toHaveAttribute(
@@ -862,6 +865,53 @@ describe('ZookeeperConversation', () => {
 
     expect(screen.getByRole('alert')).toHaveTextContent(title)
     expect(screen.getByRole('link', { name: actionLabel })).toBeInTheDocument()
+  })
+
+  test('allows migration while busy and follows ordinary input availability', () => {
+    const onMigrateKcl = vi.fn()
+    const props = {
+      isLoading: false,
+      conversation: { exchanges: [] },
+      onProcess: vi.fn(),
+      onMigrateKcl,
+      onReconnect: vi.fn(),
+      onCancel: vi.fn(),
+      needsReconnect: false,
+      contexts: [],
+      hasPromptCompleted: false,
+      isProcessing: true,
+      queue: [],
+      onRemoveFromQueue: vi.fn(),
+      onSteer: vi.fn(),
+    }
+    const { rerender } = render(<ZookeeperConversation {...props} />)
+    const button = screen.getByRole('button', { name: 'Migrate to KCL 3' })
+
+    expect(button).toBeEnabled()
+    fireEvent.click(button)
+    expect(onMigrateKcl).toHaveBeenCalledOnce()
+    expect(props.onProcess).not.toHaveBeenCalled()
+
+    rerender(<ZookeeperConversation {...props} disabled={true} />)
+    expect(button).toBeDisabled()
+    fireEvent.click(button)
+    expect(onMigrateKcl).toHaveBeenCalledOnce()
+
+    const onRestoreMigration = vi.fn()
+    rerender(
+      <ZookeeperConversation
+        {...props}
+        hasPromptCompleted={true}
+        isProcessing={false}
+        onMigrateKcl={undefined}
+        onRestoreMigration={onRestoreMigration}
+      />
+    )
+    const actions = within(screen.getByTestId('ml-ephant-composer-actions'))
+    fireEvent.click(
+      actions.getByRole('button', { name: 'Restore original files' })
+    )
+    expect(onRestoreMigration).toHaveBeenCalledOnce()
   })
 
   test('shows setup progress while loading a conversation', () => {
@@ -1382,7 +1432,6 @@ describe('ZookeeperConversation', () => {
     const conversationProps = {
       isLoading: false,
       onProcess: vi.fn(),
-      onClickClearChat: vi.fn(),
       onReconnect: vi.fn(),
       onCancel: vi.fn(),
       needsReconnect: false,

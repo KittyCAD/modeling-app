@@ -329,8 +329,7 @@ describe('isSameView', () => {
 })
 
 describe('isSketchSessionOpen', () => {
-  it('reports both sketch sessions and nothing else', () => {
-    expect(isSketchSessionOpen(modelingStateIn('Sketch'))).toBe(true)
+  it('reports a sketch session and nothing else', () => {
     expect(isSketchSessionOpen(modelingStateIn('sketchSolveMode'))).toBe(true)
     expect(isSketchSessionOpen(modelingStateIn('idle'))).toBe(false)
   })
@@ -809,24 +808,6 @@ describe('reapplying the active view after an execution', () => {
     f.raw.errors = []
     f.raw.execState = execStateWith()
     f.engineSceneGenerationSignal.value += 1
-    await flush()
-
-    expect(f.setObjectsHidden).toHaveBeenCalledOnce()
-  })
-
-  it('waits for a version 1 sketch session to close', async () => {
-    const f = fakes()
-    await activateFront(f)
-
-    f.raw.modelingState = modelingStateIn('Sketch')
-    f.engineSceneGenerationSignal.value += 1
-    await flush()
-
-    expect(f.setObjectsHidden).not.toHaveBeenCalled()
-    expect(activeViewSignal.value).toEqual({ name: 'Front', moduleKey: 'Main' })
-
-    // Closing the session applies the rebuild it postponed, with no new run.
-    f.raw.modelingState = null
     await flush()
 
     expect(f.setObjectsHidden).toHaveBeenCalledOnce()

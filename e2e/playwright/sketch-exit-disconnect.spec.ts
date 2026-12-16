@@ -1,12 +1,12 @@
 import { expect, test } from '@e2e/playwright/zoo-test'
 
-test.describe('Sketch exit after disconnect', { tag: '@desktop' }, () => {
+test.describe('Sketch exit after disconnect', { tag: '@web' }, () => {
   test.use({ mockApiRoutes: false })
 
-  for (const renderer of ['@localRenderer', '@streamRenderer']) {
+  for (const streamRenderer of [false, true]) {
     test(
-      `exits the disposed sketch and can sketch again after reconnect ${renderer}`,
-      { tag: [renderer, '@skipLocalEngine'] },
+      `exits the disposed sketch and can sketch again after reconnect${streamRenderer ? ' @streamRenderer' : ''}`,
+      { tag: '@skipLocalEngine' },
       async ({ page, homePage, scene, toolbar }) => {
         const network = {
           latency: 0,

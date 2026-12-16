@@ -19,6 +19,10 @@ import toast from 'react-hot-toast'
 import { assertEvent, assign, fromPromise, setup } from 'xstate'
 import type { ActorRefFrom } from 'xstate'
 
+function prepareSelectedCommand(command: Command): Command | undefined {
+  return command.prepare ? command.prepare() : command
+}
+
 export type CommandBarActorType = ActorRefFrom<typeof commandBarMachine>
 
 type CommandSubmitPromise = PromiseLike<unknown>
@@ -339,7 +343,7 @@ export const commandBarMachine = setup({
     'Set selected command': assign({
       selectedCommand: ({ context, event }) =>
         event.type === 'Select command'
-          ? event.data.command
+          ? prepareSelectedCommand(event.data.command)
           : context.selectedCommand,
     }),
     'Find and select command': assign({
@@ -351,7 +355,7 @@ export const commandBarMachine = setup({
             cmd.name === event.data.name && cmd.groupId === event.data.groupId
         )
 
-        return found || context.selectedCommand
+        return found ? prepareSelectedCommand(found) : context.selectedCommand
       },
     }),
     'Initialize arguments to submit': assign({
@@ -363,10 +367,7 @@ export const commandBarMachine = setup({
         ) {
           return {}
         }
-        const command =
-          'data' in event && 'command' in event.data
-            ? event.data.command
-            : context.selectedCommand
+        const command = context.selectedCommand
         const args: { [x: string]: unknown } = {
           ...(event.data.argDefaultValues ?? {}),
         }
@@ -709,17 +710,24 @@ export const commandBarMachine = setup({
 
         let reviewValidationError: string | undefined
         let reviewValidationDetails: CommandReviewValidationDetails | undefined
-        if (
-          input.selectedCommand?.needsReview &&
-          input.selectedCommand.reviewValidation
-        ) {
-          const result = await input.selectedCommand.reviewValidation(
-            input,
-            input.selectedCommand?.machineActor
-          )
-          if (isErr(result)) {
-            reviewValidationError = result.message
-            reviewValidationDetails = result.reviewDetails
+        const command = input.selectedCommand
+        if (command?.needsReview && command.reviewValidation) {
+          try {
+            const result = await command.reviewValidation(
+              input,
+              command.machineActor
+            )
+            if (isErr(result)) {
+              reviewValidationError = result.message
+              reviewValidationDetails = result.reviewDetails
+            }
+          } catch (error) {
+            console.error(
+              'Error validating command for review',
+              command.name,
+              error
+            )
+            reviewValidationError = `Unable to validate ${command.name}. Check your selection and inputs, then try again.`
           }
         }
 

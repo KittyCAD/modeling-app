@@ -39,7 +39,6 @@ import {
   viewportRenderingOptions,
   type ViewportRendering,
 } from '@src/lib/settings/viewportRendering'
-import { IS_STAGING_OR_DEBUG } from '@src/lib/appVersion'
 
 const MS_IN_MINUTE = 1000 * 60
 
@@ -257,10 +256,9 @@ function createCoreSettings() {
         defaultValue: true,
         hideOnLevel: 'project',
         description:
-          'Add ambient occlusion. Unavailable with Retro CAD and Phosphor in cloud rendering.',
+          'Add ambient occlusion. Unavailable with Retro CAD and Phosphor.',
         validate: (v) => typeof v === 'boolean',
         isEnabled: (context) =>
-          context.modeling.useLocalRenderer.current ||
           context.modeling.viewportRendering.current === 'default',
       }),
       /**
@@ -269,10 +267,10 @@ function createCoreSettings() {
        * needs its own kind of engine session.
        */
       useLocalRenderer: new Setting<boolean>({
-        defaultValue: IS_STAGING_OR_DEBUG,
+        defaultValue: true,
         hideOnLevel: 'project',
         description:
-          'Render the 3D scene on this device instead of streaming it as video from the engine. Takes effect after restarting the app.',
+          'Render the 3D scene on this device instead of streaming it as video from the engine.',
         validate: (v) => typeof v === 'boolean',
         commandConfig: {
           inputType: 'boolean',
@@ -286,10 +284,8 @@ function createCoreSettings() {
         title: 'Rendering style',
         hideOnLevel: 'project',
         defaultValue: 'default',
-        description: 'Choose how streamed models look in the viewport.',
+        description: 'Choose how models look in the viewport.',
         validate: isViewportRendering,
-        isEnabled: (context) => !context.modeling.useLocalRenderer.current,
-        hideWhenDisabled: true,
         commandConfig: {
           inputType: 'options',
           defaultValueFromContext: (context) =>

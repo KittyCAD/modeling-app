@@ -46,6 +46,8 @@ use crate::execution::SketchVarId;
 use crate::execution::UnsolvedSegment;
 use crate::execution::annotations;
 use crate::execution::cad_op::Operation;
+use crate::execution::gdt_transforms::GdtEdgeOwners;
+use crate::execution::gdt_transforms::GdtTransforms;
 use crate::execution::id_generator::IdGenerator;
 #[cfg(test)]
 use crate::execution::memory::MemoryBackendKind;
@@ -119,6 +121,8 @@ pub(super) struct GlobalState {
     pub(super) named_views: Option<ResolvedViewBatch>,
     /// Artifacts for only the root module.
     pub root_module_artifacts: ModuleArtifactState,
+    /// Transforms GD&T annotations follow after they are created.
+    pub(super) gdt_transforms: GdtTransforms,
     /// The segments that were edited that triggered this execution.
     pub segment_ids_edited: AhashIndexSet<ObjectId>,
     /// Segment-body drag anchors that temporarily pull a point on a segment toward the cursor.
@@ -338,6 +342,10 @@ pub struct ModuleArtifactState {
     /// operation that knows the target solid.
     #[serde(skip)]
     pub(crate) pending_edge_refactor_metadata: Vec<PendingEdgeRefactorMeta>,
+    /// The solid each extruded sketch edge became part of, for GD&T annotations
+    /// on an edge tag saved before extrusion.
+    #[serde(skip)]
+    pub(crate) gdt_edge_owners: GdtEdgeOwners,
 }
 
 #[derive(Debug, Clone)]
@@ -666,9 +674,23 @@ impl ExecState {
         self.global.issues.push(e);
     }
 
-    pub fn warn_experimental(&mut self, feature_name: &str, source_range: SourceRange) {
-        let Some(severity) = self.mod_local.settings.experimental_features.severity() else {
-            return;
+    pub fn warn_experimental(&mut self, feature_name: &str, source_range: SourceRange) -> Result<(), KclError> {
+        let module_id = source_range.module_id();
+        let lexical_policy = self.entry_point_version_at_least(KclVersion::V4Preview);
+        let level = if lexical_policy && module_id != self.mod_local.module_id {
+            let Some(ModuleRepr::Kcl(program, _)) = self.global.module_infos.get(&module_id).map(|info| &info.repr)
+            else {
+                return Err(KclError::new_internal(KclErrorDetails::new(
+                    "Missing source module for experimental feature".to_owned(),
+                    vec![source_range],
+                )));
+            };
+            program.meta_settings()?.unwrap_or_default().experimental_features
+        } else {
+            self.mod_local.settings.experimental_features
+        };
+        let Some(severity) = level.severity() else {
+            return Ok(());
         };
         let error = CompilationIssue {
             source_range,
@@ -679,6 +701,7 @@ impl ExecState {
         };
 
         self.global.issues.push(error);
+        Ok(())
     }
 
     pub fn clear_units_warnings(&mut self, source_range: &SourceRange) {
@@ -694,6 +717,19 @@ impl ExecState {
 
     pub fn issues(&self) -> &[CompilationIssue] {
         &self.global.issues
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn error_from_issue(&self, issue: &CompilationIssue) -> KclErrorWithOutputs {
+        let mut error = KclErrorWithOutputs::no_outputs(KclError::new_semantic(issue.clone().into()));
+        let module_id = issue.source_range.module_id();
+        // The diagnostic renderer receives the entry point's text separately.
+        if !module_id.is_top_level()
+            && let Some(source) = self.global.get_source(module_id)
+        {
+            error.source_files.insert(module_id, source.clone());
+        }
+        error
     }
 
     pub(crate) fn deprecation_version(&self) -> &str {
@@ -835,7 +871,7 @@ impl ExecState {
             filenames,
             engine_scene_generation: ctx.cache.engine_scene_generation().await,
             operations,
-            artifact_graph: self.global.artifacts.graph,
+            artifact_graph: self.global.gdt_transforms.apply_to_graph(self.global.artifacts.graph),
             named_views: self.global.named_views,
             scene_objects: self.global.root_module_artifacts.scene_objects,
             source_range_to_object: self.global.root_module_artifacts.source_range_to_object,
@@ -1202,6 +1238,7 @@ impl ExecState {
     }
 
     pub(crate) fn push_command(&mut self, command: ArtifactCommand) {
+        self.global.gdt_transforms.record_command(&command.command);
         self.mod_local.artifacts.unprocessed_commands.push(command);
     }
 
@@ -1442,7 +1479,9 @@ impl ExecState {
                 .unwrap_or_default(),
             self.global.operations_by_module(),
             Default::default(),
-            self.global.artifacts.graph.clone(),
+            self.global
+                .gdt_transforms
+                .apply_to_graph(self.global.artifacts.graph.clone()),
             self.global.root_module_artifacts.scene_objects.clone(),
             self.global.root_module_artifacts.source_range_to_object.clone(),
             self.global.root_module_artifacts.var_solutions.clone(),
@@ -1746,6 +1785,7 @@ impl GlobalState {
             artifacts: Default::default(),
             named_views: None,
             root_module_artifacts: Default::default(),
+            gdt_transforms: Default::default(),
             mod_loader: Default::default(),
             issues: Default::default(),
             deprecation_version_override: None,
@@ -1878,6 +1918,7 @@ impl ModuleArtifactState {
             .extend(other.artifact_id_to_scene_object);
         self.var_solutions.extend(other.var_solutions);
         self.refactor_metadata.extend(other.refactor_metadata);
+        self.gdt_edge_owners.extend(other.gdt_edge_owners);
     }
 
     // Move unprocessed artifact commands so that we don't try to process them

@@ -2,6 +2,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createActor, createMachine } from 'xstate'
 import { modelingMachineCommandConfig } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import type { Command } from '@src/lib/commandTypes'
+import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
 import { isArray } from '@src/lib/utils'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
@@ -38,6 +39,34 @@ const codeSegment: Selections = {
   ],
   otherSelections: [],
 }
+
+it.each([
+  'GDT Straightness',
+  'GDT Circularity',
+  'GDT Cylindricity',
+  'GDT Position',
+  'GDT Profile',
+  'GDT Distance',
+  'GDT Perpendicularity',
+  'GDT Angularity',
+  'GDT Concentricity',
+  'GDT Symmetry',
+  'GDT Runout',
+  'GDT Parallelism',
+  'GDT Annotation',
+] as const)(
+  '%s picks solid edges and faces without overlapping sketch curves',
+  (name) => {
+    const config = modelingMachineCommandConfig[name]
+    if (!config || isArray(config)) throw new Error('Missing command config')
+    const arg = config.args?.objects
+    if (arg?.inputType !== 'selection') throw new Error('Missing objects input')
+    const filter = arg.selectionFilter ?? defaultSelectionFilter
+    expect(filter).toContain('edge')
+    expect(filter).toContain('face')
+    expect(filter).not.toContain('curve')
+  }
+)
 
 // Run the real validation actor so payload wrapping and command-bar transitions
 // are covered without opening a browser or connecting to an engine.

@@ -138,6 +138,10 @@ A live text buffer managed by the editors service. An editor has a stable identi
 
 **Search anchors:** `Editor`, `EditorsService` in the [editors contract](lib/editors/registry/contract.ts).
 
+### Unnamed buffer
+
+An [Editor](#editor) without a source path, shown as Untitled until its first save assigns one. It can hold working text and undo history before a backing file exists, and offers every registered [Editor mode](#editor-mode) until naming establishes which modes match.
+
 ## Interactive edit
 
 One user operation, such as dragging a sketch point, that can change an editor's

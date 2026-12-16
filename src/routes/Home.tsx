@@ -1,7 +1,7 @@
+import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
 import { Announcements } from '@src/components/Announcements'
-import { AppHeader } from '@src/components/AppHeader'
 import { useNetworkMachineStatus } from '@src/components/NetworkMachineIndicator'
 import { useProjectSearch } from '@src/components/ProjectSearchBar'
 import { Spinner } from '@src/components/Spinner'
@@ -29,6 +29,10 @@ import { selectCommand } from '@src/lib/commandUtils'
 import { canReadWriteDirectory } from '@src/lib/desktop'
 import { removeDragPreviewElement, setDragPreview } from '@src/lib/dragPreview'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import {
+  IMPORT_PROJECT_COMMAND,
+  projectImportSourceFromDrop,
+} from '@src/lib/homeProjects/importProject'
 import { isDesktop } from '@src/lib/isDesktop'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { PATHS } from '@src/lib/paths'
@@ -146,11 +150,15 @@ interface UseProjectLibraryDragOptions {
   projects: HomeProjectEntry[]
   projectActions: HomeProjectActionsService
   onDuplicateToLibrary: (project: HomeProjectEntry, libraryId: string) => void
+  onImportToLibrary: (transfer: DataTransfer, libraryId: string) => void
+  canImportToLibrary: (library: ProjectLibrary) => boolean
 }
 function useProjectLibraryDrag({
   projects,
   projectActions,
   onDuplicateToLibrary,
+  onImportToLibrary,
+  canImportToLibrary,
 }: UseProjectLibraryDragOptions): ProjectLibraryDragController {
   const [draggedProjectId, setDraggedProjectId] = useState<string>()
   const [dragOverLibraryId, setDragOverLibraryId] = useState<string>()
@@ -214,7 +222,10 @@ function useProjectLibraryDrag({
   const getLibraryDropTargetProps = useCallback(
     (library: ProjectLibrary): ProjectLibraryDropTargetProps => ({
       onDragOver: (event) => {
-        if (!canDropOnLibrary(library)) {
+        const canDrop = event.dataTransfer.types.includes('Files')
+          ? canImportToLibrary(library)
+          : canDropOnLibrary(library)
+        if (!canDrop) {
           return
         }
         event.preventDefault()
@@ -233,6 +244,16 @@ function useProjectLibraryDrag({
         )
       },
       onDrop: (event) => {
+        if (
+          event.dataTransfer.types.includes('Files') &&
+          canImportToLibrary(library)
+        ) {
+          event.preventDefault()
+          event.stopPropagation()
+          setDragOverLibraryId(undefined)
+          onImportToLibrary(event.dataTransfer, library.id)
+          return
+        }
         if (!canDropOnLibrary(library)) {
           return
         }
@@ -253,17 +274,18 @@ function useProjectLibraryDrag({
     }),
     [
       canDropOnLibrary,
+      canImportToLibrary,
       canDuplicateProjectToLibrary,
       draggedProject?.id,
       finishProjectDrag,
       onDuplicateToLibrary,
+      onImportToLibrary,
       projects,
     ]
   )
   const isLibraryDragOver = useCallback(
-    (library: ProjectLibrary) =>
-      dragOverLibraryId === library.id && canDropOnLibrary(library),
-    [canDropOnLibrary, dragOverLibraryId]
+    (library: ProjectLibrary) => dragOverLibraryId === library.id,
+    [dragOverLibraryId]
   )
   useEffect(() => {
     return () => removeDragPreviewElement(HOME_PROJECT_CARD_DRAG_PREVIEW_ID)
@@ -471,10 +493,31 @@ const Home = () => {
     },
     [commands, homeProjectActions]
   )
+  const canCreateInLibrary = useCallback(
+    (library: ProjectLibrary) =>
+      getProjectLibraryCreateProjectOperation(
+        projectLibraryTypes.get(library.type),
+        library
+      ) !== undefined,
+    [projectLibraryTypes]
+  )
+  const importDroppedProject = useCallback(
+    (transfer: DataTransfer, libraryId: string) => {
+      const source = projectImportSourceFromDrop(transfer)
+      if (trap(source)) return
+      selectCommand(commands, {
+        ...IMPORT_PROJECT_COMMAND,
+        argDefaultValues: { source, libraryId },
+      })
+    },
+    [commands]
+  )
   const projectLibraryDrag = useProjectLibraryDrag({
     projects: homeProjectEntries,
     projectActions: homeProjectActions,
     onDuplicateToLibrary: duplicateProjectToLibrary,
+    canImportToLibrary: canCreateInLibrary,
+    onImportToLibrary: importDroppedProject,
   })
 
   const directoryLibraryIds = useMemo(
@@ -549,20 +592,17 @@ const Home = () => {
   const cb = (data: WebContentSendPayload) => {
     if (data.menuLabel === 'File.Create project') {
       openCreateProjectCommand()
+    } else if (data.menuLabel === 'File.Import project') {
+      openImportProjectCommand()
     } else if (data.menuLabel === 'File.Open project') {
       selectCommand(commands, {
         groupId: 'projects',
         name: 'Open project',
       })
     } else if (data.menuLabel === 'Edit.Rename project') {
-      const currentProject = settingsActor.getSnapshot().context.currentProject
       selectCommand(commands, {
         groupId: 'projects',
         name: 'Rename project',
-        argDefaultValues: {
-          oldName: currentProject?.name,
-          newName: currentProject?.name,
-        },
       })
     } else if (data.menuLabel === 'Edit.Delete project') {
       const currentProject = settingsActor.getSnapshot().context.currentProject
@@ -614,11 +654,15 @@ const Home = () => {
       groupId: 'projects',
       name: 'Create project',
       argDefaultValues:
-        selectedProjectLibrary &&
-        getProjectLibraryCreateProjectOperation(
-          projectLibraryTypes.get(selectedProjectLibrary.type),
-          selectedProjectLibrary
-        )
+        selectedProjectLibrary && canCreateInLibrary(selectedProjectLibrary)
+          ? { libraryId: selectedProjectLibrary.id }
+          : undefined,
+    })
+  const openImportProjectCommand = () =>
+    selectCommand(commands, {
+      ...IMPORT_PROJECT_COMMAND,
+      argDefaultValues:
+        selectedProjectLibrary && canCreateInLibrary(selectedProjectLibrary)
           ? { libraryId: selectedProjectLibrary.id }
           : undefined,
     })
@@ -633,9 +677,13 @@ const Home = () => {
     e.preventDefault()
   })
   return (
-    <div className="relative flex flex-col items-stretch h-screen w-screen overflow-hidden">
-      <AppHeader nativeFileMenuCreated={nativeFileMenuCreated} />
-      <div className="overflow-hidden self-stretch w-full flex-1 home-layout max-w-4xl lg:max-w-5xl xl:max-w-7xl px-4 mx-auto mt-8 lg:mt-24 lg:px-0">
+    <div
+      className="relative flex flex-col items-stretch h-screen w-screen overflow-hidden"
+      data-testid="native-file-menu"
+      data-native-file-menu={nativeFileMenuCreated}
+    >
+      <HomeAppHeader registry={registry} />
+      <div className="overflow-y-auto max-lg:grid-rows-[auto_auto_max-content] [@media(max-height:640px)]:lg:grid-rows-[auto_max-content] self-stretch w-full flex-1 home-layout max-w-4xl lg:max-w-5xl xl:max-w-7xl px-4 mx-auto mt-8 lg:mt-24 lg:px-0">
         <aside
           data-testid="home-sidebar"
           className="grid sm:grid-cols-2 lg:row-span-2 lg:mb-12 lg:flex flex-col justify-between"
@@ -690,6 +738,22 @@ const Home = () => {
                 Create project
               </ActionButton>
             </li>
+            {projectLibraries.some(canCreateInLibrary) && (
+              <li className="contents">
+                <ActionButton
+                  Element="button"
+                  tabIndex={0}
+                  onClick={openImportProjectCommand}
+                  className={sidebarButtonClasses}
+                  iconStart={{
+                    icon: 'importFolder',
+                    bgClassName: '!bg-transparent rounded-sm',
+                  }}
+                >
+                  Import project
+                </ActionButton>
+              </li>
+            )}
             <li className="contents">
               <ActionButton
                 Element="button"
@@ -800,7 +864,18 @@ const Home = () => {
           }
           className="lg:col-start-2 lg:-col-end-1"
         />
-        <div className="home-project-list min-h-0 lg:col-start-2 lg:-col-end-1">
+        <div
+          className={`home-project-list min-h-0 lg:col-start-2 lg:-col-end-1 ${
+            selectedProjectLibrary &&
+            projectLibraryDrag.isLibraryDragOver(selectedProjectLibrary)
+              ? 'rounded-sm ring-2 ring-inset ring-primary/30'
+              : ''
+          }`}
+          {...(selectedProjectLibrary &&
+            projectLibraryDrag.getLibraryDropTargetProps(
+              selectedProjectLibrary
+            ))}
+        >
           {libraryId ? (
             <ProjectGrid
               projectShellEnabled={projectShellEnabled}
@@ -822,6 +897,7 @@ const Home = () => {
               searchResults={searchResults ?? []}
               projects={scopedHomeProjectEntries}
               projectsLoaded={projectsInitiallyLoaded}
+              settledLibraryIds={settledLibraryIds}
               query={query}
               sort={sort}
               projectStatuses={projectStatuses}
@@ -879,6 +955,7 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   searchResults: HomeProjectEntry[]
   projects: HomeProjectEntry[]
   projectsLoaded: boolean
+  settledLibraryIds: readonly string[]
   query: string
   sort: string
   projectStatuses: Map<string, ProjectStatus>
@@ -899,6 +976,7 @@ function ProjectLibraryOverview({
   searchResults,
   projects,
   projectsLoaded,
+  settledLibraryIds,
   query,
   sort,
   projectStatuses,
@@ -910,7 +988,7 @@ function ProjectLibraryOverview({
   librarySections,
   ...rest
 }: ProjectLibraryOverviewProps) {
-  if (!projectsLoaded) {
+  if (!projectsLoaded && projects.length === 0) {
     return (
       <section data-testid="home-section" {...rest}>
         <ProjectsLoading />
@@ -928,7 +1006,11 @@ function ProjectLibraryOverview({
         library.id
       ).toSorted(sortProjects),
     }))
-    .filter(({ projects }) => query.length === 0 || projects.length > 0)
+    .filter(
+      ({ library, projects }) =>
+        projects.length > 0 ||
+        (query.length === 0 && settledLibraryIds.includes(library.id))
+    )
   const renderLibraryRow = ({
     library,
     projects,
@@ -985,7 +1067,7 @@ function ProjectLibraryOverview({
   return (
     <section data-testid="home-section" {...rest}>
       <div className="flex flex-col gap-8">
-        {libraryRows.length === 0 && (
+        {projectsLoaded && libraryRows.length === 0 && (
           <p
             data-testid="projects-none"
             className="p-4 my-8 border border-dashed rounded border-chalkboard-30 dark:border-chalkboard-70"
@@ -1015,6 +1097,7 @@ function ProjectLibraryOverview({
             )
           )}
         {sections}
+        {!projectsLoaded && <ProjectsLoading />}
       </div>
     </section>
   )
@@ -1067,7 +1150,7 @@ function ProjectGrid({
               fileOperations={fileOperations}
               onDuplicateToLibrary={onDuplicateToLibrary}
             />
-          ) : (
+          ) : projectsLoaded ? (
             <p
               data-testid="projects-none"
               className="p-4 my-8 border border-dashed rounded border-chalkboard-30 dark:border-chalkboard-70"
@@ -1079,7 +1162,7 @@ function ProjectGrid({
                 ? ', ready to make your first one?'
                 : ` with the search term "${query}"`}
             </p>
-          )}
+          ) : null}
           {loadingMore}
         </>
       )}

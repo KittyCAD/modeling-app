@@ -341,3 +341,22 @@ export function getNodePathFromSourceRange(
   }
   return path
 }
+
+export function splitPathAtLastIndex(pathToNode: PathToNode): {
+  path: PathToNode
+  index: number
+} {
+  const last = pathToNode[pathToNode.length - 1]
+  if (last && typeof last[0] === 'number') {
+    return {
+      path: pathToNode.slice(0, -1),
+      index: last[0],
+    }
+  } else if (pathToNode.length === 0) {
+    return {
+      path: [],
+      index: -1,
+    }
+  }
+  return splitPathAtLastIndex(pathToNode.slice(0, -1))
+}

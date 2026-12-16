@@ -9,6 +9,9 @@ use std::sync::atomic::Ordering;
 use anyhow::Result;
 pub use artifact::ArtifactCommand;
 pub(crate) use artifact::EntityCloneInfo;
+pub(crate) use artifact::artifact_plane_info;
+#[cfg(test)]
+pub(crate) use artifact::gdt_definition_for_tests;
 pub(crate) use artifact::named_view_artifact;
 pub(crate) use artifact::sketch_block_constraint_type;
 pub use cache::Cache;
@@ -170,6 +173,7 @@ pub(crate) mod exec_ast;
 pub mod fn_call;
 #[cfg(test)]
 mod freedom_analysis_tests;
+pub(crate) mod gdt_transforms;
 mod geometry;
 #[cfg(test)]
 mod hide_id_contract_kcl_test_pins;
@@ -4897,6 +4901,22 @@ not_equal_without_normalization = "{composed}" != "{decomposed}"
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn equality_in_sketch_if_conditions() {
+        let code = r#"@settings(kclVersion = 3.0)
+someVar = 8
+sketch(on = XY) {
+  different = if someVar == 7 { 500 } else { 1000 }
+  equal = if someVar == 8 { 500 } else { 1000 }
+  chained = if false { 0 } else if someVar == 8 { 500 } else { 1000 }
+  assert(different, isEqualTo = 1000)
+  assert(equal, isEqualTo = 500)
+  assert(chained, isEqualTo = 500)
+}
+"#;
+        parse_execute(code).await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn test_string_equality_inside_sketch_block_fails_like_number_equality() {
         let string_code = r#"
 @settings(experimentalFeatures = allow)
@@ -5546,6 +5566,22 @@ third = values[2]
         assert!(
             err.error.message().contains("array doesn't have any item at index 2"),
             "{err:?}"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn human_friendly_type_counts_patterned_solids() {
+        let code = format!(
+            "{}\nmixed = push(copies, item = true)",
+            kcl_input!("repro_mock_pattern_circular")
+        );
+        let result = parse_execute(&code).await.unwrap();
+        let copies = result.variable("copies");
+        assert_eq!(copies.human_friendly_type(), "an array of 10 solids");
+        assert_eq!(copies.principal_type_string(), "`[Solid; 10]`");
+        assert_eq!(
+            result.variable("mixed").human_friendly_type(),
+            "an array of `Solid`, `Solid`, `Solid`, ... with 11 values"
         );
     }
 
@@ -6846,6 +6882,16 @@ face = disc()
         format!("@settings(kclVersion = {version})\nexport width = 10\n")
     }
 
+    #[tokio::test(flavor = "multi_thread")]
+    async fn imported_module_syntax_error_precedes_version_mismatch() {
+        let dep = "@settings(kclVersion = \"4.0-preview\")\nexport width = if sketch(on = XY) { valid = true }.valid { 1 } else { 0 }\n";
+        let error = run_versioned_modules(V3_STABLE_MAIN_IMPORTING_DEP, &[("dep.kcl", dep)])
+            .await
+            .unwrap_err();
+        assert!(matches!(error, KclError::Syntax { .. }), "{error:#?}");
+        assert_eq!(error.message(), "Unexpected token: valid");
+    }
+
     /// The error a mismatch between `main.kcl` and `dep.kcl` must produce,
     /// with `expected_dep_version` as the imported file's version.
     #[track_caller]
@@ -7521,6 +7567,56 @@ face = disc()
             "The `std::assembly` module requires KCL 4.0-preview, but this program uses KCL 3.0."
         );
         run_versioned_modules(&source("\"4.0-preview\""), &[]).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn assembly_lang_requires_kcl_four_and_an_assembly_block() {
+        let source = |version: &str, import: &str| {
+            format!("@no_std\n@settings(kclVersion = {version}, experimentalFeatures = allow)\n{import}")
+        };
+        let direct = r#"import "std::assembly::lang""#;
+        let error = run_versioned_modules(&source("3.0", direct), &[]).await.unwrap_err();
+        assert_eq!(
+            error.message(),
+            "The `std::assembly::lang` module requires KCL 4.0-preview, but this program uses KCL 3.0."
+        );
+
+        for import in [
+            direct,
+            r#"import "std::assembly::lang" as other"#,
+            r#"import * from "std::assembly::lang""#,
+            r#"import item from "std::assembly::lang""#,
+        ] {
+            let code = source("\"4.0-preview\"", import);
+            let error = run_versioned_modules(&code, &[]).await.unwrap_err();
+            assert_eq!(
+                error.message(),
+                "The `std::assembly::lang` module is only available inside assembly blocks."
+            );
+            let mock_error = run_versioned_modules_mock(&code, &[]).await.unwrap_err();
+            assert_eq!(mock_error.message(), error.message());
+        }
+    }
+
+    #[tokio::test]
+    async fn assembly_lang_is_not_a_prelude_or_assembly_export() {
+        for lookup in ["lang", "assembly::lang"] {
+            let code = format!("@settings(kclVersion = \"4.0-preview\")\nvalue = {lookup}");
+            let error = run_versioned_modules(&code, &[]).await.unwrap_err();
+            assert_eq!(error.message(), "`lang` is not defined");
+        }
+    }
+
+    #[tokio::test]
+    async fn nested_std_import_preserves_the_entire_path() {
+        let code = r#"@no_std
+@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+import "std::assembly::lang::missing::module""#;
+        let error = run_versioned_modules(code, &[]).await.unwrap_err();
+        assert_eq!(
+            error.message(),
+            "Cannot find standard library module to import: std::assembly::lang::missing::module."
+        );
     }
 
     /// When execution was started without a file path, the message still
@@ -9036,6 +9132,115 @@ type Color { | Red | Green | Red }
         }
 
         parse_execute_with_project_dir(main, Some(crate::TypedPath(tmpdir.path().into()))).await
+    }
+
+    // Simulation snapshots omit non-fatal diagnostics. Inspect the severity and source range directly.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn experimental_features_in_forwarded_sketch_use_lexical_policy() {
+        for (defining, consuming, expected) in [
+            ("deny", "allow", Some(Severity::Error)),
+            ("warn", "deny", Some(Severity::Warning)),
+            ("allow", "deny", None),
+        ] {
+            let library = format!(
+                r#"@settings(experimentalFeatures = {defining})
+fn save(body: Block) {{ return body }}
+export fn make() {{
+  return save() {{
+    x = var
+    x == 1mm
+    spline = controlPointSpline(points = [[0mm, 0mm], [1mm, 1mm], [2mm, 0mm]])
+  }}
+}}
+"#
+            );
+            let main = format!(
+                r#"@settings(kclVersion = "4.0-preview", experimentalFeatures = {consuming})
+import make from "lib.kcl"
+saved = make()
+sketch(on = XY, block = saved)
+"#
+            );
+            let result = execute_with_modules(&main, &[("lib.kcl", &library)]).await.unwrap();
+            for (feature, expression) in [
+                ("sketch var without initial value", "var"),
+                ("scalar fixed constraint", "x == 1mm"),
+                (
+                    "`controlPointSpline`",
+                    "controlPointSpline(points = [[0mm, 0mm], [1mm, 1mm], [2mm, 0mm]])",
+                ),
+            ] {
+                let message = format!("Use of {feature} is experimental and may change or be removed.");
+                let mut issues = result.issues().iter().filter(|issue| issue.message == message);
+                let issue = issues.next();
+                assert_eq!(
+                    issue.map(|i| i.severity),
+                    expected,
+                    "{feature}: library={defining}, consumer={consuming}"
+                );
+                if let Some(issue) = issue {
+                    let range = issue.source_range;
+                    let source = &result.exec_state.global.id_to_source[&range.module_id()].source;
+                    assert_eq!(source, &library);
+                    assert_eq!(&source[range.start()..range.end()], expression);
+                }
+                assert!(issues.next().is_none());
+            }
+        }
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn experimental_features_in_imported_helper_switch_to_lexical_policy_in_v4() {
+        let library = r#"@settings(experimentalFeatures = warn)
+@(experimental = true)
+export fn feature(@value, @(experimental = true) label?) { return value }
+@(experimental = true)
+type Width = number(mm)
+@(experimental = true)
+type Color { | Red }
+fn pair(@values: [number; 2]) { return values }
+export fn helper(@input) {
+  width = input: Width
+  color = Color::Red
+  values = pair(3, 4)
+  return feature(width, label = "inner")
+}
+"#;
+        for (version, helper_severity) in [("3.0", Severity::Error), ("4.0-preview", Severity::Warning)] {
+            let main = format!(
+                r#"@settings(kclVersion = "{version}", experimentalFeatures = deny)
+import helper, feature from "lib.kcl"
+helper(1mm)
+feature(2mm, label = "outer")
+"#
+            );
+            let result = execute_with_modules(&main, &[("lib.kcl", library)]).await.unwrap();
+            let uses: Vec<_> = result
+                .issues()
+                .iter()
+                .filter(|i| i.message.contains(" is experimental"))
+                .map(|i| {
+                    let range = i.source_range;
+                    let source = &result.exec_state.global.id_to_source[&range.module_id()].source;
+                    (&source[range.start()..range.end()], i.severity)
+                })
+                .collect();
+            // Before KCL 4 the type ascription was diagnosed at the input value's origin.
+            let type_location = if version == "3.0" { "1mm" } else { "Width" };
+            assert_eq!(
+                uses,
+                [
+                    (type_location, helper_severity),
+                    ("Red", helper_severity),
+                    ("3, 4", helper_severity),
+                    ("feature(width, label = \"inner\")", helper_severity),
+                    ("\"inner\"", helper_severity),
+                    ("feature(2mm, label = \"outer\")", Severity::Error),
+                    ("\"outer\"", Severity::Error),
+                ],
+                "KCL {version}"
+            );
+        }
     }
 
     /// Like [`execute_with_modules`], with hints enabled for user declarations;

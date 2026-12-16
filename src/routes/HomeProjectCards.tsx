@@ -206,7 +206,7 @@ export function ProjectCardList({
   onDuplicateToLibrary,
   projectLibraryDrag,
   density = 'default',
-  className = 'grid w-full sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4',
+  className = 'grid sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4',
 }: ProjectCardListProps) {
   return (
     <ul className={className}>

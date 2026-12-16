@@ -14,7 +14,7 @@ const kcl3 = kcl2.replace('2.0', '"3.0-preview"')
 
 test(
   'synchronizes the engine KCL version on connect, file switches, and edits',
-  { tag: ['@web', '@desktop', '@localRenderer'] },
+  { tag: ['@web', '@desktop'] },
   async ({
     page,
     folderSetupFn,
