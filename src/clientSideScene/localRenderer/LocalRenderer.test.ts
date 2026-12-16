@@ -201,11 +201,13 @@ function fixture(
   manager.sceneInfra.camControls.camera.position.set(100, -100, 100)
   const onModelLoadSettled = vi.fn()
   const onRendererFailed = vi.fn()
+  const topology = signal(undefined)
   const renderer = new LocalRenderer(
     document.createElement('div'),
     {
       ...legacyLocalRendererHost(manager as unknown as KclManager),
       claimInitialCameraFrame,
+      topology,
     },
     {
       theme: Themes.Light,
@@ -232,6 +234,7 @@ function fixture(
     )
   }
   return {
+    topology,
     renderer,
     state,
     gpu,
@@ -928,6 +931,7 @@ describe('local GLB loading', () => {
       f.gpu.scene.add(referencePlane)
       f.done()
       await vi.waitFor(() => expect(f.state.currentModel).not.toBeNull())
+      expect(f.topology.value).toEqual({ solids: 0, faces: 0, edges: 0 })
       const mesh = f.state.currentModel?.children[0]
       if (!(mesh instanceof Mesh)) throw new Error('Missing mesh')
       const disposeGeometry = vi.spyOn(mesh.geometry, 'dispose')
@@ -949,6 +953,7 @@ describe('local GLB loading', () => {
       await vi.waitFor(() => expect(errorLog).toHaveBeenCalledOnce())
 
       expect(f.state.currentModel).toBeNull()
+      expect(f.topology.value).toBeUndefined()
       expect(disposeGeometry).toHaveBeenCalledOnce()
       expect(disposeMaterial).toHaveBeenCalledOnce()
       expect(f.gpu.scene.children).toEqual([referencePlane])

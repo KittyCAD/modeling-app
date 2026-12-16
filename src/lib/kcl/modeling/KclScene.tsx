@@ -39,7 +39,13 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
   }, [behavior])
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
-      <div ref={viewport} className="relative min-h-0 flex-1 overflow-hidden">
+      <div
+        ref={viewport}
+        className="relative min-h-0 flex-1 overflow-hidden"
+        onPointerDownCapture={context.engine?.activate}
+        onWheelCapture={context.engine?.activate}
+        onKeyDownCapture={context.engine?.activate}
+      >
         <div ref={container} className="absolute inset-0" />
         {resource?.localHost && preferences && (
           <LocalWebGPUSceneView

@@ -1,5 +1,5 @@
 import type { SceneSelectionController } from '@src/lib/kcl/scene/selection'
-import { computed } from '@preact/signals-core'
+import { computed, signal } from '@preact/signals-core'
 import type { LocalRendererHost } from '@src/clientSideScene/localRenderer/host'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import {
@@ -73,6 +73,7 @@ function createLocalPresentation({
   let initialCameraFramePending = true
   return {
     localHost: {
+      topology: signal(undefined),
       claimInitialCameraFrame: () => {
         const pending = initialCameraFramePending
         initialCameraFramePending = false

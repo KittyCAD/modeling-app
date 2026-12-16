@@ -1,3 +1,4 @@
+import { createEngineViews } from '@src/lib/kcl/modeling/engineComparison'
 import {
   engineOptions,
   selectedKclEngine,
@@ -179,6 +180,7 @@ export const kclEditorsExtension = factory({
         if (isErr(result)) reportRejection(result)
       }
     )
+    const bindEngine = createEngineViews()
     const modelingView = defineEditorView(({ editor, instance, onDispose }) => {
       const behaviorProvider = modelingInput.modelingBehaviorService.required()
       const executors = executorsInput.executorsService.required()
@@ -191,10 +193,18 @@ export const kclEditorsExtension = factory({
         () => settings.current.value
       )
       onDispose(preferences.dispose)
-      const backend = computed(() => {
-        const id = settings.current.value.modeling.kclEngine.currentSignal.value
-        return engineOptions.value.find((engine) => engine.id === id)?.backend
-      })
+      const override = signal<string | undefined>(undefined)
+      const currentEngine = computed(
+        () =>
+          override.value ??
+          settings.current.value.modeling.kclEngine.currentSignal.value
+      )
+      const backend = computed(
+        () =>
+          engineOptions.value.find(
+            (engine) => engine.id === currentEngine.value
+          )?.backend
+      )
       let activeBackend = backend.peek()
       const choosePresentation = (): ScenePresentation =>
         backend.value ||
@@ -319,7 +329,17 @@ export const kclEditorsExtension = factory({
       const requestRender = () => executor.run(execution.capability)
       onDispose(render.attach(editor, requestRender))
       let behavior: ReturnType<typeof createModelingBehavior>
+      const engine = bindEngine(
+        instance,
+        editorsInput.editorsService.required(),
+        session,
+        override,
+        currentEngine,
+        engineOptions
+      )
+      onDispose(engine.dispose)
       const context: ModelingViewRuntime = {
+        engine,
         settings,
         get behavior() {
           return behavior
@@ -395,6 +415,7 @@ export const kclEditorsExtension = factory({
     })
     const zooEngine = {
       id: 'zoo',
+      label: 'Zoo',
       items: [
         withUserFeature(
           contribute(editorViewsFacet, () => drawingsView),

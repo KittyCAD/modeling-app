@@ -1,3 +1,4 @@
+import { zookeeperCommandsFacet } from '@src/lib/zookeeper/registry/contract'
 import { createActor } from 'xstate'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
 import { MachineManager } from '@src/lib/MachineManager'
@@ -983,3 +984,112 @@ it('switches the active Modeling view between engines without opening the inacti
     await registry.dispose()
   }
 })
+
+it.each(['zoo', 'opencascade'] as const)(
+  'compares a %s view with its sibling in one tab and releases only the closed scene',
+  async (initial) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(640)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(360)
+    const scenes: KclSceneResource[] = []
+    vi.mocked(openKclScene)
+      .mockReset()
+      .mockImplementation(async ({ presentation, preferences }) => {
+        const scene = createTestKclScene(presentation, { preferences })
+        scenes.push(scene)
+        return scene
+      })
+    const settings = createTestSettings()
+    settings.current.peek().modeling.kclEngine.user = initial
+    const registry = new Registry()
+    await registry.configure([
+      testCommands,
+      testKeymap,
+      editorsExtension,
+      executorsExtension,
+      kclExtension,
+      openCascade,
+      provide(settingsService, settings),
+      provide(fileOperationsService, testFileOperations),
+      contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {})),
+    ])
+    try {
+      await waitForProjectShellSettled(registry, new AbortController().signal)
+      const commands = registry.get(zookeeperCommandsFacet)
+      expect(commands.map((command) => command.definition.id)).toEqual(
+        initial === 'opencascade' ? ['kcl.execute', 'kcl.snapshot'] : []
+      )
+      const editors = registry.required(editorsService)
+      const editor = requireSuccess(
+        editors.openEditor('/part.kcl', 'answer = 42')
+      )
+      requireSuccess(editors.createView(editor, 'kcl.modeling'))
+      const pane = render(
+        <EditorsPane
+          editors={editors}
+          layout={{
+            id: 'editors',
+            label: 'Editors',
+            type: LayoutType.Simple,
+            areaType: 'editors',
+          }}
+        />
+      )
+      await vi.waitFor(() =>
+        expect(scenes[0]?.runtime.execute).toHaveBeenCalledOnce()
+      )
+      fireEvent.click(
+        await pane.findByRole('button', { name: 'Compare with other engine' })
+      )
+      await vi.waitFor(() =>
+        expect(scenes[1]?.runtime.execute).toHaveBeenCalledOnce()
+      )
+      expect(pane.getAllByRole('tab')).toHaveLength(1)
+      expect(pane.getAllByLabelText('Engine for this view')).toHaveLength(2)
+      expect(settings.current.peek().modeling.kclEngine.current).toBe(initial)
+      expect(
+        vi.mocked(openKclScene).mock.calls.map(([options]) => !!options.backend)
+      ).toEqual([initial === 'opencascade', initial === 'zoo'])
+      expect(registry.required(executorsService).executors.peek()).toHaveLength(
+        1
+      )
+      fireEvent.click(pane.getAllByText('Unlink cameras')[1])
+      expect(pane.getAllByText('Link cameras')).toHaveLength(2)
+      await act(async () => {
+        editor.dispatch({
+          changes: {
+            from: 0,
+            to: editor.state.doc.length,
+            insert: 'answer = 84',
+          },
+        })
+      })
+      await vi.waitFor(() => {
+        for (const scene of scenes)
+          expect(scene.runtime.execute).toHaveBeenCalledTimes(2)
+      })
+      expect(vi.mocked(scenes[0].runtime.execute).mock.calls[1][0]).toBe(
+        vi.mocked(scenes[1].runtime.execute).mock.calls[1][0]
+      )
+      const closed = initial === 'zoo' ? 0 : 1
+      fireEvent.click(pane.getByRole('button', { name: 'Close Zoo view' }))
+      await vi.waitFor(() =>
+        expect(scenes[closed].dispose).toHaveBeenCalledOnce()
+      )
+      expect(scenes[1 - closed].dispose).not.toHaveBeenCalled()
+      expect(editors.views.peek()).toHaveLength(1)
+      expect(pane.getByLabelText('Engine for this view')).toHaveValue(
+        'opencascade'
+      )
+      fireEvent.change(pane.getByLabelText('Engine for this view'), {
+        target: { value: 'zoo' },
+      })
+      await vi.waitFor(() => expect(scenes).toHaveLength(3))
+      expect(vi.mocked(openKclScene).mock.calls[2][0].backend).toBeUndefined()
+      expect(settings.current.peek().modeling.kclEngine.current).toBe(initial)
+      expect(registry.get(zookeeperCommandsFacet)).toEqual(commands)
+      pane.unmount()
+    } finally {
+      await registry.dispose()
+    }
+  }
+)

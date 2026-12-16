@@ -40,7 +40,13 @@ may be waiting for a reply. That path also drains before native memory is freed.
 
 ## KCL engine selection
 
-The project shell reads the user’s **KCL engine** setting before binding Modeling. Each engine contributes its Modeling implementation to `kclEnginesFacet`. Changing the setting replaces those contributions and releases the previous view’s session. Zoo supplies the interactive scene and Drawings. The [OpenCascade executor](../openCascade/README.md) renders supported extrusions locally.
+In Modeling, choose **Compare with other engine** in the status bar to view the same document in Zoo and [OpenCascade](../openCascade/README.md). Opening the Zoo pane starts a modeling connection. Both panes execute the same source snapshot. Orbit, pan or zoom in either pane to move both cameras. Choose **Unlink cameras** to inspect each model independently. **Close view** keeps the other pane open.
+
+Each pane reports its execution time. The local renderer also shows solid, face and edge counts from the displayed GLB. Different counts can indicate different face splits even when the models look identical. Matching counts alone cannot establish geometric equivalence.
+
+Use the engine selector in a pane to override **Settings → Modeling → KCL engine** for that view. Choose **Use default engine** to follow the setting again. The setting still controls Zookeeper’s modeling commands and the availability of Drawings. Changing focus leaves those services alone.
+
+Engines contribute backends to `kclEnginesFacet`. Each Modeling view owns its native session, selection and camera. Entity IDs belong to the session that produced them.
 
 ## Zoo rendering
 

@@ -73,6 +73,7 @@ const extension = factory({
 })
 const engine = {
   id: 'opencascade',
+  label: 'OpenCascade',
   items: [extension],
   backend: async (settings, signal) => {
     const { openBackend } = await import('@src/lib/openCascade/backend')
@@ -80,6 +81,7 @@ const engine = {
   },
 } satisfies {
   id: string
+  label: string
   items: (typeof extension)[]
   backend: LocalModelingBackend
 }

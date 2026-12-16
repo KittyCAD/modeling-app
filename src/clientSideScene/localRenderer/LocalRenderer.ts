@@ -1535,6 +1535,7 @@ export class LocalRenderer {
   }
 
   private clearModel() {
+    if (this.host.topology) this.host.topology.value = undefined
     const { gpu } = this
     this.modelBounds.makeEmpty()
     this.loadedSceneGeneration = null
@@ -1893,7 +1894,8 @@ export class LocalRenderer {
       }
       gpu?.scene.add(drawnModel)
 
-      gpu?.edgeRenderer.buildEdges(gltf, getBodyEdges(gltf))
+      const bodyEdges = getBodyEdges(gltf)
+      gpu?.edgeRenderer.buildEdges(gltf, bodyEdges)
       gpu?.edgeRenderer.addTo(drawnModel)
       gpu?.sketchLineRenderer.buildEdges(gltf, getSketchSegmentEdges(gltf))
       gpu?.sketchLineRenderer.addTo(drawnModel)
@@ -1914,6 +1916,15 @@ export class LocalRenderer {
       // Edges and sketch lines are only in the drawn model.
       if (drawnModel !== gltf.scene) {
         bounds.union(new Box3().setFromObject(drawnModel))
+      }
+      const brep =
+        gltf.userData.gltfExtensions?.KITTYCAD_boundary_representation
+      if (this.host.topology && brep) {
+        this.host.topology.value = {
+          solids: brep.solids.length,
+          faces: brep.faces.length,
+          edges: bodyEdges.length,
+        }
       }
       this.modelBounds.copy(bounds)
       this.updateAmbientOcclusionScale(bounds)

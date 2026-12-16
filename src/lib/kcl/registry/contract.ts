@@ -1,3 +1,4 @@
+import type { EngineView } from '@src/lib/kcl/modeling/engineComparison'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
@@ -66,6 +67,7 @@ export type ModelingSceneAccess = Pick<
 
 /** Contributions receive their owning view explicitly; focus never changes their target. */
 export interface ModelingViewContext {
+  readonly engine?: EngineView
   settings: SettingsRegistryService
   behaviorError: ReadonlySignal<Error | undefined>
   selection: SelectionSource

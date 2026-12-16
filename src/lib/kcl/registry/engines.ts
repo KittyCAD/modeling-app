@@ -7,12 +7,13 @@ import { observations as settingsInput } from '@src/registry/contracts/settings'
 import { observe } from '@src/registry/inputs'
 import { reportRejection } from '@src/lib/trap'
 
-/** Engine-owned Modeling contributions enter and leave the registry together. */
+/** Views choose any registered backend. Only default-engine services follow the user setting. */
 export const kclEnginesFacet = new Facet(
   'kcl.engines',
   (
     engines: readonly {
       id: string
+      label: string
       backend?: LocalModelingBackend
       items: readonly Extension[]
     }[]

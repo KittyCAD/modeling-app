@@ -1,3 +1,4 @@
+import { EngineControls } from '@src/lib/kcl/modeling/EngineControls'
 import { lazy } from 'react'
 import type { ModelingStatusItem } from '@src/lib/kcl/registry/contract'
 const item = (
@@ -14,6 +15,7 @@ const item = (
     default: (await import('@src/lib/kcl/modeling/statusItemViews'))[name],
   }))
 export const defaultModelingStatusItems: readonly ModelingStatusItem[] = [
+  { id: 'engine', side: 'start', order: -10, Component: EngineControls },
   {
     id: 'screenshot',
     side: 'start',

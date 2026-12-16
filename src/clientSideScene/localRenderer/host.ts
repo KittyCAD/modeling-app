@@ -1,5 +1,5 @@
 import type { EntityType } from '@kittycad/lib'
-import type { ReadonlySignal } from '@preact/signals-core'
+import type { ReadonlySignal, Signal } from '@preact/signals-core'
 import type { SceneInfra } from '@src/clientSideScene/sceneInfra'
 import type { ArtifactGraph } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
@@ -8,6 +8,10 @@ import type { SettingsActorType } from '@src/machines/settingsMachine'
 
 /** Execution and interaction inputs consumed by the local presentation, independent of editor ownership. */
 export interface LocalRendererHost {
+  /** Topology present in the displayed export, excluding standalone sketch edges. */
+  readonly topology?: Signal<
+    { solids: number; faces: number; edges: number } | undefined
+  >
   readonly executionEvents: Pick<
     EventTarget,
     'addEventListener' | 'removeEventListener'
