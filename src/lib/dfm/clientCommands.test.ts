@@ -37,6 +37,7 @@ test('analyzes on demand without a DfM pane and compares an earlier report only 
     baseUrl: () => 'https://api.test',
   })
   let depth = 7
+  let ids = ['original']
   const run = vi.fn(async () => undefined)
   vi.mocked(bindDfmSource).mockImplementation(() => {
     const report = parseReviewReports(
@@ -72,9 +73,8 @@ test('analyzes on demand without a DfM pane and compares an earlier report only 
       review: run,
       focus: vi.fn(),
       clearFocus: vi.fn(),
-      cachedReview: () => [
-        { id: 'body', name: 'Solid 1', state: 'complete', report },
-      ],
+      cachedReview: () =>
+        ids.map((id) => ({ id, name: id, state: 'complete' as const, report })),
     })
   })
   const call = (id: string, args: Record<string, unknown>) =>
@@ -86,7 +86,7 @@ test('analyzes on demand without a DfM pane and compares an earlier report only 
   const analyze = async () => {
     const response = await call('analyze', { cutter_diameter_mm: 1.5 })
     expect(response).toMatchObject({
-      reports: [{ feature_count: 1, finding_count: 1 }],
+      reports: ids.map(() => ({ feature_count: 1, finding_count: 1 })),
     })
     if (response instanceof Error || !('reports' in response))
       throw new Error('missing reports')
@@ -101,6 +101,7 @@ test('analyzes on demand without a DfM pane and compares an earlier report only 
     faces: [{ face_uuid: 'floor' }],
   })
   depth = 5
+  ids = ['revised']
   state.value = { result }
   expect(await call('query', query)).toBeInstanceOf(ClientCommandError)
   const after = await analyze()
@@ -126,6 +127,24 @@ test('analyzes on demand without a DfM pane and compares an earlier report only 
   expect(
     await call('compare', { ...compare, after_report_id: fresh })
   ).toBeInstanceOf(ClientCommandError)
+  ids = ['revised', 'second']
+  const multiple = await analyze()
+  const pair = { before_report_id: fresh, after_report_id: multiple }
+  expect(await call('compare', pair)).toBeInstanceOf(ClientCommandError)
+  expect(await call('compare', { ...pair, scope: 'all' })).toMatchObject({
+    scope: 'all',
+    before_solid_count: 1,
+    after_solid_count: 2,
+    rules: [{ after: { statuses: { pass: 2 } } }],
+  })
+  const waiting = Promise.withResolvers<undefined>()
+  run.mockReturnValueOnce(waiting.promise)
+  const pending = call('analyze', {})
+  token = 'another'
+  await call('query', query)
+  token = 'changed'
+  waiting.resolve(undefined)
+  expect(await pending).toBeInstanceOf(ClientCommandError)
   session.abort()
   expect(await call('compare', compare)).toBeInstanceOf(ClientCommandError)
 })

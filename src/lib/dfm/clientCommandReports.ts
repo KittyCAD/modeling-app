@@ -272,8 +272,8 @@ export function queryReport(
 }
 
 export function compareReports(
-  before: ReportIndex,
-  after: ReportIndex,
+  before: Pick<ReportIndex, 'findings'>,
+  after: Pick<ReportIndex, 'findings'>,
   ruleId?: string
 ) {
   function byRule(records: ReportRecord[]) {

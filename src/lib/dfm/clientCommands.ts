@@ -55,12 +55,13 @@ const definitions: ClientCommandDefinition[] = [
     id: 'fruit_loops.compare',
     title: 'Compare CNC reports after a change',
     description:
-      'Choose the same intended solid before and after an approved change, with matching cutter settings. Body IDs may change. Supply rule_id for measurement ranges.',
+      'Compare two reviews of the same file and cutter. For multiple solids pass scope all with one report ID from each review to compare all solids together. Supply rule_id for measurement ranges.',
     input_schema: {
       type: 'object',
       properties: {
         before_report_id: text,
         after_report_id: text,
+        scope: text,
         rule_id: text,
       },
       required: ['before_report_id', 'after_report_id'],
@@ -72,7 +73,7 @@ const definitions: ClientCommandDefinition[] = [
 interface SavedReport {
   id: string
   body: string
-  singleSolid: boolean
+  solidCount: number
   path: string
   cutter?: number
   revision: number
@@ -93,8 +94,7 @@ export function createDfmCommands(deps: {
   const reports = new Map<string, SavedReport>()
   let revision = 0
   let running = false
-  let account = deps.token()
-  let endpoint = deps.baseUrl()
+  let owner = { token: deps.token(), url: deps.baseUrl() }
   const stale = () =>
     new ClientCommandError('Run a fresh analysis of the active rendered file.')
   const invalid = () => new ClientCommandError('Check the command arguments.')
@@ -107,8 +107,8 @@ export function createDfmCommands(deps: {
     }
   }
   async function analyze(group: EditorAreaGroup, cutter?: number) {
-    const token = account
-    const url = endpoint
+    const scope = owner
+    const { token, url } = scope
     const view = deps.view(group)
     const scene = view?.session.resource.peek()
     const state = view?.viewExecution.state.peek()
@@ -138,6 +138,7 @@ export function createDfmCommands(deps: {
         'Render the active file in a Modeling Area first.'
       )
     const current = () =>
+      owner === scope &&
       !deps.signal.aborted &&
       deps.active() === group &&
       deps.view(group) === view &&
@@ -167,7 +168,7 @@ export function createDfmCommands(deps: {
       const report: SavedReport = {
         id: uuidv4(),
         body: body.id,
-        singleSolid: bodies.length === 1,
+        solidCount: bodies.length,
         path,
         cutter,
         revision,
@@ -200,10 +201,9 @@ export function createDfmCommands(deps: {
     const group = deps.active()
     const token = deps.token()
     const url = deps.baseUrl()
-    if (account !== token || endpoint !== url) {
+    if (owner.token !== token || owner.url !== url) {
       reports.clear()
-      account = token
-      endpoint = url
+      owner = { token, url }
     }
     if (!group || deps.signal.aborted || !token) return stale()
     const schema = definitions.find((d) => d.id === command_id)?.input_schema
@@ -272,13 +272,36 @@ export function createDfmCommands(deps: {
       return new ClientCommandError(
         'Use an earlier and a current report for the same file and cutter.'
       )
-    if (
-      before.body !== after.body &&
-      !(before.singleSolid && after.singleSolid)
-    )
-      return new ClientCommandError(
-        'The solid identity changed in a multi-body file. Inspect the reports separately.'
+    if (args.scope !== undefined && args.scope !== 'all') return invalid()
+    if (before.solidCount > 1 || after.solidCount > 1) {
+      if (args.scope !== 'all')
+        return new ClientCommandError(
+          'Use scope all to compare multi-solid files. Body IDs can change or be reused after edits.'
+        )
+      const byRevision = (report: SavedReport) =>
+        [...reports.values()].filter(
+          (item) => item.revision === report.revision
+        )
+      const baseline = byRevision(before)
+      const revised = byRevision(after)
+      if (
+        baseline.length !== before.solidCount ||
+        revised.length !== after.solidCount
       )
+        return new ClientCommandError(
+          'All solids must be reviewed successfully before comparing files.'
+        )
+      return {
+        scope: 'all',
+        before_solid_count: baseline.length,
+        after_solid_count: revised.length,
+        rules: compareReports(
+          { findings: baseline.flatMap((r) => r.index.findings) },
+          { findings: revised.flatMap((r) => r.index.findings) },
+          ruleId
+        ),
+      }
+    }
     return {
       before: summary(before),
       after: summary(after),
