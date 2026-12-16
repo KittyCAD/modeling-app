@@ -4,9 +4,11 @@ import type { DeepPartial } from '@src/lib/types'
 import type { SnapTarget } from '@src/machines/sketchSolve/snapping'
 
 type AppSettings = DeepPartial<Configuration>
+type PlacementDecimals = { start: number; center: number; end?: number }
+
 export type SketchWriteSettings =
   | AppSettings
-  | { configuration: AppSettings; decimals: number }
+  | { configuration: AppSettings; decimals: number | PlacementDecimals }
 
 function settingsWithDecimals(
   configuration: AppSettings,
@@ -15,6 +17,23 @@ function settingsWithDecimals(
   return decimals === precision.freehand
     ? configuration
     : { configuration, decimals }
+}
+
+export function placementDecimals(target?: SnapTarget) {
+  return target?.type === 'grid' ? precision.gridSnap : precision.freehand
+}
+
+export function pointPlacementSettings(
+  configuration: AppSettings,
+  decimals: PlacementDecimals
+): SketchWriteSettings {
+  if (
+    decimals.start === decimals.center &&
+    (decimals.end === undefined || decimals.end === decimals.start)
+  ) {
+    return settingsWithDecimals(configuration, decimals.start)
+  }
+  return { configuration, decimals }
 }
 
 export function placementSettings(

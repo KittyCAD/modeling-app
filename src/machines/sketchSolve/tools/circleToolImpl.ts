@@ -29,7 +29,10 @@ import {
   updateToolSnappingPreview,
 } from '@src/machines/sketchSolve/tools/toolSnappingUtils'
 import { type ActionArgs, type AssignArgs, type ProvidedActor } from 'xstate'
-import { placementSettings } from '@src/lib/rustContext/sketchWriteSettings'
+import {
+  placementDecimals,
+  pointPlacementSettings,
+} from '@src/lib/rustContext/sketchWriteSettings'
 
 export const TOOL_ID = 'Circle tool'
 export const SHOWING_RADIUS_PREVIEW = 'Showing radius preview'
@@ -99,6 +102,7 @@ export function showRadiusPreviewListener({ self, context }: ToolActionArgs) {
         nextPoint = undefined
         const result = await updateDraftCircle({
           centerPoint,
+          centerSnapTarget: context.centerSnapTarget,
           startPoint: point,
           startSnapTarget: snapTarget,
           rustContext: context.rustContext,
@@ -323,6 +327,8 @@ export function sendResultToParent({
 }
 
 type CircleGeometryInput = {
+  centerSnapTarget?: SnapTarget
+  startSnapTarget?: SnapTarget
   centerPoint: Coords2d
   startPoint: Coords2d
   rustContext: RustContext
@@ -336,13 +342,26 @@ type CircleResult = {
   checkpointId?: number | null
 }
 
-type DraftCircleInput = Omit<CircleGeometryInput, 'startPoint'> & {
-  centerSnapTarget?: SnapTarget
-}
+type DraftCircleInput = Omit<
+  CircleGeometryInput,
+  'startPoint' | 'startSnapTarget'
+>
 
 type CircleUpdateInput = CircleGeometryInput & {
   circleId: number
-  startSnapTarget?: SnapTarget
+}
+
+function circleWriteSettings(
+  input: CircleGeometryInput,
+  startTarget = input.startSnapTarget
+) {
+  return pointPlacementSettings(
+    jsAppSettings(input.rustContext.settingsActor),
+    {
+      center: placementDecimals(input.centerSnapTarget),
+      start: placementDecimals(startTarget),
+    }
+  )
 }
 
 function circleSegment(input: CircleGeometryInput): SegmentCtor {
@@ -406,10 +425,7 @@ export function updateDraftCircle(
     0,
     input.sketchId,
     [{ id: input.circleId, ctor: circleSegment(input) }],
-    placementSettings(
-      jsAppSettings(input.rustContext.settingsActor),
-      input.startSnapTarget
-    ),
+    circleWriteSettings(input),
     false
   )
 }
@@ -417,9 +433,7 @@ export function updateDraftCircle(
 export function commitCircle({
   input,
 }: {
-  input:
-    | (CircleUpdateInput & { startSnapTarget?: SnapTarget })
-    | { error: string }
+  input: CircleUpdateInput | { error: string }
 }) {
   return createOrUpdateCircle(input)
 }
@@ -429,8 +443,6 @@ async function createOrUpdateCircle(
     | (CircleGeometryInput & {
         circleId?: number
         createCheckpoint?: boolean
-        centerSnapTarget?: SnapTarget
-        startSnapTarget?: SnapTarget
       })
     | { error: string }
 ): Promise<CircleResult | { error: string }> {
@@ -458,14 +470,14 @@ async function createOrUpdateCircle(
             sketchId,
             segmentCtor,
             'circle',
-            placementSettings(settings, centerSnapTarget, startSnapTarget),
+            circleWriteSettings(input, centerSnapTarget),
             createCheckpoint
           )
         : await rustContext.editSegments(
             0,
             sketchId,
             [{ id: circleId, ctor: segmentCtor }],
-            placementSettings(settings, centerSnapTarget, startSnapTarget),
+            circleWriteSettings(input),
             createCheckpoint
           )
 
@@ -487,7 +499,7 @@ async function createOrUpdateCircle(
     const snapTargets = [
       {
         segmentId: circleObj.kind.segment.center,
-        snapTarget: centerSnapTarget,
+        snapTarget: circleId === undefined ? centerSnapTarget : undefined,
       },
       {
         segmentId: circleObj.kind.segment.start,

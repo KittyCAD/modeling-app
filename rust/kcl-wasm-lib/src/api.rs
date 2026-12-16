@@ -6,6 +6,7 @@ use kcl_lib::KclErrorWithOutputs;
 use kcl_lib::Program;
 use kcl_lib::SegmentDragAnchor;
 use kcl_lib::front::ConstraintLabelPositionEdit;
+use kcl_lib::front::CoordinatePrecision;
 use kcl_lib::front::EditConstraintOptions;
 use kcl_lib::front::EditDistanceConstraintLabelPositionOptions;
 use kcl_lib::front::EditSegmentsOptions;
@@ -30,7 +31,7 @@ use crate::context::ExecutionMode;
 struct AddSegmentInput {
     #[serde(flatten)]
     segment: kcl_api::SegmentCtor,
-    coordinate_decimals: Option<u8>,
+    coordinate_decimals: Option<CoordinatePrecision>,
 }
 
 #[derive(serde::Serialize)]
@@ -418,7 +419,7 @@ impl Context {
             .map_err(|error| js_value_from_serde(&error))?;
 
         let (source_delta, scene_graph_delta) = guard
-            .with_coordinate_precision(coordinate_decimals)
+            .with_segment_precision(coordinate_decimals)
             .add_segment(&ctx, version, sketch, segment, label)
             .await
             .map_err(|e: KclErrorWithOutputs| js_value_from_serde(&e))?;
@@ -456,7 +457,7 @@ impl Context {
         drag_anchors_json: &str,
         commit_solver_results: bool,
         constraint_label_edits_json: &str,
-        coordinate_decimals: Option<u8>,
+        coordinate_decimals: Option<JsValue>,
     ) -> Result<JsValue, JsValue> {
         console_error_panic_hook::set_once();
 
@@ -468,6 +469,10 @@ impl Context {
             serde_json::from_str(version_json).map_err(|e| format!("Could not deserialize Version: {e}"))?;
         let sketch: kcl_api::ObjectId =
             serde_json::from_str(sketch_json).map_err(|e| format!("Could not deserialize sketch ObjectId: {e}"))?;
+        let coordinate_decimals = coordinate_decimals
+            .map(|value| value.into_serde::<CoordinatePrecision>())
+            .transpose()
+            .map_err(|e| format!("Could not deserialize sketch coordinate precision: {e}"))?;
         let segments: Vec<ExistingSegmentCtor> =
             serde_json::from_str(segments_json).map_err(|e| format!("Could not deserialize Segments: {e}"))?;
         let anchor_segment_ids: Option<Vec<kcl_api::ObjectId>> = serde_json::from_str(anchor_segment_ids_json)
@@ -484,7 +489,7 @@ impl Context {
             .map_err(|error| js_value_from_serde(&error))?;
 
         let (source_delta, scene_graph_delta) = guard
-            .with_coordinate_precision(coordinate_decimals)
+            .with_segment_precision(coordinate_decimals)
             .edit_segments_with_options(
                 &ctx,
                 version,

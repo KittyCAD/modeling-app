@@ -290,9 +290,34 @@ static COORDINATE_PRECISION: std::sync::LazyLock<SketchCoordinatePrecision> = st
         .expect("invalid sketch coordinate precision")
 });
 
+#[derive(Debug, Clone, Copy, serde::Deserialize)]
+#[serde(untagged)]
+pub enum CoordinatePrecision {
+    Uniform(u8),
+    PerPoint { start: u8, center: u8, end: Option<u8> },
+}
+
+impl CoordinatePrecision {
+    fn finest(self) -> u8 {
+        match self {
+            Self::Uniform(decimals) => decimals,
+            Self::PerPoint { start, center, end } => start.max(center).max(end.unwrap_or(start)),
+        }
+    }
+
+    fn for_parameter(self, parameter: &str) -> u8 {
+        match (self, parameter) {
+            (Self::PerPoint { start, .. }, ARC_START_PARAM) => start,
+            (Self::PerPoint { center, .. }, ARC_CENTER_PARAM) => center,
+            (Self::PerPoint { end: Some(end), .. }, ARC_END_PARAM) => end,
+            _ => self.finest(),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct FrontendState {
-    coordinate_precision: Option<u8>,
+    coordinate_precision: Option<CoordinatePrecision>,
     program: Program,
     scene_graph: SceneGraph,
     /// Lightweight map from engine solid IDs to their latest KCL references.
@@ -318,7 +343,7 @@ pub struct FrontendState {
 
 struct CoordinateWrite<'a> {
     state: &'a mut FrontendState,
-    previous: Option<u8>,
+    previous: Option<CoordinatePrecision>,
 }
 
 impl std::ops::Deref for CoordinateWrite<'_> {
@@ -373,15 +398,23 @@ impl FrontendState {
 
     /// Nested edits and solver writeback inherit the precision of the originating operation.
     pub fn with_coordinate_precision(&mut self, decimals: Option<u8>) -> impl std::ops::DerefMut<Target = Self> + '_ {
+        self.with_segment_precision(decimals.map(CoordinatePrecision::Uniform))
+    }
+
+    pub fn with_segment_precision(
+        &mut self,
+        decimals: Option<CoordinatePrecision>,
+    ) -> impl std::ops::DerefMut<Target = Self> + '_ {
         let previous = self.coordinate_precision;
         self.coordinate_precision = previous.or(decimals);
         CoordinateWrite { state: self, previous }
     }
 
-    fn coordinate_point(&self, point: &Point2d<Expr>) -> anyhow::Result<ast::Expr> {
+    fn coordinate_point(&self, point: &Point2d<Expr>, parameter: &str) -> anyhow::Result<ast::Expr> {
         to_ast_point2d(
             point,
-            self.coordinate_precision.unwrap_or(COORDINATE_PRECISION.freehand),
+            self.coordinate_precision
+                .map_or(COORDINATE_PRECISION.freehand, |p| p.for_parameter(parameter)),
         )
     }
 
@@ -2175,7 +2208,7 @@ impl FrontendState {
     ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
         // Create updated KCL source from args.
         let at_ast = self
-            .coordinate_point(&ctor.position)
+            .coordinate_point(&ctor.position, POINT_AT_PARAM)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
         let point_ast = ast::Expr::CallExpressionKw(BoxNode::new(ast::Node::no_src(ast::CallExpressionKw {
             callee: ast::Node::no_src(ast_sketch2_name(POINT_FN)),
@@ -2294,10 +2327,10 @@ impl FrontendState {
     ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
         // Create updated KCL source from args.
         let start_ast = self
-            .coordinate_point(&ctor.start)
+            .coordinate_point(&ctor.start, LINE_START_PARAM)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
         let end_ast = self
-            .coordinate_point(&ctor.end)
+            .coordinate_point(&ctor.end, LINE_END_PARAM)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
         let mut arguments = vec![
             ast::LabeledArg {
@@ -2425,13 +2458,13 @@ impl FrontendState {
     ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
         // Create updated KCL source from args.
         let start_ast = self
-            .coordinate_point(&ctor.start)
+            .coordinate_point(&ctor.start, ARC_START_PARAM)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
         let end_ast = self
-            .coordinate_point(&ctor.end)
+            .coordinate_point(&ctor.end, ARC_END_PARAM)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
         let center_ast = self
-            .coordinate_point(&ctor.center)
+            .coordinate_point(&ctor.center, ARC_CENTER_PARAM)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
         let mut arguments = vec![
             ast::LabeledArg {
@@ -2572,10 +2605,10 @@ impl FrontendState {
     ) -> ExecResult<(SourceDelta, SceneGraphDelta)> {
         // Create updated KCL source from args.
         let start_ast = self
-            .coordinate_point(&ctor.start)
+            .coordinate_point(&ctor.start, CIRCLE_START_PARAM)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
         let center_ast = self
-            .coordinate_point(&ctor.center)
+            .coordinate_point(&ctor.center, CIRCLE_CENTER_PARAM)
             .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
         let mut arguments = vec![
             ast::LabeledArg {
@@ -2710,7 +2743,9 @@ impl FrontendState {
 
         let points_ast = to_ast_point2d_array(
             &ctor.points,
-            self.coordinate_precision.unwrap_or(COORDINATE_PRECISION.freehand),
+            self.coordinate_precision
+                .map(CoordinatePrecision::finest)
+                .unwrap_or(COORDINATE_PRECISION.freehand),
         )
         .map_err(|err| KclErrorWithOutputs::no_outputs(KclError::refactor(err.to_string())))?;
         let mut arguments = vec![ast::LabeledArg {
@@ -2843,7 +2878,7 @@ impl FrontendState {
     ) -> Result<(), KclError> {
         // Create updated KCL source from args.
         let new_at_ast = self
-            .coordinate_point(&ctor.position)
+            .coordinate_point(&ctor.position, POINT_AT_PARAM)
             .map_err(|err| KclError::refactor(err.to_string()))?;
 
         // Look up existing sketch.
@@ -2991,10 +3026,10 @@ impl FrontendState {
     ) -> Result<(), KclError> {
         // Create updated KCL source from args.
         let new_start_ast = self
-            .coordinate_point(&ctor.start)
+            .coordinate_point(&ctor.start, LINE_START_PARAM)
             .map_err(|err| KclError::refactor(err.to_string()))?;
         let new_end_ast = self
-            .coordinate_point(&ctor.end)
+            .coordinate_point(&ctor.end, LINE_END_PARAM)
             .map_err(|err| KclError::refactor(err.to_string()))?;
 
         // Look up existing sketch.
@@ -3048,13 +3083,13 @@ impl FrontendState {
     ) -> Result<(), KclError> {
         // Create updated KCL source from args.
         let new_start_ast = self
-            .coordinate_point(&ctor.start)
+            .coordinate_point(&ctor.start, ARC_START_PARAM)
             .map_err(|err| KclError::refactor(err.to_string()))?;
         let new_end_ast = self
-            .coordinate_point(&ctor.end)
+            .coordinate_point(&ctor.end, ARC_END_PARAM)
             .map_err(|err| KclError::refactor(err.to_string()))?;
         let new_center_ast = self
-            .coordinate_point(&ctor.center)
+            .coordinate_point(&ctor.center, ARC_CENTER_PARAM)
             .map_err(|err| KclError::refactor(err.to_string()))?;
 
         // Look up existing sketch.
@@ -3107,10 +3142,10 @@ impl FrontendState {
     ) -> Result<(), KclError> {
         // Create updated KCL source from args.
         let new_start_ast = self
-            .coordinate_point(&ctor.start)
+            .coordinate_point(&ctor.start, CIRCLE_START_PARAM)
             .map_err(|err| KclError::refactor(err.to_string()))?;
         let new_center_ast = self
-            .coordinate_point(&ctor.center)
+            .coordinate_point(&ctor.center, CIRCLE_CENTER_PARAM)
             .map_err(|err| KclError::refactor(err.to_string()))?;
 
         // Look up existing sketch.
@@ -3163,7 +3198,9 @@ impl FrontendState {
     ) -> Result<(), KclError> {
         let points_ast = to_ast_point2d_array(
             &ctor.points,
-            self.coordinate_precision.unwrap_or(COORDINATE_PRECISION.freehand),
+            self.coordinate_precision
+                .map(CoordinatePrecision::finest)
+                .unwrap_or(COORDINATE_PRECISION.freehand),
         )
         .map_err(|err| KclError::refactor(err.to_string()))?;
 
@@ -4883,7 +4920,10 @@ impl FrontendState {
                 &source_ref,
                 AstMutateCommand::EditVarInitialValue {
                     value: new_value,
-                    decimals: self.coordinate_precision.unwrap_or(COORDINATE_PRECISION.solver),
+                    decimals: self
+                        .coordinate_precision
+                        .map(CoordinatePrecision::finest)
+                        .unwrap_or(COORDINATE_PRECISION.solver),
                 },
             )
             .map_err(|_| commit_failure())?;

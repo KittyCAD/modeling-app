@@ -290,6 +290,7 @@ pub mod pretty {
 }
 
 pub mod front {
+    pub use crate::frontend::CoordinatePrecision;
     pub use crate::frontend::EditConstraintOptions;
     pub use crate::frontend::EditDistanceConstraintLabelPositionOptions;
     pub use crate::frontend::EditSegmentsOptions;
