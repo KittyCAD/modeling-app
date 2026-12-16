@@ -1743,7 +1743,6 @@ export class LocalRenderer {
       this.submitNativePreview(snapshot, version)
     } catch (error) {
       if (isCurrent()) {
-        // The installed SDK predates the preview-specific error code.
         if (
           isArray(error) &&
           error.some(

@@ -75,16 +75,7 @@ export interface WallArtifactRich extends BaseArtifact {
   faceCodeRef: CodeRef
 }
 
-// Remove when the SDK includes the dedicated preview request.
-type PreviewExportRequest = {
-  type: 'preview_export'
-  compression?: 'zstd'
-  max_bytes?: number
-  request_id: string
-  entity_ids?: string[]
-}
-
-export type EngineCommand = WebSocketRequest | PreviewExportRequest
+export type EngineCommand = WebSocketRequest
 
 export interface ResponseMap {
   [commandId: string]: OkWebSocketResponseData
