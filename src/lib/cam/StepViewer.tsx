@@ -66,7 +66,6 @@ export default function StepViewer({
   const [status, setStatus] = useState<string | Error>()
   const [model, setModel] = useState<ReturnType<typeof mountModel>>()
   const [equipped, setEquipped] = useState(false)
-  const [selection, select] = useState<PlanarFace | Error>()
   const [authored, setAuthored] = useState<(PlanarFace | Error)[]>([])
 
   useEffect(() => {
@@ -76,7 +75,6 @@ export default function StepViewer({
     let current: ReturnType<typeof mountModel> | undefined
     setModel(undefined)
     setAuthored([])
-    select(undefined)
     if (revision && typeof source !== 'string') {
       const ids = cam.requests(revision)
       if (ids.length) {
@@ -86,11 +84,10 @@ export default function StepViewer({
             if (closed) return
             const faces = result instanceof Error ? [result] : result
             setAuthored(faces)
-            select(faces[0])
           })
           .catch(() => {
             if (!closed)
-              select(new Error('Unable to resolve KCL face geometry.'))
+              setAuthored([new Error('Unable to resolve KCL face geometry.')])
           })
       }
     }
@@ -116,7 +113,7 @@ export default function StepViewer({
         if (closed) return
         if (typeof data === 'string') return fail(data)
         try {
-          const mounted = mountModel(element, data, settings, select)
+          const mounted = mountModel(element, data, settings)
 
           current = mounted
           setModel(mounted)
@@ -186,6 +183,16 @@ export default function StepViewer({
               className="absolute inset-0 h-full w-full touch-none"
               ref={host}
               aria-label="STEP model"
+              onKeyDown={(event) => {
+                if (
+                  equipped &&
+                  event.key === 'Escape' &&
+                  !event.defaultPrevented
+                ) {
+                  event.stopPropagation()
+                  setEquipped(false)
+                }
+              }}
               onContextMenu={(e) => e.preventDefault()}
             />
           }
@@ -205,11 +212,7 @@ export default function StepViewer({
           model={model}
           cam={cam}
           authored={authored}
-          selection={selection}
-          select={(face) => {
-            model.selection.clear()
-            select(face)
-          }}
+          onClose={() => setEquipped(false)}
         />
       )}
     </div>

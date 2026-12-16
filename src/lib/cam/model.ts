@@ -8,17 +8,16 @@ import { stepGeometry } from '@src/lib/cam/stepGeometry'
 export function mountModel(
   canvas: HTMLCanvasElement,
   meshes: StepMesh[],
-  settings: SettingsRegistryService,
-  onPick: (face: PlanarFace | Error | undefined) => void
+  settings: SettingsRegistryService
 ) {
   const geometry = stepGeometry(meshes)
-  const scene = openImportedScene(canvas, geometry.build, settings, (id) =>
-    onPick(id === undefined ? undefined : geometry.resolve(Number(id)))
-  )
+  const scene = openImportedScene(canvas, geometry.build, settings)
   let preview: ReturnType<typeof addPreview> | undefined
   let closed = false
   return {
     ...scene,
+    resolveFace: geometry.resolve,
+    focus: () => canvas.focus({ preventScroll: true }),
     show(face?: PlanarFace, path?: Toolpath) {
       if (closed) return
       preview?.dispose()

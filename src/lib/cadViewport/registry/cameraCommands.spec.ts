@@ -308,8 +308,7 @@ it('routes fit to the focused imported model without opening an engine connectio
   const imported = openImportedScene(
     canvas,
     () => ({ faces: [], edges: [] }),
-    createTestSettings(),
-    vi.fn()
+    createTestSettings()
   )
   onTestFinished(() => imported.dispose())
   const fit = vi

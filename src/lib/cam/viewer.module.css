@@ -6,51 +6,14 @@
 .message {
   @apply absolute inset-0 m-0 overflow-auto break-words p-3 text-sm;
 }
-.panel,
-.timeline {
-  @apply absolute rounded-lg border b-3 bg-2 p-3 text-xs shadow-md;
+.dialog {
+  @apply pointer-events-none absolute inset-x-2 top-12 bottom-16 z-50 flex items-start justify-end;
 }
-.panel {
-  top: 0.75rem;
-  right: 0.75rem;
-  width: min(14rem, calc(100% - 1.5rem));
-  max-height: calc(100% - 5rem);
-  overflow: auto;
-  display: grid;
-  gap: 0.6rem;
-}
-.panel p {
-  margin: 0;
-}
-.panel [role="alert"] {
-  @apply text-red-600 dark:text-red-300;
-}
-.panel label,
-.row,
-.timeline,
-.axes {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.4rem;
-  min-width: 0;
-}
-.panel input,
-.panel select {
-  @apply rounded border b-3 bg-default px-1 py-1;
-  min-width: 0;
-  width: 5rem;
-}
-.panel select {
-  width: 8rem;
-}
-.axes input {
-  width: 100%;
-}
-.panel button {
-  @apply m-0 rounded border b-3 px-2 py-1;
+.dialog label {
+  text-transform: none;
 }
 .timeline {
+  @apply absolute flex min-w-0 items-center justify-between gap-2 rounded-lg border b-3 bg-2 p-3 text-xs shadow-md;
   bottom: 0.75rem;
   left: 50%;
   z-index: 41;
@@ -65,23 +28,19 @@
   min-width: 4ch;
   text-align: right;
 }
-@container (width < 36rem) or (height < 22rem) {
-  .panel {
-    z-index: 41;
-    top: auto;
-    bottom: 4rem;
-    max-height: 31%;
-    right: 0.5rem;
+@container (width >= 43rem) {
+  .viewer:has(> .dialog) > .stage {
+    margin-right: 21rem;
   }
 }
-
-@container (width >= 36rem) and (height >= 22rem) {
-  .viewer:has(> .panel) > .stage {
-    margin-right: 15rem;
-    margin-bottom: 4rem;
+.viewer:has(> .timeline) > .stage {
+  margin-bottom: 4rem;
+}
+@container (width < 43rem) {
+  .dialog {
+    left: 35%;
   }
 }
-
 .stage {
   @apply flex min-h-0 min-w-0 flex-1 flex-col;
 }

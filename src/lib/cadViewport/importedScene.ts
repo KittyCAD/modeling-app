@@ -18,8 +18,7 @@ import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 export function openImportedScene(
   canvas: HTMLCanvasElement,
   build: ImportedRendererHost['imported']['build'],
-  settings: SettingsRegistryService,
-  onPick: (id: string | undefined) => void
+  settings: SettingsRegistryService
 ) {
   // CameraControls and the GPU picker share a local command handler. This
   // manager is never started, so no engine session or socket is created.
@@ -76,12 +75,6 @@ export function openImportedScene(
   )
   selection.setModel({ sceneId: Symbol(), executionId: Symbol() })
   const stopInput = attachSceneSelectionInput(canvas, controls, selection)
-  let initial = true
-  const stopPick = effect(() => {
-    const hit = selection.displayed.value.at(-1)?.reference
-    if (!initial) onPick(hit?.type === 'face' ? hit.face_id : undefined)
-    initial = false
-  })
   const overlay = new Group()
   overlay.rotation.x = -Math.PI / 2
   overlay.scale.setScalar(0.001)
@@ -106,7 +99,6 @@ export function openImportedScene(
     redraw: () => revision.value++,
     dispose() {
       stopInput()
-      stopPick()
       selection.dispose()
       observer.disconnect()
       stopPreferences()
