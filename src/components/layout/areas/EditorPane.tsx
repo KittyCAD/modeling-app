@@ -318,7 +318,10 @@ function TextFileEditor({
   return (
     <div className="flex h-full min-h-0 flex-col">
       {canImport && (
-        <div className="shrink-0 px-3 pt-3">
+        <div className="flex shrink-0 flex-col items-start gap-2 border-b b-4 p-3">
+          <p className="text-sm text-2">
+            You can import this file into the current KCL file.
+          </p>
           <ActionButton
             Element="button"
             type="button"
