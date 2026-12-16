@@ -3151,7 +3151,26 @@ describe('createOnDragCallback', () => {
     ])
   })
 
-  it('should anchor a dragged line body with a segment drag anchor instead of fixed endpoints', async () => {
+  it.each([
+    {
+      name: 'anchors a single selected line at the cursor',
+      selectedIds: [5],
+      anchorIds: [],
+      cursorIds: [5],
+    },
+    {
+      name: 'anchors both selected lines at their translated endpoints',
+      selectedIds: [5, 6],
+      anchorIds: [5, 6],
+      cursorIds: [],
+    },
+    {
+      name: 'keeps the cursor anchor when a dimension and one line are selected',
+      selectedIds: [7, 5],
+      anchorIds: [],
+      cursorIds: [5],
+    },
+  ])('$name', async ({ selectedIds, anchorIds, cursorIds }) => {
     const getIsSolveInProgress = vi.fn(() => false)
     const setIsSolveInProgress = vi.fn()
     const getLastSuccessfulDragFromPoint = vi.fn(() => new Vector2(0, 0))
@@ -3160,9 +3179,17 @@ describe('createOnDragCallback', () => {
     const start = createPointApiObject({ id: 1, x: 0, y: 0, owner: 5 })
     const end = createPointApiObject({ id: 2, x: 10, y: 0, owner: 5 })
     const line = createLineApiObject({ id: 5, start: 1, end: 2 })
-    const sceneGraphDelta = createSceneGraphDelta([start, end, line])
+    const sceneGraphDelta = createSceneGraphDelta([
+      start,
+      end,
+      line,
+      createPointApiObject({ id: 3, x: 10, y: 0, owner: 6 }),
+      createPointApiObject({ id: 4, x: 10, y: 8, owner: 6 }),
+      createLineApiObject({ id: 6, start: 3, end: 4 }),
+      createConstraintApiObject({ id: 7, type: 'Distance' }),
+    ])
     const getContextData = vi.fn(() => ({
-      selectedIds: [5],
+      selectedIds,
       sketchId: 0,
       sketchExecOutcome: { sceneGraphDelta },
     }))
@@ -3217,16 +3244,16 @@ describe('createOnDragCallback', () => {
           }>,
         ]
       | undefined
-    expect(editCall?.[4]).toEqual([])
-    expect(editCall?.[5]).toEqual([
-      {
-        segmentId: 5,
+    expect(editCall?.[4]).toEqual(anchorIds)
+    expect(editCall?.[5]).toEqual(
+      cursorIds.map((segmentId) => ({
+        segmentId,
         target: {
           x: { value: 4, units: 'Mm' },
           y: { value: 1, units: 'Mm' },
         },
-      },
-    ])
+      }))
+    )
   })
 
   it('should prevent race conditions and only update drag point after successful edit resolves', async () => {

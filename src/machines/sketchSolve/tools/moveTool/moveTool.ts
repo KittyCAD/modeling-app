@@ -1661,7 +1661,11 @@ export function createOnDragCallback({
       // Build ctors for each segment with drag applied
       const units = baseUnitToNumericSuffix(getDefaultLengthUnit())
       const dragAnchors = buildSegmentDragAnchors({
-        draggedEntityId: entityUnderCursorId,
+        draggedEntityId:
+          selectedIds.filter((id) => objects[id]?.kind.type === 'Segment')
+            .length > 1
+            ? null
+            : entityUnderCursorId,
         objects,
         target: dragTarget,
         units,
