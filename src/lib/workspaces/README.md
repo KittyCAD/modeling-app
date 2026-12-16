@@ -54,13 +54,13 @@ Open the [example Project](../../../docs/app/examples/bracket) and choose **Manu
 
 ## Ask Zookeeper to arrange a Workspace
 
-The **Home** Workspace opens with Composer. Send a prompt to create a project
-and continue the conversation there. To browse existing projects, choose
-**Libraries** in the Workspace picker.
+The **Home** Workspace opens with the Zookeeper Area. Send a prompt to create
+a project and continue the conversation there. To browse existing projects,
+choose **Libraries** in the Workspace picker.
 
-Use the **Composer** Area to message Zookeeper. The command-palette shortcut
-focuses Composer on Home or in a project. In a project with no visible
-Composer, the shortcut opens a dialog. Command completions start with a
+Use the composer in the **Zookeeper** Area to send messages. The command-palette
+shortcut focuses the composer on Home or in a project. In a project with no
+visible Zookeeper Area, the shortcut opens a dialog. Command completions start with a
 command name. Use Tab or the arrow keys to select a completion and Enter
 to confirm it. Press Enter with no completion selected to send the prompt.
 
