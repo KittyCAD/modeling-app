@@ -69,7 +69,7 @@ import {
   EDITOR_SAVE_DEBOUNCE_MS,
   DEFAULT_EXPERIMENTAL_FEATURES,
 } from '@src/lib/constants'
-import { getOperationKey } from '@src/lib/featureTree/featureTreeOperationTree'
+import { getOperationKey } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import { DEFAULT_KCL_VERSION } from '@src/lib/kclVersion'
 import { markdownMessageElement } from '@src/lib/markdown'
 import { markOnce } from '@src/lib/performance'
