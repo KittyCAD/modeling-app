@@ -152,22 +152,6 @@ export function findKwArg(
 }
 
 /**
-Search the keyword arguments from a call for an argument with this label,
-returns the index of the argument as well.
-*/
-export function findKwArgWithIndex(
-  label: string,
-  call: CallExpressionKw
-): { expr: Expr; argIndex: number } | undefined {
-  const index = call.arguments.findIndex((arg) => {
-    return arg.label?.name === label
-  })
-  return index >= 0
-    ? { expr: call.arguments[index].arg, argIndex: index }
-    : undefined
-}
-
-/**
 Search the keyword arguments from a call for an argument with one of these labels.
 */
 export function findKwArgAny(
@@ -177,23 +161,6 @@ export function findKwArgAny(
   return call.arguments.find((arg) => {
     return labels.includes(arg.label?.name || '')
   })?.arg
-}
-
-/**
-Search the keyword arguments from a call for an argument with one of these labels.
-*/
-export function findKwArgAnyIndex(
-  labels: string[],
-  call: CallExpressionKw
-): number | undefined {
-  const index = call.arguments.findIndex((arg) => {
-    return labels.includes(arg.label?.name || '')
-  })
-  if (index == -1) {
-    return undefined
-  } else {
-    return index
-  }
 }
 
 export function isAbsolute(call: CallExpressionKw): boolean {
@@ -213,35 +180,3 @@ export function isLiteralValueNumber(
 }
 
 export type Coords2d = [number, number]
-
-export function isLiteralArrayOrStatic(
-  val: Expr | [Expr, Expr] | [Expr, Expr, Expr] | undefined
-): boolean {
-  if (!val) return false
-
-  if (isArray(val)) {
-    const a = val[0]
-    const b = val[1]
-    return isLiteralArrayOrStatic(a) && isLiteralArrayOrStatic(b)
-  }
-  return (
-    val.type === 'Literal' ||
-    (val.type === 'UnaryExpression' && val.argument.type === 'Literal')
-  )
-}
-
-export function isNotLiteralArrayOrStatic(
-  val: Expr | [Expr, Expr] | [Expr, Expr, Expr]
-): boolean {
-  if (isArray(val)) {
-    const a = val[0]
-    const b = val[1]
-    return isNotLiteralArrayOrStatic(a) && isNotLiteralArrayOrStatic(b)
-  }
-  return (
-    (val.type !== 'Literal' && val.type !== 'UnaryExpression') ||
-    (val.type === 'UnaryExpression' && val.argument.type !== 'Literal')
-  )
-}
-
-export type PathToNodeMap = { [key: number]: PathToNode }

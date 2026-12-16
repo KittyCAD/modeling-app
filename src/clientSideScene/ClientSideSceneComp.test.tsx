@@ -75,7 +75,6 @@ vi.mock('@src/lib/utils', () => ({
 vi.mock('@src/lang/modifyAst', () => ({}))
 vi.mock('@src/lang/queryAst', () => ({}))
 vi.mock('@src/lang/std/sketch', () => ({}))
-vi.mock('@src/lang/std/sketchcombos', () => ({}))
 vi.mock('@src/lang/util', () => ({}))
 vi.mock('@src/lang/wasm', () => ({}))
 

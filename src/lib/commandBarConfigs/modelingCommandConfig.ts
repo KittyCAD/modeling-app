@@ -254,18 +254,6 @@ export type ModelingCommandSchema = {
   Make: {
     machine: components['schemas']['MachineInfoResponse']
   }
-  'Constrain length': {
-    selection: Selections
-    length: KclCommandValue
-  }
-  'Constrain with named value': {
-    currentValue: {
-      valueText: string
-      pathToNode: PathToNode
-      variableName: string
-    }
-    namedValue: KclCommandValue
-  }
   'Prompt-to-edit': {
     prompt: string
     selection: Selections

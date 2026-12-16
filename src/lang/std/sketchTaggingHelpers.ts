@@ -54,7 +54,7 @@ type AddTagFn = (
   a: AddTagInfo
 ) => { modifiedAst: Node<Program>; tag: string } | Error
 
-export function addTagKw(prefix = 'seg'): AddTagFn {
+function addTagKw(prefix = 'seg'): AddTagFn {
   return ({ node, pathToNode, wasmInstance }) => {
     const _node = { ...node }
     const callExpr = getNodeFromPath<Node<CallExpressionKw>>(

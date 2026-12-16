@@ -24,13 +24,10 @@ import {
   getVariableExprsFromSelection,
   getSketchVariableNameFromNodePath,
   isNodeSafeToReplace,
-  isNodeSafeToReplacePath,
   stringifyPathToNode,
   valueOrVariable,
 } from '@src/lang/queryAst'
 import { ARG_INDEX_FIELD, LABELED_ARG_FIELD } from '@src/lang/queryAstConstants'
-import type { SimplifiedArgDetails } from '@src/lang/std/stdTypes'
-import type { PathToNodeMap } from '@src/lang/util'
 import type {
   ArtifactGraph,
   CallExpressionKw,
@@ -45,11 +42,7 @@ import type {
   VariableMap,
 } from '@src/lang/wasm'
 import { baseUnitToNumericSuffix } from '@src/lang/wasm'
-import type {
-  KclCommandValue,
-  KclExpression,
-  KclExpressionWithVariable,
-} from '@src/lib/commandTypes'
+import type { KclCommandValue, KclExpression } from '@src/lib/commandTypes'
 import {
   DEFAULT_LENGTH_UNIT_CONVERSION_DECIMAL_PLACES,
   KCL_DEFAULT_CONSTANT_PREFIXES,
@@ -60,11 +53,6 @@ import {
   getOriginalSegmentArtifact,
   getSketchBlockForArtifact,
 } from '@src/lang/std/artifactGraph'
-import {
-  type removeSingleConstraint as RemoveSingleConstraintFn,
-  type transformAstSketchLines as TransformAstSketchLinesFn,
-} from '@src/lang/std/sketchcombos'
-import { isLiteralArrayOrStatic } from '@src/lang/util'
 import { err, trap } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -124,60 +112,6 @@ export function addSketchTo(
 }
 
 /**
-Set the keyword argument to the given value.
-Returns true if it overwrote an existing argument.
-Returns false if no argument with the label existed before.
-Returns 'no-mutate' if the label was found, but the value is constrained and not
-mutated.
-Also do some checks to see if it's actually trying to set a constraint on
-a sketch line that's already fully constrained, and if so, duplicates the arg.
-WILL BE FIXED SOON.
-*/
-export function mutateKwArg(
-  label: string,
-  node: CallExpressionKw,
-  val: Expr
-): boolean | 'no-mutate' {
-  for (let i = 0; i < node.arguments.length; i++) {
-    const arg = node.arguments[i]
-    if (arg.label?.name === label) {
-      if (isLiteralArrayOrStatic(val) && isLiteralArrayOrStatic(arg.arg)) {
-        node.arguments[i].arg = val
-        return true
-      } else if (
-        arg.arg.type === 'ArrayExpression' &&
-        val.type === 'ArrayExpression'
-      ) {
-        const arrExp = arg.arg
-        arrExp.elements.forEach((element, i) => {
-          if (isLiteralArrayOrStatic(element)) {
-            arrExp.elements[i] = val.elements[i]
-          }
-        })
-        return true
-      }
-      // The label was found, but the value is not a literal or static.
-      return 'no-mutate'
-    }
-  }
-  node.arguments.push(createLabeledArg(label, val))
-  return false
-}
-
-/**
-Mutates the given node by removing the labeled arguments.
-*/
-export function removeKwArgs(labels: string[], node: CallExpressionKw) {
-  for (const label of labels) {
-    const i = node.arguments.findIndex((la) => la.label?.name === label)
-    if (i == -1) {
-      continue
-    }
-    node.arguments.splice(i, 1)
-  }
-}
-
-/**
  * Add an import call to load a part
  */
 export function addModuleImport({
@@ -225,25 +159,6 @@ export function addModuleImport({
   }
 }
 
-/**
- * Return a modified clone of an AST with a named constant inserted into the body
- */
-export function insertNamedConstant({
-  node,
-  newExpression,
-}: {
-  node: Node<Program>
-  newExpression: KclExpressionWithVariable
-}): Node<Program> {
-  const ast = structuredClone(node)
-  ast.body.splice(
-    newExpression.insertIndex,
-    0,
-    newExpression.variableDeclarationAst
-  )
-  return ast
-}
-
 export function splitPathAtLastIndex(pathToNode: PathToNode): {
   path: PathToNode
   index: number
@@ -263,7 +178,7 @@ export function splitPathAtLastIndex(pathToNode: PathToNode): {
   return splitPathAtLastIndex(pathToNode.slice(0, -1))
 }
 
-export function splitPathAtPipeExpression(pathToNode: PathToNode): {
+function splitPathAtPipeExpression(pathToNode: PathToNode): {
   path: PathToNode
   index: number
 } {
@@ -287,37 +202,6 @@ export function splitPathAtPipeExpression(pathToNode: PathToNode): {
   }
 
   return splitPathAtPipeExpression(pathToNode.slice(0, -1))
-}
-
-/**
- * Replace a
- */
-export function replaceValueAtNodePath({
-  ast,
-  pathToNode,
-  newExpressionString,
-  wasmInstance,
-}: {
-  ast: Node<Program>
-  pathToNode: PathToNode
-  newExpressionString: string
-  wasmInstance: ModuleType
-}) {
-  const replaceCheckResult = isNodeSafeToReplacePath(
-    ast,
-    pathToNode,
-    wasmInstance
-  )
-  if (err(replaceCheckResult)) {
-    return replaceCheckResult
-  }
-  const { isSafe, value, replacer } = replaceCheckResult
-
-  if (!isSafe || value.type === 'Name') {
-    return new Error('Not safe to replace')
-  }
-
-  return replacer(ast, newExpressionString)
 }
 
 export function moveValueIntoNewVariable(
@@ -462,39 +346,6 @@ function updateCommentIndicesAfterDelete(
         }
       })
   }
-}
-
-export function removeSingleConstraintInfo(
-  pathToCallExp: PathToNode,
-  argDetails: SimplifiedArgDetails,
-  ast: Node<Program>,
-  memVars: VariableMap,
-  removeSingleConstraint: typeof RemoveSingleConstraintFn,
-  transformAstSketchLines: typeof TransformAstSketchLinesFn,
-  wasmInstance: ModuleType
-):
-  | {
-      modifiedAst: Node<Program>
-      pathToNodeMap: PathToNodeMap
-    }
-  | false {
-  const transform = removeSingleConstraint({
-    pathToCallExp,
-    inputDetails: argDetails,
-    ast,
-    wasmInstance,
-  })
-  if (!transform) return false
-  const retval = transformAstSketchLines({
-    ast,
-    selectionRanges: [pathToCallExp],
-    transformInfos: [transform],
-    memVars,
-    referenceSegName: '',
-    wasmInstance,
-  })
-  if (err(retval)) return false
-  return retval
 }
 
 export function insertVariableAndOffsetPathToNode(

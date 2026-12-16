@@ -331,25 +331,6 @@ export type ModelingMachineEvent =
   | { type: 'Sketch no face' }
   | { type: 'Cancel'; cleanup?: () => void }
   | { type: 'Exit sketch' }
-  | { type: 'Make segment horizontal' }
-  | { type: 'Make segment vertical' }
-  | { type: 'Constrain horizontal distance' }
-  | { type: 'Constrain ABS X' }
-  | { type: 'Constrain ABS Y' }
-  | { type: 'Constrain vertical distance' }
-  | { type: 'Constrain angle' }
-  | { type: 'Constrain perpendicular distance' }
-  | { type: 'Constrain horizontally align' }
-  | { type: 'Constrain vertically align' }
-  | { type: 'Constrain snap to X' }
-  | { type: 'Constrain snap to Y' }
-  | {
-      type: 'Constrain length'
-      data: ModelingCommandSchema['Constrain length']
-    }
-  | { type: 'Constrain equal length' }
-  | { type: 'Constrain parallel' }
-  | { type: 'Constrain remove constraints'; data?: PathToNode }
   | { type: 'Export'; data: ModelingCommandSchema['Export'] }
   | {
       type: 'Boolean Subtract'
@@ -472,10 +453,6 @@ export type ModelingMachineEvent =
     }
   | {
       type: 'Center camera on selection'
-    }
-  | {
-      type: 'Constrain with named value'
-      data: ModelingCommandSchema['Constrain with named value']
     }
   | { type: 'Artifact graph populated' }
   | { type: 'Artifact graph emptied' }

@@ -24,7 +24,6 @@ import {
   setCallInAst,
 } from '@src/lang/modifyAst'
 import { deleteFromSelection } from '@src/lang/modifyAst/deleteFromSelection'
-import { giveSketchFnCallTag } from '@src/lang/modifyAst/giveSketchFnCallTag'
 import { sketchBlockOnExtrudedFace } from '@src/lang/modifyAst/legacySketchFace'
 import {
   artifactToEntityRef,
@@ -295,65 +294,6 @@ describe('Testing addModuleImport', () => {
       )
     }
   )
-})
-
-function giveSketchFnCallTagTestHelper(
-  code: string,
-  searchStr: string
-): { tag: string; newCode: string; isTagExisting: boolean } {
-  // giveSketchFnCallTag inputs and outputs an ast, which is very verbose for testing
-  // this wrapper changes the input and output to code
-  // making it more of an integration test, but easier to read the test intention is the goal
-  const ast = assertParse(code, instanceInThisFile)
-  const start = code.indexOf(searchStr)
-  const range = topLevelRange(start, start + searchStr.length)
-  const sketchRes = giveSketchFnCallTag(ast, range, instanceInThisFile)
-  if (err(sketchRes)) throw sketchRes
-  const { modifiedAst, tag, isTagExisting } = sketchRes
-  const newCode = recast(modifiedAst, instanceInThisFile)
-  if (err(newCode)) throw newCode
-  return { tag, newCode, isTagExisting }
-}
-
-describe('Testing giveSketchFnCallTag', () => {
-  const code = `part001 = startSketchOn(XY)
-|> startProfile(at = [0, 0])
-|> line(end = [-2.57, -0.13])
-|> line(end = [0, 0.83])
-|> line(end = [0.82, 0.34])`
-  it('Should add tag to a sketch function call', () => {
-    const { newCode, tag, isTagExisting } = giveSketchFnCallTagTestHelper(
-      code,
-      'line(end = [0, 0.83])'
-    )
-    expect(newCode).toContain('line(end = [0, 0.83], tag = $seg01)')
-    expect(tag).toBe('seg01')
-    expect(isTagExisting).toBe(false)
-  })
-  it('Should create a unique tag if seg01 already exists', () => {
-    let _code = code.replace(
-      'line(end = [-2.57, -0.13])',
-      'line(end = [-2.57, -0.13], tag = $seg01)'
-    )
-    const { newCode, tag, isTagExisting } = giveSketchFnCallTagTestHelper(
-      _code,
-      'line(end = [0, 0.83])'
-    )
-    expect(newCode).toContain('line(end = [0, 0.83], tag = $seg02)')
-    expect(tag).toBe('seg02')
-    expect(isTagExisting).toBe(false)
-  })
-  it('Should return existing tag if it already exists', () => {
-    const lineButWithTag = 'line(end = [-2.57, -0.13], tag = $butts)'
-    let _code = code.replace('line(end = [-2.57, -0.13])', lineButWithTag)
-    const { newCode, tag, isTagExisting } = giveSketchFnCallTagTestHelper(
-      _code,
-      lineButWithTag
-    )
-    expect(newCode).toContain(lineButWithTag) // no change
-    expect(tag).toBe('butts')
-    expect(isTagExisting).toBe(true)
-  })
 })
 
 describe('Testing moveValueIntoNewVariable', () => {

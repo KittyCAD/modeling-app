@@ -383,33 +383,6 @@ describe('model export requests', () => {
 })
 
 describe('modelingMachine.test.ts', () => {
-  // Define mock implementations that will be referenced in vi.mock calls
-  vi.mock('@src/components/SetHorVertDistanceModal', () => ({
-    createInfoModal: vi.fn(() => ({
-      open: vi.fn().mockResolvedValue({
-        value: '10',
-        segName: 'test',
-        valueNode: {},
-        newVariableInsertIndex: 0,
-        sign: 1,
-      }),
-    })),
-    GetInfoModal: vi.fn(),
-  }))
-
-  vi.mock('@src/components/SetAngleLengthModal', () => ({
-    createSetAngleLengthModal: vi.fn(() => ({
-      open: vi.fn().mockResolvedValue({
-        value: '45deg',
-        segName: 'test',
-        valueNode: {},
-        newVariableInsertIndex: 0,
-        sign: 1,
-      }),
-    })),
-    SetAngleLengthModal: vi.fn(),
-  }))
-
   const toastErrorSpy = vi.spyOn(toast, 'error').mockImplementation(() => '')
 
   // Add this function before the test cases

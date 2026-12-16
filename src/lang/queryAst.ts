@@ -6,6 +6,7 @@ export {
   getEntityRefId,
   entityReferenceKey,
 } from '@src/lib/kcl/scene/entityReference'
+import type { ToolTip } from '@src/lang/toolTips'
 import type { Block } from '@rust/kcl-lib/bindings/Block'
 import type { ElseIf } from '@rust/kcl-lib/bindings/ElseIf'
 import type { FunctionExpression } from '@rust/kcl-lib/bindings/FunctionExpression'
@@ -23,8 +24,6 @@ import { splitPathAtLastIndex } from '@src/lang/modifyAst'
 import { getNodePathFromSourceRange } from '@src/lang/queryAstNodePathUtils'
 import type { CodeRef } from '@src/lang/std/artifactGraph'
 import {
-  type ResolvedGraphSelection,
-  codeRefFromRange,
   getArtifactFromRange,
   getArtifactOfTypes,
   getCodeRefsByArtifactId,
@@ -35,13 +34,6 @@ import {
   getSweepEdgeCodeRef,
   getSweepFromSuspectedSweepSurface,
 } from '@src/lang/std/artifactGraph'
-import { getArgForEnd, sketchLineHelperMapKw } from '@src/lang/std/sketch'
-import { getSketchSegmentFromSourceRange } from '@src/lang/std/sketchConstraints'
-import {
-  getConstraintLevelFromSourceRange,
-  getConstraintType,
-} from '@src/lang/std/sketchcombos'
-import type { ToolTip } from '@src/lang/toolTips'
 import { findKwArg, isSketchBlock } from '@src/lang/util'
 import type {
   ArrayExpression,
@@ -66,15 +58,10 @@ import type {
   VariableDeclarator,
   VariableMap,
 } from '@src/lang/wasm'
-import { kclSettings, recast, sketchFromKclValue } from '@src/lang/wasm'
+import { kclSettings, recast } from '@src/lang/wasm'
 import type { KclSettingsAnnotation } from '@src/lib/settings/settingsTypes'
 import { err } from '@src/lib/trap'
 import { isArray } from '@src/lib/utils'
-import {
-  isParallel as areVectorsParallel,
-  deg2Rad,
-  subVec,
-} from '@src/lib/utils2d'
 
 import type { Plane } from '@rust/kcl-lib/bindings/Artifact'
 import type { NumericType } from '@rust/kcl-lib/bindings/NumericType'
@@ -217,45 +204,6 @@ export function getNodeFromPath<T>(
     shallowPath: pathsExplored,
     deepPath: successfulPaths,
     matchDepth,
-  }
-}
-
-/**
- * Functions the same as getNodeFromPath, but returns a curried function that can be called with the stopAt and returnEarly arguments.
- */
-export function getNodeFromPathCurry(
-  node: Program,
-  path: PathToNode,
-  wasmInstance: ModuleType
-  // The generic type T is used to assert the return type is T instead of `any`
-  // or `unknown`. This is unsafe!
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
-): <T>(
-  stopAt?: StopAt,
-  returnEarly?: boolean
-) =>
-  | {
-      node: T
-      path: PathToNode
-    }
-  | Error {
-  // The generic type T is used to assert the return type is T instead of `any`
-  // or `unknown`. This is unsafe!
-  // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
-  return <T>(stopAt?: StopAt, returnEarly = false) => {
-    const _node1 = getNodeFromPath<T>(
-      node,
-      path,
-      wasmInstance,
-      stopAt,
-      returnEarly
-    )
-    if (err(_node1)) return _node1
-    const { node: _node, shallowPath } = _node1
-    return {
-      node: _node,
-      path: shallowPath,
-    }
   }
 }
 
@@ -539,7 +487,7 @@ type ReplacerFn = (
     }
   | Error
 
-export function isNodeSafeToReplacePath(
+function isNodeSafeToReplacePath(
   ast: Program,
   path: PathToNode,
   wasmInstance: ModuleType
@@ -673,124 +621,6 @@ function isTypeInArrayExp(
   syntaxType: SyntaxType
 ): boolean {
   return node.elements.some((el) => isTypeInValue(el, syntaxType))
-}
-
-export function isLinesParallelAndConstrained(
-  ast: Program,
-  artifactGraph: ArtifactGraph,
-  memVars: VariableMap,
-  primaryLine: Selection,
-  secondaryLine: Selection,
-  wasmInstance: ModuleType
-):
-  | {
-      isParallelAndConstrained: boolean
-      selection: ResolvedGraphSelection | null
-    }
-  | Error {
-  try {
-    const primaryRange = primaryLine?.codeRef?.range
-    const secondaryRange = secondaryLine?.codeRef?.range
-    if (primaryRange == null || secondaryRange == null) {
-      return { isParallelAndConstrained: false, selection: null }
-    }
-    const EPSILON = deg2Rad(0.005)
-    const primaryPath = getNodePathFromSourceRange(ast, primaryRange)
-    const secondaryPath = getNodePathFromSourceRange(ast, secondaryRange)
-    const _secondaryNode = getNodeFromPath<CallExpressionKw>(
-      ast,
-      secondaryPath,
-      wasmInstance,
-      ['CallExpressionKw']
-    )
-    if (err(_secondaryNode)) return _secondaryNode
-    const secondaryNode = _secondaryNode.node
-    const _varDec = getNodeFromPath(
-      ast,
-      primaryPath,
-      wasmInstance,
-      'VariableDeclaration'
-    )
-    if (err(_varDec)) return _varDec
-    const varDec = _varDec.node
-    const varName = (varDec as VariableDeclaration)?.declaration.id?.name
-    const sg = sketchFromKclValue(memVars[varName], varName)
-    if (err(sg)) return sg
-    const _primarySegment = getSketchSegmentFromSourceRange(sg, primaryRange)
-    if (err(_primarySegment)) return _primarySegment
-    const primarySegment = _primarySegment.segment
-
-    const _varDec2 = getNodeFromPath(
-      ast,
-      secondaryPath,
-      wasmInstance,
-      'VariableDeclaration'
-    )
-    if (err(_varDec2)) return _varDec2
-    const varDec2 = _varDec2.node
-    const varName2 = (varDec2 as VariableDeclaration)?.declaration.id?.name
-    const sg2 = sketchFromKclValue(memVars[varName2], varName2)
-    if (err(sg2)) return sg2
-
-    const _segment = getSketchSegmentFromSourceRange(sg2, secondaryRange)
-    if (err(_segment)) return _segment
-    const { segment: secondarySegment, index: secondaryIndex } = _segment
-    const isParallel = areVectorsParallel(
-      subVec(primarySegment.to, primarySegment.from),
-      subVec(secondarySegment.to, secondarySegment.from),
-      EPSILON
-    )
-
-    // is secondary line fully constrain, or has constrain type of 'angle'
-    const secondaryFirstArg = getArgForEnd(secondaryNode)
-    if (err(secondaryFirstArg)) return secondaryFirstArg
-
-    const isAbsolute = false // ADAM: TODO
-    const constraintType = getConstraintType(
-      secondaryFirstArg.val,
-      secondaryNode.callee.name.name as ToolTip,
-      isAbsolute
-    )
-
-    const constraintLevelMeta = getConstraintLevelFromSourceRange(
-      secondaryRange,
-      ast,
-      wasmInstance
-    )
-    if (err(constraintLevelMeta)) {
-      console.error(constraintLevelMeta)
-      return {
-        isParallelAndConstrained: false,
-        selection: null,
-      }
-    }
-    const constraintLevel = constraintLevelMeta.level
-
-    const isConstrained =
-      constraintType === 'angle' || constraintLevel === 'full'
-
-    // get the previous segment
-    const prevSegment = sg.paths[secondaryIndex - 1]
-    const prevSourceRange = prevSegment.__geoMeta.sourceRange
-
-    const isParallelAndConstrained =
-      isParallel && isConstrained && !!prevSourceRange
-
-    const artifact = artifactGraph.get(prevSegment.__geoMeta.id)
-    return {
-      isParallelAndConstrained,
-      selection: {
-        codeRef: codeRefFromRange(prevSourceRange, ast),
-        ...(artifact != null && { artifact }),
-      },
-    }
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  } catch (e) {
-    return {
-      isParallelAndConstrained: false,
-      selection: null,
-    }
-  }
 }
 
 export function isSingleCursorInPipe(
@@ -2638,8 +2468,33 @@ export function getEdgeCutMeta(
   }
 }
 
+const SKETCH_SEGMENT_CALL_NAMES: ReadonlySet<string> = new Set<
+  ToolTip | 'close'
+>([
+  'arc',
+  'arcTo',
+  'line',
+  'lineTo',
+  'circleThreePoint',
+  'circle',
+  'xLine',
+  'yLine',
+  'xLineTo',
+  'yLineTo',
+  'angledLine',
+  'angledLineOfXLength',
+  'angledLineOfYLength',
+  'angledLineThatIntersects',
+  'angledLineToX',
+  'angledLineToY',
+  'tangentialArc',
+  'tangentialArcTo',
+  'startProfile',
+  'close',
+])
+
 export function isSketchSegmentCallName(name: string): boolean {
-  return name in sketchLineHelperMapKw || name === 'close'
+  return SKETCH_SEGMENT_CALL_NAMES.has(name)
 }
 
 export function getSketchSegmentName(
