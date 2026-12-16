@@ -9,7 +9,11 @@ const mutationsByProject = new Map<string, ProjectMutations>()
 function projectMutations(path: string) {
   const existing = mutationsByProject.get(path)
   if (existing) return existing
-  const project = { pending: new Set<Promise<undefined>>(), revision: 0, readers: 0 }
+  const project = {
+    pending: new Set<Promise<undefined>>(),
+    revision: 0,
+    readers: 0,
+  }
   mutationsByProject.set(path, project)
   return project
 }
