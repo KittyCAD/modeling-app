@@ -434,6 +434,7 @@ Before you submit a contribution PR to this repo, please ensure that:
 
 - There is a corresponding issue for the changes you want to make, so that discussion of approach can be had before work begins.
 - You have separated out refactoring commits from feature commits as much as possible
+- You have updated the [relevant docs at their source](https://github.com/KittyCAD/documentation#source-ownership) for any changes to user-facing behavior, configuration, or public APIs.
 - You have run all of the following commands locally:
   - `npm run fmt`
   - `npm run tsc`
