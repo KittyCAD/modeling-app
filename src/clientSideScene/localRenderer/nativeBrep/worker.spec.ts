@@ -1,7 +1,17 @@
 // Vite needs the generated tessellator package even though its exports are mocked.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-const mocks = vi.hoisted(() => ({ initialize: vi.fn(), tessellate: vi.fn() }))
+const mocks = vi.hoisted(() => ({
+  initialize: vi.fn(),
+  readRhinoPreview: vi.fn(),
+  tessellate: vi.fn(),
+}))
+vi.mock(
+  '@src/clientSideScene/localRenderer/nativeBrep/readRhinoPreview',
+  () => ({
+    readRhinoPreview: mocks.readRhinoPreview,
+  })
+)
 vi.mock('@rust/display-tessellation/pkg/display_tessellation.js', () => ({
   default: mocks.initialize,
   tessellate_snapshot: mocks.tessellate,
@@ -24,6 +34,7 @@ describe('native B-rep worker', () => {
   beforeEach(async () => {
     vi.resetModules()
     mocks.initialize.mockResolvedValue(undefined)
+    mocks.readRhinoPreview.mockReset()
     mocks.tessellate.mockReset()
     free = vi.fn()
     mocks.tessellate.mockImplementation(() => ({
@@ -218,6 +229,44 @@ describe('native B-rep worker', () => {
     await vi.waitFor(() => expect(scope.postMessage).toHaveBeenCalledTimes(4))
     await send(5, true, 1)
     expect(mocks.tessellate).toHaveBeenCalledTimes(6)
+  })
+
+  it('reuses the binary preview and keeps body meshes for a different archive of the same geometry', async () => {
+    mocks.readRhinoPreview.mockResolvedValue(
+      JSON.stringify({
+        version: 1,
+        coordinateSystem: 'z-up',
+        bodies: [{ id: 'body', brep }],
+      })
+    )
+    mocks.tessellate.mockReturnValue({
+      positions: () => new Float32Array(1_000_008),
+      normals: () => new Float32Array(1_000_008),
+      face_count: () => 1,
+      free,
+    })
+    const send = async (id: number, snapshot: Uint8Array) => {
+      scope.onmessage?.({
+        data: { id, snapshot, refinement: 0 },
+      } as MessageEvent)
+      await vi.waitFor(() =>
+        expect(scope.postMessage).toHaveBeenLastCalledWith(
+          expect.objectContaining({ id, faceCount: 1 })
+        )
+      )
+    }
+    const archive = new Uint8Array(18 * 1024 * 1024)
+    const changedArchive = archive.slice()
+    changedArchive[changedArchive.length - 1] = 1
+
+    await send(1, archive)
+    await send(2, archive.slice())
+    expect(mocks.readRhinoPreview).toHaveBeenCalledTimes(1)
+    expect(mocks.tessellate).toHaveBeenCalledTimes(1)
+
+    await send(3, changedArchive)
+    expect(mocks.readRhinoPreview).toHaveBeenCalledTimes(2)
+    expect(mocks.tessellate).toHaveBeenCalledTimes(1)
   })
 
   it('reports a bounded partial scene when the body meshes exceed the combined budget', async () => {

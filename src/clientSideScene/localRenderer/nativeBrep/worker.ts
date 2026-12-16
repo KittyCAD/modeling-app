@@ -2,6 +2,7 @@ import type {
   NativeBrepSceneSnapshot,
   NativeBrepSnapshot,
 } from '@src/clientSideScene/localRenderer/nativeBrep/snapshot'
+import { readRhinoPreview } from '@src/clientSideScene/localRenderer/nativeBrep/readRhinoPreview'
 import init, {
   tessellate_snapshot,
 } from '@rust/display-tessellation/pkg/display_tessellation.js'
@@ -10,18 +11,6 @@ import type {
   TessellationRequest,
   TessellationResponse,
 } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
-
-type RhinoReader = { readPreview(bytes: Uint8Array): string | Error }
-let rhinoReader: Promise<RhinoReader> | undefined
-
-async function readRhinoPreview(bytes: Uint8Array): Promise<string | Error> {
-  const readerUrl = new URL('/preview-rhino/reader.mjs', import.meta.url).href
-  rhinoReader ??= import(/* @vite-ignore */ readerUrl).then(
-    ({ default: initialize }) => initialize()
-  )
-  const reader = await rhinoReader
-  return reader.readPreview(bytes)
-}
 
 const initialized = init({ module_or_path: wasmUrl }).then(
   () => undefined,
@@ -36,7 +25,8 @@ type BodyMesh = {
 }
 const bodyCache = new Map<string, BodyMesh>()
 const maxSceneTriangles = 200_000
-const cacheLimit = 32 * 1024 * 1024
+const bodyCacheLimit = 32 * 1024 * 1024
+const lastPreviewLimit = 32 * 1024 * 1024
 let cacheBytes = 0
 let lastPreview:
   | {
@@ -67,7 +57,7 @@ function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
 function cacheBody(key: string, mesh: BodyMesh) {
   const bytes =
     key.length * 2 + mesh.positions.byteLength + mesh.normals.byteLength
-  if (bytes > cacheLimit) return
+  if (bytes > bodyCacheLimit) return
   const previous = bodyCache.get(key)
   if (previous)
     cacheBytes -=
@@ -77,11 +67,7 @@ function cacheBody(key: string, mesh: BodyMesh) {
   bodyCache.delete(key)
   bodyCache.set(key, mesh)
   cacheBytes += bytes
-  trimBodyCache(cacheLimit)
-}
-
-function trimBodyCache(limit: number) {
-  while (cacheBytes > limit) {
+  while (cacheBytes > bodyCacheLimit) {
     const oldest = bodyCache.entries().next().value
     if (!oldest) break
     const [key, mesh] = oldest
@@ -259,8 +245,7 @@ async function drain() {
           (binarySnapshot?.byteLength ?? 0) +
           positions.byteLength +
           normals.byteLength
-        if (binarySnapshot && previewBytes <= cacheLimit) {
-          trimBodyCache(cacheLimit - previewBytes)
+        if (binarySnapshot && previewBytes <= lastPreviewLimit) {
           lastPreview = {
             snapshot:
               binarySnapshot.buffer.byteLength === binarySnapshot.byteLength
