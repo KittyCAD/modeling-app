@@ -341,7 +341,6 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
       args: {
         value: {
           inputType: 'kcl',
-          allowBooleans: true,
           required: true,
           createVariable: 'force',
           variableName: 'myParameter',

@@ -260,7 +260,6 @@ export type CommandArgumentConfig<
     }
   | {
       inputType: 'kcl'
-      allowBooleans?: boolean
       allowArrays?: boolean
       allowStringArrays?: boolean
       allowUncalculated?: boolean

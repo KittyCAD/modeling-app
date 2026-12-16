@@ -244,7 +244,6 @@ export function buildCommandArgument<
   } else if (arg.inputType === 'kcl') {
     return {
       inputType: arg.inputType,
-      allowBooleans: arg.allowBooleans,
       allowArrays: arg.allowArrays,
       allowStringArrays: arg.allowStringArrays,
       allowUncalculated: arg.allowUncalculated,
