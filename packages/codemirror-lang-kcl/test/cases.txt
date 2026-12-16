@@ -19,6 +19,15 @@ Program(ExpressionStatement(VariableName),
         ExpressionStatement(VariableName),
         ExpressionStatement(VariableName))
 
+# Qualified value
+
+shade = colors::Color::Red
+
+==>
+
+Program(VariableDeclaration(VariableDefinition, Equals,
+  VariableName(PathSegment, "::", PathSegment, "::", PathLeaf)))
+
 # Strings
 
 "hello"

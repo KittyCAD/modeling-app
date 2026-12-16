@@ -26,19 +26,21 @@ export const kclHighlight = styleTags({
   VariableDefinition: t.definition(t.variableName),
   VariableName: t.variableName,
   'CallExpression/VariableName': t.function(t.variableName),
+  'CallExpression/VariableName/PathLeaf': t.function(t.variableName),
   PropertyName: t.propertyName,
   'AnnotationProperty/PropertyName': t.definition(t.propertyName),
   'ObjectProperty/PropertyName': t.definition(t.propertyName),
   'Parameter/VariableDefinition': t.attributeName,
   'LabeledArgument/ArgumentLabel': t.attributeName,
   TagDeclarator: t.tagName,
-  TypeName: t.typeName,
+  'TypeName TypeLeaf DeclaredType': t.typeName,
+  PathSegment: t.namespace,
   // An enum variant is a value, not a type: `Color::Red` appears where values
   // appear. Modifying `variableName` rather than using a tag of its own means it
   // inherits the theme's variable colour instead of rendering unstyled.
-  EnumVariant: t.constant(t.variableName),
+  'EnumVariant PathLeaf': t.constant(t.variableName),
   '( )': t.paren,
   '{ }': t.brace,
   '[ ]': t.bracket,
-  ', . : ? ..': t.punctuation,
+  ', . : :: ? ..': t.punctuation,
 })

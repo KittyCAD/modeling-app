@@ -23,7 +23,7 @@ statement[@isGroup=Statement] {
   ImportStatement { kw<"import"> ImportItems ImportFrom String } |
   FunctionDeclaration { kw<"export">? kw<"fn"> VariableDefinition ParamList Body<openBrace> } |
   VariableDeclaration { kw<"export">? VariableDefinition Equals expression } |
-  TypeDeclaration { kw<"export">? kw<"type"> identifier ("=" type | !enumBody EnumBody)? } |
+  TypeDeclaration { kw<"export">? kw<"type"> DeclaredType { identifier } ("=" type | !enumBody EnumBody)? } |
   ReturnStatement { kw<"return"> expression } |
   ExpressionStatement { expression } |
   Annotation { AnnotationName AnnotationList? }
@@ -98,14 +98,14 @@ ArgumentList<body> { "(" commaSep<LabeledArgument<body> | expr<body>> ")" }
 
 type[@isGroup=Type] {
   UnionType[@dynamicPrecedence=1] { type !logic @extend<LogicOp, "|"> type } |
-  TypeName { "::"? identifier ("::" identifier)* } |
+  TypeName { "::"? (identifier | (PathSegment { identifier } "::")+ TypeLeaf { identifier }) } |
   ArrayType { "[" type !member (";" Number "+"?)? "]" } |
   ObjectType { openBrace commaSep<ObjectProperty { PropertyName ":" type }> "}" }
 }
 
 VariableDefinition { identifier }
 
-VariableName { identifier ("::" identifier)*}
+VariableName { identifier | (PathSegment { identifier } "::")+ PathLeaf { identifier } }
 
 ArgumentLabel { identifier }
 
