@@ -49,7 +49,7 @@ afterEach(async () => {
 })
 
 describe('Zookeeper project history integration', () => {
-  it('accepts the ZooKeeper patch while rejecting manual and programmatic edits', async () => {
+  it('accepts ZooKeeper patches and blocks manual edits and undo until unlocked', async () => {
     const currentBefore = 'width = 1\n'
     const currentAfter = 'width = 2\n'
     const harness = await createProjectHarness({ 'main.kcl': currentBefore })
@@ -69,6 +69,9 @@ describe('Zookeeper project history integration', () => {
           ],
         },
       })
+      expect(kclManager.code).toBe(currentAfter)
+      kclManager.undo()
+      await waitForHistoryIdle(kclManager)
       expect(kclManager.code).toBe(currentAfter)
     } finally {
       updateZooKeeperProjectActivity(projectPath, false)

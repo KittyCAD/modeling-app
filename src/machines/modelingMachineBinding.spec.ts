@@ -1,4 +1,4 @@
-import { createActor, createMachine } from 'xstate'
+import { createActor } from 'xstate'
 import { expect, it, vi } from 'vitest'
 vi.mock('@src/lib/boot', () => ({
   app: {},
@@ -8,7 +8,6 @@ vi.mock('@src/lib/boot', () => ({
 import { modelingMachine } from '@src/machines/modelingMachine'
 import {
   bindModelingMachine,
-  exitSketchBeforePrompt,
   type ModelingMachineStateHost,
 } from '@src/machines/modelingMachineBinding'
 import { buildModelingMachineInput } from '@src/unitTestUtils'
@@ -123,44 +122,5 @@ it('does not let an old binding cleanup disconnect its replacement and releases 
     current()
     first.stop()
     second.stop()
-  }
-})
-
-it.each([
-  'animating to sketch solve mode',
-  'animating to existing sketch solve',
-])('waits for %s to complete before exiting', async (opening) => {
-  const actor = createActor(
-    createMachine({
-      context: {
-        selectionRanges: { graphSelections: [], otherSelections: [] },
-      },
-      initial: opening,
-      on: { Cancel: '.idle' },
-      states: {
-        [opening]: { on: { opened: 'sketchSolveMode' } },
-        sketchSolveMode: { on: { 'Exit sketch': 'cleaning up' } },
-        'cleaning up': { on: { cleaned: 'idle' } },
-        idle: {},
-      },
-    })
-  ).start()
-  const target = host()
-  const detach = bindModelingMachine(
-    actor as unknown as Parameters<typeof bindModelingMachine>[0],
-    target
-  )
-  try {
-    const exiting = exitSketchBeforePrompt(target, new AbortController().signal)
-    expect(actor.getSnapshot().value).toBe(opening)
-    actor.send({ type: 'opened' })
-    await vi.waitFor(() =>
-      expect(actor.getSnapshot().value).toBe('cleaning up')
-    )
-    actor.send({ type: 'cleaned' })
-    expect((await exiting)?.matches('idle')).toBe(true)
-  } finally {
-    detach()
-    actor.stop()
   }
 })

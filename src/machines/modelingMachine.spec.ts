@@ -42,6 +42,10 @@ import {
   positionLocalSketchSolveCamera,
 } from '@src/machines/modelingMachine'
 import {
+  bindModelingMachine,
+  exitSketchBeforePrompt,
+} from '@src/machines/modelingMachineBinding'
+import {
   dummyInitSketchGraphDelta,
   generateModelingMachineDefaultContext,
   modelingMachineInitialInternalContext,
@@ -2030,12 +2034,12 @@ sketch001 = sketch(on = YZ) {
       })
     })
 
-    it.each<{ projection: 'perspective' | 'orthographic' }>([
-      { projection: 'perspective' },
-      { projection: 'orthographic' },
-    ])(
-      'exits a disposed sketch when the disconnected engine cannot restore $projection',
-      async ({ projection }) => {
+    it.each([
+      { projection: 'perspective', existingSketch: false },
+      { projection: 'orthographic', existingSketch: true },
+    ] as const)(
+      'waits for a sketch to open and cleans up before a prompt (existing: $existingSketch, $projection)',
+      async ({ projection, existingSketch }) => {
         const {
           instance,
           kclManager,
@@ -2066,43 +2070,49 @@ sketch001 = sketch(on = YZ) {
           zAxis: [0, 0, 1],
           yAxis: [0, 1, 0],
         }
+        const animation = Promise.withResolvers<{
+          plane: DefaultPlane | ExtrudeFacePlane | OffsetPlane
+          sketchSolveId: number
+          initialSceneGraphDelta: SceneGraphDelta
+        }>()
         const machine = modelingMachine.provide({
           actors: {
-            'animate-to-sketch-solve': fromPromise(
-              async (): Promise<{
-                plane: DefaultPlane | ExtrudeFacePlane | OffsetPlane
-                sketchSolveId: number
-                initialSceneGraphDelta: SceneGraphDelta
-              }> => ({
-                plane,
-                sketchSolveId: 1,
-                initialSceneGraphDelta: dummyInitSketchGraphDelta,
-              })
+            'animate-to-sketch-solve': fromPromise(() => animation.promise),
+            'animate-to-existing-sketch-solve': fromPromise(
+              () => animation.promise
             ),
           },
         })
         const actor = createActor(machine, { input: context }).start()
+        const detach = bindModelingMachine(actor, kclManager)
+        const preparation = new AbortController()
         try {
-          actor.send({ type: 'Enter sketch' })
-          actor.send({
-            type: 'Select sketch solve plane',
-            data: 'test-plane-id',
-          })
-          await waitFor(actor, (snapshot) =>
-            snapshot.matches({ sketchSolveMode: 'active' })
-          )
+          if (existingSketch) {
+            actor.send({
+              type: 'Edit sketch solve',
+              data: { artifactId: 'existing' },
+            })
+          } else {
+            actor.send({ type: 'Enter sketch' })
+            actor.send({
+              type: 'Select sketch solve plane',
+              data: 'test-plane-id',
+            })
+          }
+          const opening = existingSketch
+            ? 'animating to existing sketch solve'
+            : 'animating to sketch solve mode'
+          expect(actor.getSnapshot().matches(opening)).toBe(true)
+          const exiting = exitSketchBeforePrompt(kclManager, preparation.signal)
+          expect(exiting).toBeDefined()
+          expect(actor.getSnapshot().matches(opening)).toBe(true)
           toastErrorSpy.mockClear()
-          actor.send({ type: 'Exit sketch' })
-          await waitFor(
-            actor,
-            (snapshot) =>
-              snapshot.matches('idle') ||
-              toastErrorSpy.mock.calls.some(
-                ([message]) =>
-                  message ===
-                  'Camera command sketch_mode_disable was not acknowledged'
-              )
-          )
+          animation.resolve({
+            plane,
+            sketchSolveId: 1,
+            initialSceneGraphDelta: dummyInitSketchGraphDelta,
+          })
+          await exiting
           expect(actor.getSnapshot().matches('idle')).toBe(true)
           expect(kclManager.sceneInfra.camControls.enableRotate).toBe(true)
           expect(kclManager.sceneInfra.camControls.enablePan).toBe(true)
@@ -2114,6 +2124,8 @@ sketch001 = sketch(on = YZ) {
           )
           expect(actor.getSnapshot().context.sketchDetails).toBeNull()
         } finally {
+          preparation.abort()
+          detach()
           actor.stop()
           kclManager.close()
         }

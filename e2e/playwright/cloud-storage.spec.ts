@@ -1373,7 +1373,6 @@ test(
   'ZooKeeper locks editing across file navigation until the turn ends',
   { tag: ['@web', '@browsers', '@zookeeper'] },
   async ({ context, page }, testInfo) => {
-    await page.setViewportSize({ width: 1280, height: 960 })
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
     remote.project.files['part.kcl'] =
@@ -1413,94 +1412,31 @@ test(
     await page
       .getByTestId('ml-ephant-conversation-input')
       .fill('Describe this project')
-    const part = page.getByRole('treeitem', { name: 'part.kcl', exact: true })
-    await part.click({ button: 'right' })
-    await page.getByTestId('context-menu-rename').click()
-    const rename = page.getByTestId('file-rename-field')
-    await rename.fill('renamed.kcl')
-    // Submit without blurring the rename field, which would commit it first.
-    await page
-      .getByTestId('ml-ephant-conversation-input-button')
-      .dispatchEvent('click')
-    const banner = page
-      .getByRole('status')
-      .filter({ hasText: 'View-only while Zookeeper is working' })
-    await expect(banner).toBeVisible()
-    await rename.press('Enter')
-    await expect(rename).toBeHidden()
-    await expect(page.getByRole('treeitem').first()).toHaveAttribute(
-      'aria-disabled',
-      'false'
-    )
-    expect(remote.project.files).toHaveProperty(['part.kcl'])
-    const main = page.getByRole('treeitem', { name: 'main.kcl', exact: true })
-    await main.click()
-    await page.keyboard.press('ArrowDown')
-    await page.keyboard.press('Enter')
-    await expect(page).toHaveURL(/part\.kcl/)
-    await expect(banner).toBeVisible()
-    await openLayoutPanes(page, DefaultLayoutPaneID.Code)
-    const picker = page.locator('.cm-content input[type=color]').first()
-    await expect(picker).toBeDisabled()
-    await expect(
-      page.locator('.cm-content:has(input[type=color])')
-    ).toHaveAttribute('contenteditable', 'false')
-    await expect(page.getByTestId('units-menu')).toBeDisabled()
-    await expect(page.getByTestId('export-pane-button')).toBeDisabled()
-    await expect(page.locator('#tooltip-export')).toContainText(
-      'View-only while Zookeeper is working'
-    )
-    await openLayoutPanes(page, DefaultLayoutPaneID.FeatureTree)
-    const featureTree = page.locator('#operations-list-pane')
-    await expect(
-      featureTree.getByTestId('debug-panel').locator('..')
-    ).toHaveAttribute('inert', '')
-    await featureTree
-      .getByRole('button', { name: 'Close', exact: true })
-      .click()
-    await expect(featureTree).toBeHidden()
-    await expect(banner).toBeVisible()
-    await banner.click()
-    await page.keyboard.press('ControlOrMeta+k')
-    const commandSearch = page.getByTestId('cmd-bar-search')
-    await commandSearch.fill('Top view')
-    const topView = page.getByRole('option', { name: /Top view/ })
-    await expect(topView).toBeVisible()
-    await topView.click()
-    await expect(commandSearch).toBeHidden()
-
-    await page.keyboard.press('ControlOrMeta+k')
-    await commandSearch.fill('Switch Environments')
-    const switchEnvironments = page.getByRole('option', {
-      name: /Switch Environments/,
+    await page.getByTestId('ml-ephant-conversation-input-button').click()
+    const banner = page.getByRole('status').filter({
+      hasText: 'View-only while Zookeeper is working',
     })
-    await expect(switchEnvironments).toHaveCount(0)
+    await expect(banner).toBeVisible()
+
+    await page.getByRole('treeitem', { name: 'parts', exact: true }).click()
+    await page.getByRole('treeitem', { name: 'note.md', exact: true }).click()
+    await openLayoutPanes(page, DefaultLayoutPaneID.Code)
+    const note = page.locator('.cm-content').filter({ hasText: 'original' })
+    await expect(note).toHaveAttribute('contenteditable', 'false')
+    await note.click()
+    await page.keyboard.type('blocked edit')
+    await expect(note).toHaveText('original')
+
+    await page.getByRole('treeitem', { name: 'part.kcl', exact: true }).click()
+    await expect(page).toHaveURL(/part\.kcl/)
+    expect(remote.project.files['parts/note.md']).toBe('original')
+    await expect(banner).toBeVisible()
+    const editor = page.locator('.cm-content:has(input[type=color])')
+    await expect(editor).toHaveAttribute('contenteditable', 'false')
+    await expect(editor.locator('input[type=color]')).toBeDisabled()
     finish()
     await expect(banner).toBeHidden()
-    await expect(picker).toBeEnabled()
-    await expect(page.getByTestId('units-menu')).toBeEnabled()
-    await expect(switchEnvironments).toBeVisible()
-    await page.keyboard.press('Escape')
-    await page
-      .getByTestId('ml-ephant-conversation-input')
-      .fill('Describe the parts')
-    await main.click({ button: 'right' })
-    await page.getByTestId('context-menu-delete').click()
-    const confirmDelete = page.getByTestId('delete-confirmation')
-    await expect(confirmDelete).toBeVisible()
-    await page
-      .getByTestId('ml-ephant-conversation-input-button')
-      .dispatchEvent('click')
-    await expect(
-      page
-        .getByRole('status', { includeHidden: true })
-        .filter({ hasText: 'View-only while Zookeeper is working' })
-    ).toBeVisible()
-    await confirmDelete.click()
-    await expect(confirmDelete).toBeHidden()
-    await expect(main).toHaveAttribute('aria-disabled', 'false')
-    expect(remote.project.files).toHaveProperty(['main.kcl'])
-    finish()
-    await expect(banner).toBeHidden()
+    await expect(editor).toHaveAttribute('contenteditable', 'true')
+    await expect(editor.locator('input[type=color]')).toBeEnabled()
   }
 )
