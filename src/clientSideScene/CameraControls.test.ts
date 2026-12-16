@@ -1626,6 +1626,23 @@ describe('automatic local camera fitting', () => {
     expect(controls.camera.position.z).toBeLessThan(interrupted)
   })
 
+  it('cancels an in-flight fit when a newer preview fits in the current view', async () => {
+    const { controls, bounds, advanceFrame, cancel } = setup()
+    await controls.zoomToFit({ padding: 0.1 })
+    const original = bounds.clone()
+    bounds.expandByScalar(40)
+    const pending = controls.zoomToFit({ padding: 0.1, duration: 100 })
+    advanceFrame(30)
+    const pose = controls.snapshotCameraView()
+
+    bounds.copy(original)
+    await controls.zoomToFit({ padding: 0.1, minScaleChange: 0.5 })
+    expect(cancel).toHaveBeenCalledOnce()
+    advanceFrame(70)
+    await pending
+    expect(controls.snapshotCameraView()).toEqual(pose)
+  })
+
   it.each([false, true])(
     'compares against the last applied scale (orthographic: %s)',
     async (orthographic) => {

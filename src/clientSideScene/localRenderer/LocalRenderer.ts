@@ -294,7 +294,7 @@ export class LocalRenderer {
     canvas: HTMLCanvasElement
     animation: Animation
   } | null = null
-  private executionZoomRevision: number
+  private fileOpenZoomRevision: number
   private pickingSuspendedForPreview = false
   private nativeFinalModelVersion: number | null = null
   private nativePreviewWorker: Worker | null = null
@@ -389,7 +389,7 @@ export class LocalRenderer {
     this.activeFilePath = host.filePath?.()
     this.previousSceneGeneration = host.currentSceneGeneration()
     this.host = host
-    this.executionZoomRevision =
+    this.fileOpenZoomRevision =
       host.sceneInfra.camControls.zoomInteractionRevision
     this.settings = {
       theme: props.theme,
@@ -465,8 +465,6 @@ export class LocalRenderer {
       host.executing.subscribe((isExecuting) => {
         if (isExecuting) {
           host.sceneInfra.camControls.cancelZoomToFit()
-          this.executionZoomRevision =
-            host.sceneInfra.camControls.zoomInteractionRevision
           this.previousSceneGeneration = host.currentSceneGeneration()
           this.invalidateExecution()
         }
@@ -2226,7 +2224,7 @@ export class LocalRenderer {
     this.previousSceneGeneration = this.host.currentSceneGeneration()
     this.host.sceneInfra.camControls.cancelZoomToFit()
     this.cameraFraming = { phase: 'initial-load', reset: 'host-policy' }
-    this.executionZoomRevision =
+    this.fileOpenZoomRevision =
       this.host.sceneInfra.camControls.zoomInteractionRevision
     this.executionVersion += 1
     this.failedPreviewVersion = null
@@ -2555,7 +2553,7 @@ export class LocalRenderer {
   private get hasManualCameraAdjustment() {
     return (
       this.host.sceneInfra.camControls.zoomInteractionRevision !==
-      this.executionZoomRevision
+      this.fileOpenZoomRevision
     )
   }
 

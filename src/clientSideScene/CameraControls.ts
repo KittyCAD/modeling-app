@@ -1336,6 +1336,7 @@ export class CameraControls {
     minScaleChange?: number
   }): Promise<void> {
     if (this.effectiveCameraMode === 'local') {
+      this.cancelZoomToFit()
       const bounds = this.getLocalScene()?.getFitBounds()
       if (bounds) {
         const camera = this.camera
@@ -1359,7 +1360,6 @@ export class CameraControls {
         ) {
           return
         }
-        this.cancelFitTween?.()
         if (
           duration <= 0 ||
           window.matchMedia('(prefers-reduced-motion: reduce)').matches

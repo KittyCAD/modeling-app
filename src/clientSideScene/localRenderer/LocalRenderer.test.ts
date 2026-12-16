@@ -1015,6 +1015,43 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
+  it.each([false, true])(
+    'resumes framing after a failed preview only if the user has not zoomed (manual zoom: %s)',
+    async (manualZoom) => {
+      const worker = stubPreviewWorker()
+      const f = fixture()
+      const { camControls } = f.manager.sceneInfra
+      f.manager.engineCommandManager.sendCommand.mockResolvedValue(
+        nativeExportResponse()
+      )
+      const showPreview = async () => {
+        f.manager.isExecutingSignal.value = true
+        f.state.nextExecutionPreviewAt = 0
+        await f.state.captureExecutionPreview(previewCheckpoint)
+        worker.onmessage?.(previewWorkerResult(worker))
+        expect(f.state.executionPreviewModel).not.toBeNull()
+      }
+      try {
+        await showPreview()
+        expect(camControls.zoomToFit).toHaveBeenCalledOnce()
+        f.done(false)
+        expect(f.state.nativePreviewNotice?.textContent).toContain(
+          'partial preview'
+        )
+        if (manualZoom) camControls.zoomInteractionRevision += 1
+        camControls.zoomToFit.mockClear()
+
+        await showPreview()
+        f.done()
+        await f.renderer.modelLoadSettled
+        expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
+        expect(camControls.zoomToFit).toHaveBeenCalledTimes(manualZoom ? 0 : 2)
+      } finally {
+        f.renderer.dispose()
+      }
+    }
+  )
+
   it('keeps planes in fit bounds until their visibility update follows the model load', async () => {
     const f = fixture()
     f.gpu.planeRenderer.updateDefaultPlanes(f.manager.rustContext.defaultPlanes)
