@@ -34,12 +34,15 @@ const picked: Selections = {
   ],
 }
 
-function setup(submittedValues: Record<string, unknown> = {}) {
+function setup(
+  submittedValues: Record<string, unknown> = {},
+  dialogFields = fields
+) {
   const update = vi.fn(),
     select = vi.fn(),
     focus = vi.fn()
   const props: ComponentProps<typeof ModelingArgumentFields> = {
-    fields,
+    fields: dialogFields,
     context: {
       selectedCommand: undefined,
       argumentsToSubmit: { profiles: picked, length: 5 },
@@ -66,8 +69,32 @@ function setup(submittedValues: Record<string, unknown> = {}) {
     ),
   }
   render(<ModelingArgumentFields {...props} />)
-  return { update, select, focus }
+  return { update, select, focus, save: props.save }
 }
+
+it('names the omitted body type without submitting an explicit default', () => {
+  const { save } = setup({}, [
+    {
+      name: 'bodyType',
+      required: false,
+      arg: {
+        inputType: 'options',
+        required: false,
+        dialog: { defaultOptionLabel: 'Solid' },
+        options: [
+          { name: 'Solid', value: 'SOLID' },
+          { name: 'Surface', value: 'SURFACE' },
+        ],
+      },
+    },
+  ])
+  const field = screen.getByRole('combobox', { name: 'Body type' })
+  expect(field).toHaveDisplayValue('Use default (Solid)')
+  fireEvent.change(field, { target: { value: '1' } })
+  expect(save).toHaveBeenLastCalledWith('bodyType', 'SURFACE')
+  fireEvent.change(field, { target: { value: '' } })
+  expect(save).toHaveBeenLastCalledWith('bodyType', undefined)
+})
 
 it('focuses the first selection field and restores it after removing one of several picks', () => {
   const { update, select, focus } = setup()
