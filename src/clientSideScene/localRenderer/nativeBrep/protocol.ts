@@ -18,4 +18,4 @@ export type TessellationResponse =
       faceCount: number
       omittedBodies?: string[]
     }
-  | { id: number; error: string; unsupportedExport?: true }
+  | { id: number; error: string }
