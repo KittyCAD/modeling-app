@@ -1,4 +1,5 @@
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
+import type { EditorView } from '@codemirror/view'
 import type { ModelExportTarget } from '@src/lib/kcl/modeling/modelExportActions'
 import type { ComponentType } from 'react'
 import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
@@ -30,6 +31,7 @@ export interface ModelingBehaviorContext {
   wasm: Promise<ModuleType>
   render: () => Promise<void>
   revealSource?: (location: ModelingSourceLocation) => Promise<void>
+  openCodePreview?: () => EditorView | Error
   interactions: Pick<
     ReturnType<typeof createModelingInteractions>,
     'observe' | 'reportError'

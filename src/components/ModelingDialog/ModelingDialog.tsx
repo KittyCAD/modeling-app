@@ -5,6 +5,7 @@ import {
 } from '@src/components/ModelingDialog/ModelingDialogView'
 import { ModelingArgumentFields } from '@src/components/ModelingDialog/ModelingArgumentFields'
 import { useSignals } from '@preact/signals-react/runtime'
+import type { EditorView } from '@codemirror/view'
 import type { RefObject } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { DialogSelectionList } from '@src/components/ModelingDialog/DialogSelectionList'
@@ -24,6 +25,8 @@ import {
   resolveArguments,
 } from '@src/components/ModelingDialog/arguments'
 import { useDialogSelection } from '@src/components/ModelingDialog/useDialogSelection'
+import { useCodePreview } from '@src/lib/modelingDialog/useCodePreview'
+import { getResolvedTheme } from '@src/lib/theme'
 
 export default function ModelingDialog({
   containerRef,
@@ -34,6 +37,7 @@ export default function ModelingDialog({
   commandScopes,
   selectionRanges,
   modelingSend,
+  openCodePreview,
 }: {
   containerRef: RefObject<HTMLElement | null>
   kclManager: KclManager
@@ -43,6 +47,7 @@ export default function ModelingDialog({
   commandScopes?: CommandScopeService
   selectionRanges: Selections
   modelingSend: EngineSceneViewExtensionProps['modelingSend']
+  openCodePreview?: () => EditorView | Error
 }) {
   useSignals()
   const state = commands.useState()
@@ -140,6 +145,16 @@ export default function ModelingDialog({
     }
   })
 
+  const codePreview = useCodePreview({
+    context: state.context,
+    draft: selection.draft,
+    incomplete: initializing || submitting || checking || invalid,
+    model: kclManager,
+    commands: commands.actor,
+    theme: getResolvedTheme(settings.current.value.app.theme.current),
+    openEditor: openCodePreview,
+  })
+
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (!command || initializing || submitting || checking || invalid) return
@@ -211,6 +226,18 @@ export default function ModelingDialog({
       checking={checking || submitting}
       error={state.context.reviewValidationError}
       onCancel={() => commands.send({ type: 'Close' })}
+      footerAccessory={
+        codePreview.available && (
+          <button
+            type="button"
+            aria-pressed={codePreview.isOpen}
+            className="m-0 rounded-sm border border-3 bg-transparent px-2 py-1 hover:bg-2"
+            onClick={codePreview.toggle}
+          >
+            Preview code
+          </button>
+        )
+      }
       onSubmit={(event) => {
         void submit(event)
       }}

@@ -329,6 +329,13 @@ const extension: Factory = defineFactory({
           keymapEventOwnersFacet,
           () => _keymapEventOwnersContribution
         ),
+        contribute(keymapEventOwnersFacet, () => ({
+          id: 'editors.code-preview',
+          scope: 'editors.code-preview',
+          owns: (event) =>
+            event.target instanceof Element &&
+            event.target.closest('[data-code-preview]') !== null,
+        })),
         contribute(
           codeEditorsExtensionFacet,
           () => _codeEditorsExtensionContribution
