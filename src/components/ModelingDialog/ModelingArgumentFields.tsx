@@ -291,7 +291,7 @@ export function ModelingArgumentFields({
                   ? 'Select an option'
                   : defaultLabel
                     ? `Use default (${defaultLabel})`
-                    : 'Use default'}
+                    : 'Optional'}
               </option>
               {choices.map((choice, index) => (
                 <option
