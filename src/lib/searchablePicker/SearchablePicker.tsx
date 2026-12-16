@@ -26,6 +26,7 @@ export function SearchablePicker({
   onChange,
   placement = 'header',
   fallbackLabel = '',
+  footer,
 }: {
   label: string
   buttonLabel: string
@@ -33,6 +34,7 @@ export function SearchablePicker({
   options: readonly PickerOption[]
   placement?: 'header' | 'area'
   fallbackLabel?: string
+  footer?: ReactNode
   onChange: (id: string) => void
 }) {
   const input = useRef<HTMLInputElement>(null)
@@ -106,7 +108,7 @@ export function SearchablePicker({
             />
           </div>
           {open && (
-            <Options trigger={trigger} placement={placement}>
+            <Options trigger={trigger} placement={placement} footer={footer}>
               {filtered.map((option) => (
                 <Combobox.Option
                   key={option.id}
@@ -158,10 +160,12 @@ function Options({
   trigger,
   placement,
   children,
+  footer,
 }: {
   trigger: RefObject<HTMLButtonElement | null>
   placement: 'area' | 'header'
   children: ReactNode
+  footer?: ReactNode
 }) {
   const [position, setPosition] = useState<CSSProperties>({})
   useLayoutEffect(() => {
@@ -195,12 +199,17 @@ function Options({
     }
   }, [trigger, placement])
   return createPortal(
-    <Combobox.Options
+    <div
       style={position}
-      className="fixed z-50 overflow-y-auto rounded-lg border b-4 bg-default p-1 text-sm text-default shadow-lg dark:!bg-chalkboard-80"
+      className="fixed z-50 flex flex-col rounded-lg border b-4 bg-default p-1 text-sm text-default shadow-lg dark:!bg-chalkboard-80"
     >
-      {children}
-    </Combobox.Options>,
+      <Combobox.Options className="min-h-0 overflow-y-auto">
+        {children}
+      </Combobox.Options>
+      {footer && (
+        <div className="mt-1 shrink-0 border-t b-4 pt-1">{footer}</div>
+      )}
+    </div>,
     document.body
   )
 }

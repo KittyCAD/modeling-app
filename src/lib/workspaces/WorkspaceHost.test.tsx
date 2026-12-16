@@ -152,7 +152,11 @@ it('moves an existing presentation across Splits without remounting it', async (
   const user = userEvent.setup()
   render(<Example />)
   const content = screen.getByText('Getting started')
-  await user.click(screen.getByRole('button', { name: 'Arrange Welcome' }))
+  expect(screen.queryByRole('button', { name: 'Arrange Welcome' })).toBeNull()
+  await user.click(screen.getByDisplayValue('Welcome'))
+  await user.keyboard('Usage{ArrowDown}')
+  await user.click(screen.getByRole('button', { name: 'Area options' }))
+  expect(screen.queryByRole('listbox')).toBeNull()
   await user.click(
     await screen.findByRole('menuitem', { name: 'Move or swap' })
   )
@@ -186,6 +190,11 @@ it('searches compatible Areas and adds a keyboard selection to the draft', async
     )
   }
   render(<Draft />)
+  await user.click(screen.getByRole('button', { name: 'Arrange Welcome' }))
+  expect(
+    await screen.findByRole('menuitem', { name: 'Split below' })
+  ).toBeVisible()
+  await user.keyboard('{Escape}')
   const toolbar = within(
     screen.getByRole('toolbar', { name: 'Arrange layout' })
   )
@@ -203,4 +212,31 @@ it('searches compatible Areas and adds a keyboard selection to the draft', async
   await user.click(toolbar.getByRole('button', { name: 'Cancel' }))
   expect(screen.queryByText('API calls')).toBeNull()
   expect(screen.getByText('Getting started')).toBeVisible()
+})
+
+it('opens options for the right-clicked header, including contributed controls', async () => {
+  const user = userEvent.setup()
+  render(<Example />)
+  await user.pointer({
+    target: screen.getByRole('button', { name: 'Refresh' }),
+    keys: '[MouseRight]',
+  })
+  await user.click(await screen.findByRole('menuitem', { name: 'Split below' }))
+  expect(screen.getAllByText('API calls')).toHaveLength(2)
+  expect(screen.getByText('Getting started')).toBeVisible()
+})
+
+it('opens options from the Area picker by keyboard without changing the type', async () => {
+  const user = userEvent.setup()
+  render(<Example />)
+  const picker = screen.getByDisplayValue('Welcome')
+  await user.click(picker)
+  await user.keyboard('{Shift>}{F10}{/Shift}')
+  expect(
+    await screen.findByRole('menuitem', { name: 'Move or swap' })
+  ).toBeVisible()
+  await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(picker).toHaveFocus())
+  expect(screen.queryByRole('menu')).toBeNull()
 })

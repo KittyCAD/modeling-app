@@ -2,7 +2,13 @@ import type { Point } from '@src/lib/dragging/gesture'
 import { Menu, Portal } from '@headlessui/react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { clearArea, empty, emptyId } from '@src/lib/workspaces/geometry'
-import { useRef, useState, type PointerEvent } from 'react'
+import {
+  useImperativeHandle,
+  useRef,
+  useState,
+  type Ref,
+  type PointerEvent,
+} from 'react'
 import type { LayoutLeaf, Layout } from '@src/lib/workspaces/layout'
 import { leaves } from '@src/lib/workspaces/layout'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
@@ -62,7 +68,10 @@ export function MoveHandle({
   )
 }
 
+export type AreaMenuHandle = { openAt: (x: number, y: number) => void }
+
 export function AreaControls({
+  ref,
   edit,
   item,
   label,
@@ -72,9 +81,25 @@ export function AreaControls({
   item: LayoutLeaf
   label: string
   areas: readonly AreaContribution[]
+  ref?: Ref<AreaMenuHandle>
 }) {
   const trigger = useRef<HTMLButtonElement>(null)
   const [position, setPosition] = useState({ left: 0, top: 0 })
+  const direct = item.areaId === emptyId || edit.arranging
+  function positionAt(x: number, y: number) {
+    setPosition({
+      left: Math.max(4, Math.min(innerWidth - 228, x)),
+      top: Math.max(4, Math.min(innerHeight - 324, y)),
+    })
+  }
+  useImperativeHandle(ref, () => ({
+    openAt(x, y) {
+      const button = trigger.current
+      if (!button) return
+      if (button.getAttribute('aria-expanded') !== 'true') button.click()
+      positionAt(x, y)
+    },
+  }))
   const action = (text: string, run: () => void) => (
     <Menu.Item key={text}>
       <button
@@ -88,85 +113,107 @@ export function AreaControls({
   )
   return (
     <Menu>
-      <Menu.Button
-        ref={trigger}
-        aria-label={item.areaId === emptyId ? 'Add Area' : 'Arrange ' + label}
-        title="Area options"
-        className={
-          item.areaId === emptyId
-            ? 'm-0 flex items-center gap-1 rounded border border-dashed b-4 bg-default p-2 text-xs hover:bg-3'
-            : control
-        }
-        onClick={() => {
-          const box = trigger.current?.getBoundingClientRect()
-          if (box)
-            setPosition({
-              left: Math.max(4, Math.min(innerWidth - 228, box.left)),
-              top: Math.max(4, Math.min(innerHeight - 324, box.bottom + 4)),
-            })
-        }}
-      >
-        {item.areaId === emptyId ? (
-          <>
-            <CustomIcon name="plus" className="h-4 w-4" aria-hidden />
-            Add Area
-          </>
-        ) : (
-          <CustomIcon name="layout" className="h-4 w-4" aria-hidden />
-        )}
-      </Menu.Button>
-      <Portal>
-        <Menu.Items
-          style={position}
-          className="fixed z-50 flex max-h-[min(20rem,90vh)] w-56 flex-col overflow-y-auto rounded-lg border b-4 bg-default p-1 text-sm text-default shadow-lg"
-        >
-          {item.areaId !== emptyId &&
-            action('Move or swap', () => edit.pick(item.id))}
-          {edit.pins(item).map((pin) => action(pin.label, pin.run))}
-          {action('Duplicate to right', () =>
-            edit.update(duplicateArea(edit.root, item.id, 'right'))
-          )}
-          {action('Split below', () =>
-            edit.update(duplicateArea(edit.root, item.id, 'below'))
-          )}
-          {action('Add space to right', () =>
-            edit.update(insertArea(edit.root, item.id, empty(), 'right'))
-          )}
-          {action('Add space below', () =>
-            edit.update(insertArea(edit.root, item.id, empty(), 'below'))
-          )}
-          {item.areaId !== emptyId &&
-            action('Clear Area', () =>
-              edit.update(clearArea(edit.root, item.id))
+      {({ close }) => (
+        <>
+          <Menu.Button
+            ref={trigger}
+            hidden={!direct}
+            aria-label={
+              item.areaId === emptyId ? 'Add Area' : 'Arrange ' + label
+            }
+            title="Area options"
+            className={
+              item.areaId === emptyId
+                ? 'm-0 flex items-center gap-1 rounded border border-dashed b-4 bg-default p-2 text-xs hover:bg-3'
+                : direct
+                  ? control
+                  : 'hidden'
+            }
+            onClick={() => {
+              const box = trigger.current?.getBoundingClientRect()
+              if (box) positionAt(box.left, box.bottom + 4)
+            }}
+          >
+            {item.areaId === emptyId ? (
+              <>
+                <CustomIcon name="plus" className="h-4 w-4" aria-hidden />
+                Add Area
+              </>
+            ) : (
+              <CustomIcon name="layout" className="h-4 w-4" aria-hidden />
             )}
-          {leaves(edit.root).length > 1 &&
-            action('Remove Area', () =>
-              edit.update(removeArea(edit.root, item.id))
-            )}
-          {(['global', 'project', 'file'] as const)
-            .filter(
-              (scope) =>
-                (item.areaId === emptyId || scope !== item.scope) &&
-                areas.some((a) => a.scope === scope)
-            )
-            .map((scope) => (
-              <div key={scope} className="mt-1 flex flex-col border-t b-4 pt-1">
-                <span className="px-2 py-1 text-xs capitalize text-2">
-                  {scope}
-                </span>
-                {areas
-                  .filter((a) => a.scope === scope)
-                  .map((a) =>
-                    action(a.label, () =>
-                      edit.update(
-                        changeType(edit.root, item.id, { scope, areaId: a.id })
-                      )
-                    )
-                  )}
-              </div>
-            ))}
-        </Menu.Items>
-      </Portal>
+          </Menu.Button>
+          <Portal>
+            <Menu.Items
+              style={position}
+              onKeyDown={(event) => {
+                if (event.key === 'Escape' && !direct) {
+                  event.preventDefault()
+                  event.stopPropagation()
+                  close()
+                  trigger.current
+                    ?.closest('header')
+                    ?.querySelector<HTMLInputElement>('[role="combobox"]')
+                    ?.focus()
+                }
+              }}
+              className="fixed z-50 flex max-h-[min(20rem,90vh)] w-56 flex-col overflow-y-auto rounded-lg border b-4 bg-default p-1 text-sm text-default shadow-lg"
+            >
+              {item.areaId !== emptyId &&
+                action('Move or swap', () => edit.pick(item.id))}
+              {edit.pins(item).map((pin) => action(pin.label, pin.run))}
+              {action('Duplicate to right', () =>
+                edit.update(duplicateArea(edit.root, item.id, 'right'))
+              )}
+              {action('Split below', () =>
+                edit.update(duplicateArea(edit.root, item.id, 'below'))
+              )}
+              {action('Add space to right', () =>
+                edit.update(insertArea(edit.root, item.id, empty(), 'right'))
+              )}
+              {action('Add space below', () =>
+                edit.update(insertArea(edit.root, item.id, empty(), 'below'))
+              )}
+              {item.areaId !== emptyId &&
+                action('Clear Area', () =>
+                  edit.update(clearArea(edit.root, item.id))
+                )}
+              {leaves(edit.root).length > 1 &&
+                action('Remove Area', () =>
+                  edit.update(removeArea(edit.root, item.id))
+                )}
+              {(['global', 'project', 'file'] as const)
+                .filter(
+                  (scope) =>
+                    (item.areaId === emptyId || scope !== item.scope) &&
+                    areas.some((a) => a.scope === scope)
+                )
+                .map((scope) => (
+                  <div
+                    key={scope}
+                    className="mt-1 flex flex-col border-t b-4 pt-1"
+                  >
+                    <span className="px-2 py-1 text-xs capitalize text-2">
+                      {scope}
+                    </span>
+                    {areas
+                      .filter((a) => a.scope === scope)
+                      .map((a) =>
+                        action(a.label, () =>
+                          edit.update(
+                            changeType(edit.root, item.id, {
+                              scope,
+                              areaId: a.id,
+                            })
+                          )
+                        )
+                      )}
+                  </div>
+                ))}
+            </Menu.Items>
+          </Portal>
+        </>
+      )}
     </Menu>
   )
 }

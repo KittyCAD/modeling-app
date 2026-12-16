@@ -18,6 +18,7 @@ import {
 } from '@src/lib/workspaces/AreaPlacement'
 import {
   AreaControls,
+  type AreaMenuHandle,
   MoveHandle,
   Targets,
   type Editing,
@@ -188,12 +189,46 @@ function AreaHeader({
   layout: LayoutLeaf
   menu?: (target: HTMLDivElement | null) => void
 }) {
+  const controls = useRef<AreaMenuHandle>(null)
+  const header = useRef<HTMLElement>(null)
+  // Area-contributed controls are portals. Their React events bypass the header.
+  useLayoutEffect(() => {
+    const node = header.current
+    if (!node) return
+    function context(event: MouseEvent) {
+      event.preventDefault()
+      event.stopPropagation()
+      controls.current?.openAt(event.clientX, event.clientY)
+    }
+    function key(event: KeyboardEvent) {
+      if (
+        event.key !== 'ContextMenu' &&
+        !(event.shiftKey && event.key === 'F10')
+      )
+        return
+      event.preventDefault()
+      event.stopPropagation()
+      const box = header.current?.getBoundingClientRect()
+      if (box) controls.current?.openAt(box.left + 4, box.bottom + 4)
+    }
+    node.addEventListener('contextmenu', context)
+    node.addEventListener('keydown', key)
+    return () => {
+      node.removeEventListener('contextmenu', context)
+      node.removeEventListener('keydown', key)
+    }
+  }, [])
+  function openOptions(button: HTMLButtonElement) {
+    const box = button.getBoundingClientRect()
+    controls.current?.openAt(box.left, box.top)
+  }
   const options = host.areas
   const label =
     options.find((a) => a.id === layout.areaId)?.label ?? layout.areaId
   const action = `${layout.collapsed ? 'Expand' : 'Collapse'} ${label}`
   return (
     <header
+      ref={header}
       data-rail-id={layout.collapsed ? layout.id : undefined}
       className={`flex h-9 shrink-0 items-center gap-1 border-b b-4 bg-2 p-1 ${layout.collapsed ? styles.tile : ''}`}
     >
@@ -207,6 +242,35 @@ function AreaHeader({
         options={options}
         fallbackLabel={label}
         placement="area"
+        footer={
+          <button
+            type="button"
+            aria-haspopup="menu"
+            aria-keyshortcuts="Shift+F10"
+            title="Area options (Shift+F10)"
+            className="m-0 flex w-full items-center gap-2 rounded-md border-0 bg-transparent px-2 py-1.5 text-sm text-default hover:bg-3"
+            // The portaled footer is outside the listbox. Open before the combobox dismisses it on click.
+            onPointerDown={(event) => {
+              if (event.button !== 0) return
+              event.preventDefault()
+              openOptions(event.currentTarget)
+            }}
+            onClick={(event) => {
+              if (!event.detail) openOptions(event.currentTarget)
+            }}
+          >
+            <CustomIcon name="layout" aria-hidden className="h-5 w-5 text-2" />
+            Area options
+            <kbd aria-hidden className="ml-auto text-xs text-2">
+              ⇧F10
+            </kbd>
+            <CustomIcon
+              name="caretDown"
+              aria-hidden
+              className="h-4 w-4 -rotate-90"
+            />
+          </button>
+        }
         onChange={(areaId) => {
           const selected = options.find((a) => a.id === areaId)
           if (selected)
@@ -220,6 +284,7 @@ function AreaHeader({
       />
       <div ref={menu} className="ml-auto flex shrink-0 items-center" />
       <AreaControls
+        ref={controls}
         edit={host.edit}
         item={layout}
         areas={host.areas}
