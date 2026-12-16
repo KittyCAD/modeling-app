@@ -242,7 +242,7 @@ export function getNodeFromPathCurry(
   // The generic type T is used to assert the return type is T instead of `any`
   // or `unknown`. This is unsafe!
   // eslint-disable-next-line @typescript-eslint/no-unnecessary-type-parameters
-  return <T>(stopAt?: StopAt, returnEarly = false) => {
+  return <T = unknown>(stopAt?: StopAt, returnEarly = false) => {
     const _node1 = getNodeFromPath<T>(
       node,
       path,
