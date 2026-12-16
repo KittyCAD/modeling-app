@@ -99,7 +99,7 @@ function exportStorageOptions<T extends 'gltf' | 'stl' | 'ply'>(
   return {
     displayName: 'Storage',
     inputType: 'options',
-    required: true,
+    required: ({ argumentsToSubmit }) => argumentsToSubmit.type === format,
     skip: true,
     hidden: ({ argumentsToSubmit }) => argumentsToSubmit.type !== format,
     defaultValue,

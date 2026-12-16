@@ -1446,7 +1446,14 @@ it('keeps model export available in a read-only project without enabling editing
     ).toBe(owner.actor)
     view.commandEnv.commands.send({
       type: 'Submit command from dialog',
-      data: { argumentsToSubmit: { type: 'gltf', gltfStorage: 'binary' } },
+      data: {
+        argumentsToSubmit: {
+          type: 'gltf',
+          gltfStorage: 'binary',
+          stlStorage: undefined,
+          plyStorage: undefined,
+        },
+      },
     })
     await vi.waitFor(() => {
       expect(exported.mock.lastCall?.[0]).toMatchObject({
