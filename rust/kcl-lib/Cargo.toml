@@ -131,6 +131,7 @@ wasm-timer = { package = "zduny-wasm-timer", version = "0.2.5" }
 web-sys = { version = "0.3.76", features = ["console"] }
 
 [dev-dependencies]
+rmp-serde.workspace = true
 approx = "0.5"
 base64 = "0.23.0"
 criterion = { version = "0.8.2", features = ["async_tokio"] }

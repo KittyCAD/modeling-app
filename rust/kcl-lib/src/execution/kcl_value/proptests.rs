@@ -1,4 +1,4 @@
-//! Direct round trips of runtime values, independent of memory snapshots.
+//! Direct round trips of runtime values.
 
 use proptest::prelude::*;
 
@@ -193,17 +193,71 @@ proptest! {
 }
 
 #[test]
+fn non_finite_numbers_roundtrip() {
+    for (number, json_value) in [
+        (f64::NAN, "NaN"),
+        (f64::INFINITY, "Infinity"),
+        (f64::NEG_INFINITY, "-Infinity"),
+    ] {
+        let value = KclValue::Number {
+            value: number,
+            ty: NumericType::count(),
+            meta: vec![SourceRange::new(1, 6, ModuleId::default()).into()],
+        };
+        let json = serde_json::to_value(&value).unwrap();
+        assert_eq!(json["value"], json_value);
+        let msgpack = rmp_serde::to_vec_named(&value).unwrap();
+        for restored in [
+            serde_json::from_value::<KclValue>(json).unwrap(),
+            rmp_serde::from_slice(&msgpack).unwrap(),
+        ] {
+            let KclValue::Number { value: actual, .. } = restored else {
+                panic!("expected a number");
+            };
+            if number.is_nan() {
+                assert!(actual.is_nan());
+            } else {
+                assert_eq!(actual, number);
+                assert_eq!(restored, value);
+            }
+        }
+    }
+
+    let finite = KclValue::Number {
+        value: 1.5,
+        ty: NumericType::count(),
+        meta: Vec::new(),
+    };
+    assert_eq!(serde_json::to_value(&finite).unwrap()["value"], 1.5);
+}
+
+#[test]
 fn native_function_roundtrips_by_identity() {
+    let program = crate::Program::parse_no_errs("fn abs(@input: number): number {}").unwrap();
+    let crate::parsing::ast::types::BodyItem::VariableDeclaration(declaration) = &program.ast.body[0] else {
+        panic!("expected function declaration");
+    };
+    let crate::parsing::ast::types::Expr::FunctionExpression(ast) = &declaration.declaration.init else {
+        panic!("expected function expression");
+    };
+    let (function, props) = crate::std::std_fn("math", "abs").unwrap();
     let value = KclValue::Function {
-        value: Box::new(function(true)),
+        value: Box::new(FunctionSource::rust(function, ast.clone(), props, Default::default())),
         meta: vec![SourceRange::new(2, 5, ModuleId::default()).into()],
     };
     let json = serde_json::to_string(&value).unwrap();
     let restored: KclValue = serde_json::from_str(&json).unwrap();
     assert_eq!(
         serde_json::to_value(restored).unwrap(),
-        serde_json::to_value(value).unwrap()
+        serde_json::to_value(&value).unwrap()
     );
+    let msgpack = rmp_serde::to_vec_named(&value).unwrap();
+    let restored: KclValue = rmp_serde::from_slice(&msgpack).unwrap();
+    assert_eq!(
+        serde_json::to_value(restored).unwrap(),
+        serde_json::to_value(&value).unwrap()
+    );
+
     let error = serde_json::from_str::<KclValue>(&json.replace("std::math::abs", "std::math::missing")).unwrap_err();
     assert!(error.to_string().contains("unknown native function"));
 }
@@ -257,6 +311,67 @@ fn function_source_requires_a_body_and_rebinds_native_properties() {
 }
 
 #[tokio::test]
+async fn deserialized_closure_reads_its_captured_binding() {
+    let ctx = crate::ExecutorContext::new_mock(None).await;
+    let program = crate::Program::parse_no_errs(
+        r#"
+@settings(kclVersion = 3.0)
+fn makeClosure(@offset: number) {
+    fn addOffset(@input: number): number { return input + offset }
+    return addOffset
+}
+original = makeClosure(37)
+"#,
+    )
+    .unwrap();
+    ctx.run_mock(&program, &crate::execution::MockConfig::default())
+        .await
+        .unwrap();
+
+    let original = ctx.cache.read_old_memory_var("original").await.unwrap();
+    let json = serde_json::to_vec(&original).unwrap();
+    let msgpack = rmp_serde::to_vec_named(&original).unwrap();
+
+    // The value carries a reference to its captured environment. Reuse the
+    // execution's arena, keeping the binding from the completed factory call.
+    let mut memory = ctx.cache.read_old_memory().await.unwrap();
+    memory.stack.push_new_env_for_scope().unwrap();
+    for (name, closure) in [
+        ("fromJson", serde_json::from_slice(&json).unwrap()),
+        ("fromMsgpack", rmp_serde::from_slice(&msgpack).unwrap()),
+    ] {
+        memory.stack.add(name.into(), closure, SourceRange::default()).unwrap();
+    }
+    ctx.cache.write_old_memory(memory).await;
+
+    let calls = crate::Program::parse_no_errs(
+        r#"
+@settings(kclVersion = 3.0)
+offset = 100
+jsonResult = fromJson(5)
+msgpackResult = fromMsgpack(5)
+"#,
+    )
+    .unwrap();
+    let outcome = ctx
+        .run_mock(
+            &calls,
+            &crate::execution::MockConfig {
+                use_prev_memory: true,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    for name in ["jsonResult", "msgpackResult"] {
+        let Some(crate::execution::KclValueView::Number { value, .. }) = outcome.variables.get(name) else {
+            panic!("expected a numeric result for {name}");
+        };
+        assert_eq!(*value, 42.0, "{name} should use the captured offset");
+    }
+}
+
+#[tokio::test]
 async fn executed_values_roundtrip_with_geometry_and_closures() {
     let ctx = crate::ExecutorContext::new_mock(None).await;
     let program = crate::Program::parse_no_errs(
@@ -307,4 +422,54 @@ body = extrude(r, length = 10mm)
             assert_eq!(restored, value, "{name}");
         }
     }
+}
+
+#[test]
+fn unsolved_sketch_coordinate_roundtrips_in_a_segment() {
+    use kcl_api::Expr;
+    use kcl_api::ObjectId;
+    use kcl_api::Point2d;
+    use kcl_api::PointCtor;
+    use kcl_api::UnitLength;
+
+    use crate::execution::geometry::AbstractSegment;
+    use crate::execution::geometry::SegmentRepr;
+    use crate::execution::geometry::SketchVarId;
+    use crate::execution::geometry::UnsolvedExpr;
+    use crate::execution::geometry::UnsolvedSegment;
+    use crate::execution::geometry::UnsolvedSegmentKind;
+    use crate::std::args::TyF64;
+
+    let units = UnitLength::Millimeters;
+    let value = KclValue::Segment {
+        value: Box::new(AbstractSegment {
+            repr: SegmentRepr::Unsolved {
+                segment: Box::new(UnsolvedSegment {
+                    id: uuid::Uuid::nil(),
+                    object_id: ObjectId(1),
+                    kind: UnsolvedSegmentKind::Point {
+                        position: [
+                            UnsolvedExpr::Unknown(SketchVarId(7)),
+                            UnsolvedExpr::Known(TyF64::new(2.0, NumericType::length(units))),
+                        ],
+                        ctor: Box::new(PointCtor {
+                            position: Point2d {
+                                x: Expr::Var((3.0, units).into()),
+                                y: Expr::Number((2.0, units).into()),
+                            },
+                        }),
+                    },
+                    tag: None,
+                    node_path: None,
+                    meta: Vec::new(),
+                }),
+            },
+            meta: Vec::new(),
+        }),
+    };
+
+    let json = serde_json::to_vec(&value).unwrap();
+    assert_eq!(serde_json::from_slice::<KclValue>(&json).unwrap(), value);
+    let msgpack = rmp_serde::to_vec_named(&value).unwrap();
+    assert_eq!(rmp_serde::from_slice::<KclValue>(&msgpack).unwrap(), value);
 }

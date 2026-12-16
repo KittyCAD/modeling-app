@@ -7,6 +7,50 @@ use ::serde::Serializer;
 
 use super::*;
 
+pub(super) mod number {
+    use super::*;
+
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Number {
+        Float(f64),
+        Special(Special),
+    }
+
+    #[derive(Serialize, Deserialize)]
+    enum Special {
+        NaN,
+        Infinity,
+        #[serde(rename = "-Infinity")]
+        NegativeInfinity,
+    }
+
+    pub(crate) fn serialize<S: Serializer>(value: &f64, serializer: S) -> Result<S::Ok, S::Error> {
+        // JSON would turn a non-finite float into null. Binary codecs can keep the float.
+        if !serializer.is_human_readable() || value.is_finite() {
+            return serializer.serialize_f64(*value);
+        }
+
+        let special = if value.is_nan() {
+            Special::NaN
+        } else if value.is_sign_negative() {
+            Special::NegativeInfinity
+        } else {
+            Special::Infinity
+        };
+        special.serialize(serializer)
+    }
+
+    pub(crate) fn deserialize<'de, D: Deserializer<'de>>(deserializer: D) -> Result<f64, D::Error> {
+        Ok(match Number::deserialize(deserializer)? {
+            Number::Float(value) => value,
+            Number::Special(Special::NaN) => f64::NAN,
+            Number::Special(Special::Infinity) => f64::INFINITY,
+            Number::Special(Special::NegativeInfinity) => f64::NEG_INFINITY,
+        })
+    }
+}
+
 /// A native address is meaningful only in its original process. Rebind it by
 /// the stdlib declaration name in the receiving executor instead.
 #[derive(Serialize, Deserialize)]
@@ -38,9 +82,18 @@ impl Serialize for FunctionSource {
                     .clone(),
             ),
         };
+        let function = FunctionRef { source: self, body };
+        // Empty native declarations avoid the flattened AST statement tags
+        // that need canonicalization in an executable body.
+        if !serializer.is_human_readable()
+            && matches!(self.body, FunctionBody::Rust(_))
+            && self.ast.body.body.is_empty()
+        {
+            return function.serialize(serializer);
+        }
         // AST serialization can emit repeated `type` keys through flattening.
         // Canonicalize before writing so streaming readers also see unique keys.
-        serde_json::to_value(FunctionRef { source: self, body })
+        serde_json::to_value(function)
             .map_err(S::Error::custom)?
             .serialize(serializer)
     }

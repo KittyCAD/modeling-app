@@ -2358,7 +2358,31 @@ impl SketchVar {
 #[serde(tag = "type")]
 pub enum UnsolvedExpr {
     Known(TyF64),
-    Unknown(SketchVarId),
+    Unknown(
+        #[serde(with = "unknown_coordinate")]
+        #[ts(as = "unknown_coordinate::UnknownCoordinate")]
+        SketchVarId,
+    ),
+}
+
+mod unknown_coordinate {
+    use super::*;
+
+    // An internally tagged variant needs a map payload. Give the variable ID a
+    // field while keeping the scalar SketchVarId representation elsewhere.
+    #[derive(Serialize, Deserialize, ts_rs::TS)]
+    #[ts(export_to = "Geometry.ts")]
+    pub(super) struct UnknownCoordinate {
+        id: SketchVarId,
+    }
+
+    pub(super) fn serialize<S: serde::Serializer>(id: &SketchVarId, serializer: S) -> Result<S::Ok, S::Error> {
+        UnknownCoordinate { id: *id }.serialize(serializer)
+    }
+
+    pub(super) fn deserialize<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<SketchVarId, D::Error> {
+        Ok(UnknownCoordinate::deserialize(deserializer)?.id)
+    }
 }
 
 impl UnsolvedExpr {
