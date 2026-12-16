@@ -342,9 +342,9 @@ export const kclEditorsExtension = factory({
         measurement,
         physicalAnalysis,
         statusItems: modelingInput.modelingStatusItemsFacet,
-        zookeeperModel: computed(
-          () => behavior?.presentation.value?.zookeeperModel
-        ),
+        get document() {
+          return behavior.document
+        },
       }
       const revealSource = createModelingSourceNavigation({
         editor,

@@ -1,4 +1,4 @@
-import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
+import type { ProjectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { NIL as uuidNIL } from 'uuid'
 import { computed, effect, type Signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -29,7 +29,7 @@ export function ProjectZookeeperConnection({
   output,
 }: {
   inputs: Pick<
-    ProjectShellInputs,
+    ProjectConversationInputs,
     | 'auth'
     | 'billing'
     | 'files'
@@ -43,7 +43,7 @@ export function ProjectZookeeperConnection({
 }) {
   useSignals()
   const chat = useContext(ProjectZookeeperContext)
-  const model = chat?.model
+  const document = chat?.document
   const editor = chat?.editor
   const projects = inputs.projects.value
   const auth = inputs.auth.value
@@ -74,9 +74,9 @@ export function ProjectZookeeperConnection({
       }
     })
     const currentModel = () => {
-      const current = model?.value
+      const current = document?.value
       return project.value && current && !current.signal.aborted
-        ? current.model
+        ? current.manager
         : undefined
     }
     let active = true
@@ -173,7 +173,7 @@ export function ProjectZookeeperConnection({
     editor,
     files,
     loggedIn,
-    model,
+    document,
     opening,
     output,
     projectOperations,
@@ -190,8 +190,8 @@ export function ProjectZookeeperPane(props: AreaTypeComponentProps) {
   const chat = useContext(ProjectZookeeperContext)
   const opening = chat?.opening
   const loggedIn = chat?.auth.value?.isLoggedIn.value
-  const model = chat?.model.value
-  const selections = model?.selection.value ?? emptySelection
+  const document = chat?.document.value
+  const selections = document?.selectionRanges.value ?? emptySelection
   const controller = chat?.controller.value
   const project = opening?.project.value
   if (project && !project.metadata.readWriteAccess)
@@ -210,7 +210,7 @@ export function ProjectZookeeperPane(props: AreaTypeComponentProps) {
       </ZookeeperPaneFrame>
     )
   return (
-    <ZookeeperSelectionModel.Provider value={model?.model}>
+    <ZookeeperSelectionModel.Provider value={document?.manager}>
       <ZookeeperPane
         {...props}
         controller={controller}

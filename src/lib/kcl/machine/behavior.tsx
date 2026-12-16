@@ -58,13 +58,6 @@ export function machinePresentation(
           </Suspense>
         )
       : undefined,
-    zookeeperModel: {
-      model: owner.model,
-      signal: owner.signal,
-      selection: computed(
-        () => owner.modelingSnapshot.value.context.selectionRanges
-      ),
-    },
     Component: () => <MachineModelingView owner={owner} context={context} />,
     NamedViews: (props: {
       views: ModelingNamedViews
@@ -114,6 +107,17 @@ export function machineBehavior(
 ): ModelingBehavior {
   return {
     error: host.error,
+    document: computed(() => {
+      const owner = host.owner.value
+      if (!owner) return
+      return {
+        manager: owner.model,
+        signal: owner.signal,
+        selectionRanges: computed(
+          () => owner.modelingSnapshot.value.context.selectionRanges
+        ),
+      }
+    }),
     presentation: computed(() => {
       const owner = host.owner.value
       return owner ? machinePresentation(owner, context) : undefined

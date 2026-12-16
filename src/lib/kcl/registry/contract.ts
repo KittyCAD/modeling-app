@@ -1,4 +1,3 @@
-import type { ZookeeperModel } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { ExecState, Program } from '@src/lang/wasm'
@@ -68,7 +67,7 @@ export type ModelingSceneAccess = Pick<
 
 /** Contributions receive their owning view explicitly; focus never changes their target. */
 export interface ModelingViewContext {
-  zookeeperModel?: ReadonlySignal<ZookeeperModel | undefined>
+  readonly document?: ModelingBehaviorHost['document']
   settings: SettingsRegistryService
   behaviorError: ReadonlySignal<Error | undefined>
   selection: SelectionSource

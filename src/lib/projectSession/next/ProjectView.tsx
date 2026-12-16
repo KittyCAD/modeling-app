@@ -184,7 +184,7 @@ export function ProjectView({
       </ProjectHeaderSessionContext.Provider>
       <ProjectConversationProvider
         opening={session}
-        inputs={inputs}
+        inputs={inputs.conversation}
         active={selection.active}
       >
         <main

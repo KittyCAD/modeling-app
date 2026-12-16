@@ -1,5 +1,6 @@
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
-import type { ZookeeperModel } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
+import type { KclManager } from '@src/lang/KclManager'
+import type { Selections } from '@src/machines/modelingSharedTypes'
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { ModelExportTarget } from '@src/lib/kcl/modeling/modelExportActions'
 import type { ComponentType } from 'react'
@@ -33,7 +34,6 @@ export interface ModelingBehaviorContext {
 
 /** A behavior supplies its controls and input policy without exposing its controller. */
 export interface ModelingBehaviorPresentation {
-  zookeeperModel?: ZookeeperModel
   Component: ComponentType
   NamedViews?: ComponentType<{
     views: ModelingNamedViews
@@ -52,8 +52,16 @@ export interface ModelingSelectionActions {
   startSketch?: () => void
 }
 
+/** A view lends its live KCL document to consumers until the machine owner closes. */
+export interface ModelingDocument {
+  readonly manager: KclManager
+  readonly selectionRanges: ReadonlySignal<Selections>
+  readonly signal: AbortSignal
+}
+
 /** The view owns this lease. Extensions consume its presentation; selection comes from the current interaction context. */
 export interface ModelingBehavior {
+  document?: ReadonlySignal<ModelingDocument | undefined>
   presentation: ReadonlySignal<ModelingBehaviorPresentation | undefined>
   error: ReadonlySignal<Error | undefined>
   closeDialog: () => void
@@ -92,6 +100,7 @@ export function createModelingBehavior(
     })
     .catch(reportRejection)
   return {
+    document: computed(() => publishedBehavior.value?.document?.value),
     presentation: computed(() => publishedBehavior.value?.presentation.value),
     error: computed(
       () => setupError.value ?? publishedBehavior.value?.error.value
