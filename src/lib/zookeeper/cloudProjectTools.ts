@@ -17,7 +17,7 @@ type LegacyCloudProjectMutation =
   | 'project_cp'
   | 'project_mv'
 
-const mutationByToolType = new Map(
+const toolMutatesCloudProject = new Map(
   Object.entries({
     cloud_project_saved: true,
     edit_kcl_code: false,
@@ -85,7 +85,7 @@ export function parseCloudProjectToolChange(
     typeof result.project_id !== 'string'
   )
     return
-  if (!mutationByToolType.get(result.type)) return
+  if (!toolMutatesCloudProject.get(result.type)) return
   const metadata = projectMetadata(result.output)
   if (typeof metadata?.id !== 'string' || !metadata.id) return
   if (result.project_id !== `cloud:${metadata.id}`) return
