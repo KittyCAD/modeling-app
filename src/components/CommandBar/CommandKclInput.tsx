@@ -27,7 +27,7 @@ import {
   findUniqueName,
 } from '@src/lang/create'
 import type { ReadonlySignal } from '@preact/signals-core'
-import type { Program, VariableMap } from '@src/lang/wasm'
+import type { KclValueView, Program, VariableMap } from '@src/lang/wasm'
 import type { KclExpressionRuntime } from '@src/lib/kclHelpers'
 
 /**
@@ -215,6 +215,7 @@ export function CommandKclInput({
 
   const {
     calcResult,
+    evaluated,
     newVariableInsertIndex,
     valueNode,
     newVariableName,
@@ -479,8 +480,12 @@ export function CommandKclInput({
     }
 
     lastReportedValueRef.current = nextValue
-    onChangeRef.current({ source: 'calculation', value: nextValue })
-  }, [resolvedKclValue, value])
+    onChangeRef.current({
+      source: 'calculation',
+      value: nextValue,
+      evaluated: resolvedKclValue ? evaluated : undefined,
+    })
+  }, [resolvedKclValue, value, evaluated])
 
   useEffect(() => {
     const nextValidationState: CommandInputValidationState = {
@@ -646,6 +651,8 @@ export function CommandKclInput({
 }
 
 export type CommandKclChange = {
+  /** Typed result before formatting or rounding, for numeric preview tools. */
+  evaluated?: KclValueView
   source: 'edit' | 'calculation'
   // Keep the raw text while its expression is empty, invalid, or calculating.
   value: KclCommandValue | string

@@ -23,7 +23,7 @@ import type { CommandInputValidationState } from '@src/lib/commandTypes'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBarContext } from '@src/machines/commandBarMachine'
 import type { Selections } from '@src/machines/modelingSharedTypes'
-import type { ArtifactGraph } from '@src/lang/wasm'
+import type { KclValueView, ArtifactGraph } from '@src/lang/wasm'
 import type { CommandScopeService } from '@src/registry/contracts/commands'
 
 /** The stdlib form controls are shared by the legacy dialog and document-backed editor modes. */
@@ -57,7 +57,13 @@ export function ModelingArgumentFields({
     focus?: (name: string, arg: SelectionArgument) => void
     update: (name: string, value: Selections) => void
   }
-  save: (name: string, value: unknown, source?: 'edit' | 'calculation') => void
+  save: (
+    name: string,
+    value: unknown,
+    source?: 'edit' | 'calculation',
+    evaluated?: KclValueView
+  ) => void
+  updateValidation?: (name: string, state: CommandInputValidationState) => void
   firstFieldName?: string
   cameraControls?: ComponentProps<typeof CommandCameraInput>['controls']
   renderSelectionList?: (
@@ -69,19 +75,11 @@ export function ModelingArgumentFields({
       model: KclExpressionInputContext
       settings: AppSettingsSystem
       wasmPromise: Promise<ModuleType>
-      updateValidation: (
-        name: string,
-        state: CommandInputValidationState
-      ) => void
     }
   | {
       model?: undefined
       settings?: AppSettingsSystem
       wasmPromise?: Promise<ModuleType>
-      updateValidation?: (
-        name: string,
-        state: CommandInputValidationState
-      ) => void
     }
 )) {
   const fieldIdPrefix = useId()
@@ -175,7 +173,9 @@ export function ModelingArgumentFields({
                 : arg.variableName
             }
             selectionRanges={selection.selectionRanges}
-            onChange={(change) => save(name, change.value, change.source)}
+            onChange={(change) =>
+              save(name, change.value, change.source, change.evaluated)
+            }
             onValidationChange={(next) => updateValidation?.(name, next)}
           />
         )
@@ -209,7 +209,9 @@ export function ModelingArgumentFields({
             submittedValue={submittedValues[name]}
             nodeToEdit={submittedValues.nodeToEdit}
             selectionRanges={selection.selectionRanges}
-            onChange={(change) => save(name, change.value, change.source)}
+            onChange={(change) =>
+              save(name, change.value, change.source, change.evaluated)
+            }
             onValidationChange={(next) => updateValidation?.(name, next)}
           />
         )

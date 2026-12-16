@@ -516,3 +516,18 @@ export function hasMachineInput(
 ): scene is MachineSceneResource {
   return !!scene.sceneInfra && !!scene.machineInput
 }
+
+/** A dialog without a model owns this mock evaluator until it closes.
+ * The manager supplies the native host callbacks but never connects. */
+export async function openOfflineExpressions(
+  wasm: Promise<ModuleType>,
+  settings: SettingsRegistryService
+) {
+  const runtime = await createKclRuntime(
+    wasm,
+    new ConnectionManager({ settingsActor: settings.actor }),
+    () => jsAppSettings(settings.current.peek())
+  )
+  const { expressions, state, sources, ast } = runtime
+  return { expressions, state, sources, ast, dispose: () => runtime.dispose() }
+}

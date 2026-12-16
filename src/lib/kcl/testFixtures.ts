@@ -53,6 +53,11 @@ export function createTestSettings() {
 
 export function createTestKclRuntime() {
   return {
+    expressions: {
+      wasmInstancePromise: new Promise<ModuleType>(() => {}),
+      evaluateExpression: vi.fn(async () => emptyExecState()),
+      waitForAllEngineModelingCommands: vi.fn(async () => {}),
+    },
     nativeContextHost: {
       create: () =>
         Promise.reject(new Error('No native context in this fixture')),

@@ -3,7 +3,13 @@ import { findUniqueName } from '@src/lang/create'
 import type { PrevVariable } from '@src/lang/queryAst'
 import { findAllPreviousVariables } from '@src/lang/queryAst'
 import { getSafeInsertIndex } from '@src/lang/queryAst/getSafeInsertIndex'
-import type { Expr, Program, SourceRange, VariableMap } from '@src/lang/wasm'
+import type {
+  KclValueView,
+  Expr,
+  Program,
+  SourceRange,
+  VariableMap,
+} from '@src/lang/wasm'
 import { getCalculatedKclExpressionValue } from '@src/lib/kclHelpers'
 import type { KclExpressionRuntime } from '@src/lib/kclHelpers'
 import { getInVariableCase } from '@src/lib/utils'
@@ -42,6 +48,7 @@ export function useCalculateKclExpression({
   inputRef: React.RefObject<HTMLInputElement | null>
   setInputRef: React.RefCallback<HTMLInputElement>
   valueNode: Expr | null
+  evaluated?: KclValueView
   calcResult: string
   prevVariables: PrevVariable<unknown>[]
   newVariableName: string
@@ -83,6 +90,7 @@ export function useCalculateKclExpression({
   )
   const [insertIndex, setInsertIndex] = useState(0)
   const [valueNode, setValueNode] = useState<Expr | null>(null)
+  const [evaluated, setEvaluated] = useState<KclValueView>()
   const [calcResult, setCalcResult] = useState('NAN')
   const [newVariableName, _setNewVariableName] = useState('')
   const [isNewVariableNameUnique, setIsNewVariableNameUnique] = useState(true)
@@ -140,6 +148,7 @@ export function useCalculateKclExpression({
       }
       const newInsertIndex = getSafeInsertIndex(result.astNode, ast)
       setInsertIndex(newInsertIndex)
+      setEvaluated(result.evaluated)
       setCalcResult(result?.valueAsString || 'NAN')
       if (result?.astNode) setValueNode(result.astNode)
     }
@@ -167,6 +176,7 @@ export function useCalculateKclExpression({
   const hasCurrentResult = completedCalculationInput === calculationInput
 
   return {
+    evaluated: hasCurrentResult && valueNode ? evaluated : undefined,
     valueNode: hasCurrentResult ? valueNode : null,
     calcResult: hasCurrentResult ? calcResult : 'NAN',
     prevVariables: availableVarInfo.variables,

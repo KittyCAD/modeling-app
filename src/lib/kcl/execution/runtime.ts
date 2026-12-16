@@ -331,6 +331,27 @@ export async function createKclRuntime(
   }
   return {
     nativeContextHost,
+    // The native evaluator runs a mock program against this model's cache.
+    // Serialize it with model edits and exports, including during disposal.
+    expressions: {
+      wasmInstancePromise: wasmPromise,
+      evaluateExpression: (node: Node<Program>) =>
+        enqueue(async () => {
+          try {
+            return execStateFromRust(
+              await native.evaluateExpression(
+                JSON.stringify(node),
+                executedConfiguration ?? settings()
+              )
+            )
+          } catch (error) {
+            return Promise.reject(errFromErrWithOutputs(error))
+          }
+        }),
+      waitForAllEngineModelingCommands: async () => {
+        await engine.waitForAllModelingCommands()
+      },
+    },
     /** The machine owns native edits until external source/settings changes require a full executor run. */
     borrowModel: (invalidate: () => Promise<void>) => {
       if (disposed || disposing || sketch)
