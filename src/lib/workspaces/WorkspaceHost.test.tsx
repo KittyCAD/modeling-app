@@ -1,4 +1,13 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { signal } from '@preact/signals-core'
+import { useSignals } from '@preact/signals-react/runtime'
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, expect, it } from 'vitest'
@@ -138,5 +147,156 @@ it.each(['horizontal', 'vertical'] as const)(
     const expand = screen.getByRole('button', { name: 'Expand Usage' })
     if (direction === 'vertical') expect(expand).toHaveTextContent('Usage')
     else expect(expand).not.toHaveTextContent('Usage')
+  }
+)
+
+it('moves an existing presentation across Splits without remounting it', async () => {
+  const user = userEvent.setup()
+  render(<Example />)
+  const content = screen.getByText('Getting started')
+  expect(screen.queryByRole('button', { name: 'Arrange Welcome' })).toBeNull()
+  await user.click(screen.getByDisplayValue('Welcome'))
+  await user.keyboard('Usage{ArrowDown}')
+  await user.click(screen.getByRole('button', { name: 'Area options' }))
+  expect(screen.queryByRole('listbox')).toBeNull()
+  await user.click(
+    await screen.findByRole('menuitem', { name: 'Move or swap' })
+  )
+  await user.click(screen.getByRole('button', { name: 'below Usage' }))
+  expect(screen.getByText('Getting started')).toBe(content)
+  expect(
+    screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))
+  ).toEqual(['Usage', 'Welcome'])
+})
+
+it('searches compatible Areas and adds a keyboard selection to the draft', async () => {
+  const user = userEvent.setup()
+  const current = createArrangement({
+    id: 'test',
+    label: 'Test',
+    defaultVersion: 1,
+    defaultScope: 'global',
+    layout: area('welcome', 'global'),
+  })
+  current.begin()
+  function Draft() {
+    useSignals()
+    return (
+      <WorkspaceHost
+        arrangement={current}
+        layout={current.get()}
+        update={current.set}
+        areas={areas}
+        context={{ scope: 'global', welcome: null, libraries: null }}
+      />
+    )
+  }
+  render(<Draft />)
+  await user.click(screen.getByRole('button', { name: 'Arrange Welcome' }))
+  expect(
+    await screen.findByRole('menuitem', { name: 'Split below' })
+  ).toBeVisible()
+  await user.keyboard('{Escape}')
+  const toolbar = within(
+    screen.getByRole('toolbar', { name: 'Arrange layout' })
+  )
+  await user.hover(toolbar.getByRole('button', { name: 'Add Area' }))
+  expect(toolbar.queryByText('Files')).toBeNull()
+  expect(toolbar.getByText('Welcome')).toBeVisible()
+  const search = toolbar.getByRole('textbox', { name: 'Search Areas' })
+  await user.click(toolbar.getByRole('button', { name: 'Add Area' }))
+  await waitFor(() => expect(search).toHaveFocus())
+  await user.keyboard('usage')
+  expect(toolbar.getByText('Usage')).toBeVisible()
+  expect(toolbar.queryByText('Welcome')).toBeNull()
+  await user.keyboard('{Enter}')
+  expect(screen.getByText('API calls')).toBeVisible()
+  await user.click(toolbar.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByText('API calls')).toBeNull()
+  expect(screen.getByText('Getting started')).toBeVisible()
+})
+
+it('opens options for the right-clicked header, including contributed controls', async () => {
+  const user = userEvent.setup()
+  render(<Example />)
+  await user.pointer({
+    target: screen.getByRole('button', { name: 'Refresh' }),
+    keys: '[MouseRight]',
+  })
+  await user.click(await screen.findByRole('menuitem', { name: 'Split below' }))
+  expect(screen.getAllByText('API calls')).toHaveLength(2)
+  expect(screen.getByText('Getting started')).toBeVisible()
+})
+
+it('opens options from the Area picker by keyboard without changing the type', async () => {
+  const user = userEvent.setup()
+  render(<Example />)
+  const picker = screen.getByDisplayValue('Welcome')
+  await user.click(picker)
+  await user.keyboard('{Shift>}{F10}{/Shift}')
+  expect(
+    await screen.findByRole('menuitem', { name: 'Move or swap' })
+  ).toBeVisible()
+  await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull())
+  await user.keyboard('{Escape}')
+  await waitFor(() => expect(picker).toHaveFocus())
+  expect(screen.queryByRole('menu')).toBeNull()
+})
+
+it.each(['vertical', 'horizontal'] as const)(
+  'keeps manual collapse and shows unread activity in a %s split',
+  async (direction) => {
+    const empty = signal(true)
+    const badge = signal(0)
+    const chats: AreaContribution = {
+      scope: 'global',
+      id: 'recent',
+      label: 'Recent Chats',
+      icon: 'chat',
+      Component: () => <div>History</div>,
+      empty,
+      badge,
+    }
+    function ExampleChats() {
+      const [layout, update] = useState<Layout>({
+        id: 'split',
+        direction,
+        kind: 'split',
+        sizes: [40, 60],
+        children: [
+          { ...area('recent', 'global', 'recent', true), autoCollapse: true },
+          area('usage', 'global'),
+        ],
+      })
+      return (
+        <WorkspaceHost
+          layout={layout}
+          update={update}
+          areas={[chats, ...areas]}
+          context={{ scope: 'global', welcome: null, libraries: null }}
+        />
+      )
+    }
+    const user = userEvent.setup()
+    render(<ExampleChats />)
+    expect(
+      screen.getByRole('button', { name: 'Expand Recent Chats' })
+    ).toBeVisible()
+    act(() => {
+      empty.value = false
+    })
+    await user.click(
+      await screen.findByRole('button', { name: 'Collapse Recent Chats' })
+    )
+    act(() => {
+      badge.value = 3
+    })
+    expect(
+      await screen.findByRole('button', { name: 'Expand Recent Chats' })
+    ).toHaveTextContent('3')
+    await user.click(
+      screen.getByRole('button', { name: 'Expand Recent Chats' })
+    )
+    expect(screen.getByText('History')).toBeVisible()
   }
 )

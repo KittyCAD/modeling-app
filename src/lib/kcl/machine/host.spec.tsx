@@ -1840,6 +1840,47 @@ it('closes the palette when the prepared export loses its Modeling owner', async
   }
 })
 
+it('keeps Home geometry selectable for Zookeeper while blocking direct modeling edits', async () => {
+  const { view, scene, behavior, owner, dispose } = await openMachineTestView()
+  const presentation = machinePresentation(owner, behavior)
+  try {
+    view.preview.value = true
+    expect(
+      owner.commandDefinitions.value.filter((command) => !command.disabled)
+    ).toEqual([])
+    expect(scene.selection.pickingEnabled.value).toBe(true)
+    scene.sceneInfra.modelingSend({ type: 'Enter sketch' })
+    expect(owner.modelingSnapshot.peek().matches('idle')).toBe(true)
+    scene.sceneInfra.modelingSend({
+      type: 'Set selection',
+      data: {
+        selectionType: 'enginePrimitiveSelection',
+        selection: {
+          type: 'enginePrimitive',
+          entityId: 'native-edge',
+          primitiveIndex: 0,
+          primitiveType: 'edge',
+        },
+      },
+    })
+    expect(presentation.zookeeperModel.selection.value.otherSelections).toEqual(
+      [expect.objectContaining({ entityId: 'native-edge' })]
+    )
+    expect(presentation.selectionActions.value).toEqual({})
+    presentation.zookeeperModel.model.updateCodeEditor(
+      '@settings(kclVersion = 3.0)\nanswer = 84',
+      { shouldWriteToDisk: false, shouldSyncRust: false }
+    )
+    expect(view.editor.contents.peek()).toContain('answer = 84')
+    view.preview.value = false
+    expect(
+      owner.commandDefinitions.value.some((command) => !command.disabled)
+    ).toBe(true)
+  } finally {
+    await dispose()
+  }
+})
+
 it('keeps model export available in a read-only project without enabling editing commands', async () => {
   const view = await openMachineTestView()
   await view.owner.dispose()

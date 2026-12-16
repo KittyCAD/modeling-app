@@ -217,7 +217,7 @@ it('retains split weights when arbitrary Areas collapse and expand', () => {
           children: [
             { sizes: [50, 50, 50, 50, 50, 50, 50] },
             {},
-            { sizes: [100] },
+            { sizes: [32, 68] },
           ],
         })
       }

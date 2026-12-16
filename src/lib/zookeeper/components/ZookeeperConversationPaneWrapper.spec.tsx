@@ -1,4 +1,8 @@
-import { ZookeeperConversationPaneWrapper } from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
+import { Setting } from '@src/lib/settings/Setting'
+import {
+  ZookeeperConversationPaneWrapper,
+  ZookeeperPane,
+} from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import { act, fireEvent, render, screen } from '@testing-library/react'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
@@ -158,6 +162,25 @@ describe('ZookeeperConversationPaneWrapper', () => {
     mocks.paneProps = undefined
     mocks.kclVersion = '2.0'
     mocks.settingsSend.mockClear()
+  })
+
+  test('starts a chat in the current Workspace from the Zookeeper Area header', () => {
+    const onNewChat = vi.fn()
+    render(
+      <ZookeeperPane
+        controller={controller}
+        composer={{ autoFocus: false, onNewChat }}
+        selectionRanges={null}
+        zookeeperMode={
+          new Setting<string | undefined>({
+            defaultValue: undefined,
+            validate: () => true,
+          })
+        }
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+    expect(onNewChat).toHaveBeenCalledOnce()
   })
 
   test('renders the pane chrome and wires the presentation props', () => {

@@ -1,6 +1,14 @@
 import { defaultKeymapItem } from '@src/registry/extensions/keymap/defaultKeymap'
 import { beforeAll, expect, it } from 'vitest'
 import { Registry, provide } from 'plankton'
+import workspaces, { presets } from '@src/lib/workspaces/registry'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { createArrangement } from '@src/lib/workspaces/layout'
+import {
+  saveExtension,
+  RENAME_EDITOR_COMMAND,
+  SAVE_EDITOR_COMMAND,
+} from '@src/lib/save/registry'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import {
@@ -123,4 +131,54 @@ it('contributes session-bound import commands and supports remapping and unbindi
   } finally {
     await registry.dispose()
   }
+})
+
+it('does not let a Home preview import, rename or manually save files in a writable project', async ({
+  onTestFinished,
+}) => {
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  const projects = createProjectSessionService(testFileOperations)
+  await registry.configure([
+    editorsExtension,
+    workspaces,
+    projectMenuCommands,
+    saveExtension,
+    provide(projectSessionService, projects),
+    provide(fileOperationsService, testFileOperations),
+    provide(
+      projectOperationsService,
+      createProjectOperations({
+        operations: testFileOperations,
+        wasm: () => new Promise(() => {}),
+      })
+    ),
+  ])
+  projects.openProject({
+    contents: { name: 'part', path: '/part', children: [] },
+    metadata: { title: 'Part', readWriteAccess: true },
+  })
+  const active = registry.required(workspaceTabsService).library.active
+  const preview = presets.find(
+    (item) => item.workspace.id === 'home.preview'
+  )?.workspace
+  if (!preview) throw new Error('Missing Home preview')
+  const command = (id: string) => {
+    const item = registry.get(commandsFacet).find((c) => c.id === id)
+    if (!item) throw new Error('Missing command ' + id)
+    return item
+  }
+  const add = command(PROJECT_IMPORT_COMMAND.id)
+  expect(add.disabled).toBe(false)
+  active.value = createArrangement(preview)
+  for (const id of [
+    PROJECT_IMPORT_COMMAND.id,
+    RENAME_EDITOR_COMMAND.id,
+    SAVE_EDITOR_COMMAND.id,
+  ]) {
+    expect(command(id).disabled).toBe(true)
+  }
+  expect(await add.onSubmit({})).toEqual(new Error('Project is read-only'))
+  active.value = undefined
+  expect(command(PROJECT_IMPORT_COMMAND.id).disabled).toBe(false)
 })
