@@ -175,8 +175,8 @@ describe('ZookeeperConversation', () => {
     }).start()
     bootMockState.commands = {
       actor,
-      send: actor.send,
-      useState: actor.getSnapshot,
+      send: (event) => actor.send(event),
+      useState: () => actor.getSnapshot(),
     }
     try {
       render(
