@@ -46,6 +46,19 @@
   resize: none;
 }
 
+.homeField {
+  display: block;
+  min-block-size: 44px;
+  max-block-size: 112px;
+}
+
+.homeActions {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 2px;
+}
+
 .reasoningMenu {
   inset-inline-end: 0;
   inline-size: min(16rem, calc(100cqi - 1.5rem));

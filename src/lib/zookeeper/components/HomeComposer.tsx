@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
+import { Logo } from '@src/components/Logo'
 import { useApp } from '@src/lib/boot'
 import { DEFAULT_PROJECT_NAME, PROJECT_ENTRYPOINT } from '@src/lib/constants'
 import { DEFAULT_KCL_VERSION } from '@src/lib/kclVersion'
@@ -107,7 +108,12 @@ export function HomeComposer() {
 
   return (
     <div className="grid min-h-0 flex-1 overflow-y-auto p-4">
-      <div ref={container} className="m-auto w-full max-w-2xl">
+      <div ref={container} className="m-auto w-full max-w-[540px]">
+        <Logo
+          role="img"
+          aria-label="Zoo"
+          className="mx-auto mb-5 block h-auto w-[126px] max-w-full text-primary"
+        />
         <ZookeeperConversationInput
           composer={{ autoFocus: false, home: true }}
           disabled={!signedIn || busy}

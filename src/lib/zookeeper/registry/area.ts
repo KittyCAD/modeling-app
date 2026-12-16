@@ -7,7 +7,7 @@ const Zookeeper = lazy(async () => ({
 export const zookeeperArea = {
   id: 'ttc',
   scope: 'project',
-  label: 'Composer',
+  label: 'Zookeeper',
   icon: 'sparkles',
   Component: Zookeeper,
 }
@@ -20,7 +20,7 @@ const HomeComposer = lazy(async () => ({
 export const homeComposerArea: AreaContribution = {
   id: 'home.composer',
   scope: 'global',
-  label: 'Composer',
+  label: 'Zookeeper',
   icon: 'sparkles',
   Component: HomeComposer,
 }
