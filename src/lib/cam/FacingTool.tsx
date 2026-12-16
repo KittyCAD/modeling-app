@@ -113,7 +113,6 @@ export function FacingTool({
 }) {
   useSignals()
   const container = useRef<HTMLDivElement>(null)
-  const file = useRef<HTMLInputElement>(null)
   const planner = cam.planner.value
   const [inputs, setInputs] = useState<Expressions | Error>()
   useEffect(() => {
@@ -224,7 +223,7 @@ export function FacingTool({
   const direction =
     axis ?? '[' + (face ? initialDirection(face) : [0, 1, 0]).join(', ') + ']'
   const path = useMemo(() => {
-    if (!face || !planner || planner instanceof Error) return
+    if (!face || !planner) return
     const current = (name: string, text: string) =>
       results[name]?.text === text.trim() ? results[name].value : undefined
     const vector = current('direction', direction),
@@ -237,7 +236,7 @@ export function FacingTool({
     if (result instanceof Error) return result
     return { ...result, comparison: compareMoves(baseline, result.trace) }
   }, [cam, diameter, direction, face, planner, stepover, results, baseline])
-  const error = [pickError, selection, path, planner].find(
+  const error = [pickError, selection, path, cam.loadError.value].find(
     (value) => value instanceof Error
   )
   const dialogFields: DialogField[] = authored.length
@@ -304,28 +303,18 @@ export function FacingTool({
               if (preview) setEditing(false)
             }}
             footerAccessory={
-              <div className="flex items-center gap-2">
-                <input
-                  hidden
-                  ref={file}
-                  type="file"
-                  accept=".wasm"
-                  onChange={(e) => {
-                    const selected = e.target.files?.[0]
-                    if (selected) void cam.load(selected)
-                    e.target.value = ''
-                  }}
-                />
-                <button
-                  className="m-0 rounded-sm border border-3 px-2 py-1"
-                  type="button"
-                  onClick={() => file.current?.click()}
-                >
-                  {planner && !(planner instanceof Error)
-                    ? 'Replace planner'
-                    : 'Load planner (.wasm)'}
-                </button>
-              </div>
+              <button
+                className="m-0 rounded-sm border border-3 px-2 py-1"
+                type="button"
+                disabled={cam.loading.value}
+                onClick={() => void cam.load()}
+              >
+                {cam.loading.value
+                  ? 'Fetching planner…'
+                  : planner
+                    ? 'Reload planner'
+                    : 'Retry planner'}
+              </button>
             }
           >
             <ModelingDialogFields

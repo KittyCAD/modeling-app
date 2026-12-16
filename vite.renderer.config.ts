@@ -12,6 +12,7 @@ import {
   isIgnoredWatchPath,
 } from './vite.base.config'
 import { wasmFactory } from './vite.wasm-factory'
+import { camPlanner } from './vite.cam-planner'
 
 // https://vitejs.dev/config
 export default defineConfig((env) => {
@@ -57,6 +58,7 @@ export default defineConfig((env) => {
     },
     plugins: [
       wasmFactory(),
+      camPlanner(),
       nodePolyfills({
         include: ['path'],
       }),

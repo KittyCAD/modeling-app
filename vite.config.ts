@@ -8,6 +8,7 @@ import viteTsconfigPaths from 'vite-tsconfig-paths'
 import { configDefaults, defineConfig } from 'vitest/config'
 import { createCustomLogger, indexHtmlCsp } from './vite.base.config'
 import { wasmFactory } from './vite.wasm-factory'
+import { camPlanner } from './vite.cam-planner'
 
 export default defineConfig(({ command, mode }) => {
   return {
@@ -111,6 +112,7 @@ export default defineConfig(({ command, mode }) => {
     },
     plugins: [
       wasmFactory(),
+      camPlanner(),
       nodePolyfills({
         include: ['path'],
       }),

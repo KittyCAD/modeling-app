@@ -28,7 +28,7 @@ export async function loadPlanner(
       typeof facing !== 'function' ||
       typeof moves !== 'function'
     )
-      return new Error('Choose a CAM planner with the facing_v1 interface.')
+      return new Error('The planner does not implement facing_v1.')
     return (width, height, { diameter, stepover }) => {
       if (
         ![width, height, diameter, stepover].every(
@@ -73,44 +73,60 @@ export async function loadPlanner(
   }
 }
 
-// Installed modules stay in origin-private storage, outside project synchronization.
+async function fetchPlanner(signal: AbortSignal): Promise<Planner | Error> {
+  try {
+    if (!import.meta.env.DEV)
+      return new Error(
+        'The private CAM planner is only available in development.'
+      )
+    const response = await fetch('/__cam/facing_v1.wasm', {
+      cache: 'no-store',
+      mode: 'same-origin',
+      redirect: 'error',
+      signal,
+    })
+    if (!response.ok)
+      return new Error(
+        'CAM planner unavailable. Check the local build or ZDS_CAM_PLANNER.'
+      )
+    return await loadPlanner(await response.arrayBuffer())
+  } catch {
+    return new Error('Unable to fetch the CAM planner.')
+  }
+}
+
+// A failed rebuild leaves the previous planner usable in every open view.
 export function createPlannerStore() {
-  const planner = signal<Planner | Error | undefined>(undefined)
-  const filename = 'cam-facing-v1.wasm'
-  let generation = 0
-  async function load(file?: File) {
-    const request = ++generation
-    try {
-      let selected = file
-      if (!selected) {
-        if (!navigator.storage?.getDirectory) return
-        const root = await navigator.storage.getDirectory()
-        const handle = await root.getFileHandle(filename)
-        selected = await handle.getFile()
-      }
-      const bytes = await selected.arrayBuffer()
-      const next = await loadPlanner(bytes)
-      if (request !== generation) return
-      planner.value = next
-      if (!file || next instanceof Error || !navigator.storage?.getDirectory)
-        return
-      const root = await navigator.storage.getDirectory()
-      const handle = await root.getFileHandle(filename, { create: true })
-      const writer = await handle.createWritable()
-      if (request !== generation) return writer.abort()
-      await writer.write(bytes)
-      if (request !== generation) return writer.abort()
-      await writer.close()
-    } catch {
-      if (file && request === generation && !planner.peek())
-        planner.value = new Error('Unable to read the planner file.')
+  const planner = signal<Planner>()
+  const loading = signal(false)
+  const loadError = signal<Error>()
+  let pending: AbortController | undefined
+
+  async function load() {
+    pending?.abort()
+    const request = new AbortController()
+    pending = request
+    loading.value = true
+    loadError.value = undefined
+    const next = await fetchPlanner(request.signal)
+    if (request.signal.aborted) return
+    pending = undefined
+    loading.value = false
+    if (next instanceof Error) {
+      loadError.value = planner.peek()
+        ? new Error(next.message + ' Still using the previous build.')
+        : next
+      return
     }
+    planner.value = next
   }
   return {
     planner,
+    loading,
+    loadError,
     load,
     dispose() {
-      generation++
+      pending?.abort()
     },
   }
 }
