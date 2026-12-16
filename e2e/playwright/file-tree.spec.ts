@@ -6,6 +6,7 @@ import { FILE_EXT, PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import * as nodeFsP from 'fs/promises'
+import { PNG } from 'pngjs'
 
 const exists = async (
   fs: PromisifiedZooDesignStudioFS,
@@ -93,6 +94,29 @@ test(
 
     await fileTree.openFile('main.kcl')
     await expect(page.locator('.cm-content[data-language="kcl"]')).toBeVisible()
+  }
+)
+
+test(
+  'keeps .png when the new file name omits the extension',
+  { tag: ['@web', '@desktop'] },
+  async ({ folderSetupFn, fs, homePage, fileTree }) => {
+    const projectName = 'rename-image'
+    const png = PNG.sync.write(new PNG({ width: 1, height: 1 }))
+    const { dir } = await folderSetupFn(async (dir) => {
+      const root = await fs.join(dir, projectName)
+      await fs.mkdir(root, { recursive: true })
+      await fs.writeFile(await fs.join(root, 'main.kcl'), new Uint8Array())
+      await fs.writeFile(await fs.join(root, 'plate.png'), new Uint8Array(png))
+    })
+    await homePage.openProject(projectName)
+    await fileTree.openPane()
+    await fileTree.renameFile('plate.png', 'cover')
+
+    const original = await fs.join(dir, projectName, 'plate.png')
+    const renamed = await fs.join(dir, projectName, 'cover.png')
+    expect(Array.from(await fs.readFile(renamed))).toEqual(Array.from(png))
+    expect(await exists(fs, original)).toBe(false)
   }
 )
 
