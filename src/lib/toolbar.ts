@@ -20,7 +20,7 @@ import {
   stdLibDocsLink,
   type ModelingStdLibCommandName,
 } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
-import { isLegacySketchPath } from '@src/lang/queryAst'
+import { isLegacySketchEditRequest } from '@src/lang/queryAst'
 import type { Command } from '@src/lib/commandTypes'
 import { commandKey } from '@src/lib/commandUtils'
 import { LEGACY_SKETCH_MODE_REMOVED_MESSAGE } from '@src/lib/constants'
@@ -363,7 +363,7 @@ const sketchSolveConstraintItems: ToolbarItem[] = [
 
 type ToolbarCommands = Pick<CommandBarActorType, 'send'>
 
-export function isLegacySketchEditRequest({
+function isLegacySketchEditRequestFromProps({
   editorHasFocus,
   sketchPathId,
   modelingState,
@@ -371,12 +371,10 @@ export function isLegacySketchEditRequest({
   ToolbarItemCallbackProps,
   'editorHasFocus' | 'sketchPathId' | 'modelingState'
 >): boolean {
-  if (!editorHasFocus || !sketchPathId) {
-    return false
-  }
-  return isLegacySketchPath(
-    modelingState.context.kclManager.artifactGraph,
-    sketchPathId
+  return isLegacySketchEditRequest(
+    editorHasFocus,
+    sketchPathId,
+    modelingState.context.kclManager.artifactGraph
   )
 }
 
@@ -478,7 +476,7 @@ export function buildToolbarConfig(
               getSelectedSketchTarget(modelingState.context.selectionRanges)
                 ?.id ?? null
 
-            if (isLegacySketchEditRequest(props)) {
+            if (isLegacySketchEditRequestFromProps(props)) {
               return
             }
 
@@ -513,9 +511,9 @@ export function buildToolbarConfig(
             ).iconColor,
           status: 'available',
           disabled: (_state, _wasmInstance, props) =>
-            Boolean(props && isLegacySketchEditRequest(props)),
+            Boolean(props && isLegacySketchEditRequestFromProps(props)),
           disabledReason: (_state, props) =>
-            props && isLegacySketchEditRequest(props)
+            props && isLegacySketchEditRequestFromProps(props)
               ? LEGACY_SKETCH_MODE_REMOVED_MESSAGE
               : undefined,
           title: ({ editorHasFocus, sketchPathId, modelingState }) =>

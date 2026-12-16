@@ -2,6 +2,7 @@ import type { KclManager } from '@src/lang/KclManager'
 import {
   getCursorSketchPathId,
   getSelectedSketchTarget,
+  isLegacySketchEditRequest,
 } from '@src/lang/queryAst'
 import type { Command } from '@src/lib/commandTypes'
 import { EXPERIMENTAL_POINT_AND_CLICK_FLAG } from '@src/lib/constants'
@@ -21,7 +22,6 @@ import {
   MODE_MODELING_COMMAND_SCOPE,
   MODE_SKETCH_SOLVE_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
-import { isLegacySketchEditRequest } from '@src/lib/toolbar'
 import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
 import type { StateFrom } from 'xstate'
 
@@ -206,16 +206,16 @@ export function createToolbarCommands(
 
     // Legacy KCL 1.0 sketch editing is no longer supported.
     if (
-      isLegacySketchEditRequest({
-        editorHasFocus: kclManager.editorView.hasFocus,
-        sketchPathId: getCursorSketchPathId(
+      isLegacySketchEditRequest(
+        kclManager.editorView.hasFocus,
+        getCursorSketchPathId(
           state.context.selectionRanges,
           kclManager.ast,
           kclManager.artifactGraph,
           wasmInstance
         ),
-        modelingState: state,
-      })
+        kclManager.artifactGraph
+      )
     ) {
       return
     }

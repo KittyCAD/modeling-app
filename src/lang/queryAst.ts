@@ -2042,6 +2042,19 @@ export function isLegacySketchPath(
   )
 }
 
+// The toolbar treats a cursor in a KCL 1.0 sketch as an edit request only while
+// the code editor has focus. Otherwise its sketch button starts a new sketch.
+export function isLegacySketchEditRequest(
+  editorHasFocus: boolean | undefined,
+  sketchPathId: string | false,
+  artifactGraph: ArtifactGraph
+): boolean {
+  if (!editorHasFocus || !sketchPathId) {
+    return false
+  }
+  return isLegacySketchPath(artifactGraph, sketchPathId)
+}
+
 // True when the selection is inside a KCL 1.0 sketch. Plane and face
 // selections are sketch targets, so they don't count.
 export function isLegacySketchSelected(
