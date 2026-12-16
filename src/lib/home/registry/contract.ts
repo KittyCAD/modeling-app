@@ -14,10 +14,16 @@ export interface PersonalPlugin {
 
 // Providers own the account, order and lifetime of the items shown on Homebase.
 export const {
+  libraryProjectWorkspaceFacet,
   factoryJobsFacet,
   factoryJobsNoticeFacet,
   personalPluginsFacet,
 } = contract({
+  // A workspace can keep project opens in its own layout while browsing Libraries.
+  libraryProjectWorkspaceFacet: new Facet<
+    string | undefined,
+    string | undefined
+  >('home.libraryProjectWorkspace', (items) => items.find(Boolean)),
   factoryJobsNoticeFacet: new Facet<string | undefined, string | undefined>(
     'home.factoryJobsNotice',
     (items) => items.find(Boolean)

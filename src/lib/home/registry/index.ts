@@ -1,3 +1,4 @@
+import { LibrariesArea } from '@src/lib/home/LibrariesArea'
 import { createElement, lazy } from 'react'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import { area } from '@src/lib/workspaces/presets'
@@ -11,10 +12,6 @@ import {
 const WelcomeLink = lazy(async () => ({
   default: (await import('@src/lib/home/GlobalContent')).WelcomeLink,
 }))
-const LibraryLinks = lazy(async () => ({
-  default: (await import('@src/lib/home/GlobalContent')).LibraryLinks,
-}))
-
 const homeAreas: AreaContribution[] = [
   {
     id: welcomeId,
@@ -37,17 +34,7 @@ const homeAreas: AreaContribution[] = [
     scope: 'global',
     label: 'Libraries',
     icon: 'folder',
-    Component: ({ children: libraries }) =>
-      libraries == null
-        ? createElement(LibraryLinks)
-        : createElement(
-            'div',
-            {
-              className:
-                'grid h-full grid-rows-[auto_minmax(0,1fr)] gap-4 p-4 lg:p-6',
-            },
-            libraries
-          ),
+    Component: LibrariesArea,
   },
   {
     id: 'home.composer',

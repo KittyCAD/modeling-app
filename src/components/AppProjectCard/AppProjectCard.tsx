@@ -1,4 +1,4 @@
-import { projectRoute } from '@src/lib/routePaths'
+import { LibraryNavigation } from '@src/lib/home/LibraryNavigation'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { homeProjectOpenTarget } from '@src/lib/homeProjects/openTarget'
@@ -42,10 +42,10 @@ import type {
   HomeProjectEntry,
 } from '@src/registry/contracts/homeProjects'
 import type { FormEvent, HTMLAttributes } from 'react'
-import { useEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useRef, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: project-card opening and creation (useNavigate).
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, NavLink, useNavigate } from 'react-router-dom'
 
 type AppProjectCardProps = HTMLAttributes<HTMLLIElement> & {
   project: HomeProjectEntry
@@ -224,16 +224,12 @@ function AppProjectCard({
   const projectName = getHomeProjectDisplayName(displayedProject)
   const canRename = projectActions.canRename(project)
   const canDelete = projectActions.canDelete(project)
-  const tabId = app.registry.optional(workspaceTabsService)?.activeId.value
-  const libraryTarget = homeProjectOpenTarget(project, projectActions)
-  const destination = tabId
-    ? homeProjectOpenTarget(project, projectActions, (href, newTab) =>
-        navigate(href, {
-          state: newTab ? newWorkspaceTabHistory : workspaceTabHistory(tabId),
-        })
-      )
-    : libraryTarget
-  const canOpen = !!destination
+  const navigation = useContext(LibraryNavigation)
+  const ProjectLink = navigation ? NavLink : Link
+  const workspaceHref = projectShellEnabled
+    ? recentProjectHref(project, navigation?.projectWorkspace)
+    : undefined
+  const canOpen = projectActions.canOpen(project, !!workspaceHref)
   const canReviewDuplicateRealizations =
     projectActions.canReviewDuplicateRealizations(project)
   const canSeparateProjectCopies =
@@ -505,9 +501,18 @@ function AppProjectCard({
     if (!canOpen || isBusy) return
     setIsOpening(true)
     void (async () => {
-      const target = message || conversationId ? libraryTarget : destination
-      if (!target) {
-        setIsOpening(false)
+      if (workspaceHref && !message && !conversationId) {
+        const id = app.registry.optional(workspaceTabsService)?.activeId.peek()
+        await navigate(workspaceHref, {
+          state:
+            newTab || (navigation && !navigation.projectWorkspace)
+              ? newWorkspaceTabHistory
+              : id
+                ? workspaceTabHistory(id)
+                : undefined,
+        })
+        // A docked Libraries Area can stay mounted after navigation.
+        if (navigation) setIsOpening(false)
         return
       }
       if (target.kind === 'workspace') return target.open(newTab)
@@ -577,6 +582,7 @@ function AppProjectCard({
       badges={badges}
       details={details}
       footer={
+        !navigation?.projectWorkspace &&
         app.auth.isLoggedIn.value &&
         homeConversations && (
           <HomeProjectConversations
@@ -716,7 +722,7 @@ function AppProjectCard({
         openProject({ newTab: event.metaKey || event.ctrlKey })
       }}
       renderOpenLink={({ href: _href, children, ...linkProps }) => (
-        <Link
+        <ProjectLink
           {...linkProps}
           to={openHref}
           aria-description={openDisabledReason ?? readOnlyProjectDescription}
@@ -728,7 +734,7 @@ function AppProjectCard({
               {openDisabledReason}
             </Tooltip>
           )}
-        </Link>
+        </ProjectLink>
       )}
     />
   )

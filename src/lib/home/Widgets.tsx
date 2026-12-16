@@ -1,5 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { useLayoutEffect, useRef, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import toast from 'react-hot-toast'
 import { Link } from 'react-router-dom'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
@@ -151,14 +151,10 @@ function RecentWork({
   )
 }
 
-export function RecentProject({
+function RecentProject({
   project,
   href,
-  state = newWorkspaceTabHistory,
-  current,
 }: {
-  state?: typeof newWorkspaceTabHistory | ReturnType<typeof workspaceTabHistory>
-  current?: boolean
   project: HomeProjectEntry
   href: string
 }) {
@@ -174,16 +170,10 @@ export function RecentProject({
       : undefined
   )
   const title = getHomeProjectDisplayName(project)
-  const link = useRef<HTMLAnchorElement>(null)
-  useLayoutEffect(() => {
-    if (current) link.current?.scrollIntoView?.({ block: 'nearest' })
-  }, [current])
   return (
     <Link
-      ref={link}
       to={href}
-      state={state}
-      aria-current={current ? 'page' : undefined}
+      state={newWorkspaceTabHistory}
       title={title}
       className={`${styles.action} flex shrink-0 items-center gap-2 !py-1 font-medium`}
     >
