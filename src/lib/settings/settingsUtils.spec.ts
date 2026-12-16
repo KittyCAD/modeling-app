@@ -41,7 +41,7 @@ import {
   settingsPayloadToProjectConfiguration,
 } from '@src/lib/settings/settingsUtils'
 import type { DeepPartial } from '@src/lib/types'
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 
 const pluginExtensionSettings = {
   plugins: {
@@ -61,6 +61,24 @@ const projectLibrariesExtensionSettings = projectLibrariesSettingsContribution
 
 const createSettingsWithProjectLibraries = () =>
   createSettings(projectLibrariesExtensionSettings)
+
+it('starts the branch preview on OpenCascade and respects a saved Zoo selection', () => {
+  vi.stubGlobal(
+    'location',
+    new URL('https://modeling-app-git-codex-occt-executor.vercel.dev.zoo.dev/')
+  )
+  try {
+    const settings = createSettings()
+    expect(settings.modeling.kclEngine.current).toBe('opencascade')
+    const saved = settingsPayloadToConfiguration({
+      modeling: { kclEngine: 'zoo' },
+    })
+    setSettingsAtLevel(settings, 'user', configurationToSettingsPayload(saved))
+    expect(settings.modeling.kclEngine.current).toBe('zoo')
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
 
 it('remembers the selected KCL engine independently of the Zoo renderer', () => {
   const settings = createSettings()

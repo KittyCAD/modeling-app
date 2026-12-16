@@ -1,3 +1,4 @@
+import { defaultKclEngine } from '@src/lib/openCascade/previewDefaults'
 import type { CameraOrbitType } from '@rust/kcl-lib/bindings/CameraOrbitType'
 import type { CameraProjectionType } from '@rust/kcl-lib/bindings/CameraProjectionType'
 import type { NamedView } from '@rust/kcl-lib/bindings/NamedView'
@@ -234,7 +235,7 @@ function createCoreSettings() {
           'Choose the engine for the Modeling view. OpenCascade renders single-profile extrusions locally.',
         hideOnLevel: 'project',
         hideWithoutFeature: 'zds_project_shell_refactor',
-        defaultValue: 'zoo',
+        defaultValue: defaultKclEngine(),
         validate: (value) => value === 'zoo' || value === 'opencascade',
         commandConfig: {
           inputType: 'options',

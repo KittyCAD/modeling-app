@@ -1,3 +1,4 @@
+import { defaultKclEngine } from '@src/lib/openCascade/previewDefaults'
 import type { LocalModelingBackend } from '@src/lib/kcl/scene/open'
 import { computed, effect } from '@preact/signals-core'
 import { contribute, Facet, factory, slot, type Extension } from 'plankton'
@@ -28,7 +29,7 @@ export const selectedKclEngine = factory({
     const selected = computed(() => {
       const id =
         settings.settingsService.current.value?.current.value.modeling.kclEngine
-          .currentSignal.value ?? 'zoo'
+          .currentSignal.value ?? defaultKclEngine()
       return engines.value.find((engine) => engine.id === id)
     })
     const content = slot([])

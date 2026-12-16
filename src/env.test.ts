@@ -9,6 +9,32 @@ import { describe, expect, it, vi } from 'vitest'
 
 describe('@src/env', () => {
   describe('default export', () => {
+    it('routes the OpenCascade preview to the client-only service and honors explicit overrides', () => {
+      vi.stubGlobal(
+        'location',
+        new URL(
+          'https://modeling-app-git-codex-occt-executor.vercel.dev.zoo.dev/'
+        )
+      )
+      vi.stubEnv('VITE_ZOOKEEPER_WEBSOCKET_URL', undefined)
+      vi.stubEnv('VITE_MLEPHANT_WEBSOCKET_URL', undefined)
+      try {
+        expect(env().VITE_ZOOKEEPER_WEBSOCKET_URL).toBe(
+          'wss://api.dev.zoo.dev/ws/ml/copilot?pr=4921'
+        )
+        vi.stubEnv(
+          'VITE_ZOOKEEPER_WEBSOCKET_URL',
+          'ws://localhost:8080/ws/ml/copilot'
+        )
+        expect(env().VITE_ZOOKEEPER_WEBSOCKET_URL).toBe(
+          'ws://localhost:8080/ws/ml/copilot'
+        )
+      } finally {
+        vi.unstubAllGlobals()
+        vi.unstubAllEnvs()
+      }
+    })
+
     it('should run the process.env workflow', () => {
       // vite > node.js
       const expected = {

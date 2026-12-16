@@ -1,3 +1,4 @@
+import { isOpenCascadePreview } from '@src/lib/openCascade/previewDefaults'
 import type { EnvironmentConfigurationRuntime } from '@src/lib/constants'
 
 export function generateDomainsFromBaseDomain(baseDomain: string | undefined) {
@@ -169,7 +170,10 @@ export default (): EnvironmentVariables => {
       ? environmentVariablesSource.VITE_ZOO_API_BASE_URL
       : undefined
 
-  let BASE_DOMAIN = environmentVariablesSource.VITE_ZOO_BASE_DOMAIN
+  const preview = isOpenCascadePreview()
+  let BASE_DOMAIN = preview
+    ? 'dev.zoo.dev'
+    : environmentVariablesSource.VITE_ZOO_BASE_DOMAIN
   let {
     API_URL,
     SITE_URL,
@@ -198,6 +202,8 @@ export default (): EnvironmentVariables => {
     APP_URL = environmentDomains.APP_URL
     BASE_DOMAIN = environment.domain
   }
+
+  if (preview) ZOOKEEPER_WEBSOCKET_URL += '?pr=4921'
 
   /**
    * Allow .env.development.local to override default URLs
