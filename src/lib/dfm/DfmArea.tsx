@@ -1,11 +1,11 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type Ref } from 'react'
 import {
   dfmSections,
   featureGroups,
   type ReportRow,
   type ReportTab,
   type ReviewReports,
-} from './reports'
+} from '@src/lib/dfm/reports'
 import styles from './DfmArea.module.css'
 
 export type BodyReview = { id: string; name: string } & (
@@ -15,6 +15,8 @@ export type BodyReview = { id: string; name: string } & (
 )
 
 export interface DfmSource {
+  cachedReview?: () => readonly BodyReview[] | undefined
+  subscribeFaces?: (listener: (faces: readonly string[]) => void) => () => void
   review: (
     signal: AbortSignal,
     publish: (bodies: readonly BodyReview[]) => void
@@ -39,12 +41,33 @@ export function DfmArea({ source, unavailable }: Props) {
   const [tab, setTab] = useState<ReportTab>('features')
   const active = useRef<AbortController>(null)
   const focusRequest = useRef(0)
-  const [review, setReview] = useState<Review>({ state: 'idle' })
+  const [review, setReview] = useState<Review>(() => {
+    const bodies = source?.cachedReview?.()
+    return bodies ? { state: 'complete', bodies } : { state: 'idle' }
+  })
   const [focus, setFocus] = useState<Focus>()
   const [focusError, setFocusError] = useState<string>()
+  const [pickedFaces, setPickedFaces] = useState<ReadonlySet<string>>(new Set())
+  const locatedRow = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
+    let lastFaces: readonly string[] | undefined
+    const stopFaces = source?.subscribeFaces?.((faces) => {
+      if (
+        lastFaces?.length === faces.length &&
+        lastFaces.every((face, index) => face === faces[index])
+      )
+        return
+      if (lastFaces) {
+        focusRequest.current++
+        setFocus(undefined)
+        setFocusError(undefined)
+      }
+      lastFaces = faces
+      setPickedFaces(new Set(faces))
+    })
     return () => {
+      stopFaces?.()
       active.current?.abort()
       source?.clearFocus()
     }
@@ -101,6 +124,10 @@ export function DfmArea({ source, unavailable }: Props) {
   }
 
   const bodies = 'bodies' in review ? review.bodies : []
+  const located = focus ?? locatePickedFace(bodies, tab, pickedFaces)
+  useEffect(() => {
+    if (!focus) locatedRow.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [focus, located?.bodyId, located?.row.id])
   const busy = review.state === 'loading'
   const statuses = [
     { id: 'features', name: 'Features' },
@@ -187,7 +214,10 @@ export function DfmArea({ source, unavailable }: Props) {
                 key={tab}
                 tab={tab}
                 rows={body.report.rows[tab]}
-                selected={focus?.bodyId === body.id ? focus.row.id : undefined}
+                selected={
+                  located?.bodyId === body.id ? located.row.id : undefined
+                }
+                locatedRow={!focus ? locatedRow : undefined}
                 onFocus={(row) => void focusRow(body, row)}
               />
             )}
@@ -205,15 +235,32 @@ export function DfmArea({ source, unavailable }: Props) {
   )
 }
 
+function locatePickedFace(
+  bodies: readonly BodyReview[],
+  tab: ReportTab,
+  faces: ReadonlySet<string>
+): Focus | undefined {
+  if (!faces.size) return
+  for (const body of bodies) {
+    if (body.state !== 'complete') continue
+    const row = body.report.rows[tab].find(
+      (row) => !row.dfm?.summaryOnly && row.faceIds.some((id) => faces.has(id))
+    )
+    if (row) return { bodyId: body.id, row }
+  }
+}
+
 function ReportGroups({
   tab,
   rows,
   selected,
+  locatedRow,
   onFocus,
 }: {
   tab: ReportTab
   rows: readonly ReportRow[]
   selected?: string
+  locatedRow?: Ref<HTMLButtonElement>
   onFocus: (row: ReportRow) => void
 }) {
   function renderGroup(
@@ -228,7 +275,11 @@ function ReportGroups({
     const counts = new Map<string, number>()
     for (const label of labels) counts.set(label, (counts.get(label) ?? 0) + 1)
     return (
-      <details className={styles.group} key={group.id} open={open}>
+      <details
+        className={styles.group}
+        key={group.id}
+        open={open || group.rows.some((row) => row.id === selected)}
+      >
         <summary>
           {group.label} <span>{group.rows.length}</span>
         </summary>
@@ -245,6 +296,7 @@ function ReportGroups({
                   aria-pressed={focused}
                   className={styles.rowButton}
                   onClick={() => onFocus(row)}
+                  ref={focused ? locatedRow : undefined}
                   type="button"
                 >
                   <span className={styles.rowTitle}>{label}</span>
@@ -282,7 +334,12 @@ function ReportGroups({
     <details
       className={styles.bucket}
       key={section.id}
-      open={section.id === 'review'}
+      open={
+        section.id === 'review' ||
+        section.groups.some((group) =>
+          group.rows.some((row) => row.id === selected)
+        )
+      }
     >
       <summary>
         {section.label}{' '}

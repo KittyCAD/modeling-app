@@ -72,7 +72,7 @@ export interface KclSceneResource {
   readonly commands: Pick<
     ConnectionManager,
     'sendSceneCommand' | 'pendingCommands'
-  >
+  > & { discardResponse?: (commandId: string) => void }
   captureScreenshot: () => string
   readonly preferences: ScenePresentationPreferences
   snapshotCamera: () => CameraViewState
@@ -265,6 +265,9 @@ export async function openKclScene({
           disposed || signal.aborted
             ? Promise.reject(new Error('The KCL scene closed'))
             : connected.send(command, forceWebsocket),
+        discardResponse: (commandId) => {
+          delete manager.responseMap[commandId]
+        },
         get pendingCommands() {
           return disposed || signal.aborted ? {} : manager.pendingCommands
         },

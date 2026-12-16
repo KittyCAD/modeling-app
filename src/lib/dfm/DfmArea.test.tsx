@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
+import { signal } from '@preact/signals-core'
 import { expect, test, vi } from 'vitest'
-import { DfmArea, type DfmSource } from './DfmArea'
-import type { ReportRow, ReviewReports } from './reports'
+import { DfmArea, type DfmSource } from '@src/lib/dfm/DfmArea'
+import type { ReportRow, ReviewReports } from '@src/lib/dfm/reports'
 
 const pocket: ReportRow = {
   id: 'pocket',
@@ -85,4 +86,52 @@ test('cancels a pending review when the Area closes', () => {
   expect(signal?.aborted).toBe(false)
   unmount()
   expect(signal?.aborted).toBe(true)
+})
+
+test('locates the picked face in its body and opens the finding group', async () => {
+  const picked = signal<readonly string[]>([])
+  const unchecked: ReportRow = {
+    ...finding,
+    id: 'unchecked',
+    detail: 'Supply a drill catalog.',
+    faceIds: ['face-2'],
+    dfm: { rule: '46', bucket: 'not-evaluated', summaryOnly: false },
+  }
+  const source: DfmSource = {
+    cachedReview: () => [
+      { id: 'first', name: 'Solid 1', state: 'complete', report },
+      {
+        id: 'second',
+        name: 'Solid 2',
+        state: 'complete',
+        report: {
+          ...report,
+          rows: { features: [], dfm: [unchecked] },
+        },
+      },
+    ],
+    subscribeFaces: (listener) => picked.subscribe(listener),
+    review: vi.fn(async () => undefined),
+    focus: vi.fn(async () => {}),
+    clearFocus: vi.fn(),
+  }
+  const { unmount } = render(<DfmArea source={source} />)
+  expect(source.review).not.toHaveBeenCalled()
+  act(() => {
+    picked.value = ['face-2']
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'DfM' }))
+  const second = screen.getByRole('region', { name: 'Solid 2' })
+  const row = within(second).getByRole('button', {
+    name: /Supply a drill catalog/,
+  })
+  expect(row).toBeVisible()
+  expect(row).toHaveAttribute('aria-pressed', 'true')
+  expect(source.focus).not.toHaveBeenCalled()
+  act(() => {
+    picked.value = []
+  })
+  expect(row).toHaveAttribute('aria-pressed', 'false')
+  unmount()
+  expect(picked.value).toEqual([])
 })
