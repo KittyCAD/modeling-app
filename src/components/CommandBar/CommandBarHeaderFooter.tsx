@@ -120,7 +120,7 @@ function CommandBarHeaderFooter({
     selectedCommand &&
     argumentsToSubmit && (
       <>
-        <div className="group px-4 text-sm flex gap-4 items-start">
+        <div className="group pl-4 pr-10 text-sm flex gap-4 items-start">
           <div className="flex flex-1 flex-wrap gap-2">
             <p
               data-command-name={selectedCommand?.name}
@@ -180,162 +180,165 @@ function CommandBarHeaderFooter({
                   return []
                 }
 
-                return [
-                  <button
-                    data-testid="cmd-bar-input-tab"
-                    data-is-current-arg={
-                      argName === currentArgument?.name ? 'true' : 'false'
-                    }
-                    type="button"
-                    disabled={!isReviewing && currentArgument?.name === argName}
-                    onClick={() => {
-                      commands.send({
-                        type: isReviewing
-                          ? 'Edit argument'
-                          : 'Change current argument',
-                        data: { arg: { ...arg, name: argName } },
-                      })
-                    }}
+                return (
+                  <span
                     key={argName}
-                    className={`relative w-fit px-2 py-1 rounded-sm flex gap-2 items-center border ${
-                      argName === currentArgument?.name
-                        ? 'disabled:bg-primary/10 dark:disabled:bg-primary/20 disabled:border-primary dark:disabled:border-primary disabled:text-chalkboard-100 dark:disabled:text-chalkboard-10'
-                        : 'bg-chalkboard-20/50 dark:bg-chalkboard-80/50 border-chalkboard-20 dark:border-chalkboard-80'
-                    }`}
+                    className="inline-flex [&>button:focus-visible]:ring-2"
                   >
-                    {arg.status === 'experimental' && (
-                      <span className="inline-flex items-center">
-                        <CustomIcon name="beaker" className="w-3.5 h-3.5" />
-                        <Tooltip
-                          position="bottom"
-                          contentClassName="max-w-none flex items-center"
-                        >
-                          <span>Experimental</span>
-                        </Tooltip>
-                      </span>
-                    )}
-                    {arg.status === 'deprecated' && (
-                      <span className="inline-flex items-center text-warn-80 dark:text-warn-40">
-                        <CustomIcon
-                          name="triangleExclamation"
-                          className="w-3.5 h-3.5"
-                        />
-                        <Tooltip
-                          position="bottom"
-                          contentClassName="max-w-none flex items-center"
-                        >
-                          <span>{arg.statusMessage ?? 'Deprecated'}</span>
-                        </Tooltip>
-                      </span>
-                    )}
-                    <span
-                      data-testid={`arg-name-${argName.toLowerCase()}`}
-                      data-test-name="arg-name"
-                      data-test-arg-name={arg.displayName || argName}
-                      data-test-arg-label={
-                        arg.displayName || capitaliseFC(argName)
+                    <button
+                      data-testid="cmd-bar-input-tab"
+                      data-is-current-arg={
+                        argName === currentArgument?.name ? 'true' : 'false'
                       }
+                      type="button"
+                      disabled={
+                        !isReviewing && currentArgument?.name === argName
+                      }
+                      onClick={() => {
+                        commands.send({
+                          type: isReviewing
+                            ? 'Edit argument'
+                            : 'Change current argument',
+                          data: { arg: { ...arg, name: argName } },
+                        })
+                      }}
+                      className={`relative w-fit px-2 py-1 rounded-sm flex gap-2 items-center border ${
+                        argName === currentArgument?.name
+                          ? 'disabled:bg-primary/10 dark:disabled:bg-primary/20 disabled:border-primary dark:disabled:border-primary disabled:text-chalkboard-100 dark:disabled:text-chalkboard-10'
+                          : 'bg-chalkboard-20/50 dark:bg-chalkboard-80/50 border-chalkboard-20 dark:border-chalkboard-80'
+                      }`}
                     >
-                      {arg.displayName ||
-                        capitaliseFC(decamelize(argName, { separator: ' ' }))}
-                    </span>
-                    <span className="sr-only">:&nbsp;</span>
-                    <span data-testid="header-arg-value">
-                      {argValue !== undefined ? (
-                        project?.executingEditor.value &&
-                        arg.inputType === 'selection' ? (
-                          getSelectionTypeDisplayText(
-                            project.executingEditor.value.astSignal.value,
-                            argValue as Selections,
-                            project.executingEditor.value.artifactGraph
-                          )
-                        ) : arg.inputType === 'kcl' &&
-                          (argValue as KclCommandValue).valueCalculated ? (
-                          arg.valueSummary ? (
-                            arg.valueSummary(argValue as KclCommandValue)
-                          ) : (
-                            roundOffWithUnits(
-                              (argValue as KclCommandValue).valueCalculated,
-                              4
-                            )
-                          )
-                        ) : arg.inputType === 'vector3d' ? (
-                          (argValue as KclCommandValue).valueCalculated
-                        ) : arg.inputType === 'vector2d' ? (
-                          (argValue as KclCommandValue).valueCalculated
-                        ) : arg.inputType === 'boolean' ? (
-                          String(argValue)
-                        ) : arg.inputType === 'text' &&
-                          !arg.valueSummary &&
-                          typeof argValue === 'string' ? (
-                          `${argValue.slice(0, 12)}${argValue.length > 12 ? '...' : ''}`
-                        ) : typeof argValue === 'object' ? (
-                          arg.valueSummary ? (
-                            arg.valueSummary(argValue)
-                          ) : (
-                            JSON.stringify(argValue)
-                          )
-                        ) : (
-                          <em>
-                            {arg.valueSummary
-                              ? arg.valueSummary(argValue)
-                              : argValue}
-                          </em>
-                        )
-                      ) : null}
-                    </span>
-                    {showShortcuts && (
-                      <small className="absolute -top-[1px] right-full translate-x-1/2 px-0.5 rounded-sm bg-chalkboard-80 text-chalkboard-10 dark:bg-primary dark:text-chalkboard-100">
-                        <span className="sr-only">Hotkey: </span>
-                        {i + 1}
-                      </small>
-                    )}
-                    {arg.inputType === 'kcl' &&
-                      !!argValue &&
-                      typeof argValue === 'object' &&
-                      'variableName' in (argValue as KclCommandValue) && (
-                        <>
-                          <CustomIcon
-                            name="make-variable"
-                            className="w-4 h-4"
-                          />
-                          <Tooltip position="bottom">
-                            New variable:{' '}
-                            {
-                              (
-                                argumentsToSubmit[
-                                  argName
-                                ] as KclExpressionWithVariable
-                              ).variableName
-                            }
+                      {arg.status === 'experimental' && (
+                        <span className="inline-flex items-center">
+                          <CustomIcon name="beaker" className="w-3.5 h-3.5" />
+                          <Tooltip
+                            position="bottom"
+                            contentClassName="max-w-none flex items-center"
+                          >
+                            <span>Experimental</span>
                           </Tooltip>
-                        </>
+                        </span>
                       )}
-                  </button>,
-                  isReviewing &&
-                    !isRequired &&
-                    submittedValue !== undefined && (
-                      <button
-                        key={`clear-${argName}`}
-                        type="button"
-                        onClick={() =>
-                          commands.send({
-                            type: 'Remove argument',
-                            data: { arg: { ...arg, name: argName } },
-                          })
+                      {arg.status === 'deprecated' && (
+                        <span className="inline-flex items-center text-warn-80 dark:text-warn-40">
+                          <CustomIcon
+                            name="triangleExclamation"
+                            className="w-3.5 h-3.5"
+                          />
+                          <Tooltip
+                            position="bottom"
+                            contentClassName="max-w-none flex items-center"
+                          >
+                            <span>{arg.statusMessage ?? 'Deprecated'}</span>
+                          </Tooltip>
+                        </span>
+                      )}
+                      <span
+                        data-testid={`arg-name-${argName.toLowerCase()}`}
+                        data-test-name="arg-name"
+                        data-test-arg-name={arg.displayName || argName}
+                        data-test-arg-label={
+                          arg.displayName || capitaliseFC(argName)
                         }
                       >
-                        <CustomIcon
-                          name="trash"
-                          className="mr-1 inline-block w-4 h-4"
-                          aria-hidden
-                        />
-                        Clear{' '}
                         {arg.displayName ||
                           capitaliseFC(decamelize(argName, { separator: ' ' }))}
-                      </button>
-                    ),
-                ]
+                      </span>
+                      <span className="sr-only">:&nbsp;</span>
+                      <span data-testid="header-arg-value">
+                        {argValue !== undefined ? (
+                          project?.executingEditor.value &&
+                          arg.inputType === 'selection' ? (
+                            getSelectionTypeDisplayText(
+                              project.executingEditor.value.astSignal.value,
+                              argValue as Selections,
+                              project.executingEditor.value.artifactGraph
+                            )
+                          ) : arg.inputType === 'kcl' &&
+                            (argValue as KclCommandValue).valueCalculated ? (
+                            arg.valueSummary ? (
+                              arg.valueSummary(argValue as KclCommandValue)
+                            ) : (
+                              roundOffWithUnits(
+                                (argValue as KclCommandValue).valueCalculated,
+                                4
+                              )
+                            )
+                          ) : arg.inputType === 'vector3d' ? (
+                            (argValue as KclCommandValue).valueCalculated
+                          ) : arg.inputType === 'vector2d' ? (
+                            (argValue as KclCommandValue).valueCalculated
+                          ) : arg.inputType === 'boolean' ? (
+                            String(argValue)
+                          ) : arg.inputType === 'text' &&
+                            !arg.valueSummary &&
+                            typeof argValue === 'string' ? (
+                            `${argValue.slice(0, 12)}${argValue.length > 12 ? '...' : ''}`
+                          ) : typeof argValue === 'object' ? (
+                            arg.valueSummary ? (
+                              arg.valueSummary(argValue)
+                            ) : (
+                              JSON.stringify(argValue)
+                            )
+                          ) : (
+                            <em>
+                              {arg.valueSummary
+                                ? arg.valueSummary(argValue)
+                                : argValue}
+                            </em>
+                          )
+                        ) : null}
+                      </span>
+                      {showShortcuts && (
+                        <small className="absolute -top-[1px] right-full translate-x-1/2 px-0.5 rounded-sm bg-chalkboard-80 text-chalkboard-10 dark:bg-primary dark:text-chalkboard-100">
+                          <span className="sr-only">Hotkey: </span>
+                          {i + 1}
+                        </small>
+                      )}
+                      {arg.inputType === 'kcl' &&
+                        !!argValue &&
+                        typeof argValue === 'object' &&
+                        'variableName' in (argValue as KclCommandValue) && (
+                          <>
+                            <CustomIcon
+                              name="make-variable"
+                              className="w-4 h-4"
+                            />
+                            <Tooltip position="bottom">
+                              New variable:{' '}
+                              {
+                                (
+                                  argumentsToSubmit[
+                                    argName
+                                  ] as KclExpressionWithVariable
+                                ).variableName
+                              }
+                            </Tooltip>
+                          </>
+                        )}
+                    </button>
+                    {isReviewing &&
+                      !isRequired &&
+                      submittedValue !== undefined && (
+                        <button
+                          type="button"
+                          title={`Clear ${arg.displayName || capitaliseFC(decamelize(argName, { separator: ' ' }))}`}
+                          onClick={() =>
+                            commands.send({
+                              type: 'Remove argument',
+                              data: { arg: { ...arg, name: argName } },
+                            })
+                          }
+                        >
+                          <CustomIcon
+                            name="trash"
+                            className="w-4 h-4"
+                            aria-hidden
+                          />
+                        </button>
+                      )}
+                  </span>
+                )
               }
             )}
           </div>
