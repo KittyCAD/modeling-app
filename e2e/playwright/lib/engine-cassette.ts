@@ -38,6 +38,27 @@ function payloadType(frame: Frame): string | undefined {
   return data.resp?.type ?? data.type
 }
 
+function previewRequestId(frame: Frame): string | undefined {
+  if (frame.from !== 'client' || frame.binary) return undefined
+  const { type, request_id } = JSON.parse(frame.wire)
+  if (type === 'preview_export' && typeof request_id === 'string') {
+    return request_id
+  }
+}
+
+function previewUnavailable(id: string) {
+  return JSON.stringify({
+    success: false,
+    request_id: id,
+    errors: [
+      {
+        error_code: 'invalid_json',
+        message: 'unknown variant `preview_export`',
+      },
+    ],
+  })
+}
+
 class CassetteMismatch extends Error {}
 
 async function readIfPresent(filename: string) {
@@ -378,6 +399,11 @@ export function replaySession(
   drain()
   return {
     receive(frame: Frame) {
+      const previewId = previewRequestId(frame)
+      if (previewId !== undefined) {
+        send(previewUnavailable(previewId))
+        return
+      }
       if (payloadType(frame) === 'ping') {
         send(JSON.stringify({ success: true, resp: { type: 'pong' } }))
         return
@@ -486,11 +512,17 @@ export async function installEngineCassette(page: Page, info: TestInfo) {
     forcedLive || liveAttempt !== undefined
       ? undefined
       : await readIfPresent(join(directory, filename))
-  if (verifying && content === undefined) {
+  const existing: Session[] | undefined =
+    content === undefined ? undefined : JSON.parse(content)
+  // Re-record older tapes that include snapshots and their replies.
+  const recorded = existing?.some((session) =>
+    session.some((frame) => previewRequestId(frame) !== undefined)
+  )
+    ? undefined
+    : existing
+  if (verifying && recorded === undefined) {
     info.skip(true, 'This test did not produce a fresh cassette on this shard')
   }
-  const recorded: Session[] | undefined =
-    content === undefined ? undefined : JSON.parse(content)
 
   const sessions: Session[] = []
   const replays: ReturnType<typeof replaySession>[] = []
@@ -529,6 +561,11 @@ export async function installEngineCassette(page: Page, info: TestInfo) {
     const server = socket.connectToServer()
     socket.onMessage((data) => {
       const frame = pack('client', data)
+      const previewId = previewRequestId(frame)
+      if (previewId !== undefined) {
+        socket.send(previewUnavailable(previewId))
+        return
+      }
       if (payloadType(frame) !== 'ping') {
         frames.push(frame)
       }

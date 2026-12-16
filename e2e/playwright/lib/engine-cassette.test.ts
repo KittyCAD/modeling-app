@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import {
@@ -69,6 +69,74 @@ it('moves only the plane visibility exchange across selection', () => {
   expect(() => missingBatch.receive(next)).toThrow(
     'Missing plane visibility batch'
   )
+})
+
+it('keeps preview exports out of recording and replay without consuming modeling frames', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'zds-cassette-test-'))
+  vi.stubEnv('ZDS_VCR_DIR', directory)
+  vi.stubEnv('ZDS_VCR_RECORDINGS', directory)
+  vi.stubEnv('ZDS_VCR_LIVE', 'false')
+  vi.stubEnv('ZDS_VCR_VERIFY', 'false')
+  const routeWebSocket = vi.fn()
+  const page = { routeWebSocket } as unknown as Page
+  const info = {
+    tags: ['@vcr'],
+    project: { name: 'chrome', testDir: directory },
+    file: join(directory, 'sample.spec.ts'),
+    titlePath: ['sample'],
+    status: 'passed',
+  } as unknown as TestInfo
+  const server = { onMessage: vi.fn(), send: vi.fn() }
+  const socket = {
+    connectToServer: vi.fn(() => server),
+    onMessage: vi.fn(),
+    send: vi.fn(),
+  }
+  const preview = frame('client', { type: 'preview_export', request_id: a })
+  const model = frame('client', {
+    type: 'modeling_cmd_req',
+    cmd_id: b,
+    cmd: { type: 'end_execution' },
+  })
+  const reply = frame('engine', { success: true, request_id: b })
+  try {
+    const finish = await installEngineCassette(page, info)
+    routeWebSocket.mock.lastCall?.[1](socket)
+    socket.onMessage.mock.lastCall?.[0](preview.wire)
+    socket.onMessage.mock.lastCall?.[0](model.wire)
+    server.onMessage.mock.lastCall?.[0](reply.wire)
+    await finish?.(true)
+    expect(server.send.mock.calls).toEqual([[model.wire]])
+    const previewReply = JSON.parse(socket.send.mock.calls[0][0])
+    expect(previewReply).toMatchObject({
+      success: false,
+      request_id: a,
+      errors: [{ error_code: 'invalid_json' }],
+    })
+
+    const [filename] = await readdir(directory)
+    const path = join(directory, filename)
+    const [recorded] = JSON.parse(await readFile(path, 'utf8'))
+    expect(recorded).toEqual([model, reply])
+    const send = vi.fn()
+    const replay = replaySession(recorded, send)
+    replay.receive(model)
+    replay.receive(preview)
+    expect(send.mock.calls).toEqual([
+      [reply.wire],
+      [JSON.stringify(previewReply)],
+    ])
+    expect(replay.complete()).toBe(true)
+
+    await writeFile(path, JSON.stringify([[preview, model, reply]]))
+    socket.connectToServer.mockClear()
+    await installEngineCassette(page, info)
+    routeWebSocket.mock.lastCall?.[1](socket)
+    expect(socket.connectToServer).toHaveBeenCalledOnce()
+  } finally {
+    vi.unstubAllEnvs()
+    await rm(directory, { recursive: true })
+  }
 })
 
 it('skips verification for a tagged test with no fresh recording on the shard', async () => {
