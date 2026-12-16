@@ -172,6 +172,7 @@ const createFakeController = ({
     restoreMigration: vi.fn(async () => {}),
     removeQueued: vi.fn(),
     resumeInterruptedTurn: vi.fn(),
+    waitForProjectEdits: vi.fn(),
     sendOrQueue: vi.fn(),
     startConversation: vi.fn().mockResolvedValue(undefined),
     steer: vi.fn(),
