@@ -265,7 +265,7 @@ function ManufactureWidget() {
       <RecentWork
         startLabel="Submit Factory Job"
         start={() => open({ action: 'new-job' })}
-        browseLabel="Factory Portal"
+        browseLabel="Recent Jobs"
         browse={() => open()}
       >
         {jobs.length ? (
@@ -286,7 +286,7 @@ function ManufactureWidget() {
             </button>
           ))
         ) : (
-          <p className="p-2 text-2">{notice ?? 'No active quotes.'}</p>
+          <p className="p-2 text-2">{notice ?? 'No recent jobs.'}</p>
         )}
       </RecentWork>
     </Widget>
