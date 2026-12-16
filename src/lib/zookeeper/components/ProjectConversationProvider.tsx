@@ -1,6 +1,8 @@
 import { effect, computed, type ReadonlySignal } from '@preact/signals-core'
 import { useSignal } from '@preact/signals-react'
-import { useEffect, lazy, Suspense, useMemo, type ReactNode } from 'react'
+import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
+import { useSignals } from '@preact/signals-react/runtime'
+import { useLayoutEffect, lazy, Suspense, useMemo, type ReactNode } from 'react'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
@@ -29,15 +31,10 @@ export function ProjectConversationProvider({
   tabId?: string
   children: ReactNode
 }) {
+  useSignals()
   const controller = useSignal<ZookeeperSessionController>()
-  useEffect(
-    () =>
-      effect(() => {
-        const current = controller.value
-        if (current) return inputs.prompts.value?.attach(current)
-      }),
-    [controller, inputs]
-  )
+  const conversation = controller.value?.currentConversationId.value
+  useLayoutEffect(() => () => discardDictation(), [opening, conversation])
   const chat = useMemo(
     () => ({
       opening,

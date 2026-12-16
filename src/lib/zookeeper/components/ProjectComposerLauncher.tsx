@@ -1,3 +1,5 @@
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { leaves, revealArea } from '@src/lib/workspaces/layout'
 import { Dialog } from '@headlessui/react'
 import {
   lazy,
@@ -23,6 +25,7 @@ export function ProjectComposerLauncher({ children }: { children: ReactNode }) {
   const { registry } = useApp()
   const launch = registry.optional(composerLauncherService)
   const host = useRef<HTMLDivElement>(null)
+  const tabs = registry.optional(workspaceTabsService)
   const [open, setOpen] = useState(false)
 
   useLayoutEffect(
@@ -34,9 +37,33 @@ export function ProjectComposerLauncher({ children }: { children: ReactNode }) {
           ) ?? []),
         ].find((input) => input.checkVisibility({ visibilityProperty: true }))
         if (field) field.focus()
-        else setOpen(true)
+        else {
+          const active = tabs?.library.active.peek()
+          if (
+            !active ||
+            !leaves(active.get()).some((a) => a.areaId === 'ttc')
+          ) {
+            setOpen(true)
+            return
+          }
+          active.set(revealArea(active.get(), 'ttc'))
+          const focus = () => {
+            const input = host.current?.querySelector<HTMLTextAreaElement>(
+              'textarea[data-zookeeper-composer]'
+            )
+            if (input?.checkVisibility({ visibilityProperty: true })) {
+              input.focus()
+              observer.disconnect()
+            }
+          }
+          const observer = new MutationObserver(focus)
+          if (host.current)
+            observer.observe(host.current, { childList: true, subtree: true })
+          focus()
+          setTimeout(() => observer.disconnect(), 5000)
+        }
       }),
-    [launch]
+    [launch, tabs]
   )
 
   return (

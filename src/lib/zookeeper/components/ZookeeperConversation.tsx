@@ -24,8 +24,12 @@ import {
   ComposerCompletions,
   useComposerCompletions,
 } from '@src/lib/zookeeper/components/ComposerCompletions'
-import { ComposerDictation } from '@src/lib/zookeeper/components/ComposerDictation'
+import {
+  ComposerDictation,
+  finishDictation,
+} from '@src/lib/zookeeper/components/ComposerDictation'
 import styles from './Composer.module.css'
+import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { ZookeeperConnectionErrorBanner } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
@@ -60,6 +64,7 @@ export const SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN = true
 export type { QueuedMessage }
 
 export interface ZookeeperConversationProps {
+  draftKey?: string
   composer?: { autoFocus: boolean; onCommand?: () => void; home?: boolean }
   isLoading: boolean
   conversation?: Conversation
@@ -368,6 +373,7 @@ function ZookeeperSelectionBadge({
 }
 
 interface ZookeeperConversationInputProps {
+  draftKey?: string
   composer?: ZookeeperConversationProps['composer']
   contexts: ZookeeperManagerPromptContext[]
   onProcess:
@@ -400,7 +406,9 @@ export const ZookeeperConversationInput = (
   const { registry, commands } = useApp()
   const refDiv = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const [value, setValue] = useState<string>('')
+  const { draft, text: value, attachments } = useComposerDraft(props.draftKey)
+  const setValue = draft.setText
+  const setAttachments = draft.setAttachments
   const [dictating, setDictating] = useState(false)
   const autoFocus = props.composer?.autoFocus
   useEffect(() => {
@@ -411,18 +419,13 @@ export const ZookeeperConversationInput = (
   )
   const userHasPickedMode = useRef(false)
   const lastModeScopeKey = useRef(props.modeScopeKey)
-  const [attachments, setAttachments] = useState<
-    { file: File; isPastedText: boolean }[]
-  >([])
   const completions = useComposerCompletions(
     registry,
     commands,
     !!props.composer && !dictating && !attachments.length,
     value,
-    () => {
-      setValue('')
-      props.composer?.onCommand?.()
-    }
+    props.composer?.onCommand,
+    () => setValue((current) => (current === value ? '' : current))
   )
   const [isDraggingOver, setIsDraggingOver] = useState(false)
   const [isZoodleActive, setIsZoodleActive] = useState(false)
@@ -446,7 +449,15 @@ export const ZookeeperConversationInput = (
   }, [stopZoodleRuntimeExtension])
 
   // Without this the cursor ends up at the start of the text
-  useEffect(() => setValue(props.defaultPrompt || ''), [props.defaultPrompt])
+  const initializedPrompt = useRef<string>(undefined)
+  useEffect(() => {
+    if (
+      props.defaultPrompt &&
+      initializedPrompt.current !== props.defaultPrompt
+    )
+      setValue(props.defaultPrompt)
+    initializedPrompt.current = props.defaultPrompt
+  }, [props.defaultPrompt, setValue])
 
   // A user pick is local to the current project/chat scope. When that scope
   // changes, resume following the resolved setting/server default.
@@ -482,22 +493,27 @@ export const ZookeeperConversationInput = (
     }
   }, [modeOptions, mode, onMlCopilotModeChange, props.initialMlCopilotMode])
 
-  const captureZoodleAttachment = (requireMarkup: boolean) => {
-    try {
-      const image = captureZoodleImage.current?.(requireMarkup)
-      if (typeof image !== 'string') return image
-      return dataUrlToFile(
-        image,
-        `annotated-viewport-screenshot-${crypto.randomUUID()}.png`
-      )
-    } catch (cause) {
-      return new Error('Failed to capture Zoodle', { cause })
-    }
-  }
-
+  useLayoutEffect(() => {
+    const cursor = draft.cursor()
+    if (cursor !== undefined) refDiv.current?.setSelectionRange(cursor, cursor)
+  }, [draft, value])
+  const sending = useRef(false)
   const onClick = () => {
-    if (props.disabled || dictating) return
-
+    if (props.disabled || sending.current) return
+    const final = finishDictation(draft)
+    if (final) {
+      sending.current = true
+      void final
+        .then((success) => {
+          sending.current = false
+          if (success) submit(draft.text())
+        })
+        .catch(reportRejection)
+      return
+    }
+    submit(value)
+  }
+  function submit(value: string) {
     if (!value && attachments.length === 0) return
     if (!refDiv.current) return
 
@@ -742,6 +758,26 @@ export const ZookeeperConversationInput = (
     />
   )
 
+  const reasoning = props.composer && modeOptions && modeOptions.length > 0 && (
+    <div className={styles.reasoning}>
+      <MlCopilotModes
+        composer
+        onClick={(selected) => {
+          userHasPickedMode.current = true
+          setMode(selected)
+          props.onMlCopilotModeChange?.(selected)
+        }}
+        current={mode}
+        modeOptions={modeOptions}
+      >
+        <span className="truncate">
+          {getSelectableModeOption(mode, modeOptions)?.label ??
+            'Reasoning effort'}
+        </span>
+      </MlCopilotModes>
+    </div>
+  )
+
   return (
     <div
       className={`flex min-h-0 flex-col gap-2 ${home ? '' : props.composer ? styles.composer : 'p-4'}`}
@@ -784,6 +820,11 @@ export const ZookeeperConversationInput = (
             onFocus={props.composer ? () => completions.focus() : undefined}
             onChange={(event) => {
               setValue(event.target.value)
+              if (dictating)
+                draft.startSpeech(
+                  event.target.selectionStart,
+                  event.target.selectionEnd
+                )
               completions.changed()
             }}
             value={value}
@@ -810,25 +851,7 @@ export const ZookeeperConversationInput = (
             className={`w-full overflow-auto outline-none ${fieldClassName}`}
             style={props.composer ? undefined : { height: '3lh' }}
           ></textarea>
-          {props.composer && modeOptions && modeOptions.length > 0 && (
-            <div className={styles.reasoning}>
-              <MlCopilotModes
-                composer
-                onClick={(selected) => {
-                  userHasPickedMode.current = true
-                  setMode(selected)
-                  props.onMlCopilotModeChange?.(selected)
-                }}
-                current={mode}
-                modeOptions={modeOptions}
-              >
-                <span className="truncate">
-                  {getSelectableModeOption(mode, modeOptions)?.label ??
-                    'Reasoning effort'}
-                </span>
-              </MlCopilotModes>
-            </div>
-          )}
+          {!home && reasoning}
         </div>
         {attachments.length > 0 && (
           <div className="flex flex-wrap gap-1">
@@ -869,25 +892,31 @@ export const ZookeeperConversationInput = (
         <div
           className={
             home
-              ? `${styles.homeActions} [&_button]:size-8 [&_button]:rounded-md [&_svg]:size-4`
+              ? styles.homeActions
               : props.composer
                 ? styles.actions
                 : 'grid grid-cols-[minmax(0,1fr)_auto] items-end gap-1'
           }
           data-testid="ml-ephant-composer-actions"
         >
+          {home && <div className={styles.homeReasoning}>{reasoning}</div>}
           {props.composer && (
             <ComposerDictation
               beforeMicrophone={home ? extraInputs : undefined}
               disabled={!!props.disabled}
               onActiveChange={setDictating}
-              onTranscript={(text) =>
-                setValue((draft) =>
-                  draft && !/\s$/.test(draft)
-                    ? draft + ' ' + text
-                    : draft + text
-                )
-              }
+              owner={draft}
+              persistent={!!props.draftKey}
+              onStart={() => {
+                const field = refDiv.current
+                if (field)
+                  draft.startSpeech(field.selectionStart, field.selectionEnd)
+              }}
+              onDiscard={() => {
+                draft.setText('')
+                draft.setAttachments([])
+              }}
+              onTranscript={(words, final) => draft.insertSpeech(words, final)}
             />
           )}
           {!home && extraInputs}
@@ -929,7 +958,7 @@ export const ZookeeperConversationInput = (
             )}
             <button
               data-testid="ml-ephant-conversation-input-button"
-              disabled={props.disabled || dictating}
+              disabled={props.disabled}
               onClick={onClick}
               aria-label={props.isProcessing ? 'Queue' : 'Send'}
               className={`m-0 flex items-center justify-center p-1 rounded-sm border-none ${home ? 'bg-3/60 text-default hover:bg-3' : 'bg-ml-green hover:bg-ml-green text-chalkboard-100'}`}
@@ -1294,6 +1323,8 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
           ) : null}
           <div className="flex shrink-0 flex-col border-t b-4">
             <ZookeeperConversationInput
+              key={props.draftKey}
+              draftKey={props.draftKey}
               composer={props.composer}
               contexts={props.contexts}
               disabled={props.disabled || props.isLoading}

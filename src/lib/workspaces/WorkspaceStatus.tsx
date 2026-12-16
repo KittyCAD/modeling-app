@@ -220,12 +220,45 @@ export function WorkspaceStatus({
       },
     })
   }
-  const { choicesByKey, nameForArea } = statusChoices(
-    items,
-    areas,
-    companions,
-    current.get()
-  )
+  for (const [itemId, item] of items)
+    add(
+      { kind: 'item', itemId },
+      item.arrangement?.label ??
+        ('label' in item && item.label
+          ? item.label
+          : itemId.split(':').pop()?.replaceAll(/[-_]/g, ' ') || 'Status item'),
+      item.arrangement?.icon ?? ('icon' in item ? item.icon : undefined)
+    )
+  for (const c of companions)
+    if (c.scope === 'global' && c.launcher)
+      add(
+        { kind: 'launcher', areaType: c.areaType, companionId: c.id },
+        c.label + ' tray'
+      )
+  const nameForArea = (type: string) =>
+    areas.find((a) => a.id === type)?.label ?? type
+  const nodes = leaves(current.get())
+  for (const [index, leaf] of nodes.entries()) {
+    const duplicate = nodes.some(
+      (n) => n.id !== leaf.id && n.areaId === leaf.areaId
+    )
+    for (const c of companionsFor(companions, leaf))
+      add(
+        linked(leaf, c.id),
+        (c.label === nameForArea(leaf.areaId)
+          ? c.label + ' Area'
+          : c.label + ' · ' + nameForArea(leaf.areaId)) +
+          (duplicate ? ' #' + (index + 1) : '')
+      )
+  }
+  useLayoutEffect(() => {
+    current.statusChoices.value = [...choicesByKey.values()].map(
+      ({ placement, label }) => ({ placement, label })
+    )
+    return () => {
+      current.statusChoices.value = []
+    }
+  })
   const pinned = new Set([...layout.start, ...layout.end].map(statusKey))
   const available = [...choicesByKey.values()].filter(
     (c) =>

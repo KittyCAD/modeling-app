@@ -1,3 +1,4 @@
+import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import { useSignals } from '@preact/signals-react/runtime'
 import { DeleteConfirmationDialog } from '@src/components/DeleteProjectDialog'
 import {
@@ -222,6 +223,11 @@ export const ZookeeperConversationPane = (props: {
       )}
       <ZookeeperConversation
         composer={props.composer}
+        draftKey={
+          conversationId
+            ? conversationKey(controller.projectPath, conversationId)
+            : undefined
+        }
         isLoading={conversation === undefined}
         isLoadingAttachments={isLoadingAttachments}
         contexts={

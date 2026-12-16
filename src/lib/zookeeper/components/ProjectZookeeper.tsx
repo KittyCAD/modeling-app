@@ -192,7 +192,7 @@ export function ProjectZookeeperConnection({
       )
       const prompt = homePrompts?.take(path)
       if (prompt)
-        controller.sendOrQueue(prompt.text, undefined, prompt.attachments)
+        controller.sendOrQueue(prompt.text, prompt.mode, prompt.attachments)
       output.value = controller
     })().catch(reportRejection)
     return () => {

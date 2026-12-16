@@ -35,7 +35,8 @@ export function useComposerCompletions(
   commandSystem: CommandSystemService,
   enabled: boolean,
   prompt: string,
-  onCommand?: () => void
+  onCommand?: () => void,
+  onSubmit?: () => void
 ) {
   useSignals()
   const listId = useId()
@@ -104,9 +105,23 @@ export function useComposerCompletions(
     },
     run(command: Command) {
       if (!commandState?.matches('Closed') || !available(command)) return
+      const selected = command.prepare ? command.prepare() : command
+      if (!selected) return
+      const invocation: Command = {
+        ...selected,
+        prepare: undefined,
+        onSubmit(...args) {
+          const result = selected.onSubmit(...args)
+          onSubmit?.()
+          return result
+        },
+      }
       onCommand?.()
       commandSystem.send({ type: 'Open' })
-      commandSystem.send({ type: 'Select command', data: { command } })
+      commandSystem.send({
+        type: 'Select command',
+        data: { command: invocation },
+      })
       select(-1)
       dismiss(true)
     },
