@@ -3,15 +3,23 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useSelector } from '@xstate/react'
 import { useRef } from 'react'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
+import { createActor } from 'xstate'
+vi.mock('@src/lib/boot', () => ({
+  app: {},
+  useApp: vi.fn(),
+  useSingletons: vi.fn(),
+}))
 import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
 import * as dialogArguments from '@src/components/ModelingDialog/arguments'
 import { useDialogReset } from '@src/components/ModelingDialog/useDialogReset'
 import type { Command } from '@src/lib/commandTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
 import { getOnlySettingsFromContext } from '@src/machines/settingsMachine'
+import { modelingMachine } from '@src/machines/modelingMachine'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 
 let world: Awaited<ReturnType<typeof buildTheWorldAndNoEngineConnection>>
+const emptySelections = { graphSelections: [], otherSelections: [] }
 
 beforeAll(async () => {
   world = await buildTheWorldAndNoEngineConnection()
@@ -54,14 +62,66 @@ function Harness() {
             get: () => settings,
             useSettings: () => settings,
           }}
-          wasmPromise={Promise.resolve(world.instance)}
-          selectionRanges={{ graphSelections: [], otherSelections: [] }}
+          wasmPromise={world.kclManager.wasmInstancePromise}
+          selectionRanges={emptySelections}
           modelingSend={() => {}}
         />
       )}
     </div>
   )
 }
+
+it('closes the owned dialog and preserves plane picking when a sketch starts', async () => {
+  const { kclManager, commandBarActor } = world
+  vi.spyOn(kclManager, 'showPlanes').mockResolvedValue(undefined)
+  const hidePlanes = vi
+    .spyOn(kclManager, 'hidePlanes')
+    .mockResolvedValue(undefined)
+  vi.spyOn(kclManager, '_isAstEmpty').mockReturnValue(false)
+  vi.spyOn(kclManager.sceneInfra, 'animate').mockImplementation(() => {})
+  const actor = createActor(modelingMachine, {
+    input: { ...world, wasmInstance: world.instance },
+  }).start()
+  const command = {
+    name: 'Plane picker test',
+    groupId: 'modeling',
+    scopes: GLOBAL_COMMAND_SCOPES,
+    machineActor: actor,
+    useModelingDialog: true,
+    needsReview: false,
+    onSubmit: vi.fn(),
+    args: {
+      profiles: {
+        inputType: 'selection',
+        required: true,
+        selectionTypes: ['engineRegion'],
+        multiple: true,
+        selectionFilter: ['region'],
+      },
+    },
+  } satisfies Command
+  commandBarActor.send({ type: 'Add commands', data: { commands: [command] } })
+  commandBarActor.send({
+    type: 'Find and select command',
+    data: { name: command.name, groupId: command.groupId },
+  })
+  render(<Harness />)
+  try {
+    await waitFor(() =>
+      expect(kclManager.selectionFilter.value).toEqual(['region'])
+    )
+    hidePlanes.mockClear()
+    await act(async () => {
+      actor.send({ type: 'Enter sketch', data: { forceNewSketch: true } })
+    })
+    expect(actor.getSnapshot().matches('Sketch no face')).toBe(true)
+    expect(screen.queryByTestId('modeling-dialog')).not.toBeInTheDocument()
+    expect(hidePlanes).not.toHaveBeenCalled()
+    expect(kclManager.selectionFilter.value).toEqual(['face', 'object'])
+  } finally {
+    actor.stop()
+  }
+})
 
 it('keeps a failed draft, resets for another edit, and discards its pending submission', async () => {
   const onSubmit = vi.fn()
