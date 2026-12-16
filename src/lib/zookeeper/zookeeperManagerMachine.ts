@@ -59,7 +59,7 @@ import type { ArtifactGraph } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import type { FileEntry, Project } from '@src/lib/project'
 import type { FileMeta } from '@src/lib/types'
-import type { ProjectReferenceCommandTransport } from '@src/lib/zookeeper/projectReferenceCommands'
+import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { constructZookeeperUserPromptRequest } from '@src/lib/zookeeper/zookeeperPromptRequest'
 import {
@@ -633,7 +633,7 @@ export interface ZookeeperManagerContext {
   isSendingMigration?: boolean
   apiToken: string
   projectPath?: string
-  clientCommands?: ProjectReferenceCommandTransport
+  clientCommands?: ClientCommandTransport
   ws?: WebSocket
   abruptlyClosed: boolean
   setupFailed: boolean
@@ -670,7 +670,7 @@ export const zookeeperDefaultContext = (args: {
   input?: {
     apiToken?: string
     projectPath?: string
-    clientCommands?: ProjectReferenceCommandTransport
+    clientCommands?: ClientCommandTransport
   } | null
 }): ZookeeperManagerContext => ({
   apiToken: args.input?.apiToken ?? '',
@@ -3064,7 +3064,7 @@ export type ZookeeperManagerActor = ActorRefFrom<typeof zookeeperManagerMachine>
 
 export function createZookeeperManagerActor(
   apiToken: string,
-  clientCommands?: ProjectReferenceCommandTransport,
+  clientCommands?: ClientCommandTransport,
   projectPath?: string
 ): ZookeeperManagerActor {
   return createActor(zookeeperManagerMachine, {
