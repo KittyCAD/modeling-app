@@ -69,7 +69,7 @@ export function ProjectZookeeperConnection({
         return
       const projectId = settings.current.value.meta.id.current
       return {
-        ...projectPaneData(opening, projects.listFiles()),
+        ...projectPaneData(opening.project.value, projects.listFiles()),
         projectId: projectId === uuidNIL ? undefined : projectId,
       }
     })

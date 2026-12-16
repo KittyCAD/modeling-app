@@ -295,7 +295,7 @@ export function createProjectPaneFiles(
   }
 }
 
-function projectPaneData(
+export function projectPaneData(
   { contents, metadata, storage }: SessionProject,
   entries: ReturnType<ProjectSessionService['listFiles']>
 ): Project {
