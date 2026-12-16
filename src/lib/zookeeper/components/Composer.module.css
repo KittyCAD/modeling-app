@@ -64,13 +64,15 @@
   inline-size: min(16rem, calc(100cqi - 1.5rem));
 }
 
-.homeActions > div:not(.homeReasoning) button {
+.homeActions > div > button,
+.homeActions [data-testid="ml-ephant-attachments-button"] {
   width: 2rem;
   height: 2rem;
   border-radius: 0.375rem;
 }
 
-.homeActions > div:not(.homeReasoning) svg {
+.homeActions > div > button svg,
+.homeActions [data-testid="ml-ephant-attachments-button"] svg {
   width: 1rem;
   height: 1rem;
 }

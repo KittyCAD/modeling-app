@@ -1,4 +1,16 @@
+import { signal, type ReadonlySignal } from '@preact/signals-core'
+import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import type { ChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
+import type {
+  EditorAreaGroup,
+  Editor,
+} from '@src/lib/editors/registry/contract'
+import type { ZookeeperModel } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import { factory, provide, service } from 'plankton'
+import { observeService } from '@src/registry/inputs'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { revealArea } from '@src/lib/workspaces/layout'
 import { commandLauncherService } from '@src/lib/commands/launcher'
 
 export const composerLauncherService = service<{
@@ -6,13 +18,19 @@ export const composerLauncherService = service<{
 }>('zookeeper.composer-launcher')
 
 export const composerLauncher = factory({
-  create: () => {
+  dependencies: { tabs: observeService(workspaceTabsService) },
+  create: ({ tabs }) => {
+    let pendingFocus = false
     let current: (() => void) | undefined
     return {
       items: [
         provide(composerLauncherService, {
           attach(open) {
             current = open
+            if (pendingFocus) {
+              pendingFocus = false
+              open()
+            }
             return () => {
               if (current === open) current = undefined
             }
@@ -20,6 +38,22 @@ export const composerLauncher = factory({
         }),
         provide(commandLauncherService, {
           open() {
+            const active = tabs.current.peek()?.library.active.peek()
+            if (active && !active.arranging.peek()) {
+              const root = active.get()
+              const visible = revealArea(root, 'home.composer')
+              if (visible !== root) {
+                pendingFocus = true
+                active.set(visible)
+                requestAnimationFrame(() => {
+                  if (pendingFocus && current) {
+                    pendingFocus = false
+                    current()
+                  }
+                })
+                return true
+              }
+            }
             if (!current) return false
             current()
             return true
@@ -31,30 +65,100 @@ export const composerLauncher = factory({
 })
 
 type HomePrompt = { text: string; mode?: string; attachments: File[] }
-export const homeComposerPrompts = service<{
-  store(path: string, prompt: HomePrompt): () => void
-  take(path: string): HomePrompt | undefined
-}>('zookeeper.home-composer-prompts')
+export interface ChatView {
+  activeGroup: ReadonlySignal<EditorAreaGroup | undefined>
+  model?: ReadonlySignal<ZookeeperModel | undefined>
+  editor?: ReadonlySignal<Editor | undefined>
+}
+export interface ChatConnection {
+  opening: OpenProjectSession
+  account?: string
+  controller: ZookeeperSessionController
+  attach(view: ChatView): () => void
+  close(): void
+}
+type Selection = { project: ChatProject; conversationId: string | null }
 
+export function createComposerSessions() {
+  const pending = new Map<string, HomePrompt>()
+  const connections = signal<readonly ChatConnection[]>([])
+  const activeKey = signal<string>()
+  const selection = signal<Selection>()
+  const reasoning = signal<string>()
+
+  let lastSelection: Selection | undefined
+  return {
+    activeKey,
+    selection,
+    connections,
+    reasoning,
+    setReasoning(mode?: string) {
+      reasoning.value = mode
+    },
+    setActiveKey(key?: string) {
+      activeKey.value = key
+    },
+    select(project: ChatProject, conversationId?: string) {
+      selection.value = { project, conversationId: conversationId ?? null }
+    },
+    takeSelection(request: Selection | undefined) {
+      if (!request || request === lastSelection) return
+      lastSelection = request
+      return request.conversationId
+    },
+    acquire(
+      opening: OpenProjectSession,
+      account: string | undefined,
+      matches: (controller: ZookeeperSessionController) => boolean,
+      create: () => ChatConnection
+    ) {
+      const existing = connections
+        .peek()
+        .find(
+          (item) =>
+            item.opening === opening &&
+            item.account === account &&
+            matches(item.controller)
+        )
+      const entry = existing ?? create()
+      connections.value = [
+        entry,
+        ...connections.peek().filter((item) => item !== entry),
+      ]
+      return entry
+    },
+    remove(controller: ZookeeperSessionController) {
+      connections.value = connections
+        .peek()
+        .filter((item) => item.controller !== controller)
+    },
+    store(path: string, prompt: HomePrompt) {
+      pending.set(path, prompt)
+      return () => {
+        if (pending.get(path) === prompt) pending.delete(path)
+      }
+    },
+    take(path: string) {
+      const prompt = pending.get(path)
+      pending.delete(path)
+      return prompt
+    },
+    dispose(this: void) {
+      pending.clear()
+      for (const item of connections.peek()) item.close()
+    },
+  }
+}
+
+export const homeComposerPrompts = service<
+  ReturnType<typeof createComposerSessions>
+>('zookeeper.home-composer-prompts')
 export const homeComposerHandoff = factory({
   create: () => {
-    const pending = new Map<string, HomePrompt>()
+    const chats = createComposerSessions()
     return {
-      items: [
-        provide(homeComposerPrompts, {
-          store(path, prompt) {
-            pending.set(path, prompt)
-            return () => {
-              if (pending.get(path) === prompt) pending.delete(path)
-            }
-          },
-          take(path) {
-            const prompt = pending.get(path)
-            pending.delete(path)
-            return prompt
-          },
-        }),
-      ],
+      items: [provide(homeComposerPrompts, chats)],
+      dispose: chats.dispose,
     }
   },
 })

@@ -29,7 +29,8 @@ import {
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { reportRejection } from '@src/lib/trap'
 
-import { useEffect, useMemo, useState, Suspense } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useState, Suspense } from 'react'
+import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
 
 /** Show the captured project without legacy modeling providers. */
 export function ProjectView({
@@ -54,9 +55,19 @@ export function ProjectView({
   const active = selected.tabs ? selected.view : fallback
   const openFile = selected.tabs ? selected.openFile : undefined
   const model = active && inputs.modelingContexts.value?.value.get(active)
+  const homePreview = selected.workspace?.id === 'home.preview'
+  useLayoutEffect(() => {
+    if (!homePreview || !model?.preview) return
+    const preview = model.preview
+    preview.value = true
+    return () => {
+      model.selection.clear()
+      preview.value = false
+    }
+  }, [homePreview, model])
   const modelingStatus = modelingStatusBarItems(model)
   const activeChatView = useSignal<EditorAreaGroup>()
-  useEffect(() => {
+  useLayoutEffect(() => {
     activeChatView.value = active
   }, [active, activeChatView])
   const projects = inputs.projects.value
@@ -99,41 +110,47 @@ export function ProjectView({
       data-native-file-menu={nativeFileMenuCreated}
     >
       <ProjectHeaderSessionContext.Provider
-        value={{
-          session,
-          commands,
-          modelExportTarget: model?.modelExportTarget?.value,
-          machineApiEnabled:
-            settings.current.value.app.machineApi.currentSignal.value,
-        }}
+        value={
+          homePreview
+            ? undefined
+            : {
+                session,
+                commands,
+                modelExportTarget: model?.modelExportTarget?.value,
+                machineApiEnabled:
+                  settings.current.value.app.machineApi.currentSignal.value,
+              }
+        }
       >
         <WorkspaceSelectionContext.Provider value={selected}>
           <AppHeader items={inputs.header} appearance="project-shell" />
         </WorkspaceSelectionContext.Provider>
       </ProjectHeaderSessionContext.Provider>
-      <ProjectConversationProvider
-        opening={session}
-        inputs={inputs}
-        active={activeChatView}
-        tabId={selected.tabId}
-      >
-        <main
-          aria-label="Editor views"
-          className="isolate flex min-h-0 flex-1 flex-col"
+      <HomePreviewContext.Provider value={homePreview}>
+        <ProjectConversationProvider
+          opening={session}
+          inputs={inputs}
+          active={activeChatView}
+          tabId={selected.tabId}
         >
-          <ProjectLayout
-            key={selected.tabId}
-            opening={session}
-            areas={inputs.areas.value}
-            selected={selected}
-            projectLifetime={session.signal}
-            active={active}
-            editors={editors}
-            settings={settings}
-            files={Files}
-          />
-        </main>
-      </ProjectConversationProvider>
+          <main
+            aria-label="Editor views"
+            className="isolate flex min-h-0 flex-1 flex-col"
+          >
+            <ProjectLayout
+              key={selected.tabId}
+              opening={session}
+              areas={inputs.areas.value}
+              selected={selected}
+              projectLifetime={session.signal}
+              active={active}
+              editors={editors}
+              settings={settings}
+              files={Files}
+            />
+          </main>
+        </ProjectConversationProvider>
+      </HomePreviewContext.Provider>
       <ProjectStatusBar
         session={session}
         inputs={inputs}

@@ -1,15 +1,92 @@
-import { useSyncExternalStore, useState, type SetStateAction } from 'react'
+import {
+  batch,
+  computed,
+  signal,
+  type Signal,
+  type ReadonlySignal,
+} from '@preact/signals-core'
+import { isArray, isRecord } from '@src/lib/utils'
+import { conversationKey } from '@src/lib/zookeeper/registry/contract'
+import { useSyncExternalStore, useMemo, type SetStateAction } from 'react'
 
 type Attachment = { file: File; isPastedText: boolean }
-const drafts = new Map<string, ReturnType<typeof createDraft>>()
 
-function createDraft(key?: string) {
+interface FirstPrompt {
+  projectPath?: string
+  text: string
+  updatedAt: number
+}
+
+export function firstPromptKey(projectPath?: string) {
+  return conversationKey(projectPath ?? '')
+}
+
+function loadFirstPrompts(storageKey: string): FirstPrompt[] {
+  try {
+    const stored: unknown = JSON.parse(localStorage.getItem(storageKey) ?? '[]')
+    if (!isArray(stored)) return []
+    return stored.filter(
+      (entry): entry is FirstPrompt =>
+        isRecord(entry) &&
+        typeof entry.text === 'string' &&
+        entry.text.length > 0 &&
+        typeof entry.updatedAt === 'number' &&
+        (entry.projectPath === undefined ||
+          typeof entry.projectPath === 'string')
+    )
+  } catch {
+    return []
+  }
+}
+
+interface DraftStore {
+  userId?: string
+  prefix?: string
+  prompts: Signal<FirstPrompt[]>
+  drafts: Map<string, ReturnType<typeof createDraft>>
+}
+
+function newStore(userId?: string): DraftStore {
+  const prefix = userId ? 'zds.zookeeper.user.' + userId + '.' : undefined
+  return {
+    userId,
+    prefix,
+    prompts: signal(prefix ? loadFirstPrompts(prefix + 'firstPrompts') : []),
+    drafts: new Map(),
+  }
+}
+
+const current = signal(newStore())
+export const firstPrompts: ReadonlySignal<readonly FirstPrompt[]> = computed(
+  () => current.value.prompts.value
+)
+
+export function draftAccount() {
+  return current.peek().userId
+}
+
+export function setComposerDraftUser(userId?: string) {
+  if (draftAccount() !== userId) current.value = newStore(userId)
+}
+
+const subscribeStore = (notify: () => void) => current.subscribe(notify)
+const readStore = () => current.peek()
+
+function createDraft(store: DraftStore, conversation?: string) {
+  const { prefix, prompts } = store
+  const first = conversation ? firstPromptOwner(conversation) : undefined
+  const key =
+    prefix && conversation ? prefix + 'draft.' + conversation : undefined
   let text = ''
   let insertion: { prefix: string; suffix: string } | undefined
   let cursor: number | undefined
   let attachments: Attachment[] = []
   const listeners = new Set<() => void>()
-  if (key) {
+  if (first) {
+    text =
+      prompts.peek().find((entry) => entry.projectPath === first.projectPath)
+        ?.text ?? ''
+  } else if (key) {
     try {
       text = localStorage.getItem(key) ?? ''
     } catch {
@@ -17,6 +94,34 @@ function createDraft(key?: string) {
     }
   }
   function notify() {
+    // A pending send or transcript can finish after this account has signed out.
+    if (store !== current.peek()) return
+    if (first) {
+      const remaining = prompts
+        .peek()
+        .filter((entry) => entry.projectPath !== first.projectPath)
+      if (text || attachments.length)
+        remaining.unshift({
+          projectPath: first.projectPath,
+          text,
+          updatedAt: Date.now(),
+        })
+      prompts.value = remaining
+    }
+    try {
+      if (first && prefix) {
+        const storageKey = prefix + 'firstPrompts'
+        const saved = prompts.peek().filter((entry) => entry.text)
+        if (saved.length)
+          localStorage.setItem(storageKey, JSON.stringify(saved))
+        else localStorage.removeItem(storageKey)
+      } else if (key) {
+        if (text) localStorage.setItem(key, text)
+        else localStorage.removeItem(key)
+      }
+    } catch {
+      // The live draft remains usable even if storage is unavailable or full.
+    }
     for (const listener of listeners) listener()
   }
   return {
@@ -45,14 +150,6 @@ function createDraft(key?: string) {
     setText(this: void, next: SetStateAction<string>, position?: number) {
       cursor = position
       text = typeof next === 'function' ? next(text) : next
-      if (key) {
-        try {
-          if (text) localStorage.setItem(key, text)
-          else localStorage.removeItem(key)
-        } catch {
-          // The live draft remains usable even if the storage quota is full.
-        }
-      }
       notify()
     },
     setAttachments(this: void, next: SetStateAction<Attachment[]>) {
@@ -62,14 +159,45 @@ function createDraft(key?: string) {
   }
 }
 
-export function useComposerDraft(conversation?: string) {
-  const [local] = useState(() => createDraft())
-  let draft = local
-  if (conversation) {
-    const key = 'zds.zookeeper.draft.' + conversation
-    draft = drafts.get(key) ?? createDraft(key)
-    drafts.set(key, draft)
+function sharedDraft(conversation: string, store = current.peek()) {
+  const existing = store.drafts.get(conversation)
+  if (existing) return existing
+  const draft = createDraft(store, conversation)
+  store.drafts.set(conversation, draft)
+  return draft
+}
+
+function firstPromptOwner(key: string) {
+  if (!key.startsWith('["') || !key.endsWith(',null]')) return
+  const owner: unknown = JSON.parse(key)
+  if (isArray(owner) && typeof owner[0] === 'string') {
+    return { projectPath: owner[0] || undefined }
   }
+}
+
+export function moveFirstPrompt(
+  from: string | undefined,
+  to: string | undefined
+) {
+  if (from === to) return
+  const source = sharedDraft(firstPromptKey(from))
+  if (!source.text() && !source.attachments().length) return
+  const destination = sharedDraft(firstPromptKey(to))
+  batch(() => {
+    destination.setText(source.text())
+    destination.setAttachments(source.attachments())
+    source.setText('')
+    source.setAttachments([])
+  })
+}
+
+export function useComposerDraft(conversation?: string) {
+  const store = useSyncExternalStore(subscribeStore, readStore)
+  const draft = useMemo(
+    () =>
+      conversation ? sharedDraft(conversation, store) : createDraft(store),
+    [conversation, store]
+  )
   const text = useSyncExternalStore(draft.subscribe, draft.text)
   const attachments = useSyncExternalStore(draft.subscribe, draft.attachments)
   return { draft, text, attachments }

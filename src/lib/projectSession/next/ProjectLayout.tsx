@@ -108,6 +108,26 @@ export function ProjectLayout({
     (active && !available.some((a) => a.id === 'kcl.modeling')
       ? withFiles(area('code', 'file', 'editors.code'))
       : fallback)
+  useLayoutEffect(() => {
+    if (
+      arrangement?.definition.id !== 'home.preview' ||
+      arrangement.arranging.peek()
+    )
+      return
+    const root = arrangement.get()
+    if (leaves(root).some((item) => item.areaId === 'kcl.modeling')) {
+      const visible = revealArea(root, 'kcl.modeling')
+      if (visible !== root) arrangement.set(visible)
+    } else {
+      arrangement.set({
+        kind: 'split',
+        id: crypto.randomUUID(),
+        direction: 'horizontal',
+        sizes: [55, 45],
+        children: [root, area(crypto.randomUUID(), 'file', 'kcl.modeling')],
+      })
+    }
+  }, [arrangement, opening])
   const hasComposer = areas.some(
     (area) => area.id === 'ttc' && area.scope === 'project'
   )
@@ -153,7 +173,13 @@ export function ProjectLayout({
       <WorkspaceHost
         key={workspace?.id}
         layout={layout}
-        areas={areas}
+        areas={
+          workspace?.id === 'home.preview'
+            ? areas.filter((area) =>
+                ['ttc', 'zookeeper.recent', 'kcl.modeling'].includes(area.id)
+              )
+            : areas
+        }
         context={{
           scope: active ? 'file' : 'project',
           opening,

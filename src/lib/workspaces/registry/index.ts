@@ -28,7 +28,12 @@ import {
   appHeaderEndItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
-import { modeling, area, withFiles } from '@src/lib/workspaces/presets'
+import {
+  modeling,
+  area,
+  recentChats,
+  withFiles,
+} from '@src/lib/workspaces/presets'
 import { lazy, createElement, Suspense, useContext } from 'react'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
@@ -57,7 +62,33 @@ export const presets: WorkspaceCandidate[] = [
       label: 'Home',
       defaultScope: 'global',
       defaultVersion: 1,
-      layout: area('home.composer', 'global'),
+      layout: {
+        kind: 'split',
+        id: 'home-chat',
+        direction: 'horizontal',
+        sizes: [22, 78],
+        children: [recentChats, area('home.composer', 'global')],
+      },
+    },
+  },
+  {
+    priority: -1,
+    workspace: {
+      id: 'home.preview',
+      label: 'Home',
+      defaultScope: 'file',
+      defaultVersion: 1,
+      layout: {
+        kind: 'split',
+        id: 'home-preview',
+        direction: 'horizontal',
+        sizes: [20, 35, 45],
+        children: [
+          recentChats,
+          area('ttc', 'project'),
+          area('modeling-scene', 'file', 'kcl.modeling'),
+        ],
+      },
     },
   },
   {

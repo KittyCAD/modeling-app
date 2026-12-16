@@ -28,6 +28,7 @@ export interface ModelingSourceLocation {
 
 /** Resources lent to one behavior implementation; the view retains their lifetime. */
 export interface ModelingBehaviorContext {
+  preview?: ReadonlySignal<boolean>
   editor: Editor
   view: EditorAreaGroup
   sourceRunning: ReadonlySignal<boolean>

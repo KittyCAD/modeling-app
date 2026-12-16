@@ -63,48 +63,50 @@ export function MachineModelingView({
         cameraControls={settings.modeling.mouseControls.current}
         enableTouchControls={settings.modeling.enableTouchControls.current}
       />
-      <div className="toolbar-container pointer-events-none absolute inset-x-0 top-0 z-[19]">
-        <ModelingMachineToolbar
-          state={modelingSnapshot}
-          context={modelingSnapshot.context}
-          actor={owner.actor}
-          send={(event) => owner.actor.send(event)}
-          isExecuting={
-            owner.model.isExecutingSignal.value || context.sourceRunning.value
-          }
-          disableModelingForUnrenderedChanges={context.editor.readOnly.value}
-          overallState={NetworkHealthState.Ok}
-          immediateState={{
-            type: EngineConnectionStateType.ConnectionEstablished,
-          }}
-          isStreamReady={owner.scene.isConnected()}
-          isStreamAcceptingInput={owner.scene.isConnected()}
-          host={{
-            toolbarConfig: owner.toolbarConfig,
-            registeredCommands: owner.commandDefinitions.value,
-            activeDialogCommandKey: dialogOpen
-              ? commandKey(current)
-              : undefined,
-            keymapTree: owner.keymapTree.value,
-            keymapScopes: owner.keymapScopes.value,
-            platform,
-            wasmInstance: modelingSnapshot.context.wasmInstance,
-            ast: owner.model.ast,
-            artifactGraph: owner.model.artifactGraph,
-            editorHasFocus: false,
-            execute: {
-              run: context.render,
-              keystrokes: findKeymapItemForCommand(
-                owner.keymapTree.value,
-                KCL_RENDER_COMMAND,
-                [KCL_RENDER_SCOPE],
-                owner.keymapScopes.value
-              )?.keystrokes,
-            },
-            toasts: toolbarToastsSignal.value,
-          }}
-        />
-      </div>
+      {!context.preview?.value && (
+        <div className="toolbar-container pointer-events-none absolute inset-x-0 top-0 z-[19]">
+          <ModelingMachineToolbar
+            state={modelingSnapshot}
+            context={modelingSnapshot.context}
+            actor={owner.actor}
+            send={(event) => owner.actor.send(event)}
+            isExecuting={
+              owner.model.isExecutingSignal.value || context.sourceRunning.value
+            }
+            disableModelingForUnrenderedChanges={context.editor.readOnly.value}
+            overallState={NetworkHealthState.Ok}
+            immediateState={{
+              type: EngineConnectionStateType.ConnectionEstablished,
+            }}
+            isStreamReady={owner.scene.isConnected()}
+            isStreamAcceptingInput={owner.scene.isConnected()}
+            host={{
+              toolbarConfig: owner.toolbarConfig,
+              registeredCommands: owner.commandDefinitions.value,
+              activeDialogCommandKey: dialogOpen
+                ? commandKey(current)
+                : undefined,
+              keymapTree: owner.keymapTree.value,
+              keymapScopes: owner.keymapScopes.value,
+              platform,
+              wasmInstance: modelingSnapshot.context.wasmInstance,
+              ast: owner.model.ast,
+              artifactGraph: owner.model.artifactGraph,
+              editorHasFocus: false,
+              execute: {
+                run: context.render,
+                keystrokes: findKeymapItemForCommand(
+                  owner.keymapTree.value,
+                  KCL_RENDER_COMMAND,
+                  [KCL_RENDER_SCOPE],
+                  owner.keymapScopes.value
+                )?.keystrokes,
+              },
+              toasts: toolbarToastsSignal.value,
+            }}
+          />
+        </div>
+      )}
       {dialogOpen && (
         <div
           ref={container}

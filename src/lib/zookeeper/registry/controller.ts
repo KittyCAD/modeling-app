@@ -102,6 +102,7 @@ export interface LegacyZookeeperSessionControllerDependencies {
 }
 
 interface ProjectHost {
+  isDetached?: () => boolean
   identity: () => object | undefined
   project: () => Project | undefined
   activeEditor: () => ZookeeperSessionEditor | null | undefined
@@ -116,6 +117,8 @@ export type ZookeeperSessionControllerDependencies =
       'kclManager' | 'project' | 'session' | 'background'
     > & {
       background?: never
+      /** Omit to resume the latest chat, use null for a new chat. */
+      initialConversationId?: string | null
       clientCommands?: ClientCommandTransport
       projectHost: ProjectHost
       session: Pick<ProjectSessionService, 'refreshProject'>
@@ -204,6 +207,22 @@ export interface ZookeeperSessionController {
   ): void
   steer(id: string): void
   updateAuthToken(apiToken: string): void
+}
+
+/** A socket may already have an ID while the first prompt is still a draft. */
+export function hasStartedConversation(controller: ZookeeperSessionController) {
+  if (controller.queue?.value.length) return true
+  const snapshot = controller.actor.getSnapshot().context
+  const id = controller.currentConversationId?.value ?? snapshot.conversationId
+  if (!id) return false
+  const details = controller.conversationDetails?.value.get(id)
+  if (details) return !!details.exchangeCount || details.status === 'working'
+  // A selected chat is already bound to its project while replay is loading.
+  return (
+    !snapshot.conversation ||
+    !!snapshot.conversation.exchanges.length ||
+    snapshot.awaitingResponse
+  )
 }
 
 type ZookeeperSnapshot = SnapshotFrom<ZookeeperManagerActor>
@@ -348,7 +367,7 @@ class SessionController implements ZookeeperSessionController {
     this.projectId = deps.projectId
     this.projectPath = deps.projectReference.path
     this.projectReference = deps.projectReference
-    if (deps.background) {
+    if (deps.background || 'projectHost' in deps) {
       const project = deps.projectReference
       this.lastReadyProjectContext = {
         project,
@@ -358,7 +377,7 @@ class SessionController implements ZookeeperSessionController {
           children: null,
         },
         path: project.default_file,
-        editor: deps.kclManager,
+        editor: 'projectHost' in deps ? undefined : deps.kclManager,
         fileNames: {},
       }
     }
@@ -405,7 +424,8 @@ class SessionController implements ZookeeperSessionController {
           : this.editor
       if (model !== this.editor)
         void untracked(() => this.rebindEditor(model)).catch(reportRejection)
-      if (project && this.editor) {
+      if (scoped) this.lastReadyProjectContext = scoped
+      else if (project && this.editor) {
         this.lastReadyProjectContext = projectContextFor(project, this.editor)
       }
 
@@ -452,13 +472,19 @@ class SessionController implements ZookeeperSessionController {
         )
       },
       isBackground: () =>
-        !('projectHost' in deps) && this.getReadyZdsProject() === undefined,
+        'projectHost' in deps
+          ? !!deps.projectHost.isDetached?.()
+          : this.getReadyZdsProject() === undefined,
       isSessionCurrent: () => this.active,
       kclManager: this.editor,
       session: deps.session,
       projectOperations: deps.projectOperations,
       onProjectFilesChanged: () => this.thumbnailRender?.abort(),
       onDetachedThumbnailNeeded: () => {
+        if ('projectHost' in deps) {
+          void deps.session.refreshProject().catch(reportRejection)
+          return
+        }
         this.thumbnailEditPending = true
       },
       onQueueIdle: () => {
@@ -1111,6 +1137,10 @@ class SessionController implements ZookeeperSessionController {
     if ('projectHost' in this.deps) {
       const shell = this.shellContext()
       if (shell) return { ...shell, live: undefined, shell: true }
+      // A prior turn may have edited the saved file while this chat was
+      // in the background. Use the original file, but reread its contents.
+      if (fallback && this.deps.projectHost.isDetached?.())
+        return { ...fallback, live: undefined, shell: false }
       return
     }
     const live = this.getReadyZdsProject()
@@ -1162,6 +1192,10 @@ class SessionController implements ZookeeperSessionController {
         ? (kclManager.modelingState?.context.selectionRanges ?? null)
         : null
     const isValidContext = () => {
+      // A retained background chat can finish collecting the inputs captured
+      // for its own project, without borrowing the newly active editor.
+      if ('projectHost' in this.deps && this.deps.projectHost.isDetached?.())
+        return project.path === this.projectPath
       if (context.shell) {
         const current = this.shellContext()
         return (
@@ -1277,7 +1311,8 @@ class SessionController implements ZookeeperSessionController {
       setupFailed,
       abruptlyClosed,
     } = snapshot.context
-    this.currentConversationIdSignal.value = id
+    this.currentConversationIdSignal.value =
+      id ?? ('projectHost' in this.deps ? this.savedConversationId : undefined)
     const pending = this.pendingTurn.peek()
     if (pending) {
       const sending = snapshot.matches({
@@ -1535,6 +1570,12 @@ class SessionController implements ZookeeperSessionController {
   private saveConversationId(snapshot: ZookeeperSnapshot) {
     const projectId = this.projectId
     const conversationId = snapshot.context.conversationId
+    // The server allocates an ID on connect, even for a never-sent first draft.
+    if (
+      'projectHost' in this.deps &&
+      !snapshot.context.conversation?.exchanges.length
+    )
+      return
     if (
       this.isClearingChatSignal.peek() ||
       projectId === undefined ||
@@ -1575,7 +1616,9 @@ class SessionController implements ZookeeperSessionController {
   private loadConversationId() {
     const projectId = this.projectId
     this.lookupLoaded = false
-    this.savedConversationId = undefined
+    const initial =
+      'projectHost' in this.deps ? this.deps.initialConversationId : undefined
+    this.savedConversationId = initial ?? undefined
     this.lastSavedConversationId =
       this.actor.getSnapshot().context.conversationId
 
@@ -1584,7 +1627,12 @@ class SessionController implements ZookeeperSessionController {
         return
       }
       this.lookupLoaded = true
-      this.savedConversationId = conversationId
+      this.savedConversationId =
+        initial === undefined ? conversationId : (initial ?? undefined)
+      if ('projectHost' in this.deps)
+        this.currentConversationIdSignal.value =
+          this.actor.getSnapshot().context.conversationId ??
+          this.savedConversationId
       if (this.reconnectAfterLookup) {
         this.reconnect()
         return

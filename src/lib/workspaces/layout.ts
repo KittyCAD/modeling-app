@@ -36,7 +36,11 @@ const area = Schema.Struct({
   areaId: id,
   scope: Schema.Literal('global', 'project', 'file'),
 })
-const leaf = Schema.Struct({ ...area.fields, collapsed: Schema.Boolean })
+const leaf = Schema.Struct({
+  ...area.fields,
+  collapsed: Schema.Boolean,
+  autoCollapse: Schema.optional(Schema.Boolean),
+})
 export type LayoutLeaf = typeof leaf.Type
 /** Weights stay paired with every child, including collapsed Areas. */
 export type Layout =
