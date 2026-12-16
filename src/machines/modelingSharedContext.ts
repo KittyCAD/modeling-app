@@ -47,7 +47,6 @@ export const dummyInitSketchGraphDelta: SceneGraphDelta = Object.freeze({
 /** Mutable selection, visibility, overlays, and sketch data belong to one actor. */
 export function createModelingMachineInternalContext(): ModelingMachineInternalContext {
   return {
-    currentTool: 'none',
     showNonVisualConstraints: false,
     toastId: null,
     selection: [],
@@ -61,8 +60,6 @@ export function createModelingMachineInternalContext(): ModelingMachineInternalC
     sketchEnginePathId: '',
     moveDescs: [],
     mouseState: { type: 'idle' },
-    segmentOverlays: {},
-    segmentHoverMap: {},
     store: {},
     defaultPlaneVisibility: {
       xy: true,

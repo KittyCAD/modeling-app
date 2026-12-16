@@ -53,7 +53,7 @@ describe('keybinding rows', () => {
     expect(
       findKeybindingConflict(row ? [row] : [], {
         keystrokes: ['mod+r'],
-        when: ['mode-sketching'],
+        when: ['mode-sketch-solve'],
       })
     ).toBeUndefined()
     expect(

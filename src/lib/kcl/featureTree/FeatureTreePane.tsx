@@ -416,15 +416,13 @@ export function FeatureTreeContents({
               Updating feature tree...
             </div>
           )}
-          {!modelingState.matches('Sketch') && (
-            <DefaultPlanes
-              systemDeps={systemDeps}
-              state={modelingState}
-              send={modelingSend}
-              openModeling={rowHost.openModeling}
-              disabled={disablePlanes}
-            />
-          )}
+          <DefaultPlanes
+            systemDeps={systemDeps}
+            state={modelingState}
+            send={modelingSend}
+            openModeling={rowHost.openModeling}
+            disabled={disablePlanes}
+          />
           {hasUnrenderedChanges && !hasParseErrors && (
             <div className="text-sm bg-2 text-2 py-2 px-2 rounded flex flex-col gap-2 flex-none mb-2 border b-4">
               <p className="font-medium">Feature tree actions are disabled.</p>
