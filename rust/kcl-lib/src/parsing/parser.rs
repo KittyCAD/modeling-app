@@ -3038,7 +3038,13 @@ fn declaration(i: &mut TokenSlice) -> ModalResult<BoxNode<VariableDeclaration>> 
 
             val
         } else {
-            equals(i)?;
+            equals(i).map_err(|err| match i.first() {
+                Some(token) if decl_token.is_some() => ErrMode::Cut(
+                    CompilationIssue::fatal(token.as_source_range(), format!("Expected `=` after `{}`", id.name))
+                        .into(),
+                ),
+                _ => err,
+            })?;
             ignore_whitespace(i);
 
             let val = expression
@@ -7002,6 +7008,15 @@ e
         "#;
         let (_, errs) = assert_no_err(code);
         assert!(errs[0].message.contains("Define a function with `fn name()` instead") && errs[0].suggestion.is_some());
+    }
+
+    #[test]
+    fn test_missing_equals_after_declaration_name() {
+        assert_single_fatal("let x\n()", "Expected `=` after `x`", 6, 7);
+        assert_single_fatal("const width 42", "Expected `=` after `width`", 12, 14);
+        assert_single_fatal("x = 1\nvar y x", "Expected `=` after `y`", 12, 13);
+        assert_no_fatal("let x\n= 4");
+        assert_no_err("fn f() { return 1 }\nf()\nx = f()");
     }
 
     #[test]

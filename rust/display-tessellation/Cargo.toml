@@ -5,12 +5,12 @@ edition = "2024"
 publish = false
 
 [lib]
-crate-type = ["cdylib", "rlib"]
+crate-type = ["cdylib"]
 
 [dependencies]
-serde = { workspace = true, features = ["derive"] }
 earcutr = "0.4.3"
-libm = "0.2.16"
+libm.workspace = true
+serde.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 serde_json.workspace = true

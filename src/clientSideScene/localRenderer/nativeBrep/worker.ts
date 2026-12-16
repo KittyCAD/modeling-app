@@ -2,6 +2,7 @@ import type {
   NativeBrepSceneSnapshot,
   NativeBrepSnapshot,
 } from '@src/clientSideScene/localRenderer/nativeBrep/snapshot'
+import { readRhinoPreview } from '@src/clientSideScene/localRenderer/nativeBrep/readRhinoPreview'
 import init, {
   tessellate_snapshot,
 } from '@rust/display-tessellation/pkg/display_tessellation.js'
@@ -11,45 +12,6 @@ import {
   type TessellationRequest,
   type TessellationResponse,
 } from '@src/clientSideScene/localRenderer/nativeBrep/protocol'
-import { Decompress } from 'fzstd'
-
-type RhinoReader = { readPreview(bytes: Uint8Array): string | Error }
-let rhinoReader: Promise<RhinoReader> | undefined
-
-async function readRhinoPreview(bytes: Uint8Array): Promise<string | Error> {
-  if (
-    bytes.length >= 4 &&
-    new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(
-      0,
-      true
-    ) === 0xfd2fb528
-  ) {
-    const chunks: Uint8Array[] = []
-    let length = 0
-    const decoder = new Decompress((chunk) => {
-      length += chunk.byteLength
-      if (length > MAX_PREVIEW_BYTES) {
-        // eslint-disable-next-line suggest-no-throw/suggest-no-throw -- Stop the streaming decoder before it expands more output.
-        throw new Error('Snapshot exceeds preview size limit')
-      }
-      chunks.push(chunk)
-    })
-    decoder.push(bytes, true)
-    bytes = new Uint8Array(length)
-    let offset = 0
-    for (const chunk of chunks) {
-      bytes.set(chunk, offset)
-      offset += chunk.byteLength
-    }
-  }
-
-  const readerUrl = new URL('/preview-rhino/reader.mjs', import.meta.url).href
-  rhinoReader ??= import(/* @vite-ignore */ readerUrl).then(
-    ({ default: initialize }) => initialize()
-  )
-  const reader = await rhinoReader
-  return reader.readPreview(bytes)
-}
 
 const initialized = init({ module_or_path: wasmUrl }).then(
   () => undefined,
@@ -61,16 +23,42 @@ type BodyMesh = {
   positions: Float32Array
   normals: Float32Array
   faceCount: number
-  coarse: boolean
 }
 const bodyCache = new Map<string, BodyMesh>()
-const cacheLimit = 32 * 1024 * 1024
+const maxSceneTriangles = 200_000
+const bodyCacheLimit = 32 * 1024 * 1024
+const lastPreviewLimit = 32 * 1024 * 1024
 let cacheBytes = 0
+let lastPreview:
+  | {
+      snapshot: Uint8Array
+      refinement: number
+      response: Extract<TessellationResponse, BodyMesh>
+    }
+  | undefined
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.byteLength !== b.byteLength) return false
+  let offset = 0
+  if (a.byteOffset % 4 === 0 && b.byteOffset % 4 === 0) {
+    const count = Math.floor(a.byteLength / 4)
+    const left = new Uint32Array(a.buffer, a.byteOffset, count)
+    const right = new Uint32Array(b.buffer, b.byteOffset, count)
+    for (let i = 0; i < count; i++) {
+      if (left[i] !== right[i]) return false
+    }
+    offset = count * 4
+  }
+  for (; offset < a.byteLength; offset++) {
+    if (a[offset] !== b[offset]) return false
+  }
+  return true
+}
 
 function cacheBody(key: string, mesh: BodyMesh) {
   const bytes =
     key.length * 2 + mesh.positions.byteLength + mesh.normals.byteLength
-  if (bytes > cacheLimit) return
+  if (bytes > bodyCacheLimit) return
   const previous = bodyCache.get(key)
   if (previous)
     cacheBytes -=
@@ -80,7 +68,7 @@ function cacheBody(key: string, mesh: BodyMesh) {
   bodyCache.delete(key)
   bodyCache.set(key, mesh)
   cacheBytes += bytes
-  while (cacheBytes > cacheLimit) {
+  while (cacheBytes > bodyCacheLimit) {
     const oldest = bodyCache.entries().next().value
     if (!oldest) break
     const [key, mesh] = oldest
@@ -107,10 +95,9 @@ async function drain() {
       latest = undefined
       return
     }
-    requests: while (latest) {
+    while (latest) {
       const request = latest
       latest = undefined
-      let mesh: ReturnType<typeof tessellate_snapshot> | undefined
       try {
         if (request.snapshot.length > MAX_PREVIEW_BYTES) {
           self.postMessage({
@@ -119,6 +106,21 @@ async function drain() {
           })
           continue
         }
+        const binarySnapshot =
+          typeof request.snapshot !== 'string' &&
+          request.snapshot.buffer instanceof ArrayBuffer
+            ? request.snapshot
+            : undefined
+        if (
+          binarySnapshot &&
+          lastPreview &&
+          lastPreview.refinement === request.refinement &&
+          sameBytes(binarySnapshot, lastPreview.snapshot)
+        ) {
+          self.postMessage({ ...lastPreview.response, id: request.id })
+          continue
+        }
+        lastPreview = undefined
         const snapshot =
           typeof request.snapshot === 'string'
             ? request.snapshot
@@ -148,16 +150,6 @@ async function drain() {
           })
           continue
         }
-        if (input.errors?.length) {
-          if (!input.bodies?.length) {
-            self.postMessage({ id: request.id, error: input.errors.join('; ') })
-            continue
-          }
-          console.warn(
-            '[Native B-rep preview] Skipped bodies',
-            JSON.stringify(input.errors)
-          )
-        }
         const snapshots = input.bodies
           ? input.bodies.map((body) =>
               JSON.stringify({
@@ -165,9 +157,9 @@ async function drain() {
                 brep: body.brep,
               } satisfies NativeBrepSnapshot)
             )
-          : [String(request.snapshot)]
+          : [snapshot]
         const keys = snapshots.map(
-          (snapshot) => `${request.refinement}:${snapshot}`
+          (snapshot) => `${request.refinement}:${snapshots.length}:${snapshot}`
         )
         const currentKeys = new Set(keys)
         for (const [key, mesh] of bodyCache) {
@@ -177,71 +169,52 @@ async function drain() {
             key.length * 2 + mesh.positions.byteLength + mesh.normals.byteLength
         }
         const chunks: BodyMesh[] = []
+        const bodyErrors = [...(input.errors ?? [])]
+        const skipBody = (index: number, message: string) => {
+          const id = input.bodies?.[index]?.id
+          bodyErrors.push(id ? `${id}: ${message}` : message)
+        }
         let length = 0
-        const tessellateBody = (index: number, coarse: boolean): BodyMesh => {
+        const tessellateBody = (snapshot: string): BodyMesh => {
+          const mesh = tessellate_snapshot(
+            snapshot,
+            request.refinement,
+            snapshots.length,
+            maxSceneTriangles
+          )
           try {
-            mesh = tessellate_snapshot(
-              snapshots[index],
-              request.refinement,
-              coarse ? 0 : Math.floor(150_000 / Math.max(1, snapshots.length)),
-              coarse ? 2 : 5,
-              coarse ? 16 : 32,
-              coarse
-                ? undefined
-                : Math.floor(200_000 / Math.max(1, snapshots.length))
-            )
             return {
               positions: mesh.positions(),
               normals: mesh.normals(),
-              faceCount: (JSON.parse(mesh.faces()) as unknown[]).length,
-              coarse,
+              faceCount: mesh.face_count(),
             }
           } finally {
-            mesh?.free()
-            mesh = undefined
+            mesh.free()
           }
         }
         for (let i = 0; i < snapshots.length; i++) {
-          let chunk = bodyCache.get(keys[i])
-          if (!chunk) {
-            try {
-              chunk = tessellateBody(i, false)
-            } catch (error) {
-              if (!String(error).toLowerCase().includes('triangle budget')) {
-                self.postMessage({
-                  id: request.id,
-                  error: error instanceof Error ? error.message : String(error),
-                })
-                continue requests
-              }
-              chunk = tessellateBody(i, true)
+          try {
+            const chunk = bodyCache.get(keys[i]) ?? tessellateBody(snapshots[i])
+            if (length + chunk.positions.length > maxSceneTriangles * 9) {
+              skipBody(i, 'Scene preview triangle budget exceeded')
+              continue
             }
+            chunks.push(chunk)
+            cacheBody(keys[i], chunk)
+            length += chunk.positions.length
+          } catch (error) {
+            skipBody(i, error instanceof Error ? error.message : String(error))
           }
-          chunks.push(chunk)
-          cacheBody(keys[i], chunk)
-          length += chunk.positions.length
-          while (length > 200_000 * 9) {
-            let largest = -1
-            for (let j = 0; j < chunks.length; j++) {
-              if (
-                !chunks[j].coarse &&
-                (largest === -1 ||
-                  chunks[j].positions.length > chunks[largest].positions.length)
-              )
-                largest = j
-            }
-            if (largest === -1) {
-              self.postMessage({
-                id: request.id,
-                error: 'Scene preview triangle budget exceeded',
-              })
-              continue requests
-            }
-            const coarse = tessellateBody(largest, true)
-            length += coarse.positions.length - chunks[largest].positions.length
-            chunks[largest] = coarse
-            cacheBody(keys[largest], coarse)
+        }
+        if (bodyErrors.length > 0) {
+          if (chunks.length === 0) {
+            self.postMessage({ id: request.id, error: bodyErrors.join('; ') })
+            continue
           }
+          console.warn(
+            '[Native B-rep preview] Skipped bodies',
+            JSON.stringify(bodyErrors)
+          )
         }
         const positions = new Float32Array(length)
         const normals = new Float32Array(length)
@@ -262,23 +235,38 @@ async function drain() {
             }
           }
         }
-        const response: TessellationResponse = {
+        const response = {
           id: request.id,
           positions,
           normals,
           faceCount,
+          ...(bodyErrors.length > 0 ? { omittedBodies: bodyErrors } : {}),
         }
-        self.postMessage(response, {
-          transfer: [positions.buffer, normals.buffer],
-        })
+        const previewBytes =
+          (binarySnapshot?.byteLength ?? 0) +
+          positions.byteLength +
+          normals.byteLength
+        if (binarySnapshot && previewBytes <= lastPreviewLimit) {
+          lastPreview = {
+            snapshot:
+              binarySnapshot.buffer.byteLength === binarySnapshot.byteLength
+                ? binarySnapshot
+                : binarySnapshot.slice(),
+            refinement: request.refinement,
+            response,
+          }
+          self.postMessage(response)
+        } else {
+          self.postMessage(response, {
+            transfer: [positions.buffer, normals.buffer],
+          })
+        }
       } catch (error) {
         const response: TessellationResponse = {
           id: request.id,
           error: error instanceof Error ? error.message : String(error),
         }
         self.postMessage(response)
-      } finally {
-        mesh?.free()
       }
     }
   } catch (error) {

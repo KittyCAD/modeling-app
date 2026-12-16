@@ -937,7 +937,7 @@ describe('ConnectionManager', () => {
     }
   })
 
-  it('waits for a batch preview before allowing WASM execution to continue', async () => {
+  it('continues WASM execution while a batch preview is outstanding', async () => {
     const manager = createConnectionManager()
     manager.connection = {} as Connection
     const finish = manager.trackExecution()
@@ -969,11 +969,13 @@ describe('ConnectionManager', () => {
     await vi.waitFor(() =>
       expect(manager.executionBatchPreview).toHaveBeenCalledTimes(1)
     )
-    expect(resumed).toBe(false)
-    capture.resolve(undefined)
-    await result
-    expect(resumed).toBe(true)
-    finish()
+    try {
+      expect(resumed).toBe(true)
+    } finally {
+      capture.resolve(undefined)
+      await result
+      finish()
+    }
   })
 
   it.each(['begin_execution', 'end_execution', 'export'])(

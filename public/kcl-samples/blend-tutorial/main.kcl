@@ -2,7 +2,7 @@
 // Shows how to create a blend surface and use it for trim operations.
 // Categories: Science & Education
 
-@settings(kclVersion = 2.0)
+@settings(kclVersion = 3.0)
 
 tiltValue = 30
 
