@@ -22,10 +22,7 @@ export type ActivationTarget =
 export function isSketchSessionOpen(
   state: StateFrom<typeof modelingMachine> | null | undefined
 ): boolean {
-  return (
-    state?.matches('Sketch') === true ||
-    state?.matches('sketchSolveMode') === true
-  )
+  return state?.matches('sketchSolveMode') === true
 }
 
 type DeclaredViewIdentity = {

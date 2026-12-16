@@ -488,7 +488,7 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
     expect(s.applyEdits.mock.calls[0][1][0].contents).toBe('edit-2')
   })
 
-  it.each(['Sketch', 'sketchSolveMode', 'idle'])(
+  it.each(['sketchSolveMode', 'idle'])(
     'reloads the model explicitly after completing edits in %s',
     async (mode) => {
       const s = setup()
@@ -501,7 +501,7 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
         )
       else
         expect(s.editor.scheduleCurrentCodeExecution).toHaveBeenCalledWith(
-          mode !== 'Sketch',
+          true,
           { updateThumbnail: true }
         )
     }

@@ -1,7 +1,6 @@
 import { Dialog } from '@headlessui/react'
 import type { MlCopilotFile } from '@kittycad/lib'
 import { ActionIcon } from '@src/components/ActionIcon'
-import { MAX_TEXT_FILE_BYTES } from '@src/lib/constants'
 import { isImageMimetype } from '@src/lib/mimeTypes'
 import { ZookeeperAttachmentImage } from '@src/lib/zookeeper/components/ZookeeperAttachmentImage'
 import { decodeTextFile } from '@src/lib/textFiles'
@@ -123,6 +122,8 @@ export function ZookeeperAttachment({
   )
 }
 
+const MAX_TEXT_PREVIEW_BYTES = 1024 * 1024
+
 function AttachmentContents({
   file,
   isImage,
@@ -132,7 +133,8 @@ function AttachmentContents({
 }) {
   const textTooLarge =
     !isImage &&
-    (file instanceof File ? file.size : file.data.length) > MAX_TEXT_FILE_BYTES
+    (file instanceof File ? file.size : file.data.length) >
+      MAX_TEXT_PREVIEW_BYTES
   const [preview, setPreview] = useState<{
     file: AttachmentFile
     content?: string
