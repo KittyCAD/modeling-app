@@ -5,12 +5,12 @@ use nalgebra::Matrix2;
 use nalgebra::Quaternion;
 use nalgebra::UnitQuaternion;
 use nalgebra::Vector2;
+use nalgebra::Vector3;
 use serde::Deserialize;
 
 use crate::KittyCadExtras;
 use crate::LINE_WIDTH;
 use crate::LineCap;
-use crate::Vec3;
 use crate::ViewProjection;
 use crate::WORLD_SCALE;
 use crate::draw_line;
@@ -27,15 +27,15 @@ const CIRCLE_COLOR: Rgba<u8> = Rgba([211, 211, 211, 255]);
 #[derive(Deserialize)]
 struct AnchorExtension {
     id: uuid::Uuid,
-    origin: Vec3,
-    rotation: Quaternion<f32>,
+    origin: Vector3<f64>,
+    rotation: Quaternion<f64>,
 }
 
 #[derive(Deserialize)]
 #[serde(try_from = "AnchorExtension")]
 pub(super) struct Anchor {
-    world_origin: Vec3,
-    rotation: UnitQuaternion<f32>,
+    world_origin: Vector3<f64>,
+    rotation: UnitQuaternion<f64>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -59,18 +59,18 @@ impl TryFrom<AnchorExtension> for Anchor {
 
     fn try_from(extension: AnchorExtension) -> Result<Self, Self::Error> {
         let AnchorExtension { id, origin, rotation } = extension;
-        let world_origin = origin * WORLD_SCALE;
+        let world_origin = origin * f64::from(WORLD_SCALE);
         if !world_origin.iter().all(|coordinate| coordinate.is_finite()) {
             return Err(InvalidAnchor::Origin(id));
         }
-        let rotation = rotation.cast::<f64>();
-        let norm = rotation.norm();
-        if !norm.is_finite() || norm == 0.0 {
+        // Scale before normalization so squaring finite components cannot overflow or underflow.
+        let scale = rotation.coords.amax();
+        if scale == 0.0 || !rotation.coords.iter().all(|component| component.is_finite()) {
             return Err(InvalidAnchor::Rotation(id));
         }
         Ok(Self {
             world_origin,
-            rotation: UnitQuaternion::new_unchecked((rotation / norm).cast()),
+            rotation: UnitQuaternion::new_normalize(rotation / scale),
         })
     }
 }
@@ -90,7 +90,7 @@ impl Anchor {
             .collect()
     }
 
-    pub(super) fn world_origin(&self) -> Vec3 {
+    pub(super) fn world_origin(&self) -> Vector3<f64> {
         self.world_origin
     }
 }
@@ -99,17 +99,17 @@ pub(super) fn draw_anchors(image: &mut RgbaImage, anchors: &[Anchor], view: View
     let axis_length = AXIS_LENGTH * view.width.min(view.height) as f32;
     let mut anchors: Vec<_> = anchors
         .iter()
-        .map(|anchor| (view.project(anchor.world_origin), anchor))
+        .map(|anchor| (view.project(anchor.world_origin.cast()), anchor))
         .collect();
     anchors.sort_by(|(a, _), (b, _)| b.depth.total_cmp(&a.depth));
 
     for (origin, anchor) in anchors {
         let center = Vector2::new(origin.x, origin.y);
-        let project_offset = |local: Vec3| {
-            let direction = anchor.rotation * local;
+        let project_offset = |local: Vector3<f64>| {
+            let direction = (anchor.rotation * local).cast::<f32>();
             Vector2::new(direction.dot(&view.right), -direction.dot(&view.up)) * axis_length
         };
-        let [x, y, z] = [Vec3::x(), Vec3::y(), Vec3::z()].map(project_offset);
+        let [x, y, z] = [Vector3::x(), Vector3::y(), Vector3::z()].map(project_offset);
         fill_planar_circle(image, center, Matrix2::from_columns(&[x, y]) * CIRCLE_RADIUS);
         for (axis, color) in [(x, X_COLOR), (y, Y_COLOR), (z, Z_COLOR)] {
             let length = axis.norm();
@@ -150,6 +150,7 @@ fn fill_planar_circle(image: &mut RgbaImage, center: Vector2<f32>, screen_from_c
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Vec3;
 
     #[test]
     fn reads_single_anchor_before_anchor_list() {
@@ -187,15 +188,27 @@ mod tests {
         }))
         .unwrap();
 
-        assert_eq!(anchor.world_origin, Vec3::new(1000.0, 2000.0, 3000.0));
-        assert!((anchor.rotation * Vec3::x() - Vec3::y()).norm() < 1.0e-6);
+        assert_eq!(anchor.world_origin, Vector3::new(1000.0, 2000.0, 3000.0));
+        assert!((anchor.rotation * Vector3::x() - Vector3::y()).norm() < 1.0e-6);
+    }
+
+    #[test]
+    fn preserves_double_precision_rotation_components() {
+        let anchor: Anchor = serde_json::from_value(serde_json::json!({
+            "id": uuid::Uuid::nil(),
+            "origin": [0, 0, 0],
+            "rotation": [1.0000000001, 0, 0, 1],
+        }))
+        .unwrap();
+        let rotation = anchor.rotation.quaternion();
+        assert!((rotation.i / rotation.w - 1.0000000001).abs() < 1e-14);
     }
 
     #[test]
     fn rejects_origin_that_overflows_world_coordinates() {
         let anchor = serde_json::from_value::<Anchor>(serde_json::json!({
             "id": uuid::Uuid::nil(),
-            "origin": [f32::MAX, 0.0, 0.0],
+            "origin": [f64::MAX, 0.0, 0.0],
             "rotation": [0.0, 0.0, 0.0, 1.0],
         }));
         assert!(anchor.is_err());
@@ -224,7 +237,7 @@ mod tests {
             height: 1000,
         };
         let anchor = Anchor {
-            world_origin: Vec3::zeros(),
+            world_origin: Vector3::zeros(),
             rotation: UnitQuaternion::identity(),
         };
         let mut image = RgbaImage::from_pixel(view.width, view.height, crate::BACKGROUND);
@@ -255,12 +268,12 @@ mod tests {
             height: 1000,
         };
         let near = Anchor {
-            world_origin: Vec3::new(0.0, 0.0, 10.0),
+            world_origin: Vector3::new(0.0, 0.0, 10.0),
             rotation: UnitQuaternion::identity(),
         };
         let far = Anchor {
-            world_origin: Vec3::zeros(),
-            rotation: UnitQuaternion::from_axis_angle(&Vec3::z_axis(), -std::f32::consts::FRAC_PI_2),
+            world_origin: Vector3::zeros(),
+            rotation: UnitQuaternion::from_axis_angle(&Vector3::z_axis(), -std::f64::consts::FRAC_PI_2),
         };
         let anchors = [near, far];
         let mut image = RgbaImage::from_pixel(view.width, view.height, crate::EDGE_COLOR);
