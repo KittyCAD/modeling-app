@@ -977,22 +977,42 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
-  it('honours manual zoom before the first preview and on subsequent edits', async () => {
-    const f = fixture()
-    f.manager.isExecutingSignal.value = true
-    f.manager.sceneInfra.camControls.zoomInteractionRevision += 1
-    f.done()
-    await vi.waitFor(() => expect(f.state.currentModel).not.toBeNull())
-    expect(resetCameraPosition).not.toHaveBeenCalled()
-    expect(f.manager.sceneInfra.camControls.zoomToFit).not.toHaveBeenCalled()
-    f.manager.isExecutingSignal.value = true
-    f.done()
-    await vi.waitFor(() =>
-      expect(f.onModelLoadSettled).toHaveBeenCalledTimes(2)
-    )
-    expect(f.manager.sceneInfra.camControls.zoomToFit).not.toHaveBeenCalled()
-    f.renderer.dispose()
-  })
+  it.each([false, true])(
+    'honours manual zoom with automatic file-open framing (preview: %s)',
+    async (showPreview) => {
+      const worker = stubPreviewWorker()
+      const f = fixture()
+      const { camControls } = f.manager.sceneInfra
+      f.manager.path = '/another-file.kcl'
+      f.manager.dispatchEvent(new Event('file-changed'))
+      f.manager.isExecutingSignal.value = true
+      if (showPreview) {
+        f.state.nextExecutionPreviewAt = 0
+        f.manager.engineCommandManager.sendCommand.mockResolvedValue(
+          nativeExportResponse()
+        )
+        await f.state.captureExecutionPreview(previewCheckpoint)
+        worker.onmessage?.(previewWorkerResult(worker))
+        expect(camControls.zoomToFit).toHaveBeenCalledOnce()
+      }
+      camControls.zoomToFit.mockClear()
+      camControls.zoomInteractionRevision += 1
+      f.done()
+      f.renderer.resetCameraAfterModelLoad({ respectManualInteraction: true })
+      await f.renderer.modelLoadSettled
+      expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
+      expect(resetCameraPosition).not.toHaveBeenCalled()
+      expect(camControls.zoomToFit).not.toHaveBeenCalled()
+
+      f.renderer.resetCameraAfterModelLoad()
+      expect(resetCameraPosition).toHaveBeenCalledOnce()
+      f.manager.isExecutingSignal.value = true
+      f.done()
+      await f.renderer.modelLoadSettled
+      expect(camControls.zoomToFit).not.toHaveBeenCalled()
+      f.renderer.dispose()
+    }
+  )
 
   it('keeps planes in fit bounds until their visibility update follows the model load', async () => {
     const f = fixture()
@@ -1181,11 +1201,13 @@ describe('local GLB loading', () => {
     expect(f.onModelLoadSettled).not.toHaveBeenCalled()
     expect(f.renderer.isLoadedSceneCurrent()).toBe(false)
     const finalFit = Promise.withResolvers<undefined>()
-    f.manager.sceneInfra.camControls.zoomToFit.mockReturnValueOnce(
-      finalFit.promise
-    )
+    const finalFitStarted = Promise.withResolvers<undefined>()
+    f.manager.sceneInfra.camControls.zoomToFit.mockImplementationOnce(() => {
+      finalFitStarted.resolve(undefined)
+      return finalFit.promise
+    })
     finalExport.resolve([triangleGlb()])
-    await f.renderer.modelLoadSettled
+    await finalFitStarted.promise
     expect(f.state.executionPreviewModel).toBeNull()
     expect(f.state.nativePreviewNotice).toBeNull()
     expect(f.manager.sceneInfra.camControls.zoomToFit).toHaveBeenNthCalledWith(

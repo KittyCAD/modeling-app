@@ -259,9 +259,13 @@ export interface LocalRendererFailure {
 }
 
 /** Camera intent when a model arrives; the first load also consumes the host's framing claim. */
+type CameraResetRequest = 'requested' | 'automatic'
 type CameraFraming =
-  | { phase: 'initial-load'; reset: 'host-policy' | 'requested' }
-  | { phase: 'preview' | 'subsequent-loads'; reset: 'preserve' | 'requested' }
+  | { phase: 'initial-load'; reset: 'host-policy' | CameraResetRequest }
+  | {
+      phase: 'preview' | 'subsequent-loads'
+      reset: 'preserve' | CameraResetRequest
+    }
 
 export interface LocalRendererProps {
   theme: ResolvedTheme
@@ -2532,12 +2536,27 @@ export class LocalRenderer {
    * The reset after an execution, once its model is on screen. A failed
    * execution loads no model, so its reset waits for the next one.
    */
-  resetCameraAfterModelLoad() {
+  resetCameraAfterModelLoad({ respectManualInteraction = false } = {}) {
     if (this.isLoadedSceneCurrent()) {
-      this.resetCamera().catch(reportRejection)
-    } else {
-      this.cameraFraming = { ...this.cameraFraming, reset: 'requested' }
+      if (!respectManualInteraction || !this.hasManualCameraAdjustment) {
+        this.resetCamera().catch(reportRejection)
+      }
+    } else if (
+      !respectManualInteraction ||
+      this.cameraFraming.reset !== 'requested'
+    ) {
+      this.cameraFraming = {
+        ...this.cameraFraming,
+        reset: respectManualInteraction ? 'automatic' : 'requested',
+      }
     }
+  }
+
+  private get hasManualCameraAdjustment() {
+    return (
+      this.host.sceneInfra.camControls.zoomInteractionRevision !==
+      this.executionZoomRevision
+    )
   }
 
   private frameCamera(preview: boolean) {
@@ -2547,14 +2566,18 @@ export class LocalRenderer {
       phase === 'initial-load' &&
       (this.host.claimInitialCameraFrame?.() ?? true)
     const autoFit =
-      (initial || phase === 'preview') &&
-      controls.zoomInteractionRevision === this.executionZoomRevision
+      (initial || phase === 'preview') && !this.hasManualCameraAdjustment
+    const hasResetRequest = reset === 'requested' || reset === 'automatic'
 
     this.cameraFraming = {
       phase: preview && autoFit ? 'preview' : 'subsequent-loads',
-      reset: preview && reset === 'requested' ? 'requested' : 'preserve',
+      reset: preview && hasResetRequest ? reset : 'preserve',
     }
-    if (!preview && (reset === 'requested' || (autoFit && initial))) {
+    if (
+      !preview &&
+      (reset === 'requested' ||
+        (!this.hasManualCameraAdjustment && (reset === 'automatic' || initial)))
+    ) {
       return this.resetCamera()
     }
     if (!preview) controls.cancelZoomToFit()

@@ -1633,6 +1633,42 @@ describe('manual camera takeover', () => {
   })
 })
 
+it('fits the same bounds again after interrupting an unfinished fit', async () => {
+  vi.stubGlobal('matchMedia', () => ({ matches: false }))
+  let frame: FrameRequestCallback | undefined
+  vi.stubGlobal(
+    'requestAnimationFrame',
+    vi.fn((callback: FrameRequestCallback) => {
+      frame = callback
+      return 1
+    })
+  )
+  vi.stubGlobal('cancelAnimationFrame', vi.fn())
+  const bounds = new Box3(new Vector3(-10, -10, -10), new Vector3(10, 10, 10))
+  const controls = new CameraControls(
+    makeCanvas(800, 600),
+    makeConnectionManager({ width: 800, height: 600 }),
+    unusedSettings,
+    () => ({
+      getFitBounds: () => bounds,
+      getSelectionBounds: () => undefined,
+    })
+  )
+  controls.localCameraMode = true
+  controls.camera.position.set(0, 0, 1000)
+  controls.target.set(0, 0, 0)
+  controls.camera.lookAt(controls.target)
+
+  const pending = controls.zoomToFit({ padding: 0.1, duration: 100 })
+  frame?.(performance.now() + 50)
+  controls.cancelZoomToFit()
+  await pending
+  const interrupted = controls.camera.position.z
+
+  await controls.zoomToFit({ padding: 0.1, minScaleChange: 0.5 })
+  expect(controls.camera.position.z).toBeLessThan(interrupted)
+})
+
 describe('cumulative automatic fit threshold', () => {
   it.each([false, true])(
     'compares against the last applied scale (orthographic: %s)',

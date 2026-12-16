@@ -1359,7 +1359,6 @@ export class CameraControls {
         ) {
           return
         }
-        this.lastLocalFitDistance = endDistance
         this.cancelFitTween?.()
         if (
           duration <= 0 ||
@@ -1370,6 +1369,7 @@ export class CameraControls {
           camera.zoom = destination.zoom
           camera.updateProjectionMatrix()
           this.target.copy(target)
+          this.lastLocalFitDistance = endDistance
           this.onCameraChange()
         } else {
           const startTarget = this.target.clone()
@@ -1404,9 +1404,12 @@ export class CameraControls {
                 .add(this.target)
               camera.zoom = MathUtils.lerp(startZoom, destination.zoom, t)
               camera.updateProjectionMatrix()
+              if (progress === 1) {
+                this.lastLocalFitDistance = endDistance
+                finish()
+              }
               this.onCameraChange()
-              if (progress === 1) finish()
-              else frame = requestAnimationFrame(update)
+              if (!finished) frame = requestAnimationFrame(update)
             }
             frame = requestAnimationFrame(update)
           })
