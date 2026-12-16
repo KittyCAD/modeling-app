@@ -40,6 +40,8 @@ import { createModelingCodemodActor } from '@src/lang/modifyAst/modelingCodemod'
 import { addHide } from '@src/lang/modifyAst/transforms'
 import {
   getNodeFromPath,
+  getSelectedSketchTarget,
+  isCursorInFunctionDefinition,
   resolveToCodeRef,
   selectionV2Equals,
 } from '@src/lang/queryAst'
@@ -50,6 +52,7 @@ import {
   isFaceFromLegacySketch,
 } from '@src/lang/std/artifactGraph'
 import { namedViewsForExport } from '@src/lang/std/kclNamedViews'
+import { isCursorInSketchCommandRange } from '@src/lang/util'
 import type { Artifact, ArtifactId, PathToNode, Program } from '@src/lang/wasm'
 import { errFromErrWithOutputs } from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
@@ -60,6 +63,7 @@ import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
   EXECUTION_TYPE_REAL,
   EXPORT_TOAST_MESSAGES,
+  LEGACY_SKETCH_MODE_REMOVED_MESSAGE,
   MAKE_TOAST_MESSAGES,
   PROJECT_ENTRYPOINT,
 } from '@src/lib/constants'
@@ -490,6 +494,36 @@ export type ModelingMachineEvent =
     }
   | { type: 'delete selected' }
 
+// KCL 1.0 sketches have no sketch block to edit. Plane and face selections are
+// sketch targets rather than edit requests, so they are not counted.
+function isLegacySketchSelected(
+  selectionRanges: Selections,
+  kclManager: KclManager,
+  wasmInstance: ModuleType
+): boolean {
+  if (getSelectedSketchTarget(selectionRanges)) {
+    return false
+  }
+  const cursorSelection = selectionRanges.graphSelections[0]
+  if (
+    cursorSelection &&
+    isCursorInFunctionDefinition(kclManager.ast, cursorSelection, wasmInstance)
+  ) {
+    return false
+  }
+  const pathId = isCursorInSketchCommandRange(
+    kclManager.artifactGraph,
+    selectionRanges
+  )
+  if (!pathId) {
+    return false
+  }
+  const path = kclManager.artifactGraph.get(pathId)
+  return (
+    path?.type === 'path' && path.subType === 'sketch' && !path.sketchBlockId
+  )
+}
+
 function getSketchSolveActor(self: AnyActorRef) {
   return self.getSnapshot().children.sketchSolveMachine
 }
@@ -515,6 +549,14 @@ export const modelingMachine = setup({
       if (event.data?.forceNewSketch) return false
       return isSketchBlockSelected(selectionRanges, kclManager.artifactGraph)
     },
+    'Selection is in legacy sketch': ({
+      context: { selectionRanges, kclManager, wasmInstance },
+      event,
+    }): boolean => {
+      if (event.type !== 'Enter sketch') return false
+      if (event.data?.forceNewSketch) return false
+      return isLegacySketchSelected(selectionRanges, kclManager, wasmInstance)
+    },
     'Has exportable geometry': ({ context: { kclManager } }) =>
       !kclManager.hasErrors() && kclManager.ast.body.length > 0,
     'has valid selection for deletion': ({ context }) => {
@@ -527,6 +569,9 @@ export const modelingMachine = setup({
   },
   // end guards
   actions: {
+    'toast legacy sketch editing removed': () => {
+      toast.error(LEGACY_SKETCH_MODE_REMOVED_MESSAGE, { duration: 5_000 })
+    },
     toastError: ({ event }) => {
       if ('output' in event && event.output instanceof Error) {
         console.error(event.output)
@@ -1933,6 +1978,10 @@ export const modelingMachine = setup({
               },
             ],
             guard: 'Selection is sketchBlock',
+          },
+          {
+            guard: 'Selection is in legacy sketch',
+            actions: 'toast legacy sketch editing removed',
           },
           {
             target: 'Sketch no face',
