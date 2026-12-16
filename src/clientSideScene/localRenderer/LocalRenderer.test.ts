@@ -193,9 +193,10 @@ function fixture(
       return this.diagnosticsSignal.peek().some((d) => d.severity === 'error')
     },
     diagnosticsSignal: signal<{ severity: string }[]>([]),
-    artifactGraph: new Map([
-      ['triangle', { type: 'sweep', surfaceIds: ['face', 'missing'] }],
-    ]),
+    artifactGraph: new Map<
+      string,
+      Artifact | { type: 'sweep'; surfaceIds: string[] }
+    >([['triangle', { type: 'sweep', surfaceIds: ['face', 'missing'] }]]),
     engineSceneGenerationSignal: signal(0),
     execState: { engineSceneGeneration: null as number | null },
     isExecutingSignal: signal(false),
@@ -1830,6 +1831,69 @@ describe('local GLB loading', () => {
     f.done(false, false)
     expect(f.manager.engineCommandManager.sendCommand).not.toHaveBeenCalled()
     f.renderer.dispose()
+  })
+
+  it('keeps the previous model when a syntax failure retains the engine generation', async () => {
+    const f = fixture()
+    try {
+      f.manager.execState.engineSceneGeneration = 1
+      f.done()
+      await f.renderer.modelLoadSettled
+      const model = f.state.currentModel
+      expect(model).not.toBeNull()
+      f.manager.isExecutingSignal.value = true
+      f.done(false, false)
+      expect(f.manager.engineCommandManager.sendCommand).not.toHaveBeenCalled()
+      expect(f.state.currentModel).toBe(model)
+      expect(f.state.nativePreviewNotice?.textContent).toContain(
+        'previous successful model'
+      )
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
+  it('refreshes offset planes when a failed run changes the engine generation', async () => {
+    const f = fixture()
+    const { planeRenderer } = f.gpu
+    const oldPlane = offsetPlane()
+    const newPlane = { ...oldPlane, id: 'new-offset' }
+    try {
+      f.manager.artifactGraph.set(oldPlane.id, oldPlane)
+      f.manager.execState.engineSceneGeneration = 1
+      f.done()
+      await f.renderer.modelLoadSettled
+      expect(planeRenderer.planes.has(oldPlane.id)).toBe(true)
+
+      f.manager.isExecutingSignal.value = true
+      f.manager.artifactGraph.delete(oldPlane.id)
+      f.manager.artifactGraph.set(newPlane.id, newPlane)
+      f.manager.execState.engineSceneGeneration = 2
+      f.done(false)
+      expect(planeRenderer.planes.has(oldPlane.id)).toBe(false)
+      expect(planeRenderer.planes.has(newPlane.id)).toBe(true)
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
+  it('keeps the loaded scene current when the open file is renamed in place', async () => {
+    const f = fixture()
+    try {
+      f.done()
+      await f.renderer.modelLoadSettled
+      const model = f.state.currentModel
+      f.manager.path = '/renamed.kcl'
+      f.manager.dispatchEvent(new Event('file-renamed'))
+      expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
+      expect(f.state.currentModel).toBe(model)
+      f.manager.isExecutingSignal.value = true
+      f.done()
+      await f.renderer.modelLoadSettled
+      expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
+    } finally {
+      f.renderer.dispose()
+    }
   })
 
   it('captures surviving geometry for an early failure without requesting final GLTF', async () => {

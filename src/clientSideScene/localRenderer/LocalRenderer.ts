@@ -334,6 +334,7 @@ export class LocalRenderer {
   /** Bumped when an execution starts. Async work started before it is stale. */
   private executionVersion = 0
   private activeFilePath: string | undefined
+  private previousSceneGeneration: number | null
   private failedPreviewVersion: number | null = null
   /** The execution whose model has settled; see settle(). */
   private settledVersion = -1
@@ -377,6 +378,7 @@ export class LocalRenderer {
   ) {
     this.container = container
     this.activeFilePath = host.filePath?.()
+    this.previousSceneGeneration = host.currentSceneGeneration()
     this.host = host
     this.settings = {
       theme: props.theme,
@@ -421,8 +423,17 @@ export class LocalRenderer {
       SceneExecutionEvents.FileChanged,
       this.onFileChanged
     )
+    host.executionEvents.addEventListener(
+      SceneExecutionEvents.FileRenamed,
+      this.onFileRenamed
+    )
     const dprDetector = new DprDetector(this.updateLocalCamera)
     this.disposers.push(
+      () =>
+        host.executionEvents.removeEventListener(
+          SceneExecutionEvents.FileRenamed,
+          this.onFileRenamed
+        ),
       () =>
         host.executionEvents.removeEventListener(
           SceneExecutionEvents.FileChanged,
@@ -441,6 +452,7 @@ export class LocalRenderer {
         ),
       host.executing.subscribe((isExecuting) => {
         if (isExecuting) {
+          this.previousSceneGeneration = host.currentSceneGeneration()
           this.invalidateExecution()
         }
       }),
@@ -2114,7 +2126,6 @@ export class LocalRenderer {
       if (host.hasErrors()) {
         this.failedPreviewVersion = this.executionVersion
         this.settleFailedPreview()
-        this.captureFailedPreview()
       } else this.settle()
     }
   }
@@ -2142,6 +2153,7 @@ export class LocalRenderer {
   private readonly onFileChanged = () => {
     if (this.activeFilePath === this.host.filePath?.()) return
     this.activeFilePath = this.host.filePath?.()
+    this.previousSceneGeneration = this.host.currentSceneGeneration()
     this.executionVersion += 1
     this.failedPreviewVersion = null
     this.modelLoad = undefined
@@ -2150,6 +2162,10 @@ export class LocalRenderer {
     this.stopNativePreviewWorker()
     this.gpu?.planeRenderer.updateOffsetPlanes(new Map())
     this.clearModel()
+  }
+
+  private readonly onFileRenamed = () => {
+    this.activeFilePath = this.host.filePath?.()
   }
 
   private settleFailedPreview() {
@@ -2178,7 +2194,17 @@ export class LocalRenderer {
     const { detail } = event as CustomEvent<SceneExecutionDoneDetail>
     if (detail.machineOwned) this.invalidateExecution()
     else this.cancelDeferredPreview()
+
+    // A parse failure can retain the generation of the previous build.
+    const generation = this.host.currentSceneGeneration()
+    const sceneChanged =
+      generation !== null && generation !== this.previousSceneGeneration
+    this.previousSceneGeneration = generation
     if (!detail.successful) {
+      if (sceneChanged) {
+        this.gpu?.planeRenderer.updateOffsetPlanes(this.host.artifacts())
+        this.syncPlaneScale()
+      }
       if (detail.isInterrupted) {
         this.failedPreviewVersion = null
         this.clearExecutionPreview()
@@ -2188,7 +2214,7 @@ export class LocalRenderer {
       }
       this.failedPreviewVersion = this.executionVersion
       this.settleFailedPreview()
-      this.captureFailedPreview()
+      if (sceneChanged) this.captureFailedPreview()
       return
     }
 
@@ -2232,7 +2258,6 @@ export class LocalRenderer {
   private captureFailedPreview() {
     if (
       this.gpu &&
-      this.host.currentSceneGeneration() !== null &&
       !this.executionPreviewModel &&
       !this.executionPreviewInFlight &&
       !this.nativePreviewBusy &&
