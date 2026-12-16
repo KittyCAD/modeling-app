@@ -22,6 +22,7 @@ import { projectLibrariesFromSettings } from '@src/lib/projectLibraries'
 import { projectWithLibraryOwnership } from '@src/lib/projectLibraryOwnership'
 import { ZDSProject } from '@src/lib/projectSession'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { waitForProjectShellSettled } from '@src/lib/projectSession/next/feature'
 import type RustContext from '@src/lib/rustContext'
 import { rustContextService } from '@src/lib/rustContext/registry/contract'
 import { takeViewportScreenshot } from '@src/lib/screenshot'
@@ -239,9 +240,20 @@ export class App implements AppSubsystems {
       data: this.userFeatures,
     })
     this.auth.actor.subscribe(this.syncUserFeaturesFromAuth)
-    this.userFeatures.actor.subscribe(this.syncAppCommands)
     this.userFeatures.actor.subscribe(this.syncKclRuntimeFlags)
-    this.userFeatures.actor.subscribe(this.syncPluginSettingsFromCurrent)
+    let previous = this.userFeatures.actor.getSnapshot().context.featureIds
+    this.userFeatures.actor.subscribe(({ context: { featureIds } }) => {
+      if (
+        previous.size === featureIds.size &&
+        [...featureIds].every((id) => previous.has(id))
+      )
+        return
+      previous = featureIds
+      // Feature gates may still be removing views owned by a plugin.
+      this.queueRegistry(() => waitForProjectShellSettled(this.registry))
+      this.syncAppCommands()
+      this.syncPluginSettingsFromCurrent()
+    })
     this.unsubscribeFromActiveWasmInstance = onActiveWasmInstance(
       this.setActiveWasmInstance
     )
