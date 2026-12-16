@@ -23,16 +23,7 @@ const shouldAlwaysShowOverlays = () =>
 import type { ReactCameraProperties } from '@src/clientSideScene/CameraControls'
 import { ConstraintBadgeTooltipOverlay } from '@src/clientSideScene/ConstraintBadgeTooltipOverlay'
 import { EditingConstraintInputView } from '@src/clientSideScene/EditingConstraintInputView'
-import {
-  EXTRA_SEGMENT_HANDLE,
-  PROFILE_START,
-  getParentGroup,
-} from '@src/clientSideScene/sceneConstants'
-import {
-  ARROWHEAD,
-  DEBUG_SHOW_BOTH_SCENES,
-  DEFAULT_SKETCH_SOLVE_DIMMING,
-} from '@src/clientSideScene/sceneUtils'
+import { DEBUG_SHOW_BOTH_SCENES } from '@src/clientSideScene/sceneUtils'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useModelingContext } from '@src/hooks/useModelingContext'
@@ -96,7 +87,7 @@ function useShouldHideScene(): { hideClient: boolean; hideServer: boolean } {
     !isCamMoving
   )
     return { hideClient: false, hideServer: false }
-  const hideServer = state.matches('Sketch') || state.matches('sketchSolveMode')
+  const hideServer = state.matches('sketchSolveMode')
 
   return { hideClient: !hideServer, hideServer }
 }
@@ -175,31 +166,7 @@ const ClientSideSceneContent = ({
   }, [])
 
   let cursor = 'default'
-  if (state.matches('Sketch')) {
-    if (
-      context.mouseState.type === 'isHovering' &&
-      getParentGroup(context.mouseState.on, [
-        ARROWHEAD,
-        EXTRA_SEGMENT_HANDLE,
-        PROFILE_START,
-      ])
-    ) {
-      cursor = 'move'
-    } else if (context.mouseState.type === 'isDragging') {
-      cursor = 'grabbing'
-    } else if (
-      state.matches({ Sketch: 'Line tool' }) ||
-      state.matches({ Sketch: 'Tangential arc to' }) ||
-      state.matches({ Sketch: 'Rectangle tool' }) ||
-      state.matches({ Sketch: 'Circle tool' }) ||
-      state.matches({ Sketch: 'Circle three point tool' }) ||
-      state.matches({ Sketch: 'Arc three point tool' })
-    ) {
-      cursor = 'crosshair'
-    } else {
-      cursor = 'default'
-    }
-  } else if (
+  if (
     state.matches('sketchSolveMode') &&
     context.sketchSolveToolName !== null
   ) {
@@ -215,16 +182,13 @@ const ClientSideSceneContent = ({
     }
   }, [container, cursor])
 
-  const inSketchMode = state.matches('Sketch')
   const inSketchSolveMode = state.matches('sketchSolveMode')
   const shouldApplyStreamDimming =
-    !hideClient && !hideServer && (inSketchMode || inSketchSolveMode)
+    !hideClient && !hideServer && inSketchSolveMode
   const streamDimmingOpacity = hideServer
     ? 1
     : shouldApplyStreamDimming
-      ? inSketchSolveMode
-        ? sketchSolveDimming
-        : DEFAULT_SKETCH_SOLVE_DIMMING
+      ? sketchSolveDimming
       : null
 
   const sceneStyle: CSSProperties & { '--tw-bg-opacity'?: number } = { cursor }
@@ -359,7 +323,7 @@ const Overlay = ({
 }) => {
   const { kclManager } = useSceneHost()
   const wasmInstance = use(kclManager.wasmInstancePromise)
-  const { context, send, state } = useModelingContext()
+  const { context, send } = useModelingContext()
 
   // Simple check directly from localStorage
   const alwaysShowOverlays = shouldAlwaysShowOverlays()
@@ -403,12 +367,7 @@ const Overlay = ({
   const shouldShow =
     (overlay.visible || alwaysShowOverlays) &&
     (alwaysShowOverlays ||
-      typeof context?.segmentHoverMap?.[pathToNodeString] === 'number') &&
-    !(
-      state.matches({ Sketch: 'Line tool' }) ||
-      state.matches({ Sketch: 'Tangential arc to' }) ||
-      state.matches({ Sketch: 'Rectangle tool' })
-    )
+      typeof context?.segmentHoverMap?.[pathToNodeString] === 'number')
   return (
     <div className={`absolute w-0 h-0`}>
       <div

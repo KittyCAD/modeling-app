@@ -319,12 +319,10 @@ export const FeatureTreePaneContents = memo(() => {
               Updating feature tree...
             </div>
           )}
-          {!modelingState.matches('Sketch') && (
-            <DefaultPlanes
-              systemDeps={systemDeps}
-              disabled={disableModelingForUnrenderedChanges}
-            />
-          )}
+          <DefaultPlanes
+            systemDeps={systemDeps}
+            disabled={disableModelingForUnrenderedChanges}
+          />
           {disableModelingForUnrenderedChanges && !hasParseErrors && (
             <div className="text-sm bg-2 text-2 py-2 px-2 rounded flex flex-col gap-2 flex-none mb-2 border border-chalkboard-20 dark:border-chalkboard-80">
               <p className="font-medium">Feature tree actions are disabled.</p>

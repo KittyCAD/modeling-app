@@ -422,10 +422,7 @@ export async function openMachineModelingOwner(
         const snapshot = actor.getSnapshot()
         if (snapshot.matches('sketchSolveMode'))
           actor.send({ type: 'Exit sketch' })
-        else if (
-          snapshot.matches('Sketch') ||
-          snapshot.matches('Sketch no face')
-        )
+        else if (snapshot.matches('Sketch no face'))
           actor.send({ type: 'Cancel' })
         else return
         await waitFor(
@@ -471,19 +468,10 @@ export async function openMachineModelingOwner(
             snapshot.status !== 'active' ||
             snapshot.matches('idle') ||
             snapshot.matches('Sketch no face') ||
-            snapshot.matches('sketchSolveMode') ||
-            (snapshot.matches('Sketch') &&
-              Object.values(snapshot.children).every(
-                (child) => child?.getSnapshot().status !== 'active'
-              ))
+            snapshot.matches('sketchSolveMode')
         )
-        const snapshot = actor.getSnapshot()
-        if (snapshot.matches('sketchSolveMode') || snapshot.matches('Sketch')) {
-          actor.send({
-            type: snapshot.matches('sketchSolveMode')
-              ? 'Exit sketch'
-              : 'Cancel',
-          })
+        if (actor.getSnapshot().matches('sketchSolveMode')) {
+          actor.send({ type: 'Exit sketch' })
           await waitFor(
             actor,
             (snapshot) =>

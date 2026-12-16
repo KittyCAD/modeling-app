@@ -665,9 +665,7 @@ export class KclManager extends File {
         if (requestedDocumentVersion !== this._documentVersion) {
           return
         }
-        const isInSketchMode =
-          this.modelingState?.matches('Sketch') ||
-          this.modelingState?.matches('sketchSolveMode')
+        const isInSketchMode = this.modelingState?.matches('sketchSolveMode')
 
         if (isCodeTheSame(code, this.code)) {
           this.markFileCodeAsSynced(code)
@@ -2583,11 +2581,6 @@ export class KclManager extends File {
         this._engineSceneGeneration.value = execState.engineSceneGeneration
       }
 
-      if (!isInterrupted) {
-        this.sceneInfra.modelingSend({
-          type: 'code edit during sketch',
-        })
-      }
       EngineDebugger.addLog({
         label: 'executeAst',
         message: 'execution done',
@@ -3327,7 +3320,6 @@ export class KclManager extends File {
         const controls = this.sceneInfra.camControls
         if (
           controls.engineCameraProjection !== value &&
-          !this.modelingState?.matches('Sketch') &&
           !this.modelingState?.matches('sketchSolveMode')
         ) {
           controls.engineCameraProjection = value
@@ -3836,9 +3828,6 @@ export class KclManager extends File {
       return
     }
     if (!this.modelingState || !sceneEntitiesManager) {
-      return
-    }
-    if (this.modelingState.matches({ Sketch: 'Change Tool' })) {
       return
     }
     this._isAllTextSelected = viewUpdate.state.selection.ranges.some(

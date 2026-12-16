@@ -143,20 +143,12 @@ describe('toolbar state helpers', () => {
     ).toBe(true)
     expect(
       isSketchToolbarTransitioning(
-        stubModelingState(['animating to existing sketch'])
-      )
-    ).toBe(true)
-    expect(
-      isSketchToolbarTransitioning(
         stubModelingState(['animating to existing sketch solve'])
       )
     ).toBe(true)
   })
 
   test('does not mark active sketch modes as transitioning once animation is done', () => {
-    expect(isSketchToolbarTransitioning(stubModelingState(['Sketch']))).toBe(
-      false
-    )
     expect(
       isSketchToolbarTransitioning(stubModelingState(['sketchSolveMode']))
     ).toBe(false)

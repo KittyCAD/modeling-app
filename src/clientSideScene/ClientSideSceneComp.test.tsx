@@ -111,33 +111,25 @@ describe('client scene visibility during camera movement', () => {
 
   afterEach(cleanup)
 
-  it.each(['Sketch', 'sketchSolveMode'])(
-    'hides the streamed solid, not the client sketch, during camera movement in %s',
-    (mode) => {
-      mocks.mode = mode
-      const scene = renderScene()
+  it('hides the streamed solid, not the client sketch, during camera movement in sketchSolveMode', () => {
+    const scene = renderScene()
 
-      act(() => mocks.onCameraMoving(true))
-      expect(scene).toHaveClass('opacity-100', 'bg-chalkboard-10')
-      expect(opacity(scene)).toBe('1')
+    act(() => mocks.onCameraMoving(true))
+    expect(scene).toHaveClass('opacity-100', 'bg-chalkboard-10')
+    expect(opacity(scene)).toBe('1')
 
-      act(() => mocks.onCameraMoving(false))
-      expect(opacity(scene)).toBe(mode === 'Sketch' ? '0.8' : '0.3')
-    }
-  )
+    act(() => mocks.onCameraMoving(false))
+    expect(opacity(scene)).toBe('0.3')
+  })
 
-  it.each(['Sketch', 'sketchSolveMode'])(
-    'keeps the local solid and sketch visible during camera movement in %s',
-    (mode) => {
-      mocks.mode = mode
-      mocks.sceneInfra.localRenderer = {}
-      const scene = renderScene()
+  it('keeps the local solid and sketch visible during camera movement in sketchSolveMode', () => {
+    mocks.sceneInfra.localRenderer = {}
+    const scene = renderScene()
 
-      act(() => mocks.onCameraMoving(true))
-      expect(scene).toHaveClass('opacity-100', 'bg-chalkboard-10')
-      expect(opacity(scene)).toBe(mode === 'Sketch' ? '0.8' : '0.3')
-    }
-  )
+    act(() => mocks.onCameraMoving(true))
+    expect(scene).toHaveClass('opacity-100', 'bg-chalkboard-10')
+    expect(opacity(scene)).toBe('0.3')
+  })
 
   it('hides the client overlay during streamed movement outside sketch mode', () => {
     mocks.mode = 'idle'
@@ -161,13 +153,4 @@ describe('client scene visibility during camera movement', () => {
     expect(scene).not.toHaveClass('bg-chalkboard-10')
     expect(opacity(scene)).toBe('')
   })
-
-  it.each([0, 0.3, 1])(
-    'keeps legacy dimming at 0.8 when sketch-solve dimming is %s',
-    (dimming) => {
-      mocks.mode = 'Sketch'
-      const scene = renderScene(dimming)
-      expect(opacity(scene)).toBe('0.8')
-    }
-  )
 })

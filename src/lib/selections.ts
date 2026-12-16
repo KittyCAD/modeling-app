@@ -3347,23 +3347,6 @@ export async function getPlaneDataFromSketchBlock(
   return null
 }
 
-export function selectDefaultSketchPlane(
-  defaultPlaneId: string,
-  systemDeps: {
-    sceneInfra: SceneInfra
-    rustContext: RustContext
-  }
-): Error | boolean {
-  const { sceneInfra } = systemDeps
-  const result = getDefaultSketchPlaneData(defaultPlaneId, systemDeps)
-  if (err(result) || result === false) return result
-  sceneInfra.modelingSend({
-    type: 'Select sketch plane',
-    data: result,
-  })
-  return true
-}
-
 // Uses the executed sketch `on` plane so editing an offset-plane sketch is
 // independent of camera-facing scene data.
 export function getStableOffsetPlaneData(
@@ -3476,29 +3459,6 @@ export async function getOffsetSketchPlaneData(
   }
 }
 
-export async function selectOffsetSketchPlane(
-  artifact: Artifact | undefined,
-  systemDeps: {
-    sceneInfra: SceneInfra
-    sceneEntitiesManager: SceneEntities
-  }
-): Promise<Error | boolean> {
-  const { sceneInfra } = systemDeps
-  const result = await getOffsetSketchPlaneData(artifact, systemDeps)
-  if (isErr(result) || result === false) return result
-
-  try {
-    sceneInfra.modelingSend({
-      type: 'Select sketch plane',
-      data: result,
-    })
-  } catch (err) {
-    console.error(err)
-    return false
-  }
-  return true
-}
-
 function getSweepForFace(
   faceId: ArtifactId,
   artifactGraph: ArtifactGraph,
@@ -3560,20 +3520,14 @@ export async function selectionBodyFace(
   }
 ): Promise<ExtrudeFacePlane | undefined> {
   const { sceneInfra } = systemDeps
-  const defaultSketchPlaneSelected = selectDefaultSketchPlane(
-    planeOrFaceId,
-    systemDeps
-  )
-  if (!isErr(defaultSketchPlaneSelected) && defaultSketchPlaneSelected) {
+  const defaultPlaneData = getDefaultSketchPlaneData(planeOrFaceId, systemDeps)
+  if (!isErr(defaultPlaneData) && defaultPlaneData) {
     return
   }
 
   const artifact = artifactGraph.get(planeOrFaceId)
-  const offsetPlaneSelected = await selectOffsetSketchPlane(
-    artifact,
-    systemDeps
-  )
-  if (!isErr(offsetPlaneSelected) && offsetPlaneSelected) {
+  const offsetPlaneData = await getOffsetSketchPlaneData(artifact, systemDeps)
+  if (!isErr(offsetPlaneData) && offsetPlaneData) {
     return
   }
 

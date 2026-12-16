@@ -893,7 +893,7 @@ describe('KclManager settings ownership', () => {
     }
   )
 
-  it.each(['Sketch', 'sketchSolveMode'])(
+  it.each(['sketchSolveMode'])(
     'does not reapply camera projection during %s',
     async (mode) => {
       const { app, kclManager } = createKclManagerTestHarness()

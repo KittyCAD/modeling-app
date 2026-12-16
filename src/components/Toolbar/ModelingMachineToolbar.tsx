@@ -147,8 +147,7 @@ export function ModelingMachineToolbar(
   )
   const disableSketchToolbar =
     (isSketchToolbarTransitioning(props.state) || sketchSolveIsExiting) &&
-    (toolbarConfigurationName === 'sketching' ||
-      toolbarConfigurationName === 'sketchSolve')
+    toolbarConfigurationName === 'sketchSolve'
 
   const showNonVisualConstraints = props.state.context.showNonVisualConstraints
   const sketchSolveSelectedIdsKey = useSelector(
