@@ -2023,7 +2023,9 @@ export class ConnectionManager extends EventTarget {
         this.activeExecutions.size > 0
       ) {
         try {
-          await this.executionBatchPreview?.(command)
+          void this.executionBatchPreview?.(command).catch((error) => {
+            console.warn('Execution preview unavailable', error)
+          })
         } catch (error) {
           console.warn('Execution preview unavailable', error)
         }

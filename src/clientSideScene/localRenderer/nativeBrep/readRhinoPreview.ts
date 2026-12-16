@@ -4,7 +4,9 @@ import { Decompress } from 'fzstd'
 type RhinoReader = { readPreview(bytes: Uint8Array): string | Error }
 let rhinoReader: Promise<RhinoReader> | undefined
 
-export async function readRhinoPreview(bytes: Uint8Array): Promise<string | Error> {
+export async function readRhinoPreview(
+  bytes: Uint8Array
+): Promise<string | Error> {
   if (
     bytes.length >= 4 &&
     new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(

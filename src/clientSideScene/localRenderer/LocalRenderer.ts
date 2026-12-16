@@ -271,6 +271,7 @@ export class LocalRenderer {
   private currentModel: Object3D | null = null
   private pickingSuspendedForPreview = false
   private nativeFinalCaptureVersion: number | null = null
+  private nativeFinalModelVersion: number | null = null
   private nativePreviewWorker: Worker | null = null
   private nativePreviewBusy = false
   private nativeFinalExportFailed = false
@@ -1565,7 +1566,7 @@ export class LocalRenderer {
       return
     if (
       !commands.some((cmd) =>
-        /^(extrude|revolve|loft|sweep|boolean_|surface_blend|import_files|solid3d_(fillet|cut|shell|join)|entity_(linear_pattern|circular_pattern|mirror|clone))/.test(
+        /^(extrude|revolve|loft|sweep|boolean_|surface_blend|import_files|set_object_transform|object_visible|remove_scene_objects|solid3d_(fillet|cut|shell|join)|entity_(linear_pattern|circular_pattern|mirror|clone))/.test(
           cmd.type
         )
       )
@@ -1692,7 +1693,9 @@ export class LocalRenderer {
         (!this.host.executing.peek() &&
           !final &&
           this.failedPreviewVersion !== version) ||
-        (final && this.isLoadedSceneCurrent())
+        (final &&
+          (this.nativeFinalModelVersion === version ||
+            this.isLoadedSceneCurrent()))
       )
         return
       if ('error' in result) {
@@ -2155,7 +2158,12 @@ export class LocalRenderer {
         console.warn('[Native B-rep preview] Final preview unavailable')
         return
       }
-      if (!failed && this.isLoadedSceneCurrent()) return
+      if (
+        !failed &&
+        (this.nativeFinalModelVersion === version ||
+          this.isLoadedSceneCurrent())
+      )
+        return
       // The worker has one pending slot for this final snapshot. Queue it behind
       // any active mesh without delaying the final GLB export on worker completion.
       if (!isCurrent()) return
@@ -2204,6 +2212,7 @@ export class LocalRenderer {
       this.clearModel()
       this.pickingSuspendedForPreview = false
       this.rebuildSelectionTargets()
+      this.nativeFinalModelVersion = version
       const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       if (isCurrent()) {
         this.settle(framed)
@@ -2297,6 +2306,7 @@ export class LocalRenderer {
       this.invalidateBaseRender()
       this.pickingSuspendedForPreview = false
       toast.dismiss(MODEL_LOAD_ERROR_TOAST_ID)
+      this.nativeFinalModelVersion = version
       const framed = await this.frameLoadedModel(sceneGeneration, isCurrent)
       if (!isCurrent()) return
       const model = gltf.scene
