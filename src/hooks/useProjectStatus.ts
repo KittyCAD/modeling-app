@@ -23,11 +23,12 @@ export function useProjectStatus(
   cloudProjectId: string | undefined,
   token?: string
 ): ProjectStatus | null {
-  const [status, setStatus] = useState<ProjectStatus | null>(null)
+  type Lookup = { projectId: string; status: ProjectStatus }
+  const [lookup, setLookup] = useState<Lookup | null>(null)
 
   useEffect(() => {
+    setLookup(null)
     if (!token || !cloudProjectId) {
-      setStatus(null)
       return
     }
 
@@ -38,7 +39,7 @@ export function useProjectStatus(
       try {
         const result = await cloud.getProjectStatus(projectId)
         if (!cancelled) {
-          setStatus(result)
+          setLookup({ projectId, status: result })
         }
       } catch (e) {
         console.error('Failed to fetch project status', e)
@@ -52,7 +53,7 @@ export function useProjectStatus(
     }
   }, [token, cloudProjectId, cloud])
 
-  return status
+  return lookup && lookup.projectId === cloudProjectId ? lookup.status : null
 }
 
 /**
