@@ -1,3 +1,6 @@
+import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { ProjectConversationSummary } from '@src/lib/zookeeper/registry/projectConversations'
@@ -47,3 +50,14 @@ export const { zookeeperHomeService } = zookeeperHomeContract
 export const zookeeperQuickPromptService = service<{
   openWithPrompt: (file: string, prompt: string) => Promise<void>
 }>('zookeeper.quickPrompt')
+
+/** Each project conversation advertises one catalog. Its request state belongs to that connection. */
+export const projectClientCommandsService = service<{
+  connect: (context: {
+    opening: OpenProjectSession
+    activeGroup: () => EditorAreaGroup | undefined
+    isCurrent: () => boolean
+    getApiToken: () => string
+    confirm: (message: string) => boolean
+  }) => ClientCommandTransport
+}>('zookeeper.projectClientCommands')

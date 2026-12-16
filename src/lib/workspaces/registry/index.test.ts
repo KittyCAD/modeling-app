@@ -7,17 +7,13 @@ import apiAccount from '@src/lib/apiAccount/registry'
 import workspaces from '@src/lib/workspaces/registry'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { createArrangement } from '@src/lib/workspaces/layout'
+import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
 import { area } from '@src/lib/workspaces/presets'
 
-it('keeps a Tab and its draft when the provider of a placed Area is replaced', async ({
-  onTestFinished,
-}) => {
-  const registry = new Registry()
-  onTestFinished(() => registry.dispose())
+async function setup(registry: Registry) {
   const features = slot([projectExplorer])
   await registry.configure([workspaces, features])
   const tabs = registry.required(workspaceTabsService)
-  const { areas, companions } = tabs.library
   const projects = createProjectSessionService({
     readFile: vi.fn(),
     writeFile: vi.fn(),
@@ -44,6 +40,16 @@ it('keeps a Tab and its draft when the provider of a placed Area is replaced', a
       layout,
     })
   )
+  return { tabs, features, opening, id, draft, layout }
+}
+
+it('keeps a Tab and its draft when the provider of a placed Area is replaced', async ({
+  onTestFinished,
+}) => {
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  const { tabs, features, opening, id, draft, layout } = await setup(registry)
+  const { areas, companions } = tabs.library
   draft.begin()
   expect(areas.value.map((a) => a.id)).toEqual(['files'])
   expect(companions.value.map((c) => c.id)).toEqual(['files.project'])
@@ -66,4 +72,49 @@ it('keeps a Tab and its draft when the provider of a placed Area is replaced', a
   expect(companions.value.map((c) => c.id)).toEqual(['files.project'])
   await registry.configure([])
   expect(opening.signal.aborted).toBe(true)
+})
+
+it('lets a connected conversation inspect current Area providers only while its project is selected', async ({
+  onTestFinished,
+}) => {
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  const { tabs, features, opening, draft } = await setup(registry)
+  tabs.library.active.value = draft
+  tabs.library.management.value = {
+    options: [draft.definition],
+    select: vi.fn(),
+  }
+  const transport = registry.required(projectClientCommandsService).connect({
+    opening,
+    activeGroup: () => undefined,
+    isCurrent: () => true,
+    getApiToken: () => '',
+    confirm: () => false,
+  })
+  const send = vi.fn()
+  const socket = { readyState: WebSocket.OPEN, send } as unknown as WebSocket
+  transport.advertise(socket)
+  async function inspect() {
+    const reply = Promise.withResolvers<string>()
+    send.mockImplementationOnce(reply.resolve)
+    transport.handleRequest(socket, {
+      client_command_request: {
+        command_id: 'workspaces.inspect',
+        catalog_revision: 1,
+        request_id: crypto.randomUUID(),
+        arguments: {},
+      },
+    })
+    return JSON.parse(await reply.promise)
+  }
+  expect((await inspect()).result.areas).toContainEqual(
+    expect.objectContaining({ areaId: 'files' })
+  )
+  await registry.replace(features, [apiAccount])
+  const next = (await inspect()).result.areas
+  expect(next).toContainEqual(expect.objectContaining({ areaId: 'api.tokens' }))
+  expect(next).not.toContainEqual(expect.objectContaining({ areaId: 'files' }))
+  tabs.visitHome('/home')
+  expect((await inspect()).status).toBe('rejected')
 })

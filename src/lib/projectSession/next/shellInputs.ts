@@ -1,3 +1,4 @@
+import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
 import { routerService } from '@src/registry/contracts/router'
 import {
   workspaceTabsService,
@@ -42,6 +43,9 @@ import {
 export function projectShellInputs(registry: Registry) {
   return {
     router: computed(() => registry.required(routerService)),
+    projectClientCommands: computed(() =>
+      registry.optional(projectClientCommandsService)
+    ),
     tabs: computed(() => registry.optional(workspaceTabsService)),
     workspaces: registry.observe(workspaceDefinitionsFacet),
     areas: registry.observe(workspaceAreasFacet),

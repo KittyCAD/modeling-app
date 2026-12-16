@@ -1,3 +1,4 @@
+import { workspaceCommandProvider } from '@src/lib/workspaces/registry/clientCommands'
 import { companionsFacet } from '@src/lib/workspaces/registry/companions'
 import { projectDefinitions } from '@src/lib/workspaces/projectDefinitions'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
@@ -222,6 +223,7 @@ export default withProjectShellFeature(
         return {
           items: [
             provide(workspaceTabsService, tabs),
+            workspaceCommandProvider(tabs, () => editors.current.value),
             contribute(
               workspaceDefinitionsFacet,
               () => shared.candidates.value

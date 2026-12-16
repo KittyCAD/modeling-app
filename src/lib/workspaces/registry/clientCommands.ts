@@ -1,3 +1,7 @@
+import { provide } from 'plankton'
+import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
+import type { EditorsService } from '@src/lib/editors/registry/contract'
+import type { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import * as Schema from 'effect/Schema'
 import { batch } from '@preact/signals-core'
 import {
@@ -13,7 +17,7 @@ import {
   type Workspace,
 } from '@src/lib/workspaces/layout'
 import type { WorkspaceLibrary } from '@src/lib/workspaces/library'
-import { WorkspaceFileRule } from '@src/lib/workspaces/matching'
+import { areaChoices, WorkspaceFileRule } from '@src/lib/workspaces/matching'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import { Scope } from '@src/lib/workspaces/scope'
 import { pruneStatus } from '@src/lib/workspaces/status'
@@ -22,6 +26,38 @@ type Context = {
   tab: { id: string; file?: string; scope: 'file' | 'project' }
   library: WorkspaceLibrary
   choices: readonly Pick<AreaContribution, 'id' | 'scope' | 'label'>[]
+}
+
+export function workspaceCommandProvider(
+  tabs: ReturnType<typeof createWorkspaceTabs>,
+  getEditors: () => EditorsService | undefined
+) {
+  return provide(projectClientCommandsService, {
+    connect: ({ opening, activeGroup, isCurrent, getApiToken, confirm }) =>
+      createWorkspaceCommands({
+        getApiToken,
+        confirm,
+        context: () => {
+          if (!isCurrent() || opening.signal.aborted) return
+          const tab = tabs.items
+            .peek()
+            .find((t) => t.id === tabs.activeId.peek())
+          if (!tab || tab.scope === 'global' || tab.opening !== opening) return
+          const group = activeGroup()
+          const available =
+            tab.scope === 'file' && group
+              ? getEditors()?.areaState(group).peek().available
+              : []
+          if (!available) return
+          const { choices } = areaChoices(
+            tabs.library.areas.peek(),
+            tab.scope,
+            available
+          )
+          return { tab, library: tabs.library, choices }
+        },
+      }),
+  })
 }
 
 const layoutHelp =
