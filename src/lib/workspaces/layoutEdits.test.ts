@@ -100,24 +100,22 @@ it('rejects duplicate placement IDs, malformed weights and incompatible scopes',
   expect(validLayout(area('a', 'file'), 'project')).toBe(false)
   expect(validLayout(area('a', 'global'), 'file')).toBe(true)
 })
-it('loads renamed definitions and header preferences without changing the stable ID', () => {
+it('loads renamed definitions without changing the stable ID', () => {
   const storage = memory()
   const library = createWorkspaceLibrary(storage)
   expect(library.save(initial)).toBeUndefined()
-  library.setReveal(true)
   library.save({ ...initial, label: 'Writing' })
   const next = createWorkspaceLibrary(storage)
   expect(next.definitions.value).toEqual([{ ...initial, label: 'Writing' }])
-  expect(next.revealHeaders.value).toBe(true)
   next.remove(initial.id)
   expect(createWorkspaceLibrary(storage).definitions.value).toEqual([])
 })
-it('preserves a newer library even when editing preferences', () => {
+it('preserves a newer library when adding a definition', () => {
   const storage = memory()
   const raw = '{"version":42}'
   storage.setItem('zds.workspaceLibrary', raw)
   const library = createWorkspaceLibrary(storage)
-  library.setReveal(true)
+  library.save(initial)
   expect(library.problem.value).toBeTruthy()
   expect(storage.getItem('zds.workspaceLibrary')).toBe(raw)
 })

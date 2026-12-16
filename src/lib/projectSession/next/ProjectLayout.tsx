@@ -130,6 +130,7 @@ export function ProjectLayout({
           Files,
           editors,
         }}
+        revealHeaders={!values.layout.alwaysShowAreaHeaders.currentSignal.value}
         library={selected?.tabs?.library}
         arrangement={arrangement}
         update={update}

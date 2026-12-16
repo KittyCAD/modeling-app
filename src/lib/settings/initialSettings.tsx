@@ -679,6 +679,15 @@ function createCoreSettings() {
      * file with other TypeScript-only settings.
      */
     layout: {
+      alwaysShowAreaHeaders: new Setting<boolean>({
+        defaultValue: true,
+        hideWithoutFeature: 'zds_project_shell_refactor',
+        description:
+          'Turn off to reveal Area headers only when you move near the top of an Area or focus its controls.',
+        hideOnLevel: 'project',
+        validate: (v) => typeof v === 'boolean',
+        commandConfig: { inputType: 'boolean' },
+      }),
       alwaysShowStatusBar: new Setting<boolean>({
         defaultValue: true,
         description:

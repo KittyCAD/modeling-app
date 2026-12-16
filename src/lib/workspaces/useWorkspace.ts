@@ -1,3 +1,5 @@
+import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
+import { PATHS } from '@src/lib/routePaths'
 import { saveToProject } from '@src/lib/workspaces/projectDefinitions'
 import type { Workspace } from '@src/lib/workspaces/layout'
 import { useLayoutEffect, useCallback, useMemo } from 'react'
@@ -198,6 +200,7 @@ export function useWorkspace(
   ])
   return {
     tabs,
+    settingsHref: workspaceSettingsHref(location),
     library: tabs?.library,
     projectProblem: tabs?.projectProblem?.value,
     share: project.metadata.readWriteAccess
@@ -217,6 +220,7 @@ export function useWorkspace(
     openFile,
     select: (id: string) =>
       navigate(publish(binding, id), {
+        replace: location.pathname.endsWith(PATHS.SETTINGS),
         state: workspaceTabHistory(tabId ?? ''),
       }),
   }

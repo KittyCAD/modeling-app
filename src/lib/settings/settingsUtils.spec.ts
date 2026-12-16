@@ -469,6 +469,7 @@ describe('project settings serialization regression', () => {
             blinkingCursor: false,
           },
           layout: {
+            alwaysShowAreaHeaders: false,
             alwaysShowStatusBar: false,
             paneOpenBehavior: 'single',
             configs: {
@@ -552,6 +553,7 @@ describe('project settings serialization regression', () => {
     expect(parsedPayload.layout?.configs?.default.version).toBe(
       LATEST_LAYOUT_VERSION
     )
+    expect(parsedPayload.layout?.alwaysShowAreaHeaders).toBe(false)
     expect(parsedPayload.layout?.alwaysShowStatusBar).toBe(false)
     expect(parsedPayload.layout?.paneOpenBehavior).toBe('single')
     expect(parsedPayload.layout?.configs?.default.layout.id).toBe(

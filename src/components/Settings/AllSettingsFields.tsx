@@ -1,3 +1,5 @@
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { WorkspaceSettings } from '@src/lib/workspaces/WorkspaceSettings'
 import { ActionButton } from '@src/components/ActionButton'
 import type { Feature } from '@kittycad/lib'
 import { SettingsFieldInput } from '@src/components/Settings/SettingsFieldInput'
@@ -53,6 +55,8 @@ export const AllSettingsFields = forwardRef(
     const { settings, layout, userFeatures } = app
     const location = useLocation()
     const navigate = useNavigate()
+    const workspaceLibrary =
+      app.registry.optional(workspaceTabsService)?.library
     const context = settings.useSettings()
     const userFeaturesContext = userFeatures.useContext()
     const isOnboardingStartPending = useOnboardingStartPending()
@@ -153,6 +157,11 @@ export const AllSettingsFields = forwardRef(
                       </SettingsSection>
                     )
                   })}
+                {category === 'layout' &&
+                  searchParamTab === 'user' &&
+                  workspaceLibrary && (
+                    <WorkspaceSettings library={workspaceLibrary} />
+                  )}
               </Fragment>
             ))}
           <h2 id="settings-resets" className="text-2xl mt-6 font-bold">

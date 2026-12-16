@@ -1,3 +1,4 @@
+import { settingsService } from '@src/registry/contracts/settings'
 import { linked, placeStatus, statusKey } from '@src/lib/workspaces/status'
 import { companionsFor } from '@src/lib/workspaces/registry/companions'
 import { ArrangeBar } from '@src/lib/workspaces/ArrangeBar'
@@ -57,7 +58,10 @@ import {
   type AreaContext,
   type AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
-import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
+import {
+  WorkspaceSelectionContext,
+  workspaceSettingsHref,
+} from '@src/lib/workspaces/WorkspacePicker'
 import { routerService } from '@src/registry/contracts/router'
 import {
   createArrangement,
@@ -79,6 +83,7 @@ type Host = {
   areas: readonly AreaContribution[]
   update: (layout: Layout) => void
   library?: WorkspaceLibrary
+  revealHeaders?: boolean
   arrangement?: Arrangement
 }
 
@@ -521,6 +526,7 @@ export function WorkspaceHost({
   update,
   library,
   arrangement,
+  revealHeaders,
 }: Host & { layout: Layout }) {
   useSignals()
   const available =
@@ -636,7 +642,7 @@ export function WorkspaceHost({
     source,
     pick,
     arranging: arranging || !!source,
-    reveal: library?.revealHeaders.value ?? false,
+    reveal: revealHeaders ?? false,
     drop(target, edge) {
       if (source) update(moveArea(layout, source, target, edge))
       pick(undefined)
@@ -788,13 +794,21 @@ export function HomeWorkspace({
     : undefined
   const layout = arrangement?.get() ?? workspace.layout
   const select = (next: string) => {
+    const inSettings = location.pathname.endsWith(PATHS.SETTINGS)
+    if (inSettings) params.delete('tab')
     if (next === 'home') params.delete('workspace')
     else params.set('workspace', next)
     return registry
       .required(routerService)
       .navigate(
-        { ...location, search: params.toString() },
-        { state: { ...location.state, workspaceTabId: tabId } }
+        {
+          pathname: location.pathname.replace(/\/settings$/, ''),
+          search: params.toString(),
+        },
+        {
+          replace: inSettings,
+          state: { ...location.state, workspaceTabId: tabId },
+        }
       )
   }
   return (
@@ -802,6 +816,7 @@ export function HomeWorkspace({
       <WorkspaceSelectionContext.Provider
         value={{
           workspace,
+          settingsHref: workspaceSettingsHref(location),
           library: tabs.library,
           options: candidates.map((candidate) => candidate.workspace),
           select,
@@ -815,6 +830,10 @@ export function HomeWorkspace({
           context={{ scope: 'global', welcome, libraries: children }}
           areas={areas}
           layout={layout}
+          revealHeaders={
+            registry.optional(settingsService)?.current.value.layout
+              .alwaysShowAreaHeaders.currentSignal.value === false
+          }
           library={tabs.library}
           arrangement={arrangement}
           update={(next) => {

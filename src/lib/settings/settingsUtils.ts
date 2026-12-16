@@ -573,6 +573,10 @@ const USER_APP_ONLY_SETTINGS_SECTIONS = [
   ]),
   defineAppOnlySection('layout', [
     defineBooleanAppOnlyField(
+      { category: 'layout', field: 'alwaysShowAreaHeaders' },
+      'always_show_area_headers'
+    ),
+    defineBooleanAppOnlyField(
       { category: 'layout', field: 'alwaysShowStatusBar' },
       'always_show_status_bar'
     ),

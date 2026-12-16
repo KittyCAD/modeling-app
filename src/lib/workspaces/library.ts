@@ -24,11 +24,17 @@ const definition = Schema.Struct({
 })
 const document = Schema.Struct({
   version: Schema.Literal(1),
-  revealHeaders: Schema.Boolean,
+
   definitions: Schema.Array(definition),
 })
 const key = 'zds.workspaceLibrary'
 type StorageAccess = Pick<Storage, 'getItem' | 'setItem'>
+export type WorkspaceManagement = {
+  options: readonly Workspace[]
+  select: (id: string) => void | Promise<void>
+  projectProblem?: string
+  share?: (item: Workspace) => Promise<string | Error | undefined>
+}
 export type WorkspaceLibrary = ReturnType<typeof createWorkspaceLibrary>
 
 /** Definitions are shared. Each Tab keeps its own history and live Layout. */
@@ -38,7 +44,7 @@ export function createWorkspaceLibrary(
   areas: ReadonlySignal<readonly AreaContribution[]> = signal([])
 ) {
   const definitions = signal<readonly Workspace[]>([])
-  const revealHeaders = signal(false)
+  const management = signal<WorkspaceManagement>()
   const active = signal<Arrangement>()
   const problem = signal<string>()
   let protectedDocument = false
@@ -61,7 +67,6 @@ export function createWorkspaceLibrary(
       }
       if (!protectedDocument) {
         definitions.value = parsed.definitions
-        revealHeaders.value = parsed.revealHeaders
       }
     }
   } catch {
@@ -82,7 +87,6 @@ export function createWorkspaceLibrary(
         key,
         JSON.stringify({
           version: 1,
-          revealHeaders: revealHeaders.peek(),
           definitions: definitions.peek(),
         })
       )
@@ -118,15 +122,11 @@ export function createWorkspaceLibrary(
     companions,
     areas,
     active,
-    revealHeaders,
+    management,
     problem,
     save,
     remove(id: string) {
       definitions.value = definitions.peek().filter((w) => w.id !== id)
-      persist()
-    },
-    setReveal(value: boolean) {
-      revealHeaders.value = value
       persist()
     },
   }

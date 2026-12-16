@@ -1,3 +1,4 @@
+import { WorkspaceSettings } from '@src/lib/workspaces/WorkspaceSettings'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import {
@@ -756,9 +757,30 @@ describe('project screen', () => {
       else window.localStorage.setItem(key, previous)
     })
     await services.replace(menuEntries, [workspaces])
-    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
-      initialEntries: ['/home'],
-    })
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/home',
+          element: (
+            <>
+              <Home />
+              <Outlet />
+            </>
+          ),
+          children: [
+            {
+              path: 'settings',
+              element: (
+                <WorkspaceSettings
+                  library={services.required(workspaceTabsService).library}
+                />
+              ),
+            },
+          ],
+        },
+      ],
+      { initialEntries: ['/home'] }
+    )
     render(<RouterProvider router={router} />)
     fireEvent.click(
       await screen.findByRole('button', { name: 'Workspace options' })
@@ -766,7 +788,10 @@ describe('project screen', () => {
     fireEvent.click(
       await screen.findByRole('menuitem', { name: 'Manage Workspaces' })
     )
-    fireEvent.change(screen.getByPlaceholderText('Workspace name'), {
+    const name = await screen.findByPlaceholderText('Workspace name')
+    expect(router.state.location.pathname).toBe('/home/settings')
+    expect(router.state.location.hash).toBe('#workspaces')
+    fireEvent.change(name, {
       target: { value: 'Reading' },
     })
     fireEvent.click(screen.getByRole('button', { name: 'Create Workspace' }))
