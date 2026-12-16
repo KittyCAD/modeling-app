@@ -139,10 +139,12 @@ describe('export scale', () => {
     async (annotation, expected) => {
       const input = await buildModelingMachineInput()
       const { kclManager, wasmInstance } = input
-      const code = annotation + '\nvalue = 1'
+      const code = `${annotation}\nvalue = 1`
       const program = assertParse(code, wasmInstance)
       const settings = getSettingsAnnotation(program, wasmInstance)
-      if (settings instanceof Error) throw settings
+      if (settings instanceof Error) {
+        throw settings
+      }
       kclManager.updateCodeEditor(code, {
         shouldExecute: false,
         shouldSyncRust: false,
@@ -176,8 +178,9 @@ describe('export scale', () => {
         scale?.inputType !== 'options' ||
         typeof scale.defaultValue !== 'function' ||
         typeof scale.options !== 'function'
-      )
+      ) {
         throw new Error('Expected dynamic export scale options and default')
+      }
       const context = machineActor.getSnapshot().context
       expect(scale.defaultValue(command)).toBe(expected)
       const options = scale.options
@@ -207,7 +210,9 @@ describe('export scale', () => {
     const settingsFor = (code: string) => {
       const ast = assertParse(code, wasmInstance)
       const settings = getSettingsAnnotation(ast, wasmInstance)
-      if (settings instanceof Error) throw settings
+      if (settings instanceof Error) {
+        throw settings
+      }
       return { ast, settings }
     }
     const switchSource = (code: string) =>
