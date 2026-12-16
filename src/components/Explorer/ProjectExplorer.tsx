@@ -1422,7 +1422,7 @@ export const ProjectExplorer = ({
   )
   return (
     <div
-      className="h-full relative overflow-y-auto overflow-x-hidden"
+      className="h-full relative overflow-y-auto overflow-x-hidden mr-[6px]"
       ref={projectExplorerRef}
     >
       <div

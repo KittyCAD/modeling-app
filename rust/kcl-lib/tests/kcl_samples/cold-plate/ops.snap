@@ -15526,6 +15526,13 @@ description: Operations executed cold-plate.kcl
         "sourceRange": []
       },
       "labeledArgs": {
+        "orientProfilePerpendicular": {
+          "value": {
+            "type": "Bool",
+            "value": true
+          },
+          "sourceRange": []
+        },
         "path": {
           "value": {
             "type": "Array",
