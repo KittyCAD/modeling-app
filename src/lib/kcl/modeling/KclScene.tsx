@@ -46,9 +46,8 @@ export function KclScene({
     }
   }, [context, resource])
   const behavior = context.behavior.presentation.value
-  const interaction = context.interactions.active.value
-  const editingSketch =
-    interaction?.id === 'kcl.sketch' && interaction.viewActive?.value
+  const docked = context.docked?.value
+  const preview = context.preview?.value
   const BehaviorView = behavior?.Component
   const preferences = resource?.preferences.localRenderer.value
   const selection = resource?.selection
@@ -64,17 +63,12 @@ export function KclScene({
       )
   }, [attachCameraViewport, session])
   useEffect(() => {
-    if (viewport.current && behavior)
+    if (viewport.current && behavior && !preview)
       return behavior.attachCommands(viewport.current)
-  }, [behavior])
+  }, [behavior, preview])
   useEffect(() => {
-    if (workspaceRole === 'primary') return behavior?.offerCommandsInPalette?.()
-  }, [behavior, workspaceRole])
-  useEffect(() => {
-    // Starting a sketch from the Feature Tree leaves focus on the plane
-    // button. Give tool shortcuts to the viewport that opened the sketch.
-    if (editingSketch) viewport.current?.focus({ preventScroll: true })
-  }, [editingSketch])
+    if (docked && !preview) return behavior?.offerCommandsInPalette?.()
+  }, [behavior, docked, preview])
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
       <div

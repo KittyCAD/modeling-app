@@ -7,6 +7,10 @@ export function area(
 ): LayoutLeaf {
   return { kind: 'area', id, scope, areaId, collapsed }
 }
+export const recentChats = {
+  ...area('recent-chats', 'global', 'zookeeper.recent', true),
+  autoCollapse: true,
+}
 const files = area('files', 'project')
 export function withFiles(main: Layout): Layout {
   return {
@@ -55,8 +59,8 @@ export const modeling: Layout = {
       kind: 'split',
       id: 'right-toolbar',
       direction: 'vertical',
-      sizes: [100],
-      children: [area('ttc', 'project')],
+      sizes: [32, 68],
+      children: [recentChats, area('ttc', 'project')],
     },
   ],
 }

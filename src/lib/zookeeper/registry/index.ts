@@ -1,3 +1,5 @@
+import { recentChatsArea } from '@src/lib/zookeeper/registry/recentChats'
+import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import {
   composerLauncher,
@@ -72,6 +74,7 @@ const zookeeper = createZdsPlugin({
       [
         contribute(workspaceAreasFacet, () => zookeeperArea),
         contribute(workspaceAreasFacet, () => homeComposerArea),
+        recentChatsArea,
         composerLauncher,
         homeComposerHandoff,
       ],

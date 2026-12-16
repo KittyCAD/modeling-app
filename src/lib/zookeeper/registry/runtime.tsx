@@ -1,15 +1,6 @@
 import { observeService } from '@src/registry/inputs'
-import { syncProjectEdits } from '@src/lib/zookeeper/syncProjectEdits'
-import { editorsService } from '@src/lib/editors/registry/contract'
-import { editorSaveService } from '@src/lib/save/registry/contract'
-import type { ProjectAddress } from '@src/lib/projectSession/address'
-import { observations as shellObservations } from '@src/lib/projectSession/next/contract'
-import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
-import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
-import { zookeeperArea } from '@src/lib/zookeeper/registry/area'
-import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
-import { createProjectConnections } from '@src/lib/zookeeper/registry/projectConnections'
-import { zookeeperPaneButton } from '@src/lib/zookeeper/paneStyle'
+import { setComposerDraftUser } from '@src/lib/zookeeper/components/composerDraft'
+import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { Spinner } from '@src/components/Spinner'
@@ -851,6 +842,7 @@ export function ZookeeperPaneOutlet({
  * Their lifetime is independent of which pane is visible. */
 const conversationDirectory = defineFactory({
   dependencies: {
+    composer: observeService(homeComposerPrompts),
     auth: authObservations,
     layout: layoutObservations,
     shell: shellObservations,
@@ -866,6 +858,7 @@ const conversationDirectory = defineFactory({
   },
   key: 'zookeeper.conversationDirectory',
   create: ({
+    composer,
     auth: authInputs,
     layout: layoutInputs,
     shell,
@@ -959,6 +952,7 @@ const conversationDirectory = defineFactory({
       const auth = authInputs.authService.current.value
       return auth?.isLoggedIn.value ? auth.user.value?.id : undefined
     })
+    let stopDraftUser: (() => void) | undefined
     let stopCatalog: (() => void) | undefined
     let stopEnvironment: (() => void) | undefined
     const refreshCatalog = () => {
@@ -988,7 +982,12 @@ const conversationDirectory = defineFactory({
       replays: replays.entries.value,
       preparingPrompts: runtime.preparingQuickPrompts.value,
     })
+    const includeAllProjects = computed(
+      () =>
+        !!composer.current.value || runtime.currentProject.value !== undefined
+    )
     const home: ZookeeperHomeService = {
+      history: catalog,
       watchProject: overviews.watchProject,
       conversationsFor(project) {
         const path = conversationProjectPath(project)
@@ -1424,8 +1423,11 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     let stopDestination: (() => void) | undefined
     return {
       start: () => {
-        stopDestination = effect(() => {
-          const request = pendingDestination.value
+        stopDraftUser = effect(() => setComposerDraftUser(accountId.value))
+        runtime.start()
+        stopSelection = selection.start()
+        stopQuickPrompt = effect(() => {
+          const request = pendingPrompt.value
           const location =
             routerInputs.routerService.current.value?.location.value
           if (!request || !location || location.key === request.fromKey) return
@@ -1459,11 +1461,62 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             []
           )
         })
-        return () => {
-          stopDestination?.()
-          openingRequest = undefined
-          projectSwitch.value = undefined
-        }
+        stopCatalog = effect(refreshCatalog)
+        stopOverviews = effect(() => {
+          overviews.refresh({
+            projects: homeProjectInputs.homeProjectEntriesFacet.value,
+            files: fileOperationsInputs.fileOperationsService.current.value,
+            environment: environment.value,
+            account: accountId.value,
+            includeAllProjects: includeAllProjects.value,
+          })
+        })
+        stopHomeCatalog = effect(() => {
+          if (runtime.currentProject.value !== undefined) return
+          const projects = overviews.entries.value
+          const ids = [...overviews.visibleProjects.value.keys()].flatMap(
+            (path) => projects.get(path) ?? []
+          )
+          // The API pages by creation time. An older chat can have the latest update.
+          void catalog
+            .loadMoreFor(ids)
+            .then((error) => {
+              if (error) reportRejection(error)
+            })
+            .catch(reportRejection)
+        })
+        stopReplays = effect(() => {
+          const auth = authInputs.authService.current.value
+          const account = accountId.value
+          if (!auth || !account) {
+            replays.clear()
+            return
+          }
+          const recent = !!composer.current.value
+          const includeDrawer = includeAllProjects.value
+          const visible = overviews.visibleProjects.value
+          const discoverMissing = catalog.initialPageSettled.value
+          const candidates = new Map<string, number>()
+          for (const path of overviews.entries.value.keys()) {
+            if (!includeDrawer && !visible.has(path)) continue
+            addConversationReplayCandidates(
+              candidates,
+              projectConversationInputs(path),
+              // Recent Chats lists every loaded summary. Don't discover unloaded history.
+              recent ? catalog.entries.value.size : includeDrawer ? 3 : 1,
+              !recent && discoverMissing
+            )
+          }
+          replays.refresh(
+            JSON.stringify([account, environment.value]),
+            auth.token.value,
+            candidates
+          )
+        })
+        stopEnvironment = onEnvironmentDomainChange(() => {
+          environment.value = getEnvironmentNameFromEnv(env()) ?? ''
+          refreshCatalog()
+        })
       },
       items: [
         contribute(layoutAreaLibraryFacet, () => areaLibrary.value),
@@ -1497,6 +1550,22 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           },
         }),
       ],
+      dispose: () => {
+        projectSwitch.value = undefined
+        stopDraftUser?.()
+        setComposerDraftUser(undefined)
+        stopCatalog?.()
+        stopEnvironment?.()
+        stopHomeCatalog?.()
+        stopOverviews?.()
+        stopReplays?.()
+        stopSelection?.()
+        stopQuickPrompt?.()
+        overviews.clear()
+        replays.clear()
+        catalog.clear()
+        return runtime.dispose()
+      },
     }
   },
 })

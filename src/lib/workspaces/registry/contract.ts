@@ -37,7 +37,9 @@ export type AreaContribution =
       id: string
       label: string
       icon: CustomIconName
-      Component: ComponentType<{ children?: ReactNode }>
+      Component: ComponentType<GlobalAreaProps>
+      empty?: ReadonlySignal<boolean>
+      badge?: ReadonlySignal<number>
     }
 export type ProjectDestination = {
   file: string | null

@@ -94,6 +94,26 @@ export function ProjectLayout({
     (active && !available.some((a) => a.id === 'kcl.modeling')
       ? withFiles(area('code', 'file', 'editors.code'))
       : fallback)
+  useLayoutEffect(() => {
+    if (
+      arrangement?.definition.id !== 'home.preview' ||
+      arrangement.arranging.peek()
+    )
+      return
+    const root = arrangement.get()
+    if (leaves(root).some((item) => item.areaId === 'kcl.modeling')) {
+      const visible = revealArea(root, 'kcl.modeling')
+      if (visible !== root) arrangement.set(visible)
+    } else {
+      arrangement.set({
+        kind: 'split',
+        id: crypto.randomUUID(),
+        direction: 'horizontal',
+        sizes: [55, 45],
+        children: [root, area(crypto.randomUUID(), 'file', 'kcl.modeling')],
+      })
+    }
+  }, [arrangement, opening])
   const hasComposer = areas.some(
     (area) => area.id === 'ttc' && area.scope === 'project'
   )
@@ -146,21 +166,29 @@ export function ProjectLayout({
   if (!arrangement || !layout)
     return <p role="status">No compatible Workspace is available.</p>
   return (
-    <WorkspaceHost
-      key={workspace?.id}
-      layout={layout}
-      companions={companions}
-      arrangement={arrangement}
-      areas={areas}
-      context={{
-        scope: active ? 'file' : 'project',
-        openFile: selected?.tabs ? selected.openFile : undefined,
-        sceneLifetime: selected?.tabs?.sceneLifetime,
-        opening,
-        active,
-        editors,
-      }}
-      update={arrangement.set}
-    />
+    <SceneConnectionPolicyContext.Provider value={connectionPolicy}>
+      <WorkspaceHost
+        key={workspace?.id}
+        layout={layout}
+        areas={
+          workspace?.id === 'home.preview'
+            ? areas.filter((area) =>
+                ['ttc', 'zookeeper.recent', 'kcl.modeling'].includes(area.id)
+              )
+            : areas
+        }
+        context={{
+          scope: active ? 'file' : 'project',
+          opening,
+          active,
+          Files,
+          editors,
+        }}
+        revealHeaders={!values.layout.alwaysShowAreaHeaders.currentSignal.value}
+        library={selected?.tabs?.library}
+        arrangement={arrangement}
+        update={update}
+      />
+    </SceneConnectionPolicyContext.Provider>
   )
 }

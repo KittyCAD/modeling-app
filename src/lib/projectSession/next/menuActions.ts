@@ -1,3 +1,4 @@
+import type { ReadonlySignal } from '@preact/signals-core'
 import { isArray } from '@src/lib/utils'
 import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileToProject'
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
@@ -19,6 +20,7 @@ import type {
 export function createSessionImportCommand(
   session: OpenProjectSession,
   deps: {
+    homePreview?: ReadonlySignal<boolean>
     projects: ProjectSessionService
     editors: EditorsService
     files: FileOperationsRegistryService
@@ -27,12 +29,13 @@ export function createSessionImportCommand(
 ) {
   const project = session.project.peek()
   const root = project.contents.path
+  const canImport = () =>
+    session.project.value.metadata.readWriteAccess && !deps.homePreview?.value
   return createAddFileToProjectCommand({
-    isAvailable: () => session.project.value.metadata.readWriteAccess,
+    isAvailable: canImport,
     onSubmit: async (data) => {
       if (session.signal.aborted) return new Error('The project is closed.')
-      if (!project.metadata.readWriteAccess)
-        return new Error('Project is read-only')
+      if (!canImport()) return new Error('Project is read-only')
       let imported: { path: string; contents: Uint8Array }[]
       let entrypoint: string | undefined
       if (data?.source === 'kcl-samples' && typeof data.sample === 'string') {
@@ -41,6 +44,7 @@ export function createSessionImportCommand(
             assetUrlPrefix: isDesktop() ? '.' : '',
           })
         session.signal.throwIfAborted()
+        if (!canImport()) return new Error('Project is read-only')
         const folder = await deps.files.createUniqueDirectory(
           root,
           requestedProjectName
@@ -69,6 +73,7 @@ export function createSessionImportCommand(
         ]
       } else return new Error('Choose a file or sample to import.')
       session.signal.throwIfAborted()
+      if (!canImport()) return new Error('Project is read-only')
       const paths = await deps.operations.writeFiles(root, imported)
       if (
         session.signal.aborted ||

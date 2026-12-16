@@ -28,6 +28,14 @@ export type WorkspaceTab =
       readonly preferred?: string
     }
 
+export function isHomePreview(tab: WorkspaceTab) {
+  return (
+    tab.scope !== 'global' &&
+    new URLSearchParams(tab.href.split('?')[1]).get('workspace') ===
+      'home.preview'
+  )
+}
+
 function homeTab(id: string, href: string, label = 'Home'): WorkspaceTab {
   return { id, href, label, scope: 'global', query: signal('') }
 }
@@ -128,15 +136,17 @@ export function createWorkspaceTabs() {
     })
   }
 
-  function close(id: string) {
-    batch(() => {
-      items.value = items.peek().filter((tab) => tab.id !== id)
-      if (activeId.peek() === id) activeId.value = undefined
-    })
-    for (const [key, owner] of homeEntries)
-      if (owner === id) homeEntries.delete(key)
+  function close(id: string, replacing = false) {
+    if (!replacing) {
+      batch(() => {
+        items.value = items.peek().filter((tab) => tab.id !== id)
+        if (activeId.peek() === id) activeId.value = undefined
+      })
+      for (const [key, owner] of homeEntries)
+        if (owner === id) homeEntries.delete(key)
+      layouts.delete(id)
+    }
     const release = releases.get(id)
-    layouts.delete(id)
     const views = presentations.get(id)
     presentations.delete(id)
     for (const view of views?.values() ?? []) {
@@ -255,10 +265,11 @@ export function createWorkspaceTabs() {
         current.find((tab) => tab.scope === 'global')?.id ??
         'home'
       const previous = current.find((tab) => tab.id === candidate)
+      if (previous && isHomePreview(previous)) close(previous.id, true)
       // Back may point at a Home now occupied by a project. Keep its claim
       // and leave any other Home tabs at their own library destinations.
       const id =
-        previous && previous.scope !== 'global'
+        previous && previous.scope !== 'global' && !isHomePreview(previous)
           ? 'home:' + crypto.randomUUID()
           : candidate
       if (locationKey && id !== requested) homeEntries.set(locationKey, id)
@@ -282,29 +293,41 @@ export function createWorkspaceTabs() {
       preferred?: string
     ) {
       const href = publish(binding, requestedWorkspace)
-      const previousTab = items.peek().find((tab) => tab.id === previousTabId)
+      const preview = requestedWorkspace === 'home.preview'
+      const previousTab = items
+        .peek()
+        .find(
+          (tab) => tab.id === (previousTabId ?? (preview ? 'home' : undefined))
+        )
       const file = binding.scope === 'file' ? binding.file.path : undefined
       const id =
         previousTab &&
-        (previousTab.scope === 'global' || previousTab.opening === opening)
+        (previousTab.scope === 'global' ||
+          previousTab.opening === opening ||
+          (preview && isHomePreview(previousTab)))
           ? previousTab.id
-          : previousTabId?.startsWith('file-tab:')
-            ? previousTabId
-            : (items
-                .peek()
-                .find(
-                  (tab) =>
-                    tab.scope !== 'global' &&
-                    tab.opening === opening &&
-                    tab.file === file
-                )?.id ?? 'tab:' + crypto.randomUUID())
+          : preview
+            ? previousTabId && !previousTab
+              ? previousTabId
+              : 'home:' + crypto.randomUUID()
+            : previousTabId?.startsWith('file-tab:')
+              ? previousTabId
+              : (items
+                  .peek()
+                  .find(
+                    (tab) =>
+                      tab.scope !== 'global' &&
+                      !isHomePreview(tab) &&
+                      tab.opening === opening &&
+                      tab.file === file
+                  )?.id ?? 'tab:' + crypto.randomUUID())
       const existing = items.peek().find((tab) => tab.id === id)
       if (
         existing &&
         existing.scope !== 'global' &&
         existing.opening !== opening
       )
-        close(id)
+        close(id, preview)
       if (!releases.has(id)) {
         const release = retain(opening)
         if (release instanceof Error) return

@@ -13,10 +13,13 @@ import { DEFAULT_KCL_VERSION } from '@src/lib/kclVersion'
 import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
 import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
 import { err } from '@src/lib/trap'
-import {
-  newWorkspaceTabHistory,
-  projectWorkspaceHref,
-} from '@src/lib/workspaces/tabs'
+import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
+import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
+import { firstPromptKey } from '@src/lib/zookeeper/components/composerDraft'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { leaves } from '@src/lib/workspaces/layout'
+import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
+import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
 import { ZookeeperConversationInput } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import {
   composerLauncherService,
@@ -27,6 +30,27 @@ import { routerService } from '@src/registry/contracts/router'
 export function HomeComposer() {
   useSignals()
   const app = useApp()
+  const navigation = useRecentChatNavigation()
+  const sessions = app.registry.optional(homeComposerPrompts)
+  useLayoutEffect(() => {
+    sessions?.setActiveKey(firstPromptKey())
+    return () => {
+      if (sessions?.activeKey.peek() === firstPromptKey())
+        sessions.setActiveKey(undefined)
+      discardDictation()
+    }
+  }, [sessions])
+  const layout = app.registry
+    .optional(workspaceTabsService)
+    ?.library.active.value?.get()
+  const collapsed =
+    layout &&
+    !leaves(layout).some(
+      (area) => area.areaId === 'home.composer' && !area.collapsed
+    )
+  useLayoutEffect(() => {
+    if (collapsed) discardDictation()
+  }, [collapsed])
   const signedIn = app.auth.isLoggedIn.value
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -205,14 +229,9 @@ export function HomeComposer() {
           ? { kind: 'cloud' as const, id: project.cloudProjectId }
           : { kind: 'local' as const, path: project.path }
       discard = handoff.store(project.path, { text, mode, attachments })
-      await router.navigate(
-        projectWorkspaceHref({
-          scope: 'file',
-          file: { project: ref, path: PROJECT_ENTRYPOINT },
-        }),
-        { state: newWorkspaceTabHistory }
-      )
-      return true
+      const opened = await navigation.openProject(ref, undefined, true)
+      if (!opened) discard()
+      return opened
     } catch (cause) {
       err(cause)
       discard?.()
@@ -226,6 +245,18 @@ export function HomeComposer() {
 
   return (
     <div className="grid min-h-0 flex-1 overflow-y-auto p-4">
+      <AreaMenu>
+        <button
+          type="button"
+          className="m-0 whitespace-nowrap rounded border-0 bg-transparent px-2 py-1 text-xs hover:bg-3"
+          onClick={() => {
+            navigation.newChat()
+            container.current?.querySelector('textarea')?.focus()
+          }}
+        >
+          New chat
+        </button>
+      </AreaMenu>
       <div ref={container} className="m-auto w-full max-w-[540px]">
         <Logo
           role="img"
@@ -233,16 +264,23 @@ export function HomeComposer() {
           className="mx-auto mb-5 block h-auto w-[126px] max-w-full text-primary"
         />
         <ZookeeperConversationInput
-          composer={{ autoFocus: false, home: true }}
+          draftKey={firstPromptKey()}
+          composer={{
+            autoFocus: false,
+            home: true,
+            projectPicker: <HomeProjectPicker />,
+          }}
           disabled={!signedIn || busy}
           contexts={[]}
           needsReconnect={false}
           onProcess={start}
           modeOptions={modes?.modeOptions}
           initialMlCopilotMode={
+            sessions?.reasoning.value ??
             app.settings.current.value.app.zookeeperMode.user ??
             modes?.defaultMode
           }
+          onMlCopilotModeChange={(mode) => sessions?.setReasoning(mode)}
           onCancel={() => {}}
           hasPromptCompleted
           hasAlreadySentPrompts={false}

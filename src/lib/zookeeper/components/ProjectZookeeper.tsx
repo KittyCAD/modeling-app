@@ -2,11 +2,21 @@ import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { ProjectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { NIL as uuidNIL } from 'uuid'
-import { computed, type Signal } from '@preact/signals-core'
+import {
+  computed,
+  signal,
+  effect,
+  type Signal,
+  type ReadonlySignal,
+} from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import env, { getEnvironmentNameFromEnv } from '@src/env'
 import { useApp } from '@src/lib/boot'
-import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
+import {
+  homeComposerPrompts,
+  type ChatView,
+  type ChatConnection,
+} from '@src/lib/zookeeper/registry/composer'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { openingEdits } from '@src/lib/zookeeper/openingEdits'
 import { projectPaneData } from '@src/lib/projectSession/next/projectPaneData'
@@ -17,11 +27,18 @@ import { ZookeeperPane } from '@src/lib/zookeeper/components/ZookeeperConversati
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import {
   createZookeeperSessionController,
+  hasStartedConversation,
   type ZookeeperSessionController,
 } from '@src/lib/zookeeper/registry/controller'
 import { makeProjectZookeeperConversationStore } from '@src/lib/zookeeper/zookeeperConversationStore'
 import { useContext, useEffect } from 'react'
+import { HomePreviewContext } from '@src/lib/projectSession/next/HomePreviewContext'
+import { conversationKey } from '@src/lib/zookeeper/registry/contract'
+import { matchesChatProject } from '@src/lib/zookeeper/registry/chatNavigation'
+import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
+import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
 
+const idleConnectionLifetimeMs = 60000
 const emptySelection = { graphSelections: [], otherSelections: [] }
 
 /** Keep the chat connected for the project opening, including while its pane is closed. */
@@ -55,8 +72,12 @@ export function ProjectZookeeperConnection({
   const homePrompts = registry.optional(homeComposerPrompts)
   const model = chat?.model
   const editor = chat?.editor
-  const commands = inputs.projectClientCommands?.value
-  const connections = inputs.connections.value
+  const request = homePrompts?.selection.value
+  const selection =
+    request && matchesChatProject(opening.project.value, request.project)
+      ? request
+      : undefined
+  const commands = inputs.projectClientCommands.value
   const projects = inputs.projects.value
   const editors = inputs.editors.value
   const saving = inputs.saving.value
@@ -65,7 +86,8 @@ export function ProjectZookeeperConnection({
   const files = inputs.files.value
   const projectOperations = inputs.projectOperations.value
   const settings = inputs.settings.value
-  const accountId = auth?.isLoggedIn.value && auth.user.value?.id
+  const loggedIn = auth?.isLoggedIn.value
+  const account = auth?.user.value?.id
   const readOnly = !opening.project.value.metadata.readWriteAccess
   useEffect(() => {
     if (
@@ -79,38 +101,38 @@ export function ProjectZookeeperConnection({
     )
       return
     const path = opening.project.peek().contents.path
-    if (readOnly) {
-      connections.close(path)
-      return
-    }
-    if (opening.signal.aborted) return
-    const storageProviders = inputs.storage
-    const project = computed(() => {
-      if (projects.currentSession.value !== opening || opening.signal.aborted)
-        return
-      const projectId = settings.current.value.meta.id.current
-      return {
-        ...projectPaneData(opening.project.value, projects.listFiles()),
-        projectId: projectId === uuidNIL ? undefined : projectId,
+    const initial = homePrompts?.takeSelection(selection)
+    const create = (): ChatConnection => {
+      const view = signal<ChatView | undefined>({ activeGroup, model, editor })
+      const id = settings.current.peek().meta.id.current
+      const projectId = id === uuidNIL ? undefined : id
+      const project = computed(() => {
+        if (projects.currentSession.value !== opening || opening.signal.aborted)
+          return
+        return { ...projectPaneData(opening, projects.listFiles()), projectId }
+      })
+      const currentModel = () => {
+        const current = view.value?.model?.value
+        return project.value && current && !current.signal.aborted
+          ? current.model
+          : undefined
       }
-    })
-    const currentModel = () => {
-      const current = document?.value
-      return project.value && current && !current.signal.aborted
-        ? current.editor
-        : undefined
-    }
-    const lifetime = new AbortController()
-    const stop = () => {
-      lifetime.abort()
-      output.value = undefined
-    }
-    opening.signal.addEventListener('abort', stop, { once: true })
-    void (async () => {
+      const projectReference = {
+        ...projectPaneData(opening, projects.listFiles()),
+        projectId,
+      }
+      let active = true
+      let dirty = false
       const refreshProject = async () => {
-        if (opening.signal.aborted) return
+        if (!project.peek()) {
+          dirty = true
+          return
+        }
         const contents = await getProjectContents(files, path, opening.signal)
-        if (opening.signal.aborted) return
+        if (!project.peek()) {
+          dirty = true
+          return
+        }
         const error = projects.updateProject(opening, {
           ...opening.project.peek(),
           contents,
@@ -118,62 +140,48 @@ export function ProjectZookeeperConnection({
         if (isErr(error)) return Promise.reject(error)
         return project.peek()
       }
-      const projectReference = project.peek()
-      if (!projectReference) return
-      const controller = await connections.connect(
-        {
-          apiToken: auth.token.peek() ?? '',
-          billing,
-          conversationStore: makeProjectZookeeperConversationStore(
-            files,
-            path,
-            getEnvironmentNameFromEnv(env())
-          ),
-          fileOperations: files,
-          projectId: project.peek()?.projectId,
-          projectReference,
-          projectOperations: openingEdits(
-            opening,
-            projectOperations,
-            editors,
-            saving,
-            refreshProject
-          ),
-          activeGroup: () => activeGroup.peek(),
-          connectCommands:
-            commands &&
-            ((current) =>
-              commands.connect({
-                opening,
-                activeGroup: () => current()?.activeGroup?.(),
-                isCurrent: () =>
-                  current()?.projectHost.identity() === opening &&
-                  auth.isLoggedIn.peek() &&
-                  inputs.projectClientCommands.peek() === commands,
-                getApiToken: () => auth.token.peek() ?? '',
-                confirm: (message) => window.confirm(message),
-              })),
-          projectHost: {
-            identity: () => (project.value ? opening : undefined),
-            project: () => project.value,
-            activeEditor: currentModel,
-            activeSource: () => {
-              const active = editor?.value
-              const path = active?.src.value
-              const file =
-                path &&
-                projects.listFiles().find((entry) => entry.path === path)
-              return project.value && active && file
-                ? { file, code: active.contents.value }
-                : undefined
-            },
-            activeFile: () => {
-              const path = currentModel()?.path
-              return projects.listFiles().find((entry) => entry.path === path)
-            },
-            reloadFiles: async (isCurrent) => {
-              if (isCurrent()) await refreshProject()
-            },
+      const controller = createZookeeperSessionController({
+        initialConversationId: initial,
+        apiToken: auth.token.peek() ?? '',
+        billing,
+        conversationStore: makeProjectZookeeperConversationStore(
+          files,
+          path,
+          getEnvironmentNameFromEnv(env())
+        ),
+        fileOperations: files,
+        projectId,
+        projectReference,
+        projectOperations,
+        session: { refreshProject },
+        clientCommands: commands?.connect({
+          opening,
+          activeGroup: () => view.peek()?.activeGroup.peek(),
+          isCurrent: () =>
+            active &&
+            !!view.peek() &&
+            !!project.peek() &&
+            auth.isLoggedIn.peek(),
+          getApiToken: () => auth.token.peek() ?? '',
+          confirm: (message) => window.confirm(message),
+        }),
+        projectHost: {
+          isDetached: () => active && !opening.signal.aborted && !view.value,
+          identity: () => (project.value ? opening : undefined),
+          project: () => project.value,
+          activeEditor: currentModel,
+          activeSource: () => {
+            const active = view.value?.editor?.value
+            const path = active?.src.value
+            const file =
+              path && projects.listFiles().find((entry) => entry.path === path)
+            return project.value && active && file
+              ? { file, code: active.contents.value }
+              : undefined
+          },
+          activeFile: () => {
+            const path = currentModel()?.path
+            return projects.listFiles().find((entry) => entry.path === path)
           },
           refreshCloudStorage: async (isCurrent, revision) => {
             const storage = storageProviders.value
@@ -186,20 +194,109 @@ export function ProjectZookeeperConnection({
             await storage.refresh(isCurrent, revision)
           },
         },
-        createZookeeperSessionController,
-        lifetime.signal,
-        () => projects.retain(opening)
-      )
-      const prompt = homePrompts?.take(path)
-      if (prompt)
-        controller.sendOrQueue(prompt.text, prompt.mode, prompt.attachments)
-      output.value = controller
-    })().catch(reportRejection)
+        refreshCloudStorage: async (isCurrent, revision) => {
+          const storage = inputs.storage.value
+            .map((resolve) => resolve(path))
+            .find(Boolean)
+          if (!storage)
+            return Promise.reject(
+              new Error('The project storage is unavailable')
+            )
+          await storage.refresh(isCurrent, revision)
+        },
+      })
+      const release = projects.retain(opening)
+      let expiry: ReturnType<typeof setTimeout> | undefined
+      const stopAuth = effect(() => {
+        if (!auth.isLoggedIn.value || auth.user.value?.id !== account)
+          queueMicrotask(close)
+        else controller.updateAuthToken(auth.token.value ?? '')
+      })
+      const stopIdle = effect(() => {
+        const id = controller.currentConversationId.value
+        const running =
+          controller.queue.value.length ||
+          (id &&
+            controller.conversationDetails.value.get(id)?.status === 'working')
+        clearTimeout(expiry)
+        // Keep the live turn and its project alive, including while the Home tab changes projects.
+        if (!view.value && !running)
+          expiry = setTimeout(close, idleConnectionLifetimeMs)
+      })
+      function close() {
+        if (!active) return
+        active = false
+        stopAuth()
+        stopIdle()
+        clearTimeout(expiry)
+        opening.signal.removeEventListener('abort', close)
+        homePrompts?.remove(controller)
+        void controller
+          .dispose()
+          .catch(reportRejection)
+          .finally(() => {
+            if (typeof release === 'function') release()
+          })
+      }
+      opening.signal.addEventListener('abort', close, { once: true })
+      return {
+        opening,
+        account,
+        controller,
+        close,
+        attach(binding) {
+          view.value = binding
+          if (dirty) {
+            dirty = false
+            void refreshProject().catch(reportRejection)
+          }
+          return () => {
+            if (view.peek() !== binding) return
+            view.value = undefined
+            if (!homePrompts) close()
+          }
+        },
+      }
+    }
+    if (projects.currentSession.peek() !== opening || opening.signal.aborted)
+      return
+    const connection =
+      homePrompts?.acquire(
+        opening,
+        account,
+        (controller) =>
+          initial === undefined ||
+          (initial === null
+            ? !hasStartedConversation(controller)
+            : controller.currentConversationId.peek() === initial),
+        create
+      ) ?? create()
+    const controller = connection.controller
+    const detach = connection.attach({ model, editor, activeGroup })
+    const prompt = homePrompts?.take(path)
+    if (prompt)
+      controller.sendOrQueue(prompt.text, prompt.mode, prompt.attachments)
+    output.value = controller
+    const stopKey = effect(() => {
+      if (!homePrompts) return
+      const id = hasStartedConversation(controller)
+        ? controller.currentConversationId.value
+        : undefined
+      homePrompts.setActiveKey(conversationKey(path, id))
+    })
     return () => {
-      opening.signal.removeEventListener('abort', stop)
-      stop()
+      stopKey()
+      if (output.peek() === controller) {
+        output.value = undefined
+        if (homePrompts) homePrompts.setActiveKey(undefined)
+      }
+      detach()
     }
   }, [
+    activeGroup,
+    account,
+    selection,
+    commands,
     auth,
     billing,
     editor,
@@ -231,6 +328,9 @@ export function ProjectZookeeperPane({
   useSignals()
   const chat = useContext(ProjectZookeeperContext)
   const opening = chat?.opening
+  const preview = useContext(HomePreviewContext)
+  const navigation = useRecentChatNavigation()
+  const sessions = useApp().registry.optional(homeComposerPrompts)
   const loggedIn = chat?.auth.value?.isLoggedIn.value
   const document = chat?.document.value
   const selections = document?.selectionRanges.value ?? emptySelection
@@ -238,7 +338,7 @@ export function ProjectZookeeperPane({
   const project = opening?.project.value
   if (project && !project.metadata.readWriteAccess)
     return <ZookeeperPane onCopy={chat?.editableCopy(project.contents.path)} />
-  if (!controller || !chat)
+  if (!controller || !chat || controller.projectPath !== project?.contents.path)
     return (
       <p role="status" className="p-3">
         {loggedIn ? 'Starting Zookeeper…' : 'Sign in to use Zookeeper'}
@@ -248,16 +348,30 @@ export function ProjectZookeeperPane({
     <ZookeeperSelectionModel.Provider value={document?.editor}>
       <ZookeeperPane
         controller={controller}
-        composer={{ autoFocus, onCommand }}
+        composer={{
+          autoFocus,
+          onCommand,
+          onNewChat: navigation.newChat,
+          home: preview,
+          homeMode: preview ? sessions?.reasoning.value : undefined,
+          projectPicker:
+            preview && project ? (
+              <HomeProjectPicker
+                project={project}
+                locked={hasStartedConversation(controller)}
+              />
+            ) : undefined,
+        }}
         renderFrame={autoFocus ? (_menu, content) => content : undefined}
         userAvatarSrc={chat.auth.value?.user.value?.image}
         zookeeperMode={chat.settings.value.current.value.app.zookeeperMode}
-        onMlCopilotModeChange={(mode) =>
+        onMlCopilotModeChange={(mode) => {
+          if (preview && sessions) return sessions.setReasoning(mode)
           chat.settings.value.send({
             type: 'set.app.zookeeperMode',
             data: { level: 'project', value: mode },
           })
-        }
+        }}
         selectionRanges={selections}
       />
     </ZookeeperSelectionModel.Provider>

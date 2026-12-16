@@ -1,3 +1,4 @@
+import { Logo } from '@src/components/Logo'
 import { createContext, useContext } from 'react'
 import type { ModelingEditor } from '@src/lib/kcl/modeling/document'
 import { Popover } from '@headlessui/react'
@@ -65,7 +66,13 @@ export type { QueuedMessage }
 
 export interface ZookeeperConversationProps {
   draftKey?: string
-  composer?: { autoFocus: boolean; onCommand?: () => void; home?: boolean }
+  composer?: {
+    autoFocus: boolean
+    onCommand?: () => void
+    home?: boolean
+    projectPicker?: ReactNode
+    homeMode?: MlCopilotModeId
+  }
   isLoading: boolean
   conversation?: Conversation
   contexts: ZookeeperManagerPromptContext[]
@@ -902,6 +909,7 @@ export const ZookeeperConversationInput = (
           {home && <div className={styles.homeReasoning}>{reasoning}</div>}
           {props.composer && (
             <ComposerDictation
+              idleContent={props.composer.projectPicker}
               beforeMicrophone={home ? extraInputs : undefined}
               disabled={!!props.disabled}
               onActiveChange={setDictating}
@@ -1107,19 +1115,28 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     }
   )
   const floating = props.composer?.autoFocus
-  const promptOnly =
-    floating &&
+  const home = props.composer?.home
+  const emptyHome =
+    home &&
     !hasMessages &&
-    !props.isLoading &&
+    !props.queue.length &&
+    !props.isProcessing &&
     !props.needsReconnect &&
-    !props.showManualConnect &&
-    !props.canLoadOlderMessages
+    !props.showManualConnect
+  const promptOnly =
+    emptyHome ||
+    (floating &&
+      !hasMessages &&
+      !props.isLoading &&
+      !props.needsReconnect &&
+      !props.showManualConnect &&
+      !props.canLoadOlderMessages)
   const shouldShowWelcomeMessage =
-    !floating && isNonNullable(props.welcomeMessage)
+    !home && !floating && isNonNullable(props.welcomeMessage)
 
   return (
     <div
-      className={`relative min-h-0 min-w-0 ${floating && !promptOnly ? 'h-[min(30rem,65vh)]' : ''} ${promptOnly ? '' : 'flex-1'}`}
+      className={`relative min-h-0 min-w-0 ${emptyHome ? 'my-auto max-h-full overflow-auto' : ''} ${floating && !promptOnly ? 'h-[min(30rem,65vh)]' : ''} ${promptOnly ? '' : 'flex-1'}`}
     >
       <div className={promptOnly ? undefined : 'absolute inset-0'}>
         <div className="flex h-full flex-col overflow-y-auto">
@@ -1321,7 +1338,20 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               Progressively loading attachments into context...
             </div>
           ) : null}
-          <div className="flex shrink-0 flex-col border-t b-4">
+          <div
+            className={
+              home
+                ? 'mx-auto flex w-full max-w-[572px] shrink-0 flex-col p-4'
+                : 'flex shrink-0 flex-col border-t b-4'
+            }
+          >
+            {emptyHome && (
+              <Logo
+                role="img"
+                aria-label="Zoo"
+                className="mx-auto mb-5 block h-auto w-[126px] max-w-full text-primary"
+              />
+            )}
             <ZookeeperConversationInput
               key={props.draftKey}
               draftKey={props.draftKey}
@@ -1331,7 +1361,9 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               hasPromptCompleted={props.hasPromptCompleted}
               needsReconnect={props.needsReconnect}
               onProcess={props.onProcess}
-              initialMlCopilotMode={props.initialMlCopilotMode}
+              initialMlCopilotMode={
+                props.composer?.homeMode ?? props.initialMlCopilotMode
+              }
               onMlCopilotModeChange={props.onMlCopilotModeChange}
               onCancel={props.onCancel}
               onMigrateKcl={props.onMigrateKcl}

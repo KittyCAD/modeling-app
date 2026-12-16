@@ -272,6 +272,7 @@ export async function openMachineModelingOwner(
       sketchSnapshot,
       commandState,
       readOnly: context.editor.readOnly,
+      preview: context.preview,
       wasm,
       isInputBlocked: () => closed,
     })
@@ -423,6 +424,7 @@ export async function openMachineModelingOwner(
       isCurrentEditor
     )
     const commandDefinitions = computed(() => {
+      if (context.preview?.value) return []
       void model.kclProgramVersionSignal.value
       const actorCommands = [
         ...commonCommands,
@@ -709,16 +711,21 @@ export function createMachineModelingHost(
       .catch(reportRejection)
     await ownerCleanupQueue
   }
-  let observedReadOnly = getContext().editor.readOnly.peek()
+  let observedReadOnly =
+    getContext().editor.readOnly.peek() || !!getContext().preview?.peek()
   const stop = effect(() => {
     const context = getContext()
     const scene = context.scene.value
     const target = scene?.selection.model.value
-    const readOnly = context.editor.readOnly.value
-    if (choosingPlaneIn !== scene || readOnly) choosingPlaneIn = undefined
+    const readOnly = context.editor.readOnly.value || !!context.preview?.value
     if (shutdownStarted || !scene) {
       const leaving = owner.peek()
-      if (leaving && !shutdownStarted && context.isSceneParked?.())
+      if (
+        leaving &&
+        !shutdownStarted &&
+        !context.preview?.peek() &&
+        context.isSceneParked?.()
+      )
         parkedSelection = captureModelingSelection(leaving)
       void close().catch(reportRejection)
       return
@@ -767,14 +774,8 @@ export function createMachineModelingHost(
         parkedSelection = undefined
         owner.value = createdOwner
         error.value = undefined
-        if (selection) restoreModelingSelection(createdOwner, selection)
-        if (choosingPlaneIn === scene) {
-          choosingPlaneIn = undefined
-          createdOwner.actor.send({
-            type: 'Enter sketch',
-            data: { forceNewSketch: true },
-          })
-        }
+        if (selection && !context.preview?.peek())
+          restoreModelingSelection(createdOwner, selection)
       })
       .catch((cause) => {
         if (requestedRevision === ownerRequestRevision)

@@ -399,6 +399,10 @@ export const kclEditorsExtension = factory({
       onDispose(render.attach(editor, requestRender))
       let behavior: ReturnType<typeof createModelingBehavior>
       const context: ModelingViewRuntime = {
+        preview: signal(false),
+        modelExportTarget: computed(
+          () => behavior.presentation.value?.modelExportActions
+        ),
         settings,
         get behavior() {
           return behavior
@@ -464,6 +468,7 @@ export const kclEditorsExtension = factory({
         {
           editor,
           view: instance,
+          preview: context.preview,
           scene: session.resource,
           isSceneParked: session.isParked,
           sourceRunning: computed(() => executor.output.value.running),

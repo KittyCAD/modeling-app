@@ -6,8 +6,14 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import type { CapabilityOf } from 'plankton'
 import { reportRejection } from '@src/lib/trap'
-import type { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { historyForTab, type WorkspaceTab } from '@src/lib/workspaces/tabs'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import {
+  isHomePreview,
+  historyForTab,
+  type WorkspaceTab,
+} from '@src/lib/workspaces/tabs'
+import { useApp } from '@src/lib/boot'
+import { routerService } from '@src/registry/contracts/router'
 import { Link } from 'react-router-dom'
 
 const tabIcons = {
@@ -17,6 +23,7 @@ const tabIcons = {
 } as const
 
 function tabLabel(tab: WorkspaceTab, showProject: boolean) {
+  if (isHomePreview(tab)) return 'Home'
   if (tab.scope === 'global') return tab.label
   const project = tab.opening.project.value.metadata.title
   if (tab.scope !== 'file' || !tab.file) return project
