@@ -4,7 +4,7 @@ import { assertParse, defaultNodePath, getAllOperations } from '@src/lang/wasm'
 import {
   type FeatureTreeVisibilityState,
   resolveFeatureTreeVisibility,
-} from '@src/lib/featureTree'
+} from '@src/lib/kcl/featureTree'
 import { enginelessExecutor } from '@src/lib/testHelpers'
 import { buildTheWorldAndNoEngineConnection } from '@src/unitTestUtils'
 import { describe, expect, it } from 'vitest'
