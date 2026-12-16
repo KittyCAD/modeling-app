@@ -54,19 +54,18 @@ import {
 // Uncomment and switch WebSocket below with this MockSocket for development.
 // import { MockSocket } from '@src/mocks/copilot'
 
-import type { KclManager } from '@src/lang/KclManager'
 import type { ArtifactGraph } from '@src/lang/wasm'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import type { FileEntry, Project } from '@src/lib/project'
 import type { FileMeta } from '@src/lib/types'
 import type { ProjectReferenceCommandTransport } from '@src/lib/zookeeper/projectReferenceCommands'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { constructZookeeperUserPromptRequest } from '@src/lib/zookeeper/zookeeperPromptRequest'
+import {
+  constructZookeeperUserPromptRequest,
+  type PromptSelection,
+} from '@src/lib/zookeeper/zookeeperPromptRequest'
 import {
   encodeLegacyCurrentFiles,
   encodeLegacyProjectFiles,
 } from '@src/lib/zookeeper/registry/legacy/currentFiles'
-import type { Selections } from '@src/machines/modelingSharedTypes'
 
 import toast from 'react-hot-toast'
 
@@ -419,23 +418,8 @@ export type ZookeeperManagerEvents =
       additionalFiles?: File[]
       migration?: Pick<KclMigrationRequest, 'request_id' | 'project_snapshot'>
       artifactGraph: ArtifactGraph
-    } & (
-      | {
-          selections: Selections | null
-          kclManager: Pick<KclManager, 'ast'>
-          engineCommandManager: Pick<
-            ConnectionManager,
-            'apiCallId' | 'sendSceneCommand'
-          >
-          wasmInstance: ModuleType
-        }
-      | {
-          selections: null
-          kclManager?: undefined
-          engineCommandManager?: undefined
-          wasmInstance?: undefined
-        }
-    ))
+      engineApiCallId?: string
+    } & PromptSelection)
   | {
       type: ZookeeperManagerStates.ContinueCheck
       projectId?: string
@@ -2293,7 +2277,7 @@ export const zookeeperManagerMachine = setup({
       const request: MlCopilotUserRequest = {
         type: 'user',
         project_id: projectId,
-        ...createZookeeperCorrelation(event.engineCommandManager?.apiCallId),
+        ...createZookeeperCorrelation(event.engineApiCallId),
         content: requestData.body.prompt ?? '',
         project_name: requestData.body.project_name,
         ...(requestData.body.source_ranges !== undefined

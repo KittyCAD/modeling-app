@@ -247,18 +247,18 @@ function createHarness({
   const kclManager = {
     artifactGraph: new Map(),
     code: 'cube = startSketchOn(XY)',
-    engineCommandManager: {
-      apiCallId: 'engine-call-id',
-      modelingSend: vi.fn(),
-    },
-    execState: { filenames: {} },
-    modelingState: { context: { selectionRanges: null } },
+    engineApiCallId: 'engine-call-id',
+    fileNames: {},
+    currentSelections: null,
+    prepareSelectionReferences: async () => async () => [],
+    clearModelSelection: vi.fn(),
+    refreshAfterEdit: vi.fn(),
+    deferFileReload: () => () => {},
     path: loaderFile.path,
     wasmInstancePromise: Promise.resolve({}),
     get wasmInstance(): never {
       throw new Error('Attempted to get wasmInstance before initialization')
     },
-    zookeeperHistoryRecordingInProgress: false,
   }
   const dirty = vi.fn(() => false)
   const readFile = vi.fn(async () => new TextEncoder().encode(kclManager.code))
@@ -466,8 +466,7 @@ describe('Zookeeper session controller', () => {
             content: source.code,
           },
           selections: null,
-          kclManager: undefined,
-          engineCommandManager: undefined,
+          engineApiCallId: undefined,
         }),
       ])
     )
@@ -923,7 +922,7 @@ describe('Zookeeper session controller', () => {
     })
     expect(controller.queue.value).toHaveLength(0)
     expect(projectFilesMocks.collect).toHaveBeenCalledWith({
-      fileNames: kclManager.execState.filenames,
+      fileNames: kclManager.fileNames,
       fileOperations: expect.objectContaining({
         readFile: expect.any(Function),
       }),

@@ -2,7 +2,7 @@ import type { ProjectConversationInputs } from '@src/lib/zookeeper/registry/proj
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { Editor } from '@src/lib/editors/registry/contract'
 import type { ReadonlySignal } from '@preact/signals-core'
-import type { ModelingDocument } from '@src/lib/kcl/modeling/behavior'
+import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import { createContext } from 'react'
 

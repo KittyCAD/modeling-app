@@ -1,9 +1,9 @@
+import type { ResolveSelectionReferences } from '@src/lib/kcl/modeling/document'
 import type {
   SourceRange as ApiSourceRange,
   SourceRangePrompt,
   TextToCadMultiFileIterationBody as ZookeeperMultiFileIterationBody,
 } from '@kittycad/lib'
-import type { KclManager } from '@src/lang/KclManager'
 import {
   getArtifactOfTypes,
   getCapCodeRef,
@@ -11,11 +11,9 @@ import {
   getWallCodeRef,
 } from '@src/lang/std/artifactGraph'
 import type { Artifact, ArtifactGraph, SourceRange } from '@src/lang/wasm'
-import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { parentPathRelativeToProject, toWebSafePath } from '@src/lib/paths'
 import type { FileEntry } from '@src/lib/project'
 import {
-  getSelectionReferences,
   getUnresolvedEnginePrimitiveSelections,
   isEnginePrimitiveSelection,
   isReferenceableEnginePrimitiveSelection,
@@ -23,7 +21,6 @@ import {
 } from '@src/lib/selections'
 import type { FileMeta } from '@src/lib/types'
 import { isErr, reportRejection } from '@src/lib/trap'
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { Selection, Selections } from '@src/machines/modelingSharedTypes'
 
 export type KittyCadLibFile = { name: string; data: Blob }
@@ -48,20 +45,14 @@ export type ConstructZookeeperUserPromptRequestArgs = {
   currentFile: { entry: FileEntry; content: string }
   artifactGraph: ArtifactGraph
   kclVersion: string
-} & (
+} & PromptSelection
+
+export type PromptSelection =
   | {
       selections: Selections | null
-      kclManager: Pick<KclManager, 'ast'>
-      engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
-      wasmInstance: ModuleType
+      resolveReferences: ResolveSelectionReferences
     }
-  | {
-      selections: null
-      kclManager?: undefined
-      engineCommandManager?: undefined
-      wasmInstance?: undefined
-    }
-)
+  | { selections: null; resolveReferences?: undefined }
 
 /**
  * Selection-derived guidance that should be sent as Zookeeper source-range
@@ -668,15 +659,11 @@ function appendSelectionReferenceSourceRangePrompt({
 async function buildSelectionReferencePrompt({
   selections,
   artifactGraph,
-  kclManager,
-  engineCommandManager,
-  wasmInstance,
+  resolveReferences,
 }: {
   selections: Selections
   artifactGraph: ArtifactGraph
-  kclManager: Pick<KclManager, 'ast'>
-  engineCommandManager: Pick<ConnectionManager, 'sendSceneCommand'>
-  wasmInstance: ModuleType
+  resolveReferences: ResolveSelectionReferences
 }): Promise<string | Error | null> {
   const enginePrimitives = selections.otherSelections.filter(
     isEnginePrimitiveSelection
@@ -695,16 +682,12 @@ async function buildSelectionReferencePrompt({
     return null
   }
 
-  const references = await getSelectionReferences({
+  const references = await resolveReferences({
     graphSelections: selections.graphSelections.filter(
       (selection) => !isFaceApiTopologySelection(selection)
     ),
-    defaultPlaneSelections: [],
     enginePrimitives,
     artifactGraph,
-    engineCommandManager,
-    kclManager,
-    wasmInstance,
   })
 
   const unresolvedSelections = getUnresolvedEnginePrimitiveSelections(
@@ -742,9 +725,7 @@ export async function constructZookeeperUserPromptRequest({
   projectName,
   currentFile,
   kclVersion,
-  kclManager,
-  engineCommandManager,
-  wasmInstance,
+  resolveReferences,
 }: ConstructZookeeperUserPromptRequestArgs): Promise<
   ZookeeperUserPromptRequest | Error
 > {
@@ -808,9 +789,7 @@ export async function constructZookeeperUserPromptRequest({
   const selectionReferencePrompt = await buildSelectionReferencePrompt({
     selections: effectiveSelections,
     artifactGraph,
-    kclManager,
-    engineCommandManager,
-    wasmInstance,
+    resolveReferences,
   })
   if (selectionReferencePrompt instanceof Error) {
     return selectionReferencePrompt

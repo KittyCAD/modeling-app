@@ -1,3 +1,4 @@
+import { createModelingEditor } from '@src/lib/kcl/modeling/document'
 import { computed, signal } from '@preact/signals-core'
 import { provide, Registry } from 'plankton'
 import { expect, it } from 'vitest'
@@ -16,10 +17,15 @@ it('lends the conversation a model only while its exact view is active and regis
   const current = computed(() => inputs.documentFor(active.value))
   try {
     expect(current.value).toBeUndefined()
+    const editor = createModelingEditor(owner.model)
+    expect(editor).not.toHaveProperty('engineCommandManager')
+    expect(editor).not.toHaveProperty('wasmInstancePromise')
+    expect(editor).not.toHaveProperty('modelingState')
+    expect(editor).not.toHaveProperty('close')
     const context = {
       ...view.context,
       document: signal({
-        manager: owner.model,
+        editor,
         signal: owner.signal,
         selectionRanges: computed(
           () => owner.modelingSnapshot.value.context.selectionRanges
@@ -32,11 +38,11 @@ it('lends the conversation a model only while its exact view is active and regis
         signal(new Map([[modeling, context]]))
       ),
     ])
-    expect(current.value?.manager).toBe(owner.model)
+    expect(current.value?.editor).toBe(editor)
     active.value = code
     expect(current.value).toBeUndefined()
     active.value = modeling
-    expect(current.value?.manager).toBe(owner.model)
+    expect(current.value?.editor).toBe(editor)
     await registry.configure([])
     expect(current.value).toBeUndefined()
   } finally {

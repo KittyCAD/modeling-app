@@ -1,6 +1,5 @@
+import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
-import type { KclManager } from '@src/lang/KclManager'
-import type { Selections } from '@src/machines/modelingSharedTypes'
 import { computed, signal, type ReadonlySignal } from '@preact/signals-core'
 import type { ModelExportTarget } from '@src/lib/kcl/modeling/modelExportActions'
 import type { ComponentType } from 'react'
@@ -50,13 +49,6 @@ export interface ModelingBehaviorPresentation {
 export interface ModelingSelectionActions {
   revealSource?: () => Promise<void>
   startSketch?: () => void
-}
-
-/** A view lends its live KCL document to consumers until the machine owner closes. */
-export interface ModelingDocument {
-  readonly manager: KclManager
-  readonly selectionRanges: ReadonlySignal<Selections>
-  readonly signal: AbortSignal
 }
 
 /** The view owns this lease. Extensions consume its presentation; selection comes from the current interaction context. */

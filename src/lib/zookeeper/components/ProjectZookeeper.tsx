@@ -76,7 +76,7 @@ export function ProjectZookeeperConnection({
     const currentModel = () => {
       const current = document?.value
       return project.value && current && !current.signal.aborted
-        ? current.manager
+        ? current.editor
         : undefined
     }
     let active = true
@@ -210,7 +210,7 @@ export function ProjectZookeeperPane(props: AreaTypeComponentProps) {
       </ZookeeperPaneFrame>
     )
   return (
-    <ZookeeperSelectionModel.Provider value={document?.manager}>
+    <ZookeeperSelectionModel.Provider value={document?.editor}>
       <ZookeeperPane
         {...props}
         controller={controller}

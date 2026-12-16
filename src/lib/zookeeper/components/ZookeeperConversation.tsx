@@ -1,5 +1,5 @@
 import { createContext, useContext } from 'react'
-import type { KclManager } from '@src/lang/KclManager'
+import type { ModelingEditor } from '@src/lib/kcl/modeling/document'
 import { Popover } from '@headlessui/react'
 import type { AttachmentRef, MlCopilotAccessDeniedCode } from '@kittycad/lib'
 import { ActionButton } from '@src/components/ActionButton'
@@ -287,9 +287,11 @@ export type ZookeeperManagerPromptContext =
       data: typeof DummyContent
     }
 
-export const ZookeeperSelectionModel = createContext<KclManager | undefined>(
-  undefined
-)
+type SelectionModel = Pick<ModelingEditor, 'ast' | 'artifactGraph'>
+
+export const ZookeeperSelectionModel = createContext<
+  SelectionModel | undefined
+>(undefined)
 
 export interface ZookeeperContextsProps {
   contexts: ZookeeperManagerPromptContext[]
@@ -327,10 +329,10 @@ function ZookeeperSelectionBadge({
   model,
 }: {
   selections: SelectionContext
-  model: KclManager
+  model: SelectionModel
 }) {
   const selectionText = getSelectionTypeDisplayText(
-    model.astSignal.value,
+    model.ast,
     selections.data,
     model.artifactGraph
   )

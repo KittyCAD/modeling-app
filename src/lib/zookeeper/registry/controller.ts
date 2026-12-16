@@ -6,7 +6,10 @@ import {
   signal,
   untracked,
 } from '@preact/signals-core'
-import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
+import type {
+  ModelingEditor,
+  ResolveSelectionReferences,
+} from '@src/lib/kcl/modeling/document'
 import { type ZDSProject } from '@src/lib/projectSession'
 import { BillingTransition } from '@src/lib/billing'
 import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
@@ -90,7 +93,7 @@ export interface LegacyZookeeperSessionControllerDependencies {
   conversationStore: ZookeeperConversationStore
   fileOperations: FileOperationsRegistryService
   libraryProjects?: ReadonlySignal<readonly HomeProjectEntry[]>
-  kclManager: ZookeeperSessionEditor
+  kclManager: ModelingEditor
   project: ReadonlySignal<ZDSProject | undefined>
   projectId: string | undefined
   projectReference: Project
@@ -104,7 +107,7 @@ export interface LegacyZookeeperSessionControllerDependencies {
 interface ProjectHost {
   identity: () => object | undefined
   project: () => Project | undefined
-  activeEditor: () => ZookeeperSessionEditor | null | undefined
+  activeEditor: () => ModelingEditor | null | undefined
   activeFile: () => FileEntry | undefined
   activeSource: () => { file: FileEntry; code: string } | undefined
   reloadFiles: (isCurrent: () => boolean) => Promise<void>
@@ -143,13 +146,13 @@ type QueuedProjectContext = {
   file: FileEntry
   code?: string
   path: string
-  editor?: ZookeeperSessionEditor
-  fileNames: ZookeeperSessionEditor['execState']['filenames']
+  editor?: ModelingEditor
+  fileNames: ModelingEditor['fileNames']
 }
 
 function projectContextFor(
   project: ZDSProject,
-  editor: ZookeeperSessionEditor
+  editor: ModelingEditor
 ): QueuedProjectContext {
   return {
     project: project.projectIORefSignal.value,
@@ -157,7 +160,7 @@ function projectContextFor(
     code: editor.codeSignal?.value ?? editor.code,
     path: editor.path,
     editor,
-    fileNames: { ...editor.execState.filenames },
+    fileNames: { ...editor.fileNames },
   }
 }
 
@@ -187,7 +190,7 @@ export interface ZookeeperSessionController {
   openConversation(conversationId: string): Promise<void>
   dispose(): Promise<void>
   reconnect(): void
-  rebindEditor(kclManager: ZookeeperSessionEditor): Promise<void>
+  rebindEditor(kclManager: ModelingEditor): Promise<void>
   migrateKcl(): void
   restoreMigration(requestId: string): Promise<void>
   removeQueued(id: string): void
@@ -334,7 +337,7 @@ class SessionController implements ZookeeperSessionController {
   private lastCloudChange?: CloudProjectToolChange
   private readonly cloudToolCalls = new Set<string>()
 
-  private editor?: ZookeeperSessionEditor
+  private editor?: ModelingEditor
   private legacyHistory?: ZookeeperEditPatchHistory
   private legacyFileRequestProcessor: ZookeeperFileRequestProcessor
 
@@ -499,9 +502,7 @@ class SessionController implements ZookeeperSessionController {
     })
   }
 
-  async rebindEditor(
-    kclManager: ZookeeperSessionEditor | undefined
-  ): Promise<void> {
+  async rebindEditor(kclManager: ModelingEditor | undefined): Promise<void> {
     if (!this.active || this.editor === kclManager) {
       return
     }
@@ -522,7 +523,7 @@ class SessionController implements ZookeeperSessionController {
   }
 
   private async performRebind(
-    kclManager: ZookeeperSessionEditor | undefined
+    kclManager: ModelingEditor | undefined
   ): Promise<void> {
     if (this.actor.getSnapshot().context.awaitingResponse) {
       await waitFor(
@@ -1090,7 +1091,7 @@ class SessionController implements ZookeeperSessionController {
       path: file.path,
       code: source?.code ?? editor?.code,
       editor,
-      fileNames: editor?.execState.filenames ?? {},
+      fileNames: editor?.fileNames ?? {},
     }
   }
 
@@ -1155,7 +1156,7 @@ class SessionController implements ZookeeperSessionController {
     let editorCode = capturedCode ?? ''
     const selections =
       (zdsProject || context.shell) && kclManager
-        ? (kclManager.modelingState?.context.selectionRanges ?? null)
+        ? kclManager.currentSelections
         : null
     const isValidContext = () => {
       if (context.shell) {
@@ -1188,9 +1189,7 @@ class SessionController implements ZookeeperSessionController {
         : undefined
     let revision = savedRevision()
     let projectFiles: Awaited<ReturnType<typeof collectProjectFiles>>
-    let wasmInstance:
-      | Awaited<ZookeeperSessionEditor['wasmInstancePromise']>
-      | undefined
+    let resolveReferences: ResolveSelectionReferences | undefined
     try {
       if (!zdsProject && !context.shell) {
         editorCode = await readTextFile(this.deps.fileOperations, editorPath)
@@ -1200,7 +1199,7 @@ class SessionController implements ZookeeperSessionController {
           ...(migration && { skipUnreadableFiles: false }),
           ...(revision && { kclOnly: true }),
         }),
-        kclManager?.wasmInstancePromise,
+        kclManager?.prepareSelectionReferences(),
       ])
       projectFiles = promptInputs[0]
       if (revision) {
@@ -1213,7 +1212,7 @@ class SessionController implements ZookeeperSessionController {
           projectFiles = await this.collectFiles(context, editorCode)
         }
       }
-      wasmInstance = promptInputs[1]
+      resolveReferences = promptInputs[1]
     } catch (error: unknown) {
       if (!this.active || !isCurrent() || !isValidContext()) {
         return false
@@ -1256,19 +1255,10 @@ class SessionController implements ZookeeperSessionController {
         (zdsProject || context.shell) && kclManager
           ? kclManager.artifactGraph
           : new Map(),
-      ...(kclManager && wasmInstance
-        ? {
-            selections,
-            kclManager,
-            engineCommandManager: kclManager.engineCommandManager,
-            wasmInstance,
-          }
-        : {
-            selections: null,
-            kclManager: undefined,
-            engineCommandManager: undefined,
-            wasmInstance: undefined,
-          }),
+      engineApiCallId: kclManager?.engineApiCallId,
+      ...(resolveReferences
+        ? { selections, resolveReferences }
+        : { selections: null }),
       mode,
       additionalFiles: attachments,
       ...(migration ? { migration } : {}),
@@ -1777,9 +1767,7 @@ class SessionController implements ZookeeperSessionController {
             : `local:${project.projectId ?? project.path}`,
           projectFiles,
           engineApiCallId:
-            zdsProject || context.shell
-              ? editor?.engineCommandManager.apiCallId
-              : undefined,
+            zdsProject || context.shell ? editor?.engineApiCallId : undefined,
           activeFile: activeFileRelativeToProject({
             currentFileEntry: file,
             applicationProjectDirectory: getParentAbsolutePath(project.path),
