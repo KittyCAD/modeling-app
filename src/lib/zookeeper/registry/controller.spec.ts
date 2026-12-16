@@ -20,7 +20,13 @@ import {
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { buildModelingMachineInput } from '@src/unitTestUtils'
 
-it('sends saved KCL with a Projects follow-up after leaving the editor', async () => {
+it('sends saved KCL with a Projects follow-up after leaving the editor', () =>
+  exerciseBackgroundEdit(false))
+
+it('sends updated KCL with a queued follow-up when another Workspace chat is open', () =>
+  exerciseBackgroundEdit(true))
+
+async function exerciseBackgroundEdit(scoped: boolean) {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   const fs = createMemoryFileSystem(nodefs.impl)
   const path = fs.resolve('/projects/bracket')
@@ -68,15 +74,31 @@ it('sends saved KCL with a Projects follow-up after leaving the editor', async (
       saveProjectConversationId: async () => undefined,
     },
     fileOperations: operations,
-    kclManager,
-    project: activeProject,
     projectId: undefined,
     projectReference: project,
-    session: {
-      refreshProject: vi.fn(),
-      openFile: vi.fn(),
-      storageFor: vi.fn(),
-    },
+    ...(scoped
+      ? {
+          projectHost: {
+            isDetached: () => !activeProject.value,
+            identity: () => activeProject.value,
+            project: () => activeProject.value?.projectIORefSignal.value,
+            activeEditor: () => activeProject.value?.executingEditor.value,
+            activeFile: () => activeProject.value?.executingFileEntry.value,
+            activeSource: () => undefined,
+            reloadFiles: vi.fn(),
+          },
+          session: { refreshProject: vi.fn(async () => undefined) },
+          refreshCloudStorage: vi.fn(),
+        }
+      : {
+          kclManager,
+          project: activeProject,
+          session: {
+            refreshProject: vi.fn(),
+            openFile: vi.fn(),
+            storageFor: vi.fn(),
+          },
+        }),
     projectOperations: createProjectOperations({
       operations,
       wasm: async () => wasmInstance,
@@ -116,6 +138,7 @@ it('sends saved KCL with a Projects follow-up after leaving the editor', async (
       { text: 'Make 20 cubes', mainFile: initialCode },
     ])
 
+    if (scoped) controller.sendOrQueue('Add one more cube', undefined, [])
     // Leaving the editor keeps its last source in the session's project context.
     activeProject.value = undefined
     socket.receive({
@@ -146,20 +169,22 @@ it('sends saved KCL with a Projects follow-up after leaving the editor', async (
       .poll(() => readTextFile(operations, mainFile.path))
       .toBe(savedCode)
     socket.receive({ end_of_stream: { whole_response: 'I made 20 cubes.' } })
-    await waitFor(
-      controller.actor,
-      (state) =>
-        state.matches(ZookeeperManagerStates.Ready) &&
-        !state.context.awaitingResponse,
-      { timeout: 5_000 }
-    )
+    if (!scoped) {
+      await waitFor(
+        controller.actor,
+        (state) =>
+          state.matches(ZookeeperManagerStates.Ready) &&
+          !state.context.awaitingResponse,
+        { timeout: 5_000 }
+      )
 
-    expect(
-      controller.runConversationAction(conversationId, {
-        type: 'prompt',
-        prompt: 'Add one more cube',
-      })
-    ).toBeUndefined()
+      expect(
+        controller.runConversationAction(conversationId, {
+          type: 'prompt',
+          prompt: 'Add one more cube',
+        })
+      ).toBeUndefined()
+    }
     await waitFor(controller.actor, (state) => state.context.awaitingResponse, {
       timeout: 5_000,
     })
@@ -172,4 +197,4 @@ it('sends saved KCL with a Projects follow-up after leaving the editor', async (
     vi.unstubAllGlobals()
     await scheduler.dispose()
   }
-})
+}

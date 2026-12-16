@@ -1,5 +1,7 @@
+import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
+  act,
   cleanup,
   render,
   screen,
@@ -240,3 +242,61 @@ it('opens options from the Area picker by keyboard without changing the type', a
   await waitFor(() => expect(picker).toHaveFocus())
   expect(screen.queryByRole('menu')).toBeNull()
 })
+
+it.each(['vertical', 'horizontal'] as const)(
+  'keeps manual collapse and shows unread activity in a %s split',
+  async (direction) => {
+    const empty = signal(true)
+    const badge = signal(0)
+    const chats: AreaContribution = {
+      scope: 'global',
+      id: 'recent',
+      label: 'Recent Chats',
+      icon: 'chat',
+      Component: () => <div>History</div>,
+      empty,
+      badge,
+    }
+    function ExampleChats() {
+      const [layout, update] = useState<Layout>({
+        id: 'split',
+        direction,
+        kind: 'split',
+        sizes: [40, 60],
+        children: [
+          { ...area('recent', 'global', 'recent', true), autoCollapse: true },
+          area('usage', 'global'),
+        ],
+      })
+      return (
+        <WorkspaceHost
+          layout={layout}
+          update={update}
+          areas={[chats, ...areas]}
+          context={{ scope: 'global', welcome: null, libraries: null }}
+        />
+      )
+    }
+    const user = userEvent.setup()
+    render(<ExampleChats />)
+    expect(
+      screen.getByRole('button', { name: 'Expand Recent Chats' })
+    ).toBeVisible()
+    act(() => {
+      empty.value = false
+    })
+    await user.click(
+      await screen.findByRole('button', { name: 'Collapse Recent Chats' })
+    )
+    act(() => {
+      badge.value = 3
+    })
+    expect(
+      await screen.findByRole('button', { name: 'Expand Recent Chats' })
+    ).toHaveTextContent('3')
+    await user.click(
+      screen.getByRole('button', { name: 'Expand Recent Chats' })
+    )
+    expect(screen.getByText('History')).toBeVisible()
+  }
+)

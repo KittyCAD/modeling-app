@@ -33,6 +33,8 @@ import {
   type CommandSystemService,
 } from '@src/registry/contracts/commands'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
+import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
+import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
@@ -956,6 +958,76 @@ describe('project screen', () => {
       expect(header.queryByRole('button', { name })).not.toBeInTheDocument()
     }
     router.dispose()
+  })
+  it('hides editing controls and drops geometry picks when returning from a Home preview to New project', async ({
+    onTestFinished,
+  }) => {
+    const session = openProject('Bracket', [
+      { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
+    ])
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(
+      editors.openEditor('/projects/Bracket/main.kcl', 'part')
+    )
+    const group = requireSuccess(editors.createAreaGroup(editor))
+    const view = modelingTestContext()
+    onTestFinished(view.dispose)
+    await services.replace(menuEntries, [
+      workspaces,
+      provide(
+        modelingViewContextsService,
+        signal(new Map([[group, view.context]]))
+      ),
+    ])
+    const router = createMemoryRouter(
+      [
+        {
+          element: (
+            <>
+              <RouterServiceSync router={services.required(routerService)} />
+              <Outlet />
+            </>
+          ),
+          children: [
+            {
+              path: '/local/:path',
+              element: <ProjectView inputs={inputs()} session={session} />,
+            },
+            { path: '/home', element: <p>New project</p> },
+          ],
+        },
+      ],
+      {
+        initialEntries: ['/local/%2Fprojects%2FBracket?workspace=home.preview'],
+      }
+    )
+    onTestFinished(() => router.dispose())
+    render(<RouterProvider router={router} />)
+    const header = within(screen.getByTestId('app-header-end'))
+    expect(await header.findByDisplayValue('Home')).toBeVisible()
+    expect(header.queryByTestId('app-header-undo-redo')).toBeNull()
+    expect(header.queryByTestId('project-sidebar-toggle')).toBeNull()
+    expect(view.preview.value).toBe(true)
+    await act(async () => {
+      await view.resource.selection.pick({ clientX: 1, clientY: 0 })
+    })
+    expect(view.context.selection.items.value).toHaveLength(1)
+    await act(async () => {
+      await router.navigate('/home')
+    })
+    expect(screen.getByText('New project')).toBeVisible()
+    expect(view.preview.value).toBe(false)
+    await act(async () => {
+      await router.navigate(-1)
+    })
+    expect(view.preview.value).toBe(true)
+    expect(view.context.selection.items.value).toEqual([])
+    await act(async () => {
+      await router.navigate('/local/%2Fprojects%2FBracket?workspace=modeling')
+    })
+    expect(await screen.findByTestId('app-header-undo-redo')).toBeVisible()
+    expect(screen.getByTestId('project-sidebar-toggle')).toBeVisible()
+    expect(view.preview.value).toBe(false)
   })
   it('resolves a shared Project Workspace link after its definition arrives', async () => {
     await services.replace(menuEntries, [workspaces])
