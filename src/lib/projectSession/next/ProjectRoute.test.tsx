@@ -898,7 +898,7 @@ describe('project screen', () => {
     expect(screen.getByRole('link', { name: 'Open Home' })).toBeVisible()
     router.dispose()
   })
-  it('puts project commands in the Modeling header and removes them in Code', async () => {
+  it('keeps import and export shortcuts out of the Modeling header', async () => {
     await services.replace(menuEntries, [workspaces])
     const session = openProject('Bracket', [
       { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
@@ -919,26 +919,14 @@ describe('project screen', () => {
     )
     render(<RouterProvider router={router} />)
     const header = within(screen.getByTestId('app-header-end'))
-    const tools = within(
-      await header.findByRole('group', { name: 'Modeling tools' })
-    )
-    expect(
-      tools.getByRole('button', { name: 'Add file to project' })
-    ).toBeDisabled()
-    expect(
-      tools.getByRole('button', { name: /export 3D model/i })
-    ).toBeDisabled()
-    fireEvent.click(tools.getByRole('button', { name: /export KCL project/i }))
-    expect(commands.send).toHaveBeenCalledWith({
-      type: 'Find and select command',
-      data: expect.objectContaining({ id: 'project-session.archive' }),
-    })
-    await act(() =>
-      router.navigate(
-        '/local/%2Fprojects%2FBracket?file=main.kcl&workspace=code'
-      )
-    )
-    expect(screen.queryByRole('group', { name: 'Modeling tools' })).toBeNull()
+    expect(await header.findByDisplayValue('Modeling')).toBeVisible()
+    for (const name of [
+      'Add file to project',
+      'Export 3D model',
+      'Export KCL project',
+    ]) {
+      expect(header.queryByRole('button', { name })).not.toBeInTheDocument()
+    }
     router.dispose()
   })
   it('resolves a shared Project Workspace link after its definition arrives', async () => {
