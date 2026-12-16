@@ -1,3 +1,6 @@
+import { mkdtemp, rm, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { basename, join } from 'node:path'
 import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import type { CommandSystemService } from '@src/registry/contracts/commands'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -650,19 +653,52 @@ describe('project screen', () => {
     expect(second.contents.peek()).toBe('two')
   })
 
-  it('closes Project Files from its header and reopens it from the same rail', async () => {
-    const session = openProject('Bracket')
+  async function renderFilesPane(session: OpenProjectSession) {
     const shell = {
       ...inputs(),
       wasm: signal(Promise.resolve({} as ModuleType)),
       settings: signal(createTestSettings()),
       commands: signal(commands as unknown as CommandSystemService),
     }
-    render(
-      <MemoryRouter>
-        <ProjectView inputs={shell} session={session} />
-      </MemoryRouter>
-    )
+    await act(async () => {
+      render(
+        <MemoryRouter>
+          <ProjectView inputs={shell} session={session} />
+        </MemoryRouter>
+      )
+    })
+  }
+
+  it.each([
+    ['New file', 'notes.txt'],
+    ['New folder', 'parts'],
+  ])('%s creates the named entry in the open project', async (button, name) => {
+    const root = await mkdtemp(join(tmpdir(), 'project-sidebar-'))
+    try {
+      const session = services.required(projectSessionService).openProject({
+        contents: { name: basename(root), path: root, children: [] },
+        metadata: { title: 'Bracket', readWriteAccess: true },
+      })
+      await renderFilesPane(session)
+      const pane = within(
+        await screen.findByRole('region', { name: 'Project Files' })
+      )
+      fireEvent.click(pane.getByRole('button', { name: button }))
+      const field = await pane.findByRole('textbox')
+      expect(field).toHaveFocus()
+      expect(session.project.value.contents.children).toEqual([])
+      fireEvent.change(field, { target: { value: name } })
+      fireEvent.keyUp(field, { key: 'Enter' })
+      expect(await pane.findByText(name)).toBeVisible()
+      const entry = await stat(join(root, name))
+      expect(entry.isDirectory()).toBe(button === 'New folder')
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  it('closes Project Files from its header and reopens it from the same rail', async () => {
+    await renderFilesPane(openProject('Bracket'))
     const rail = screen.getByRole('switch', { name: 'Project Files' })
     const pane = await screen.findByRole('region', { name: 'Project Files' })
     expect(rail).toBeChecked()

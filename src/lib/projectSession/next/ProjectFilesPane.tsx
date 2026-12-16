@@ -1,5 +1,6 @@
 import type { ProjectHistory } from '@src/lib/projectSession/next/history'
 import type { ProjectStorage } from '@src/lib/projectSession/storage'
+import type { Project as SessionProject } from '@src/lib/projectSession/next/types'
 import type { Project } from '@src/lib/project'
 import { useSignals } from '@preact/signals-react/runtime'
 import { use, useMemo, useRef } from 'react'
@@ -8,6 +9,7 @@ import {
   ProjectExplorerTree,
   type ProjectExplorerHost,
 } from '@src/components/Explorer/ProjectExplorer'
+import { withCreationPlaceholders } from '@src/components/Explorer/placeholders'
 import { isPathWithinFileExplorerEntry } from '@src/components/Explorer/utils'
 import { selectCommand } from '@src/lib/commandUtils'
 import {
@@ -208,11 +210,10 @@ export function createProjectPaneFiles(
   return { refresh, open, rename, remove, flush, isCurrent }
 }
 
-export function projectPaneData(
-  session: OpenProjectSession,
+function projectPaneData(
+  { contents, metadata, storage }: SessionProject,
   entries: ReturnType<ProjectSessionService['listFiles']>
 ): Project {
-  const { contents, metadata, storage } = session.project.value
   return {
     ...contents,
     ...metadata.library,
@@ -262,7 +263,8 @@ export function ProjectFilesPane({
 }) {
   useSignals()
   const wasmInstance = use(wasm)
-  const { metadata } = session.project.value
+  const snapshot = session.project.value
+  const { metadata } = snapshot
   const activeSrc = active?.editor.src.value
   const actions = useMemo(
     () =>
@@ -279,8 +281,13 @@ export function ProjectFilesPane({
   )
   const visible = useRef(active)
   visible.current = active
-  const entries = projects.listFiles()
-  const project = projectPaneData(session, entries)
+  const { entries, project } = useMemo(() => {
+    const entries = projects.listFiles()
+    return {
+      entries,
+      project: withCreationPlaceholders(projectPaneData(snapshot, entries)),
+    }
+  }, [projects, snapshot])
   const open = (
     entry: { path: string; children: unknown },
     revealCode = false
