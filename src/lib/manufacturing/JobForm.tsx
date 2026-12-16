@@ -1,5 +1,5 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { useEffect, useState } from 'react'
+import { useEffect, useState, type ChangeEvent } from 'react'
 import type { FactoryAccount } from '@src/lib/manufacturing/account'
 import {
   completeAddress,
@@ -27,22 +27,55 @@ function addressLabel({ contact, postal }: Delivery) {
     .join(', ')
 }
 
-function DeliveryFields({ catalog }: { catalog: Catalog }) {
-  const [revision, setRevision] = useState(
+// The same draft can be visible in more than one Area.
+function draftFields(account: FactoryAccount) {
+  const values = account.draft.value.fields
+  function input(name: string, fallback = '') {
+    return {
+      name,
+      value: values?.[name] ?? fallback,
+      onChange(
+        event: ChangeEvent<
+          HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
+        >
+      ) {
+        const field = event.currentTarget
+        const value =
+          field instanceof HTMLInputElement && field.type === 'checkbox'
+            ? field.checked
+              ? 'on'
+              : ''
+            : field.value
+        const draft = account.draft.peek()
+        account.draft.value = {
+          ...draft,
+          fields: { ...draft.fields, [name]: value },
+        }
+      },
+    }
+  }
+  return input
+}
+
+interface DetailProps {
+  catalog: Catalog
+  input: ReturnType<typeof draftFields>
+}
+
+function DeliveryFields({ catalog, input }: DetailProps) {
+  const revision = input(
+    'revision',
     catalog.addresses.find((item) => item.is_default_shipping)?.revision_id ??
       ''
   )
+  const expedited = input('expedited')
   return (
     <section className={styles.stack}>
       <h3 className={styles.caption}>US delivery</h3>
       {catalog.addresses.length > 0 && (
         <label>
           Shipping address
-          <select
-            name="revision"
-            value={revision}
-            onChange={(event) => setRevision(event.target.value)}
-          >
+          <select {...revision}>
             <option value="">Use a one-time address</option>
             {catalog.addresses.map((address) => (
               <option key={address.revision_id} value={address.revision_id}>
@@ -52,16 +85,20 @@ function DeliveryFields({ catalog }: { catalog: Catalog }) {
           </select>
         </label>
       )}
-      {!revision && (
+      {!revision.value && (
         <div className={styles.fields}>
           <label>
             Recipient
-            <input name="recipient" autoComplete="shipping name" required />
+            <input
+              {...input('recipient')}
+              autoComplete="shipping name"
+              required
+            />
           </label>
           <label>
             Phone
             <input
-              name="phone"
+              {...input('phone')}
               type="tel"
               autoComplete="shipping tel"
               required
@@ -69,24 +106,27 @@ function DeliveryFields({ catalog }: { catalog: Catalog }) {
           </label>
           <label className="col-span-full">
             Company (optional)
-            <input name="company" autoComplete="shipping organization" />
+            <input {...input('company')} autoComplete="shipping organization" />
           </label>
           <label>
             Street address
             <input
-              name="street1"
+              {...input('street1')}
               autoComplete="shipping address-line1"
               required
             />
           </label>
           <label>
             Unit (optional)
-            <input name="street2" autoComplete="shipping address-line2" />
+            <input
+              {...input('street2')}
+              autoComplete="shipping address-line2"
+            />
           </label>
           <label>
             City
             <input
-              name="city"
+              {...input('city')}
               autoComplete="shipping address-level2"
               required
             />
@@ -95,7 +135,7 @@ function DeliveryFields({ catalog }: { catalog: Catalog }) {
             <label>
               State
               <input
-                name="state"
+                {...input('state')}
                 required
                 autoComplete="shipping address-level1"
                 maxLength={2}
@@ -106,7 +146,7 @@ function DeliveryFields({ catalog }: { catalog: Catalog }) {
             <label>
               ZIP
               <input
-                name="zip"
+                {...input('zip')}
                 required
                 autoComplete="shipping postal-code"
                 pattern="[0-9]{5}(-[0-9]{4})?"
@@ -116,14 +156,18 @@ function DeliveryFields({ catalog }: { catalog: Catalog }) {
         </div>
       )}
       <label className={styles.check}>
-        <input name="expedited" type="checkbox" />
+        <input
+          {...expedited}
+          type="checkbox"
+          checked={expedited.value === 'on'}
+        />
         Request expedited shipping
       </label>
     </section>
   )
 }
 
-function Details({ catalog }: { catalog: Catalog }) {
+function Details({ catalog, input }: DetailProps) {
   return (
     <>
       <section className={styles.stack}>
@@ -131,7 +175,7 @@ function Details({ catalog }: { catalog: Catalog }) {
         <div className={styles.fields}>
           <label>
             Material
-            <select required name="material" defaultValue="">
+            <select required {...input('material')}>
               <option disabled value="">
                 Select material
               </option>
@@ -142,7 +186,7 @@ function Details({ catalog }: { catalog: Catalog }) {
           </label>
           <label>
             Finish
-            <select required name="finish" defaultValue="">
+            <select required {...input('finish')}>
               <option disabled value="">
                 Select finish
               </option>
@@ -158,21 +202,20 @@ function Details({ catalog }: { catalog: Catalog }) {
               type="number"
               min={1}
               step={1}
-              name="quantity"
-              defaultValue={1}
+              {...input('quantity', '1')}
             />
           </label>
           <label>
             Notes (optional)
             <textarea
-              name="notes"
+              {...input('notes')}
               rows={1}
               placeholder="Tolerances, special requests…"
             />
           </label>
         </div>
       </section>
-      <DeliveryFields catalog={catalog} />
+      <DeliveryFields catalog={catalog} input={input} />
     </>
   )
 }
@@ -335,7 +378,7 @@ export function JobForm({
           }}
         >
           <div className={styles.sections}>
-            <Details catalog={catalog} />
+            <Details catalog={catalog} input={draftFields(account)} />
             <div className={styles.actions}>
               <button
                 type="submit"

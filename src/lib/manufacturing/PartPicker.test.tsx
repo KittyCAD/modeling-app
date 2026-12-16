@@ -54,16 +54,22 @@ it('freezes the live KCL buffer and imported bytes, leaving the rest of the proj
       .required(editorsService)
       .openEditor('/Bracket/main.kcl', 'working copy')
   )
-  const select = vi.fn<(part: Part) => void>()
-  render(
-    <PartPicker binding={{ opening, activePath: 'main.kcl' }} select={select} />
+  const select = vi.fn<(part: Part, projectRoot?: string) => void>()
+  const picker = (activePath?: string) => (
+    <PartPicker binding={{ opening, activePath }} select={select} />
   )
-  expect(screen.getByLabelText('Project part')).toHaveValue('main.kcl')
-  fireEvent.click(screen.getByRole('button', { name: 'Use project part' }))
+  const view = render(picker())
+  expect(screen.queryByText('Use this part')).toBeNull()
+  view.rerender(picker('notes.txt'))
+  expect(screen.queryByText('Use this part')).toBeNull()
+  view.rerender(picker('main.kcl'))
+  expect(screen.getByText('main.kcl')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Use this part' }))
   editor.dispatch({
     changes: { from: 0, to: editor.state.doc.length, insert: 'updated' },
   })
   await vi.waitFor(() => expect(select).toHaveBeenCalledOnce())
+  expect(select.mock.calls[0][1]).toBe('/Bracket')
   const files = select.mock.calls[0][0].files
   expect(files.map((file) => file.path)).toEqual(['main.kcl', 'insert.step'])
   expect(await files[0].data.text()).toBe('working copy')
