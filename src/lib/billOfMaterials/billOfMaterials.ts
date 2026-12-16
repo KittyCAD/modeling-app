@@ -11,14 +11,15 @@ import {
 import { isErr } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 
-interface Part {
+interface ImportedValue {
   file: string
   name: string
   quantity: number | null
+  kind?: 'geometry' | 'scalar'
 }
 
 interface Instances {
-  part: Part
+  part: ImportedValue
   count: number
 }
 
@@ -26,14 +27,32 @@ function isLocal(name: Name) {
   return !name.abs_path && name.path.length === 0
 }
 
+function partName(file: string) {
+  const stem = posix.basename(file, '.kcl')
+  return stem === 'main' ? posix.basename(posix.dirname(file)) : stem
+}
+
 export function billOfMaterials(program: Node<Program>) {
-  const parts = new Map<string, Part>()
+  const imports = new Map<string, ImportedValue>()
   const bindings = new Map<string, Instances[]>()
   const numbers = new Map<string, number>()
   const valueNames = new Set<string>()
   const namespaces = new Set<string>()
   let partial = false
   let hasLocalGlob = false
+
+  function bindImport(file: string, binding: string, exported?: string) {
+    const key = exported ? `${file}::${exported}` : file
+    const part: ImportedValue = imports.get(key) ?? {
+      file,
+      name: exported ?? partName(file).replace(/[-_]/g, ' '),
+      quantity: 1,
+      // Named exports can also be dimensions. Classify them at their use sites.
+      kind: exported ? undefined : 'geometry',
+    }
+    imports.set(key, part)
+    bindings.set(binding, [{ part, count: 1 }])
+  }
 
   traverse(program, {
     enter(node) {
@@ -80,6 +99,11 @@ export function billOfMaterials(program: Node<Program>) {
     traverse(expr, {
       enter(node) {
         if (node.type === 'CallExpressionKw') hasCall = true
+        if (node.type === 'Name' && isLocal(node)) {
+          for (const { part } of bindings.get(node.name.name) ?? []) {
+            part.kind ??= 'scalar'
+          }
+        }
       },
     })
     if (hasCall) unknown(referencedInstances(expr))
@@ -109,19 +133,27 @@ export function billOfMaterials(program: Node<Program>) {
           ? instancesOf(expr.unlabeled, piped)
           : piped
         for (const { arg } of expr.arguments) checkScalar(arg)
-        if (['translate', 'rotate', 'appearance', 'hide'].includes(name)) {
-          return input
+        const transform = [
+          'translate',
+          'rotate',
+          'appearance',
+          'hide',
+        ].includes(name)
+        const pattern =
+          name === 'patternLinear3d' || name === 'patternCircular3d'
+        if (!transform && !pattern && name !== 'clone') {
+          return unknown([...input, ...referencedInstances(expr)])
         }
+        for (const { part } of input) part.kind = 'geometry'
+        if (transform) return input
         let copies = 1
-        if (name === 'patternLinear3d' || name === 'patternCircular3d') {
+        if (pattern) {
           const n = numberOf(
             expr.arguments.find((arg) => arg.label?.name === 'instances')?.arg
           )
           if (n === undefined || !Number.isSafeInteger(n) || n < 1)
             return unknown(input)
           copies = n - 1
-        } else if (name !== 'clone') {
-          return unknown([...input, ...referencedInstances(expr)])
         }
         if (!input.length) return unknown([])
         for (const { part, count } of input) {
@@ -176,11 +208,20 @@ export function billOfMaterials(program: Node<Program>) {
 
   for (const item of program.body) {
     if (item.type === 'ImportStatement') {
+      const file =
+        item.path.type === 'Kcl'
+          ? posix.normalize(item.path.filename.replaceAll('\\', '/'))
+          : undefined
       if (item.selector.type === 'List') {
         for (const entry of item.selector.items) {
           const name = (entry.alias ?? entry.name).name
-          bindings.set(name, [])
-          if (item.path.type !== 'Std' && valueNames.has(name)) partial = true
+          if (!valueNames.has(name)) continue
+          if (file) {
+            bindImport(file, name, entry.name.name)
+          } else {
+            bindings.set(name, [])
+            if (item.path.type !== 'Std') partial = true
+          }
         }
         continue
       }
@@ -190,22 +231,13 @@ export function billOfMaterials(program: Node<Program>) {
         partial = true
         continue
       }
-      if (item.path.type !== 'Kcl') {
+      if (!file) {
         partial = true
         continue
       }
-      const file = posix.normalize(item.path.filename.replaceAll('\\', '/'))
-      const stem = posix.basename(file, '.kcl')
-      const name = stem === 'main' ? posix.basename(posix.dirname(file)) : stem
-      const binding = item.selector.alias?.name ?? name
+      const binding = item.selector.alias?.name ?? partName(file)
       if (namespaces.has(binding) && !valueNames.has(binding)) continue
-      const part = parts.get(file) ?? {
-        file,
-        name: name.replace(/[-_]/g, ' '),
-        quantity: 1,
-      }
-      parts.set(file, part)
-      bindings.set(binding, [{ part, count: 1 }])
+      bindImport(file, binding)
     } else if (item.type === 'VariableDeclaration') {
       const { id, init } = item.declaration
       const number = numberOf(init)
@@ -215,10 +247,22 @@ export function billOfMaterials(program: Node<Program>) {
       instancesOf(item.expression)
     }
   }
-  const rows = [...parts.values()]
+  const rows: ImportedValue[] = []
+  for (const part of imports.values()) {
+    if (!part.kind) partial = true
+    if (part.kind !== 'geometry') continue
+    const wholeFile = imports.get(part.file)
+    if (wholeFile && wholeFile !== part) {
+      // The whole-file import may already include this export.
+      wholeFile.quantity = null
+      partial = true
+      continue
+    }
+    rows.push(part)
+  }
   const sum = rows.reduce((total, part) => total + (part.quantity ?? 0), 0)
   return {
-    parts: rows,
+    parts: rows.map(({ file, name, quantity }) => ({ file, name, quantity })),
     total: partial || !Number.isSafeInteger(sum) ? null : sum,
   }
 }

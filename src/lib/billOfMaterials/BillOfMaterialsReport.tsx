@@ -40,7 +40,7 @@ export default function BillOfMaterialsReport({
             <p>
               {bom.total === null
                 ? 'No parts could be identified.'
-                : 'No whole-file KCL part imports in this file.'}
+                : 'No imported KCL parts found in this file.'}
             </p>
           ) : (
             <>
@@ -56,7 +56,10 @@ export default function BillOfMaterialsReport({
                 </thead>
                 <tbody>
                   {bom.parts.map((part) => (
-                    <tr key={part.file} className="border-b b-4">
+                    <tr
+                      key={`${part.file}::${part.name}`}
+                      className="border-b b-4"
+                    >
                       <td className="py-2">
                         <span className="block first-letter:uppercase">
                           {part.name}

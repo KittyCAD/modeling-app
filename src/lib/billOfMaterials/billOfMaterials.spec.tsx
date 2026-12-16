@@ -144,7 +144,69 @@ plate |> translate(x = offset())`)
   ).toEqual({ quantities: { 'plate.kcl': 1, 'pin.kcl': null }, total: null })
 })
 
-it('marks a BOM partial when a named part is used alongside a whole-file part', () => {
+it('counts named parts and their clones without counting imported dimensions', () => {
+  expect(
+    report(`@settings(kclVersion = 3.0)
+import plate, plateThickness from "plate.kcl"
+import holeOffsetX, holeOffsetY from "plateInterface.kcl"
+import bolt from "bolt.kcl"
+
+mountingPlate = appearance(plate, color = "#c6c9cd")
+polishedBolt = appearance(bolt, color = "#c6c9cd")
+first = translate(polishedBolt, x = -holeOffsetX, y = -holeOffsetY, z = plateThickness)
+second = clone(first) |> translate(x = 2 * holeOffsetX)
+third = clone(first) |> translate(y = 2 * holeOffsetY)
+fourth = clone(first) |> translate(x = 2 * holeOffsetX, y = 2 * holeOffsetY)
+
+import bracket from "bracket.kcl"
+polishedBracket = appearance(bracket, color = "#c6c9cd")
+farBracket = clone(polishedBracket)
+  |> rotate(axis = Z, angle = 180deg)
+  |> translate(y = holeOffsetY)
+nearBracket = translate(polishedBracket, y = -holeOffsetY)`)
+  ).toEqual({
+    quantities: { 'plate.kcl': 1, 'bolt.kcl': 4, 'bracket.kcl': 2 },
+    total: 7,
+  })
+})
+
+it('groups aliases of the same export and separates parts from the same file', () => {
+  const code = `@settings(kclVersion = 3.0)
+import bolt as fastener, nut, pitch, unused from "hardware.kcl"
+import bolt as spare from "hardware.kcl"
+spacing = pitch
+fastener |> translate(x = spacing)
+copy = clone(spare)
+nut |> patternLinear3d(instances = 3, distance = spacing, axis = X)`
+  expect(billOfMaterials(assertParse(code, wasm))).toEqual({
+    parts: [
+      { file: 'hardware.kcl', name: 'bolt', quantity: 2 },
+      { file: 'hardware.kcl', name: 'nut', quantity: 3 },
+    ],
+    total: 5,
+  })
+})
+
+it('avoids counting the same geometry twice across whole-file and named imports', () => {
+  const code = `@settings(kclVersion = 3.0)
+import "bolt.kcl" as original
+import bolt from "bolt.kcl"
+extra = clone(bolt)`
+  expect(billOfMaterials(assertParse(code, wasm))).toEqual({
+    parts: [{ file: 'bolt.kcl', name: 'bolt', quantity: null }],
+    total: null,
+  })
+})
+
+it('keeps a named part with an unresolved pattern count in a partial BOM', () => {
+  expect(
+    report(`@settings(kclVersion = 3.0)
+import bolt, boltCount from "hardware.kcl"
+bolt |> patternLinear3d(instances = boltCount, distance = 10mm, axis = X)`)
+  ).toEqual({ quantities: { 'hardware.kcl': null }, total: null })
+})
+
+it('marks a BOM partial when a named value has no identifiable geometry use', () => {
   expect(
     report(`@settings(kclVersion = 3.0)
 import bolt from "fasteners.kcl"
