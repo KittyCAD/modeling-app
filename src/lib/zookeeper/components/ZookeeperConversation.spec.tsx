@@ -155,69 +155,82 @@ describe('ZookeeperConversation', () => {
     vi.restoreAllMocks()
   })
 
-  test('Composer keeps prompt submission separate from explicit command selection', () => {
-    const onProcess = vi.fn()
-    const arrange = vi.fn()
-    const actor = createActor(commandBarMachine, {
-      input: {
-        commands: [
-          {
-            name: 'Arrange Workspace',
-            groupId: 'workspaces',
-            scopes: GLOBAL_COMMAND_SCOPES,
-            needsReview: false,
-            onSubmit: arrange,
-          },
-        ],
-        wasmInstancePromise: Promise.resolve({} as ModuleType),
-        machineManager: {} as MachineManager,
-      },
-    }).start()
-    bootMockState.commands = {
-      actor,
-      send: (event) => actor.send(event),
-      useState: () => actor.getSnapshot(),
+  test.each(['Tab', 'ArrowDown'])(
+    'Composer only runs an exact command after selection with %s',
+    (key) => {
+      const onProcess = vi.fn()
+      const arrange = vi.fn()
+      const actor = createActor(commandBarMachine, {
+        input: {
+          commands: [
+            {
+              name: 'Arrange Workspace',
+              groupId: 'workspaces',
+              scopes: GLOBAL_COMMAND_SCOPES,
+              needsReview: false,
+              onSubmit: arrange,
+            },
+          ],
+          wasmInstancePromise: Promise.resolve({} as ModuleType),
+          machineManager: {} as MachineManager,
+        },
+      }).start()
+      bootMockState.commands = {
+        actor,
+        send: (event) => actor.send(event),
+        useState: () => actor.getSnapshot(),
+      }
+      try {
+        render(
+          <ZookeeperConversation
+            composer={{ autoFocus: true }}
+            isLoading={false}
+            conversation={{ exchanges: [] }}
+            contexts={[]}
+            onProcess={onProcess}
+            onCancel={vi.fn()}
+            onReconnect={vi.fn()}
+            needsReconnect={false}
+            hasPromptCompleted={true}
+            isProcessing={false}
+            queue={[]}
+            onRemoveFromQueue={vi.fn()}
+            onSteer={vi.fn()}
+          />
+        )
+        const prompt = screen.getByRole('textbox', { name: 'Ask Zookeeper' })
+        expect(prompt).toHaveFocus()
+        fireEvent.change(prompt, {
+          target: { value: 'Arrange a little shelf' },
+        })
+        expect(
+          screen.queryByRole('listbox', { name: 'Command completions' })
+        ).not.toBeInTheDocument()
+        fireEvent.keyDown(prompt, { key: 'Enter' })
+        expect(onProcess.mock.calls).toEqual([
+          ['Arrange a little shelf', undefined, []],
+        ])
+        fireEvent.change(prompt, { target: { value: 'Arrange Workspace' } })
+        expect(
+          screen.getByRole('option', { name: 'Arrange Workspace' })
+        ).toBeVisible()
+        fireEvent.keyDown(prompt, { key: 'Enter' })
+        expect(arrange).not.toHaveBeenCalled()
+        expect(onProcess.mock.calls.at(-1)).toEqual([
+          'Arrange Workspace',
+          undefined,
+          [],
+        ])
+        fireEvent.change(prompt, { target: { value: 'Arrange w' } })
+        fireEvent.keyDown(prompt, { key })
+        fireEvent.keyDown(prompt, { key: 'Enter' })
+        expect(arrange).toHaveBeenCalledOnce()
+        expect(onProcess).toHaveBeenCalledTimes(2)
+      } finally {
+        actor.stop()
+      }
     }
-    try {
-      render(
-        <ZookeeperConversation
-          composer={{ autoFocus: true }}
-          isLoading={false}
-          conversation={{ exchanges: [] }}
-          contexts={[]}
-          onProcess={onProcess}
-          onCancel={vi.fn()}
-          onReconnect={vi.fn()}
-          needsReconnect={false}
-          hasPromptCompleted={true}
-          isProcessing={false}
-          queue={[]}
-          onRemoveFromQueue={vi.fn()}
-          onSteer={vi.fn()}
-        />
-      )
-      const prompt = screen.getByRole('textbox', { name: 'Ask Zookeeper' })
-      expect(prompt).toHaveFocus()
-      fireEvent.change(prompt, { target: { value: 'Arrange a little shelf' } })
-      expect(
-        screen.queryByRole('listbox', { name: 'Command completions' })
-      ).not.toBeInTheDocument()
-      fireEvent.keyDown(prompt, { key: 'Enter' })
-      expect(onProcess.mock.calls).toEqual([
-        ['Arrange a little shelf', undefined, []],
-      ])
-      fireEvent.change(prompt, { target: { value: 'Arrange w' } })
-      expect(
-        screen.getByRole('option', { name: 'Arrange Workspace' })
-      ).toBeVisible()
-      fireEvent.keyDown(prompt, { key: 'ArrowDown' })
-      fireEvent.keyDown(prompt, { key: 'Enter' })
-      expect(arrange).toHaveBeenCalledOnce()
-      expect(onProcess).toHaveBeenCalledOnce()
-    } finally {
-      actor.stop()
-    }
-  })
+  )
 
   test('submits the chat prompt with Enter after text composition finishes', () => {
     const onProcess = vi.fn()
