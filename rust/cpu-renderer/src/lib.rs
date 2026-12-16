@@ -162,7 +162,7 @@ impl LoadedGlb {
                 .flatten()
                 .copied()
                 .chain(points)
-                .chain(self.anchors.iter().map(|anchor| anchor.world_origin().cast::<f32>())),
+                .chain(self.anchors.iter().map(|anchor| anchor.world_location().cast::<f32>())),
             size.x,
             size.y,
         )
@@ -1101,14 +1101,14 @@ mod tests {
             "curves3D": [{"type": "line", "line": {"origin": [-0.01, -0.01, 0], "direction": [1, 0, 0]}}],
             "solids": [{"shells": [], "extras": {"KITTYCAD": {
                 "material": 0,
-                "anchors": [{"id": uuid::Uuid::nil(), "origin": [0.0010000000001, 0.0, 0.0], "rotation": [0.0, 0.0, 0.0, 1e-200]}]
+                "anchors": [{"id": uuid::Uuid::nil(), "location": [0.0010000000001, 0.0, 0.0], "orientation": [0.0, 0.0, 0.0, 1e-200]}]
             }}}]
         }});
         glb.json = serde_json::to_vec(&json).unwrap().into();
         let bytes = glb.to_vec().unwrap();
         let model = LoadedGlb::parse(&bytes, &mut extras_output).unwrap();
         assert_eq!(model.anchors.len(), 1);
-        assert!((model.anchors[0].world_origin().x - 1.0000000001).abs() < 1e-14);
+        assert!((model.anchors[0].world_location().x - 1.0000000001).abs() < 1e-14);
         let extras_output = String::from_utf8(extras_output).unwrap();
         assert_eq!(extras_output.lines().count(), 3);
         assert!(extras_output.contains(r#"GLB extras at /extras = {"source":"test"}"#));

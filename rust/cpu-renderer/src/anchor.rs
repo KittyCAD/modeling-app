@@ -27,23 +27,23 @@ const CIRCLE_COLOR: Rgba<u8> = Rgba([211, 211, 211, 255]);
 #[derive(Deserialize)]
 struct AnchorExtension {
     id: uuid::Uuid,
-    origin: Vector3<f64>,
-    rotation: Quaternion<f64>,
+    location: Vector3<f64>,
+    orientation: Quaternion<f64>,
 }
 
 #[derive(Deserialize)]
 #[serde(try_from = "AnchorExtension")]
 pub(super) struct Anchor {
-    world_origin: Vector3<f64>,
-    rotation: UnitQuaternion<f64>,
+    location: Vector3<f64>,
+    orientation: UnitQuaternion<f64>,
 }
 
 #[derive(Debug, thiserror::Error)]
 enum InvalidAnchor {
-    #[error("anchor {0} has a non-finite origin")]
-    Origin(uuid::Uuid),
-    #[error("anchor {0} rotation must be a finite, nonzero quaternion")]
-    Rotation(uuid::Uuid),
+    #[error("anchor {0} has a non-finite location")]
+    Location(uuid::Uuid),
+    #[error("anchor {0} orientation must be a finite, nonzero quaternion")]
+    Orientation(uuid::Uuid),
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -58,19 +58,23 @@ impl TryFrom<AnchorExtension> for Anchor {
     type Error = InvalidAnchor;
 
     fn try_from(extension: AnchorExtension) -> Result<Self, Self::Error> {
-        let AnchorExtension { id, origin, rotation } = extension;
-        let world_origin = origin * f64::from(WORLD_SCALE);
-        if !world_origin.iter().all(|coordinate| coordinate.is_finite()) {
-            return Err(InvalidAnchor::Origin(id));
+        let AnchorExtension {
+            id,
+            location,
+            orientation,
+        } = extension;
+        let location = location * f64::from(WORLD_SCALE);
+        if !location.iter().all(|coordinate| coordinate.is_finite()) {
+            return Err(InvalidAnchor::Location(id));
         }
         // Scale before normalization so squaring finite components cannot overflow or underflow.
-        let scale = rotation.coords.amax();
-        if scale == 0.0 || !rotation.coords.iter().all(|component| component.is_finite()) {
-            return Err(InvalidAnchor::Rotation(id));
+        let scale = orientation.coords.amax();
+        if scale == 0.0 || !orientation.coords.iter().all(|component| component.is_finite()) {
+            return Err(InvalidAnchor::Orientation(id));
         }
         Ok(Self {
-            world_origin,
-            rotation: UnitQuaternion::new_normalize(rotation / scale),
+            location,
+            orientation: UnitQuaternion::new_normalize(orientation / scale),
         })
     }
 }
@@ -90,8 +94,8 @@ impl Anchor {
             .collect()
     }
 
-    pub(super) fn world_origin(&self) -> Vector3<f64> {
-        self.world_origin
+    pub(super) fn world_location(&self) -> Vector3<f64> {
+        self.location
     }
 }
 
@@ -99,14 +103,14 @@ pub(super) fn draw_anchors(image: &mut RgbaImage, anchors: &[Anchor], view: View
     let axis_length = AXIS_LENGTH * view.width.min(view.height) as f32;
     let mut anchors: Vec<_> = anchors
         .iter()
-        .map(|anchor| (view.project(anchor.world_origin.cast()), anchor))
+        .map(|anchor| (view.project(anchor.location.cast()), anchor))
         .collect();
     anchors.sort_by(|(a, _), (b, _)| b.depth.total_cmp(&a.depth));
 
-    for (origin, anchor) in anchors {
-        let center = Vector2::new(origin.x, origin.y);
+    for (location, anchor) in anchors {
+        let center = Vector2::new(location.x, location.y);
         let project_offset = |local: Vector3<f64>| {
-            let direction = (anchor.rotation * local).cast::<f32>();
+            let direction = (anchor.orientation * local).cast::<f32>();
             Vector2::new(direction.dot(&view.right), -direction.dot(&view.up)) * axis_length
         };
         let [x, y, z] = [Vector3::x(), Vector3::y(), Vector3::z()].map(project_offset);
@@ -157,16 +161,16 @@ mod tests {
         let anchor = |x| {
             serde_json::json!({
                 "id": uuid::Uuid::nil(),
-                "origin": [x, 0, 0],
-                "rotation": [0, 0, 0, 1],
+                "location": [x, 0, 0],
+                "orientation": [0, 0, 0, 1],
             })
         };
         let extras = serde_json::json!({"KITTYCAD": {
             "anchor": anchor(1), "anchors": [anchor(2), anchor(3)]
         }});
         let anchors = Anchor::from_extras(KittyCadExtras::from_extras(&extras).unwrap()).unwrap();
-        let origins: Vec<_> = anchors.iter().map(|anchor| anchor.world_origin().x).collect();
-        assert_eq!(origins, [1000.0, 2000.0, 3000.0]);
+        let locations: Vec<_> = anchors.iter().map(|anchor| anchor.world_location().x).collect();
+        assert_eq!(locations, [1000.0, 2000.0, 3000.0]);
     }
 
     #[test]
@@ -179,47 +183,47 @@ mod tests {
     }
 
     #[test]
-    fn deserializes_anchor_origin_and_xyzw_rotation() {
+    fn deserializes_anchor_location_and_xyzw_orientation() {
         let id = uuid::Uuid::nil();
         let anchor: Anchor = serde_json::from_value(serde_json::json!({
             "id": id,
-            "origin": [1.0, 2.0, 3.0],
-            "rotation": [0.0, 0.0, 2.0, 2.0],
+            "location": [1.0, 2.0, 3.0],
+            "orientation": [0.0, 0.0, 2.0, 2.0],
         }))
         .unwrap();
 
-        assert_eq!(anchor.world_origin, Vector3::new(1000.0, 2000.0, 3000.0));
-        assert!((anchor.rotation * Vector3::x() - Vector3::y()).norm() < 1.0e-6);
+        assert_eq!(anchor.location, Vector3::new(1000.0, 2000.0, 3000.0));
+        assert!((anchor.orientation * Vector3::x() - Vector3::y()).norm() < 1.0e-6);
     }
 
     #[test]
-    fn preserves_double_precision_rotation_components() {
+    fn preserves_double_precision_orientation_components() {
         let anchor: Anchor = serde_json::from_value(serde_json::json!({
             "id": uuid::Uuid::nil(),
-            "origin": [0, 0, 0],
-            "rotation": [1.0000000001, 0, 0, 1],
+            "location": [0, 0, 0],
+            "orientation": [1.0000000001, 0, 0, 1],
         }))
         .unwrap();
-        let rotation = anchor.rotation.quaternion();
-        assert!((rotation.i / rotation.w - 1.0000000001).abs() < 1e-14);
+        let orientation = anchor.orientation.quaternion();
+        assert!((orientation.i / orientation.w - 1.0000000001).abs() < 1e-14);
     }
 
     #[test]
-    fn rejects_origin_that_overflows_world_coordinates() {
+    fn rejects_location_that_overflows_world_coordinates() {
         let anchor = serde_json::from_value::<Anchor>(serde_json::json!({
             "id": uuid::Uuid::nil(),
-            "origin": [f64::MAX, 0.0, 0.0],
-            "rotation": [0.0, 0.0, 0.0, 1.0],
+            "location": [f64::MAX, 0.0, 0.0],
+            "orientation": [0.0, 0.0, 0.0, 1.0],
         }));
         assert!(anchor.is_err());
     }
 
     #[test]
-    fn rejects_zero_anchor_rotation() {
+    fn rejects_zero_anchor_orientation() {
         let anchor = serde_json::from_value::<Anchor>(serde_json::json!({
             "id": uuid::Uuid::nil(),
-            "origin": [1.0, 2.0, 3.0],
-            "rotation": [0.0, 0.0, 0.0, 0.0],
+            "location": [1.0, 2.0, 3.0],
+            "orientation": [0.0, 0.0, 0.0, 0.0],
         }));
         assert!(anchor.is_err());
     }
@@ -237,8 +241,8 @@ mod tests {
             height: 1000,
         };
         let anchor = Anchor {
-            world_origin: Vector3::zeros(),
-            rotation: UnitQuaternion::identity(),
+            location: Vector3::zeros(),
+            orientation: UnitQuaternion::identity(),
         };
         let mut image = RgbaImage::from_pixel(view.width, view.height, crate::BACKGROUND);
         draw_anchors(&mut image, &[anchor], view);
@@ -268,12 +272,12 @@ mod tests {
             height: 1000,
         };
         let near = Anchor {
-            world_origin: Vector3::new(0.0, 0.0, 10.0),
-            rotation: UnitQuaternion::identity(),
+            location: Vector3::new(0.0, 0.0, 10.0),
+            orientation: UnitQuaternion::identity(),
         };
         let far = Anchor {
-            world_origin: Vector3::zeros(),
-            rotation: UnitQuaternion::from_axis_angle(&Vector3::z_axis(), -std::f64::consts::FRAC_PI_2),
+            location: Vector3::zeros(),
+            orientation: UnitQuaternion::from_axis_angle(&Vector3::z_axis(), -std::f64::consts::FRAC_PI_2),
         };
         let anchors = [near, far];
         let mut image = RgbaImage::from_pixel(view.width, view.height, crate::EDGE_COLOR);
