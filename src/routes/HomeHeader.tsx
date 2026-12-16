@@ -1,3 +1,4 @@
+import { useLibraryLink } from '@src/lib/home/LibraryNavigation'
 import { ActionButton } from '@src/components/ActionButton'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { MarkdownText } from '@src/components/MarkdownText'
@@ -54,6 +55,7 @@ export function HomeHeader({
   libraryMenu,
   ...rest
 }: HomeHeaderProps) {
+  const showAll = useLibraryLink()
   const [refreshCoolingDown, setRefreshCoolingDown] = useState(false)
   useEffect(() => {
     if (!refreshCoolingDown) return
@@ -69,12 +71,16 @@ export function HomeHeader({
 
   return (
     <section {...rest}>
-      <div className="flex flex-col md:flex-row gap-4 justify-between md:items-center select-none">
+      <div
+        data-library-header
+        className="flex flex-col md:flex-row gap-4 justify-between md:items-center select-none"
+      >
         <div className={isOverview ? 'sr-only' : 'flex gap-8 items-center'}>
           <div className="flex flex-col gap-1">
             {library && showLibraryBackLink && (
               <Link
                 to={PATHS.HOME}
+                onClick={showAll}
                 className="inline-flex items-center gap-1 text-sm text-chalkboard-70 underline underline-offset-2 dark:text-chalkboard-30"
               >
                 <CustomIcon
@@ -104,6 +110,7 @@ export function HomeHeader({
           </div>
         </div>
         <div
+          data-library-controls
           className={`flex flex-col gap-2 sm:flex-row sm:items-center ${
             isOverview ? 'w-full sm:justify-end' : ''
           }`}
@@ -182,7 +189,7 @@ export function HomeHeader({
         </div>
       </div>
       {library ? (
-        <div className="my-4">
+        <div data-library-details className="my-4">
           <p className="m-0 break-words text-sm text-chalkboard-80 dark:text-chalkboard-30">
             {libraryDetailsDescription ? `${libraryDetailsDescription} ` : null}
             {canManageLocalLibraries &&

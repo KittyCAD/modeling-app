@@ -4,17 +4,13 @@ import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 import { Client } from '@kittycad/lib'
 import { signal } from '@preact/signals-core'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { contribute, provide, Registry, slot } from 'plankton'
+import { provide, Registry, slot } from 'plankton'
 import { afterEach, expect, it, vi } from 'vitest'
 import { MemoryRouter } from 'react-router-dom'
 import { createFactoryAccount } from '@src/lib/manufacturing/account'
-import homeProjects from '@src/registry/extensions/homeProjects'
-import {
-  homeProjectEntriesFacet,
-  type HomeProjectEntryContribution,
-} from '@src/registry/contracts/homeProjects'
+import { libraryProjectWorkspaceFacet } from '@src/lib/home/registry/contract'
+import { recentProjectHref } from '@src/lib/workspaces/tabs'
 import { RecentJobs } from '@src/lib/manufacturing/RecentJobs'
-import { Projects } from '@src/lib/manufacturing/Browser'
 import { GlobalFactoryArea } from '@src/lib/manufacturing/FactoryArea'
 import manufacture from '@src/lib/manufacturing/registry'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
@@ -55,7 +51,6 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
   for (let i = 0; i < 2; i++) {
     await registry.replace(extensions, manufacture)
     expect(areas.value.map((area) => area.id)).toEqual([
-      'factory.projects',
       'factory.files',
       'factory.viewer',
       'factory.history',
@@ -79,7 +74,7 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
       kind: 'split',
       direction: 'horizontal',
       children: [
-        { areaId: 'factory.projects' },
+        { areaId: 'home.libraries' },
         { areaId: 'files' },
         { areaId: 'kcl.modeling' },
         {
@@ -105,7 +100,7 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
     expect(target('workspace=other&file=main.kcl')).toBeUndefined()
     expect(match('bracket.STEP')?.layout).toMatchObject({
       children: [
-        { areaId: 'factory.projects' },
+        { areaId: 'home.libraries' },
         { areaId: 'files' },
         { areaId: 'factory.viewer' },
         {
@@ -242,53 +237,35 @@ it('opens Manufacture for the current KCL file from the header and hides the sho
   expect(screen.queryByRole('button')).toBeNull()
 })
 
-it('searches accessible projects independently and opens them in Manufacture', async () => {
+it('uses the shared Libraries Area and keeps project opens in Manufacture only while active', async () => {
   registry = new Registry()
-  await registry.configure([
-    homeProjects,
-    provide(routerService, createRouterRegistryService()),
-    contribute(homeProjectEntriesFacet, (): HomeProjectEntryContribution[] => [
-      {
-        source: 'remote',
-        status: 'cloud-only',
-        readWriteAccess: true,
-        remoteProjectId: 'one/two',
-        name: 'Plate',
-      },
-      {
-        source: 'remote',
-        status: 'cloud-only',
-        readWriteAccess: true,
-        remoteProjectId: 'block',
-        name: 'Block',
-      },
-      {
-        source: 'local',
-        status: 'local',
-        readWriteAccess: false,
-        localProjectPath: '/private',
-        name: 'Private',
-      },
-    ]),
-  ])
-  render(
-    <MemoryRouter>
-      <Projects />
-      <Projects />
-    </MemoryRouter>
-  )
-  const [left, right] = screen.getAllByRole('searchbox')
-  fireEvent.change(left, { target: { value: 'plate' } })
-  expect(screen.getAllByRole('link', { name: 'Plate' })).toHaveLength(2)
-  expect(screen.getAllByRole('link', { name: 'Block' })).toHaveLength(1)
-  expect(screen.queryByText('Private')).toBeNull()
-  expect(right).toHaveValue('')
-  expect(screen.getAllByRole('link', { name: 'Plate' })[0]).toHaveAttribute(
-    'href',
-    '/project/one%2Ftwo?workspace=manufacture-project'
-  )
-  fireEvent.change(left, { target: { value: 'missing' } })
-  expect(screen.getByText('No matching projects.')).toBeVisible()
+  const router = createRouterRegistryService()
+  await registry.configure([provide(routerService, router), manufacture])
+  const presets = registry.get(workspaceDefinitionsFacet)
+  expect(presets).toHaveLength(4)
+  for (const { workspace } of presets) {
+    expect(workspace.layout).toMatchObject({
+      children: [{ areaId: 'home.libraries', scope: 'global' }, {}, {}, {}],
+    })
+    router.setLocation({
+      ...router.location.peek(),
+      search: '?workspace=' + workspace.id,
+    })
+    expect(
+      recentProjectHref(
+        { remoteProjectId: 'one/two' },
+        registry.get(libraryProjectWorkspaceFacet)
+      )
+    ).toBe('/project/one%2Ftwo?workspace=manufacture-project')
+    expect(
+      recentProjectHref(
+        { localProjectPath: '/plate' },
+        registry.get(libraryProjectWorkspaceFacet)
+      )
+    ).toBe('/local/%2Fplate?workspace=manufacture-project')
+  }
+  router.setLocation({ ...router.location.peek(), search: '?workspace=home' })
+  expect(registry.get(libraryProjectWorkspaceFacet)).toBeUndefined()
 })
 
 const jobId = 'c2965d7f-9f7d-40c3-8f02-d3d6c53a8bad'

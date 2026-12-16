@@ -11,6 +11,7 @@ import { FactoryShortcut } from '@src/lib/manufacturing/FactoryShortcut'
 import { authService } from '@src/lib/auth/registry/contract'
 import {
   factoryJobsFacet,
+  libraryProjectWorkspaceFacet,
   factoryJobsNoticeFacet,
 } from '@src/lib/home/registry/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
@@ -82,15 +83,6 @@ const account = factory({
 
 const areas: AreaContribution[] = [
   {
-    id: 'factory.projects',
-    scope: 'global',
-    label: 'Projects',
-    icon: 'folder',
-    Component: lazy(async () => ({
-      default: (await import('@src/lib/manufacturing/Browser')).Projects,
-    })),
-  },
-  {
     id: 'factory.files',
     fallbackFor: 'files',
     scope: 'global',
@@ -154,7 +146,7 @@ function manufactureWorkspace(
       id,
       label: 'Manufacture',
       defaultScope: scope,
-      defaultVersion: 3,
+      defaultVersion: 4,
       fileRules: modeling
         ? [{ kind: 'extension', extension: '.kcl' }]
         : undefined,
@@ -162,9 +154,9 @@ function manufactureWorkspace(
         kind: 'split',
         id: 'manufacture',
         direction: 'horizontal',
-        sizes: [17, 17, 40, 26],
+        sizes: [21, 15, 38, 26],
         children: [
-          area('projects', 'global', 'factory.projects'),
+          area('home.libraries', 'global'),
           hasProject
             ? area('files', 'project')
             : area('files', 'global', 'factory.files'),
@@ -227,6 +219,13 @@ const navigation = factory({
           )
         },
       })),
+      contribute(libraryProjectWorkspaceFacet, () => {
+        const search = router.current.value?.location.value.search
+        const id = new URLSearchParams(search).get('workspace')
+        return id === 'manufacture' || isManufactureProject(id)
+          ? 'manufacture-project'
+          : undefined
+      }),
       contribute(navigationFacet, () => ({
         read(url) {
           const workspace = url.searchParams.get('workspace')
