@@ -21,7 +21,11 @@ import homeAreas from '@src/lib/home/registry'
 import apiAreas from '@src/lib/apiAccount/registry'
 import projectExplorer from '@src/lib/projectExplorer/registry'
 import workspaces from '@src/lib/workspaces/registry'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import {
+  workspaceAreasFacet,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
+import { homeComposerArea } from '@src/lib/zookeeper/registry/area'
 import { settingsService } from '@src/registry/contracts/settings'
 import {
   commandsFacet,
@@ -115,6 +119,9 @@ vi.mock('@src/lib/boot', () => ({
 vi.mock('@src/components/CommandBar/CommandBar', () => ({
   CommandBar: () => null,
 }))
+vi.mock('@src/lib/zookeeper/components/HomeComposer', () => ({
+  HomeComposer: () => <textarea aria-label="Ask Zookeeper" />,
+}))
 vi.mock('@src/lib/settings/ProjectSettings', () => ({
   ProjectSettings: SettingsDialog,
 }))
@@ -186,6 +193,7 @@ describe('project screen', () => {
     await services.configure([
       menuEntries,
       homeAreas,
+      contribute(workspaceAreasFacet, () => homeComposerArea),
       apiAreas,
       projectExplorer,
       editorsExtension,
@@ -828,10 +836,11 @@ describe('project screen', () => {
       initialEntries: ['/home?sort_by=name'],
     })
     render(<RouterProvider router={router} />)
-    expect(await screen.findByRole('region', { name: 'Welcome' })).toBeVisible()
-    expect(screen.getByRole('region', { name: 'Libraries' })).toHaveTextContent(
-      'Project browser'
-    )
+    expect(
+      await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
+    ).toBeVisible()
+    expect(screen.queryByRole('region', { name: 'Welcome' })).toBeNull()
+    expect(screen.queryByText('Project browser')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
     fireEvent.click(await screen.findByRole('option', { name: 'API' }))
     expect(await screen.findByRole('link', { name: 'API' })).toHaveAttribute(
@@ -841,11 +850,19 @@ describe('project screen', () => {
     expect(screen.queryByRole('link', { name: 'Home' })).toBeNull()
     expect(router.state.location.search).toBe('?sort_by=name&workspace=api')
     expect(screen.queryByText('Project browser')).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Ask Zookeeper' })).toBeNull()
     await act(() => router.navigate(-1))
     expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
       'Home'
     )
-    expect(screen.getByText('Project browser')).toBeVisible()
+    expect(
+      await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
+    ).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Libraries' }))
+    expect(await screen.findByText('Project browser')).toBeVisible()
+    expect(screen.queryByRole('textbox', { name: 'Ask Zookeeper' })).toBeNull()
+    expect(router.state.location.search).toBe('?sort_by=name&workspace=home')
     router.dispose()
   })
   it('switches between Home tabs, closes the last tab and starts again from an empty strip', async () => {
@@ -895,9 +912,11 @@ describe('project screen', () => {
     expect(homes()[0]).toHaveAttribute('aria-current', 'page')
     await shortcut('mod+w')
     expect(homes()).toHaveLength(0)
-    expect(screen.queryByText('Project browser')).not.toBeInTheDocument()
+    expect(screen.queryByRole('textbox', { name: 'Ask Zookeeper' })).toBeNull()
     await click('New Home tab')
-    expect(screen.getByText('Project browser')).toBeVisible()
+    expect(
+      await screen.findByRole('textbox', { name: 'Ask Zookeeper' })
+    ).toBeVisible()
     await click('New Home tab')
     expect(
       strip.queryByRole('button', { name: 'Close all tabs' })
