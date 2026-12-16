@@ -2288,6 +2288,46 @@ describe('ZookeeperConversation', () => {
       ])
     })
 
+    test('restores an oversized prompt without overwriting a newer draft', () => {
+      const onProcess = vi.fn()
+      const onRemoveFromQueue = vi.fn()
+      const props: ZookeeperConversationProps = {
+        isLoading: false,
+        conversation: { exchanges: [] },
+        contexts: [],
+        onProcess,
+        onReconnect: vi.fn(),
+        onCancel: vi.fn(),
+        needsReconnect: false,
+        hasPromptCompleted: true,
+        isProcessing: false,
+        queue: [],
+        onRemoveFromQueue,
+        onSteer: vi.fn(),
+      }
+      const { rerender } = render(<ZookeeperConversation {...props} />)
+      const input = screen.getByTestId('ml-ephant-conversation-input')
+      fireEvent.change(input, { target: { value: 'new draft' } })
+      const file = createMockFile('plan.pdf', 'application/pdf')
+      const failed = {
+        id: 'first',
+        text: 'edit part',
+        attachments: [file],
+        sizeError: 'plan.pdf is too large',
+      }
+      rerender(<ZookeeperConversation {...props} queue={[failed]} />)
+      expect(input).toHaveValue('new draft')
+      expect(onRemoveFromQueue).not.toHaveBeenCalled()
+
+      fireEvent.change(input, { target: { value: '' } })
+      expect(input).toHaveValue('edit part')
+      expect(onRemoveFromQueue).toHaveBeenCalledWith('first')
+      rerender(<ZookeeperConversation {...props} />)
+      fireEvent.click(screen.getByRole('button', { name: 'Remove plan.pdf' }))
+      fireEvent.click(screen.getByTestId('ml-ephant-conversation-input-button'))
+      expect(onProcess).toHaveBeenCalledWith('edit part', undefined, [])
+    })
+
     test('clears attachments after submit', async () => {
       const handleProcess = vi.fn()
       renderConversation(handleProcess)

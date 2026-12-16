@@ -9,6 +9,7 @@ import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
 import nodefs from '@src/lib/fs-zds/nodefs'
+import * as projectFiles from '@src/lib/projectSession/projectFiles'
 import type { ZDSProject } from '@src/lib/projectSession'
 import { createProjectOperations } from '@src/lib/projectSession/projectOperations'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
@@ -16,11 +17,12 @@ import { createZookeeperSessionController } from '@src/lib/zookeeper/registry/co
 import { ControllableSetupWebSocket } from '@src/lib/zookeeper/testUtils'
 import {
   isMlCopilotUserRequest,
+  ZOOKEEPER_MAX_MESSAGE_BYTES,
   ZookeeperManagerStates,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { buildModelingMachineInput } from '@src/unitTestUtils'
 
-it('sends saved KCL with a Projects follow-up after leaving the editor', async () => {
+async function setupSession() {
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   const fs = createMemoryFileSystem(nodefs.impl)
   const path = fs.resolve('/projects/bracket')
@@ -83,17 +85,109 @@ it('sends saved KCL with a Projects follow-up after leaving the editor', async (
     }),
   })
 
+  return {
+    controller,
+    scheduler,
+    operations,
+    initialCode,
+    savedCode,
+    activeProject,
+    mainFile,
+  }
+}
+
+async function openSocket() {
+  await vi.waitFor(() =>
+    expect(ControllableSetupWebSocket.instances).toHaveLength(1)
+  )
+  const [socket] = ControllableSetupWebSocket.instances
+  socket.open()
+  await expect
+    .poll(() => socket.sentPayloads)
+    .toContain(JSON.stringify({ type: 'list_modes' }))
+  return socket
+}
+
+it.each([
+  ['attachment', 0, ZOOKEEPER_MAX_MESSAGE_BYTES + 1, 'plan.pdf'],
+  ['project file', ZOOKEEPER_MAX_MESSAGE_BYTES + 1, 0, 'parts/base.step'],
+  ['combined files', ZOOKEEPER_MAX_MESSAGE_BYTES - 1, 2, 'plan.pdf'],
+  [
+    'files at the limit before encoding',
+    1,
+    ZOOKEEPER_MAX_MESSAGE_BYTES - 1,
+    'plan.pdf',
+  ],
+] as const)(
+  'preserves the oversized prompt before expanding %s',
+  async (_, projectSize, attachmentSize, name) => {
+    const { controller, scheduler } = await setupSession()
+    const data = new Blob(['a'])
+    const attachment = new File(['b'], 'plan.pdf')
+    vi.spyOn(data, 'size', 'get').mockReturnValue(projectSize)
+    vi.spyOn(attachment, 'size', 'get').mockReturnValue(attachmentSize)
+    const readProject = vi.spyOn(data, 'arrayBuffer')
+    const readAttachment = vi.spyOn(attachment, 'arrayBuffer')
+    vi.spyOn(projectFiles, 'collectProjectFiles').mockResolvedValueOnce([
+      { type: 'other', relPath: 'parts/base.step', data },
+    ])
+
+    try {
+      controller.sendOrQueue('Inspect this part', 'edit', [attachment])
+      const socket = await openSocket()
+      const send = vi.spyOn(socket, 'send')
+      socket.receive({
+        conversation_id: {
+          conversation_id: '12902000-0000-4000-8000-000000000092',
+        },
+      })
+      await expect
+        .poll(() => controller.queue.value[0]?.sizeError ?? '')
+        .toContain(name)
+      expect(readProject).not.toHaveBeenCalled()
+      expect(readAttachment).not.toHaveBeenCalled()
+      expect(send).not.toHaveBeenCalled()
+
+      const [draft] = controller.queue.value
+      expect(draft.attachments).toEqual([attachment])
+      controller.removeQueued(draft.id)
+      controller.sendOrQueue(draft.text, draft.mode, [])
+      await waitFor(
+        controller.actor,
+        (state) => state.context.awaitingResponse,
+        { timeout: 5000 }
+      )
+      expect(send).toHaveBeenCalledOnce()
+      expect(
+        controller.actor.getSnapshot().context.conversation?.exchanges.at(-1)
+          ?.request
+      ).toMatchObject({
+        content: 'Inspect this part',
+        mode: 'edit',
+      })
+    } finally {
+      vi.restoreAllMocks()
+      await controller.dispose()
+      vi.unstubAllGlobals()
+      await scheduler.dispose()
+    }
+  }
+)
+
+it('sends saved KCL with a Projects follow-up after leaving the editor', async () => {
+  const {
+    controller,
+    scheduler,
+    operations,
+    initialCode,
+    savedCode,
+    activeProject,
+    mainFile,
+  } = await setupSession()
   try {
     const conversationId = '12902000-0000-4000-8000-000000000092'
     controller.sendOrQueue('Make 20 cubes', undefined, [])
-    await vi.waitFor(() =>
-      expect(ControllableSetupWebSocket.instances).toHaveLength(1)
-    )
-    const [socket] = ControllableSetupWebSocket.instances
-    socket.open()
-    await expect
-      .poll(() => socket.sentPayloads)
-      .toContain(JSON.stringify({ type: 'list_modes' }))
+    const socket = await openSocket()
     const sentPrompts: Array<{ text: string; mainFile: string }> = []
     vi.spyOn(socket, 'send').mockImplementation(
       (payload: string | Uint8Array) => {

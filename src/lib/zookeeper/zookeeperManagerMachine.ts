@@ -61,10 +61,13 @@ import type { FileEntry, Project } from '@src/lib/project'
 import type { FileMeta } from '@src/lib/types'
 import type { ProjectReferenceCommandTransport } from '@src/lib/zookeeper/projectReferenceCommands'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
-import { constructZookeeperUserPromptRequest } from '@src/lib/zookeeper/zookeeperPromptRequest'
+import {
+  constructZookeeperUserPromptRequest,
+  type KittyCadLibFile,
+} from '@src/lib/zookeeper/zookeeperPromptRequest'
 import {
   encodeLegacyCurrentFiles,
-  encodeLegacyProjectFiles,
+  legacyProjectFiles,
 } from '@src/lib/zookeeper/registry/legacy/currentFiles'
 import { usesCloudProjectTools } from '@src/lib/zookeeper/projectFileTransport'
 import type { Selections } from '@src/machines/modelingSharedTypes'
@@ -303,8 +306,26 @@ const ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON =
   'Your project files are too large to send to Zookeeper. Try removing large STL/STEP files or splitting your project.'
 
 class ZookeeperProjectTooLargeError extends Error {
-  constructor() {
-    super(ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON)
+  constructor(message = ZOOKEEPER_PROJECT_TOO_LARGE_CLOSE_REASON) {
+    super(message)
+  }
+}
+
+function checkFileSizes(
+  project: readonly KittyCadLibFile[],
+  attachments: readonly File[] = []
+) {
+  let total = 0
+  for (const file of [...project, ...attachments]) {
+    const size = 'data' in file ? file.data.size : file.size
+    total += size
+    // Even at the exact limit, the prompt and MessagePack framing need more space.
+    if (total >= ZOOKEEPER_MAX_MESSAGE_BYTES) {
+      const limit = ZOOKEEPER_MAX_MESSAGE_BYTES / (1024 * 1024)
+      return new ZookeeperProjectTooLargeError(
+        `"${file.name}" puts this prompt over the ${limit} MiB limit. Remove an attachment or reduce the project size and try again.`
+      )
+    }
   }
 }
 
@@ -620,6 +641,7 @@ function collectReplayAttachmentIds(value: unknown): Record<string, string> {
 }
 
 export interface ZookeeperManagerContext {
+  promptSizeError?: string
   migrationOriginals?: MigrationOriginal[]
   isSendingMigration?: boolean
   apiToken: string
@@ -1396,8 +1418,12 @@ export const zookeeperManagerMachine = setup({
       return { apiToken: event.apiToken }
     }),
     toastError: ({ event, context }) => {
-      console.error(event)
       const error = xstateEventError(event)
+      if (error instanceof ZookeeperProjectTooLargeError) {
+        toast.error(error.message)
+        return
+      }
+      console.error(event)
       if (!isErr(error)) return
 
       reportZookeeperClientError({
@@ -2260,6 +2286,9 @@ export const zookeeperManagerMachine = setup({
       })
       if (isErr(requestData)) return Promise.reject(requestData)
 
+      const sizeError = checkFileSizes(requestData.files, event.additionalFiles)
+      if (sizeError) return Promise.reject(sizeError)
+
       const filesAsByteArrays = cloudProjectTools
         ? {}
         : await encodeLegacyCurrentFiles(requestData.files)
@@ -2366,9 +2395,12 @@ export const zookeeperManagerMachine = setup({
         }
       }
 
-      const filesAsByteArrays = usesCloudProjectTools(event.projectId)
-        ? {}
-        : await encodeLegacyProjectFiles(event.projectFiles)
+      const files = usesCloudProjectTools(event.projectId)
+        ? []
+        : legacyProjectFiles(event.projectFiles)
+      const sizeError = checkFileSizes(files)
+      if (sizeError) return Promise.reject(sizeError)
+      const filesAsByteArrays = await encodeLegacyCurrentFiles(files)
 
       const requestProjectContext: MlCopilotProjectContextRequest = {
         type: 'project_context',
@@ -2921,6 +2953,7 @@ export const zookeeperManagerMachine = setup({
             },
             [ZookeeperManagerTransitions.MessageSend]: {
               entry: assign({
+                promptSizeError: undefined,
                 isSendingMigration: ({ event }) => {
                   assertEvent(event, ZookeeperManagerTransitions.MessageSend)
                   return event.migration !== undefined
@@ -2959,7 +2992,18 @@ export const zookeeperManagerMachine = setup({
                     }),
                   ],
                 },
-                onError: { target: S.Await, actions: ['toastError'] },
+                onError: {
+                  target: S.Await,
+                  actions: [
+                    assign({
+                      promptSizeError: ({ event }) =>
+                        event.error instanceof ZookeeperProjectTooLargeError
+                          ? event.error.message
+                          : undefined,
+                    }),
+                    'toastError',
+                  ],
+                },
               },
             },
             [ZookeeperManagerTransitions.Cancel]: {
