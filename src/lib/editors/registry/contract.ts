@@ -59,6 +59,8 @@ export interface Editor {
 
 /** One presentation of a backing editor, with an independent mode and Code surface. */
 export interface EditorViewInstance {
+  /** Views with a common tab share screen space but retain independent mode lifetimes. */
+  readonly tabId?: symbol
   readonly id: symbol
   readonly editor: Editor
   /** The mounted host of any mode; undefined while the view is detached. */
@@ -204,7 +206,11 @@ export interface EditorsService {
   /** A request to select a particular presentation in the pane showing it. */
   viewToReveal: ReadonlySignal<{ id: symbol } | undefined>
   revealView: (id: symbol) => void
-  createView: (editor: Editor, modeId?: string) => EditorViewInstance | Error
+  createView: (
+    editor: Editor,
+    modeId?: string,
+    beside?: EditorViewInstance
+  ) => EditorViewInstance | Error
   closeView: (id: symbol) => Error | undefined
   /** Create an unsaved buffer, without reading or creating a file. */
   createEditor: (contents?: string) => Editor | Error

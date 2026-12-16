@@ -235,6 +235,49 @@ describe('EditorsPane', () => {
     )
     expect(destroy).not.toHaveBeenCalled()
   })
+  it('keeps a split tab selected when either pane closes and releases both when the tab closes', async () => {
+    const editor = openView('/project/part.kcl', 'part = 1')
+    const first = service.views.peek()[0]
+    openView('/project/other.kcl', 'other = 2')
+    render(<EditorsPane editors={service} layout={layout} />)
+    const tab = screen.getByRole('tab', { name: /part.kcl/ })
+    fireEvent.click(tab)
+    const split = (beside: typeof first) =>
+      requireSuccess(service.createView(editor, 'editors.code', beside))
+    await act(async () => {
+      split(first)
+    })
+    const sibling = service.views
+      .peek()
+      .find((view) => view.editor === editor && view !== first)!
+    expect(screen.getByRole('tabpanel')).toContainElement(
+      sibling.element.peek()!
+    )
+    await act(async () => {
+      requireSuccess(service.closeView(sibling.id))
+    })
+    expect(tab).toHaveAttribute('aria-selected', 'true')
+    await act(async () => {
+      split(first)
+    })
+    await act(async () => {
+      requireSuccess(service.closeView(first.id))
+    })
+    expect(tab).toHaveAttribute('aria-selected', 'true')
+    const remaining = service.views
+      .peek()
+      .find((view) => view.editor === editor)!
+    await act(async () => {
+      split(remaining)
+    })
+    expect(screen.getAllByRole('tab')).toHaveLength(2)
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Close /project/part.kcl' })
+    )
+    expect(service.views.peek()).toHaveLength(1)
+    expect(editor.signal.aborted).toBe(true)
+  })
+
   it('keeps Code and Form tabs on one document with independent modes', async () => {
     const _editorViewsContribution2: InputOf<typeof editorViewsFacet> =
       defineEditorView({

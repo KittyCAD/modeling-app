@@ -132,12 +132,28 @@ const extension: Factory = defineFactory({
       revealView: (id) => {
         if (presentationRecords.has(id)) viewToReveal.value = { id }
       },
-      createView: (editor, modeId) => {
+      createView: (editor, modeId, beside) => {
         const blocked = contextBoundary.checkCanManageEditors()
         if (blocked) return blocked
         if (!records.has(editor.id)) return new Error('The editor is closed')
+        const tabId = beside?.tabId ?? beside?.id
+        if (
+          beside &&
+          (beside.editor !== editor || !presentations.peek().includes(beside))
+        )
+          return new Error('Choose an open view of the same document')
+        if (
+          beside &&
+          presentations
+            .peek()
+            .some(
+              (view) => view !== beside && (view.tabId ?? view.id) === tabId
+            )
+        )
+          return new Error('This tab already has two views')
         const resources = createEditorCleanup()
         const instance: EditorViewInstance = {
+          tabId,
           id: Symbol('editor-view'),
           editor,
           element: signal<HTMLElement | undefined>(undefined),
@@ -150,7 +166,11 @@ const extension: Factory = defineFactory({
           modes,
           dispose: resources.dispose,
         })
-        presentations.value = [...presentations.peek(), instance]
+        // Keep siblings adjacent so closing the first pane preserves tab order.
+        const open = presentations.peek()
+        presentations.value = beside
+          ? open.toSpliced(open.indexOf(beside) + 1, 0, instance)
+          : [...open, instance]
         if (modeId) modes.select(modeId)
         else modes.refresh()
         if (resources.closed || editor.signal.aborted)

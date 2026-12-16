@@ -15,13 +15,13 @@ import { TabViewPicker } from '@src/components/TabViewPicker'
 import fsZds from '@src/lib/fs-zds'
 import { trap } from '@src/lib/trap'
 import type { AreaTypeComponentProps } from '@src/lib/layout'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import styles from './EditorsPane.module.css'
 
 import { EditorPathInput } from '@src/lib/editors/EditorPathInput'
 
 /**
- * The registry owns the views; each tab owns a view instance, while its backing document can be shared.
+ * The registry owns the views; a tab can show two view instances, while its backing document can be shared.
  * TODO: Consolidate this pane with `LayoutType.Panes` once it supports labeled tabs
  * and closing content independently from hiding the pane.
  */
@@ -40,43 +40,46 @@ export function EditorsPane({
 }) {
   useSignals()
   const views = service.views.value
+  const panelKeys = useRef(new WeakMap<object, number>())
+  const nextKey = useRef(0)
+  for (const view of views) {
+    if (!panelKeys.current.has(view))
+      panelKeys.current.set(view, nextKey.current++)
+  }
+  const tabs = useMemo(
+    () => Map.groupBy(views, (view) => view.tabId ?? view.id),
+    [views]
+  )
   const viewToReveal = service.viewToReveal.value
-  const previousViews = useRef(views)
+  const previousTabs = useRef(tabs)
   const [activeId, setActiveId] = useState<symbol | null>(
-    () => views.at(-1)?.id ?? null
+    () => Array.from(tabs.keys()).at(-1) ?? null
   )
   useEffect(() => {
-    const previous = previousViews.current
-    previousViews.current = views
-    const opened = views.filter(
-      (editor) => !previous.some(({ id }) => id === editor.id)
-    )
+    const previous = previousTabs.current
+    previousTabs.current = tabs
+    const ids = Array.from(tabs.keys())
+    const newest = ids.findLast((id) => !previous.has(id))
     setActiveId((current) => {
-      const newest = opened.at(-1)
-      if (newest) return newest.id
-      if (views.some(({ id }) => id === current)) return current
-      const previousIndex = previous.findIndex(({ id }) => id === current)
-      return (
-        views[Math.max(0, Math.min(previousIndex, views.length - 1))]?.id ??
-        null
+      if (newest) return newest
+      if (current && tabs.has(current)) return current
+      const previousIndex = Array.from(previous.keys()).findIndex(
+        (id) => id === current
       )
+      return ids[Math.max(0, Math.min(previousIndex, ids.length - 1))] ?? null
     })
-  }, [views])
+  }, [tabs])
 
   useEffect(() => {
-    if (
-      viewToReveal &&
-      service.views.peek().some(({ id }) => id === viewToReveal.id)
-    )
-      setActiveId(viewToReveal.id)
+    if (!viewToReveal) return
+    const target = service.views
+      .peek()
+      .find((view) => view.id === viewToReveal.id)
+    if (target) setActiveId(target.tabId ?? target.id)
   }, [service, viewToReveal])
 
   const tabIndicators = [...(indicators?.value ?? [])].sort(
     (a, b) => (a.order ?? 0) - (b.order ?? 0)
-  )
-  const selectedIndex = Math.max(
-    0,
-    views.findIndex(({ id }) => id === activeId)
   )
 
   return (
@@ -133,15 +136,16 @@ export function EditorsPane({
           </>
         }
         emptyState={<FilePaneEmptyState icon="code" onOpen={onOpenEditor} />}
-        selectedId={views[selectedIndex]?.id ?? null}
+        selectedId={activeId}
         onChange={setActiveId}
-        items={views.map((instance) => {
+        items={Array.from(tabs, ([tabId, members]) => {
+          const instance = members[0]
           const editor = instance.editor
           const request = naming?.state(editor).value
           const namingViewId =
             request?.viewId ?? views.find((view) => view.editor === editor)?.id
           return {
-            id: instance.id,
+            id: tabId,
             label: (
               <span className="inline-flex min-w-0 items-center gap-1.5">
                 <span className="truncate">
@@ -186,7 +190,7 @@ export function EditorsPane({
                 }
                 view={service.viewState(instance).value.selected}
                 views={service.viewState(instance).value.available}
-                onFocus={() => setActiveId(instance.id)}
+                onFocus={() => setActiveId(tabId)}
                 onChange={(viewId) => {
                   trap(service.setView(instance.id, viewId))
                 }}
@@ -196,15 +200,24 @@ export function EditorsPane({
               label: `Close ${editor.src.value ?? 'Untitled'}`,
               tooltip: 'Close editor',
               onClose: () => {
-                trap(service.closeView(instance.id))
+                for (const member of members) trap(service.closeView(member.id))
               },
             },
             renderPanel: (active) => (
-              <EditorView
-                instance={instance}
-                editors={service}
-                active={active}
-              />
+              <div className="flex h-full min-h-0 min-w-0 w-full divide-x">
+                {members.map((member) => (
+                  <div
+                    key={panelKeys.current.get(member)}
+                    className="min-w-0 flex-1"
+                  >
+                    <EditorView
+                      instance={member}
+                      editors={service}
+                      active={active}
+                    />
+                  </div>
+                ))}
+              </div>
             ),
           }
         })}

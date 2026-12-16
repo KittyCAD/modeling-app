@@ -2,7 +2,9 @@
 
 An editor owns a working document and its undo history. A view instance owns one
 presentation of that document: its selected mode, Code cursor, and viewport. The
-project shell presents view instances as tabs. Opening a file again creates another
+project shell can show two views of one document in the same tab. Pass an open
+view as the third argument of `createView` to open a sibling beside it.
+Opening a file again creates another
 view of its existing buffer; `openEditor(src, contents)` remains available for
 creating a deliberately independent document.
 
