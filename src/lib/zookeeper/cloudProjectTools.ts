@@ -8,6 +8,8 @@ export interface CloudProjectToolChange {
   revision?: string
 }
 
+// The SDK schema omits these legacy MCP receipts. Keep this list in sync with
+// the project mutations emitted by the worker.
 type LegacyCloudProjectMutation =
   | 'project_write_file'
   | 'project_mkdir'
