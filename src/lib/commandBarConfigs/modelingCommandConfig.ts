@@ -392,6 +392,8 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
     args: {
       type: {
         inputType: 'options',
+        description:
+          'Use STEP for CAD exchange, STL for 3D printing, and glTF for web viewing. Choose 3DM for Rhino, OBJ for mesh editing, or PLY for 3D scanning tools.',
         defaultValue: 'gltf',
         required: true,
         options: (_, context) => {
