@@ -52,12 +52,38 @@ Open the [example Project](../../../docs/app/examples/bracket) and choose **Manu
 
 **Save to Project** creates a new `<uuid>.workspace.json` at the Project root. The [loader](projectDefinitions.ts) also accepts `.zoo/workspaces/*.json`. Commit the file alongside the design to share it. Keep the ID stable across renames. File rules use the same matching system as personal Workspaces. Project definitions cannot contribute executable code. Local layout edits use a storage key scoped to the Project and definition.
 
-## Ask Zookeeper to arrange a Workspace
+## Start a chat on Home
 
-The **Home** Workspace opens with the Zookeeper Area. Choose **Reasoning effort**
-and send a prompt to create a project. If several libraries are writable, choose
-where to save the project. Canceling keeps the prompt on Home. To browse existing
-projects, choose **Libraries** in the Workspace picker.
+Choose **New project** or search for a writable project below the prompt.
+Selecting a project opens its entrypoint beside the conversation. Rotate, pan,
+zoom, or select a face or edge to include in your prompt. Zookeeper can change
+the model from the chat. Use the Modeling Workspace for direct edits.
+
+Choose **Reasoning effort** and send the first prompt. **New project** creates
+the project then opens its preview. If several libraries are writable, choose
+where to save it. Canceling keeps the prompt on Home. After sending, the lock
+beside the project name shows which project the conversation belongs to.
+
+**New chat** on Home returns to **New project**. In a project Workspace it
+starts a chat in the current project. Each project has one first draft shared
+across Workspaces, plus a separate draft for **New project**. Changing the
+picker with text in the composer moves that draft and replaces the destination
+draft. With an empty composer, the picker restores the destination draft.
+
+## Recent Chats
+
+Move **Recent Chats** independently of Zookeeper in Arrange. Search the loaded
+chats by project or summary. Choose **Load older chats** to extend the list.
+On Home, opening a chat switches the preview in place. In Modeling it focuses
+an existing tab for the project or opens a new one, leaving the previous tab
+open. Background agents keep working.
+
+Recent Chats starts collapsed when empty. After a manual collapse, a badge
+counts chats with unread responses, questions, or errors. Opening a chat
+clears its unread dot and bold title. Progress updates change only the status
+indicator.
+
+## Use the composer
 
 The command-palette shortcut expands Zookeeper in place and focuses the composer.
 Type the beginning of any word in a command name, such as `step` for **Export STEP**.
@@ -66,7 +92,7 @@ Enter. Without a selection, Enter sends the prompt. Canceling a command keeps
 the original text.
 
 Each conversation keeps its own draft. A draft icon appears beside the conversation.
-Text survives a reload. Files and screenshots stay in memory until reload.
+Draft text is saved locally per signed-in account. Files and screenshots stay in memory until reload or sign-out.
 Switching Workspaces in a project keeps the conversation open. A Workspace
 without Zookeeper gets a docked Area on entry. If you removed it, it returns
 collapsed.
@@ -77,6 +103,8 @@ Zookeeper and keeps recording. Collapsing Zookeeper or changing conversations
 or projects while listening stops recording and clears the entire draft.
 Browsers use their speech recognition service where available. Desktop dictation
 runs locally after an initial download of the English speech model (about 40 MB).
+
+## Ask Zookeeper to arrange a Workspace
 
 In a writable Project, open Zookeeper and try one of these requests.
 
