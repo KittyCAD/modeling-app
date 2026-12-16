@@ -5,7 +5,11 @@ import {
   keymapFacet,
   matchKeymapKeystrokes,
 } from '@src/registry/contracts/keymap'
-import { HomeWorkspace } from '@src/lib/workspaces/WorkspaceHost'
+import { useState } from 'react'
+import userEvent from '@testing-library/user-event'
+import { area } from '@src/lib/workspaces/presets'
+import type { Layout } from '@src/lib/workspaces/layout'
+import { HomeWorkspace, WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import '@src/lib/projectSession/next/testFeature'
 import {
@@ -1199,6 +1203,70 @@ describe('project screen', () => {
     expect(header).toHaveAccessibleName('Bracket')
     act(() => editors.revealArea(nested.id))
     expect(header).toHaveAccessibleName('Bracket')
+  })
+
+  it('offers matching File, Project and Global types in order when replacing a Project Area', async () => {
+    const user = userEvent.setup()
+    const opening = openProject('Bracket')
+    const editors = services.required(editorsService)
+    const editor = requireSuccess(
+      editors.openEditor('/projects/Bracket/main.kcl', 'one')
+    )
+    const active = requireSuccess(editors.createAreaGroup(editor))
+    function Example() {
+      const [layout, update] = useState<Layout>(
+        area('side', 'project', 'files')
+      )
+      return (
+        <WorkspaceHost
+          context={{
+            scope: 'file',
+            opening,
+            editors,
+            active,
+            Files: () => null,
+          }}
+          layout={layout}
+          update={update}
+          areas={[
+            {
+              scope: 'global',
+              id: 'welcome',
+              label: 'Welcome',
+              icon: 'person',
+              Component: () => <>Getting started</>,
+            },
+            {
+              scope: 'project',
+              id: 'files',
+              label: 'Project Files',
+              icon: 'folder',
+              Component: ({ opening }) => (
+                <>{opening.project.value.metadata.title}</>
+              ),
+            },
+            ...editors.areaState(active).value.available,
+          ]}
+        />
+      )
+    }
+    render(<Example />)
+    const open = () =>
+      user.click(screen.getByRole('button', { name: 'Show area types' }))
+    await open()
+    expect(
+      screen.getAllByRole('option').map((option) => option.textContent)
+    ).toEqual(['Code', 'Project Files', 'Welcome'])
+    await user.click(screen.getByRole('option', { name: 'Welcome' }))
+    expect(screen.getByText('Getting started')).toBeVisible()
+    await open()
+    await user.click(screen.getByRole('option', { name: 'Code' }))
+    expect(screen.getByRole('region', { name: 'Code' })).toContainElement(
+      codeSurface(editors, editor).dom
+    )
+    await open()
+    await user.click(screen.getByRole('option', { name: 'Project Files' }))
+    expect(screen.getByText('Bracket')).toBeVisible()
   })
 
   it('shows the files of the bound project in Modeling before a file is selected', async () => {

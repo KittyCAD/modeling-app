@@ -22,7 +22,7 @@ import {
   Targets,
   type Editing,
 } from '@src/lib/workspaces/AreaControls'
-import { moveArea } from '@src/lib/workspaces/layoutEdits'
+import { changeType, moveArea } from '@src/lib/workspaces/layoutEdits'
 import type { WorkspaceLibrary } from '@src/lib/workspaces/library'
 import type { Arrangement } from '@src/lib/workspaces/layout'
 import styles from './AreaHeader.module.css'
@@ -187,7 +187,7 @@ function AreaHeader({
   layout: LayoutLeaf
   menu?: (target: HTMLDivElement | null) => void
 }) {
-  const options = host.areas.filter((a) => a.scope === layout.scope)
+  const options = host.areas
   const label =
     options.find((a) => a.id === layout.areaId)?.label ?? layout.areaId
   const action = `${layout.collapsed ? 'Expand' : 'Collapse'} ${label}`
@@ -206,9 +206,16 @@ function AreaHeader({
         options={options}
         fallbackLabel={label}
         placement="area"
-        onChange={(areaId) =>
-          host.change(layout.id, () => ({ ...layout, areaId }))
-        }
+        onChange={(areaId) => {
+          const selected = options.find((a) => a.id === areaId)
+          if (selected)
+            host.edit.update(
+              changeType(host.edit.root, layout.id, {
+                areaId,
+                scope: selected.scope,
+              })
+            )
+        }}
       />
       <div ref={menu} className="ml-auto flex shrink-0 items-center" />
       <AreaControls
@@ -519,6 +526,8 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
   )
 }
 
+const scopeOrder = { file: 0, project: 1, global: 2 }
+
 export function WorkspaceHost({
   layout,
   context,
@@ -541,13 +550,16 @@ export function WorkspaceHost({
       .filter((a) => a.scope === 'file' && a.enabled && !a.enabled())
       .map((a) => a.id)
   )
-  const choices = areas.filter(
-    (a) =>
-      a.scope === 'global' ||
-      (context.scope !== 'global' &&
-        (a.scope === 'project' ||
-          (!disabled.has(a.id) && available.some((item) => item.id === a.id))))
-  )
+  const choices = areas
+    .filter(
+      (a) =>
+        a.scope === 'global' ||
+        (context.scope !== 'global' &&
+          (a.scope === 'project' ||
+            (!disabled.has(a.id) &&
+              available.some((item) => item.id === a.id))))
+    )
+    .sort((a, b) => scopeOrder[a.scope] - scopeOrder[b.scope])
   if (leaves(layout).every((a) => disabled.has(a.areaId))) disabled.clear()
   const items = leaves(layout).filter((a) => !disabled.has(a.areaId))
   const files = items.filter(
