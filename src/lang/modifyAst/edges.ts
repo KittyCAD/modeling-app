@@ -49,7 +49,6 @@ import {
   getFaceCodeRef,
   getMergedSweepBodyArtifact,
   getSegmentForEdgeCut,
-  getSourceSegmentArtifact,
   getSweepArtifactFromSelection,
   type ResolvedGraphSelection,
   type CodeRef as SelectionCodeRef,
@@ -100,75 +99,6 @@ function insertKclVariables(
   }
 }
 
-function validateEdgeSelectionScope(
-  selections: Selections,
-  artifactGraph: ArtifactGraph
-): Error | undefined {
-  const inFunction = (codeRef?: Pick<CodeRef, 'pathToNode'>) =>
-    codeRef?.pathToNode.some(([, owner]) => owner === 'FunctionExpression') ??
-    false
-
-  const artifactInFunction = (id?: string): boolean => {
-    const artifact = id ? artifactGraph.get(id) : undefined
-    if (!artifact) return false
-    if (
-      artifact.type === 'wall' ||
-      artifact.type === 'cap' ||
-      artifact.type === 'sweepEdge'
-    ) {
-      const sweep = artifact.sweepId
-        ? artifactGraph.get(artifact.sweepId)
-        : undefined
-      if (sweep?.type === 'sweep') {
-        const source = sweep.sourceSweepId
-          ? artifactGraph.get(sweep.sourceSweepId)
-          : undefined
-        if (
-          inFunction(sweep.codeRef) ||
-          (source?.type === 'sweep' && inFunction(source.codeRef))
-        ) {
-          return true
-        }
-      }
-      return (
-        artifact.type !== 'cap' &&
-        inFunction(
-          getSourceSegmentArtifact(artifact.segId, artifactGraph)?.codeRef
-        )
-      )
-    }
-    return 'codeRef' in artifact && inFunction(artifact.codeRef)
-  }
-
-  const edgeInFunction = (edge: Extract<EntityReference, { type: 'edge' }>) =>
-    edge.side_faces.some(artifactInFunction) ||
-    edge.end_faces?.some(artifactInFunction)
-
-  const graphEdgeInFunction = selections.graphSelections.some((selection) => {
-    if (selection.entityRef?.type === 'edge') {
-      return edgeInFunction(selection.entityRef)
-    }
-    const resolved = resolveToCodeRef(selection, artifactGraph)
-    return resolved?.artifact
-      ? artifactInFunction(resolved.artifact.id)
-      : inFunction(resolved?.codeRef)
-  })
-
-  if (
-    graphEdgeInFunction ||
-    getPrimitiveEdgeSelections(selections).some(
-      (selection) =>
-        (selection.edgeReference && edgeInFunction(selection.edgeReference)) ||
-        artifactInFunction(selection.entityId) ||
-        artifactInFunction(selection.parentEntityId)
-    )
-  ) {
-    return new Error(
-      'One or more selected edges come from geometry defined inside a KCL function. Move that geometry outside the function and try again.'
-    )
-  }
-}
-
 export function addFillet({
   ast,
   artifactGraph,
@@ -197,11 +127,6 @@ export function addFillet({
       pathToNode: PathToNode[] // Array because multi-body selections create multiple fillet calls
     }
   | Error {
-  if (!nodeToEdit) {
-    const scopeError = validateEdgeSelectionScope(selection, artifactGraph)
-    if (scopeError) return scopeError
-  }
-
   // 1. Clone the ast and nodeToEdit so we can freely edit them
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)
@@ -361,11 +286,6 @@ export function addChamfer({
       pathToNode: PathToNode[] // Array because multi-body selections create multiple chamfer calls
     }
   | Error {
-  if (!nodeToEdit) {
-    const scopeError = validateEdgeSelectionScope(selection, artifactGraph)
-    if (scopeError) return scopeError
-  }
-
   // 1. Clone the ast and nodeToEdit so we can freely edit them
   let modifiedAst = structuredClone(ast)
   const mNodeToEdit = structuredClone(nodeToEdit)

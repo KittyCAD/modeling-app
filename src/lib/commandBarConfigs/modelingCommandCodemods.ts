@@ -1,4 +1,5 @@
 import type { Node } from '@rust/kcl-lib/bindings/Node'
+import { validateCodemodSelections } from '@src/lang/modifyAst/validateSelectionScope'
 import { validateSolidEdgeSelections } from '@src/lang/modifyAst/validateSolidEdgeSelections'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 
@@ -222,7 +223,9 @@ const withArtifactGraph = <
           wasmInstance,
         }),
     }),
-    transform,
+    transform: (context: Parameters<typeof transform>[0]) =>
+      validateCodemodSelections(context.args, context.artifactGraph) ??
+      transform(context),
   }
 }
 

@@ -16,6 +16,7 @@ import type { LegacyProjectMetadata } from '@src/lib/project'
 import type RustContext from '@src/lib/rustContext'
 import type { Setting } from '@src/lib/settings/Setting'
 import type { BaseUnit } from '@src/lib/settings/settingsTypes'
+import { isArray } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { CommandBarActorType } from '@src/machines/commandBarMachine'
 import type { EquipTool } from '@src/machines/sketchSolve/sketchSolveImpl'
@@ -93,6 +94,17 @@ export interface Selection {
 export type Selections = {
   otherSelections: Array<NonCodeSelection>
   graphSelections: Array<Selection>
+}
+
+export function isSelections(value: unknown): value is Selections {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'graphSelections' in value &&
+    isArray(value.graphSelections) &&
+    'otherSelections' in value &&
+    isArray(value.otherSelections)
+  )
 }
 
 export type SetSelections =

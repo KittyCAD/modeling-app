@@ -163,6 +163,7 @@ import {
   sketchFromKclValue,
 } from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
+import { validateSelectionScope } from '@src/lang/modifyAst/validateSelectionScope'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
 import type { ModelingCommandSchema } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { StepSchema } from '@src/lib/stepSchema'
@@ -4458,6 +4459,11 @@ export const modelingMachine = setup({
         }
         const ast = input.kclManager.ast
         const artifactGraph = input.kclManager.artifactGraph
+        const scopeError = validateSelectionScope(
+          input.data.objects,
+          artifactGraph
+        )
+        if (scopeError) return Promise.reject(scopeError)
         const result = addHide({
           ...input.data,
           ast,
