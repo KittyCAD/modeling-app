@@ -158,6 +158,7 @@
 .bar[data-moving] {
   pointer-events: none;
 }
+:global([data-layout-surface]:has([data-layout-divider]:active)) > .bar,
 .bar[data-near],
 .bar[data-moving] .bridge {
   opacity: 0;

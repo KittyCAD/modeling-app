@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest'
 import fc from 'fast-check'
 import { closest, snap } from '@src/lib/dragging/gesture'
-import { layoutCandidates } from '@src/lib/workspaces/dragLayout'
+import { cornerResize, layoutCandidates } from '@src/lib/workspaces/dragLayout'
 import {
   resizePanels,
   detents,
@@ -95,6 +95,52 @@ it('keeps an inset Area inside its frame throughout free movement', () => {
     )
   )
 })
+it('grows straight down through empty space without snapping the untouched width or moving neighbors', () => {
+  const frame = { ...bounds, width: 400 }
+  const inset = placeInSpace(source, frame, {
+    x: 30,
+    y: 60,
+    width: 298,
+    height: 230,
+  })
+  const tree = { ...root, children: [inset, right] }
+  const resize = cornerResize(tree, source, bounds, new Set(), {
+    x: 320,
+    y: 280,
+    alt: false,
+  })
+  const result = resize({ x: 322, y: 590, alt: false })[0].value
+  expect(result.boxes.get(source.id)).toEqual({
+    x: 30,
+    y: 60,
+    width: 298,
+    height: 540,
+  })
+  expect(result.boxes.get(right.id)).toEqual({
+    x: 406,
+    y: 0,
+    width: 400,
+    height: 600,
+  })
+  expect(validLayout(result.layout, 'global')).toBe(true)
+})
+
+it('uses the corner grab offset and can undo a partial resize in the same drag', () => {
+  const tree = placeInSpace(source, bounds, { ...bounds, height: 300 })
+  const grab = { x: 796, y: 290, alt: true }
+  const resize = cornerResize(tree, source, bounds, new Set(), grab)
+  expect(
+    resize({ ...grab, y: 400 })[0].value.boxes.get(source.id)?.height
+  ).toBe(410)
+  expect(resize(grab)[0].value.layout).toEqual(tree)
+  expect(resize({ ...grab, y: 610 })[0].value.layout).toEqual(source)
+})
+
+it('lets a divider consume empty space while protecting occupied panels', () => {
+  expect(resizePanels([50, 20, 30], 1, 60, [5, 0, 5])).toEqual([95, 0, 5])
+  expect(resizePanels([20, 80], 1, -20, [0, 5])).toEqual([0, 100])
+})
+
 it('resists jitter at a detent but releases on a deliberate move', () => {
   expect(snap(96, [100], 6)).toBe(100)
   expect(snap(108, [100], 6, 100)).toBe(100)

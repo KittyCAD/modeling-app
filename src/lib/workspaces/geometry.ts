@@ -173,7 +173,8 @@ export function floatInSpace(
 export function resizePanels(
   initial: readonly number[],
   index: number,
-  delta: number
+  delta: number,
+  minimums?: readonly number[]
 ) {
   const sizes = initial.slice()
   const direction = delta > 0 ? 1 : -1
@@ -184,7 +185,10 @@ export function resizePanels(
     i >= 0 && i < sizes.length && remaining > 0;
     i += direction
   ) {
-    const change = Math.min(remaining, Math.max(0, sizes[i] - 5))
+    const change = Math.min(
+      remaining,
+      Math.max(0, sizes[i] - (minimums?.[i] ?? 5))
+    )
     sizes[i] -= change
     sizes[receiver] += change
     remaining -= change

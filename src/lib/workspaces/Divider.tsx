@@ -11,6 +11,7 @@ export function Divider({
   horizontal,
   index,
   arranging,
+  minimums,
   model,
   commit,
   track,
@@ -19,6 +20,7 @@ export function Divider({
   horizontal: boolean
   index: number
   arranging: boolean
+  minimums: readonly number[]
   model: Layout
   track: (point?: Point) => void
   commit: (sizes: number[]) => void
@@ -54,7 +56,9 @@ export function Divider({
         const initial = group.current?.getLayout()
         if (!initial || !delta) return
         e.preventDefault()
-        commit(resizePanels(initial, index, delta * (e.shiftKey ? 10 : 1)))
+        commit(
+          resizePanels(initial, index, delta * (e.shiftKey ? 10 : 1), minimums)
+        )
       }}
       onPointerDown={(e) => {
         const panel = group.current
@@ -84,6 +88,10 @@ export function Divider({
           start -
           (initial.slice(0, index).reduce((a, b) => a + b, 0) * span) / 100
         const stops = detents(span, base, other, arranging).map((v) => v + base)
+        if (minimums[index] === 0)
+          stops.push(start + (initial[index] * span) / 100)
+        if (minimums[index - 1] === 0)
+          stops.push(start - (initial[index - 1] * span) / 100)
         const down = horizontal ? e.clientX : e.clientY
         let previous: number | undefined
         function sizes(point: Point) {
@@ -94,7 +102,8 @@ export function Divider({
           return resizePanels(
             initial,
             index,
-            (((previous ?? raw) - start) * 100) / span
+            (((previous ?? raw) - start) * 100) / span,
+            minimums
           )
         }
         begin(e, {

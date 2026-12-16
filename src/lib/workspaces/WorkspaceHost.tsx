@@ -453,6 +453,9 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
   const total = visible.reduce((sum, c) => sum + node.sizes[c.index], 0)
   const percent = (i: number) =>
     total ? (100 * node.sizes[i]) / total : 100 / visible.length
+  const minimums = visible.map(({ child }) =>
+    child.kind === 'area' && child.areaId === emptyId ? 0 : 5
+  )
   const ratios = visible.map(({ index }) => percent(index))
   useLayoutEffect(() => {
     const panel = group.current
@@ -470,7 +473,22 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
     visible.forEach(({ index }, i) => {
       weights[index] = (sizes[i] * (total || 100)) / 100
     })
-    host.change(node.id, () => ({ ...node, sizes: weights }))
+    const consumed = new Set(
+      visible
+        .filter((_, i) => minimums[i] === 0 && sizes[i] < 0.001)
+        .map(({ index }) => index)
+    )
+    host.change(node.id, () => {
+      if (!consumed.size) return { ...node, sizes: weights }
+      const children = node.children.filter((_, i) => !consumed.has(i))
+      return children.length === 1
+        ? children[0]
+        : {
+            ...node,
+            children,
+            sizes: weights.filter((_, i) => !consumed.has(i)),
+          }
+    })
   }
   return (
     <PanelGroup
@@ -503,6 +521,7 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
               <Divider
                 group={group}
                 index={position}
+                minimums={minimums}
                 model={host.edit.root}
                 horizontal={horizontal}
                 arranging={host.edit.arranging}
@@ -514,7 +533,7 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
               className="flex min-h-0 min-w-0 flex-col"
               id={child.id}
               order={index}
-              minSize={5}
+              minSize={minimums[position]}
               defaultSize={percent(index)}
             >
               <Tree node={child} host={host} />

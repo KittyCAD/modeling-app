@@ -43,6 +43,74 @@ import { edges, moveArea, insertArea } from '@src/lib/workspaces/layoutEdits'
 type Preview = { layout: Layout; boxes: Map<string, Rect>; action: string }
 const center = (r: Rect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 })
 
+// A layout containing only one occupied Area can be rearranged anywhere in its bounds.
+function freeParent(node: Layout, source: LayoutLeaf): Layout | undefined {
+  if (node.kind === 'area') return
+  const occupied = leaves(node).filter((a) => a.areaId !== emptyId)
+  if (occupied.length === 1 && occupied[0].id === source.id) return node
+  for (const child of node.children) {
+    const space = freeParent(child, source)
+    if (space) return space
+  }
+}
+
+export function cornerResize(
+  root: Layout,
+  item: LayoutLeaf,
+  bounds: Rect,
+  hidden: ReadonlySet<string>,
+  grab: Point
+) {
+  const boxes = measureLayout(root, bounds, hidden)
+  const frame = freeParent(root, item) ?? item
+  const space = boxes.get(frame.id)
+  const original = boxes.get(item.id)
+  return (point: Point): Candidate<Preview>[] => {
+    if (!space || !original) return []
+    function span(start: number, size: number, limit: number, delta: number) {
+      if (Math.abs(delta) < 5) return size
+      const end = start + size + delta
+      const max = limit - start
+      const value = Math.max(
+        Math.min(size, grid - gutter),
+        (point.alt ? end : snapEnd(end)) - start
+      )
+      return end >= limit - 10 || max - value < Math.max(16, max * 0.05)
+        ? max
+        : value
+    }
+    const width = span(
+      original.x,
+      original.width,
+      space.x + space.width,
+      point.x - grab.x
+    )
+    const height = span(
+      original.y,
+      original.height,
+      space.y + space.height,
+      point.y - grab.y
+    )
+    const layout =
+      width === original.width && height === original.height
+        ? root
+        : updateLayout(root, frame.id, () =>
+            placeInSpace(item, space, { ...original, width, height })
+          )
+    return [
+      {
+        key: 'size',
+        distance: 0,
+        value: {
+          layout,
+          boxes: measureLayout(layout, bounds, hidden),
+          action: 'Resize',
+        },
+      },
+    ]
+  }
+}
+
 /** Discrete outcomes are measured once per gesture. Only placement inside a gap varies continuously. */
 export function layoutCandidates(
   root: Layout,
@@ -64,17 +132,7 @@ export function layoutCandidates(
     action,
     boxes: measureLayout(layout, bounds, hidden),
   })
-  // A layout containing only one occupied Area can be rearranged anywhere in its bounds.
-  function freeParent(node: Layout): Layout | undefined {
-    if (node.kind === 'area') return
-    const occupied = leaves(node).filter((a) => a.areaId !== emptyId)
-    if (occupied.length === 1 && occupied[0].id === source.id) return node
-    for (const child of node.children) {
-      const space = freeParent(child)
-      if (space) return space
-    }
-  }
-  const frame = freeParent(root)
+  const frame = freeParent(root, source)
   const space = frame && original.get(frame.id)
   const targets = leaves(root).flatMap((item) => {
     const box = original.get(item.id)
@@ -210,52 +268,16 @@ export function useLayoutDrag(
           height: r.height,
         })
     }
-    const candidates = layoutCandidates(
-      layout,
-      item,
-      { x: 0, y: 0, width: box.width, height: box.height },
-      hidden,
-      {
-        x: event.clientX - box.left,
-        y: event.clientY - box.top,
-        alt: event.altKey,
-      },
-      rails,
-      adding
-    )
     const local = (p: Point) => ({ ...p, x: p.x - box.left, y: p.y - box.top })
     const bounds = { x: 0, y: 0, width: box.width, height: box.height }
-    const original = measureLayout(layout, bounds, hidden).get(item.id)
-    const shrink = (point: Point) => {
-      if (!original) return []
-      const span = (start: number, size: number, position: number) => {
-        const aligned = point.alt ? position : snapEnd(position)
-        const value = Math.max(
-          Math.min(size, grid - gutter),
-          Math.min(size, aligned - start)
-        )
-        return size - value < Math.max(16, size * 0.05) ? size : value
-      }
-      const width = span(original.x, original.width, point.x)
-      const height = span(original.y, original.height, point.y)
-      const next =
-        width === original.width && height === original.height
-          ? layout
-          : updateLayout(layout, item.id, () =>
-              placeInSpace(item, original, { ...original, width, height })
-            )
-      return [
-        {
-          key: 'size',
-          distance: 0,
-          value: {
-            layout: next,
-            boxes: measureLayout(next, bounds, hidden),
-            action: 'Resize',
-          },
-        },
-      ]
-    }
+    const grab = local({
+      x: event.clientX,
+      y: event.clientY,
+      alt: event.altKey,
+    })
+    const candidates = resize
+      ? cornerResize(layout, item, bounds, hidden, grab)
+      : layoutCandidates(layout, item, bounds, hidden, grab, rails, adding)
     const companion =
       !resize && !adding && arrangement?.arranging.peek()
         ? companionsFor(companions, item)[0]
@@ -274,7 +296,7 @@ export function useLayoutDrag(
               },
             ]
         }
-        return resize ? shrink(local(p)) : candidates(local(p))
+        return candidates(local(p))
       },
       preview: (result, p) => {
         track(p)
