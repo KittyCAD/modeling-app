@@ -328,7 +328,6 @@ function TextFileEditor({
             className="py-2"
             tabIndex={0}
             onClick={() => {
-              flushActiveTextFileWrite().catch(reportRejection)
               selectCommand(commands, {
                 name: 'Import',
                 groupId: 'code',
@@ -363,7 +362,7 @@ function TextFileEditor({
             tabIndex={0}
             onClick={() => {
               openActiveTextFile(fileOperations, activeTextFile.path, {
-                allowOversized: true,
+                approvedBytes: activeTextFile.size,
               }).catch(reportRejection)
             }}
           >
