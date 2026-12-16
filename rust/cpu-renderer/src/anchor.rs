@@ -9,6 +9,7 @@ use nalgebra::Vector3;
 use serde::Deserialize;
 
 use crate::FRAME_PADDING;
+use crate::ImageSize;
 use crate::KittyCadExtras;
 use crate::LineCap;
 use crate::ViewProjection;
@@ -21,7 +22,7 @@ const AXIS_WIDTH_RATIO: f32 = 0.0075;
 const MIN_AXIS_WIDTH: f32 = 4.0;
 const MIN_AXIS_LENGTH: f32 = 3.0 * MIN_AXIS_WIDTH;
 const AXIS_GAP_RATIO: f32 = 0.01;
-const MIN_ANCHOR_SPAN: f32 = 2.0 * MIN_AXIS_LENGTH + MIN_AXIS_WIDTH;
+
 const CIRCLE_RADIUS: f32 = 0.5;
 const X_COLOR: Rgba<u8> = Rgba([255, 0, 0, 255]);
 const Y_COLOR: Rgba<u8> = Rgba([0, 255, 0, 255]);
@@ -153,14 +154,26 @@ pub(super) struct FittedView {
 }
 
 impl Viewport {
-    pub(super) fn new(width: u32, height: u32, anchors: &[Anchor]) -> Self {
-        let minimum = if anchors.is_empty() {
-            0
-        } else {
-            libm::ceilf(MIN_ANCHOR_SPAN / (1.0 - 2.0 * FRAME_PADDING)) as u32
-        };
-        let width = width.max(minimum);
-        let height = height.max(minimum);
+    pub(super) fn fit(crop: ImageSize, limit: ImageSize, farthest: Vector2<f32>) -> Self {
+        // Bound each marker by its longest possible axis plus half a stroke.
+        // The shorter side determines both, so grow the crop until it fits or hits the preset.
+        let mut width = crop.x;
+        let mut height = crop.y;
+        loop {
+            let viewport = Self::new(width, height);
+            let reach = viewport.axis_length + viewport.axis_width * 0.5;
+            let required = |distance: f32| libm::ceilf((distance + reach) / (0.5 - FRAME_PADDING)) as u32;
+            let next_width = width.max(required(farthest.x)).min(limit.x);
+            let next_height = height.max(required(farthest.y)).min(limit.y);
+            if next_width == width && next_height == height {
+                return viewport;
+            }
+            width = next_width;
+            height = next_height;
+        }
+    }
+
+    pub(super) fn new(width: u32, height: u32) -> Self {
         let short_side = width.min(height) as f32;
         Self {
             width,
@@ -391,6 +404,40 @@ mod tests {
     }
 
     #[test]
+    fn expands_the_crop_before_zooming_out_for_an_off_center_anchor() {
+        let basis = ViewProjection::from_points([Vec3::zeros()], 1024, 1024).unwrap();
+        let orientation = UnitQuaternion::from_matrix(&nalgebra::Matrix3::from_columns(&[
+            basis.right.cast(),
+            basis.up.cast(),
+            -basis.forward.cast(),
+        ]));
+        for (long, short) in [(basis.right, basis.up), (basis.up, basis.right)] {
+            let corner = long * 36.0 + short;
+            let points = [-corner, corner];
+            let original = ViewProjection::from_points(points, 1024, 1024).unwrap();
+            let anchor = Anchor {
+                location: short.cast(),
+                orientation,
+            };
+            let fitted = ViewProjection::fit(points, &[anchor], 1024, 1024).unwrap();
+            let view = fitted.projection();
+            assert_eq!(view.scale, original.scale);
+            let Viewport { width, height, .. } = view.viewport;
+            assert_eq!(width.max(height), 1024);
+            assert_eq!(width.min(height), 60);
+            let mut image = RgbaImage::from_pixel(width, height, crate::BACKGROUND);
+            fitted.draw_anchors(&mut image);
+            let color = if width > height { Y_COLOR } else { X_COLOR };
+            assert!(image.pixels().any(|pixel| *pixel == color));
+            for (x, y, pixel) in image.enumerate_pixels() {
+                if *pixel != crate::BACKGROUND {
+                    assert!(x >= 3 && x < width - 3 && y >= 3 && y < height - 3);
+                }
+            }
+        }
+    }
+
+    #[test]
     fn centered_anchor_keeps_the_model_scale() {
         let view = ViewProjection::from_points([-Vec3::x(), Vec3::x()], 1024, 1024).unwrap();
         let anchor = Anchor {
@@ -424,7 +471,10 @@ mod tests {
         let fitted = ViewProjection::fit([-basis.right, basis.right], &[anchor], 1024, 1024).unwrap();
         let view = fitted.projection();
         assert_eq!(view.viewport.axis_length, 3.0 * view.viewport.axis_width);
-        assert!(view.viewport.width.min(view.viewport.height) as f32 * (1.0 - 2.0 * FRAME_PADDING) >= MIN_ANCHOR_SPAN);
+        assert!(
+            view.viewport.width.min(view.viewport.height) as f32 * (1.0 - 2.0 * FRAME_PADDING)
+                >= 2.0 * MIN_AXIS_LENGTH + MIN_AXIS_WIDTH
+        );
         let mut image = RgbaImage::from_pixel(view.viewport.width, view.viewport.height, crate::BACKGROUND);
         fitted.draw_anchors(&mut image);
 

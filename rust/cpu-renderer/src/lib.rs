@@ -372,27 +372,28 @@ impl ViewProjection {
         let forward = -normalize(Vec3::new(1.0, 0.8, 1.5));
         let right = normalize(forward.cross(&Vec3::y()));
         let up = normalize(right.cross(&forward));
-        let mut points = points
-            .into_iter()
-            .chain(anchors.iter().map(|anchor| anchor.world_location().cast::<f32>()));
+        let mut points = points.into_iter();
+        let mut locations = anchors.iter().map(|anchor| anchor.world_location().cast::<f32>());
         let origin = points
             .next()
+            .or_else(|| locations.clone().next())
             .ok_or_else(|| "model contains no renderable geometry".to_string())?;
-        let mut minimum = Vec3::zeros();
-        let mut maximum = Vec3::zeros();
         if !origin.iter().all(|coordinate| coordinate.is_finite()) {
             return Err("model contains non-finite geometry".into());
         }
-        for point in points {
-            // Relative coordinates reduce cancellation for translated models.
+        // Relative coordinates reduce cancellation for translated models.
+        let extend = |(min, max): (Vec3, Vec3), point: Vec3| {
             let relative = point - origin;
             let projected = Vec3::new(relative.dot(&right), relative.dot(&up), relative.dot(&forward));
             if !projected.iter().all(|coordinate| coordinate.is_finite()) {
-                return Err("model contains non-finite geometry".into());
+                return Err("model contains non-finite geometry".to_string());
             }
-            minimum = minimum.inf(&projected);
-            maximum = maximum.sup(&projected);
-        }
+            Ok((min.inf(&projected), max.sup(&projected)))
+        };
+        let (anchor_min, anchor_max) =
+            locations.try_fold((Vec3::repeat(f32::INFINITY), Vec3::repeat(f32::NEG_INFINITY)), extend)?;
+        let (minimum, maximum) =
+            points.try_fold((anchor_min.inf(&Vec3::zeros()), anchor_max.sup(&Vec3::zeros())), extend)?;
         let midpoint = minimum * 0.5 + maximum * 0.5;
         let extent = maximum - minimum;
         // Reserve five percent on each side, plus half a stroke so its outside
@@ -408,15 +409,24 @@ impl ViewProjection {
         let trimmed_size = |extent: f32, maximum: u32| {
             libm::ceilf((extent * scale + LINE_WIDTH) / (1.0 - 2.0 * FRAME_PADDING)).clamp(1.0, maximum as f32) as u32
         };
-        let width = trimmed_size(extent.x, width);
-        let height = trimmed_size(extent.y, height);
+        let crop = ImageSize {
+            x: trimmed_size(extent.x, width),
+            y: trimmed_size(extent.y, height),
+        };
+        let center = origin + right * midpoint.x + up * midpoint.y + forward * midpoint.z;
+        let viewport = if anchors.is_empty() {
+            Viewport::new(crop.x, crop.y)
+        } else {
+            let farthest = (midpoint - anchor_min).sup(&(anchor_max - midpoint));
+            Viewport::fit(crop, ImageSize { x: width, y: height }, farthest.xy() * scale)
+        };
         Ok(Self {
-            center: origin + right * midpoint.x + up * midpoint.y + forward * midpoint.z,
+            center,
             forward,
             right,
             up,
             scale,
-            viewport: Viewport::new(width, height, anchors),
+            viewport,
         }
         .fit_anchors(anchors))
     }
@@ -819,7 +829,7 @@ mod tests {
                 right: Vec3::x(),
                 up: Vec3::y(),
                 scale: 1.0,
-                viewport: Viewport::new(width, height, &[]),
+                viewport: Viewport::new(width, height),
             }
         }
     }
