@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url'
 import type { NativeBrepSceneSnapshot } from '@src/clientSideScene/localRenderer/nativeBrep/snapshot'
 import {
   initSync,
-  tessellate_snapshot,
+  PreviewTessellator,
 } from '@rust/display-tessellation/pkg/display_tessellation.js'
 import { expect, it } from 'vitest'
 
@@ -25,10 +25,9 @@ it('tessellates both caps and the wall of a 10 mm high 3DM cylinder in metres', 
       'rust/display-tessellation/pkg/display_tessellation_bg.wasm'
     ),
   })
-  const mesh = tessellate_snapshot(
+  const tessellator = new PreviewTessellator(0, scene.bodies.length, 200_000)
+  const mesh = tessellator.tessellate(
     JSON.stringify({ version: scene.version, brep: scene.bodies[0].brep }),
-    0,
-    scene.bodies.length,
     200_000
   )
   try {
@@ -37,6 +36,7 @@ it('tessellates both caps and the wall of a 10 mm high 3DM cylinder in metres', 
     expect(Math.max(...z) - Math.min(...z)).toBeCloseTo(0.01, 6)
   } finally {
     mesh.free()
+    tessellator.free()
   }
 })
 
