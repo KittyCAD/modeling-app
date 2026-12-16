@@ -232,11 +232,16 @@ impl KclSession {
     }
 
     /// Export the executed KCL project to a native SolidWorks part.
-    /// SolidWorks export must be enabled for the authenticated account or organization.
+    /// SolidWorks export requires remote KCL execution and must be enabled for the account or organization.
     pub async fn export_sldprt(&self) -> PyResult<Vec<RawFile>> {
         let SessionConnection { ctx, project } = self.executed_kcl.connection().await?;
-        let project =
-            project.ok_or_else(|| PyException::new_err("SolidWorks export requires a hosted modeling session"))?;
+        let project = project.ok_or_else(|| {
+            if ctx.is_mock() {
+                PyException::new_err("SolidWorks export requires a hosted modeling session")
+            } else {
+                PyException::new_err("SolidWorks export is unavailable in a progressive preview session")
+            }
+        })?;
         let format = Export3dFormat::Kcl(KclExportFormat::Sldprt(SldprtExportOptions::default()));
         spawn_py(async move {
             let result = ctx
@@ -258,7 +263,9 @@ impl KclSession {
 /// Omitted values retain the client's existing environment defaults.
 /// `headers` adds HTTP and WebSocket handshake headers. A supplied User-Agent replaces the default.
 ///
-/// `progressive_preview` is `(max_bytes, claim, publish)` and uses client-side KCL execution with a live engine.
+/// `progressive_preview` is `(max_bytes, claim, publish)`. The bindings interpret KCL locally
+/// and send modeling commands to a live engine, so they can request previews between batches.
+/// SolidWorks export is unavailable in this mode.
 /// `max_bytes` caps the uncompressed 3DM size in bytes. After a nonempty modeling batch succeeds,
 /// `claim()` is called if the export throttle permits. Return `True` to request a snapshot.
 /// `publish(data, None)` receives 3DM bytes on success. `publish(None, diagnostic)` reports an export failure
@@ -316,7 +323,9 @@ pub async fn new_kcl_session(
 /// Omitted values retain the client's existing environment defaults.
 /// `headers` adds HTTP and WebSocket handshake headers. A supplied User-Agent replaces the default.
 ///
-/// `progressive_preview` is `(max_bytes, claim, publish)` and uses client-side KCL execution with a live engine.
+/// `progressive_preview` is `(max_bytes, claim, publish)`. The bindings interpret KCL locally
+/// and send modeling commands to a live engine, so they can request previews between batches.
+/// SolidWorks export is unavailable in this mode.
 /// `max_bytes` caps the uncompressed 3DM size in bytes. After a nonempty modeling batch succeeds,
 /// `claim()` is called if the export throttle permits. Return `True` to request a snapshot.
 /// `publish(data, None)` receives 3DM bytes on success. `publish(None, diagnostic)` reports an export failure
@@ -484,29 +493,6 @@ mod tests {
         let error = session.preview_export(1024).await.unwrap_err();
         assert!(error.to_string().contains("Connection already closed"));
         assert!(session.outcome().report_all().is_empty());
-    }
-
-    #[tokio::test]
-    async fn progressive_live_execution_retains_source_for_native_export() {
-        let mock = kcl_lib::ExecutorContext::new_mock(None).await;
-        let mut settings = mock.settings;
-        settings.geometry_only = true;
-        let mut ctx = kcl_lib::ExecutorContext::new_with_engine(mock.engine, settings);
-        ctx.engine_batch.execution_preview = Some(Arc::new(kcl_lib::ExecutionPreview {
-            max_bytes: 1024,
-            claim: Box::new(|| false),
-            publish: Box::new(|_| panic!("Declined previews must not publish")),
-            next_export_at: tokio::sync::Mutex::new(None),
-        }));
-        let code = "@settings(kclVersion = 3.0)\nvalue = 1";
-        let program = kcl_lib::Program::parse_no_errs(code).unwrap();
-        let mut state = kcl_lib::ExecState::new(&ctx);
-
-        let (_, project) = execute_in_context(&ctx, &mut state, &program).await.unwrap();
-        let project = project.expect("live execution retains a project for native export");
-        assert_eq!(project.files.len(), 1);
-        assert_eq!(project.files[0].contents, code.as_bytes());
-        assert_eq!(project.files[0].path, project.entrypoint);
     }
 
     #[tokio::test]

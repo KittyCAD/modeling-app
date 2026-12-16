@@ -1,7 +1,6 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
-use std::time::Instant;
 
 use anyhow::anyhow;
 use futures::SinkExt;
@@ -19,6 +18,7 @@ use kittycad_modeling_cmds as kcmc;
 use tokio::sync::RwLock;
 use tokio::sync::mpsc;
 use tokio::sync::oneshot;
+use tokio::time::Instant;
 use tokio_tungstenite::tungstenite::Message as WsMsg;
 use uuid::Uuid;
 
@@ -67,6 +67,7 @@ impl TcpRead {
 
 type WebSocketTcpWrite = futures::stream::SplitSink<tokio_tungstenite::WebSocketStream<reqwest::Upgraded>, WsMsg>;
 const CLOSE_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(1);
+const PREVIEW_RESPONSE_TIMEOUT: Duration = Duration::from_secs(2);
 
 /// Sends requests to the engine over its Modeling API WebSocket.
 /// Used on native platforms, does not work in browser WASM sandbox.
@@ -525,12 +526,28 @@ impl EngineTransport for WebSocketTransport {
         cmd: WebSocketRequest,
         id_to_source_range: HashMap<Uuid, SourceRange>,
     ) -> Result<WebSocketResponse, KclError> {
-        self.inner_fire_modeling_cmd(cmd_id, source_range, cmd, id_to_source_range)
-            .await?;
+        let deadline = if matches!(cmd, WebSocketRequest::PreviewExport { .. }) {
+            // A preview is best effort. Include time spent waiting for the socket writer.
+            let deadline = Instant::now() + PREVIEW_RESPONSE_TIMEOUT;
+            tokio::time::timeout_at(
+                deadline,
+                self.inner_fire_modeling_cmd(cmd_id, source_range, cmd, id_to_source_range),
+            )
+            .await
+            .map_err(|_| {
+                KclError::new_engine(KclErrorDetails::new(
+                    "3DM preview timed out while sending the request".to_owned(),
+                    vec![source_range],
+                ))
+            })??;
+            deadline
+        } else {
+            self.inner_fire_modeling_cmd(cmd_id, source_range, cmd, id_to_source_range)
+                .await?;
+            Instant::now() + Duration::from_secs(600)
+        };
 
-        let response_timeout = 600;
-        let current_time = Instant::now();
-        while current_time.elapsed().as_secs() < response_timeout {
+        while Instant::now() < deadline {
             let notified = self.response_ready.notified();
             tokio::pin!(notified);
             // Register before checking state so a response cannot be missed.
@@ -559,8 +576,7 @@ impl EngineTransport for WebSocketTransport {
             if let Some(resp) = self.responses.responses.read().await.get(&cmd_id) {
                 return Ok(resp.clone());
             }
-            let remaining = Duration::from_secs(response_timeout).saturating_sub(current_time.elapsed());
-            if tokio::time::timeout(remaining, notified).await.is_err() {
+            if tokio::time::timeout_at(deadline, notified).await.is_err() {
                 break;
             }
         }
@@ -682,6 +698,38 @@ mod tests {
                     if id == "test-api-call-id"
             ));
         }
+    }
+
+    #[tokio::test]
+    async fn unanswered_preview_uses_the_preview_deadline_on_an_active_socket() {
+        let transport = transport_with_pending_errors(
+            vec![KclError::new_engine(KclErrorDetails::new(
+                "unknown request without a request ID".to_owned(),
+                vec![],
+            ))],
+            Ok(()),
+        );
+        *transport.socket_health.write().await = SocketHealth::Active;
+        let request_id = Uuid::new_v4();
+        let reply = tokio::time::timeout(
+            PREVIEW_RESPONSE_TIMEOUT * 2,
+            transport.inner_send_modeling_cmd(
+                request_id,
+                SourceRange::default(),
+                WebSocketRequest::PreviewExport {
+                    request_id,
+                    entity_ids: Vec::new(),
+                    max_bytes: Some(1024),
+                    compression: None,
+                },
+                HashMap::new(),
+            ),
+        )
+        .await
+        .expect("preview should expire before a normal modeling request")
+        .unwrap_err();
+        assert!(reply.message().contains("timed out"), "{reply:?}");
+        assert_eq!(*transport.socket_health.read().await, SocketHealth::Active);
     }
 
     #[tokio::test]

@@ -591,7 +591,7 @@ class KclSession:
     async def export_sldprt(self) -> builtins.list[RawFile]:
         r"""
         Export the executed KCL project to a native SolidWorks part.
-        SolidWorks export must be enabled for the authenticated account or organization.
+        SolidWorks export requires remote KCL execution and must be enabled for the account or organization.
         """
 
 @typing.final
@@ -1668,7 +1668,9 @@ async def new_kcl_session(path: builtins.str, *, mock: builtins.bool = ..., geom
     Omitted values retain the client's existing environment defaults.
     `headers` adds HTTP and WebSocket handshake headers. A supplied User-Agent replaces the default.
     
-    `progressive_preview` is `(max_bytes, claim, publish)` and uses client-side KCL execution with a live engine.
+    `progressive_preview` is `(max_bytes, claim, publish)`. The bindings interpret KCL locally
+    and send modeling commands to a live engine, so they can request previews between batches.
+    SolidWorks export is unavailable in this mode.
     `max_bytes` caps the uncompressed 3DM size in bytes. After a nonempty modeling batch succeeds,
     `claim()` is called if the export throttle permits. Return `True` to request a snapshot.
     `publish(data, None)` receives 3DM bytes on success. `publish(None, diagnostic)` reports an export failure
@@ -1688,7 +1690,9 @@ async def new_kcl_session_code(code: builtins.str, *, mock: builtins.bool = ...,
     Omitted values retain the client's existing environment defaults.
     `headers` adds HTTP and WebSocket handshake headers. A supplied User-Agent replaces the default.
     
-    `progressive_preview` is `(max_bytes, claim, publish)` and uses client-side KCL execution with a live engine.
+    `progressive_preview` is `(max_bytes, claim, publish)`. The bindings interpret KCL locally
+    and send modeling commands to a live engine, so they can request previews between batches.
+    SolidWorks export is unavailable in this mode.
     `max_bytes` caps the uncompressed 3DM size in bytes. After a nonempty modeling batch succeeds,
     `claim()` is called if the export throttle permits. Return `True` to request a snapshot.
     `publish(data, None)` receives 3DM bytes on success. `publish(None, diagnostic)` reports an export failure

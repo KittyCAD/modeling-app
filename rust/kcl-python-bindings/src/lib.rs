@@ -454,21 +454,12 @@ async fn execute_in_context(
     program: &Program,
 ) -> Result<(kcl_lib::ExecOutcome, Option<KclProject>), kcl_lib::KclErrorWithOutputs> {
     if ctx.is_mock() || ctx.engine_batch.execution_preview.is_some() {
-        let project = if ctx.is_mock() {
-            None
-        } else {
-            Some(
-                ctx.collect_source_project(program)
-                    .await
-                    .map_err(kcl_lib::KclErrorWithOutputs::no_outputs)?,
-            )
-        };
         let (env_ref, _) = ctx.run(program, state).await?;
         state
             .clone()
             .into_exec_outcome(env_ref, ctx)
             .await
-            .map(|outcome| (outcome, project))
+            .map(|outcome| (outcome, None))
             .map_err(kcl_lib::KclErrorWithOutputs::no_outputs)
     } else {
         ctx.execute_remote_project_with_source(program, state)
