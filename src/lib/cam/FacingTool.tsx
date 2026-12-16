@@ -9,7 +9,7 @@ import type { CamExecutor } from '@src/lib/cam/executor'
 import type { mountModel } from '@src/lib/cam/model'
 import styles from './viewer.module.css'
 
-type Model = Exclude<ReturnType<typeof mountModel>, Error>
+type Model = ReturnType<typeof mountModel>
 type Selection = PlanarFace | Error
 
 export function FacingTool({

@@ -1,3 +1,5 @@
+import { cameraCommands } from '@src/lib/cadViewport/registry/cameraCommands'
+import { observations as settingsInputs } from '@src/registry/contracts/settings'
 import { contribute, factory } from 'plankton'
 import { defineEditorArea } from '@src/lib/editors/areas'
 import { workspaceAreasFacet } from '@src/lib/editors/registry/contract'
@@ -20,9 +22,18 @@ const camExecutor = factory({
 })
 
 const camExtension = factory({
-  dependencies: { kcl: kclEditorsExtension, cam: camExecutor },
-  create: ({ kcl, cam }) => {
-    const area = defineEditorArea(() => ({ ...kcl, cam }))({
+  dependencies: {
+    kcl: kclEditorsExtension,
+    cam: camExecutor,
+    camera: cameraCommands,
+    settings: settingsInputs,
+  },
+  create: ({ kcl, cam, camera, settings }) => {
+    const area = defineEditorArea(() => ({
+      ...kcl,
+      cam,
+      viewport: { settings: settings.settingsService.required(), camera },
+    }))({
       id: 'cam.step',
       label: 'CAM',
       icon: 'model',

@@ -3,13 +3,31 @@ import type { ExecState } from '@src/lang/wasm'
 import type { PlanarFace } from '@src/lib/cam/facing'
 import { FacingTool } from '@src/lib/cam/FacingTool'
 import { kclFaces } from '@src/lib/cam/faces'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, useId } from 'react'
 import type { StepMesh } from 'occt-import-js'
 import type { KclRuntime } from '@src/lib/kcl/execution/runtime'
-import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
+import { CadViewport } from '@src/lib/cadViewport/CadViewport'
+import {
+  ToolbarView,
+  type ToolbarViewItem,
+} from '@src/components/Toolbar/ToolbarView'
+import usePlatform from '@src/hooks/usePlatform'
+import type { SettingsRegistryService } from '@src/registry/contracts/settings'
+import type { AttachCameraViewport } from '@src/lib/cadViewport/cameraCommands'
+import type { CameraShortcutHints } from '@src/lib/cameraViewCommands'
+import type { ReadonlySignal } from '@preact/signals-core'
+import { useSignals } from '@preact/signals-react/runtime'
 import { mountModel } from '@src/lib/cam/model'
 import StepWorker from '@src/lib/cam/step.worker?worker'
 import styles from './viewer.module.css'
+
+export interface ViewportServices {
+  settings: SettingsRegistryService
+  camera: {
+    attach: AttachCameraViewport
+    shortcuts: ReadonlySignal<CameraShortcutHints>
+  }
+}
 
 type Source = string | KclRuntime['exportModel']
 
@@ -33,24 +51,29 @@ export default function StepViewer({
   source,
   revision,
   cam,
+  viewport: { settings, camera },
 }: {
   source: Source
   revision?: ExecState
+  viewport: ViewportServices
   cam: CamExecutor
 }) {
-  const host = useRef<HTMLDivElement>(null)
+  useSignals()
+  const platform = usePlatform()
+  const id = useId()
+  const host = useRef<HTMLCanvasElement>(null)
+  const viewport = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<string | Error>()
-  const [model, setModel] =
-    useState<Exclude<ReturnType<typeof mountModel>, Error>>()
+  const [model, setModel] = useState<ReturnType<typeof mountModel>>()
   const [equipped, setEquipped] = useState(false)
   const [selection, select] = useState<PlanarFace | Error>()
   const [authored, setAuthored] = useState<(PlanarFace | Error)[]>([])
-  const down = useRef<{ x: number; y: number } | undefined>(undefined)
+
   useEffect(() => {
     const element = host.current
     if (!element) return
     let closed = false
-    let current: Exclude<ReturnType<typeof mountModel>, Error> | undefined
+    let current: ReturnType<typeof mountModel> | undefined
     setModel(undefined)
     setAuthored([])
     select(undefined)
@@ -93,8 +116,8 @@ export default function StepViewer({
         if (closed) return
         if (typeof data === 'string') return fail(data)
         try {
-          const mounted = mountModel(element, data)
-          if (mounted instanceof Error) return fail(mounted)
+          const mounted = mountModel(element, data, settings, select)
+
           current = mounted
           setModel(mounted)
           setStatus(undefined)
@@ -110,62 +133,86 @@ export default function StepViewer({
       worker?.terminate()
       current?.dispose()
     }
-  }, [source, revision, cam])
+  }, [source, revision, cam, settings])
+  const tools: ToolbarViewItem[] = [
+    {
+      id: 'facing',
+      title: 'Facing',
+      description: 'Preview S-curve passes on a flat face.',
+      icon: 'plane',
+      status: 'available',
+      showTitle: true,
+      links: [],
+      isActive: equipped,
+      onClick: () => setEquipped(!equipped),
+    },
+    {
+      id: 'fit',
+      icon: 'viewFrame',
+      title: 'Fit',
+      description: 'Fit the entire model in the viewport.',
+      status: 'available',
+      showTitle: true,
+      links: [],
+      onClick: () =>
+        void model?.viewControls.sceneInfra.camControls.zoomToFit({
+          padding: 0.1,
+        }),
+    },
+  ]
   return (
     <div className={styles.viewer}>
-      <AreaMenu>
-        <button
-          type="button"
-          aria-pressed={equipped}
-          className={equipped ? 'bg-primary text-white' : ''}
-          onClick={() => setEquipped(!equipped)}
+      <div className={styles.stage}>
+        <div className="toolbar-container pointer-events-none relative z-[19] shrink-0">
+          <ToolbarView
+            mode="cam"
+            label="CAM tools"
+            items={tools}
+            platform={platform}
+            disabled={!model}
+            idPrefix={id}
+          />
+        </div>
+        <CadViewport
+          viewport={viewport}
+          resource={model}
+          attach={camera.attach}
+          shortcuts={camera.shortcuts.value}
+          preferences={model?.preferences.localRenderer.value}
+          pickingEnabled={!!model}
+          planes={hiddenPlanes}
+          surface={
+            <canvas
+              className="absolute inset-0 h-full w-full touch-none"
+              ref={host}
+              aria-label="STEP model"
+              onContextMenu={(e) => e.preventDefault()}
+            />
+          }
         >
-          Facing
-        </button>
-        <button type="button" disabled={!!status} onClick={() => model?.fit()}>
-          Fit
-        </button>
-      </AreaMenu>
-      <div
-        className={styles.viewport}
-        ref={host}
-        onPointerDown={(e) => {
-          down.current =
-            e.button === 0 ? { x: e.clientX, y: e.clientY } : undefined
-        }}
-        onPointerUp={(e) => {
-          const start = down.current
-          down.current = undefined
-          if (
-            equipped &&
-            model &&
-            start &&
-            Math.hypot(e.clientX - start.x, e.clientY - start.y) < 4
-          )
-            select(model.pick(e.clientX, e.clientY))
-        }}
-      />
+          {status && (
+            <p
+              className={styles.message}
+              role={status instanceof Error ? 'alert' : 'status'}
+            >
+              {status instanceof Error ? status.message : status}
+            </p>
+          )}
+        </CadViewport>
+      </div>
       {model && equipped && (
         <FacingTool
           model={model}
           cam={cam}
           authored={authored}
           selection={selection}
-          select={select}
+          select={(face) => {
+            model.selection.clear()
+            select(face)
+          }}
         />
-      )}
-      {status ? (
-        <p
-          className={styles.message}
-          role={status instanceof Error ? 'alert' : 'status'}
-        >
-          {status instanceof Error ? status.message : status}
-        </p>
-      ) : equipped ? null : (
-        <p className={styles.hint}>
-          Drag to orbit · Right-drag to pan · Scroll to zoom
-        </p>
       )}
     </div>
   )
 }
+const hiddenPlanes = { xy: false, xz: false, yz: false }

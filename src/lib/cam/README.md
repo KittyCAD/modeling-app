@@ -4,6 +4,10 @@ Open a STEP or KCL file in a CAM Area. Choose **Facing**, then **Load planner (.
 
 Pick a flat face or open [facing.kcl](./facing.kcl) to try an authored operation. Edit the cutter diameter, stepover and direction, then drag **Time**. The preview assumes constant speed along the path. It covers a rectangle around the face, including any holes or concavities. It does not simulate collisions or produce machine instructions.
 
+## Viewport
+
+CAM and KCL Modeling share the CAD viewport, camera shortcuts, view menu, gizmo, and toolbar presentation. STEP files open locally through OpenCascade. The local renderer draws their face triangles, highlights selections, and picks faces without starting an engine connection. KCL files still need an engine session to execute and export geometry.
+
 ## Execution
 
 KCL records the face UUID and motion on the operation. The CAM Area resolves that UUID against a glTF export from the same execution because the STEP export loses face identity. For manual selection, the STEP reader maps the clicked triangle to its face. Both paths supply the same planar geometry to the CAM executor.

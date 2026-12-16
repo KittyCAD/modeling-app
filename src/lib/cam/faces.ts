@@ -3,7 +3,6 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import type { KITTYCAD_GLTF } from '@src/clientSideScene/localRenderer/KITTYCAD_GLTF'
 import type { KclRuntime } from '@src/lib/kcl/execution/runtime'
 import { planarFace, type PlanarFace } from '@src/lib/cam/facing'
-import type { StepMesh } from 'occt-import-js'
 
 function vertices(geometry: BufferGeometry, first: number, last: number) {
   const points: Vector3[] = []
@@ -16,24 +15,6 @@ function vertices(geometry: BufferGeometry, first: number, last: number) {
     )
   }
   return points
-}
-
-export function stepFace(
-  meshes: StepMesh[],
-  part: number,
-  geometry: BufferGeometry,
-  triangle: number
-) {
-  const ranges = meshes[part].brep_faces
-  const index = ranges.findIndex(
-    (r) => triangle >= r.first && triangle <= r.last
-  )
-  if (index < 0) return new Error('No STEP face at this point.')
-  const id = meshes
-    .slice(0, part)
-    .reduce((n, m) => n + m.brep_faces.length, index)
-  const { first, last } = ranges[index]
-  return planarFace({ id, uuid: null }, vertices(geometry, first, last))
 }
 
 // STEP does not retain the engine's face IDs. Use the matching render's

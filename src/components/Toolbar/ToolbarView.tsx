@@ -64,6 +64,7 @@ export function ToolbarView({
   platform,
   disabled = false,
   disableAllButtons = false,
+  label = 'Modeling tools',
   idPrefix = '',
   children,
 }: {
@@ -72,6 +73,7 @@ export function ToolbarView({
   platform: Platform
   disabled?: boolean
   disableAllButtons?: boolean
+  label?: string
   idPrefix?: string
   children?: ReactNode
 }) {
@@ -140,7 +142,7 @@ export function ToolbarView({
   return (
     <div
       role="toolbar"
-      aria-label="Modeling tools"
+      aria-label={label}
       aria-disabled={disabled}
       data-current-mode={mode}
       data-testid="toolbar"

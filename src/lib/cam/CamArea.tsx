@@ -1,3 +1,4 @@
+import type { ViewportServices } from '@src/lib/cam/StepViewer'
 import type { CamExecutor } from '@src/lib/cam/executor'
 import { useSignals } from '@preact/signals-react/runtime'
 import { lazy, Suspense, useEffect, useState } from 'react'
@@ -7,7 +8,11 @@ import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
 import type { BindGeometry } from '@src/lib/kcl/registry/geometry'
 
 const StepViewer = lazy(() => import('@src/lib/cam/StepViewer'))
-type Props = EditorAreaProps<{ bindGeometry: BindGeometry; cam: CamExecutor }>
+type Props = EditorAreaProps<{
+  bindGeometry: BindGeometry
+  cam: CamExecutor
+  viewport: ViewportServices
+}>
 type Geometry = Exclude<ReturnType<BindGeometry>, Error>
 
 export function CamArea({ editor, context, active }: Props) {
@@ -22,7 +27,11 @@ export function CamArea({ editor, context, active }: Props) {
         ) : /\.kcl$/i.test(src) ? (
           <KclPreview editor={editor} {...context} />
         ) : (
-          <StepViewer source={editor.contents.value} cam={context.cam} />
+          <StepViewer
+            source={editor.contents.value}
+            cam={context.cam}
+            viewport={context.viewport}
+          />
         )}
       </Suspense>
     </div>
@@ -35,6 +44,7 @@ function KclPreview({
   editor,
   bindGeometry,
   cam,
+  viewport,
 }: Pick<Props, 'editor'> & Props['context']) {
   const [geometry, setGeometry] = useState<Geometry | Error>()
   useEffect(() => {
@@ -49,14 +59,15 @@ function KclPreview({
   }, [editor, bindGeometry])
   if (!geometry) return <p role="status">Preparing KCL…</p>
   if (geometry instanceof Error) return <p role="alert">{geometry.message}</p>
-  return <GeometryPreview cam={cam} {...geometry} />
+  return <GeometryPreview cam={cam} viewport={viewport} {...geometry} />
 }
 
 function GeometryPreview({
   session,
   execution,
   cam,
-}: Geometry & { cam: CamExecutor }) {
+  viewport,
+}: Geometry & { cam: CamExecutor; viewport: ViewportServices }) {
   useSignals()
   const state = execution.value
   const resource = session.resource.value
@@ -69,6 +80,7 @@ function GeometryPreview({
   return (
     <StepViewer
       cam={cam}
+      viewport={viewport}
       source={resource.runtime.exportModel}
       revision={state.result}
     />

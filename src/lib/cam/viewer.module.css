@@ -1,23 +1,10 @@
 .viewer {
-  @apply relative h-full w-full overflow-hidden;
+  @apply relative flex h-full w-full overflow-hidden;
+
   container-type: size;
-}
-.viewport {
-  @apply h-full w-full cursor-grab;
-}
-.viewport:active {
-  @apply cursor-grabbing;
 }
 .message {
   @apply absolute inset-0 m-0 overflow-auto break-words p-3 text-sm;
-}
-.hint {
-  @apply pointer-events-none absolute bottom-2 left-3 m-0 text-xs text-2;
-}
-@container (width < 22rem) or (height < 10rem) {
-  .hint {
-    display: none;
-  }
 }
 .panel,
 .timeline {
@@ -66,6 +53,7 @@
 .timeline {
   bottom: 0.75rem;
   left: 50%;
+  z-index: 41;
   transform: translateX(-50%);
   width: min(28rem, calc(100% - 1.5rem));
 }
@@ -79,6 +67,7 @@
 }
 @container (width < 36rem) or (height < 22rem) {
   .panel {
+    z-index: 41;
     top: auto;
     bottom: 4rem;
     max-height: 31%;
@@ -87,8 +76,12 @@
 }
 
 @container (width >= 36rem) and (height >= 22rem) {
-  .viewport:has(~ .panel) {
-    width: calc(100% - 15rem);
-    height: calc(100% - 4rem);
+  .viewer:has(> .panel) > .stage {
+    margin-right: 15rem;
+    margin-bottom: 4rem;
   }
+}
+
+.stage {
+  @apply flex min-h-0 min-w-0 flex-1 flex-col;
 }

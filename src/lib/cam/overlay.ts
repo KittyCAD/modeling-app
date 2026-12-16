@@ -7,11 +7,11 @@ import {
   Mesh,
   MeshBasicMaterial,
   Vector3,
-  type Scene,
+  type Group,
 } from 'three'
 import { sample, type PlanarFace, type Toolpath } from '@src/lib/cam/facing'
 
-export function addPreview(scene: Scene, face: PlanarFace, path?: Toolpath) {
+export function addPreview(scene: Group, face: PlanarFace, path?: Toolpath) {
   const highlight = new Mesh(
     new BufferGeometry().setFromPoints(face.vertices),
     new MeshBasicMaterial({
@@ -25,7 +25,7 @@ export function addPreview(scene: Scene, face: PlanarFace, path?: Toolpath) {
       polygonOffsetUnits: -2,
     })
   )
-  scene.add(highlight)
+  if (face.identity.uuid) scene.add(highlight)
   const preview = new Line(
     new BufferGeometry().setFromPoints(path?.positions ?? []),
     new LineBasicMaterial({
