@@ -204,7 +204,7 @@ const MlCopilotModes = (props: MlCopilotModesProps) => {
 
 export interface ZookeeperExtraInputsProps {
   hideReasoning?: boolean
-  hideViewportActions?: boolean
+  home?: boolean
   context?: Extract<ZookeeperManagerPromptContext, { type: 'selections' }>
   mode?: MlCopilotModeId
   onSetMode: (mode: MlCopilotModeId) => void
@@ -222,7 +222,7 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
 
   return (
     <div
-      className="flex min-w-0 flex-1 items-end"
+      className={props.home ? 'flex shrink-0' : 'flex min-w-0 flex-1 items-end'}
       data-testid="ml-ephant-extra-inputs"
     >
       <div className="flex w-full min-w-0 flex-wrap items-end gap-1">
@@ -249,7 +249,7 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
           data-testid="ml-ephant-attachments-button"
           onClick={props.onAttachFiles}
           disabled={props.attachmentsDisabled}
-          className="h-7 w-7 bg-default flex items-center justify-center rounded-sm m-0 p-0 flex-none disabled:opacity-60"
+          className={`h-7 w-7 flex items-center justify-center rounded-sm m-0 p-0 flex-none disabled:opacity-60 ${props.home ? 'border-0 bg-transparent text-2 hover:bg-3 hover:text-default' : 'bg-default'}`}
           aria-label="Attach files"
         >
           <CustomIcon name="paperclip" className="w-5 h-5" />
@@ -257,7 +257,7 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
             <span>Attach files</span>
           </Tooltip>
         </button>
-        {!props.hideViewportActions && (
+        {!props.home && (
           <>
             <button
               type="button"
@@ -701,13 +701,36 @@ export const ZookeeperConversationInput = (
       { type: 'selections' }
     > => context.type === 'selections'
   )
+  const home = props.composer?.home
+  const fieldClassName = home
+    ? `${styles.field} ${styles.homeField} rounded-lg bg-2 px-3 py-2 text-[13px] leading-5 placeholder:text-2 focus-visible:ring-1 focus-visible:ring-primary`
+    : `min-h-0 bg-transparent text-sm ${props.composer ? styles.field : ''}`
+  const extraInputs = (
+    <ZookeeperExtraInputs
+      hideReasoning={!!props.composer}
+      home={home}
+      context={selectionsContext}
+      mode={mode}
+      onSetMode={(m) => {
+        userHasPickedMode.current = true
+        setMode(m)
+        props.onMlCopilotModeChange?.(m)
+      }}
+      onAttachFiles={onAttachFiles}
+      onCaptureScreenshot={onCaptureScreenshot}
+      onAnnotateScreenshot={onAnnotateScreenshot}
+      attachmentsDisabled={props.disabled}
+      isZoodleActive={isZoodleActive}
+      modeOptions={props.modeOptions}
+    />
+  )
 
   return (
     <div
-      className={`flex min-h-0 flex-col gap-2 ${props.composer ? styles.composer : 'p-4'}`}
+      className={`flex min-h-0 flex-col gap-2 ${home ? '' : props.composer ? styles.composer : 'p-4'}`}
     >
       <div
-        className={`relative flex min-h-0 flex-col gap-2 border b-4 p-2 focus-within:b-default ${isDraggingOver ? 'border-ml-green border-dashed' : ''}`}
+        className={`relative flex min-h-0 flex-col ${home ? 'gap-1' : 'gap-2 border b-4 p-2 focus-within:b-default'} ${isDraggingOver && !home ? 'border-ml-green border-dashed' : ''}`}
         onDragOver={handleDragOver}
         onDragEnter={handleDragEnter}
         onDragLeave={handleDragLeave}
@@ -727,7 +750,7 @@ export const ZookeeperConversationInput = (
           onChange={onFileInputChange}
           className="hidden"
         />
-        <div className={props.composer ? styles.prompt : undefined}>
+        <div className={props.composer && !home ? styles.prompt : undefined}>
           <textarea
             {...noAutofillInputProps}
             data-testid="ml-ephant-conversation-input"
@@ -752,7 +775,9 @@ export const ZookeeperConversationInput = (
               props.isProcessing
                 ? 'Type a follow-up to queue...'
                 : props.composer
-                  ? 'Ask Zookeeper'
+                  ? home
+                    ? 'What would you like to design?'
+                    : 'Ask Zookeeper'
                   : props.hasAlreadySentPrompts
                     ? ''
                     : 'Create a gear with 10 teeth and use sensible defaults for everything else...'
@@ -765,7 +790,7 @@ export const ZookeeperConversationInput = (
               })
             }}
             onPaste={handlePaste}
-            className={`min-h-0 w-full overflow-auto bg-transparent text-sm outline-none ${props.composer ? styles.field : ''}`}
+            className={`w-full overflow-auto outline-none ${fieldClassName}`}
             style={props.composer ? undefined : { height: '3lh' }}
           ></textarea>
           {props.composer && modeOptions && modeOptions.length > 0 && (
@@ -826,14 +851,17 @@ export const ZookeeperConversationInput = (
         )}
         <div
           className={
-            props.composer
-              ? styles.actions
-              : 'grid grid-cols-[minmax(0,1fr)_auto] items-end gap-1'
+            home
+              ? `${styles.homeActions} [&_button]:size-8 [&_button]:rounded-md [&_svg]:size-4`
+              : props.composer
+                ? styles.actions
+                : 'grid grid-cols-[minmax(0,1fr)_auto] items-end gap-1'
           }
           data-testid="ml-ephant-composer-actions"
         >
           {props.composer && (
             <ComposerDictation
+              beforeMicrophone={home ? extraInputs : undefined}
               disabled={!!props.disabled}
               onActiveChange={setDictating}
               onTranscript={(text) =>
@@ -845,23 +873,7 @@ export const ZookeeperConversationInput = (
               }
             />
           )}
-          <ZookeeperExtraInputs
-            hideReasoning={!!props.composer}
-            hideViewportActions={props.composer?.home}
-            context={selectionsContext}
-            mode={mode}
-            onSetMode={(m) => {
-              userHasPickedMode.current = true
-              setMode(m)
-              props.onMlCopilotModeChange?.(m)
-            }}
-            onAttachFiles={onAttachFiles}
-            onCaptureScreenshot={onCaptureScreenshot}
-            onAnnotateScreenshot={onAnnotateScreenshot}
-            attachmentsDisabled={props.disabled}
-            isZoodleActive={isZoodleActive}
-            modeOptions={props.modeOptions}
-          />
+          {!home && extraInputs}
           <div className="flex flex-none flex-row gap-1">
             {props.onRestoreMigration && (
               <ActionButton
@@ -902,7 +914,8 @@ export const ZookeeperConversationInput = (
               data-testid="ml-ephant-conversation-input-button"
               disabled={props.disabled || dictating}
               onClick={onClick}
-              className="m-0 p-1 rounded-sm border-none bg-ml-green hover:bg-ml-green text-chalkboard-100"
+              aria-label={props.isProcessing ? 'Queue' : 'Send'}
+              className={`m-0 flex items-center justify-center p-1 rounded-sm border-none ${home ? 'bg-3/60 text-default hover:bg-3' : 'bg-ml-green hover:bg-ml-green text-chalkboard-100'}`}
             >
               <CustomIcon name="arrowShortUp" className="w-5 h-5" />
               <Tooltip position="top" hoverOnly={true}>
@@ -913,11 +926,12 @@ export const ZookeeperConversationInput = (
         </div>
       </div>
       {props.composer && <ComposerCompletions completions={completions} />}
-      <div className="text-3 text-xs">
-        {props.composer?.home
-          ? 'Sending starts a new project.'
-          : 'Zookeeper can make mistakes. We send selection context to help. Always verify information.'}
-      </div>
+      {!home && (
+        <div className="text-3 text-xs">
+          Zookeeper can make mistakes. We send selection context to help. Always
+          verify information.
+        </div>
+      )}
     </div>
   )
 }

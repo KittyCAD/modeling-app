@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import type { ReactNode } from 'react'
 
 interface RecognizedSpeech {
   readonly resultIndex: number
@@ -64,10 +65,12 @@ function drawWaveform(canvas: HTMLCanvasElement, analyser: AnalyserNode) {
 type Session = { stop(): void; dispose(): void }
 
 export function ComposerDictation({
+  beforeMicrophone,
   disabled,
   onTranscript,
   onActiveChange,
 }: {
+  beforeMicrophone?: ReactNode
   disabled: boolean
   onTranscript: (text: string) => void
   onActiveChange: (active: boolean) => void
@@ -220,6 +223,7 @@ export function ComposerDictation({
           aria-hidden="true"
           className={`h-7 w-0 min-w-0 grow text-primary ${active ? '' : 'invisible'}`}
         />
+        {beforeMicrophone}
         <button
           type="button"
           disabled={disabled || !supported || phase === 'finishing'}
