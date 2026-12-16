@@ -2588,14 +2588,13 @@ export class LocalRenderer {
     if (!preview && (reset === 'requested' || (autoFit && initial))) {
       return this.resetCamera()
     }
+    if (!preview) controls.cancelZoomToFit()
     if (!autoFit) return
-    controls
-      .zoomToFit({
-        padding: 0.1,
-        duration: phase === 'preview' ? 100 : 0,
-        minScaleChange: phase === 'preview' ? 0.5 : 0,
-      })
-      .catch(reportRejection)
+    return controls.zoomToFit({
+      padding: 0.1,
+      duration: phase === 'preview' ? 100 : 0,
+      minScaleChange: phase === 'preview' ? 0.5 : 0,
+    })
   }
 
   private resetCamera() {

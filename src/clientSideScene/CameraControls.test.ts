@@ -1590,8 +1590,8 @@ describe('animated local bounds fit', () => {
   })
 })
 
-describe('manual zoom takeover', () => {
-  it('cancels an active refit when a local zoom is applied', async () => {
+describe('manual camera takeover', () => {
+  it.each(['zoom', 'pan'])('cancels a refit on %s', async (input) => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }))
     let frame: FrameRequestCallback | undefined
     vi.stubGlobal(
@@ -1619,14 +1619,17 @@ describe('manual zoom takeover', () => {
     const pending = controls.zoomToFit({ padding: 0.1, duration: 100 })
     const time = performance.now()
     frame?.(time + 30)
-    controls.pendingZoom = 0.8
+    if (input === 'zoom') controls.pendingZoom = 0.8
+    else controls.pendingPan = new Vector3(5, 0, 0)
     controls.update()
     const position = controls.camera.position.clone()
+    const target = controls.target.clone()
+    frame?.(time + 200)
     await pending
     expect(controls.zoomInteractionRevision).toBe(1)
     expect(cancel).toHaveBeenCalled()
-    frame?.(time + 200)
     expect(controls.camera.position.equals(position)).toBe(true)
+    expect(controls.target.equals(target)).toBe(true)
   })
 })
 
@@ -1669,9 +1672,14 @@ describe('cumulative automatic fit threshold', () => {
       bounds.translate(new Vector3(1, 0, 0))
       await controls.zoomToFit({ padding: 0.1, minScaleChange: 0.5 })
       expect(controls.camera.position.equals(applied)).toBe(true)
-      bounds.translate(new Vector3(1000, 0, 0))
+      controls.camera.updateMatrixWorld()
+      const center = bounds.getCenter(new Vector3())
+      const offset = center.clone().project(controls.camera)
+      offset.x = 0.85
+      const shifted = offset.unproject(controls.camera)
+      bounds.translate(shifted.clone().sub(center))
       await controls.zoomToFit({ padding: 0.1, minScaleChange: 0.5 })
-      expect(controls.target.x).toBeCloseTo(1001)
+      expect(controls.target.distanceTo(shifted)).toBeLessThan(1e-8)
     }
   )
 })

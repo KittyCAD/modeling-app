@@ -1238,6 +1238,10 @@ describe('local GLB loading', () => {
     )
     expect(f.onModelLoadSettled).not.toHaveBeenCalled()
     expect(f.renderer.isLoadedSceneCurrent()).toBe(false)
+    const finalFit = Promise.withResolvers<undefined>()
+    f.manager.sceneInfra.camControls.zoomToFit.mockReturnValueOnce(
+      finalFit.promise
+    )
     finalExport.resolve([triangleGlb()])
     await vi.waitFor(() => expect(f.state.currentModel).not.toBeNull())
     expect(f.state.executionPreviewModel).toBeNull()
@@ -1250,6 +1254,10 @@ describe('local GLB loading', () => {
         minScaleChange: 0.5,
       }
     )
+    expect(f.onModelLoadSettled).not.toHaveBeenCalled()
+    expect(f.renderer.isLoadedSceneCurrent()).toBe(false)
+    finalFit.resolve(undefined)
+    await f.renderer.modelLoadSettled
     expect(f.onModelLoadSettled).toHaveBeenCalledWith(true)
     onmessage(result)
     expect(f.state.executionPreviewModel).toBeNull()
