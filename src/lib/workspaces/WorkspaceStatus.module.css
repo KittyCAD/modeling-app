@@ -1,0 +1,17 @@
+.group > li {
+  width: 7rem;
+}
+
+.chip {
+  container-type: inline-size;
+}
+
+.chip > span {
+  max-width: calc(100% - 2rem);
+}
+
+@container (width < 5.5rem) {
+  .chip > span {
+    display: none;
+  }
+}

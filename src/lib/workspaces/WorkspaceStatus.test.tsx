@@ -133,3 +133,25 @@ it('keeps auto-hidden controls accessible by keyboard after cancelling a removal
     expect(screen.getByRole('region', { name: 'Events' })).toHaveFocus()
   )
 })
+
+it('opens options without removing the item and lets the user move, remove, and restore it', async () => {
+  const user = userEvent.setup()
+  const { current } = setup()
+  act(() => current.begin())
+  const bar = within(screen.getByRole('contentinfo'))
+  const click = (name: string) => user.click(bar.getByRole('button', { name }))
+  await click('Arrange Unread · Events')
+  expect(current.statusBar.value.start).toHaveLength(1)
+  await click('Move to right side')
+  expect(current.statusBar.value.start).toHaveLength(0)
+  expect(current.statusBar.value.end.map((p) => p.kind)).toEqual([
+    'launcher',
+    'area',
+  ])
+  await click('Arrange Unread · Events')
+  await click('Remove from bar')
+  expect(current.statusBar.value.end.map((p) => p.kind)).toEqual(['launcher'])
+  await click('Add status item')
+  await click('Add Unread · Events to left')
+  expect(current.statusBar.value.start[0]?.kind).toBe('area')
+})

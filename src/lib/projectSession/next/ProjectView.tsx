@@ -187,6 +187,7 @@ function ProjectStatusBar({
           ? [
               {
                 id: 'project-path',
+                arrangement: { label: 'Project path', icon: 'folder' },
                 element: 'text',
                 label: contents.path,
                 className: 'max-w-[50vw] [&>span]:truncate',
@@ -200,6 +201,10 @@ function ProjectStatusBar({
           ? [
               {
                 id: 'read-only',
+                arrangement: {
+                  label: 'View-only',
+                  icon: 'lockClosed',
+                },
                 element: 'text',
                 label: 'View-only',
               } satisfies StatusBarItemType,

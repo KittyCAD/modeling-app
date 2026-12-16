@@ -37,6 +37,7 @@ describe('defaultGlobalStatusBarItems', () => {
       })[0]
     ).toEqual({
       id: 'version',
+      arrangement: { label: 'App version', icon: 'kcl' },
       element: 'externalLink',
       label: `v${appVersion}`,
       href: getReleaseUrl(appVersion),

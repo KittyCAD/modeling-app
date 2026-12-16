@@ -1,3 +1,4 @@
+import styles from './WorkspaceStatus.module.css'
 import { Popover } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
@@ -104,7 +105,12 @@ function Launcher({
   )
 }
 
-type Choice = { placement: StatusPlacement; label: string }
+type Choice = {
+  placement: StatusPlacement
+  label: string
+  icon: Presentation['icon']
+}
+const sideLabel = { start: 'Left', end: 'Right' }
 export function WorkspaceStatus({
   current,
   context,
@@ -194,16 +200,32 @@ export function WorkspaceStatus({
       commit: ({ to }) => commit(p, to),
     })
   }
-  const names = new Map<string, string>()
-  const choices: Choice[] = []
-  function add(placement: StatusPlacement, label: string) {
-    choices.push({ placement, label })
-    names.set(statusKey(placement), label)
+  const choicesByKey = new Map<string, Choice>()
+
+  function add(
+    placement: StatusPlacement,
+    label: string,
+    icon?: Presentation['icon']
+  ) {
+    choicesByKey.set(statusKey(placement), {
+      placement,
+      label,
+      icon:
+        icon ??
+        (placement.kind === 'item'
+          ? undefined
+          : areas.find((a) => a.id === placement.areaType)?.icon) ??
+        'sixDots',
+    })
   }
   for (const [itemId, item] of items)
     add(
       { kind: 'item', itemId },
-      'label' in item && item.label ? item.label : itemId
+      item.arrangement?.label ??
+        ('label' in item && item.label
+          ? item.label
+          : itemId.split(':').pop()?.replaceAll(/[-_]/g, ' ') || 'Status item'),
+      item.arrangement?.icon ?? ('icon' in item ? item.icon : undefined)
     )
   for (const c of companions)
     if (c.scope === 'global' && c.launcher)
@@ -228,7 +250,7 @@ export function WorkspaceStatus({
       )
   }
   const pinned = new Set([...layout.start, ...layout.end].map(statusKey))
-  const available = choices.filter(
+  const available = [...choicesByKey.values()].filter(
     (c) =>
       !pinned.has(statusKey(c.placement)) &&
       c.label.toLowerCase().includes(search.trim().toLowerCase())
@@ -270,63 +292,106 @@ export function WorkspaceStatus({
       <menu
         id={side === 'start' ? 'statusbar-globals' : 'statusbar-locals'}
         className={
-          'm-0 flex min-w-0 items-stretch p-0 ' +
-          (editing ? 'overflow-x-auto' : '')
+          'm-0 flex min-w-0 items-stretch p-0 ' + (editing ? styles.group : '')
         }
       >
         {entries.map((p, i) => {
           const key = statusKey(p)
-          const label = names.get(key)
-          if (!label && !editing) return null
+          const choice = choicesByKey.get(key)
+          if (!choice && !editing) return null
           const item = editing ? null : content(p, side)
           if (!editing && !item) return null
-          const name = label ?? (p.kind === 'item' ? p.itemId : p.companionId)
+          const name = choice?.label ?? 'Unavailable item'
+          const opposite = side === 'start' ? 'end' : 'start'
           return (
             <li
               key={key}
               data-status-key={key}
               data-side={side}
               className={
-                'flex shrink-0 items-stretch ' +
+                (editing
+                  ? 'flex min-w-0 items-center px-px sm:relative '
+                  : 'flex shrink-0 items-stretch ') +
                 (preview?.to.before === key
                   ? 'ring-2 ring-inset ring-primary'
                   : '')
               }
             >
               {editing ? (
-                <button
-                  type="button"
-                  className={
-                    control +
-                    ' my-auto touch-none cursor-grab ' +
-                    (removing === key ? 'line-through opacity-50' : '')
-                  }
-                  title="Drag to move. Click or press Delete to remove. Arrow keys reorder, Shift + arrow changes side."
-                  aria-label={'Arrange ' + name}
-                  onPointerDown={(e) => drag(e, p, true)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Delete' || e.key === 'Backspace') {
-                      e.preventDefault()
-                      commit(p)
-                      return
+                <Popover className="flex w-full min-w-0">
+                  <Popover.Button
+                    type="button"
+                    className={
+                      styles.chip +
+                      ' m-0 flex h-6 w-full min-w-0 cursor-grab touch-none items-center justify-center gap-1 rounded-md border b-4 bg-transparent p-0 text-xs text-default hover:bg-3 focus-visible:outline-primary ui-open:bg-3 ' +
+                      (removing === key ? 'line-through opacity-50' : '')
                     }
-                    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return
-                    e.preventDefault()
-                    const left = e.key === 'ArrowLeft'
-                    if (e.shiftKey) commit(p, { side: left ? 'start' : 'end' })
-                    else if (left && i > 0)
-                      commit(p, { side, before: statusKey(entries[i - 1]) })
-                    else if (!left && i + 1 < entries.length)
-                      commit(p, {
-                        side,
-                        before: entries[i + 2] && statusKey(entries[i + 2]),
-                      })
-                  }}
-                  onClick={() => commit(p)}
-                >
-                  <span className="max-w-36 truncate">{name}</span>
-                  <CustomIcon name="close" className="h-3 w-3" aria-hidden />
-                </button>
+                    title={name + ' · Drag to move or click for options'}
+                    aria-description="Arrow keys reorder. Shift plus an arrow changes sides. Delete removes."
+                    aria-label={'Arrange ' + name}
+                    onPointerDown={(e) => drag(e, p, true)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Delete' || e.key === 'Backspace') {
+                        e.preventDefault()
+                        commit(p)
+                        return
+                      }
+                      if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')
+                        return
+                      e.preventDefault()
+                      const left = e.key === 'ArrowLeft'
+                      if (e.shiftKey)
+                        commit(p, { side: left ? 'start' : 'end' })
+                      else if (left && i > 0)
+                        commit(p, { side, before: statusKey(entries[i - 1]) })
+                      else if (!left && i + 1 < entries.length)
+                        commit(p, {
+                          side,
+                          before: entries[i + 2] && statusKey(entries[i + 2]),
+                        })
+                    }}
+                  >
+                    <CustomIcon
+                      name={choice?.icon ?? 'questionMark'}
+                      className="h-4 w-4 shrink-0"
+                      aria-hidden
+                    />
+                    <span className="truncate">{name}</span>
+                  </Popover.Button>
+                  <Popover.Panel
+                    focus
+                    className={
+                      'absolute bottom-full z-10 mb-2 w-48 rounded-xl border b-4 bg-default p-1 text-default shadow-lg ' +
+                      (side === 'start' ? 'left-1' : 'right-1')
+                    }
+                  >
+                    <div className="border-b b-4 px-2 py-1 text-xs font-medium">
+                      {name}
+                    </div>
+                    <Popover.Button
+                      className={control + ' w-full'}
+                      onClick={() => commit(p, { side: opposite })}
+                    >
+                      <CustomIcon
+                        name={side === 'start' ? 'arrowRight' : 'arrowLeft'}
+                        className="h-4 w-4"
+                        aria-hidden
+                      />
+                      Move to {sideLabel[opposite].toLowerCase()} side
+                    </Popover.Button>
+                    <Popover.Button
+                      className={control + ' w-full'}
+                      onClick={() => commit(p)}
+                    >
+                      <CustomIcon
+                        name="close"
+                        className="h-4 w-4"
+                        aria-hidden
+                      />
+                      Remove from bar
+                    </Popover.Button>
+                  </Popover.Panel>
+                </Popover>
               ) : (
                 item
               )}
@@ -340,14 +405,22 @@ export function WorkspaceStatus({
   return (
     <div
       ref={root}
-      className="relative flex w-full min-w-0 items-stretch justify-between gap-1"
+      className={
+        'relative flex w-full min-w-0 items-stretch justify-between gap-1 ' +
+        (editing ? 'px-1' : '')
+      }
     >
       {group('start')}
       {editing && (
         <Popover className="flex shrink-0 items-center">
-          <Popover.Button className={control + ' bg-primary/10'}>
+          <Popover.Button
+            title="Add status item"
+            aria-label="Add status item"
+            onClick={() => query('')}
+            className={control}
+          >
             <CustomIcon name="plus" className="h-4 w-4" aria-hidden />
-            Status items
+            <span className="hidden sm:inline">Add status item</span>
           </Popover.Button>
           <Popover.Panel className="absolute bottom-full left-1/2 mb-2 flex max-h-[55vh] w-[min(21rem,94vw)] -translate-x-1/2 flex-col rounded-xl border b-4 bg-default p-2 text-default shadow-lg">
             <input
@@ -359,7 +432,7 @@ export function WorkspaceStatus({
               className="m-0 min-w-0 rounded-md border b-4 bg-2 p-2 text-sm"
             />
             <div className="mt-1 overflow-auto">
-              {available.map(({ placement: p, label }) => (
+              {available.map(({ placement: p, label, icon }) => (
                 <div key={statusKey(p)} className="flex items-center">
                   <button
                     type="button"
@@ -370,7 +443,7 @@ export function WorkspaceStatus({
                     onClick={() => commit(p, { side: 'end' })}
                   >
                     <CustomIcon
-                      name="sixDots"
+                      name={icon}
                       className="h-4 w-4 shrink-0"
                       aria-hidden
                     />
@@ -381,27 +454,37 @@ export function WorkspaceStatus({
                       key={side}
                       type="button"
                       className={control}
-                      aria-label={'Add ' + label + ' to ' + side}
+                      aria-label={
+                        'Add ' + label + ' to ' + sideLabel[side].toLowerCase()
+                      }
                       onClick={() => commit(p, { side })}
                     >
-                      {side}
+                      {sideLabel[side]}
                     </button>
                   ))}
                 </div>
               ))}
               {!available.length && (
                 <p className="p-3 text-center text-xs">
-                  No more matching items
+                  {search
+                    ? 'No matching items'
+                    : 'All available items are on the bar'}
                 </p>
               )}
             </div>
             <p className="p-1 text-xs text-2">
-              Drag an item onto the bar. Click a pinned item to remove it.
+              Drag onto the bar or choose a side. Click a pinned item for
+              options.
             </p>
           </Popover.Panel>
         </Popover>
       )}
       {group('end')}
+      {removing && (
+        <div className="pointer-events-none absolute bottom-full left-1/2 mb-1 -translate-x-1/2 rounded-lg border b-4 bg-default px-3 py-2 text-xs text-default shadow-lg">
+          Release to remove {choicesByKey.get(removing)?.label ?? 'item'}
+        </div>
+      )}
       {preview && (
         <div
           className={
@@ -412,9 +495,9 @@ export function WorkspaceStatus({
           {badge ? (
             <Badge value={badge} />
           ) : (
-            names.get(statusKey(preview.placement))
+            choicesByKey.get(statusKey(preview.placement))?.label
           )}{' '}
-          · {preview.to.side}
+          · {sideLabel[preview.to.side]}
         </div>
       )}
     </div>

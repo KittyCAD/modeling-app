@@ -8,6 +8,8 @@ export type StatusBarHrefContext = {
 
 export type StatusBarItemType = {
   id: string
+  /** Stable identity in Arrange, independent of the live value or mounted component. */
+  arrangement?: { label: string; icon: CustomIconName }
   'data-testid'?: string
   order?: number
   scopes?: readonly string[]

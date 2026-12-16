@@ -29,6 +29,7 @@ export const defaultGlobalStatusBarItems = ({
     ? [
         {
           id: 'version',
+          arrangement: { label: 'App version', icon: 'kcl' as const },
           element: 'externalLink' as const,
           label: `v${appVersion}`,
           href: getReleaseUrl(appVersion),
@@ -42,6 +43,10 @@ export const defaultGlobalStatusBarItems = ({
     ? [
         {
           id: 'auto-update-download-status',
+          arrangement: {
+            label: 'Downloading update',
+            icon: 'download' as const,
+          },
           component: () => (
             <AutoUpdateDownloadStatus progress={autoUpdateDownloadProgress} />
           ),
@@ -52,6 +57,7 @@ export const defaultGlobalStatusBarItems = ({
     ? [
         {
           id: 'auto-update-ready-status',
+          arrangement: { label: 'Update ready', icon: 'refresh' as const },
           component: () => (
             <AutoUpdateReadyStatus
               update={autoUpdateReady}
@@ -63,6 +69,7 @@ export const defaultGlobalStatusBarItems = ({
     : []),
   {
     id: 'environment',
+    arrangement: { label: 'Environment', icon: 'cloud' as const },
     component: EnvironmentStatusBarItem,
   },
 ]
@@ -86,6 +93,7 @@ function EnvironmentStatusBarItem() {
 export const defaultLocalStatusBarItems: StatusBarItemType[] = [
   {
     id: 'help',
+    arrangement: { label: 'Help', icon: 'questionMark' as const },
     'data-testid': 'help-button',
     component: HelpMenu,
   },

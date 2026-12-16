@@ -45,7 +45,9 @@ export function ModelingStatusBar({
 
 type ModelingFooterItem =
   | Extract<StatusBarItemType, { element: 'text' }>
-  | { id: string; component: () => ReactElement }
+  | (Pick<StatusBarItemType, 'id' | 'arrangement'> & {
+      component: () => ReactElement
+    })
 
 /** Place the active Modeling view's items in the project-wide status bar. */
 export function modelingStatusBarItems(context?: ModelingViewContext) {
@@ -60,11 +62,17 @@ export function modelingStatusBarItems(context?: ModelingViewContext) {
     const id = `modeling:${item.id}`
     if ('textItem' in item) {
       const text = item.textItem(context)
-      if (text) sides[item.side].push({ ...text, id })
+      if (text)
+        sides[item.side].push({
+          ...text,
+          id,
+          arrangement: item.arrangement ?? text.arrangement,
+        })
     } else {
       const { Component } = item
       sides[item.side].push({
         id,
+        arrangement: item.arrangement,
         component: () => (
           <Suspense fallback={null}>
             <Component context={context} />

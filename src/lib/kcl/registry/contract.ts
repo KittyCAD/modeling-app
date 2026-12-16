@@ -106,18 +106,18 @@ export interface ModelingViewRuntime extends ModelingViewContext {
   interactions: ReturnType<typeof createModelingInteractions>
   behavior: Pick<ModelingBehaviorHost, 'presentation' | 'error'>
 }
-export type ModelingStatusItem = {
+export type ModelingStatusItem = Pick<StatusBarItemType, 'arrangement'> & {
   id: string
   side: 'start' | 'end'
   order: number
 } & (
-  | { Component: ComponentType<{ context: ModelingViewContext }> }
-  | {
-      textItem: (
-        context: ModelingViewContext
-      ) => Extract<StatusBarItemType, { element: 'text' }> | null
-    }
-)
+    | { Component: ComponentType<{ context: ModelingViewContext }> }
+    | {
+        textItem: (
+          context: ModelingViewContext
+        ) => Extract<StatusBarItemType, { element: 'text' }> | null
+      }
+  )
 export const modelingViewContract = contract({
   modelingViewContextsService: service<
     ReadonlySignal<ReadonlyMap<EditorAreaGroup, ModelingViewContext>>
