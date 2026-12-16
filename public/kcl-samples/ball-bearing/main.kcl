@@ -3,7 +3,7 @@
 // Categories: Mechanical Components
 
 // Set units
-@settings(defaultLengthUnit = in, kclVersion = 2.0)
+@settings(defaultLengthUnit = in, kclVersion = 3.0)
 
 // Define parameters
 outsideDiameter = 1.625
@@ -109,7 +109,7 @@ linkRevolve = revolve(linkRegion, axis = Y, angle = 14deg)
 linkPrerotated = rotate(
   linkRevolve,
   axis = Z,
-  angle = 11,
+  angle = 11deg,
   global = true,
 )
 links = patternCircular3d(
