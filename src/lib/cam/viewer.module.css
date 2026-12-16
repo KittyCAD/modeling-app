@@ -1,0 +1,21 @@
+.viewer {
+  @apply relative h-full w-full overflow-hidden;
+  container-type: size;
+}
+.viewport {
+  @apply h-full w-full cursor-grab;
+}
+.viewport:active {
+  @apply cursor-grabbing;
+}
+.message {
+  @apply absolute inset-0 m-0 overflow-auto break-words p-3 text-sm;
+}
+.hint {
+  @apply pointer-events-none absolute bottom-2 left-3 m-0 text-xs text-2;
+}
+@container (width < 22rem) or (height < 10rem) {
+  .hint {
+    display: none;
+  }
+}
