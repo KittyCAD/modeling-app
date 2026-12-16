@@ -1,12 +1,9 @@
+import type { Point } from '@src/lib/dragging/gesture'
 import { Menu, Portal } from '@headlessui/react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { clearArea, empty, emptyId } from '@src/lib/workspaces/geometry'
 import { useRef, useState, type PointerEvent } from 'react'
-import type {
-  LayoutLeaf,
-  Layout,
-  Arrangement,
-} from '@src/lib/workspaces/layout'
+import type { LayoutLeaf, Layout } from '@src/lib/workspaces/layout'
 import { leaves } from '@src/lib/workspaces/layout'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import {
@@ -19,6 +16,7 @@ import {
 } from '@src/lib/workspaces/layoutEdits'
 
 export type Editing = {
+  track: (point?: Point) => void
   start: (
     event: PointerEvent<HTMLElement>,
     item: LayoutLeaf,
@@ -224,58 +222,6 @@ export function Targets({
           </span>
         </button>
       ))}
-    </div>
-  )
-}
-
-export function ArrangeBar({
-  current,
-  edit,
-}: {
-  current?: Arrangement
-  edit: Editing
-}) {
-  return (
-    <div
-      role="toolbar"
-      aria-label="Arrange layout"
-      className="flex shrink-0 flex-wrap items-center gap-2 border-b b-4 bg-2 px-3 py-1 text-xs"
-    >
-      <strong>Arrange</strong>
-      <span className="mr-auto text-2">
-        {edit.source
-          ? 'Choose an edge to move, or the center to swap.'
-          : 'Drag a handle to move or swap. Pull a corner inward to leave space.'}
-      </span>
-      {edit.source && (
-        <button type="button" onClick={() => edit.pick()}>
-          Cancel move
-        </button>
-      )}
-      {current && (
-        <>
-          <button
-            type="button"
-            disabled={!current.canUndo()}
-            onClick={() => {
-              edit.pick()
-              current.undo()
-            }}
-          >
-            Undo layout
-          </button>
-          <button
-            type="button"
-            disabled={!current.canRedo()}
-            onClick={() => {
-              edit.pick()
-              current.redo()
-            }}
-          >
-            Redo layout
-          </button>
-        </>
-      )}
     </div>
   )
 }

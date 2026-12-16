@@ -735,7 +735,10 @@ describe('project screen', () => {
     })
     render(<RouterProvider router={router} />)
     fireEvent.click(
-      await screen.findByRole('button', { name: 'Manage Workspaces' })
+      await screen.findByRole('button', { name: 'Workspace options' })
+    )
+    fireEvent.click(
+      await screen.findByRole('menuitem', { name: 'Manage Workspaces' })
     )
     fireEvent.change(screen.getByPlaceholderText('Workspace name'), {
       target: { value: 'Reading' },

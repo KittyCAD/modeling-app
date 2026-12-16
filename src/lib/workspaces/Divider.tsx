@@ -13,12 +13,14 @@ export function Divider({
   arranging,
   model,
   commit,
+  track,
 }: {
   group: RefObject<ImperativePanelGroupHandle | null>
   horizontal: boolean
   index: number
   arranging: boolean
   model: Layout
+  track: (point?: Point) => void
   commit: (sizes: number[]) => void
 }) {
   const begin = useGesture<number[]>(model)
@@ -97,10 +99,14 @@ export function Divider({
         }
         begin(e, {
           candidates: (p) => [{ key: 'resize', distance: 0, value: sizes(p) }],
-          preview: (value) => {
+          preview: (value, point) => {
+            track(point)
             if (value) panel.setLayout(value)
           },
-          clear: () => panel.setLayout(initial),
+          clear: () => {
+            track()
+            panel.setLayout(initial)
+          },
           commit,
         })
       }}

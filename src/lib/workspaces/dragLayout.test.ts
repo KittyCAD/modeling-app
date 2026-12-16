@@ -154,3 +154,24 @@ it('aligns corner and divider snaps with the same cell edge and gutter', () => {
   const bottom = leaves(layout).at(-1)
   expect(bottom && boxes.get(bottom.id)?.y).toBeCloseTo(180)
 })
+
+it('places a new Area into a gap or splits an occupied Area without swapping it out', () => {
+  const item = area('third', 'global')
+  const into = (tree: Layout, x: number) =>
+    closest(
+      layoutCandidates(
+        tree,
+        item,
+        bounds,
+        new Set(),
+        undefined,
+        new Map(),
+        true
+      )({ x, y: 300, alt: false })
+    )?.value.layout
+  expect(
+    into({ ...root, children: [source, empty('space')] }, 600)
+  ).toMatchObject({ children: [source, item] })
+  expect(into(root, 798)).toMatchObject({ children: [source, right, item] })
+  expect(into(root, -20)).toBeUndefined()
+})

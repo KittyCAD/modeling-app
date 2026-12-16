@@ -1,3 +1,4 @@
+import { ArrangeBar } from '@src/lib/workspaces/ArrangeBar'
 import { Divider } from '@src/lib/workspaces/Divider'
 import {
   emptyId,
@@ -14,7 +15,6 @@ import {
 } from '@src/lib/workspaces/AreaPlacement'
 import {
   AreaControls,
-  ArrangeBar,
   MoveHandle,
   Targets,
   type Editing,
@@ -491,6 +491,7 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
                 model={host.edit.root}
                 horizontal={horizontal}
                 arranging={host.edit.arranging}
+                track={host.edit.track}
                 commit={resize}
               />
             )}
@@ -592,6 +593,7 @@ export function WorkspaceHost({
   const drag = useLayoutDrag(layout, disabled, update)
   const edit: Editing = {
     start: drag.start,
+    track: drag.track,
     root: layout,
     update(next) {
       pick(undefined)
@@ -618,7 +620,6 @@ export function WorkspaceHost({
   }
   return (
     <>
-      {edit.arranging && <ArrangeBar current={arrangement} edit={edit} />}
       <div
         data-workspace-canvas=""
         className={styles.canvas}
@@ -633,9 +634,18 @@ export function WorkspaceHost({
         <div
           ref={drag.surface}
           data-layout-surface=""
-          className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col"
+          className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col [container-type:size]"
         >
           <Tree node={layout} host={host} />
+          {edit.arranging && (
+            <ArrangeBar
+              current={arranging ? arrangement : undefined}
+              edit={edit}
+              areas={choices}
+              pointer={drag.pointer}
+              startNew={drag.startNew}
+            />
+          )}
           {edit.arranging && (
             <Grid
               preview={drag.preview}

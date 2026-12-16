@@ -1,10 +1,17 @@
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { useSignals } from '@preact/signals-react/runtime'
+import {
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, expect, it } from 'vitest'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
-import type { Layout } from '@src/lib/workspaces/layout'
+import { createArrangement, type Layout } from '@src/lib/workspaces/layout'
 import { area } from '@src/lib/workspaces/presets'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 
@@ -154,4 +161,46 @@ it('moves an existing presentation across Splits without remounting it', async (
   expect(
     screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))
   ).toEqual(['Usage', 'Welcome'])
+})
+
+it('searches compatible Areas and adds a keyboard selection to the draft', async () => {
+  const user = userEvent.setup()
+  const current = createArrangement({
+    id: 'test',
+    label: 'Test',
+    defaultVersion: 1,
+    defaultScope: 'global',
+    layout: area('welcome', 'global'),
+  })
+  current.begin()
+  function Draft() {
+    useSignals()
+    return (
+      <WorkspaceHost
+        arrangement={current}
+        layout={current.get()}
+        update={current.set}
+        areas={areas}
+        context={{ scope: 'global', welcome: null, libraries: null }}
+      />
+    )
+  }
+  render(<Draft />)
+  const toolbar = within(
+    screen.getByRole('toolbar', { name: 'Arrange layout' })
+  )
+  await user.hover(toolbar.getByRole('button', { name: 'Add Area' }))
+  expect(toolbar.queryByText('Files')).toBeNull()
+  expect(toolbar.getByText('Welcome')).toBeVisible()
+  const search = toolbar.getByRole('textbox', { name: 'Search Areas' })
+  await user.click(toolbar.getByRole('button', { name: 'Add Area' }))
+  await waitFor(() => expect(search).toHaveFocus())
+  await user.keyboard('usage')
+  expect(toolbar.getByText('Usage')).toBeVisible()
+  expect(toolbar.queryByText('Welcome')).toBeNull()
+  await user.keyboard('{Enter}')
+  expect(screen.getByText('API calls')).toBeVisible()
+  await user.click(toolbar.getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByText('API calls')).toBeNull()
+  expect(screen.getByText('Getting started')).toBeVisible()
 })

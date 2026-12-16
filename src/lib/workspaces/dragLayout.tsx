@@ -26,7 +26,7 @@ import {
   type Layout,
   type LayoutLeaf,
 } from '@src/lib/workspaces/layout'
-import { edges, moveArea } from '@src/lib/workspaces/layoutEdits'
+import { edges, moveArea, insertArea } from '@src/lib/workspaces/layoutEdits'
 
 type Preview = { layout: Layout; boxes: Map<string, Rect>; action: string }
 const center = (r: Rect) => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 })
@@ -38,7 +38,8 @@ export function layoutCandidates(
   bounds: Rect,
   hidden: ReadonlySet<string>,
   grab?: Point,
-  rails: ReadonlyMap<string, Rect> = new Map()
+  rails: ReadonlyMap<string, Rect> = new Map(),
+  adding = false
 ) {
   const original = measureLayout(root, bounds, hidden)
   const start = original.get(source.id) ?? rails.get(source.id)
@@ -69,9 +70,11 @@ export function layoutCandidates(
     const options =
       item.id === source.id || item.areaId === emptyId
         ? []
-        : [...edges, 'swap' as const].map((edge) => {
+        : (adding ? edges : [...edges, 'swap' as const]).map((edge) => {
             const result = measure(
-              moveArea(base, source.id, item.id, edge),
+              adding && edge !== 'swap'
+                ? insertArea(root, item.id, source, edge)
+                : moveArea(base, source.id, item.id, edge),
               edge
             )
             const landing = result.boxes.get(source.id)
@@ -82,18 +85,25 @@ export function layoutCandidates(
   return (point: Point): Candidate<Preview>[] => {
     const { x, y } = point
     const target = targets.find((t) => contains(t.box, x, y))
-    if (!start) return []
-    for (const [id, rail] of rails) {
-      if (id === source.id || !contains(rail, x, y)) continue
+    if (adding && target?.item.areaId === emptyId) {
+      const layout = updateLayout(root, target.item.id, () => source)
       return [
-        {
-          key: id,
-          distance: 0,
-          value: measure(moveArea(root, source.id, id, 'swap'), 'Swap'),
-        },
+        { key: target.item.id, value: measure(layout, 'Add'), distance: 0 },
       ]
     }
-    if (!source.collapsed && space && frame && contains(space, x, y)) {
+    if (!start && !adding) return []
+    if (!adding)
+      for (const [id, rail] of rails) {
+        if (id === source.id || !contains(rail, x, y)) continue
+        return [
+          {
+            key: id,
+            distance: 0,
+            value: measure(moveArea(root, source.id, id, 'swap'), 'Swap'),
+          },
+        ]
+      }
+    if (start && !source.collapsed && space && frame && contains(space, x, y)) {
       const rect = floatInSpace(
         space,
         start,
@@ -112,7 +122,7 @@ export function layoutCandidates(
       return [
         { key: 'stay', distance: 0, value: measure(root, 'Keep position') },
       ]
-    if (item.areaId === emptyId) {
+    if (start && item.areaId === emptyId) {
       const rect = floatInSpace(box, start, x, y, point.alt)
       const replace = updateLayout(
         updateLayout(root, source.id, () => empty()),
@@ -160,10 +170,15 @@ export function useLayoutDrag(
     point: Point
   }>()
   const begin = useGesture<Preview>(layout)
+  const pointer = useSignal<Point>()
+  const track = (point?: Point) => {
+    pointer.value = point
+  }
   function start(
     event: PointerEvent<HTMLElement>,
     item: LayoutLeaf,
-    resize = false
+    resize = false,
+    adding = false
   ) {
     const box = surface.current?.getBoundingClientRect()
     if (!box) return
@@ -190,7 +205,8 @@ export function useLayoutDrag(
         y: event.clientY - box.top,
         alt: event.altKey,
       },
-      rails
+      rails,
+      adding
     )
     const local = (p: Point) => ({ ...p, x: p.x - box.left, y: p.y - box.top })
     const bounds = { x: 0, y: 0, width: box.width, height: box.height }
@@ -228,6 +244,7 @@ export function useLayoutDrag(
     begin(event, {
       candidates: (p) => (resize ? shrink(local(p)) : candidates(local(p))),
       preview: (result, p) => {
+        track(p)
         preview.value = result
           ? { source: item.id, result, point: local(p) }
           : undefined
@@ -236,11 +253,14 @@ export function useLayoutDrag(
         if (result.layout !== layout) update(result.layout)
       },
       clear: () => {
+        track()
         preview.value = undefined
       },
     })
   }
-  return { surface, preview, start }
+  const startNew = (event: PointerEvent<HTMLElement>, item: LayoutLeaf) =>
+    start(event, item, false, true)
+  return { surface, preview, start, startNew, pointer, track }
 }
 
 export function Grid({

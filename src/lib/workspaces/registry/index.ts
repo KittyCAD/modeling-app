@@ -227,7 +227,7 @@ export default withProjectShellFeature(
                 if (!current) return
                 const title =
                   action === 'arrange'
-                    ? 'Toggle Arrange mode'
+                    ? 'Arrange Workspace'
                     : action === 'undo'
                       ? 'Undo layout change'
                       : 'Redo layout change'
@@ -244,10 +244,9 @@ export default withProjectShellFeature(
                       ? !current.canUndo()
                       : action === 'redo'
                         ? !current.canRedo()
-                        : false,
+                        : current.arranging.value,
                   onSubmit: () => {
-                    if (action === 'arrange')
-                      current.arranging.value = !current.arranging.peek()
+                    if (action === 'arrange') current.begin()
                     else current[action]()
                   },
                 }

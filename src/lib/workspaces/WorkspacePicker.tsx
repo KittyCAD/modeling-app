@@ -1,4 +1,4 @@
-import { Dialog } from '@headlessui/react'
+import { Dialog, Menu } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
@@ -48,28 +48,37 @@ export function WorkspacePicker({
       />
       {library && current && (
         <>
-          <button
-            type="button"
-            className={
-              button + ' aria-pressed:bg-primary/20 aria-pressed:border-primary'
-            }
-            aria-pressed={current.arranging.value}
-            onClick={() => {
-              current.arranging.value = !current.arranging.peek()
-            }}
-          >
-            <CustomIcon name="layout" className="h-4 w-4" aria-hidden />
-            {current.arranging.value ? 'Done' : 'Arrange'}
-          </button>
-          <button
-            type="button"
-            className={button}
-            title="Manage Workspaces"
-            aria-label="Manage Workspaces"
-            onClick={() => setOpen(true)}
-          >
-            <CustomIcon name="three-dots" className="h-4 w-4" aria-hidden />
-          </button>
+          <Menu as="div" className="relative">
+            <Menu.Button
+              className="m-0 inline-flex h-7 w-7 items-center justify-center rounded-md border border-transparent bg-transparent text-default hover:bg-black/5 focus-visible:outline focus-visible:outline-primary disabled:opacity-50 dark:border-white/10 dark:bg-white/10 dark:hover:bg-white/15"
+              disabled={current.arranging.value}
+              title="Workspace options"
+              aria-label="Workspace options"
+            >
+              <CustomIcon name="three-dots" className="h-4 w-4" aria-hidden />
+            </Menu.Button>
+            <Menu.Items className="absolute right-0 top-full z-50 mt-1 flex w-48 flex-col rounded-lg border b-4 bg-default p-1 text-default shadow-lg dark:!bg-chalkboard-80">
+              <Menu.Item>
+                <button
+                  type="button"
+                  className="menuButton ui-active:bg-primary/15"
+                  onClick={current.begin}
+                >
+                  Arrange
+                  <CustomIcon name="layout" className="h-4 w-4" aria-hidden />
+                </button>
+              </Menu.Item>
+              <Menu.Item>
+                <button
+                  type="button"
+                  className="menuButton ui-active:bg-primary/15"
+                  onClick={() => setOpen(true)}
+                >
+                  Manage Workspaces
+                </button>
+              </Menu.Item>
+            </Menu.Items>
+          </Menu>
           {open && (
             <WorkspaceManager
               share={share}

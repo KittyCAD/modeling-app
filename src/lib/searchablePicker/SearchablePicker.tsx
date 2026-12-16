@@ -62,11 +62,11 @@ export function SearchablePicker({
     >
       {({ open }) => (
         <>
-          <div className="relative flex h-7 items-center rounded-md bg-default shadow-sm hover:bg-3/50 focus-within:ring-1 focus-within:ring-primary">
+          <div className="relative flex h-7 items-center rounded-md bg-transparent hover:bg-black/5 dark:bg-white/10 dark:hover:bg-white/15 focus-within:ring-1 focus-within:ring-primary">
             <Combobox.Button
               ref={trigger}
               aria-label={buttonLabel}
-              className="absolute inset-0 m-0 flex cursor-pointer items-center justify-between rounded-md border b-4 bg-transparent px-1.5 text-2 hover:bg-transparent"
+              className="absolute inset-0 m-0 flex cursor-pointer items-center justify-between rounded-md border border-transparent dark:border-white/10 bg-transparent px-1.5 text-2 hover:bg-transparent"
               onMouseDown={(event) => event.preventDefault()}
               onClick={(event) => {
                 if (open) event.preventDefault()
@@ -197,7 +197,7 @@ function Options({
   return createPortal(
     <Combobox.Options
       style={position}
-      className="fixed z-50 overflow-y-auto rounded-lg border b-4 bg-default p-1 text-sm text-default shadow-lg"
+      className="fixed z-50 overflow-y-auto rounded-lg border b-4 bg-default p-1 text-sm text-default shadow-lg dark:!bg-chalkboard-80"
     >
       {children}
     </Combobox.Options>,

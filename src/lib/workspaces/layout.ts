@@ -1,4 +1,4 @@
-import { signal } from '@preact/signals-core'
+import { batch, computed, signal } from '@preact/signals-core'
 import * as Schema from 'effect/Schema'
 import { LayoutType, type Layout as LegacyLayout } from '@src/lib/layout/types'
 import type { WorkspaceFileRule } from '@src/lib/workspaces/matching'
@@ -242,9 +242,26 @@ export function createArrangement(
   }
   let saved = layout
   const current = signal(layout)
-  const undo: Layout[] = [],
-    redo: Layout[] = []
-  const arranging = signal(false)
+  const history = () => ({ undo: [] as Layout[], redo: [] as Layout[] })
+  const committed = history()
+  // A draft belongs to this Tab. Other Tabs only inherit the last submitted layout.
+  const draft = signal<ReturnType<typeof history> & { initial: Layout }>()
+  const arranging = computed(() => !!draft.value)
+  function begin() {
+    if (!draft.peek()) draft.value = { ...history(), initial: current.peek() }
+  }
+  function finish(submit: boolean) {
+    const session = draft.peek()
+    if (!session) return
+    const next = current.peek()
+    batch(() => {
+      current.value = session.initial
+      draft.value = undefined
+      if (submit && next !== session.initial) set(next)
+    })
+  }
+  const submit = () => finish(true)
+  const cancel = () => finish(false)
   const problem = signal(
     writable
       ? undefined
@@ -252,7 +269,7 @@ export function createArrangement(
   )
   function apply(next: Layout) {
     current.value = next
-    if (!writable || !storage) return
+    if (draft.peek() || !writable || !storage) return
     const available = bindings()
     if (!knownAreas(next, available) || !knownAreas(saved, available)) {
       problem.value =
@@ -282,6 +299,7 @@ export function createArrangement(
       apply(next)
       return
     }
+    const { undo, redo } = draft.peek() ?? committed
     undo.push(previous)
     if (undo.length > 50) undo.shift()
     redo.length = 0
@@ -292,14 +310,22 @@ export function createArrangement(
     get: () => current.value,
     set,
     arranging,
+    begin,
+    submit,
+    cancel,
     problem,
     canUndo: () => {
-      return current.value !== undefined && !!undo.length
+      return (
+        current.value !== undefined && !!(draft.value ?? committed).undo.length
+      )
     },
     canRedo: () => {
-      return current.value !== undefined && !!redo.length
+      return (
+        current.value !== undefined && !!(draft.value ?? committed).redo.length
+      )
     },
     undo() {
+      const { undo, redo } = draft.peek() ?? committed
       const prior = undo.pop()
       if (prior) {
         redo.push(current.peek())
@@ -307,6 +333,7 @@ export function createArrangement(
       }
     },
     redo() {
+      const { undo, redo } = draft.peek() ?? committed
       const next = redo.pop()
       if (next) {
         undo.push(current.peek())
