@@ -111,6 +111,19 @@ async function setup() {
 const click = (name: string | RegExp) =>
   fireEvent.click(screen.getByRole('button', { name }))
 
+it('shows a disabled composer above the widgets only on Homebase', async () => {
+  const { router } = await setup()
+  const composer = screen.getByRole('region', { name: 'Zookeeper Home' })
+  expect(
+    await within(composer).findByRole('textbox', { name: 'Zookeeper prompt' })
+  ).toBeDisabled()
+  expect(screen.queryByRole('region', { name: 'Libraries' })).toBeNull()
+
+  await act(() => router.navigate('/home?workspace=home'))
+  expect(screen.getByRole('region', { name: 'Libraries' })).toBeVisible()
+  expect(composer).not.toBeInTheDocument()
+})
+
 it('offers a starting action in all four Areas and keeps Homebase open in its own Tab', async () => {
   const { router, providers } = await setup()
   expect(screen.getByText('No recent projects.')).toBeVisible()
