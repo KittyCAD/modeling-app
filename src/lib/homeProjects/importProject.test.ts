@@ -156,13 +156,13 @@ test.each(['STEP', 'stp', '3dm'])(
     expect(result).toMatchObject({
       entrypointFilePath: 'main.kcl',
       files: [
-        { relativePath: path, data },
         {
           relativePath: 'main.kcl',
           data: new TextEncoder().encode(
             `@settings(kclVersion = 3.0)\nimport "${path}" as part\n`
           ),
         },
+        { relativePath: path, data },
       ],
     })
   }

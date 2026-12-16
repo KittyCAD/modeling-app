@@ -18,12 +18,12 @@ export function modelFiles(
 ) {
   const relativePath = `model.${extension}`
   return [
-    { relativePath, data },
     {
       relativePath: 'main.kcl',
       data: new TextEncoder().encode(
         `@settings(kclVersion = 3.0)\nimport "${relativePath}" as part\n`
       ),
     },
+    { relativePath, data },
   ]
 }
