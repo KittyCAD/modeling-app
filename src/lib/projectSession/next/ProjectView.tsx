@@ -113,6 +113,7 @@ export function ProjectView({
         opening={session}
         inputs={inputs.conversation}
         active={activeChatView}
+        tabId={selected.tabId}
       >
         <main
           aria-label="Editor views"

@@ -27,6 +27,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 
 export const ZookeeperConversationPane = (props: {
+  composer?: { autoFocus: boolean; onCommand?: () => void }
   controller: ZookeeperSessionController
   canMigrateKcl?: boolean
   selectionRanges: ModelingMachineContext['selectionRanges'] | null
@@ -220,6 +221,7 @@ export const ZookeeperConversationPane = (props: {
         </DeleteConfirmationDialog>
       )}
       <ZookeeperConversation
+        composer={props.composer}
         isLoading={conversation === undefined}
         isLoadingAttachments={isLoadingAttachments}
         contexts={
