@@ -63,6 +63,7 @@ mod docs;
 mod engine;
 mod errors;
 mod execution;
+pub mod feature_tree;
 mod fmt;
 mod frontend;
 mod fs;
