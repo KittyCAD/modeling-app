@@ -1,0 +1,243 @@
+import '@src/lib/projectSession/next/testFeature'
+import { useSignals } from '@preact/signals-react/runtime'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@testing-library/react'
+import { contribute, provide, Registry, slot } from 'plankton'
+import toast from 'react-hot-toast'
+import { createMemoryRouter, RouterProvider } from 'react-router-dom'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import home from '@src/lib/home/registry'
+import {
+  factoryJobsFacet,
+  personalPluginsFacet,
+} from '@src/lib/home/registry/contract'
+import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
+import { area } from '@src/lib/workspaces/presets'
+import workspaces from '@src/lib/workspaces/registry'
+import {
+  workspaceDefinitionsFacet,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
+import { HomeWorkspace } from '@src/lib/workspaces/WorkspaceHost'
+import {
+  homeProjectEntriesFacet,
+  type HomeProjectEntryContribution,
+} from '@src/registry/contracts/homeProjects'
+import { routerService } from '@src/registry/contracts/router'
+import homeProjects from '@src/registry/extensions/homeProjects'
+import { createRouterRegistryService } from '@src/registry/extensions/router'
+import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
+
+let registry: Registry
+const send = vi.fn()
+vi.mock('@src/lib/boot', () => ({
+  useApp: () => ({ registry, commands: { send }, fileOperations: {} }),
+}))
+vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
+
+beforeEach(() => {
+  registry = new Registry()
+})
+afterEach(async () => {
+  cleanup()
+  await registry.dispose()
+})
+
+function Home() {
+  useSignals()
+  const router = registry.required(routerService)
+  return (
+    <HomeWorkspace
+      registry={registry}
+      location={router.location.value}
+      header={null}
+      welcome="Welcome"
+    >
+      Projects
+    </HomeWorkspace>
+  )
+}
+
+function destination(id: string) {
+  return contribute(
+    workspaceDefinitionsFacet,
+    (): WorkspaceCandidate => ({
+      workspace: {
+        id,
+        label: id,
+        defaultScope: 'global',
+        defaultVersion: 1,
+        layout: area('home.welcome', 'global'),
+      },
+    })
+  )
+}
+
+async function setup() {
+  const routes = createRouterRegistryService()
+  const providers = slot([])
+  await registry.configure([
+    workspaces,
+    home,
+    homeProjects,
+    providers,
+    provide(routerService, routes),
+  ])
+  const router = createMemoryRouter(
+    [
+      {
+        path: '*',
+        element: (
+          <>
+            <RouterServiceSync router={routes} />
+            <Home />
+          </>
+        ),
+      },
+    ],
+    { initialEntries: ['/home?workspace=homebase'] }
+  )
+  render(<RouterProvider router={router} />)
+  await screen.findByRole('button', { name: 'New Design' })
+  return { router, providers }
+}
+
+const click = (name: string | RegExp) =>
+  fireEvent.click(screen.getByRole('button', { name }))
+
+it('offers a starting action in all four Areas and keeps Homebase open in its own Tab', async () => {
+  const { router, providers } = await setup()
+  expect(screen.getByText('No recent projects.')).toBeVisible()
+  expect(screen.getByText('No active quotes.')).toBeVisible()
+  click('New Design')
+  expect(send).toHaveBeenCalledWith({
+    type: 'Find and select command',
+    data: { groupId: 'projects', name: 'Create project' },
+  })
+  await act(() =>
+    registry.replace(providers, [
+      destination('manufacture'),
+      destination('extend'),
+    ])
+  )
+  for (const [name, search] of [
+    ['All Projects', '?workspace=home'],
+    ['Submit Factory Job', '?workspace=manufacture&action=new-job'],
+    ['Create a Plugin', '?workspace=extend&action=new-plugin'],
+    ['Create API Token', '?workspace=api&action=new-token'],
+  ]) {
+    click(name)
+    expect(router.state.location.search).toBe(search)
+    expect(registry.required(workspaceTabsService).items.value[0].href).toBe(
+      '/home?workspace=homebase'
+    )
+    await act(() => router.navigate(-1))
+  }
+  await act(() =>
+    registry.replace(providers, [
+      destination('design'),
+      destination('interface'),
+    ])
+  )
+  click('Open Design workspace')
+  expect(router.state.location.search).toBe('?workspace=design')
+  await act(() => router.navigate(-1))
+  click('Open Interface workspace')
+  expect(router.state.location.search).toBe('?workspace=interface')
+  await act(() => router.navigate(-1))
+  expect(screen.getByRole('link', { name: /MCP/ })).toHaveAttribute(
+    'href',
+    'https://zoo.dev/docs/developer-tools/mcp'
+  )
+  expect(screen.getByRole('link', { name: /CLI/ })).toHaveAttribute(
+    'href',
+    'https://zoo.dev/docs/developer-tools/cli/manual'
+  )
+  expect(screen.getByRole('link', { name: /LSP/ })).toHaveAttribute(
+    'href',
+    expect.stringContaining('kcl-language-server')
+  )
+})
+
+it('links the most recently modified accessible projects to their own project route', async () => {
+  const { providers } = await setup()
+  const entries: HomeProjectEntryContribution[] = [
+    {
+      source: 'remote',
+      status: 'cloud-only',
+      readWriteAccess: true,
+      remoteProjectId: 'older',
+      name: 'Block',
+      modified: 1,
+    },
+    {
+      source: 'remote',
+      status: 'cloud-only',
+      readWriteAccess: true,
+      remoteProjectId: 'one/two',
+      name: 'bracket',
+      title: 'Bracket',
+      modified: 2,
+    },
+    {
+      source: 'local',
+      status: 'local',
+      readWriteAccess: false,
+      localProjectPath: '/private',
+      name: 'Private',
+      modified: 3,
+    },
+  ]
+  await act(() =>
+    registry.replace(providers, [
+      contribute(homeProjectEntriesFacet, () => entries),
+    ])
+  )
+  const links = within(
+    screen.getByRole('region', { name: 'Design' })
+  ).getAllByRole('link')
+  expect(links.map((item) => item.textContent)).toEqual(['Bracket', 'Block'])
+  expect(links[0]).toHaveAttribute('href', '/project/one%2Ftwo')
+})
+
+it('hands off the selected job or plugin and handles destinations appearing and disappearing', async () => {
+  const { router, providers } = await setup()
+  const unavailable = vi.spyOn(toast, 'error').mockReturnValue('unavailable')
+  click('Open Manufacture workspace')
+  expect(unavailable).toHaveBeenCalledOnce()
+  expect(router.state.location.search).toBe('?workspace=homebase')
+  const items = [
+    destination('manufacture'),
+    destination('extend'),
+    contribute(factoryJobsFacet, () => [
+      { id: 'part & 1', title: 'Mount', status: 'Awaiting quote' },
+    ]),
+    contribute(personalPluginsFacet, () => [
+      { id: 'holes/2', title: 'Hole Pattern Builder' },
+    ]),
+  ]
+  await act(() => registry.replace(providers, items))
+  click(/Mount.*Awaiting quote/)
+  expect(router.state.location.search).toBe(
+    '?workspace=manufacture&job=part+%26+1'
+  )
+  await act(() => router.navigate(-1))
+  click(/Hole Pattern Builder/)
+  expect(router.state.location.search).toBe(
+    '?workspace=extend&plugin=holes%2F2'
+  )
+  await act(() => router.navigate(-1))
+  await act(() => registry.replace(providers, []))
+  expect(screen.queryByText('Mount')).toBeNull()
+  click('Open Extend workspace')
+  expect(unavailable).toHaveBeenCalledTimes(2)
+  await act(() => registry.replace(providers, items))
+  click('Open Extend workspace')
+  expect(router.state.location.search).toBe('?workspace=extend')
+})

@@ -1,7 +1,10 @@
-import { createElement, lazy, type ReactNode } from 'react'
+import { createElement, lazy } from 'react'
+import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
+import { area } from '@src/lib/workspaces/presets'
 import { contribute } from 'plankton'
 import {
   workspaceAreasFacet,
+  workspaceDefinitionsFacet,
   type AreaContribution,
 } from '@src/lib/workspaces/registry/contract'
 
@@ -11,16 +14,44 @@ const WelcomeLink = lazy(async () => ({
 const LibraryLinks = lazy(async () => ({
   default: (await import('@src/lib/home/GlobalContent')).LibraryLinks,
 }))
-const welcomeId = 'home.welcome'
-const librariesId = 'home.libraries'
-
-/** Home supplies the full route content. In project layouts these same Areas offer links back to Home. */
-export function homeAreaContent(welcome: ReactNode, libraries: ReactNode) {
-  return new Map([
-    [welcomeId, welcome],
-    [librariesId, libraries],
-  ])
-}
+const widgets = [
+  {
+    id: 'home.design',
+    scope: 'global',
+    label: 'Design',
+    icon: 'folder',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/home/Widgets')).DesignWidget,
+    })),
+  },
+  {
+    id: 'home.manufacture',
+    scope: 'global',
+    label: 'Manufacture',
+    icon: 'clipboardCheckmark',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/home/Widgets')).ManufactureWidget,
+    })),
+  },
+  {
+    id: 'home.extend',
+    scope: 'global',
+    label: 'Extend',
+    icon: 'code',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/home/Widgets')).ExtendWidget,
+    })),
+  },
+  {
+    id: 'home.interface',
+    scope: 'global',
+    label: 'Interface',
+    icon: 'layout',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/home/Widgets')).InterfaceWidget,
+    })),
+  },
+] satisfies AreaContribution[]
 
 const homeAreas: AreaContribution[] = [
   {
@@ -56,8 +87,40 @@ const homeAreas: AreaContribution[] = [
             libraries
           ),
   },
+  ...widgets,
 ]
 
-export default homeAreas.map((area) =>
-  contribute(workspaceAreasFacet, () => area)
+export default withProjectShellFeature(
+  [
+    ...homeAreas.map((item) => contribute(workspaceAreasFacet, () => item)),
+    contribute(
+      workspaceDefinitionsFacet,
+      (): WorkspaceCandidate => ({
+        priority: -1,
+        workspace: {
+          id: 'homebase',
+          label: 'Homebase',
+          defaultScope: 'global',
+          defaultVersion: 1,
+          layout: {
+            kind: 'split',
+            id: 'homebase',
+            direction: 'vertical',
+            sizes: [70, 30],
+            children: [
+              area('home.libraries', 'global'),
+              {
+                kind: 'split',
+                id: 'widgets',
+                direction: 'horizontal',
+                sizes: widgets.map(() => 1),
+                children: widgets.map(({ id }) => area(id, 'global')),
+              },
+            ],
+          },
+        },
+      })
+    ),
+  ],
+  'home.areas'
 )
