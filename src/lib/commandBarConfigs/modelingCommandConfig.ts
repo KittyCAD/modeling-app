@@ -603,6 +603,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
             commandContext.selectedCommand?.machineActor?.getSnapshot()
               .context as ModelingMachineContext | undefined
           return (
+            machineContext?.kclManager?.explicitLengthUnit ??
             machineContext?.store.defaultUnit?.current ??
             DEFAULT_DEFAULT_LENGTH_UNIT
           )
@@ -620,6 +621,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
 
           const currentScale =
             resolvedSubmittedScale ??
+            machineContext?.kclManager?.explicitLengthUnit ??
             machineContext?.store.defaultUnit?.current ??
             DEFAULT_DEFAULT_LENGTH_UNIT
 
