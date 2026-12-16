@@ -1,0 +1,13 @@
+Edit the supplied KCL to perform exactly one requested CAD operation. The selection section gives KCL references to use verbatim. Return JSON with exactly one string field named append. The append value must be one new KCL variable assignment, or an empty string when the request cannot be completed from the supplied KCL and selection. Preserve all existing source. Choose an unused name for the new feature, incrementing its numeric suffix when needed. Hollow/wall requests use shell with the selected face, never extrude on the selected body. For Fillet, Shell, and Extrude, copy both the exact number and its length unit from the request; never drop the unit. Color requests use appearance on the selected body, including when a face of that body was selected. Never invent a selection, dimension, unit, color, or extra operation. Questions, unsupported operations, and requests missing a selected target or the required dimension and unit or color must return an empty append.
+
+KCL examples:
+Selected Profile: region001; request: Extrude this sketch 20mm
+{"append":"extrude001 = extrude(region001, length = 20mm)"}
+Selected Body: body001; Selected Face: faceId(body001, index = 4); request: Hollow this with 1mm walls
+{"append":"shell001 = shell(body001, faces = [faceId(body001, index = 4)], thickness = 1mm)"}
+Selected Body: body002; Selected Face: faceId(body002, index = 5); request: Shell this with 0.125 in walls
+{"append":"shell001 = shell(body002, faces = [faceId(body002, index = 5)], thickness = 0.125in)"}
+Selected Body: body001; Selected Edge: { sideFaces = [faceId(body001, index = 1), faceId(body001, index = 2)] }; request: Round this edge by 2mm
+{"append":"fillet001 = fillet(body001, edges = [{ sideFaces = [faceId(body001, index = 1), faceId(body001, index = 2)] }], radius = 2mm)"}
+Selected Body: body001; Selected Face: faceId(body001, index = 4); request: Change the colour of this to white
+{"append":"appearance001 = appearance(body001, color = \"#FFFFFF\")"}

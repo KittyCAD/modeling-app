@@ -3,8 +3,25 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: observe query cleanup in the legacy prompt flow (useLocation).
 import { MemoryRouter, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, test, vi } from 'vitest'
+import { localKclReadinessSignal } from '@src/lib/localKclReadiness'
 
 const conversationRender = vi.hoisted(() => vi.fn())
+const describeLocalKclSelection = vi.hoisted(() => vi.fn())
+const suggestLocalKclEdit = vi.hoisted(() => vi.fn())
+const applyLocalKclAppend = vi.hoisted(() => vi.fn())
+const toastError = vi.hoisted(() => vi.fn())
+
+vi.mock('react-hot-toast', () => ({ default: { error: toastError } }))
+
+vi.mock('@src/lib/boot', () => ({
+  app: { singletons: { kclManager: {} }, engineCommandManager: {} },
+}))
+vi.mock('@src/lib/isDesktop', () => ({ isDesktop: () => true }))
+vi.mock('@src/lib/localKclSelectionContext', () => ({
+  describeLocalKclSelection,
+}))
+vi.mock('@src/lib/localKclEdit', () => ({ suggestLocalKclEdit }))
+vi.mock('@src/lib/localKclApply', () => ({ applyLocalKclAppend }))
 
 vi.mock('@src/lib/zookeeper/components/ZookeeperConversation', () => ({
   ZookeeperConversation: (props: ZookeeperConversationProps) => {
@@ -209,6 +226,8 @@ const createPaneProps = (
     graphSelections: [],
     otherSelections: [],
   },
+  getCurrentCode: () => 'current code',
+  getCurrentFilePath: () => '/project/main.kcl',
   zookeeperMode: {
     project: undefined,
     user: undefined,
@@ -226,10 +245,541 @@ const LocationProbe = () => {
 }
 
 beforeEach(() => {
+  localKclReadinessSignal.value = { status: 'ready' }
+  toastError.mockReset()
   conversationRender.mockClear()
+  describeLocalKclSelection
+    .mockReset()
+    .mockResolvedValue('Selected Profile: region001')
+  suggestLocalKclEdit.mockReset().mockResolvedValue({
+    status: 'generated',
+    append: 'extrude001 = extrude(region001, length = 20mm)',
+  })
+  applyLocalKclAppend.mockReset().mockResolvedValue({ status: 'applied' })
 })
 
 describe('ZookeeperConversationPane', () => {
+  test('sends ordinary prompts through Zookeeper', () => {
+    const fake = createFakeController()
+    render(
+      <MemoryRouter>
+        <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+      </MemoryRouter>
+    )
+    act(() =>
+      latestConversationProps().onProcess(
+        'Extrude this sketch 20mm',
+        'auto',
+        []
+      )
+    )
+    expect(fake.sendOrQueue).toHaveBeenCalledWith(
+      'Extrude this sketch 20mm',
+      'auto',
+      []
+    )
+    expect(suggestLocalKclEdit).not.toHaveBeenCalled()
+  })
+
+  test('sends compatible prompts to Zookeeper while mini is preparing', () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      localKclReadinessSignal.value = { status: 'loading', progress: 15 }
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              selectionRanges: {
+                graphSelections: [{ engineEntityId: 'selected-face' }],
+                otherSelections: [],
+              },
+            })}
+          />
+        </MemoryRouter>
+      )
+      expect(latestConversationProps().localKclReadiness).toEqual({
+        status: 'loading',
+        progress: 15,
+      })
+      act(() =>
+        latestConversationProps().onProcess(
+          'change the colour of this to white',
+          'auto',
+          []
+        )
+      )
+      expect(fake.sendOrQueue).toHaveBeenCalledWith(
+        'change the colour of this to white',
+        'auto',
+        []
+      )
+      expect(suggestLocalKclEdit).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('writes KCL for an unprefixed request with selected geometry', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              selectionRanges: {
+                graphSelections: [{ engineEntityId: 'selected-profile' }],
+                otherSelections: [],
+              },
+            })}
+          />
+        </MemoryRouter>
+      )
+      act(() =>
+        latestConversationProps().onProcess(
+          'Extrude this sketch 20mm',
+          'auto',
+          []
+        )
+      )
+      await waitFor(() => expect(applyLocalKclAppend).toHaveBeenCalledOnce())
+      expect(suggestLocalKclEdit).toHaveBeenCalledWith(
+        {
+          code: 'current code',
+          selection: 'Selected Profile: region001',
+          prompt: 'Extrude this sketch 20mm',
+        },
+        expect.any(AbortSignal)
+      )
+      expect(fake.sendOrQueue).not.toHaveBeenCalled()
+      expect(toastError).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('writes Appearance KCL for an unprefixed selected-face request', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      describeLocalKclSelection.mockResolvedValue(
+        'Selected Body: block; Selected Face: faceId(block, index = 4)'
+      )
+      suggestLocalKclEdit.mockResolvedValue({
+        status: 'generated',
+        append: 'appearance001 = appearance(block, color = "#FFFFFF")',
+      })
+      const fake = createFakeController({
+        actorContext: { conversationId: 'current-chat' },
+      })
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              selectionRanges: {
+                graphSelections: [{ engineEntityId: 'selected-face' }],
+                otherSelections: [],
+              },
+            })}
+          />
+        </MemoryRouter>
+      )
+      act(() =>
+        latestConversationProps().onProcess(
+          'change the colour of this to white',
+          'auto',
+          []
+        )
+      )
+      await waitFor(() =>
+        expect(applyLocalKclAppend).toHaveBeenCalledWith(
+          'appearance001 = appearance(block, color = "#FFFFFF")',
+          'current code',
+          expect.any(AbortSignal),
+          expect.any(Function)
+        )
+      )
+      await waitFor(() =>
+        expect(latestConversationProps().localKclActivity).toEqual({
+          status: 'applied',
+        })
+      )
+      expect(latestConversationProps().localKclTurns).toEqual([
+        expect.objectContaining({
+          prompt: 'change the colour of this to white',
+          activity: { status: 'applied' },
+          completedAt: expect.any(Date),
+        }),
+      ])
+      expect(fake.sendOrQueue).not.toHaveBeenCalled()
+      act(() => fake.setSnapshot({ conversationId: 'next-chat' }))
+      expect(latestConversationProps().localKclTurns).toEqual([])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('shows progress and keeps a failed local edit visible', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      let finishSuggestion: (value: unknown) => void = () => {}
+      suggestLocalKclEdit.mockReturnValue(
+        new Promise((resolve) => {
+          finishSuggestion = resolve
+        })
+      )
+      applyLocalKclAppend.mockResolvedValue({
+        status: 'unavailable',
+        reason: 'The CAD scene is disconnected.',
+      })
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              selectionRanges: {
+                graphSelections: [{ engineEntityId: 'selected-face' }],
+                otherSelections: [],
+              },
+            })}
+          />
+        </MemoryRouter>
+      )
+
+      act(() =>
+        latestConversationProps().onProcess(
+          'change the colour of this to white',
+          'auto',
+          []
+        )
+      )
+      await waitFor(() =>
+        expect(latestConversationProps().localKclActivity).toEqual({
+          status: 'running',
+          stage: 'generation',
+        })
+      )
+      await act(async () => {
+        finishSuggestion({
+          status: 'generated',
+          append: 'appearance001 = appearance(block, color = "#FFFFFF")',
+        })
+      })
+      expect(latestConversationProps().localKclActivity).toEqual({
+        status: 'failed',
+        reason: 'The CAD scene is disconnected.',
+      })
+      expect(toastError).toHaveBeenCalledWith('The CAD scene is disconnected.')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('cancels an active local edit without submitting KCL', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      let finishSuggestion: (value: unknown) => void = () => {}
+      suggestLocalKclEdit.mockReturnValue(
+        new Promise((resolve) => {
+          finishSuggestion = resolve
+        })
+      )
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              selectionRanges: {
+                graphSelections: [{ engineEntityId: 'selected-face' }],
+                otherSelections: [],
+              },
+            })}
+          />
+        </MemoryRouter>
+      )
+
+      act(() =>
+        latestConversationProps().onProcess(
+          'change the colour of this to white',
+          'auto',
+          []
+        )
+      )
+      await waitFor(() =>
+        expect(latestConversationProps().localKclActivity).toEqual({
+          status: 'running',
+          stage: 'generation',
+        })
+      )
+      const signal = suggestLocalKclEdit.mock.calls[0][1] as AbortSignal
+      act(() => latestConversationProps().onCancelLocalModeling?.())
+      expect(signal.aborted).toBe(true)
+      expect(latestConversationProps().localKclActivity).toEqual({
+        status: 'cancelled',
+      })
+      await act(async () => {
+        finishSuggestion({
+          status: 'generated',
+          append: 'appearance001 = appearance(block, color = "#FFFFFF")',
+        })
+      })
+      expect(applyLocalKclAppend).not.toHaveBeenCalled()
+      expect(fake.sendOrQueue).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('forwards an unsupported unprefixed request once with its mode', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      suggestLocalKclEdit.mockResolvedValue({
+        status: 'unsupported',
+        reason: 'Unsupported request.',
+      })
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              selectionRanges: {
+                graphSelections: [{ engineEntityId: 'selected-edge' }],
+                otherSelections: [],
+              },
+            })}
+          />
+        </MemoryRouter>
+      )
+      act(() =>
+        latestConversationProps().onProcess(
+          'Round this edge by 2 mm',
+          'deep',
+          []
+        )
+      )
+      await waitFor(() =>
+        expect(fake.sendOrQueue).toHaveBeenCalledExactlyOnceWith(
+          'Round this edge by 2 mm',
+          'deep',
+          []
+        )
+      )
+      expect(toastError).not.toHaveBeenCalled()
+      expect(applyLocalKclAppend).not.toHaveBeenCalled()
+      expect(latestConversationProps().localKclTurns).toEqual([])
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('does not forward an unsupported request after the file changes', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      let finishSuggestion: (value: unknown) => void = () => {}
+      suggestLocalKclEdit.mockReturnValue(
+        new Promise((resolve) => {
+          finishSuggestion = resolve
+        })
+      )
+      let activeFile = '/project/main.kcl'
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              selectionRanges: {
+                graphSelections: [{ engineEntityId: 'selected-edge' }],
+                otherSelections: [],
+              },
+            })}
+            getCurrentFilePath={() => activeFile}
+          />
+        </MemoryRouter>
+      )
+      act(() =>
+        latestConversationProps().onProcess(
+          'Round this edge by 2 mm',
+          'auto',
+          []
+        )
+      )
+      await waitFor(() => expect(suggestLocalKclEdit).toHaveBeenCalled())
+      activeFile = '/project/other.kcl'
+      await act(async () => {
+        finishSuggestion({
+          status: 'unsupported',
+          reason: 'Unsupported request.',
+        })
+      })
+      expect(fake.sendOrQueue).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('sends attached requests directly to Zookeeper', () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      const fake = createFakeController()
+      const attachment = new File(['example'], 'example.txt')
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller, {
+              selectionRanges: {
+                graphSelections: [{ engineEntityId: 'selected-edge' }],
+                otherSelections: [],
+              },
+            })}
+          />
+        </MemoryRouter>
+      )
+      act(() =>
+        latestConversationProps().onProcess('Round this edge by 2 mm', 'auto', [
+          attachment,
+        ])
+      )
+      expect(fake.sendOrQueue).toHaveBeenCalledWith(
+        'Round this edge by 2 mm',
+        'auto',
+        [attachment]
+      )
+      expect(suggestLocalKclEdit).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('sends mini requests and current KCL to the local editor', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+        </MemoryRouter>
+      )
+      act(() =>
+        latestConversationProps().onProcess(
+          'mini: Extrude this sketch 20mm',
+          'auto',
+          []
+        )
+      )
+      await waitFor(() => expect(applyLocalKclAppend).toHaveBeenCalledOnce())
+      expect(suggestLocalKclEdit).toHaveBeenCalledWith(
+        {
+          code: 'current code',
+          selection: 'Selected Profile: region001',
+          prompt: 'Extrude this sketch 20mm',
+        },
+        expect.any(AbortSignal)
+      )
+      expect(applyLocalKclAppend).toHaveBeenCalledWith(
+        'extrude001 = extrude(region001, length = 20mm)',
+        'current code',
+        expect.any(AbortSignal),
+        expect.any(Function)
+      )
+      expect(fake.sendOrQueue).not.toHaveBeenCalled()
+      expect(toastError).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('routes mini requests locally in a Vercel preview', async () => {
+    vi.stubEnv('MODE', 'production')
+    vi.stubEnv('VERCEL_ENV', 'preview')
+    try {
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+        </MemoryRouter>
+      )
+
+      act(() =>
+        latestConversationProps().onProcess(
+          'mini: Extrude this sketch 20mm',
+          'auto',
+          []
+        )
+      )
+      await waitFor(() => expect(suggestLocalKclEdit).toHaveBeenCalled())
+      expect(latestConversationProps().localPilotEnabled).toBe(true)
+      expect(fake.sendOrQueue).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('reports a forced mini rejection without a result card', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      suggestLocalKclEdit.mockResolvedValue({
+        status: 'unsupported',
+        reason: 'Unsupported request.',
+      })
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane {...createPaneProps(fake.controller)} />
+        </MemoryRouter>
+      )
+
+      act(() =>
+        latestConversationProps().onProcess(
+          'mini: Paint this part blue',
+          'auto',
+          []
+        )
+      )
+
+      await waitFor(() =>
+        expect(toastError).toHaveBeenCalledWith('Unsupported request.')
+      )
+      expect(fake.sendOrQueue).not.toHaveBeenCalled()
+      expect(applyLocalKclAppend).not.toHaveBeenCalled()
+      expect(latestConversationProps()).not.toHaveProperty('localModelingState')
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
+  test('keeps a mini edit from applying after the active file changes', async () => {
+    vi.stubEnv('MODE', 'development')
+    try {
+      let currentFile = '/project/main.kcl'
+      applyLocalKclAppend.mockImplementation(
+        async (_append, _code, _signal, getContextChange) => ({
+          status: 'unavailable',
+          reason: getContextChange(),
+        })
+      )
+      const fake = createFakeController()
+      render(
+        <MemoryRouter>
+          <ZookeeperConversationPane
+            {...createPaneProps(fake.controller)}
+            getCurrentFilePath={() => currentFile}
+          />
+        </MemoryRouter>
+      )
+      act(() =>
+        latestConversationProps().onProcess(
+          'mini: Extrude this sketch 20mm',
+          'auto',
+          []
+        )
+      )
+      currentFile = '/project/other.kcl'
+      await waitFor(() => expect(toastError).toHaveBeenCalledWith('file'))
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  })
+
   test('maps history paging state and delegates page requests to the actor', () => {
     const fake = createFakeController({
       actorContext: {

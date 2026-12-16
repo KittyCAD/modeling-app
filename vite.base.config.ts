@@ -136,6 +136,12 @@ export function indexHtmlCsp(enabled: boolean): Plugin {
     )
   )
 
+  const vercelPreviewCsp = csp.map((directive) =>
+    directive.startsWith('connect-src ')
+      ? `${directive} https://huggingface.co https://*.cdn.hf.co https://*.xethub.hf.co`
+      : directive
+  )
+
   console.log('Content-Security-Policy for Vercel (preview) (vercel.json):')
 
   console.log(
@@ -145,7 +151,7 @@ export function indexHtmlCsp(enabled: boolean): Plugin {
         {
           key: 'Content-Security-Policy',
           value:
-            csp
+            vercelPreviewCsp
               .concat(vercelCspBase)
               .concat([
                 // vercel.live is used for feedback scripts in preview deployments.

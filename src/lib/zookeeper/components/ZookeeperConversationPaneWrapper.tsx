@@ -36,7 +36,8 @@ export function ZookeeperConversationPaneWrapper(
     )
 ) {
   useSignals()
-  const { auth, settings, registry, userFeatures, projectSignal } = useApp()
+  const app = useApp()
+  const { auth, settings, registry, userFeatures, projectSignal } = app
   const migrationEnabled = userFeatures.useHas('zookeeper_kcl_migration', false)
   const canMigrateKcl =
     migrationEnabled &&
@@ -78,6 +79,8 @@ export function ZookeeperConversationPaneWrapper(
           controller={controller}
           canMigrateKcl={canMigrateKcl}
           selectionRanges={contextModeling.selectionRanges}
+          getCurrentCode={() => app.singletons.kclManager.codeSignal.value}
+          getCurrentFilePath={() => app.singletons.kclManager.path}
           zookeeperMode={settingsValues.app.zookeeperMode}
           userAvatarSrc={user?.image}
           onMlCopilotModeChange={(mode) => {

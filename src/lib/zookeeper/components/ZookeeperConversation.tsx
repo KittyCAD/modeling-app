@@ -11,6 +11,7 @@ import Tooltip from '@src/components/Tooltip'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { useApp, useSingletons } from '@src/lib/boot'
 import { isImageMimetype } from '@src/lib/mimeTypes'
+import type { LocalKclReadiness } from '@src/lib/localKclReadiness'
 import { fileNameHasExtension, getEXTWithPeriod } from '@src/lib/paths'
 import { dataUrlToFile } from '@src/lib/screenshot'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
@@ -20,6 +21,7 @@ import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { ZookeeperConnectionErrorBanner } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
+import { routeZookeeperPrompt } from '@src/lib/zookeeper/localModelingRoute'
 import { submitPromptOnEnter } from '@src/lib/zookeeper/components/promptKeyboard'
 import type { QueuedMessage } from '@src/lib/zookeeper/registry/controller'
 import {
@@ -50,6 +52,75 @@ const MAX_INLINE_PASTE_LENGTH = 5_000
 export const SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN = true
 export type { QueuedMessage }
 
+export type LocalKclActivity =
+  | { status: 'running'; stage: 'selection' | 'generation' | 'application' }
+  | { status: 'applied' }
+  | { status: 'failed'; reason: string }
+  | { status: 'cancelled' }
+
+export type LocalKclTurn = {
+  id: number
+  prompt: string
+  startedAt: Date
+  completedAt?: Date
+  activity: LocalKclActivity
+}
+
+const localKclStageLabels = {
+  selection: 'Mini is checking the selected geometry.',
+  generation: 'Mini is generating KCL.',
+  application: 'Mini is applying the change.',
+}
+
+function localKclExchange(turn: LocalKclTurn): Exchange {
+  const { activity } = turn
+  const finalResponse =
+    activity.status === 'applied'
+      ? 'Mini updated the KCL and model.'
+      : activity.status === 'failed'
+        ? `Mini could not apply the edit: ${activity.reason}`
+        : activity.status === 'cancelled'
+          ? 'Mini request cancelled.'
+          : undefined
+  const responses: Exchange['responses'] = [
+    {
+      activity: {
+        kind: 'commentary',
+        text:
+          activity.status === 'running'
+            ? localKclStageLabels[activity.stage]
+            : 'Mini finished the request.',
+      },
+    },
+  ]
+  if (finalResponse) {
+    responses.push({
+      end_of_stream: {
+        whole_response: finalResponse,
+        started_at: turn.startedAt.toISOString(),
+        completed_at: (turn.completedAt ?? new Date()).toISOString(),
+      },
+    })
+  }
+  return {
+    request: { type: 'user', content: turn.prompt },
+    responses,
+    deltasAggregated: finalResponse ?? '',
+    startedAt: turn.startedAt,
+  }
+}
+
+function exchangeStartedAt(exchange: Exchange): number {
+  if (exchange.startedAt) return exchange.startedAt.getTime()
+  for (const response of exchange.responses) {
+    if ('end_of_stream' in response && response.end_of_stream.started_at) {
+      const startedAt = Date.parse(response.end_of_stream.started_at)
+      if (Number.isFinite(startedAt)) return startedAt
+    }
+  }
+  return 0
+}
+
 export interface ZookeeperConversationProps {
   isLoading: boolean
   conversation?: Conversation
@@ -62,6 +133,13 @@ export interface ZookeeperConversationProps {
     mode: MlCopilotModeId | undefined,
     attachments: File[]
   ) => void
+  localPilotEnabled?: boolean
+  localKclReadiness?: LocalKclReadiness
+  localKclActivity?: LocalKclActivity
+  localKclTurns?: LocalKclTurn[]
+  onCancelLocalModeling?: () => void
+  onRetryLocalModeling?: () => void
+  hasLocalSelection?: boolean
   onCancel: () => void
   onMigrateKcl?: () => void
   onRestoreMigration?: () => void
@@ -310,10 +388,15 @@ interface ZookeeperConversationInputProps {
   contexts: ZookeeperManagerPromptContext[]
   onProcess: ZookeeperConversationProps['onProcess']
   onCancel: ZookeeperConversationProps['onCancel']
+  onCancelLocalModeling?: ZookeeperConversationProps['onCancelLocalModeling']
   onMigrateKcl?: ZookeeperConversationProps['onMigrateKcl']
   onRestoreMigration?: () => void
   hasPromptCompleted: ZookeeperConversationProps['hasPromptCompleted']
   disabled?: boolean
+  localPilotEnabled?: boolean
+  localKclReadiness?: LocalKclReadiness
+  localKclActivity?: LocalKclActivity
+  hasLocalSelection?: boolean
   needsReconnect: boolean
   defaultPrompt?: string
   hasAlreadySentPrompts: boolean
@@ -398,8 +481,21 @@ export const ZookeeperConversationInput = (
     }
   }, [modeOptions, mode, onMlCopilotModeChange, props.initialMlCopilotMode])
 
+  const isMini =
+    routeZookeeperPrompt(value, props.localPilotEnabled ?? false, {
+      modelReady: props.localKclReadiness?.status === 'ready',
+      hasSelection: props.hasLocalSelection,
+      hasAttachments: attachments.length > 0,
+    }).route === 'mini'
+  const canSubmit =
+    props.localKclActivity?.status !== 'running' &&
+    (isMini ? props.localKclReadiness?.status === 'ready' : !props.disabled)
+  const canCancelLocalKcl =
+    props.localKclActivity?.status === 'running' &&
+    props.localKclActivity.stage !== 'application'
+
   const onClick = () => {
-    if (props.disabled) return
+    if (!canSubmit) return
 
     if (!value && attachments.length === 0) return
     if (!refDiv.current) return
@@ -731,21 +827,27 @@ export const ZookeeperConversationInput = (
                 Migrate to KCL 3
               </ActionButton>
             )}
-            {props.isProcessing && (
+            {(props.isProcessing || canCancelLocalKcl) && (
               <button
                 data-testid="ml-ephant-conversation-cancel-button"
-                onClick={props.onCancel}
+                type="button"
+                aria-label={canCancelLocalKcl ? 'Cancel mini' : 'Cancel'}
+                onClick={
+                  canCancelLocalKcl
+                    ? props.onCancelLocalModeling
+                    : props.onCancel
+                }
                 className="m-0 p-1 rounded-sm border-none bg-destroy-10 text-destroy-80 dark:bg-destroy-80 dark:text-destroy-10 group-hover:brightness-110"
               >
                 <CustomIcon name="close" className="w-5 h-5" />
                 <Tooltip position="top" hoverOnly={true}>
-                  <span>Cancel</span>
+                  <span>{canCancelLocalKcl ? 'Cancel mini' : 'Cancel'}</span>
                 </Tooltip>
               </button>
             )}
             <button
               data-testid="ml-ephant-conversation-input-button"
-              disabled={props.disabled}
+              disabled={!canSubmit}
               onClick={onClick}
               className="m-0 p-1 rounded-sm border-none bg-ml-green hover:bg-ml-green text-chalkboard-100"
             >
@@ -768,14 +870,48 @@ export const ZookeeperConversationInput = (
 export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const refScroll = useRef<HTMLDivElement>(null)
   const shouldFollowActivityRef = useRef(true)
-  const exchangesLength = props.conversation?.exchanges.length ?? 0
+  const localTurns = props.localKclTurns ?? []
+  const displayExchanges: (
+    | { source: 'zookeeper'; exchange: Exchange }
+    | { source: 'mini'; exchange: Exchange; id: number }
+  )[] = []
+  let nextLocalTurn = 0
+  for (const exchange of props.conversation?.exchanges ?? []) {
+    const startedAt = exchangeStartedAt(exchange)
+    while (
+      startedAt > 0 &&
+      nextLocalTurn < localTurns.length &&
+      localTurns[nextLocalTurn].startedAt.getTime() < startedAt
+    ) {
+      const turn = localTurns[nextLocalTurn++]
+      displayExchanges.push({
+        source: 'mini',
+        exchange: localKclExchange(turn),
+        id: turn.id,
+      })
+    }
+    displayExchanges.push({ source: 'zookeeper', exchange })
+  }
+  for (; nextLocalTurn < localTurns.length; nextLocalTurn++) {
+    const turn = localTurns[nextLocalTurn]
+    displayExchanges.push({
+      source: 'mini',
+      exchange: localKclExchange(turn),
+      id: turn.id,
+    })
+  }
+  const exchangesLength = displayExchanges.length
   const hasMessages = exchangesLength > 0
   const lastExchange = exchangesLength
-    ? props.conversation?.exchanges[exchangesLength - 1]
+    ? displayExchanges[exchangesLength - 1].exchange
     : undefined
-  const isEndOfStream =
-    hasMessages &&
-    !hasBeenInterruptedOnLast(props.conversation?.exchanges ?? [])
+  const isEndOfStream = lastExchange
+    ? !hasBeenInterruptedOnLast([lastExchange])
+    : false
+  const lastServerExchange = props.conversation?.exchanges.at(-1)
+  const serverIsEndOfStream = lastServerExchange
+    ? !hasBeenInterruptedOnLast([lastServerExchange])
+    : false
   const lastResponseCount = lastExchange?.responses.length ?? 0
   const hasStructuredActivity =
     lastExchange?.responses.some(
@@ -867,28 +1003,33 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     props.onLoadOlderMessages?.()
   }
 
-  const exchangeCards = props.conversation?.exchanges.flatMap(
-    (exchange: Exchange, exchangeIndex: number, list) => {
-      const isLastResponse = exchangeIndex === list.length - 1
+  const exchangeCards = displayExchanges.map((item, exchangeIndex, list) => {
+    const exchange = item.exchange
+    const isLastResponse = exchangeIndex === list.length - 1
+    let key: string
+    if (item.source === 'mini') {
+      key = `mini-${item.id}`
+    } else {
       const identity = exchange.request ?? exchange.responses[0] ?? exchange
-      let key = exchangeKeys.current.get(identity)
-      if (key === undefined) {
-        key = nextExchangeKey.current++
-        exchangeKeys.current.set(identity, key)
+      let serverKey = exchangeKeys.current.get(identity)
+      if (serverKey === undefined) {
+        serverKey = nextExchangeKey.current++
+        exchangeKeys.current.set(identity, serverKey)
       }
-      return (
-        <div key={key} data-zookeeper-exchange>
-          <ExchangeCard
-            {...exchange}
-            userAvatar={props.userAvatarSrc}
-            isLastResponse={isLastResponse}
-            attachmentFetches={props.attachmentFetches}
-            onFetchAttachment={props.onFetchAttachment}
-          />
-        </div>
-      )
+      key = `zookeeper-${serverKey}`
     }
-  )
+    return (
+      <div key={key} data-zookeeper-exchange>
+        <ExchangeCard
+          {...exchange}
+          userAvatar={props.userAvatarSrc}
+          isLastResponse={isLastResponse}
+          attachmentFetches={props.attachmentFetches}
+          onFetchAttachment={props.onFetchAttachment}
+        />
+      </div>
+    )
+  })
   const shouldShowWelcomeMessage = isNonNullable(props.welcomeMessage)
 
   return (
@@ -931,7 +1072,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                   onCheckBilling={props.onCheckBilling}
                   onOpenBilling={props.onOpenBilling}
                 />
-              ) : props.isLoading === false ? (
+              ) : !props.isLoading || localTurns.length > 0 ? (
                 <>
                   {shouldShowWelcomeMessage && (
                     <div
@@ -984,8 +1125,8 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                   {hasMessages ? (
                     <>
                       {exchangeCards}
-                      {lastExchange &&
-                      !isEndOfStream &&
+                      {lastServerExchange &&
+                      !serverIsEndOfStream &&
                       props.interruptedTurnAwaitingResume ? (
                         <div
                           className="m-4 flex flex-col gap-2 rounded-md border border-ml-green bg-ml-green/10 p-4 text-left dark:border-ml-green dark:bg-ml-green/10"
@@ -1016,8 +1157,8 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                             </>
                           )}
                         </div>
-                      ) : lastExchange &&
-                        !isEndOfStream &&
+                      ) : lastServerExchange &&
+                        !serverIsEndOfStream &&
                         props.isProcessing ? (
                         <div className="absolute z-10 bottom-0 h-[1px] bg-ml-green animate-shimmer w-full" />
                       ) : null}
@@ -1082,6 +1223,24 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               ))}
             </div>
           )}
+          {props.localPilotEnabled &&
+            (props.localKclReadiness?.status === 'ready' ||
+              props.localKclReadiness?.status === 'error') && (
+              <div
+                className="border-t b-4 px-4 py-2 text-xs text-3"
+                role="status"
+              >
+                {props.localKclReadiness.status === 'ready'
+                  ? 'Mini ready'
+                  : `Mini unavailable: ${props.localKclReadiness.reason}`}
+                {props.localKclReadiness.status === 'error' &&
+                  props.onRetryLocalModeling && (
+                    <button type="button" onClick={props.onRetryLocalModeling}>
+                      Retry mini
+                    </button>
+                  )}
+              </div>
+            )}
           {props.isLoadingAttachments ? (
             <div className="border-t b-4 px-4 py-2 bg-chalkboard-10 dark:bg-chalkboard-90 text-xs text-chalkboard-70 dark:text-chalkboard-30">
               Progressively loading attachments into context...
@@ -1094,9 +1253,14 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               hasPromptCompleted={props.hasPromptCompleted}
               needsReconnect={props.needsReconnect}
               onProcess={props.onProcess}
+              localPilotEnabled={props.localPilotEnabled}
+              localKclReadiness={props.localKclReadiness}
+              localKclActivity={props.localKclActivity}
+              hasLocalSelection={props.hasLocalSelection}
               initialMlCopilotMode={props.initialMlCopilotMode}
               onMlCopilotModeChange={props.onMlCopilotModeChange}
               onCancel={props.onCancel}
+              onCancelLocalModeling={props.onCancelLocalModeling}
               onMigrateKcl={props.onMigrateKcl}
               onRestoreMigration={props.onRestoreMigration}
               defaultPrompt={props.defaultPrompt}

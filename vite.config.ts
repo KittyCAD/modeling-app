@@ -104,6 +104,14 @@ export default defineConfig(({ command, mode }) => {
         },
         { find: '@rust', replacement: '/rust' },
         { find: '@e2e', replacement: '/e2e' },
+        ...(mode === 'development' || process.env.VERCEL_ENV === 'preview'
+          ? []
+          : [
+              {
+                find: /^@src\/lib\/localKclEdit$/,
+                replacement: '/src/lib/localKclEditDisabled.ts',
+              },
+            ]),
         { find: '@src', replacement: '/src' },
         { find: '@public', replacement: '/public' },
         { find: '@root', replacement: '/' },
