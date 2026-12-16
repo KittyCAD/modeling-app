@@ -38,6 +38,31 @@ const bodyCache = new Map<string, BodyMesh>()
 const maxSceneTriangles = 200_000
 const cacheLimit = 32 * 1024 * 1024
 let cacheBytes = 0
+let lastPreview:
+  | {
+      snapshot: Uint8Array
+      refinement: number
+      response: Extract<TessellationResponse, BodyMesh>
+    }
+  | undefined
+
+function sameBytes(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.byteLength !== b.byteLength) return false
+  let offset = 0
+  if (a.byteOffset % 4 === 0 && b.byteOffset % 4 === 0) {
+    const count = Math.floor(a.byteLength / 4)
+    const left = new Uint32Array(a.buffer, a.byteOffset, count)
+    const right = new Uint32Array(b.buffer, b.byteOffset, count)
+    for (let i = 0; i < count; i++) {
+      if (left[i] !== right[i]) return false
+    }
+    offset = count * 4
+  }
+  for (; offset < a.byteLength; offset++) {
+    if (a[offset] !== b[offset]) return false
+  }
+  return true
+}
 
 function cacheBody(key: string, mesh: BodyMesh) {
   const bytes =
@@ -52,7 +77,11 @@ function cacheBody(key: string, mesh: BodyMesh) {
   bodyCache.delete(key)
   bodyCache.set(key, mesh)
   cacheBytes += bytes
-  while (cacheBytes > cacheLimit) {
+  trimBodyCache(cacheLimit)
+}
+
+function trimBodyCache(limit: number) {
+  while (cacheBytes > limit) {
     const oldest = bodyCache.entries().next().value
     if (!oldest) break
     const [key, mesh] = oldest
@@ -90,6 +119,21 @@ async function drain() {
           })
           continue
         }
+        const binarySnapshot =
+          typeof request.snapshot !== 'string' &&
+          request.snapshot.buffer instanceof ArrayBuffer
+            ? request.snapshot
+            : undefined
+        if (
+          binarySnapshot &&
+          lastPreview &&
+          lastPreview.refinement === request.refinement &&
+          sameBytes(binarySnapshot, lastPreview.snapshot)
+        ) {
+          self.postMessage({ ...lastPreview.response, id: request.id })
+          continue
+        }
+        lastPreview = undefined
         const snapshot =
           typeof request.snapshot === 'string'
             ? request.snapshot
@@ -204,16 +248,33 @@ async function drain() {
             }
           }
         }
-        const response: TessellationResponse = {
+        const response = {
           id: request.id,
           positions,
           normals,
           faceCount,
           ...(bodyErrors.length > 0 ? { omittedBodies: bodyErrors } : {}),
         }
-        self.postMessage(response, {
-          transfer: [positions.buffer, normals.buffer],
-        })
+        const previewBytes =
+          (binarySnapshot?.byteLength ?? 0) +
+          positions.byteLength +
+          normals.byteLength
+        if (binarySnapshot && previewBytes <= cacheLimit) {
+          trimBodyCache(cacheLimit - previewBytes)
+          lastPreview = {
+            snapshot:
+              binarySnapshot.buffer.byteLength === binarySnapshot.byteLength
+                ? binarySnapshot
+                : binarySnapshot.slice(),
+            refinement: request.refinement,
+            response,
+          }
+          self.postMessage(response)
+        } else {
+          self.postMessage(response, {
+            transfer: [positions.buffer, normals.buffer],
+          })
+        }
       } catch (error) {
         const response: TessellationResponse = {
           id: request.id,

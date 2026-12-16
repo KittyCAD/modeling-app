@@ -715,6 +715,49 @@ fn tessellate_body(
     }
 }
 
+struct TrimTriangulation {
+    points: Vec<f64>,
+    holes: Vec<usize>,
+    indices: std::rc::Rc<[usize]>,
+}
+
+thread_local! {
+    // Copies of a part and coarse retries can reuse the same UV triangulation.
+    static RECENT_TRIMS: std::cell::RefCell<std::collections::VecDeque<TrimTriangulation>> =
+        const { std::cell::RefCell::new(std::collections::VecDeque::new()) };
+}
+
+fn triangulate_trim(points: &[Uv], holes: Vec<usize>) -> Result<std::rc::Rc<[usize]>, String> {
+    let flat: Vec<f64> = points.iter().flat_map(|point| *point).collect();
+    let triangulate =
+        |flat: &[f64], holes: &[usize]| earcutr::earcut(flat, holes, 2).map_err(|error| error.to_string());
+    if !(256..=4096).contains(&points.len()) || holes.len() < 2 {
+        return triangulate(&flat, &holes).map(Into::into);
+    }
+    RECENT_TRIMS.with(|cache| {
+        let mut cache = cache.borrow_mut();
+        if let Some(hit) = cache
+            .iter()
+            .position(|entry| entry.points == flat && entry.holes == holes)
+            .and_then(|index| cache.remove(index))
+        {
+            let indices = hit.indices.clone();
+            cache.push_front(hit);
+            return Ok(indices);
+        }
+        let indices: std::rc::Rc<[usize]> = triangulate(&flat, &holes)?.into();
+        if cache.len() == 16 {
+            cache.pop_back();
+        }
+        cache.push_front(TrimTriangulation {
+            points: flat,
+            holes,
+            indices: indices.clone(),
+        });
+        Ok(indices)
+    })
+}
+
 /// Triangulate UV trim polygons and sample their surface in double precision.
 /// Curved patches choose a bounded subdivision level from estimated chord error.
 #[cfg_attr(
@@ -787,8 +830,7 @@ fn tessellate_limited(
         if points.len() < 3 || points.len() > 100_000 {
             return Err("Invalid trim polygon size".into());
         }
-        let flat: Vec<f64> = points.iter().flat_map(|p| *p).collect();
-        let indices = earcutr::earcut(&flat, &holes, 2).map_err(|e| e.to_string())?;
+        let indices = triangulate_trim(&points, holes)?;
         let refinement = if smoothing_budget == 0 || surface.is_planar() {
             refinement
         } else {
