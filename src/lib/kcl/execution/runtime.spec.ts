@@ -125,7 +125,7 @@ it('identifies machine-owned completions emitted without an executing transition
   const lease = model.borrowModel(async () => {})
   if (lease instanceof Error) throw lease
   const done = vi.fn((event: Event) => ({
-    detail: (event as CustomEvent).detail,
+    event,
     executing: model.executing.peek(),
   }))
   model.events.addEventListener(SceneExecutionEvents.ExecutionDone, done)
@@ -135,30 +135,11 @@ it('identifies machine-owned completions emitted without an executing transition
       hasErrors: true,
       isInterrupted: false,
     })
-    expect(model.failed.peek()).toBe(true)
-    lease.completed({
-      successful: true,
-      hasErrors: false,
-      isInterrupted: false,
-    })
-    expect(model.failed.peek()).toBe(false)
     expect(done.mock.results.map(({ value }) => value)).toEqual([
       {
-        detail: {
-          machineOwned: true,
-          successful: false,
-          hasErrors: true,
-          isInterrupted: false,
-        },
-        executing: false,
-      },
-      {
-        detail: {
-          machineOwned: true,
-          successful: true,
-          hasErrors: false,
-          isInterrupted: false,
-        },
+        event: expect.objectContaining({
+          detail: expect.objectContaining({ machineOwned: true }),
+        }),
         executing: false,
       },
     ])

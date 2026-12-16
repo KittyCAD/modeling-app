@@ -95,7 +95,6 @@ type RendererInternals = {
   currentModel: Group | null
   executionPreviewModel: Object3D | null
   nextExecutionPreviewAt: number
-  pickingSuspendedForPreview: boolean
   nativePreviewBusy: boolean
   nativePreviewUnavailable: boolean
   nativePreviewNotice: HTMLDivElement | null
@@ -296,6 +295,22 @@ function stubPreviewWorker() {
     })
   )
   return worker
+}
+
+function previewWorkerResult(
+  worker: ReturnType<typeof stubPreviewWorker>,
+  faceCount = 1
+): MessageEvent<TessellationResponse> {
+  const request = worker.postMessage.mock.lastCall?.[0]
+  if (!request) throw new Error('No preview submitted to the worker')
+  return new MessageEvent<TessellationResponse>('message', {
+    data: {
+      id: request.id,
+      positions: new Float32Array(faceCount ? [0, 0, 0, 1, 0, 0, 0, 1, 0] : []),
+      normals: new Float32Array(faceCount ? [0, 0, 1, 0, 0, 1, 0, 0, 1] : []),
+      faceCount,
+    },
+  })
 }
 
 function nativeExportResponse() {
@@ -748,7 +763,7 @@ describe('local GLB loading', () => {
   it('merges the faces after the depth bias, without ever drawing them one by one', async () => {
     const f = fixture()
     f.done()
-    await vi.waitFor(() => expect(f.onModelLoadSettled).toHaveBeenCalled())
+    await f.renderer.modelLoadSettled
     const model = f.state.currentModel
     const face = model?.children[0]
     if (!model || !(face instanceof Mesh)) {
@@ -776,7 +791,8 @@ describe('local GLB loading', () => {
   it("isn't settled while an execution runs", async () => {
     const f = fixture()
     f.done()
-    await vi.waitFor(() => expect(f.renderer.isModelSettled).toBe(true))
+    await f.renderer.modelLoadSettled
+    expect(f.renderer.isModelSettled).toBe(true)
     f.manager.isExecutingSignal.value = true
     expect(f.renderer.isModelSettled).toBe(false)
     f.done(true, false)
@@ -790,8 +806,9 @@ describe('local GLB loading', () => {
     })
     const f = fixture()
     f.done()
-    await vi.waitFor(() => expect(f.state.drawnFaces).not.toBeNull())
+    await f.renderer.modelLoadSettled
     expect(f.gpu.scene.children).not.toContain(f.state.currentModel)
+    expect(f.state.drawnFaces).not.toBeNull()
     expect(reportRejection).toHaveBeenCalledWith(new Error('Depth bias failed'))
     f.renderer.dispose()
   })
@@ -825,7 +842,8 @@ describe('local GLB loading', () => {
       f.manager.isExecutingSignal.value = true
       expect(f.manager.rustContext.export).not.toHaveBeenCalled()
       f.done()
-      await vi.waitFor(() => expect(f.state.currentModel).not.toBeNull())
+      await f.renderer.modelLoadSettled
+      expect(f.manager.engineCommandManager.sendCommand).not.toHaveBeenCalled()
       expect(f.manager.rustContext.export).toHaveBeenCalledExactlyOnceWith(
         {
           type: 'gltf',
@@ -861,9 +879,8 @@ describe('local GLB loading', () => {
       await vi.waitFor(() => expect(resetCameraPosition).toHaveBeenCalledOnce())
       expect(f.onModelLoadSettled).not.toHaveBeenCalled()
       framing.resolve(undefined)
-      await vi.waitFor(() =>
-        expect(f.onModelLoadSettled).toHaveBeenCalledExactlyOnceWith(true)
-      )
+      await f.renderer.modelLoadSettled
+      expect(f.onModelLoadSettled).toHaveBeenCalledExactlyOnceWith(true)
     } finally {
       framing.resolve(undefined)
       f.renderer.dispose()
@@ -878,18 +895,16 @@ describe('local GLB loading', () => {
     const camera = new PerspectiveCamera(45, 1, 0.1, 10000)
     const first = fixture(camera, claimInitialCameraFrame)
     first.done()
-    await vi.waitFor(() =>
-      expect(first.renderer.isLoadedSceneCurrent()).toBe(true)
-    )
+    await first.renderer.modelLoadSettled
+    expect(first.renderer.isLoadedSceneCurrent()).toBe(true)
     expect(resetCameraPosition).toHaveBeenCalledOnce()
     first.renderer.dispose()
 
     const reattached = fixture(camera, claimInitialCameraFrame)
     camera.position.set(10, 20, 30)
     reattached.done()
-    await vi.waitFor(() =>
-      expect(reattached.renderer.isLoadedSceneCurrent()).toBe(true)
-    )
+    await reattached.renderer.modelLoadSettled
+    expect(reattached.renderer.isLoadedSceneCurrent()).toBe(true)
     expect(resetCameraPosition).toHaveBeenCalledOnce()
     expect(camera.position.toArray()).toEqual([10, 20, 30])
     reattached.renderer.resetCameraAfterModelLoad()
@@ -911,9 +926,7 @@ describe('local GLB loading', () => {
       expect(claimInitialCameraFrame).not.toHaveBeenCalled()
       f.manager.isExecutingSignal.value = true
       f.done()
-      await vi.waitFor(() =>
-        expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
-      )
+      await f.renderer.modelLoadSettled
       expect(resetCameraPosition).toHaveBeenCalledOnce()
       expect(claimInitialCameraFrame).toHaveBeenCalledOnce()
 
@@ -923,17 +936,13 @@ describe('local GLB loading', () => {
       expect(resetCameraPosition).toHaveBeenCalledOnce()
       f.manager.isExecutingSignal.value = true
       f.done()
-      await vi.waitFor(() =>
-        expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
-      )
+      await f.renderer.modelLoadSettled
       expect(resetCameraPosition).toHaveBeenCalledTimes(2)
       expect(claimInitialCameraFrame).toHaveBeenCalledOnce()
 
       f.manager.isExecutingSignal.value = true
       f.done()
-      await vi.waitFor(() =>
-        expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
-      )
+      await f.renderer.modelLoadSettled
       expect(resetCameraPosition).toHaveBeenCalledTimes(2)
     } finally {
       f.renderer.dispose()
@@ -944,7 +953,7 @@ describe('local GLB loading', () => {
     const f = fixture()
     f.gpu.planeRenderer.updateDefaultPlanes(f.manager.rustContext.defaultPlanes)
     f.done()
-    await vi.waitFor(() => expect(f.renderer.isLoadedSceneCurrent()).toBe(true))
+    await f.renderer.modelLoadSettled
     const model = f.state.currentModel
     if (!model) throw new Error('Missing model')
     model.scale.setScalar(0.001)
@@ -1006,112 +1015,51 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
-  it('captures geometry changes in a mixed batch but ignores selection commands', async () => {
-    const worker = stubPreviewWorker()
-    const f = fixture()
-    f.manager.isExecutingSignal.value = true
-    f.state.nextExecutionPreviewAt = 0
-    f.manager.engineCommandManager.sendCommand.mockResolvedValue(
-      nativeExportResponse()
-    )
-    const selection: EngineCommand = {
-      type: 'modeling_cmd_req',
-      cmd_id: 'select',
-      cmd: { type: 'select_clear' },
-    }
-    await f.state.captureExecutionPreview(selection)
-    expect(f.manager.engineCommandManager.sendCommand).not.toHaveBeenCalled()
-    await f.state.captureExecutionPreview({
+  it.each([
+    {
       type: 'modeling_cmd_batch_req',
       batch_id: 'mixed',
       requests: [
-        { cmd_id: selection.cmd_id, cmd: selection.cmd },
+        { cmd_id: 'select', cmd: { type: 'select_clear' } },
         { cmd_id: previewCheckpoint.cmd_id, cmd: previewCheckpoint.cmd },
       ],
       responses: true,
-    })
-    expect(f.manager.engineCommandManager.sendCommand).toHaveBeenCalledOnce()
-    expect(worker.postMessage).toHaveBeenCalledOnce()
-    f.renderer.dispose()
-  })
-
-  it('requests a preview after moving an existing body', async () => {
-    const worker = stubPreviewWorker()
-    const f = fixture()
-    try {
-      f.manager.isExecutingSignal.value = true
-      f.state.nextExecutionPreviewAt = 0
-      f.manager.engineCommandManager.sendCommand.mockResolvedValue(
-        nativeExportResponse()
-      )
-      await f.state.captureExecutionPreview({
-        type: 'modeling_cmd_req',
-        cmd_id: 'move',
-        cmd: {
-          type: 'set_object_transform',
-          object_id: 'body',
-          transforms: [
-            { translate: { property: { x: 5, y: 0, z: 0 }, set: true } },
-          ],
-        },
-      })
-      expect(worker.postMessage).toHaveBeenCalledOnce()
-    } finally {
-      f.renderer.dispose()
+    },
+    {
+      type: 'modeling_cmd_req',
+      cmd_id: 'move',
+      cmd: {
+        type: 'set_object_transform',
+        object_id: 'body',
+        transforms: [
+          { translate: { property: { x: 5, y: 0, z: 0 }, set: true } },
+        ],
+      },
+    },
+  ] satisfies EngineCommand[])(
+    'captures geometry changes for $type and skips selection-only commands',
+    async (command) => {
+      const worker = stubPreviewWorker()
+      const f = fixture()
+      try {
+        f.manager.isExecutingSignal.value = true
+        f.state.nextExecutionPreviewAt = 0
+        const send = f.manager.engineCommandManager.sendCommand
+        send.mockResolvedValue(nativeExportResponse())
+        await f.state.captureExecutionPreview({
+          type: 'modeling_cmd_req',
+          cmd_id: 'select',
+          cmd: { type: 'select_clear' },
+        })
+        expect(send).not.toHaveBeenCalled()
+        await f.state.captureExecutionPreview(command)
+        expect(send).toHaveBeenCalledOnce()
+        expect(worker.postMessage).toHaveBeenCalledOnce()
+      } finally {
+        f.renderer.dispose()
+      }
     }
-  })
-
-  it('preserves a useful preview when later meshes are empty until final GLB loads', async () => {
-    const worker = stubPreviewWorker()
-    const f = fixture()
-    f.manager.isExecutingSignal.value = true
-    f.manager.engineCommandManager.sendCommand.mockResolvedValue(
-      nativeExportResponse()
-    )
-    const finalExport = Promise.withResolvers<ModelingAppFile[]>()
-    f.manager.rustContext.export.mockReturnValue(finalExport.promise)
-    const complete = (empty: boolean) =>
-      worker.onmessage?.({
-        data: {
-          id: worker.postMessage.mock.lastCall?.[0].id,
-          positions: empty
-            ? new Float32Array()
-            : new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
-          normals: new Float32Array(empty ? 0 : 9),
-          faceCount: empty ? 0 : 1,
-        },
-      } as MessageEvent<TessellationResponse>)
-    f.state.nextExecutionPreviewAt = 0
-    await f.state.captureExecutionPreview(previewCheckpoint)
-    complete(false)
-    const preview = f.state.executionPreviewModel
-    expect(preview).not.toBeNull()
-    f.state.nextExecutionPreviewAt = 0
-    await f.state.captureExecutionPreview(previewCheckpoint)
-    complete(true)
-    expect(f.state.executionPreviewModel).toBe(preview)
-    expect(f.state.nativePreviewBusy).toBe(false)
-    f.done()
-    expect(worker.postMessage).toHaveBeenCalledTimes(2)
-    expect(f.manager.engineCommandManager.sendCommand).toHaveBeenCalledTimes(2)
-    expect(f.state.executionPreviewModel).toBe(preview)
-    expect(f.onModelLoadSettled).not.toHaveBeenCalled()
-    finalExport.resolve([triangleGlb()])
-    await vi.waitFor(() => expect(f.renderer.isLoadedSceneCurrent()).toBe(true))
-    expect(f.state.executionPreviewModel).toBeNull()
-    expect(f.onModelLoadSettled).toHaveBeenCalledOnce()
-    f.renderer.dispose()
-  })
-
-  it('requests only the GLB when a run ends before any preview has started', async () => {
-    const f = fixture()
-    f.done()
-    expect(f.manager.engineCommandManager.sendCommand).not.toHaveBeenCalled()
-    expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
-    await f.renderer.modelLoadSettled
-    expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
-    f.renderer.dispose()
-  })
+  )
 
   it('ignores a preview reply while the installed GLB is framing', async () => {
     const worker = stubPreviewWorker()
@@ -1154,14 +1102,7 @@ describe('local GLB loading', () => {
     f.done()
     expect(worker.postMessage).toHaveBeenCalledOnce()
     expect(f.manager.engineCommandManager.sendCommand).toHaveBeenCalledOnce()
-    const result = {
-      data: {
-        id: worker.postMessage.mock.calls[0][0].id,
-        positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
-        normals: new Float32Array(9),
-        faceCount: 1,
-      },
-    } as MessageEvent<TessellationResponse>
+    const result = previewWorkerResult(worker)
     f.manager.sceneInfra.camControls.isDragging = true
     const onmessage = worker.onmessage
     if (!onmessage) throw new Error('Missing worker callback')
@@ -1175,7 +1116,7 @@ describe('local GLB loading', () => {
     expect(f.onModelLoadSettled).not.toHaveBeenCalled()
     expect(f.renderer.isLoadedSceneCurrent()).toBe(false)
     finalExport.resolve([triangleGlb()])
-    await vi.waitFor(() => expect(f.state.currentModel).not.toBeNull())
+    await f.renderer.modelLoadSettled
     expect(f.state.executionPreviewModel).toBeNull()
     expect(f.state.nativePreviewNotice).toBeNull()
     expect(resetCameraPosition).toHaveBeenCalledExactlyOnceWith({
@@ -1188,27 +1129,34 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
-  it('retains an explicitly labelled native preview when final export fails, without making it selectable', async () => {
-    vi.stubGlobal(
-      'Worker',
-      vi.fn(() => ({ terminate: vi.fn() }))
-    )
-    const f = fixture()
+  it('keeps a preview visible and blocks picking after final export fails until recovery', async () => {
+    const f = planeFixture()
     vi.spyOn(console, 'error').mockImplementation(() => {})
-    const preview = new Group()
-    f.state.executionPreviewModel = preview
-    f.gpu.scene.add(preview)
-    f.manager.rustContext.export.mockResolvedValueOnce(undefined)
-    f.done()
-    await vi.waitFor(() => expect(f.state.nativePreviewNotice).not.toBeNull())
-    expect(f.state.executionPreviewModel).toBe(preview)
-    expect(f.state.nativePreviewNotice?.textContent).toContain('Preview only')
-    expect(f.renderer.isLoadedSceneCurrent()).toBe(false)
-    expect(f.onModelLoadSettled).toHaveBeenCalledWith(undefined)
-    f.manager.isExecutingSignal.value = true
-    expect(f.state.nativePreviewNotice).toBeNull()
-    expect(f.state.executionPreviewModel).toBeNull()
-    f.renderer.dispose()
+    try {
+      const preview = new Group()
+      f.state.executionPreviewModel = preview
+      f.gpu.scene.add(preview)
+      f.manager.rustContext.export.mockResolvedValueOnce(undefined)
+      f.done()
+      await f.renderer.modelLoadSettled
+      expect(f.state.executionPreviewModel).toBe(preview)
+      expect(f.state.nativePreviewNotice?.textContent).toContain('Preview only')
+      expect(f.renderer.isLoadedSceneCurrent()).toBe(false)
+      expect(f.onModelLoadSettled).toHaveBeenCalledWith(undefined)
+      f.renderer.setPickingEnabled(true)
+      expect(await f.pick(true)).toEqual({})
+      expect(f.picker.pick).not.toHaveBeenCalled()
+
+      f.manager.isExecutingSignal.value = true
+      expect(f.state.nativePreviewNotice).toBeNull()
+      expect(f.state.executionPreviewModel).toBeNull()
+      f.done()
+      await f.renderer.modelLoadSettled
+      expect(await f.pick(true)).not.toEqual({})
+      expect(f.picker.pick).toHaveBeenCalledOnce()
+    } finally {
+      f.renderer.dispose()
+    }
   })
 
   it('coalesces deferred native checkpoints and cancels them on disposal', async () => {
@@ -1283,7 +1231,7 @@ describe('local GLB loading', () => {
     expect(worker.postMessage).not.toHaveBeenCalled()
 
     f.done()
-    await vi.waitFor(() => expect(f.renderer.isLoadedSceneCurrent()).toBe(true))
+    await f.renderer.modelLoadSettled
     expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
     expect(send).toHaveBeenCalledOnce()
 
@@ -1303,18 +1251,11 @@ describe('local GLB loading', () => {
         .executionBatchPreview
     ).toBe(f.state.captureExecutionPreview)
     f.manager.isExecutingSignal.value = true
-    const snapshot = new TextEncoder().encode('{"version":1,"bodies":[]}')
-    f.manager.engineCommandManager.sendCommand.mockResolvedValue([
-      {
-        success: true,
-        resp: {
-          type: 'export',
-          data: {
-            files: [{ name: 'output.3dm', contents: Array.from(snapshot) }],
-          },
-        },
-      },
-    ])
+    f.manager.engineCommandManager.sendCommand.mockResolvedValue(
+      nativeExportResponse()
+    )
+    const disposals: ReturnType<typeof vi.spyOn>[] = []
+    let result: MessageEvent<TessellationResponse> | undefined
     for (let i = 0; i < 3; i++) {
       f.state.nextExecutionPreviewAt = 0
       await f.state.captureExecutionPreview(previewCheckpoint)
@@ -1324,16 +1265,15 @@ describe('local GLB loading', () => {
         expect(worker.postMessage).toHaveBeenCalledTimes(1)
       }
       const previous = f.state.executionPreviewModel
-      worker.onmessage?.({
-        data: {
-          id: worker.postMessage.mock.calls[i][0].id,
-          positions: new Float32Array([i, 0, 0, i + 1, 0, 0, i, 1, 0]),
-          normals: new Float32Array(9),
-          faceCount: 1,
-        },
-      } as MessageEvent<TessellationResponse>)
-      expect(f.state.executionPreviewModel).not.toBeNull()
-      expect(f.state.executionPreviewModel).not.toBe(previous)
+      result = previewWorkerResult(worker)
+      worker.onmessage?.(result)
+      const mesh = f.state.executionPreviewModel
+      expect(mesh).not.toBe(previous)
+      if (!(mesh instanceof Mesh)) throw new Error('Missing preview mesh')
+      disposals.push(vi.spyOn(mesh.geometry, 'dispose'))
+      disposals.push(
+        vi.spyOn(mesh.material as MeshStandardNodeMaterial, 'dispose')
+      )
     }
     expect(worker.postMessage).toHaveBeenCalledTimes(3)
     expect(
@@ -1344,21 +1284,14 @@ describe('local GLB loading', () => {
       max_bytes: 32 * 1024 * 1024,
       request_id: expect.any(String),
     })
-    const id = worker.postMessage.mock.calls[2][0].id as number
     const onmessage = worker.onmessage
-    if (!onmessage) throw new Error('Missing worker callback')
+    if (!onmessage || !result) throw new Error('Missing worker result')
     f.manager.isExecutingSignal.value = false
     f.manager.isExecutingSignal.value = true
-    onmessage({
-      data: {
-        id,
-        positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
-        normals: new Float32Array(9),
-        faceCount: 1,
-      },
-    } as MessageEvent<TessellationResponse>)
+    onmessage(result)
     expect(f.state.executionPreviewModel).toBeNull()
     f.renderer.dispose()
+    for (const dispose of disposals) expect(dispose).toHaveBeenCalledOnce()
     expect(worker.terminate).toHaveBeenCalledOnce()
   })
 
@@ -1416,23 +1349,13 @@ describe('local GLB loading', () => {
     expect(vi.getTimerCount()).toBe(0)
   })
 
-  it('does not let an old capture release the next execution capture', async () => {
+  it('discards an old capture without releasing the next execution capture', async () => {
+    const worker = stubPreviewWorker()
     const f = fixture()
-    let finishOld!: (response: unknown[]) => void
-    let finishNew!: (response: unknown[]) => void
-    f.manager.engineCommandManager.sendCommand
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            finishOld = resolve
-          })
-      )
-      .mockImplementationOnce(
-        () =>
-          new Promise((resolve) => {
-            finishNew = resolve
-          })
-      )
+    const old = Promise.withResolvers<unknown[]>()
+    const current = Promise.withResolvers<unknown[]>()
+    const send = f.manager.engineCommandManager.sendCommand
+    send.mockReturnValueOnce(old.promise).mockReturnValueOnce(current.promise)
     f.manager.isExecutingSignal.value = true
     f.state.nextExecutionPreviewAt = 0
     const oldCapture = f.state.captureExecutionPreview(previewCheckpoint)
@@ -1440,12 +1363,14 @@ describe('local GLB loading', () => {
     f.manager.isExecutingSignal.value = true
     f.state.nextExecutionPreviewAt = 0
     const newCapture = f.state.captureExecutionPreview(previewCheckpoint)
-    finishOld([{}])
+    old.resolve(nativeExportResponse())
     await oldCapture
+    expect(worker.postMessage).not.toHaveBeenCalled()
     await f.state.captureExecutionPreview(previewCheckpoint)
-    expect(f.manager.engineCommandManager.sendCommand).toHaveBeenCalledTimes(2)
-    finishNew([{}])
+    expect(send).toHaveBeenCalledTimes(2)
+    current.resolve(nativeExportResponse())
     await newCapture
+    expect(worker.postMessage).toHaveBeenCalledOnce()
     f.renderer.dispose()
   })
 
@@ -1460,64 +1385,31 @@ describe('local GLB loading', () => {
       }
       vi.stubGlobal(
         'Worker',
-        vi.fn(() => {
+        vi.fn(function () {
           if (failure === 'constructor') throw new Error('Cannot start worker')
           return worker
         })
       )
       const f = fixture()
       f.manager.isExecutingSignal.value = true
-      f.manager.engineCommandManager.sendCommand.mockResolvedValue([
-        {
-          resp: {
-            type: 'export',
-            data: {
-              files: [{ name: 'output.3dm', contents: [123, 125] }],
-            },
-          },
-        },
-      ])
+      f.manager.engineCommandManager.sendCommand.mockResolvedValue(
+        nativeExportResponse()
+      )
       f.state.nextExecutionPreviewAt = 0
       await expect(
         f.state.captureExecutionPreview(previewCheckpoint)
       ).resolves.toBeUndefined()
+      expect(worker.postMessage).toHaveBeenCalledTimes(
+        failure === 'postMessage' ? 1 : 0
+      )
       expect(f.state.nativePreviewBusy).toBe(false)
       f.done()
-      await vi.waitFor(() => expect(f.state.currentModel).not.toBeNull())
+      await f.renderer.modelLoadSettled
+      expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
       expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
       f.renderer.dispose()
     }
   )
-
-  it('releases geometry and materials once across repeated previews', () => {
-    const worker = stubPreviewWorker()
-    const f = fixture()
-    f.manager.isExecutingSignal.value = true
-    const internals = f.renderer as unknown as {
-      submitNativePreview(snapshot: string, version: number): void
-      executionVersion: number
-    }
-    const disposals: ReturnType<typeof vi.spyOn>[] = []
-    for (let i = 0; i < 3; i++) {
-      internals.submitNativePreview('{}', internals.executionVersion)
-      worker.onmessage?.({
-        data: {
-          id: worker.postMessage.mock.lastCall?.[0].id,
-          positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
-          normals: new Float32Array([0, 0, 1, 0, 0, 1, 0, 0, 1]),
-          faceCount: 1,
-        },
-      } as MessageEvent<TessellationResponse>)
-      const model = f.state.executionPreviewModel as Mesh
-      disposals.push(vi.spyOn(model.geometry, 'dispose'))
-      disposals.push(
-        vi.spyOn(model.material as MeshStandardNodeMaterial, 'dispose')
-      )
-    }
-    f.renderer.dispose()
-    for (const dispose of disposals) expect(dispose).toHaveBeenCalledOnce()
-    expect(worker.terminate).toHaveBeenCalledOnce()
-  })
 
   it('fits orthographic depth to a preview extending past the committed model', async () => {
     const f = fixture()
@@ -1535,7 +1427,7 @@ describe('local GLB loading', () => {
     const worker = stubPreviewWorker()
     const f = fixture()
     f.done()
-    await vi.waitFor(() => expect(f.state.currentModel).not.toBeNull())
+    await f.renderer.modelLoadSettled
     const committed = f.state.currentModel
     f.onModelLoadSettled.mockClear()
     f.manager.isExecutingSignal.value = true
@@ -1544,18 +1436,17 @@ describe('local GLB loading', () => {
       nativeExportResponse()
     )
     await f.state.captureExecutionPreview(previewCheckpoint)
-    worker.onmessage?.({
-      data: {
-        id: worker.postMessage.mock.lastCall?.[0].id,
-        positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
-        normals: new Float32Array(9),
-        faceCount: 1,
-      },
-    } as MessageEvent<TessellationResponse>)
+    worker.onmessage?.(previewWorkerResult(worker))
     const preview = f.state.executionPreviewModel
     expect(preview).not.toBeNull()
     expect(f.state.currentModel).toBe(committed)
     expect(committed?.visible).toBe(false)
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    worker.onmessage?.(previewWorkerResult(worker, 0))
+    expect(worker.postMessage).toHaveBeenCalledTimes(2)
+    expect(f.state.executionPreviewModel).toBe(preview)
+    expect(f.state.nativePreviewBusy).toBe(false)
     expect(f.gpu.mbdRenderer.setVisible).toHaveBeenLastCalledWith(false)
     const camera = new PerspectiveCamera()
     f.state.camera = camera
@@ -1568,7 +1459,7 @@ describe('local GLB loading', () => {
     expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
     f.done()
     expect(f.state.executionPreviewModel).toBe(preview)
-    await vi.waitFor(() => expect(f.state.executionPreviewModel).toBeNull())
+    await f.renderer.modelLoadSettled
     expect(f.state.currentModel).not.toBe(committed)
     expect(f.gpu.mbdRenderer.setVisible).toHaveBeenLastCalledWith(true)
     f.state.render({ width: 300, height: 150 })
@@ -1580,26 +1471,10 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
-  it('discards a preview response from an older execution', async () => {
-    const f = fixture()
-    const response = Promise.withResolvers<unknown>()
-    f.manager.engineCommandManager.sendCommand.mockReturnValue(response.promise)
-    f.manager.isExecutingSignal.value = true
-    f.state.nextExecutionPreviewAt = 0
-    const capture = f.state.captureExecutionPreview(previewCheckpoint)
-    f.manager.isExecutingSignal.value = false
-    f.manager.isExecutingSignal.value = true
-    response.resolve(nativeExportResponse())
-    await capture
-    expect(f.state.executionPreviewModel).toBeNull()
-    expect(f.state.currentModel).toBeNull()
-    f.renderer.dispose()
-  })
-
   it('keeps the loaded model when an execution leaves the scene unchanged', async () => {
     const f = fixture()
     f.done()
-    await vi.waitFor(() => expect(f.state.currentModel).not.toBeNull())
+    await f.renderer.modelLoadSettled
     const model = f.state.currentModel
     f.onModelLoadSettled.mockClear()
 
@@ -1626,7 +1501,7 @@ describe('local GLB loading', () => {
     expect(f.state.currentModel).toBeNull()
     expect(f.onModelLoadSettled).not.toHaveBeenCalled()
     f.done()
-    await vi.waitFor(() => expect(f.state.currentModel).not.toBeNull())
+    await f.renderer.modelLoadSettled
     expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
     f.renderer.dispose()
   })
@@ -1639,7 +1514,7 @@ describe('local GLB loading', () => {
       if (!referencePlane) throw new Error('Missing reference plane')
       f.gpu.scene.add(referencePlane)
       f.done()
-      await vi.waitFor(() => expect(f.state.currentModel).not.toBeNull())
+      await f.renderer.modelLoadSettled
       const mesh = f.state.currentModel?.children[0]
       if (!(mesh instanceof Mesh)) throw new Error('Missing mesh')
       const disposeGeometry = vi.spyOn(mesh.geometry, 'dispose')
@@ -1658,7 +1533,8 @@ describe('local GLB loading', () => {
       }
       f.manager.isExecutingSignal.value = true
       f.done()
-      await vi.waitFor(() => expect(errorLog).toHaveBeenCalledOnce())
+      await f.renderer.modelLoadSettled
+      expect(errorLog).toHaveBeenCalledOnce()
 
       expect(f.state.currentModel).toBeNull()
       expect(disposeGeometry).toHaveBeenCalledOnce()
@@ -1683,8 +1559,8 @@ describe('local GLB loading', () => {
     }
   )
 
-  it('keeps the failed run preview unselectable and clears it on a file switch', () => {
-    const f = fixture()
+  it('blocks picking on a failed run and clears the preview and offset planes on file switch', async () => {
+    const f = planeFixture()
     f.manager.isExecutingSignal.value = true
     const preview = new Mesh(new BoxGeometry())
     f.state.executionPreviewModel = preview
@@ -1694,16 +1570,18 @@ describe('local GLB loading', () => {
     expect(f.state.nativePreviewNotice?.textContent).toBe(
       'Build failed · partial preview'
     )
-    expect(f.state.pickingSuspendedForPreview).toBe(true)
     f.renderer.setPickingEnabled(true)
-    expect(f.state.pickingSuspendedForPreview).toBe(true)
+    expect(await f.pick(true)).toEqual({})
+    expect(f.picker.pick).not.toHaveBeenCalled()
     expect(f.manager.rustContext.export).not.toHaveBeenCalled()
+    expect(f.gpu.planeRenderer.planes.has('offset')).toBe(true)
     f.manager.path = '/another-file.kcl'
     f.manager.dispatchEvent(new CustomEvent('file-changed'))
     expect(f.state.executionPreviewModel).toBeNull()
-    expect(f.state.currentModel).toBeNull()
     expect(f.state.nativePreviewNotice).toBeNull()
     f.manager.diagnosticsSignal.value = [{ severity: 'error' }]
+    expect(f.gpu.planeRenderer.planes.has('offset')).toBe(false)
+    expect(f.gpu.planeRenderer.planes.has('plane-xy')).toBe(true)
     expect(f.state.nativePreviewNotice?.textContent).toBe(
       'Build failed · no preview available'
     )
@@ -1711,18 +1589,18 @@ describe('local GLB loading', () => {
   })
 
   it('does not install an in-flight final model after a same-file parse error', async () => {
-    const f = fixture()
+    const f = planeFixture()
     const exported = Promise.withResolvers<ModelingAppFile[]>()
     f.manager.rustContext.export.mockReturnValue(exported.promise)
     const refresh = (
       f.renderer as unknown as { refreshModel(): Promise<void> }
     ).refreshModel()
     f.manager.diagnosticsSignal.value = [{ severity: 'error' }]
-    expect(f.state.pickingSuspendedForPreview).toBe(true)
     exported.resolve([triangleGlb()])
     await refresh
     expect(f.state.currentModel).toBeNull()
-    expect(f.state.pickingSuspendedForPreview).toBe(true)
+    expect(await f.pick(true)).toEqual({})
+    expect(f.picker.pick).not.toHaveBeenCalled()
     expect(f.state.nativePreviewNotice?.textContent).toContain('Build failed')
     f.renderer.dispose()
   })
@@ -1730,7 +1608,7 @@ describe('local GLB loading', () => {
   it('retains the same-file model on a parse error, but not when identical text belongs to another file', async () => {
     const f = fixture()
     f.done()
-    await vi.waitFor(() => expect(f.state.currentModel).not.toBeNull())
+    await f.renderer.modelLoadSettled
     const previous = f.state.currentModel
     f.manager.diagnosticsSignal.value = [{ severity: 'error' }]
     expect(f.state.currentModel).toBe(previous)
@@ -1744,9 +1622,9 @@ describe('local GLB loading', () => {
   })
 
   it('restores picking after undoing a parse error to a cached model', async () => {
-    const f = fixture()
+    const f = planeFixture()
     f.done()
-    await vi.waitFor(() => expect(f.state.currentModel).not.toBeNull())
+    await f.renderer.modelLoadSettled
     const previous = f.state.currentModel
     const { integerIdPicker: picker, selectionHighlightRenderer: highlights } =
       f.gpu
@@ -1764,14 +1642,15 @@ describe('local GLB loading', () => {
 
     expect(f.state.currentModel).toBe(previous)
     expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
-    expect(f.state.pickingSuspendedForPreview).toBe(false)
+    expect(await f.pick(true)).not.toEqual({})
+    expect(picker.pick).toHaveBeenCalledOnce()
     expect(picker.setTargets).toHaveBeenCalledOnce()
     expect(highlights.setTargets).toHaveBeenCalledOnce()
     f.renderer.dispose()
   })
 
   it('loads a successful machine-owned execution after failure without a busy signal', async () => {
-    const f = fixture()
+    const f = planeFixture()
     const complete = (successful: boolean) => {
       f.manager.engineSceneGenerationSignal.value += 1
       f.manager.dispatchEvent(
@@ -1788,33 +1667,16 @@ describe('local GLB loading', () => {
 
     try {
       complete(false)
-      expect(f.state.pickingSuspendedForPreview).toBe(true)
+      expect(await f.pick(true)).toEqual({})
+      expect(f.picker.pick).not.toHaveBeenCalled()
       complete(true)
       await f.renderer.modelLoadSettled
       expect(f.state.currentModel).not.toBeNull()
       expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
-      expect(f.state.pickingSuspendedForPreview).toBe(false)
+      expect(await f.pick(true)).not.toEqual({})
+      expect(f.picker.pick).toHaveBeenCalledOnce()
       expect(f.state.nativePreviewNotice).toBeNull()
       expect(f.onModelLoadSettled).toHaveBeenLastCalledWith(true)
-    } finally {
-      f.renderer.dispose()
-    }
-  })
-
-  it('clears offset planes on switching to a file that cannot execute', () => {
-    const f = fixture()
-    const { planeRenderer } = f.gpu
-    planeRenderer.updateDefaultPlanes(f.manager.rustContext.defaultPlanes)
-    const offset = offsetPlane()
-    planeRenderer.updateOffsetPlanes(new Map([[offset.id, offset]]))
-    expect(planeRenderer.planes.has(offset.id)).toBe(true)
-
-    try {
-      f.manager.path = '/invalid.kcl'
-      f.manager.dispatchEvent(new CustomEvent('file-changed'))
-      f.manager.diagnosticsSignal.value = [{ severity: 'error' }]
-      expect(planeRenderer.planes.has(offset.id)).toBe(false)
-      expect(planeRenderer.planes.has('plane-xy')).toBe(true)
     } finally {
       f.renderer.dispose()
     }
@@ -1907,29 +1769,16 @@ describe('local GLB loading', () => {
     await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalledOnce())
     const onmessage = worker.onmessage
     if (!onmessage) throw new Error('Missing worker callback')
-    onmessage({
-      data: {
-        id: worker.postMessage.mock.calls[0][0].id,
-        positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
-        normals: new Float32Array(9),
-        faceCount: 1,
-      },
-    } as MessageEvent<TessellationResponse>)
+    const result = previewWorkerResult(worker)
+    onmessage(result)
     expect(f.state.executionPreviewModel).not.toBeNull()
     expect(f.state.nativePreviewNotice?.textContent).toBe(
       'Build failed · partial preview'
     )
-    expect(f.state.pickingSuspendedForPreview).toBe(true)
     expect(f.manager.rustContext.export).not.toHaveBeenCalled()
     f.manager.path = '/other.kcl'
     f.manager.dispatchEvent(new CustomEvent('file-changed'))
-    onmessage({
-      data: {
-        id: worker.postMessage.mock.calls[0][0].id,
-        positions: new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]),
-        normals: new Float32Array(9),
-      },
-    } as MessageEvent<TessellationResponse>)
+    onmessage(result)
     expect(f.state.executionPreviewModel).toBeNull()
     f.renderer.dispose()
   })
@@ -1943,7 +1792,8 @@ describe('local GLB loading', () => {
     f.manager.rustContext.export.mockResolvedValueOnce(undefined)
     f.manager.isExecutingSignal.value = true
     f.done()
-    await vi.waitFor(() => expect(errorLog).toHaveBeenCalledOnce())
+    await f.renderer.modelLoadSettled
+    expect(errorLog).toHaveBeenCalledOnce()
     expect(f.manager.rustContext.export).toHaveBeenCalledOnce()
     expect(f.onModelLoadSettled).toHaveBeenCalledTimes(2)
     f.renderer.dispose()
