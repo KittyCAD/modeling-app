@@ -3,17 +3,15 @@ import { createProjectOperations } from '@src/lib/projectSession/projectOperatio
 import { createFileOperationsScheduler } from '@src/lib/fileSystem/scheduler'
 import { createMemoryFileSystem } from '@src/lib/fs-zds/memory'
 import noopfs from '@src/lib/fs-zds/noopfs'
+import { modelFiles } from '@src/lib/modelImport'
 import { readProjectsFromProjectDirectory } from '@src/lib/projectLibraries/directoryScanner'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import type { Project } from '@src/lib/project'
+import { readProjectMetadataFromToml } from '@src/lib/projectTomlMetadata'
 import fc from 'fast-check'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 vi.mock('@src/lib/fs-zds', () => ({ default: posix }))
-// File-edit tests leave project-title policy to its own tests.
-vi.mock('@src/lib/desktop', () => ({
-  ensureProjectTomlTitle: vi.fn(async () => {}),
-}))
 vi.mock('@src/lib/projectLibraries/directoryScanner', () => ({
   readProjectsFromProjectDirectory: vi.fn(),
 }))
@@ -241,6 +239,44 @@ describe('project file operations on MemoryFS', () => {
       new Uint8Array([42])
     )
   })
+
+  it.each(['step', '3dm'] as const)(
+    'keeps the root main.kcl as the default when importing a %s model',
+    async (extension) => {
+      const projects = createProjectOperations({
+        operations: scheduler.operations,
+        wasm: vi.fn(),
+      })
+      await memory.writeFile(
+        '/project/main.kcl',
+        new TextEncoder().encode('part = 1')
+      )
+      const model = new Uint8Array([42])
+
+      const paths = await projects.writeFiles(
+        '/project',
+        modelFiles(extension, model).map(({ relativePath, data }) => ({
+          path: `part/${relativePath}`,
+          contents: data,
+        }))
+      )
+
+      expect(paths).toEqual([
+        '/project/part/main.kcl',
+        `/project/part/model.${extension}`,
+      ])
+      expect(await memory.readFile('/project/main.kcl', 'utf8')).toBe(
+        'part = 1'
+      )
+      expect(await memory.readFile(`/project/part/model.${extension}`)).toEqual(
+        model
+      )
+      const projectToml = await memory.readFile('/project/project.toml', 'utf8')
+      expect(readProjectMetadataFromToml(projectToml)).toMatchObject({
+        defaultFile: 'main.kcl',
+      })
+    }
+  )
 
   it.each([
     '../outside/private.bin',

@@ -1,4 +1,5 @@
 import { type ReadonlySignal, signal } from '@preact/signals-core'
+import { PROJECT_ENTRYPOINT } from '@src/lib/constants'
 import { ensureDirectory } from '@src/lib/fileSystem/ensureDirectory'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
 import { getRelativePathIfContained } from '@src/lib/paths'
@@ -170,6 +171,19 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
               root,
               fsZds.resolve(root, file.path)
             )
+          if (!owned.length) {
+            options.onProgress?.({ written: 0, total: 0 })
+            return []
+          }
+          const { ensureProjectTomlTitle, isPathNotFoundError } = await import(
+            '@src/lib/desktop'
+          )
+          const entrypoint = await operations
+            .stat(fsZds.join(root, PROJECT_ENTRYPOINT))
+            .catch((error: unknown) => {
+              if (!isPathNotFoundError(error)) return Promise.reject(error)
+            })
+
           const paths = await writeProjectFiles(
             operations,
             owned.map((file) => ({
@@ -179,15 +193,15 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
             options.overwrite ?? false,
             options.onProgress
           )
-          if (paths.length) {
-            const { ensureProjectTomlTitle } = await import('@src/lib/desktop')
-            await ensureProjectTomlTitle({
-              fileOperations: operations,
-              projectPath: root,
-              title: fsZds.basename(root),
-              defaultFile: fsZds.relative(root, paths[0]),
-            })
-          }
+          await ensureProjectTomlTitle({
+            fileOperations: operations,
+            projectPath: root,
+            title: fsZds.basename(root),
+            defaultFile:
+              entrypoint?.kind === 'file'
+                ? PROJECT_ENTRYPOINT
+                : fsZds.relative(root, paths[0]),
+          })
           return paths
         }
         return deps.batch ? deps.batch(root, work) : work(operations)
