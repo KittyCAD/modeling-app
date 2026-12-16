@@ -54,7 +54,10 @@ vi.mock('react-hot-toast', () => ({
   default: toastMocks,
 }))
 
-import { defaultArtifactGraph } from '@src/lang/std/artifactGraph'
+import {
+  codeRefFromRange,
+  defaultArtifactGraph,
+} from '@src/lang/std/artifactGraph'
 import {
   createKclManagerTestHarness,
   getLatestDispatchedDiagnostics,
@@ -440,6 +443,23 @@ describe('KclManager default plane visibility', () => {
 })
 
 describe('KclManager runtime API', () => {
+  it('selects an unnamed offset plane at the start of the file after an AST update', async () => {
+    const code = 'offsetPlane(XY, offset = 15)'
+    const { app, kclManager } = createKclManagerTestHarness(code)
+    try {
+      const ast = await kclManager.safeParse(code)
+      if (!ast) return expect.fail('Expected valid KCL to parse')
+      const codeRef = codeRefFromRange([0, code.length, 0], ast)
+      const { selections } = await kclManager.updateAst(ast, false, {
+        focusPath: [codeRef.pathToNode],
+      })
+      expect(selections?.graphSelections).toEqual([{ codeRef }])
+    } finally {
+      kclManager.close()
+      await app.dispose()
+    }
+  })
+
   it('does not expose the test-only panic hook in normal builds', async () => {
     const module = await loadWasm()
     expect(module.parse_wasm).toBeTypeOf('function')
