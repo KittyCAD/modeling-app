@@ -2160,7 +2160,21 @@ describe('KclManager resolved views', () => {
 
   it('shows parser and execution errors in Logs and clears them after a successful run', async () => {
     const syntaxError = '@settings(kclVersion = 3.0)\nanswer = ('
-    expect(await kclManager.safeParse(syntaxError)).toBeNull()
+    const failureVisibleAtPublication = vi.fn()
+    const stopObserving = kclManager.diagnosticsSignal.subscribe(
+      (diagnostics) => {
+        if (diagnostics.some(({ severity }) => severity === 'error')) {
+          failureVisibleAtPublication(kclManager.hasErrors())
+        }
+      }
+    )
+    try {
+      expect(await kclManager.safeParse(syntaxError)).toBeNull()
+      expect(failureVisibleAtPublication).toHaveBeenCalledWith(true)
+      expect(failureVisibleAtPublication).not.toHaveBeenCalledWith(false)
+    } finally {
+      stopObserving()
+    }
     expect(kclManager.logsSignal.peek()).toEqual([
       expect.stringMatching(/Unexpected end of file/),
     ])
