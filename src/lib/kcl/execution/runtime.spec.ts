@@ -120,6 +120,34 @@ it('executes current KCL and resolves imports from the captured project bytes', 
   )
   expect(updated.variables.answer).toMatchObject({ value: 44 })
 })
+it('identifies machine-owned completions emitted without an executing transition', async () => {
+  const model = await runtime()
+  const lease = model.borrowModel(async () => {})
+  if (lease instanceof Error) throw lease
+  const done = vi.fn((event: Event) => ({
+    event,
+    executing: model.executing.peek(),
+  }))
+  model.events.addEventListener(SceneExecutionEvents.ExecutionDone, done)
+  try {
+    lease.completed({
+      successful: false,
+      hasErrors: true,
+      isInterrupted: false,
+    })
+    expect(done.mock.results.map(({ value }) => value)).toEqual([
+      {
+        event: expect.objectContaining({
+          detail: expect.objectContaining({ machineOwned: true }),
+        }),
+        executing: false,
+      },
+    ])
+  } finally {
+    lease.release()
+  }
+})
+
 it('reports warnings from a successful execution and clears them after a clean run', async () => {
   const model = await runtime()
   const answer = await model.execute(
