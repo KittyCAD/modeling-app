@@ -2013,8 +2013,37 @@ export function getSelectedSketchTarget(
   return null
 }
 
-// True when the selection is inside a KCL 1.0 sketch, which has no sketch block
-// to edit. Plane and face selections are sketch targets, so they don't count.
+// The path of the sketch the cursor is in, or false. Cursors inside function
+// bodies don't count.
+export function getCursorSketchPathId(
+  selectionRanges: Selections,
+  ast: Node<Program>,
+  artifactGraph: ArtifactGraph,
+  wasmInstance: ModuleType
+): string | false {
+  const cursorSelection = selectionRanges.graphSelections[0]
+  if (
+    cursorSelection &&
+    isCursorInFunctionDefinition(ast, cursorSelection, wasmInstance)
+  ) {
+    return false
+  }
+  return isCursorInSketchCommandRange(artifactGraph, selectionRanges)
+}
+
+// True for a path from a KCL 1.0 sketch, which has no sketch block to edit.
+export function isLegacySketchPath(
+  artifactGraph: ArtifactGraph,
+  pathId: string
+): boolean {
+  const path = artifactGraph.get(pathId)
+  return (
+    path?.type === 'path' && path.subType === 'sketch' && !path.sketchBlockId
+  )
+}
+
+// True when the selection is inside a KCL 1.0 sketch. Plane and face
+// selections are sketch targets, so they don't count.
 export function isLegacySketchSelected(
   selectionRanges: Selections,
   ast: Node<Program>,
@@ -2024,21 +2053,13 @@ export function isLegacySketchSelected(
   if (getSelectedSketchTarget(selectionRanges)) {
     return false
   }
-  const cursorSelection = selectionRanges.graphSelections[0]
-  if (
-    cursorSelection &&
-    isCursorInFunctionDefinition(ast, cursorSelection, wasmInstance)
-  ) {
-    return false
-  }
-  const pathId = isCursorInSketchCommandRange(artifactGraph, selectionRanges)
-  if (!pathId) {
-    return false
-  }
-  const path = artifactGraph.get(pathId)
-  return (
-    path?.type === 'path' && path.subType === 'sketch' && !path.sketchBlockId
+  const pathId = getCursorSketchPathId(
+    selectionRanges,
+    ast,
+    artifactGraph,
+    wasmInstance
   )
+  return pathId !== false && isLegacySketchPath(artifactGraph, pathId)
 }
 
 export function isEnginePrimitiveSelection(

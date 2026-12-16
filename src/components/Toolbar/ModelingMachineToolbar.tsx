@@ -9,8 +9,7 @@ import type { useAppState } from '@src/AppState'
 import type { useModelingContext } from '@src/hooks/useModelingContext'
 import type { useNetworkContext } from '@src/hooks/useNetworkContext'
 import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
-import { isCursorInFunctionDefinition } from '@src/lang/queryAst'
-import { isCursorInSketchCommandRange } from '@src/lang/util'
+import { getCursorSketchPathId } from '@src/lang/queryAst'
 import type { ArtifactGraph, Program } from '@src/lang/wasm'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import { getUnrenderedChangesDisabledReason } from '@src/lib/automaticRendering'
@@ -97,25 +96,16 @@ export function ModelingMachineToolbar(
     platform,
     wasmInstance,
   } = host
-  const sketchPathId = useMemo(() => {
-    if (
-      isCursorInFunctionDefinition(
+  const sketchPathId = useMemo(
+    () =>
+      getCursorSketchPathId(
+        props.context.selectionRanges,
         host.ast,
-        props.context.selectionRanges.graphSelections[0],
+        host.artifactGraph,
         wasmInstance
-      )
-    )
-      return false
-    return isCursorInSketchCommandRange(
-      host.artifactGraph,
-      props.context.selectionRanges
-    )
-  }, [
-    host.ast,
-    host.artifactGraph,
-    props.context.selectionRanges,
-    wasmInstance,
-  ])
+      ),
+    [host.ast, host.artifactGraph, props.context.selectionRanges, wasmInstance]
+  )
 
   const disableAllButtons =
     (props.overallState !== NetworkHealthState.Ok &&

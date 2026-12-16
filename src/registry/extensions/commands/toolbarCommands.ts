@@ -1,5 +1,8 @@
 import type { KclManager } from '@src/lang/KclManager'
-import { getSelectedSketchTarget } from '@src/lang/queryAst'
+import {
+  getCursorSketchPathId,
+  getSelectedSketchTarget,
+} from '@src/lang/queryAst'
 import type { Command } from '@src/lib/commandTypes'
 import { EXPERIMENTAL_POINT_AND_CLICK_FLAG } from '@src/lib/constants'
 import { selectSketchPlane } from '@src/lib/selectSketchPlane'
@@ -189,7 +192,7 @@ export function createToolbarCommands(
     }
 
     const path = kclManager.path
-    await kclManager.wasmInstancePromise
+    const wasmInstance = await kclManager.wasmInstancePromise
     if (getExecutingEditor() !== kclManager || kclManager.path !== path) return
     const state = kclManager.modelingState
     if (!state) return new Error('No active modeling context')
@@ -205,6 +208,12 @@ export function createToolbarCommands(
     if (
       isLegacySketchEditRequest({
         editorHasFocus: kclManager.editorView.hasFocus,
+        sketchPathId: getCursorSketchPathId(
+          state.context.selectionRanges,
+          kclManager.ast,
+          kclManager.artifactGraph,
+          wasmInstance
+        ),
         modelingState: state,
       })
     ) {
