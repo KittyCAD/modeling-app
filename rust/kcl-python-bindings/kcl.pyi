@@ -1667,6 +1667,15 @@ async def new_kcl_session(path: builtins.str, *, mock: builtins.bool = ..., geom
     `token` and `base_url` override the client environment settings for this session.
     Omitted values retain the client's existing environment defaults.
     `headers` adds HTTP and WebSocket handshake headers. A supplied User-Agent replaces the default.
+
+    `progressive_preview` is `(max_bytes, claim, publish)` and uses client-side KCL execution with a live engine.
+    `max_bytes` caps the uncompressed 3DM size in bytes. After a nonempty modeling batch succeeds,
+    `claim()` is called if the export throttle permits. Return `True` to request a snapshot.
+    `publish(data, None)` receives 3DM bytes on success. `publish(None, diagnostic)` reports an export failure
+    without interrupting execution. A Zstandard frame starts with the bytes `28 B5 2F FD` (hex).
+    Both callbacks run synchronously on a Rust runtime thread with Python attached. Use
+    `loop.call_soon_threadsafe` to hand work to an asyncio event loop. Callback errors are reported through
+    `sys.unraisablehook`.
     """
 
 async def new_kcl_session_code(code: builtins.str, *, mock: builtins.bool = ..., geometry_only: builtins.bool = ..., highlight_edges: typing.Optional[builtins.bool] = None, video_res_width: typing.Optional[builtins.int] = None, video_res_height: typing.Optional[builtins.int] = None, token: typing.Optional[builtins.str] = None, base_url: typing.Optional[builtins.str] = None, headers: typing.Optional[typing.Mapping[builtins.str, builtins.str]] = None, progressive_preview: tuple[int, typing.Callable[[], bool], typing.Callable[[bytes | None, str | None], None]] | None = None) -> KclSession:
@@ -1678,6 +1687,15 @@ async def new_kcl_session_code(code: builtins.str, *, mock: builtins.bool = ...,
     `token` and `base_url` override the client environment settings for this session.
     Omitted values retain the client's existing environment defaults.
     `headers` adds HTTP and WebSocket handshake headers. A supplied User-Agent replaces the default.
+
+    `progressive_preview` is `(max_bytes, claim, publish)` and uses client-side KCL execution with a live engine.
+    `max_bytes` caps the uncompressed 3DM size in bytes. After a nonempty modeling batch succeeds,
+    `claim()` is called if the export throttle permits. Return `True` to request a snapshot.
+    `publish(data, None)` receives 3DM bytes on success. `publish(None, diagnostic)` reports an export failure
+    without interrupting execution. A Zstandard frame starts with the bytes `28 B5 2F FD` (hex).
+    Both callbacks run synchronously on a Rust runtime thread with Python attached. Use
+    `loop.call_soon_threadsafe` to hand work to an asyncio event loop. Callback errors are reported through
+    `sys.unraisablehook`.
     """
 
 async def parse(path: builtins.str) -> builtins.bool:

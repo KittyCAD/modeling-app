@@ -662,38 +662,6 @@ impl EngineManager {
 
         self.stats().batches_sent.fetch_add(1, Relaxed);
 
-        let changed_geometry = batch_context.execution_preview.is_some()
-            && id_to_command.values().any(|cmd| {
-                use ModelingCmdEndpoint::*;
-                matches!(
-                    cmd,
-                    Extrude
-                        | ExtrudeToReference
-                        | Revolve
-                        | RevolveAboutEdge
-                        | Loft
-                        | Sweep
-                        | BooleanUnion
-                        | BooleanSubtract
-                        | BooleanIntersection
-                        | BooleanImprint
-                        | SurfaceBlend
-                        | ImportFiles
-                        | Solid3dFilletEdge
-                        | Solid3dCutEdges
-                        | Solid3dCutEdgeReferences
-                        | Solid3dShellFace
-                        | Solid3dJoin
-                        | Solid3dMultiJoin
-                        | EntityLinearPattern
-                        | EntityLinearPatternTransform
-                        | EntityCircularPattern
-                        | EntityMirror
-                        | EntityMirrorAcross
-                        | EntityMirrorAcrossEdge
-                        | EntityClone
-                )
-            });
         // We pop off the responses to cleanup our mappings.
         let result = match final_req {
             WebSocketRequest::ModelingCmdBatchReq(ModelingBatch {
@@ -756,13 +724,10 @@ impl EngineManager {
             ))),
         };
         if result.is_ok()
-            && changed_geometry
             && let Some(preview) = &batch_context.execution_preview
-            && preview
-                .next_export_at
-                .lock()
-                .unwrap()
-                .is_none_or(|time| time <= std::time::Instant::now())
+            // Skip the snapshot if another batch already owns the export slot.
+            && let Ok(mut next_export_at) = preview.next_export_at.try_lock()
+            && next_export_at.is_none_or(|time| time <= std::time::Instant::now())
             && (preview.claim)()
         {
             let started = std::time::Instant::now();
@@ -779,7 +744,8 @@ impl EngineManager {
                 });
             // Preview encoding runs on the modeling thread. Give modeling time
             // proportional to the last export's cost before capturing again.
-            *preview.next_export_at.lock().unwrap() = Some(std::time::Instant::now() + started.elapsed() * 9);
+            *next_export_at = Some(std::time::Instant::now() + started.elapsed() * 9);
+            drop(next_export_at);
             (preview.publish)(snapshot);
         }
         result
@@ -1221,6 +1187,8 @@ mod tests {
         inner: Arc<Box<dyn EngineTransport>>,
         epoch: Arc<AtomicUsize>,
         requests: Arc<RwLock<Vec<(usize, WebSocketRequest)>>>,
+        preview_payload: Option<Vec<u8>>,
+        preview_release: Option<Arc<Notify>>,
     }
 
     #[async_trait::async_trait]
@@ -1254,6 +1222,23 @@ mod tests {
                 .write()
                 .await
                 .push((self.epoch.load(Ordering::SeqCst), cmd.clone()));
+            if matches!(cmd, WebSocketRequest::PreviewExport { .. })
+                && let Some(contents) = &self.preview_payload
+            {
+                if let Some(release) = &self.preview_release {
+                    release.notified().await;
+                }
+                return Ok(WebSocketResponse::Success(kcmc::websocket::SuccessWebSocketResponse {
+                    request_id: Some(id),
+                    resp: kcmc::websocket::OkWebSocketResponseData::Export {
+                        files: vec![kcmc::websocket::RawFile {
+                            name: "preview.3dm".to_owned(),
+                            contents: contents.clone(),
+                        }],
+                    },
+                    success: true,
+                }));
+            }
             self.inner.inner_send_modeling_cmd(id, range, cmd, id_to_range).await
         }
 
@@ -1269,6 +1254,13 @@ mod tests {
     }
 
     fn session_engine() -> SessionEngine {
+        session_engine_with_preview(None, None)
+    }
+
+    fn session_engine_with_preview(
+        preview_payload: Option<Vec<u8>>,
+        preview_release: Option<Arc<Notify>>,
+    ) -> SessionEngine {
         let epoch = Arc::new(AtomicUsize::new(0));
         let requests = Arc::new(RwLock::new(Vec::new()));
         let mut engine = EngineManager::new_mock();
@@ -1276,6 +1268,8 @@ mod tests {
             inner: engine.transport.clone(),
             epoch: epoch.clone(),
             requests: requests.clone(),
+            preview_payload,
+            preview_release,
         }));
         SessionEngine {
             engine: Arc::new(engine),
@@ -1336,6 +1330,96 @@ mod tests {
 
         assert_eq!(engine.session_identity(), handle.session_identity());
         assert_ne!(engine.session_identity(), replacement.session_identity());
+    }
+
+    #[tokio::test]
+    async fn progressive_preview_obeys_claim_and_preserves_modeling_results() {
+        for (claim, preview_payload) in [(false, None), (true, Some(vec![1, 2, 3])), (true, None)] {
+            let SessionEngine { engine, requests, .. } = session_engine_with_preview(preview_payload.clone(), None);
+            let mut batch = EngineBatchContext::for_session(engine.session_identity());
+            let published = Arc::new(std::sync::Mutex::new(Vec::new()));
+            let callback_results = published.clone();
+            batch.execution_preview = Some(Arc::new(crate::ExecutionPreview {
+                max_bytes: 1024,
+                claim: Box::new(move || claim),
+                publish: Box::new(move |result| callback_results.lock().unwrap().push(result)),
+                next_export_at: tokio::sync::Mutex::new(None),
+            }));
+            let cmd = kcmc::ModelingCmd::from(kcmc::Solid3dFlip::builder().object_id(Uuid::new_v4()).build());
+            let source_range = SourceRange::default();
+            engine
+                .batch_modeling_cmd(&batch, Uuid::new_v4(), source_range, &cmd)
+                .await
+                .unwrap();
+            engine.flush_batch(&batch, false, source_range).await.unwrap();
+
+            let requests = requests.read().await;
+            assert!(matches!(&requests[0].1, WebSocketRequest::ModelingCmdReq(_)));
+            let results = published.lock().unwrap();
+            if claim {
+                assert_eq!(requests.len(), 2);
+                assert!(matches!(
+                    &requests[1].1,
+                    WebSocketRequest::PreviewExport {
+                        max_bytes: Some(1024),
+                        ..
+                    }
+                ));
+                assert_eq!(results.len(), 1);
+                match preview_payload {
+                    Some(payload) => assert_eq!(results[0].as_ref().unwrap(), &payload),
+                    None => assert!(results[0].as_ref().unwrap_err().contains("Expected a preview export")),
+                }
+            } else {
+                assert_eq!(requests.len(), 1);
+                assert!(results.is_empty());
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn concurrent_batches_share_one_preview_export_slot() {
+        let release = Arc::new(Notify::new());
+        let SessionEngine { engine, requests, .. } = session_engine_with_preview(Some(vec![1]), Some(release.clone()));
+        let mut first = EngineBatchContext::for_session(engine.session_identity());
+        let claims = Arc::new(AtomicUsize::new(0));
+        let claim_count = claims.clone();
+        first.execution_preview = Some(Arc::new(crate::ExecutionPreview {
+            max_bytes: 1024,
+            claim: Box::new(move || {
+                claim_count.fetch_add(1, Ordering::SeqCst);
+                true
+            }),
+            publish: Box::new(|result| assert_eq!(result.unwrap(), vec![1])),
+            next_export_at: tokio::sync::Mutex::new(None),
+        }));
+        let second = first.fresh();
+        let range = SourceRange::default();
+        let cmd = kcmc::ModelingCmd::from(kcmc::Solid3dFlip::builder().object_id(Uuid::new_v4()).build());
+        for batch in [&first, &second] {
+            engine
+                .batch_modeling_cmd(batch, Uuid::new_v4(), range, &cmd)
+                .await
+                .unwrap();
+        }
+
+        let first_flush = engine.flush_batch(&first, false, range);
+        tokio::pin!(first_flush);
+        assert!(futures::poll!(&mut first_flush).is_pending());
+
+        let second_flush = engine.flush_batch(&second, false, range);
+        tokio::pin!(second_flush);
+        assert!(matches!(
+            futures::poll!(&mut second_flush),
+            std::task::Poll::Ready(Ok(_))
+        ));
+        assert_eq!(claims.load(Ordering::SeqCst), 1);
+        assert_eq!(requests.read().await.len(), 3);
+
+        release.notify_one();
+        first_flush.await.unwrap();
+        let preview = first.execution_preview.as_ref().unwrap();
+        assert!(preview.next_export_at.try_lock().unwrap().is_some());
     }
 
     #[tokio::test]

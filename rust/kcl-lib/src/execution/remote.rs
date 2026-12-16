@@ -43,6 +43,11 @@ impl ExecutorContext {
             .map(|(outcome, _)| outcome)
     }
 
+    /// Collect the source project for export commands that need to re-execute it.
+    pub async fn collect_source_project(&self, program: &Program) -> Result<KclProject, KclError> {
+        Ok(UploadedProject::collect(self, program).await?.request)
+    }
+
     /// Execute KCL on the engine and return the uploaded project for source-based commands.
     pub async fn execute_remote_project_with_source(
         &self,

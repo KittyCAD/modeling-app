@@ -257,6 +257,15 @@ impl KclSession {
 /// `token` and `base_url` override the client environment settings for this session.
 /// Omitted values retain the client's existing environment defaults.
 /// `headers` adds HTTP and WebSocket handshake headers. A supplied User-Agent replaces the default.
+///
+/// `progressive_preview` is `(max_bytes, claim, publish)` and uses client-side KCL execution with a live engine.
+/// `max_bytes` caps the uncompressed 3DM size in bytes. After a nonempty modeling batch succeeds,
+/// `claim()` is called if the export throttle permits. Return `True` to request a snapshot.
+/// `publish(data, None)` receives 3DM bytes on success. `publish(None, diagnostic)` reports an export failure
+/// without interrupting execution. A Zstandard frame starts with the bytes `28 B5 2F FD` (hex).
+/// Both callbacks run synchronously on a Rust runtime thread with Python attached. Use
+/// `loop.call_soon_threadsafe` to hand work to an asyncio event loop. Callback errors are reported through
+/// `sys.unraisablehook`.
 #[pyo3_stub_gen::derive::gen_stub_pyfunction]
 #[gen_stub(override_return_type(type_repr = "KclSession"))]
 #[pyfunction(signature = (path, *, mock=false, geometry_only=false, highlight_edges=None, video_res_width=None, video_res_height=None, token=None, base_url=None, headers=None, progressive_preview=None))]
@@ -306,6 +315,15 @@ pub async fn new_kcl_session(
 /// `token` and `base_url` override the client environment settings for this session.
 /// Omitted values retain the client's existing environment defaults.
 /// `headers` adds HTTP and WebSocket handshake headers. A supplied User-Agent replaces the default.
+///
+/// `progressive_preview` is `(max_bytes, claim, publish)` and uses client-side KCL execution with a live engine.
+/// `max_bytes` caps the uncompressed 3DM size in bytes. After a nonempty modeling batch succeeds,
+/// `claim()` is called if the export throttle permits. Return `True` to request a snapshot.
+/// `publish(data, None)` receives 3DM bytes on success. `publish(None, diagnostic)` reports an export failure
+/// without interrupting execution. A Zstandard frame starts with the bytes `28 B5 2F FD` (hex).
+/// Both callbacks run synchronously on a Rust runtime thread with Python attached. Use
+/// `loop.call_soon_threadsafe` to hand work to an asyncio event loop. Callback errors are reported through
+/// `sys.unraisablehook`.
 #[pyo3_stub_gen::derive::gen_stub_pyfunction]
 #[gen_stub(override_return_type(type_repr = "KclSession"))]
 #[pyfunction(signature = (code, *, mock=false, geometry_only=false, highlight_edges=None, video_res_width=None, video_res_height=None, token=None, base_url=None, headers=None, progressive_preview=None))]
@@ -380,11 +398,17 @@ async fn new_kcl_session_impl(
 
     // Failures here should keep the execution outcome, so that users can still
     // call sketch report or sketch debug visualization.
-    let result = if let Some((max_bytes, claim, publish)) = progressive_preview {
+    if let Some((max_bytes, claim, publish)) = progressive_preview.filter(|_| !ctx.is_mock()) {
         ctx.engine_batch.execution_preview = Some(Arc::new(kcl_lib::ExecutionPreview {
             max_bytes,
             claim: Box::new(move || {
-                Python::attach(|py| claim.call0(py).and_then(|value| value.extract(py)).unwrap_or(false))
+                Python::attach(|py| match claim.call0(py).and_then(|value| value.extract(py)) {
+                    Ok(accepted) => accepted,
+                    Err(error) => {
+                        error.write_unraisable(py, Some(claim.bind(py)));
+                        false
+                    }
+                })
             }),
             publish: Box::new(move |result| {
                 Python::attach(|py| {
@@ -397,22 +421,11 @@ async fn new_kcl_session_impl(
                     }
                 })
             }),
-            next_export_at: std::sync::Mutex::new(None),
+            next_export_at: tokio::sync::Mutex::new(None),
         }));
-        let result = ctx.run(&program, &mut state).await;
-        ctx.engine_batch.execution_preview = None;
-        match result {
-            Ok((env_ref, _)) => state
-                .clone()
-                .into_exec_outcome(env_ref, &ctx)
-                .await
-                .map(|outcome| (outcome, None))
-                .map_err(kcl_lib::KclErrorWithOutputs::no_outputs),
-            Err(err) => Err(err),
-        }
-    } else {
-        execute_in_context(&ctx, &mut state, &program).await
-    };
+    }
+    let result = execute_in_context(&ctx, &mut state, &program).await;
+    ctx.engine_batch.execution_preview = None;
     let (inner, project) = match result {
         Ok(result) => result,
         Err(err) => {
@@ -468,8 +481,32 @@ mod tests {
         assert!(ctx.engine.take_responses().await.is_empty());
 
         session.close().await.unwrap();
-        session.executed_kcl.context().await.unwrap_err();
+        let error = session.preview_export(1024).await.unwrap_err();
+        assert!(error.to_string().contains("Connection already closed"));
         assert!(session.outcome().report_all().is_empty());
+    }
+
+    #[tokio::test]
+    async fn progressive_live_execution_retains_source_for_native_export() {
+        let mock = kcl_lib::ExecutorContext::new_mock(None).await;
+        let mut settings = mock.settings;
+        settings.geometry_only = true;
+        let mut ctx = kcl_lib::ExecutorContext::new_with_engine(mock.engine, settings);
+        ctx.engine_batch.execution_preview = Some(Arc::new(kcl_lib::ExecutionPreview {
+            max_bytes: 1024,
+            claim: Box::new(|| false),
+            publish: Box::new(|_| panic!("Declined previews must not publish")),
+            next_export_at: tokio::sync::Mutex::new(None),
+        }));
+        let code = "@settings(kclVersion = 3.0)\nvalue = 1";
+        let program = kcl_lib::Program::parse_no_errs(code).unwrap();
+        let mut state = kcl_lib::ExecState::new(&ctx);
+
+        let (_, project) = execute_in_context(&ctx, &mut state, &program).await.unwrap();
+        let project = project.expect("live execution retains a project for native export");
+        assert_eq!(project.files.len(), 1);
+        assert_eq!(project.files[0].contents, code.as_bytes());
+        assert_eq!(project.files[0].path, project.entrypoint);
     }
 
     #[tokio::test]
