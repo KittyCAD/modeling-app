@@ -364,6 +364,18 @@ export const ZookeeperConversationInput = (
   // Without this the cursor ends up at the start of the text
   useEffect(() => setValue(props.defaultPrompt || ''), [props.defaultPrompt])
 
+  const unsent = props.queue.find((message) => message.sizeError)
+  const { onRemoveFromQueue } = props
+  useEffect(() => {
+    if (!unsent || value || attachments.length) return
+    setValue(unsent.text)
+    setAttachments(
+      unsent.attachments.map((file) => ({ file, isPastedText: false }))
+    )
+    setMode(unsent.mode)
+    onRemoveFromQueue(unsent.id)
+  }, [unsent, value, attachments.length, onRemoveFromQueue])
+
   // A user pick is local to the current project/chat scope. When that scope
   // changes, resume following the resolved setting/server default.
   useEffect(() => {
@@ -1046,7 +1058,10 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                   className="flex items-center gap-2 rounded bg-chalkboard-10 dark:bg-chalkboard-90 border border-chalkboard-20 dark:border-chalkboard-80 px-2 py-0.5 text-xs"
                 >
                   <span className="text-3 shrink-0">{index + 1}.</span>
-                  <span className="truncate min-w-0 flex-1">{msg.text}</span>
+                  <span className="truncate min-w-0 flex-1">
+                    {msg.sizeError ? 'Unsent · ' : ''}
+                    {msg.text}
+                  </span>
                   {msg.attachments.length > 0 && (
                     <span className="text-3 shrink-0 flex items-center gap-0.5">
                       <CustomIcon name="paperclip" className="w-3 h-3" />
@@ -1058,18 +1073,22 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                       {getModeOption(msg.mode, props.modeOptions)?.label}
                     </span>
                   ) : null}
-                  <button
-                    type="button"
-                    onClick={() => props.onSteer(msg.id)}
-                    className="shrink-0 flex gap-0.5 items-center pl-0.5 pr-2 py-0.5 m-0 rounded border border-chalkboard-30 dark:border-chalkboard-70 bg-transparent hover:bg-chalkboard-20 dark:hover:bg-chalkboard-80 text-xs"
-                    aria-label={`Send queued message ${index + 1} now`}
-                  >
-                    <CustomIcon name="arrowShortUp" className="w-4 h-4" />
-                    Steer
-                    <Tooltip position="top" hoverOnly={true}>
-                      <span>Interrupt and send this prompt</span>
-                    </Tooltip>
-                  </button>
+                  {msg.sizeError ? (
+                    <span title={msg.sizeError}>Finish draft to restore</span>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => props.onSteer(msg.id)}
+                      className="shrink-0 flex gap-0.5 items-center pl-0.5 pr-2 py-0.5 m-0 rounded border border-chalkboard-30 dark:border-chalkboard-70 bg-transparent hover:bg-chalkboard-20 dark:hover:bg-chalkboard-80 text-xs"
+                      aria-label={`Send queued message ${index + 1} now`}
+                    >
+                      <CustomIcon name="arrowShortUp" className="w-4 h-4" />
+                      Steer
+                      <Tooltip position="top" hoverOnly={true}>
+                        <span>Interrupt and send this prompt</span>
+                      </Tooltip>
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => props.onRemoveFromQueue(msg.id)}

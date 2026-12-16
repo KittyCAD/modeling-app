@@ -69,7 +69,7 @@ interface ConversationDetails {
 }
 
 interface PendingTurn extends QuickPromptPreview {
-  messageId: string
+  message: QueuedPrompt
   exchangeCount: number
   sending?: boolean
 }
@@ -102,6 +102,7 @@ export interface ZookeeperSessionControllerDependencies {
 
 export interface QueuedMessage {
   id: string
+  sizeError?: string
   text: string
   mode?: MlCopilotModeId
   attachments: File[]
@@ -229,7 +230,7 @@ class SessionController implements ZookeeperSessionController {
   readonly queuedPromptCounts = computed(() => {
     const counts = new Map<string, number>()
     const currentId = this.currentConversationIdSignal.value
-    const pendingId = this.pendingTurn.value?.messageId
+    const pendingId = this.pendingTurn.value?.message.id
     for (const message of this.queueSignal.value) {
       const conversationId = message.quickConversationId ?? currentId
       if (
@@ -756,7 +757,7 @@ class SessionController implements ZookeeperSessionController {
   }
 
   removeQueued(id: string) {
-    if (this.pendingTurn.peek()?.messageId === id)
+    if (this.pendingTurn.peek()?.message.id === id)
       this.pendingTurn.value = undefined
     if (this.activeSubmission?.messageId === id) {
       this.activeSubmission = undefined
@@ -784,7 +785,7 @@ class SessionController implements ZookeeperSessionController {
     if (this.active) {
       this.stopPendingResume()
       const pending = this.pendingTurn.peek()
-      if (pending) this.removeQueued(pending.messageId)
+      if (pending) this.removeQueued(pending.message.id)
       this.actor.send({ type: ZookeeperManagerTransitions.Cancel })
     }
   }
@@ -1140,11 +1141,11 @@ class SessionController implements ZookeeperSessionController {
     return true
   }
 
-  private markPendingTurn(snapshot: ZookeeperSnapshot, message: QueuedMessage) {
+  private markPendingTurn(snapshot: ZookeeperSnapshot, message: QueuedPrompt) {
     const { conversationId, conversation } = snapshot.context
     if (!conversationId || !conversation) return
     this.pendingTurn.value = {
-      messageId: message.id,
+      message,
       conversationId,
       exchangeCount: conversation.exchanges.length,
       summary: summarizePrompt(message.text),
@@ -1170,6 +1171,21 @@ class SessionController implements ZookeeperSessionController {
             ZookeeperManagerTransitions.MessageSend,
         },
       })
+      const sizeError = snapshot.context.promptSizeError
+      if (
+        pending.sending &&
+        !sending &&
+        sizeError &&
+        id === pending.conversationId &&
+        !pending.message.migration
+      ) {
+        this.queueSignal.value = [
+          { ...pending.message, sizeError, preparationFailed: true },
+          ...this.queueSignal
+            .peek()
+            .filter(({ id }) => id !== pending.message.id),
+        ]
+      }
       if (
         id !== pending.conversationId ||
         (conversation &&
@@ -1698,7 +1714,10 @@ class SessionController implements ZookeeperSessionController {
       return
     }
 
-    const queue = this.queueSignal.peek()
+    const queue = this.queueSignal
+      .peek()
+      .filter((message) => !message.sizeError)
+    if (!queue.length) return
     const steeredIndex =
       this.steeredId === null
         ? -1
@@ -1729,7 +1748,7 @@ class SessionController implements ZookeeperSessionController {
         }
         this.queueSignal.value = this.queueSignal
           .peek()
-          .filter((message) => message.id !== next.id)
+          .filter((message) => message !== next)
       })
       .catch((error: unknown) => {
         processingFailed = true
@@ -1743,7 +1762,7 @@ class SessionController implements ZookeeperSessionController {
                 : message
             )
         }
-        if (this.pendingTurn.peek()?.messageId === next.id) {
+        if (this.pendingTurn.peek()?.message.id === next.id) {
           this.pendingTurn.value = undefined
           this.updateConversationSignals(this.actor.getSnapshot())
         }

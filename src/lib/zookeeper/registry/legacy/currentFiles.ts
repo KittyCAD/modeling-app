@@ -1,16 +1,16 @@
 import type { KittyCadLibFile } from '@src/lib/zookeeper/zookeeperPromptRequest'
 import type { FileMeta } from '@src/lib/types'
 
-export function encodeLegacyProjectFiles(files: readonly FileMeta[]) {
-  return encodeLegacyCurrentFiles(
-    files.map((file) => ({
-      name: file.relPath,
-      data:
-        file.type === 'other'
-          ? file.data
-          : new Blob([file.fileContents], { type: 'text/kcl' }),
-    }))
-  )
+export function legacyProjectFiles(
+  files: readonly FileMeta[]
+): KittyCadLibFile[] {
+  return files.map((file) => ({
+    name: file.relPath,
+    data:
+      file.type === 'other'
+        ? file.data
+        : new Blob([file.fileContents], { type: 'text/kcl' }),
+  }))
 }
 
 /** Legacy Zookeeper reads project contents from the request's current_files. */
