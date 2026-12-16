@@ -18,6 +18,7 @@ use crate::draw_line;
 const AXIS_LENGTH: f32 = 0.06;
 const AXIS_WIDTH: f32 = 0.0075;
 const MIN_AXIS_WIDTH: f32 = 4.0;
+const MIN_AXIS_LENGTH: f32 = 3.0 * MIN_AXIS_WIDTH;
 const AXIS_GAP: f32 = 0.01;
 const CIRCLE_RADIUS: f32 = 0.5;
 const X_COLOR: Rgba<u8> = Rgba([255, 0, 0, 255]);
@@ -102,8 +103,9 @@ impl Anchor {
     fn project(&self, view: ViewProjection) -> ProjectedAnchor {
         let relative = self.location.cast::<f32>() - view.center;
         let project = |v: crate::Vec3| Vector2::new(v.dot(&view.right), -v.dot(&view.up));
+        let axis_length = libm::fmaxf(AXIS_LENGTH * view.short_side(), MIN_AXIS_LENGTH);
         let axes = [Vector3::x(), Vector3::y(), Vector3::z()]
-            .map(|local| project((self.orientation * local).cast()) * (AXIS_LENGTH * view.short_side()));
+            .map(|local| project((self.orientation * local).cast()) * axis_length);
         ProjectedAnchor {
             offset: project(relative),
             depth: relative.dot(&view.forward),
@@ -160,8 +162,8 @@ impl ViewProjection {
 
     pub(super) fn fit_anchors(mut self, anchors: &[Anchor]) -> FittedView {
         if !anchors.is_empty() {
-            // A line-like model can crop to less than the minimum axis width.
-            let minimum = libm::ceilf(MIN_AXIS_WIDTH / (1.0 - 2.0 * FRAME_PADDING - 2.0 * AXIS_LENGTH)) as u32;
+            // Leave room on both sides of a centered anchor for the axes and stroke.
+            let minimum = libm::ceilf((2.0 * MIN_AXIS_LENGTH + MIN_AXIS_WIDTH) / (1.0 - 2.0 * FRAME_PADDING)) as u32;
             self.width = self.width.max(minimum);
             self.height = self.height.max(minimum);
         }
@@ -383,7 +385,34 @@ mod tests {
         };
         let fitted = view.fit_anchors(&[anchor]).projection();
         assert_eq!(fitted.scale, view.scale);
-        assert!(fitted.short_side() >= MIN_AXIS_WIDTH);
+        assert!(fitted.short_side() >= 2.0 * MIN_AXIS_LENGTH + MIN_AXIS_WIDTH);
+    }
+
+    #[test]
+    fn minimum_length_axes_are_visible_on_a_line_like_model() {
+        let view = ViewProjection {
+            center: Vec3::zeros(),
+            forward: -Vec3::z(),
+            right: Vec3::x(),
+            up: Vec3::y(),
+            scale: 1.0,
+            width: 1024,
+            height: 3,
+        };
+        let anchor = Anchor {
+            location: Vector3::zeros(),
+            orientation: UnitQuaternion::identity(),
+        };
+        let fitted = view.fit_anchors(&[anchor]);
+        let view = fitted.projection();
+        let mut image = RgbaImage::from_pixel(view.width, view.height, crate::BACKGROUND);
+        fitted.draw_anchors(&mut image);
+
+        let (x, y) = (view.width / 2, view.height / 2);
+        assert_eq!(*image.get_pixel(x + 11, y), X_COLOR);
+        assert_eq!(*image.get_pixel(x + 12, y), crate::BACKGROUND);
+        assert_eq!(*image.get_pixel(x, y - 12), Y_COLOR);
+        assert_eq!(*image.get_pixel(x, y - 13), crate::BACKGROUND);
     }
 
     #[test]
