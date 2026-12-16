@@ -9,6 +9,8 @@ import {
 } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import env, { getEnvironmentNameFromEnv } from '@src/env'
+import { useApp } from '@src/lib/boot'
+import { homeComposerPrompts } from '@src/lib/zookeeper/registry/composer'
 import { type OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { projectPaneData } from '@src/lib/projectSession/next/ProjectFilesPane'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
@@ -50,6 +52,8 @@ export function ProjectZookeeperConnection({
 }) {
   useSignals()
   const chat = useContext(ProjectZookeeperContext)
+  const { registry } = useApp()
+  const homePrompts = registry.optional(homeComposerPrompts)
   const model = chat?.model
   const editor = chat?.editor
   const commands = inputs.projectClientCommands.value
@@ -176,6 +180,9 @@ export function ProjectZookeeperConnection({
       removeAuthObserver = effect(() =>
         sessionController.updateAuthToken(auth.token.value ?? '')
       )
+      const prompt = homePrompts?.take(path)
+      if (prompt)
+        controller.sendOrQueue(prompt.text, undefined, prompt.attachments)
       output.value = controller
     })().catch(reportRejection)
     return () => {
@@ -190,6 +197,7 @@ export function ProjectZookeeperConnection({
     editor,
     files,
     loggedIn,
+    homePrompts,
     model,
     opening,
     output,

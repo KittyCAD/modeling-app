@@ -53,9 +53,18 @@ const statusBar = {
 export const presets: WorkspaceCandidate[] = [
   {
     workspace: {
+      id: 'home.composer',
+      label: 'Home',
+      defaultScope: 'global',
+      defaultVersion: 1,
+      layout: area('home.composer', 'global'),
+    },
+  },
+  {
+    workspace: {
       statusBar,
       id: 'home',
-      label: 'Home',
+      label: 'Libraries',
       defaultScope: 'global',
       defaultVersion: 2,
       layout: {
