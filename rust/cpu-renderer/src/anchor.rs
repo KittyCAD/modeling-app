@@ -8,6 +8,7 @@ use nalgebra::Vector2;
 use nalgebra::Vector3;
 use serde::Deserialize;
 
+use crate::FRAME_PADDING;
 use crate::KittyCadExtras;
 use crate::LineCap;
 use crate::ViewProjection;
@@ -97,13 +98,56 @@ impl Anchor {
     pub(super) fn world_location(&self) -> Vector3<f64> {
         self.location
     }
+
+    fn projected_axes(&self, view: ViewProjection) -> [Vector2<f32>; 3] {
+        [Vector3::x(), Vector3::y(), Vector3::z()].map(|local| {
+            let direction = (self.orientation * local).cast::<f32>();
+            Vector2::new(direction.dot(&view.right), -direction.dot(&view.up)) * (AXIS_LENGTH * view.short_side())
+        })
+    }
+}
+
+impl ViewProjection {
+    fn short_side(self) -> f32 {
+        self.width.min(self.height) as f32
+    }
+
+    fn axis_width(self) -> f32 {
+        libm::fmaxf(AXIS_WIDTH * self.short_side(), MIN_AXIS_WIDTH)
+    }
+
+    pub(super) fn fit_anchors(mut self, anchors: &[Anchor]) -> Self {
+        if anchors.is_empty() {
+            return self;
+        }
+        // A line-like model can crop to less than the minimum axis width.
+        let minimum = libm::ceilf(MIN_AXIS_WIDTH / (1.0 - 2.0 * FRAME_PADDING - 2.0 * AXIS_LENGTH)) as u32;
+        self.width = self.width.max(minimum);
+        self.height = self.height.max(minimum);
+        let half_frame = Vector2::new(self.width as f32, self.height as f32) * (0.5 - FRAME_PADDING);
+        for anchor in anchors {
+            // Only the center moves with zoom. Reserve the marker's outward reach in pixels.
+            let relative = anchor.location.cast::<f32>() - self.center;
+            let offset = Vector2::new(relative.dot(&self.right), -relative.dot(&self.up));
+            let [x, y, z] = anchor.projected_axes(self);
+            let circle = circle_extent(Matrix2::from_columns(&[x, y]) * CIRCLE_RADIUS);
+            for i in 0..2 {
+                if offset[i] == 0.0 {
+                    continue;
+                }
+                let outward =
+                    |axis: Vector2<f32>| libm::fmaxf(0.0, axis[i] * offset[i].signum()) + self.axis_width() * 0.5;
+                let reach = [x, y, z].map(outward).into_iter().fold(circle[i], libm::fmaxf);
+                self.scale = libm::fminf(self.scale, (half_frame[i] - reach) / libm::fabsf(offset[i]));
+            }
+        }
+        self
+    }
 }
 
 pub(super) fn draw_anchors(image: &mut RgbaImage, anchors: &[Anchor], view: ViewProjection) {
-    let short_side = view.width.min(view.height) as f32;
-    let axis_length = AXIS_LENGTH * short_side;
-    let axis_width = libm::fmaxf(AXIS_WIDTH * short_side, MIN_AXIS_WIDTH);
-    let axis_gap = AXIS_GAP * short_side;
+    let axis_width = view.axis_width();
+    let axis_gap = AXIS_GAP * view.short_side();
     let mut anchors: Vec<_> = anchors
         .iter()
         .map(|anchor| (view.project(anchor.location.cast()), anchor))
@@ -112,11 +156,7 @@ pub(super) fn draw_anchors(image: &mut RgbaImage, anchors: &[Anchor], view: View
 
     for (location, anchor) in anchors {
         let center = Vector2::new(location.x, location.y);
-        let project_offset = |local: Vector3<f64>| {
-            let direction = (anchor.orientation * local).cast::<f32>();
-            Vector2::new(direction.dot(&view.right), -direction.dot(&view.up)) * axis_length
-        };
-        let [x, y, z] = [Vector3::x(), Vector3::y(), Vector3::z()].map(project_offset);
+        let [x, y, z] = anchor.projected_axes(view);
         fill_planar_circle(image, center, Matrix2::from_columns(&[x, y]) * CIRCLE_RADIUS);
         for (axis, color) in [(x, X_COLOR), (y, Y_COLOR), (z, Z_COLOR)] {
             let length = axis.norm();
@@ -137,11 +177,15 @@ pub(super) fn draw_anchors(image: &mut RgbaImage, anchors: &[Anchor], view: View
     }
 }
 
+fn circle_extent(screen_from_circle: Matrix2<f32>) -> Vector2<f32> {
+    Vector2::new(screen_from_circle.row(0).norm(), screen_from_circle.row(1).norm())
+}
+
 fn fill_planar_circle(image: &mut RgbaImage, center: Vector2<f32>, screen_from_circle: Matrix2<f32>) {
     let Some(circle_from_screen) = screen_from_circle.try_inverse() else {
         return;
     };
-    let extent = Vector2::new(screen_from_circle.row(0).norm(), screen_from_circle.row(1).norm());
+    let extent = circle_extent(screen_from_circle);
     let [min_x, min_y] = (center - extent).map(|value| libm::floorf(value) as u32).into();
     let [end_x, end_y] = (center + extent).map(|value| libm::ceilf(value) as u32).into();
     for y in min_y..end_y.min(image.height()) {
@@ -261,6 +305,47 @@ mod tests {
         assert_eq!(*image.get_pixel(579, 506), CIRCLE_COLOR);
         assert_eq!(*image.get_pixel(579, 511), crate::BACKGROUND);
         assert_eq!(*image.get_pixel(579, 521), crate::BACKGROUND);
+    }
+
+    #[test]
+    fn framing_keeps_outward_axes_and_circles_inside_the_margin() {
+        let basis = ViewProjection::from_points([Vec3::zeros()], 1024, 1024).unwrap();
+        let corner = basis.right + basis.up;
+        let view = ViewProjection::from_points([-corner, corner], 1024, 1024).unwrap();
+        let orientation = UnitQuaternion::from_matrix(&nalgebra::Matrix3::from_columns(&[
+            basis.right.cast(),
+            basis.up.cast(),
+            -basis.forward.cast(),
+        ]));
+        let anchors = [corner, -corner].map(|point| Anchor {
+            location: point.cast(),
+            orientation,
+        });
+        for anchor in anchors {
+            let view = view.fit_anchors(std::slice::from_ref(&anchor));
+            let mut image = RgbaImage::from_pixel(view.width, view.height, crate::BACKGROUND);
+            draw_anchors(&mut image, &[anchor], view);
+            for color in [X_COLOR, Y_COLOR, CIRCLE_COLOR] {
+                assert!(image.pixels().any(|pixel| *pixel == color));
+            }
+            for (x, y, pixel) in image.enumerate_pixels() {
+                if *pixel != crate::BACKGROUND {
+                    assert!((51..973).contains(&x) && (51..973).contains(&y), "pixel at ({x}, {y})");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn centered_anchor_keeps_the_model_scale() {
+        let view = ViewProjection::from_points([-Vec3::x(), Vec3::x()], 1024, 1024).unwrap();
+        let anchor = Anchor {
+            location: view.center.cast(),
+            orientation: UnitQuaternion::identity(),
+        };
+        let fitted = view.fit_anchors(&[anchor]);
+        assert_eq!(fitted.scale, view.scale);
+        assert!(fitted.short_side() >= MIN_AXIS_WIDTH);
     }
 
     #[test]

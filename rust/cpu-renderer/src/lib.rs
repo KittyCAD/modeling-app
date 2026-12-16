@@ -155,7 +155,7 @@ impl LoadedGlb {
             .or_else(|| self.gltf.scenes().next())
             .ok_or_else(|| "exported GLB has no scene".to_string())?;
         let points = mesh_positions(scene, blob)?;
-        ViewProjection::from_points(
+        let view = ViewProjection::from_points(
             self.edges
                 .edge_polylines
                 .iter()
@@ -165,7 +165,8 @@ impl LoadedGlb {
                 .chain(self.anchors.iter().map(|anchor| anchor.world_location().cast::<f32>())),
             size.x,
             size.y,
-        )
+        )?;
+        Ok(view.fit_anchors(&self.anchors))
     }
 
     fn render_image(&self, view: ViewProjection) -> Result<RgbaImage, String> {
