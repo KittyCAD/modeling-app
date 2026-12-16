@@ -180,13 +180,11 @@ export function createSceneViewport(
   let appliedAppearance: SceneAppearancePreferences | undefined
   const applyOverlayTheme = () => {
     const appearance = preferences.appearance.peek()
-    const previousTheme = sceneInfra.theme
     applySceneOverlayTheme(
       sceneInfra,
       appearance.theme,
       appearance.viewportRendering
     )
-    if (sceneInfra.theme !== previousTheme) sceneInfra.resumeRendering()
   }
   applyOverlayTheme()
   return {

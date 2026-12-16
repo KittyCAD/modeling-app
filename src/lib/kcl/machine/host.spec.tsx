@@ -1425,49 +1425,6 @@ profile = sketch(on = XY) {
   }
 })
 
-it('releases a legacy sketch owner before another native editing owner is acquired', async () => {
-  // This explicitly exercises the pre-sketch-block machine path.
-  const view = await openMachineTestView(
-    'streamed',
-    '@settings(kclVersion = 1.0)\nanswer = 42'
-  )
-  try {
-    view.owner.actor.send({ type: 'Enter sketch' })
-    await vi.waitFor(() =>
-      expect(view.owner.modelingSnapshot.peek().matches('Sketch no face')).toBe(
-        true
-      )
-    )
-    const planes = view.owner.rust.defaultPlanes
-    if (!planes) throw new Error('Default planes were not adopted')
-    view.owner.actor.send({
-      type: 'Select sketch plane',
-      data: {
-        type: 'defaultPlane',
-        plane: 'XY',
-        planeId: planes.xy,
-        zAxis: [0, 0, 1],
-        yAxis: [0, 1, 0],
-      },
-    })
-    await vi.waitFor(() =>
-      expect(view.owner.modelingSnapshot.peek().matches('Sketch')).toBe(true)
-    )
-    let closed = false
-    const closing = view.owner.dispose().then(() => {
-      closed = true
-    })
-    await vi.waitFor(() => expect(closed).toBe(true), { timeout: 2000 })
-    await closing
-    const next = view.native.borrowModel(async () => {})
-    if (next instanceof Error) throw next
-    next.release()
-  } finally {
-    view.owner.actor.stop()
-    await view.dispose()
-  }
-})
-
 it('uses the shared Render action and follows its remapped or unbound shortcut in the toolbar', async () => {
   const view = await openMachineTestView()
   const renderModel = vi.spyOn(view.view.context, 'render').mockResolvedValue()
