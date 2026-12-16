@@ -1987,6 +1987,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2012,6 +2013,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2037,6 +2039,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2094,6 +2097,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2124,6 +2128,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2150,6 +2155,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: [
               'cap',
               'wall',
@@ -2191,6 +2197,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
         objects: {
           inputType: 'selection',
           validation: validateSolidEdgeSelectionArg('objects'),
+          selectionFilter: ['edge', 'face'],
           selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
           multiple: true,
           required: true,
@@ -2216,6 +2223,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2242,6 +2250,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2271,6 +2280,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2300,6 +2310,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2329,6 +2340,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
@@ -2355,6 +2367,7 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           objects: {
             inputType: 'selection',
             validation: validateSolidEdgeSelectionArg('objects'),
+            selectionFilter: ['edge', 'face'],
             selectionTypes: ['cap', 'wall', 'edgeCut', 'segment', 'sweepEdge'],
             multiple: true,
             required: true,
