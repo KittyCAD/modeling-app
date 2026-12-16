@@ -54,6 +54,16 @@ Open the [example Project](../../../docs/app/examples/bracket) and choose **Manu
 
 ## Ask Zookeeper to arrange a Workspace
 
+Use the **Composer** Area to message Zookeeper. The command-palette shortcut
+focuses Composer in a project or opens it in a dialog when it has no visible
+placement. Command completions start with a command name. Use the arrow keys
+and Enter to choose a command, or press Enter with no completion selected to
+send the prompt.
+
+The microphone button adds recognized speech to the draft. It shows the waveform
+below the prompt while listening. Stop dictation before sending. This control
+uses the browser's speech recognition support and needs microphone permission.
+
 In a writable Project, open Zookeeper and try one of these requests.
 
 - “Preview Project Files on the left, Modeling in the center, and Code above Zookeeper on the right.”
