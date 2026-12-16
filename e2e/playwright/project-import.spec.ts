@@ -4,7 +4,7 @@ import { EXPORT_PROJECT_ARCHIVE_LABEL } from '@src/lib/constants'
 import path from 'node:path'
 
 test(
-  'Imports an exported project ZIP from the location picker',
+  'Imports an exported project ZIP through the file picker',
   { tag: ['@web', '@browsers', '@desktop'] },
   async ({ page, homePage, cmdBar, fs, folderSetupFn, tronApp }, testInfo) => {
     const title = 'archive-round-trip'
@@ -44,12 +44,14 @@ test(
     await page.getByTestId('app-logo').click()
     await homePage.projectsLoaded()
     await page.getByRole('button', { name: /Import project$/ }).click()
+    await expect(
+      page.getByRole('button', { name: 'Choose folder' })
+    ).toBeVisible()
     const [chooser] = await Promise.all([
       page.waitForEvent('filechooser'),
-      page.getByRole('button', { name: 'Browse location' }).click(),
+      page.getByRole('button', { name: 'Choose ZIP' }).click(),
     ])
-    await chooser.setFiles(downloadDir)
-    await page.getByRole('button', { name: zipName, exact: true }).click()
+    await chooser.setFiles(path.join(downloadDir, zipName))
     await expect(cmdBar.currentArgumentInput).toHaveValue(zipName)
     await cmdBar.continue()
     await cmdBar.submit()

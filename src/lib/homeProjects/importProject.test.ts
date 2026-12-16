@@ -47,16 +47,15 @@ test('imports the folder tree and TOML title, omitting ignored and source-contro
   expect(readSecret).not.toHaveBeenCalled()
 })
 
-test('imports a folder selected within a location without project.toml', async () => {
+test('imports a folder without project.toml', async () => {
   await expect(
     readProjectImport({
       kind: 'folder',
-      name: 'Picked',
-      rootPath: 'Bracket/Picked',
-      files: [folderFile('Picked/parts/main.kcl', '')],
+      name: 'Bracket',
+      files: [folderFile('parts/main.kcl', '')],
     })
   ).resolves.toMatchObject({
-    title: 'Picked',
+    title: 'Bracket',
     entrypointFilePath: 'parts/main.kcl',
     files: [{ relativePath: 'parts/main.kcl' }],
   })
