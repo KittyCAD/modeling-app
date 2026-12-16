@@ -2,6 +2,14 @@
 
 An Area type supplies an interface that a user can place in a Workspace. Two instances of the same type can sit side by side at different sizes. Design each instance around the task it helps the user complete, the data it needs, and the space it gets.
 
+## Try it with Codex
+
+Use the repository skill [`$author-area`](../../.agents/skills/author-area/SKILL.md) from a checkout that includes the Workspace shell. Describe the task and the data the Area needs. For example, try this prompt.
+
+> Use $author-area to build a Project Notes Area that reads README.md from the current project. Show a short preview in a narrow column and comfortable reading text at full width. Make it work before a file opens. Leave the default Workspaces unchanged.
+
+With the project shell enabled, open a compatible Workspace and choose the new type from an Area header. Place a second copy beside it and resize just one. Check that both copies stay usable and that scrolling one leaves the other in place.
+
 ## Contribute the type from its feature
 
 Keep the component and tests in `src/lib/<concern>/`. Add a binding to the feature's existing `registry/index.ts` export. The [application registry](architecture.md#package-code-by-concern) discovers that export. A new type should appear in the Area picker without an edit to the Workspace host or a default Layout.
@@ -18,7 +26,7 @@ For example, a Project activity Area could register this way in a new feature.
 
 ```ts
 import { contribute, type InputOf } from 'plankton'
-import { ProjectActivity } from '@src/lib/activity/ProjectActivity'
+import { ProjectActivity } from '@src/lib/projectActivity/ProjectActivity'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 
@@ -32,7 +40,7 @@ const activity = {
 
 export default withProjectShellFeature(
   [contribute(workspaceAreasFacet, () => activity)],
-  'activity'
+  'projectActivity.areas'
 )
 ```
 
