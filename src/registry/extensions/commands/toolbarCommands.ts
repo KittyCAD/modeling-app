@@ -1,8 +1,5 @@
 import type { KclManager } from '@src/lang/KclManager'
-import {
-  getSelectedSketchTarget,
-  isLegacySketchSelected,
-} from '@src/lang/queryAst'
+import { getSelectedSketchTarget } from '@src/lang/queryAst'
 import type { Command } from '@src/lib/commandTypes'
 import { EXPERIMENTAL_POINT_AND_CLICK_FLAG } from '@src/lib/constants'
 import { selectSketchPlane } from '@src/lib/selectSketchPlane'
@@ -21,6 +18,7 @@ import {
   MODE_MODELING_COMMAND_SCOPE,
   MODE_SKETCH_SOLVE_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
+import { isLegacySketchEditRequest } from '@src/lib/toolbar'
 import { TOOLBAR_COMMAND_IDS } from '@src/registry/extensions/commands/toolbarCommandIds'
 import type { StateFrom } from 'xstate'
 
@@ -191,7 +189,7 @@ export function createToolbarCommands(
     }
 
     const path = kclManager.path
-    const wasmInstance = await kclManager.wasmInstancePromise
+    await kclManager.wasmInstancePromise
     if (getExecutingEditor() !== kclManager || kclManager.path !== path) return
     const state = kclManager.modelingState
     if (!state) return new Error('No active modeling context')
@@ -205,13 +203,10 @@ export function createToolbarCommands(
 
     // Legacy KCL 1.0 sketch editing is no longer supported.
     if (
-      kclManager.editorView.hasFocus &&
-      isLegacySketchSelected(
-        state.context.selectionRanges,
-        kclManager.ast,
-        kclManager.artifactGraph,
-        wasmInstance
-      )
+      isLegacySketchEditRequest({
+        editorHasFocus: kclManager.editorView.hasFocus,
+        modelingState: state,
+      })
     ) {
       return
     }
