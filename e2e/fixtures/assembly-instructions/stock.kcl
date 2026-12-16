@@ -1,0 +1,40 @@
+@settings(defaultLengthUnit = mm, kclVersion = 3.0)
+
+export fn plate(@center, size, edgeCut): Solid {
+  x0 = center[0] - size[0] / 2
+  x1 = center[0] + size[0] / 2
+  y0 = center[1] - size[1] / 2
+  y1 = center[1] + size[1] / 2
+  profile = sketch(on = offsetPlane(XY, offset = center[2] - size[2] / 2)) {
+    edge = line(start = [x0 + edgeCut, y0], end = [x1 - edgeCut, y0])
+    line(start = [x1 - edgeCut, y0], end = [x1, y0 + edgeCut])
+    line(start = [x1, y0 + edgeCut], end = [x1, y1 - edgeCut])
+    line(start = [x1, y1 - edgeCut], end = [x1 - edgeCut, y1])
+    line(start = [x1 - edgeCut, y1], end = [x0 + edgeCut, y1])
+    line(start = [x0 + edgeCut, y1], end = [x0, y1 - edgeCut])
+    line(start = [x0, y1 - edgeCut], end = [x0, y0 + edgeCut])
+    line(start = [x0, y0 + edgeCut], end = [x0 + edgeCut, y0])
+  }
+  hide(profile)
+  return extrude(region(segments = [profile.edge]), length = size[2], method = NEW)
+}
+
+export fn roundZ(@center, r, length): Solid {
+  profile = sketch(on = offsetPlane(XY, offset = center[2] - length / 2)) {
+    rim = circle(center = [var 0mm, var 0mm], start = [var 1mm, var 0mm])
+    fixed([rim.center, [center[0], center[1]]])
+    fixed([rim.start, [center[0] + r, center[1]]])
+  }
+  hide(profile)
+  return extrude(region(segments = [profile.rim]), length = length, method = NEW)
+}
+
+export fn roundY(@center, r, length): Solid {
+  profile = sketch(on = offsetPlane(XZ, offset = -center[1] - length / 2)) {
+    rim = circle(center = [var 0mm, var 0mm], start = [var 1mm, var 0mm])
+    fixed([rim.center, [center[0], center[2]]])
+    fixed([rim.start, [center[0] + r, center[2]]])
+  }
+  hide(profile)
+  return extrude(region(segments = [profile.rim]), length = length, method = NEW)
+}

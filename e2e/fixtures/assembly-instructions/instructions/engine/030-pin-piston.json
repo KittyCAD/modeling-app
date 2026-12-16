@@ -1,0 +1,43 @@
+{
+  "title": "Pin the piston to the rod",
+  "blocks": [
+    {
+      "text": "On the bench, bring the small eye of the connecting rod up between the two piston bosses. Line it up with the cross-hole through the piston skirt."
+    },
+    {
+      "scene": {
+        "parts": [
+          "piston.kcl",
+          {
+            "part": "connecting-rod.kcl",
+            "from": [0, 0, -26]
+          }
+        ],
+        "camera": [0.8, -2, -0.65]
+      }
+    },
+    {
+      "text": "Slide the [hollow wrist pin](../../wrist-pin.kcl) through the first boss, the rod eye, and the opposite boss. The section exposes the passage inside the piston."
+    },
+    {
+      "scene": {
+        "parts": [
+          "piston.kcl",
+          "connecting-rod.kcl",
+          {
+            "part": "wrist-pin.kcl",
+            "from": [0, -27, 0]
+          }
+        ],
+        "camera": [1, -2, 0.6],
+        "section": {
+          "normal": [0, 1, 0],
+          "offset": -11,
+          "parts": [
+            "piston.kcl"
+          ]
+        }
+      }
+    }
+  ]
+}
