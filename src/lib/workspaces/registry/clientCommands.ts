@@ -1,3 +1,4 @@
+import { createDfmCommands } from '@src/lib/dfm/clientCommands'
 import { provide } from 'plankton'
 import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
@@ -30,13 +31,30 @@ type Context = {
 
 export function workspaceCommandProvider(
   tabs: ReturnType<typeof createWorkspaceTabs>,
-  getEditors: () => EditorsService | undefined
+  getEditors: () => EditorsService | undefined,
+  modeling: Pick<Parameters<typeof createDfmCommands>[0], 'view' | 'baseUrl'>
 ) {
   return provide(projectClientCommandsService, {
     connect: ({ opening, activeGroup, isCurrent, getApiToken, confirm }) =>
       createWorkspaceCommands({
         getApiToken,
         confirm,
+        dfm: createDfmCommands({
+          ...modeling,
+          root: opening.project.peek().contents.path,
+          signal: opening.signal,
+          token: getApiToken,
+          active: () => {
+            const tab = tabs.items
+              .peek()
+              .find((t) => t.id === tabs.activeId.peek())
+            return isCurrent() &&
+              tab?.scope === 'file' &&
+              tab.opening === opening
+              ? activeGroup()
+              : undefined
+          },
+        }),
         context: () => {
           if (!isCurrent() || opening.signal.aborted) return
           const tab = tabs.items
@@ -198,11 +216,14 @@ export function createWorkspaceCommands(deps: {
   context: () => Context | undefined
   getApiToken: () => string
   confirm: (message: string) => boolean
+  dfm?: ReturnType<typeof createDfmCommands>
 }) {
   let inspected: { token: string; current: () => boolean } | undefined
   return createClientCommands(
-    commands,
+    [...commands, ...(deps.dfm?.definitions ?? [])],
     async ({ command_id, arguments: args }) => {
+      if (deps.dfm && command_id.startsWith('fruit_loops.'))
+        return deps.dfm.execute({ command_id, arguments: args })
       const command = commands.find((c) => c.id === command_id)
       if (!command) return new ClientCommandError('Unknown client command.')
       const { required, properties } = command.input_schema

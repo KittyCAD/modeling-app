@@ -12,7 +12,7 @@ export type ClientCommandDefinition = {
     properties: Record<
       string,
       {
-        type: 'string' | 'integer'
+        type: 'string' | 'integer' | 'number'
         minimum?: number
         pattern?: string
       }

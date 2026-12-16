@@ -1,3 +1,5 @@
+import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
+import { runtimeService } from '@src/registry/contracts/runtime'
 import { projectNavigation } from '@src/lib/workspaces/navigation'
 import { workspaceCommandProvider } from '@src/lib/workspaces/registry/clientCommands'
 import { companionsFacet } from '@src/lib/workspaces/registry/companions'
@@ -155,9 +157,20 @@ export default withProjectShellFeature(
         projects: observeService(projectSessionService),
         router: observeService(routerService),
         editors: observeService(editorsService),
+        views: observeService(modelingViewContextsService),
+        runtime: observeService(runtimeService),
         save: observeService(editorSaveService),
       },
-      create: ({ router, editors, save, companions, areas, projects }) => {
+      create: ({
+        router,
+        editors,
+        save,
+        companions,
+        areas,
+        projects,
+        views,
+        runtime,
+      }) => {
         const library = createWorkspaceLibrary(undefined, companions, areas)
         const shared = projectDefinitions(
           () => projects.current.value?.currentSession.value
@@ -213,7 +226,10 @@ export default withProjectShellFeature(
         return {
           items: [
             provide(workspaceTabsService, tabs),
-            workspaceCommandProvider(tabs, () => editors.current.value),
+            workspaceCommandProvider(tabs, () => editors.current.value, {
+              view: (group) => views.current.peek()?.peek().get(group),
+              baseUrl: () => runtime.current.peek()?.current.peek().apiBaseUrl,
+            }),
             contribute(
               workspaceDefinitionsFacet,
               () => shared.candidates.value

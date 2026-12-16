@@ -13,7 +13,8 @@ export function bindDfmSource(
   scene: ModelingSceneAccess,
   token: string,
   baseUrl: string | undefined,
-  isCurrent: () => boolean
+  isCurrent: () => boolean,
+  cutter?: number
 ) {
   const { commands } = scene
   const pickedFaces = computed(() =>
@@ -62,7 +63,8 @@ export function bindDfmSource(
             token,
             baseUrl,
             { bytes: archive.bytes, format: '3dm' },
-            signal
+            signal,
+            cutter
           )
           if (response instanceof Error) return response
           return parseLiveReview(response, archive.liveFaces)

@@ -8,13 +8,15 @@ export async function requestReview(
   token: string,
   baseUrl: string | undefined,
   archive: ReviewArchive,
-  signal: AbortSignal
+  signal: AbortSignal,
+  cutter?: number
 ) {
   const client = createKCClient(token, baseUrl, { signal })
   const fetch = client.fetch
   if (!fetch)
     return new Error('The manufacturing review service is unavailable.')
   const query = new URLSearchParams({ format: archive.format })
+  if (cutter !== undefined) query.set('cutter_diameter_mm', String(cutter))
   const send = () =>
     fetch(`${client.baseUrl}/user/dfm-review?${query}`, {
       method: 'POST',
