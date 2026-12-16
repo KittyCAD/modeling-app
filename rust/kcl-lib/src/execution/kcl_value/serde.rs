@@ -38,9 +38,18 @@ impl Serialize for FunctionSource {
                     .clone(),
             ),
         };
+        let function = FunctionRef { source: self, body };
+        // Empty native declarations avoid the flattened AST statement tags
+        // that need canonicalization in an executable body.
+        if !serializer.is_human_readable()
+            && matches!(self.body, FunctionBody::Rust(_))
+            && self.ast.body.body.is_empty()
+        {
+            return function.serialize(serializer);
+        }
         // AST serialization can emit repeated `type` keys through flattening.
         // Canonicalize before writing so streaming readers also see unique keys.
-        serde_json::to_value(FunctionRef { source: self, body })
+        serde_json::to_value(function)
             .map_err(S::Error::custom)?
             .serialize(serializer)
     }

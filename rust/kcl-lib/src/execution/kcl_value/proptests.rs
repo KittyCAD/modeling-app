@@ -194,16 +194,31 @@ proptest! {
 
 #[test]
 fn native_function_roundtrips_by_identity() {
+    let program = crate::Program::parse_no_errs("fn abs(@input: number): number {}").unwrap();
+    let crate::parsing::ast::types::BodyItem::VariableDeclaration(declaration) = &program.ast.body[0] else {
+        panic!("expected function declaration");
+    };
+    let crate::parsing::ast::types::Expr::FunctionExpression(ast) = &declaration.declaration.init else {
+        panic!("expected function expression");
+    };
+    let (function, props) = crate::std::std_fn("math", "abs").unwrap();
     let value = KclValue::Function {
-        value: Box::new(function(true)),
+        value: Box::new(FunctionSource::rust(function, ast.clone(), props, Default::default())),
         meta: vec![SourceRange::new(2, 5, ModuleId::default()).into()],
     };
     let json = serde_json::to_string(&value).unwrap();
     let restored: KclValue = serde_json::from_str(&json).unwrap();
     assert_eq!(
         serde_json::to_value(restored).unwrap(),
-        serde_json::to_value(value).unwrap()
+        serde_json::to_value(&value).unwrap()
     );
+    let msgpack = rmp_serde::to_vec_named(&value).unwrap();
+    let restored: KclValue = rmp_serde::from_slice(&msgpack).unwrap();
+    assert_eq!(
+        serde_json::to_value(restored).unwrap(),
+        serde_json::to_value(&value).unwrap()
+    );
+
     let error = serde_json::from_str::<KclValue>(&json.replace("std::math::abs", "std::math::missing")).unwrap_err();
     assert!(error.to_string().contains("unknown native function"));
 }
@@ -307,4 +322,54 @@ body = extrude(r, length = 10mm)
             assert_eq!(restored, value, "{name}");
         }
     }
+}
+
+#[test]
+fn unsolved_sketch_coordinate_roundtrips_in_a_segment() {
+    use kcl_api::Expr;
+    use kcl_api::ObjectId;
+    use kcl_api::Point2d;
+    use kcl_api::PointCtor;
+    use kcl_api::UnitLength;
+
+    use crate::execution::geometry::AbstractSegment;
+    use crate::execution::geometry::SegmentRepr;
+    use crate::execution::geometry::SketchVarId;
+    use crate::execution::geometry::UnsolvedExpr;
+    use crate::execution::geometry::UnsolvedSegment;
+    use crate::execution::geometry::UnsolvedSegmentKind;
+    use crate::std::args::TyF64;
+
+    let units = UnitLength::Millimeters;
+    let value = KclValue::Segment {
+        value: Box::new(AbstractSegment {
+            repr: SegmentRepr::Unsolved {
+                segment: Box::new(UnsolvedSegment {
+                    id: uuid::Uuid::nil(),
+                    object_id: ObjectId(1),
+                    kind: UnsolvedSegmentKind::Point {
+                        position: [
+                            UnsolvedExpr::Unknown(SketchVarId(7)),
+                            UnsolvedExpr::Known(TyF64::new(2.0, NumericType::length(units))),
+                        ],
+                        ctor: Box::new(PointCtor {
+                            position: Point2d {
+                                x: Expr::Var((3.0, units).into()),
+                                y: Expr::Number((2.0, units).into()),
+                            },
+                        }),
+                    },
+                    tag: None,
+                    node_path: None,
+                    meta: Vec::new(),
+                }),
+            },
+            meta: Vec::new(),
+        }),
+    };
+
+    let json = serde_json::to_vec(&value).unwrap();
+    assert_eq!(serde_json::from_slice::<KclValue>(&json).unwrap(), value);
+    let msgpack = rmp_serde::to_vec_named(&value).unwrap();
+    assert_eq!(rmp_serde::from_slice::<KclValue>(&msgpack).unwrap(), value);
 }
