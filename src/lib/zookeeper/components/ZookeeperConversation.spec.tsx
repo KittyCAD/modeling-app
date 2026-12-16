@@ -1424,7 +1424,26 @@ describe('ZookeeperConversation', () => {
     }
   })
 
-  test('follows new activity rows until the reader scrolls away', () => {
+  test('follows growing replies and new activity until the reader scrolls away', ({
+    onTestFinished,
+  }) => {
+    const observe = vi.fn()
+    const disconnect = vi.fn()
+    let resize = () => {}
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        constructor(callback: () => void) {
+          resize = callback
+        }
+        observe = observe
+        disconnect = disconnect
+      }
+    )
+    onTestFinished(() => {
+      vi.unstubAllGlobals()
+    })
+
     const activity = (payload: ZookeeperActivity) => ({ activity: payload })
     const responses = [
       activity({ kind: 'commentary', text: 'Checking the project.' }),
@@ -1443,13 +1462,14 @@ describe('ZookeeperConversation', () => {
       onRemoveFromQueue: vi.fn(),
       onSteer: vi.fn(),
     }
+    const request = { type: 'user' as const, content: 'Inspect the project' }
     const renderConversation = (messages: typeof responses) => (
       <ZookeeperConversation
         {...conversationProps}
         conversation={{
           exchanges: [
             {
-              request: { type: 'user', content: 'Inspect the project' },
+              request,
               responses: messages,
               deltasAggregated: '',
             },
@@ -1468,6 +1488,14 @@ describe('ZookeeperConversation', () => {
     })
     fireEvent.scroll(scrollPane)
 
+    expect(observe).toHaveBeenCalledWith(scrollPane)
+    expect(observe).toHaveBeenCalledWith(
+      scrollPane.querySelector('[data-zookeeper-exchange]')
+    )
+    resize()
+    expect(scrollTo).toHaveBeenCalledWith({ top: 1_000 })
+    scrollTo.mockClear()
+
     const started = activity({
       kind: 'tool',
       call_id: 'call-1',
@@ -1480,6 +1508,7 @@ describe('ZookeeperConversation', () => {
     scrollPane.scrollTop = 0
     fireEvent.scroll(scrollPane)
     scrollTo.mockClear()
+    resize()
     rerender(
       renderConversation([
         ...responses,
@@ -1493,6 +1522,11 @@ describe('ZookeeperConversation', () => {
       ])
     )
     expect(scrollTo).not.toHaveBeenCalled()
+
+    disconnect.mockClear()
+    conversationProps.isProcessing = false
+    rerender(renderConversation(responses))
+    expect(disconnect).toHaveBeenCalledOnce()
   })
 
   test('hides the immediate thought when end_of_stream is followed by another response', () => {
