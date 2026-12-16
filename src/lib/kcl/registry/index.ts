@@ -64,6 +64,7 @@ import {
 } from '@src/lib/kcl/modeling/viewExecution'
 import { createKclExecution } from '@src/lib/kcl/execution/executor'
 import { createLogsView } from '@src/lib/kcl/registry/logs'
+import { createGeometryBinding } from '@src/lib/kcl/registry/geometry'
 import { defineDrawingsArea } from '@src/lib/kcl/drawings/registry'
 import { defineVariablesArea } from '@src/lib/kcl/registry/variables'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
@@ -160,7 +161,7 @@ export const kclEditorsExtension = factory({
       nativeSettings,
       readTheme,
     })
-    const drawingsView = defineDrawingsArea({
+    const bindGeometry = createGeometryBinding({
       capability: execution.capability,
       getExecutors: () => executorsInput.executorsService.required(),
       getSettings: () => settingsInput.settingsService.required(),
@@ -169,6 +170,7 @@ export const kclEditorsExtension = factory({
       nativeSettings,
       attachRender: render.attach,
     })
+    const drawingsView = defineDrawingsArea(bindGeometry)
     function openModeling(instance: EditorAreaGroup) {
       const editors = editorsInput.editorsService.required()
       const result = editors.selectArea(instance.id, 'kcl.modeling')
@@ -454,6 +456,7 @@ export const kclEditorsExtension = factory({
       Component: KclScene,
     })
     return {
+      exports: { bindGeometry },
       items: [
         provide(modelingViewContextsService, contexts),
         contribute(editorTabIndicatorsFacet, () => freshness.indicator),
