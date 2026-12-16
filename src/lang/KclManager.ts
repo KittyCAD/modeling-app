@@ -3112,7 +3112,7 @@ export class KclManager extends File {
       })
     }
     return selection.filter(isTopLevelModule).map((s): [number, number] => {
-      const safeEnd = Math.min(s[1], this._editorView?.state.doc.length || s[1])
+      const safeEnd = Math.min(s[1], this._editorView?.state.doc.length ?? s[1])
       return [Math.min(s[0], safeEnd), safeEnd]
     })
   }
@@ -3168,14 +3168,10 @@ export class KclManager extends File {
   async updateTheme(newTheme: Themes, updateEngine = true) {
     const resolvedTheme = getResolvedTheme(newTheme)
     const settings = getSettingsFromActorContext(this.systemDeps.settings)
-    const useLocalRenderer =
-      this.engineCommandManager.connection?.geometryOnly ??
-      settings.modeling.useLocalRenderer.current
     const opposingTheme = applySceneOverlayTheme(
       this.sceneInfra,
       newTheme,
-      settings.modeling.viewportRendering.current,
-      useLocalRenderer
+      settings.modeling.viewportRendering.current
     )
     this.sceneEntitiesManager.updateSegmentBaseColor(opposingTheme)
     this.setEditorTheme(resolvedTheme)

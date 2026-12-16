@@ -29,7 +29,7 @@ vi.mock('@src/lib/publishing/publication', () => ({
 vi.mock('@src/lib/desktop', () => ({
   writeProjectTitleToProjectToml: mockState.writeProjectTitleToProjectToml,
 }))
-vi.mock('@src/components/PublishDialog', () => ({
+vi.mock('@src/lib/publishing/PublishDialog', () => ({
   PublishDialog: (props: PublishDialogTestProps) => {
     mockState.publishDialogProps = props
     return <div data-testid="publish-dialog" />
@@ -115,6 +115,7 @@ function publishProps({
 } = {}): PublishButtonProps {
   return {
     project,
+    isCurrent: () => true,
     token: 'token-123',
     username: 'zoonaut',
     isCheckingUser: false,

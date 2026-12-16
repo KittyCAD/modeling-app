@@ -4901,6 +4901,22 @@ not_equal_without_normalization = "{composed}" != "{decomposed}"
     }
 
     #[tokio::test(flavor = "multi_thread")]
+    async fn equality_in_sketch_if_conditions() {
+        let code = r#"@settings(kclVersion = 3.0)
+someVar = 8
+sketch(on = XY) {
+  different = if someVar == 7 { 500 } else { 1000 }
+  equal = if someVar == 8 { 500 } else { 1000 }
+  chained = if false { 0 } else if someVar == 8 { 500 } else { 1000 }
+  assert(different, isEqualTo = 1000)
+  assert(equal, isEqualTo = 500)
+  assert(chained, isEqualTo = 500)
+}
+"#;
+        parse_execute(code).await.unwrap();
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
     async fn test_string_equality_inside_sketch_block_fails_like_number_equality() {
         let string_code = r#"
 @settings(experimentalFeatures = allow)
@@ -5550,6 +5566,22 @@ third = values[2]
         assert!(
             err.error.message().contains("array doesn't have any item at index 2"),
             "{err:?}"
+        );
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn human_friendly_type_counts_patterned_solids() {
+        let code = format!(
+            "{}\nmixed = push(copies, item = true)",
+            kcl_input!("repro_mock_pattern_circular")
+        );
+        let result = parse_execute(&code).await.unwrap();
+        let copies = result.variable("copies");
+        assert_eq!(copies.human_friendly_type(), "an array of 10 solids");
+        assert_eq!(copies.principal_type_string(), "`[Solid; 10]`");
+        assert_eq!(
+            result.variable("mixed").human_friendly_type(),
+            "an array of `Solid`, `Solid`, `Solid`, ... with 11 values"
         );
     }
 

@@ -2631,14 +2631,14 @@ description: Variables in memory after executing ball-bearing.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.000000000000000006938893903907228,
-                  0.000000000000033487101980256284
+                  0.000000000000000013877787807814457,
+                  -0.0
                 ],
                 "from": [
-                  0.06249999999980007,
-                  0.10825317749616126
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
-                "radius": 0.1250000017519326,
+                "radius": 0.12499999999999999,
                 "tag": {
                   "commentStart": 2219,
                   "end": 2223,
@@ -2648,8 +2648,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "arc1"
                 },
                 "to": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -2660,8 +2660,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "tag": {
                   "commentStart": 2403,
@@ -2672,8 +2672,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line1"
                 },
                 "to": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -2684,8 +2684,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2524,
@@ -2696,8 +2696,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line2"
                 },
                 "to": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -2708,8 +2708,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2645,
@@ -2720,8 +2720,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line3"
                 },
                 "to": [
-                  0.062499999999809736,
-                  0.10825317749617382
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -2760,12 +2760,12 @@ description: Variables in memory after executing ball-bearing.kcl
             },
             "start": {
               "from": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "to": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "units": "in",
               "tag": null,
@@ -2881,14 +2881,14 @@ description: Variables in memory after executing ball-bearing.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.000000000000000006938893903907228,
-                  0.000000000000033487101980256284
+                  0.000000000000000013877787807814457,
+                  -0.0
                 ],
                 "from": [
-                  0.06249999999980007,
-                  0.10825317749616126
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
-                "radius": 0.1250000017519326,
+                "radius": 0.12499999999999999,
                 "tag": {
                   "commentStart": 2219,
                   "end": 2223,
@@ -2898,8 +2898,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "arc1"
                 },
                 "to": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -2910,8 +2910,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "tag": {
                   "commentStart": 2403,
@@ -2922,8 +2922,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line1"
                 },
                 "to": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -2934,8 +2934,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2524,
@@ -2946,8 +2946,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line2"
                 },
                 "to": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -2958,8 +2958,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2645,
@@ -2970,8 +2970,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line3"
                 },
                 "to": [
-                  0.062499999999809736,
-                  0.10825317749617382
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -3010,12 +3010,12 @@ description: Variables in memory after executing ball-bearing.kcl
             },
             "start": {
               "from": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "to": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "units": "in",
               "tag": null,
@@ -3131,14 +3131,14 @@ description: Variables in memory after executing ball-bearing.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.000000000000000006938893903907228,
-                  0.000000000000033487101980256284
+                  0.000000000000000013877787807814457,
+                  -0.0
                 ],
                 "from": [
-                  0.06249999999980007,
-                  0.10825317749616126
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
-                "radius": 0.1250000017519326,
+                "radius": 0.12499999999999999,
                 "tag": {
                   "commentStart": 2219,
                   "end": 2223,
@@ -3148,8 +3148,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "arc1"
                 },
                 "to": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -3160,8 +3160,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "tag": {
                   "commentStart": 2403,
@@ -3172,8 +3172,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line1"
                 },
                 "to": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -3184,8 +3184,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2524,
@@ -3196,8 +3196,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line2"
                 },
                 "to": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -3208,8 +3208,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2645,
@@ -3220,8 +3220,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line3"
                 },
                 "to": [
-                  0.062499999999809736,
-                  0.10825317749617382
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -3260,12 +3260,12 @@ description: Variables in memory after executing ball-bearing.kcl
             },
             "start": {
               "from": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "to": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "units": "in",
               "tag": null,
@@ -3381,14 +3381,14 @@ description: Variables in memory after executing ball-bearing.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.000000000000000006938893903907228,
-                  0.000000000000033487101980256284
+                  0.000000000000000013877787807814457,
+                  -0.0
                 ],
                 "from": [
-                  0.06249999999980007,
-                  0.10825317749616126
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
-                "radius": 0.1250000017519326,
+                "radius": 0.12499999999999999,
                 "tag": {
                   "commentStart": 2219,
                   "end": 2223,
@@ -3398,8 +3398,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "arc1"
                 },
                 "to": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -3410,8 +3410,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "tag": {
                   "commentStart": 2403,
@@ -3422,8 +3422,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line1"
                 },
                 "to": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -3434,8 +3434,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2524,
@@ -3446,8 +3446,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line2"
                 },
                 "to": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -3458,8 +3458,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2645,
@@ -3470,8 +3470,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line3"
                 },
                 "to": [
-                  0.062499999999809736,
-                  0.10825317749617382
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -3510,12 +3510,12 @@ description: Variables in memory after executing ball-bearing.kcl
             },
             "start": {
               "from": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "to": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "units": "in",
               "tag": null,
@@ -3631,14 +3631,14 @@ description: Variables in memory after executing ball-bearing.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.000000000000000006938893903907228,
-                  0.000000000000033487101980256284
+                  0.000000000000000013877787807814457,
+                  -0.0
                 ],
                 "from": [
-                  0.06249999999980007,
-                  0.10825317749616126
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
-                "radius": 0.1250000017519326,
+                "radius": 0.12499999999999999,
                 "tag": {
                   "commentStart": 2219,
                   "end": 2223,
@@ -3648,8 +3648,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "arc1"
                 },
                 "to": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -3660,8 +3660,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "tag": {
                   "commentStart": 2403,
@@ -3672,8 +3672,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line1"
                 },
                 "to": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -3684,8 +3684,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2524,
@@ -3696,8 +3696,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line2"
                 },
                 "to": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -3708,8 +3708,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2645,
@@ -3720,8 +3720,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line3"
                 },
                 "to": [
-                  0.062499999999809736,
-                  0.10825317749617382
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -3760,12 +3760,12 @@ description: Variables in memory after executing ball-bearing.kcl
             },
             "start": {
               "from": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "to": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "units": "in",
               "tag": null,
@@ -3881,14 +3881,14 @@ description: Variables in memory after executing ball-bearing.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.000000000000000006938893903907228,
-                  0.000000000000033487101980256284
+                  0.000000000000000013877787807814457,
+                  -0.0
                 ],
                 "from": [
-                  0.06249999999980007,
-                  0.10825317749616126
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
-                "radius": 0.1250000017519326,
+                "radius": 0.12499999999999999,
                 "tag": {
                   "commentStart": 2219,
                   "end": 2223,
@@ -3898,8 +3898,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "arc1"
                 },
                 "to": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -3910,8 +3910,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "tag": {
                   "commentStart": 2403,
@@ -3922,8 +3922,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line1"
                 },
                 "to": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -3934,8 +3934,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2524,
@@ -3946,8 +3946,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line2"
                 },
                 "to": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -3958,8 +3958,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2645,
@@ -3970,8 +3970,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line3"
                 },
                 "to": [
-                  0.062499999999809736,
-                  0.10825317749617382
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -4010,12 +4010,12 @@ description: Variables in memory after executing ball-bearing.kcl
             },
             "start": {
               "from": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "to": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "units": "in",
               "tag": null,
@@ -4131,14 +4131,14 @@ description: Variables in memory after executing ball-bearing.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.000000000000000006938893903907228,
-                  0.000000000000033487101980256284
+                  0.000000000000000013877787807814457,
+                  -0.0
                 ],
                 "from": [
-                  0.06249999999980007,
-                  0.10825317749616126
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
-                "radius": 0.1250000017519326,
+                "radius": 0.12499999999999999,
                 "tag": {
                   "commentStart": 2219,
                   "end": 2223,
@@ -4148,8 +4148,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "arc1"
                 },
                 "to": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -4160,8 +4160,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "tag": {
                   "commentStart": 2403,
@@ -4172,8 +4172,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line1"
                 },
                 "to": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -4184,8 +4184,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2524,
@@ -4196,8 +4196,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line2"
                 },
                 "to": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -4208,8 +4208,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2645,
@@ -4220,8 +4220,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line3"
                 },
                 "to": [
-                  0.062499999999809736,
-                  0.10825317749617382
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -4260,12 +4260,12 @@ description: Variables in memory after executing ball-bearing.kcl
             },
             "start": {
               "from": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "to": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "units": "in",
               "tag": null,
@@ -4381,14 +4381,14 @@ description: Variables in memory after executing ball-bearing.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.000000000000000006938893903907228,
-                  0.000000000000033487101980256284
+                  0.000000000000000013877787807814457,
+                  -0.0
                 ],
                 "from": [
-                  0.06249999999980007,
-                  0.10825317749616126
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
-                "radius": 0.1250000017519326,
+                "radius": 0.12499999999999999,
                 "tag": {
                   "commentStart": 2219,
                   "end": 2223,
@@ -4398,8 +4398,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "arc1"
                 },
                 "to": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -4410,8 +4410,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "tag": {
                   "commentStart": 2403,
@@ -4422,8 +4422,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line1"
                 },
                 "to": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -4434,8 +4434,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2524,
@@ -4446,8 +4446,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line2"
                 },
                 "to": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -4458,8 +4458,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2645,
@@ -4470,8 +4470,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line3"
                 },
                 "to": [
-                  0.062499999999809736,
-                  0.10825317749617382
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -4510,12 +4510,12 @@ description: Variables in memory after executing ball-bearing.kcl
             },
             "start": {
               "from": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "to": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "units": "in",
               "tag": null,
@@ -4631,14 +4631,14 @@ description: Variables in memory after executing ball-bearing.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.000000000000000006938893903907228,
-                  0.000000000000033487101980256284
+                  0.000000000000000013877787807814457,
+                  -0.0
                 ],
                 "from": [
-                  0.06249999999980007,
-                  0.10825317749616126
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
-                "radius": 0.1250000017519326,
+                "radius": 0.12499999999999999,
                 "tag": {
                   "commentStart": 2219,
                   "end": 2223,
@@ -4648,8 +4648,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "arc1"
                 },
                 "to": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -4660,8 +4660,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "tag": {
                   "commentStart": 2403,
@@ -4672,8 +4672,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line1"
                 },
                 "to": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -4684,8 +4684,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2524,
@@ -4696,8 +4696,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line2"
                 },
                 "to": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -4708,8 +4708,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2645,
@@ -4720,8 +4720,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line3"
                 },
                 "to": [
-                  0.062499999999809736,
-                  0.10825317749617382
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -4760,12 +4760,12 @@ description: Variables in memory after executing ball-bearing.kcl
             },
             "start": {
               "from": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "to": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "units": "in",
               "tag": null,
@@ -4881,14 +4881,14 @@ description: Variables in memory after executing ball-bearing.kcl
                 },
                 "ccw": true,
                 "center": [
-                  -0.000000000000000006938893903907228,
-                  0.000000000000033487101980256284
+                  0.000000000000000013877787807814457,
+                  -0.0
                 ],
                 "from": [
-                  0.06249999999980007,
-                  0.10825317749616126
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
-                "radius": 0.1250000017519326,
+                "radius": 0.12499999999999999,
                 "tag": {
                   "commentStart": 2219,
                   "end": 2223,
@@ -4898,8 +4898,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "arc1"
                 },
                 "to": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -4910,8 +4910,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.06250000000005287,
-                  0.1082531774960153
+                  -0.0625,
+                  0.10825317547305481
                 ],
                 "tag": {
                   "commentStart": 2403,
@@ -4922,8 +4922,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line1"
                 },
                 "to": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -4934,8 +4934,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  -0.0625000000001516,
-                  0.13950317749619057
+                  -0.06250000000000001,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2524,
@@ -4946,8 +4946,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line2"
                 },
                 "to": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -4958,8 +4958,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  0.06249999999982907,
-                  0.13950317749619476
+                  0.06249999999999999,
+                  0.13950317547305482
                 ],
                 "tag": {
                   "commentStart": 2645,
@@ -4970,8 +4970,8 @@ description: Variables in memory after executing ball-bearing.kcl
                   "value": "line3"
                 },
                 "to": [
-                  0.062499999999809736,
-                  0.10825317749617382
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -5010,12 +5010,12 @@ description: Variables in memory after executing ball-bearing.kcl
             },
             "start": {
               "from": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "to": [
-                0.06249999999980007,
-                0.10825317749616126
+                0.06249999999999999,
+                0.10825317547305482
               ],
               "units": "in",
               "tag": null,
@@ -5133,14 +5133,14 @@ description: Variables in memory after executing ball-bearing.kcl
             },
             "ccw": true,
             "center": [
-              -0.000000000000000006938893903907228,
-              0.000000000000033487101980256284
+              0.000000000000000013877787807814457,
+              -0.0
             ],
             "from": [
-              0.06249999999980007,
-              0.10825317749616126
+              0.06249999999999999,
+              0.10825317547305482
             ],
-            "radius": 0.1250000017519326,
+            "radius": 0.12499999999999999,
             "tag": {
               "commentStart": 2219,
               "end": 2223,
@@ -5150,8 +5150,8 @@ description: Variables in memory after executing ball-bearing.kcl
               "value": "arc1"
             },
             "to": [
-              -0.06250000000005287,
-              0.1082531774960153
+              -0.0625,
+              0.10825317547305481
             ],
             "type": "Arc",
             "units": "in"
@@ -5162,8 +5162,8 @@ description: Variables in memory after executing ball-bearing.kcl
               "sourceRange": []
             },
             "from": [
-              -0.06250000000005287,
-              0.1082531774960153
+              -0.0625,
+              0.10825317547305481
             ],
             "tag": {
               "commentStart": 2403,
@@ -5174,8 +5174,8 @@ description: Variables in memory after executing ball-bearing.kcl
               "value": "line1"
             },
             "to": [
-              -0.0625000000001516,
-              0.13950317749619057
+              -0.06250000000000001,
+              0.13950317547305482
             ],
             "type": "ToPoint",
             "units": "in"
@@ -5186,8 +5186,8 @@ description: Variables in memory after executing ball-bearing.kcl
               "sourceRange": []
             },
             "from": [
-              -0.0625000000001516,
-              0.13950317749619057
+              -0.06250000000000001,
+              0.13950317547305482
             ],
             "tag": {
               "commentStart": 2524,
@@ -5198,8 +5198,8 @@ description: Variables in memory after executing ball-bearing.kcl
               "value": "line2"
             },
             "to": [
-              0.06249999999982907,
-              0.13950317749619476
+              0.06249999999999999,
+              0.13950317547305482
             ],
             "type": "ToPoint",
             "units": "in"
@@ -5210,8 +5210,8 @@ description: Variables in memory after executing ball-bearing.kcl
               "sourceRange": []
             },
             "from": [
-              0.06249999999982907,
-              0.13950317749619476
+              0.06249999999999999,
+              0.13950317547305482
             ],
             "tag": {
               "commentStart": 2645,
@@ -5222,8 +5222,8 @@ description: Variables in memory after executing ball-bearing.kcl
               "value": "line3"
             },
             "to": [
-              0.062499999999809736,
-              0.10825317749617382
+              0.06249999999999999,
+              0.10825317547305482
             ],
             "type": "ToPoint",
             "units": "in"
@@ -5262,12 +5262,12 @@ description: Variables in memory after executing ball-bearing.kcl
         },
         "start": {
           "from": [
-            0.06249999999980007,
-            0.10825317749616126
+            0.06249999999999999,
+            0.10825317547305482
           ],
           "to": [
-            0.06249999999980007,
-            0.10825317749616126
+            0.06249999999999999,
+            0.10825317547305482
           ],
           "units": "in",
           "tag": null,
@@ -5383,14 +5383,14 @@ description: Variables in memory after executing ball-bearing.kcl
             },
             "ccw": true,
             "center": [
-              -0.000000000000000006938893903907228,
-              0.000000000000033487101980256284
+              0.000000000000000013877787807814457,
+              -0.0
             ],
             "from": [
-              0.06249999999980007,
-              0.10825317749616126
+              0.06249999999999999,
+              0.10825317547305482
             ],
-            "radius": 0.1250000017519326,
+            "radius": 0.12499999999999999,
             "tag": {
               "commentStart": 2219,
               "end": 2223,
@@ -5400,8 +5400,8 @@ description: Variables in memory after executing ball-bearing.kcl
               "value": "arc1"
             },
             "to": [
-              -0.06250000000005287,
-              0.1082531774960153
+              -0.0625,
+              0.10825317547305481
             ],
             "type": "Arc",
             "units": "in"
@@ -5412,8 +5412,8 @@ description: Variables in memory after executing ball-bearing.kcl
               "sourceRange": []
             },
             "from": [
-              -0.06250000000005287,
-              0.1082531774960153
+              -0.0625,
+              0.10825317547305481
             ],
             "tag": {
               "commentStart": 2403,
@@ -5424,8 +5424,8 @@ description: Variables in memory after executing ball-bearing.kcl
               "value": "line1"
             },
             "to": [
-              -0.0625000000001516,
-              0.13950317749619057
+              -0.06250000000000001,
+              0.13950317547305482
             ],
             "type": "ToPoint",
             "units": "in"
@@ -5436,8 +5436,8 @@ description: Variables in memory after executing ball-bearing.kcl
               "sourceRange": []
             },
             "from": [
-              -0.0625000000001516,
-              0.13950317749619057
+              -0.06250000000000001,
+              0.13950317547305482
             ],
             "tag": {
               "commentStart": 2524,
@@ -5448,8 +5448,8 @@ description: Variables in memory after executing ball-bearing.kcl
               "value": "line2"
             },
             "to": [
-              0.06249999999982907,
-              0.13950317749619476
+              0.06249999999999999,
+              0.13950317547305482
             ],
             "type": "ToPoint",
             "units": "in"
@@ -5460,8 +5460,8 @@ description: Variables in memory after executing ball-bearing.kcl
               "sourceRange": []
             },
             "from": [
-              0.06249999999982907,
-              0.13950317749619476
+              0.06249999999999999,
+              0.13950317547305482
             ],
             "tag": {
               "commentStart": 2645,
@@ -5472,8 +5472,8 @@ description: Variables in memory after executing ball-bearing.kcl
               "value": "line3"
             },
             "to": [
-              0.062499999999809736,
-              0.10825317749617382
+              0.06249999999999999,
+              0.10825317547305482
             ],
             "type": "ToPoint",
             "units": "in"
@@ -5512,12 +5512,12 @@ description: Variables in memory after executing ball-bearing.kcl
         },
         "start": {
           "from": [
-            0.06249999999980007,
-            0.10825317749616126
+            0.06249999999999999,
+            0.10825317547305482
           ],
           "to": [
-            0.06249999999980007,
-            0.10825317749616126
+            0.06249999999999999,
+            0.10825317547305482
           ],
           "units": "in",
           "tag": null,
@@ -5568,14 +5568,14 @@ description: Variables in memory after executing ball-bearing.kcl
           },
           "ccw": true,
           "center": [
-            -0.000000000000000006938893903907228,
-            0.000000000000033487101980256284
+            0.000000000000000013877787807814457,
+            -0.0
           ],
           "from": [
-            0.06249999999980007,
-            0.10825317749616126
+            0.06249999999999999,
+            0.10825317547305482
           ],
-          "radius": 0.1250000017519326,
+          "radius": 0.12499999999999999,
           "tag": {
             "commentStart": 2219,
             "end": 2223,
@@ -5585,8 +5585,8 @@ description: Variables in memory after executing ball-bearing.kcl
             "value": "arc1"
           },
           "to": [
-            -0.06250000000005287,
-            0.1082531774960153
+            -0.0625,
+            0.10825317547305481
           ],
           "type": "Arc",
           "units": "in"
@@ -5597,8 +5597,8 @@ description: Variables in memory after executing ball-bearing.kcl
             "sourceRange": []
           },
           "from": [
-            -0.06250000000005287,
-            0.1082531774960153
+            -0.0625,
+            0.10825317547305481
           ],
           "tag": {
             "commentStart": 2403,
@@ -5609,8 +5609,8 @@ description: Variables in memory after executing ball-bearing.kcl
             "value": "line1"
           },
           "to": [
-            -0.0625000000001516,
-            0.13950317749619057
+            -0.06250000000000001,
+            0.13950317547305482
           ],
           "type": "ToPoint",
           "units": "in"
@@ -5621,8 +5621,8 @@ description: Variables in memory after executing ball-bearing.kcl
             "sourceRange": []
           },
           "from": [
-            -0.0625000000001516,
-            0.13950317749619057
+            -0.06250000000000001,
+            0.13950317547305482
           ],
           "tag": {
             "commentStart": 2524,
@@ -5633,8 +5633,8 @@ description: Variables in memory after executing ball-bearing.kcl
             "value": "line2"
           },
           "to": [
-            0.06249999999982907,
-            0.13950317749619476
+            0.06249999999999999,
+            0.13950317547305482
           ],
           "type": "ToPoint",
           "units": "in"
@@ -5645,8 +5645,8 @@ description: Variables in memory after executing ball-bearing.kcl
             "sourceRange": []
           },
           "from": [
-            0.06249999999982907,
-            0.13950317749619476
+            0.06249999999999999,
+            0.13950317547305482
           ],
           "tag": {
             "commentStart": 2645,
@@ -5657,8 +5657,8 @@ description: Variables in memory after executing ball-bearing.kcl
             "value": "line3"
           },
           "to": [
-            0.062499999999809736,
-            0.10825317749617382
+            0.06249999999999999,
+            0.10825317547305482
           ],
           "type": "ToPoint",
           "units": "in"
@@ -5697,12 +5697,12 @@ description: Variables in memory after executing ball-bearing.kcl
       },
       "start": {
         "from": [
-          0.06249999999980007,
-          0.10825317749616126
+          0.06249999999999999,
+          0.10825317547305482
         ],
         "to": [
-          0.06249999999980007,
-          0.10825317749616126
+          0.06249999999999999,
+          0.10825317547305482
         ],
         "units": "in",
         "tag": null,
@@ -5750,7 +5750,7 @@ description: Variables in memory after executing ball-bearing.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 0.06249999999980007,
+                        "n": 0.06249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5760,7 +5760,7 @@ description: Variables in memory after executing ball-bearing.kcl
                         }
                       },
                       {
-                        "n": 0.10825317749616126,
+                        "n": 0.10825317547305482,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5772,7 +5772,7 @@ description: Variables in memory after executing ball-bearing.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.06250000000013227,
+                        "n": -0.06250000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5782,7 +5782,7 @@ description: Variables in memory after executing ball-bearing.kcl
                         }
                       },
                       {
-                        "n": 0.10825317749615289,
+                        "n": 0.10825317547305482,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5794,7 +5794,7 @@ description: Variables in memory after executing ball-bearing.kcl
                     ],
                     "center": [
                       {
-                        "n": 0.0000000000000000005362371511815755,
+                        "n": -0.000000000000000000000013359694788439784,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5804,7 +5804,7 @@ description: Variables in memory after executing ball-bearing.kcl
                         }
                       },
                       {
-                        "n": 0.00000000000003349471792255139,
+                        "n": 0.0000000000000000001618517545473971,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5914,7 +5914,7 @@ description: Variables in memory after executing ball-bearing.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.06250000000014194,
+                        "n": -0.06250000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5924,7 +5924,7 @@ description: Variables in memory after executing ball-bearing.kcl
                         }
                       },
                       {
-                        "n": 0.10825317749616545,
+                        "n": 0.10825317547305482,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5936,7 +5936,7 @@ description: Variables in memory after executing ball-bearing.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.0625000000001516,
+                        "n": -0.06250000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5946,7 +5946,7 @@ description: Variables in memory after executing ball-bearing.kcl
                         }
                       },
                       {
-                        "n": 0.13950317749619057,
+                        "n": 0.13950317547305482,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6042,7 +6042,7 @@ description: Variables in memory after executing ball-bearing.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.06250000000016127,
+                        "n": -0.06250000000000001,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6052,7 +6052,7 @@ description: Variables in memory after executing ball-bearing.kcl
                         }
                       },
                       {
-                        "n": 0.13950317749619476,
+                        "n": 0.13950317547305482,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6064,7 +6064,7 @@ description: Variables in memory after executing ball-bearing.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.06249999999982907,
+                        "n": 0.06249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6074,7 +6074,7 @@ description: Variables in memory after executing ball-bearing.kcl
                         }
                       },
                       {
-                        "n": 0.13950317749619476,
+                        "n": 0.13950317547305482,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6170,7 +6170,7 @@ description: Variables in memory after executing ball-bearing.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.0624999999998194,
+                        "n": 0.06249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6180,7 +6180,7 @@ description: Variables in memory after executing ball-bearing.kcl
                         }
                       },
                       {
-                        "n": 0.13950317749619057,
+                        "n": 0.13950317547305482,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6192,7 +6192,7 @@ description: Variables in memory after executing ball-bearing.kcl
                     ],
                     "end": [
                       {
-                        "n": 0.062499999999809736,
+                        "n": 0.06249999999999999,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6202,7 +6202,7 @@ description: Variables in memory after executing ball-bearing.kcl
                         }
                       },
                       {
-                        "n": 0.10825317749617382,
+                        "n": 0.10825317547305482,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6302,14 +6302,14 @@ description: Variables in memory after executing ball-bearing.kcl
                   },
                   "ccw": true,
                   "center": [
-                    -0.000000000000000006938893903907228,
-                    0.000000000000033487101980256284
+                    0.000000000000000013877787807814457,
+                    -0.0
                   ],
                   "from": [
-                    0.06249999999980007,
-                    0.10825317749616126
+                    0.06249999999999999,
+                    0.10825317547305482
                   ],
-                  "radius": 0.1250000017519326,
+                  "radius": 0.12499999999999999,
                   "tag": {
                     "commentStart": 2219,
                     "end": 2223,
@@ -6319,8 +6319,8 @@ description: Variables in memory after executing ball-bearing.kcl
                     "value": "arc1"
                   },
                   "to": [
-                    -0.06250000000005287,
-                    0.1082531774960153
+                    -0.0625,
+                    0.10825317547305481
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -6331,8 +6331,8 @@ description: Variables in memory after executing ball-bearing.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.06250000000005287,
-                    0.1082531774960153
+                    -0.0625,
+                    0.10825317547305481
                   ],
                   "tag": {
                     "commentStart": 2403,
@@ -6343,8 +6343,8 @@ description: Variables in memory after executing ball-bearing.kcl
                     "value": "line1"
                   },
                   "to": [
-                    -0.0625000000001516,
-                    0.13950317749619057
+                    -0.06250000000000001,
+                    0.13950317547305482
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -6355,8 +6355,8 @@ description: Variables in memory after executing ball-bearing.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.0625000000001516,
-                    0.13950317749619057
+                    -0.06250000000000001,
+                    0.13950317547305482
                   ],
                   "tag": {
                     "commentStart": 2524,
@@ -6367,8 +6367,8 @@ description: Variables in memory after executing ball-bearing.kcl
                     "value": "line2"
                   },
                   "to": [
-                    0.06249999999982907,
-                    0.13950317749619476
+                    0.06249999999999999,
+                    0.13950317547305482
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -6379,8 +6379,8 @@ description: Variables in memory after executing ball-bearing.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.06249999999982907,
-                    0.13950317749619476
+                    0.06249999999999999,
+                    0.13950317547305482
                   ],
                   "tag": {
                     "commentStart": 2645,
@@ -6391,8 +6391,8 @@ description: Variables in memory after executing ball-bearing.kcl
                     "value": "line3"
                   },
                   "to": [
-                    0.062499999999809736,
-                    0.10825317749617382
+                    0.06249999999999999,
+                    0.10825317547305482
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -6431,12 +6431,12 @@ description: Variables in memory after executing ball-bearing.kcl
               },
               "start": {
                 "from": [
-                  0.06249999999980007,
-                  0.10825317749616126
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
                 "to": [
-                  0.06249999999980007,
-                  0.10825317749616126
+                  0.06249999999999999,
+                  0.10825317547305482
                 ],
                 "units": "in",
                 "tag": null,
@@ -9364,10 +9364,10 @@ description: Variables in memory after executing ball-bearing.kcl
           ],
           "radius": 0.8124999999975,
           "tag": {
-            "commentStart": 4722,
-            "end": 4729,
+            "commentStart": 4725,
+            "end": 4732,
             "moduleId": 0,
-            "start": 4722,
+            "start": 4725,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -9394,10 +9394,10 @@ description: Variables in memory after executing ball-bearing.kcl
           ],
           "radius": 0.724999999985,
           "tag": {
-            "commentStart": 4907,
-            "end": 4914,
+            "commentStart": 4910,
+            "end": 4917,
             "moduleId": 0,
-            "start": 4907,
+            "start": 4910,
             "type": "TagDeclarator",
             "value": "circle2"
           },
@@ -9486,10 +9486,10 @@ description: Variables in memory after executing ball-bearing.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4722,
-            "end": 4729,
+            "commentStart": 4725,
+            "end": 4732,
             "moduleId": 0,
-            "start": 4722,
+            "start": 4725,
             "type": "TagDeclarator",
             "value": "circle1"
           },
@@ -9500,10 +9500,10 @@ description: Variables in memory after executing ball-bearing.kcl
           "id": "[uuid]",
           "sourceRange": [],
           "tag": {
-            "commentStart": 4907,
-            "end": 4914,
+            "commentStart": 4910,
+            "end": 4917,
             "moduleId": 0,
-            "start": 4907,
+            "start": 4910,
             "type": "TagDeclarator",
             "value": "circle2"
           },
@@ -9531,10 +9531,10 @@ description: Variables in memory after executing ball-bearing.kcl
             ],
             "radius": 0.8124999999975,
             "tag": {
-              "commentStart": 4722,
-              "end": 4729,
+              "commentStart": 4725,
+              "end": 4732,
               "moduleId": 0,
-              "start": 4722,
+              "start": 4725,
               "type": "TagDeclarator",
               "value": "circle1"
             },
@@ -9561,10 +9561,10 @@ description: Variables in memory after executing ball-bearing.kcl
             ],
             "radius": 0.724999999985,
             "tag": {
-              "commentStart": 4907,
-              "end": 4914,
+              "commentStart": 4910,
+              "end": 4917,
               "moduleId": 0,
-              "start": 4907,
+              "start": 4910,
               "type": "TagDeclarator",
               "value": "circle2"
             },
@@ -9928,10 +9928,10 @@ description: Variables in memory after executing ball-bearing.kcl
                   ],
                   "radius": 0.8124999999975,
                   "tag": {
-                    "commentStart": 4722,
-                    "end": 4729,
+                    "commentStart": 4725,
+                    "end": 4732,
                     "moduleId": 0,
-                    "start": 4722,
+                    "start": 4725,
                     "type": "TagDeclarator",
                     "value": "circle1"
                   },
@@ -9975,10 +9975,10 @@ description: Variables in memory after executing ball-bearing.kcl
                   ],
                   "radius": 0.724999999985,
                   "tag": {
-                    "commentStart": 4907,
-                    "end": 4914,
+                    "commentStart": 4910,
+                    "end": 4917,
                     "moduleId": 0,
-                    "start": 4907,
+                    "start": 4910,
                     "type": "TagDeclarator",
                     "value": "circle2"
                   },

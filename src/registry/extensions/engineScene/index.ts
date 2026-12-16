@@ -204,7 +204,7 @@ const toolbarViewExtension = defineEngineSceneViewExtension({
   zone: 'top',
   order: 0,
   Component: EngineSceneToolbarViewExtension,
-  wrapperClassName: 'w-full min-w-0 flex justify-center',
+  wrapperClassName: 'w-full min-w-0 flex justify-center !pointer-events-none',
 })
 
 const sketchBackgroundOpacityViewExtension = defineEngineSceneViewExtension({

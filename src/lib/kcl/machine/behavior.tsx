@@ -8,10 +8,16 @@ import {
   type MachineModelingHost,
   type MachineModelingOwner,
 } from '@src/lib/kcl/machine/host'
-import { lazy } from 'react'
+import { lazy, Suspense } from 'react'
+import { useSignals } from '@preact/signals-react/runtime'
 const MachineModelingView = lazy(() =>
   import('@src/lib/kcl/machine/View').then(({ MachineModelingView }) => ({
     default: MachineModelingView,
+  }))
+)
+const DebugContents = lazy(() =>
+  import('@src/lib/kcl/debug/DebugContents').then(({ DebugContents }) => ({
+    default: DebugContents,
   }))
 )
 import { bindModelingCommandFocus } from '@src/lib/kcl/machine/commandFocus'
@@ -24,6 +30,25 @@ export function machinePresentation(
 ) {
   return {
     Component: () => <MachineModelingView owner={owner} context={context} />,
+    Debug: function ModelingDebug() {
+      useSignals()
+      const scene = owner.scene
+      const ready =
+        context.scene.value === scene &&
+        !scene.runtime.executing.value &&
+        !scene.runtime.failed.value
+      return (
+        <Suspense fallback={null}>
+          <DebugContents
+            model={owner.model}
+            commands={owner.commands}
+            state={owner.modelingSnapshot.value}
+            send={scene.sceneInfra.modelingSend}
+            ready={ready}
+          />
+        </Suspense>
+      )
+    },
     pickingEnabled: computed(
       () => !owner.modelingSnapshot.value.matches('sketchSolveMode')
     ),
