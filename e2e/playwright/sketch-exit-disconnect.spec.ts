@@ -1,6 +1,6 @@
 import { expect, test } from '@e2e/playwright/zoo-test'
 
-test.describe('Sketch exit after disconnect', { tag: '@desktop' }, () => {
+test.describe('Sketch exit after disconnect', { tag: '@web' }, () => {
   test.use({ mockApiRoutes: false })
 
   for (const streamRenderer of [false, true]) {
