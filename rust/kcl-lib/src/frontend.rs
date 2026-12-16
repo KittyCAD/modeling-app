@@ -1273,7 +1273,9 @@ impl SketchApi for FrontendState {
                     .edit_point(&mut new_ast, sketch, segment_id, ctor)
                     .map_err(KclErrorWithOutputs::no_outputs)?,
                 SegmentCtor::Line(ctor) => self
-                    .edit_line(&mut new_ast, sketch, segment_id, ctor)
+                    .edit_line(&mut new_ast, sketch, segment_id, ctor, |endpoint| {
+                        edited_segment_ids.contains(&segment_id) || edited_segment_ids.contains(&endpoint)
+                    })
                     .map_err(KclErrorWithOutputs::no_outputs)?,
                 SegmentCtor::Arc(ctor) => self
                     .edit_arc(&mut new_ast, sketch, segment_id, ctor)
@@ -1839,7 +1841,7 @@ impl SketchApi for FrontendState {
                     .edit_point(&mut new_ast, sketch, segment.id, ctor)
                     .map_err(KclErrorWithOutputs::no_outputs)?,
                 SegmentCtor::Line(ctor) => self
-                    .edit_line(&mut new_ast, sketch, segment.id, ctor)
+                    .edit_line(&mut new_ast, sketch, segment.id, ctor, |_| true)
                     .map_err(KclErrorWithOutputs::no_outputs)?,
                 SegmentCtor::Arc(ctor) => self
                     .edit_arc(&mut new_ast, sketch, segment.id, ctor)
@@ -2003,7 +2005,7 @@ impl SketchApi for FrontendState {
                     .edit_point(&mut new_ast, sketch, segment.id, ctor)
                     .map_err(KclErrorWithOutputs::no_outputs)?,
                 SegmentCtor::Line(ctor) => self
-                    .edit_line(&mut new_ast, sketch, segment.id, ctor)
+                    .edit_line(&mut new_ast, sketch, segment.id, ctor, |_| true)
                     .map_err(KclErrorWithOutputs::no_outputs)?,
                 SegmentCtor::Arc(ctor) => self
                     .edit_arc(&mut new_ast, sketch, segment.id, ctor)
@@ -2943,7 +2945,7 @@ impl FrontendState {
                         "Internal: Point is not part of owner's line segment: point={point_id:?}, line={owner_id:?}"
                     )));
                 }
-                return self.edit_line(new_ast, sketch_id, owner_id, line_ctor);
+                return self.edit_line(new_ast, sketch_id, owner_id, line_ctor, |id| id == point_id);
             }
 
             // Handle Arc owner
@@ -3023,15 +3025,8 @@ impl FrontendState {
         sketch: ObjectId,
         line: ObjectId,
         ctor: LineCtor,
+        edits_endpoint: impl Fn(ObjectId) -> bool,
     ) -> Result<(), KclError> {
-        // Create updated KCL source from args.
-        let new_start_ast = self
-            .coordinate_point(&ctor.start, LINE_START_PARAM)
-            .map_err(|err| KclError::refactor(err.to_string()))?;
-        let new_end_ast = self
-            .coordinate_point(&ctor.end, LINE_END_PARAM)
-            .map_err(|err| KclError::refactor(err.to_string()))?;
-
         // Look up existing sketch.
         let sketch_id = sketch;
         let sketch_object = self
@@ -3054,12 +3049,21 @@ impl FrontendState {
             .objects
             .get(line_id.0)
             .ok_or_else(|| KclError::refactor(format!("Line not found in scene graph: line={line:?}")))?;
-        let ObjectKind::Segment { .. } = &line_object.kind else {
-            let kind = line_object.kind.human_friendly_kind_with_article();
-            return Err(KclError::refactor(format!(
-                "This constraint only works on Segments, but you selected {kind}"
-            )));
+        let ObjectKind::Segment {
+            segment: Segment::Line(line),
+        } = &line_object.kind
+        else {
+            return Err(KclError::refactor(format!("Expected a line segment: {line_id:?}")));
         };
+
+        let endpoint_ast = |id, position: &Point2d<Expr>, parameter| {
+            edits_endpoint(id)
+                .then(|| self.coordinate_point(position, parameter))
+                .transpose()
+                .map_err(|err| KclError::refactor(err.to_string()))
+        };
+        let new_start_ast = endpoint_ast(line.start, &ctor.start, LINE_START_PARAM)?;
+        let new_end_ast = endpoint_ast(line.end, &ctor.end, LINE_END_PARAM)?;
 
         // Modify the line AST.
         self.mutate_ast(
@@ -6009,8 +6013,8 @@ enum AstMutateCommand {
         at: ast::Expr,
     },
     EditLine {
-        start: ast::Expr,
-        end: ast::Expr,
+        start: Option<ast::Expr>,
+        end: Option<ast::Expr>,
         construction: Option<bool>,
     },
     EditArc {
@@ -6366,11 +6370,13 @@ fn process(ctx: &AstMutateContext, node: NodeMut) -> TraversalReturn<Result<AstM
                 }
                 // Update the arguments.
                 for labeled_arg in &mut call.arguments {
-                    if labeled_arg.label.as_ref().map(|id| id.name.as_str()) == Some(LINE_START_PARAM) {
-                        labeled_arg.arg = start.clone();
-                    }
-                    if labeled_arg.label.as_ref().map(|id| id.name.as_str()) == Some(LINE_END_PARAM) {
-                        labeled_arg.arg = end.clone();
+                    let replacement = match labeled_arg.label.as_ref().map(|id| id.name.as_str()) {
+                        Some(LINE_START_PARAM) => start.as_ref(),
+                        Some(LINE_END_PARAM) => end.as_ref(),
+                        _ => None,
+                    };
+                    if let Some(value) = replacement {
+                        labeled_arg.arg = value.clone();
                     }
                 }
                 // Handle construction kwarg
@@ -9204,6 +9210,54 @@ sketch(on = XY) {
 
         ctx.close().await;
         mock_ctx.close().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn dragging_one_line_endpoint_preserves_the_other_endpoint_in_source() {
+        let ctx = ExecutorContext::new_mock(None).await;
+        for (start, end, moved_index, expected) in [
+            (
+                "[0.125mm, 1.234mm]",
+                "[var 2mm, var 3mm]",
+                1,
+                "start = [0.125mm, 1.234mm]",
+            ),
+            (
+                "[var 2mm, var 3mm]",
+                "[0.125mm, 1.234mm]",
+                0,
+                "end = [0.125mm, 1.234mm]",
+            ),
+        ] {
+            let source =
+                format!("@settings(kclVersion = 3.0)\nsketch(on = XY) {{\n  line(start = {start}, end = {end})\n}}\n");
+            let mut frontend = FrontendState::new();
+            seed_frontend_with_mock(&mut frontend, &ctx, &Program::parse_no_errs(&source).unwrap()).await;
+            let sketch = find_first_sketch_object(&frontend.scene_graph).unwrap();
+            let id = expect_sketch(sketch).segments[moved_index];
+            let moved = ExistingSegmentCtor {
+                id,
+                ctor: SegmentCtor::Point(PointCtor {
+                    position: Point2d {
+                        x: Expr::Var(Number {
+                            value: 4.567,
+                            units: NumericSuffix::Mm,
+                        }),
+                        y: Expr::Var(Number {
+                            value: 7.891,
+                            units: NumericSuffix::Mm,
+                        }),
+                    },
+                }),
+            };
+            let (saved, _) = frontend
+                .edit_segments(&ctx, Version(0), sketch.id, vec![moved])
+                .await
+                .unwrap();
+            assert!(saved.text.contains(expected), "{}", saved.text);
+            assert!(saved.text.contains("[var 4.57mm, var 7.89mm]"), "{}", saved.text);
+        }
+        ctx.close().await;
     }
 
     #[tokio::test(flavor = "multi_thread")]
