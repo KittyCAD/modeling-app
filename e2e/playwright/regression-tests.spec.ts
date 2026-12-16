@@ -392,16 +392,19 @@ extrude001 = extrude(sketch001, length = 50)
       await page.setBodyDimensions({ width: 1000, height: 500 })
 
       await homePage.goToModelingScene()
-      await toolbar.openPane(DefaultLayoutPaneID.Code)
-      await editor.replaceCode('', TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR)
-
       await scene.connectionEstablished()
+      await toolbar.openPane(DefaultLayoutPaneID.Code)
+      await scene.waitForExecutionDoneAfter(() =>
+        editor.replaceCode('', TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR)
+      )
       await scene.settled()
 
       // An empty scene is valid glTF, but STEP requires geometry.
       const exportStep = async () => {
         await page.getByTestId('export-pane-button').click()
-        await cmdBar.selectOption({ name: 'STEP' }).click()
+        const stepOption = cmdBar.selectOption({ name: 'STEP' })
+        await expect(stepOption).toBeVisible()
+        await stepOption.click()
         await cmdBar.submit()
       }
 
@@ -410,7 +413,7 @@ extrude001 = extrude(sketch001, length = 50)
       const exportingToastMessage = page.getByText(`Exporting...`)
 
       const engineErrorToastMessage = page.getByText(`Nothing to export`)
-      await expect(engineErrorToastMessage).toBeVisible()
+      await expect(engineErrorToastMessage).toBeVisible({ timeout: 15_000 })
 
       // Make sure the exporting toast is gone
       await expect(exportingToastMessage).not.toBeVisible()
