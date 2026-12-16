@@ -5,6 +5,7 @@ pub mod args;
 pub mod array;
 pub mod assert;
 pub mod axis_or_reference;
+pub mod cam;
 pub mod chamfer;
 pub mod clone;
 pub mod constraints;
@@ -908,6 +909,10 @@ pub(crate) fn std_fn(path: &str, fn_name: &str) -> Result<(crate::std::StdFn, St
             |e, a| Box::pin(crate::std::surfaces::join(e, a).map(|r| r.map(KclValue::normal))),
             StdFnProps::default("std::solid::joinSurfaces"),
         ),
+        ("cam", "facing") => (
+            |e, a| Box::pin(crate::std::cam::facing(e, a).map(|r| r.map(KclValue::normal))),
+            StdFnProps::default("std::cam::facing"),
+        ),
         ("view", "oriented") => (
             |e, a| Box::pin(crate::std::view::oriented(e, a).map(|r| r.map(KclValue::normal))),
             StdFnProps::default("std::view::oriented"),
@@ -958,6 +963,7 @@ pub(crate) fn std_ty(path: &str, fn_name: &str) -> (PrimitiveType, StdFnProps) {
             PrimitiveType::BoundedEdge,
             StdFnProps::default("std::types::BoundedEdge"),
         ),
+        ("cam", "Facing") => (PrimitiveType::CamFacing, StdFnProps::default("std::cam::Facing")),
         ("view", "CameraView") => (PrimitiveType::CameraView, StdFnProps::default("std::view::CameraView")),
         ("view", "NamedView") => (PrimitiveType::NamedView, StdFnProps::default("std::view::NamedView")),
         ("drawing", "Sheet") => (PrimitiveType::Sheet, StdFnProps::default("std::drawing::Sheet")),

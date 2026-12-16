@@ -218,6 +218,7 @@ fn substitute_sketch_var(
         KclValue::TagIdentifier(_) => Ok(value),
         KclValue::TagDeclarator(_) => Ok(value),
         KclValue::GdtAnnotation { .. } => Ok(value),
+        KclValue::CamFacing { .. } => Ok(value),
         KclValue::CameraView { .. } => Ok(value),
         KclValue::NamedView { .. } => Ok(value),
         KclValue::Sheet { .. } => Ok(value),

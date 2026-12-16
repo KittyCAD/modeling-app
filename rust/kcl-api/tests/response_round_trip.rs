@@ -234,6 +234,7 @@ fn numeric_values_round_trip_inside_untagged_response() {
             node_path: Default::default(),
             source_range: Default::default(),
             stdlib_entry_source_range: None,
+            facing: None,
             is_error: false,
         }];
         let outputs = Outputs {

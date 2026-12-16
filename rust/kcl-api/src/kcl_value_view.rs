@@ -21,6 +21,9 @@ pub type KclObjectFields = IndexMap<String, KclValueView>;
 #[ts(export)]
 #[serde(tag = "type")]
 pub enum KclValueView {
+    CamFacing {
+        value: crate::Facing,
+    },
     Uuid {
         value: uuid::Uuid,
     },

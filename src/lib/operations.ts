@@ -3741,6 +3741,7 @@ export function getOperationCalculatedDisplay(op: OpKclValue): string {
     case 'GdtAnnotation':
     case 'BoundedEdge':
     case 'Segment':
+    case 'CamFacing':
     case 'CameraView':
     case 'KclNone':
     case 'Uuid':
@@ -4309,6 +4310,7 @@ function artifactIdsInOpValue(value: OpKclValue): string[] {
     case 'String':
     case 'Enum':
     case 'SketchVar':
+    case 'CamFacing':
     case 'CameraView':
     case 'Block':
     case 'Function':

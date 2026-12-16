@@ -28,6 +28,8 @@ layout: manual
   * [`push`](/docs/kcl-std/functions/std-array-push)
   * [`reduce`](/docs/kcl-std/functions/std-array-reduce)
   * [`slice`](/docs/kcl-std/functions/std-array-slice)
+* [**std::cam**](/docs/kcl-std/modules/std-cam) Experimental
+  * [`cam::facing`](/docs/kcl-std/functions/std-cam-facing) Experimental
 * [**std::drawing**](/docs/kcl-std/modules/std-drawing)
   * [`drawing::customSheet`](/docs/kcl-std/functions/std-drawing-customSheet)
   * [`drawing::standardSheet`](/docs/kcl-std/functions/std-drawing-standardSheet)
@@ -277,6 +279,9 @@ See also the [types overview](/docs/kcl-lang/types)
   * [`none`](/docs/kcl-std/types/std-types-none) Experimental
   * [`number`](/docs/kcl-std/types/std-types-number)
   * [`string`](/docs/kcl-std/types/std-types-string)
+* [**std::cam**](/docs/kcl-std/modules/std-cam) Experimental
+  * [`cam::Facing`](/docs/kcl-std/types/std-cam-Facing) Experimental
+  * [`cam::Motion`](/docs/kcl-std/types/std-cam-Motion) Experimental
 * [**std::drawing**](/docs/kcl-std/modules/std-drawing)
   * [`drawing::Sheet`](/docs/kcl-std/types/std-drawing-Sheet)
   * [`drawing::SheetOrientation`](/docs/kcl-std/types/std-drawing-SheetOrientation)

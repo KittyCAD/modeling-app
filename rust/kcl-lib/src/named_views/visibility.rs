@@ -231,6 +231,7 @@ fn collect_artifact_ids(value: &OpKclValue, ids: &mut HashSet<ArtifactId>) {
         | OpKclValue::String { .. }
         | OpKclValue::Enum { .. }
         | OpKclValue::SketchVar { .. }
+        | OpKclValue::CamFacing { .. }
         | OpKclValue::CameraView { .. }
         | OpKclValue::Block { .. }
         | OpKclValue::Function { .. }

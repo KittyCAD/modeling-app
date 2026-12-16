@@ -367,6 +367,7 @@ impl FunctionSource {
                     node_path: NodePath::placeholder(),
                     source_range: callsite,
                     stdlib_entry_source_range: exec_state.mod_local.stdlib_entry_source_range,
+                    facing: None,
                     is_error: false,
                 })
             } else {
@@ -517,6 +518,12 @@ impl FunctionSource {
 
         if should_track_operation {
             if let Some(mut op) = op {
+                if let Operation::StdLibCall { facing, .. } = &mut op
+                    && let Ok(Some(flow)) = &result
+                    && let KclValue::CamFacing { value, .. } = flow.value.as_ref()
+                {
+                    *facing = Some(*value);
+                }
                 op.set_std_lib_call_is_error(result.is_err());
                 // Track call operation.  We do this after the call
                 // since things like patternTransform may call user code
@@ -607,6 +614,7 @@ fn might_be_legacy_sketch(value: &KclValue) -> bool {
         KclValue::TagIdentifier(_) => false,
         KclValue::TagDeclarator(_) => false,
         KclValue::GdtAnnotation { .. } => false,
+        KclValue::CamFacing { .. } => false,
         KclValue::CameraView { .. } => false,
         KclValue::NamedView { .. } => false,
         KclValue::Sheet { .. } => false,

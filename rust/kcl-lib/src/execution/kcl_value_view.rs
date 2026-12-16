@@ -393,6 +393,7 @@ impl From<KclValue> for KclValueView {
             KclValue::GdtAnnotation { value } => Self::GdtAnnotation {
                 value: Box::new(GdtAnnotationView { id: value.id }),
             },
+            KclValue::CamFacing { value, .. } => Self::CamFacing { value },
             KclValue::CameraView { value } => Self::CameraView {
                 value: json_view(&value),
             },

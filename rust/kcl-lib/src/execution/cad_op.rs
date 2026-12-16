@@ -110,6 +110,7 @@ pub fn op_from_kcl_value(value: &KclValue) -> OpKclValue {
         KclValue::Helix { value } => OpKclValue::Helix {
             value: Box::new(OpHelix::new(value.artifact_id)),
         },
+        KclValue::CamFacing { value, .. } => OpKclValue::CamFacing { value: *value },
         // The marker carries no camera data: the view's artifact holds that,
         // authoritatively. What it does carry is the distinction between a
         // camera that was passed and an optional argument that was omitted,

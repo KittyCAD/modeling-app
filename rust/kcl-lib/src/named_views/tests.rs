@@ -380,6 +380,7 @@ fn hide(value: OpKclValue) -> Operation {
         node_path: Default::default(),
         source_range: Default::default(),
         stdlib_entry_source_range: None,
+        facing: None,
         is_error: false,
     }
 }

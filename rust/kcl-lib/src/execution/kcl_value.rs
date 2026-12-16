@@ -182,6 +182,11 @@ pub enum KclValue {
     Helix {
         value: Box<Helix>,
     },
+    CamFacing {
+        value: kcl_api::Facing,
+        #[serde(skip)]
+        meta: Vec<Metadata>,
+    },
     CameraView {
         value: Box<CameraView>,
     },
@@ -796,7 +801,7 @@ impl From<KclValue> for Vec<SourceRange> {
             KclValue::HomArray { value, .. } => value.iter().flat_map(Into::<Vec<SourceRange>>::into).collect(),
             KclValue::Object { meta, .. } => to_vec_sr(&meta),
             KclValue::Module { meta, .. } => to_vec_sr(&meta),
-            KclValue::Uuid { meta, .. } => to_vec_sr(&meta),
+            KclValue::CamFacing { meta, .. } | KclValue::Uuid { meta, .. } => to_vec_sr(&meta),
             KclValue::Type { meta, .. } => to_vec_sr(&meta),
             KclValue::KclNone { meta, .. } => to_vec_sr(&meta),
             KclValue::BoundedEdge { meta, .. } => to_vec_sr(&meta),
@@ -832,7 +837,7 @@ impl From<&KclValue> for Vec<SourceRange> {
             KclValue::Enum { value } => to_vec_sr(value.meta()),
             KclValue::SketchVar { value, .. } => to_vec_sr(&value.meta),
             KclValue::SketchConstraint { value, .. } => to_vec_sr(&value.meta),
-            KclValue::Uuid { meta, .. } => to_vec_sr(meta),
+            KclValue::CamFacing { meta, .. } | KclValue::Uuid { meta, .. } => to_vec_sr(meta),
             KclValue::Tuple { meta, .. } => to_vec_sr(meta),
             KclValue::HomArray { value, .. } => value.iter().flat_map(Into::<Vec<SourceRange>>::into).collect(),
             KclValue::Object { meta, .. } => to_vec_sr(meta),
@@ -854,7 +859,7 @@ impl From<&KclValue> for SourceRange {
 impl KclValue {
     pub(crate) fn metadata(&self) -> Vec<Metadata> {
         match self {
-            KclValue::Uuid { value: _, meta } => meta.clone(),
+            KclValue::CamFacing { meta, .. } | KclValue::Uuid { value: _, meta } => meta.clone(),
             KclValue::Bool { value: _, meta } => meta.clone(),
             KclValue::Number { meta, .. } => meta.clone(),
             KclValue::String { value: _, meta } => meta.clone(),
@@ -917,6 +922,7 @@ impl KclValue {
             | KclValue::Sketch { .. }
             | KclValue::Solid { .. }
             | KclValue::Helix { .. }
+            | KclValue::CamFacing { .. }
             | KclValue::CameraView { .. }
             | KclValue::NamedView { .. }
             | KclValue::Block { .. }
@@ -941,6 +947,7 @@ impl KclValue {
             KclValue::Solid { .. } => "a solid".to_owned(),
             KclValue::Sketch { .. } => "a sketch".to_owned(),
             KclValue::Helix { .. } => "a helix".to_owned(),
+            KclValue::CamFacing { .. } => "a facing operation".to_owned(),
             KclValue::CameraView { .. } => "a camera view".to_owned(),
             KclValue::NamedView { .. } => "a named view".to_owned(),
             KclValue::Block { .. } => "a block".to_owned(),
@@ -1481,6 +1488,7 @@ impl KclValue {
             | KclValue::Solid { .. }
             | KclValue::Sketch { .. }
             | KclValue::Helix { .. }
+            | KclValue::CamFacing { .. }
             | KclValue::CameraView { .. }
             | KclValue::NamedView { .. }
             | KclValue::Block { .. }

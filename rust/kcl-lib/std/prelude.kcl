@@ -31,6 +31,8 @@ export import "std::hole"
 export import "std::gear"
 @(experimental = true)
 export import * from "std::runtime"
+@(experimental = true)
+export import "std::cam"
 export import "std::view"
 export import "std::drawing"
 export import "std::assembly"

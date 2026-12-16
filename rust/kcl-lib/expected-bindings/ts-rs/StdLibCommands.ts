@@ -860,6 +860,45 @@ export default {
       }
     ]
   },
+  "cam::facing": {
+    "name": "facing",
+    "preferredName": "cam::facing",
+    "qualName": "std::cam::facing",
+    "moduleName": "cam",
+    "returnType": "Facing",
+    "addedIn": null,
+    "summary": "Preview parallel passes on a planar face. For example, use `cam::facing(top, motion = cam::Motion::SCurve)` with an extrusion's end tag.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": true,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "face",
+        "ty": "any",
+        "docs": "A face, face UUID from a solid's faces, or face tag.",
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "motion",
+        "ty": "Motion",
+        "docs": "The motion pattern to preview.",
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
   "ceil": {
     "name": "ceil",
     "preferredName": "ceil",
@@ -11561,6 +11600,9 @@ export default {
 } as const
 
 export const STD_LIB_ENUMS = {
+  "cam::Motion": [
+    "SCurve"
+  ],
   "drawing::SheetOrientation": [
     "Landscape",
     "Portrait"

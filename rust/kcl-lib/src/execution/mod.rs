@@ -3069,6 +3069,10 @@ pub(crate) struct ExecTestResults {
 
 #[cfg(test)]
 impl ExecTestResults {
+    pub(crate) fn root_operations(&self) -> &[Operation] {
+        &self.exec_state.global.root_module_artifacts.operations
+    }
+
     pub(crate) fn root_module_artifact_commands(&self) -> &[ArtifactCommand] {
         &self.exec_state.global.root_module_artifacts.commands
     }

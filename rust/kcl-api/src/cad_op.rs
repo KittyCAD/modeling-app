@@ -13,6 +13,21 @@ use crate::ast::ItemVisibility;
 use crate::ast::node_path::NodePath;
 use crate::front::ObjectId;
 
+/// A facing request retains the engine face identity, independent of any planner.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, ts_rs::TS, JsonSchema)]
+#[ts(export_to = "Operation.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct Facing {
+    pub face_id: uuid::Uuid,
+    pub motion: FacingMotion,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, ts_rs::TS, JsonSchema)]
+#[ts(export_to = "Operation.ts")]
+pub enum FacingMotion {
+    SCurve,
+}
+
 /// A CAD modeling operation for display in the feature tree, AKA operations
 /// timeline.
 #[allow(clippy::large_enum_variant)]
@@ -22,6 +37,10 @@ use crate::front::ObjectId;
 pub enum Operation {
     #[serde(rename_all = "camelCase")]
     StdLibCall {
+        /// Retain intent even when the caller doesn't bind the return value.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[ts(optional)]
+        facing: Option<Facing>,
         name: String,
         /// The unlabeled argument to the function.
         unlabeled_arg: Option<OpArg>,
@@ -200,6 +219,9 @@ pub enum OpKclValue {
     /// A camera view argument. Fieldless because a camera registers no
     /// artifact: the marker only separates a passed camera from an omitted one.
     CameraView {},
+    CamFacing {
+        value: Facing,
+    },
     Plane {
         artifact_id: ArtifactId,
     },

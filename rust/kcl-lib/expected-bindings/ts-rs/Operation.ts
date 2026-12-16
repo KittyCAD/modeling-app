@@ -7,6 +7,13 @@ import type { NodePath } from "./NodePath";
 import type { NumericType } from "./NumericType";
 import type { SourceRange } from "./SourceRange";
 
+/**
+ * A facing request retains the engine face identity, independent of any planner.
+ */
+export type Facing = { faceId: string, motion: FacingMotion, };
+
+export type FacingMotion = "SCurve";
+
 export type Group = { "type": "FunctionCall", 
 /**
  * The name of the user-defined function being called.  Anonymous
@@ -60,7 +67,7 @@ value: string,
 /**
  * The artifact ID of the object it refers to.
  */
-artifact_id: ArtifactId | null, } | { "type": "TagDeclarator", name: string, } | { "type": "GdtAnnotation", artifact_id: ArtifactId, } | { "type": "CameraView", } | { "type": "Plane", artifact_id: ArtifactId, } | { "type": "Face", artifact_id: ArtifactId, } | { "type": "Sketch", value: OpSketch, } | { "type": "Segment", artifact_id: ArtifactId, } | { "type": "Solid", value: OpSolid, } | { "type": "Helix", value: OpHelix, } | { "type": "ImportedGeometry", artifact_id: ArtifactId, } | { "type": "Function", } | { "type": "Block", } | { "type": "Module", } | { "type": "Type", } | { "type": "KclNone", } | { "type": "BoundedEdge", };
+artifact_id: ArtifactId | null, } | { "type": "TagDeclarator", name: string, } | { "type": "GdtAnnotation", artifact_id: ArtifactId, } | { "type": "CameraView", } | { "type": "CamFacing", value: Facing, } | { "type": "Plane", artifact_id: ArtifactId, } | { "type": "Face", artifact_id: ArtifactId, } | { "type": "Sketch", value: OpSketch, } | { "type": "Segment", artifact_id: ArtifactId, } | { "type": "Solid", value: OpSolid, } | { "type": "Helix", value: OpHelix, } | { "type": "ImportedGeometry", artifact_id: ArtifactId, } | { "type": "Function", } | { "type": "Block", } | { "type": "Module", } | { "type": "Type", } | { "type": "KclNone", } | { "type": "BoundedEdge", };
 
 export type OpSketch = { artifactId: ArtifactId, };
 
@@ -70,7 +77,11 @@ export type OpSolid = { artifactId: ArtifactId, };
  * A CAD modeling operation for display in the feature tree, AKA operations
  * timeline.
  */
-export type Operation = { "type": "StdLibCall", name: string, 
+export type Operation = { "type": "StdLibCall", 
+/**
+ * Retain intent even when the caller doesn't bind the return value.
+ */
+facing?: Facing, name: string, 
 /**
  * The unlabeled argument to the function.
  */
