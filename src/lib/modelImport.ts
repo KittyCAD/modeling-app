@@ -17,15 +17,12 @@ export function modelFiles(
   data: Uint8Array<ArrayBuffer>
 ) {
   const relativePath = `model.${extension}`
-  const representation = isStepFileExtension(extension)
-    ? '@(targetRepresentation = brep)\n'
-    : ''
   return [
     { relativePath, data },
     {
       relativePath: 'main.kcl',
       data: new TextEncoder().encode(
-        `@settings(kclVersion = 3.0)\n${representation}import "${relativePath}" as part\n`
+        `@settings(kclVersion = 3.0)\nimport "${relativePath}" as part\n`
       ),
     },
   ]

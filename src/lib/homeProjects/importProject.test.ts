@@ -160,7 +160,7 @@ test.each(['STEP', 'stp', '3dm'])(
         {
           relativePath: 'main.kcl',
           data: new TextEncoder().encode(
-            `@settings(kclVersion = 3.0)\n${extension === '3dm' ? '' : '@(targetRepresentation = brep)\n'}import "${path}" as part\n`
+            `@settings(kclVersion = 3.0)\nimport "${path}" as part\n`
           ),
         },
       ],
