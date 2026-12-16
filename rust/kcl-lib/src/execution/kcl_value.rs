@@ -107,6 +107,7 @@ pub enum KclValue {
         meta: Vec<Metadata>,
     },
     Number {
+        #[serde(with = "self::serde::number")]
         value: f64,
         ty: NumericType,
         meta: Vec<Metadata>,

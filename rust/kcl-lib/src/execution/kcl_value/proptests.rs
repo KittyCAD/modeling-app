@@ -193,6 +193,45 @@ proptest! {
 }
 
 #[test]
+fn non_finite_numbers_roundtrip() {
+    for (number, json_value) in [
+        (f64::NAN, "NaN"),
+        (f64::INFINITY, "Infinity"),
+        (f64::NEG_INFINITY, "-Infinity"),
+    ] {
+        let value = KclValue::Number {
+            value: number,
+            ty: NumericType::count(),
+            meta: vec![SourceRange::new(1, 6, ModuleId::default()).into()],
+        };
+        let json = serde_json::to_value(&value).unwrap();
+        assert_eq!(json["value"], json_value);
+        let msgpack = rmp_serde::to_vec_named(&value).unwrap();
+        for restored in [
+            serde_json::from_value::<KclValue>(json).unwrap(),
+            rmp_serde::from_slice(&msgpack).unwrap(),
+        ] {
+            let KclValue::Number { value: actual, .. } = restored else {
+                panic!("expected a number");
+            };
+            if number.is_nan() {
+                assert!(actual.is_nan());
+            } else {
+                assert_eq!(actual, number);
+                assert_eq!(restored, value);
+            }
+        }
+    }
+
+    let finite = KclValue::Number {
+        value: 1.5,
+        ty: NumericType::count(),
+        meta: Vec::new(),
+    };
+    assert_eq!(serde_json::to_value(&finite).unwrap()["value"], 1.5);
+}
+
+#[test]
 fn native_function_roundtrips_by_identity() {
     let program = crate::Program::parse_no_errs("fn abs(@input: number): number {}").unwrap();
     let crate::parsing::ast::types::BodyItem::VariableDeclaration(declaration) = &program.ast.body[0] else {
