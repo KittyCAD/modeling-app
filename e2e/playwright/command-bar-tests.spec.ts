@@ -493,45 +493,4 @@ export exported = 2`,
       await cmdBar.expectCommandName('Settings · app · theme')
     }
   )
-
-  test('Export opens a dialog with options for the selected format', async ({
-    page,
-    homePage,
-    scene,
-    cmdBar,
-    modelingDialog,
-  }) => {
-    await page.addInitScript(() => {
-      localStorage.setItem(
-        'persistCode',
-        `@settings(kclVersion = 3.0)
-sketch001 = sketch(on = XY) {
-  circle001 = circle(start = [var 5mm, var 0mm], center = [var 0mm, var 0mm])
-}
-region001 = region(segments = [sketch001.circle001])
-extrude001 = extrude(region001, length = 10mm)`
-      )
-    })
-    await homePage.goToModelingScene()
-    await scene.settled()
-    await cmdBar.openCmdBar()
-    await cmdBar.cmdOptions
-      .getByText('Export 3D model', { exact: true })
-      .click()
-    const format = modelingDialog.options('Format')
-    const storage = modelingDialog.options('Storage')
-    await expect(format.locator('option:checked')).toHaveText('glTF')
-    await storage.selectOption({ label: 'embedded' })
-    await format.selectOption({ label: 'STL' })
-    await expect(storage.locator('option:checked')).toHaveText('binary')
-    await expect(modelingDialog.options('Scale')).toBeVisible()
-    await format.selectOption({ label: 'STEP' })
-    await expect(storage).toHaveCount(0)
-    await expect(modelingDialog.options('Schema')).toBeVisible()
-    await format.selectOption({ label: 'glTF' })
-    await expect(storage.locator('option:checked')).toHaveText('embedded')
-    await expect(modelingDialog.options('Scale')).toHaveCount(0)
-    await modelingDialog.cancelButton.click()
-    await expect(modelingDialog.locator).not.toBeAttached()
-  })
 })

@@ -107,13 +107,21 @@ test.describe('Export', { tag: '@web' }, () => {
     await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
 
     await page.getByTestId('export-pane-button').click()
-    await expect(
-      modelingDialog.options('Format').locator('option:checked')
-    ).toHaveText('glTF')
-    await expect(
-      modelingDialog.options('Storage').locator('option:checked')
-    ).toHaveText('binary')
-
+    const format = modelingDialog.options('Format')
+    const storage = modelingDialog.options('Storage')
+    await expect(format.locator('option:checked')).toHaveText('glTF')
+    await expect(storage.locator('option:checked')).toHaveText('binary')
+    await storage.selectOption({ label: 'embedded' })
+    await format.selectOption({ label: 'STL' })
+    await expect(storage.locator('option:checked')).toHaveText('binary')
+    await expect(modelingDialog.options('Scale')).toBeVisible()
+    await format.selectOption({ label: 'STEP' })
+    await expect(storage).toHaveCount(0)
+    await expect(modelingDialog.options('Schema')).toBeVisible()
+    await format.selectOption({ label: 'glTF' })
+    await expect(storage.locator('option:checked')).toHaveText('embedded')
+    await expect(modelingDialog.options('Scale')).toHaveCount(0)
+    await storage.selectOption({ label: 'binary' })
     const [download] = await Promise.all([
       page.waitForEvent('download'),
       modelingDialog.submit(),
