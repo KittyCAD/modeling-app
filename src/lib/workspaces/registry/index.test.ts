@@ -4,9 +4,14 @@ import { createProjectSessionService } from '@src/lib/projectSession/next/sessio
 import { expect, it, vi } from 'vitest'
 import projectExplorer from '@src/lib/projectExplorer/registry'
 import apiAccount from '@src/lib/apiAccount/registry'
-import workspaces from '@src/lib/workspaces/registry'
+import { resolveWorkspace } from '@src/lib/workspaces/matching'
+import workspaces, { presets } from '@src/lib/workspaces/registry'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { createArrangement } from '@src/lib/workspaces/layout'
+import {
+  createArrangement,
+  leaves,
+  validLayout,
+} from '@src/lib/workspaces/layout'
 import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
 import { area } from '@src/lib/workspaces/presets'
 
@@ -117,4 +122,24 @@ it('lets a connected conversation inspect current Area providers only while its 
   expect(next).not.toContainEqual(expect.objectContaining({ areaId: 'files' }))
   tabs.visitHome('/home')
   expect((await inspect()).status).toBe('rejected')
+})
+
+it('opens the dashboard by default and keeps the original Home arrangement available', () => {
+  const context = { tab: { scope: 'global' as const } }
+  const current = resolveWorkspace(presets, context)
+  const original = resolveWorkspace(presets, context, 'home')
+  expect(current?.label).toBe('Home')
+  expect(original?.label).toBe('Deprecated Home')
+  if (!current || !original) throw new Error('Missing Home preset')
+  expect(validLayout(current.layout, 'global')).toBe(true)
+  expect(leaves(current.layout).map((item) => item.areaId)).toEqual([
+    'composer',
+    'cad',
+    'manufacturing',
+    'interface',
+  ])
+  expect(leaves(original.layout).map((item) => item.areaId)).toEqual([
+    'home.welcome',
+    'home.libraries',
+  ])
 })

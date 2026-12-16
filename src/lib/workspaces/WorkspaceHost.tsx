@@ -813,10 +813,13 @@ export function HomeWorkspace({
   )
   if (retained && matchesWorkspace({ workspace: retained }, context))
     candidates.push({ workspace: retained })
+  const defaultWorkspace = location.pathname.startsWith(PATHS.LIBRARY + '/')
+    ? 'home'
+    : 'home.dashboard'
   const workspace = resolveWorkspace(
     candidates,
     context,
-    params.get('workspace') ?? undefined
+    params.get('workspace') ?? defaultWorkspace
   )
   const empty = location.state?.emptyWorkspace === true
   const href = location.pathname + location.search
@@ -876,7 +879,7 @@ export function HomeWorkspace({
   const select = (next: string) => {
     const inSettings = location.pathname.endsWith(PATHS.SETTINGS)
     if (inSettings) params.delete('tab')
-    if (next === 'home') params.delete('workspace')
+    if (next === defaultWorkspace) params.delete('workspace')
     else params.set('workspace', next)
     return registry.required(routerService).navigate(
       {

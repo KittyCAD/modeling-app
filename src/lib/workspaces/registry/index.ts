@@ -28,7 +28,7 @@ import {
   appHeaderEndItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
-import { modeling, area, withFiles } from '@src/lib/workspaces/presets'
+import { home, modeling, area, withFiles } from '@src/lib/workspaces/presets'
 import { lazy, createElement, Suspense, useContext } from 'react'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
@@ -54,8 +54,18 @@ export const presets: WorkspaceCandidate[] = [
   {
     workspace: {
       statusBar,
-      id: 'home',
+      id: 'home.dashboard',
       label: 'Home',
+      defaultScope: 'global',
+      defaultVersion: 1,
+      layout: home,
+    },
+  },
+  {
+    workspace: {
+      statusBar,
+      id: 'home',
+      label: 'Deprecated Home',
       defaultScope: 'global',
       defaultVersion: 2,
       layout: {
