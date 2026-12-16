@@ -585,9 +585,9 @@ class KclSession:
         It is NOT safe to concurrently call methods on this object. Only call one of measure, export, etc at a time.
         """
     async def preview_export(self, max_bytes: builtins.int) -> bytes:
-        """Export the visible bodies on this session as a 3DM preview."""
-        ...
-
+        r"""
+        Export the visible bodies on this session as a 3DM preview.
+        """
     async def export_sldprt(self) -> builtins.list[RawFile]:
         r"""
         Export the executed KCL project to a native SolidWorks part.
