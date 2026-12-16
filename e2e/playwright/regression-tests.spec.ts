@@ -87,7 +87,7 @@ extrude002 = extrude(profile002, length = 150)`
       await toolbar.closePane(DefaultLayoutPaneID.Code)
 
       await scene.connectionEstablished()
-      await scene.settled()
+      await scene.waitForModelReady()
 
       // expect pixel color to be background color
       const offModelBefore = await scene.convertPagePositionToStream(
