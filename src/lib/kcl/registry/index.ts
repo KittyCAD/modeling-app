@@ -445,6 +445,8 @@ export const kclEditorsExtension = factory({
       return context
     })({
       id: 'kcl.modeling',
+      independentSurface: true,
+      focusPriority: 100,
       label: 'Modeling',
       icon: 'model',
       matches: ({ languageId }) => languageId === 'kcl',

@@ -719,6 +719,42 @@ describe('project screen', () => {
       </>
     )
   }
+  it('returns to a custom Workspace through browser history', async ({
+    onTestFinished,
+  }) => {
+    const key = 'zds.workspaceLibrary'
+    const previous = window.localStorage.getItem(key)
+    window.localStorage.removeItem(key)
+    onTestFinished(() => {
+      if (previous === null) window.localStorage.removeItem(key)
+      else window.localStorage.setItem(key, previous)
+    })
+    await services.replace(menuEntries, [workspaces])
+    const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
+      initialEntries: ['/home'],
+    })
+    render(<RouterProvider router={router} />)
+    fireEvent.click(
+      await screen.findByRole('button', { name: 'Manage Workspaces' })
+    )
+    fireEvent.change(screen.getByPlaceholderText('Workspace name'), {
+      target: { value: 'Reading' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Create Workspace' }))
+    expect(
+      await screen.findByRole('link', { name: 'Reading' })
+    ).toHaveAttribute('aria-current', 'page')
+    expect(router.state.location.search).toMatch(/^\?workspace=user\.global\./)
+    await act(() => router.navigate(-1))
+    expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
+      'Home'
+    )
+    await act(() => router.navigate(1))
+    expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
+      'Reading'
+    )
+    router.dispose()
+  })
   it('switches a single global tab between Home and API and restores Home on Back', async () => {
     await services.replace(menuEntries, [workspaces])
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {

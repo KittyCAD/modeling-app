@@ -1,3 +1,4 @@
+import { createWorkspaceLibrary } from '@src/lib/workspaces/library'
 import { isDesktop } from '@src/lib/isDesktop'
 import {
   createTabActions,
@@ -113,19 +114,23 @@ export default withProjectShellFeature(
       contribute(workspaceDefinitionsFacet, () => candidate)
     ),
     ...builtInAreas.map((area) => contribute(workspaceAreasFacet, () => area)),
-    contribute(navigationFacet, () => ({
-      read: (url: URL) => ({
-        file: url.searchParams.get('file'),
-        workspace: url.searchParams.get('workspace'),
+    contribute(
+      navigationFacet,
+      () => ({
+        read: (url: URL) => ({
+          file: url.searchParams.get('file'),
+          workspace: url.searchParams.get('workspace'),
+        }),
+        publish: projectWorkspaceHref,
       }),
-      publish: projectWorkspaceHref,
-    })),
+      { precedence: 'lowest' }
+    ),
     contribute(appHeaderEndItemsFacet, () => ({
       id: 'workspace.picker',
       order: 10,
       Component: function WorkspaceHeaderPicker() {
         const selection = useContext(WorkspaceSelectionContext)
-        if (!selection?.workspace || selection.options.length < 2) return null
+        if (!selection?.workspace) return null
         return createElement(WorkspacePicker, {
           ...selection,
           workspace: selection.workspace,
@@ -140,12 +145,15 @@ export default withProjectShellFeature(
     })),
     factory({
       dependencies: {
+        library: factory({
+          create: () => ({ exports: createWorkspaceLibrary() }),
+        }),
         router: observeService(routerService),
         editors: observeService(editorsService),
         save: observeService(editorSaveService),
       },
-      create: ({ router, editors, save }) => {
-        const store = createWorkspaceTabs()
+      create: ({ router, editors, save, library }) => {
+        const store = createWorkspaceTabs(library)
         const actions = createTabActions(
           store,
           () => router.current.value,
@@ -192,7 +200,48 @@ export default withProjectShellFeature(
           ]
         })
         return {
-          items: [provide(workspaceTabsService, tabs), ...commands],
+          items: [
+            provide(workspaceTabsService, tabs),
+            ...commands,
+            contribute(workspaceDefinitionsFacet, () =>
+              library.definitions.value.map((workspace) => ({
+                workspace,
+                priority: workspace.fileRules?.length ? 2 : -1,
+              }))
+            ),
+            ...(['arrange', 'undo', 'redo'] as const).map((action) =>
+              contribute(commandsFacet, () => {
+                const current = library.active.value
+                if (!current) return
+                const title =
+                  action === 'arrange'
+                    ? 'Toggle Arrange mode'
+                    : action === 'undo'
+                      ? 'Undo layout change'
+                      : 'Redo layout change'
+                return {
+                  id: 'workspaces.' + action,
+                  name: action,
+                  displayName: title,
+                  description: title,
+                  groupId: 'workspaces',
+                  scopes: GLOBAL_COMMAND_SCOPES,
+                  needsReview: false,
+                  disabled:
+                    action === 'undo'
+                      ? !current.canUndo()
+                      : action === 'redo'
+                        ? !current.canRedo()
+                        : false,
+                  onSubmit: () => {
+                    if (action === 'arrange')
+                      current.arranging.value = !current.arranging.peek()
+                    else current[action]()
+                  },
+                }
+              })
+            ),
+          ],
           dispose: tabs.dispose,
         }
       },

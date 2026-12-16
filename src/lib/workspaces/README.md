@@ -1,6 +1,6 @@
-# Workspace arrangement and authoring plan
+# Workspace arrangement and authoring
 
-For the current contribution contract and responsive design guidance, see [Author an Area type](../../../docs/app/authoring-areas.md). The decisions below guide upcoming work.
+For the current contribution contract and responsive design guidance, see [Author an Area type](../../../docs/app/authoring-areas.md).
 
 ## What an edit preserves
 
@@ -24,10 +24,10 @@ Make header visibility a user setting shared by all Areas. Default to **Always v
 
 Arrange mode should expose headers, placement handles, and valid destinations together. Users should be able to discover how to arrange the whole Workspace without opening each Area's menu. Restore the user's header preference on exit. Defer moves across Tabs until binding and ownership rules cover them.
 
-## Implementation order
+## Where changes live
 
-1. Move feature-specific registrations and availability checks to their owners. Resolve Global, Project, and File contexts from the Tab. Retain Area presentations by placement ID through reparenting.
-2. Parse and save arbitrary Split trees independently of preset shape. Preserve unknown contributions and unsupported documents. Test moves, duplication, collapse, and restoration against nested trees.
-3. Expose the shared edit operations through commands and header controls. Add the header preference, drag previews, and Arrange mode on that foundation.
-4. Start with a user-level Workspace library and declarative matching rules. Support creating a Workspace from the current arrangement, naming it, and resetting to its default. Keep stable IDs across renames. Defer Project-provided definitions.
-5. Resolve saved Workspace choices through navigation. Keep local arrangement details out of ordinary links.
+- [Layout edits](layoutEdits.ts) operate on stable placement IDs. [Area placement](AreaPlacement.tsx) moves a mounted body between slots so a move preserves component state. A duplicate gets a fresh ID.
+- [Arrangements](layout.ts) keep up to 50 undo steps per open Workspace. The version 3 document stores the Split tree under `zds.workspace.<id>`. If a saved contribution is missing, the Tab can still change its layout without overwriting the saved tree.
+- [The library](library.ts) stores user definitions and the header preference under `zds.workspaceLibrary`. Renaming a definition keeps its ID. **Update default** replaces its reset target. Editing an arrangement affects future Tabs independently of the reset target.
+- [Workspace contributions](registry/index.ts) give matching user file rules priority over automatic built-in matches. A compatible explicit choice wins. [The picker](WorkspacePicker.tsx) lets users choose any file, language, extension, or exact project-relative path.
+- Navigation carries the Workspace ID. Other devices without that definition select a compatible fallback. Project-provided definitions and cross-Tab moves remain future work.

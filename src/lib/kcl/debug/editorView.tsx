@@ -25,6 +25,7 @@ export function createDebugArea(
       openModeling: () => openModeling(instance),
     }))({
       id: 'kcl.debug',
+      enabled,
       label: 'Debug',
       icon: 'bug',
       priority: -160,

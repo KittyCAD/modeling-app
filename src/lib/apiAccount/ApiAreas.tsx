@@ -101,7 +101,7 @@ export function TokenList({ token }: { token: string }) {
     }
   }
   return (
-    <div className={panel}>
+    <div data-reading-surface className={panel + ' w-full'}>
       {secret ? (
         <div className="rounded bg-2 p-3">
           <p>
@@ -248,7 +248,7 @@ export function CallHistory({ token }: { token: string }) {
   }, [token, pages])
   const next = result?.next_page
   return (
-    <div className={panel}>
+    <div data-reading-surface className={panel + ' w-full'}>
       <AreaMenu>
         <button className={button} onClick={() => setPages([])}>
           Refresh

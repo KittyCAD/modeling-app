@@ -40,9 +40,15 @@ export function useWorkspace(
     location.pathname + location.search,
     'https://app.zoo.dev'
   )
-  const codec = inputs.navigation.value.find((item) => item.read(url))
-  const target = codec?.read(url)
-  const publish = codec?.publish ?? projectWorkspaceHref
+  let target
+  let publish = projectWorkspaceHref
+  for (const codec of inputs.navigation.value) {
+    target = codec.read(url)
+    if (target) {
+      publish = codec.publish
+      break
+    }
+  }
   const file = tabs ? projectRouteFile(url, project, target) : undefined
   const resolved = file instanceof Error ? undefined : file
   const filePath = resolved?.relative
@@ -78,6 +84,9 @@ export function useWorkspace(
     location.state?.automaticWorkspace === target?.workspace
       ? undefined
       : (target?.workspace ?? undefined)
+  const retained = tabs?.retainedDefinition(tabId, requested)
+  if (retained && matchesWorkspace({ workspace: retained }, context))
+    options.push({ workspace: retained })
   const workspace = resolveWorkspace(options, context, requested)
   const previous = workspaceTabId(location.state, location.key)
   const href = publish(binding, requested ?? workspace?.id)
@@ -187,6 +196,8 @@ export function useWorkspace(
   ])
   return {
     tabs,
+    library: tabs?.library,
+    bindings: inputs.areas,
     tabId,
     view,
     workspace,

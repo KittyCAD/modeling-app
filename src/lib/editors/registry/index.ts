@@ -341,6 +341,8 @@ const extension: Factory = defineFactory({
       }
     )({
       id: 'editors.code',
+      independentSurface: true,
+      focusPriority: 50,
       label: 'Code',
       icon: 'code',
       matches: '*',

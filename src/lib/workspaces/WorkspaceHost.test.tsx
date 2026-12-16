@@ -140,3 +140,18 @@ it.each(['horizontal', 'vertical'] as const)(
     else expect(expand).not.toHaveTextContent('Usage')
   }
 )
+
+it('moves an existing presentation across Splits without remounting it', async () => {
+  const user = userEvent.setup()
+  render(<Example />)
+  const content = screen.getByText('Getting started')
+  await user.click(screen.getByRole('button', { name: 'Arrange Welcome' }))
+  await user.click(
+    await screen.findByRole('menuitem', { name: 'Move or swap' })
+  )
+  await user.click(screen.getByRole('button', { name: 'below Usage' }))
+  expect(screen.getByText('Getting started')).toBe(content)
+  expect(
+    screen.getAllByRole('region').map((el) => el.getAttribute('aria-label'))
+  ).toEqual(['Usage', 'Welcome'])
+})

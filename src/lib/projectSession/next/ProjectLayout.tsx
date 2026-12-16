@@ -78,7 +78,7 @@ export function ProjectLayout({
   useEffect(() => editors.attachDockedHost?.(), [editors])
   const values = settings.current.value
   const configs = values.layout.configs.currentSignal.value
-  const showDebugPanel = values.debug.showPanel.currentSignal.value
+  const bindings = selected?.bindings
   const saved =
     configs['project-shell-default']?.layout ?? configs.default?.layout
   const workspace = selected?.workspace
@@ -89,12 +89,11 @@ export function ProjectLayout({
             workspace,
             workspace.id === 'modeling' ? saved : undefined,
             undefined,
-            areas
+            () => bindings?.value ?? []
           )
         )
       : undefined
 
-  const [, redraw] = useState(0)
   const [fallback, setFallback] = useState<Layout>(modeling)
   const available = active ? editors.areaState(active).value.available : []
   const layout =
@@ -106,7 +105,6 @@ export function ProjectLayout({
   const update = (next: Layout) => {
     if (arrangement) {
       arrangement.set(next)
-      redraw((n) => n + 1)
     } else setFallback(next)
   }
   const reveal = editors.areaToReveal.value
@@ -130,7 +128,8 @@ export function ProjectLayout({
           Files,
           editors,
         }}
-        debug={showDebugPanel}
+        library={selected?.tabs?.library}
+        arrangement={arrangement}
         update={update}
       />
     </SceneConnectionPolicyContext.Provider>

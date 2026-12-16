@@ -116,6 +116,9 @@ export interface EditorAreaProps<C> extends EditorSurfaceProps {
   context: C
 }
 export interface EditorAreaMetadata {
+  enabled?: () => boolean
+  focusPriority?: number
+  independentSurface?: boolean
   icon?: CustomIconName
   id: string
   label: string

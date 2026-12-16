@@ -1,3 +1,19 @@
+import {
+  AreaSlot,
+  AreaPortal,
+  createAreaPlacement,
+} from '@src/lib/workspaces/AreaPlacement'
+import {
+  AreaControls,
+  ArrangeBar,
+  MoveHandle,
+  Targets,
+  type Editing,
+} from '@src/lib/workspaces/AreaControls'
+import { moveArea } from '@src/lib/workspaces/layoutEdits'
+import type { WorkspaceLibrary } from '@src/lib/workspaces/library'
+import type { Arrangement } from '@src/lib/workspaces/layout'
+import styles from './AreaHeader.module.css'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { Registry } from 'plankton'
 import {
@@ -51,13 +67,17 @@ type Host = {
   context: AreaContext
   areas: readonly AreaContribution[]
   update: (layout: Layout) => void
-  debug?: boolean
+  library?: WorkspaceLibrary
+  arrangement?: Arrangement
 }
 
 type TreeHost = Omit<Host, 'update'> & {
   change: (id: string, change: (node: Layout) => Layout) => void
   primary?: string
   duplicates: Set<string>
+  edit: Editing
+  disabled: Set<string>
+  placement: ReturnType<typeof createAreaPlacement>
 }
 
 function AreaContent({
@@ -71,7 +91,13 @@ function AreaContent({
 }) {
   const { context } = host
   if (area.scope === 'global')
-    return context.scope === 'global' ? <area.Component {...context} /> : null
+    return (
+      <area.Component
+        {...(context.scope === 'global'
+          ? context
+          : { welcome: null, libraries: null })}
+      />
+    )
   if (context.scope === 'global') return null
   if (area.scope === 'project')
     return (
@@ -87,6 +113,7 @@ function AreaContent({
       <AdditionalSurface
         editors={context.editors}
         instance={context.active}
+        active={!layout.collapsed}
         areaId={area.id}
       />
     )
@@ -96,18 +123,21 @@ function AreaContent({
       instance={context.active}
       areaId={area.id}
       primary={host.primary === layout.id}
+      active={!layout.collapsed}
     />
   )
 }
 
 /** A second Code or Modeling surface cannot mount the first surface's DOM or scene. */
 function AdditionalSurface({
+  active,
   editors,
   instance,
   areaId,
 }: {
   editors: EditorsService
   instance: EditorAreaGroup
+  active: boolean
   areaId: string
 }) {
   const [surface, setSurface] = useState<EditorAreaGroup | Error>()
@@ -123,7 +153,12 @@ function AdditionalSurface({
   }, [editors, instance, areaId])
   if (surface instanceof Error) return <p role="alert">{surface.message}</p>
   return surface && surface.editor === instance.editor ? (
-    <EditorArea instance={surface} editors={editors} areaId={areaId} />
+    <EditorArea
+      active={active}
+      instance={surface}
+      editors={editors}
+      areaId={areaId}
+    />
   ) : null
 }
 
@@ -142,6 +177,9 @@ function AreaHeader({
   const action = `${layout.collapsed ? 'Expand' : 'Collapse'} ${label}`
   return (
     <header className="flex shrink-0 items-center gap-1 border-b b-4 bg-2 p-1">
+      {host.edit.arranging && (
+        <MoveHandle edit={host.edit} item={layout} label={label} />
+      )}
       <SearchablePicker
         label="Area type"
         buttonLabel="Show area types"
@@ -154,7 +192,14 @@ function AreaHeader({
         }
       />
       <div ref={menu} className="ml-auto flex shrink-0 items-center" />
+      <AreaControls
+        edit={host.edit}
+        item={layout}
+        areas={host.areas}
+        label={label}
+      />
       <button
+        data-collapse
         type="button"
         title={action}
         aria-label={action}
@@ -186,10 +231,13 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
   return (
     <section
       aria-label={label}
-      className="flex h-full min-h-0 min-w-0 flex-col bg-default"
+      className={`${styles.area} bg-default ${host.edit.reveal && !host.edit.arranging ? styles.reveal : ''} ${host.edit.arranging ? 'ring-1 ring-inset ring-primary/50' : ''}`}
     >
       <AreaHeader host={host} layout={layout} menu={setTarget} />
       <div className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden">
+        {host.edit.source && host.edit.source !== layout.id && (
+          <Targets edit={host.edit} item={layout} label={label} />
+        )}
         <AreaMenuTarget.Provider value={target}>
           <Suspense fallback={null}>
             {area ? (
@@ -251,12 +299,27 @@ function Rail({
         return (
           <button
             key={item.id}
+            draggable={host.edit.arranging}
+            onDragStart={(e) => {
+              e.dataTransfer.setData('application/x-zds-area', item.id)
+              host.edit.pick(item.id)
+            }}
+            onDragEnd={() => host.edit.pick()}
+            onDragOver={(e) => {
+              if (host.edit.source) e.preventDefault()
+            }}
+            onDrop={(e) => {
+              e.preventDefault()
+              host.edit.drop(item.id, 'swap')
+            }}
             type="button"
             aria-label={`Expand ${label}`}
             aria-expanded="false"
             title={label}
             onClick={() =>
-              host.change(item.id, () => ({ ...item, collapsed: false }))
+              host.edit.source
+                ? host.edit.drop(item.id, 'swap')
+                : host.change(item.id, () => ({ ...item, collapsed: false }))
             }
             style={{ writingMode }}
             className="m-0 flex min-h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
@@ -280,16 +343,14 @@ function Rail({
 }
 
 function present(node: Layout, host: TreeHost) {
-  return leaves(node).filter(
-    (a) => a.id !== 'debug' || a.areaId !== 'kcl.debug' || host.debug
-  )
+  return leaves(node).filter((a) => !host.disabled.has(a.areaId))
 }
 function Tree({ node, host }: { node: Layout; host: TreeHost }) {
   if (node.kind === 'area')
     return node.collapsed ? (
       <Rail items={[node]} vertical={false} host={host} />
     ) : (
-      <Area layout={node} host={host} />
+      <AreaSlot id={node.id} placement={host.placement} />
     )
   const items = present(node, host)
   if (items.every((a) => a.collapsed))
@@ -313,6 +374,17 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
   const total = visible.reduce((sum, c) => sum + node.sizes[c.index], 0)
   const percent = (i: number) =>
     total ? (100 * node.sizes[i]) / total : 100 / visible.length
+  const ratios = visible.map(({ index }) => percent(index))
+  useLayoutEffect(() => {
+    const panel = group.current
+    if (!panel) return
+    const live = panel.getLayout()
+    if (
+      live.length === ratios.length &&
+      ratios.some((size, i) => Math.abs(size - live[i]) > 0.01)
+    )
+      panel.setLayout(ratios)
+  }, [ratios])
   const resize = () => {
     const sizes = group.current?.getLayout()
     if (!sizes || sizes.length !== visible.length) return
@@ -382,51 +454,120 @@ export function WorkspaceHost({
   context,
   areas,
   update,
-  debug,
+  library,
+  arrangement,
 }: Host & { layout: Layout }) {
   useSignals()
   const available =
     context.scope !== 'global' && context.active
       ? context.editors.areaState(context.active).value.available
       : []
+  const [placement] = useState(createAreaPlacement)
+  const [source, pick] = useState<string>()
+  const arranging = arrangement?.arranging.value ?? false
+  const disabled = new Set(
+    areas
+      .filter((a) => a.scope === 'file' && a.enabled && !a.enabled())
+      .map((a) => a.id)
+  )
   const choices = areas.filter(
     (a) =>
-      a.scope !== 'file' ||
-      (available.some((item) => item.id === a.id) &&
-        (debug || a.id !== 'kcl.debug'))
+      a.scope === 'global' ||
+      (context.scope !== 'global' &&
+        (a.scope === 'project' ||
+          (!disabled.has(a.id) && available.some((item) => item.id === a.id))))
   )
-  const files = leaves(layout).filter(
-    (item) =>
-      item.scope === 'file' &&
-      !item.collapsed &&
-      choices.some((a) => a.id === item.areaId)
+  if (leaves(layout).every((a) => disabled.has(a.areaId))) disabled.clear()
+  const items = leaves(layout).filter((a) => !disabled.has(a.areaId))
+  const files = items.filter(
+    (a) => a.scope === 'file' && choices.some((c) => c.id === a.areaId)
   )
-  const primary =
-    files.find(
-      (a) => a.id === 'modeling-scene' && a.areaId === 'kcl.modeling'
-    ) ??
-    files.find((a) => a.areaId === 'kcl.modeling') ??
-    files.find((a) => a.areaId === 'editors.code') ??
-    files[0]
+  const priority = (id: string) =>
+    available.find((a) => a.id === id)?.focusPriority ?? 0
+  const primary = files
+    .filter((a) => !a.collapsed)
+    .sort((a, b) => priority(b.areaId) - priority(a.areaId))[0]
+  const owners = useRef(new Map<string, string>())
   const duplicates = new Set<string>()
-  const mounted = new Set([primary?.areaId])
+  const nextOwners = new Map<string, string>()
   for (const file of files) {
-    if (file === primary) continue
-    if (mounted.has(file.areaId)) duplicates.add(file.id)
-    mounted.add(file.areaId)
+    const previous = owners.current.get(file.areaId)
+    const owner =
+      nextOwners.get(file.areaId) ??
+      files.find((a) => a.id === previous && a.areaId === file.areaId)?.id ??
+      file.id
+    nextOwners.set(file.areaId, owner)
+    if (
+      file.id !== owner &&
+      available.find((a) => a.id === file.areaId)?.independentSurface
+    )
+      duplicates.add(file.id)
+  }
+  useLayoutEffect(() => {
+    owners.current = nextOwners
+  })
+  useLayoutEffect(() => {
+    if (!library || !arrangement) return
+    library.active.value = arrangement
+    return () => {
+      if (library.active.peek() === arrangement)
+        library.active.value = undefined
+    }
+  }, [library, arrangement])
+  useLayoutEffect(() => {
+    if (!arranging) pick(undefined)
+  }, [arranging])
+  useLayoutEffect(() => {
+    if (!source) return
+    const cancel = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        pick(undefined)
+      }
+    }
+    document.addEventListener('keydown', cancel)
+    return () => document.removeEventListener('keydown', cancel)
+  }, [source])
+  const edit: Editing = {
+    root: layout,
+    update(next) {
+      pick(undefined)
+      update(next)
+    },
+    source,
+    pick,
+    arranging: arranging || !!source,
+    reveal: library?.revealHeaders.value ?? false,
+    drop(target, edge) {
+      if (source) update(moveArea(layout, source, target, edge))
+      pick(undefined)
+    },
+  }
+  const host: TreeHost = {
+    context,
+    areas: choices,
+    disabled,
+    edit,
+    placement,
+    duplicates,
+    primary: primary?.id,
+    change: (id, change) => update(updateLayout(layout, id, change)),
   }
   return (
-    <Tree
-      node={layout}
-      host={{
-        context,
-        areas: choices,
-        debug,
-        primary: primary?.id,
-        duplicates,
-        change: (id, change) => update(updateLayout(layout, id, change)),
-      }}
-    />
+    <>
+      {edit.arranging && <ArrangeBar current={arrangement} edit={edit} />}
+      <Tree node={layout} host={host} />
+      {items.map((item) => (
+        <AreaPortal
+          key={item.id}
+          id={item.id}
+          placement={placement}
+          visible={!item.collapsed}
+        >
+          <Area host={host} layout={item} />
+        </AreaPortal>
+      ))}
+    </>
   )
 }
 export function HomeWorkspace({
@@ -444,12 +585,17 @@ export function HomeWorkspace({
 }) {
   useSignals()
   const tabs = registry.optional(workspaceTabsService)
-  const [, redraw] = useState(0)
   const context = { tab: { scope: 'global' as const } }
   const candidates = registry
     .observe(workspaceDefinitionsFacet)
     .value.filter((candidate) => matchesWorkspace(candidate, context))
   const params = new URLSearchParams(location.search)
+  const retained = tabs?.retainedDefinition(
+    tabs.activeId.value,
+    params.get('workspace') ?? undefined
+  )
+  if (retained && matchesWorkspace({ workspace: retained }, context))
+    candidates.push({ workspace: retained })
   const workspace = resolveWorkspace(
     candidates,
     context,
@@ -501,7 +647,12 @@ export function HomeWorkspace({
   const areas = registry.observe(workspaceAreasFacet).value
   const arrangement = tabId
     ? tabs.arrangement(tabId, workspace.id, () =>
-        createArrangement(workspace, undefined, undefined, areas)
+        createArrangement(
+          workspace,
+          undefined,
+          undefined,
+          () => registry.observe(workspaceAreasFacet).value
+        )
       )
     : undefined
   const layout = arrangement?.get() ?? workspace.layout
@@ -520,21 +671,23 @@ export function HomeWorkspace({
       <WorkspaceSelectionContext.Provider
         value={{
           workspace,
+          library: tabs.library,
           options: candidates.map((candidate) => candidate.workspace),
           select,
         }}
       >
         {header}
       </WorkspaceSelectionContext.Provider>
-      <main className="isolate min-h-0 flex-1">
+      <main className="isolate flex flex-col min-h-0 flex-1">
         <WorkspaceHost
           key={JSON.stringify([tabId, workspace.id])}
           context={{ scope: 'global', welcome, libraries: children }}
           areas={areas}
           layout={layout}
+          library={tabs.library}
+          arrangement={arrangement}
           update={(next) => {
             arrangement?.set(next)
-            redraw((n) => n + 1)
           }}
         />
       </main>

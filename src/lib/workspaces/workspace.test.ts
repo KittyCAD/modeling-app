@@ -307,6 +307,7 @@ it('restores a replacement contribution and protects its document when it is una
     areas.filter((a) => a.id !== 'ttc')
   )
   missing.set(workspace.layout)
+  missing.set(structuredClone(workspace.layout))
   expect(storage.getItem()).toBe(raw)
 })
 

@@ -31,7 +31,9 @@ export function projectRouteFile(
     .searchParams
   let relative = target?.file ?? params.get('file')
   if (relative === null) {
-    if ((target?.workspace ?? params.get('workspace')) === 'project') return
+    const workspace = target?.workspace ?? params.get('workspace')
+    if (workspace === 'project' || workspace?.startsWith('user.project.'))
+      return
     const configured = project.metadata.defaultFile
     relative =
       [configured, 'main.kcl'].find(

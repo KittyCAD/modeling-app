@@ -58,9 +58,9 @@ export const {
     ReturnType<typeof createWorkspaceTabs> & ReturnType<typeof createTabActions>
   >('workspaces.tabs'),
   workspaceDefinitionsFacet: new Facet<
-    WorkspaceCandidate,
+    WorkspaceCandidate | readonly WorkspaceCandidate[],
     readonly WorkspaceCandidate[]
-  >('workspaces.definitions', (values) => values),
+  >('workspaces.definitions', (values) => values.flat()),
   workspaceAreasFacet: new Facet<AreaContribution, readonly AreaContribution[]>(
     'workspaces.areas',
     (values) => values

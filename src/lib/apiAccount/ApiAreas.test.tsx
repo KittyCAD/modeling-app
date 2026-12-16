@@ -7,7 +7,7 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import { CallHistory, TokenList } from '@src/lib/workspaces/ApiAreas'
+import { CallHistory, TokenList } from '@src/lib/apiAccount/ApiAreas'
 
 vi.mock('@src/lib/boot', () => ({ useApp: vi.fn() }))
 vi.mock('@src/lib/kcClient', async () => {

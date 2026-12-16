@@ -1,3 +1,4 @@
+import { createWorkspaceLibrary } from '@src/lib/workspaces/library'
 import { createSceneConnectionHandoff } from '@src/lib/kcl/scene/connectionHandoff'
 import type { HomeProjectEntry } from '@src/registry/contracts/homeProjects'
 import type { createArrangement } from '@src/lib/workspaces/layout'
@@ -96,7 +97,7 @@ export function workspaceTabId(state: unknown, locationKey: string) {
   }
 }
 
-export function createWorkspaceTabs() {
+export function createWorkspaceTabs(library = createWorkspaceLibrary()) {
   const initialHome = homeTab('home', PATHS.HOME)
   const items = signal<readonly WorkspaceTab[]>([initialHome])
   const activeId = signal<string>()
@@ -155,6 +156,7 @@ export function createWorkspaceTabs() {
   }
 
   return {
+    library,
     items,
     activeId,
     get connectionPolicy() {
@@ -182,6 +184,15 @@ export function createWorkspaceTabs() {
       if (instance instanceof Error) return instance
       owners.set(instance, editors)
       owned.set(view.editor.id, instance)
+    },
+    retainedDefinition(tab: string | undefined, id: string | undefined) {
+      if (
+        !tab ||
+        !id?.startsWith('user.') ||
+        library.definitions.value.some((w) => w.id === id)
+      )
+        return
+      return layouts.get(tab)?.get(id)?.definition
     },
     arrangement(
       tab: string,

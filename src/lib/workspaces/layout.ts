@@ -1,3 +1,4 @@
+import { signal } from '@preact/signals-core'
 import * as Schema from 'effect/Schema'
 import { LayoutType, type Layout as LegacyLayout } from '@src/lib/layout/types'
 import type { WorkspaceFileRule } from '@src/lib/workspaces/matching'
@@ -36,7 +37,7 @@ export type Layout =
       sizes: readonly number[]
       children: readonly Layout[]
     }
-const node: Schema.Schema<Layout> = Schema.suspend(() =>
+export const layoutSchema: Schema.Schema<Layout> = Schema.suspend(() =>
   Schema.Union(
     leaf,
     Schema.Struct({
@@ -44,7 +45,7 @@ const node: Schema.Schema<Layout> = Schema.suspend(() =>
       id,
       sizes,
       direction: Schema.Literal('horizontal', 'vertical'),
-      children: Schema.Array(node),
+      children: Schema.Array(layoutSchema),
     })
   )
 )
@@ -85,7 +86,11 @@ const v1Node: Schema.Schema<V1Node> = Schema.suspend(() =>
 const metadata = { defaultVersion: Schema.Int, workspace: id }
 const document = Schema.Union(
   Schema.Struct({ ...metadata, version: Schema.Literal(1), root: v1Node }),
-  Schema.Struct({ ...metadata, version: Schema.Literal(2), root: node })
+  Schema.Struct({
+    ...metadata,
+    version: Schema.Literal(2, 3),
+    root: layoutSchema,
+  })
 )
 type Bindings = readonly Pick<AreaContribution, 'id' | 'scope'>[]
 function knownAreas(layout: Layout, areas?: Bindings): boolean {
@@ -175,35 +180,39 @@ function migrateV1(
   return { ...layout, children, sizes: weights }
 }
 
-function fitsPreset(layout: Layout, saved: Layout, areas?: Bindings): boolean {
-  if (layout.id !== saved.id) return false
-  if (layout.kind === 'area')
+/** A saved tree owns its shape. Provider availability can change after parsing. */
+export function validLayout(root: Layout, scope: Scope): boolean {
+  const ids = new Set<string>()
+  function visit(node: Layout): boolean {
+    if (ids.has(node.id)) return false
+    ids.add(node.id)
+    if (node.kind === 'area')
+      return (
+        node.scope === 'global' ||
+        node.scope === scope ||
+        (node.scope === 'project' && scope === 'file')
+      )
     return (
-      saved.kind === 'area' &&
-      saved.scope === layout.scope &&
-      (areas ? knownAreas(saved, areas) : saved.areaId === layout.areaId)
+      node.children.length > 0 &&
+      node.sizes.length === node.children.length &&
+      node.sizes.every((n) => Number.isFinite(n) && n >= 0) &&
+      node.sizes.some((n) => n > 0) &&
+      node.children.every(visit)
     )
-  return (
-    saved.kind === 'split' &&
-    layout.direction === saved.direction &&
-    layout.children.length === saved.children.length &&
-    saved.sizes.length === layout.children.length &&
-    saved.sizes.some((n) => n > 0) &&
-    layout.children.every((child, i) =>
-      fitsPreset(child, saved.children[i], areas)
-    )
-  )
+  }
+  return visit(root)
 }
-
+export type Arrangement = ReturnType<typeof createArrangement>
 export function createArrangement(
   workspace: Workspace,
   legacy?: LegacyLayout,
   storage?: Pick<Storage, 'getItem' | 'setItem'>,
-  areas?: Bindings
+  areas?: Bindings | (() => Bindings)
 ) {
   const key = 'zds.workspace.' + workspace.id
   let layout = structuredClone(workspace.layout)
-  let writable = knownAreas(layout, areas)
+  const bindings = () => (typeof areas === 'function' ? areas() : areas)
+  let writable = true
   try {
     storage ??= window.localStorage
     const raw = storage.getItem(key)
@@ -215,7 +224,7 @@ export function createArrangement(
         parsed.workspace === workspace.id &&
         parsed.defaultVersion === workspace.defaultVersion &&
         candidate &&
-        fitsPreset(layout, candidate, areas)
+        validLayout(candidate, workspace.defaultScope)
       )
         layout = candidate
       else writable = false
@@ -223,25 +232,80 @@ export function createArrangement(
   } catch {
     writable = false
   }
+  let saved = layout
+  const current = signal(layout)
+  const undo: Layout[] = [],
+    redo: Layout[] = []
+  const arranging = signal(false)
+  const problem = signal(
+    writable
+      ? undefined
+      : 'This saved layout could not be read. Edits will stay in this Tab.'
+  )
+  function apply(next: Layout) {
+    current.value = next
+    if (!writable || !storage) return
+    const available = bindings()
+    if (!knownAreas(next, available) || !knownAreas(saved, available)) {
+      problem.value =
+        'An Area is unavailable. The saved arrangement has been preserved.'
+      return
+    }
+    try {
+      storage.setItem(
+        key,
+        JSON.stringify({
+          version: 3,
+          workspace: workspace.id,
+          defaultVersion: workspace.defaultVersion,
+          root: next,
+        })
+      )
+      saved = next
+      problem.value = undefined
+    } catch {
+      problem.value = 'Could not save the layout. Edits will stay in this Tab.'
+    }
+  }
+  function set(next: Layout) {
+    const previous = current.peek()
+    if (!validLayout(next, workspace.defaultScope)) return
+    if (next === previous) {
+      apply(next)
+      return
+    }
+    undo.push(previous)
+    if (undo.length > 50) undo.shift()
+    redo.length = 0
+    apply(next)
+  }
   return {
-    get: () => layout,
-    set(next: Layout) {
-      layout = next
-      if (!writable || !storage || !knownAreas(next, areas)) return
-      try {
-        storage.setItem(
-          key,
-          JSON.stringify({
-            version: 2,
-            workspace: workspace.id,
-            defaultVersion: workspace.defaultVersion,
-            root: next,
-          })
-        )
-      } catch {
-        writable = false
+    definition: workspace,
+    get: () => current.value,
+    set,
+    arranging,
+    problem,
+    canUndo: () => {
+      return current.value !== undefined && !!undo.length
+    },
+    canRedo: () => {
+      return current.value !== undefined && !!redo.length
+    },
+    undo() {
+      const prior = undo.pop()
+      if (prior) {
+        redo.push(current.peek())
+        apply(prior)
       }
     },
+    redo() {
+      const next = redo.pop()
+      if (next) {
+        undo.push(current.peek())
+        apply(next)
+      }
+    },
+    reset: (definition: Workspace) => set(structuredClone(definition.layout)),
   }
 }
 
