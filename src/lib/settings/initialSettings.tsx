@@ -691,7 +691,7 @@ function createCoreSettings() {
       alwaysShowStatusBar: new Setting<boolean>({
         defaultValue: true,
         description:
-          'Show the status bar at the bottom of Home and open projects.',
+          'Turn off to reveal the status bar when you move near the bottom of the window or focus its controls.',
         hideOnLevel: 'project',
         validate: (v) => typeof v === 'boolean',
         commandConfig: { inputType: 'boolean' },

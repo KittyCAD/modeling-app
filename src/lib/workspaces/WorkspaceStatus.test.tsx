@@ -115,10 +115,9 @@ it('presents a launcher without expanding the pinned Area, then focuses that Are
   expect(bar.getAllByText('Unread')).toHaveLength(2)
 })
 
-it('temporarily exposes a hidden bar while arranging and cancels keyboard removal', async () => {
+it('keeps auto-hidden controls accessible by keyboard after cancelling a removal', async () => {
   const user = userEvent.setup()
   const { current } = setup(false)
-  expect(screen.queryByRole('contentinfo')).toBeNull()
   act(() => current.begin())
   const item = screen.getByRole('button', { name: 'Arrange Unread · Events' })
   item.focus()
@@ -126,5 +125,11 @@ it('temporarily exposes a hidden bar while arranging and cancels keyboard remova
   expect(current.statusBar.value.start).toHaveLength(0)
   await user.click(screen.getByRole('button', { name: 'Cancel' }))
   expect(current.statusBar.value.start).toHaveLength(1)
-  expect(screen.queryByRole('contentinfo')).toBeNull()
+  const bar = within(screen.getByRole('contentinfo'))
+  const [pin] = bar.getAllByRole('button', { name: /Unread/ })
+  pin.focus()
+  await user.keyboard('{Enter}')
+  await waitFor(() =>
+    expect(screen.getByRole('region', { name: 'Events' })).toHaveFocus()
+  )
 })

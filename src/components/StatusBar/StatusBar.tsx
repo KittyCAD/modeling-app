@@ -12,6 +12,7 @@ import Tooltip, { type TooltipProps } from '@src/components/Tooltip'
 import { useLocation } from 'react-router-dom'
 import { Fragment } from 'react/jsx-runtime'
 import type { ReactNode } from 'react'
+import styles from './StatusBar.module.css'
 
 export function StatusBar({
   visible,
@@ -28,10 +29,10 @@ export function StatusBar({
 }) {
   useSignals()
   const current = workspace?.library.active.value
-  if (!visible && !current?.arranging.value) return null
   return (
     <StatusBarFrame
       id="statusbar"
+      autoHide={!visible && !current?.arranging.value}
       className="box-content h-8 bg-chalkboard-20 dark:bg-chalkboard-90 text-chalkboard-80 dark:text-chalkboard-30 border-t-chalkboard-30 dark:border-t-chalkboard-80"
     >
       {current && workspace ? (
@@ -90,18 +91,20 @@ export function StatusBarFrame({
   children,
   id,
   label,
+  autoHide = false,
   className = 'b-3 bg-2 text-2',
 }: {
   children: ReactNode
   id?: string
   label?: string
+  autoHide?: boolean
   className?: string
 }) {
   return (
     <footer
       id={id}
       aria-label={label}
-      className={`relative z-40 flex min-h-8 shrink-0 items-stretch justify-between border-t ${className}`}
+      className={`${autoHide ? styles.autoHide : 'relative'} z-40 flex min-h-8 shrink-0 items-stretch justify-between border-t ${className}`}
     >
       {children}
     </footer>

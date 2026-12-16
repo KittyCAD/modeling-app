@@ -1,0 +1,10 @@
+.autoHide {
+  position: fixed;
+  inset: auto 0 0;
+}
+
+/* Leave a hit target in the bottom gutter without reserving layout space. */
+.autoHide:not(:hover, :focus-within, :has([aria-expanded="true"])) {
+  clip-path: inset(calc(100% - 6px) 0 0);
+  opacity: 0;
+}

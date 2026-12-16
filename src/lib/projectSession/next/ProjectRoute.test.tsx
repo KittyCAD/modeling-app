@@ -471,11 +471,13 @@ describe('project screen', () => {
     const preference =
       services.required(settingsService).current.value.layout
         .alwaysShowStatusBar
-    expect(await screen.findByTestId('settings-link')).toBeVisible()
+    const settingsLink = await screen.findByTestId('settings-link')
+    expect(settingsLink).toBeVisible()
+    settingsLink.focus()
     act(() => {
       preference.user = false
     })
-    expect(screen.queryByTestId('settings-link')).toBeNull()
+    expect(settingsLink).toHaveFocus()
     act(() => {
       preference.user = undefined
     })
