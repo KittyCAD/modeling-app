@@ -88,7 +88,7 @@ export function areaChoices(
       .filter((a) => a.scope === 'file' && a.enabled && !a.enabled())
       .map((a) => a.id)
   )
-  const choices = areas
+  const compatible = areas
     .filter(
       (a) =>
         a.scope === 'global' ||
@@ -98,5 +98,11 @@ export function areaChoices(
               available.some((item) => item.id === a.id))))
     )
     .sort((a, b) => scopeOrder[a.scope] - scopeOrder[b.scope])
+  const choices = compatible.filter(
+    (area) =>
+      area.scope !== 'global' ||
+      !area.fallbackFor ||
+      !compatible.some((other) => other.id === area.fallbackFor)
+  )
   return { choices, disabled }
 }
