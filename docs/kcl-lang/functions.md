@@ -27,6 +27,8 @@ fn add(left, right) {
 total = add(left = 1, right = 2)
 ```
 
+To give `right` a default value, declare it as `right? = 2`. With that change, `add(left = 1)` returns `3` and `add(left = 1, right = 4)` returns `5`.
+
 Functions can also declare one *unlabeled* arg. If you do want to declare an unlabeled arg, it must be the first arg and prefixed with @, like this:
 
 ```kcl
