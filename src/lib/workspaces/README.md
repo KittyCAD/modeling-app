@@ -54,27 +54,37 @@ Open the [example Project](../../../docs/app/examples/bracket) and choose **Manu
 
 ## Ask Zookeeper to arrange a Workspace
 
-The **Home** Workspace opens with the Zookeeper Area. Send a prompt to create
-a project and continue the conversation there. To browse existing projects,
-choose **Libraries** in the Workspace picker.
+The **Home** Workspace opens with the Zookeeper Area. Choose **Reasoning effort**
+and send a prompt to create a project. If several libraries are writable, choose
+where to save the project. Canceling keeps the prompt on Home. To browse existing
+projects, choose **Libraries** in the Workspace picker.
 
-Use the composer in the **Zookeeper** Area to send messages. The command-palette
-shortcut focuses the composer on Home or in a project. In a project with no
-visible Zookeeper Area, the shortcut opens a dialog. Command completions start with a
-command name. Use Tab or the arrow keys to select a completion and Enter
-to confirm it. Press Enter with no completion selected to send the prompt.
+The command-palette shortcut expands Zookeeper in place and focuses the composer.
+Type the beginning of any word in a command name, such as `step` for **Export STEP**.
+Click a suggestion to run it, or select it with Tab or an arrow key and press
+Enter. Without a selection, Enter sends the prompt. Canceling a command keeps
+the original text.
 
-The microphone button adds recognized speech to the draft. It shows the waveform
-below the prompt while listening. Stop dictation before sending. This control
-uses the browser's speech recognition support and needs microphone permission.
+Each conversation keeps its own draft. A draft icon appears beside the conversation.
+Text survives a reload. Files and screenshots stay in memory until reload.
+Switching Workspaces in a project keeps the conversation open. A Workspace
+without Zookeeper gets a docked Area on entry. If you removed it, it returns
+collapsed.
+
+Use the microphone to dictate at the cursor. Stop to edit, or choose **Send**
+to include the final words. Switching Workspaces while listening expands
+Zookeeper and keeps recording. Collapsing Zookeeper or changing conversations
+or projects while listening stops recording and clears the entire draft.
+Browsers use their speech recognition service where available. Desktop dictation
+runs locally after an initial download of the English speech model (about 40 MB).
 
 In a writable Project, open Zookeeper and try one of these requests.
 
-- “Preview Project Files on the left, Modeling in the center, and Code above Zookeeper on the right.”
+- “Move Project Files on the left, Modeling in the center, and Code above Zookeeper on the right.”
 - “Save this as a personal Workspace called Review and match it to .kcl files.”
 - “Rename Review to Design Review and switch to it.”
 - “Create a Global Workspace with Libraries and Activity side by side.”
 
-A preview opens Arrange. Choose **Submit** to keep it or **Cancel** to restore the previous layout. Finish an existing draft before asking for another change. Creating or editing a personal definition saves it immediately. Switching Workspaces uses the active Tab. Deleting a personal definition and saving a new copy to the Project each ask for confirmation.
+Area moves and status-bar pinning changes take effect immediately. Use Workspace Undo to reverse them. Finish an existing draft before asking for another change. Creating or editing a personal definition saves it immediately. Switching Workspaces uses the active Tab. Deleting a personal definition and saving a new copy to the Project each ask for confirmation.
 
 The [Workspace client commands](registry/clientCommands.ts) use the same Area choices as the header picker. Zookeeper starts with `workspaces.inspect` and uses the returned token for one change. If the Tab, file, layout, account, or personal library changes, Zookeeper must inspect again.
