@@ -70,10 +70,15 @@ export function executeFacing(
     top = Math.max(top, v)
   }
   origin.addScaledVector(x, left).addScaledVector(y, bottom)
-  const moves = planner(right - left, top - bottom, settings)
+  const width = right - left
+  const height = top - bottom
+  const started = performance.now()
+  const moves = planner(width, height, settings)
+  const elapsedMs = performance.now() - started
   if (moves instanceof Error) return moves
   const positions: Vector3[] = [],
     distances: number[] = []
+  const ends: number[] = []
   let length = 0
   function append(u: number, v: number) {
     const p = origin.clone().addScaledVector(x, u).addScaledVector(y, v)
@@ -98,9 +103,36 @@ export function executeFacing(
       }
     }
     append(move.x, move.y)
+    ends.push(positions.length - 1)
   }
   if (!(length > 0)) return new Error('No tool motion to preview.')
-  return { positions, distances, length, diameter: settings.diameter, normal }
+  // Keep planner records separate from the polyline used to draw arcs.
+  const trace = {
+    input: {
+      width,
+      height,
+      diameter: settings.diameter,
+      stepover: settings.stepover,
+    },
+    moves,
+    elapsedMs,
+    fractions: ends.map((index) => distances[index] / length),
+    endpoints: ends.map((index) => positions[index]),
+    bounds: [
+      origin,
+      origin.clone().addScaledVector(x, width),
+      origin.clone().addScaledVector(x, width).addScaledVector(y, height),
+      origin.clone().addScaledVector(y, height),
+    ],
+  }
+  return {
+    positions,
+    distances,
+    length,
+    diameter: settings.diameter,
+    normal,
+    trace,
+  }
 }
 export type Toolpath = Exclude<ReturnType<typeof executeFacing>, Error>
 export function sample(path: Toolpath, fraction: number) {

@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import { createCamControls } from '@src/lib/cam/debug'
 import { Vector3 } from 'three'
 import { executeFacing, planarFace, sample } from '@src/lib/cam/facing'
 import { requireSuccess } from '@src/lib/editors/testViews'
@@ -31,6 +32,23 @@ it('places the cutter on a vertical STEP face and scrubs by distance through a s
   expect(sample(path, 1).point).toEqual(new Vector3(12, 4, 3))
   expect(path.length).toBeCloseTo(20 + Math.PI, 2)
   expect(path.positions.every((p) => p.x === 12)).toBe(true)
+  const controls = createCamControls()
+  controls.run('inspect')
+  controls.path.value = path
+  controls.cursor.value = { fraction: 0.5 }
+  controls.run('next')
+  expect(
+    sample(path, controls.cursor.value.fraction).point.distanceTo(
+      new Vector3(12, 4, 13)
+    )
+  ).toBeLessThan(1e-8)
+  controls.run('previous')
+  expect(
+    sample(path, controls.cursor.value.fraction).point.distanceTo(d)
+  ).toBeLessThan(1e-8)
+  controls.run('previous')
+  expect(controls.available('previous')).toBe(false)
+  expect(planner).toHaveBeenCalledTimes(1)
 })
 
 it('rejects curved surfaces and directions perpendicular to the face before planning', () => {
@@ -43,4 +61,24 @@ it('rejects curved surfaces and directions perpendicular to the face before plan
     executeFacing(face, { ...settings, direction: [1, 0, 0] }, planner)
   ).toBeInstanceOf(Error)
   expect(planner).not.toHaveBeenCalled()
+})
+
+it('steps through coincident planner endpoints without advancing travel', () => {
+  const face = requireSuccess(planarFace({ id: 2, uuid: null }, [a, b, c]))
+  const path = requireSuccess(
+    executeFacing(face, settings, () => [
+      { kind: 'rapid', x: 0, y: 0 },
+      { kind: 'line', x: 0, y: 0 },
+      { kind: 'line', x: 0, y: 10 },
+    ])
+  )
+  const controls = createCamControls()
+  controls.run('inspect')
+  controls.path.value = path
+  controls.run('next')
+  expect(controls.moveIndex(path.trace.fractions)).toBe(1)
+  expect(controls.cursor.value.fraction).toBe(0)
+  controls.run('next')
+  expect(controls.cursor.value.fraction).toBe(1)
+  expect(controls.available('next')).toBe(false)
 })

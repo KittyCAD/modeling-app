@@ -1,5 +1,6 @@
 .viewer {
-  @apply relative flex h-full w-full overflow-hidden;
+  @apply relative grid h-full w-full overflow-hidden;
+  grid-template: minmax(0, 1fr) auto / minmax(0, 1fr);
 
   container-type: size;
 }
@@ -7,18 +8,43 @@
   @apply absolute inset-0 m-0 overflow-auto break-words p-3 text-sm;
 }
 .dialog {
-  @apply pointer-events-none absolute inset-x-2 top-12 bottom-16 z-50 flex items-start justify-end;
+  grid-area: 1 / 1;
+  @apply pointer-events-none absolute inset-x-2 top-12 bottom-2 z-50 flex items-start justify-end;
 }
 .dialog label {
   text-transform: none;
 }
+.dock {
+  @apply z-40 flex min-w-0 flex-col gap-2 self-center overflow-auto rounded-lg border b-3 bg-2 p-3 text-xs shadow-md;
+  margin: 0.5rem;
+  grid-area: 2 / 1;
+  justify-self: center;
+  max-height: 42cqh;
+  width: min(28rem, calc(100% - 1rem));
+}
+.dock:has(.inspector) {
+  width: min(40rem, calc(100% - 1rem));
+}
 .timeline {
-  @apply absolute flex min-w-0 items-center justify-between gap-2 rounded-lg border b-3 bg-2 p-3 text-xs shadow-md;
-  bottom: 0.75rem;
-  left: 50%;
-  z-index: 41;
-  transform: translateX(-50%);
-  width: min(28rem, calc(100% - 1.5rem));
+  @apply flex min-w-0 shrink-0 items-center justify-between gap-2;
+}
+.inspector {
+  @apply flex flex-col gap-2 border-0 border-t border-solid b-3 pt-2 tabular-nums;
+}
+.inspector > div {
+  @apply flex flex-wrap items-center gap-x-2 gap-y-1;
+}
+.inspector label {
+  @apply flex items-center gap-1;
+}
+.inspector label:nth-child(1) input {
+  accent-color: #9b51e0;
+}
+.inspector label:nth-child(2) input {
+  accent-color: #00896f;
+}
+.inspector button {
+  @apply my-0 rounded-sm border b-3 px-2 py-1 disabled:opacity-40;
 }
 .timeline input {
   flex: 1;
@@ -33,14 +59,12 @@
     margin-right: 21rem;
   }
 }
-.viewer:has(> .timeline) > .stage {
-  margin-bottom: 4rem;
-}
 @container (width < 43rem) {
   .dialog {
     left: 35%;
   }
 }
 .stage {
-  @apply flex min-h-0 min-w-0 flex-1 flex-col;
+  grid-area: 1 / 1;
+  @apply flex min-h-0 min-w-0 flex-col;
 }

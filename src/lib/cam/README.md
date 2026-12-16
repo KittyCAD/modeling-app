@@ -6,6 +6,24 @@ Pick a flat face or open [facing.kcl](./facing.kcl) to try an authored operation
 
 The passes update as you edit. Choose **Done** to hide the dialog while scrubbing **Time**, then **Edit facing** to reopen it. These edits affect only the preview. The preview assumes constant speed along the path. It covers a rectangle around the face, including any holes or concavities. It does not simulate collisions or produce machine instructions.
 
+## Debug a planner build
+
+Choose **Inspect** and pick a flat face. The inspector shows the current move's target in the planner's local XY frame, the distance traveled along the preview, and the time spent calling the planner and reading its output. The timer excludes KCL evaluation and rendering. Use **Bounds** to see the projected rectangle in purple, **Endpoints** to mark raw move targets in green, and **Cutter** to hide the tool. These options belong to the mounted CAM view.
+
+1. Choose **Run again** to keep the current raw moves as a baseline and rerun the installed planner. The comparison checks move kinds and coordinates exactly, including repeated endpoints.
+2. Use **Replace planner** in the Facing dialog to load another trusted WASM build. With the same width, height, diameter and stepover, the inspector reports the first differing move. Changing the inputs hides the comparison. Closing Facing clears the baseline.
+3. Choose **Copy case** for JSON containing the interface name, units, four numeric inputs and ordered raw moves. This includes part dimensions. It omits the model, source, file paths and WASM. Stepover is a fraction in this data.
+
+Focus the CAM viewport and search for **CAM** in the command palette, or press these keys in sequence. The bindings can be changed in Keybindings.
+
+| Keys | Action |
+| --- | --- |
+| G F | Toggle Facing |
+| G I | Toggle the inspector |
+| G P / G N | Step to the previous or next move endpoint |
+| G R | Run the planner again |
+| G B / G E | Toggle bounds or endpoints |
+
 ## Viewport
 
 CAM and KCL Modeling share the CAD viewport, camera shortcuts, view menu, gizmo, and toolbar presentation. STEP files open locally through OpenCascade. The local renderer draws their face triangles, highlights selections, and picks faces without starting an engine connection. KCL files still need an engine session to execute and export geometry.

@@ -8,6 +8,7 @@ import { kclEditorsExtension } from '@src/lib/kcl/registry'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { CamArea } from '@src/lib/cam/CamArea'
 import { createCamExecutor } from '@src/lib/cam/executor'
+import { camCommands } from '@src/lib/cam/registry/commands'
 
 const camExecutor = factory({
   create: () => {
@@ -27,16 +28,18 @@ const camExtension = factory({
     kcl: kclEditorsExtension,
     cam: camExecutor,
     camera: cameraCommands,
+    commands: camCommands,
     settings: settingsInputs,
     wasm: wasmInputs,
   },
-  create: ({ kcl, cam, camera, settings, wasm }) => {
+  create: ({ kcl, cam, camera, commands, settings, wasm }) => {
     const area = defineEditorArea(() => ({
       ...kcl,
       cam,
       viewport: {
         settings: settings.settingsService.required(),
         camera,
+        commands,
         wasmPromise: wasm.wasmPromiseFacet.value,
       },
     }))({

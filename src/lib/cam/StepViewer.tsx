@@ -19,10 +19,22 @@ import type { ReadonlySignal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { mountModel } from '@src/lib/cam/model'
 import StepWorker from '@src/lib/cam/step.worker?worker'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import {
+  createCamControls,
+  type CamControls,
+  type CamAction,
+} from '@src/lib/cam/debug'
 import styles from './viewer.module.css'
 
-import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 export interface ViewportServices {
+  commands: {
+    attach: (
+      element: HTMLElement,
+      read: () => CamControls | undefined
+    ) => () => void
+    shortcuts: ReadonlySignal<Partial<Record<CamAction, readonly string[]>>>
+  }
   wasmPromise?: Promise<ModuleType>
   settings: SettingsRegistryService
   camera: {
@@ -53,7 +65,7 @@ export default function StepViewer({
   source,
   revision,
   cam,
-  viewport: { settings, camera, wasmPromise },
+  viewport: { settings, camera, commands, wasmPromise },
 }: {
   source: Source
   revision?: ExecState
@@ -67,7 +79,14 @@ export default function StepViewer({
   const viewport = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<string | Error>()
   const [model, setModel] = useState<ReturnType<typeof mountModel>>()
-  const [equipped, setEquipped] = useState(false)
+  const area = useRef<HTMLDivElement>(null)
+  const [controls] = useState(createCamControls)
+  const equipped = controls.equipped.value
+  const shortcuts = commands.shortcuts.value
+  useEffect(() => {
+    const element = area.current
+    if (element && model) return commands.attach(element, () => controls)
+  }, [commands, model, controls])
   const [authored, setAuthored] = useState<(PlanarFace | Error)[]>([])
 
   useEffect(() => {
@@ -80,7 +99,7 @@ export default function StepViewer({
     if (revision && typeof source !== 'string') {
       const ids = cam.requests(revision)
       if (ids.length) {
-        setEquipped(true)
+        controls.equipped.value = true
         void kclFaces(source.exportModel, ids)
           .then((result) => {
             if (closed) return
@@ -132,7 +151,7 @@ export default function StepViewer({
       worker?.terminate()
       current?.dispose()
     }
-  }, [source, revision, cam, settings])
+  }, [source, revision, cam, settings, controls])
   const tools: ToolbarViewItem[] = [
     {
       id: 'facing',
@@ -143,7 +162,20 @@ export default function StepViewer({
       showTitle: true,
       links: [],
       isActive: equipped,
-      onClick: () => setEquipped(!equipped),
+      hotkey: shortcuts.facing,
+      onClick: () => controls.run('facing'),
+    },
+    {
+      id: 'inspect',
+      title: 'Inspect',
+      icon: 'bug',
+      description: 'Step through planner moves and inspect the facing inputs.',
+      status: 'available',
+      showTitle: true,
+      links: [],
+      isActive: equipped && controls.inspect.value,
+      hotkey: shortcuts.inspect,
+      onClick: () => controls.run('inspect'),
     },
     {
       id: 'fit',
@@ -160,7 +192,7 @@ export default function StepViewer({
     },
   ]
   return (
-    <div className={styles.viewer}>
+    <div ref={area} className={styles.viewer}>
       <div className={styles.stage}>
         <div className="toolbar-container pointer-events-none relative z-[19] shrink-0">
           <ToolbarView
@@ -192,7 +224,7 @@ export default function StepViewer({
                   !event.defaultPrevented
                 ) {
                   event.stopPropagation()
-                  setEquipped(false)
+                  controls.equipped.value = false
                 }
               }}
               onContextMenu={(e) => e.preventDefault()}
@@ -217,7 +249,11 @@ export default function StepViewer({
           model={model}
           cam={cam}
           authored={authored}
-          onClose={() => setEquipped(false)}
+          controls={controls}
+          shortcuts={shortcuts}
+          onClose={() => {
+            controls.equipped.value = false
+          }}
         />
       )}
     </div>

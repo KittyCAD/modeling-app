@@ -6,6 +6,7 @@ import { it, expect, vi, onTestFinished } from 'vitest'
 import { Vector3 } from 'three'
 import { createSceneSelection } from '@src/lib/kcl/scene/selection'
 import { createCamExecutor } from '@src/lib/cam/executor'
+import { createCamControls } from '@src/lib/cam/debug'
 import { FacingTool } from '@src/lib/cam/FacingTool'
 import type { Planner } from '@src/lib/cam/planner'
 
@@ -40,8 +41,12 @@ it('previews one picked face with the dialog values and restores the view select
     { kind: 'line', x: 0, y: 10 },
   ])
   cam.planner.value = planner
+  const controls = createCamControls()
+  controls.equipped.value = true
   const view = render(
     <FacingTool
+      controls={controls}
+      shortcuts={{}}
       settings={createTestSettings()}
       wasmPromise={loadWasm()}
       model={model}
@@ -78,6 +83,29 @@ it('previews one picked face with the dialog values and restores the view select
       diameter: 12.7,
       stepover: 0.35,
     })
+  )
+  const before = planner.mock.calls.length
+  act(() => controls.run('inspect'))
+  fireEvent.click(screen.getByLabelText('Next move'))
+  fireEvent.click(screen.getByLabelText('Bounds'))
+  expect(model.seek).toHaveBeenLastCalledWith(
+    1,
+    expect.objectContaining({ bounds: true })
+  )
+  expect(planner).toHaveBeenCalledTimes(before)
+  fireEvent.click(screen.getByText('Run again'))
+  expect(await screen.findByText('Identical moves')).toBeVisible()
+  expect(planner).toHaveBeenCalledTimes(before + 1)
+  act(() => {
+    cam.planner.value = () => [
+      { kind: 'rapid', x: 0, y: 0 },
+      { kind: 'line', x: 0, y: 11 },
+    ]
+  })
+  expect(await screen.findByText('Changed at move 2')).toBeVisible()
+  edit(/Stepover/, '30')
+  await waitFor(() =>
+    expect(screen.queryByText('Changed at move 2')).toBeNull()
   )
   edit(/Stepover/, '10mm')
   expect(await screen.findByText(/Stepover must be a percentage/)).toBeVisible()

@@ -23,6 +23,12 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { initialDirection, type PlanarFace } from '@src/lib/cam/facing'
 import type { CamExecutor } from '@src/lib/cam/executor'
 import type { mountModel } from '@src/lib/cam/model'
+import { ToolpathInspector } from '@src/lib/cam/ToolpathInspector'
+import {
+  compareMoves,
+  type CamControls,
+  type CamAction,
+} from '@src/lib/cam/debug'
 import styles from './viewer.module.css'
 
 type Model = Pick<
@@ -91,6 +97,8 @@ export function FacingTool({
   model,
   cam,
   authored,
+  controls,
+  shortcuts,
   onClose,
 }: {
   settings: SettingsRegistryService
@@ -99,6 +107,8 @@ export function FacingTool({
   model: Model
   cam: CamExecutor
   authored: Selection[]
+  controls: CamControls
+  shortcuts: Partial<Record<CamAction, readonly string[]>>
   onClose: () => void
 }) {
   useSignals()
@@ -206,7 +216,11 @@ export function FacingTool({
   }, [chosenDiameter, face])
   const [stepover, setStepover] = useState('50')
   const [axis, setAxis] = useState<string>()
-  const [time, setTime] = useState(0)
+  const time = controls.cursor.value.fraction
+  const baseline = controls.baseline.value
+  const bounds = controls.bounds.value
+  const endpoints = controls.endpoints.value
+  const cutter = controls.cutter.value
   const direction =
     axis ?? '[' + (face ? initialDirection(face) : [0, 1, 0]).join(', ') + ']'
   const path = useMemo(() => {
@@ -218,8 +232,11 @@ export function FacingTool({
       percent = current('stepover', stepover)
     if (!vector || !width || !percent) return
     const args = facingSettings(vector, width, percent)
-    return args instanceof Error ? args : cam.execute(face, args, planner)
-  }, [cam, diameter, direction, face, planner, stepover, results])
+    if (args instanceof Error) return args
+    const result = cam.execute(face, args, planner)
+    if (result instanceof Error) return result
+    return { ...result, comparison: compareMoves(baseline, result.trace) }
+  }, [cam, diameter, direction, face, planner, stepover, results, baseline])
   const error = [pickError, selection, path, planner].find(
     (value) => value instanceof Error
   )
@@ -245,12 +262,25 @@ export function FacingTool({
     : fields
   const preview = path instanceof Error ? undefined : path
   useEffect(() => {
+    controls.path.value = preview
+    return () => {
+      controls.path.value = undefined
+    }
+  }, [controls, preview])
+  useEffect(
+    () => () => {
+      controls.cursor.value = { fraction: 0 }
+      controls.baseline.value = undefined
+    },
+    [controls]
+  )
+  useEffect(() => {
     model.show(face, preview)
     return () => model.show()
   }, [model, face, preview])
   useEffect(() => {
-    model.seek(time)
-  }, [model, preview, time])
+    model.seek(time, { bounds, endpoints, cutter })
+  }, [model, preview, time, bounds, endpoints, cutter])
   if (!inputs) return <p role="status">Preparing KCL inputs…</p>
   if (inputs instanceof Error) return <p role="alert">{inputs.message}</p>
   return (
@@ -384,26 +414,38 @@ export function FacingTool({
         </div>
       )}
       {preview && (
-        <div className={styles.timeline}>
-          {!editing && (
-            <button type="button" onClick={() => setEditing(true)}>
-              Edit facing
-            </button>
+        <div className={styles.dock}>
+          <div className={styles.timeline}>
+            {!editing && (
+              <button type="button" onClick={() => setEditing(true)}>
+                Edit facing
+              </button>
+            )}
+            Time
+            <input
+              aria-label="Toolpath progress"
+              aria-valuetext={
+                Math.round(time * 100) + '% of travel at constant speed'
+              }
+              type="range"
+              min="0"
+              max="1"
+              step="0.001"
+              value={time}
+              onChange={(event) => {
+                controls.cursor.value = { fraction: event.target.valueAsNumber }
+              }}
+            />
+            <output>{Math.round(time * 100)}%</output>
+          </div>
+          {controls.inspect.value && (
+            <ToolpathInspector
+              comparison={preview.comparison}
+              path={preview}
+              controls={controls}
+              shortcuts={shortcuts}
+            />
           )}
-          Time
-          <input
-            aria-label="Toolpath progress"
-            aria-valuetext={
-              Math.round(time * 100) + '% of travel at constant speed'
-            }
-            type="range"
-            min="0"
-            max="1"
-            step="0.001"
-            value={time}
-            onChange={(event) => setTime(event.target.valueAsNumber)}
-          />
-          <output>{Math.round(time * 100)}%</output>
         </div>
       )}
     </>

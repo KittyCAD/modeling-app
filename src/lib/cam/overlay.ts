@@ -3,6 +3,7 @@ import {
   CylinderGeometry,
   DoubleSide,
   Line,
+  LineSegments,
   LineBasicMaterial,
   Mesh,
   MeshBasicMaterial,
@@ -10,6 +11,12 @@ import {
   type Group,
 } from 'three'
 import { sample, type PlanarFace, type Toolpath } from '@src/lib/cam/facing'
+
+export interface PreviewOptions {
+  bounds: boolean
+  endpoints: boolean
+  cutter: boolean
+}
 
 export function addPreview(scene: Group, face: PlanarFace, path?: Toolpath) {
   const highlight = new Mesh(
@@ -59,9 +66,49 @@ export function addPreview(scene: Group, face: PlanarFace, path?: Toolpath) {
   if (path) {
     scene.add(preview, completed, cutter)
   }
+  const bounds = new Line(
+    new BufferGeometry().setFromPoints(
+      path ? [...path.trace.bounds, path.trace.bounds[0]] : []
+    ),
+    new LineBasicMaterial({
+      color: 0x9b51e0,
+      depthTest: false,
+      transparent: true,
+    })
+  )
+  const marks: Vector3[] = []
+  if (path) {
+    const { bounds, endpoints, input } = path.trace
+    const size = Math.min(
+      Math.max(input.width, input.height) * 0.015,
+      radius * 0.4
+    )
+    const axes = [bounds[1], bounds[3]].map((p) =>
+      p.clone().sub(bounds[0]).setLength(size)
+    )
+    for (const point of endpoints) {
+      for (const axis of axes)
+        marks.push(point.clone().sub(axis), point.clone().add(axis))
+    }
+  }
+  const endpoints = new LineSegments(
+    new BufferGeometry().setFromPoints(marks),
+    new LineBasicMaterial({
+      color: 0x00896f,
+      depthTest: false,
+      transparent: true,
+    })
+  )
+  bounds.renderOrder = 1
+  endpoints.renderOrder = 4
+  bounds.visible = endpoints.visible = false
+  if (path) scene.add(bounds, endpoints)
   let previous = 0
   return {
-    seek(fraction: number) {
+    seek(fraction: number, options: PreviewOptions) {
+      bounds.visible = options.bounds
+      endpoints.visible = options.endpoints
+      cutter.visible = options.cutter
       if (!path) return
       const { point, index } = sample(path, fraction)
       completed.geometry.setDrawRange(0, index + 1)
@@ -74,7 +121,14 @@ export function addPreview(scene: Group, face: PlanarFace, path?: Toolpath) {
       cutter.position.copy(point).addScaledVector(face.normal, 1.5 * radius)
     },
     dispose() {
-      for (const obj of [highlight, preview, completed, cutter]) {
+      for (const obj of [
+        highlight,
+        preview,
+        completed,
+        cutter,
+        bounds,
+        endpoints,
+      ]) {
         scene.remove(obj)
         obj.geometry.dispose()
         obj.material.dispose()
