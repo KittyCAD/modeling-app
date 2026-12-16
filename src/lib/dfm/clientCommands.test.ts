@@ -74,7 +74,16 @@ test('analyzes on demand without a DfM pane and compares an earlier report only 
       focus: vi.fn(),
       clearFocus: vi.fn(),
       cachedReview: () =>
-        ids.map((id) => ({ id, name: id, state: 'complete' as const, report })),
+        ids.map((id) =>
+          id === 'failed'
+            ? {
+                id,
+                name: id,
+                state: 'failed' as const,
+                message: 'Export failed',
+              }
+            : { id, name: id, state: 'complete' as const, report }
+        ),
     })
   })
   const call = (id: string, args: Record<string, unknown>) =>
@@ -86,7 +95,11 @@ test('analyzes on demand without a DfM pane and compares an earlier report only 
   const analyze = async () => {
     const response = await call('analyze', { cutter_diameter_mm: 1.5 })
     expect(response).toMatchObject({
-      reports: ids.map(() => ({ feature_count: 1, finding_count: 1 })),
+      reports: ids.map((id) =>
+        id === 'failed'
+          ? { error: 'Export failed' }
+          : { feature_count: 1, finding_count: 1 }
+      ),
     })
     if (response instanceof Error || !('reports' in response))
       throw new Error('missing reports')
@@ -137,6 +150,15 @@ test('analyzes on demand without a DfM pane and compares an earlier report only 
     after_solid_count: 2,
     rules: [{ after: { statuses: { pass: 2 } } }],
   })
+  ids = ['revised', 'failed']
+  const partial = await analyze()
+  expect(
+    await call('compare', {
+      scope: 'all',
+      before_report_id: multiple,
+      after_report_id: partial,
+    })
+  ).toMatchObject({ message: expect.stringContaining('All solids') })
   const waiting = Promise.withResolvers<undefined>()
   run.mockReturnValueOnce(waiting.promise)
   const pending = call('analyze', {})

@@ -45,7 +45,9 @@ test('reviews each body, keeps per-body failures, and focuses the chosen row', a
         },
       ])
     },
-    focus: vi.fn(async () => {}),
+    focus: vi
+      .fn(async () => {})
+      .mockRejectedValueOnce(new Error('dialog open')),
     clearFocus: vi.fn(),
   }
   render(<DfmArea source={source} />)
@@ -56,9 +58,15 @@ test('reviews each body, keeps per-body failures, and focuses the chosen row', a
     'Cannot export solid.'
   )
   expect(within(first).getByText('Depth 7 mm')).toBeVisible()
-  fireEvent.click(
-    within(first).getByRole('button', { name: /Pocket on face 1/ })
-  )
+  const pocketRow = within(first).getByRole('button', {
+    name: /Pocket on face 1/,
+  })
+  fireEvent.click(pocketRow)
+  expect(await screen.findByText(/Could not highlight/)).toBeVisible()
+  expect(pocketRow).toHaveAttribute('aria-pressed', 'false')
+  fireEvent.click(pocketRow)
+  expect(pocketRow).toHaveAttribute('aria-pressed', 'true')
+  expect(source.focus).toHaveBeenCalledTimes(2)
   expect(source.focus).toHaveBeenCalledWith(['face-1'])
 
   fireEvent.click(screen.getByRole('button', { name: 'DfM' }))

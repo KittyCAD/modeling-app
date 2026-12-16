@@ -179,7 +179,9 @@ export function createProjectOperations(deps: ProjectOperationsDependencies) {
             '@src/lib/desktop'
           )
           const entrypoint = await operations
-            .stat(fsZds.join(root, PROJECT_ENTRYPOINT))
+            .stat(fsZds.join(root, PROJECT_ENTRYPOINT), {
+              followSymlinks: false,
+            })
             .catch((error: unknown) => {
               if (!isPathNotFoundError(error)) return Promise.reject(error)
             })
