@@ -1,9 +1,8 @@
 import type { KclManager } from '@src/lang/KclManager'
 import {
   getSelectedSketchTarget,
-  isCursorInFunctionDefinition,
+  isLegacySketchSelected,
 } from '@src/lang/queryAst'
-import { isCursorInSketchCommandRange } from '@src/lang/util'
 import type { Command } from '@src/lib/commandTypes'
 import { EXPERIMENTAL_POINT_AND_CLICK_FLAG } from '@src/lib/constants'
 import { selectSketchPlane } from '@src/lib/selectSketchPlane'
@@ -196,17 +195,6 @@ export function createToolbarCommands(
     if (getExecutingEditor() !== kclManager || kclManager.path !== path) return
     const state = kclManager.modelingState
     if (!state) return new Error('No active modeling context')
-    const cursorSelection = state.context.selectionRanges.graphSelections[0]
-    const sketchPathId = isCursorInFunctionDefinition(
-      kclManager.ast,
-      cursorSelection,
-      wasmInstance
-    )
-      ? false
-      : isCursorInSketchCommandRange(
-          kclManager.artifactGraph,
-          state.context.selectionRanges
-        )
     const isSketchBlock = isSketchBlockSelected(
       state.context.selectionRanges,
       state.context.kclManager.artifactGraph
@@ -216,7 +204,15 @@ export function createToolbarCommands(
     )
 
     // Legacy KCL 1.0 sketch editing is no longer supported.
-    if (kclManager.editorView.hasFocus && sketchPathId && !isSketchBlock) {
+    if (
+      kclManager.editorView.hasFocus &&
+      isLegacySketchSelected(
+        state.context.selectionRanges,
+        kclManager.ast,
+        kclManager.artifactGraph,
+        wasmInstance
+      )
+    ) {
       return
     }
     if (isSketchBlock) {

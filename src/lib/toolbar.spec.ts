@@ -310,11 +310,27 @@ describe('toolbar state helpers', () => {
   })
 
   test('disables legacy sketch editing and ignores its toolbar action', () => {
+    // A KCL 1.0 sketch path: no sketchBlockId, and the cursor inside its code.
+    const legacyPath = {
+      id: 'legacy-sketch',
+      type: 'path',
+      subType: 'sketch',
+      codeRef: { range: [0, 20, 0], pathToNode: [] },
+    }
     const props: ToolbarItemCallbackProps = {
       modelingState: {
         context: {
-          selectionRanges: { graphSelections: [], otherSelections: [] },
-          kclManager: { artifactGraph: new Map() },
+          selectionRanges: {
+            graphSelections: [
+              { codeRef: { range: [5, 5, 0], pathToNode: [] } },
+            ],
+            otherSelections: [],
+          },
+          kclManager: {
+            artifactGraph: new Map([[legacyPath.id, legacyPath]]),
+            ast: { body: [] },
+          },
+          wasmInstance: {},
         },
       } as unknown as StateFrom<typeof modelingMachine>,
       modelingSend: vi.fn(),

@@ -40,8 +40,7 @@ import { createModelingCodemodActor } from '@src/lang/modifyAst/modelingCodemod'
 import { addHide } from '@src/lang/modifyAst/transforms'
 import {
   getNodeFromPath,
-  getSelectedSketchTarget,
-  isCursorInFunctionDefinition,
+  isLegacySketchSelected,
   resolveToCodeRef,
   selectionV2Equals,
 } from '@src/lang/queryAst'
@@ -52,7 +51,6 @@ import {
   isFaceFromLegacySketch,
 } from '@src/lang/std/artifactGraph'
 import { namedViewsForExport } from '@src/lang/std/kclNamedViews'
-import { isCursorInSketchCommandRange } from '@src/lang/util'
 import type { Artifact, ArtifactId, PathToNode, Program } from '@src/lang/wasm'
 import { errFromErrWithOutputs } from '@src/lang/wasm'
 import type { MachineManager } from '@src/lib/MachineManager'
@@ -494,36 +492,6 @@ export type ModelingMachineEvent =
     }
   | { type: 'delete selected' }
 
-// KCL 1.0 sketches have no sketch block to edit. Plane and face selections are
-// sketch targets rather than edit requests, so they are not counted.
-function isLegacySketchSelected(
-  selectionRanges: Selections,
-  kclManager: KclManager,
-  wasmInstance: ModuleType
-): boolean {
-  if (getSelectedSketchTarget(selectionRanges)) {
-    return false
-  }
-  const cursorSelection = selectionRanges.graphSelections[0]
-  if (
-    cursorSelection &&
-    isCursorInFunctionDefinition(kclManager.ast, cursorSelection, wasmInstance)
-  ) {
-    return false
-  }
-  const pathId = isCursorInSketchCommandRange(
-    kclManager.artifactGraph,
-    selectionRanges
-  )
-  if (!pathId) {
-    return false
-  }
-  const path = kclManager.artifactGraph.get(pathId)
-  return (
-    path?.type === 'path' && path.subType === 'sketch' && !path.sketchBlockId
-  )
-}
-
 function getSketchSolveActor(self: AnyActorRef) {
   return self.getSnapshot().children.sketchSolveMachine
 }
@@ -555,7 +523,12 @@ export const modelingMachine = setup({
     }): boolean => {
       if (event.type !== 'Enter sketch') return false
       if (event.data?.forceNewSketch) return false
-      return isLegacySketchSelected(selectionRanges, kclManager, wasmInstance)
+      return isLegacySketchSelected(
+        selectionRanges,
+        kclManager.ast,
+        kclManager.artifactGraph,
+        wasmInstance
+      )
     },
     'Has exportable geometry': ({ context: { kclManager } }) =>
       !kclManager.hasErrors() && kclManager.ast.body.length > 0,

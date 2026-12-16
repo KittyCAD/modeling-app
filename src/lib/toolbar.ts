@@ -20,6 +20,7 @@ import {
   stdLibDocsLink,
   type ModelingStdLibCommandName,
 } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
+import { isLegacySketchSelected } from '@src/lang/queryAst'
 import type { Command } from '@src/lib/commandTypes'
 import { commandKey } from '@src/lib/commandUtils'
 import { LEGACY_SKETCH_MODE_REMOVED_MESSAGE } from '@src/lib/constants'
@@ -364,17 +365,19 @@ type ToolbarCommands = Pick<CommandBarActorType, 'send'>
 
 export function isLegacySketchEditRequest({
   editorHasFocus,
-  sketchPathId,
   modelingState,
 }: Pick<
   ToolbarItemCallbackProps,
-  'editorHasFocus' | 'sketchPathId' | 'modelingState'
+  'editorHasFocus' | 'modelingState'
 >): boolean {
+  const { selectionRanges, kclManager, wasmInstance } = modelingState.context
   return (
-    Boolean(editorHasFocus && sketchPathId) &&
-    !isSketchBlockSelected(
-      modelingState.context.selectionRanges,
-      modelingState.context.kclManager.artifactGraph
+    Boolean(editorHasFocus) &&
+    isLegacySketchSelected(
+      selectionRanges,
+      kclManager.ast,
+      kclManager.artifactGraph,
+      wasmInstance
     )
   )
 }

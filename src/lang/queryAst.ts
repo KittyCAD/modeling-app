@@ -36,7 +36,11 @@ import {
   getSweepFromSuspectedSweepSurface,
 } from '@src/lang/std/artifactGraph'
 import { isTaggableSketchSegment } from '@src/lang/std/sketchSegmentFunctions'
-import { findKwArg, isSketchBlock } from '@src/lang/util'
+import {
+  findKwArg,
+  isCursorInSketchCommandRange,
+  isSketchBlock,
+} from '@src/lang/util'
 import type {
   ArrayExpression,
   Artifact,
@@ -2007,6 +2011,34 @@ export function getSelectedSketchTarget(
   if (planeSelection?.artifact) return planeSelection.artifact.id
 
   return null
+}
+
+// True when the selection is inside a KCL 1.0 sketch, which has no sketch block
+// to edit. Plane and face selections are sketch targets, so they don't count.
+export function isLegacySketchSelected(
+  selectionRanges: Selections,
+  ast: Node<Program>,
+  artifactGraph: ArtifactGraph,
+  wasmInstance: ModuleType
+): boolean {
+  if (getSelectedSketchTarget(selectionRanges)) {
+    return false
+  }
+  const cursorSelection = selectionRanges.graphSelections[0]
+  if (
+    cursorSelection &&
+    isCursorInFunctionDefinition(ast, cursorSelection, wasmInstance)
+  ) {
+    return false
+  }
+  const pathId = isCursorInSketchCommandRange(artifactGraph, selectionRanges)
+  if (!pathId) {
+    return false
+  }
+  const path = artifactGraph.get(pathId)
+  return (
+    path?.type === 'path' && path.subType === 'sketch' && !path.sketchBlockId
+  )
 }
 
 export function isEnginePrimitiveSelection(
