@@ -1,10 +1,24 @@
 import { execFile } from 'node:child_process'
 import { constants } from 'node:fs'
-import { access, mkdir, mkdtemp, rename, writeFile } from 'node:fs/promises'
+import {
+  access,
+  appendFile,
+  mkdir,
+  mkdtemp,
+  rename,
+  writeFile,
+} from 'node:fs/promises'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import featureCamMacro from '@root/scripts/feature-cam.FCMacro?raw'
 import { isCamPath, readCamRun } from '@src/lib/cam/localPrograms'
+import {
+  type CamParameters,
+  type CamParameter,
+  camParameterDefinitions,
+  describeCamParameters,
+  parseCamParameters,
+} from '@src/lib/cam/parameters'
 import type { CamFeature, CamFeatureRequest, CamRun } from '@src/lib/cam/types'
 import { isArray, isRecord } from '@src/lib/utils'
 
@@ -104,7 +118,8 @@ async function publishRun(
   runDirectory: string,
   outputDirectory: string,
   sourcePath?: string,
-  projectPath?: string
+  projectPath?: string,
+  parameters?: CamParameters
 ) {
   const gcodeDirectory = path.join(runDirectory, 'gcode')
   const run = await readCamRun(gcodeDirectory)
@@ -119,6 +134,15 @@ async function publishRun(
   if (projectPath) {
     await writeFile(path.join(gcodeDirectory, 'project-path.txt'), projectPath)
   }
+  const settings = parameters && describeCamParameters(parameters)
+  if (settings?.length) {
+    await appendFile(
+      path.join(gcodeDirectory, 'cam-report.txt'),
+      `\nRequested CAM parameters\n${settings.join('\n')}\n`
+    )
+    const label = [run.label ?? 'CAM', ...settings].join(' · ')
+    await writeFile(path.join(gcodeDirectory, 'run-label.txt'), label)
+  }
   const completedDirectory = path.join(
     outputDirectory,
     path.basename(runDirectory)
@@ -131,11 +155,20 @@ export async function runLocalCam(
   step: unknown,
   { script, freecad, outputDirectory }: CamOptions,
   sourcePath?: unknown,
-  projectPath?: string
+  projectPath?: string,
+  requestedParameters?: unknown
 ): Promise<CamRun> {
   if (!(step instanceof Uint8Array) || step.byteLength === 0) {
     return Promise.reject(new Error('CAM requires a nonempty STEP export.'))
   }
+  const parameters = parseCamParameters(requestedParameters)
+  if (parameters instanceof Error) return Promise.reject(parameters)
+  const overrides = Object.fromEntries(
+    Object.entries(parameters ?? {}).map(([key, value]) => [
+      camParameterDefinitions[key as CamParameter].env,
+      String(value),
+    ])
+  )
   if (
     sourcePath !== undefined &&
     (typeof sourcePath !== 'string' ||
@@ -190,7 +223,12 @@ export async function runLocalCam(
       ],
       {
         cwd: runDirectory,
-        env: { ...process.env, FREECAD: freecad, CAM_PLAN_ONLY: '0' },
+        env: {
+          ...process.env,
+          ...overrides,
+          FREECAD: freecad,
+          CAM_PLAN_ONLY: '0',
+        },
       }
     )
   } catch (cause) {
@@ -209,12 +247,18 @@ export async function runLocalCam(
     )
   }
 
-  return publishRun(runDirectory, outputDirectory, sourcePath, projectPath)
+  return publishRun(
+    runDirectory,
+    outputDirectory,
+    sourcePath,
+    projectPath,
+    parameters
+  )
 }
 
 export async function runFeatureCam(
   request: unknown,
-  { freecad, outputDirectory }: CamOptions
+  { script, freecad, outputDirectory }: CamOptions
 ): Promise<CamRun> {
   if (!validFeatureRequest(request)) {
     return Promise.reject(
@@ -226,7 +270,9 @@ export async function runFeatureCam(
       new Error('Feature CAM requires an absolute path to the CAM executable.')
     )
   }
-  const { archive, ...selection } = request
+  const { archive, parameters: requestedParameters, ...selection } = request
+  const parameters = parseCamParameters(requestedParameters)
+  if (parameters instanceof Error) return Promise.reject(parameters)
   const bytes = Buffer.from(archive, 'base64')
   if (!bytes.length || bytes.toString('base64') !== archive) {
     return Promise.reject(
@@ -248,7 +294,7 @@ export async function runFeatureCam(
   await mkdir(output)
   await writeFile(input, bytes)
   await writeFile(runner, featureCamMacro)
-  await writeFile(manifest, JSON.stringify(selection))
+  await writeFile(manifest, JSON.stringify({ ...selection, parameters }))
   await writeFile(path.join(output, 'run-label.txt'), selection.label)
   try {
     await execFileAsync(
@@ -261,10 +307,18 @@ export async function runFeatureCam(
       new Error(`Feature CAM failed. See ${output}/cam-report.txt.`, { cause })
     )
   }
+  if (script) {
+    await execFileAsync('/bin/bash', [script, '--report', output], {
+      cwd: runDirectory,
+    }).catch((error: unknown) => {
+      console.error('Could not estimate feature CAM time.', error)
+    })
+  }
   return publishRun(
     runDirectory,
     outputDirectory,
     selection.sourcePath,
-    selection.projectPath
+    selection.projectPath,
+    parameters
   )
 }

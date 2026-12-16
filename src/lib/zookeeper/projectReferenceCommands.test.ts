@@ -297,6 +297,30 @@ describe('Zookeeper project reference commands', () => {
     })
     expect(
       parseCamGenerationPrompt(
+        'Regenerate CAM for `pocket:179` with finishing stepover 45%.'
+      )
+    ).toEqual({
+      command_id: 'cam.generate',
+      arguments: {
+        ids: ['pocket:179'],
+        parameters: { finish_stepover_percent: 45 },
+      },
+    })
+    expect(
+      parseCamGenerationPrompt('Generate CAM with finishing stepover 101%')
+    ).toBeInstanceOf(CamCommandError)
+    expect(
+      parseCamGenerationPrompt(
+        'Generate CAM with milling feed 350 mm/min and a 45% finishing step-over'
+      )
+    ).toEqual({
+      command_id: 'cam.generate',
+      arguments: {
+        parameters: { mill_feed_mm_min: 350, finish_stepover_percent: 45 },
+      },
+    })
+    expect(
+      parseCamGenerationPrompt(
         'Can you generate CAM for all the through holes?'
       )
     ).toEqual({
@@ -394,7 +418,7 @@ describe('Zookeeper project reference commands', () => {
       program_name: '02-top-rough',
       show_in_editor: true,
     })
-    expect(linkCamFaces).toHaveBeenCalledExactlyOnceWith(directory, 'AQID')
+    expect(linkCamFaces).toHaveBeenCalledExactlyOnceWith(directory, 'AQID', [])
     expect(listLocalCamRuns).toHaveBeenCalledExactlyOnceWith('/private/project')
     expect(response).toMatchObject({
       status: 'succeeded',
@@ -466,7 +490,11 @@ describe('Zookeeper project reference commands', () => {
       ),
     })
     commands.advertise(ws)
-    const pending = request('cam.generate', { feature_group: 'through-hole' })
+    const argumentsForCam = {
+      feature_group: 'through-hole',
+      parameters: { drill_peck_mm: 2 },
+    }
+    const pending = request('cam.generate', argumentsForCam)
     expect(sent[1]).toMatchObject({
       status: 'accepted',
       request_id: 'request-1',
@@ -476,7 +504,7 @@ describe('Zookeeper project reference commands', () => {
         request_id: 'request-1',
         catalog_revision: 1,
         command_id: 'cam.generate',
-        arguments: { feature_group: 'through-hole' },
+        arguments: argumentsForCam,
       },
     })
     output.resolve({ directory, programs })
@@ -494,6 +522,7 @@ describe('Zookeeper project reference commands', () => {
       sourcePath: model.path,
       projectPath: '/private/project',
       features: [feature],
+      parameters: { drill_peck_mm: 2 },
     })
     expect(model.camRun.peek()).toMatchObject({
       directory,

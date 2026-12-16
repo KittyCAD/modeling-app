@@ -2,7 +2,11 @@ import type { IElectronAPI } from '@root/interface'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { KclManager } from '@src/lang/KclManager'
 import { camDisplayText } from '@src/lib/cam/displayText'
-import { linkTargetsToDfm } from '@src/lib/cam/featureLinks'
+import {
+  camFaceLinkLabels,
+  camPocketFloorIds,
+  linkTargetsToDfm,
+} from '@src/lib/cam/featureLinks'
 import { maxCamReportBytes } from '@src/lib/cam/machiningTime'
 import CamToolpathWorker from '@src/lib/cam/toolpathWorker.ts?worker'
 import type {
@@ -310,7 +314,7 @@ function CamDfmLinks({
   useEffect(() => {
     if (!review) return
     let cancelled = false
-    link(directory, review.archive)
+    link(directory, review.archive, camPocketFloorIds(review))
       .then((links) => {
         if (!cancelled && review.isCurrent())
           setResult({ directory, review, links })
@@ -391,16 +395,17 @@ function CamDfmLinks({
 
   const single = linked.length === 1 ? linked[0] : undefined
   const description = single?.ids.length
-    ? `${single.role === 'depth-target' ? 'Depth target' : 'Drill wall'} · ${single.ids.join(', ')}`
+    ? `${camFaceLinkLabels[single.role]} · ${single.ids.join(', ')}`
     : `DfM feature links (${new Set(linked.flatMap(({ ids }) => ids)).size})`
   return (
     <details className="text-xs">
       <summary className="cursor-pointer">{description}</summary>
       <ul className="my-1 max-h-36 overflow-auto pl-4">
-        {linked.map(({ stepFace, faceId, ids }) => (
+        {linked.map(({ stepFace, faceId, ids, role, cutZ }) => (
           <li key={stepFace} title={faceId}>
             STEP Face{stepFace} →{' '}
             {ids.length ? ids.join(', ') : 'No verified DfM feature'}
+            {role === 'pocket-overlap' && ` · Feed path at Z${cutZ} mm`}
           </li>
         ))}
       </ul>

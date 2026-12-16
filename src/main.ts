@@ -814,7 +814,13 @@ if (process.platform === 'linux') {
   }
   ipcMain.handle(
     'cam.runLocal',
-    (event, step: unknown, sourcePath: unknown, projectPath: unknown) => {
+    (
+      event,
+      step: unknown,
+      sourcePath: unknown,
+      projectPath: unknown,
+      parameters: unknown
+    ) => {
       if (!isCamRenderer(event)) {
         return Promise.reject(new Error('CAM requires a Design Studio window.'))
       }
@@ -823,7 +829,7 @@ if (process.platform === 'linux') {
           new Error('Open a project before exporting to CAM.')
         )
       }
-      return runLocalCam(step, camOptions, sourcePath, projectPath)
+      return runLocalCam(step, camOptions, sourcePath, projectPath, parameters)
     }
   )
   ipcMain.handle('cam.runFeature', (event, request: unknown) => {
@@ -842,11 +848,11 @@ if (process.platform === 'linux') {
   })
   ipcMain.handle(
     'cam.linkFaces',
-    (event, directory: unknown, archive: unknown) => {
+    (event, directory: unknown, archive: unknown, pocketFloorIds: unknown) => {
       if (!isCamRenderer(event)) {
         return Promise.reject(new Error('CAM requires a Design Studio window.'))
       }
-      return linkCamFaces(directory, archive, camOptions)
+      return linkCamFaces(directory, archive, camOptions, pocketFloorIds)
     }
   )
 }

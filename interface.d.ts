@@ -5,6 +5,7 @@ import type { StatOptions } from '@src/lib/fs-zds/interface'
 import type fs from 'node:fs/promises'
 import type path from 'path'
 import type { AutoUpdateDownloadProgress } from '@src/lib/autoUpdate'
+import type { CamParameters } from '@src/lib/cam/parameters'
 import type { CamFaceLink, CamFeatureRequest, CamRun } from '@src/lib/cam/types'
 import type { ElectronLifecycleReport } from '@src/lib/electronLifecycle'
 import type { PluginIpcChannel } from '@src/registry/pluginIpc'
@@ -38,12 +39,14 @@ export interface IElectronAPI {
   runLocalCam?: (
     step: Uint8Array,
     sourcePath: string,
-    projectPath: string
+    projectPath: string,
+    parameters?: CamParameters
   ) => Promise<CamRun>
   runFeatureCam?: (request: CamFeatureRequest) => Promise<CamRun>
   linkCamFaces?: (
     directory: string,
-    archive: string
+    archive: string,
+    pocketFloorIds?: string[]
   ) => Promise<Record<string, CamFaceLink[]>>
   listLocalCamRuns?: (projectPath: string) => Promise<CamRun[]>
   pluginIpc: {

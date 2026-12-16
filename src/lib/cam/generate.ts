@@ -1,6 +1,7 @@
 import type { IElectronAPI } from '@root/interface'
 import { signal } from '@preact/signals-core'
 import type { KclManager } from '@src/lang/KclManager'
+import type { CamParameters } from '@src/lib/cam/parameters'
 import type { CamFeatureRequest } from '@src/lib/cam/types'
 import { DEFAULT_DEFAULT_LENGTH_UNIT } from '@src/lib/constants'
 import { isStepFile } from '@src/lib/fileExtensions'
@@ -13,7 +14,8 @@ export async function generateFullCam(
   runLocalCam: NonNullable<IElectronAPI['runLocalCam']>,
   model: KclManager,
   isCurrent = () => true,
-  onStepExported?: () => void
+  onStepExported?: () => void,
+  parameters?: CamParameters
 ) {
   if (isCamExportRunning.peek())
     return Promise.reject(new Error('CAM is already running.'))
@@ -82,8 +84,11 @@ export async function generateFullCam(
     }
 
     onStepExported?.()
+    const args = [step.contents, sourcePath, projectPath] as const
     const run = {
-      ...(await runLocalCam(step.contents, sourcePath, projectPath)),
+      ...(parameters
+        ? await runLocalCam(...args, parameters)
+        : await runLocalCam(...args)),
       sourcePath,
       projectPath,
     }

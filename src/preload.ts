@@ -4,6 +4,7 @@ import { readFileBounded } from '@src/lib/fs-zds/readFileBounded'
 import os from 'node:os'
 import path from 'path'
 import type { DeviceFlowAuthorization } from '@root/interface'
+import type { CamParameters } from '@src/lib/cam/parameters'
 import packageJson from '@root/package.json'
 import type { MachinesListing } from '@src/lib/MachineManager'
 import chokidar from 'chokidar'
@@ -38,16 +39,18 @@ const save = (args: any) => ipcRenderer.invoke('dialog.showSaveDialog', args)
 const runLocalCam = (
   step: Uint8Array,
   sourcePath: string,
-  projectPath: string
+  projectPath: string,
+  parameters?: CamParameters
 ): Promise<CamRun> =>
-  ipcRenderer.invoke('cam.runLocal', step, sourcePath, projectPath)
+  ipcRenderer.invoke('cam.runLocal', step, sourcePath, projectPath, parameters)
 const runFeatureCam = (request: CamFeatureRequest): Promise<CamRun> =>
   ipcRenderer.invoke('cam.runFeature', request)
 const linkCamFaces = (
   directory: string,
-  archive: string
+  archive: string,
+  pocketFloorIds?: string[]
 ): Promise<Record<string, CamFaceLink[]>> =>
-  ipcRenderer.invoke('cam.linkFaces', directory, archive)
+  ipcRenderer.invoke('cam.linkFaces', directory, archive, pocketFloorIds)
 const listLocalCamRuns = (projectPath: string): Promise<CamRun[]> =>
   ipcRenderer.invoke('cam.listLocalRuns', projectPath)
 export const openExternal = (url: unknown) => {

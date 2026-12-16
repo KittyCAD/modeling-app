@@ -12,11 +12,19 @@ const execFileAsync = promisify(execFile)
 export async function linkCamFaces(
   directory: unknown,
   archive: unknown,
-  { freecad, outputDirectory }: { freecad?: string; outputDirectory: string }
+  { freecad, outputDirectory }: { freecad?: string; outputDirectory: string },
+  pocketFloorIds: unknown = []
 ): Promise<Record<string, CamFaceLink[]>> {
   if (
     typeof directory !== 'string' ||
     typeof archive !== 'string' ||
+    !isArray(pocketFloorIds) ||
+    pocketFloorIds.length > 4_096 ||
+    !pocketFloorIds.every(
+      (id) =>
+        typeof id === 'string' &&
+        /^[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}$/i.test(id)
+    ) ||
     archive.length > 96 * 1024 * 1024 ||
     !freecad ||
     !path.isAbsolute(freecad)
@@ -53,8 +61,13 @@ export async function linkCamFaces(
     const input = path.join(temp, 'review.3dm')
     const macro = path.join(temp, 'link-cam-faces.FCMacro')
     const output = path.join(temp, 'links.json')
-    await Promise.all([writeFile(input, bytes), writeFile(macro, linkMacro)])
-    const args = ['-c', macro, '--', step, input, setup, output]
+    const floors = path.join(temp, 'pocket-floors.json')
+    await Promise.all([
+      writeFile(input, bytes),
+      writeFile(macro, linkMacro),
+      writeFile(floors, JSON.stringify(pocketFloorIds)),
+    ])
+    const args = ['-c', macro, '--', step, input, setup, output, floors]
     await execFileAsync(freecad, args, { cwd: temp, timeout: 60_000 }).catch(
       (cause: unknown) => {
         const stderr =
@@ -93,6 +106,10 @@ function isFaceLink(value: unknown): value is CamFaceLink {
     Number.isSafeInteger(value.stepFace) &&
     value.stepFace > 0 &&
     (value.faceId === undefined || typeof value.faceId === 'string') &&
-    (value.role === 'depth-target' || value.role === 'drill-wall')
+    (value.role === 'depth-target' ||
+      value.role === 'drill-wall' ||
+      (value.role === 'pocket-overlap' &&
+        typeof value.cutZ === 'number' &&
+        Number.isFinite(value.cutZ)))
   )
 }

@@ -124,7 +124,11 @@ it('generates and lists CAM locally and sends saved KCL with a later Projects fo
 
   try {
     const conversationId = '12902000-0000-4000-8000-000000000092'
-    controller.sendOrQueue('Generate CAM for the enclosure', undefined, [])
+    controller.sendOrQueue(
+      'Generate CAM for the enclosure with finishing stepover 45%',
+      undefined,
+      []
+    )
     await vi.waitFor(() =>
       expect(ControllableSetupWebSocket.instances).toHaveLength(1)
     )
@@ -159,12 +163,17 @@ it('generates and lists CAM locally and sends saved KCL with a later Projects fo
     expect(runLocalCam).toHaveBeenCalledExactlyOnceWith(
       contents,
       mainFile.path,
-      path
+      path,
+      { finish_stepover_percent: 45 }
     )
     expect(
       controller.actor.getSnapshot().context.conversation?.exchanges[0]
         ?.deltasAggregated
     ).toContain('Generated 1 CAM program.')
+    expect(
+      controller.actor.getSnapshot().context.conversation?.exchanges[0]
+        ?.deltasAggregated
+    ).toContain('Finishing stepover 45%')
     expect(sentPrompts).toEqual([])
     expect(await readTextFile(operations, mainFile.path)).toBe(initialCode)
 

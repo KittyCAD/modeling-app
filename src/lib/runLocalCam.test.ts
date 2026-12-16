@@ -16,7 +16,7 @@ it.skipIf(process.platform !== 'linux')(
       await writeFile(freecad, '#!/bin/bash\ncat -- "$1"\n', { mode: 0o700 })
       await writeFile(
         script,
-        'set -eu\ntest "$CAM_PLAN_ONLY" = 0\nmkdir -- "$2"\n"$FREECAD" "$1" > "$2/part.nc"\n'
+        'set -eu\ntest "$CAM_PLAN_ONLY" = 0\nmkdir -- "$2"\n"$FREECAD" "$1" > "$2/part.nc"\nprintf "%s" "${FINISH_STEPOVER_PERCENT:-}" > "$2/stepover"\n'
       )
       const step = new TextEncoder().encode('STEP fixture')
       const sourcePath = '/project/main.kcl'
@@ -33,6 +33,33 @@ it.skipIf(process.platform !== 'linux')(
         'STEP fixture'
       )
       expect(await listLocalCamRuns(outputDirectory, '/project')).toEqual([run])
+      const trial = await runLocalCam(
+        step,
+        { script, freecad, outputDirectory },
+        sourcePath,
+        '/project',
+        {
+          finish_stepover_percent: 45,
+        }
+      )
+      expect(trial.directory).not.toBe(run.directory)
+      expect(
+        await readFile(path.join(trial.directory, 'stepover'), 'utf8')
+      ).toBe('45')
+      expect(
+        await readFile(path.join(trial.directory, 'cam-report.txt'), 'utf8')
+      ).toContain('Finishing stepover 45%')
+      await expect(
+        runLocalCam(
+          step,
+          { script, freecad, outputDirectory },
+          sourcePath,
+          '/project',
+          {
+            finish_stepover_percent: 101,
+          }
+        )
+      ).rejects.toThrow('whole percent between 1 and 100')
 
       await writeFile(
         script,
@@ -41,7 +68,9 @@ it.skipIf(process.platform !== 'linux')(
       await expect(
         runLocalCam(step, { script, freecad, outputDirectory })
       ).rejects.toThrow('FreeCAD failed')
-      expect(await listLocalCamRuns(outputDirectory, '/project')).toEqual([run])
+      const runs = await listLocalCamRuns(outputDirectory, '/project')
+      expect(runs).toHaveLength(2)
+      expect(runs).toEqual(expect.arrayContaining([run, trial]))
     } finally {
       await rm(directory, { recursive: true, force: true })
     }
@@ -66,6 +95,7 @@ it.skipIf(process.platform !== 'linux')(
         sourcePath: '/project/main.kcl',
         projectPath: '/project',
         label: 'Pockets and recesses',
+        parameters: { finish_stepover_percent: 45 },
         features: [
           {
             id: 'pocket:1',
@@ -83,7 +113,7 @@ it.skipIf(process.platform !== 'linux')(
       expect(run).toMatchObject({
         sourcePath: selection.sourcePath,
         projectPath: selection.projectPath,
-        label: selection.label,
+        label: 'Pockets and recesses · Finishing stepover 45%',
         completedFeatures: 1,
         programs: [
           {

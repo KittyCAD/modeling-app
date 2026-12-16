@@ -1,3 +1,5 @@
+import type { CamParameters } from '@src/lib/cam/parameters'
+
 export type CamProgram = {
   name: string
   label?: string
@@ -19,7 +21,8 @@ export type CamRun = {
 export type CamFaceLink = {
   stepFace: number
   faceId?: string
-  role: 'depth-target' | 'drill-wall'
+  role: 'depth-target' | 'drill-wall' | 'pocket-overlap'
+  cutZ?: number
 }
 
 export type CamDfmReview = {
@@ -28,6 +31,7 @@ export type CamDfmReview = {
   features: {
     id: string
     title: string
+    category?: string
     targetFaceIds?: string[]
     cam?: CamFeature
   }[]
@@ -54,6 +58,7 @@ export type CamFeatureRequest = {
   sourcePath: string
   projectPath?: string
   features: CamFeature[]
+  parameters?: CamParameters
 }
 
 export type CamToolpath = {

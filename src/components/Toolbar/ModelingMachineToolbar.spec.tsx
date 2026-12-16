@@ -425,9 +425,15 @@ it('opens a CAM program requested by Zookeeper and links the reviewed Rhino face
   const model = toolbar.actor.getSnapshot().context.kclManager
   const directory = '/cam/output/run-full/gcode'
   const name = '02-top-rough.nc'
+  const finish = '03-top-finish-04.nc'
   const faceId = '0ebe06c7-e5ce-5329-8a12-5f233913662d'
+  const secondFaceId = '5dafa22d-7710-59be-af57-c2c7540e6558'
   const linkCamFaces = vi.fn(async () => ({
     [name]: [{ stepFace: 179, faceId, role: 'depth-target' }],
+    [finish]: [
+      { stepFace: 37, faceId: secondFaceId, role: 'pocket-overlap', cutZ: 5.5 },
+      { stepFace: 179, faceId, role: 'pocket-overlap', cutZ: 3.175 },
+    ],
   }))
   vi.stubGlobal('electron', {
     path,
@@ -438,7 +444,11 @@ it('opens a CAM program requested by Zookeeper and links the reviewed Rhino face
         directory,
         sourcePath: model.path,
         hasFaceTargets: true,
-        programs: [{ name, rotateX: 0, rotateY: 0 }],
+        programs: [name, finish].map((name) => ({
+          name,
+          rotateX: 0,
+          rotateY: 0,
+        })),
       },
     ]),
   })
@@ -470,21 +480,41 @@ it('opens a CAM program requested by Zookeeper and links the reviewed Rhino face
         archive: 'AQID',
         isCurrent: () => true,
         features: [
-          { id: 'pocket:12', title: 'Pocket', targetFaceIds: [faceId] },
+          {
+            id: 'pocket:12',
+            title: 'Pocket',
+            category: 'Pocket',
+            targetFaceIds: [faceId],
+          },
+          {
+            id: 'pocket:37',
+            title: 'Pocket',
+            category: 'Pocket',
+            targetFaceIds: [secondFaceId],
+          },
         ],
       }
     })
     expect(
       await screen.findByText('Depth target · pocket:12')
     ).toBeInTheDocument()
-    expect(linkCamFaces).toHaveBeenCalledExactlyOnceWith(directory, 'AQID')
+    expect(linkCamFaces).toHaveBeenCalledExactlyOnceWith(directory, 'AQID', [
+      faceId,
+      secondFaceId,
+    ])
     expect(model.camDfmSelection.value?.target?.faceIds).toEqual([faceId])
+    fireEvent.change(programs, {
+      target: { value: path.join(directory, finish) },
+    })
+    expect(await screen.findByText('DfM feature links (2)')).toBeInTheDocument()
+    expect(model.camDfmSelection.value?.target?.faceIds).toEqual([
+      secondFaceId,
+      faceId,
+    ])
     act(() => {
       model.hasEditsSinceLastExecutionSignal.value = true
     })
-    expect(
-      screen.queryByText('Depth target · pocket:12')
-    ).not.toBeInTheDocument()
+    expect(screen.queryByText('DfM feature links (2)')).not.toBeInTheDocument()
     expect(model.camDfmSelection.value?.target).toBeUndefined()
   } finally {
     vi.unstubAllGlobals()

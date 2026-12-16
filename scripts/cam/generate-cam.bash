@@ -37,6 +37,7 @@ Set FINISH_DIAMETER_MM and FINISH_STEPDOWN_MM to change the top finishing
 cutter diameter (default: 3.175) and maximum Z stepdown (default: 0.75).
 Set FINISH_STEPOVER_PERCENT to change the top finishing pass spacing
 as a percentage of cutter diameter (default: 35).
+Set ROUGH_STEPOVER_PERCENT for top roughing (default: 35).
 Set FINISH_PARTS to split GRBL top finishing at existing clearance moves
 (default: 4). Use 1 for a single file.
 Set ROUGH_STEPDOWN_MM (default: 1), SIDE_STEPDOWN_MM (default: 0.5), or
@@ -164,6 +165,7 @@ fi
 # Example cutter and cutting settings. Override them for the tools and stock in use.
 rough_diameter=${ROUGH_DIAMETER_MM:-6.35}
 rough_stepdown=${ROUGH_STEPDOWN_MM:-1}
+rough_stepover=${ROUGH_STEPOVER_PERCENT:-35}
 finish_diameter=${FINISH_DIAMETER_MM:-3.175}
 finish_stepdown=${FINISH_STEPDOWN_MM:-0.75}
 finish_stepover=${FINISH_STEPOVER_PERCENT:-35}
@@ -193,7 +195,7 @@ if [[ $mode == --staged-enclosure ]]; then
   [[ ${CAM_PLAN_ONLY:-0} != 1 ]] || die "Staged enclosure mode generates NC programs."
   run_freecad "$out/staged-enclosure.log" "$out" --enclosure-step "$enclosure_step" \
     --rough-diameter "$rough_diameter" --rough-stepdown "$rough_stepdown" \
-    --rough-stepover 35 --rough-tolerance 0.15 \
+    --rough-stepover "$rough_stepover" --rough-tolerance 0.15 \
     --rough-allowance "${ROUGH_RADIAL_ALLOWANCE_MM:-0.2}" \
     --axial-allowance "${ROUGH_AXIAL_ALLOWANCE_MM:-0.2}" \
     --diameter "$finish_diameter" --stepdown "$finish_stepdown" \
@@ -339,7 +341,7 @@ run_drills() {
   fi
   if [[ $rough_floor != - ]]; then
     queue_cam 02-top-rough "${top_stock[@]}" --stock-top 0 --rough-to "$rough_floor" \
-      --diameter "$rough_diameter" --stepdown "$rough_stepdown" --rough-stepover 35 --rough-tolerance 0.15 "${mill[@]}"
+      --diameter "$rough_diameter" --stepdown "$rough_stepdown" --rough-stepover "$rough_stepover" --rough-tolerance 0.15 "${mill[@]}"
   fi
   if [[ $finish_floor != - ]]; then
     queue_cam 03-top-finish "${top_stock[@]}" --stock-top 0 --rough-to "$finish_floor" \

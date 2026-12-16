@@ -1,4 +1,5 @@
 from collections import Counter
+from bisect import bisect_left
 import json
 import math
 from pathlib import Path
@@ -8,10 +9,14 @@ from uuid import UUID
 
 import Import
 import Part
+from FreeCAD import Vector
 
 
 TOLERANCE_MM = 0.025
 FACE_NAME = re.compile(r'Face([1-9][0-9]*)')
+FINISH_PROGRAM = re.compile(r'03-top-finish(?:-[0-9]+)?\.nc')
+ADAPTIVE_DEPTH = re.compile(r'^\(Adaptive - depth:\s*([+-]?\d+(?:\.\d+)?)\)$')
+MAX_PROGRAM_BYTES = 64 * 1024 * 1024
 
 
 def face_number(name):
@@ -22,7 +27,8 @@ def face_number(name):
 
 
 def planned_targets(plan):
-    files = {entry.name for entry in plan.parent.glob('*.nc') if entry.is_file()}
+    files = {entry.name for entry in plan.parent.glob('*.nc')
+             if not entry.is_symlink() and entry.is_file()}
     programs = {}
     for row in plan.read_text(encoding='utf-8').splitlines():
         fields = row.split('\t')
@@ -53,6 +59,139 @@ def close_bounds(a, b):
     return all(abs(x - y) <= TOLERANCE_MM for x, y in zip(a, b))
 
 
+def pocket_faces(step, rhino, uuids, floor_ids):
+    candidates = []
+    for face, uid in zip(rhino.Faces, uuids):
+        if uid not in floor_ids:
+            continue
+        box = bounds(face)
+        u0, u1, v0, v1 = face.ParameterRange
+        if (box[5] - box[2] <= TOLERANCE_MM
+                and face.normalAt((u0 + u1) / 2, (v0 + v1) / 2).z > 0.999):
+            candidates.append(box)
+    if not candidates:
+        return set()
+    return {index for index, box in enumerate((bounds(face) for face in step.Faces), 1)
+            if any(close_bounds(box, other) for other in candidates)}
+
+
+def finish_planes(program):
+    if program.is_symlink() or program.stat().st_size > MAX_PROGRAM_BYTES:
+        return set()
+    with program.open(encoding='utf-8') as lines:
+        return {float(marker[1]) for line in lines if 'Adaptive - depth:' in line
+                if (marker := ADAPTIVE_DEPTH.fullmatch(line.strip()))}
+
+
+def feed_segments(program):
+    point = {}
+    spindle = False
+    frame = set()
+    with program.open(encoding='utf-8') as lines:
+        for line in lines:
+            block = line.split(';', 1)[0].split('(', 1)[0].upper().split()
+            if not block:
+                continue
+            code, *words = block
+            if code in {'M3', 'M4', 'M5'}:
+                spindle = code != 'M5'
+                continue
+            if code in {'M2', 'M30'}:
+                break
+            if code not in {'G0', 'G1', 'G2', 'G3'}:
+                if code.startswith('G') and any(
+                    not word.startswith(('P', 'Q')) and word not in {
+                        'G17', 'G21', 'G40', 'G49', 'G54', 'G61', 'G64', 'G80', 'G90', 'G94'
+                    } for word in block
+                ):
+                    raise ValueError('Unsupported motion or coordinate frame.')
+                frame.update(block)
+                continue
+            if not {'G17', 'G21', 'G54', 'G90'}.issubset(frame):
+                raise ValueError('Missing millimeter, absolute XY setup.')
+            after = point | {word[0]: float(word[1:]) for word in words
+                             if word[0] in 'XYZ'}
+            if (code == 'G1' and spindle and len(point) == 3
+                    and abs(after['Z'] - point['Z']) <= TOLERANCE_MM):
+                yield point, after
+            point = after
+
+
+def overlap_length(first, last, face, box):
+    x, y = first['X'], first['Y']
+    dx, dy = last['X'] - x, last['Y'] - y
+    length = math.hypot(dx, dy)
+    if length < 0.002:
+        return 0
+    lower, upper = 0.0, 1.0
+    for origin, delta, low, high in ((x, dx, box[0], box[3]), (y, dy, box[1], box[4])):
+        if delta == 0:
+            if not low <= origin <= high:
+                return 0
+            continue
+        start, end = sorted(((low - origin) / delta, (high - origin) / delta))
+        lower, upper = max(lower, start), min(upper, end)
+    if lower >= upper:
+        return 0
+    length *= upper - lower
+    samples = max(1, math.ceil(length))
+    step = (upper - lower) / samples
+    inside = sum(face.isInside(Vector(x + dx * t, y + dy * t, box[2]),
+                               TOLERANCE_MM, False)
+                 for sample in range(samples)
+                 for t in [lower + (sample + 0.5) * step])
+    return length * inside / samples
+
+
+def finishing_overlaps(directory, programs, step, candidates, matches):
+    by_program = {}
+    for name in programs:
+        if not FINISH_PROGRAM.fullmatch(name):
+            continue
+        try:
+            depths = finish_planes(directory / name)
+        except (OSError, UnicodeError, ValueError):
+            continue
+        if depths:
+            by_program[name] = depths
+    planes = sorted(set().union(*by_program.values()))
+    if not planes:
+        return {}
+    step_faces = step.Faces
+    targets = {}
+    for index in sorted(candidates & matches.keys()):
+        face = step_faces[index - 1]
+        box = bounds(face)
+        if box[2] < planes[0] - TOLERANCE_MM:
+            continue
+        # Use the nearest programmed layer at or above the floor across the
+        # complete operation so splitting the NC file does not change the match.
+        layer = bisect_left(planes, box[2] - TOLERANCE_MM)
+        if layer < len(planes):
+            targets[index] = (face, box, planes[layer])
+    if not targets:
+        return {}
+
+    result = {}
+    for name, depths in by_program.items():
+        pending = {index: value for index, value in targets.items() if value[2] in depths}
+        overlap = Counter()
+        linked = {}
+        try:
+            if pending:
+                for first, last in feed_segments(directory / name):
+                    for index, (face, box, depth) in tuple(pending.items()):
+                        if abs(last['Z'] - depth) <= TOLERANCE_MM:
+                            overlap[index] += overlap_length(first, last, face, box)
+                            if overlap[index] >= 0.25:
+                                linked[index] = depth
+                                pending.pop(index)
+        except (OSError, UnicodeError, ValueError, OverflowError):
+            continue
+        result[name] = linked
+    return result
+
+
 def witnesses(face):
     u0, u1, v0, v1 = face.ParameterRange
     interior = []
@@ -61,6 +200,14 @@ def witnesses(face):
             point = face.valueAt(u0 + (u1 - u0) * u, v0 + (v1 - v0) * v)
             if face.isInside(point, 1e-6, False):
                 interior.append(Part.Vertex(point))
+    if not interior:
+        vertices, triangles = face.tessellate(0.1)
+        for i, j, k in triangles:
+            point = (vertices[i] + vertices[j] + vertices[k]) / 3
+            if face.isInside(point, 1e-6, False):
+                interior.append(Part.Vertex(point))
+                if len(interior) == 8:
+                    break
     edges = face.Edges
     boundary = [Part.Vertex(edge.valueAt(edge.FirstParameter + (edge.LastParameter - edge.FirstParameter) * fraction))
                 for edge in edges if edge.Length > 1e-7 for fraction in (0.0, 0.25, 0.5, 0.75)]
@@ -101,7 +248,8 @@ def match_faces(step, rhino, uuids, indices):
 
 
 def main():
-    step_path, archive, plan, output = (Path(arg) for arg in sys.argv[sys.argv.index('--') + 1:])
+    step_path, archive, plan, output, *extra = (Path(arg) for arg in sys.argv[sys.argv.index('--') + 1:])
+    floor_ids = set(json.loads(extra[0].read_text(encoding='utf-8'))) if extra else set()
     programs = planned_targets(plan)
     step = Part.read(str(step_path))
     rhino, face_ids = Import.readRhino3DM(str(archive))
@@ -115,9 +263,13 @@ def main():
         raise ValueError('The CAM export and DfM review describe different solids.')
     step = step.Solids[0]
     indices = {index for targets in programs.values() for _, index in targets}
-    matches = match_faces(step, rhino, uuids, indices)
+    candidates = pocket_faces(step, rhino, uuids, floor_ids)
+    matches = match_faces(step, rhino, uuids, indices | candidates)
     result = {name: [{'stepFace': index, 'role': role, **({'faceId': matches[index]} if index in matches else {})}
                      for role, index in targets] for name, targets in programs.items()}
+    for name, overlaps in finishing_overlaps(plan.parent, programs, step, candidates, matches).items():
+        result[name] = [{'stepFace': index, 'role': 'pocket-overlap', 'faceId': matches[index], 'cutZ': depth}
+                        for index, depth in sorted(overlaps.items())]
     output.write_text(json.dumps(result), encoding='utf-8')
 
 

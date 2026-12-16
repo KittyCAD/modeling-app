@@ -50,7 +50,7 @@ def pocket_floor(face, bounds):
     return face.valueAt((u0 + u1) / 2, (v0 + v1) / 2).z
 
 
-def pocket_cutter(face, cutter_limit):
+def pocket_cutter(face, cutter_limit, requested):
     vertices, triangles = face.tessellate(0.1)
     samples = []
     for i, j, k in triangles:
@@ -58,7 +58,7 @@ def pocket_cutter(face, cutter_limit):
         samples.append(((b - a).cross(c - a).Length, (a + b + c) / 3))
     samples.sort(key=lambda item: item[0], reverse=True)
     edges = face.Edges
-    for diameter in POCKET_CUTTERS:
+    for diameter in (requested,) if requested is not None else POCKET_CUTTERS:
         if cutter_limit is not None and diameter > cutter_limit + TOLERANCE:
             continue
         for _, point in samples[:32]:
@@ -92,7 +92,7 @@ def post_program(job, drill=False):
     return sections[0][1]
 
 
-def pocket_operation(job, controller, name, face_name, start, end, clearance, step, offset, walls=False):
+def pocket_operation(job, controller, name, face_name, start, end, clearance, step, offset, stepover, walls=False):
     operation = PocketShape.Create(name, parentJob=job)
     operation.Base = [(job.Model.Group[0], [face_name])]
     operation.ToolController = controller
@@ -100,7 +100,7 @@ def pocket_operation(job, controller, name, face_name, start, end, clearance, st
     operation.FinishingPasses = int(walls)
     operation.FinishingOneStepDown = False
     operation.UseRestMachining = False
-    operation.StepOver = 50 if offset else 25
+    operation.StepOver = stepover
     for key, value in {
         'StartDepth': start, 'FinalDepth': end, 'SafeHeight': clearance + 3,
         'ClearanceHeight': clearance + 5, 'StepDown': step, 'ExtraOffset': offset,
@@ -122,7 +122,7 @@ def pocket_path_reaches(operation, depth):
     return bool(heights) and abs(min(heights) - depth) <= TOLERANCE
 
 
-def pocket_batch(pockets, shape, bounds, cutter):
+def pocket_batch(pockets, shape, bounds, cutter, parameters):
     doc = App.newDocument('FeaturePocket')
     try:
         job = create_job(doc, shape, bounds)
@@ -130,9 +130,9 @@ def pocket_batch(pockets, shape, bounds, cutter):
         controller.Tool = ToolBit.from_shape_id('endmill.fcstd').attach_to_doc(doc=doc)
         controller.Tool.Diameter = f'{cutter:g} mm'
         controller.Label = f'{cutter:g} mm end mill'
-        controller.HorizFeed = '300 mm/min'
-        controller.VertFeed = '90 mm/min'
-        controller.SpindleSpeed = 10000
+        controller.HorizFeed = f'{parameters.get("mill_feed_mm_min", 300)} mm/min'
+        controller.VertFeed = f'{parameters.get("mill_plunge_mm_min", 90)} mm/min'
+        controller.SpindleSpeed = parameters.get('mill_spindle_rpm', 10000)
         controller.SpindleDir = 'Forward'
         top = bounds.ZMax
         paths = []
@@ -141,11 +141,14 @@ def pocket_batch(pockets, shape, bounds, cutter):
             # parent pass does not prove that every point in the child is cleared.
             rough_floor = floor + min(AXIAL_ALLOWANCE, (top - floor) / 3)
             rough = pocket_operation(job, controller, 'Rough', face_name,
-                                    top, rough_floor, top, 1.0, RADIAL_ALLOWANCE)
+                                    top, rough_floor, top, parameters.get('rough_stepdown_mm', 1.0),
+                                    RADIAL_ALLOWANCE, parameters.get('rough_stepover_percent', 50))
             walls = pocket_operation(job, controller, 'FinishWalls', face_name,
-                                    top, rough_floor, top, 1.0, 0, walls=True)
+                                    top, rough_floor, top, parameters.get('finish_stepdown_mm', 1.0),
+                                    0, 25, walls=True)
             finish = pocket_operation(job, controller, 'FinishFloor', face_name,
-                                     rough_floor, floor, top, 0.25, 0)
+                                     rough_floor, floor, top, parameters.get('finish_stepdown_mm', 0.25),
+                                     0, parameters.get('finish_stepover_percent', 25))
             paths.append((feature_id, rough, walls, finish, rough_floor, floor))
         doc.recompute()
         rough_paths, finish_paths, completed, skipped = [], [], {}, {}
@@ -190,7 +193,7 @@ def drill_geometry(shape, bounds, targets, bore, rotation_x, rotation_y):
     return diameter, round(top, 6), round(bottom, 6), (round(x, 6), round(y, 6))
 
 
-def drill_cycle(doc, job, controller, clearance, top, final_z, locations):
+def drill_cycle(doc, job, controller, clearance, top, final_z, locations, peck_depth):
     drill = Drilling.Create('Drill', parentJob=job)
     drill.ToolController = controller
     drill.Base = []
@@ -198,7 +201,7 @@ def drill_cycle(doc, job, controller, clearance, top, final_z, locations):
     drill.PeckEnabled = True
     for key, value in {
         'StartDepth': top, 'FinalDepth': final_z, 'SafeHeight': clearance + 3,
-        'ClearanceHeight': clearance + 5, 'PeckDepth': 1,
+        'ClearanceHeight': clearance + 5, 'PeckDepth': peck_depth,
         'PeckRetract': clearance + 3,
     }.items():
         drill.setExpression(key, None)
@@ -214,7 +217,7 @@ def drill_cycle(doc, job, controller, clearance, top, final_z, locations):
     return drill
 
 
-def drill_program(shape, bounds, diameter, groups):
+def drill_program(shape, bounds, diameter, groups, parameters):
     doc = App.newDocument('FeatureDrill')
     try:
         job = create_job(doc, shape, bounds)
@@ -223,8 +226,8 @@ def drill_program(shape, bounds, diameter, groups):
         controller.Tool = ToolBit.from_shape_id('drill.fcstd').attach_to_doc(doc=doc)
         controller.Label = f'{diameter:g} mm drill'
         controller.Tool.Diameter = f'{diameter:g} mm'
-        controller.HorizFeed = controller.VertFeed = '90 mm/min'
-        controller.SpindleSpeed = 10000
+        controller.HorizFeed = controller.VertFeed = f'{parameters.get("drill_feed_mm_min", 90)} mm/min'
+        controller.SpindleSpeed = parameters.get('drill_spindle_rpm', 10000)
         controller.SpindleDir = 'Forward'
         breakthrough = max(1.5, drillTipLength(controller.Tool) + 0.15)
         operations, completed, skipped = [], {}, {}
@@ -244,7 +247,8 @@ def drill_program(shape, bounds, diameter, groups):
             top = max(top for entries in reachable.values() for _, top in entries)
             feature_ids = [feature_id for entries in reachable.values() for feature_id, _ in entries]
             try:
-                operations.append(drill_cycle(doc, job, controller, bounds.ZMax, top, final_z, reachable))
+                operations.append(drill_cycle(doc, job, controller, bounds.ZMax, top, final_z,
+                                              reachable, parameters.get('drill_peck_mm', 1)))
             except ValueError as error:
                 skipped.update({feature_id: str(error) for feature_id in feature_ids})
                 continue
@@ -300,7 +304,7 @@ def pocket_depth(feature_id, parents):
     return len(chain)
 
 
-def plan_pockets(features, setups, face_indices, report):
+def plan_pockets(features, setups, face_indices, report, parameters):
     batches = defaultdict(list)
     parents = {feature['id']: feature.get('pocket', {}).get('parentId') for feature in features}
     for feature in features:
@@ -313,15 +317,16 @@ def plan_pockets(features, setups, face_indices, report):
                 raise ValueError('Pocket CAM requires one selected floor.')
             face_name, face = targets[0]
             floor = pocket_floor(face, bounds)
-            cutter = pocket_cutter(face, feature.get('pocket', {}).get('cutterLimit'))
+            cutter = pocket_cutter(face, feature.get('pocket', {}).get('cutterLimit'),
+                                   parameters.get('cutter_diameter_mm'))
             batches[(pocket_depth(feature_id, parents), setup, cutter)].append((feature_id, face_name, floor))
         except (ValueError, RuntimeError) as error:
             report[feature_id] = f'Skipped: {error}'
     return batches, parents
 
 
-def generate_pockets(features, setups, face_indices, output, results, report):
-    batches, parents = plan_pockets(features, setups, face_indices, report)
+def generate_pockets(features, setups, face_indices, output, results, report, parameters):
+    batches, parents = plan_pockets(features, setups, face_indices, report, parameters)
     completed_ids = set()
     for stage, ((level, setup, cutter), pockets) in enumerate(sorted(batches.items()), start=1):
         runnable = []
@@ -336,7 +341,7 @@ def generate_pockets(features, setups, face_indices, output, results, report):
             continue
         oriented, bounds, _, _ = setups[setup]
         try:
-            rough, finish, completed, skipped = pocket_batch(runnable, oriented, bounds, cutter)
+            rough, finish, completed, skipped = pocket_batch(runnable, oriented, bounds, cutter, parameters)
         except (ValueError, RuntimeError) as error:
             for feature_id, _, _ in runnable:
                 report[feature_id] = f'Skipped: {error}'
@@ -360,7 +365,7 @@ def generate_pockets(features, setups, face_indices, output, results, report):
     return completed_ids
 
 
-def generate_drills(features, setups, face_indices, output, results, report):
+def generate_drills(features, setups, face_indices, output, results, report, parameters):
     batches = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
     for feature in features:
         feature_id = feature['id']
@@ -380,7 +385,7 @@ def generate_drills(features, setups, face_indices, output, results, report):
     for index, ((setup, diameter), groups) in enumerate(sorted(batches.items()), start=1):
         oriented, bounds, _, _ = setups[setup]
         try:
-            program, completed, skipped = drill_program(oriented, bounds, diameter, groups)
+            program, completed, skipped = drill_program(oriented, bounds, diameter, groups, parameters)
         except (ValueError, RuntimeError) as error:
             for locations in groups.values():
                 for entries in locations.values():
@@ -414,13 +419,14 @@ def main():
         raise ValueError('Archive UUIDs do not uniquely identify the imported faces.')
 
     features = request['features']
+    parameters = request.get('parameters', {})
     setups = {setup: setup_geometry(shape, setup)
               for setup in {SETUPS[tuple(feature['approach'])] for feature in features}}
     results, details = [], {}
     pockets = [feature for feature in features if feature['kind'] == 'pocket']
-    completed = generate_pockets(pockets, setups, face_indices, output, results, details)
+    completed = generate_pockets(pockets, setups, face_indices, output, results, details, parameters)
     bores = [feature for feature in features if feature['kind'] != 'pocket']
-    completed.update(generate_drills(bores, setups, face_indices, output, results, details))
+    completed.update(generate_drills(bores, setups, face_indices, output, results, details, parameters))
 
     report = [request['label'], 'Work offsets use the reviewed model coordinates.']
     if pockets:

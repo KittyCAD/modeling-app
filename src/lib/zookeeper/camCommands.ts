@@ -1,6 +1,6 @@
 import type { IElectronAPI } from '@root/interface'
 import type { KclManager } from '@src/lang/KclManager'
-import { linkTargetsToDfm } from '@src/lib/cam/featureLinks'
+import { camPocketFloorIds, linkTargetsToDfm } from '@src/lib/cam/featureLinks'
 import {
   generateFullCam,
   generateReviewedCam,
@@ -11,6 +11,13 @@ import {
   maxCamReportBytes,
   parseMachiningTime,
 } from '@src/lib/cam/machiningTime'
+import {
+  type CamParameters,
+  type CamParameter,
+  camParameterDefinitions,
+  describeCamParameters,
+  parseCamParameters,
+} from '@src/lib/cam/parameters'
 import type { CamFaceLink, CamFeature } from '@src/lib/cam/types'
 import { isArray } from '@src/lib/utils'
 
@@ -65,7 +72,7 @@ export const generateCamCommand = {
   id: 'cam.generate',
   title: 'Generate CAM',
   description:
-    'Generate CAM for the active Design Studio model. Use for requests to generate CAM, toolpaths, or G-code. This operation exports the model without editing its KCL. Omit both selectors for a full export. Provide feature_group or specific DfM feature_ids for targeted CAM using an existing DfM Review. Returns program names for toolpath preview.',
+    'Generate a new CAM run for the active Design Studio model. Omit both selectors for a full export or supply a feature group or reviewed feature IDs. Use parameters to run a machining trial, for example finish_stepover_percent for a faster finishing comparison. Change only the settings needed for the requested trial. Earlier programs remain available. Returns the requested settings, new program names, and machining time estimates when available.',
   input_schema: {
     type: 'object',
     properties: {
@@ -75,6 +82,27 @@ export const generateCamCommand = {
         minItems: 1,
         maxItems: maxFeatures,
         items: { type: 'string', maxLength: 200 },
+      },
+      parameters: {
+        type: 'object',
+        properties: Object.fromEntries(
+          Object.entries(camParameterDefinitions).map(
+            ([key, { label, unit }]) => [
+              key,
+              {
+                type: unit === '%' ? 'integer' : 'number',
+                description:
+                  key === 'cutter_diameter_mm'
+                    ? 'Cutter diameter in mm. Applies to top finishing in a full run and both pocket passes in feature CAM.'
+                    : `${label} in ${unit}.`,
+                ...(unit === '%'
+                  ? { minimum: 1, maximum: 100 }
+                  : { exclusiveMinimum: 0 }),
+              },
+            ]
+          )
+        ),
+        additionalProperties: false,
       },
     },
     additionalProperties: false,
@@ -98,7 +126,11 @@ export type CamCommand =
     }
   | {
       command_id: 'cam.generate'
-      arguments: { group?: CamFeature['kind']; ids?: string[] }
+      arguments: {
+        group?: CamFeature['kind']
+        ids?: string[]
+        parameters?: CamParameters
+      }
     }
 
 export function parseCamTimingPrompt(
@@ -202,21 +234,67 @@ export function parseCamListingPrompt(
   }
 }
 
+function parseCamParameterPhrase(phrase: string) {
+  const parameters: CamParameters = {}
+  for (const part of phrase.split(/\s*(?:,|\band\b)\s*/i)) {
+    const text = part.trim().replace(/^a\s+/i, '')
+    const nameFirst =
+      /^([a-z][a-z _-]*?)\s*(?:of\s+|to\s+|=\s*)?(-?\d+(?:\.\d+)?)\s*(mm\/min|rpm|mm|%|percent)?$/i.exec(
+        text
+      )
+    const valueFirst =
+      /^(-?\d+(?:\.\d+)?)\s*(mm\/min|rpm|mm|%|percent)\s+(.+)$/i.exec(text)
+    const name = nameFirst?.[1] ?? valueFirst?.[3]
+    const number = nameFirst?.[2] ?? valueFirst?.[1]
+    const unit = (nameFirst?.[3] ?? valueFirst?.[2])
+      ?.toLowerCase()
+      .replace('percent', '%')
+    const normalized = name
+      ?.toLowerCase()
+      .trim()
+      .replace(/step[ -](over|down)/g, 'step$1')
+    const key = (Object.keys(camParameterDefinitions) as CamParameter[]).find(
+      (id) =>
+        id === normalized ||
+        camParameterDefinitions[id].label.toLowerCase() === normalized
+    )
+    if (
+      !key ||
+      !number ||
+      (unit && unit !== camParameterDefinitions[key].unit)
+    ) {
+      return new Error(
+        'Name the CAM setting and its value, such as “finishing stepover 45%” or “milling feed 300 mm/min.”'
+      )
+    }
+    if (parameters[key] !== undefined)
+      return new Error('Give one value for each CAM setting.')
+    parameters[key] = Number(number)
+  }
+  return parseCamParameters(parameters)
+}
+
 export function parseCamGenerationPrompt(prompt: string) {
   const request = prompt
     .trim()
     .replace(/[.?!]+$/, '')
     .replace(/,?\s+please$/i, '')
     .match(
-      /^(?:(?:please|can you|could you|would you)\s+)*(?:generate|create|make|run|export|produce)\s+(?:(?:the|some|full)\s+)?(?:cam(?:\s+(?:programs?|toolpaths?))?|g[ -]?code|toolpaths?)(?:\s+(.+))?$/i
+      /^(?:(?:please|can you|could you|would you)\s+)*(?:generate|regenerate|create|make|run|export|produce)\s+(?:(?:the|some|full)\s+)?(?:cam(?:\s+(?:programs?|toolpaths?))?|g[ -]?code|toolpaths?)(?:\s+(.+))?$/i
     )
   if (!request) return
-  const scope = (request[1] ?? '')
-    .toLowerCase()
+  const target = (request[1] ?? '')
+    .replace(/[`*]/g, '')
     .replace(
-      /(?:^|\s)(?:with|using|in)\s+(?:(?:the|my)\s+)?(?:local\s+)?freecad(?:\s+(?:integration|runner))?$/,
+      /(?:^|\s)(?:with|using|in)\s+(?:(?:the|my)\s+)?(?:local\s+)?freecad(?:\s+(?:integration|runner))?$/i,
       ''
     )
+  const options = /(?:^|\s)(?:with|using)\s+(.+)$/i.exec(target)
+  const parameters = options ? parseCamParameterPhrase(options[1]) : undefined
+  if (parameters instanceof Error)
+    return new CamCommandError(parameters.message)
+  const scope = (options ? target.slice(0, options.index) : target)
+    .toLowerCase()
     .replace(/^(?:for|from|on)\s+/, '')
     .replace(
       /^(?:all\s+)?(?:of\s+)?(?:(?:the|this|my|our|current|active)\s+)+/,
@@ -227,7 +305,7 @@ export function parseCamGenerationPrompt(prompt: string) {
     args: Extract<CamCommand, { command_id: 'cam.generate' }>['arguments']
   ): Extract<CamCommand, { command_id: 'cam.generate' }> => ({
     command_id: 'cam.generate',
-    arguments: args,
+    arguments: { ...args, ...(parameters ? { parameters } : {}) },
   })
   if (
     /^(?:whole\s+|entire\s+)?(?:model|part|design|enclosure|body|project|it|this|me)?$/.test(
@@ -257,6 +335,9 @@ type GeneratedCamPrograms = {
   has_report: boolean
   requested_features?: number
   completed_features?: number
+  parameters?: CamParameters
+  estimated_hours?: number
+  estimated_finishing_hours?: number
 }
 
 type InspectedCamProgram = {
@@ -265,6 +346,7 @@ type InspectedCamProgram = {
   targets: {
     step_face: number
     role: CamFaceLink['role']
+    cut_z_mm?: number
     feature_ids: string[]
   }[]
 }
@@ -355,11 +437,18 @@ export function summarizeGeneratedCam(result: GeneratedCamPrograms) {
       : ''
   return [
     `Generated ${programs.length} CAM ${programs.length === 1 ? 'program' : 'programs'}${completion}.`,
+    result.parameters && describeCamParameters(result.parameters).join(' · '),
+    result.estimated_hours !== undefined &&
+      `Estimated run time **${formatMachiningDuration(result.estimated_hours)}**.`,
+    result.estimated_finishing_hours !== undefined &&
+      `Estimated finishing time **${formatMachiningDuration(result.estimated_finishing_hours)}**.`,
     formatProgramNames(programs, programs.length),
     has_report
       ? 'Use **CAM programs** to preview the toolpaths and view the CAM report.'
       : 'Use **CAM programs** to preview the toolpaths.',
-  ].join('\n\n')
+  ]
+    .filter(Boolean)
+    .join('\n\n')
 }
 
 function validFeatureIds(value: unknown): value is string[] {
@@ -433,13 +522,19 @@ export function parseCamCommand(
   }
   if (id === 'cam.generate') {
     const { feature_group: group, feature_ids: ids } = args
+    const parameters = parseCamParameters(args.parameters)
+    if (parameters instanceof Error)
+      return new CamCommandError(parameters.message)
     const kind = groups.find((value) => value === group)
     if (
       (group !== undefined && !kind) ||
       (ids !== undefined && !validFeatureIds(ids)) ||
       (kind && ids !== undefined) ||
       Object.keys(args).some(
-        (key) => key !== 'feature_group' && key !== 'feature_ids'
+        (key) =>
+          key !== 'feature_group' &&
+          key !== 'feature_ids' &&
+          key !== 'parameters'
       )
     ) {
       return new CamCommandError(
@@ -451,6 +546,7 @@ export function parseCamCommand(
       arguments: {
         group: kind,
         ids: ids === undefined ? undefined : [...new Set(ids)],
+        ...(parameters ? { parameters } : {}),
       },
     }
   }
@@ -704,7 +800,8 @@ export function createCamCommands(
       if (match.run.hasFaceTargets) {
         const links = await linkCamFaces(
           match.run.directory,
-          review.archive
+          review.archive,
+          camPocketFloorIds(review)
         ).catch((error: unknown) => {
           if (
             error instanceof Error &&
@@ -740,9 +837,10 @@ export function createCamCommands(
       return {
         program: match.name,
         feature_ids: [...new Set(targets.flatMap(({ ids }) => ids))],
-        targets: targets.map(({ stepFace, role, ids }) => ({
+        targets: targets.map(({ stepFace, role, ids, cutZ }) => ({
           step_face: stepFace,
           role,
+          ...(cutZ === undefined ? {} : { cut_z_mm: cutZ }),
           feature_ids: ids,
         })),
       }
@@ -754,7 +852,7 @@ export function createCamCommands(
       return Promise.reject(
         new CamCommandError('CAM needs a rendered solid model.')
       )
-    const { group, ids } = command.arguments
+    const { group, ids, parameters } = command.arguments
     let run
     let requestedFeatures: number | undefined
     if (group || ids) {
@@ -786,6 +884,19 @@ export function createCamCommands(
           )
         )
       }
+      const hasPockets = features.some(({ kind }) => kind === 'pocket')
+      const hasBores = features.some(({ kind }) => kind !== 'pocket')
+      if (
+        Object.keys(parameters ?? {}).some((key) =>
+          key.startsWith('drill_') ? !hasBores : !hasPockets
+        )
+      ) {
+        return Promise.reject(
+          new CamCommandError(
+            'The requested CAM parameters do not apply to the selected features.'
+          )
+        )
+      }
       requestedFeatures = features.length
       run = await generateReviewedCam(
         runFeatureCam,
@@ -795,6 +906,7 @@ export function createCamCommands(
           sourcePath,
           label: group ? `Zookeeper ${group} CAM` : 'Zookeeper feature CAM',
           features,
+          ...(parameters ? { parameters } : {}),
         },
         reviewIsCurrent
       )
@@ -803,8 +915,25 @@ export function createCamCommands(
         return Promise.reject(
           new CamCommandError('Full CAM export is unavailable on this desktop.')
         )
-      run = await generateFullCam(runLocalCam, model, isCurrent)
+      run = await generateFullCam(
+        runLocalCam,
+        model,
+        isCurrent,
+        undefined,
+        parameters
+      )
     }
+    const timingReport = run.reportPaths?.find(
+      (report) => path.basename(report) === 'machining-time.txt'
+    )
+    const timing =
+      timingReport && typeof readFileBounded === 'function'
+        ? await readFileBounded(timingReport, maxCamReportBytes)
+            .then((bytes) =>
+              parseMachiningTime(new TextDecoder().decode(bytes))
+            )
+            .catch(() => undefined)
+        : undefined
     if (
       !isCurrent() ||
       (requestedFeatures !== undefined && !reviewIsCurrent())
@@ -815,9 +944,26 @@ export function createCamCommands(
         )
       )
     }
+    const finishingTimes = run.programs
+      .filter(({ name }) =>
+        /^03-top-finish(?:-|\.)|^\d+-\d+-finishing-/i.test(name)
+      )
+      .map(({ name }) => timing?.programs.get(name.toLowerCase()))
+    const estimatedFinishing =
+      finishingTimes.length &&
+      finishingTimes.every((time) => time !== undefined)
+        ? finishingTimes.reduce((total, time) => total + (time ?? 0), 0)
+        : undefined
     return {
       programs: run.programs.map(({ name, label }) => ({ name, label })),
       has_report: !!run.reportPaths?.length,
+      ...(parameters ? { parameters } : {}),
+      ...(timing?.totalHours !== undefined
+        ? { estimated_hours: timing.totalHours }
+        : {}),
+      ...(estimatedFinishing !== undefined
+        ? { estimated_finishing_hours: estimatedFinishing }
+        : {}),
       ...(requestedFeatures === undefined
         ? {}
         : {
