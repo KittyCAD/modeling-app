@@ -47,7 +47,7 @@ test.describe('Export on desktop', { tag: '@desktop' }, () => {
     homePage,
     scene,
     tronApp,
-    cmdBar,
+    modelingDialog,
     folderSetupFn,
     fs,
   }) => {
@@ -66,9 +66,13 @@ test.describe('Export on desktop', { tag: '@desktop' }, () => {
     await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
 
     await page.getByTestId('export-pane-button').click()
-    await expect(cmdBar.selectOption({ name: 'glTF' })).toBeVisible()
-    await page.keyboard.press('Enter')
-    await cmdBar.submit()
+    await expect(
+      modelingDialog.options('Format').locator('option:checked')
+    ).toHaveText('glTF')
+    await expect(
+      modelingDialog.options('Storage').locator('option:checked')
+    ).toHaveText('binary')
+    await modelingDialog.submit()
 
     await expectGlbFile(
       path.resolve(
@@ -86,7 +90,7 @@ test.describe('Export', { tag: '@web' }, () => {
     page,
     homePage,
     scene,
-    cmdBar,
+    modelingDialog,
     folderSetupFn,
     fs,
   }) => {
@@ -103,12 +107,16 @@ test.describe('Export', { tag: '@web' }, () => {
     await expect(page.locator('.cm-lint-marker-error')).not.toBeVisible()
 
     await page.getByTestId('export-pane-button').click()
-    await expect(cmdBar.selectOption({ name: 'glTF' })).toBeVisible()
-    await page.keyboard.press('Enter')
+    await expect(
+      modelingDialog.options('Format').locator('option:checked')
+    ).toHaveText('glTF')
+    await expect(
+      modelingDialog.options('Storage').locator('option:checked')
+    ).toHaveText('binary')
 
     const [download] = await Promise.all([
       page.waitForEvent('download'),
-      cmdBar.submit(),
+      modelingDialog.submit(),
     ])
     expect(download.suggestedFilename()).toBe('bracket.glb')
     await expectGlbDownload(download, 30_000)

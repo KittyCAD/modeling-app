@@ -87,6 +87,28 @@ type ExtractStorageTypes<T> = T extends { storage?: infer U }
   ? NonNullable<U>
   : never
 type StorageUnion = ExtractStorageTypes<OutputFormat>
+type StorageFor<T extends OutputTypeKey> = ExtractStorageTypes<
+  Extract<OutputFormat, { type: T }>
+>
+
+function exportStorageOptions<T extends 'gltf' | 'stl' | 'ply'>(
+  format: T,
+  defaultValue: StorageFor<T>,
+  options: readonly StorageFor<T>[]
+) {
+  return {
+    displayName: 'Storage',
+    inputType: 'options',
+    required: true,
+    skip: true,
+    hidden: ({ argumentsToSubmit }) => argumentsToSubmit.type !== format,
+    defaultValue,
+    options: options.map((value) => ({ name: String(value), value })),
+  } satisfies CommandArgumentConfig<
+    StorageFor<T> | undefined,
+    ModelingMachineContext
+  >
+}
 
 function supportsExportOrientationAndScale(exportType: unknown): boolean {
   return exportType !== 'gltf' && exportType !== 'sldprt'
@@ -254,6 +276,9 @@ export type ModelingCommandSchema = {
   Export: {
     type: ExportType
     storage?: StorageUnion
+    gltfStorage?: StorageFor<'gltf'>
+    stlStorage?: StorageFor<'stl'>
+    plyStorage?: StorageFor<'ply'>
     schema?: StepSchema
     up?: AxisDirectionPair['axis']
     scale?: UnitLength
@@ -456,10 +481,10 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
   ],
   Export: {
     ...modelExportActionMetadata.Export,
-    forceCommandBar: true,
     needsReview: true,
     args: {
       type: {
+        displayName: 'Format',
         inputType: 'options',
         description:
           'Use STEP for CAD exchange, STL for 3D printing, and glTF for web viewing. Choose 3DM for Rhino, OBJ for mesh editing, or PLY for 3D scanning tools.',
@@ -484,71 +509,17 @@ export const modelingMachineCommandConfig: StateMachineCommandSetConfig<
           return options
         },
       },
-      storage: {
-        inputType: 'options',
-        defaultValue: (c) => {
-          switch (c.argumentsToSubmit.type) {
-            case 'gltf':
-              return 'binary'
-            case 'stl':
-              return 'binary'
-            case 'ply':
-              return 'ascii'
-            default:
-              return undefined
-          }
-        },
-        skip: true,
-        required: (commandContext) =>
-          ['gltf', 'stl', 'ply'].includes(
-            commandContext.argumentsToSubmit.type as string
-          ),
-        hidden: (commandContext) =>
-          !['gltf', 'stl', 'ply'].includes(
-            commandContext.argumentsToSubmit.type as string
-          ),
-        options: (commandContext) => {
-          const type = commandContext.argumentsToSubmit.type as
-            | OutputTypeKey
-            | undefined
-
-          switch (type) {
-            case 'gltf':
-              return [
-                { name: 'binary', isCurrent: true, value: 'binary' },
-                { name: 'embedded', isCurrent: false, value: 'embedded' },
-                { name: 'standard', isCurrent: false, value: 'standard' },
-              ]
-            case 'stl':
-              return [
-                { name: 'binary', isCurrent: true, value: 'binary' },
-                { name: 'ascii', isCurrent: false, value: 'ascii' },
-              ]
-            case 'ply':
-              return [
-                { name: 'ascii', isCurrent: true, value: 'ascii' },
-                {
-                  name: 'binary_big_endian',
-                  isCurrent: false,
-                  value: 'binary_big_endian',
-                },
-                {
-                  name: 'binary_little_endian',
-                  isCurrent: false,
-                  value: 'binary_little_endian',
-                },
-              ]
-            case undefined:
-            case 'step':
-            case 'obj':
-            case 'fbx':
-            case 'iges':
-            case 'rhino':
-            default:
-              return []
-          }
-        },
-      },
+      gltfStorage: exportStorageOptions('gltf', 'binary', [
+        'binary',
+        'embedded',
+        'standard',
+      ]),
+      stlStorage: exportStorageOptions('stl', 'binary', ['binary', 'ascii']),
+      plyStorage: exportStorageOptions('ply', 'ascii', [
+        'ascii',
+        'binary_big_endian',
+        'binary_little_endian',
+      ]),
       schema: {
         inputType: 'options',
         displayName: 'Schema',

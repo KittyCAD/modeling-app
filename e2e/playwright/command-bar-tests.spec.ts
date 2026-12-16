@@ -494,7 +494,7 @@ export exported = 2`,
     }
   )
 
-  test('Command bar steps back through optional and required Export arguments', async ({
+  test('Export opens a dialog with options for the selected format', async ({
     page,
     homePage,
     scene,
@@ -518,44 +518,20 @@ extrude001 = extrude(region001, length = 10mm)`
     await cmdBar.cmdOptions
       .getByText('Export 3D model', { exact: true })
       .click()
-    await expect
-      .poll(() => cmdBar.getState())
-      .toMatchObject({ stage: 'arguments', currentArgKey: 'type' })
-    await cmdBar.selectOption({ name: 'STL', exact: true }).click()
-    await expect
-      .poll(() => cmdBar.getState())
-      .toMatchObject({ stage: 'review' })
+    const format = modelingDialog.options('Format')
+    const storage = modelingDialog.options('Storage')
+    await expect(format.locator('option:checked')).toHaveText('glTF')
+    await storage.selectOption({ label: 'embedded' })
+    await format.selectOption({ label: 'STL' })
+    await expect(storage.locator('option:checked')).toHaveText('binary')
+    await expect(modelingDialog.options('Scale')).toBeVisible()
+    await format.selectOption({ label: 'STEP' })
+    await expect(storage).toHaveCount(0)
+    await expect(modelingDialog.options('Schema')).toBeVisible()
+    await format.selectOption({ label: 'glTF' })
+    await expect(storage.locator('option:checked')).toHaveText('embedded')
+    await expect(modelingDialog.options('Scale')).toHaveCount(0)
+    await modelingDialog.cancelButton.click()
     await expect(modelingDialog.locator).not.toBeAttached()
-    await page.keyboard.press('Meta+Backspace')
-    await expect
-      .poll(() => cmdBar.getState())
-      .toMatchObject({ stage: 'arguments', currentArgKey: 'Scale' })
-    await cmdBar.clearNonRequiredButton.click()
-    await expect
-      .poll(() => cmdBar.getState())
-      .toMatchObject({ stage: 'review' })
-    const review = await cmdBar.getState()
-    if (review.stage !== 'review') throw new Error('Expected Export review')
-
-    await cmdBar.clickOptionalArgument('scale')
-    await expect
-      .poll(() => cmdBar.getState())
-      .toMatchObject({
-        stage: 'arguments',
-        currentArgKey: 'Scale',
-      })
-    // Leave the optional argument unconfirmed, then traverse both kinds of fields.
-    for (const name of ['Up', 'storage', 'type']) {
-      await cmdBar.stepBackButton.click()
-      await expect
-        .poll(() => cmdBar.getState())
-        .toMatchObject({
-          stage: 'arguments',
-          currentArgKey: name,
-          headerArguments: review.headerArguments,
-        })
-    }
-    await cmdBar.stepBackButton.click()
-    await cmdBar.expectState({ stage: 'commandBarClosed' })
   })
 })

@@ -81,20 +81,22 @@ export const doExport = async (
     await expect(exportCommand).toBeVisible()
     await exportCommand.click()
   }
-  await expect(page.getByTestId('command-bar')).toBeVisible()
-
-  // Go through export via command bar
-  await page.getByRole('option', { name: output.type, exact: false }).click()
-  await page.locator('#arg-form').waitFor({ state: 'detached' })
+  const dialog = page.getByRole('region', { name: 'Export 3D model' })
+  const label =
+    output.type === 'gltf'
+      ? 'glTF'
+      : output.type === 'rhino'
+        ? '3DM'
+        : output.type.toUpperCase()
+  await dialog
+    .getByRole('combobox', { name: /^Format/ })
+    .selectOption({ label })
   if ('storage' in output) {
-    await page.getByTestId('arg-name-storage').waitFor({ timeout: 1000 })
-    await page.getByRole('button', { name: 'storage', exact: false }).click()
-    await page
-      .getByRole('option', { name: output.storage, exact: false })
-      .click()
-    await page.locator('#arg-form').waitFor({ state: 'detached' })
+    await dialog.getByRole('combobox', { name: /^Storage/ }).selectOption({
+      label: output.storage,
+    })
   }
-  await cmdBar.submit()
+  await dialog.getByRole('button', { name: 'Submit' }).click()
 
   await expect(page.getByText('Exported successfully')).toBeVisible()
 

@@ -1396,11 +1396,12 @@ it('uses the shared Render action and follows its remapped or unbound shortcut i
   }
 })
 
-it('closes the palette when the prepared export loses its Modeling owner', async () => {
+it('closes the export dialog when it loses its Modeling owner', async () => {
   const view = await openMachineTestView()
   try {
     const command = view.owner.modelExportActions.prepare('Export')
     assert(command)
+    expect(command.useModelingDialog).toBe(true)
     view.commandEnv.commands.send({ type: 'Open' })
     view.commandEnv.commands.send({ type: 'Select command', data: { command } })
     expect(
@@ -1443,8 +1444,16 @@ it('keeps model export available in a read-only project without enabling editing
       view.commandEnv.commands.actor.getSnapshot().context.selectedCommand
         ?.machineActor
     ).toBe(owner.actor)
-    command.onSubmit({ type: 'step', up: 'y', scale: 'mm' })
-    await vi.waitFor(() => expect(exported).toHaveBeenCalled())
+    view.commandEnv.commands.send({
+      type: 'Submit command from dialog',
+      data: { argumentsToSubmit: { type: 'gltf', gltfStorage: 'binary' } },
+    })
+    await vi.waitFor(() => {
+      expect(exported.mock.lastCall?.[0]).toMatchObject({
+        type: 'gltf',
+        storage: 'binary',
+      })
+    })
     owner.model.updateCodeEditor('disallowed edit')
     expect(view.view.editor.contents.peek()).toContain('answer = 42')
   } finally {
