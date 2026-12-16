@@ -39,6 +39,7 @@ kittycad-modeling-cmds = { version = "0.2.267", features = [
   "websocket",
 ] }
 lazy_static = "1.5.0"
+libm = "0.2.16"
 logos = "0.16.1"
 miette = "7.6.0"
 proptest = "1"

@@ -78,6 +78,7 @@ import {
   LocalRenderer,
   assignFaceUuids,
 } from '@src/clientSideScene/localRenderer/LocalRenderer'
+import { getSketchLineColor } from '@src/clientSideScene/localRenderer/EdgeRenderer'
 import { PlaneRenderer } from '@src/clientSideScene/localRenderer/PlaneRenderer'
 import { reportClientError } from '@src/lib/clientErrors'
 import { resetCameraPosition } from '@src/lib/resetCameraPosition'
@@ -245,6 +246,7 @@ function fixture(
     {
       theme: Themes.Light,
       enableSSAO: false,
+      viewportRendering: 'default',
       shouldHighlightEdges: false,
       fixedSizeGrid: true,
       backfaceColor: '#00D5FF',
@@ -1061,6 +1063,32 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
+  it('requests a preview after moving an existing body', async () => {
+    const worker = stubPreviewWorker()
+    const f = fixture()
+    try {
+      f.manager.isExecutingSignal.value = true
+      f.state.nextExecutionPreviewAt = 0
+      f.manager.engineCommandManager.sendCommand.mockResolvedValue(
+        nativeExportResponse()
+      )
+      await f.state.captureExecutionPreview({
+        type: 'modeling_cmd_req',
+        cmd_id: 'move',
+        cmd: {
+          type: 'set_object_transform',
+          object_id: 'body',
+          transforms: [
+            { translate: { property: { x: 5, y: 0, z: 0 }, set: true } },
+          ],
+        },
+      })
+      expect(worker.postMessage).toHaveBeenCalledOnce()
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
   it('preserves a useful preview when later meshes are empty until final GLB loads', async () => {
     const worker = stubPreviewWorker()
     const f = fixture()
@@ -1150,6 +1178,28 @@ describe('local GLB loading', () => {
     expect(f.state.executionPreviewModel).toBeNull()
     expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
     f.renderer.dispose()
+  })
+
+  it('ignores a late final preview while the installed GLB is framing', async () => {
+    const worker = stubPreviewWorker()
+    const f = fixture()
+    const framing = Promise.withResolvers<undefined>()
+    const native = Promise.withResolvers<unknown[]>()
+    vi.mocked(resetCameraPosition).mockReturnValueOnce(framing.promise)
+    f.manager.engineCommandManager.sendCommand.mockReturnValue(native.promise)
+    try {
+      f.done()
+      await vi.waitFor(() => expect(resetCameraPosition).toHaveBeenCalledOnce())
+      expect(f.state.currentModel).not.toBeNull()
+      expect(f.renderer.isLoadedSceneCurrent()).toBe(false)
+      native.resolve(nativeExportResponse())
+      await native.promise
+      expect(worker.postMessage).not.toHaveBeenCalled()
+    } finally {
+      framing.resolve(undefined)
+      await f.renderer.modelLoadSettled
+      f.renderer.dispose()
+    }
   })
 
   it('keeps the native preview until final GLB replaces it and rejects late worker results', async () => {
@@ -1853,6 +1903,29 @@ describe('local GLB loading', () => {
     f.renderer.setEnableSSAO(false)
     expect(dispose).toHaveBeenCalledTimes(3)
     expect(f.state.ambientOcclusionPipeline).toBeNull()
+    f.renderer.dispose()
+  })
+
+  it('draws sketch lines in dark-theme colours on the black Retro CAD and Phosphor background', () => {
+    const f = fixture()
+    const setPlaneTheme = vi.spyOn(f.gpu.planeRenderer, 'setTheme')
+    for (const style of ['retrocad', 'phosphor'] as const) {
+      f.renderer.setViewportRendering(style)
+      expect(f.gpu.sketchLineRenderer.setColor).toHaveBeenLastCalledWith(
+        getSketchLineColor(Themes.Dark)
+      )
+      expect(setPlaneTheme).toHaveBeenLastCalledWith(Themes.Dark)
+      f.renderer.setTheme(Themes.Dark)
+      f.renderer.setTheme(Themes.Light)
+      expect(f.gpu.sketchLineRenderer.setColor).toHaveBeenLastCalledWith(
+        getSketchLineColor(Themes.Dark)
+      )
+      f.renderer.setViewportRendering('default')
+      expect(f.gpu.sketchLineRenderer.setColor).toHaveBeenLastCalledWith(
+        getSketchLineColor(Themes.Light)
+      )
+      expect(setPlaneTheme).toHaveBeenLastCalledWith(Themes.Light)
+    }
     f.renderer.dispose()
   })
 })

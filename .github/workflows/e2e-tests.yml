@@ -557,6 +557,11 @@ jobs:
           mkdir rust/kcl-wasm-lib/pkg
           cp prepared-wasm/kcl_wasm_lib* rust/kcl-wasm-lib/pkg
 
+      - uses: actions/download-artifact@v8
+        with:
+          name: prepared-preview-reader
+          path: public/preview-rhino
+
       # build:wasm generates these ignored ts-rs files in rust/kcl-lib/bindings.
       # Restore them here because StdLibCommands is imported as a runtime value.
       - name: Copy prepared ts-rs bindings
