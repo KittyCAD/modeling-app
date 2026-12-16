@@ -8,6 +8,7 @@ import {
   screen,
   within,
 } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { contribute, provide, Registry, slot } from 'plankton'
 import toast from 'react-hot-toast'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
@@ -122,6 +123,39 @@ it('shows a disabled composer above the widgets only on Homebase', async () => {
   await act(() => router.navigate('/home?workspace=home'))
   expect(screen.getByRole('region', { name: 'Libraries' })).toBeVisible()
   expect(composer).not.toBeInTheDocument()
+})
+
+it('switches between Homebase previews and keeps sample chats local', async () => {
+  const user = userEvent.setup()
+  const { router } = await setup()
+  const choose = async (from: string, to: string) => {
+    const area = within(screen.getByRole('region', { name: from }))
+    await user.click(area.getByRole('button', { name: 'Show area types' }))
+    await user.click(screen.getByRole('option', { name: to }))
+  }
+  await choose('Zookeeper Home', 'Zookeeper Chat')
+  const history = within(
+    await screen.findByRole('complementary', { name: 'Recent Chats' })
+  )
+  expect(history.getAllByRole('button')).toHaveLength(6)
+  expect(screen.getByRole('heading', { name: 'Bracket' })).toBeVisible()
+  expect(screen.getByPlaceholderText('Ask about this model...')).toBeDisabled()
+  await user.click(history.getByRole('button', { name: /Hinge/ }))
+  expect(screen.getByRole('heading', { name: 'Hinge' })).toBeVisible()
+  expect(screen.getByText(/Each leaf has two/)).toBeVisible()
+  expect(screen.getByText('Viewer')).toBeVisible()
+  click('Toggle viewer')
+  expect(screen.queryByText('Viewer')).toBeNull()
+  click('Toggle recent chats')
+  expect(
+    screen.queryByRole('complementary', { name: 'Recent Chats' })
+  ).toBeNull()
+  await choose('Zookeeper Chat', 'Zookeeper Home')
+  expect(
+    await screen.findByPlaceholderText('What would you like to design?')
+  ).toBeVisible()
+  expect(screen.getByRole('button', { name: 'New Design' })).toBeVisible()
+  expect(router.state.location.search).toBe('?workspace=homebase')
 })
 
 it('offers a starting action in all four Areas and keeps Homebase open in its own Tab', async () => {
