@@ -173,6 +173,7 @@ function emptyStartupSelection(frames: Session) {
     const type = message.cmd?.type ?? message.type
     switch (type) {
       case 'headers':
+      case 'ping':
         break
       case 'begin_execution':
         if (opened) {
@@ -304,6 +305,10 @@ export function replaySession(
   let nextBatch = batches.next().value
   boundary = 0
   let index = 0
+  // Older recordings omit the initial ping and pong along with heartbeats.
+  let awaitingFirstPong = frames.some(
+    (frame) => frame.from === 'client' && payloadType(frame) === 'ping'
+  )
 
   function mapResponseId(value: string): string {
     if (!ids.has(value) && uuid.test(value)) {
@@ -386,6 +391,9 @@ export function replaySession(
   }
 
   function sendFrame(frame: Frame) {
+    if (awaitingFirstPong && payloadType(frame) === 'pong') {
+      awaitingFirstPong = false
+    }
     const value = replace(unpack(frame))
     send(frame.binary ? Buffer.from(encode(value)) : JSON.stringify(value))
   }
@@ -404,7 +412,7 @@ export function replaySession(
         send(previewUnavailable(previewId))
         return
       }
-      if (payloadType(frame) === 'ping') {
+      if (!awaitingFirstPong && payloadType(frame) === 'ping') {
         send(JSON.stringify({ success: true, resp: { type: 'pong' } }))
         return
       }
@@ -559,6 +567,8 @@ export async function installEngineCassette(page: Page, info: TestInfo) {
     const frames: Session = []
     sessions.push(frames)
     const server = socket.connectToServer()
+    let recordedHandshakePing = false
+    let recordedHandshakePong = false
     socket.onMessage((data) => {
       const frame = pack('client', data)
       const previewId = previewRequestId(frame)
@@ -568,12 +578,19 @@ export async function installEngineCassette(page: Page, info: TestInfo) {
       }
       if (payloadType(frame) !== 'ping') {
         frames.push(frame)
+      } else if (!recordedHandshakePing) {
+        recordedHandshakePing = true
+        frames.push(frame)
       }
       server.send(data)
     })
     server.onMessage((data) => {
       const frame = pack('engine', data)
       if (payloadType(frame) !== 'pong') {
+        frames.push(frame)
+      } else if (!recordedHandshakePong) {
+        // This pong establishes a WebSocket-only engine connection.
+        recordedHandshakePong = true
         frames.push(frame)
       }
       socket.send(data)

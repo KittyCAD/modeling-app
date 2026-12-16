@@ -99,15 +99,25 @@ it('keeps preview exports out of recording and replay without consuming modeling
     cmd: { type: 'end_execution' },
   })
   const reply = frame('engine', { success: true, request_id: b })
+  const ping = frame('client', { type: 'ping' })
+  const pong = frame('engine', { success: true, resp: { type: 'pong' } })
   try {
     const finish = await installEngineCassette(page, info)
     routeWebSocket.mock.lastCall?.[1](socket)
+    socket.onMessage.mock.lastCall?.[0](ping.wire)
+    server.onMessage.mock.lastCall?.[0](pong.wire)
     socket.onMessage.mock.lastCall?.[0](preview.wire)
     socket.onMessage.mock.lastCall?.[0](model.wire)
     server.onMessage.mock.lastCall?.[0](reply.wire)
+    socket.onMessage.mock.lastCall?.[0](ping.wire)
+    server.onMessage.mock.lastCall?.[0](pong.wire)
     await finish?.(true)
-    expect(server.send.mock.calls).toEqual([[model.wire]])
-    const previewReply = JSON.parse(socket.send.mock.calls[0][0])
+    expect(server.send.mock.calls).toEqual([
+      [ping.wire],
+      [model.wire],
+      [ping.wire],
+    ])
+    const previewReply = JSON.parse(socket.send.mock.calls[1][0])
     expect(previewReply).toMatchObject({
       success: false,
       request_id: a,
@@ -117,12 +127,14 @@ it('keeps preview exports out of recording and replay without consuming modeling
     const [filename] = await readdir(directory)
     const path = join(directory, filename)
     const [recorded] = JSON.parse(await readFile(path, 'utf8'))
-    expect(recorded).toEqual([model, reply])
+    expect(recorded).toEqual([ping, pong, model, reply])
     const send = vi.fn()
     const replay = replaySession(recorded, send)
+    replay.receive(ping)
     replay.receive(model)
     replay.receive(preview)
     expect(send.mock.calls).toEqual([
+      [pong.wire],
       [reply.wire],
       [JSON.stringify(previewReply)],
     ])
@@ -137,6 +149,27 @@ it('keeps preview exports out of recording and replay without consuming modeling
     vi.unstubAllEnvs()
     await rm(directory, { recursive: true })
   }
+})
+
+it('replays the recorded handshake before synthesizing heartbeat replies', () => {
+  const ping = frame('client', { type: 'ping' })
+  const sessionData = frame('engine', {
+    success: true,
+    resp: { type: 'modeling_session_data' },
+  })
+  const pong = frame('engine', { success: true, resp: { type: 'pong' } })
+  const send = vi.fn()
+  const replay = replaySession([ping, sessionData, pong], send)
+
+  expect(send).not.toHaveBeenCalled()
+  replay.receive(ping)
+  expect(send.mock.calls).toEqual([[sessionData.wire], [pong.wire]])
+  expect(replay.complete()).toBe(true)
+
+  replay.receive(ping)
+  expect(send.mock.lastCall).toEqual([pong.wire])
+  expect(send).toHaveBeenCalledTimes(3)
+  expect(replay.complete()).toBe(true)
 })
 
 it('skips verification for a tagged test with no fresh recording on the shard', async () => {
