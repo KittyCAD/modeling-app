@@ -6,7 +6,6 @@ export {
   getEntityRefId,
   entityReferenceKey,
 } from '@src/lib/kcl/scene/entityReference'
-import type { ToolTip } from '@src/lang/toolTips'
 import type { Block } from '@rust/kcl-lib/bindings/Block'
 import type { ElseIf } from '@rust/kcl-lib/bindings/ElseIf'
 import type { FunctionExpression } from '@rust/kcl-lib/bindings/FunctionExpression'
@@ -34,6 +33,7 @@ import {
   getSweepEdgeCodeRef,
   getSweepFromSuspectedSweepSurface,
 } from '@src/lang/std/artifactGraph'
+import { isTaggableSketchSegment } from '@src/lang/std/sketchSegmentFunctions'
 import { findKwArg, isSketchBlock } from '@src/lang/util'
 import type {
   ArrayExpression,
@@ -2468,33 +2468,8 @@ export function getEdgeCutMeta(
   }
 }
 
-const SKETCH_SEGMENT_CALL_NAMES: ReadonlySet<string> = new Set<
-  ToolTip | 'close'
->([
-  'arc',
-  'arcTo',
-  'line',
-  'lineTo',
-  'circleThreePoint',
-  'circle',
-  'xLine',
-  'yLine',
-  'xLineTo',
-  'yLineTo',
-  'angledLine',
-  'angledLineOfXLength',
-  'angledLineOfYLength',
-  'angledLineThatIntersects',
-  'angledLineToX',
-  'angledLineToY',
-  'tangentialArc',
-  'tangentialArcTo',
-  'startProfile',
-  'close',
-])
-
 export function isSketchSegmentCallName(name: string): boolean {
-  return SKETCH_SEGMENT_CALL_NAMES.has(name)
+  return isTaggableSketchSegment(name) || name === 'close'
 }
 
 export function getSketchSegmentName(
