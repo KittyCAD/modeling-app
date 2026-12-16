@@ -694,10 +694,12 @@ impl From<&str> for TessellationError {
     }
 }
 
-#[cfg(any(test, target_arch = "wasm32"))]
 const MAX_SCENE_TRIANGLES: usize = 200_000;
 
-#[cfg(any(test, target_arch = "wasm32"))]
+#[cfg_attr(
+    not(any(test, target_arch = "wasm32")),
+    expect(dead_code, reason = "Only the Wasm adapter and unit tests call the tessellator")
+)]
 fn tessellate_body(
     snapshot: &Snapshot,
     refinement: u32,
@@ -760,10 +762,6 @@ fn triangulate_trim(points: &[Uv], holes: Vec<usize>) -> Result<std::rc::Rc<[usi
 
 /// Triangulate UV trim polygons and sample their surface in double precision.
 /// Curved patches choose a bounded subdivision level from estimated chord error.
-#[cfg_attr(
-    not(any(test, target_arch = "wasm32")),
-    expect(dead_code, reason = "Only the Wasm adapter and unit tests call the tessellator")
-)]
 fn tessellate_limited(
     snapshot: &Snapshot,
     refinement: u32,
