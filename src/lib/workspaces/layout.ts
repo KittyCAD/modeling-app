@@ -99,6 +99,7 @@ const document = Schema.Union(
   Schema.Struct({
     ...metadata,
     version: Schema.Literal(4),
+    removedComposer: Schema.optional(Schema.Boolean),
     root: layoutSchema,
     statusBar: statusSchema,
   }),
@@ -233,6 +234,7 @@ export function createArrangement(
   const key =
     'zds.workspace.' +
     (namespace ? JSON.stringify([namespace, workspace.id]) : workspace.id)
+  let removedComposer = false
   let layout = structuredClone(workspace.layout)
   let statusBar = workspace.statusBar ?? emptyStatus
   const bindings = () => (typeof areas === 'function' ? areas() : areas)
@@ -251,7 +253,10 @@ export function createArrangement(
         validLayout(candidate, workspace.defaultScope)
       ) {
         layout = candidate
-        if (parsed.version === 4) statusBar = parsed.statusBar
+        if (parsed.version === 4) {
+          statusBar = parsed.statusBar
+          removedComposer = !!parsed.removedComposer
+        }
       } else writable = false
     } else if (legacy) layout = migrateV1(layout, migrateV6(legacy)) ?? layout
   } catch {
@@ -293,6 +298,12 @@ export function createArrangement(
       : 'This saved layout could not be read. Edits will stay in this Tab.'
   )
   function apply(next: Snapshot) {
+    if (!draft.peek()) {
+      const previous = leaves(current.peek().root)
+      if (leaves(next.root).some((a) => a.areaId === 'ttc'))
+        removedComposer = false
+      else if (previous.some((a) => a.areaId === 'ttc')) removedComposer = true
+    }
     current.value = next
     if (draft.peek() || !writable || !storage) return
     const available = bindings()
@@ -306,6 +317,7 @@ export function createArrangement(
         key,
         JSON.stringify({
           version: 4,
+          removedComposer: removedComposer || undefined,
           workspace: workspace.id,
           defaultVersion: workspace.defaultVersion,
           ...next,
@@ -340,6 +352,7 @@ export function createArrangement(
   }
   return {
     definition: workspace,
+    composerWasRemoved: () => removedComposer,
     get: () => current.value.root,
     statusBar: computed(() => current.value.statusBar),
     setStatus(statusBar: StatusLayout) {
@@ -348,6 +361,9 @@ export function createArrangement(
         statusBar: pruneStatus(statusBar, current.peek().root),
       })
     },
+    statusChoices: signal<
+      readonly { placement: StatusPlacement; label: string }[]
+    >([]),
     statusTarget: signal<{ element: HTMLElement; layout: StatusLayout }>(),
     dropPreview,
     reveal,

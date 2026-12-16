@@ -3,13 +3,18 @@ import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import { modeling, area, withFiles } from '@src/lib/workspaces/presets'
 import {
   createArrangement,
+  leaves,
   revealArea,
   type Layout,
 } from '@src/lib/workspaces/layout'
 import type { useWorkspace } from '@src/lib/workspaces/useWorkspace'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import {
+  isDictating,
+  discardDictation,
+} from '@src/lib/zookeeper/components/ComposerDictation'
+import { useLayoutEffect, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   EditorsService,
   EditorAreaGroup,
@@ -103,6 +108,35 @@ export function ProjectLayout({
     (active && !available.some((a) => a.id === 'kcl.modeling')
       ? withFiles(area('code', 'file', 'editors.code'))
       : fallback)
+  const hasComposer = areas.some(
+    (area) => area.id === 'ttc' && area.scope === 'project'
+  )
+  useLayoutEffect(() => {
+    if (!arrangement || !hasComposer || arrangement.arranging.peek()) return
+    const root = arrangement.get()
+    const listening = isDictating()
+    if (leaves(root).some((item) => item.areaId === 'ttc')) {
+      if (listening) arrangement.set(revealArea(root, 'ttc'))
+      return
+    }
+    const collapsed = !listening && arrangement.composerWasRemoved()
+    arrangement.set({
+      kind: 'split',
+      id: crypto.randomUUID(),
+      direction: 'horizontal',
+      sizes: [70, 30],
+      children: [root, area(crypto.randomUUID(), 'project', 'ttc', collapsed)],
+    })
+  }, [arrangement, hasComposer])
+  useEffect(() => {
+    if (!arrangement || arrangement.arranging.value) return
+    if (
+      !leaves(arrangement.get()).some(
+        (item) => item.areaId === 'ttc' && !item.collapsed
+      )
+    )
+      discardDictation()
+  }, [layout, arrangement, arrangement?.arranging.value])
   const update = (next: Layout) => {
     if (arrangement) {
       arrangement.set(next)

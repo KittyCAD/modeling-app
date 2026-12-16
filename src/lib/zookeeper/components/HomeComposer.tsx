@@ -1,4 +1,10 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { Socket } from '@src/lib/socket'
+import { withZookeeperWebSocketURL } from '@src/lib/withBaseURL'
+import { decodeZookeeperSocketMessage } from '@src/lib/zookeeper/replayProtocol'
+import { parseMlCopilotModesResult } from '@src/lib/zookeeper/zookeeperManagerMachine'
+import { createProjectLibraryArgument } from '@src/lib/homeProjects/commands'
+import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { Logo } from '@src/components/Logo'
 import { useApp } from '@src/lib/boot'
@@ -35,16 +41,124 @@ export function HomeComposer() {
     [launcher]
   )
 
-  async function start(text: string, _mode: unknown, attachments: File[]) {
+  const [modes, setModes] =
+    useState<ReturnType<typeof parseMlCopilotModesResult>>(null)
+  const token = app.auth.token.value
+  useEffect(() => {
+    setModes(null)
+    if (!signedIn || !token) return
+    const abort = new AbortController()
+    let socket: WebSocket | undefined
+    const timeout = setTimeout(() => {
+      abort.abort()
+      socket?.close()
+    }, 10000)
+    void Socket(WebSocket, withZookeeperWebSocketURL(), token, abort.signal)
+      .then((ws) => {
+        if (abort.signal.aborted) {
+          ws.close()
+          return
+        }
+        socket = ws
+        ws.binaryType = 'arraybuffer'
+        ws.onmessage = (event) => {
+          if (abort.signal.aborted) return
+          try {
+            const message: unknown =
+              typeof event.data === 'string'
+                ? JSON.parse(event.data)
+                : decodeZookeeperSocketMessage(new Uint8Array(event.data))
+            const result = parseMlCopilotModesResult(message)
+            if (result) {
+              setModes(result)
+              ws.close()
+              clearTimeout(timeout)
+            }
+          } catch {
+            ws.close()
+          }
+        }
+        ws.send(JSON.stringify({ type: 'list_modes' }))
+      })
+      .catch(() => {
+        /* Project setup retries mode discovery. */
+      })
+    return () => {
+      clearTimeout(timeout)
+      abort.abort()
+      socket?.close()
+    }
+  }, [signedIn, token])
+
+  async function start(
+    text: string,
+    mode: string | undefined,
+    attachments: File[],
+    libraryId?: string
+  ): Promise<boolean> {
     if (creating.current || !app.auth.isLoggedIn.peek()) return false
-    const target = app.getCreateProjectLibraryTargets()[0]
+    const targets = app.getCreateProjectLibraryTargets()
+    const router = app.registry.required(routerService)
+    const from = router.location.peek()
+    if (!libraryId && targets.length > 1) {
+      const current = app.currentProjectLibraryIdSignal.peek()
+      const initial =
+        targets.find((t) => t.library.id === current) ?? targets[0]
+      const library = createProjectLibraryArgument(
+        () =>
+          targets.map(({ library }) => ({
+            name: library.commandLabel ?? library.title,
+            value: library.id,
+            isCurrent: library.id === initial.library.id,
+          })),
+        () => initial.library.id
+      )
+      return new Promise((resolve) => {
+        const commands = app.commands
+        commands.send({ type: 'Open' })
+        let submitted = false
+        const subscription = commands.actor.subscribe((snapshot) => {
+          if (snapshot.matches('Closed')) {
+            subscription.unsubscribe()
+            if (!submitted) resolve(false)
+          }
+        })
+        commands.send({
+          type: 'Select command',
+          data: {
+            command: {
+              name: 'Create project',
+              groupId: 'projects',
+              scopes: GLOBAL_COMMAND_SCOPES,
+              needsReview: false,
+              args: {
+                libraryId: { ...library, prepopulate: false, required: true },
+              },
+              onSubmit(record) {
+                submitted = true
+                if (
+                  router.location.peek() !== from ||
+                  app.auth.token.peek() !== token ||
+                  typeof record?.libraryId !== 'string'
+                ) {
+                  resolve(false)
+                  return
+                }
+                resolve(start(text, mode, attachments, record.libraryId))
+              },
+            },
+          },
+        })
+      })
+    }
+    const target = libraryId
+      ? targets.find((t) => t.library.id === libraryId)
+      : targets[0]
     if (!target) {
       setError('Add a writable project library before starting a design.')
       return false
     }
 
-    const router = app.registry.required(routerService)
-    const from = router.location.peek()
     const handoff = app.registry.required(homeComposerPrompts)
     creating.current = true
     setBusy(true)
@@ -78,7 +192,11 @@ export function HomeComposer() {
         setError('Could not create the project. Your prompt is still here.')
         return false
       }
-      if (router.location.peek() !== from || !app.auth.isLoggedIn.peek()) {
+      if (
+        router.location.peek() !== from ||
+        app.auth.token.peek() !== token ||
+        !app.auth.isLoggedIn.peek()
+      ) {
         return false
       }
       const ref =
@@ -86,7 +204,7 @@ export function HomeComposer() {
         project.cloudProjectId
           ? { kind: 'cloud' as const, id: project.cloudProjectId }
           : { kind: 'local' as const, path: project.path }
-      discard = handoff.store(project.path, { text, attachments })
+      discard = handoff.store(project.path, { text, mode, attachments })
       await router.navigate(
         projectWorkspaceHref({
           scope: 'file',
@@ -120,6 +238,11 @@ export function HomeComposer() {
           contexts={[]}
           needsReconnect={false}
           onProcess={start}
+          modeOptions={modes?.modeOptions}
+          initialMlCopilotMode={
+            app.settings.current.value.app.zookeeperMode.user ??
+            modes?.defaultMode
+          }
           onCancel={() => {}}
           hasPromptCompleted
           hasAlreadySentPrompts={false}

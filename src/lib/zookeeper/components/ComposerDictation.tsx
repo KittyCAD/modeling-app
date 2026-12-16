@@ -1,3 +1,6 @@
+import { signal } from '@preact/signals-core'
+import { useSignals } from '@preact/signals-react/runtime'
+import { isDesktop } from '@src/lib/isDesktop'
 import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
@@ -11,11 +14,12 @@ interface RecognizedSpeech {
 
 interface Recognition {
   continuous: boolean
+  interimResults: boolean
   lang: string
   onresult: ((event: RecognizedSpeech) => void) | null
   onerror: ((event: { error: string }) => void) | null
   onend: (() => void) | null
-  start(track: MediaStreamTrack): void
+  start(): void
   stop(): void
   abort(): void
 }
@@ -62,156 +66,192 @@ function drawWaveform(canvas: HTMLCanvasElement, analyser: AnalyserNode) {
   return () => cancelAnimationFrame(frame)
 }
 
-type Session = { stop(): void; dispose(): void }
+type Phase = 'idle' | 'starting' | 'listening' | 'finishing'
+type Session = {
+  owner: object
+  phase: Phase
+  analyser?: AnalyserNode
+  stop(): Promise<boolean>
+  dispose(clear: boolean): void
+}
+const current = signal<Session | undefined>()
+export function isDictating() {
+  return !!current.peek()
+}
+export function discardDictation() {
+  current.peek()?.dispose(true)
+}
+export function finishDictation(owner: object) {
+  const session = current.peek()
+  if (session?.owner === owner) return session.stop()
+}
+
+function start(
+  owner: object,
+  update: (text: string, final: boolean) => void,
+  clear: () => void,
+  problem: (text: string) => void
+) {
+  current.peek()?.dispose(true)
+  const abort = new AbortController()
+  const done = Promise.withResolvers<boolean>()
+  let audio: AudioContext | undefined
+  let stream: MediaStream | undefined
+  let stopRecognition: (() => void) | undefined
+  let recognizer: Recognition | undefined
+  let timeout: ReturnType<typeof setTimeout> | undefined
+  const session: Session = {
+    owner,
+    phase: 'starting',
+    stop() {
+      if (current.peek()?.phase === 'finishing') return done.promise
+      if (!stopRecognition) {
+        end()
+        return done.promise
+      }
+      change('finishing')
+      timeout = setTimeout(
+        () => end('Could not finish dictation. Check your draft.'),
+        10000
+      )
+      try {
+        stopRecognition()
+      } catch {
+        end('Could not finish dictation. Check your draft.')
+      }
+      return done.promise
+    },
+    dispose(discard) {
+      if (abort.signal.aborted) return
+      if (discard) clear()
+      end('', false)
+      recognizer?.abort()
+    },
+  }
+  function change(phase: Phase, analyser?: AnalyserNode) {
+    current.value = { ...session, phase, analyser }
+  }
+  function end(message = '', success = true) {
+    if (abort.signal.aborted) return
+    abort.abort()
+    clearTimeout(timeout)
+    if (recognizer)
+      recognizer.onresult = recognizer.onerror = recognizer.onend = null
+    stream?.getTracks().forEach((track) => track.stop())
+    void audio?.close().catch(() => {})
+    current.value = undefined
+    if (message) problem(message)
+    done.resolve(success && !message)
+  }
+  change('starting')
+  async function listen() {
+    audio = new AudioContext()
+    const captured = await navigator.mediaDevices.getUserMedia({ audio: true })
+    if (abort.signal.aborted) {
+      captured.getTracks().forEach((track) => track.stop())
+      return
+    }
+    stream = captured
+    const analyser = audio.createAnalyser()
+    const source = audio.createMediaStreamSource(stream)
+    source.connect(analyser)
+    void audio.resume().catch(() => {})
+    if (isDesktop()) {
+      const { localSpeech } = await import(
+        '@src/lib/zookeeper/components/localSpeech'
+      )
+      if (abort.signal.aborted) return
+      stopRecognition = await localSpeech(
+        audio,
+        source,
+        abort.signal,
+        update,
+        end
+      )
+    } else {
+      const Recognizer = recognitionConstructor()
+      if (!Recognizer) {
+        end('Speech recognition is unavailable.')
+        return
+      }
+      const speech = new Recognizer()
+      recognizer = speech
+      speech.lang = navigator.language
+      speech.continuous = true
+      speech.interimResults = true
+      speech.onresult = ({ resultIndex, results }) => {
+        if (abort.signal.aborted) return
+        const partial = []
+        for (let i = resultIndex; i < results.length; i++) {
+          const text = results[i][0].transcript.trim()
+          if (results[i].isFinal) update(text, true)
+          else partial.push(text)
+        }
+        if (partial.length) update(partial.join(' '), false)
+      }
+      speech.onend = () => end()
+      speech.onerror = ({ error }) =>
+        end(
+          error === 'not-allowed' || error === 'audio-capture'
+            ? 'Allow microphone access to dictate.'
+            : 'Speech recognition is unavailable. Try again or type your prompt.'
+        )
+      stopRecognition = () => speech.stop()
+      speech.start()
+    }
+    if (!abort.signal.aborted) change('listening', analyser)
+  }
+  void listen().catch(() =>
+    end('Could not start dictation. Check microphone access and try again.')
+  )
+}
 
 export function ComposerDictation({
   beforeMicrophone,
   disabled,
   onTranscript,
   onActiveChange,
+  owner,
+  persistent = false,
+  onDiscard,
+  onStart,
 }: {
   beforeMicrophone?: ReactNode
   disabled: boolean
-  onTranscript: (text: string) => void
+  onTranscript: (text: string, final: boolean) => void
   onActiveChange: (active: boolean) => void
+  owner?: object
+  persistent?: boolean
+  onDiscard?: () => void
+  onStart?: () => void
 }) {
-  const session = useRef<Session>(undefined)
+  useSignals()
+  const fallback = useRef({})
+  const identity = owner ?? fallback.current
   const canvas = useRef<HTMLCanvasElement>(null)
-  const transcript = useRef(onTranscript)
-  useEffect(() => {
-    transcript.current = onTranscript
-  }, [onTranscript])
-  const [phase, setPhase] = useState<
-    'idle' | 'starting' | 'listening' | 'finishing'
-  >('idle')
   const [problem, setProblem] = useState('')
+  const session = current.value?.owner === identity ? current.value : undefined
+  const phase = session?.phase ?? 'idle'
   const supported =
-    !!recognitionConstructor() &&
-    !!navigator.mediaDevices &&
+    (isDesktop() || !!recognitionConstructor()) &&
+    !!navigator.mediaDevices?.getUserMedia &&
     !!window.AudioContext
-
-  useEffect(() => () => session.current?.dispose(), [])
   useEffect(() => {
-    if (!disabled || !session.current) return
-    session.current.dispose()
-    setPhase('idle')
-  }, [disabled])
+    if (session?.analyser && canvas.current)
+      return drawWaveform(canvas.current, session.analyser)
+  }, [session])
+  useEffect(
+    () => () => {
+      if (!persistent && current.peek()?.owner === identity)
+        current.peek()?.dispose(false)
+    },
+    [identity, persistent]
+  )
   useEffect(() => {
     onActiveChange(phase !== 'idle')
   }, [phase, onActiveChange])
-
-  async function start() {
-    const Recognizer = recognitionConstructor()
-    if (!Recognizer || !supported || session.current) return
-
-    setProblem('')
-    setPhase('starting')
-    let recognizer: Recognition
-    let audio: AudioContext
-    try {
-      recognizer = new Recognizer()
-      audio = new AudioContext()
-    } catch {
-      setPhase('idle')
-      setProblem('Could not start dictation. Try again.')
-      return
-    }
-    let stream: MediaStream | undefined
-    let stopWaveform: (() => void) | undefined
-    let started = false
-    let finished = false
-    let finishTimeout: ReturnType<typeof setTimeout> | undefined
-    const release = () => {
-      if (finished) return
-      finished = true
-      clearTimeout(finishTimeout)
-      session.current = undefined
-      recognizer.onresult = recognizer.onerror = recognizer.onend = null
-      stopWaveform?.()
-      stream?.getTracks().forEach((track) => track.stop())
-      void audio.close().catch(() => {})
-    }
-    function end(message = '') {
-      if (session.current !== current) return
-      release()
-      setPhase('idle')
-      setProblem(message)
-    }
-    const current: Session = {
-      stop() {
-        if (!started) {
-          end()
-          return
-        }
-        setPhase('finishing')
-        finishTimeout = setTimeout(() => {
-          current.dispose()
-          setPhase('idle')
-        }, 4000)
-        try {
-          recognizer.stop()
-        } catch {
-          end('Could not finish dictation. Try again.')
-        }
-      },
-      dispose() {
-        release()
-        if (started) recognizer.abort()
-      },
-    }
-    session.current = current
-    recognizer.lang = navigator.language
-    recognizer.continuous = true
-    recognizer.onresult = ({ resultIndex, results }) => {
-      if (session.current !== current) return
-      const words = []
-      for (let index = resultIndex; index < results.length; index++) {
-        if (results[index].isFinal)
-          words.push(results[index][0].transcript.trim())
-      }
-      const text = words.filter(Boolean).join(' ')
-      if (text) transcript.current(text)
-    }
-    recognizer.onend = () => end()
-    recognizer.onerror = ({ error }) =>
-      end(
-        error === 'no-speech'
-          ? 'No speech detected. Try again.'
-          : error === 'not-allowed' || error === 'audio-capture'
-            ? 'Allow microphone access to dictate.'
-            : 'Speech recognition is unavailable. Try again or type your prompt.'
-      )
-
-    try {
-      const captured = await navigator.mediaDevices.getUserMedia({
-        audio: true,
-      })
-      if (session.current !== current) {
-        captured.getTracks().forEach((track) => track.stop())
-        return
-      }
-      stream = captured
-      const track = stream.getAudioTracks()[0]
-      if (!track || !canvas.current) {
-        end('No microphone is available.')
-        return
-      }
-      const analyser = audio.createAnalyser()
-      audio.createMediaStreamSource(stream).connect(analyser)
-      stopWaveform = drawWaveform(canvas.current, analyser)
-      void audio.resume().catch(() => {})
-      started = true
-      recognizer.start(track)
-      if (session.current === current) setPhase('listening')
-    } catch (error) {
-      end(
-        error instanceof DOMException && error.name === 'NotAllowedError'
-          ? 'Allow microphone access to dictate.'
-          : 'Could not start dictation. Try again.'
-      )
-    }
-  }
-
+  if (!supported)
+    return <div className="flex min-w-0 justify-end">{beforeMicrophone}</div>
   const active = phase !== 'idle'
   return (
     <>
@@ -226,7 +266,7 @@ export function ComposerDictation({
         {beforeMicrophone}
         <button
           type="button"
-          disabled={disabled || !supported || phase === 'finishing'}
+          disabled={(!active && disabled) || phase === 'finishing'}
           aria-label={active ? 'Stop dictation' : 'Start dictation'}
           title={
             supported
@@ -237,8 +277,12 @@ export function ComposerDictation({
           }
           aria-pressed={active}
           onClick={() => {
-            if (session.current) session.current.stop()
-            else void start()
+            if (session) void session.stop()
+            else {
+              setProblem('')
+              onStart?.()
+              start(identity, onTranscript, onDiscard ?? (() => {}), setProblem)
+            }
           }}
           className="m-0 flex h-7 w-7 shrink-0 items-center justify-center rounded border-0 bg-default p-0 disabled:opacity-60"
         >
@@ -264,14 +308,20 @@ export function ComposerDictation({
       </div>
       <span
         role="status"
-        className={problem ? 'col-span-full text-xs text-2' : 'sr-only'}
+        className={
+          problem || phase === 'starting'
+            ? 'col-span-full text-xs text-2'
+            : 'sr-only'
+        }
       >
         {problem ||
-          (phase === 'listening'
-            ? 'Listening for dictation'
-            : phase === 'finishing'
-              ? 'Finishing dictation'
-              : '')}
+          (phase === 'starting'
+            ? 'Starting dictation…'
+            : phase === 'listening'
+              ? 'Listening for dictation'
+              : phase === 'finishing'
+                ? 'Finishing dictation'
+                : '')}
       </span>
     </>
   )

@@ -30,14 +30,15 @@ export const composerLauncher = factory({
   },
 })
 
+type HomePrompt = { text: string; mode?: string; attachments: File[] }
 export const homeComposerPrompts = service<{
-  store(path: string, prompt: { text: string; attachments: File[] }): () => void
-  take(path: string): { text: string; attachments: File[] } | undefined
+  store(path: string, prompt: HomePrompt): () => void
+  take(path: string): HomePrompt | undefined
 }>('zookeeper.home-composer-prompts')
 
 export const homeComposerHandoff = factory({
   create: () => {
-    const pending = new Map<string, { text: string; attachments: File[] }>()
+    const pending = new Map<string, HomePrompt>()
     return {
       items: [
         provide(homeComposerPrompts, {

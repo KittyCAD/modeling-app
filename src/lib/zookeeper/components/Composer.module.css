@@ -54,7 +54,7 @@
 
 .homeActions {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: fit-content(40%) minmax(0, 1fr) auto;
   align-items: center;
   gap: 2px;
 }
@@ -62,4 +62,23 @@
 .reasoningMenu {
   inset-inline-end: 0;
   inline-size: min(16rem, calc(100cqi - 1.5rem));
+}
+
+.homeActions > div:not(.homeReasoning) button {
+  width: 2rem;
+  height: 2rem;
+  border-radius: 0.375rem;
+}
+
+.homeActions > div:not(.homeReasoning) svg {
+  width: 1rem;
+  height: 1rem;
+}
+
+.homeReasoning {
+  min-inline-size: 0;
+}
+
+.homeReasoning .reasoningMenu {
+  inset-inline: 0 auto;
 }

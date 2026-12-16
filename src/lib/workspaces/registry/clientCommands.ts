@@ -3,7 +3,6 @@ import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contra
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import type { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import * as Schema from 'effect/Schema'
-import { batch } from '@preact/signals-core'
 import {
   createClientCommands,
   ClientCommandError,
@@ -20,7 +19,12 @@ import type { WorkspaceLibrary } from '@src/lib/workspaces/library'
 import { areaChoices, WorkspaceFileRule } from '@src/lib/workspaces/matching'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import { Scope } from '@src/lib/workspaces/scope'
-import { pruneStatus } from '@src/lib/workspaces/status'
+import {
+  placeStatus,
+  statusKey,
+  pruneStatus,
+  type StatusPlacement,
+} from '@src/lib/workspaces/status'
 
 type Context = {
   tab: { id: string; file?: string; scope: 'file' | 'project' }
@@ -99,11 +103,23 @@ const commands = [
     ['workspace_id']
   ),
   command(
-    'preview',
-    'Preview a Workspace layout',
-    'Open a reversible Arrange draft for the active Tab. The user chooses Submit or Cancel. ' +
+    'apply',
+    'Apply a Workspace layout',
+    'Move or resize Areas immediately. The user can revert with Workspace Undo. ' +
       layoutHelp,
     ['token', 'layout_json']
+  ),
+  command(
+    'pin',
+    'Pin status widget',
+    'Use the widget key from inspect and side start (left) or end (right). Applies immediately with Workspace Undo.',
+    ['token', 'widget', 'side']
+  ),
+  command(
+    'unpin',
+    'Unpin status widget',
+    'Remove a widget by its key from inspect. Applies immediately with Workspace Undo.',
+    ['token', 'widget']
   ),
   command(
     'create',
@@ -238,6 +254,28 @@ export function createWorkspaceCommands(deps: {
       const options = management.options
       const own = personal.find((w) => w.id === args.workspace_id)
       const selected = options.find((w) => w.id === args.workspace_id)
+      const widgets = new Map<
+        string,
+        { placement: StatusPlacement; label: string }
+      >()
+      for (const placement of [
+        ...statusBar.start,
+        ...statusBar.end,
+        ...statusBar.hidden.map((itemId) => ({
+          kind: 'item' as const,
+          itemId,
+        })),
+      ]) {
+        widgets.set(statusKey(placement), {
+          placement,
+          label:
+            placement.kind === 'item'
+              ? placement.itemId
+              : placement.companionId,
+        })
+      }
+      for (const choice of active.statusChoices.peek())
+        widgets.set(statusKey(choice.placement), choice)
       if (command_id === 'workspaces.inspect') {
         if (args.workspace_id && !own && !selected)
           return new ClientCommandError('Unknown Workspace.')
@@ -271,6 +309,11 @@ export function createWorkspaceCommands(deps: {
           scope: tab.scope,
           arranging: active.arranging.peek(),
           layout,
+          statusBar,
+          widgets: [...widgets].map(([widget, { label }]) => ({
+            widget,
+            label,
+          })),
           compatible: options.map(summary),
           personal: personal.map(summary),
           definition: own ?? selected,
@@ -295,6 +338,34 @@ export function createWorkspaceCommands(deps: {
         return new ClientCommandError(
           'Submit or cancel the existing Arrange draft first.'
         )
+      if (
+        command_id === 'workspaces.pin' ||
+        command_id === 'workspaces.unpin'
+      ) {
+        const choice = widgets.get(String(args.widget))
+        if (!choice)
+          return new ClientCommandError(
+            'Inspect again and choose a listed widget.'
+          )
+        const side = args.side
+        if (
+          command_id === 'workspaces.pin' &&
+          side !== 'start' &&
+          side !== 'end'
+        )
+          return new ClientCommandError('Choose start or end.')
+        active.setStatus(
+          placeStatus(
+            statusBar,
+            choice.placement,
+            side === 'start' || side === 'end' ? { side } : undefined
+          )
+        )
+        return {
+          statusBar: active.statusBar.peek(),
+          warning: active.problem.peek(),
+        }
+      }
       if (command_id === 'workspaces.select') {
         if (!selected)
           return new ClientCommandError('Choose a compatible Workspace.')
@@ -319,15 +390,9 @@ export function createWorkspaceCommands(deps: {
           ? readLayout(args.layout_json, context, scope)
           : undefined
       if (proposed instanceof ClientCommandError) return proposed
-      if (command_id === 'workspaces.preview' && proposed) {
-        batch(() => {
-          active.begin()
-          active.set(proposed)
-        })
-        return {
-          draft: true,
-          message: 'Review in Arrange and choose Submit or Cancel.',
-        }
+      if (command_id === 'workspaces.apply' && proposed) {
+        active.set(proposed)
+        return { applied: true, warning: active.problem.peek() }
       }
       if (command_id === 'workspaces.update' && !own)
         return new ClientCommandError('Only personal Workspaces can be edited.')

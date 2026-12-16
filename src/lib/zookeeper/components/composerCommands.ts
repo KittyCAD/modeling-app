@@ -16,7 +16,9 @@ export function matchComposerCommands(
       normalize
     )
     if (names.includes(query)) exact.push(command)
-    else if (names.some((name) => name.startsWith(query)))
+    else if (
+      names.some((name) => name.startsWith(query) || name.includes(' ' + query))
+    )
       completions.push(command)
   }
   return [...exact, ...completions].slice(0, 6)
