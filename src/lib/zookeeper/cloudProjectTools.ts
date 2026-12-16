@@ -1,3 +1,4 @@
+import type { MlToolResult } from '@kittycad/lib'
 import { isArray, isRecord } from '@src/lib/utils'
 
 export interface CloudProjectToolChange {
@@ -7,14 +8,29 @@ export interface CloudProjectToolChange {
   revision?: string
 }
 
-const mutations = new Set([
-  'cloud_project_saved',
-  'project_write_file',
-  'project_mkdir',
-  'project_rm',
-  'project_cp',
-  'project_mv',
-])
+type LegacyCloudProjectMutation =
+  | 'project_write_file'
+  | 'project_mkdir'
+  | 'project_rm'
+  | 'project_cp'
+  | 'project_mv'
+
+const mutationByToolType = new Map(
+  Object.entries({
+    cloud_project_saved: true,
+    edit_kcl_code: false,
+    mechanical_knowledge_base: false,
+    text_to_cad: false,
+    project_write_file: true,
+    project_mkdir: true,
+    project_rm: true,
+    project_cp: true,
+    project_mv: true,
+  } satisfies Record<
+    MlToolResult['type'] | LegacyCloudProjectMutation,
+    boolean
+  >)
+)
 
 function parseJson(text: string): unknown {
   try {
@@ -67,7 +83,7 @@ export function parseCloudProjectToolChange(
     typeof result.project_id !== 'string'
   )
     return
-  if (!mutations.has(result.type)) return
+  if (!mutationByToolType.get(result.type)) return
   const metadata = projectMetadata(result.output)
   if (typeof metadata?.id !== 'string' || !metadata.id) return
   if (result.project_id !== `cloud:${metadata.id}`) return
