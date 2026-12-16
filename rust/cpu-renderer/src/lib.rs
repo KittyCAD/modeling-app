@@ -13,6 +13,7 @@ use image::ImageFormat;
 use image::Rgba;
 use image::RgbaImage;
 use nalgebra::Point3;
+use nalgebra::Vector2;
 
 mod anchor;
 mod sampling;
@@ -155,24 +156,18 @@ impl LoadedGlb {
             .or_else(|| self.gltf.scenes().next())
             .ok_or_else(|| "exported GLB has no scene".to_string())?;
         let points = mesh_positions(scene, blob)?;
-        let view = ViewProjection::from_points(
-            self.edges
-                .edge_polylines
-                .iter()
-                .flatten()
-                .copied()
-                .chain(points)
-                .chain(self.anchors.iter().map(|anchor| anchor.world_location().cast::<f32>())),
+        ViewProjection::fit(
+            self.edges.edge_polylines.iter().flatten().copied().chain(points),
+            &self.anchors,
             size.x,
             size.y,
-        )?;
-        Ok(view.fit_anchors(&self.anchors))
+        )
     }
 
     fn render_image(&self, fitted: &FittedView) -> Result<RgbaImage, String> {
         let view = fitted.projection();
         let mut face_pass = render_faces(&self.gltf, view)?;
-        draw_silhouettes(&mut face_pass, view);
+        draw_silhouettes(&mut face_pass);
         draw_depth_tested_edges(&mut face_pass, &self.edges, view);
         fitted.draw_anchors(&mut face_pass.image);
         Ok(face_pass.image)
@@ -241,8 +236,17 @@ struct ViewProjection {
     right: Vec3,
     up: Vec3,
     scale: f32,
+    viewport: Viewport,
+}
+
+#[derive(Clone, Copy)]
+struct Viewport {
     width: u32,
     height: u32,
+    midpoint: Vector2<f32>,
+    axis_length: f32,
+    axis_width: f32,
+    axis_gap: f32,
 }
 
 #[derive(Clone, Copy)]
@@ -255,6 +259,7 @@ struct ScreenPoint {
 struct FacePass {
     image: RgbaImage,
     depth: Vec<f32>,
+    depth_tolerance: f32,
     silhouettes: Vec<[ScreenPoint; 2]>,
 }
 
@@ -280,7 +285,7 @@ struct MeshEdges {
 }
 
 impl MeshEdges {
-    fn add_triangle(&mut self, positions: [Vec3; 3], points: [ScreenPoint; 3]) {
+    fn add_triangle(&mut self, positions: [Vec3; 3], triangle: &ScreenTriangle) {
         if (positions[1] - positions[0])
             .cross(&(positions[2] - positions[0]))
             .norm_squared()
@@ -288,7 +293,7 @@ impl MeshEdges {
         {
             return;
         }
-        let area = triangle_area(points);
+        let ScreenTriangle { points, area } = *triangle;
         let facing = if area > f32::EPSILON {
             1
         } else if area < -f32::EPSILON {
@@ -296,8 +301,9 @@ impl MeshEdges {
         } else {
             4
         };
+        let keys = positions.map(position_key);
         for [a, b] in [[0, 1], [1, 2], [2, 0]] {
-            let mut key = [position_key(positions[a]), position_key(positions[b])];
+            let mut key = [keys[a], keys[b]];
             key.sort_unstable();
             let edge = self.edges.entry(key).or_insert(MeshEdge {
                 points: [points[a], points[b]],
@@ -318,18 +324,27 @@ impl MeshEdges {
     }
 }
 
-fn triangle_area([a, b, c]: [ScreenPoint; 3]) -> f32 {
-    (c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x)
+struct ScreenTriangle {
+    points: [ScreenPoint; 3],
+    area: f32,
 }
 
-fn draw_silhouettes(pass: &mut FacePass, view: ViewProjection) {
+impl From<[ScreenPoint; 3]> for ScreenTriangle {
+    fn from(points: [ScreenPoint; 3]) -> Self {
+        let [a, b, c] = points;
+        let area = (c.x - a.x) * (b.y - a.y) - (c.y - a.y) * (b.x - a.x);
+        Self { points, area }
+    }
+}
+
+fn draw_silhouettes(pass: &mut FacePass) {
     for &[start, end] in &pass.silhouettes {
         draw_depth_tested_line(
             &mut pass.image,
             &pass.depth,
             start,
             end,
-            3.0 / view.scale,
+            pass.depth_tolerance,
             LINE_WIDTH,
             SILHOUETTE_COLOR,
         );
@@ -337,7 +352,17 @@ fn draw_silhouettes(pass: &mut FacePass, view: ViewProjection) {
 }
 
 impl ViewProjection {
+    #[cfg(test)]
     fn from_points(points: impl IntoIterator<Item = Vec3>, width: u32, height: u32) -> Result<Self, String> {
+        Ok(Self::fit(points, &[], width, height)?.projection())
+    }
+
+    fn fit(
+        points: impl IntoIterator<Item = Vec3>,
+        anchors: &[Anchor],
+        width: u32,
+        height: u32,
+    ) -> Result<FittedView, String> {
         if width == 0 || height == 0 {
             return Err("render dimensions must be nonzero".into());
         }
@@ -347,7 +372,9 @@ impl ViewProjection {
         let forward = -normalize(Vec3::new(1.0, 0.8, 1.5));
         let right = normalize(forward.cross(&Vec3::y()));
         let up = normalize(right.cross(&forward));
-        let mut points = points.into_iter();
+        let mut points = points
+            .into_iter()
+            .chain(anchors.iter().map(|anchor| anchor.world_location().cast::<f32>()));
         let origin = points
             .next()
             .ok_or_else(|| "model contains no renderable geometry".to_string())?;
@@ -389,16 +416,16 @@ impl ViewProjection {
             right,
             up,
             scale,
-            width,
-            height,
-        })
+            viewport: Viewport::new(width, height, anchors),
+        }
+        .fit_anchors(anchors))
     }
 
     fn project(self, point: Vec3) -> ScreenPoint {
         let relative = point - self.center;
         ScreenPoint {
-            x: self.width as f32 * 0.5 + relative.dot(&self.right) * self.scale,
-            y: self.height as f32 * 0.5 - relative.dot(&self.up) * self.scale,
+            x: self.viewport.midpoint.x + relative.dot(&self.right) * self.scale,
+            y: self.viewport.midpoint.y - relative.dot(&self.up) * self.scale,
             depth: relative.dot(&self.forward),
         }
     }
@@ -449,7 +476,7 @@ fn mesh_positions(scene: gltf::Scene<'_>, blob: &[u8]) -> Result<Vec<Vec3>, Stri
 
 fn render_edges(data: &BrepRenderData, fitted: &FittedView) -> RgbaImage {
     let view = fitted.projection();
-    let mut image = RgbaImage::from_pixel(view.width, view.height, BACKGROUND);
+    let mut image = RgbaImage::from_pixel(view.viewport.width, view.viewport.height, BACKGROUND);
     draw_edges(&mut image, data, view);
     fitted.draw_anchors(&mut image);
     image
@@ -473,9 +500,6 @@ fn draw_edges(image: &mut RgbaImage, data: &BrepRenderData, view: ViewProjection
 }
 
 fn draw_depth_tested_edges(pass: &mut FacePass, data: &BrepRenderData, view: ViewProjection) {
-    // Permit a few pixels of depth disagreement between the analytic B-rep
-    // curves and the independently tessellated face mesh they bound.
-    let depth_tolerance = 3.0 / view.scale;
     for polyline in &data.edge_polylines {
         for segment in polyline.windows(2) {
             draw_depth_tested_line(
@@ -483,7 +507,7 @@ fn draw_depth_tested_edges(pass: &mut FacePass, data: &BrepRenderData, view: Vie
                 &pass.depth,
                 view.project(segment[0]),
                 view.project(segment[1]),
-                depth_tolerance,
+                pass.depth_tolerance,
                 LINE_WIDTH,
                 EDGE_COLOR,
             );
@@ -497,8 +521,10 @@ fn render_faces(gltf: &gltf::Gltf, view: ViewProjection) -> Result<FacePass, Str
         .as_deref()
         .ok_or_else(|| "exported GLB has no binary mesh buffer".to_string())?;
     let mut pass = FacePass {
-        image: RgbaImage::from_pixel(view.width, view.height, BACKGROUND),
-        depth: vec![f32::INFINITY; view.width as usize * view.height as usize],
+        image: RgbaImage::from_pixel(view.viewport.width, view.viewport.height, BACKGROUND),
+        depth: vec![f32::INFINITY; view.viewport.width as usize * view.viewport.height as usize],
+        // Allow for differences between analytic edges and the tessellated mesh.
+        depth_tolerance: 3.0 / view.scale,
         silhouettes: Vec::new(),
     };
     let scene = gltf
@@ -552,11 +578,12 @@ fn rasterize_node(
                 if indices.iter().any(|&index| index >= positions.len()) {
                     return Err("GLB mesh primitive contains an invalid index".into());
                 }
-                let points = indices.map(|index| projected[index]);
-                draw_triangle(&mut pass.image, &mut pass.depth, points, color);
-                if color[3] != 0 {
-                    mesh_edges.add_triangle(indices.map(|index| positions[index]), points);
+                if color[3] == 0 {
+                    continue;
                 }
+                let triangle = ScreenTriangle::from(indices.map(|index| projected[index]));
+                draw_triangle(&mut pass.image, &mut pass.depth, &triangle, color);
+                mesh_edges.add_triangle(indices.map(|index| positions[index]), &triangle);
             }
         }
         pass.silhouettes.extend(mesh_edges.into_silhouettes());
@@ -599,13 +626,13 @@ fn linear_to_srgb_u8(linear: f32) -> u8 {
     libm::roundf(srgb * 255.0) as u8
 }
 
-fn draw_triangle(image: &mut RgbaImage, depth_buffer: &mut [f32], points: [ScreenPoint; 3], color: Rgba<u8>) {
+fn draw_triangle(image: &mut RgbaImage, depth_buffer: &mut [f32], triangle: &ScreenTriangle, color: Rgba<u8>) {
     // Fully transparent fragments must not hide faces or edges behind them.
     if color[3] == 0 {
         return;
     }
     let edge = |a: ScreenPoint, b: ScreenPoint, x: f32, y: f32| (x - a.x) * (b.y - a.y) - (y - a.y) * (b.x - a.x);
-    let area = triangle_area(points);
+    let ScreenTriangle { points, area } = *triangle;
     if libm::fabsf(area) <= f32::EPSILON {
         return;
     }
@@ -781,14 +808,19 @@ mod tests {
     use super::*;
 
     fn silhouette_view() -> ViewProjection {
-        ViewProjection {
-            center: Vec3::zeros(),
-            forward: -Vec3::z(),
-            right: Vec3::x(),
-            up: Vec3::y(),
-            scale: 1.0,
-            width: 32,
-            height: 32,
+        ViewProjection::front_view(32, 32)
+    }
+
+    impl ViewProjection {
+        pub(super) fn front_view(width: u32, height: u32) -> Self {
+            Self {
+                center: Vec3::zeros(),
+                forward: -Vec3::z(),
+                right: Vec3::x(),
+                up: Vec3::y(),
+                scale: 1.0,
+                viewport: Viewport::new(width, height, &[]),
+            }
         }
     }
 
@@ -844,14 +876,14 @@ mod tests {
             min_y = libm::fminf(min_y, point.y);
             max_y = libm::fmaxf(max_y, point.y);
         }
-        let padding_x = view.width as f32 * FRAME_PADDING + LINE_WIDTH * 0.5;
-        let padding_y = view.height as f32 * FRAME_PADDING + LINE_WIDTH * 0.5;
+        let padding_x = view.viewport.width as f32 * FRAME_PADDING + LINE_WIDTH * 0.5;
+        let padding_y = view.viewport.height as f32 * FRAME_PADDING + LINE_WIDTH * 0.5;
         assert!(
-            libm::fabsf(min_x + max_x - view.width as f32) < 0.1,
+            libm::fabsf(min_x + max_x - view.viewport.width as f32) < 0.1,
             "horizontal centering"
         );
         assert!(
-            libm::fabsf(min_y + max_y - view.height as f32) < 0.1,
+            libm::fabsf(min_y + max_y - view.viewport.height as f32) < 0.1,
             "vertical centering"
         );
         assert!(min_x >= padding_x - 0.1 && min_y >= padding_y - 0.1, "minimum padding");
@@ -877,8 +909,8 @@ mod tests {
                     });
                     let view = ViewProjection::from_points(points, width, height).unwrap();
                     assert_padded_fit(view, &points);
-                    assert!(view.width <= width && view.height <= height);
-                    assert!(view.width == width || view.height == height);
+                    assert!(view.viewport.width <= width && view.viewport.height <= height);
+                    assert!(view.viewport.width == width || view.viewport.height == height);
                 }
             }
         }
@@ -895,13 +927,13 @@ mod tests {
             ];
             let view = ViewProjection::from_points(points, options.size().x, options.size().y).unwrap();
             assert_padded_fit(view, &points);
-            assert_eq!(view.width.max(view.height), 1024);
+            assert_eq!(view.viewport.width.max(view.viewport.height), 1024);
             if horizontal > vertical {
-                assert!(view.width > view.height);
+                assert!(view.viewport.width > view.viewport.height);
             } else if horizontal < vertical {
-                assert!(view.height > view.width);
+                assert!(view.viewport.height > view.viewport.width);
             } else {
-                assert_eq!((view.width, view.height), (1024, 1024));
+                assert_eq!((view.viewport.width, view.viewport.height), (1024, 1024));
             }
         }
     }
@@ -960,9 +992,9 @@ mod tests {
         let projected = view.project(point);
         assert_eq!(
             (projected.x, projected.y),
-            (view.width as f32 * 0.5, view.height as f32 * 0.5)
+            (view.viewport.width as f32 * 0.5, view.viewport.height as f32 * 0.5)
         );
-        assert_eq!((view.width, view.height), (3, 3));
+        assert_eq!((view.viewport.width, view.viewport.height), (3, 3));
         let points = [-view.right, view.right];
         assert_padded_fit(ViewProjection::from_points(points, 1280, 720).unwrap(), &points);
     }
@@ -998,9 +1030,15 @@ mod tests {
                 if reverse && triangle[2].x < 0.0 {
                     triangle.swap(1, 2);
                 }
-                mesh.add_triangle(triangle, triangle.map(|p| view.project(p * 1_000.0)));
+                mesh.add_triangle(
+                    triangle,
+                    &ScreenTriangle::from(triangle.map(|p| view.project(p * 1_000.0))),
+                );
             }
-            mesh.add_triangle([Vec3::zeros(); 3], [view.project(Vec3::zeros()); 3]);
+            mesh.add_triangle(
+                [Vec3::zeros(); 3],
+                &ScreenTriangle::from([view.project(Vec3::zeros()); 3]),
+            );
             assert_eq!(mesh.into_silhouettes().count(), expected);
         }
     }
@@ -1011,7 +1049,7 @@ mod tests {
         let glb = gltf::Gltf::from_slice(&glb).unwrap();
         let mut pass = render_faces(&glb, silhouette_view()).unwrap();
         assert!(pass.silhouettes.is_empty());
-        draw_silhouettes(&mut pass, silhouette_view());
+        draw_silhouettes(&mut pass);
         assert!(pass.image.pixels().all(|pixel| *pixel == BACKGROUND));
     }
 
@@ -1024,7 +1062,7 @@ mod tests {
         let view = silhouette_view();
         let mut pass = render_faces(&glb, view).unwrap();
         assert_eq!(pass.silhouettes.len(), 8);
-        draw_silhouettes(&mut pass, view);
+        draw_silhouettes(&mut pass);
         assert_eq!(*pass.image.get_pixel(16, 6), Rgba([255, 0, 0, 255]));
         assert_eq!(*pass.image.get_pixel(16, 1), SILHOUETTE_COLOR);
     }
@@ -1175,18 +1213,18 @@ mod tests {
         let mut image = RgbaImage::from_pixel(8, 8, BACKGROUND);
         let mut depth = vec![f32::INFINITY; 64];
         let triangle = |depth| {
-            [
+            ScreenTriangle::from([
                 ScreenPoint { x: 1.0, y: 1.0, depth },
                 ScreenPoint { x: 1.0, y: 7.0, depth },
                 ScreenPoint { x: 7.0, y: 1.0, depth },
-            ]
+            ])
         };
-        draw_triangle(&mut image, &mut depth, triangle(0.0), Rgba([255, 0, 0, 0]));
+        draw_triangle(&mut image, &mut depth, &triangle(0.0), Rgba([255, 0, 0, 0]));
         assert!(image.pixels().all(|pixel| *pixel == BACKGROUND));
         assert!(depth.iter().all(|value| *value == f32::INFINITY));
         let near = Rgba([1, 2, 3, 128]);
-        draw_triangle(&mut image, &mut depth, triangle(1.0), near);
-        draw_triangle(&mut image, &mut depth, triangle(2.0), Rgba([4, 5, 6, 255]));
+        draw_triangle(&mut image, &mut depth, &triangle(1.0), near);
+        draw_triangle(&mut image, &mut depth, &triangle(2.0), Rgba([4, 5, 6, 255]));
         assert_eq!(*image.get_pixel(2, 2), near);
     }
 
@@ -1210,7 +1248,7 @@ mod tests {
             ] {
                 let mut image = RgbaImage::from_pixel(32, 32, BACKGROUND);
                 let mut depth = vec![f32::INFINITY; 32 * 32];
-                draw_triangle(&mut image, &mut depth, points, material);
+                draw_triangle(&mut image, &mut depth, &ScreenTriangle::from(points), material);
                 assert_eq!(*image.get_pixel(16, 16), expected);
                 assert!(depth[16 * 32 + 16].is_finite());
                 assert_eq!(*image.get_pixel(0, 0), BACKGROUND);

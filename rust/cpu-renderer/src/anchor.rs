@@ -12,14 +12,16 @@ use crate::FRAME_PADDING;
 use crate::KittyCadExtras;
 use crate::LineCap;
 use crate::ViewProjection;
+use crate::Viewport;
 use crate::WORLD_SCALE;
 use crate::draw_line;
 
-const AXIS_LENGTH: f32 = 0.06;
-const AXIS_WIDTH: f32 = 0.0075;
+const AXIS_LENGTH_RATIO: f32 = 0.06;
+const AXIS_WIDTH_RATIO: f32 = 0.0075;
 const MIN_AXIS_WIDTH: f32 = 4.0;
 const MIN_AXIS_LENGTH: f32 = 3.0 * MIN_AXIS_WIDTH;
-const AXIS_GAP: f32 = 0.01;
+const AXIS_GAP_RATIO: f32 = 0.01;
+const MIN_ANCHOR_SPAN: f32 = 2.0 * MIN_AXIS_LENGTH + MIN_AXIS_WIDTH;
 const CIRCLE_RADIUS: f32 = 0.5;
 const X_COLOR: Rgba<u8> = Rgba([255, 0, 0, 255]);
 const Y_COLOR: Rgba<u8> = Rgba([0, 255, 0, 255]);
@@ -103,9 +105,8 @@ impl Anchor {
     fn project(&self, view: ViewProjection) -> ProjectedAnchor {
         let relative = self.location.cast::<f32>() - view.center;
         let project = |v: crate::Vec3| Vector2::new(v.dot(&view.right), -v.dot(&view.up));
-        let axis_length = libm::fmaxf(AXIS_LENGTH * view.short_side(), MIN_AXIS_LENGTH);
         let axes = [Vector3::x(), Vector3::y(), Vector3::z()]
-            .map(|local| project((self.orientation * local).cast()) * axis_length);
+            .map(|local| project((self.orientation * local).cast()) * view.viewport.axis_length);
         ProjectedAnchor {
             offset: project(relative),
             depth: relative.dot(&view.forward),
@@ -125,10 +126,10 @@ impl ProjectedAnchor {
         Matrix2::from_columns(&[self.axes[0], self.axes[1]]) * CIRCLE_RADIUS
     }
 
-    fn fit_scale(&self, half_frame: Vector2<f32>, axis_radius: f32, scale: f32) -> f32 {
+    fn max_scale(&self, half_frame: Vector2<f32>, axis_radius: f32) -> f32 {
         // Zoom moves the center while the axes and circle stay the same size in pixels.
         let circle = circle_extent(self.circle());
-        let mut scale = scale;
+        let mut scale = f32::INFINITY;
         for i in 0..2 {
             let distance = self.offset[i];
             if distance == 0.0 {
@@ -151,28 +152,41 @@ pub(super) struct FittedView {
     anchors: Vec<ProjectedAnchor>,
 }
 
-impl ViewProjection {
-    fn short_side(self) -> f32 {
-        self.width.min(self.height) as f32
-    }
-
-    fn axis_width(self) -> f32 {
-        libm::fmaxf(AXIS_WIDTH * self.short_side(), MIN_AXIS_WIDTH)
-    }
-
-    pub(super) fn fit_anchors(mut self, anchors: &[Anchor]) -> FittedView {
-        if !anchors.is_empty() {
-            // Leave room on both sides of a centered anchor for the axes and stroke.
-            let minimum = libm::ceilf((2.0 * MIN_AXIS_LENGTH + MIN_AXIS_WIDTH) / (1.0 - 2.0 * FRAME_PADDING)) as u32;
-            self.width = self.width.max(minimum);
-            self.height = self.height.max(minimum);
+impl Viewport {
+    pub(super) fn new(width: u32, height: u32, anchors: &[Anchor]) -> Self {
+        let minimum = if anchors.is_empty() {
+            0
+        } else {
+            libm::ceilf(MIN_ANCHOR_SPAN / (1.0 - 2.0 * FRAME_PADDING)) as u32
+        };
+        let width = width.max(minimum);
+        let height = height.max(minimum);
+        let short_side = width.min(height) as f32;
+        Self {
+            width,
+            height,
+            midpoint: Vector2::new(width as f32, height as f32) * 0.5,
+            axis_length: libm::fmaxf(AXIS_LENGTH_RATIO * short_side, MIN_AXIS_LENGTH),
+            axis_width: libm::fmaxf(AXIS_WIDTH_RATIO * short_side, MIN_AXIS_WIDTH),
+            axis_gap: AXIS_GAP_RATIO * short_side,
         }
-        let half_frame = Vector2::new(self.width as f32, self.height as f32) * (0.5 - FRAME_PADDING);
-        let axis_radius = self.axis_width() * 0.5;
+    }
+}
+
+impl ViewProjection {
+    pub(super) fn fit_anchors(mut self, anchors: &[Anchor]) -> FittedView {
+        if anchors.is_empty() {
+            return FittedView {
+                projection: self,
+                anchors: Vec::new(),
+            };
+        }
+        let half_frame = self.viewport.midpoint * (1.0 - 2.0 * FRAME_PADDING);
+        let axis_radius = self.viewport.axis_width * 0.5;
         let mut projected = Vec::with_capacity(anchors.len());
         for anchor in anchors {
             let marker = anchor.project(self);
-            self.scale = marker.fit_scale(half_frame, axis_radius, self.scale);
+            self.scale = libm::fminf(self.scale, marker.max_scale(half_frame, axis_radius));
             projected.push(marker);
         }
         projected.sort_by(|a, b| b.depth.total_cmp(&a.depth));
@@ -190,9 +204,12 @@ impl FittedView {
 
     pub(super) fn draw_anchors(&self, image: &mut RgbaImage) {
         let view = self.projection;
-        let axis_width = view.axis_width();
-        let axis_gap = AXIS_GAP * view.short_side();
-        let midpoint = Vector2::new(view.width as f32, view.height as f32) * 0.5;
+        let Viewport {
+            axis_width,
+            axis_gap,
+            midpoint,
+            ..
+        } = view.viewport;
         for anchor in &self.anchors {
             let center = midpoint + anchor.offset * view.scale;
             let [x, y, z] = anchor.axes;
@@ -319,19 +336,16 @@ mod tests {
     fn draws_equal_width_axes_with_a_gap_and_fills_the_foreshortened_xy_circle() {
         let up = Vec3::new(0.0, 0.5, -0.75_f32.sqrt());
         let view = ViewProjection {
-            center: Vec3::zeros(),
             forward: up.cross(&Vec3::x()),
-            right: Vec3::x(),
             up,
             scale: 2.0,
-            width: 1200,
-            height: 1000,
+            ..ViewProjection::front_view(1200, 1000)
         };
         let anchor = Anchor {
             location: Vector3::zeros(),
             orientation: UnitQuaternion::identity(),
         };
-        let mut image = RgbaImage::from_pixel(view.width, view.height, crate::BACKGROUND);
+        let mut image = RgbaImage::from_pixel(view.viewport.width, view.viewport.height, crate::BACKGROUND);
         view.fit_anchors(&[anchor]).draw_anchors(&mut image);
 
         assert_eq!(*image.get_pixel(609, 500), CIRCLE_COLOR);
@@ -363,7 +377,7 @@ mod tests {
         });
         for anchor in anchors {
             let fitted = view.fit_anchors(&[anchor]);
-            let mut image = RgbaImage::from_pixel(view.width, view.height, crate::BACKGROUND);
+            let mut image = RgbaImage::from_pixel(view.viewport.width, view.viewport.height, crate::BACKGROUND);
             fitted.draw_anchors(&mut image);
             for color in [X_COLOR, Y_COLOR, CIRCLE_COLOR] {
                 assert!(image.pixels().any(|pixel| *pixel == color));
@@ -385,30 +399,36 @@ mod tests {
         };
         let fitted = view.fit_anchors(&[anchor]).projection();
         assert_eq!(fitted.scale, view.scale);
-        assert!(fitted.short_side() >= 2.0 * MIN_AXIS_LENGTH + MIN_AXIS_WIDTH);
+    }
+
+    #[test]
+    fn line_like_model_keeps_its_crop_without_anchors() {
+        let basis = ViewProjection::from_points([Vec3::zeros()], 1024, 1024).unwrap();
+        let view = ViewProjection::from_points([-basis.right, basis.right], 1024, 1024).unwrap();
+        let fitted = view.fit_anchors(&[]).projection();
+        assert_eq!((fitted.viewport.width, fitted.viewport.height), (1024, 3));
+        assert_eq!(fitted.scale, view.scale);
     }
 
     #[test]
     fn minimum_length_axes_are_visible_on_a_line_like_model() {
-        let view = ViewProjection {
-            center: Vec3::zeros(),
-            forward: -Vec3::z(),
-            right: Vec3::x(),
-            up: Vec3::y(),
-            scale: 1.0,
-            width: 1024,
-            height: 3,
-        };
+        let basis = ViewProjection::from_points([Vec3::zeros()], 1024, 1024).unwrap();
         let anchor = Anchor {
             location: Vector3::zeros(),
-            orientation: UnitQuaternion::identity(),
+            orientation: UnitQuaternion::from_matrix(&nalgebra::Matrix3::from_columns(&[
+                basis.right.cast(),
+                basis.up.cast(),
+                -basis.forward.cast(),
+            ])),
         };
-        let fitted = view.fit_anchors(&[anchor]);
+        let fitted = ViewProjection::fit([-basis.right, basis.right], &[anchor], 1024, 1024).unwrap();
         let view = fitted.projection();
-        let mut image = RgbaImage::from_pixel(view.width, view.height, crate::BACKGROUND);
+        assert_eq!(view.viewport.axis_length, 3.0 * view.viewport.axis_width);
+        assert!(view.viewport.width.min(view.viewport.height) as f32 * (1.0 - 2.0 * FRAME_PADDING) >= MIN_ANCHOR_SPAN);
+        let mut image = RgbaImage::from_pixel(view.viewport.width, view.viewport.height, crate::BACKGROUND);
         fitted.draw_anchors(&mut image);
 
-        let (x, y) = (view.width / 2, view.height / 2);
+        let (x, y) = (view.viewport.width / 2, view.viewport.height / 2);
         assert_eq!(*image.get_pixel(x + 11, y), X_COLOR);
         assert_eq!(*image.get_pixel(x + 12, y), crate::BACKGROUND);
         assert_eq!(*image.get_pixel(x, y - 12), Y_COLOR);
@@ -418,15 +438,7 @@ mod tests {
     #[test]
     fn scales_axis_gap_and_width_to_the_shorter_side() {
         for (width, height) in [(1024, 180), (180, 1024)] {
-            let view = ViewProjection {
-                center: Vec3::zeros(),
-                forward: -Vec3::z(),
-                right: Vec3::x(),
-                up: Vec3::y(),
-                scale: 1.0,
-                width,
-                height,
-            };
+            let view = ViewProjection::front_view(width, height);
             let anchor = Anchor {
                 location: Vector3::zeros(),
                 orientation: UnitQuaternion::identity(),
@@ -445,15 +457,7 @@ mod tests {
 
     #[test]
     fn closer_anchors_cover_farther_anchors_and_the_model() {
-        let view = ViewProjection {
-            center: Vec3::zeros(),
-            forward: -Vec3::z(),
-            right: Vec3::x(),
-            up: Vec3::y(),
-            scale: 1.0,
-            width: 1000,
-            height: 1000,
-        };
+        let view = ViewProjection::front_view(1000, 1000);
         let near = Anchor {
             location: Vector3::new(0.0, 0.0, 10.0),
             orientation: UnitQuaternion::identity(),
@@ -463,7 +467,7 @@ mod tests {
             orientation: UnitQuaternion::from_axis_angle(&Vector3::z_axis(), -std::f64::consts::FRAC_PI_2),
         };
         let anchors = [near, far];
-        let mut image = RgbaImage::from_pixel(view.width, view.height, crate::EDGE_COLOR);
+        let mut image = RgbaImage::from_pixel(view.viewport.width, view.viewport.height, crate::EDGE_COLOR);
         view.fit_anchors(&anchors[1..]).draw_anchors(&mut image);
         assert_eq!(*image.get_pixel(500, 500), CIRCLE_COLOR);
         assert_eq!(*image.get_pixel(545, 500), Y_COLOR);
