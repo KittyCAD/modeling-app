@@ -187,6 +187,7 @@ export function OpenedProject() {
           />
         </section>
         <StatusBar
+          visible={settingsValues.layout.alwaysShowStatusBar.current}
           activeFileRoutePath={activeFileRoutePath}
           globalItems={[
             networkHealthStatus,

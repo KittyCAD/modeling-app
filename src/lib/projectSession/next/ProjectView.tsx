@@ -155,6 +155,10 @@ function ProjectStatusBar({
   const { contents, metadata } = session.project.value
   return (
     <StatusBar
+      visible={
+        inputs.settings.value.current.value.layout.alwaysShowStatusBar
+          .currentSignal.value
+      }
       globalItems={[
         ...modelingStatus.start.filter(
           ({ id }) => id === 'modeling:engine-health'

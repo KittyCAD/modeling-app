@@ -451,6 +451,32 @@ describe('project screen', () => {
       screen.getByRole('link', { name: /Manage Zoo account/ })
     ).toBeInTheDocument()
   })
+  it('shows the status bar by default and responds to the layout preference without reopening the project', async () => {
+    const session = openProject('Bracket')
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/project/:id',
+          element: <ProjectView inputs={inputs()} session={session} />,
+        },
+      ],
+      { initialEntries: ['/project/cloud-id'] }
+    )
+    render(<RouterProvider router={router} />)
+    const preference =
+      services.required(settingsService).current.value.layout
+        .alwaysShowStatusBar
+    expect(await screen.findByTestId('settings-link')).toBeVisible()
+    act(() => {
+      preference.user = false
+    })
+    expect(screen.queryByTestId('settings-link')).toBeNull()
+    act(() => {
+      preference.user = undefined
+    })
+    expect(screen.getByTestId('settings-link')).toBeVisible()
+    router.dispose()
+  })
   it.each(['/project/cloud-id', '/local/%2Fprojects%2FBracket'])(
     'opens Settings from the global status bar without replacing the project in %s',
     async (path) => {

@@ -572,6 +572,10 @@ const USER_APP_ONLY_SETTINGS_SECTIONS = [
     ),
   ]),
   defineAppOnlySection('layout', [
+    defineBooleanAppOnlyField(
+      { category: 'layout', field: 'alwaysShowStatusBar' },
+      'always_show_status_bar'
+    ),
     defineMappedAppOnlyField(
       { category: 'layout', field: 'paneOpenBehavior' },
       'tab_open_behavior',

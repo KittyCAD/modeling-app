@@ -9,14 +9,17 @@ import { Fragment } from 'react/jsx-runtime'
 import type { ReactNode } from 'react'
 
 export function StatusBar({
+  visible,
   globalItems,
   localItems,
   activeFileRoutePath,
 }: {
+  visible: boolean
   globalItems: StatusBarItemType[]
   localItems: StatusBarItemType[]
   activeFileRoutePath?: string
 }) {
+  if (!visible) return null
   return (
     <StatusBarFrame
       id="statusbar"

@@ -936,6 +936,7 @@ const Home = () => {
         </div>
       </HomeWorkspace>
       <StatusBar
+        visible={settingsValues.layout.alwaysShowStatusBar.current}
         globalItems={[
           ...(isDesktop() && machineApiEnabled ? [networkMachineStatus] : []),
           ...defaultGlobalStatusBarItems({

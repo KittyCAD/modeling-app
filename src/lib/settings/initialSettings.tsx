@@ -679,6 +679,14 @@ function createCoreSettings() {
      * file with other TypeScript-only settings.
      */
     layout: {
+      alwaysShowStatusBar: new Setting<boolean>({
+        defaultValue: true,
+        description:
+          'Show the status bar at the bottom of Home and open projects.',
+        hideOnLevel: 'project',
+        validate: (v) => typeof v === 'boolean',
+        commandConfig: { inputType: 'boolean' },
+      }),
       paneOpenBehavior: new Setting<PaneOpenBehavior>({
         defaultValue: 'multiple',
         description:

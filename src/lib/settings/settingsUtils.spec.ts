@@ -469,6 +469,7 @@ describe('project settings serialization regression', () => {
             blinkingCursor: false,
           },
           layout: {
+            alwaysShowStatusBar: false,
             paneOpenBehavior: 'single',
             configs: {
               default: createLayoutWithMetadata(defaultLayoutConfig),
@@ -551,6 +552,7 @@ describe('project settings serialization regression', () => {
     expect(parsedPayload.layout?.configs?.default.version).toBe(
       LATEST_LAYOUT_VERSION
     )
+    expect(parsedPayload.layout?.alwaysShowStatusBar).toBe(false)
     expect(parsedPayload.layout?.paneOpenBehavior).toBe('single')
     expect(parsedPayload.layout?.configs?.default.layout.id).toBe(
       defaultLayoutConfig.id
