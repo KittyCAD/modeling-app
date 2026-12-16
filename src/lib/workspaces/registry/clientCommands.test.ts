@@ -96,37 +96,35 @@ function setup() {
   }
 }
 
-it('advertises authoring tools and stages a layout that the user can cancel or submit', async () => {
-  const { catalog, active, request, inspect, storage } = setup()
-  expect(catalog.commands).toContainEqual(
-    expect.objectContaining({ id: 'workspaces.preview' })
-  )
-  const info = await request('inspect')
-  expect(info.result).toMatchObject({
-    active: 'code',
-    layout: code,
-    areas: expect.arrayContaining([
-      expect.objectContaining({ areaId: 'files', scope: 'project' }),
-    ]),
+it('applies layout and status changes immediately, one undo step each', async () => {
+  const { active, request, inspect, storage } = setup()
+  active.setStatus({
+    start: [{ kind: 'item', itemId: 'settings' }],
+    end: [],
+    hidden: [],
   })
-  expect(JSON.stringify(info)).not.toContain('private')
-  const preview = {
-    token: info.result?.token,
-    layout_json: JSON.stringify(split),
-  }
-  expect(await request('preview', preview)).toMatchObject({
-    status: 'succeeded',
-    result: { draft: true },
-  })
-  expect(active.get()).toEqual(split)
-  expect(active.arranging.value).toBe(true)
-  expect(createArrangement(definition, undefined, storage).get()).toEqual(code)
-  active.cancel()
-  expect(active.get()).toEqual(code)
-  expect((await request('preview', preview)).status).toBe('rejected')
-  await request('preview', { ...preview, token: await inspect() })
-  active.submit()
+  const change = { token: await inspect(), layout_json: JSON.stringify(split) }
+  expect((await request('apply', change)).status).toBe('succeeded')
+  expect(active.arranging.value).toBe(false)
   expect(createArrangement(definition, undefined, storage).get()).toEqual(split)
+  expect((await request('apply', change)).status).toBe('rejected')
+  const info = await request('inspect')
+  const widget = JSON.stringify(['item', 'settings'])
+  expect(
+    (await request('unpin', { token: info.result?.token, widget })).status
+  ).toBe('succeeded')
+  expect(active.statusBar.value.hidden).toEqual(['settings'])
+  expect(
+    (await request('pin', { token: await inspect(), widget, side: 'end' }))
+      .status
+  ).toBe('succeeded')
+  expect(active.statusBar.value.end).toEqual([
+    { kind: 'item', itemId: 'settings' },
+  ])
+  active.undo()
+  expect(active.statusBar.value.hidden).toEqual(['settings'])
+  active.undo()
+  expect(active.statusBar.value.start).toHaveLength(1)
   active.undo()
   expect(active.get()).toEqual(code)
 })
@@ -184,12 +182,12 @@ it.each([
   { ...code, areaId: 'unknown' },
   { ...code, extra: true },
 ])(
-  'rejects invalid or unavailable placements before opening Arrange (%#)',
+  'rejects invalid or unavailable placements before changing the layout (%#)',
   async (layout) => {
     const { request, inspect, active } = setup()
     expect(
       (
-        await request('preview', {
+        await request('apply', {
           token: await inspect(),
           layout_json: JSON.stringify(layout),
         })
@@ -311,14 +309,14 @@ it('advertises and executes Workspace commands through a Zookeeper connection', 
         client_command_request: {
           request_id: 'preview',
           catalog_revision: 1,
-          command_id: 'workspaces.preview',
+          command_id: 'workspaces.apply',
           arguments: { token, layout_json: JSON.stringify(split) },
         },
       },
       'msgpack'
     )
     await vi.waitFor(() => expect(active.get()).toEqual(split))
-    expect(active.arranging.value).toBe(true)
+    expect(active.arranging.value).toBe(false)
   } finally {
     stopZookeeperManagerActor(actor)
     vi.unstubAllGlobals()

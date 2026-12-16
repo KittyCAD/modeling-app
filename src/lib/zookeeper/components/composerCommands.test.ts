@@ -16,6 +16,9 @@ function command(name: string, displayName?: string): Command {
 
 it('offers command name prefixes while keeping ordinary prose in the prompt', () => {
   const arrange = command('arrange', 'Arrange Workspace')
+  const step = command('Export STEP')
+  expect(matchComposerCommands([step], 'step')).toEqual([step])
+  expect(matchComposerCommands([step], 'tep')).toEqual([])
   const commands = [arrange, command('Extrude'), command('Close Tab')]
   expect(matchComposerCommands(commands, '  ARRANGE w')).toEqual([arrange])
   for (const text of [
