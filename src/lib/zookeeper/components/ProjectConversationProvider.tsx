@@ -4,6 +4,7 @@ import { lazy, Suspense, useMemo, type ReactNode } from 'react'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
+import { ProjectComposerLauncher } from '@src/lib/zookeeper/components/ProjectComposerLauncher'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 
@@ -19,11 +20,13 @@ export function ProjectConversationProvider({
   opening,
   inputs,
   active,
+  tabId,
   children,
 }: {
   opening: OpenProjectSession
   inputs: Omit<ProjectShellInputs, 'session'>
   active: ReadonlySignal<EditorAreaGroup | undefined>
+  tabId?: string
   children: ReactNode
 }) {
   const controller = useSignal<ZookeeperSessionController>()
@@ -55,7 +58,11 @@ export function ProjectConversationProvider({
           output={controller}
         />
       </Suspense>
-      {children}
+      <ProjectComposerLauncher
+        key={tabId ?? opening.project.peek().contents.path}
+      >
+        {children}
+      </ProjectComposerLauncher>
     </ProjectZookeeperContext.Provider>
   )
 }

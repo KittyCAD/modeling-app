@@ -1,0 +1,52 @@
+.composer {
+  container: composer / inline-size;
+  padding: 0.5rem;
+}
+
+.prompt {
+  display: grid;
+  min-inline-size: 0;
+  padding-block-end: 0.25rem;
+}
+
+.reasoning {
+  justify-self: end;
+  max-inline-size: 100%;
+}
+
+.actions {
+  display: grid;
+  align-items: center;
+  gap: 0.25rem;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.actions > :first-child {
+  grid-column: 1 / -1;
+}
+
+@container composer (width >= 22rem) {
+  .actions {
+    grid-template-columns: minmax(4rem, 1fr) auto auto;
+  }
+
+  .actions > :first-child {
+    grid-column: auto;
+  }
+
+  .prompt {
+    padding-inline: 0.25rem;
+  }
+}
+
+.field {
+  field-sizing: content;
+  min-block-size: 3lh;
+  max-block-size: 8lh;
+  resize: none;
+}
+
+.reasoningMenu {
+  inset-inline-end: 0;
+  inline-size: min(16rem, calc(100cqi - 1.5rem));
+}

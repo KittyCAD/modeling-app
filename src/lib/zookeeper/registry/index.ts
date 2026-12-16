@@ -1,5 +1,6 @@
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
+import { composerLauncher } from '@src/lib/zookeeper/registry/composer'
 import { zookeeperArea } from '@src/lib/zookeeper/registry/area'
 import { computed } from '@preact/signals-core'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
@@ -63,7 +64,7 @@ const zookeeper = createZdsPlugin({
     zookeeperRuntimeRegistryItem,
     zookeeperCreditsStatusBarItem,
     withProjectShellFeature(
-      contribute(workspaceAreasFacet, () => zookeeperArea),
+      [contribute(workspaceAreasFacet, () => zookeeperArea), composerLauncher],
       'zookeeper.area'
     ),
   ],

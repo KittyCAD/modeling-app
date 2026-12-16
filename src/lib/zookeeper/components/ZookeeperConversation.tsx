@@ -19,6 +19,12 @@ import { getSelectionTypeDisplayText } from '@src/lib/selections'
 import { err, reportRejection } from '@src/lib/trap'
 import { isNonNullable } from '@src/lib/utils'
 import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
+import {
+  ComposerCompletions,
+  useComposerCompletions,
+} from '@src/lib/zookeeper/components/ComposerCompletions'
+import { ComposerDictation } from '@src/lib/zookeeper/components/ComposerDictation'
+import styles from './Composer.module.css'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { ZookeeperConnectionErrorBanner } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
@@ -53,6 +59,7 @@ export const SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN = true
 export type { QueuedMessage }
 
 export interface ZookeeperConversationProps {
+  composer?: { autoFocus: boolean; onCommand?: () => void }
   isLoading: boolean
   conversation?: Conversation
   contexts: ZookeeperManagerPromptContext[]
@@ -123,6 +130,7 @@ const getFirstSelectableMode = (
   modeOptions?.find((option) => !option.disabled)
 
 export interface MlCopilotModesProps {
+  composer?: boolean
   onClick: (mode: MlCopilotModeId) => void
   children: ReactNode
   current?: MlCopilotModeId
@@ -135,6 +143,7 @@ const MlCopilotModes = (props: MlCopilotModesProps) => {
       <Popover className="relative min-w-0 max-w-full">
         <Popover.Button
           data-testid="ml-copilot-efforts-button"
+          aria-label={props.composer ? 'Reasoning effort' : undefined}
           className="h-7 max-w-full min-w-0 bg-default flex flex-row items-center gap-1 m-0 pl-1 pr-1.5 rounded-sm"
         >
           {props.children}
@@ -144,7 +153,9 @@ const MlCopilotModes = (props: MlCopilotModesProps) => {
           />
         </Popover.Button>
 
-        <Popover.Panel className="absolute bottom-full left-0 z-20 flex flex-col gap-2 bg-default mb-1 p-2 border border-chalkboard-70 text-xs rounded-md min-w-[240px]">
+        <Popover.Panel
+          className={`absolute bottom-full z-20 mb-1 flex flex-col gap-2 rounded-md border b-4 bg-default p-2 text-xs ${props.composer ? styles.reasoningMenu : 'left-0 min-w-[240px]'}`}
+        >
           {({ close }) => (
             <>
               {props.modeOptions.map((mode) => (
@@ -192,6 +203,7 @@ const MlCopilotModes = (props: MlCopilotModesProps) => {
 }
 
 export interface ZookeeperExtraInputsProps {
+  hideReasoning?: boolean
   context?: Extract<ZookeeperManagerPromptContext, { type: 'selections' }>
   mode?: MlCopilotModeId
   onSetMode: (mode: MlCopilotModeId) => void
@@ -216,16 +228,21 @@ export const ZookeeperExtraInputs = (props: ZookeeperExtraInputsProps) => {
         {props.context && (
           <MlCopilotSelectionsContext selections={props.context} />
         )}
-        {SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN && currentMode && (
-          <MlCopilotModes
-            onClick={props.onSetMode}
-            current={props.mode}
-            modeOptions={modeOptions}
-          >
-            <CustomIcon name={currentMode.icon} className="w-5 h-5 flex-none" />
-            <span className="min-w-0 truncate">{currentMode.label}</span>
-          </MlCopilotModes>
-        )}
+        {!props.hideReasoning &&
+          SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN &&
+          currentMode && (
+            <MlCopilotModes
+              onClick={props.onSetMode}
+              current={props.mode}
+              modeOptions={modeOptions}
+            >
+              <CustomIcon
+                name={currentMode.icon}
+                className="w-5 h-5 flex-none"
+              />
+              <span className="min-w-0 truncate">{currentMode.label}</span>
+            </MlCopilotModes>
+          )}
         <button
           type="button"
           data-testid="ml-ephant-attachments-button"
@@ -343,6 +360,7 @@ function ZookeeperSelectionBadge({
 }
 
 interface ZookeeperConversationInputProps {
+  composer?: ZookeeperConversationProps['composer']
   contexts: ZookeeperManagerPromptContext[]
   onProcess: ZookeeperConversationProps['onProcess']
   onCancel: ZookeeperConversationProps['onCancel']
@@ -365,10 +383,15 @@ interface ZookeeperConversationInputProps {
 export const ZookeeperConversationInput = (
   props: ZookeeperConversationInputProps
 ) => {
-  const { registry } = useApp()
+  const { registry, commands } = useApp()
   const refDiv = useRef<HTMLTextAreaElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const [value, setValue] = useState<string>('')
+  const [dictating, setDictating] = useState(false)
+  const autoFocus = props.composer?.autoFocus
+  useEffect(() => {
+    if (autoFocus) refDiv.current?.focus()
+  }, [autoFocus])
   const [mode, setMode] = useState<MlCopilotModeId | undefined>(
     props.initialMlCopilotMode
   )
@@ -377,6 +400,16 @@ export const ZookeeperConversationInput = (
   const [attachments, setAttachments] = useState<
     { file: File; isPastedText: boolean }[]
   >([])
+  const completions = useComposerCompletions(
+    registry,
+    commands,
+    !!props.composer && !dictating && !attachments.length,
+    value,
+    () => {
+      setValue('')
+      props.composer?.onCommand?.()
+    }
+  )
   const [isDraggingOver, setIsDraggingOver] = useState(false)
   const [isZoodleActive, setIsZoodleActive] = useState(false)
   const zoodleUpdates = useRef(Promise.resolve())
@@ -435,7 +468,7 @@ export const ZookeeperConversationInput = (
   }, [modeOptions, mode, onMlCopilotModeChange, props.initialMlCopilotMode])
 
   const onClick = () => {
-    if (props.disabled) return
+    if (props.disabled || dictating) return
 
     if (!value && attachments.length === 0) return
     if (!refDiv.current) return
@@ -647,7 +680,9 @@ export const ZookeeperConversationInput = (
   )
 
   return (
-    <div className="flex min-h-0 flex-col p-4 gap-2">
+    <div
+      className={`flex min-h-0 flex-col gap-2 ${props.composer ? styles.composer : 'p-4'}`}
+    >
       <div
         className={`relative flex min-h-0 flex-col gap-2 border b-4 p-2 focus-within:b-default ${isDraggingOver ? 'border-ml-green border-dashed' : ''}`}
         onDragOver={handleDragOver}
@@ -669,25 +704,67 @@ export const ZookeeperConversationInput = (
           onChange={onFileInputChange}
           className="hidden"
         />
-        <textarea
-          {...noAutofillInputProps}
-          data-testid="ml-ephant-conversation-input"
-          enterKeyHint="send"
-          onChange={(e) => setValue(e.target.value)}
-          value={value}
-          ref={refDiv}
-          placeholder={
-            props.isProcessing
-              ? 'Type a follow-up to queue...'
-              : props.hasAlreadySentPrompts
-                ? ''
-                : 'Create a gear with 10 teeth and use sensible defaults for everything else...'
-          }
-          onKeyDown={(event) => submitPromptOnEnter(event, onClick)}
-          onPaste={handlePaste}
-          className="min-h-0 w-full overflow-auto bg-transparent text-sm outline-none"
-          style={{ height: '3lh' }}
-        ></textarea>
+        <div className={props.composer ? styles.prompt : undefined}>
+          <textarea
+            {...noAutofillInputProps}
+            data-testid="ml-ephant-conversation-input"
+            enterKeyHint="send"
+            data-zookeeper-composer={props.composer ? '' : undefined}
+            data-command-scope-preserve-focus={
+              props.composer ? 'true' : undefined
+            }
+            aria-label={props.composer ? 'Ask Zookeeper' : undefined}
+            aria-controls={
+              completions.options.length ? completions.listId : undefined
+            }
+            aria-activedescendant={completions.activeId}
+            onFocus={props.composer ? () => completions.focus() : undefined}
+            onChange={(event) => {
+              setValue(event.target.value)
+              completions.changed()
+            }}
+            value={value}
+            ref={refDiv}
+            placeholder={
+              props.isProcessing
+                ? 'Type a follow-up to queue...'
+                : props.composer
+                  ? 'Ask Zookeeper'
+                  : props.hasAlreadySentPrompts
+                    ? ''
+                    : 'Create a gear with 10 teeth and use sensible defaults for everything else...'
+            }
+            onKeyDown={(event) => {
+              if (completions.keyDown(event)) return
+              submitPromptOnEnter(event, () => {
+                if (completions.active) completions.run(completions.active)
+                else onClick()
+              })
+            }}
+            onPaste={handlePaste}
+            className={`min-h-0 w-full overflow-auto bg-transparent text-sm outline-none ${props.composer ? styles.field : ''}`}
+            style={props.composer ? undefined : { height: '3lh' }}
+          ></textarea>
+          {props.composer && modeOptions && modeOptions.length > 0 && (
+            <div className={styles.reasoning}>
+              <MlCopilotModes
+                composer
+                onClick={(selected) => {
+                  userHasPickedMode.current = true
+                  setMode(selected)
+                  props.onMlCopilotModeChange?.(selected)
+                }}
+                current={mode}
+                modeOptions={modeOptions}
+              >
+                <span className="truncate">
+                  {getSelectableModeOption(mode, modeOptions)?.label ??
+                    'Reasoning effort'}
+                </span>
+              </MlCopilotModes>
+            </div>
+          )}
+        </div>
         {attachments.length > 0 && (
           <div className="flex flex-wrap gap-1">
             {attachments.map(({ file, isPastedText }, index) => (
@@ -725,10 +802,28 @@ export const ZookeeperConversationInput = (
           </div>
         )}
         <div
-          className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-1"
+          className={
+            props.composer
+              ? styles.actions
+              : 'grid grid-cols-[minmax(0,1fr)_auto] items-end gap-1'
+          }
           data-testid="ml-ephant-composer-actions"
         >
+          {props.composer && (
+            <ComposerDictation
+              disabled={!!props.disabled}
+              onActiveChange={setDictating}
+              onTranscript={(text) =>
+                setValue((draft) =>
+                  draft && !/\s$/.test(draft)
+                    ? draft + ' ' + text
+                    : draft + text
+                )
+              }
+            />
+          )}
           <ZookeeperExtraInputs
+            hideReasoning={!!props.composer}
             context={selectionsContext}
             mode={mode}
             onSetMode={(m) => {
@@ -781,7 +876,7 @@ export const ZookeeperConversationInput = (
             )}
             <button
               data-testid="ml-ephant-conversation-input-button"
-              disabled={props.disabled}
+              disabled={props.disabled || dictating}
               onClick={onClick}
               className="m-0 p-1 rounded-sm border-none bg-ml-green hover:bg-ml-green text-chalkboard-100"
             >
@@ -793,6 +888,7 @@ export const ZookeeperConversationInput = (
           </div>
         </div>
       </div>
+      {props.composer && <ComposerCompletions completions={completions} />}
       <div className="text-3 text-xs">
         Zookeeper can make mistakes. We send selection context to help. Always
         verify information.
@@ -925,13 +1021,30 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
       )
     }
   )
-  const shouldShowWelcomeMessage = isNonNullable(props.welcomeMessage)
+  const floating = props.composer?.autoFocus
+  const promptOnly =
+    floating &&
+    !hasMessages &&
+    !props.isLoading &&
+    !props.needsReconnect &&
+    !props.showManualConnect &&
+    !props.canLoadOlderMessages
+  const shouldShowWelcomeMessage =
+    !floating && isNonNullable(props.welcomeMessage)
 
   return (
-    <div className="relative min-h-0 min-w-0 flex-1">
-      <div className="absolute inset-0">
+    <div
+      className={`relative min-h-0 min-w-0 ${floating && !promptOnly ? 'h-[min(30rem,65vh)]' : ''} ${promptOnly ? '' : 'flex-1'}`}
+    >
+      <div className={promptOnly ? undefined : 'absolute inset-0'}>
         <div className="flex h-full flex-col overflow-y-auto">
-          <div className="relative flex min-h-8 flex-1 flex-col justify-end overflow-hidden">
+          <div
+            className={
+              promptOnly
+                ? 'hidden'
+                : 'relative flex min-h-8 flex-1 flex-col justify-end overflow-hidden'
+            }
+          >
             <div
               className={
                 props.showManualConnect
@@ -1125,6 +1238,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
           ) : null}
           <div className="flex shrink-0 flex-col border-t b-4">
             <ZookeeperConversationInput
+              composer={props.composer}
               contexts={props.contexts}
               disabled={props.disabled || props.isLoading}
               hasPromptCompleted={props.hasPromptCompleted}

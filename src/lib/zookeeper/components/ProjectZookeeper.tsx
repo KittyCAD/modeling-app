@@ -202,7 +202,13 @@ export function ProjectZookeeperConnection({
   return null
 }
 
-export function ProjectZookeeperPane() {
+export function ProjectZookeeperPane({
+  autoFocus = false,
+  onCommand,
+}: {
+  autoFocus?: boolean
+  onCommand?: () => void
+}) {
   useSignals()
   const chat = useContext(ProjectZookeeperContext)
   const opening = chat?.opening
@@ -223,6 +229,8 @@ export function ProjectZookeeperPane() {
     <ZookeeperSelectionModel.Provider value={model?.model}>
       <ZookeeperPane
         controller={controller}
+        composer={{ autoFocus, onCommand }}
+        renderFrame={autoFocus ? (_menu, content) => content : undefined}
         userAvatarSrc={chat.auth.value?.user.value?.image}
         zookeeperMode={chat.settings.value.current.value.app.zookeeperMode}
         onMlCopilotModeChange={(mode) =>
@@ -235,4 +243,8 @@ export function ProjectZookeeperPane() {
       />
     </ZookeeperSelectionModel.Provider>
   )
+}
+
+export function ProjectZookeeperArea() {
+  return <ProjectZookeeperPane />
 }
