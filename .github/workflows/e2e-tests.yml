@@ -99,7 +99,7 @@ jobs:
           CI_SUITE: e2e:desktop
           CI_STEP: setup
 
-  vercel:
+  await-deploy:
     needs: track-setup
     if: github.repository == 'kittycad/modeling-app'
     runs-on: namespace-profile-ubuntu-2-cores
@@ -146,7 +146,7 @@ jobs:
 
   snapshots:
     name: e2e:snapshots
-    needs: vercel
+    needs: await-deploy
     runs-on: namespace-profile-macos-8-cores
 
     steps:
@@ -180,7 +180,7 @@ jobs:
 
       - run: npm run test:snapshots
         env:
-          VERCEL_BASE_URL: ${{ needs.vercel.outputs.url }}
+          VERCEL_BASE_URL: ${{ needs.await-deploy.outputs.url }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
           TAB_API_URL: ${{ vars.TAB_API_URL }}
@@ -204,7 +204,7 @@ jobs:
         if: failure() && steps.snapshot_mismatch.outputs.found == 'true'
         run: npm run test:snapshots -- --last-failed --update-snapshots
         env:
-          VERCEL_BASE_URL: ${{ needs.vercel.outputs.url }}
+          VERCEL_BASE_URL: ${{ needs.await-deploy.outputs.url }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
           TAB_API_URL: ${{ vars.TAB_API_URL }}
@@ -261,11 +261,11 @@ jobs:
 
   web:
     name: e2e:web (${{ matrix.config.label }}, shard ${{ matrix.shardIndex }})
-    needs: [track-setup, vercel]
+    needs: [track-setup, await-deploy]
     if: >-
       !cancelled() &&
       needs.track-setup.result == 'success' &&
-      (needs.vercel.result == 'success' || needs.vercel.result == 'skipped')
+      (needs.await-deploy.result == 'success' || needs.await-deploy.result == 'skipped')
     runs-on: ${{ matrix.config.os }}
     continue-on-error: ${{ matrix.config.optional == true && github.repository != 'kittycad/modeling-app' }}
     env:
@@ -356,7 +356,7 @@ jobs:
           ZDS_VCR_DIR: ${{ steps.engine-cassettes.outputs.directory }}
           ZDS_VCR_RECORDINGS: ${{ steps.engine-cassettes.outputs.recordings }}
           ZDS_VCR_LIVE: ${{ steps.engine-cassettes.outputs.live }}
-          VERCEL_BASE_URL: ${{ needs.vercel.outputs.url || inputs.url }}
+          VERCEL_BASE_URL: ${{ needs.await-deploy.outputs.url || inputs.url }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
           TAB_API_URL: ${{ vars.TAB_API_URL }}
@@ -382,7 +382,7 @@ jobs:
         env:
           ZDS_VCR_DIR: ${{ steps.engine-cassettes.outputs.recordings }}
           ZDS_VCR_VERIFY: 'true'
-          VERCEL_BASE_URL: ${{ needs.vercel.outputs.url || inputs.url }}
+          VERCEL_BASE_URL: ${{ needs.await-deploy.outputs.url || inputs.url }}
           VERCEL_AUTOMATION_BYPASS_SECRET: ${{ secrets.VERCEL_AUTOMATION_BYPASS_SECRET }}
           VITE_ZOO_API_TOKEN: ${{ secrets.ZOO_API_TOKEN }}
           TAB_API_URL: ${{ vars.TAB_API_URL }}
