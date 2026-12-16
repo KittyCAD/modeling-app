@@ -17,6 +17,8 @@ import {
   type FactoryDraft,
   type FactoryForm,
   type FactoryPart,
+  type SavedFile,
+  type SubmittedFactoryJob,
 } from '@src/lib/factory/jobs'
 import { createKCClient } from '@src/lib/kcClient'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
@@ -26,7 +28,9 @@ import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import type { ProjectAreaProps } from '@src/lib/workspaces/registry/contract'
 import styles from './FactoryArea.module.css'
 
-type Options = Awaited<ReturnType<typeof loadFactoryOptions>>
+type Options = Awaited<ReturnType<typeof loadFactoryOptions>> & {
+  canCreate: boolean
+}
 const button =
   'rounded border b-4 bg-2 px-3 py-1.5 hover:bg-3 disabled:opacity-50'
 const field = 'min-w-0 w-full rounded border b-4 bg-default px-2 py-1.5'
@@ -119,16 +123,34 @@ function FactoryFormView({
   }>()
   const [filesError, setFilesError] = useState('')
   const [model, setModel] = useState('')
-  const [replacePath, setReplacePath] = useState<string>()
+  const [replacement, setReplacement] = useState<{
+    target: SubmittedFactoryJob
+    source: SavedFile
+  }>()
   const [jobId, setJobId] = useState('')
 
+  const canEditDraft = Boolean(options && (draft.target || options.canCreate))
+  const replacePath = replacement?.source.path
+  const canApplyReplacement = ({ target, parts }: FactoryDraft) =>
+    !replacement ||
+    (replacement.target === target &&
+      parts.some(
+        (part) =>
+          part.path === replacement.source.path &&
+          part.project_version_id === replacement.source.project_version_id
+      ))
+  const replacementIsStale = !canApplyReplacement(draft)
   const versionId =
     (!draft.target && draft.parts[0]?.project_version_id) ||
-    chosenVersion ||
+    options?.versions.find(({ id }) => id === chosenVersion)?.id ||
     options?.versions[0]?.id ||
     ''
+  const versionAvailable =
+    options?.versions.some(({ id }) => id === versionId) ?? false
   const savedFiles =
-    loadedFiles?.versionId === versionId ? loadedFiles.files : undefined
+    versionAvailable && loadedFiles?.versionId === versionId
+      ? loadedFiles.files
+      : undefined
   const selectedModel =
     model ||
     (replacePath && savedFiles?.models.includes(replacePath) ? replacePath : '')
@@ -144,20 +166,24 @@ function FactoryFormView({
       .get_project({ client, id: projectId })
       .then(async (project) => {
         if (controller.signal.aborted) return
-        if (
-          project.id !== projectId ||
-          !project.access.can_edit ||
-          (orgId
-            ? project.access.organization_id !== orgId
-            : project.access.scope !== 'personal')
-        ) {
+        const eligible = orgId
+          ? project.access.scope === 'organization' &&
+            project.access.organization_id === orgId
+          : project.access.scope === 'personal' && project.access.can_edit
+        if (project.id !== projectId || !eligible) {
           setLoadError(
-            'Open an editable project owned by the account you are signed into.'
+            'Open an editable personal project or a project in your organization.'
           )
           return
         }
-        const data = await loadFactoryOptions(client, owner, projectId)
-        if (!controller.signal.aborted) setOptions(data)
+        const canCreate = project.access.can_edit
+        const data = await loadFactoryOptions(
+          client,
+          owner,
+          projectId,
+          canCreate
+        )
+        if (!controller.signal.aborted) setOptions({ ...data, canCreate })
       })
       .catch(() => {
         if (!controller.signal.aborted)
@@ -173,7 +199,7 @@ function FactoryFormView({
     setLoadedFiles(undefined)
     setFilesError('')
     setModel('')
-    if (versionId && options?.versions.some(({ id }) => id === versionId)) {
+    if (canEditDraft && versionAvailable) {
       const client = createKCClient(token, undefined, {
         signal: controller.signal,
         cache: 'no-store',
@@ -189,7 +215,7 @@ function FactoryFormView({
         })
     }
     return () => controller.abort()
-  }, [token, projectId, versionId, options])
+  }, [token, projectId, versionId, options, canEditDraft, versionAvailable])
 
   const update = (patch: Partial<FactoryDraft>) => {
     if (isCurrent() && !form.busy.peek())
@@ -199,7 +225,8 @@ function FactoryFormView({
     if (!isCurrent() || form.busy.peek() || form.uncertain.peek()) return
     form.draft.value = emptyDraft()
     form.problem.value = ''
-    setReplacePath(undefined)
+    setReplacement(undefined)
+    setVersion('')
   }
   const editPart = (path: string, change: Partial<FactoryPart>) => {
     update({
@@ -220,16 +247,16 @@ function FactoryFormView({
     ? address
     : preferredAddress
   const applySource = () => {
-    if (!options || !savedFiles?.models.includes(selectedModel)) return
-    const { parts, target } = form.draft.peek()
-    if (!target && parts[0] && parts[0].project_version_id !== versionId) return
+    if (!canEditDraft || !savedFiles?.models.includes(selectedModel)) return
+    const value = form.draft.peek()
+    const { parts, target } = value
     if (
-      replacePath !== undefined &&
-      !parts.some((part) => part.path === replacePath)
-    ) {
-      setReplacePath(undefined)
+      !target &&
+      (!options?.canCreate ||
+        (parts[0] && parts[0].project_version_id !== versionId))
+    )
       return
-    }
+    if (!canApplyReplacement(value)) return
     if (
       parts.some(
         (part) => part.path !== replacePath && part.path === selectedModel
@@ -246,7 +273,7 @@ function FactoryFormView({
           : replacePartSource(parts, replacePath, source),
     })
     form.problem.value = ''
-    setReplacePath(undefined)
+    setReplacement(undefined)
     setModel('')
   }
   const attachPdf = (partPath: string, path: string) => {
@@ -268,11 +295,14 @@ function FactoryFormView({
   }
   const review = () => {
     const value = form.draft.peek()
+    if (!options || (!value.target && !options.canCreate)) return
     const problem =
       validateParts(value.parts) ??
-      (!value.target && !selectedAddress
-        ? 'Choose a saved shipping address.'
-        : '')
+      (!value.target && !versionAvailable
+        ? 'The selected saved version is unavailable.'
+        : !value.target && !selectedAddress
+          ? 'Choose a saved shipping address.'
+          : '')
     form.problem.value = problem
     if (problem) return
     update({
@@ -293,6 +323,11 @@ function FactoryFormView({
     )
       return
     const value = form.draft.peek()
+    if (
+      !value.target &&
+      (!options.canCreate || !selectedAddress || !versionAvailable)
+    )
+      return
     form.busy.value = true
     form.problem.value = ''
     const result = await writeFactoryJob(
@@ -314,7 +349,7 @@ function FactoryFormView({
     }
   }
   const openJob = async (id: string) => {
-    if (!isCurrent() || form.busy.peek()) return
+    if (!isCurrent() || !options || form.busy.peek()) return
     form.busy.value = true
     form.problem.value = ''
     try {
@@ -339,7 +374,8 @@ function FactoryFormView({
         parts: result.parts,
       }
       form.uncertain.value = false
-      setReplacePath(undefined)
+      setReplacement(undefined)
+      setVersion('')
     } catch {
       if (isCurrent())
         form.problem.value = 'Could not open that manufacturing job.'
@@ -350,6 +386,11 @@ function FactoryFormView({
 
   const portal = withSiteBaseURL('/account/manufacturing')
   const showPriorJobs = Boolean(options?.jobs.length)
+  const draftBlocksAnotherJob =
+    draft.parts.length > 0 &&
+    canEditDraft &&
+    draft.stage !== 'receipt' &&
+    !uncertain
   const receiptUrl =
     draft.receipt && `${portal}?job=${encodeURIComponent(draft.receipt.id)}`
   return (
@@ -362,7 +403,10 @@ function FactoryFormView({
         <button
           type="button"
           disabled={busy}
-          onClick={() => setRefresh((n) => n + 1)}
+          onClick={() => {
+            setOptions(undefined)
+            setRefresh((n) => n + 1)
+          }}
         >
           Refresh manufacturing data
         </button>
@@ -372,7 +416,9 @@ function FactoryFormView({
           <h2 className="text-base font-semibold">
             {draft.target
               ? 'Revise manufacturing job'
-              : 'Manufacturing request'}
+              : options && !options.canCreate
+                ? 'Manufacturing jobs'
+                : 'Manufacturing request'}
           </h2>
           {loadError ? (
             <p role="alert">{loadError}</p>
@@ -383,8 +429,12 @@ function FactoryFormView({
               </p>
             )
           )}
-          {form.problem.value && <p role="alert">{form.problem.value}</p>}
-          {draft.stage === 'receipt' && draft.receipt && receiptUrl ? (
+          {options && form.problem.value && (
+            <p role="alert">{form.problem.value}</p>
+          )}
+          {!options ? null : draft.stage === 'receipt' &&
+            draft.receipt &&
+            receiptUrl ? (
             <>
               <p role="status">Job {draft.target ? 'revised' : 'submitted'}.</p>
               <a
@@ -408,11 +458,19 @@ function FactoryFormView({
                 >
                   Revise job
                 </button>
-                <button type="button" className={button} onClick={resetDraft}>
-                  Add Job
-                </button>
+                {options.canCreate && (
+                  <button type="button" className={button} onClick={resetDraft}>
+                    Add Job
+                  </button>
+                )}
               </div>
             </>
+          ) : !canEditDraft ? (
+            <p>
+              {showPriorJobs
+                ? 'Open a job from this project to revise it. Only project editors can submit a new job.'
+                : 'This project has no jobs to revise. Only project editors can submit a new job.'}
+            </p>
           ) : draft.stage === 'review' ? (
             <>
               {draft.target && (
@@ -425,6 +483,13 @@ function FactoryFormView({
                   {draft.delivery.is_expedited
                     ? 'Expedited shipping requested.'
                     : 'Standard shipping.'}
+                </p>
+              )}
+              {!draft.target && (!selectedAddress || !versionAvailable) && (
+                <p role="alert">
+                  {!versionAvailable
+                    ? 'The selected saved version is unavailable.'
+                    : 'Choose an available saved shipping address before submitting.'}
                 </p>
               )}
               {uncertain && (
@@ -467,7 +532,7 @@ function FactoryFormView({
                     busy ||
                     uncertain ||
                     !options ||
-                    (!draft.target && !selectedAddress)
+                    (!draft.target && (!selectedAddress || !versionAvailable))
                   }
                   onClick={() => void submit()}
                 >
@@ -507,16 +572,24 @@ function FactoryFormView({
                     }))}
                     onChange={(id) => {
                       setVersion(id)
-                      setLoadedFiles(undefined)
                       setModel('')
                     }}
                   />
                   {filesError && <p role="alert">{filesError}</p>}
-                  {!filesError && versionId && !savedFiles && (
+                  {versionId && !versionAvailable && (
+                    <p>This saved version is unavailable.</p>
+                  )}
+                  {!filesError && versionAvailable && !savedFiles && (
                     <p role="status">Loading saved files...</p>
                   )}
                   {savedFiles && !savedFiles.models.length && (
                     <p>This version has no saved KCL models.</p>
+                  )}
+                  {replacementIsStale && (
+                    <p role="status">
+                      This part changed in another Area. Choose it again to
+                      replace its model.
+                    </p>
                   )}
                   {replacePath && (
                     <p className="break-all">Replacing {replacePath}</p>
@@ -533,7 +606,10 @@ function FactoryFormView({
                     <button
                       type="button"
                       className={button}
-                      disabled={!savedFiles?.models.includes(selectedModel)}
+                      disabled={
+                        replacementIsStale ||
+                        !savedFiles?.models.includes(selectedModel)
+                      }
                       onClick={applySource}
                     >
                       {replacePath === undefined
@@ -544,7 +620,7 @@ function FactoryFormView({
                       <button
                         type="button"
                         className={button}
-                        onClick={() => setReplacePath(undefined)}
+                        onClick={() => setReplacement(undefined)}
                       >
                         Cancel replacement
                       </button>
@@ -641,7 +717,11 @@ function FactoryFormView({
                           type="button"
                           className={button}
                           onClick={() => {
-                            setReplacePath(part.path)
+                            if (draft.target)
+                              setReplacement({
+                                target: draft.target,
+                                source: part,
+                              })
                             setModel('')
                           }}
                         >
@@ -652,7 +732,7 @@ function FactoryFormView({
                         type="button"
                         className={button}
                         onClick={() => {
-                          setReplacePath(undefined)
+                          setReplacement(undefined)
                           update({
                             parts: draft.parts.filter(
                               (item) => item.path !== part.path
@@ -765,22 +845,14 @@ function FactoryFormView({
             <button
               type="button"
               className={button}
-              disabled={
-                !jobId ||
-                busy ||
-                (draft.parts.length > 0 &&
-                  draft.stage !== 'receipt' &&
-                  !uncertain)
-              }
+              disabled={!jobId || busy || draftBlocksAnotherJob}
               onClick={() => void openJob(jobId)}
             >
               Open for revision
             </button>
-            {draft.parts.length > 0 &&
-              draft.stage !== 'receipt' &&
-              !uncertain && (
-                <p>Finish or clear this draft before opening another job.</p>
-              )}
+            {draftBlocksAnotherJob && (
+              <p>Finish or clear this draft before opening another job.</p>
+            )}
           </aside>
         )}
       </div>

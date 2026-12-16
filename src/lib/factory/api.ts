@@ -21,17 +21,20 @@ export type FactoryOwner = 'org' | 'user'
 export async function loadFactoryOptions(
   client: Client,
   owner: FactoryOwner,
-  projectId: string
+  projectId: string,
+  includeShipping: boolean
 ) {
   const [materials, finishes, savedAddresses, versions, jobs] =
     await Promise.all([
       collectApiPages(factory.get_user_factory_materials_pager({ client })),
       collectApiPages(factory.get_user_factory_finishes_pager({ client })),
-      collectApiPages(
-        owner === 'org'
-          ? addresses.list_org_addresses_pager({ client })
-          : addresses.list_user_addresses_pager({ client })
-      ),
+      includeShipping
+        ? collectApiPages(
+            owner === 'org'
+              ? addresses.list_org_addresses_pager({ client })
+              : addresses.list_user_addresses_pager({ client })
+          )
+        : [],
       collectApiPages(
         projects.list_project_versions_pager({ client, id: projectId })
       ),
