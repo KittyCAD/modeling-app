@@ -1620,40 +1620,34 @@ describe('ConnectionManager', () => {
     }
   )
 
-  it('releases an unanswered optional native export so reconnect can proceed', async () => {
-    vi.useFakeTimers()
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { manager, close, requestReconnect } = reconnectHarness()
-    const result = manager
-      .sendCommand(
-        'native-timeout',
-        {
-          command: { type: 'preview_export', request_id: 'native-timeout' },
-          range: [0, 0, 0],
-          idToRangeMap: {},
-        },
-        true
-      )
-      .catch(() => undefined)
-    requestReconnect()
-    await vi.advanceTimersByTimeAsync(PENDING_COMMAND_TIMEOUT)
-    expect(manager.pendingCommands).toEqual({})
-    expect(close).toHaveBeenCalledOnce()
-    await result
-  })
-
-  it('releases a timed-out command so reconnect can proceed', async () => {
-    vi.useFakeTimers()
-    vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { manager, close, requestReconnect, sendCommand } = reconnectHarness()
-    const result = sendCommand('timeout').catch(() => undefined)
-    requestReconnect()
-    expect(close).not.toHaveBeenCalled()
-    await vi.advanceTimersByTimeAsync(PENDING_COMMAND_TIMEOUT)
-    await result
-    expect(manager.pendingCommands).toEqual({})
-    expect(close).toHaveBeenCalledOnce()
-  })
+  it.each([
+    {
+      type: 'modeling_cmd_req',
+      cmd_id: 'timeout',
+      cmd: { type: 'scene_clear_all' },
+    },
+    { type: 'preview_export', request_id: 'timeout' },
+  ] as const)(
+    'releases a timed-out $type so reconnect can proceed',
+    async (command) => {
+      vi.useFakeTimers()
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+      const { manager, close, requestReconnect } = reconnectHarness()
+      const result = manager
+        .sendCommand(
+          'timeout',
+          { command, range: [0, 0, 0], idToRangeMap: {} },
+          command.type === 'preview_export'
+        )
+        .catch(() => undefined)
+      requestReconnect()
+      expect(close).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(PENDING_COMMAND_TIMEOUT)
+      await result
+      expect(manager.pendingCommands).toEqual({})
+      expect(close).toHaveBeenCalledOnce()
+    }
+  )
 
   it('waits for every recovery even when the original execution finishes', () => {
     const { manager, close, requestReconnect } = reconnectHarness()

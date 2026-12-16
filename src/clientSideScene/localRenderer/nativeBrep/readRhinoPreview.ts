@@ -4,9 +4,7 @@ import { Decompress } from 'fzstd'
 type RhinoReader = { readPreview(bytes: Uint8Array): string | Error }
 let rhinoReader: Promise<RhinoReader> | undefined
 
-export async function readRhinoPreview(
-  bytes: Uint8Array
-): Promise<string | Error> {
+export function decodeRhinoPreview(bytes: Uint8Array): Uint8Array {
   if (
     bytes.length >= 4 &&
     new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(
@@ -33,10 +31,17 @@ export async function readRhinoPreview(
     }
   }
 
+  return bytes
+}
+
+export async function readRhinoPreview(
+  bytes: Uint8Array
+): Promise<string | Error> {
+  const decoded = decodeRhinoPreview(bytes)
   const readerUrl = new URL('/preview-rhino/reader.mjs', import.meta.url).href
   rhinoReader ??= import(/* @vite-ignore */ readerUrl).then(
     ({ default: initialize }) => initialize()
   )
   const reader = await rhinoReader
-  return reader.readPreview(bytes)
+  return reader.readPreview(decoded)
 }
