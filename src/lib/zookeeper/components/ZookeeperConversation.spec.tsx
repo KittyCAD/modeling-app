@@ -1,3 +1,10 @@
+import type { MachineManager } from '@src/lib/MachineManager'
+import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import { commandBarMachine } from '@src/machines/commandBarMachine'
+import {
+  GLOBAL_COMMAND_SCOPES,
+  type CommandSystemService,
+} from '@src/registry/contracts/commands'
 import { S } from '@src/machines/utils'
 import { useSelector } from '@xstate/react'
 import { createActor, waitFor as waitForActor } from 'xstate'
@@ -23,6 +30,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const bootMockState = vi.hoisted<{
   registry: Registry | undefined
+  commands?: CommandSystemService
 }>(() => ({
   registry: undefined,
 }))
@@ -44,7 +52,10 @@ vi.mock('@src/lib/desktop', () => ({
 // Mock useSingletons which requires heavy initialization
 vi.mock('@src/lib/boot', () => ({
   useApp: () => {
-    return { registry: bootMockState.registry }
+    return {
+      registry: bootMockState.registry,
+      commands: bootMockState.commands,
+    }
   },
   useSingletons: () => ({
     kclManager: {
@@ -139,7 +150,74 @@ describe('ZookeeperConversation', () => {
     vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {})
   })
 
-  afterEach(() => vi.restoreAllMocks())
+  afterEach(() => {
+    bootMockState.commands = undefined
+    vi.restoreAllMocks()
+  })
+
+  test('Composer keeps prompt submission separate from explicit command selection', () => {
+    const onProcess = vi.fn()
+    const arrange = vi.fn()
+    const actor = createActor(commandBarMachine, {
+      input: {
+        commands: [
+          {
+            name: 'Arrange Workspace',
+            groupId: 'workspaces',
+            scopes: GLOBAL_COMMAND_SCOPES,
+            needsReview: false,
+            onSubmit: arrange,
+          },
+        ],
+        wasmInstancePromise: Promise.resolve({} as ModuleType),
+        machineManager: {} as MachineManager,
+      },
+    }).start()
+    bootMockState.commands = {
+      actor,
+      send: actor.send,
+      useState: actor.getSnapshot,
+    }
+    try {
+      render(
+        <ZookeeperConversation
+          composer={{ autoFocus: true }}
+          isLoading={false}
+          conversation={{ exchanges: [] }}
+          contexts={[]}
+          onProcess={onProcess}
+          onCancel={vi.fn()}
+          onReconnect={vi.fn()}
+          needsReconnect={false}
+          hasPromptCompleted={true}
+          isProcessing={false}
+          queue={[]}
+          onRemoveFromQueue={vi.fn()}
+          onSteer={vi.fn()}
+        />
+      )
+      const prompt = screen.getByRole('textbox', { name: 'Ask Zookeeper' })
+      expect(prompt).toHaveFocus()
+      fireEvent.change(prompt, { target: { value: 'Arrange a little shelf' } })
+      expect(
+        screen.queryByRole('listbox', { name: 'Command completions' })
+      ).not.toBeInTheDocument()
+      fireEvent.keyDown(prompt, { key: 'Enter' })
+      expect(onProcess.mock.calls).toEqual([
+        ['Arrange a little shelf', undefined, []],
+      ])
+      fireEvent.change(prompt, { target: { value: 'Arrange w' } })
+      expect(
+        screen.getByRole('option', { name: 'Arrange Workspace' })
+      ).toBeVisible()
+      fireEvent.keyDown(prompt, { key: 'ArrowDown' })
+      fireEvent.keyDown(prompt, { key: 'Enter' })
+      expect(arrange).toHaveBeenCalledOnce()
+      expect(onProcess).toHaveBeenCalledOnce()
+    } finally {
+      actor.stop()
+    }
+  })
 
   test('submits the chat prompt with Enter after text composition finishes', () => {
     const onProcess = vi.fn()
