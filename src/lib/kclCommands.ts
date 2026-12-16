@@ -341,6 +341,7 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
       args: {
         value: {
           inputType: 'kcl',
+          allowBooleans: true,
           required: true,
           createVariable: 'force',
           variableName: 'myParameter',
@@ -425,7 +426,8 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
               commandProps.kclManager.execState.operations
             ).flatMap((op) => {
               if (op.type !== 'VariableDeclaration') return []
-              if (op.value.type !== 'Number') return []
+              if (op.value.type !== 'Number' && op.value.type !== 'Bool')
+                return []
               const value = pathToNodeFromRustNodePath(op.nodePath).slice(0, -1)
               return { name: op.name, value }
             })
@@ -433,6 +435,7 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
         },
         value: {
           inputType: 'kcl',
+          allowBooleans: true,
           required: true,
           defaultValue(commandBarContext) {
             const nodeToEdit = commandBarContext.argumentsToSubmit.nodeToEdit
