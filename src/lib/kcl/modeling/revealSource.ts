@@ -2,6 +2,7 @@ import { effect } from '@preact/signals-core'
 import { EditorSelection } from '@codemirror/state'
 import { sourceRangeToUtf16 } from '@src/lang/errors'
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
+import { getOrCreateCodeView } from '@src/lib/editors/getOrCreateCodeView'
 import type { Editor, EditorsService } from '@src/lib/editors/registry/contract'
 import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/behavior'
 import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
@@ -56,15 +57,7 @@ export function createModelingSourceNavigation({
         trap(target)
         return
       }
-      const instance =
-        editors.views
-          .peek()
-          .find(
-            (view) =>
-              view.editor === target &&
-              editors.viewState(view).peek().selected?.id === 'editors.code' &&
-              view.codeView.peek()
-          ) ?? editors.createView(target, 'editors.code')
+      const instance = getOrCreateCodeView(editors, target)
       if (isErr(instance)) {
         trap(instance)
         return

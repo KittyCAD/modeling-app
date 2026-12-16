@@ -1,5 +1,8 @@
 import { useEffect, useRef } from 'react'
+import { useSignals } from '@preact/signals-react/runtime'
 import type { EditorView as NativeEditorView } from '@codemirror/view'
+import { CodePreviewPanel } from '@src/lib/editors/CodePreviewPanel'
+import { codePreviewFor } from '@src/lib/editors/codePreview'
 import styles from './CodeMirrorView.module.css'
 
 /** Attach the presentation-owned CodeMirror surface without resetting or destroying it on unmount. */
@@ -10,6 +13,9 @@ export function CodeMirrorView({
   view: NativeEditorView
   active: boolean
 }) {
+  useSignals()
+  const preview = codePreviewFor(view)
+  const snapshot = preview.value
   const parent = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const container = parent.current
@@ -17,12 +23,27 @@ export function CodeMirrorView({
     container.appendChild(view.dom)
     return () => {
       if (view.dom.parentElement === container) container.removeChild(view.dom)
+      preview.value = undefined
     }
-  }, [view])
+  }, [view, preview])
   useEffect(() => {
-    if (active) view.requestMeasure()
-  }, [view, active])
+    if (active && !snapshot) view.requestMeasure()
+  }, [view, active, snapshot])
   return (
-    <div ref={parent} className={`code-mirror-override ${styles.surface}`} />
+    <div className={styles.surface}>
+      <div
+        ref={parent}
+        hidden={Boolean(snapshot)}
+        className={`code-mirror-override ${styles.surface}`}
+      />
+      {snapshot && (
+        <CodePreviewPanel
+          preview={snapshot}
+          onClose={() => {
+            preview.value = undefined
+          }}
+        />
+      )}
+    </div>
   )
 }

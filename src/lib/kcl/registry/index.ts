@@ -46,6 +46,7 @@ import {
   observations as editorInputs,
 } from '@src/lib/editors/registry/contract'
 import { defineEditorView } from '@src/lib/editors/views'
+import { getOrCreateCodeView } from '@src/lib/editors/getOrCreateCodeView'
 import {
   executorCapabilityFacet,
   observations as executorInputs,
@@ -328,6 +329,7 @@ export const kclEditorsExtension = factory({
         physicalAnalysis,
         statusItems: modelingInput.modelingStatusItemsFacet,
       }
+      const editors = editorsInput.editorsService.required()
       behavior = createModelingBehavior(
         {
           editor,
@@ -341,11 +343,19 @@ export const kclEditorsExtension = factory({
           render: requestRender,
           revealSource: createModelingSourceNavigation({
             editor,
-            editors: editorsInput.editorsService.required(),
+            editors,
             projects: projectsInput.projectSessionService.current.peek(),
             files: context.fileOperations,
             onDispose,
           }),
+          openCodePreview: () => {
+            const view = getOrCreateCodeView(editors, editor)
+            if (isErr(view)) return view
+            editors.revealView(view.id)
+            return (
+              view.codeView.peek() ?? new Error('The Code view is unavailable.')
+            )
+          },
           interactions: context.interactions,
         },
         behaviorProvider
