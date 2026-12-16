@@ -1,3 +1,7 @@
+import { createNativeContext } from '@src/lib/wasmRuntime'
+import { assertParse, execStateFromRust } from '@src/lang/wasm'
+import { createCamExecutor } from '@src/lib/cam/executor'
+import example from '@src/lib/cam/facing.kcl?raw'
 import cam from '@src/lib/cam/registry'
 const received = vi.hoisted(() => vi.fn())
 vi.mock('@src/lib/cam/step.worker?worker', () => ({
@@ -180,4 +184,35 @@ it('ignores a KCL export overtaken by an edit and releases the geometry session 
   expect(received).toHaveBeenCalledTimes(1)
   view.unmount()
   await vi.waitFor(() => expect(dispose).toHaveBeenCalledTimes(1))
+})
+
+it('passes a tagged KCL face through WASM to the CAM executor without invoking a planner', async () => {
+  const ast = assertParse(example, wasm)
+  const context = createNativeContext(
+    wasm,
+    {},
+    {
+      async readFile() {
+        return new Uint8Array()
+      },
+      async exists() {
+        return false
+      },
+      async getAllFiles() {
+        return '[]'
+      },
+    }
+  )
+  try {
+    const output = execStateFromRust(
+      await context.executeMock(JSON.stringify(ast), '/stock.kcl', '{}', false)
+    )
+    const value = output.variables.finish
+    if (value?.type !== 'CamFacing')
+      return assert.fail('Expected an opaque facing operation')
+    expect(value.value.motion).toBe('SCurve')
+    expect(createCamExecutor().requests(output)).toEqual([value.value.faceId])
+  } finally {
+    context.free()
+  }
 })

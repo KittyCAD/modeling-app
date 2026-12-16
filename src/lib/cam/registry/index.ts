@@ -4,11 +4,25 @@ import { workspaceAreasFacet } from '@src/lib/editors/registry/contract'
 import { kclEditorsExtension } from '@src/lib/kcl/registry'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { CamArea } from '@src/lib/cam/CamArea'
+import { createCamExecutor } from '@src/lib/cam/executor'
+
+const camExecutor = factory({
+  create: () => {
+    const cam = createCamExecutor()
+    return {
+      exports: cam,
+      dispose: () => cam.dispose(),
+      start() {
+        void cam.load()
+      },
+    }
+  },
+})
 
 const camExtension = factory({
-  dependencies: { kcl: kclEditorsExtension },
-  create: ({ kcl }) => {
-    const area = defineEditorArea(() => kcl)({
+  dependencies: { kcl: kclEditorsExtension, cam: camExecutor },
+  create: ({ kcl, cam }) => {
+    const area = defineEditorArea(() => ({ ...kcl, cam }))({
       id: 'cam.step',
       label: 'CAM',
       icon: 'model',

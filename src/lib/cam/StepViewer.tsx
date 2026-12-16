@@ -1,3 +1,8 @@
+import type { CamExecutor } from '@src/lib/cam/executor'
+import type { ExecState } from '@src/lang/wasm'
+import type { PlanarFace } from '@src/lib/cam/facing'
+import { FacingTool } from '@src/lib/cam/FacingTool'
+import { kclFaces } from '@src/lib/cam/faces'
 import { useEffect, useRef, useState } from 'react'
 import type { StepMesh } from 'occt-import-js'
 import type { KclRuntime } from '@src/lib/kcl/execution/runtime'
@@ -27,19 +32,45 @@ async function stepBytes(source: Source) {
 export default function StepViewer({
   source,
   revision,
+  cam,
 }: {
   source: Source
-  revision?: object
+  revision?: ExecState
+  cam: CamExecutor
 }) {
   const host = useRef<HTMLDivElement>(null)
   const [status, setStatus] = useState<string | Error>()
-  const model = useRef<
-    Exclude<ReturnType<typeof mountModel>, Error> | undefined
-  >(undefined)
+  const [model, setModel] =
+    useState<Exclude<ReturnType<typeof mountModel>, Error>>()
+  const [equipped, setEquipped] = useState(false)
+  const [selection, select] = useState<PlanarFace | Error>()
+  const [authored, setAuthored] = useState<(PlanarFace | Error)[]>([])
+  const down = useRef<{ x: number; y: number } | undefined>(undefined)
   useEffect(() => {
     const element = host.current
     if (!element) return
     let closed = false
+    let current: Exclude<ReturnType<typeof mountModel>, Error> | undefined
+    setModel(undefined)
+    setAuthored([])
+    select(undefined)
+    if (revision && typeof source !== 'string') {
+      const ids = cam.requests(revision)
+      if (ids.length) {
+        setEquipped(true)
+        void kclFaces(source, ids)
+          .then((result) => {
+            if (closed) return
+            const faces = result instanceof Error ? [result] : result
+            setAuthored(faces)
+            select(faces[0])
+          })
+          .catch(() => {
+            if (!closed)
+              select(new Error('Unable to resolve KCL face geometry.'))
+          })
+      }
+    }
     let worker: Worker | undefined
     const fail = (cause: unknown) => {
       worker?.terminate()
@@ -64,7 +95,8 @@ export default function StepViewer({
         try {
           const mounted = mountModel(element, data)
           if (mounted instanceof Error) return fail(mounted)
-          model.current = mounted
+          current = mounted
+          setModel(mounted)
           setStatus(undefined)
         } catch (error) {
           fail(error)
@@ -76,22 +108,52 @@ export default function StepViewer({
     return () => {
       closed = true
       worker?.terminate()
-      model.current?.dispose()
-      model.current = undefined
+      current?.dispose()
     }
-  }, [source, revision])
+  }, [source, revision, cam])
   return (
     <div className={styles.viewer}>
       <AreaMenu>
         <button
           type="button"
-          disabled={!!status}
-          onClick={() => model.current?.fit()}
+          aria-pressed={equipped}
+          className={equipped ? 'bg-primary text-white' : ''}
+          onClick={() => setEquipped(!equipped)}
         >
+          Facing
+        </button>
+        <button type="button" disabled={!!status} onClick={() => model?.fit()}>
           Fit
         </button>
       </AreaMenu>
-      <div className={styles.viewport} ref={host} />
+      <div
+        className={styles.viewport}
+        ref={host}
+        onPointerDown={(e) => {
+          down.current =
+            e.button === 0 ? { x: e.clientX, y: e.clientY } : undefined
+        }}
+        onPointerUp={(e) => {
+          const start = down.current
+          down.current = undefined
+          if (
+            equipped &&
+            model &&
+            start &&
+            Math.hypot(e.clientX - start.x, e.clientY - start.y) < 4
+          )
+            select(model.pick(e.clientX, e.clientY))
+        }}
+      />
+      {model && equipped && (
+        <FacingTool
+          model={model}
+          cam={cam}
+          authored={authored}
+          selection={selection}
+          select={select}
+        />
+      )}
       {status ? (
         <p
           className={styles.message}
@@ -99,7 +161,7 @@ export default function StepViewer({
         >
           {status instanceof Error ? status.message : status}
         </p>
-      ) : (
+      ) : equipped ? null : (
         <p className={styles.hint}>
           Drag to orbit · Right-drag to pan · Scroll to zoom
         </p>

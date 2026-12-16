@@ -1,6 +1,11 @@
+import { stepFace } from '@src/lib/cam/faces'
+import { addPreview } from '@src/lib/cam/overlay'
+import type { PlanarFace, Toolpath } from '@src/lib/cam/facing'
 import type { StepMesh } from 'occt-import-js'
 import {
   Box3,
+  Raycaster,
+  Vector2,
   BufferGeometry,
   Color,
   DirectionalLight,
@@ -28,7 +33,40 @@ export function mountModel(host: HTMLElement, meshes: StepMesh[]) {
   const parts: Mesh<BufferGeometry, MeshStandardMaterial>[] = []
   const draw = () => renderer.render(scene, camera)
   const observer = new ResizeObserver(resize)
+  let disposed = false
+  let overlay: ReturnType<typeof addPreview> | undefined
+  function pick(clientX: number, clientY: number) {
+    const box = canvas.getBoundingClientRect()
+    const ray = new Raycaster()
+    ray.setFromCamera(
+      new Vector2(
+        (2 * (clientX - box.left)) / box.width - 1,
+        1 - (2 * (clientY - box.top)) / box.height
+      ),
+      camera
+    )
+    const hit = ray.intersectObjects<(typeof parts)[number]>(parts, false)[0]
+    if (!hit || hit.faceIndex == null) return undefined
+    return stepFace(
+      meshes,
+      parts.indexOf(hit.object),
+      hit.object.geometry,
+      hit.faceIndex
+    )
+  }
+  function show(face?: PlanarFace, path?: Toolpath) {
+    if (disposed) return
+    overlay?.dispose()
+    overlay = face ? addPreview(scene, face, path) : undefined
+    draw()
+  }
+  function seek(fraction: number) {
+    overlay?.seek(fraction)
+    draw()
+  }
   function dispose() {
+    disposed = true
+    overlay?.dispose()
     observer.disconnect()
     controls.removeEventListener('change', draw)
     controls.dispose()
@@ -100,7 +138,7 @@ export function mountModel(host: HTMLElement, meshes: StepMesh[]) {
     fit()
     controls.addEventListener('change', draw)
     observer.observe(host)
-    return { fit, dispose }
+    return { fit, dispose, pick, show, seek }
   } catch (error) {
     dispose()
     return error instanceof Error ? error : new Error(String(error))

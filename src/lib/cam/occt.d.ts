@@ -1,5 +1,6 @@
 declare module 'occt-import-js' {
   export interface StepMesh {
+    brep_faces: { first: number; last: number }[]
     attributes: { position: { array: number[] }; normal?: { array: number[] } }
     index: { array: number[] }
     color?: [number, number, number]
