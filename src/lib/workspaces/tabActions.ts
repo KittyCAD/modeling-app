@@ -44,6 +44,13 @@ export function createTabActions(
       }
       const save = getSave()
       const editors = getEditors()
+      // A Tab ID survives rebinding. A pending close belongs to the captured
+      // destinations and services, even if the same IDs still appear in the strip.
+      const stillCurrent = () =>
+        targets.every((target) => store.items.peek().includes(target)) &&
+        getRouter() === router &&
+        getEditors() === editors &&
+        getSave() === save
       const dirty = () =>
         editors?.editors
           .peek()
@@ -55,6 +62,7 @@ export function createTabActions(
           ) ?? []
       for (const editor of dirty()) {
         const error = await save?.save(editor)
+        if (!stillCurrent()) return
         if (error instanceof Error) {
           reportRejection(error)
           return
@@ -72,6 +80,7 @@ export function createTabActions(
           replace: true,
           state: neighbor ? historyForTab(neighbor) : { emptyWorkspace: true },
         })
+        if (!stillCurrent() || dirty().length) return
       }
       for (const id of ids) store.close(id)
     } finally {

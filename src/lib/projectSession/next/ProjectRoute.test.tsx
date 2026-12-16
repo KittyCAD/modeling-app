@@ -1,3 +1,4 @@
+import { editorSaveService } from '@src/lib/save/registry/contract'
 import { WorkspaceSettings } from '@src/lib/workspaces/WorkspaceSettings'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -996,6 +997,64 @@ describe('project screen', () => {
     expect(services.required(editorsService).editors.peek()).toHaveLength(0)
     router.dispose()
   })
+  it.each(['rebind', 'replace save provider', 'finish normally'])(
+    'checks the close target after an asynchronous save (%s)',
+    async (change) => {
+      const pending = Promise.withResolvers<undefined>()
+      const state = signal({ dirty: true, saving: false })
+      const save = vi.fn(() => pending.promise)
+      const provider = {
+        state: () => state,
+        save,
+        lastFocusedEditor: signal(undefined),
+        adopt: () => undefined,
+      }
+      const saving = slot([provide(editorSaveService, provider)])
+      await services.replace(menuEntries, [workspaces, saving])
+      const navigate = vi.fn()
+      services.required(routerService).setNavigate(navigate)
+      const opening = openProject('Bracket')
+      const editors = services.required(editorsService)
+      const editor = requireSuccess(
+        editors.openEditor('/projects/Bracket/main.kcl', 'part')
+      )
+      const tabs = services.required(workspaceTabsService)
+      const projects = services.required(projectSessionService)
+      function visit(path: string, id?: string) {
+        tabs.visitProject(
+          {
+            scope: 'file',
+            file: {
+              project: { kind: 'local', path: '/projects/Bracket' },
+              path,
+            },
+          },
+          opening,
+          projects.retain,
+          undefined,
+          id
+        )
+      }
+      visit('main.kcl')
+      const id = tabs.activeId.peek()
+      const closing = tabs.closeTab()
+      expect(save).toHaveBeenCalledWith(editor)
+      if (change === 'rebind') visit('other.kcl', id)
+      if (change === 'replace save provider')
+        await services.replace(saving, [
+          provide(editorSaveService, { ...provider }),
+        ])
+      state.value = { dirty: false, saving: false }
+      pending.resolve(undefined)
+      await closing
+      expect(navigate).toHaveBeenCalledTimes(
+        change === 'finish normally' ? 1 : 0
+      )
+      expect(tabs.items.peek().some((tab) => tab.id === id)).toBe(
+        change !== 'finish normally'
+      )
+    }
+  )
   it('retains the project and its working buffer through Home and Back', async () => {
     await services.replace(menuEntries, [workspaces])
     const projects = services.required(projectSessionService)
