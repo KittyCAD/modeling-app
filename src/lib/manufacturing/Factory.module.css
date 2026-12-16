@@ -8,18 +8,9 @@
   @apply text-sm text-default;
   overflow-wrap: anywhere;
 }
-.layout {
-  @apply mx-auto grid items-start;
-  max-width: 70rem;
-  grid-template-columns: minmax(0, 1fr) minmax(14rem, 26%);
-  padding: clamp(1rem, 4cqw, 3rem);
-  gap: clamp(1.25rem, 5cqw, 4rem);
-}
 .main,
 .sections,
-.stack,
-.history,
-.job {
+.stack {
   @apply flex min-w-0 flex-col gap-3;
 }
 .main,
@@ -28,9 +19,7 @@
 }
 .main {
   @apply mx-auto w-full max-w-2xl;
-}
-.main:only-child {
-  grid-column: 1 / -1;
+  padding: clamp(1rem, 4cqw, 3rem);
 }
 .title {
   @apply m-0 text-xl font-semibold tracking-tight;
@@ -97,23 +86,28 @@
   outline-offset: -2px;
 }
 .history {
-  @apply rounded-xl bg-2/30 p-4;
+  @apply mx-auto flex min-h-full w-full max-w-2xl flex-col gap-2 p-3;
 }
-.jobs {
-  max-height: 32rem;
-  overflow: auto;
+.history .empty {
+  @apply flex-1 gap-2 py-2;
 }
-.jobs:empty {
-  display: none;
+.history .secondary:is(a) {
+  @apply shrink-0 border-0 bg-transparent p-0 text-xs text-primary hover:underline;
 }
 .job {
-  @apply gap-1 border-0 border-t b-4 py-3;
+  @apply m-0 flex w-full flex-col gap-1 rounded-md border-0 bg-2 px-3 py-2 text-left text-sm text-default hover:bg-3/60;
 }
-.job[aria-current="true"] {
+.status {
+  @apply text-xs text-2;
+}
+.status[data-tone="pending"] {
+  @apply text-warn-80 dark:text-warn-30;
+}
+.status[data-tone="active"] {
   @apply text-primary;
 }
-.job .secondary {
-  @apply border-0 bg-transparent p-0 text-xs text-primary;
+.status[data-tone="complete"] {
+  @apply text-succeed-80 dark:text-succeed-30;
 }
 .fields {
   @apply grid grid-cols-2 gap-3;
@@ -142,14 +136,6 @@
 .summary dd {
   @apply m-0 min-w-0 whitespace-pre-wrap;
 }
-@container factory (width < 48rem) {
-  .layout {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .history {
-    @apply mx-auto w-full max-w-2xl;
-  }
-}
 @container factory (width < 27rem) {
   .fields,
   .summary {
@@ -175,7 +161,7 @@
   }
 }
 @container factory (width < 14rem) {
-  .layout {
+  .main {
     padding: 0.5rem;
   }
   .steps {

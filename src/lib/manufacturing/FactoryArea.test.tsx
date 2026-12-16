@@ -13,6 +13,7 @@ import {
   homeProjectEntriesFacet,
   type HomeProjectEntryContribution,
 } from '@src/registry/contracts/homeProjects'
+import { RecentJobs } from '@src/lib/manufacturing/RecentJobs'
 import { Projects } from '@src/lib/manufacturing/Browser'
 import { GlobalFactoryArea } from '@src/lib/manufacturing/FactoryArea'
 import manufacture from '@src/lib/manufacturing/registry'
@@ -57,6 +58,7 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
       'factory.projects',
       'factory.files',
       'factory.viewer',
+      'factory.history',
       'factory.jobs',
       'factory.part',
     ])
@@ -80,7 +82,11 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
         { areaId: 'factory.projects' },
         { areaId: 'files' },
         { areaId: 'kcl.modeling' },
-        { areaId: 'factory.part' },
+        {
+          kind: 'split',
+          direction: 'vertical',
+          children: [{ areaId: 'factory.part' }, { areaId: 'factory.history' }],
+        },
       ],
     })
     expect(match('README.md')).toBeUndefined()
@@ -102,7 +108,11 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
         { areaId: 'factory.projects' },
         { areaId: 'files' },
         { areaId: 'factory.viewer' },
-        { areaId: 'factory.part' },
+        {
+          kind: 'split',
+          direction: 'vertical',
+          children: [{ areaId: 'factory.part' }, { areaId: 'factory.history' }],
+        },
       ],
     })
     await registry.replace(extensions, [])
@@ -279,4 +289,116 @@ it('searches accessible projects independently and opens them in Manufacture', a
   )
   fireEvent.change(left, { target: { value: 'missing' } })
   expect(screen.getByText('No matching projects.')).toBeVisible()
+})
+
+const jobId = 'c2965d7f-9f7d-40c3-8f02-d3d6c53a8bad'
+const job = {
+  id: jobId,
+  created_at: '2026-03-10T12:00:00Z',
+  updated_at: '2026-03-12T12:00:00Z',
+  status: 'in_production',
+}
+
+it('pages through org jobs, keeps the list on refresh failure and loads only the selected job', async () => {
+  registry = new Registry()
+  const account = createFactoryAccount('test', true, 'Workshop')
+  await registry.configure([
+    provide(factoryService, signal({ account, generation: 1 })),
+    provide(routerService, createRouterRegistryService()),
+  ])
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(
+      Response.json({ items: [job], next_page: 'next-token' })
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        items: [job, { ...job, id: 'archived-id', status: 'archived' }],
+      })
+    )
+    .mockResolvedValueOnce(
+      Response.json({
+        job,
+        current_version: {
+          file_names: ['bracket.step'],
+          specs: {
+            quantity: 5,
+            material: 'Aluminum',
+            finish: 'Anodized',
+            other: 'irrelevant',
+          },
+        },
+        quote: { expires_at: '2026-03-20T12:00:00Z' },
+      })
+    )
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ items: [] }))
+  vi.stubGlobal('fetch', request)
+  await account.refresh()
+  render(<RecentJobs />)
+  const click = (name: string | RegExp) =>
+    fireEvent.click(screen.getByRole('button', { name }))
+  expect(screen.getByText('Workshop')).toBeVisible()
+  expect(screen.getByText('In production')).toBeVisible()
+  expect(request).toHaveBeenCalledTimes(1)
+  click('Load more')
+  expect(await screen.findByText('Archived')).toBeVisible()
+  expect(screen.getAllByText('Job c2965d7f')).toHaveLength(1)
+  expect(account.jobs.value.map((item) => item.id)).toEqual([jobId])
+  expect(String(request.mock.calls[1][0])).toContain('page_token=next-token')
+  click(/Job c2965d7f/)
+  expect(await screen.findByText('bracket.step')).toBeVisible()
+  expect(screen.getByText('Aluminum')).toBeVisible()
+  expect(screen.getByText('Quote expires')).toBeVisible()
+  expect(screen.queryByText('irrelevant')).toBeNull()
+  expect(String(request.mock.calls[2][0])).toContain(
+    '/org/factory/jobs/' + jobId
+  )
+  click('All jobs')
+  click('Refresh jobs')
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Could not load jobs'
+  )
+  expect(screen.getByText('Job c2965d7f')).toBeVisible()
+  click('Refresh jobs')
+  expect(await screen.findByText('No jobs yet')).toBeVisible()
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(
+    request.mock.calls.every(
+      ([, init]) => !init?.method || init.method === 'GET'
+    )
+  ).toBe(true)
+  account.dispose()
+})
+
+it('opens a personal job from Homebase even if it is not on the first page, and can retry a failed detail', async () => {
+  registry = new Registry()
+  const account = createFactoryAccount('test', false, 'Personal account')
+  const router = createRouterRegistryService()
+  router.setLocation({
+    ...router.location.peek(),
+    search: '?workspace=manufacture&job=' + jobId,
+  })
+  await registry.configure([
+    provide(factoryService, signal({ account, generation: 1 })),
+    provide(routerService, router),
+  ])
+  const request = vi
+    .fn<typeof fetch>()
+    .mockResolvedValueOnce(new Response(null, { status: 503 }))
+    .mockResolvedValueOnce(Response.json({ job }))
+  vi.stubGlobal('fetch', request)
+  render(<RecentJobs />)
+  fireEvent.click(await screen.findByRole('button', { name: 'Try again' }))
+  expect(await screen.findByText('In production')).toBeVisible()
+  expect(String(request.mock.calls[0][0])).toContain(
+    '/user/factory/jobs/' + jobId
+  )
+  expect(
+    screen.getByRole('link', { name: 'View job in Factory' })
+  ).toHaveAttribute(
+    'href',
+    expect.stringContaining('/account/manufacturing?job=' + jobId)
+  )
+  account.dispose()
 })

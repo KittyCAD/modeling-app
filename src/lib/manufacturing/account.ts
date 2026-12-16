@@ -1,6 +1,6 @@
 import type { Part } from '@src/lib/manufacturing/part'
-import { factory } from '@kittycad/lib'
-import { signal } from '@preact/signals-core'
+import { factory, type FactoryCustomerJobSummary } from '@kittycad/lib'
+import { computed, signal } from '@preact/signals-core'
 import { createKCClient } from '@src/lib/kcClient'
 import type { FactoryJob } from '@src/lib/home/registry/contract'
 import {
@@ -20,10 +20,20 @@ export interface FactoryDraft {
   fields?: Readonly<Record<string, string>>
 }
 
-function summary(job: { id: string; status: string }): FactoryJob {
+export interface RecentJob extends FactoryJob {
+  createdAt?: string
+  updatedAt?: string
+}
+
+export function summary(
+  job: Pick<FactoryCustomerJobSummary, 'id' | 'status'> &
+    Partial<FactoryCustomerJobSummary>
+): RecentJob {
   const status = job.status.replaceAll('_', ' ')
   return {
     id: job.id,
+    createdAt: job.created_at,
+    updatedAt: job.updated_at,
     title: 'Job ' + job.id.slice(0, 8),
     status: status.charAt(0).toUpperCase() + status.slice(1),
     tone: /complete|deliver|shipped/i.test(status)
@@ -41,7 +51,12 @@ export function createFactoryAccount(
 ) {
   const lifetime = new AbortController()
   const draft = signal<FactoryDraft>({})
-  const jobs = signal<FactoryJob[]>([])
+  const history = signal<RecentJob[]>([])
+  // Homebase shows current work. The history includes archived jobs, like the portal.
+  const jobs = computed(() =>
+    history.value.filter((job) => job.status !== 'Archived').slice(0, 30)
+  )
+  const nextPage = signal<string>()
   const loading = signal(false)
   const failed = signal(false)
   const pending = signal(false)
@@ -49,7 +64,7 @@ export function createFactoryAccount(
   const clientFor = (signal: AbortSignal) =>
     createKCClient(token, undefined, { signal, cache: 'no-store' })
   let listing: AbortController | undefined
-  async function refresh() {
+  async function refresh(pageToken?: string) {
     listing?.abort()
     listing = new AbortController()
     const signal = AbortSignal.any([lifetime.signal, listing.signal])
@@ -57,13 +72,17 @@ export function createFactoryAccount(
     loading.value = true
     failed.value = false
     try {
+      const params = { client, limit: 30, page_token: pageToken }
       const page = await (org
-        ? factory.list_org_factory_jobs({ client, limit: 30 })
-        : factory.list_user_factory_jobs({ client, limit: 30 }))
-      if (!signal.aborted)
-        jobs.value = page.items
-          .filter((job) => job.status !== 'archived')
-          .map(summary)
+        ? factory.list_org_factory_jobs(params)
+        : factory.list_user_factory_jobs(params))
+      if (signal.aborted) return
+      const rows = new Map(
+        (pageToken ? history.peek() : []).map((job) => [job.id, job])
+      )
+      for (const job of page.items) rows.set(job.id, summary(job))
+      history.value = [...rows.values()]
+      nextPage.value = page.next_page
     } catch {
       if (!signal.aborted) failed.value = true
     } finally {
@@ -74,6 +93,17 @@ export function createFactoryAccount(
     owner,
     draft,
     jobs,
+    history,
+    nextPage,
+    detail(jobId: string, signal: AbortSignal) {
+      const params = {
+        client: clientFor(AbortSignal.any([lifetime.signal, signal])),
+        job_id: jobId,
+      }
+      return org
+        ? factory.get_org_factory_job(params)
+        : factory.get_user_factory_job(params)
+    },
     loading,
     failed,
     pending,
@@ -102,9 +132,9 @@ export function createFactoryAccount(
           listing?.abort()
           loading.value = false
           failed.value = false
-          jobs.value = [
+          history.value = [
             { ...summary(outcome), title: order.part.files[0].path },
-            ...jobs.peek().filter((job) => job.id !== outcome.id),
+            ...history.peek().filter((job) => job.id !== outcome.id),
           ]
         }
         if (outcome.kind === 'uncertain') uncertain.value = true

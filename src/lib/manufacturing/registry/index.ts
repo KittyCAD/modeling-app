@@ -111,6 +111,15 @@ const areas: AreaContribution[] = [
     })),
   },
   {
+    id: 'factory.history',
+    scope: 'global',
+    label: 'Recent Jobs',
+    icon: 'clipboardCheckmark',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/manufacturing/RecentJobs')).RecentJobs,
+    })),
+  },
+  {
     id: 'factory.jobs',
     fallbackFor: 'factory.part',
     scope: 'global',
@@ -145,7 +154,7 @@ function manufactureWorkspace(
       id,
       label: 'Manufacture',
       defaultScope: scope,
-      defaultVersion: 2,
+      defaultVersion: 3,
       fileRules: modeling
         ? [{ kind: 'extension', extension: '.kcl' }]
         : undefined,
@@ -162,9 +171,18 @@ function manufactureWorkspace(
           modeling
             ? area('viewer', 'file', 'kcl.modeling')
             : area('viewer', 'global', 'factory.viewer'),
-          hasProject
-            ? area('job', 'project', 'factory.part')
-            : area('job', 'global', 'factory.jobs'),
+          {
+            kind: 'split',
+            id: 'factory',
+            direction: 'vertical',
+            sizes: [68, 32],
+            children: [
+              hasProject
+                ? area('job', 'project', 'factory.part')
+                : area('job', 'global', 'factory.jobs'),
+              area('history', 'global', 'factory.history'),
+            ],
+          },
         ],
       },
     },

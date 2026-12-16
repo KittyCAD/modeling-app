@@ -192,7 +192,7 @@ it('places all four widgets under a single Welcome Area header', async () => {
 it('offers a starting action in all four widgets and keeps Homebase open in its own Tab', async () => {
   const { router, providers } = await setup()
   expect(screen.getByText('No recent projects.')).toBeVisible()
-  expect(screen.getByText('No active quotes.')).toBeVisible()
+  expect(screen.getByText('No recent jobs.')).toBeVisible()
   click('New Design')
   expect(send).toHaveBeenCalledWith({
     type: 'Find and select command',
@@ -206,6 +206,7 @@ it('offers a starting action in all four widgets and keeps Homebase open in its 
   )
   for (const [name, search] of [
     ['All Projects', '?workspace=home'],
+    ['Recent Jobs', '?workspace=manufacture'],
     ['Submit Factory Job', '?workspace=manufacture&action=new-job'],
     ['Create a Plugin', '?workspace=extend&action=new-plugin'],
     ['Create API Token', '?workspace=api&action=new-token'],
