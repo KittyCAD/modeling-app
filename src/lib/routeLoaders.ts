@@ -1,3 +1,4 @@
+import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import { batch } from '@preact/signals-core'
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import type { Project as NextProject } from '@src/lib/projectSession/next/types'
@@ -185,6 +186,10 @@ async function loadProjectSession(
       app.registry.optional(cloudStorageService) === source.cloud)
   request.signal.throwIfAborted()
   if (!ownsServices()) return redirect(PATHS.HOME)
+  const { target } = resolveNavigation(
+    new URL(request.url),
+    app.registry.get(navigationFacet)
+  )
   const retained = app.registry
     .optional(workspaceTabsService)
     ?.items.peek()
@@ -198,11 +203,7 @@ async function loadProjectSession(
   if (retained && retained.scope !== 'global') {
     const opening = retained.opening
     const project = opening.project.peek()
-    const target = app.registry
-      .get(navigationFacet)
-      ?.map((reader) => reader.read(new URL(request.url)))
-      .find(Boolean)
-    const file = projectRouteFile(request, project, target)
+    const file = projectRouteFile(target, project)
     if (isErr(file)) return Promise.reject(file)
     if (projects.currentSession.peek() !== opening) {
       const settings = await prepareProjectSessionSettings(
@@ -259,11 +260,7 @@ async function loadProjectSession(
           },
         }
       : loadedProject
-  const target = app.registry
-    .get(navigationFacet)
-    ?.map((reader) => reader.read(new URL(request.url)))
-    .find(Boolean)
-  const file = projectRouteFile(request, project, target)
+  const file = projectRouteFile(target, project)
   if (isErr(file)) return Promise.reject(file)
   const prepared = await prepareProjectSessionSettings(
     app,

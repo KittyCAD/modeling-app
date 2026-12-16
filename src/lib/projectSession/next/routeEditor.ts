@@ -1,3 +1,4 @@
+import type { ProjectDestination } from '@src/lib/workspaces/registry/contract'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import * as Schema from 'effect/Schema'
 import fsZds from '@src/lib/fs-zds'
@@ -23,15 +24,12 @@ function hasFile(entries: readonly FileEntry[], path: string): boolean {
 
 /** Resolve an explicit file before changing the selected project. */
 export function projectRouteFile(
-  request: Pick<Request, 'url'> | URL,
-  project: Project,
-  target?: { file: string | null; workspace: string | null }
+  target: ProjectDestination,
+  project: Project
 ): { path: string; relative: string } | Error | undefined {
-  const params = (request instanceof URL ? request : new URL(request.url))
-    .searchParams
-  let relative = target?.file ?? params.get('file')
+  let relative = target.file
   if (relative === null) {
-    const workspace = target?.workspace ?? params.get('workspace')
+    const workspace = target.workspace
     if (
       workspace === 'project' ||
       workspace?.startsWith('user.project.') ||

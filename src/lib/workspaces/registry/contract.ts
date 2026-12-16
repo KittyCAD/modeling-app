@@ -43,10 +43,12 @@ export type AreaContribution =
       icon: CustomIconName
       Component: ComponentType<GlobalAreaProps>
     }
+export type ProjectDestination = {
+  file: string | null
+  workspace: string | null
+}
 type Navigation = {
-  read: (
-    url: URL
-  ) => { file: string | null; workspace: string | null } | undefined
+  read: (url: URL) => ProjectDestination | undefined
   publish: typeof projectWorkspaceHref
 }
 export const {

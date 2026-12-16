@@ -1,3 +1,4 @@
+import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import { LayoutType, type Layout } from '@src/lib/layout/types'
@@ -189,14 +190,18 @@ it('shares only the active file and Workspace and distinguishes explicit Project
     ['file', path],
     ['workspace', 'modeling'],
   ])
-  expect(projectRouteFile(url, snapshot)).toEqual({
+  expect(projectRouteFile(resolveNavigation(url).target, snapshot)).toEqual({
     path: '/root/' + path,
     relative: path,
   })
   url.search = '?workspace=project'
-  expect(projectRouteFile(url, snapshot)).toBeUndefined()
+  expect(
+    projectRouteFile(resolveNavigation(url).target, snapshot)
+  ).toBeUndefined()
   url.search = ''
-  expect(projectRouteFile(url, snapshot)).toMatchObject({
+  expect(
+    projectRouteFile(resolveNavigation(url).target, snapshot)
+  ).toMatchObject({
     relative: 'main.kcl',
   })
   for (const invalid of [
@@ -206,8 +211,37 @@ it('shares only the active file and Workspace and distinguishes explicit Project
     'a\\b.kcl',
   ]) {
     url.searchParams.set('file', invalid)
-    expect(projectRouteFile(url, snapshot)).toBeInstanceOf(Error)
+    expect(
+      projectRouteFile(resolveNavigation(url).target, snapshot)
+    ).toBeInstanceOf(Error)
   }
+})
+
+it('uses only the first matching reader and honors an explicit Project destination over raw file parameters', () => {
+  const publish = vi.fn(() => '/custom')
+  const ignored = vi.fn()
+  const { target, publish: selected } = resolveNavigation(
+    new URL('https://app.zoo.dev/custom?file=missing.kcl'),
+    [
+      { read: () => undefined, publish: projectWorkspaceHref },
+      { read: () => ({ file: null, workspace: 'project' }), publish },
+      { read: ignored, publish: projectWorkspaceHref },
+    ]
+  )
+  expect(ignored).not.toHaveBeenCalled()
+  expect(selected).toBe(publish)
+  expect(
+    projectRouteFile(target, {
+      contents: {
+        path: '/root',
+        name: 'root',
+        children: [
+          { path: '/root/main.kcl', name: 'main.kcl', children: null },
+        ],
+      },
+      metadata: { title: 'Root', readWriteAccess: true },
+    })
+  ).toBeUndefined()
 })
 
 it('retains split weights when arbitrary Areas collapse and expand', () => {

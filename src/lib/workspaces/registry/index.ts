@@ -1,3 +1,4 @@
+import { projectNavigation } from '@src/lib/workspaces/navigation'
 import { workspaceCommandProvider } from '@src/lib/workspaces/registry/clientCommands'
 import { companionsFacet } from '@src/lib/workspaces/registry/companions'
 import { projectDefinitions } from '@src/lib/workspaces/projectDefinitions'
@@ -29,10 +30,7 @@ import {
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { modeling, area, withFiles } from '@src/lib/workspaces/presets'
 import { lazy, createElement, Suspense, useContext } from 'react'
-import {
-  createWorkspaceTabs,
-  projectWorkspaceHref,
-} from '@src/lib/workspaces/tabs'
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import {
   workspaceDefinitionsFacet,
@@ -128,17 +126,9 @@ export default withProjectShellFeature(
     ...presets.map((candidate) =>
       contribute(workspaceDefinitionsFacet, () => candidate)
     ),
-    contribute(
-      navigationFacet,
-      () => ({
-        read: (url: URL) => ({
-          file: url.searchParams.get('file'),
-          workspace: url.searchParams.get('workspace'),
-        }),
-        publish: projectWorkspaceHref,
-      }),
-      { precedence: 'lowest' }
-    ),
+    contribute(navigationFacet, () => projectNavigation, {
+      precedence: 'lowest',
+    }),
     contribute(appHeaderEndItemsFacet, () => ({
       id: 'workspace.picker',
       // Keep the picker beside the account menu as project tools come and go.

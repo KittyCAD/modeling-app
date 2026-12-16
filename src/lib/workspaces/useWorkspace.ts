@@ -1,3 +1,4 @@
+import { resolveNavigation } from '@src/lib/workspaces/navigation'
 import { workspaceSettingsHref } from '@src/lib/workspaces/WorkspacePicker'
 import { PATHS } from '@src/lib/routePaths'
 import { saveToProject } from '@src/lib/workspaces/projectDefinitions'
@@ -16,7 +17,6 @@ import {
   workspaceTabHistory,
   workspaceTabId,
   newWorkspaceTabHistory,
-  projectWorkspaceHref,
 } from '@src/lib/workspaces/tabs'
 import { projectRouteFile } from '@src/lib/projectSession/next/routeEditor'
 import type { TabBinding } from '@src/lib/workspaces/scope'
@@ -44,16 +44,8 @@ export function useWorkspace(
     location.pathname + location.search,
     'https://app.zoo.dev'
   )
-  let target
-  let publish = projectWorkspaceHref
-  for (const codec of inputs.navigation.value) {
-    target = codec.read(url)
-    if (target) {
-      publish = codec.publish
-      break
-    }
-  }
-  const file = tabs ? projectRouteFile(url, project, target) : undefined
+  const { target, publish } = resolveNavigation(url, inputs.navigation.value)
+  const file = tabs ? projectRouteFile(target, project) : undefined
   const resolved = file instanceof Error ? undefined : file
   const filePath = resolved?.relative
   const binding = useMemo<Exclude<TabBinding, { scope: 'global' }>>(
@@ -85,9 +77,9 @@ export function useWorkspace(
     matchesWorkspace(candidate, context)
   )
   const requested =
-    location.state?.automaticWorkspace === target?.workspace
+    location.state?.automaticWorkspace === target.workspace
       ? undefined
-      : (target?.workspace ?? undefined)
+      : (target.workspace ?? undefined)
   const retained = tabs?.retainedDefinition(tabId, requested)
   if (retained && matchesWorkspace({ workspace: retained }, context))
     options.push({ workspace: retained })
