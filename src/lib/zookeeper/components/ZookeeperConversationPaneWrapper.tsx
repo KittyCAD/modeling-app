@@ -11,7 +11,6 @@ import {
   homeProjectEntriesFacet,
 } from '@src/registry/contracts/homeProjects'
 import { getActionButtonClasses } from '@src/components/actionButtonStyles'
-import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
 import { useModelingContext } from '@src/hooks/useModelingContext'
 import { useApp } from '@src/lib/boot'
@@ -22,6 +21,7 @@ import {
   ZookeeperNotice,
   zookeeperNoticeActionClassName,
 } from '@src/lib/zookeeper/components/ZookeeperNotice'
+import { ZookeeperPaneView } from '@src/lib/zookeeper/components/ZookeeperPaneView'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import {
   ZookeeperConversationToMarkdown,
@@ -90,20 +90,13 @@ export function ZookeeperPane(
 ) {
   const { controller } = props
   return (
-    <LayoutPanel
-      title={props.layout.label}
-      id={`${props.layout.id}-pane`}
-      className="border-none"
+    <ZookeeperPaneView
+      layout={props.layout}
+      onClose={props.onClose}
+      menu={
+        controller && <ZookeeperConversationMenu actor={controller.actor} />
+      }
     >
-      <LayoutPanelHeader
-        id={props.layout.id}
-        icon="sparkles"
-        title="Zookeeper"
-        onClose={props.onClose}
-        Menu={
-          controller && <ZookeeperConversationMenu actor={controller.actor} />
-        }
-      />
       {controller ? (
         <ZookeeperConversationPane
           controller={controller}
@@ -131,7 +124,7 @@ export function ZookeeperPane(
           </ZookeeperNotice>
         </div>
       )}
-    </LayoutPanel>
+    </ZookeeperPaneView>
   )
 }
 

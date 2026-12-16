@@ -9,7 +9,7 @@ import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { reportRejection, isErr } from '@src/lib/trap'
 import { ZookeeperSelectionModel } from '@src/lib/zookeeper/components/ZookeeperConversation'
 import { ZookeeperPane } from '@src/lib/zookeeper/components/ZookeeperConversationPaneWrapper'
-import { ZookeeperPaneFrame } from '@src/lib/zookeeper/components/ZookeeperPaneFrame'
+import { ZookeeperPaneView } from '@src/lib/zookeeper/components/ZookeeperPaneView'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import {
   createZookeeperSessionController,
@@ -203,11 +203,11 @@ export function ProjectZookeeperPane(props: AreaTypeComponentProps) {
     )
   if (!controller || !chat)
     return (
-      <ZookeeperPaneFrame {...props}>
+      <ZookeeperPaneView {...props}>
         <p role="status" className="p-3">
           {loggedIn ? 'Starting Zookeeper…' : 'Sign in to use Zookeeper'}
         </p>
-      </ZookeeperPaneFrame>
+      </ZookeeperPaneView>
     )
   return (
     <ZookeeperSelectionModel.Provider value={document?.editor}>

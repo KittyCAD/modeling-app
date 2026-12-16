@@ -1,14 +1,14 @@
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import type { AreaTypeComponentProps } from '@src/lib/layout'
 
-type PaneFrameProps = Pick<AreaTypeComponentProps, 'layout' | 'onClose'>
+type PaneViewProps = Pick<AreaTypeComponentProps, 'layout' | 'onClose'>
 
-export function ZookeeperPaneFrame({
+export function ZookeeperPaneView({
   layout,
   onClose,
   menu,
   children,
-}: PaneFrameProps & {
+}: PaneViewProps & {
   menu?: React.ReactNode
   children: React.ReactNode
 }) {
