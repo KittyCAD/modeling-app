@@ -19,7 +19,8 @@ function readCoordinates(value: string, dimensions: number, wasm: ModuleType) {
   if (!value.trim()) return Array<string>(dimensions).fill('')
   const code = `vector = ${value}`
   const parsed = parse(code, wasm)
-  if (isErr(parsed) || !resultIsOk(parsed)) return
+  if (isErr(parsed) || !resultIsOk(parsed) || parsed.program.body.length !== 1)
+    return
   const declaration = parsed.program.body[0]
   if (declaration?.type !== 'VariableDeclaration') return
   const expression = declaration.declaration.init
@@ -41,6 +42,8 @@ export function VectorInput({
   const [coordinates, setCoordinates] = useState(() =>
     readCoordinates(props.value, dimensions, wasm)
   )
+  const availableCoordinates =
+    coordinates ?? readCoordinates(props.value, dimensions, wasm)
   return (
     <div className="flex flex-col gap-1">
       {coordinates ? (
@@ -52,23 +55,17 @@ export function VectorInput({
       ) : (
         <CommandKclInput {...props} />
       )}
-      <button
-        type="button"
-        className="m-0 self-start rounded-sm border-none bg-transparent px-0 text-xs text-primary hover:underline"
-        onClick={() => {
-          setCoordinates(
-            coordinates
-              ? undefined
-              : (readCoordinates(props.value, dimensions, wasm) ??
-                  Array.from(
-                    { length: dimensions },
-                    (_, index) => `(${props.value})[${index}]`
-                  ))
-          )
-        }}
-      >
-        {coordinates ? 'Use KCL expression' : 'Use coordinate inputs'}
-      </button>
+      {availableCoordinates && (
+        <button
+          type="button"
+          className="m-0 self-start rounded-sm border-none bg-transparent px-0 text-xs text-primary hover:underline"
+          onClick={() =>
+            setCoordinates(coordinates ? undefined : availableCoordinates)
+          }
+        >
+          {coordinates ? 'Use KCL expression' : 'Use coordinate inputs'}
+        </button>
+      )}
     </div>
   )
 }
@@ -92,7 +89,7 @@ function CoordinateInputs({
   useSignals()
   const isEmpty = coordinates.every((value) => !value.trim())
   const isComplete = coordinates.every((value) => value.trim())
-  const { calcResult, isExecuting } = useCalculateKclExpression({
+  const { calcResult, isExecuting, valueNode } = useCalculateKclExpression({
     value: isComplete ? `[${coordinates.join(', ')}]` : '',
     selectionRanges,
     rustContext: kclManager.rustContext,
@@ -102,7 +99,12 @@ function CoordinateInputs({
     options: arrayOptions,
   })
   const reportValidity = useRef(onValidationChange)
-  const canSubmit = isEmpty ? !isRequired : isComplete && calcResult !== 'NAN'
+  const hasExtraCoordinates =
+    valueNode?.type === 'ArrayExpression' &&
+    valueNode.elements.length !== coordinates.length
+  const canSubmit = isEmpty
+    ? !isRequired
+    : isComplete && !hasExtraCoordinates && calcResult !== 'NAN'
   useEffect(() => {
     reportValidity.current = onValidationChange
   }, [onValidationChange])
@@ -156,9 +158,11 @@ function CoordinateInputs({
             ? 'Enter all coordinates.'
             : isExecuting
               ? 'Calculating...'
-              : calcResult === 'NAN'
-                ? "Can't calculate"
-                : calcResult}
+              : hasExtraCoordinates
+                ? 'Enter one value per coordinate.'
+                : calcResult === 'NAN'
+                  ? "Can't calculate"
+                  : calcResult}
         </span>
       )}
       {description}
