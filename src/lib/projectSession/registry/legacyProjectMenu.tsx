@@ -2,8 +2,11 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { getFileRoute, PATHS } from '@src/lib/paths'
 import { appHeaderStartItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { sendAddFileToProjectCommandForCurrentProject } from '@src/lib/commandBarConfigs/applicationCommandConfig'
+import { selectCommand } from '@src/lib/commandUtils'
+import { findHomeProjectByPath } from '@src/lib/homeProjects'
 import ProjectSidebarMenu from '@src/lib/projectSession/ProjectSidebarMenu'
 import { commandSystemService } from '@src/registry/contracts/commands'
+import { observations as homeProjectsObservations } from '@src/registry/contracts/homeProjects'
 import {
   keymapScopesFacet,
   keymapService,
@@ -25,6 +28,7 @@ export default factory({
     session: observeService(projectSession),
     router: observeService(routerService),
     commands: observeService(commandSystemService),
+    homeProjects: homeProjectsObservations,
     settings: observeService(settingsService),
     keymap: observeService(keymapService),
     keymapScopes: observe(keymapScopesFacet),
@@ -36,6 +40,7 @@ export default factory({
     session,
     router,
     commands,
+    homeProjects,
     settings,
     keymap,
     keymapScopes,
@@ -53,6 +58,16 @@ export default factory({
       const settingsState = settings.current.value
       if (!project || !commandSystem || !settingsState) return null
 
+      const projectInfo = project.projectIORefSignal.value
+      const homeProject = findHomeProjectByPath(
+        homeProjects.homeProjectEntriesFacet.value,
+        projectInfo.path
+      )
+      const canRename =
+        homeProject &&
+        homeProjects.homeProjectActionsService.current.value?.canRename(
+          homeProject
+        )
       const file = project.executingFileEntry.value
       const shortcuts = {
         keymap: keymap.current.value,
@@ -62,8 +77,18 @@ export default factory({
       return (
         <ProjectSidebarMenu
           {...shortcuts}
-          project={project.projectIORefSignal.value}
+          project={projectInfo}
           file={file}
+          onRenameProject={
+            canRename
+              ? () =>
+                  selectCommand(commandSystem, {
+                    groupId: 'projects',
+                    name: 'Rename project',
+                    argDefaultValues: { oldName: homeProject.id },
+                  })
+              : undefined
+          }
           onOpenSettings={() =>
             void routing.navigate(
               (file?.path ? getFileRoute(file.path) : PATHS.HOME) +

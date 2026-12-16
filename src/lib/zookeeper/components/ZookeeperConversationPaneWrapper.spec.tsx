@@ -22,7 +22,6 @@ const mocks = vi.hoisted(() => ({
   contextModeling: { selectionRanges: [] },
   conversation: { exchanges: [] },
   markdown: vi.fn(() => '# Conversation'),
-  migrationEnabled: false,
   kclVersion: '2.0',
   paneProps: undefined as Record<string, unknown> | undefined,
   settings: {
@@ -105,10 +104,6 @@ vi.mock('@src/lib/boot', () => ({
     auth: {
       useUser: () => mocks.user,
     },
-    userFeatures: {
-      useHas: (feature: string) =>
-        feature === 'zookeeper_kcl_migration' && mocks.migrationEnabled,
-    },
     projectSignal: {
       value: {
         executingEditor: {
@@ -164,7 +159,6 @@ describe('ZookeeperConversationPaneWrapper', () => {
     mocks.browserSaveFile.mockClear()
     mocks.markdown.mockClear()
     mocks.paneProps = undefined
-    mocks.migrationEnabled = false
     mocks.kclVersion = '2.0'
     mocks.settingsSend.mockClear()
   })
@@ -204,13 +198,11 @@ describe('ZookeeperConversationPaneWrapper', () => {
   })
 
   test.each([
-    { enabled: true, version: '2.0', eligible: true },
-    { enabled: false, version: '2.0', eligible: false },
-    { enabled: true, version: '3.0', eligible: false },
+    { version: '2.0', eligible: true },
+    { version: '3.0', eligible: false },
   ])(
-    'offers migration only for enabled KCL 2 entrypoints: $enabled/$version',
-    ({ enabled, version, eligible }) => {
-      mocks.migrationEnabled = enabled
+    'offers migration only for KCL 2 entrypoints ($version)',
+    ({ version, eligible }) => {
       mocks.kclVersion = version
       renderWrapper()
 
