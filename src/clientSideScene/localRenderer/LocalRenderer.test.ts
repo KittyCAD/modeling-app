@@ -976,6 +976,25 @@ describe('local GLB loading', () => {
     cmd: { type: 'extrude', target: 'profile', distance: 5 },
   }
 
+  it('ignores tessellation from a replaced connection and accepts its successor', async () => {
+    const worker = stubPreviewWorker()
+    const f = fixture()
+    const commands = f.manager.engineCommandManager
+    commands.sendCommand.mockResolvedValue(nativeExportResponse())
+    f.manager.isExecutingSignal.value = true
+    Object.assign(commands, { connection: { id: 'original' } })
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    Object.assign(commands, { connection: { id: 'replacement' } })
+    worker.onmessage?.(previewWorkerResult(worker))
+    expect(f.state.executionPreviewModel).toBeNull()
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    worker.onmessage?.(previewWorkerResult(worker))
+    expect(f.state.executionPreviewModel).not.toBeNull()
+    f.renderer.dispose()
+  })
+
   it('stops requesting previews when Engine rejects the request type, then retries after reconnect', async () => {
     const worker = stubPreviewWorker()
     const f = fixture()
@@ -1035,6 +1054,24 @@ describe('local GLB loading', () => {
         transforms: [
           { translate: { property: { x: 5, y: 0, z: 0 }, set: true } },
         ],
+      },
+    },
+    {
+      type: 'modeling_cmd_req',
+      cmd_id: 'delete-face',
+      cmd: {
+        type: 'entity_delete_children',
+        entity_id: 'body',
+        child_entity_ids: ['face'],
+      },
+    },
+    {
+      type: 'modeling_cmd_req',
+      cmd_id: 'join',
+      cmd: {
+        type: 'solid3d_multi_join',
+        object_ids: ['first', 'second'],
+        tolerance: 0.01,
       },
     },
     {
@@ -1468,7 +1505,11 @@ describe('local GLB loading', () => {
     await f.state.captureExecutionPreview(previewCheckpoint)
     worker.onmessage?.(previewWorkerResult(worker, 0))
     expect(worker.postMessage).toHaveBeenCalledTimes(2)
-    expect(f.state.executionPreviewModel).toBe(preview)
+    const empty = f.state.executionPreviewModel
+    expect(empty).toBeInstanceOf(Mesh)
+    expect((empty as Mesh).geometry.getAttribute('position').count).toBe(0)
+    expect(empty).not.toBe(preview)
+    expect(committed?.visible).toBe(false)
     expect(f.state.nativePreviewBusy).toBe(false)
     expect(f.gpu.mbdRenderer.setVisible).toHaveBeenLastCalledWith(false)
     const camera = new PerspectiveCamera()
@@ -1481,7 +1522,7 @@ describe('local GLB loading', () => {
     expect(f.onModelLoadSettled).not.toHaveBeenCalled()
     expect(f.renderer.isLoadedSceneCurrent()).toBe(true)
     f.done()
-    expect(f.state.executionPreviewModel).toBe(preview)
+    expect(f.state.executionPreviewModel).toBe(empty)
     await f.renderer.modelLoadSettled
     expect(f.state.currentModel).not.toBe(committed)
     expect(f.gpu.mbdRenderer.setVisible).toHaveBeenLastCalledWith(true)
@@ -1491,6 +1532,28 @@ describe('local GLB loading', () => {
       true
     )
     expect(f.onModelLoadSettled).toHaveBeenCalledExactlyOnceWith(true)
+    f.renderer.dispose()
+  })
+
+  it('keeps the scene empty if execution fails after removing the last body', async () => {
+    const worker = stubPreviewWorker()
+    const f = fixture()
+    f.done()
+    await f.renderer.modelLoadSettled
+    f.manager.isExecutingSignal.value = true
+    f.manager.engineCommandManager.sendCommand.mockResolvedValue(
+      nativeExportResponse()
+    )
+    for (const faces of [1, 0]) {
+      f.state.nextExecutionPreviewAt = 0
+      await f.state.captureExecutionPreview(previewCheckpoint)
+      worker.onmessage?.(previewWorkerResult(worker, faces))
+    }
+    f.done(false)
+    expect(f.state.currentModel?.visible).toBe(false)
+    const preview = f.state.executionPreviewModel
+    expect(preview).toBeInstanceOf(Mesh)
+    expect((preview as Mesh).geometry.getAttribute('position').count).toBe(0)
     f.renderer.dispose()
   })
 

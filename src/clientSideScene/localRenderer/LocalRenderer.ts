@@ -1692,7 +1692,7 @@ export class LocalRenderer {
       return
     if (
       !commands.some((cmd) =>
-        /^(extrude|twist_extrude|revolve|loft|sweep|boolean_|surface_blend|import_files|set_object_transform|object_visible|remove_scene_objects|solid3d_(fillet|cut|shell|join)|entity_(linear_pattern|circular_pattern|mirror|clone))/.test(
+        /^(extrude|twist_extrude|revolve|loft|sweep|boolean_|surface_blend|import_files|set_object_transform|object_visible|remove_scene_objects|solid3d_(fillet|cut|shell|join|multi_join)|entity_(delete_children|linear_pattern|circular_pattern|mirror|clone))/.test(
           cmd.type
         )
       )
@@ -1771,7 +1771,7 @@ export class LocalRenderer {
         return
       }
       const snapshot = new Uint8Array(file.contents)
-      this.submitNativePreview(snapshot, version)
+      this.submitNativePreview(snapshot, version, connectionId)
     } catch (error) {
       if (this.disposed || connectionId !== this.host.commands.connection?.id)
         return
@@ -1804,7 +1804,11 @@ export class LocalRenderer {
     }
   }
 
-  private submitNativePreview(snapshot: Uint8Array, version: number) {
+  private submitNativePreview(
+    snapshot: Uint8Array<ArrayBuffer>,
+    version: number,
+    connectionId: string | undefined
+  ) {
     try {
       this.nativePreviewWorker ??= new Worker(
         new URL('./nativeBrep/worker.ts', import.meta.url),
@@ -1816,9 +1820,15 @@ export class LocalRenderer {
     }
     const revision = ++this.nativePreviewRevision
     const worker = this.nativePreviewWorker
+    const ownsPreview = () => {
+      if (worker !== this.nativePreviewWorker) return false
+      if (connectionId === this.host.commands.connection?.id) return true
+      this.stopNativePreviewWorker()
+      return false
+    }
     this.nativePreviewBusy = true
     worker.onmessage = (event: MessageEvent<TessellationResponse>) => {
-      if (worker !== this.nativePreviewWorker) return
+      if (!ownsPreview()) return
       const result = event.data
       if (result.id !== this.nativePreviewRevision) return
       this.nativePreviewBusy = false
@@ -1828,7 +1838,6 @@ export class LocalRenderer {
         this.failNativePreview(result.error, version)
         return
       }
-      if (!result.positions.length) return
       this.nativePreviewFailures = 0
       const geometry = new BufferGeometry()
       geometry.setAttribute(
@@ -1856,16 +1865,18 @@ export class LocalRenderer {
       }
     }
     worker.onerror = (event) => {
-      if (worker !== this.nativePreviewWorker) return
+      if (!ownsPreview()) return
       this.failNativePreview(event.message, version)
     }
     clearTimeout(this.nativePreviewTimeout)
     this.nativePreviewTimeout = setTimeout(() => {
-      if (worker === this.nativePreviewWorker)
+      if (ownsPreview())
         this.failNativePreview('Tessellation timed out', version)
     }, 30_000)
     try {
-      worker.postMessage({ id: revision, snapshot, refinement: 0 })
+      worker.postMessage({ id: revision, snapshot, refinement: 0 }, [
+        snapshot.buffer,
+      ])
     } catch (error) {
       this.failNativePreview(error, version)
     }
@@ -2194,7 +2205,7 @@ export class LocalRenderer {
           : 'Build failed · no preview available'
     )
     this.nativePreviewNotice?.setAttribute('role', 'status')
-    this.nativePreviewNotice?.style.setProperty('border', '1px solid #bf6666')
+    this.nativePreviewNotice?.classList.add('border', 'border-destroy-50')
     this.invalidateBaseRender()
     this.settle()
   }
@@ -2258,8 +2269,8 @@ export class LocalRenderer {
   private showNativePreviewNotice(text: string) {
     const notice = document.createElement('div')
     notice.textContent = text
-    notice.style.cssText =
-      'position:absolute;bottom:12px;left:12px;padding:6px 10px;background:#222c;color:white;border-radius:4px;pointer-events:none;font:12px system-ui'
+    notice.className =
+      'pointer-events-none absolute bottom-3 left-3 rounded bg-2 px-2.5 py-1.5 text-xs text-1'
     this.nativePreviewNotice?.remove()
     this.nativePreviewNotice = notice
     this.container.append(notice)
