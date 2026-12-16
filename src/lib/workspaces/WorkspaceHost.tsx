@@ -798,18 +798,16 @@ export function HomeWorkspace({
     if (inSettings) params.delete('tab')
     if (next === 'home') params.delete('workspace')
     else params.set('workspace', next)
-    return registry
-      .required(routerService)
-      .navigate(
-        {
-          pathname: location.pathname.replace(/\/settings$/, ''),
-          search: params.toString(),
-        },
-        {
-          replace: inSettings,
-          state: { ...location.state, workspaceTabId: tabId },
-        }
-      )
+    return registry.required(routerService).navigate(
+      {
+        pathname: location.pathname.replace(/\/settings$/, ''),
+        search: params.toString(),
+      },
+      {
+        replace: inSettings,
+        state: { ...location.state, workspaceTabId: tabId },
+      }
+    )
   }
   return (
     <>

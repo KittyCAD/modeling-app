@@ -27,10 +27,18 @@ Arrange mode should expose headers, placement handles, and valid destinations to
 ## Where changes live
 
 - [Layout edits](layoutEdits.ts) operate on stable placement IDs. [Area placement](AreaPlacement.tsx) moves a mounted body between slots so a move preserves component state. A duplicate gets a fresh ID.
-- [Arrangements](layout.ts) keep up to 50 undo steps per open Workspace. The version 3 document stores the Split tree under `zds.workspace.<id>`. If a saved contribution is missing, the Tab can still change its layout without overwriting the saved tree.
-- [The library](library.ts) stores user definitions and the header preference under `zds.workspaceLibrary`. Renaming a definition keeps its ID. **Update default** replaces its reset target. Editing an arrangement affects future Tabs independently of the reset target.
-- [Workspace contributions](registry/index.ts) give matching user file rules priority over automatic built-in matches. A compatible explicit choice wins. [The picker](WorkspacePicker.tsx) lets users choose any file, language, extension, or exact project-relative path.
+- [Arrangements](layout.ts) keep up to 50 undo steps per open Workspace. The version 4 document stores the Split tree and both groups of status items under `zds.workspace.<id>`. If a saved contribution is missing, the Tab can still change its layout without overwriting the saved tree.
+- [The library](library.ts) stores user definitions under `zds.workspaceLibrary`. Renaming a definition keeps its ID. **Update default** replaces its reset target. Editing an arrangement affects future Tabs independently of the reset target.
+- [Workspace contributions](registry/index.ts) give matching user file rules priority over automatic built-in matches. A compatible explicit choice wins. [Workspace settings](WorkspaceSettings.tsx) let users match any file, language, extension, or exact project-relative path. User Settings under Layout controls the visibility of Area headers and the status bar.
 - Navigation carries the Workspace ID. Other devices without that definition select a compatible fallback.
+
+## Status items and Activity
+
+The [status arrangement](status.ts) orders standalone items, linked companions, and floating launchers. A linked companion names a leaf, its expected type, and its scope. Moving the leaf preserves the link. Removing it or switching its type prunes the link in the same undo step. IDs are local to each arrangement, so a copied tree and its links can retain the same IDs. An unavailable provider leaves the configuration intact.
+
+Contribute a compact presentation through [companionsFacet](registry/companions.ts). Read signals from the bound resource. A collapsed Area may never have mounted. The first matching contribution handles a header drag, and the Area menu lists all matching companions. Global companions can opt into a floating launcher that renders the contributed Area without allocating a leaf.
+
+[Activity](../activity/registry/index.ts) shares one history across the tray and every Activity Area. [ActivityCapture](../activity/ActivityCapture.tsx) records completed text notifications. The latest 100 entries stay local to the signed-in account. Notification content never enters a Workspace definition.
 
 ## Dragging
 

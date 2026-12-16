@@ -3,7 +3,7 @@ import * as Schema from 'effect/Schema'
 
 const entry = Schema.Struct({
   id: Schema.String,
-  time: Schema.Number,
+  time: Schema.Number.pipe(Schema.between(0, 8640000000000000)),
   message: Schema.String,
   kind: Schema.Literal('success', 'error', 'blank'),
   read: Schema.Boolean,

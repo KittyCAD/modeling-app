@@ -70,6 +70,7 @@ function Launcher({
         title={value.label + ' tray · ' + (value.detail ?? 'Open')}
       >
         <Badge value={value} />
+        <CustomIcon name="caretUp" className="h-3 w-3" aria-hidden />
       </Popover.Button>
       <Popover.Panel
         focus
@@ -300,7 +301,7 @@ export function WorkspaceStatus({
                     ' my-auto touch-none cursor-grab ' +
                     (removing === key ? 'line-through opacity-50' : '')
                   }
-                  title="Drag to move or remove. Arrow keys reorder, Shift + arrow changes side, Delete removes."
+                  title="Drag to move. Click or press Delete to remove. Arrow keys reorder, Shift + arrow changes side."
                   aria-label={'Arrange ' + name}
                   onPointerDown={(e) => drag(e, p, true)}
                   onKeyDown={(e) => {
