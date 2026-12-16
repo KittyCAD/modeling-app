@@ -22,11 +22,13 @@ interface EncodedBytes {
 }
 
 interface StoredRevision {
+  version: number
   metadata: EncodedBytes
   glb: EncodedBytes | null
   sketch: EncodedBytes
 }
 
+const STORED_REVISION_VERSION = 1
 const storage = new PersistentFileSceneCache<StoredRevision>()
 const writes = new Map<string, Promise<void>>()
 
@@ -83,7 +85,12 @@ export function persistFileScene(
     ])
     await storage.put(
       key,
-      { metadata: encodedMetadata, glb, sketch: encodedSketch },
+      {
+        version: STORED_REVISION_VERSION,
+        metadata: encodedMetadata,
+        glb,
+        sketch: encodedSketch,
+      },
       encodedMetadata.bytes.length +
         (glb?.bytes.length ?? 0) +
         encodedSketch.bytes.length
@@ -99,7 +106,7 @@ export function persistFileScene(
 export async function readPersistedFileScene(key: string) {
   await writes.get(key)
   const stored = await storage.get(key)
-  if (!stored) return
+  if (stored?.version !== STORED_REVISION_VERSION) return
   try {
     const [metadata, glb, sketch] = await Promise.all([
       decode(stored.metadata),

@@ -29,11 +29,11 @@ use crate::modules::ModulePath;
 use crate::modules::ModuleRepr;
 use crate::modules::ModuleSource;
 
-const VERSION: u32 = 3;
+// Both the stored scene and its lazily hydrated seed use this cache format.
+pub(crate) const SKETCH_SNAPSHOT_HEADER: [u8; 4] = 4_u32.to_le_bytes();
 
 #[derive(Serialize, Deserialize)]
 struct RetainedMemory<Binding = CheckpointValue> {
-    version: u32,
     stack: ArenaCheckpoint<Binding>,
     modules: Vec<ModuleCheckpoint>,
     path_to_source_id: IndexMap<ModulePath, ModuleId>,
@@ -162,7 +162,6 @@ impl<Binding> RetainedMemory<Binding> {
         map: impl FnMut(Binding) -> Result<Out, KclError>,
     ) -> Result<RetainedMemory<Out>, KclError> {
         Ok(RetainedMemory {
-            version: self.version,
             stack: self.stack.map_values(map)?,
             modules: self.modules,
             path_to_source_id: self.path_to_source_id,
@@ -214,7 +213,6 @@ pub(crate) fn encode_sketch_seed(state: SketchModeState) -> Result<Vec<u8>, KclE
 
 fn capture_retained_memory(state: SketchModeState) -> Result<RetainedMemory, KclError> {
     Ok(RetainedMemory {
-        version: VERSION,
         stack: state.stack.capture_checkpoint()?,
         modules: state
             .module_infos
@@ -232,11 +230,11 @@ fn capture_retained_memory(state: SketchModeState) -> Result<RetainedMemory, Kcl
 }
 
 pub(crate) fn decode_sketch_seed(bytes: &[u8]) -> Result<SketchModeState, KclError> {
-    let snapshot: CompactSketchMemory = decode(bytes)?;
+    let payload = bytes
+        .strip_prefix(&SKETCH_SNAPSHOT_HEADER)
+        .ok_or_else(|| KclError::internal("Unsupported sketch snapshot version".to_owned()))?;
+    let snapshot: CompactSketchMemory = decode(payload)?;
     let snapshot = snapshot.decode_values()?;
-    if snapshot.version != VERSION {
-        return Err(KclError::internal("Unsupported retained KCL memory version".to_owned()));
-    }
     Ok(SketchModeState {
         stack: Stack::restore_checkpoint(snapshot.stack, Ok)?,
         module_infos: snapshot
@@ -290,7 +288,26 @@ fn encode(snapshot: &impl Serialize) -> anyhow::Result<Vec<u8>> {
     let encoded = rmp_serde::to_vec_named(snapshot)?;
     let mut value = rmpv::decode::read_value(&mut encoded.as_slice())?;
     normalize(&mut value);
-    let mut bytes = Vec::with_capacity(encoded.len());
+    let mut bytes = Vec::with_capacity(SKETCH_SNAPSHOT_HEADER.len() + encoded.len());
+    bytes.extend_from_slice(&SKETCH_SNAPSHOT_HEADER);
     rmpv::encode::write_value(&mut bytes, &value)?;
     Ok(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sketch_seed_rejects_unknown_version_before_decoding() {
+        let mut bytes = SKETCH_SNAPSHOT_HEADER.to_vec();
+        bytes[0] ^= 1;
+        bytes.push(0xc1); // Reserved MessagePack marker.
+        let error = decode_sketch_seed(&bytes).unwrap_err();
+        assert!(error.to_string().contains("Unsupported sketch snapshot version"));
+
+        bytes[..SKETCH_SNAPSHOT_HEADER.len()].copy_from_slice(&SKETCH_SNAPSHOT_HEADER);
+        let error = decode_sketch_seed(&bytes).unwrap_err();
+        assert!(error.to_string().contains("Retained KCL memory"));
+    }
 }

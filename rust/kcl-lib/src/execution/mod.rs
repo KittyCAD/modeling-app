@@ -166,6 +166,7 @@ mod artifact;
 pub(crate) use artifact::mermaid_tests::ArtifactGraphMermaidExt;
 pub(crate) mod cache;
 mod checkpoint;
+pub(crate) use checkpoint::SKETCH_SNAPSHOT_HEADER;
 pub(crate) use checkpoint::decode_sketch_seed;
 pub(crate) use checkpoint::encode_sketch_seed;
 mod cad_op;

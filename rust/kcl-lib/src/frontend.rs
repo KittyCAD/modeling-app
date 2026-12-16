@@ -661,14 +661,18 @@ impl FrontendState {
         let CachedSketchMemory::Compact(seed) = &scene.mock_memory else {
             return Vec::new();
         };
-        rmp_serde::to_vec_named(&StoredSketchScene {
+        let mut bytes = crate::execution::SKETCH_SNAPSHOT_HEADER.to_vec();
+        let stored = StoredSketchScene {
             source,
             scene_graph: scene.scene_graph.clone(),
             solid_references: scene.solid_references.clone(),
             point_freedom_cache: scene.point_freedom_cache.clone(),
             seed: seed.to_vec(),
-        })
-        .unwrap_or_default()
+        };
+        if rmp_serde::encode::write_named(&mut bytes, &stored).is_err() {
+            return Vec::new();
+        }
+        bytes
     }
 
     pub async fn restore_stored_sketch_scene(
@@ -677,18 +681,22 @@ impl FrontendState {
         bytes: &[u8],
         expected_source: &str,
     ) -> bool {
-        let Ok(scene) = rmp_serde::from_slice::<StoredSketchScene>(bytes) else {
+        let header = &crate::execution::SKETCH_SNAPSHOT_HEADER;
+        let Some(payload) = bytes.strip_prefix(header) else {
+            return false;
+        };
+        let Ok(scene) = rmp_serde::from_slice::<StoredSketchScene>(payload) else {
             return false;
         };
         if scene.source != expected_source || scene.scene_graph.sketch_mode.is_some() {
             return false;
         }
+        if !scene.seed.starts_with(header) || scene.seed.len() == header.len() {
+            return false;
+        }
         let Ok(program) = Program::parse_no_errs(&scene.source) else {
             return false;
         };
-        if scene.seed.is_empty() {
-            return false;
-        }
         self.install_local_sketch_scene(
             cache,
             program.fill_node_paths(),
@@ -7529,6 +7537,33 @@ mod tests {
     use crate::engine::PlaneName;
     use crate::engine::engine_manager::EngineManager;
     use crate::execution::cache::SketchModeState;
+
+    #[tokio::test]
+    async fn stored_sketch_scene_treats_an_incompatible_seed_as_a_cache_miss() {
+        let mut frontend = FrontendState::new();
+        let cache = crate::Cache::default();
+        let header = crate::execution::SKETCH_SNAPSHOT_HEADER;
+        let mut seed = header.to_vec();
+        seed[0] ^= 1;
+        seed.push(0xc1); // Reserved MessagePack marker.
+
+        let stored = StoredSketchScene {
+            source: "x = 1".to_owned(),
+            scene_graph: frontend.scene_graph.clone(),
+            solid_references: HashMap::new(),
+            point_freedom_cache: HashMap::new(),
+            seed,
+        };
+        let mut bytes = header.to_vec();
+        rmp_serde::encode::write_named(&mut bytes, &stored).unwrap();
+
+        assert!(
+            !frontend
+                .restore_stored_sketch_scene(&cache, &bytes, &stored.source)
+                .await
+        );
+        assert!(frontend.pending_local_sketch_seed.is_none());
+    }
 
     // Simulation test inputs cannot set the editor's edit marker. Selecting a
     // sketch must leave the program's JSON and source unchanged. A JSON round

@@ -933,11 +933,12 @@ export class KclManager extends File {
       : await this.rustContext
           .restoreLocalSketchScene(key, entry.state.defaultPlanes)
           .catch(() => false)
+    if (storedSketch && !ready) return false
     if (!ready && memoryEntry) {
       const persisted = await readPersistedFileScene(key)
       assertCurrent()
       if (!unchanged()) return false
-      if (persisted)
+      if (persisted) {
         ready = await this.rustContext
           .restoreStoredSketchScene(
             persisted.sketch,
@@ -945,9 +946,11 @@ export class KclManager extends File {
             entry.state.defaultPlanes
           )
           .catch(() => false)
+        if (!ready) return false
+      }
     }
     assertCurrent()
-    if (!unchanged() || (stored && !ready)) return false
+    if (!unchanged()) return false
     if (coldLocalScene && !engine.adoptCachedLocalScene()) return false
     if (!engine.localSceneDisconnected.peek()) return false
     if (memoryEntry) void touchPersistedFileScene(key)
