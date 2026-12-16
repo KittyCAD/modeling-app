@@ -4,7 +4,7 @@ import { defaultNodePath } from '@src/lang/wasm'
 import {
   type FeatureTreeVisibilityState,
   resolveFeatureTreeVisibility,
-} from '@src/lib/featureTree'
+} from '@src/lib/kcl/featureTree'
 import { describe, expect, it } from 'vitest'
 
 function range(start: number, end: number, moduleId = 0): SourceRange {

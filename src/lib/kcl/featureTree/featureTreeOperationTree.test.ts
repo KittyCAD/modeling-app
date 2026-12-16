@@ -7,7 +7,7 @@ import {
 import {
   buildOperationTree,
   findSameVisibleStdLibOperationAfterSourceChange,
-} from '@src/lib/featureTree/featureTreeOperationTree'
+} from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import { describe, expect, it } from 'vitest'
 
 type StdLibCallOperation = Extract<Operation, { type: 'StdLibCall' }>
