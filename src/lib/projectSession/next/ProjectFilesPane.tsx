@@ -36,6 +36,7 @@ import { pendingFileRemovals } from '@src/lib/projectSession/next/pendingFileRem
 import type { ProjectPaneContext } from '@src/lib/projectSession/next/ProjectLayout'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { PROJECT_ARCHIVE_COMMAND } from '@src/lib/projectSession/registry/menuCommands'
+import { renameDefaultFile } from '@src/lib/save/renameDefaultFile'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 import { isErr, reportRejection } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
@@ -152,8 +153,8 @@ export function createProjectPaneFiles(
       if (!isCurrent()) return false
       if (readOnly.peek()) return new Error('The project is read-only.')
       await files.rename(from, to)
-      if (!isCurrent()) return false
-      return batch(() => {
+      const result = batch(() => {
+        if (!isCurrent()) return false
         const treeError = projects.applyFileMutation(session, {
           type: 'renamed',
           source: from,
@@ -170,6 +171,17 @@ export function createProjectPaneFiles(
         }
         return treeError ?? true
       })
+      if (save)
+        await renameDefaultFile({
+          session,
+          projects,
+          source: from,
+          destination: to,
+          files,
+          editors,
+          saving: save,
+        })
+      return result
     }
     // Include unopened files in case an in-flight open finishes during the move.
     const sources = [

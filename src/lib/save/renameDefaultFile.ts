@@ -3,6 +3,7 @@ import { Transaction } from '@codemirror/state'
 import { PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
+import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import fsZds from '@src/lib/fs-zds'
 import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
@@ -19,16 +20,7 @@ import type { EditorSave } from '@src/lib/save/registry/contract'
 import { isErr, trap } from '@src/lib/trap'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 
-/** Persist the entrypoint change after a confirmed rename, under the settings file's save lock. */
-export async function renameDefaultFile({
-  session,
-  projects,
-  source,
-  destination,
-  files,
-  editors,
-  saving,
-}: {
+interface RenameOptions {
   session: OpenProjectSession
   projects: ProjectSessionService
   source: string
@@ -36,7 +28,45 @@ export async function renameDefaultFile({
   files: FileOperationsRegistryService
   editors: EditorsService
   saving: EditorSave
-}): Promise<undefined | Error> {
+}
+
+/** Persist the entrypoint change after a confirmed rename, under the settings file's save lock. */
+export async function renameDefaultFile(options: RenameOptions) {
+  const { session, source, destination, saving } = options
+  const { contents, metadata } = session.project.peek()
+  if (!metadata.defaultFile) return
+  const entrypoint = fsZds.resolve(contents.path, metadata.defaultFile)
+  const relative = getContainedRelativePath(
+    { relative: fsZds.relative, sep: fsZds.sep },
+    source,
+    entrypoint
+  )
+  const settingsPath = fsZds.join(contents.path, PROJECT_SETTINGS_FILE_NAME)
+  if (relative === undefined || settingsPath === source) return
+  const updated = await saving.withSourceLock([settingsPath], () =>
+    updateDefaultFile({
+      ...options,
+      source: entrypoint,
+      destination: fsZds.join(destination, relative),
+    })
+  )
+  if (isErr(updated))
+    trap(
+      new Error('File renamed, but project.toml could not be updated', {
+        cause: updated,
+      })
+    )
+}
+
+async function updateDefaultFile({
+  session,
+  projects,
+  source,
+  destination,
+  files,
+  editors,
+  saving,
+}: RenameOptions): Promise<undefined | Error> {
   const project = session.project.peek()
   const root = project.contents.path
   const path = fsZds.join(root, PROJECT_SETTINGS_FILE_NAME)

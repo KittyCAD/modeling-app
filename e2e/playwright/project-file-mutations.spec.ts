@@ -1,6 +1,7 @@
 import { expect, test as browserTest } from '@e2e/playwright/base-test'
 import { test as appTest } from '@e2e/playwright/zoo-test'
 import { prepareStorage } from '@e2e/playwright/lib/projectStorageFixture'
+import { expectActiveFile } from '@e2e/playwright/lib/editorTestUtils'
 import { EditorFixture } from '@e2e/playwright/fixtures/editorFixture'
 import { FileTreeFixture } from '@e2e/playwright/fixtures/fileTreeFixture'
 
@@ -44,7 +45,8 @@ appTest(
     await folder.hover()
     await expect(folder).toHaveAttribute('aria-expanded', 'true')
     await page.mouse.up()
-    await expect(page).toHaveURL(new RegExp(encodeURIComponent(nestedFile)))
+    await expect(page).toHaveURL(rootUrl)
+    await expectActiveFile(page, 'parts/main.kcl')
     await expect(main).toHaveAttribute('aria-level', '2')
     await expect(main).toHaveAttribute('aria-disabled', 'false')
     await expect(tree.locator('[role="treeitem"][aria-level="1"]')).toHaveCount(
@@ -58,6 +60,7 @@ appTest(
 
     await main.dragTo(page.getByTestId('file-explorer'))
     await expect(page).toHaveURL(rootUrl)
+    await expectActiveFile(page, 'main.kcl')
     await expect(main).toHaveAttribute('aria-level', '1')
     await expect(main).toHaveAttribute('aria-disabled', 'false')
     await expect(storage.read(root)).resolves.toBe(code)
@@ -67,6 +70,7 @@ appTest(
     )
     await page.reload()
     await expect(page).toHaveURL(rootUrl)
+    await expectActiveFile(page, 'main.kcl')
     await fileTree.openPane()
     await expect(main).toHaveAttribute('aria-level', '1')
   }
@@ -119,20 +123,19 @@ for (const backing of storageKinds) {
       await test.step('a filename collision allocates a sibling without replacing bytes', async () => {
         await page.getByTestId('create-file-button').click()
         await finishNamingEntry('main')
-        await expect(page).toHaveURL(/main-1\.kcl$/)
+        await expectActiveFile(page, 'main-1.kcl')
         expect(await read('main.kcl')).toBe(code)
         await expect(row('main.kcl')).toBeVisible()
       })
       await row('parts-extra').click()
       await row('live.kcl').click()
-      await expect(page).toHaveURL(/live\.kcl$/)
+      await expectActiveFile(page, 'parts-extra/live.kcl')
       await test.step('renaming a sibling prefix leaves the active file in place', async () => {
-        const activeUrl = page.url()
         await row('parts').click({ button: 'right' })
         await page.getByRole('button', { name: 'Rename', exact: true }).click()
         await finishNamingEntry('components')
         await expect(row('components')).toBeVisible()
-        await expect(page).toHaveURL(activeUrl)
+        await expectActiveFile(page, 'parts-extra/live.kcl')
       })
       await test.step('moving an open file keeps subsequent edits durable', async () => {
         const passingFolders = [row('passing-one'), row('passing-two')]
@@ -156,13 +159,7 @@ for (const backing of storageKinds) {
           await page.mouse.up()
         }
         await waitForExplorerReady()
-        await expect(page).toHaveURL(
-          new RegExp(
-            encodeURIComponent(
-              await storage.fs.join(root, 'components', 'live.kcl')
-            )
-          )
-        )
+        await expectActiveFile(page, 'components/live.kcl')
         const editor = page.locator('.cm-content').first()
         await editor.click()
         await page.keyboard.press('ControlOrMeta+End')
@@ -172,9 +169,15 @@ for (const backing of storageKinds) {
           .toContain('saved after moving')
         await page.reload()
         await editor.waitFor({ state: 'visible' })
+        await fileTreeFixture.openPane()
+        await fileTreeFixture.ensureFolderOpen(row('components'), true)
+        await fileTreeFixture.openFile('live.kcl')
+        await expectActiveFile(page, 'components/live.kcl')
         await expect(editor).toContainText('saved after moving')
       })
       await test.step('an empty folder survives reloading either backing', async () => {
+        await fileTreeFixture.openFile('main.kcl')
+        await expectActiveFile(page, 'main.kcl')
         await page.getByTestId('create-folder-button').click()
         await finishNamingEntry('empty-folder')
         await expect(row('empty-folder')).toBeVisible()
@@ -189,20 +192,15 @@ for (const backing of storageKinds) {
       })
       await test.step('moving the entrypoint updates its durable metadata', async () => {
         await row('main.kcl').click()
-        await expect(page).toHaveURL(/main\.kcl$/)
+        await expectActiveFile(page, 'main.kcl')
         await row('main.kcl').dragTo(row('components'))
         await waitForExplorerReady()
-        const movedEntrypoint = new RegExp(
-          encodeURIComponent(
-            await storage.fs.join(root, 'components', 'main.kcl')
-          )
-        )
-        await expect(page).toHaveURL(movedEntrypoint)
+        await expectActiveFile(page, 'components/main.kcl')
         await expect
           .poll(() => read('project.toml'))
           .toContain('default_file = "components/main.kcl"')
         await page.reload()
-        await expect(page).toHaveURL(movedEntrypoint)
+        await expectActiveFile(page, 'components/main.kcl')
         await page.locator('.cm-content').first().waitFor({ state: 'visible' })
         await expect(page.locator('.cm-content').first()).toContainText(
           'value = 100'
