@@ -1,5 +1,6 @@
 import '@src/lib/projectSession/next/testFeature'
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -124,4 +125,46 @@ it('keeps searches independent and opens linked articles in the same pane', () =
     target: { value: 'absent-query-xyzzy' },
   })
   expect(panel.getByText(/No results/)).toBeVisible()
+})
+
+it('sends an article to the focused reader and leaves other copies alone', async ({
+  onTestFinished,
+}) => {
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  await registry.configure([docs])
+  const area = registry
+    .get(workspaceAreasFacet)
+    .find((area) => area.id === 'docs')
+  if (area?.scope !== 'global') throw new Error('Missing Docs area')
+  const action = area.zookeeper?.actions?.find((action) => action.id === 'open')
+  if (!action) throw new Error('Missing open action')
+  const { Component } = area
+  const { unmount } = render(
+    <>
+      <Component welcome={null} libraries={null} />
+      <Component welcome={null} libraries={null} />
+    </>
+  )
+  const [first, second] = await screen.findAllByRole('searchbox')
+  fireEvent.change(first, { target: { value: 'sketch' } })
+  second.focus()
+  const url = 'https://zoo.dev/docs/kcl-lang/sketches'
+  expect(action.run(undefined, url, () => false)).toBeInstanceOf(Error)
+  expect(screen.queryByRole('article')).toBeNull()
+  act(() => {
+    expect(action.run(undefined, url, () => true)).toBeUndefined()
+  })
+  expect(
+    screen.getByRole('article', { name: 'Sketch Blocks and Constraints' })
+  ).toBeVisible()
+  expect(first).toHaveValue('sketch')
+  act(() => {
+    expect(action.run(undefined, '', () => true)).toBeUndefined()
+  })
+  expect(
+    screen.getAllByRole('heading', { name: 'Browse by topic' })
+  ).toHaveLength(1)
+  unmount()
+  expect(action.ready?.(undefined)).toBe(false)
 })
