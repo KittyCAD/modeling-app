@@ -121,6 +121,7 @@ export function ProjectView({
           className="isolate flex min-h-0 flex-1 flex-col"
         >
           <ProjectLayout
+            paneToolbars={inputs.paneToolbars.value}
             panes={inputs.panes.value}
             projectLifetime={session.signal}
             active={active}

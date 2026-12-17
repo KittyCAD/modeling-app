@@ -26,10 +26,13 @@ const commandId = (pane: Pane) => `project.toggle-pane.${pane}`
 
 /** Only a mounted project layout can receive pane commands. */
 type PaneHost = {
-  toggle: (pane: Pane) => void
+  toggle: (pane: Pane, expand?: boolean) => void
+  openPanes: readonly string[]
   showDebugPanel: boolean
 }
 export const projectPaneService = service<{
+  isOpen: (pane: Pane) => boolean
+  setOpen: (pane: Pane, open: boolean) => void
   attach: (host: PaneHost) => () => void
   shortcuts: ReadonlySignal<ReadonlyMap<string, readonly string[]>>
 }>('project.panes')
@@ -53,6 +56,8 @@ export const projectPaneCommands = factory({
       items: [
         provide(projectPaneService, {
           shortcuts,
+          isOpen: (pane) => active.value?.openPanes.includes(pane) ?? false,
+          setOpen: (pane, open) => active.peek()?.toggle(pane, open),
           attach(host) {
             active.value = host
             return () => {
