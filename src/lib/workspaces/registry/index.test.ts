@@ -45,7 +45,7 @@ async function setup(registry: Registry) {
 
 it('pairs recipes and playground with tokens, setup and usage', () => {
   const api = presets.find(({ workspace }) => workspace.id === 'api')?.workspace
-  if (!api) throw new Error('Missing API workspace')
+  if (!api) throw new Error('Missing Interface workspace')
   expect(leaves(api.layout)).toEqual([
     area('api.recipes', 'global'),
     area('api.tokens', 'global'),

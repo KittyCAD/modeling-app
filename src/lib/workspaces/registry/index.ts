@@ -74,7 +74,7 @@ export const presets: WorkspaceCandidate[] = [
     workspace: {
       statusBar,
       id: 'api',
-      label: 'API',
+      label: 'Interface',
       defaultScope: 'global',
       defaultVersion: 1,
       layout: {

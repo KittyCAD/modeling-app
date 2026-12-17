@@ -822,7 +822,7 @@ describe('project screen', () => {
     )
     router.dispose()
   })
-  it('switches a single global tab between Home and API and restores Home on Back', async () => {
+  it('switches a single global tab between Home and Interface and restores Home on Back', async () => {
     await services.replace(menuEntries, [workspaces])
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home?sort_by=name'],
@@ -833,11 +833,10 @@ describe('project screen', () => {
       'Project browser'
     )
     fireEvent.click(screen.getByRole('button', { name: 'Show workspaces' }))
-    fireEvent.click(await screen.findByRole('option', { name: 'API' }))
-    expect(await screen.findByRole('link', { name: 'API' })).toHaveAttribute(
-      'aria-current',
-      'page'
-    )
+    fireEvent.click(await screen.findByRole('option', { name: 'Interface' }))
+    expect(
+      await screen.findByRole('link', { name: 'Interface' })
+    ).toHaveAttribute('aria-current', 'page')
     expect(screen.queryByRole('link', { name: 'Home' })).toBeNull()
     expect(router.state.location.search).toBe('?sort_by=name&workspace=api')
     expect(screen.queryByText('Project browser')).toBeNull()
