@@ -44,7 +44,7 @@ test(
     await page.getByTestId('arg-name-units').click()
     await page.getByRole('option', { name: /^Inches/ }).click()
     await expect(title).toHaveValue('Shelf bracket')
-    const creation = Promise.withResolvers<void>()
+    const creation = Promise.withResolvers<undefined>()
     await page.route('**/user/projects', async (route) => {
       if (route.request().method() === 'POST') await creation.promise
       await route.fallback()
@@ -59,7 +59,7 @@ test(
       await expect(logo).toBeHidden()
       expect(await prompt.boundingBox()).toEqual(promptPosition)
     } finally {
-      creation.resolve()
+      creation.resolve(undefined)
     }
     await expect(project).toHaveValue('Shelf bracket')
     await expect(page).toHaveURL(/workspace=home\.preview/)
