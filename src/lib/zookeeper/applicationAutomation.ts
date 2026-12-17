@@ -31,7 +31,6 @@ import {
   proactiveWorkspaceChanges,
   proposePersonalInstructions,
 } from '@src/lib/zookeeper/applicationInstructions'
-import { withApplicationContext } from '@src/lib/zookeeper/applicationContext'
 import type {
   createApplicationActivity,
   ActivityTurn,
@@ -161,7 +160,6 @@ export function connectApplication(
     )
     const location = registry.optional(routerService)?.location.peek()
     return {
-      ...transport.snapshot?.(),
       interaction: activeInteraction(deps),
       settingsSection: location?.pathname.endsWith('/settings')
         ? location.hash
@@ -311,7 +309,7 @@ export function connectApplication(
         !(result instanceof Error) &&
         isRecord(result)
       ) {
-        return { ...result, areaContext: snapshot()?.areaContext }
+        return { ...result, ...snapshot() }
       }
       return result
     },
@@ -319,20 +317,14 @@ export function connectApplication(
   const transport = provider.connect({ ...deps, automation })
   return {
     ...transport,
-    async preparePrompt(prompt, requestId, conversationId) {
+    async prepareTurn(requestId, conversationId) {
       origin = tabs?.activeId.peek()
       conversation = conversationId
       turn = activity.turn(conversationId, requestId)
       transport.beginTurn?.()
       const settings = await getApplicationInstructions(files)
       personal = !!settings.personalText
-      return withApplicationContext(prompt, {
-        mode: settings.mode,
-        instructions:
-          settings.instructions +
-          '\nUse the current ZDS client command catalog. Find commands with application.search, then application.run. Use application.area for the actions listed in areaContext, application.settings to navigate, application.instructions to propose personal edits, and workspaces.inspect before layout changes. Reinspect on Continue and reassess the task. Never interpret stored context from earlier turns as current permissions.',
-        workspace: snapshot(),
-      })
+      return settings
     },
   }
 }
