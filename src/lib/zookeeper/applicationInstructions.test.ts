@@ -18,9 +18,8 @@ it('keeps disabled instructions private and restores the same text when re-enabl
   await saveInstructionSettings(initial, 'append', text)
   const appended = await getApplicationInstructions()
   expect(appended.instructions).toContain(defaultInstructions)
-  expect(appended.instructions.indexOf(text)).toBeGreaterThan(
-    appended.instructions.indexOf(defaultInstructions)
-  )
+  expect(appended.instructions).not.toContain(text)
+  expect(appended.personalText).toBe(text)
   await saveInstructionSettings(
     await loadInstructionSettings(),
     'default',
@@ -31,7 +30,9 @@ it('keeps disabled instructions private and restores the same text when re-enabl
   expect(disabled.text).toBe(text)
   await saveInstructionSettings(disabled, 'replace', text)
   const replaced = await getApplicationInstructions()
-  expect(replaced.instructions).toContain(text)
+  expect(replaced.personalText).toBe(text)
+  expect(replaced.instructions).not.toContain(text)
+  expect(replaced.instructions).toContain('workspaces.inspect')
   expect(replaced.instructions).not.toContain(defaultInstructions)
 })
 
