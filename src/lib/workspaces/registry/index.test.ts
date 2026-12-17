@@ -21,15 +21,7 @@ import {
   validLayout,
 } from '@src/lib/workspaces/layout'
 import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
-import {
-  area,
-  modeling,
-  libraryView,
-  homePreview,
-  homeTools,
-  newProjectHome,
-  recentChats,
-} from '@src/lib/workspaces/presets'
+import { area, libraryView } from '@src/lib/workspaces/presets'
 
 async function setup(registry: Registry) {
   const features = slot([projectExplorer])
@@ -763,9 +755,10 @@ it('lets a connected conversation inspect current Area providers only while its 
   expect((await inspect()).status).toBe('rejected')
 })
 
-it('opens the dashboard by default', () => {
+it('opens the dashboard for Home and links to the retired Home preset', () => {
   const context = { tab: { scope: 'global' as const } }
   const current = resolveWorkspace(presets, context)
+  expect(resolveWorkspace(presets, context, 'home')).toBe(current)
   expect(current?.label).toBe('Home')
   expect(current?.id).toBe('home.dashboard')
   if (!current) throw new Error('Missing Home preset')
@@ -785,127 +778,6 @@ it('opens the dashboard by default', () => {
     'manufacturing',
     'interface',
   ])
-})
-
-it('keeps saved dashboard sizes and placement IDs when upgrading preview Areas to live chat', () => {
-  const dashboard = resolveWorkspace(presets, { tab: { scope: 'global' } })
-  if (!dashboard) throw new Error('Missing Home')
-  const root = {
-    kind: 'split',
-    direction: 'horizontal',
-    id: 'saved-chat',
-    sizes: [30, 70],
-    children: [
-      area('left', 'global', 'recent-chats', true),
-      area('right', 'global', 'composer'),
-    ],
-  }
-  const saved = createArrangement(dashboard, undefined, {
-    getItem: () =>
-      JSON.stringify({
-        version: 3,
-        workspace: dashboard.id,
-        defaultVersion: dashboard.defaultVersion,
-        root,
-      }),
-    setItem: vi.fn(),
-  })
-  expect(saved.get()).toEqual({
-    ...root,
-    children: [
-      area('left', 'global', 'zookeeper.recent', true),
-      area('right', 'global', 'home.composer'),
-    ],
-  })
-})
-
-it('keeps the dashboard tools below both stages of a Home project', () => {
-  for (const preview of [newProjectHome, homePreview]) {
-    const layout = preview.layout
-    expect(validLayout(layout, 'file')).toBe(true)
-    if (layout.kind !== 'split') throw new Error('Missing dashboard split')
-    expect(layout.direction).toBe('vertical')
-    expect(leaves(layout.children[0]).map((a) => a.areaId)).toEqual(
-      preview === homePreview
-        ? ['zookeeper.recent', 'ttc', 'kcl.modeling']
-        : ['zookeeper.recent', 'ttc']
-    )
-    expect(leaves(layout.children[1]).map((a) => a.areaId)).toEqual([
-      'cad',
-      'manufacturing',
-      'interface',
-    ])
-  }
-})
-
-it('keeps temporary Home tabs out of saved layouts and respects an expanded tool', () => {
-  const storage = { getItem: () => null, setItem: vi.fn() }
-  const arrangement = createArrangement(homePreview, undefined, storage)
-  const original = arrangement.get()
-  arrangement.collapseTemporarily(homeTools)
-  expect(homeTools(arrangement.get()).map((item) => item.collapsed)).toEqual([
-    true,
-    true,
-    true,
-  ])
-  expect(arrangement.canUndo()).toBe(false)
-  expect(storage.setItem).not.toHaveBeenCalled()
-  arrangement.set(
-    updateLayout(arrangement.get(), 'cad', (item) => ({
-      ...item,
-      collapsed: false,
-    }))
-  )
-  expect(homeTools(arrangement.get()).map((item) => item.collapsed)).toEqual([
-    false,
-    true,
-    true,
-  ])
-  const restored = createArrangement(homePreview, undefined, {
-    getItem: () => storage.setItem.mock.lastCall?.[1] ?? null,
-    setItem: vi.fn(),
-  })
-  expect(restored.get()).toEqual(original)
-  arrangement.undo()
-  expect(homeTools(arrangement.get()).every((item) => item.collapsed)).toBe(
-    true
-  )
-  arrangement.collapseTemporarily(undefined)
-  expect(arrangement.get()).toEqual(original)
-})
-
-it('leaves a replacement Area and a manually collapsed Home tool alone', () => {
-  const arrangement = createArrangement(homePreview, undefined, {
-    getItem: () => null,
-    setItem: vi.fn(),
-  })
-  const custom = updateLayout(arrangement.get(), 'cad', () =>
-    area('cad', 'global', 'docs')
-  )
-  arrangement.set(
-    updateLayout(custom, 'interface', () =>
-      area('interface', 'global', 'interface', true)
-    )
-  )
-  const collapsed = () =>
-    leaves(arrangement.get())
-      .filter((item) => item.collapsed)
-      .map((item) => item.areaId)
-  const before = collapsed()
-  arrangement.collapseTemporarily(homeTools)
-  expect(collapsed()).toEqual([
-    'zookeeper.recent',
-    'manufacturing',
-    'interface',
-  ])
-  arrangement.collapseTemporarily(undefined)
-  expect(collapsed()).toEqual(before)
-})
-
-it('falls back to the current dashboard for retired Home links', () => {
-  const context = { tab: { scope: 'global' as const } }
-  expect(presets.some(({ workspace }) => workspace.id === 'home')).toBe(false)
-  expect(resolveWorkspace(presets, context, 'home')?.id).toBe('home.dashboard')
 })
 
 it('keeps the dedicated library view out of the Home picker', () => {

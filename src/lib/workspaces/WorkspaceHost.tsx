@@ -1,7 +1,5 @@
-import {
-  planPresentations,
-  type PresentationOwners,
-} from '@src/lib/workspaces/presentations'
+import { libraryView } from '@src/lib/workspaces/presets'
+import { settingsService } from '@src/registry/contracts/settings'
 import { linked, placeStatus, statusKey } from '@src/lib/workspaces/status'
 import {
   companionsFor,
@@ -32,6 +30,7 @@ import {
 import { changeType, moveArea } from '@src/lib/workspaces/layoutEdits'
 import type { Arrangement } from '@src/lib/workspaces/layout'
 import styles from './AreaHeader.module.css'
+import { flushSync } from 'react-dom'
 import { useSignals } from '@preact/signals-react/runtime'
 import {
   Fragment,
@@ -78,6 +77,7 @@ type Host = {
 
 type TreeHost = Omit<Host, 'update'> & {
   change: (id: string, change: (node: Layout) => Layout) => void
+  toggle: (item: LayoutLeaf) => void
   primary?: string
   commandOwners: Set<string>
   duplicates: Set<string>
@@ -294,12 +294,7 @@ function AreaHeader({
         aria-label={action}
         aria-expanded={!layout.collapsed}
         className="m-0 grid h-7 w-7 shrink-0 place-items-center rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
-        onClick={() =>
-          host.change(layout.id, () => ({
-            ...layout,
-            collapsed: !layout.collapsed,
-          }))
-        }
+        onClick={() => host.toggle(layout)}
       >
         <CustomIcon
           name={layout.collapsed ? 'caretDown' : 'caretUp'}
@@ -375,6 +370,7 @@ function Area({ host, layout }: { host: TreeHost; layout: LayoutLeaf }) {
     <section
       aria-label={label}
       tabIndex={-1}
+      data-area-id={layout.id}
       onScrollCapture={revealScrollbar}
       className={`${styles.area} ${styles.tile} bg-default ${host.edit.reveal && !host.edit.arranging ? styles.reveal : ''}`}
     >
@@ -489,7 +485,7 @@ function Rail({
             onClick={() =>
               host.edit.source
                 ? host.edit.drop(item.id, 'swap')
-                : host.change(item.id, () => ({ ...item, collapsed: false }))
+                : host.toggle(item)
             }
             className="m-0 flex min-h-7 min-w-7 shrink-0 items-center justify-center gap-1 rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default focus-visible:outline focus-visible:outline-primary"
           >
@@ -586,7 +582,7 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
       ref={group}
       direction={node.direction}
       style={{ gap: gutter }}
-      className="min-h-0 min-w-0 flex-1"
+      className={`${styles.surface} min-h-0 min-w-0 flex-1`}
     >
       {children.map((c) => {
         const { child, index, items } = c
@@ -621,7 +617,7 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
               />
             )}
             <Panel
-              className="flex min-h-0 min-w-0 flex-col"
+              className={`flex min-h-0 min-w-0 flex-col ${host.edit.arranging ? 'motion-safe:transition-[flex-grow] motion-safe:duration-[50ms] motion-safe:ease-out' : ''}`}
               id={child.id}
               order={index}
               minSize={minimums[position]}
@@ -634,6 +630,53 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
       })}
     </PanelGroup>
   )
+}
+
+function toggleArea(
+  surface: HTMLElement | null,
+  item: LayoutLeaf,
+  update: () => void
+) {
+  if (
+    !surface ||
+    !('startViewTransition' in surface) ||
+    surface.matches(':active-view-transition') ||
+    surface.querySelector(':active-view-transition') ||
+    window.matchMedia('(prefers-reduced-motion: reduce)').matches
+  )
+    return update()
+
+  const id = CSS.escape(item.id)
+  const target = () =>
+    surface
+      .querySelector(`[data-area-id="${id}"], [data-rail-id="${id}"]`)
+      ?.closest<HTMLElement>('.' + styles.tile)
+
+  const before = target()
+  if (!before) return update()
+  // A split disappears when its last expanded panel collapses.
+  const group = before.closest<HTMLElement>(
+    item.collapsed
+      ? '[data-panel-group]'
+      : '[data-panel-group]:has(> [data-layout-divider])'
+  )
+  const scope = (group ?? surface) as HTMLElement & {
+    startViewTransition: Document['startViewTransition']
+  }
+  before.style.viewTransitionName = 'toggled'
+  let after: HTMLElement | undefined | null
+  const transition = scope.startViewTransition({
+    types: [item.collapsed ? 'expand' : 'collapse'],
+    update() {
+      flushSync(update)
+      before.style.viewTransitionName = ''
+      after = target()
+      if (after) after.style.viewTransitionName = 'toggled'
+    },
+  })
+  void transition.finished.then(() => {
+    if (after) after.style.viewTransitionName = ''
+  })
 }
 
 export function WorkspaceHost({
@@ -733,7 +776,16 @@ export function WorkspaceHost({
     placement,
     commandOwners,
     duplicates,
-    primary,
+    primary: primary?.id,
+    toggle: (item) =>
+      toggleArea(drag.surface.current, item, () =>
+        update(
+          updateLayout(layout, item.id, () => ({
+            ...item,
+            collapsed: !item.collapsed,
+          }))
+        )
+      ),
     change: (id, change) => update(updateLayout(layout, id, change)),
   }
   return (
@@ -752,7 +804,7 @@ export function WorkspaceHost({
         <div
           ref={drag.surface}
           data-layout-surface=""
-          className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col [container-type:size]"
+          className={`${styles.surface} relative isolate flex min-h-0 min-w-0 flex-1 flex-col [container-type:size]`}
         >
           <Tree node={layout} host={host} />
           {edit.arranging && (
@@ -811,9 +863,9 @@ export function HomeWorkspace({
   )
   if (retained && matchesWorkspace({ workspace: retained }, context))
     candidates.push({ workspace: retained })
-  const defaultWorkspace = location.pathname.startsWith(PATHS.LIBRARY + '/')
-    ? 'home'
-    : 'home.dashboard'
+  const isLibrary = location.pathname.startsWith(PATHS.LIBRARY + '/')
+  if (isLibrary) candidates.unshift({ workspace: libraryView })
+  const defaultWorkspace = isLibrary ? libraryView.id : 'home.dashboard'
   const workspace = resolveWorkspace(
     candidates,
     context,
