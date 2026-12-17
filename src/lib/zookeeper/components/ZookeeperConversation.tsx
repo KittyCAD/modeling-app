@@ -31,6 +31,7 @@ import {
 } from '@src/lib/zookeeper/components/ComposerDictation'
 import styles from './Composer.module.css'
 import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
+import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { ZookeeperConnectionErrorBanner } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
@@ -811,29 +812,12 @@ export const ZookeeperConversationInput = (
       className={`flex min-h-0 flex-col ${home ? 'gap-1' : 'gap-2'} ${home ? '' : props.composer ? styles.composer : 'p-4'}`}
     >
       {newChat && (
-        <button
-          type="button"
-          aria-label="New chat"
-          title="New chat"
-          className="m-0 grid h-6 w-6 shrink-0 place-items-center self-end rounded border-0 bg-transparent p-0 text-2 hover:bg-3 hover:text-default"
+        <NewChatButton
           onClick={() => {
             newChat()
             refDiv.current?.focus()
           }}
-        >
-          <svg
-            aria-hidden="true"
-            viewBox="0 0 16 16"
-            className="h-4 w-4"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.25"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M10 3H3v10h10V8m-6 1 1-.2L14 3.2 12.8 2 7.2 7.7z" />
-          </svg>
-        </button>
+        />
       )}
       <div
         ref={composerBox}

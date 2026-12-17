@@ -16,9 +16,11 @@ import {
 export function HomeProjectPicker({
   project,
   locked = false,
+  existingChat = false,
 }: {
   project?: Project
   locked?: boolean
+  existingChat?: boolean
 }) {
   useSignals()
   const { registry } = useApp()
@@ -70,7 +72,7 @@ export function HomeProjectPicker({
         if (destination === path) return
         const account = draftAccount()
         void navigation.open(next).then((opened) => {
-          if (opened && draftAccount() === account)
+          if (opened && !existingChat && draftAccount() === account)
             moveFirstPrompt(path, destination)
         })
       }}

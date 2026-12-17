@@ -55,6 +55,13 @@ export function HomeComposer() {
   const [error, setError] = useState('')
   const creating = useRef(false)
   const container = useRef<HTMLDivElement>(null)
+  const focusHome = sessions?.focusHome.value
+  // The parent Area attaches its portal in a layout effect.
+  useEffect(() => {
+    if (!sessions || !focusHome || collapsed || !signedIn || busy) return
+    container.current?.querySelector('textarea')?.focus()
+    sessions.setFocusHome(false)
+  }, [sessions, focusHome, collapsed, signedIn, busy])
   const launcher = app.registry.optional(composerLauncherService)
   useLayoutEffect(
     () =>
