@@ -26,6 +26,7 @@ export fn makePost(height, doubled, caption) {
 `
     const code = `@settings(kclVersion = 3.0)
 import makePost from "post.kcl"
+fn helper(size) { return size }
 // Keep the caller's parameters.
 pillar = makePost(height = 10mm, doubled = false, caption = "original")
 `
@@ -96,6 +97,12 @@ pillar = makePost(height = 10mm, doubled = false, caption = "original")
 
     await operation.dblclick()
     await expect(modelingDialog.input('height')).toHaveText('6mm + 6mm')
+    await modelingDialog.fillInput('height', 'helper(size = 20mm, typo = 1)')
+    await modelingDialog.submitButton.click()
+    await expect(modelingDialog.locator.getByRole('alert')).toContainText(
+      '`typo` is not an argument'
+    )
+    expect(await readEditorCode()).toBe(edited)
     await modelingDialog.fillInput('height', '99mm +')
     await expect(modelingDialog.submitButton).toBeDisabled()
     await expect(
