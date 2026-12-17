@@ -56,11 +56,14 @@ export function HomeComposer() {
   const creating = useRef(false)
   const container = useRef<HTMLDivElement>(null)
   const focusHome = sessions?.focusHome.value
-  // The parent Area attaches its portal in a layout effect.
   useEffect(() => {
     if (!sessions || !focusHome || collapsed || !signedIn || busy) return
-    container.current?.querySelector('textarea')?.focus()
-    sessions.setFocusHome(false)
+    // The tab switch can remount Home before the browser paints it.
+    const frame = requestAnimationFrame(() => {
+      container.current?.querySelector('textarea')?.focus()
+      sessions.setFocusHome(false)
+    })
+    return () => cancelAnimationFrame(frame)
   }, [sessions, focusHome, collapsed, signedIn, busy])
   const launcher = app.registry.optional(composerLauncherService)
   useLayoutEffect(
