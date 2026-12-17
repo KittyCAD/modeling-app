@@ -1,6 +1,6 @@
 ---
 name: style-for-plankton
-description: Style or review Zoo Design Studio (ZDS) Workspace Areas and shared workspace chrome in modeling-app. Use for visual hierarchy, ActionButton variants, spacing, responsive lists, thumbnails, toolbars, empty states, dark mode contrast, and interaction states.
+description: Style or review Zoo Design Studio (ZDS) Workspace Areas and shared workspace chrome in modeling-app. Use for visual hierarchy, ActionButton variants, spacing, responsive lists, search and sort controls, thumbnails, empty states, dark mode contrast, and focus behavior.
 ---
 
 # Style for Plankton
@@ -44,7 +44,7 @@ Follow `docs/design-system/appearance.md`. Check the Workspace overrides in `src
 These approximate ratios compare each role with a plain Area background. Use the fill ratios for visual comparison only. Check text, icons and focus indicators separately against the surfaces directly behind them, including on hover and press.
 
 - Keep tertiary text quieter with `text-3` (chalkboard-60). Use `b-4` and `b-5` for neutral edges (33% and 26% dark OKLCH lightness). Use `b-4/50` for a faint separator where needed.
-- Keep Area titles transparent at rest. Preserve the separate Zoo Blue focus glow and visible keyboard focus. The Zookeeper prompt uses a 1px inset blue focus outline.
+- Keep Area titles transparent at rest. Preserve the separate Zoo Blue focus glow and visible keyboard focus.
 - Compare rendered states in both themes. Useful checks include Interface buttons, Recent Chats previews, Design rows and sort controls, the Area picker and the Zookeeper field. Check portaled menus separately because they may inherit the global palette.
 
 ## Buttons
@@ -64,16 +64,29 @@ Use `src/components/ActionButton.tsx` with an explicit `variant`. Omitting it se
 
 Use `sm` (28px) for dense toolbars, `md` (32px) for ordinary and empty-state actions, and `lg` (40px) for larger targets. Keep the shared 6px radius, hover, pressed, disabled and focus-visible states. Give icon buttons an accessible name, hide decorative icons from assistive tech, and keep the primary fill when labels collapse. Keep DOM and visual order aligned.
 
+## Zookeeper prompt
+
+- Keep the prompt two lines tall initially. Use the inline `SearchablePicker` for project and mode. Group the project picker with Attach on the left and the mode picker with Voice and Send on the right. Let the groups wrap inside narrow prompts.
+- In `src/lib/designAreas/Composer.module.css`, match the 1px inset outline to Send’s `ml-green` in light mode. In dark mode, use that green for the leading edge and mix 52% green with 48% black for the trail and resting outline. Keep the Area’s blue focus glow independent.
+- Play the 1.6s clockwise sweep only on the first prompt focus per mounted composer. Start at the top left, accelerate growth and travel to half coverage at 800ms, then slow both until the ends meet at the bottom right. Clip the effect to the field to prevent scrollbars or layout shifts. Show the settled outline immediately on refocus, even after an interrupted sweep, and skip motion for reduced motion or forced colors.
+
+## List toolbars
+
+- Reuse `src/lib/designAreas/ListSort.tsx` and `ListSearch.tsx`. In Design and Manufacturing, keep the visual and Tab order aligned from left to right. Place the ghost direction button first, then the sort dropdown with its chevron, the search field and the actions. Keep the two sort controls transparent at rest with separate hover states. Default to Recent and name the direction button for the action it performs.
+- Keep search visible on populated lists. Use a 28px rounded `bg-2` field with a leading magnifier. Filter as the user types, ignoring case and surrounding spaces. Escape clears a nonempty query and keeps focus in the field. Preserve the selected sort and return the list to the top on a query change.
+- Match the text people can read in each row, including formatted dates, counts and fallback labels. Design searches project names and titles, Last Edited, file count, Local or Cloud and sync status. Manufacturing searches job number, name, Submitted, Last Updated and status. Recent Chats searches titles and previews, with New Chat aligned at the right of the field.
+- Let Area width determine button layout. Keep icons and labels while they fit, hide icons first, then use icon buttons with accessible names at narrow widths. Typing or focusing search should leave the action buttons in place. Test with Alphabetical selected because it needs more room than Recent.
+- Keep the primary action at the far right. Design uses Duplicate Project, Import Project, Create Project. Manufacturing uses Manufacturing Portal, Submit a New Job.
+
 ## Lists that resize with the Area
 
 Use container queries on the Area's available space. Two copies can have different widths on the same screen.
 
 - Let data lists fill wide Areas. Use a bounded measure for focused content such as the Zookeeper prompt. For compact lists, start with 10px horizontal and 6px vertical insets and a 4px gap. Keep the toolbar pinned above a scrolling list using grid rows `auto minmax(0, 1fr)`. Balance scrollbar gutters on both edges. Let long lists scroll without an arbitrary display limit.
-- Reuse `src/lib/designAreas/ListSort.tsx` for compatible lists. Show the current sort value, default to Recent, and put the reversal arrow beside it. Give the selector an accessible name. In Design, search follows the arrow, expands inline, filters immediately and closes on Escape. Compress actions before crowding the search field.
-- Place the main toolbar action at the far right. Design uses Duplicate Project, Import Project, Create Project. Manufacturing uses Manufacturing Portal, Submit a New Job. Keep labels when space allows, then collapse to recognizable icons.
+- Stack date labels in `text-2` above the values in the default text color. Use `text-xs tabular-nums` for both lines. Design uses Last Edited. Manufacturing uses Submitted and Last Updated.
 - Keep row margins even. Put breathing room inside the row, especially after the last value. Match thumbnail left, top and bottom insets (4px). In Design and Manufacturing, omit row dividers. Use spacing, rounded hover surfaces (10px), medium-weight names and smaller secondary metadata to distinguish entries. Keep thumbnails proportional.
 - Keep useful information as width shrinks. Design's wide order is thumbnail, name, edited date, file count, location. Below 41rem the date moves under the name. Below 30rem count stacks above location. Below 23rem details stack beside the image. Below 17rem place the full-width 4:3 thumbnail above all text. Grow rows with their content and keep the image visible. Use these transitions where the content needs them.
-- Manufacturing places job name and number beside the image and status at right. Pair color with an icon and text. In review is amber, In production blue, Shipped green. Move the badge below the details as space tightens. In the vertical layout preserve the original left-to-right reading order from top to bottom.
+- Manufacturing stacks the job number above the name beside the image, followed by both dates and the status at right. Pair color with an icon and text. In review is amber, In production blue, Shipped green. Move the badge below the details as space tightens. In the vertical layout preserve the original left-to-right reading order from top to bottom.
 
 ## Empty states and verification
 
