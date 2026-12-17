@@ -55,7 +55,8 @@ Open the [example Project](../../../docs/app/examples/bracket) and choose **Manu
 ## Start a chat on Home
 
 Choose **New project** or search for a writable project below the prompt.
-Selecting a project opens its entrypoint beside the conversation. Rotate, pan,
+Selecting an existing project previews its entrypoint beside the conversation
+by default. Home remembers the layout for each project. Rotate, pan,
 zoom, or select a face or edge to include in your prompt. Zookeeper can change
 the model from the chat. Use the Modeling Workspace for direct edits.
 
@@ -66,8 +67,9 @@ then scrolls.
 With **New project** selected, **Send** opens the **Create project** form
 below the prompt. Enter a title and check the units. If you have several
 writable libraries, you can also change the destination. Confirm to create
-the project, open its preview, and send the prompt. Cancel to keep the draft
-on Home without creating a project.
+the project and send the prompt. The conversation stays on Home. Zookeeper
+can open Modeling when there is geometry to show or you ask for the viewer.
+Cancel to keep the draft on Home without creating a project.
 
 Choose **New** beside the project picker to return to **New project** on Home.
 In Modeling, the project is locked and **New** starts a chat in that project.
