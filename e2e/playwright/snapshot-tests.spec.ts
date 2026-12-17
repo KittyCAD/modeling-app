@@ -102,6 +102,15 @@ function runTestForTheme(mode: Themes) {
       await toolbar.openFeatureTreePane()
       await editor.openPane()
 
+      // Start Sketch can enable before the stream shows the initial camera fit.
+      // The planes overlap here after framing, but the first frame shows background.
+      await scene.expectPixelColor(
+        mode === Themes.Dark ? [63, 66, 61] : [223, 224, 223],
+        { x: 0.36, y: 0.5 },
+        10,
+        { format: 'ratio' }
+      )
+
       await expect(page).toHaveScreenshot(
         screenshotName(step++, 'project-created', mode),
         screenshotOptions(page)
