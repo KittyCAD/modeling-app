@@ -16,9 +16,12 @@ test(
     await cmdBar.selectOption({ name: 'Angle Gauge', exact: true }).click()
     await cmdBar.toBeClosed()
     await expect(page).toHaveURL(/\/(?:project|local)\/[^/?#]+(?:\?|$)/)
-    await expect(
-      page.getByRole('button', { name: /Angle Gauge \/ main\.kcl/ })
-    ).toBeVisible()
+    await expect(page.getByTestId('app-header-project-name')).toHaveText(
+      'Angle Gauge'
+    )
+    await expect(page.getByTestId('app-header-file-name')).toHaveText(
+      'main.kcl'
+    )
     await toolbar.openPane(DefaultLayoutPaneID.Code)
     await editor.expectEditor.toContain('Angle Gauge')
   }

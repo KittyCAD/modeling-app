@@ -32,7 +32,7 @@ import { getPathFilenameInVariableCase } from '@src/lib/desktop'
 import { isStepFile } from '@src/lib/fileExtensions'
 import fsZds from '@src/lib/fs-zds'
 import { toWebSafePath } from '@src/lib/paths'
-import type { Project } from '@src/lib/project'
+import type { FileEntry, Project } from '@src/lib/project'
 import { baseUnitsUnion, warningLevels } from '@src/lib/settings/settingsTypes'
 import { err, reportRejection } from '@src/lib/trap'
 import type { IndexLoaderData } from '@src/lib/types'
@@ -61,7 +61,12 @@ const EXECUTING_MESSAGE =
   'Cannot run command while code is executing. Please try again later.'
 const DEFAULT_IMPORT_REPRESENTATION = 'mesh' as const
 
-export function kclCommands(commandProps: KclCommandConfig): Command[] {
+/** Resolve paths against the live project tree, including files added after the scene opened. */
+export function createKclImportCommand(
+  commandProps: Pick<KclCommandConfig, 'kclManager' | 'wasmInstance'> & {
+    getProject: () => FileEntry | undefined
+  }
+): Command {
   const getImportPath = (projectRelativePath: string) => {
     const project = commandProps.getProject()
     const currentFilePath = commandProps.kclManager.path
@@ -74,6 +79,140 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
     )
   }
 
+  return {
+    scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
+    // Keep the persisted shortcut identity stable across the display rename.
+    id: 'code:Insert',
+    name: 'Import',
+    description:
+      'Import from a file in the current project directory (formerly Insert)',
+    icon: 'import',
+    groupId: 'code',
+    needsReview: true,
+    reviewValidation: async () => {
+      if (commandProps.kclManager.isExecuting) {
+        return new Error(EXECUTING_MESSAGE)
+      }
+    },
+    args: {
+      path: {
+        inputType: 'options',
+        required: true,
+        options: () => {
+          const providedOptions: { name: string; value: string }[] = []
+          const project = commandProps.getProject()
+          const sep = fsZds.sep
+          const relevantFiles = relevantFileExtensions(
+            commandProps.wasmInstance
+          )
+          if (project?.name && sep) {
+            const importableFiles = listImportableProjectFiles(
+              project,
+              relevantFiles
+            )
+            importableFiles.forEach((file) => {
+              providedOptions.push({
+                name: file.replaceAll(sep, '/'),
+                value: file.replaceAll(sep, '/'),
+              })
+            })
+          }
+          return providedOptions
+        },
+        validation: async ({ data }) => {
+          const path = getImportPath(data.path)
+          const importExists = commandProps.kclManager.ast.body.find(
+            (n) =>
+              n.type === 'ImportStatement' &&
+              ((n.path.type === 'Kcl' && n.path.filename === path) ||
+                (n.path.type === 'Foreign' && n.path.path === path))
+          )
+          if (importExists) {
+            return 'This file is already imported, use the Clone command instead.'
+            // TODO: see if we can transition to the clone command, see #6515
+          }
+
+          return true
+        },
+      },
+      localName: {
+        inputType: 'string',
+        required: true,
+        defaultValue: (context: CommandBarContext) => {
+          if (!context.argumentsToSubmit['path']) {
+            return
+          }
+
+          const path = context.argumentsToSubmit['path'] as string
+          return getPathFilenameInVariableCase(path)
+        },
+        validation: async ({ data }) => {
+          const variableExists =
+            commandProps.kclManager.variables['__mod_' + data.localName]
+          if (variableExists) {
+            return 'This variable name is already in use.'
+          }
+
+          return true
+        },
+      },
+      representation: {
+        displayName: 'Representation',
+        description:
+          'Choose how this STEP file should be represented in your model.',
+        inputType: 'options',
+        required: (context) => isStepFile(context.argumentsToSubmit.path),
+        hidden: (context) => !isStepFile(context.argumentsToSubmit.path),
+        defaultValue: DEFAULT_IMPORT_REPRESENTATION,
+        options: [
+          {
+            name: 'Mesh',
+            description:
+              'Faster to import. Best when you only need visual reference geometry.',
+            value: DEFAULT_IMPORT_REPRESENTATION,
+            isCurrent: true,
+          },
+          {
+            name: 'B-rep (experimental)',
+            description:
+              'Under development and currently supports only simple shapes. Imported geometry is not editable; use Mesh for now.',
+            value: 'brep',
+          },
+        ],
+      },
+    },
+    onSubmit: (data) => {
+      if (!data) {
+        return new Error(NO_INPUT_PROVIDED_MESSAGE)
+      }
+
+      const { path: projectRelativePath, localName } = data
+      const path = getImportPath(projectRelativePath)
+      const representation = isStepFile(path)
+        ? (data.representation ?? DEFAULT_IMPORT_REPRESENTATION)
+        : undefined
+
+      const { modifiedAst, pathToNode } = addModuleImport({
+        ast: commandProps.kclManager.ast,
+        path,
+        localName,
+        representation,
+      })
+      clearActiveTextFile()
+      updateModelingState(
+        modifiedAst,
+        EXECUTION_TYPE_REAL,
+        commandProps.kclManager,
+        {
+          focusPath: [pathToNode],
+          skipErrorsOnMockExecution: true,
+        }
+      ).catch(reportRejection)
+    },
+  }
+}
+
+export function kclCommands(commandProps: KclCommandConfig): Command[] {
   return [
     {
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
@@ -187,137 +326,7 @@ export function kclCommands(commandProps: KclCommandConfig): Command[] {
         }
       },
     },
-    {
-      scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
-      // Keep the persisted shortcut identity stable across the display rename.
-      id: 'code:Insert',
-      name: 'Import',
-      description:
-        'Import from a file in the current project directory (formerly Insert)',
-      icon: 'import',
-      groupId: 'code',
-      needsReview: true,
-      reviewValidation: async () => {
-        if (commandProps.kclManager.isExecuting) {
-          return new Error(EXECUTING_MESSAGE)
-        }
-      },
-      args: {
-        path: {
-          inputType: 'options',
-          required: true,
-          options: () => {
-            const providedOptions: { name: string; value: string }[] = []
-            const project = commandProps.getProject()
-            const sep = fsZds.sep
-            const relevantFiles = relevantFileExtensions(
-              commandProps.wasmInstance
-            )
-            if (project?.name && sep) {
-              const importableFiles = listImportableProjectFiles(
-                project,
-                relevantFiles
-              )
-              importableFiles.forEach((file) => {
-                providedOptions.push({
-                  name: file.replaceAll(sep, '/'),
-                  value: file.replaceAll(sep, '/'),
-                })
-              })
-            }
-            return providedOptions
-          },
-          validation: async ({ data }) => {
-            const path = getImportPath(data.path)
-            const importExists = commandProps.kclManager.ast.body.find(
-              (n) =>
-                n.type === 'ImportStatement' &&
-                ((n.path.type === 'Kcl' && n.path.filename === path) ||
-                  (n.path.type === 'Foreign' && n.path.path === path))
-            )
-            if (importExists) {
-              return 'This file is already imported, use the Clone command instead.'
-              // TODO: see if we can transition to the clone command, see #6515
-            }
-
-            return true
-          },
-        },
-        localName: {
-          inputType: 'string',
-          required: true,
-          defaultValue: (context: CommandBarContext) => {
-            if (!context.argumentsToSubmit['path']) {
-              return
-            }
-
-            const path = context.argumentsToSubmit['path'] as string
-            return getPathFilenameInVariableCase(path)
-          },
-          validation: async ({ data }) => {
-            const variableExists =
-              commandProps.kclManager.variables['__mod_' + data.localName]
-            if (variableExists) {
-              return 'This variable name is already in use.'
-            }
-
-            return true
-          },
-        },
-        representation: {
-          displayName: 'Representation',
-          description:
-            'Choose how this STEP file should be represented in your model.',
-          inputType: 'options',
-          required: (context) => isStepFile(context.argumentsToSubmit.path),
-          hidden: (context) => !isStepFile(context.argumentsToSubmit.path),
-          defaultValue: DEFAULT_IMPORT_REPRESENTATION,
-          options: [
-            {
-              name: 'Mesh',
-              description:
-                'Faster to import. Best when you only need visual reference geometry.',
-              value: DEFAULT_IMPORT_REPRESENTATION,
-              isCurrent: true,
-            },
-            {
-              name: 'B-rep (experimental)',
-              description:
-                'Under development and currently supports only simple shapes. Imported geometry is not editable; use Mesh for now.',
-              value: 'brep',
-            },
-          ],
-        },
-      },
-      onSubmit: (data) => {
-        if (!data) {
-          return new Error(NO_INPUT_PROVIDED_MESSAGE)
-        }
-
-        const { path: projectRelativePath, localName } = data
-        const path = getImportPath(projectRelativePath)
-        const representation = isStepFile(path)
-          ? (data.representation ?? DEFAULT_IMPORT_REPRESENTATION)
-          : undefined
-
-        const { modifiedAst, pathToNode } = addModuleImport({
-          ast: commandProps.kclManager.ast,
-          path,
-          localName,
-          representation,
-        })
-        clearActiveTextFile()
-        updateModelingState(
-          modifiedAst,
-          EXECUTION_TYPE_REAL,
-          commandProps.kclManager,
-          {
-            focusPath: [pathToNode],
-            skipErrorsOnMockExecution: true,
-          }
-        ).catch(reportRejection)
-      },
-    },
+    createKclImportCommand(commandProps),
     {
       scopes: FILE_AND_CODE_EDITOR_COMMAND_SCOPES,
       name: 'format-code',
