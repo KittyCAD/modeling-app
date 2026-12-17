@@ -1,12 +1,17 @@
 import type { BrowserWindow, MenuItem } from 'electron'
 import { expect, it, vi } from 'vitest'
+import { isArray } from '@src/lib/utils'
+import { buildAndSetMenuForProjectPage } from '@src/menu'
 import { editorEditRole } from '@src/menu/editRole'
 import { isAppMenuPage } from '@src/menu/windowMenus'
 import type { ZooMenuItemConstructorOptions } from '@src/menu/roles'
 
+const buildFromTemplate = vi.hoisted(() =>
+  vi.fn((_template: ZooMenuItemConstructorOptions[]) => ({}))
+)
 vi.mock('electron', () => ({
   app: { name: 'Zoo Design Studio' },
-  Menu: {},
+  Menu: { buildFromTemplate, setApplicationMenu: vi.fn() },
   BrowserWindow: {},
 }))
 
@@ -30,3 +35,16 @@ it.each([
     expect(isAppMenuPage('editor')).toBe(true)
   }
 )
+
+it('reserves CmdOrCtrl+W for editor views in the editor window menu', () => {
+  const window = { setMenu: vi.fn() } as unknown as BrowserWindow
+  const actions = { openNewWindow: vi.fn() }
+
+  buildAndSetMenuForProjectPage(window, actions, 'editor')
+
+  const [template] = buildFromTemplate.mock.lastCall!
+  const closeWindow = template
+    .flatMap((menu) => (isArray(menu.submenu) ? menu.submenu : []))
+    .find((item) => item.role === 'close')
+  expect(closeWindow?.accelerator).toBe('CommandOrControl+Shift+W')
+})

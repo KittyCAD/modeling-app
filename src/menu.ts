@@ -161,14 +161,16 @@ export function buildAndSetMenuForProjectPage(
   actions: FileMenuActions,
   history: 'native' | 'editor' = 'native'
 ): Electron.Menu {
+  const closeWindowAccelerator =
+    history === 'editor' ? 'CommandOrControl+Shift+W' : undefined
   const template = [
     // Expand empty elements for environments that are not Mac
     ...appMenuMacOnly(),
-    projectFileRole(mainWindow, actions),
+    projectFileRole(mainWindow, actions, closeWindowAccelerator),
     history === 'editor'
       ? editorEditRole(mainWindow)
       : projectEditRole(mainWindow),
-    projectViewRole(mainWindow),
+    projectViewRole(mainWindow, closeWindowAccelerator),
     // Help role is the same for all pages
     helpRole(mainWindow),
   ]

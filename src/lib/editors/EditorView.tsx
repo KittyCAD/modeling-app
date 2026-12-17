@@ -31,6 +31,7 @@ export function EditorView({
     <div
       ref={root}
       tabIndex={-1}
+      data-editor-view-active={active}
       className="flex h-full min-h-0 w-full min-w-0 outline-none"
       onPointerDownCapture={(event) => {
         const target = event.target

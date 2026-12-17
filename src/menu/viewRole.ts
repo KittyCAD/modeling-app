@@ -5,9 +5,12 @@ import type { ZooMenuItemConstructorOptions } from '@src/menu/roles'
 import { isMac } from '@src/menu/utils'
 
 export const projectViewRole = (
-  mainWindow: BrowserWindow
+  mainWindow: BrowserWindow,
+  closeWindowAccelerator?: string
 ): ZooMenuItemConstructorOptions => {
-  let extraBits: ZooMenuItemConstructorOptions[] = [{ role: 'close' }]
+  let extraBits: ZooMenuItemConstructorOptions[] = [
+    { role: 'close', accelerator: closeWindowAccelerator },
+  ]
   if (isMac) {
     extraBits = [
       { type: 'separator' },
