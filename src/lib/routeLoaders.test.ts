@@ -668,6 +668,7 @@ describe('cloud project loader', () => {
         path,
         children: [
           { name: 'main.kcl', path: `${path}/main.kcl`, children: null },
+          { name: 'notes.md', path: `${path}/notes.md`, children: null },
         ],
       },
       metadata: { title: 'api-id', readWriteAccess: true },
@@ -677,11 +678,15 @@ describe('cloud project loader', () => {
     )
     const projects = registry.required(projectSessionService)
     const tabs = registry.required(workspaceTabsService)
-    const loadTab = async (versionId?: string, signal?: AbortSignal) => {
+    const loadTab = async (
+      versionId?: string,
+      path = 'main.kcl',
+      signal?: AbortSignal
+    ) => {
       const project = { kind: 'cloud' as const, id: 'api-id', versionId }
       const binding = {
         scope: 'file' as const,
-        file: { project, path: 'main.kcl' },
+        file: { project, path },
       }
       const href = projectWorkspaceHref(binding, 'code')
       await projectLoader({ app })({
@@ -707,8 +712,9 @@ describe('cloud project loader', () => {
     }
   }
 
-  it('keeps a version and the live project in separate tabs even for the same file', async () => {
-    const { registry, cloud, projects, loadTab, snapshot } = await setupCloud()
+  it('keeps file navigation in a saved version separate from the live project', async () => {
+    const { registry, cloud, projects, loadTab, snapshot, readFile } =
+      await setupCloud()
     onTestFinished(() => registry.dispose())
     const live = await loadTab()
     const saved = await loadTab('old')
@@ -721,6 +727,8 @@ describe('cloud project loader', () => {
       'read-only'
     )
     expect(await loadTab()).toBe(live)
+    expect(await loadTab('old', 'notes.md')).toBe(saved)
+    expect(readFile).toHaveBeenLastCalledWith(`${snapshot.path}/notes.md`)
     expect(await loadTab('old')).toBe(saved)
     expect(cloud.openProject).toHaveBeenCalledOnce()
     expect(cloud.versions.open).toHaveBeenCalledOnce()
@@ -742,7 +750,9 @@ describe('cloud project loader', () => {
           return new Uint8Array()
         })
       else readFile.mockRejectedValueOnce(new Error('Editor read failed'))
-      await expect(loadTab('old', controller.signal)).rejects.toThrow()
+      await expect(
+        loadTab('old', 'main.kcl', controller.signal)
+      ).rejects.toThrow()
       expect(projects.currentSession.peek()).toBeUndefined()
       expect(snapshot.release).toHaveBeenCalledOnce()
     }
