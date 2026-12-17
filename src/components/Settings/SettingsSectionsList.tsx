@@ -28,7 +28,7 @@ export function SettingsSectionsList({
   return (
     <nav
       aria-label="Settings categories"
-      className="my-2 ml-2 flex w-44 flex-col gap-1 overflow-y-auto rounded-lg bg-default dark:bg-2 p-2 shadow-[2px_3px_8px_rgb(0_0_0/0.12)] dark:shadow-[2px_3px_8px_rgb(0_0_0/0.25)]"
+      className="my-2 ml-2 flex w-44 flex-col gap-1 overflow-y-auto rounded-lg bg-default dark:bg-2 p-2"
     >
       {categories.map((category) => (
         <button
