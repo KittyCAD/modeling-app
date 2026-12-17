@@ -198,6 +198,17 @@ describe('ZookeeperConversation', () => {
     }
   }
 
+  test('New chat uses the current project without sending the draft', () => {
+    const onNewChat = vi.fn()
+    const { prompt, onProcess } = renderComposer([], {
+      composer: { autoFocus: false, onNewChat },
+    })
+    fireEvent.change(prompt, { target: { value: 'A bracket' } })
+    fireEvent.click(screen.getByRole('button', { name: 'New chat' }))
+    expect(onNewChat).toHaveBeenCalledOnce()
+    expect(onProcess).not.toHaveBeenCalled()
+  })
+
   test.each([
     { workspace: 'Home', home: true },
     { workspace: 'Modeling', home: false },
