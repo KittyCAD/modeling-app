@@ -1,3 +1,10 @@
+import '@src/lib/projectSession/next/testFeature'
+import { Registry } from 'plankton'
+import editorsExtension from '@src/lib/editors/registry'
+import { editorsService } from '@src/lib/editors/registry/contract'
+import { requireSuccess } from '@src/lib/editors/testViews'
+import saveExtension from '@src/lib/save/registry'
+import { editorSaveService } from '@src/lib/save/registry/contract'
 import { signal } from '@preact/signals-core'
 import { decode } from '@msgpack/msgpack'
 import { createTwoFilesPatch } from 'diff'
@@ -21,12 +28,26 @@ import {
 import { buildModelingMachineInput } from '@src/unitTestUtils'
 
 it('sends saved KCL with a Projects follow-up after leaving the editor', () =>
-  exerciseBackgroundEdit(false))
+  exerciseEdit('projects'))
 
 it('sends updated KCL with a queued follow-up when another Workspace chat is open', () =>
-  exerciseBackgroundEdit(true))
+  exerciseEdit('detached'))
 
-async function exerciseBackgroundEdit(scoped: boolean) {
+it('shows edits and sends the saved KCL when Modeling opens mid-response', () =>
+  exerciseEdit('opening'))
+
+it('updates a clean document before a queued follow-up without a Modeling view', () =>
+  exerciseEdit('source'))
+
+it('keeps unsaved typing when a Zookeeper write completes', () =>
+  exerciseEdit('typing'))
+
+async function exerciseEdit(
+  scenario: 'projects' | 'detached' | 'opening' | 'source' | 'typing'
+) {
+  const scoped = scenario !== 'projects'
+  const background = scenario === 'projects' || scenario === 'detached'
+
   await moduleFsViaModuleImport({ type: StorageName.NodeFS, options: {} })
   const fs = createMemoryFileSystem(nodefs.impl)
   const path = fs.resolve('/projects/bracket')
@@ -50,6 +71,14 @@ async function exerciseBackgroundEdit(scoped: boolean) {
   const { kclManager, wasmInstance } = await buildModelingMachineInput()
   kclManager.path = mainFile.path
   kclManager.updateCodeEditor(initialCode, { shouldWriteToDisk: false })
+  const registry = new Registry()
+  await registry.configure([editorsExtension, saveExtension])
+  const editors = registry.required(editorsService)
+  const saving = registry.required(editorSaveService)
+  const document = requireSuccess(
+    editors.openEditor(mainFile.path, initialCode)
+  )
+  const model = signal(background ? kclManager : undefined)
   const openProject = {
     projectIORefSignal: signal(project),
     executingEditor: signal(kclManager),
@@ -82,9 +111,14 @@ async function exerciseBackgroundEdit(scoped: boolean) {
             isDetached: () => !activeProject.value,
             identity: () => activeProject.value,
             project: () => activeProject.value?.projectIORefSignal.value,
-            activeEditor: () => activeProject.value?.executingEditor.value,
+            activeEditor: () => activeProject.value && model.value,
+            documents: () => ({ editors: editors.editors.peek(), saving }),
             activeFile: () => activeProject.value?.executingFileEntry.value,
-            activeSource: () => undefined,
+            activeSource: () =>
+              activeProject.value && {
+                file: mainFile,
+                code: document.contents.value,
+              },
             reloadFiles: vi.fn(),
           },
           session: { refreshProject: vi.fn(async () => undefined) },
@@ -139,36 +173,49 @@ async function exerciseBackgroundEdit(scoped: boolean) {
     ])
 
     if (scoped) controller.sendOrQueue('Add one more cube', undefined, [])
-    // Leaving the editor keeps its last source in the session's project context.
-    activeProject.value = undefined
-    socket.receive({
-      tool_output: {
-        result: {
-          type: 'edit_kcl_code',
-          status_code: 200,
-          outputs: { 'main.kcl': savedCode },
-          zookeeper_edit_patch: {
-            run_id: '12902000-0000-4000-8000-000000000093',
-            changed_files: [
-              {
-                path: 'main.kcl',
-                status: 'modified',
-                diff: createTwoFilesPatch(
-                  'a/main.kcl',
-                  'b/main.kcl',
-                  initialCode,
-                  savedCode
-                ),
-              },
-            ],
+    if (background) activeProject.value = undefined
+    if (scenario === 'opening') model.value = kclManager
+    const typed = 'cubeCount = 7\n'
+    if (scenario === 'typing')
+      document.dispatch({
+        changes: { from: 0, to: document.state.doc.length, insert: typed },
+      })
+    const receiveEdit = (before: string, after: string) =>
+      socket.receive({
+        tool_output: {
+          result: {
+            type: 'edit_kcl_code',
+            status_code: 200,
+            outputs: { 'main.kcl': after },
+            zookeeper_edit_patch: {
+              run_id: '12902000-0000-4000-8000-000000000093',
+              changed_files: [
+                {
+                  path: 'main.kcl',
+                  status: 'modified',
+                  diff: createTwoFilesPatch(
+                    'a/main.kcl',
+                    'b/main.kcl',
+                    before,
+                    after
+                  ),
+                },
+              ],
+            },
           },
         },
-      },
-    })
+      })
+    if (scenario === 'opening') {
+      const intermediate = 'cubeCount = 10\n'
+      receiveEdit(initialCode, intermediate)
+      receiveEdit(intermediate, savedCode)
+    } else {
+      receiveEdit(initialCode, savedCode)
+    }
+    socket.receive({ end_of_stream: { whole_response: 'I made 20 cubes.' } })
     await expect
       .poll(() => readTextFile(operations, mainFile.path))
       .toBe(savedCode)
-    socket.receive({ end_of_stream: { whole_response: 'I made 20 cubes.' } })
     if (!scoped) {
       await waitFor(
         controller.actor,
@@ -188,13 +235,21 @@ async function exerciseBackgroundEdit(scoped: boolean) {
     await waitFor(controller.actor, (state) => state.context.awaitingResponse, {
       timeout: 5_000,
     })
+    await expect.poll(() => sentPrompts).toHaveLength(2)
+    if (scenario === 'opening') expect(kclManager.code).toBe(savedCode)
+    const expected = scenario === 'typing' ? typed : savedCode
+    if (!background) {
+      expect(document.contents.peek()).toBe(expected)
+      expect(saving.state(document).peek().dirty).toBe(scenario === 'typing')
+    }
     expect(sentPrompts).toEqual([
       { text: 'Make 20 cubes', mainFile: initialCode },
-      { text: 'Add one more cube', mainFile: savedCode },
+      { text: 'Add one more cube', mainFile: expected },
     ])
   } finally {
     await controller.dispose()
     vi.unstubAllGlobals()
+    await registry.dispose()
     await scheduler.dispose()
   }
 }
