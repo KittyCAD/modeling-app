@@ -1,4 +1,5 @@
 import { settingsService } from '@src/registry/contracts/settings'
+import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import { linked, placeStatus, statusKey } from '@src/lib/workspaces/status'
 import { companionsFor } from '@src/lib/workspaces/registry/companions'
 import { ArrangeBar } from '@src/lib/workspaces/ArrangeBar'
@@ -657,6 +658,7 @@ export function WorkspaceHost({
       ? context.editors.areaState(context.active).value.available
       : []
   const [placement] = useState(createAreaPlacement)
+  const reduceMotion = useReducedMotion()
   const [source, pick] = useState<string>()
   const arranging = arrangement?.arranging.value ?? false
   const { choices, disabled } = areaChoices(areas, context.scope, available)
@@ -716,11 +718,11 @@ export function WorkspaceHost({
     if (!request || !arrangement) return
     const frame = requestAnimationFrame(() => {
       if (arrangement.reveal.peek() !== request) return
-      placement.focus(request.placementId)
+      placement.focus(request.placementId, reduceMotion)
       arrangement.reveal.value = undefined
     })
     return () => cancelAnimationFrame(frame)
-  }, [request, arrangement, placement])
+  }, [request, arrangement, placement, reduceMotion])
   const companions = library?.companions.value ?? []
   const drag = useLayoutDrag(layout, disabled, update, arrangement, companions)
   useLayoutEffect(() => {
@@ -729,6 +731,7 @@ export function WorkspaceHost({
       placement.animateChanges(
         surface,
         items,
+        reduceMotion,
         library,
         arrangement?.definition.id
       )
@@ -784,6 +787,7 @@ export function WorkspaceHost({
     <>
       <div
         data-workspace-canvas=""
+        data-reduce-motion={reduceMotion || undefined}
         className={styles.canvas}
         style={
           {

@@ -4,9 +4,6 @@ import { emptyId, type LayoutLeaf } from '@src/lib/workspaces/layout'
 import type { WorkspaceLibrary } from '@src/lib/workspaces/library'
 
 const easing = 'cubic-bezier(0.2, 0.8, 0.2, 1)'
-function reducedMotion() {
-  return window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-}
 
 // The host remounts on navigation. Only the library survives across routes.
 const lastLayout = new WeakMap<
@@ -47,6 +44,7 @@ export function createAreaPlacement() {
     animateChanges(
       surface: HTMLElement,
       items: readonly LayoutLeaf[],
+      reduceMotion: boolean,
       library?: WorkspaceLibrary,
       workspace?: string
     ) {
@@ -58,7 +56,7 @@ export function createAreaPlacement() {
           visible.set(item.id, item.areaId)
       }
       lastLayout.set(owner, { workspace, visible })
-      if (!previous) return
+      if (!previous || reduceMotion) return
       // Choosing a project adds a preview to Home and keeps its composer in place.
       const changingPreview =
         previous.workspace !== workspace &&
@@ -71,7 +69,6 @@ export function createAreaPlacement() {
         previous.workspace !== workspace &&
         !changingPreview
       ) {
-        if (reducedMotion()) return
         const direction = slideDirection(library, previous.workspace, workspace)
         slide = surface.animate?.(
           [
@@ -88,7 +85,6 @@ export function createAreaPlacement() {
         if (previous.visible.get(id) === type) continue
         if (changingPreview && (type === 'ttc' || type === 'home.composer'))
           continue
-        if (reducedMotion()) return
         regionFor(id)?.animate?.(
           [
             { opacity: 0, transform: 'translateY(8px) scale(0.985)' },
@@ -98,11 +94,11 @@ export function createAreaPlacement() {
         )
       }
     },
-    focus(id: string) {
+    focus(id: string, reduceMotion: boolean) {
       const region = regionFor(id)
       if (!region?.isConnected) return false
       region.focus({ preventScroll: true })
-      if (!reducedMotion())
+      if (!reduceMotion)
         region.animate?.(
           [
             { boxShadow: 'inset 0 0 0 2px #4070ff' },
