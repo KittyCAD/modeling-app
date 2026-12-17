@@ -403,10 +403,11 @@ for (const { project, reduceMotion } of [
       const start = positions[0]
       const end = positions.at(-1) ?? start
       expect(end - start).toBeGreaterThan(100)
-      const movedThroughMiddle = positions.some(
-        (top) => top > start + 30 && top < end - 30
+      const intermediate = new Set(
+        positions.filter((top) => top > start + 1 && top < end - 1)
       )
-      expect(movedThroughMiddle, JSON.stringify(positions)).toBe(!reduceMotion)
+      if (reduceMotion) expect(intermediate.size).toBe(0)
+      else expect(intermediate.size).toBeGreaterThan(2)
       expect(positions.every((top) => top <= end + 1)).toBe(true)
     }
   )
