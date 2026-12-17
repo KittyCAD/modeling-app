@@ -8,6 +8,9 @@ import projectSources from '@src/lib/projectSession/registry/sources'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { observeService } from '@src/registry/inputs'
 
+const Start = lazy(async () => ({
+  default: (await import('../GuideWelcome')).ChooseAssemblyProject,
+}))
 const Guide = lazy(() => import('../WorkspaceGuideArea'))
 export const workspaceGuide = factory({
   dependencies: {
@@ -40,7 +43,17 @@ export const workspaceGuide = factory({
       },
     }
     return {
-      items: [contribute(workspaceAreasFacet, () => area)],
+      items: [
+        contribute(workspaceAreasFacet, () => area),
+        contribute(workspaceAreasFacet, () => ({
+          id: 'assembly-guide.start',
+          fallbackFor: area.id,
+          label: area.label,
+          icon: area.icon,
+          scope: 'global' as const,
+          Component: Start,
+        })),
+      ],
       dispose: () => lifetime.abort(),
     }
   },

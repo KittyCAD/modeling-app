@@ -21,6 +21,12 @@ import {
   workspaceAreasFacet,
 } from '@src/lib/workspaces/registry/contract'
 import { resolveWorkspace } from '@src/lib/workspaces/matching'
+import {
+  createArrangement,
+  leaves,
+  validLayout,
+  type Layout,
+} from '@src/lib/workspaces/layout'
 import { routerService } from '@src/registry/contracts/router'
 import { createRouterRegistryService } from '@src/registry/extensions/router'
 
@@ -57,14 +63,28 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
       'factory.part',
       'factory.make',
     ])
-    expect(
-      resolveWorkspace(definitions.value, { tab: { scope: 'global' } })?.id
-    ).toBe('manufacture')
-    expect(
-      resolveWorkspace(definitions.value, {
-        tab: { scope: 'project', project },
-      })?.id
-    ).toBe('manufacture-project')
+    const home = resolveWorkspace(definitions.value, {
+      tab: { scope: 'global' },
+    })
+    expect(home?.id).toBe('manufacture')
+    expect(leaves(home!.layout).map((item) => item.areaId)).toEqual([
+      'home.libraries',
+      'factory.files',
+      'factory.viewer',
+      'assembly-guide.start',
+      'factory.jobs',
+      'factory.history',
+    ])
+    const projectWorkspace = resolveWorkspace(definitions.value, {
+      tab: { scope: 'project', project },
+    })
+    expect(projectWorkspace?.id).toBe('manufacture-project')
+    expect(leaves(projectWorkspace!.layout)).toContainEqual(
+      expect.objectContaining({ areaId: 'assembly-guide', scope: 'project' })
+    )
+    for (const { workspace } of definitions.value) {
+      expect(validLayout(workspace.layout, workspace.defaultScope)).toBe(true)
+    }
     const match = (path: string) =>
       resolveWorkspace(definitions.value, {
         tab: { scope: 'file', file: { path, project } },
@@ -74,9 +94,12 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
       kind: 'split',
       direction: 'horizontal',
       children: [
-        { areaId: 'home.libraries' },
-        { areaId: 'files' },
+        {
+          direction: 'vertical',
+          children: [{ areaId: 'home.libraries' }, { areaId: 'files' }],
+        },
         { areaId: 'kcl.modeling' },
+        { areaId: 'assembly-guide', scope: 'project' },
         {
           kind: 'split',
           direction: 'vertical',
@@ -100,9 +123,12 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
     expect(target('workspace=other&file=main.kcl')).toBeUndefined()
     expect(match('bracket.STEP')?.layout).toMatchObject({
       children: [
-        { areaId: 'home.libraries' },
-        { areaId: 'files' },
+        {
+          direction: 'vertical',
+          children: [{ areaId: 'home.libraries' }, { areaId: 'files' }],
+        },
         { areaId: 'factory.viewer' },
+        { areaId: 'assembly-guide', scope: 'project' },
         {
           kind: 'split',
           direction: 'vertical',
@@ -115,6 +141,46 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
     expect(definitions.value).toEqual([])
     expect(registry.optional(factoryService)).toBeUndefined()
   }
+})
+
+it('upgrades the previous Manufacture layout once without resetting custom arrangements', async () => {
+  registry = new Registry()
+  await registry.configure([manufacture])
+  const workspace = registry
+    .get(workspaceDefinitionsFacet)
+    .find((item) => item.workspace.id === 'manufacture-kcl')!.workspace
+  const preset = workspace.layout
+  if (preset.kind !== 'split' || preset.children[0].kind !== 'split')
+    throw new Error('Expected the Manufacture browser')
+  const [browser, viewer, , factory] = preset.children
+  const [libraries, files] = browser.children
+  if (files.kind !== 'area') throw new Error('Expected the Project Files area')
+  const previous: Layout = {
+    ...preset,
+    sizes: [21, 15, 38, 26],
+    children: [libraries, { ...files, collapsed: true }, viewer, factory],
+  }
+  const restore = (root: Layout, defaultVersion = 4) =>
+    createArrangement(workspace, undefined, {
+      getItem: () =>
+        JSON.stringify({
+          version: 4,
+          statusBar: { start: [], end: [], hidden: [] },
+          workspace: workspace.id,
+          defaultVersion,
+          root,
+        }),
+      setItem: vi.fn(),
+    }).get()
+  const restored = restore(previous)
+  expect(leaves(restored).map((item) => item.areaId)).toEqual(
+    leaves(preset).map((item) => item.areaId)
+  )
+  expect(
+    leaves(restored).find((item) => item.areaId === 'files')?.collapsed
+  ).toBe(true)
+  expect(restore(restored, 5)).toEqual(restored)
+  expect(restore(viewer)).toEqual(viewer)
 })
 
 it('handles a dropped STEP assembly, reviews and edits the draft locally, and writes only after explicit confirmation', async () => {
@@ -249,7 +315,17 @@ it('uses the shared Libraries Area and keeps project opens in Manufacture only w
   expect(presets).toHaveLength(4)
   for (const { workspace } of presets) {
     expect(workspace.layout).toMatchObject({
-      children: [{ areaId: 'home.libraries', scope: 'global' }, {}, {}, {}],
+      children: [
+        {
+          children: [
+            { areaId: 'home.libraries', scope: 'global' },
+            { id: 'files' },
+          ],
+        },
+        {},
+        { id: 'guide' },
+        {},
+      ],
     })
     router.setLocation({
       ...router.location.peek(),

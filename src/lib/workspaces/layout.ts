@@ -332,6 +332,44 @@ function upgradeDesignTools(root: Layout, version: number): Layout {
   return visit(root)
 }
 
+// The previous Manufacture preset used separate columns for Libraries and
+// Project Files. Keep their placements and the user's Factory stack intact.
+function upgradeManufacture(root: Layout, preset: Layout): Layout {
+  if (
+    root.kind !== 'split' ||
+    root.id !== 'manufacture' ||
+    root.direction !== 'horizontal' ||
+    root.children.length !== 4 ||
+    preset.kind !== 'split'
+  )
+    return root
+  const [libraries, files, viewer, factory] = root.children
+  const [browser, , guide] = preset.children
+  if (
+    libraries.kind !== 'area' ||
+    libraries.areaId !== 'home.libraries' ||
+    files.kind !== 'area' ||
+    files.id !== 'files' ||
+    (files.areaId !== 'files' && files.areaId !== 'factory.files') ||
+    viewer.id !== 'viewer' ||
+    factory.id !== 'factory' ||
+    browser?.kind !== 'split' ||
+    guide?.kind !== 'area' ||
+    leaves(root).some((item) => item.areaId === guide.areaId)
+  )
+    return root
+  return {
+    ...root,
+    sizes: preset.sizes,
+    children: [
+      { ...browser, children: [libraries, files] },
+      viewer,
+      guide,
+      factory,
+    ],
+  }
+}
+
 export type Arrangement = ReturnType<typeof createArrangement>
 export function createArrangement(
   workspace: Workspace,
@@ -358,6 +396,10 @@ export function createArrangement(
         previous &&
         parsed.defaultVersion >= 1 &&
         parsed.defaultVersion < workspace.defaultVersion
+      const upgradeFactory =
+        workspace.defaultVersion === 5 &&
+        parsed.defaultVersion === 4 &&
+        workspace.layout.id === 'manufacture'
       const upgradeBrowser =
         upgradeDesign ||
         (workspace.id === 'design' &&
@@ -372,11 +414,14 @@ export function createArrangement(
       if (
         parsed.workspace === workspace.id &&
         (upgradeBrowser ||
+          upgradeFactory ||
           parsed.defaultVersion === workspace.defaultVersion) &&
         restored &&
         validLayout(restored, workspace.defaultScope)
       ) {
-        let updated = restored
+        let updated = upgradeFactory
+          ? upgradeManufacture(restored, workspace.layout)
+          : restored
         if (upgradeBrowser && parsed.defaultVersion < 6)
           updated = stackDesignFiles(updated)
         if (

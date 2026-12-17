@@ -281,8 +281,26 @@ test.describe('Workspace Assembly Guide Area', () => {
     const url = new URL(page.url())
     url.search = generated
       ? '?workspace=project'
-      : '?file=engine.kcl&workspace=code'
+      : '?file=engine.kcl&workspace=manufacture-kcl'
     await page.goto(url.href)
+    const guide = page.getByRole('region', {
+      name: 'Assembly Guide',
+      exact: true,
+    })
+    if (!generated) {
+      await ready(guide).toBeVisible()
+      for (const name of [
+        'Libraries',
+        'Project Files',
+        'Factory Job',
+        'Recent Jobs',
+      ]) {
+        await expect(
+          page.getByRole('region', { name, exact: true })
+        ).toBeVisible()
+      }
+      return guide
+    }
     const picker = page
       .getByRole('region', { name: 'Project Files', exact: true })
       .getByRole('combobox', { name: 'Area type' })
@@ -295,7 +313,7 @@ test.describe('Workspace Assembly Guide Area', () => {
     ).toBeVisible()
     await picker.press('Enter')
 
-    return page.getByRole('region', { name: 'Assembly Guide', exact: true })
+    return guide
   }
 
   test(
@@ -340,7 +358,7 @@ test.describe('Workspace Assembly Guide Area', () => {
   )
 
   test(
-    'generates from the active KCL assembly and displays files from the project conversation',
+    'generates in Manufacture from the active KCL assembly and displays the saved project steps',
     { tag: ['@web', '@browsers', '@zookeeper', '@localRenderer'] },
     async ({ page }) => {
       let connection: WebSocketRoute | undefined

@@ -35,3 +35,13 @@ export function GuideWelcome({
     </div>
   )
 }
+
+export function ChooseAssemblyProject() {
+  return (
+    <GuideWelcome>
+      {() => (
+        <p role="status">Select a project in Libraries to open its guide.</p>
+      )}
+    </GuideWelcome>
+  )
+}

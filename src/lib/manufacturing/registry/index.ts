@@ -136,7 +136,7 @@ function manufactureWorkspace(
       id,
       label: 'Manufacture',
       defaultScope: scope,
-      defaultVersion: 4,
+      defaultVersion: 5,
       fileRules: modeling
         ? [{ kind: 'extension', extension: '.kcl' }]
         : undefined,
@@ -144,15 +144,26 @@ function manufactureWorkspace(
         kind: 'split',
         id: 'manufacture',
         direction: 'horizontal',
-        sizes: [21, 15, 38, 26],
+        sizes: [20, 32, 23, 25],
         children: [
-          area('home.libraries', 'global'),
-          hasProject
-            ? area('files', 'project')
-            : area('files', 'global', 'factory.files'),
+          {
+            kind: 'split',
+            id: 'manufacture-browser',
+            direction: 'vertical',
+            sizes: [50, 50],
+            children: [
+              area('home.libraries', 'global'),
+              hasProject
+                ? area('files', 'project')
+                : area('files', 'global', 'factory.files'),
+            ],
+          },
           modeling
             ? area('viewer', 'file', 'kcl.modeling')
             : area('viewer', 'global', 'factory.viewer'),
+          hasProject
+            ? area('guide', 'project', 'assembly-guide')
+            : area('guide', 'global', 'assembly-guide.start'),
           {
             kind: 'split',
             id: 'factory',
