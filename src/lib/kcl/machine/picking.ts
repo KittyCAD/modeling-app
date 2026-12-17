@@ -1,6 +1,11 @@
 import type { Subscription } from '@src/lib/engineConnection/utils'
 import type { EntityReference } from '@kittycad/lib'
-import { computed, effect, type ReadonlySignal } from '@preact/signals-core'
+import {
+  computed,
+  effect,
+  signal,
+  type ReadonlySignal,
+} from '@preact/signals-core'
 import type { ActorRefFrom, SnapshotFrom } from 'xstate'
 import type { KclManager } from '@src/lang/KclManager'
 import type {
@@ -11,6 +16,7 @@ import type { sketchSolveMachine } from '@src/machines/sketchSolve/sketchSolveDi
 import type { commandBarMachine } from '@src/machines/commandBarMachine'
 import type { MachineSceneResource } from '@src/lib/kcl/scene/open'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
+import type { PickingArgument } from '@src/lib/kcl/scene/selection'
 import type {
   SelectionSource,
   ActiveSelectionItem,
@@ -50,6 +56,7 @@ export function bindMachinePicking({
   /** Block picks after the editing owner starts shutting down. */
   isInputBlocked: () => boolean
 }) {
+  const argument = signal<PickingArgument | undefined>(undefined)
   const clear = () => {
     if (!isInputBlocked())
       actor.send({
@@ -65,6 +72,7 @@ export function bindMachinePicking({
       () =>
         !modelingSnapshot.value.matches('sketchSolveMode') && !readOnly.value
     ),
+    argument,
     dialogOpen: computed(() => {
       const command = commandState.value.context.selectedCommand
       return (
@@ -221,6 +229,7 @@ export function bindMachinePicking({
     clear,
   }
   return {
+    argument,
     sketch,
     modeling,
     subscribeToPointQueries: ({

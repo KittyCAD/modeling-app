@@ -3,9 +3,11 @@ import {
   KCL_RENDER_COMMAND,
   KCL_RENDER_SCOPE,
 } from '@src/lib/kcl/registry/renderCommands'
+import { machineDialogPicking } from '@src/lib/kcl/machine/dialogPicking'
+import type { SelectionArgument } from '@src/components/ModelingDialog/arguments'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useSelector } from '@xstate/react'
-import { useRef } from 'react'
+import { useRef, useCallback } from 'react'
 import { ClientSideSceneView } from '@src/clientSideScene/ClientSideSceneView'
 import { ModelingMachineToolbar } from '@src/components/Toolbar/ModelingMachineToolbar'
 import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
@@ -42,6 +44,14 @@ export function MachineModelingView({
     current &&
     isModelingDialogCommand(current)
   const settings = context.settings.current.value
+  const selectionField = useCallback(
+    (field: { name: string; arg: SelectionArgument } | undefined) => {
+      owner.pickingArgument.value = field
+        ? machineDialogPicking(owner, field)
+        : undefined
+    },
+    [owner]
+  )
   return (
     <ModelingMachineContext.Provider
       value={{
@@ -112,6 +122,7 @@ export function MachineModelingView({
         >
           <ModelingDialog
             containerRef={container}
+            onSelectionFieldChange={selectionField}
             kclManager={owner.model}
             commands={owner.commands}
             settings={context.settings}

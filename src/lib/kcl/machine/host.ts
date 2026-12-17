@@ -506,6 +506,7 @@ export async function openMachineModelingOwner(
       signal: lifetime.signal,
       scene,
       model,
+      pickingArgument: picking.argument,
       keymapTree: deps.keymapTree,
       keymapScopes: deps.keymapScopes,
       rust,
