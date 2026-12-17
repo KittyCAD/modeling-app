@@ -831,7 +831,7 @@ it('renders the machine-backed Modeling view and cancels plane picking without l
   }
 })
 
-it('opens the sketch tools from Home and returns to the compact button on cancel or exit', async () => {
+it('returns to the compact Home toolbar after canceling or exiting a sketch', async () => {
   const { view, scene, behavior, owner, dispose } = await openMachineTestView()
   view.preview.value = true
   const start = () => screen.getByRole('button', { name: 'Start Sketch' })
@@ -843,12 +843,12 @@ it('opens the sketch tools from Home and returns to the compact button on cancel
         </Suspense>
       )
     })
-    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'More' })).toBeEnabled()
     fireEvent.click(start())
     fireEvent.click(
       await screen.findByRole('button', { name: 'Cancel Sketch' })
     )
-    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'More' })).toBeEnabled()
 
     fireEvent.click(start())
     await screen.findByText('Select a plane or face to start sketching.')
@@ -867,12 +867,69 @@ it('opens the sketch tools from Home and returns to the compact button on cancel
     )
     fireEvent.click(screen.getByRole('button', { name: 'Exit Sketch' }))
     await vi.waitFor(() => expect(start()).toBeEnabled())
-    expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'More' })).toBeEnabled()
     expect(owner.commandDefinitions.peek()).toHaveLength(0)
     act(() => {
       view.editor.readOnly.value = true
     })
     expect(screen.queryByRole('button', { name: 'Start Sketch' })).toBeNull()
+  } finally {
+    cleanupReact()
+    await dispose()
+  }
+})
+
+it('toggles the full Home toolbar and promotes matching tools when collapsed', async () => {
+  const { view, scene, behavior, owner, dispose } = await openMachineTestView()
+  view.preview.value = true
+  try {
+    await act(async () => {
+      render(<MachineModelingView owner={owner} context={behavior} />)
+    })
+    const toolbar = () =>
+      within(screen.getByRole('toolbar', { name: 'Modeling tools' }))
+    const start = () => toolbar().getByRole('button', { name: 'Start Sketch' })
+    const more = () => toolbar().getByRole('button', { name: 'More' })
+    const less = () => toolbar().getByRole('button', { name: 'Less' })
+    expect(more()).toHaveAttribute('aria-expanded', 'false')
+    expect(toolbar().queryByRole('button', { name: 'Extrude' })).toBeNull()
+    fireEvent.click(more())
+    expect(less()).toHaveAttribute('aria-expanded', 'true')
+    expect(toolbar().getByRole('button', { name: 'Fillet' })).toBeEnabled()
+    expect(
+      toolbar().getByRole('button', { name: 'Start Sketch' })
+    ).toBeEnabled()
+    fireEvent.click(toolbar().getByRole('button', { name: 'Extrude' }))
+    const selected = owner.commands.actor.getSnapshot().context.selectedCommand
+    expect(selected?.name).toBe('Extrude')
+    expect(selected?.machineActor).toBe(owner.actor)
+    await act(async () => owner.commands.send({ type: 'Close' }))
+    fireEvent.click(less())
+    expect(more()).toHaveAttribute('aria-expanded', 'false')
+    expect(toolbar().queryByRole('button', { name: 'Fillet' })).toBeNull()
+
+    await act(async () => {
+      scene.sceneInfra.modelingSend({
+        type: 'Set selection',
+        data: {
+          selectionType: 'engineRegionSelection',
+          selection: {
+            type: 'engineRegion',
+            id: 'region',
+            sketchId: '00000000-0000-4000-8000-000000000001',
+            point: { x: 0, y: 0 },
+          },
+        },
+      })
+    })
+    const extrude = toolbar().getByRole('button', {
+      name: 'Extrude',
+    })
+    const visibleButtons = toolbar().getAllByRole('button')
+    expect(visibleButtons[0]).toBe(start())
+    expect(visibleButtons[1]).toBe(extrude)
+    expect(visibleButtons.at(-1)).toBe(more())
+    expect(toolbar().queryByRole('button', { name: 'Fillet' })).toBeNull()
   } finally {
     cleanupReact()
     await dispose()
@@ -1745,7 +1802,7 @@ sketch001 = sketch(on = XY) {
           </Suspense>
         )
       })
-      expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'More' })).toBeEnabled()
       const placeCircle = circlePlacement(owner)
       await act(async () => {
         expect(
@@ -1781,7 +1838,10 @@ sketch001 = sketch(on = XY) {
       await act(async () => {
         await view.context.interactions.exit()
       })
-      expect(screen.queryByRole('toolbar')).not.toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'More' })).toBeEnabled()
+      expect(
+        screen.queryByRole('button', { name: /Center Circle/i })
+      ).toBeNull()
       expect(owner.actor.getSnapshot().matches('idle')).toBe(true)
       expect(owner.commandDefinitions.peek()).toHaveLength(0)
     } finally {
