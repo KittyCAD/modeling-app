@@ -1,5 +1,6 @@
 import { TEST_SETTINGS_KEY } from '@e2e/playwright/storageStates'
 import {
+  selectSettingsCategory,
   settingsToToml,
   tomlToSettings,
 } from '@e2e/playwright/lib/settingsSupport'
@@ -108,9 +109,12 @@ hide(profile)
       }
     })
     const rendering = page.getByTestId('modeling-viewportRendering')
+    const renderingOption = (value: string) =>
+      rendering.locator(`input[value="${value}"]`)
     const openSettings = async () => {
       await page.getByRole('link', { name: 'Settings' }).last().click()
       await page.getByRole('radio', { name: 'User' }).click()
+      await selectSettingsCategory(page, 'Modeling')
     }
 
     const reloadScene = async () => {
@@ -132,8 +136,8 @@ hide(profile)
     await expect(
       page.getByRole('heading', { name: 'Rendering style', exact: true })
     ).toBeVisible()
-    await expect(rendering).toHaveValue('default')
-    await expect(rendering.locator('option')).toHaveText([
+    await expect(renderingOption('default')).toBeChecked()
+    await expect(rendering.locator('label')).toHaveText([
       'Default',
       'Retro CAD',
       'Phosphor',
@@ -145,7 +149,7 @@ hide(profile)
     for (const mode of ['phosphor', 'retrocad']) {
       const connectionCount = modes.length
       await scene.waitForExecutionDoneAfter(async () => {
-        await rendering.selectOption(mode)
+        await renderingOption(mode).check()
         await expect(ssao).toBeChecked()
         await expect(ssao).toBeDisabled()
         await page.getByTestId('settings-close-button').click()
@@ -157,10 +161,10 @@ hide(profile)
       })
       await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
       await openSettings()
-      await expect(rendering).toHaveValue(mode)
+      await expect(renderingOption(mode)).toBeChecked()
 
       await scene.waitForExecutionDoneAfter(async () => {
-        await rendering.selectOption('default')
+        await renderingOption('default').check()
         await expect(ssao).toBeEnabled()
         await page.getByTestId('settings-close-button').click()
       })
@@ -173,7 +177,7 @@ hide(profile)
       await expect(ssao).toBeChecked()
     }
     await scene.waitForExecutionDoneAfter(async () => {
-      await rendering.selectOption('retrocad')
+      await renderingOption('retrocad').check()
       await page.getByTestId('settings-close-button').click()
     })
     await scene.settled()
@@ -234,7 +238,7 @@ hide(profile)
     await rendering.selectOption('retrocad')
     await page.locator('label').filter({ has: localRenderer }).click()
     await expect(localRenderer).not.toBeChecked()
-    await expect(rendering).toHaveValue('retrocad')
+    await expect(renderingOption('retrocad')).toBeChecked()
     await expect(ssao).not.toBeChecked()
     await expect(ssao).toBeDisabled()
     await page.waitForFunction(() =>
@@ -252,15 +256,17 @@ hide(profile)
       format: 'ratio',
     })
     await openSettings()
-    await expect(rendering).toHaveValue('retrocad')
+    await expect(renderingOption('retrocad')).toBeChecked()
     await expect(ssao).not.toBeChecked()
     await page.getByRole('radio', { name: 'This project' }).click()
+    await selectSettingsCategory(page, 'Modeling')
     await expect(rendering).toHaveCount(0)
     await expect(ssao).toHaveCount(0)
     await page.getByRole('radio', { name: 'User' }).click()
+    await selectSettingsCategory(page, 'Modeling')
 
     await scene.waitForExecutionDoneAfter(async () => {
-      await rendering.selectOption('default')
+      await renderingOption('default').check()
       await page.getByTestId('settings-close-button').click()
     })
     await scene.settled()
@@ -270,7 +276,7 @@ hide(profile)
       format: 'ratio',
     })
     await openSettings()
-    await expect(rendering).toHaveValue('default')
+    await expect(renderingOption('default')).toBeChecked()
     await expect(ssao).toBeEnabled()
     await expect(ssao).not.toBeChecked()
   }

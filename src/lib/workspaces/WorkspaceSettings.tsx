@@ -13,7 +13,7 @@ import {
 const button =
   'm-0 inline-flex h-7 items-center justify-center gap-1 rounded-md border b-4 bg-default px-2 text-xs text-default hover:bg-3/50 focus-visible:outline focus-visible:outline-primary disabled:opacity-50'
 const field =
-  'm-0 w-full rounded-md border b-4 bg-default px-2 py-1.5 text-sm text-default'
+  'm-0 w-full h-7 rounded-md border b-4 bg-default px-2 text-xs text-default'
 
 export function WorkspaceSettings(
   props: SettingComponentProps<readonly Workspace[]>
@@ -109,26 +109,52 @@ function WorkspaceManager({
   }
   return (
     <>
-      {current && selection && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="mr-auto truncate font-medium">
-            {selection.workspace.label}
-          </span>
-          {workspace && (
-            <button
-              className={button}
-              onClick={() => {
-                updateValue(
-                  definitions.map((w) =>
-                    w.id !== workspace.id
-                      ? w
-                      : {
-                          ...w,
-                          layout: current.get(),
-                          statusBar: current.statusBar.value,
-                        }
-                  )
-                )
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="mr-auto truncate font-medium">{workspace.label}</span>
+        {library.definitions.value.some((w) => w.id === workspace.id) && (
+          <button
+            className={button}
+            onClick={() => {
+              library.save({
+                ...workspace,
+                layout: current.get(),
+                statusBar: current.statusBar.value,
+              })
+            }}
+          >
+            Update default
+          </button>
+        )}
+      </div>
+      <form
+        className="flex flex-col gap-2 border-t b-4 pt-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          save()
+        }}
+      >
+        <label htmlFor="workspace-label" className="font-medium">
+          {editing
+            ? 'Edit Workspace'
+            : 'Save current layout as a new Workspace'}
+        </label>
+        <input
+          id="workspace-label"
+          placeholder="Workspace name"
+          className={field}
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          maxLength={80}
+        />
+        {scope === 'file' && (
+          <div className="flex gap-2">
+            <select
+              className={`${field} max-w-[220px]`}
+              aria-label="Available for"
+              value={rule}
+              onChange={(e) => {
+                setRule(e.target.value)
+                setValue('')
               }}
             >
               Update default
