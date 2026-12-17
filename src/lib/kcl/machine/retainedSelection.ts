@@ -1,23 +1,33 @@
 import type { EntityType } from '@kittycad/lib'
-import { getCodeRefsByArtifactId } from '@src/lang/std/artifactGraph'
+import {
+  getCodeRefsByArtifactId,
+  getFaceCodeRef,
+} from '@src/lang/std/artifactGraph'
 import type { CodeRef } from '@src/lang/std/artifactGraph'
 import { artifactToEntityRef } from '@src/lang/queryAst'
 import type { ArtifactGraph } from '@src/lang/wasm'
 import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
-import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
+import { sourceCapture } from '@src/lib/kcl/execution/sources'
 import type {
   Axis,
   NonCodeSelection,
   Selection,
 } from '@src/machines/modelingSharedTypes'
 import { defaultPlaneStrToKey, type DefaultPlaneStr } from '@src/lib/planes'
-import { isDefaultPlaneSelection } from '@src/lib/selections'
+import {
+  findLastRangeStartingBefore,
+  isDefaultPlaneSelection,
+} from '@src/lib/selections'
 import { isErr } from '@src/lib/trap'
 
 interface RetainedSelection {
-  sources: KclSourceSnapshot | undefined
+  capture: symbol | undefined
   filter: readonly EntityType[]
-  graphSelections: Array<{ codeRef?: CodeRef; artifactKey?: string }>
+  graphSelections: Array<{
+    codeRef?: CodeRef
+    artifactKey?: string
+    start?: number
+  }>
   axes: Axis[]
   defaultPlanes: DefaultPlaneStr[]
 }
@@ -33,19 +43,29 @@ function artifactKey(graph: ArtifactGraph, id: string) {
     ])
 }
 
-function sameSources(before: KclSourceSnapshot, after: KclSourceSnapshot) {
-  if (before.src !== after.src || before.files.size !== after.files.size)
-    return false
-  for (const [path, bytes] of before.files) {
-    const replayed = after.files.get(path)
-    if (
-      !replayed ||
-      bytes.length !== replayed.length ||
-      bytes.some((byte, index) => byte !== replayed[index])
-    )
-      return false
+/** Most picks have a direct source range. Derived geometry such as sweep
+ * edges can inherit its ranges from other artifacts and has no index entry. */
+function replayCandidates(
+  owner: MachineModelingOwner,
+  selections: RetainedSelection['graphSelections']
+) {
+  const starts = new Set<number>()
+  for (const { artifactKey, start } of selections) {
+    if (!artifactKey) continue
+    if (start === undefined) return owner.model.artifactGraph.keys()
+    starts.add(start)
   }
-  return true
+  const index = owner.model.artifactIndex
+  const ids: string[] = []
+  for (const start of starts) {
+    // The search returns the first entry at the last offset strictly below its argument.
+    let i = findLastRangeStartingBefore(index, start + 1)
+    while (index[i]?.range[0] === start) {
+      ids.push(index[i].entry.id)
+      i++
+    }
+  }
+  return ids
 }
 
 /** Retain source identities across a handoff. Engine IDs belong to the outgoing scene. */
@@ -55,8 +75,9 @@ export function captureModelingSelection(
   const state = owner.modelingSnapshot.peek()
   if (!state.matches('idle')) return undefined
   const { graphSelections, otherSelections } = state.context.selectionRanges
+  const sources = owner.scene.runtime.sources.peek()
   return {
-    sources: owner.scene.runtime.sources.peek(),
+    capture: sources && sourceCapture(sources),
     filter: owner.model.selectionFilter.peek(),
     axes: otherSelections.filter((selection) => typeof selection === 'string'),
     defaultPlanes: otherSelections
@@ -64,6 +85,7 @@ export function captureModelingSelection(
       .map(({ name }) => name),
     graphSelections: graphSelections.map(({ artifact, codeRef }) => ({
       codeRef,
+      start: artifact && getFaceCodeRef(artifact)?.range[0],
       artifactKey: artifact
         ? artifactKey(owner.model.artifactGraph, artifact.id)
         : undefined,
@@ -87,14 +109,13 @@ export function restoreModelingSelection(
   )
     return
   const sources = owner.scene.runtime.sources.peek()
-  if (!sources || !retained.sources || !sameSources(retained.sources, sources))
-    return
+  if (!sources || sourceCapture(sources) !== retained.capture) return
   const graph = owner.model.artifactGraph
   const requested = new Set(
     retained.graphSelections.map(({ artifactKey }) => artifactKey)
   )
   const bySource = new Map<string, string | null>()
-  for (const id of graph.keys()) {
+  for (const id of replayCandidates(owner, retained.graphSelections)) {
     const key = artifactKey(graph, id)
     if (!key || !requested.has(key)) continue
     bySource.set(key, bySource.has(key) ? null : id)
