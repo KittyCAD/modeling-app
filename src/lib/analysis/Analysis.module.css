@@ -90,7 +90,7 @@
 }
 
 .limit {
-  @apply m-0 border-l-2 border-warn-60 bg-warn-60/10 px-2 py-1.5 text-xs leading-snug;
+  @apply m-0 border-l-2 b-3 bg-2 px-2 py-1.5 text-xs leading-snug;
 }
 
 .visual {
