@@ -16,8 +16,10 @@ export type ZookeeperFileEditEditor = Pick<
   | 'path'
   | 'code'
   | 'engineCommandManager'
+  | 'hasUnsavedLocalChanges'
   | 'modelingState'
   | 'scheduleCurrentCodeExecution'
+  | 'synchronizeCurrentEditorAfterDirectGlobalReplay'
   | 'updateCodeEditor'
   | 'zookeeperManagerMachineBulkManipulatingFileSystem'
 >
