@@ -1,6 +1,5 @@
-import { Transaction } from '@codemirror/state'
+import { refreshEditorSource } from '@src/lib/editors/refreshEditorSource'
 import type { Editor } from '@src/lib/editors/registry/contract'
-import { buildMinimalDocumentChange } from '@src/lib/minimalDocumentChange'
 import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import type { EditorSave } from '@src/lib/save/registry/contract'
 
@@ -11,35 +10,15 @@ export async function refreshSketchSource(
   lifetime: AbortSignal,
   saving: Pick<EditorSave, 'state' | 'adopt'>,
   storage: Pick<ProjectStorage, 'externalChanges' | 'refresh'> | undefined,
-  read: (path: string) => Promise<string>
+  read: (path: string) => Promise<string | Uint8Array>
 ) {
-  const src = editor.src.peek()
-  if (!src) return
-  const current = () => {
-    const { dirty, saving: pending } = saving.state(editor).peek()
-    return (
-      !editor.signal.aborted &&
-      !lifetime.aborted &&
-      editor.src.peek() === src &&
-      !dirty &&
-      !pending
-    )
-  }
-  if (!current()) return
-  if (storage?.externalChanges === 'snapshot') {
-    // The project session adopts all files together, including imports.
-    await storage.refresh(current)
-    return
-  }
-  const before = editor.state.doc
-  const text = await read(src)
-  if (!current() || before !== editor.state.doc) return
-  const changes = buildMinimalDocumentChange(before.toString(), text)
-  if (changes) {
-    editor.dispatch({
-      changes,
-      annotations: Transaction.addToHistory.of(false),
-    })
-    saving.adopt(editor, text)
-  }
+  return refreshEditorSource(
+    editor,
+    lifetime,
+    saving,
+    read,
+    storage?.externalChanges === 'snapshot'
+      ? (current) => storage.refresh(current)
+      : undefined
+  )
 }
