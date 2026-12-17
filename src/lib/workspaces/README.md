@@ -157,9 +157,15 @@ It can suggest a layout, but it can't grant permission to change one.
 Ask Zookeeper to remember a preference to review the proposed personal
 instructions in full. You must approve the change before ZDS saves it.
 
-ZDS sends the active instructions and Workspace context with each user message.
-They may be stored with the conversation. Keep secrets out of your instructions.
-The composer, conversation replay and Recent Chats show the original prompt.
+ZDS sends the application controls and any active Zoo defaults in
+[APP_USAGE.md](../zookeeper/APP_USAGE.md). When personal instructions are
+enabled, ZDS sends them separately in `zookeeper.md` (up to 64 KiB). These files
+may be stored with the conversation. Keep secrets out of your instructions.
+
+The full 5,000 characters are available for your message. Zookeeper calls
+`workspaces.inspect` to get the current layout, active tools and available
+Area actions. The composer, conversation replay and Recent Chats show your
+original prompt.
 
 ## Control Zookeeper's actions
 
