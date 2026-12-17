@@ -1,5 +1,9 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import { createPortal } from 'react-dom'
+import { DockedHeaderActions } from '@src/components/layout/Panel'
+import { formatterFor } from '@src/lib/editors/format'
 import type { Signal } from '@preact/signals-core'
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useContext } from 'react'
 import type { EditorView as NativeEditorView } from '@codemirror/view'
 import styles from './CodeMirrorView.module.css'
 
@@ -13,6 +17,9 @@ export function CodeMirrorView({
   view: NativeEditorView
   active: boolean
 }) {
+  useSignals()
+  const format = formatterFor(view).value
+  const actions = useContext(DockedHeaderActions)
   const parent = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const container = parent.current
@@ -30,6 +37,21 @@ export function CodeMirrorView({
     if (active) view.requestMeasure()
   }, [view, active])
   return (
-    <div ref={parent} className={`code-mirror-override ${styles.surface}`} />
+    <div ref={parent} className={`code-mirror-override ${styles.surface}`}>
+      {format &&
+        actions &&
+        createPortal(
+          <button
+            type="button"
+            className="px-2 text-xs hover:underline"
+            onClick={() => {
+              format(view)
+            }}
+          >
+            Format code
+          </button>,
+          actions
+        )}
+    </div>
   )
 }

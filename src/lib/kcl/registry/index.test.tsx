@@ -578,7 +578,7 @@ it('keeps a pending shared capture alive when one Modeling view closes', async (
 })
 
 it.each([false, true])(
-  'switches existing views when the renderer setting changes, retaining cameras and the shared executor (initial local: %s)',
+  'replays both views after renderer changes and Wasm recovery (initial local: %s)',
   async (local) => {
     vi.mocked(openKclScene).mockClear()
     vi.mocked(readKclFileExtensions).mockClear()
@@ -592,6 +592,8 @@ it.each([false, true])(
     })
     const settings = createTestSettings()
     settings.current.peek().modeling.useLocalRenderer.user = local
+    const wasm = await import('@rust/kcl-wasm-lib/pkg/kcl_wasm_lib')
+    const activeWasm = signal<Promise<ModuleType>>(Promise.resolve(wasm))
     const registry = new Registry()
     await registry.configure([
       testCommands,
@@ -603,7 +605,7 @@ it.each([false, true])(
       provide(fileOperationsService, testFileOperations),
       [
         [provide(settingsService, settings)],
-        [contribute(wasmPromiseFacet, () => new Promise<ModuleType>(() => {}))],
+        [contribute(wasmPromiseFacet, () => activeWasm.value)],
       ],
     ])
     try {
@@ -677,8 +679,23 @@ it.each([false, true])(
       }
       await act(async () => {
         settings.current.peek().modeling.useLocalRenderer.user = local
+        activeWasm.value = Promise.resolve(wasm)
       })
       expect(resources).toHaveLength(6)
+      // Each view has its own native context. Both must replay the shared
+      // document when crash recovery publishes a fresh Wasm module.
+      await act(async () => {
+        activeWasm.value = Promise.resolve({ ...wasm })
+      })
+      await vi.waitFor(() => {
+        expect(resources).toHaveLength(8)
+        for (const resource of resources.slice(-2)) {
+          expect(resource.runtime.execute).toHaveBeenCalledOnce()
+        }
+        for (const [options] of vi.mocked(openKclScene).mock.calls.slice(-2)) {
+          expect(options.wasm).toBe(activeWasm.peek())
+        }
+      })
       requireSuccess(editors.closeEditor(editor.id))
     } finally {
       await registry.dispose()

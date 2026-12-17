@@ -18,8 +18,8 @@ async function clickEndCap(
   stream: { x: number; y: number }
 ) {
   const id = !streamRenderer
-    ? await page.evaluate(() => {
-        const graph = window.app.singletons.kclManager.artifactGraph
+    ? await page.getByTestId('stream').evaluate((element) => {
+        const graph = element.playwrightScene!.runtime.state.value.artifactGraph
         const caps = [...graph.values()].filter(
           (artifact) => artifact.type === 'cap' && artifact.subType === 'end'
         )
@@ -393,11 +393,13 @@ sketch001 = extrude(region001, length = -12)`
     await test.step('Show default planes while choosing another offset', async () => {
       await scene.settled()
       const planesVisible = () =>
-        page.evaluate(
-          () =>
-            window.app.singletons.kclManager.sceneInfra.localRenderer
-              ?.hasVisibleDefaultPlanes
-        )
+        page
+          .getByTestId('stream')
+          .evaluate(
+            (element) =>
+              element.playwrightScene!.sceneInfra!.localRenderer
+                ?.hasVisibleDefaultPlanes
+          )
       await expect.poll(planesVisible).toBe(false)
       await toolbar.offsetPlaneButton.click()
       await expect(modelingDialog.selection('Plane')).toBeVisible()
@@ -513,8 +515,8 @@ extrude001 = extrude(region001, length = 100)`
     )
     await resetView(scene)
 
-    const edgeId = await page.evaluate(() => {
-      const { artifactGraph } = window.app.singletons.kclManager
+    const edgeId = await page.getByTestId('stream').evaluate((element) => {
+      const { artifactGraph } = element.playwrightScene!.runtime.state.value
       const oppositeEdges = [...artifactGraph.values()].filter(
         (artifact) =>
           artifact.type === 'sweepEdge' && artifact.subType === 'opposite'
@@ -2112,8 +2114,8 @@ region002 = region(point = [-20.0275mm, 10mm], sketch = sketch002)`
         .options('axis or edge')
         .selectOption({ label: 'Edge' })
       await modelingDialog.selection('Edge').click()
-      const edgeId = await page.evaluate(() => {
-        const { artifactGraph } = window.app.singletons.kclManager
+      const edgeId = await page.getByTestId('stream').evaluate((element) => {
+        const { artifactGraph } = element.playwrightScene!.runtime.state.value
         const oppositeEdges = [...artifactGraph.values()].filter(
           (artifact) =>
             artifact.type === 'sweepEdge' && artifact.subType === 'opposite'

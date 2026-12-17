@@ -848,7 +848,7 @@ test.describe(
         await waitForExecutedModel(page, code)
         await scene.moveCameraTo({ x: 45, y: -60, z: 45 })
         await scene.getCameraInfo()
-        await expect(page.locator('#video-stream')).toBeVisible()
+        await expect(page.getByTestId('stream').locator('video')).toBeVisible()
 
         const setGrid = async (visible: boolean) => {
           await page.waitForFunction(() =>
@@ -860,15 +860,16 @@ test.describe(
             .getByRole('option', { name: visible ? 'On' : 'Off', exact: true })
             .click()
           await page.waitForFunction((visible) => {
-            const editor = window.app.project?.executingEditor.value
+            const scene = document.querySelector(
+              '[data-testid="stream"]'
+            )?.playwrightScene
             return (
               window.app.settings.actor.getSnapshot().matches('idle') &&
               window.app.settings.get().modeling.showScaleGrid.current ===
                 visible &&
-              editor &&
-              !editor.isExecutingSignal.value &&
-              Object.keys(editor.engineCommandManager.pendingCommands)
-                .length === 0
+              scene &&
+              !scene.runtime.executing.value &&
+              Object.keys(scene.commands.pendingCommands).length === 0
             )
           }, visible)
           const notification = page.getByText(

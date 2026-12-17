@@ -1,3 +1,6 @@
+import { pendingFileOpen } from '@src/lib/projectSession/next/pendingFileOpen'
+import { codeErrors } from '@src/lib/editors/diagnostics'
+import { EditorView as CodeMirror } from '@codemirror/view'
 import { isPlaywright } from '@src/lib/isPlaywright'
 import { playwrightLayoutConfig } from '@src/lib/layout/configs/playwright'
 import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
@@ -162,6 +165,9 @@ export function ProjectLayout({
         onClose,
       }: AreaTypeComponentProps) {
         const { active } = useContext(PaneContext)
+        useSignals()
+        const loading =
+          areaId === 'editors.code' && !!pendingFileOpen(projectLifetime).value
         const [actions, setActions] = useState<HTMLSpanElement | null>(null)
         return (
           <LayoutPanel
@@ -183,19 +189,26 @@ export function ProjectLayout({
                   : undefined
               }
             />
-            <Suspense fallback={null}>
-              {active && (
-                <DockedHeaderActions.Provider value={actions}>
-                  <EditorArea
-                    editors={editors}
-                    instance={active}
-                    presentationLifetime={projectLifetime}
-                    areaId={areaId}
-                    primary={false}
-                  />
-                </DockedHeaderActions.Provider>
-              )}
-            </Suspense>
+            {loading && (
+              <div role="status" aria-label="Loading file">
+                Loading file…
+              </div>
+            )}
+            <div className="contents" inert={loading}>
+              <Suspense fallback={null}>
+                {active && (
+                  <DockedHeaderActions.Provider value={actions}>
+                    <EditorArea
+                      editors={editors}
+                      instance={active}
+                      areaId={areaId}
+                      primary={false}
+                      presentationLifetime={projectLifetime}
+                    />
+                  </DockedHeaderActions.Provider>
+                )}
+              </Suspense>
+            </div>
           </LayoutPanel>
         )
       },
@@ -226,7 +239,29 @@ export function ProjectLayout({
           )
         },
       },
-      [AreaType.Code]: dock('editors.code', 'code', { header: 'primary' }),
+      [AreaType.Code]: {
+        ...dock('editors.code', 'code', { header: 'primary' }),
+        useNotifications() {
+          useSignals()
+          const { active } = useContext(PaneContext)
+          const view = active?.codeView.value
+          if (!view) return
+          const errors = codeErrors(view).value
+          return {
+            value: errors.length,
+            onClick(event) {
+              event.preventDefault()
+              event.stopPropagation()
+              layoutActions.toggle(DefaultLayoutPaneID.Code, true)
+              const first = errors[0]
+              if (!first) return
+              view.dispatch({
+                effects: CodeMirror.scrollIntoView(first.from, { y: 'center' }),
+              })
+            },
+          }
+        },
+      },
       [AreaType.FeatureTree]: dock('kcl.feature-tree', 'model', {
         header: 'primary',
         closeWith: DefaultLayoutPaneID.FeatureTree,
@@ -265,7 +300,7 @@ export function ProjectLayout({
         },
       },
     }
-  }, [projectLifetime, editors, showDebugPanel, Files])
+  }, [projectLifetime, editors, showDebugPanel, Files, layoutActions])
 
   return (
     <PaneContext.Provider
