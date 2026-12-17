@@ -119,6 +119,22 @@ describe('editors extension', () => {
         readWriteAccess: true,
       },
     })
+  it('keeps an Editor bound to its retained opening until the last owner releases it', async () => {
+    const service = registry.required(editorsService)
+    const first = selectProject('/one')
+    const release = requireSuccess(
+      registry.required(projectSessionService).retain(first)
+    )
+    const original = requireSuccess(await loadFile('/one/main.kcl'))
+    const second = selectProject('/two')
+    const other = requireSuccess(await loadFile('/two/main.kcl'))
+    expect(service.openingFor(original)).toBe(first)
+    expect(service.openingFor(other)).toBe(second)
+    release()
+    expect(original.signal.aborted).toBe(true)
+    expect(service.openingFor(original)).toBeUndefined()
+    expect(other.signal.aborted).toBe(false)
+  })
   it('only lists views whose editor belongs to the requested project opening', () => {
     const service = registry.required(editorsService)
     const standalone = requireSuccess(service.createEditor())
