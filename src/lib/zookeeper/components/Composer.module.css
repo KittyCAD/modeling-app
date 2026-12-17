@@ -74,6 +74,22 @@
   }
 }
 
+@container workspaceArea (inline-size >= 22rem) and (block-size > 145px) {
+  .field:not(.homeField) {
+    min-block-size: 2lh;
+    max-block-size: 3lh;
+  }
+
+  .homeField {
+    max-block-size: calc(3lh + 1rem);
+  }
+
+  .homeField:focus,
+  .homeField:not(:placeholder-shown) {
+    min-block-size: calc(2lh + 1rem);
+  }
+}
+
 .homeActions {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
