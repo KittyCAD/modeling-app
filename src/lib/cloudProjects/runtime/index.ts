@@ -980,13 +980,15 @@ export function createCloudProjectRuntime(
     options: { libraryId?: string } = {}
   ) => {
     if (isOffline()) return Promise.reject(offlineError())
+    const requestConfig = { ...config() }
     await ready
+    if (config().accountId !== requestConfig.accountId)
+      return Promise.reject(new Error('Cloud account changed during creation.'))
     const filesWithTitle = withUpdatedProjectTomlInArchiveFiles(
       [...archive],
       (contents) => prepareProjectTomlForDuplication(contents, title, v4())
     )
     if (filesWithTitle instanceof Error) return Promise.reject(filesWithTitle)
-    const requestConfig = config()
     if (isOffline()) return Promise.reject(offlineError())
     const remote = await api.createRemoteProject(
       requestConfig,
@@ -1157,6 +1159,21 @@ export function createCloudProjectRuntime(
           )
         )
     ),
+    savedRevision: (id: string) => {
+      const project = opened.get(id)
+      if (
+        !project ||
+        project.owner !== config().accountId ||
+        isOffline() ||
+        pendingRequests ||
+        project.needsReconciliation ||
+        !canAdopt(id) ||
+        saves.peek().get(id)?.state !== 'saved' ||
+        !project.remote.revision
+      )
+        return
+      return String(project.remote.revision)
+    },
     isReadOnlyProject: (id: string) =>
       opened.get(id)?.remote.access?.can_edit === false,
     stageThumbnail: async (path: string, bytes: Uint8Array) => {

@@ -17,7 +17,7 @@ import {
   layoutService,
 } from '@src/registry/contracts/layout'
 import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
-import { statusBarLocalItemsFacet } from '@src/registry/contracts/statusBar'
+import { statusBarLocalItemsFacet } from '@src/lib/statusBar/registry/contract'
 import { render, screen } from '@testing-library/react'
 import { createElement } from 'react'
 import { HotkeysProvider } from 'react-hotkeys-hook'

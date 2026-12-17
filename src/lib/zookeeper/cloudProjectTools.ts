@@ -1,18 +1,38 @@
+import type { MlToolResult } from '@kittycad/lib'
 import { isArray, isRecord } from '@src/lib/utils'
 
 export interface CloudProjectToolChange {
   callId: string
   projectId: string
+  refreshLatest?: boolean
   revision?: string
 }
 
-const mutations = new Set([
-  'project_write_file',
-  'project_mkdir',
-  'project_rm',
-  'project_cp',
-  'project_mv',
-])
+// The SDK schema omits these legacy MCP receipts. Keep this list in sync with
+// the project mutations emitted by the worker.
+type LegacyCloudProjectMutation =
+  | 'project_write_file'
+  | 'project_mkdir'
+  | 'project_rm'
+  | 'project_cp'
+  | 'project_mv'
+
+const toolMutatesCloudProject = new Map(
+  Object.entries({
+    cloud_project_saved: true,
+    edit_kcl_code: false,
+    mechanical_knowledge_base: false,
+    text_to_cad: false,
+    project_write_file: true,
+    project_mkdir: true,
+    project_rm: true,
+    project_cp: true,
+    project_mv: true,
+  } satisfies Record<
+    MlToolResult['type'] | LegacyCloudProjectMutation,
+    boolean
+  >)
+)
 
 function parseJson(text: string): unknown {
   try {
@@ -65,7 +85,7 @@ export function parseCloudProjectToolChange(
     typeof result.project_id !== 'string'
   )
     return
-  if (!mutations.has(result.type)) return
+  if (!toolMutatesCloudProject.get(result.type)) return
   const metadata = projectMetadata(result.output)
   if (typeof metadata?.id !== 'string' || !metadata.id) return
   if (result.project_id !== `cloud:${metadata.id}`) return
@@ -73,5 +93,6 @@ export function parseCloudProjectToolChange(
     callId: result.call_id,
     projectId: metadata.id,
     revision: String(metadata.revision),
+    ...(result.type === 'cloud_project_saved' && { refreshLatest: true }),
   }
 }

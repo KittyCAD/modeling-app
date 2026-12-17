@@ -26,14 +26,97 @@ description: Result of parsing sketch_block_compatibility_parent_function.kcl
                     "commentStart": 0,
                     "end": 0,
                     "moduleId": 0,
-                    "raw": "999",
+                    "properties": [
+                      {
+                        "commentStart": 0,
+                        "end": 0,
+                        "key": {
+                          "commentStart": 0,
+                          "end": 0,
+                          "moduleId": 0,
+                          "name": "end",
+                          "start": 0,
+                          "type": "Identifier"
+                        },
+                        "moduleId": 0,
+                        "start": 0,
+                        "type": "ObjectProperty",
+                        "value": {
+                          "commentStart": 0,
+                          "end": 0,
+                          "moduleId": 0,
+                          "properties": [
+                            {
+                              "commentStart": 0,
+                              "end": 0,
+                              "key": {
+                                "commentStart": 0,
+                                "end": 0,
+                                "moduleId": 0,
+                                "name": "at",
+                                "start": 0,
+                                "type": "Identifier"
+                              },
+                              "moduleId": 0,
+                              "start": 0,
+                              "type": "ObjectProperty",
+                              "value": {
+                                "abs_path": false,
+                                "commentStart": 0,
+                                "end": 0,
+                                "moduleId": 0,
+                                "name": {
+                                  "commentStart": 0,
+                                  "end": 0,
+                                  "moduleId": 0,
+                                  "name": "end",
+                                  "start": 0,
+                                  "type": "Identifier"
+                                },
+                                "path": [],
+                                "start": 0,
+                                "type": "Name",
+                                "type": "Name"
+                              }
+                            }
+                          ],
+                          "start": 0,
+                          "type": "ObjectExpression",
+                          "type": "ObjectExpression"
+                        }
+                      },
+                      {
+                        "commentStart": 0,
+                        "end": 0,
+                        "key": {
+                          "commentStart": 0,
+                          "end": 0,
+                          "moduleId": 0,
+                          "name": "marker",
+                          "start": 0,
+                          "type": "Identifier"
+                        },
+                        "moduleId": 0,
+                        "start": 0,
+                        "type": "ObjectProperty",
+                        "value": {
+                          "commentStart": 0,
+                          "end": 0,
+                          "moduleId": 0,
+                          "raw": "999",
+                          "start": 0,
+                          "type": "Literal",
+                          "type": "Literal",
+                          "value": {
+                            "value": 999.0,
+                            "suffix": "None"
+                          }
+                        }
+                      }
+                    ],
                     "start": 0,
-                    "type": "Literal",
-                    "type": "Literal",
-                    "value": {
-                      "value": 999.0,
-                      "suffix": "None"
-                    }
+                    "type": "ObjectExpression",
+                    "type": "ObjectExpression"
                   },
                   "commentStart": 0,
                   "end": 0,
@@ -349,103 +432,133 @@ description: Result of parsing sketch_block_compatibility_parent_function.kcl
             "type": "Identifier"
           },
           "init": {
-            "arguments": [
-              {
-                "type": "LabeledArg",
-                "label": {
+            "commentStart": 0,
+            "computed": false,
+            "end": 0,
+            "moduleId": 0,
+            "object": {
+              "arguments": [
+                {
+                  "type": "LabeledArg",
+                  "label": {
+                    "commentStart": 0,
+                    "end": 0,
+                    "moduleId": 0,
+                    "name": "start",
+                    "start": 0,
+                    "type": "Identifier"
+                  },
+                  "arg": {
+                    "commentStart": 0,
+                    "elements": [
+                      {
+                        "commentStart": 0,
+                        "end": 0,
+                        "moduleId": 0,
+                        "raw": "0mm",
+                        "start": 0,
+                        "type": "Literal",
+                        "type": "Literal",
+                        "value": {
+                          "value": 0.0,
+                          "suffix": "Mm"
+                        }
+                      },
+                      {
+                        "commentStart": 0,
+                        "end": 0,
+                        "moduleId": 0,
+                        "raw": "0mm",
+                        "start": 0,
+                        "type": "Literal",
+                        "type": "Literal",
+                        "value": {
+                          "value": 0.0,
+                          "suffix": "Mm"
+                        }
+                      }
+                    ],
+                    "end": 0,
+                    "moduleId": 0,
+                    "start": 0,
+                    "type": "ArrayExpression",
+                    "type": "ArrayExpression"
+                  }
+                },
+                {
+                  "type": "LabeledArg",
+                  "label": {
+                    "commentStart": 0,
+                    "end": 0,
+                    "moduleId": 0,
+                    "name": "end",
+                    "start": 0,
+                    "type": "Identifier"
+                  },
+                  "arg": {
+                    "commentStart": 0,
+                    "elements": [
+                      {
+                        "commentStart": 0,
+                        "end": 0,
+                        "moduleId": 0,
+                        "raw": "5mm",
+                        "start": 0,
+                        "type": "Literal",
+                        "type": "Literal",
+                        "value": {
+                          "value": 5.0,
+                          "suffix": "Mm"
+                        }
+                      },
+                      {
+                        "commentStart": 0,
+                        "end": 0,
+                        "moduleId": 0,
+                        "raw": "0mm",
+                        "start": 0,
+                        "type": "Literal",
+                        "type": "Literal",
+                        "value": {
+                          "value": 0.0,
+                          "suffix": "Mm"
+                        }
+                      }
+                    ],
+                    "end": 0,
+                    "moduleId": 0,
+                    "start": 0,
+                    "type": "ArrayExpression",
+                    "type": "ArrayExpression"
+                  }
+                }
+              ],
+              "callee": {
+                "abs_path": false,
+                "commentStart": 0,
+                "end": 0,
+                "moduleId": 0,
+                "name": {
                   "commentStart": 0,
                   "end": 0,
                   "moduleId": 0,
-                  "name": "start",
+                  "name": "line",
                   "start": 0,
                   "type": "Identifier"
                 },
-                "arg": {
-                  "commentStart": 0,
-                  "elements": [
-                    {
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "raw": "0mm",
-                      "start": 0,
-                      "type": "Literal",
-                      "type": "Literal",
-                      "value": {
-                        "value": 0.0,
-                        "suffix": "Mm"
-                      }
-                    },
-                    {
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "raw": "0mm",
-                      "start": 0,
-                      "type": "Literal",
-                      "type": "Literal",
-                      "value": {
-                        "value": 0.0,
-                        "suffix": "Mm"
-                      }
-                    }
-                  ],
-                  "end": 0,
-                  "moduleId": 0,
-                  "start": 0,
-                  "type": "ArrayExpression",
-                  "type": "ArrayExpression"
-                }
+                "path": [],
+                "start": 0,
+                "type": "Name"
               },
-              {
-                "type": "LabeledArg",
-                "label": {
-                  "commentStart": 0,
-                  "end": 0,
-                  "moduleId": 0,
-                  "name": "end",
-                  "start": 0,
-                  "type": "Identifier"
-                },
-                "arg": {
-                  "commentStart": 0,
-                  "elements": [
-                    {
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "raw": "5mm",
-                      "start": 0,
-                      "type": "Literal",
-                      "type": "Literal",
-                      "value": {
-                        "value": 5.0,
-                        "suffix": "Mm"
-                      }
-                    },
-                    {
-                      "commentStart": 0,
-                      "end": 0,
-                      "moduleId": 0,
-                      "raw": "0mm",
-                      "start": 0,
-                      "type": "Literal",
-                      "type": "Literal",
-                      "value": {
-                        "value": 0.0,
-                        "suffix": "Mm"
-                      }
-                    }
-                  ],
-                  "end": 0,
-                  "moduleId": 0,
-                  "start": 0,
-                  "type": "ArrayExpression",
-                  "type": "ArrayExpression"
-                }
-              }
-            ],
-            "callee": {
+              "commentStart": 0,
+              "end": 0,
+              "moduleId": 0,
+              "start": 0,
+              "type": "CallExpressionKw",
+              "type": "CallExpressionKw",
+              "unlabeled": null
+            },
+            "property": {
               "abs_path": false,
               "commentStart": 0,
               "end": 0,
@@ -454,21 +567,18 @@ description: Result of parsing sketch_block_compatibility_parent_function.kcl
                 "commentStart": 0,
                 "end": 0,
                 "moduleId": 0,
-                "name": "line",
+                "name": "marker",
                 "start": 0,
                 "type": "Identifier"
               },
               "path": [],
               "start": 0,
+              "type": "Name",
               "type": "Name"
             },
-            "commentStart": 0,
-            "end": 0,
-            "moduleId": 0,
             "start": 0,
-            "type": "CallExpressionKw",
-            "type": "CallExpressionKw",
-            "unlabeled": null
+            "type": "MemberExpression",
+            "type": "MemberExpression"
           },
           "moduleId": 0,
           "start": 0,
@@ -766,7 +876,7 @@ description: Result of parsing sketch_block_compatibility_parent_function.kcl
           "type": "NonCodeNode",
           "value": {
             "type": "blockComment",
-            "value": "The parent function returns 999, while std::solver::line returns a segment.",
+            "value": "The parent returns an object with a marker. The solver returns a segment.",
             "style": "line"
           }
         },
@@ -778,7 +888,7 @@ description: Result of parsing sketch_block_compatibility_parent_function.kcl
           "type": "NonCodeNode",
           "value": {
             "type": "blockComment",
-            "value": "Calls inside the sketch must use the solver. Calls outside must use the",
+            "value": "Both expose the endpoint. The per-version memory and geometry snapshots",
             "style": "line"
           }
         },
@@ -790,7 +900,7 @@ description: Result of parsing sketch_block_compatibility_parent_function.kcl
           "type": "NonCodeNode",
           "value": {
             "type": "blockComment",
-            "value": "parent function, even though both bindings are callable.",
+            "value": "distinguish which function ran inside the sketch.",
             "style": "line"
           }
         },

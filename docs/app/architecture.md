@@ -2,6 +2,12 @@
 
 Zoo Design Studio assembles features with [Plankton](../../packages/plankton/README.md). Features contribute commands, settings, editor modes, and other behavior through shared contracts. React renders those contributions; factories own the resources behind them. The browser and Electron shells use the same composition system, with different implementations for capabilities such as file access.
 
+## Package code by concern
+
+Keep each feature's domain code, components, and tests together under `src/lib/<concern>/`. Place its Plankton contracts, factories, and contributions under that concern's `registry/` directory. The app discovers the default export from `src/lib/<concern>/registry/index.ts` when it assembles the registry. The [Markdown extension](../../src/lib/markdown/registry/index.ts) follows this structure.
+
+Put shared contracts with the concern that defines the capability. Consumers can import that contract directly. Use `src/registry/` for existing app-wide composition infrastructure. Move feature code from its legacy directories there into the feature's package when reworking it.
+
 ## The composition algebra
 
 Plankton builds an application from a small set of types:
@@ -203,3 +209,11 @@ Execution consumes working contents independently of saving. A project source sn
 Saving captures the document's source and contents, writes that snapshot, and records the successful checkpoint. Edits made during the write remain dirty. Views of the same Editor share that checkpoint. Save timing, storage access, execution, and persistence of collaboration history are separate responsibilities. See the [executor](../../src/lib/executors/README.md) and [save](../../src/lib/save/README.md) guides for their contracts.
 
 A domain feature can bundle these contributions without becoming their owner. Markdown combines language support, parsing, and preview. A Modeling mode can combine KCL execution with scene controls; a drawing interface can consume derived drawing data. Visual tools should apply document transactions through the editor so other views and undo history observe the edit. Application shortcuts belong to registered commands and scoped keymap contributions, alongside the feature that supplies the action.
+
+## Generated files in local projects
+
+Store files that Zoo Design Studio generates for its own use and can recreate under `.zoo/` at the project root. For example, the project browser can show `.zoo/thumbnail.png` without adding a preview image alongside the user's models. Keep user-authored files and exports in the locations the user chose.
+
+Use `PROJECT_ARTIFACTS_DIRECTORY` from [constants.ts](../../src/lib/constants.ts) to build the path. Create the directory on the first write. A new project may have no `.zoo/` directory, so readers should handle a missing file. If you move an existing file, check the new location first. The thumbnail reader still checks `thumbnail.png` at the root for older projects.
+
+Keep storage details in the project's storage provider. Local projects store previews at `.zoo/thumbnail.png`. Cloud archives still use `thumbnail.png` at the archive root.

@@ -334,7 +334,7 @@ code,
   @apply bg-liquid-100 text-liquid-20;
 }
 
-:is(#code-mirror-override, .code-mirror-override) .cm-content {
+:is(#code-mirror-override .cm-lineWrapping, .code-mirror-override .cm-content) {
   white-space: pre-wrap;
   word-break: normal;
   word-wrap: break-word;
@@ -525,6 +525,18 @@ code,
 
   .parsed-markdown code:where(:not(pre *)) {
     @apply rounded-sm bg-chalkboard-20 px-1 py-0.5 dark:bg-chalkboard-80;
+  }
+
+  .parsed-markdown table {
+    @apply my-3 block max-w-full overflow-x-auto border-collapse text-left;
+    word-break: normal;
+    overflow-wrap: anywhere;
+    hyphens: none;
+  }
+
+  .parsed-markdown th,
+  .parsed-markdown td {
+    @apply min-w-32 border b-4 px-3 py-2 align-top;
   }
 
   button.reset {

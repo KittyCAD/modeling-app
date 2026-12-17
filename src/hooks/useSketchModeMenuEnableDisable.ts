@@ -47,20 +47,12 @@ export function useSketchModeMenuEnableDisable(
         })
         if (!foundCommand) {
           electron.disableMenu(menuLabel).catch(reportRejection)
-        } else {
-          if (currentMode === 'sketching') {
-            electron.disableMenu(menuLabel).catch(reportRejection)
-          } else if (currentMode === 'modeling') {
-            electron.enableMenu(menuLabel).catch(reportRejection)
-          }
-        }
-      } else {
-        // menu is not tied to a command bar, do the sketch mode check
-        if (currentMode === 'sketching') {
-          electron.disableMenu(menuLabel).catch(reportRejection)
         } else if (currentMode === 'modeling') {
           electron.enableMenu(menuLabel).catch(reportRejection)
         }
+      } else if (currentMode === 'modeling') {
+        // menu is not tied to a command bar
+        electron.enableMenu(menuLabel).catch(reportRejection)
       }
     })
 

@@ -273,7 +273,7 @@ test(
       await expect(async () => {
         const thumbnail = PNG.sync.read(
           Buffer.from(
-            await fs.readFile(path.join(bracketDir, PROJECT_IMAGE_NAME))
+            await fs.readFile(path.join(bracketDir, '.zoo', PROJECT_IMAGE_NAME))
           )
         )
         expect(thumbnail.width).toBeGreaterThan(0)
@@ -738,6 +738,7 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
     folderSetupFn,
   }, testInfo) => {
     const projectName = `my_project_to_rename`
+    const projectTitle = 'Project to rename'
     const { dir } = await folderSetupFn(async (dir) => {
       await fs.mkdir(`${dir}/${projectName}`, { recursive: true })
       const testFileData = await nodeFs.readFile(
@@ -747,16 +748,16 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
         `${dir}/${projectName}/main.kcl`,
         new Uint8Array(testFileData)
       )
+      await fs.writeFile(
+        `${dir}/${projectName}/project.toml`,
+        new TextEncoder().encode(`title = "${projectTitle}"\n`)
+      )
     })
 
     // Constants and locators
     const projectHomeLink = page.getByTestId('project-link')
 
-    const commandButton = page.getByRole('button', { name: 'Commands' })
-    const commandOption = page.getByRole('option', {
-      name: 'rename project',
-    })
-    const projectNameOption = page.getByRole('option', { name: projectName })
+    const projectSidebarToggle = page.getByTestId('project-sidebar-toggle')
     const projectRenamedName = `my_project_after_rename_from_project`
     const commandContinueButton = page.getByRole('button', {
       name: 'Continue',
@@ -771,14 +772,24 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
       await scene.settled()
     })
 
-    await test.step(`Run rename command via command palette`, async () => {
-      await commandButton.click()
-      await commandOption.click()
-      await projectNameOption.click()
+    await test.step('Rename from the project menu', async () => {
+      const renameProject = page.getByRole('button', { name: 'Rename project' })
+      await projectSidebarToggle.focus()
+      await page.keyboard.press('Enter')
+      await expect(renameProject).toBeVisible()
+      await page.keyboard.press('Tab')
+      await expect(renameProject).toBeFocused()
+      await page.keyboard.press('Enter')
 
-      // Fill in the new project name
+      const projectTab = page
+        .getByTestId('cmd-bar-input-tab')
+        .filter({ has: page.getByTestId('arg-name-oldname') })
+      await expect(projectTab.getByTestId('header-arg-value')).toHaveText(
+        projectTitle
+      )
+
       const newNameInput = page.getByTestId('cmd-bar-arg-value')
-      await expect(newNameInput).toBeVisible()
+      await expect(newNameInput).toHaveValue(projectTitle)
       await newNameInput.fill(projectRenamedName)
 
       await expect(commandContinueButton).toBeVisible()
@@ -789,7 +800,6 @@ test.describe(`Project management commands`, { tag: '@desktop' }, () => {
       await expect(toastMessage).toBeVisible()
     })
 
-    const projectSidebarToggle = page.getByTestId('project-sidebar-toggle')
     await test.step(`Check the project was renamed (check breadcrumb)`, async () => {
       await expect(projectSidebarToggle).toBeVisible()
       await expect(projectSidebarToggle).toContainText(projectRenamedName)
@@ -1273,7 +1283,7 @@ test(
 )
 
 test(
-  'Nested directories in project without main.kcl do not create main.kcl',
+  'An earlier docs folder does not hide nested KCL files or create main.kcl',
   {
     tag: '@desktop',
   },
@@ -1291,6 +1301,12 @@ test(
   ) => {
     let testDir: string | undefined
     await folderSetupFn(async (dir) => {
+      const docs = path.join(dir, 'router-template-slate', 'docs')
+      await fs.mkdir(docs, { recursive: true })
+      await fs.writeFile(
+        path.join(docs, 'README.md'),
+        new TextEncoder().encode('# Project notes')
+      )
       await fs.mkdir(path.join(dir, 'router-template-slate', 'nested'), {
         recursive: true,
       })
@@ -1336,13 +1352,19 @@ test(
     // See the bracket
     await expect(filesPane.getByText('bracket.kcl')).toBeVisible()
 
-    // No main.kcl file is created in the nested directory.
+    // Existing KCL is used without creating an entrypoint anywhere.
     expect(testDir).toBeDefined()
     if (testDir !== undefined) {
       await expect(
         fs.stat(
           path.join(testDir, 'router-template-slate', 'nested', 'main.kcl')
         )
+      ).rejects.toThrow()
+      await expect(
+        fs.stat(path.join(testDir, 'router-template-slate', 'docs', 'main.kcl'))
+      ).rejects.toThrow()
+      await expect(
+        fs.stat(path.join(testDir, 'router-template-slate', 'main.kcl'))
       ).rejects.toThrow()
     }
   }
@@ -1947,8 +1969,11 @@ test(
       await page.getByTestId('app-theme').selectOption('light')
       await expect(page.getByTestId('app-theme')).toHaveValue('light')
 
-      // Give time to system for writing to a persistent store
-      await page.waitForTimeout(1000)
+      await page.waitForFunction(
+        () =>
+          window.app.settings.actor.getSnapshot().matches('idle') &&
+          window.app.settings.get().app.theme.user === 'light'
+      )
     })
 
     await test.step('Starting the app again and we can see the same theme', async () => {

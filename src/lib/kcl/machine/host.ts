@@ -1,7 +1,6 @@
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { trackSelectionModifiers } from '@src/lib/selectionModifiers'
-import { getResolvedTheme } from '@src/lib/theme'
 import { bindMachinePicking } from '@src/lib/kcl/machine/picking'
 import type { KeymapTree, KeymapScope } from '@src/registry/contracts/keymap'
 import { createToolbarCommands } from '@src/registry/extensions/commands/toolbarCommands'
@@ -22,7 +21,16 @@ import type { ModelingInteractionSession } from '@src/lib/kcl/modeling/interacti
 import { hasMachineInput, type KclSceneResource } from '@src/lib/kcl/scene/open'
 import { modelingMachine } from '@src/machines/modelingMachine'
 import { bindModelingMachine } from '@src/machines/modelingMachineBinding'
-import { modelingCommandsForMachineApi } from '@src/lib/commandBarConfigs/modelingCommandConfig'
+import {
+  modelingMachineCommandConfig,
+  type ModelingCommandSchema,
+} from '@src/lib/commandBarConfigs/modelingCommandConfig'
+import { createMachineCommand } from '@src/lib/createMachineCommand'
+import type {
+  ModelExportTarget,
+  ModelExportAction,
+} from '@src/lib/kcl/modeling/modelExportActions'
+import { isDesktop } from '@src/lib/isDesktop'
 import { modelingStdLibCommandSummary } from '@src/lib/commandBarConfigs/modelingCommandStdLib'
 import { createMachineCommands } from '@src/lib/registerMachineCommands'
 import type { ContextualCommandsService } from '@src/lib/commands/contextual'
@@ -49,6 +57,11 @@ import type {
 } from '@src/machines/userFeaturesMachine'
 import { EXPERIMENTAL_POINT_AND_CLICK_FLAG } from '@src/lib/constants'
 import { isErr, reportRejection } from '@src/lib/trap'
+import { isArray } from '@src/lib/utils'
+import {
+  captureModelingSelection,
+  restoreModelingSelection,
+} from '@src/lib/kcl/machine/retainedSelection'
 
 interface Dependencies {
   kclExecutionSettings: SceneExecutionSettings
@@ -61,6 +74,7 @@ interface Dependencies {
   machineManager: MachineManager
   project: ProjectSystemDeps['project']
   projectPath: ProjectSystemDeps['projectPath']
+  projectLifetime?: AbortSignal
   canExportSolidWorks?: () => boolean
 }
 
@@ -163,6 +177,7 @@ export async function openMachineModelingOwner(
     )
     if (
       context.editor.signal.aborted ||
+      deps.projectLifetime?.aborted === true ||
       context.editor.state.doc !== documentSnapshot ||
       context.scene.peek() !== scene
     )
@@ -242,12 +257,8 @@ export async function openMachineModelingOwner(
       () => stopSketchSubscription?.()
     )
     const stopTheme = scene.sceneInfra.themeChange.add(() => {
-      model.sceneEntitiesManager.updateSegmentBaseColor(
-        getResolvedTheme(scene.sceneInfra.theme)
-      )
       const current = sketchSnapshot.peek()?.context
       if (current) refreshSketchSolveScale(current)
-      scene.sceneInfra.resumeRendering()
     })
     rollback.push(stopTheme)
     const done = (event: Event) =>
@@ -261,6 +272,7 @@ export async function openMachineModelingOwner(
       acceptsPick: () => !scene.selection.internalPicking.peek(),
       subscribeToPointQueries: picking.subscribeToPointQueries,
     })
+    rollback.push(() => stopEngine?.())
     const commonCommands = [
       ...createToolbarCommands(
         () => model,
@@ -268,31 +280,90 @@ export async function openMachineModelingOwner(
       ),
       ...createAppCommands(() => model),
     ]
+    const {
+      Export: _export,
+      Make: _make,
+      ...editingCommands
+    } = modelingMachineCommandConfig
+    const machineApiEnabled = computed(
+      () => context.settings.current.value.app.machineApi.currentSignal.value
+    )
+    function modelingDisabledReason() {
+      if (
+        closed ||
+        context.editor.signal.aborted ||
+        deps.projectLifetime?.aborted
+      )
+        return 'This Modeling view has closed.'
+      if (context.scene.value !== scene)
+        return 'Wait for the Modeling view to finish loading.'
+      if (!scene.isConnected())
+        return 'Connect the Modeling view to the engine.'
+      if (context.sourceRunning.value || model.isExecutingSignal.value)
+        return 'Wait for the model to finish running.'
+    }
+    function exportDisabledReason(action: ModelExportAction) {
+      const reason = modelingDisabledReason()
+      if (reason) return reason
+      if (!modelingSnapshot.value.matches('idle'))
+        return 'Finish or cancel the active modeling tool.'
+      if (action === 'Make') {
+        if (!isDesktop())
+          return 'Open this project in the desktop app to use Make.'
+        if (!machineApiEnabled.value)
+          return 'Enable the machine API in Settings to use Make.'
+        if (!deps.machineManager.machines.length)
+          return 'Connect a 3D printer to use Make.'
+      }
+    }
+    const modelExportActions: ModelExportTarget = {
+      disabledReason: exportDisabledReason,
+      prepare: (action) => {
+        if (exportDisabledReason(action)) return
+        const command = createMachineCommand<
+          typeof modelingMachine,
+          ModelingCommandSchema
+        >({
+          type: action,
+          groupId: 'modeling',
+          state: modelingSnapshot.peek(),
+          send: (event: Parameters<typeof actor.send>[0]) => {
+            if (!exportDisabledReason(action)) actor.send(event)
+          },
+          actor,
+          commandBarConfig: modelingMachineCommandConfig,
+          defaultScopes: [MODE_MODELING_COMMAND_SCOPE],
+        })
+        if (command && !isArray(command)) {
+          return {
+            ...command,
+            useModelingDialog: !command.forceCommandBar,
+          }
+        }
+      },
+    }
     const commandDefinitions = computed(() => {
       void model.kclProgramVersionSignal.value
-      return [
+      const actorCommands = [
         ...commonCommands,
         ...createMachineCommands({
           machineId: 'modeling',
           actor,
           state: modelingSnapshot.value,
           send: (event) => actor.send(event),
-          commandBarConfig: modelingCommandsForMachineApi(
-            context.settings.current.value.app.machineApi.currentSignal.value
-          ),
+          commandBarConfig: editingCommands,
           getDefaultDescription: modelingStdLibCommandSummary,
           scopes: [MODE_MODELING_COMMAND_SCOPE],
-          forceDisable:
-            context.editor.readOnly.value ||
-            context.sourceRunning.value ||
-            model.isExecutingSignal.value ||
-            !scene.isConnected(),
+          forceDisable: !!modelingDisabledReason(),
           showExperimentalCommands: deps.userFeatures.has(
             EXPERIMENTAL_POINT_AND_CLICK_FLAG,
             false
           ),
         }),
       ]
+      return context.editor.readOnly.value
+        ? actorCommands.map((command) => ({ ...command, disabled: true }))
+        : actorCommands
     })
     const commandScope = computed(
       () =>
@@ -301,6 +372,7 @@ export async function openMachineModelingOwner(
         ]
     )
     const commandSource = deps.contextualCommands.register({
+      view: context.view,
       commands: commandDefinitions,
       scopes: computed(() => [commandScope.value]),
     })
@@ -312,8 +384,8 @@ export async function openMachineModelingOwner(
       )
         commands.send({ type: 'Close' })
     }
+    rollback.push(stopCommands)
     picking.attach()
-    rollback.push(() => stopEngine?.(), stopCommands)
     const defaultPlanes = computed(
       () => modelingSnapshot.value.context.defaultPlaneVisibility
     )
@@ -349,10 +421,7 @@ export async function openMachineModelingOwner(
         const snapshot = actor.getSnapshot()
         if (snapshot.matches('sketchSolveMode'))
           actor.send({ type: 'Exit sketch' })
-        else if (
-          snapshot.matches('Sketch') ||
-          snapshot.matches('Sketch no face')
-        )
+        else if (snapshot.matches('Sketch no face'))
           actor.send({ type: 'Cancel' })
         else return
         await waitFor(
@@ -374,10 +443,12 @@ export async function openMachineModelingOwner(
       )
     })
     rollback.push(stopInteraction)
+    const lifetime = new AbortController()
     let closing: Promise<void> | undefined
     const dispose = async () => {
       if (closed) return
       closed = true
+      lifetime.abort()
       picking.stopInput()
       stopInteraction()
       context.interactions.observe(undefined)
@@ -398,19 +469,10 @@ export async function openMachineModelingOwner(
             snapshot.status !== 'active' ||
             snapshot.matches('idle') ||
             snapshot.matches('Sketch no face') ||
-            snapshot.matches('sketchSolveMode') ||
-            (snapshot.matches('Sketch') &&
-              Object.values(snapshot.children).every(
-                (child) => child?.getSnapshot().status !== 'active'
-              ))
+            snapshot.matches('sketchSolveMode')
         )
-        const snapshot = actor.getSnapshot()
-        if (snapshot.matches('sketchSolveMode') || snapshot.matches('Sketch')) {
-          actor.send({
-            type: snapshot.matches('sketchSolveMode')
-              ? 'Exit sketch'
-              : 'Cancel',
-          })
+        if (actor.getSnapshot().matches('sketchSolveMode')) {
+          actor.send({ type: 'Exit sketch' })
           await waitFor(
             actor,
             (snapshot) =>
@@ -441,8 +503,11 @@ export async function openMachineModelingOwner(
     }
     published = true
     return {
+      signal: lifetime.signal,
       scene,
       model,
+      pickingArgument: picking.argument,
+      applyCodeSelection: picking.applyCodeSelection,
       keymapTree: deps.keymapTree,
       keymapScopes: deps.keymapScopes,
       rust,
@@ -452,6 +517,7 @@ export async function openMachineModelingOwner(
       commands,
       commandSource,
       commandDefinitions,
+      modelExportActions,
       toolbarConfig: buildToolbarConfig(commands, {
         showExperimentalFeatures: deps.userFeatures.has(
           EXPERIMENTAL_POINT_AND_CLICK_FLAG,
@@ -494,6 +560,7 @@ export function createMachineModelingHost(
   // finish disposal before borrowing the scene's native model again.
   let ownerCleanupQueue = Promise.resolve()
   let pendingOwnerCreation: Promise<MachineModelingOwner | Error> | undefined
+  let parkedSelection: ReturnType<typeof captureModelingSelection>
   const close = async () => {
     ownerRequestRevision++
     const ownerToClose = owner.peek()
@@ -510,14 +577,24 @@ export function createMachineModelingHost(
       .catch(reportRejection)
     await ownerCleanupQueue
   }
+  let observedReadOnly = getContext().editor.readOnly.peek()
   const stop = effect(() => {
     const context = getContext()
     const scene = context.scene.value
     const target = scene?.selection.model.value
     const readOnly = context.editor.readOnly.value
-    if (shutdownStarted || !scene || readOnly) {
+    if (shutdownStarted || !scene) {
+      const leaving = owner.peek()
+      if (leaving && !shutdownStarted && context.isSceneParked?.())
+        parkedSelection = captureModelingSelection(leaving)
       void close().catch(reportRejection)
       return
+    }
+    // Permission changes still retire an active sketch/dialog. Reopen an idle
+    // owner so read-only views retain Export/Make without accepting edit commands.
+    if (readOnly !== observedReadOnly) {
+      observedReadOnly = readOnly
+      void close().catch(reportRejection)
     }
     // A failed machine operation invalidates geometry picks, but its manager and
     // commands must remain available for recovery. Full runtime execution retires
@@ -544,8 +621,11 @@ export function createMachineModelingHost(
           await createdOwner.dispose()
           return
         }
+        const selection = parkedSelection
+        parkedSelection = undefined
         owner.value = createdOwner
         error.value = undefined
+        if (selection) restoreModelingSelection(createdOwner, selection)
       })
       .catch((cause) => {
         if (requestedRevision === ownerRequestRevision)

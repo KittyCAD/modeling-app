@@ -8,7 +8,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { createElement, useId } from 'react'
 import { CloudLibraryCreateButton } from '@src/lib/cloudProjects/CloudLibraryCreateButton'
 import { CloudLibraryTrainingDisclosure } from '@src/lib/cloudProjects/CloudLibraryTrainingDisclosure'
-import { ShareProjectButton } from '@src/lib/cloudProjects/ShareProjectButton'
+import shareProject from '@src/lib/cloudProjects/registry/shareProject'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import Tooltip from '@src/components/Tooltip'
 import { HeaderMenu } from '@src/components/layout/Panel/HeaderMenu'
@@ -53,6 +53,7 @@ import {
 } from '@src/lib/cloudProjects/runtime/api'
 import {
   DEFAULT_DEFAULT_LENGTH_UNIT,
+  PROJECT_ARTIFACTS_DIRECTORY,
   PROJECT_ENTRYPOINT,
 } from '@src/lib/constants'
 import { getProjectInfo, readAppSettingsFile } from '@src/lib/desktop'
@@ -70,11 +71,7 @@ import {
 import { invalidateProjectLibraryRealizations } from '@src/lib/projectLibraries/registry/invalidation'
 import { collectProjectFilesForUpload } from '@src/lib/projectSession/projectFiles'
 import { isErr, reportRejection } from '@src/lib/trap'
-import {
-  appHeaderItemsFacet,
-  type AppHeaderItemProps,
-} from '@src/registry/contracts/appHeader'
-import { observations as authObservations } from '@src/registry/contracts/auth'
+import { observations as authObservations } from '@src/lib/auth/registry/contract'
 import {
   commandsFacet,
   observations as commandsObservations,
@@ -293,8 +290,6 @@ export default defineFactory({
     const getMoveAction = (projectId: string) =>
       entries.value.find(({ remoteProjectId }) => remoteProjectId === projectId)
         ?.changeLibrary
-    const ShareHeaderItem = (props: AppHeaderItemProps) =>
-      createElement(ShareProjectButton, { ...props, getMoveAction })
     const projectInfo = async (id: string) => {
       const path = await cloud().openProject(id)
       const project = await getProjectInfo(operations(), path, await wasm(), {
@@ -466,7 +461,10 @@ export default defineFactory({
               }))
             const created = await cloud().createProject(
               requestedProjectTitle ?? getHomeProjectDisplayName(project),
-              archive,
+              archive.filter(
+                ({ relativePath }) =>
+                  !relativePath.startsWith(`${PROJECT_ARTIFACTS_DIRECTORY}/`)
+              ),
               { libraryId: getApiProjectLibraryId(library) }
             )
             const info = await projectInfo(created.id)
@@ -721,11 +719,7 @@ export default defineFactory({
             }),
           { key: 'cloud-projects.change-project-library' }
         ),
-        contribute(appHeaderItemsFacet, () => ({
-          id: 'project.share',
-          order: 110,
-          Component: ShareHeaderItem,
-        })),
+        shareProject(getMoveAction),
         contribute(
           homeProjectSettledLibraryIdsFacet,
           () => {
