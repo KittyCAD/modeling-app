@@ -13,6 +13,11 @@ import { createTestSettings } from '@src/lib/kcl/testFixtures'
 import type { CommandSystemService } from '@src/registry/contracts/commands'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import { CodeMirrorView } from '@src/lib/editors/CodeMirrorView'
+import { createProjectPaneFiles } from '@src/lib/projectSession/next/ProjectFilesPane'
+import type {
+  ProjectStorage,
+  ProjectWriteAvailability,
+} from '@src/lib/projectSession/storage'
 import { projectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { LegacyAppHeader } from '@src/lib/appHeader/registry/LegacyAppHeader'
 import { RouterServiceSync } from '@src/registry/extensions/router/RouterServiceSync'
@@ -1040,6 +1045,101 @@ describe('project screen', () => {
       await screen.findByRole('region', { name: 'Project Files' })
     ).toBeVisible()
     expect(rail).toBeChecked()
+  })
+
+  it('disables sidebar writes while offline and restores them on reconnect', async () => {
+    const session = services.required(projectSessionService).openProject({
+      contents: {
+        name: 'Bracket',
+        path: '/projects/Bracket',
+        children: [
+          {
+            name: 'main.kcl',
+            path: '/projects/Bracket/main.kcl',
+            children: null,
+          },
+        ],
+      },
+      metadata: { title: 'Bracket', readWriteAccess: true },
+    })
+    const writeAvailability = signal<ProjectWriteAvailability>({
+      writable: true,
+    })
+    const storage: ProjectStorage = {
+      root: session.project.peek().contents.path,
+      writeAvailability,
+      externalChanges: 'snapshot',
+      createMissingEntrypoint: false,
+      watch: vi.fn(),
+      batch: vi.fn(),
+      refresh: vi.fn(),
+      retry: vi.fn(),
+      editorChanged: vi.fn(),
+      removeWithHistory: vi.fn(),
+      writeThumbnail: vi.fn(),
+    }
+    await renderFilesPane(session, {
+      ...inputs(),
+      storage: signal([() => storage]),
+    })
+    const pane = within(
+      await screen.findByRole('region', { name: 'Project Files' })
+    )
+    const file = await pane.findByRole('treeitem', { name: 'main.kcl' })
+    const newFile = pane.getByRole('button', { name: 'New file' })
+    const newFolder = pane.getByRole('button', { name: 'New folder' })
+    expect(newFile).toBeEnabled()
+    expect(newFolder).toBeEnabled()
+    await act(async () => {
+      writeAvailability.value = { writable: false, reason: 'Offline' }
+    })
+    expect(newFile).toBeDisabled()
+    expect(newFolder).toBeDisabled()
+    expect(file).toHaveAttribute('draggable', 'false')
+    await act(async () => {
+      writeAvailability.value = { writable: true }
+    })
+    expect(newFile).toBeEnabled()
+    expect(newFolder).toBeEnabled()
+    expect(file).toHaveAttribute('draggable', 'true')
+  })
+
+  it('keeps a newly created folder when an earlier sidebar refresh finishes last', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'sidebar-refresh-'))
+    try {
+      const projects = services.required(projectSessionService)
+      const session = projects.openProject({
+        contents: await getProjectContents(testFileOperations, root),
+        metadata: { title: 'Bracket', readWriteAccess: true },
+      })
+      const started = Promise.withResolvers<undefined>()
+      const release = Promise.withResolvers<undefined>()
+      const readDirectory = vi
+        .fn(testFileOperations.readDirectory)
+        .mockImplementationOnce(async (path) => {
+          const oldEntries = await testFileOperations.readDirectory(path)
+          started.resolve(undefined)
+          await release.promise
+          return oldEntries
+        })
+      const pane = createProjectPaneFiles(
+        session,
+        projects,
+        services.required(editorsService),
+        { ...testFileOperations, readDirectory }
+      )
+      const manual = pane.refresh()
+      await started.promise
+      await mkdir(join(root, 'parts'))
+      await pane.refresh()
+      release.resolve(undefined)
+      await manual
+      expect(
+        session.project.peek().contents.children.map(({ name }) => name)
+      ).toEqual(['parts'])
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
   })
 
   it('disables sidebar file changes and still opens files in a view-only project', async () => {

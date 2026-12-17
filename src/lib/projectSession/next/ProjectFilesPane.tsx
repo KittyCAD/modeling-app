@@ -1,4 +1,4 @@
-import { batch } from '@preact/signals-core'
+import { batch, computed } from '@preact/signals-core'
 import type { ProjectHistory } from '@src/lib/projectSession/next/history'
 import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import type { Project as SessionProject } from '@src/lib/projectSession/next/types'
@@ -51,11 +51,25 @@ export function createProjectPaneFiles(
   const root = session.project.peek().contents.path
   const isCurrent = () =>
     !session.signal.aborted && projects.currentSession.peek() === session
+  const readOnly = computed(
+    () =>
+      !session.project.value.metadata.readWriteAccess ||
+      storage?.writeAvailability.value.writable === false
+  )
   let openRequest: AbortController | undefined
+  let latestRefresh = 0
   const refresh = async () => {
     if (!isCurrent()) return
+    const request = ++latestRefresh
+    const previous = session.project.peek().contents
     const contents = await getProjectContents(files, root, session.signal)
-    if (!isCurrent()) return
+    // A newer scan or a file mutation can supersede this directory read.
+    if (
+      !isCurrent() ||
+      request !== latestRefresh ||
+      session.project.peek().contents !== previous
+    )
+      return
     const error = projects.updateProject(session, {
       ...session.project.peek(),
       contents,
@@ -106,8 +120,7 @@ export function createProjectPaneFiles(
   }
   const safeMutation = (path: string) => {
     if (!isCurrent()) return false
-    if (!session.project.peek().metadata.readWriteAccess)
-      return new Error('The project is read-only.')
+    if (readOnly.peek()) return new Error('The project is read-only.')
     if (path === root || !isPathWithinFileExplorerEntry(path, root))
       return new Error('This path is outside the open project.')
     return true
@@ -130,8 +143,7 @@ export function createProjectPaneFiles(
 
     const mutate = async () => {
       if (!isCurrent()) return false
-      if (!session.project.peek().metadata.readWriteAccess)
-        return new Error('The project is read-only.')
+      if (readOnly.peek()) return new Error('The project is read-only.')
       await files.rename(from, to)
       if (!isCurrent()) return false
       return batch(() => {
@@ -205,6 +217,8 @@ export function createProjectPaneFiles(
       if (!isCurrent()) {
         return
       }
+      if (readOnly.peek())
+        return Promise.reject(new Error('The project is read-only.'))
       const result = await removeFromStorage()
       if (!isCurrent()) {
         return
@@ -269,7 +283,16 @@ export function createProjectPaneFiles(
         )
     if (next) await open(next.path)
   }
-  return { refresh, open, openCreatedFile, rename, remove, flush, isCurrent }
+  return {
+    readOnly,
+    refresh,
+    open,
+    openCreatedFile,
+    rename,
+    remove,
+    flush,
+    isCurrent,
+  }
 }
 
 function projectPaneData(
@@ -326,7 +349,6 @@ export function ProjectFilesPane({
   useSignals()
   const wasmInstance = use(wasm)
   const snapshot = session.project.value
-  const { metadata } = snapshot
   const activeSrc = active?.editor.src.value
   const actions = useMemo(
     () =>
@@ -341,6 +363,7 @@ export function ProjectFilesPane({
       ),
     [session, projects, editors, files, save, history, storage]
   )
+  const readOnly = actions.readOnly.value
   const visible = useRef(active)
   visible.current = active
   const { entries, project } = useMemo(() => {
@@ -362,7 +385,7 @@ export function ProjectFilesPane({
   return (
     <FilesPane
       {...pane}
-      readOnly={!metadata.readWriteAccess}
+      readOnly={readOnly}
       downloadProject={() =>
         selectCommand(commands.actor, PROJECT_ARCHIVE_COMMAND)
       }
@@ -377,7 +400,7 @@ export function ProjectFilesPane({
             onRowDoubleClicked={(entry) => open(entry, true)}
             onRowEnter={(entry) => open(entry)}
             canNavigate
-            readOnly={!metadata.readWriteAccess}
+            readOnly={readOnly}
             host={{
               ...actions,
               commands,
