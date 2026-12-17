@@ -72,6 +72,24 @@
   min-height: 12rem;
 }
 
+.scaleNote {
+  @apply grid w-full items-center gap-x-1 tabular-nums;
+  grid-template-columns: 1fr auto 1fr;
+}
+.scaleNote > :first-child {
+  text-align: right;
+}
+.scaleNote > :last-child {
+  text-align: left;
+}
+@container (width < 23rem) {
+  .scaleNote {
+    @apply flex flex-col;
+  }
+  .scaleNote > [aria-hidden] {
+    display: none;
+  }
+}
 .modal .actions {
   @apply justify-center gap-x-6 gap-y-2 px-4 py-3;
 }
