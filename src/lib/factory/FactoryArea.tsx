@@ -1,3 +1,11 @@
+import { routerService } from '@src/registry/contracts/router'
+import { projectWorkspaceHref } from '@src/lib/workspaces/tabs'
+import {
+  copyDestinations,
+  localFiles,
+  saveLocalCopy,
+  type CopyDestination,
+} from '@src/lib/factory/local'
 import { projects, type AddressResponse } from '@kittycad/lib'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useEffect, useState } from 'react'
@@ -22,8 +30,8 @@ import {
 } from '@src/lib/factory/jobs'
 import { createKCClient } from '@src/lib/kcClient'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
-import { isErr } from '@src/lib/trap'
-import { withSiteBaseURL } from '@src/lib/withBaseURL'
+import { isErr, reportRejection } from '@src/lib/trap'
+import { withAPIBaseURL, withSiteBaseURL } from '@src/lib/withBaseURL'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import type { ProjectAreaProps } from '@src/lib/workspaces/registry/contract'
 import styles from './FactoryArea.module.css'
@@ -66,25 +74,33 @@ export default function FactoryArea({
         again.
       </p>
     )
-  if (!projectId)
-    return (
-      <p className="p-3">
-        Save this project to Zoo Cloud to submit parts for manufacturing.
-      </p>
-    )
-  const key = JSON.stringify([user.id, orgId, projectId])
+  const root = project.contents.path
+  const baseUrl = withAPIBaseURL('')
+  const key = JSON.stringify([
+    user.id,
+    baseUrl,
+    orgId,
+    projectId,
+    projectId ? null : root,
+  ])
   return (
     <FactoryFormView
       key={key}
       form={formFor(key)}
+      baseUrl={baseUrl}
       token={token ?? ''}
-      projectId={projectId}
+      projectId={projectId ?? ''}
+      root={root}
       orgId={orgId}
       lifetime={lifetime}
       isCurrent={() =>
         !opening.signal.aborted &&
         !lifetime.aborted &&
+        baseUrl === withAPIBaseURL('') &&
+        !auth.organization.loading.peek() &&
+        !auth.organization.error.peek() &&
         opening.project.peek().storage?.projectId === projectId &&
+        opening.project.peek().contents.path === root &&
         auth.user.peek()?.id === user.id &&
         auth.token.peek() === (token ?? '') &&
         auth.organization.current.peek()?.id === orgId
@@ -96,20 +112,28 @@ export default function FactoryArea({
 function FactoryFormView({
   form,
   token,
+  baseUrl,
   projectId,
+  root,
   orgId,
   lifetime,
   isCurrent,
 }: {
   form: FactoryForm
   token: string
+  baseUrl: string
   projectId: string
+  root: string
   orgId?: string
   lifetime: AbortSignal
   isCurrent: () => boolean
 }) {
   useSignals()
+  const app = useApp()
+  const local = !projectId
   const draft = form.draft.value
+  const unknownCopy = draft.localCopy === 'unconfirmed'
+  const copy = draft.localCopy === 'unconfirmed' ? undefined : draft.localCopy
   const busy = form.busy.value
   const uncertain = form.uncertain.value
   const owner: FactoryOwner = orgId ? 'org' : 'user'
@@ -129,6 +153,32 @@ function FactoryFormView({
   }>()
   const [jobId, setJobId] = useState('')
 
+  const sourceProject = copy?.id ?? projectId
+  const [destinations, setDestinations] = useState<CopyDestination[] | null>()
+  const choosingLibrary =
+    local && !!orgId && !draft.localCopy && draft.stage === 'review'
+  useEffect(() => {
+    setDestinations(undefined)
+    if (!choosingLibrary || !orgId) return
+    let active = true
+    void copyDestinations({ enabled: true, token, baseUrl }, orgId)
+      .then((items) => {
+        if (active) setDestinations(items)
+      })
+      .catch(() => {
+        if (active) setDestinations(null)
+      })
+    return () => {
+      active = false
+    }
+  }, [choosingLibrary, orgId, token, baseUrl, refresh])
+
+  const destination = draft.destinationId
+    ? destinations?.find((item) => item.id === draft.destinationId)
+    : destinations?.length === 1
+      ? destinations[0]
+      : undefined
+  const needsDestination = local && !!orgId && !copy && !destination
   const canEditDraft = Boolean(options && (draft.target || options.canCreate))
   const replacePath = replacement?.source.path
   const canApplyReplacement = ({ target, parts }: FactoryDraft) =>
@@ -140,13 +190,14 @@ function FactoryFormView({
           part.project_version_id === replacement.source.project_version_id
       ))
   const replacementIsStale = !canApplyReplacement(draft)
-  const versionId =
-    (!draft.target && draft.parts[0]?.project_version_id) ||
-    options?.versions.find(({ id }) => id === chosenVersion)?.id ||
-    options?.versions[0]?.id ||
-    ''
+  const versionId = local
+    ? (copy?.version ?? 'Local files')
+    : (!draft.target && draft.parts[0]?.project_version_id) ||
+      options?.versions.find(({ id }) => id === chosenVersion)?.id ||
+      options?.versions[0]?.id ||
+      ''
   const versionAvailable =
-    options?.versions.some(({ id }) => id === versionId) ?? false
+    local || (options?.versions.some(({ id }) => id === versionId) ?? false)
   const savedFiles =
     versionAvailable && loadedFiles?.versionId === versionId
       ? loadedFiles.files
@@ -156,12 +207,24 @@ function FactoryFormView({
     (replacePath && savedFiles?.models.includes(replacePath) ? replacePath : '')
   useEffect(() => {
     const controller = new AbortController()
-    const client = createKCClient(token, undefined, {
+    const client = createKCClient(token, baseUrl, {
       signal: controller.signal,
       cache: 'no-store',
     })
     setLoadError('')
     setOptions(undefined)
+    if (!projectId) {
+      void loadFactoryOptions(client, owner, projectId, true)
+        .then((data) => {
+          if (!controller.signal.aborted)
+            setOptions({ ...data, canCreate: true })
+        })
+        .catch(() => {
+          if (!controller.signal.aborted)
+            setLoadError('Could not load manufacturing options.')
+        })
+      return () => controller.abort()
+    }
     projects
       .get_project({ client, id: projectId })
       .then(async (project) => {
@@ -192,19 +255,23 @@ function FactoryFormView({
           )
       })
     return () => controller.abort()
-  }, [token, projectId, orgId, owner, refresh])
+  }, [token, baseUrl, projectId, orgId, owner, refresh])
 
   useEffect(() => {
     const controller = new AbortController()
     setLoadedFiles(undefined)
     setFilesError('')
     setModel('')
-    if (canEditDraft && versionAvailable) {
-      const client = createKCClient(token, undefined, {
+    if (canEditDraft && versionAvailable && draft.stage === 'edit') {
+      const client = createKCClient(token, baseUrl, {
         signal: controller.signal,
         cache: 'no-store',
       })
-      void loadSavedFiles(client, projectId, versionId)
+      void (
+        sourceProject
+          ? loadSavedFiles(client, sourceProject, versionId)
+          : localFiles(app, root)
+      )
         .then((data) => {
           if (!controller.signal.aborted)
             setLoadedFiles({ versionId, files: data })
@@ -215,14 +282,31 @@ function FactoryFormView({
         })
     }
     return () => controller.abort()
-  }, [token, projectId, versionId, options, canEditDraft, versionAvailable])
+  }, [
+    token,
+    baseUrl,
+    sourceProject,
+    versionId,
+    options,
+    canEditDraft,
+    draft.stage,
+    versionAvailable,
+    root,
+    app,
+  ])
 
   const update = (patch: Partial<FactoryDraft>) => {
     if (isCurrent() && !form.busy.peek())
       form.draft.value = { ...form.draft.peek(), ...patch }
   }
   const resetDraft = () => {
-    if (!isCurrent() || form.busy.peek() || form.uncertain.peek()) return
+    if (
+      !isCurrent() ||
+      form.busy.peek() ||
+      form.uncertain.peek() ||
+      form.draft.peek().localCopy === 'unconfirmed'
+    )
+      return
     form.draft.value = emptyDraft()
     form.problem.value = ''
     setReplacement(undefined)
@@ -318,6 +402,9 @@ function FactoryFormView({
       !isCurrent() ||
       form.busy.peek() ||
       form.uncertain.peek() ||
+      form.draft.peek() !== draft ||
+      unknownCopy ||
+      needsDestination ||
       form.draft.peek().stage !== 'review' ||
       !options
     )
@@ -330,22 +417,65 @@ function FactoryFormView({
       return
     form.busy.value = true
     form.problem.value = ''
-    const result = await writeFactoryJob(
-      createKCClient(token, undefined, { signal: lifetime }),
-      projectId,
-      value.parts,
-      value.target
-        ? { owner, jobId: value.target.id }
-        : { delivery: value.delivery }
-    )
-    form.busy.value = false
-    if (lifetime.aborted) return
-    if (result.ok) {
-      form.draft.value = { ...value, stage: 'receipt', receipt: result.job }
-      if (isCurrent()) setRefresh((n) => n + 1)
-    } else {
-      form.problem.value = result.message
-      form.uncertain.value = result.uncertain
+    try {
+      let prepared = value
+      if (local && !value.localCopy) {
+        const saved = await saveLocalCopy(
+          app,
+          root,
+          { enabled: true, token, baseUrl },
+          orgId,
+          value.parts,
+          isCurrent,
+          destination
+        )
+        if (!saved || form.draft.peek() !== value || lifetime.aborted) return
+        if ('uncertain' in saved) {
+          form.draft.value = { ...value, localCopy: 'unconfirmed' }
+          return
+        }
+        // The copy belongs to this draft even if its Area closed while Cloud was saving.
+        prepared = {
+          ...value,
+          localCopy: saved,
+          parts: value.parts.map((part) => replaceVersion(part, saved.version)),
+        }
+        form.draft.value = prepared
+      }
+      if (!isCurrent() || prepared.localCopy === 'unconfirmed') return
+      const id = prepared.localCopy?.id ?? projectId
+      if (!id) return
+      const result = await writeFactoryJob(
+        createKCClient(token, baseUrl, { signal: lifetime }),
+        id,
+        prepared.parts,
+        prepared.target
+          ? { owner, jobId: prepared.target.id }
+          : { delivery: prepared.delivery }
+      )
+      if (lifetime.aborted) return
+      if (result.ok) {
+        form.draft.value = {
+          ...prepared,
+          stage: 'receipt',
+          receipt: result.job,
+        }
+        if (isCurrent()) setRefresh((n) => n + 1)
+      } else {
+        form.problem.value = result.message
+        form.uncertain.value = result.uncertain
+      }
+    } catch {
+      if (form.draft.peek().localCopy || !local) {
+        form.uncertain.value = true
+        form.problem.value =
+          'Factory did not confirm the job. Check your jobs before trying again.'
+      } else {
+        form.problem.value =
+          'Could not prepare or save the Zoo Cloud copy. Check your saved files and library. No job was submitted.'
+      }
+    } finally {
+      form.busy.value = false
     }
   }
   const openJob = async (id: string) => {
@@ -354,7 +484,7 @@ function FactoryFormView({
     form.problem.value = ''
     try {
       const result = await loadSubmittedJob(
-        createKCClient(token, undefined, { signal: lifetime }),
+        createKCClient(token, baseUrl, { signal: lifetime }),
         owner,
         projectId,
         id
@@ -429,6 +559,31 @@ function FactoryFormView({
               </p>
             )
           )}
+          {copy && (
+            <div className="grid gap-1 break-words">
+              <p>
+                Saved in Zoo Cloud. This request uses that copy, even if you
+                change local files.
+              </p>
+              <button
+                type="button"
+                className={button}
+                disabled={busy || uncertain}
+                onClick={() => {
+                  if (!isCurrent() || form.uncertain.peek()) return
+                  const opening = app.registry.required(routerService).navigate(
+                    projectWorkspaceHref({
+                      scope: 'project',
+                      project: { kind: 'cloud', id: copy.id },
+                    })
+                  )
+                  if (opening) void opening.catch(reportRejection)
+                }}
+              >
+                Open saved project
+              </button>
+            </div>
+          )}
           {options && form.problem.value && (
             <p role="alert">{form.problem.value}</p>
           )}
@@ -448,16 +603,18 @@ function FactoryFormView({
               </a>
               <PartSummary draft={draft} />
               <div className="flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  className={button}
-                  disabled={!options || busy}
-                  onClick={() =>
-                    draft.receipt && void openJob(draft.receipt.id)
-                  }
-                >
-                  Revise job
-                </button>
+                {!local && (
+                  <button
+                    type="button"
+                    className={button}
+                    disabled={!options || busy}
+                    onClick={() =>
+                      draft.receipt && void openJob(draft.receipt.id)
+                    }
+                  >
+                    Revise job
+                  </button>
+                )}
                 {options.canCreate && (
                   <button type="button" className={button} onClick={resetDraft}>
                     Add Job
@@ -492,6 +649,67 @@ function FactoryFormView({
                     : 'Choose an available saved shipping address before submitting.'}
                 </p>
               )}
+              {choosingLibrary &&
+                (destinations === undefined ? (
+                  <p role="status">Loading Zoo Cloud libraries...</p>
+                ) : destinations === null ? (
+                  <p role="alert">
+                    Could not load Zoo Cloud libraries. Refresh manufacturing
+                    data to try again.
+                  </p>
+                ) : destinations.length ? (
+                  <Choice
+                    label="Zoo Cloud library"
+                    value={destination?.id ?? ''}
+                    empty="Choose an organization library"
+                    disabled={busy}
+                    choices={destinations.map((item) => ({
+                      value: item.id,
+                      label: item.name,
+                    }))}
+                    onChange={(destinationId) => update({ destinationId })}
+                  />
+                ) : (
+                  <p role="alert">
+                    No eligible organization library is available. Create a Zoo
+                    Cloud library, then refresh.
+                  </p>
+                ))}
+              {unknownCopy && (
+                <div className="grid gap-2">
+                  <p role="alert">
+                    Check Zoo Cloud for a saved copy before trying again.
+                    Factory has not received a job. If the copy is there, open
+                    it from Home to submit the saved version. Retrying a delayed
+                    save can create a duplicate copy.
+                  </p>
+                  <button
+                    type="button"
+                    className={button}
+                    disabled={busy}
+                    onClick={() => update({ localCopy: undefined })}
+                  >
+                    I checked and no copy appeared
+                  </button>
+                  <button
+                    type="button"
+                    className={button}
+                    disabled={busy}
+                    onClick={() => {
+                      if (
+                        isCurrent() &&
+                        form.draft.peek() === draft &&
+                        !form.busy.peek()
+                      ) {
+                        form.draft.value = emptyDraft()
+                        form.problem.value = ''
+                      }
+                    }}
+                  >
+                    Discard local request
+                  </button>
+                </div>
+              )}
               {uncertain && (
                 <div className="flex flex-col items-start gap-2">
                   <a
@@ -509,7 +727,7 @@ function FactoryFormView({
                     onClick={() => {
                       form.uncertain.value = false
                       form.problem.value = ''
-                      update({ stage: 'edit' })
+                      if (!copy) update({ stage: 'edit' })
                     }}
                   >
                     I checked and no submission appeared
@@ -520,17 +738,48 @@ function FactoryFormView({
                 <button
                   type="button"
                   className={button}
-                  disabled={busy || uncertain}
-                  onClick={() => update({ stage: 'edit' })}
+                  disabled={busy || uncertain || unknownCopy}
+                  onClick={() => {
+                    if (!isCurrent() || form.draft.peek() !== draft) return
+                    form.problem.value = ''
+                    update({ stage: 'edit' })
+                  }}
                 >
                   Back to edit
                 </button>
+                {copy && (
+                  <button
+                    type="button"
+                    className={button}
+                    disabled={busy || uncertain}
+                    onClick={() => {
+                      if (
+                        !isCurrent() ||
+                        form.draft.peek() !== draft ||
+                        form.uncertain.peek()
+                      )
+                        return
+                      form.problem.value = ''
+                      update({
+                        stage: 'edit',
+                        localCopy: undefined,
+                        parts: draft.parts.map((part) =>
+                          replaceVersion(part, 'Local files')
+                        ),
+                      })
+                    }}
+                  >
+                    Use updated local files
+                  </button>
+                )}
                 <button
                   type="button"
                   className={button}
                   disabled={
                     busy ||
                     uncertain ||
+                    unknownCopy ||
+                    needsDestination ||
                     !options ||
                     (!draft.target && (!selectedAddress || !versionAvailable))
                   }
@@ -540,7 +789,9 @@ function FactoryFormView({
                     ? 'Submitting...'
                     : draft.target
                       ? 'Submit revision'
-                      : 'Submit one job'}
+                      : copy
+                        ? 'Retry saved job'
+                        : 'Submit one job'}
                 </button>
               </div>
             </>
@@ -557,24 +808,32 @@ function FactoryFormView({
                   disabled={busy}
                   className="flex min-w-0 flex-col gap-2"
                 >
-                  <legend className="font-semibold">Choose saved models</legend>
+                  <legend className="font-semibold">
+                    {!sourceProject
+                      ? 'Choose local models'
+                      : 'Choose saved models'}
+                  </legend>
                   <p>Unsaved edits are not included.</p>
-                  <Choice
-                    label="Saved version"
-                    value={versionId}
-                    empty={
-                      !options.versions.length ? 'No saved versions' : undefined
-                    }
-                    disabled={Boolean(!draft.target && draft.parts.length)}
-                    choices={options.versions.map((version) => ({
-                      value: version.id,
-                      label: `${version.is_current ? 'Latest save: ' : ''}${new Date(version.created_at).toLocaleString()} (${version.id})`,
-                    }))}
-                    onChange={(id) => {
-                      setVersion(id)
-                      setModel('')
-                    }}
-                  />
+                  {!local && (
+                    <Choice
+                      label="Saved version"
+                      value={versionId}
+                      empty={
+                        !options.versions.length
+                          ? 'No saved versions'
+                          : undefined
+                      }
+                      disabled={Boolean(!draft.target && draft.parts.length)}
+                      choices={options.versions.map((version) => ({
+                        value: version.id,
+                        label: `${version.is_current ? 'Latest save: ' : ''}${new Date(version.created_at).toLocaleString()} (${version.id})`,
+                      }))}
+                      onChange={(id) => {
+                        setVersion(id)
+                        setModel('')
+                      }}
+                    />
+                  )}
                   {filesError && <p role="alert">{filesError}</p>}
                   {versionId && !versionAvailable && (
                     <p>This saved version is unavailable.</p>
@@ -637,7 +896,9 @@ function FactoryFormView({
                       {part.path}
                     </legend>
                     <code className="break-all text-xs">
-                      Saved version {part.project_version_id}
+                      {part.project_version_id === 'Local files'
+                        ? 'Local file'
+                        : 'Saved version ' + part.project_version_id}
                     </code>
                     <label>
                       Quantity
@@ -829,7 +1090,7 @@ function FactoryFormView({
             )
           )}
         </div>
-        {options && (showPriorJobs || uncertain) && (
+        {!local && options && (showPriorJobs || uncertain) && (
           <aside className="flex min-w-0 flex-col gap-2">
             <h3 className="font-semibold">Jobs from this project</h3>
             <Choice
@@ -858,6 +1119,17 @@ function FactoryFormView({
       </div>
     </div>
   )
+}
+
+function replaceVersion(part: FactoryPart, version: string): FactoryPart {
+  return {
+    ...part,
+    project_version_id: version,
+    supporting_files: part.supporting_files?.map((file) => ({
+      ...file,
+      project_version_id: version,
+    })),
+  }
 }
 
 function addressName(address: AddressResponse) {
@@ -933,7 +1205,9 @@ function PartSummary({ draft }: { draft: FactoryDraft }) {
               {part.quantity} / {part.material} / {part.finish}
             </p>
             <code className="break-all text-xs">
-              Saved version {part.project_version_id}
+              {part.project_version_id === 'Local files'
+                ? 'Local file'
+                : 'Saved version ' + part.project_version_id}
             </code>
             {part.notes && <p>{part.notes}</p>}
             {part.supporting_files?.map((file) => (

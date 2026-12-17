@@ -35,14 +35,18 @@ export async function loadFactoryOptions(
               : addresses.list_user_addresses_pager({ client })
           )
         : [],
-      collectApiPages(
-        projects.list_project_versions_pager({ client, id: projectId })
-      ),
-      collectApiPages(
-        owner === 'org'
-          ? factory.list_org_factory_jobs_pager({ client })
-          : factory.list_user_factory_jobs_pager({ client })
-      ),
+      !projectId
+        ? []
+        : collectApiPages(
+            projects.list_project_versions_pager({ client, id: projectId })
+          ),
+      !projectId
+        ? []
+        : collectApiPages(
+            owner === 'org'
+              ? factory.list_org_factory_jobs_pager({ client })
+              : factory.list_user_factory_jobs_pager({ client })
+          ),
     ])
   return {
     materials: materials.map(({ name }) => name),

@@ -37,6 +37,8 @@ export interface FactoryDraft {
   target?: SubmittedFactoryJob
   delivery: FactoryDelivery
   stage: 'edit' | 'review' | 'receipt'
+  destinationId?: string
+  localCopy?: 'unconfirmed' | { id: string; version: string }
   receipt?: FactoryJob
 }
 
