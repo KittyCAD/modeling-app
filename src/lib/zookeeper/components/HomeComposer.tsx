@@ -4,8 +4,9 @@ import { decodeZookeeperSocketMessage } from '@src/lib/zookeeper/replayProtocol'
 import { parseMlCopilotModesResult } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import { commandKey } from '@src/lib/commandUtils'
 import { baseUnitsUnion } from '@src/lib/settings/settingsTypes'
+import { ReduceMotionContext } from '@src/lib/settings/ReduceMotionContext'
 import type { ProjectsCommandSchema } from '@src/lib/homeProjects/commands'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useContext, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { Spinner } from '@src/components/Spinner'
 import { useApp } from '@src/lib/boot'
@@ -49,6 +50,12 @@ async function validateTitle({ data }: { data: { name?: string } }) {
 }
 
 export function HomeComposer() {
+  // Choose the static or animated entrance before the composer's first paint.
+  const preference = useContext(ReduceMotionContext)
+  return preference === null ? null : <HomeComposerContent />
+}
+
+function HomeComposerContent() {
   useSignals()
   const app = useApp()
   const navigation = useRecentChatNavigation()

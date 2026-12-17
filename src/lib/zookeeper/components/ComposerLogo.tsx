@@ -1,9 +1,11 @@
 import type { AnimationItem } from 'lottie-web'
 import { useEffect, useRef, useState } from 'react'
 import { Logo } from '@src/components/Logo'
+import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
 import styles from './Composer.module.css'
 
 export function ComposerLogo({ visible }: { visible: boolean }) {
+  const reduceMotion = useReducedMotion()
   const host = useRef<HTMLSpanElement>(null)
   const player = useRef<AnimationItem | null>(null)
   const [failed, setFailed] = useState(false)
@@ -18,13 +20,12 @@ export function ComposerLogo({ visible }: { visible: boolean }) {
 
   useEffect(() => {
     const container = host.current
-    const motion = window.matchMedia?.('(prefers-reduced-motion: reduce)')
-    if (!container || !motion || failed) return
+    if (!container || failed) return
     let disposed = false
 
     const update = async () => {
-      if (motion.matches || !visible) setIntroducing(false)
-      if (motion.matches) {
+      if (reduceMotion || !visible) setIntroducing(false)
+      if (reduceMotion) {
         player.current?.destroy()
         player.current = null
         return
@@ -45,7 +46,7 @@ export function ComposerLogo({ visible }: { visible: boolean }) {
           import('lottie-web/build/player/lottie_light'),
           import('@src/lib/zookeeper/components/zoo-logo.json'),
         ])
-        if (disposed || motion.matches || player.current) return
+        if (disposed || player.current) return
         player.current = lottie.loadAnimation({
           container,
           animationData: structuredClone(data),
@@ -64,30 +65,28 @@ export function ComposerLogo({ visible }: { visible: boolean }) {
       player.current.play()
     }
 
-    const sync = () =>
-      void update().catch(() => {
-        // Keep the static mark if the animation chunk is unavailable.
-        if (disposed) return
-        player.current?.destroy()
-        player.current = null
-        container.replaceChildren()
-        setFailed(true)
-      })
-    sync()
-    motion.addEventListener('change', sync)
+    void update().catch(() => {
+      // Keep the static mark if the animation chunk is unavailable.
+      if (disposed) return
+      player.current?.destroy()
+      player.current = null
+      container.replaceChildren()
+      setFailed(true)
+    })
     return () => {
       disposed = true
-      motion.removeEventListener('change', sync)
     }
-  }, [failed, visible])
+  }, [failed, reduceMotion, visible])
 
   return (
     <span
       role="img"
       aria-label="Zoo"
       data-hidden={!visible || undefined}
-      data-fallback={failed || undefined}
-      data-intro={(visible && introducing && !failed) || undefined}
+      data-fallback={failed || reduceMotion || undefined}
+      data-intro={
+        (visible && introducing && !failed && !reduceMotion) || undefined
+      }
       className={`${styles.logo} mx-auto w-[126px] max-w-full text-primary`}
     >
       <Logo aria-hidden="true" className="block h-full w-full" />
