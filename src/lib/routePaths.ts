@@ -1,3 +1,4 @@
+import type { ProjectAddress } from '@src/lib/projectSession/address'
 const SETTINGS = '/settings'
 const HOME = '/home'
 const LIBRARY = '/library'
@@ -51,21 +52,8 @@ export function buildDialogReturnUrl(
   return `${basePath}${suffix ? `?${suffix}` : ''}`
 }
 
-/** A cloud mount is internal to the filesystem. Only the API ID goes in a shared URL. */
-export function projectRoute(root: string) {
-  const cloud = root
-    .replaceAll('\\', '/')
-    .match(/^(?:[A-Za-z]:)?\/__zoo_cloud__\/([^/]+)(?:\/|$)/)
-  return cloud
-    ? PATHS.PROJECT + '/' + encodeURIComponent(cloud[1])
-    : PATHS.LOCAL + '/' + encodeURIComponent(root)
-}
-
-/** Use when a command returns the entrypoint instead of the project directory. */
-export function projectRouteFromFile(file: string) {
-  const separator = Math.max(file.lastIndexOf('/'), file.lastIndexOf('\\'))
-  const root = file.slice(0, separator)
-  return projectRoute(
-    /^[a-z]:$/i.test(root) ? file.slice(0, separator + 1) : root || '/'
-  )
+export function projectRoute(address: ProjectAddress) {
+  return address.type === 'cloud'
+    ? PATHS.PROJECT + '/' + encodeURIComponent(address.projectId)
+    : PATHS.LOCAL + '/' + encodeURIComponent(address.path)
 }

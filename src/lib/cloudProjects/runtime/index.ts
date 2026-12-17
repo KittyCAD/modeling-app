@@ -1,3 +1,4 @@
+import { cloudMountRoot } from '@src/lib/cloudProjects/runtime/paths'
 import { isErr, reportRejection } from '@src/lib/trap'
 import {
   downloadDeletedCloudEntries,
@@ -72,7 +73,7 @@ export function createCloudProjectRuntime(
   paths: IZooDesignStudioFS,
   config: () => CloudApiConfig
 ) {
-  const root = paths.resolve('/__zoo_cloud__')
+  const root = cloudMountRoot(paths)
   const memory = createMemoryFileSystem(paths)
   let pendingRequests = 0
   const saves = signal<ReadonlyMap<string, CloudSaveState>>(new Map())

@@ -310,7 +310,7 @@ export function createApplicationCommands({
 
             void app.registry
               .required(routerService)
-              .navigate(projectRoute(project.path))
+              .navigate(projectRoute(project.address))
           })
           .catch((error: unknown) => {
             trap(

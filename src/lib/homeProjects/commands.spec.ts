@@ -121,6 +121,7 @@ function createHomeProjectActions(
     canReviewDuplicateRealizations: vi.fn(() => false),
     canSeparateProjectCopies: vi.fn(() => false),
     open: vi.fn(async (project) => ({
+      address: { type: 'local' as const, path: project.localProjectPath },
       defaultFile: project.defaultFile ?? '',
     })),
     duplicate: vi.fn(async () => undefined),
@@ -259,7 +260,10 @@ describe('project command config', () => {
     const dependencies = createCommandDependencies()
     const library = createLibrary('client-projects', 'Client Projects')
     const createProjectOperation = {
-      run: vi.fn(async () => createProject({ name: 'client-gear' })),
+      run: vi.fn(async () => ({
+        ...createProject({ name: 'client-gear' }),
+        address: { type: 'local' as const, path: '/projects/client-gear' },
+      })),
     }
     const commands = createProjectCommands({
       ...dependencies,
@@ -713,6 +717,7 @@ describe('project command config', () => {
         }))
       ),
       duplicateToLibrary: vi.fn(async () => ({
+        address: { type: 'cloud' as const, projectId: 'bracket' },
         defaultFile: '/cloud/bracket/main.kcl',
       })),
     })
@@ -867,7 +872,8 @@ describe('project command config', () => {
         { sourceLibrary, library: targetLibrary },
       ],
       duplicateToLibrary: async () => ({
-        defaultFile: '/__zoo_cloud__/copy/main.kcl',
+        address: { type: 'cloud', projectId: 'copy' },
+        defaultFile: '/memory/second/main.kcl',
       }),
     })
     const commands = createProjectCommands({

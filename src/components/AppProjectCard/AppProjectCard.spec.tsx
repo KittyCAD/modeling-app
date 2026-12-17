@@ -140,9 +140,12 @@ function createProjectActions({
       Boolean(
         project.localProjectPath && project.duplicateProjectIdPaths?.length
       ),
-    open: vi.fn().mockResolvedValue({
+    open: vi.fn(async (entry: HomeProjectEntry) => ({
+      address: entry.localProjectPath
+        ? { type: 'local' as const, path: entry.localProjectPath }
+        : { type: 'cloud' as const, projectId: 'project-123' },
       defaultFile: '/projects/old-cloud-title/main.kcl',
-    }),
+    })),
     duplicate: vi.fn().mockResolvedValue(undefined),
     rename,
     delete: deleteProject,
@@ -297,7 +300,13 @@ describe('ProjectCard', () => {
         })
         expect(screen.getByRole('status', openingStatus)).toBeInTheDocument()
         await act(async () => {
-          opening.resolve({ defaultFile: '/project/main.kcl' })
+          opening.resolve({
+            address:
+              kind === 'local'
+                ? { type: 'local', path: '/project' }
+                : { type: 'cloud', projectId: 'project-123' },
+            defaultFile: '/project/main.kcl',
+          })
           await opening.promise
         })
         expect(screen.getByRole('status', openingStatus)).toBeInTheDocument()
@@ -334,6 +343,10 @@ describe('ProjectCard', () => {
       const Editor = lazy(() => nextView.promise)
       const projectActions = createProjectActions()
       vi.mocked(projectActions.open).mockResolvedValue({
+        address:
+          kind === 'local'
+            ? { type: 'local', path: '/project' }
+            : { type: 'cloud', projectId: 'project-123' },
         defaultFile: '/project/main.kcl',
       })
       const project = cardProject(kind)

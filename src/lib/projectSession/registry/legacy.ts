@@ -11,6 +11,7 @@ import {
   ASK_TO_OPEN_QUERY_PARAM,
   PROJECT_ID_QUERY_PARAM,
 } from '@src/lib/constants'
+import { addressForProjectDirectory } from '@src/lib/cloudProjects/runtime/paths'
 import { PATHS, projectRoute } from '@src/lib/routePaths'
 import { shouldNavigateToRequestedPath } from '@src/routes/Onboarding/navigation'
 import { observations as routerObservations } from '@src/registry/contracts/router'
@@ -255,7 +256,9 @@ export const projectSessionExtension = defineFactory({
         const root =
           options.projectPath ??
           (path.endsWith('.kcl') ? fsZds.dirname(path) : path)
-        const target = projectRoute(root) + (options.subRoute ?? '')
+        const target =
+          projectRoute(addressForProjectDirectory(fsZds, root)) +
+          (options.subRoute ?? '')
         const settings = settingsInputs.settingsService.current.value?.get()
         const isStaleOnboardingNavigation = Boolean(
           settings &&

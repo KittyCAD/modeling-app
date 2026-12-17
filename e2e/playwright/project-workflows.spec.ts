@@ -2448,7 +2448,18 @@ for (const kind of storageKinds) {
             firstRoot,
             `${solidCode}// Direct project load\n`
           )
-          await storage.navigate(projectRoute(firstRoot))
+          const remote = storage.remote.projects.find(
+            ({ title }) => title === 'Rendered project'
+          )
+          if (kind === 'cloud' && !remote)
+            throw new Error('Missing seeded cloud project')
+          await storage.navigate(
+            projectRoute(
+              kind === 'cloud' && remote
+                ? { type: 'cloud', projectId: remote.id }
+                : { type: 'local', path: firstRoot }
+            )
+          )
           await expectEditor(page, `${solidCode}// Direct project load\n`)
           await expect
             .poll(() =>

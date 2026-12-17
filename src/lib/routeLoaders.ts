@@ -1,4 +1,9 @@
-import { webSafeJoin } from '@src/lib/pathUtils'
+import type {
+  LocalProjectAddress,
+  CloudProjectAddress,
+} from '@src/lib/projectSession/address'
+import { mountedCloudPath } from '@src/lib/cloudProjects/runtime/paths'
+import { projectRoute } from '@src/lib/routePaths'
 import { batch } from '@preact/signals-core'
 import { readBrowserApiSubdomain } from '@src/env'
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
@@ -15,7 +20,6 @@ import {
   getRouterSearchFromRequestUrl,
   PATHS,
   parseProjectRoute,
-  getRelativePathIfContained,
 } from '@src/lib/paths'
 import { getProjectLibraryOwnership } from '@src/lib/projectLibraryOwnership'
 import { loadHomeProjects } from '@src/lib/routeLoaderUtils'
@@ -93,7 +97,11 @@ export const projectLoader =
       }
     }
     const cloud = app.registry.required(cloudStorageService)
-    return loadProjectSession(app, request, { kind: 'cloud', id, cloud })
+    return loadProjectSession(app, request, {
+      type: 'cloud',
+      projectId: id,
+      cloud,
+    })
   }
 
 /** Open a local directory through the same preparation and session lifetime as a cloud project. */
@@ -103,13 +111,13 @@ export const localLoader =
     const { path } = params
     if (!path)
       return Promise.reject(new Error('No local directory path provided'))
-    return loadProjectSession(app, request, { kind: 'local', path })
+    return loadProjectSession(app, request, { type: 'local', path })
   }
 
 /** Cloud sources resolve an API ID to a mount and retain its API identity; local sources already identify a directory. */
 type ProjectRouteSource =
-  | { kind: 'local'; path: string }
-  | { kind: 'cloud'; id: string; cloud: CloudStorageService }
+  | LocalProjectAddress
+  | (CloudProjectAddress & { cloud: CloudStorageService })
 
 /** Prepare the project and its settings before replacing the active session or opening an editor. */
 async function loadProjectSession(
@@ -121,13 +129,13 @@ async function loadProjectSession(
   const projects = app.registry.required(projectSessionService)
   const ownsServices = () =>
     app.registry.optional(projectSessionService) === projects &&
-    (source.kind === 'local' ||
+    (source.type === 'local' ||
       app.registry.optional(cloudStorageService) === source.cloud)
   request.signal.throwIfAborted()
   if (!ownsServices()) return redirect(PATHS.HOME)
   const path =
-    source.kind === 'cloud'
-      ? await source.cloud.openProject(source.id)
+    source.type === 'cloud'
+      ? await source.cloud.openProject(source.projectId)
       : source.path
   request.signal.throwIfAborted()
   if (!ownsServices()) return redirect(PATHS.HOME)
@@ -144,18 +152,20 @@ async function loadProjectSession(
   request.signal.throwIfAborted()
   if (!ownsServices()) return redirect(PATHS.HOME)
   const project: NextProject =
-    source.kind === 'cloud'
+    source.type === 'cloud'
       ? {
           ...loadedProject,
-          storage: { type: 'cloud', projectId: source.id },
+          storage: { type: 'cloud', projectId: source.projectId },
           metadata: {
             ...loadedProject.metadata,
             readWriteAccess:
               loadedProject.metadata.readWriteAccess &&
-              !source.cloud.isReadOnlyProject(source.id),
+              !source.cloud.isReadOnlyProject(source.projectId),
             title:
-              source.cloud.projects.peek().find((item) => item.id === source.id)
-                ?.title || loadedProject.metadata.title,
+              source.cloud.projects
+                .peek()
+                .find((item) => item.id === source.projectId)?.title ||
+              loadedProject.metadata.title,
           },
         }
       : loadedProject
@@ -167,7 +177,7 @@ async function loadProjectSession(
   request.signal.throwIfAborted()
   if (!ownsServices()) return redirect(PATHS.HOME)
   const session = batch(() => {
-    if (source.kind === 'cloud') app.closeProject()
+    if (source.type === 'cloud') app.closeProject()
     const projectSession = projects.openProject(project)
     return prepared.applyToSession(projectSession.signal) ?? projectSession
   })
@@ -203,14 +213,10 @@ export const redirectFileBookmark =
       (child && /^onboarding\/desktop(?:\/[a-z-]+)?$/.test(child))
         ? '/' + child
         : ''
-    const mount = fsZds.resolve('/__zoo_cloud__')
-    const mounted = getRelativePathIfContained(mount, target)
+    const mounted = mountedCloudPath(fsZds, target)
     let route: string
     if (mounted !== undefined || !/^(?:[a-z]:)?[\\/]/i.test(target)) {
-      const [id, ...file] =
-        mounted !== undefined
-          ? mounted.split(fsZds.sep)
-          : [target.replace(/^cloud:/, '')]
+      const id = mounted?.projectId ?? target.replace(/^cloud:/, '')
       if (
         !id ||
         id === '.' ||
@@ -219,8 +225,8 @@ export const redirectFileBookmark =
         params.id?.startsWith('local:')
       )
         return redirect(PATHS.HOME)
-      route = PATHS.PROJECT + '/' + encodeURIComponent(id)
-      if (file.length) query.set('file', webSafeJoin(file))
+      route = projectRoute({ type: 'cloud', projectId: id })
+      if (mounted?.file) query.set('file', mounted.file)
     } else {
       const library = await getProjectLibraryOwnership(
         app.settings.get().app.libraries.current,
@@ -229,7 +235,7 @@ export const redirectFileBookmark =
       const { projectPath, currentFilePath } = parseProjectRoute({}, target, {
         candidateProjectDirectories: library ? [library.libraryPath] : [],
       })
-      route = PATHS.LOCAL + '/' + encodeURIComponent(projectPath)
+      route = projectRoute({ type: 'local', path: projectPath })
       if (currentFilePath)
         query.set('file', fsZds.relative(projectPath, currentFilePath))
     }
