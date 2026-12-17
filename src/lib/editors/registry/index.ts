@@ -1,3 +1,5 @@
+import { projectHistoryObservation } from '@src/lib/projectSession/next/history'
+import { inputs } from '@src/registry/inputs'
 import { matchesEditor } from '@src/lib/editors/matching'
 import { ReadOnlyIndicator } from '@src/lib/editors/ReadOnlyIndicator'
 import type { EditorView as NativeEditorView } from '@codemirror/view'
@@ -11,14 +13,13 @@ import { CodeMirrorView } from '@src/lib/editors/CodeMirrorView'
 import { watchEditorCapabilities } from '@src/lib/editors/capabilities'
 import { createEditorClassification } from '@src/lib/editors/classification'
 import { createCodeSurface } from '@src/lib/editors/codeSurface'
-import {
-  createOpenEditorCommand,
-  NEW_EDITOR_COMMAND,
-} from '@src/lib/editors/commands'
 import { createEditorContextBoundary } from '@src/lib/editors/contextBoundary'
 import { defaultEditorExtensions } from '@src/lib/editors/defaults'
 import { createEditorDocument } from '@src/lib/editors/document'
-import { createEditorHistory } from '@src/lib/editors/history'
+import {
+  createEditorHistory,
+  type HistoryCommand,
+} from '@src/lib/editors/history'
 import { createEditorCleanup } from '@src/lib/editors/lifecycle'
 import { createEditorModes } from '@src/lib/editors/modes'
 import {
@@ -33,14 +34,12 @@ import {
   editorTabIndicatorsFacet,
 } from '@src/lib/editors/registry/contract'
 import { defineEditorView } from '@src/lib/editors/views'
-import { observations as nextProjectSessionObservations } from '@src/lib/projectSession/next/contract'
+import {
+  observations as nextProjectSessionObservations,
+  type OpenProjectSession,
+} from '@src/lib/projectSession/next/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { isErr } from '@src/lib/trap'
-import {
-  GLOBAL_COMMAND_SCOPES,
-  provideCommand,
-} from '@src/registry/contracts/commands'
-import { observations as fileOperationsObservations } from '@src/registry/contracts/fileOperations'
 import { keymapEventOwnersFacet } from '@src/registry/contracts/keymap'
 import {
   factory as defineFactory,
@@ -53,7 +52,8 @@ import { createElement } from 'react'
 
 /** All resources for an editor share one owner, including while contributed code initializes it. */
 interface EditorRecord {
-  projectLifetime: AbortSignal | undefined
+  historyCommand: HistoryCommand | undefined
+  opening: OpenProjectSession | undefined
   editor: Editor
   language: ReturnType<typeof createEditorClassification>
   source: Signal<string | undefined>
@@ -65,13 +65,13 @@ const extension: Factory = defineFactory({
   dependencies: {
     editors: editorsObservations,
     nextProjectSession: nextProjectSessionObservations,
-    fileOperations: fileOperationsObservations,
+    history: inputs({ projectHistoryObservation }),
   },
   key: 'editors',
   create: ({
     editors: editorsInputs,
     nextProjectSession: nextProjectSessionInputs,
-    fileOperations: fileOperationsInputs,
+    history: historyInputs,
   }) => {
     const editors = signal<readonly Editor[]>([])
     const records = new Map<symbol, EditorRecord>()
@@ -114,9 +114,20 @@ const extension: Factory = defineFactory({
       record.dispose()
     }
     let disposed = false
-    const viewToReveal = signal<{ id: symbol } | undefined>(undefined)
+    const viewToReveal = signal<{ id: symbol; modeId?: string } | undefined>(
+      undefined
+    )
+    const dockedHosts = signal(0)
     const service: EditorsService = {
+      docked: computed(() => dockedHosts.value > 0),
+      attachDockedHost: () => {
+        dockedHosts.value += 1
+        return () => {
+          dockedHosts.value -= 1
+        }
+      },
       editors,
+      openingFor: (editor) => records.get(editor.id)?.opening,
       views: presentations,
       viewsForProject: (
         opening = nextProjectSessionInputs.projectSessionService.current.value
@@ -124,13 +135,17 @@ const extension: Factory = defineFactory({
       ) =>
         opening && !opening.signal.aborted
           ? presentations.value.filter(
-              (view) =>
-                records.get(view.editor.id)?.projectLifetime === opening.signal
+              (view) => service.openingFor(view.editor) === opening
             )
           : [],
       viewToReveal,
-      revealView: (id) => {
-        if (presentationRecords.has(id)) viewToReveal.value = { id }
+      revealView: (id, modeId) => {
+        if (presentationRecords.has(id)) viewToReveal.value = { id, modeId }
+      },
+      consumeModeReveal: (request) => {
+        if (viewToReveal.peek() !== request) return false
+        viewToReveal.value = { id: request.id }
+        return true
       },
       createView: (editor, modeId) => {
         const blocked = contextBoundary.checkCanManageEditors()
@@ -180,12 +195,30 @@ const extension: Factory = defineFactory({
         if (blocked) return blocked
         if (disposed) return new Error('The editors service is closed')
         // A later project selection must not adopt resources being constructed for this opening.
-        const lifetime =
+        const opening =
           nextProjectSessionInputs.projectSessionService.current.value?.currentSession.peek()
-            ?.signal
+        const projectHistory =
+          opening &&
+          historyInputs.projectHistoryObservation.current.value?.forSession(
+            opening
+          )
+        const lifetime = opening?.signal
         const resources = createEditorCleanup()
         const source = signal(src)
-        const backing = createEditorDocument(contents, () => !readOnly.peek())
+        const backing: ReturnType<typeof createEditorDocument> =
+          createEditorDocument(
+            contents,
+            () => !readOnly.peek(),
+            projectHistory && {
+              isolate: () => projectHistory.shouldIsolate(backing.document),
+              record: (discarded) =>
+                projectHistory.record(backing.document, discarded),
+              replayed: (direction) =>
+                projectHistory.replayed(direction, backing.document),
+            }
+          )
+        if (projectHistory)
+          resources.onDispose(() => projectHistory.forget(backing.document))
         resources.onDispose(backing.dispose)
         const text = backing.document.contents
         const language = createEditorClassification(source, text, languages)
@@ -214,7 +247,8 @@ const extension: Factory = defineFactory({
         try {
           // Register before contributed code runs, so project shutdown can release partial initialization.
           records.set(editor.id, {
-            projectLifetime: lifetime,
+            historyCommand: projectHistory?.run,
+            opening,
             editor,
             source,
             language,
@@ -268,6 +302,11 @@ const extension: Factory = defineFactory({
       // A departing React panel may render once more after its editor has closed.
       viewState: (instance) =>
         presentationRecords.get(instance.id)?.modes.state ?? closedViewState,
+      bindMode: (instance, modeId) =>
+        presentationRecords.get(instance.id)?.modes.bindMode(modeId),
+      observeBinding: (instance, modeId) =>
+        presentationRecords.get(instance.id)?.modes.observeBinding(modeId) ??
+        signal(undefined),
       setView: (id, viewId) => {
         const blocked = contextBoundary.checkCanManageEditors()
         if (blocked) return blocked
@@ -279,20 +318,32 @@ const extension: Factory = defineFactory({
         closeEditor(id)
       },
     }
-    const history = createEditorHistory(presentations)
+    const history = createEditorHistory(presentations, (editor) => {
+      // Focused commands belong to the opening captured when the editor was created.
+      if (editor) return records.get(editor.id)?.historyCommand
+      const opening = nextProjectSessionInputs.projectSessionService.current
+        .peek()
+        ?.currentSession.peek()
+      return (
+        opening &&
+        historyInputs.projectHistoryObservation.current
+          .peek()
+          ?.forSession(opening).run
+      )
+    })
     const _editorViewsContribution: InputOf<typeof editorViewsFacet> =
       defineEditorView((host) => {
-        const view = createCodeSurface(host, codeExtensions, (callback) =>
+        const surface = createCodeSurface(host, codeExtensions, (callback) =>
           contextBoundary.run(callback)
         )
         const signal = host.instance.codeView as Signal<
           NativeEditorView | undefined
         >
-        signal.value = view
+        signal.value = surface.view
         host.onDispose(() => {
           signal.value = undefined
         })
-        return view
+        return surface
       })({
         id: 'editors.code',
         label: 'Code',
@@ -300,7 +351,7 @@ const extension: Factory = defineFactory({
         priority: -100,
         Component: ({ context, active }) =>
           createElement(CodeMirrorView, {
-            view: context,
+            ...context,
             active,
           }),
       })
@@ -316,7 +367,7 @@ const extension: Factory = defineFactory({
     > = {
       id: 'editors.defaults',
       matches: '*',
-      extensions: defaultEditorExtensions,
+      extensions: (host) => defaultEditorExtensions(host, history.run),
     } satisfies InputOf<typeof codeEditorsExtensionFacet>
     return {
       items: [
@@ -332,31 +383,6 @@ const extension: Factory = defineFactory({
         contribute(
           codeEditorsExtensionFacet,
           () => _codeEditorsExtensionContribution
-        ),
-        provideCommand({
-          ...NEW_EDITOR_COMMAND,
-          displayName: 'New editor',
-          description: 'Create an empty, unsaved buffer.',
-          scopes: GLOBAL_COMMAND_SCOPES,
-          icon: 'code',
-          needsReview: false,
-          onSubmit: () => {
-            const editor = service.createEditor()
-            if (isErr(editor)) return editor
-            const view = service.createView(editor)
-            if (isErr(view)) {
-              service.closeEditor(editor.id)
-              return view
-            }
-            return editor
-          },
-        }),
-        provideCommand(
-          createOpenEditorCommand(
-            service,
-            () => nextProjectSessionInputs.projectSessionService.current.value,
-            () => fileOperationsInputs.fileOperationsService.required()
-          )
         ),
         provide(editorsService, service),
       ],

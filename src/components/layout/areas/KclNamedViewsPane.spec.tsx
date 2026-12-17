@@ -15,7 +15,7 @@ import { useSingletons } from '@src/lib/boot'
 import {
   activeViewSignal,
   resetNamedViewSession,
-} from '@src/lib/kclNamedViewActivation'
+} from '@src/lib/kcl/namedViews/legacyActivation'
 import { namedViewsPaneConfig } from '@src/lib/layout/configs/default'
 import { initialiseWasmNode } from '@src/lang/wasmUtilsNode'
 import { getKclDefaultViewName } from '@src/lib/wasm_lib_wrapper'

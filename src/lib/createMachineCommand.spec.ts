@@ -5,7 +5,7 @@ import type { StateMachineCommandSetConfig } from '@src/lib/commandTypes'
 import { createMachineCommand } from '@src/lib/createMachineCommand'
 import {
   GLOBAL_COMMAND_SCOPES,
-  MODE_SKETCHING_COMMAND_SCOPE,
+  MODE_SKETCH_SOLVE_COMMAND_SCOPE,
 } from '@src/registry/contracts/commands'
 
 const testMachine = createMachine({
@@ -49,7 +49,7 @@ const commandBarConfig = {
     {
       displayName: 'Available child',
       description: 'Available child command',
-      scopes: [MODE_SKETCHING_COMMAND_SCOPE],
+      scopes: [MODE_SKETCH_SOLVE_COMMAND_SCOPE],
     },
   ],
   WithArguments: {
@@ -250,7 +250,7 @@ describe('createMachineCommand', () => {
       expect.objectContaining({
         name: 'ManyCommands',
         displayName: 'Available child',
-        scopes: [MODE_SKETCHING_COMMAND_SCOPE],
+        scopes: [MODE_SKETCH_SOLVE_COMMAND_SCOPE],
       }),
     ])
   })

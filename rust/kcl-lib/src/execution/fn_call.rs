@@ -763,15 +763,21 @@ fn update_memory_for_tags_of_geometry(result: &mut KclValue, exec_state: &mut Ex
                 .filter(|surface| surface.get_tag().is_some())
                 .cloned()
                 .collect();
-            // Capture all snapshots before updating tags so they refer to the same original solid.
-            let solid_copies: Vec<Box<Solid>> = surfaces.iter().map(|_| value.clone()).collect();
+            // Tags can refer to earlier solids. Strip that history once before making
+            // a snapshot for each tagged surface, or a union can copy it hundreds of times.
+            let solid_copies = if surfaces.is_empty() {
+                Vec::new()
+            } else {
+                let mut snapshot = value.clone();
+                clear_tags_from_solid_copy(&mut snapshot);
+                vec![snapshot; surfaces.len()]
+            };
             // Get the tag container. We expect it to always succeed because we already checked
             // for a tag container above.
             let Some(sketch) = value.sketch_mut() else {
                 return Ok(());
             };
-            for (v, mut solid_copy) in surfaces.iter().zip(solid_copies) {
-                clear_tags_from_solid_copy(&mut solid_copy);
+            for (v, solid_copy) in surfaces.iter().zip(solid_copies) {
                 if let Some(tag) = v.get_tag() {
                     // Get the past tag and update it.
                     let mut is_part_of_sketch = false;

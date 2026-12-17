@@ -1,9 +1,11 @@
-import { applyProjectFileMutation } from '@src/lib/projectSession/next/fileTree'
+import {
+  applyProjectFileMutation,
+  listProjectFiles,
+} from '@src/lib/projectSession/next/fileTree'
 import { isErr } from '@src/lib/trap'
 import { batch, computed, signal, type Signal } from '@preact/signals-core'
 import fsZds from '@src/lib/fs-zds'
 import type { Project } from '@src/lib/projectSession/next/types'
-import type { FileEntry } from '@src/lib/project'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import type {
   OpenProjectSession,
@@ -89,17 +91,8 @@ export function createProjectSessionService(
   return {
     currentSession,
     currentProject,
-    listFiles: () => {
-      const files: FileEntry[] = []
-      const visit = (entries: readonly FileEntry[]) => {
-        for (const entry of entries) {
-          if (entry.children === null) files.push(entry)
-          else visit(entry.children)
-        }
-      }
-      visit(currentProject.value?.contents.children ?? [])
-      return files
-    },
+    listFiles: () =>
+      listProjectFiles(currentProject.value?.contents.children ?? []),
     openProject: (project) => {
       const previous = lifetime
       const nextLifetime = new AbortController()

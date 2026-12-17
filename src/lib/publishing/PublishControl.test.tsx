@@ -45,9 +45,11 @@ const details: CurrentProjectPublicationDetails = {
 function props(workflow: PublicationWorkflow): PublishControlProps {
   return {
     workflow,
+    draftKey: 'bracket',
     disabled: false,
+    token: 'test-token',
+    username: 'zoonaut',
     isCheckingUser: false,
-    publishRequiresUsername: false,
     willCloneProjectToCloud: false,
     accountUrl: '/account',
     projectStatus: null,

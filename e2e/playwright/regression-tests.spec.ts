@@ -1,7 +1,5 @@
 import { TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR } from '@e2e/playwright/storageStates'
-import type { TestColor } from '@e2e/playwright/lib/imageAssertions'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
-import { TEST_COLORS } from '@e2e/playwright/lib/imageAssertions'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import fs from 'fs'
@@ -61,69 +59,40 @@ test.describe('Regression tests', { tag: '@web' }, () => {
   test(
     'window resize updates should reconfigure the stream',
     { tag: ['@skipLocalEngine', '@streamRenderer'] },
-    async ({ scene, page, homePage, toolbar, editor }) => {
+    async ({ scene, page, homePage }) => {
       await page.setBodyDimensions({ width: 500, height: 500 })
-
       await homePage.goToModelingScene()
-      await toolbar.openPane(DefaultLayoutPaneID.Code)
-      await editor.replaceCode(
-        '',
-        `@settings(defaultLengthUnit = mm)
-sketch002 = startSketchOn(XY)
-profile002 = startProfile(sketch002, at = [72.24, -52.05])
-  |> angledLine(angle = 0, length = 181.26, tag = $rectangleSegmentA001)
-  |> angledLine(angle = segAng(rectangleSegmentA001) - 90, length = 21.54)
-  |> angledLine(angle = segAng(rectangleSegmentA001), length = -segLen(rectangleSegmentA001))
-  |> line(endAbsolute = [profileStartX(%), profileStartY(%)])
-  |> close()
-extrude002 = extrude(profile002, length = 150)`
-      )
-      await page.evaluate(() => {
-        window.app.settings.actor.send({
-          type: 'set.app.theme',
-          data: { level: 'user', value: 'dark' },
-        })
-      })
-      await toolbar.closePane(DefaultLayoutPaneID.Code)
-
-      await scene.connectionEstablished()
       await scene.settled()
 
-      // expect pixel color to be background color
-      const offModelBefore = await scene.convertPagePositionToStream(
-        0.1,
-        0.9,
-        'ratio'
-      )
-      const onModelBefore = await scene.convertPagePositionToStream(
-        0.5,
-        0.5,
-        'ratio'
-      )
+      // The video element stretches with CSS immediately. Its intrinsic dimensions
+      // only change once the browser receives frames from the resized stream.
+      const video = scene.streamWrapper.locator('video')
+      const expectStreamToFit = async () => {
+        const { width, height } = await scene.streamWrapper.evaluate(
+          (wrapper) => ({
+            width: wrapper.clientWidth,
+            height: wrapper.clientHeight,
+          })
+        )
+        await expect
+          .poll(() =>
+            video.evaluate(
+              (element: HTMLVideoElement) =>
+                element.videoWidth / element.videoHeight
+            )
+          )
+          .toBeCloseTo(width / height, 1)
+        return width
+      }
 
-      const streamBackground: TestColor[] = [
-        TEST_COLORS.DARK_MODE_BKGD,
-        [250, 250, 250],
-      ]
-      await scene.expectPixelColor(streamBackground, offModelBefore, 15)
-      await scene.expectPixelColorNotToBe(streamBackground, onModelBefore, 15)
-
+      const initialWidth = await expectStreamToFit()
       await page.setBodyDimensions({ width: 1000, height: 500 })
-      await scene.settled()
-
-      const offModelAfter = await scene.convertPagePositionToStream(
-        0.9,
-        0.5,
-        'ratio'
-      )
-      const onModelAfter = await scene.convertPagePositionToStream(
-        0.5,
-        0.5,
-        'ratio'
-      )
-
-      await scene.expectPixelColor(streamBackground, offModelAfter, 15)
-      await scene.expectPixelColorNotToBe(streamBackground, onModelAfter, 15)
+      await expect
+        .poll(() =>
+          scene.streamWrapper.evaluate((wrapper) => wrapper.clientWidth)
+        )
+        .toBeGreaterThan(initialWidth)
+      await expectStreamToFit()
     }
   )
 

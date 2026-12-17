@@ -1,7 +1,7 @@
 import { Popover } from '@headlessui/react'
 import type { EntityType } from '@kittycad/lib'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { defaultStatusBarItemClassNames } from '@src/components/StatusBar/StatusBar'
+import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
 import Tooltip from '@src/components/Tooltip'
 import { defaultSelectionFilter } from '@src/lib/selectionFilterUtils'
 

@@ -2742,6 +2742,7 @@ dependencies = [
  "kittycad-modeling-cmds",
  "lazy_static",
  "log",
+ "percent-encoding",
  "pretty_assertions",
  "ropey",
  "serde",

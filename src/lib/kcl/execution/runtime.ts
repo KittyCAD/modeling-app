@@ -5,7 +5,12 @@ import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { Program } from '@src/lang/wasm'
-import { KCLError } from '@src/lang/errors'
+import {
+  compilationIssuesToDiagnostics,
+  kclErrorsToDiagnostics,
+  KCLError,
+  KclParseFailure,
+} from '@src/lang/errors'
 import {
   executionDiagnosticMessages,
   executionWarningMessages,
@@ -25,7 +30,10 @@ import {
 } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import fsZds from '@src/lib/fs-zds'
-import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
+import {
+  type KclSourceSnapshot,
+  publishedSources,
+} from '@src/lib/kcl/execution/sources'
 import {
   type SceneExecutionDoneDetail,
   SceneExecutionEvents,
@@ -161,11 +169,20 @@ export async function createKclRuntime(
         return yield* Effect.fail(
           new Error('The KCL entrypoint is missing from its snapshot')
         )
-      const ast = parse(new TextDecoder().decode(source), wasm)
+      const code = new TextDecoder().decode(source)
+      const ast = parse(code, wasm)
+      if (ast instanceof KCLError) {
+        if (!disposed) logs.value = executionDiagnosticMessages([ast])
+        return yield* Effect.fail(
+          new KclParseFailure(kclErrorsToDiagnostics([ast], code))
+        )
+      }
       if (isErr(ast)) return yield* Effect.fail(ast)
       if (!resultIsOk(ast)) {
         if (!disposed) logs.value = executionDiagnosticMessages(ast.errors)
-        return yield* Effect.fail(new Error('Fix KCL syntax before executing'))
+        return yield* Effect.fail(
+          new KclParseFailure(compilationIssuesToDiagnostics(ast.errors, code))
+        )
       }
       const annotation = getSettingsAnnotation(ast.program, wasm)
       if (disposed) return yield* Effect.fail(new Error('The KCL scene closed'))
@@ -195,12 +212,7 @@ export async function createKclRuntime(
         logs.value = executionWarningMessages(result.issues)
         failed.value = false
       })
-      sources.value = {
-        src: snapshot.src,
-        files: new Map(
-          [...files].map(([path, bytes]) => [path, bytes.slice()])
-        ),
-      }
+      sources.value = publishedSources(snapshot, files)
       return result
     }).pipe(
       // Native error output can contain newly created planes/artifacts. Preserve

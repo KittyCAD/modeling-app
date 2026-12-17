@@ -41,12 +41,10 @@ export function VariablesTree({
   variables,
   wasm,
   theme,
-  inSketch = false,
 }: {
   variables: VariableMap
   wasm: ModuleType
   theme: ResolvedTheme
-  inSketch?: boolean
 }) {
   const memory = processMemory(variables, wasm)
   return (
@@ -68,12 +66,6 @@ export function VariablesTree({
           />
         </div>
       </div>
-      {inSketch && (
-        <div
-          className="absolute inset-0 bg-2/80 cursor-not-allowed"
-          title="Variables won't update in sketch mode"
-        />
-      )}
     </div>
   )
 }

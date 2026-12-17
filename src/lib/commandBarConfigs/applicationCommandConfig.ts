@@ -3,7 +3,10 @@ import { createAddFileToProjectCommand } from '@src/lib/projectSession/addFileTo
 import { getFileRoute } from '@src/lib/paths'
 import { selectCommand } from '@src/lib/commandUtils'
 import { createProjectLibraryArgument } from '@src/lib/homeProjects/commands'
-import env from '@src/env'
+import env, {
+  getBrowserApiOverrideDomain,
+  getApiSubdomainOverride,
+} from '@src/env'
 import type { App } from '@src/lib/app'
 import type { Command } from '@src/lib/commandTypes'
 import {
@@ -13,6 +16,7 @@ import {
 } from '@src/lib/constants'
 import {
   isPathNotFoundError,
+  applyApiSubdomainOverride,
   writeEnvironmentConfigurationKittycadWebSocketUrl,
   writeEnvironmentConfigurationZookeeperWebSocketUrl,
   writeEnvironmentFile,
@@ -429,6 +433,30 @@ export function createApplicationCommands({
     },
   }
 
+  const overrideApiCommand: Command = {
+    scopes: GLOBAL_COMMAND_SCOPES,
+    name: 'override-api',
+    displayName: 'Override API',
+    description: 'Route API requests to a custom API subdomain',
+    icon: 'gear',
+    groupId: 'application',
+    needsReview: false,
+    onSubmit: (data) =>
+      applyApiSubdomainOverride(app.fileOperations, data?.subdomain ?? ''),
+    args: {
+      subdomain: {
+        inputType: 'text',
+        allowEmpty: true,
+        hideInputLabel: true,
+        required: true,
+        displayName: 'API hostname or subdomain',
+        description:
+          'Use a hostname or a subdomain like api-pr-1234. Leave blank for the default API.',
+        defaultValue: getApiSubdomainOverride,
+      },
+    },
+  }
+
   const overrideZookeeperCommand: Command = {
     scopes: GLOBAL_COMMAND_SCOPES,
     name: 'override-zookeeper',
@@ -582,6 +610,9 @@ export function createApplicationCommands({
     setLayoutCommand,
     createASample,
     switchEnvironmentsCommand,
+    ...(isDesktop() || getBrowserApiOverrideDomain()
+      ? [overrideApiCommand]
+      : []),
     overrideEngineCommand,
     overrideZookeeperCommand,
   ]
