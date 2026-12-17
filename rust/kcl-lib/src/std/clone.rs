@@ -241,6 +241,7 @@ pub(super) async fn fix_tags_and_references(
                 Some(&entity_id_map.clone()),
                 body_type,
                 BeingExtruded::Sketch,
+                false,
             )
             .await?;
 

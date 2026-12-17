@@ -308,9 +308,16 @@ async fn inner_sweep(
     for sketch in &sketches {
         let sweep_cmd_id = exec_state.next_uuid();
         let sketch_or_face_id = sketch.id_to_extrude(exec_state, &args, false).await?;
+        let profile_edge = match sketch.as_sketch() {
+            Some(profile) if !sectional.unwrap_or(false) => {
+                super::extrude::report_profile_edge(&profile, exec_state, &args, body_type).await
+            }
+            _ => None,
+        };
         let cmd = ModelingCmd::from(
             mcmd::Sweep::builder()
                 .target(sketch_or_face_id.into())
+                .maybe_report_profile_edge(profile_edge)
                 .trajectory(trajectory)
                 .sectional(sectional.unwrap_or(false))
                 .tolerance(LengthUnit(
@@ -354,7 +361,7 @@ async fn inner_sweep(
             let cmds = post_extr_sketch.build_sketch_mode_cmds(
                 exec_state,
                 ModelingCmdReq {
-                    report_changes: false,
+                    report_changes: profile_edge.is_some(),
                     cmd_id: sweep_cmd_id.into(),
                     cmd,
                 },
@@ -377,6 +384,7 @@ async fn inner_sweep(
                 None,
                 body_type,
                 being_extruded,
+                profile_edge.is_some(),
             )
             .await?;
             if !sectional.unwrap_or(false) {

@@ -560,7 +560,7 @@ impl EngineManager {
         self.stats().commands_batched.fetch_add(1, Relaxed);
 
         // Flush the batch queue.
-        self.run_batch(batch_context, requests, source_range).await
+        self.run_batch(batch_context, requests, source_range, None).await
     }
 
     #[cfg(all(test, not(target_arch = "wasm32")))]
@@ -618,6 +618,7 @@ impl EngineManager {
         batch_context: &EngineBatchContext,
         orig_requests: Vec<(WebSocketRequest, SourceRange)>,
         source_range: SourceRange,
+        response_id: Option<kcmc::id::ModelingCmdId>,
     ) -> Result<OkWebSocketResponseData, crate::errors::KclError> {
         self.validate_session(batch_context, source_range)?;
         // Return early if we have no commands to send.
@@ -680,7 +681,7 @@ impl EngineManager {
                 responses: _,
             }) => {
                 // Get the last command ID.
-                let last_id = requests.last().unwrap().cmd_id;
+                let response_id = response_id.unwrap_or_else(|| requests.last().unwrap().cmd_id);
                 let ws_resp = self
                     .inner_send_modeling_cmd(
                         batch_context,
@@ -694,7 +695,7 @@ impl EngineManager {
 
                 // If we have a batch response, we want to return the specific id we care about.
                 if let OkWebSocketResponseData::ModelingBatch { responses } = response {
-                    self.parse_batch_responses(last_id.into(), id_to_source_range, id_to_command, responses)
+                    self.parse_batch_responses(response_id.into(), id_to_source_range, id_to_command, responses)
                 } else {
                     // We should never get here.
                     Err(KclError::new_engine(KclErrorDetails::new(
@@ -753,7 +754,18 @@ impl EngineManager {
             batch_context.take_batch().await
         };
 
-        self.run_batch(batch_context, all_requests, source_range).await
+        self.run_batch(batch_context, all_requests, source_range, None).await
+    }
+
+    pub(crate) async fn flush_batch_for_command(
+        &self,
+        batch_context: &EngineBatchContext,
+        source_range: SourceRange,
+        id: kcmc::id::ModelingCmdId,
+    ) -> Result<OkWebSocketResponseData, KclError> {
+        self.validate_session(batch_context, source_range)?;
+        let requests = batch_context.take_batch().await;
+        self.run_batch(batch_context, requests, source_range, Some(id)).await
     }
 
     async fn make_default_plane(
@@ -1319,6 +1331,7 @@ mod tests {
     #[tokio::test]
     async fn mixed_batch_preserves_topology_report_by_command_id() {
         let report = ChangeReport {
+            extrusion: None,
             changes: vec![],
             face_owner_moves: vec![],
             visibility_changes: vec![],

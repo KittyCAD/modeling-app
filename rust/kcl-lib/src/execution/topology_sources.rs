@@ -592,6 +592,7 @@ second = makeBody(5mm)
         tool_sources.record(id(102), tool_wall);
         let cut = ChangeReport {
             visibility_changes: vec![],
+            extrusion: None,
             changes: vec![
                 TopologyChange::Split {
                     input: face(base, id(100)),
@@ -618,6 +619,7 @@ second = makeBody(5mm)
 
         let split_again = ChangeReport {
             visibility_changes: vec![],
+            extrusion: None,
             changes: vec![TopologyChange::Split {
                 input: face(first_result, id(103)),
                 outputs: vec![face(second_result, id(104)), face(right, id(105))],
@@ -640,6 +642,7 @@ second = makeBody(5mm)
 
         let empty = ChangeReport {
             visibility_changes: vec![],
+            extrusion: None,
             changes: vec![],
             face_owner_moves: vec![],
         };
@@ -675,6 +678,7 @@ second = makeBody(5mm)
         output.value_id = Uuid::new_v4();
         let report = ChangeReport {
             visibility_changes: vec![],
+            extrusion: None,
             changes: vec![TopologyChange::Modified {
                 input: face(second.id, cap),
                 output: face(output.id, cap_replacement),

@@ -194,31 +194,41 @@ async fn inner_revolve(
             .map(|t| t.unwrap_to_mm())
             .unwrap_or(DEFAULT_TOLERANCE_MM);
 
+        let profile_edge = if matches!(axis, Axis2dOrEdgeReference::Axis { .. }) {
+            super::extrude::report_profile_edge(sketch, exec_state, &args, body_type).await
+        } else {
+            None
+        };
         let direction = match &axis {
             Axis2dOrEdgeReference::Axis { direction, origin } => {
                 exec_state
-                    .batch_modeling_cmd(
+                    .batch_modeling_cmds(
                         ModelingCmdMeta::from_args_id(exec_state, &args, new_solid_id),
-                        ModelingCmd::from(
-                            mcmd::Revolve::builder()
-                                .angle(angle)
-                                .target(sketch.id.into())
-                                .axis(Point3d {
-                                    x: direction[0].unwrap_to_mm(),
-                                    y: direction[1].unwrap_to_mm(),
-                                    z: 0.0,
-                                })
-                                .origin(Point3d {
-                                    x: LengthUnit(origin[0].unwrap_to_mm()),
-                                    y: LengthUnit(origin[1].unwrap_to_mm()),
-                                    z: LengthUnit(0.0),
-                                })
-                                .tolerance(LengthUnit(tolerance))
-                                .axis_is_2d(true)
-                                .opposite(opposite.clone())
-                                .body_type(body_type)
-                                .build(),
-                        ),
+                        &[kcmc::websocket::ModelingCmdReq {
+                            cmd_id: new_solid_id.into(),
+                            report_changes: profile_edge.is_some(),
+                            cmd: ModelingCmd::from(
+                                mcmd::Revolve::builder()
+                                    .maybe_report_profile_edge(profile_edge)
+                                    .angle(angle)
+                                    .target(sketch.id.into())
+                                    .axis(Point3d {
+                                        x: direction[0].unwrap_to_mm(),
+                                        y: direction[1].unwrap_to_mm(),
+                                        z: 0.0,
+                                    })
+                                    .origin(Point3d {
+                                        x: LengthUnit(origin[0].unwrap_to_mm()),
+                                        y: LengthUnit(origin[1].unwrap_to_mm()),
+                                        z: LengthUnit(0.0),
+                                    })
+                                    .tolerance(LengthUnit(tolerance))
+                                    .axis_is_2d(true)
+                                    .opposite(opposite.clone())
+                                    .body_type(body_type)
+                                    .build(),
+                            ),
+                        }],
                     )
                     .await?;
                 glm::DVec2::new(direction[0].unwrap_to_mm(), direction[1].unwrap_to_mm())
@@ -310,6 +320,7 @@ async fn inner_revolve(
             None,
             body_type,
             crate::std::extrude::BeingExtruded::Sketch,
+            profile_edge.is_some(),
         )
         .await?;
         exec_state.record_swept_topology(&solid, SweepKind::Revolve, args.source_range);

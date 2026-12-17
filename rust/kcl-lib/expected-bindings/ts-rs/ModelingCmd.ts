@@ -1897,6 +1897,10 @@ label?: string | null, };
  */
 export type Extrude = { 
 /**
+ * Optional source-profile edge used to resolve wall IDs when requesting a change report.
+ */
+report_profile_edge?: string | null, 
+/**
  * Which sketch to extrude (legacy API).
  * Must be a closed 2D solid. If `target_reference` is provided, the reference takes precedence.
  */
@@ -3446,6 +3450,10 @@ object_ids: Array<string>, };
  */
 export type Revolve = { 
 /**
+ * Optional source-profile edge used to resolve wall IDs when requesting a change report.
+ */
+report_profile_edge?: string | null, 
+/**
  * Which sketch to revolve.
  * Must be a closed 2D solid.
  */
@@ -4538,6 +4546,10 @@ edges: Array<FractionOfEdge>, };
  * Extrude the object along a path.
  */
 export type Sweep = { 
+/**
+ * Optional source-profile edge used to resolve wall IDs when requesting a change report.
+ */
+report_profile_edge?: string | null, 
 /**
  * Which sketch to sweep.
  * Must be a closed 2D solid.

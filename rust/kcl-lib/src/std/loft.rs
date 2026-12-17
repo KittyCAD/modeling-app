@@ -237,6 +237,7 @@ async fn inner_loft(
         None,
         body_type,
         crate::std::extrude::BeingExtruded::Sketch,
+        false,
     )
     .await?;
     solid.tag_update_source_artifact_id = Some(source_artifact_id);
