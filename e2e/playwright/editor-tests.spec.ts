@@ -751,16 +751,29 @@ a1 = startSketchOn(offsetPlane(XY, offset = 10))
     await expect(page.getByText(searchText)).toBeVisible()
   })
   test.describe('Autocomplete works', () => {
-    test('with enter/click to accept the completion', async ({
-      page,
-      homePage,
-      editor,
-    }) => {
-      // const PUR = 400 / 37.5 //pixeltoUnitRatio
+    test.beforeEach(async ({ page, homePage, editor }) => {
       await page.setBodyDimensions({ width: 1200, height: 500 })
-
       await homePage.goToModelingScene()
 
+      // The editor can accept keystrokes before the language server binds.
+      // CodeMirror won't replay an earlier prefix when the source arrives.
+      await expect
+        .poll(
+          () =>
+            editor.codeContent.evaluate((element) => {
+              if (!(element instanceof HTMLElement)) return 0
+              const view = window.EditorView.findFromDOM(element)
+              return view?.state.languageDataAt('autocomplete', 0).length ?? 0
+            }),
+          { timeout: 30_000 }
+        )
+        .toBeGreaterThan(0)
+    })
+
+    test('with enter/click to accept the completion', async ({
+      page,
+      editor,
+    }) => {
       // tests clicking on an option, selection the first option
       // and arrowing down to an option
 
@@ -825,16 +838,7 @@ sketch001 = startSketchOn(XZ)
       await expect(page.locator('.cm-lint-marker-error')).toHaveCount(0)
     })
 
-    test('with tab to accept the completion', async ({
-      page,
-      homePage,
-      editor,
-    }) => {
-      // const PUR = 400 / 37.5 //pixeltoUnitRatio
-      await page.setBodyDimensions({ width: 1200, height: 500 })
-
-      await homePage.goToModelingScene()
-
+    test('with tab to accept the completion', async ({ page, editor }) => {
       // this test might be brittle as we add and remove functions
       // but should also be easy to update.
       // tests clicking on an option, selection the first option
