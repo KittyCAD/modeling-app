@@ -93,11 +93,10 @@ export function Manufacturing() {
               className="w-10 text-2"
             />
             <h2 className="text-sm font-medium">Want to manufacture a part?</h2>
-            <PreviewButton
-              primary
-              label="Go to the Manufacturing Portal"
-              icon="arrowRight"
-            />
+            <div className="flex flex-wrap justify-center gap-3">
+              <PreviewButton primary label="Submit a New Job" icon="plus" />
+              <PreviewButton label="Manufacturing Portal" icon="arrowRight" />
+            </div>
           </div>
         ) : (
           <div

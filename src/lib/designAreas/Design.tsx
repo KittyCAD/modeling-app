@@ -7,6 +7,7 @@ import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
 import { useApp } from '@src/lib/boot'
 import { selectCommand } from '@src/lib/commandUtils'
 import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
+import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { useListSort } from '@src/lib/designAreas/ListSort'
 import {
   recentProjectHref,
@@ -124,10 +125,13 @@ function ProjectRow({ project }: { project: HomeProjectEntry }) {
 export default function Design() {
   useSignals()
   const { registry, commands } = useApp()
+  const [previewEmpty, setPreviewEmpty] = useState(false)
   const [query, setQuery] = useState<string | null>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   const search = query?.trim().toLocaleLowerCase()
-  const entries = registry.observe(homeProjectEntriesFacet).value
+  const entries = previewEmpty
+    ? []
+    : registry.observe(homeProjectEntriesFacet).value
   const {
     sorted: projects,
     list,
@@ -148,94 +152,111 @@ export default function Design() {
     toggle.current?.focus()
   }
   const loading =
+    !previewEmpty &&
     registry.observe(homeProjectLoadingLibraryIdsFacet).value.length > 0
+  const empty = !loading && entries.length === 0
+  const buttons = projectActions
+    .filter(([, , command]) => !empty || command.name !== 'Duplicate project')
+    .map(([label, icon, command]) => (
+      <ActionButton
+        Element="button"
+        key={label}
+        type="button"
+        aria-label={label}
+        title={label}
+        onClick={() => selectCommand(commands, command)}
+        variant={command.name === 'Create project' ? 'primary' : 'secondary'}
+        size={empty ? 'md' : 'sm'}
+        className="whitespace-nowrap"
+      >
+        <CustomIcon name={icon} aria-hidden="true" className="w-4 shrink-0" />
+        <span>{label}</span>
+      </ActionButton>
+    ))
   return (
     <section
       aria-label="Design"
       className={`${styles.body} bg-default text-default`}
     >
-      <div className={`${styles.content} ${styles.compact} ${styles.listArea}`}>
-        <div className={`${styles.heading} ${styles.toolbar}`}>
-          {controls}
-          {query !== null && (
-            <input
-              type="search"
-              autoFocus
-              aria-label="Search projects by name"
-              placeholder="Search projects…"
-              className="min-w-0 flex-1 rounded border b-4 bg-2 px-2 h-7 text-sm text-default"
-              value={query}
-              onChange={(event) => {
-                setQuery(event.target.value)
-                resetScroll()
-              }}
-              onKeyDown={(event) => {
-                if (event.key === 'Escape') {
-                  event.preventDefault()
-                  event.stopPropagation()
-                  closeSearch()
-                }
-              }}
-            />
-          )}
-          <ActionButton
-            Element="button"
-            type="button"
-            ref={toggle}
-            variant="secondary"
-            size="sm"
-            iconOnly
-            aria-expanded={query !== null}
-            aria-label={query === null ? 'Search projects' : 'Close search'}
-            onClick={() => (query === null ? setQuery('') : closeSearch())}
-          >
-            <CustomIcon
-              aria-hidden="true"
-              className="w-5"
-              name={query === null ? 'search' : 'close'}
-            />
-          </ActionButton>
-          <div className={styles.projectActions}>
-            {projectActions.map(([label, icon, command]) => (
-              <ActionButton
-                Element="button"
-                key={label}
-                type="button"
-                aria-label={label}
-                title={label}
-                onClick={() => selectCommand(commands, command)}
-                variant={
-                  command.name === 'Create project' ? 'primary' : 'secondary'
-                }
-                size="sm"
-                className="whitespace-nowrap"
-              >
-                <CustomIcon
-                  name={icon}
-                  aria-hidden="true"
-                  className="w-4 shrink-0"
-                />
-                <span>{label}</span>
-              </ActionButton>
-            ))}
-          </div>
+      <AreaMenu>
+        <ActionButton
+          Element="button"
+          type="button"
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            setQuery(null)
+            setPreviewEmpty(!previewEmpty)
+          }}
+        >
+          {previewEmpty ? 'Show projects' : 'Show empty state'}
+        </ActionButton>
+      </AreaMenu>
+      {empty ? (
+        <div className="flex min-h-full flex-col items-center justify-center gap-3 p-3 text-center">
+          <CustomIcon name="model" aria-hidden="true" className="w-10 text-2" />
+          <h2 className="text-sm font-medium">Start designing with CAD.</h2>
+          <div className="flex flex-wrap justify-center gap-3">{buttons}</div>
         </div>
-        {projects.length ? (
-          <ul ref={list} className="overflow-y-auto">
-            {projects.map((project) => (
-              <ProjectRow key={project.id} project={project} />
-            ))}
-          </ul>
-        ) : (
-          <p className="text-2" role="status">
-            {loading
-              ? 'Loading projects…'
-              : search
-                ? 'No matching projects'
-                : 'No projects'}
-          </p>
-        )}
-      </div>
+      ) : (
+        <div
+          className={`${styles.content} ${styles.compact} ${styles.listArea}`}
+        >
+          <div className={`${styles.heading} ${styles.toolbar}`}>
+            {controls}
+            {query !== null && (
+              <input
+                type="search"
+                autoFocus
+                aria-label="Search projects by name"
+                placeholder="Search projects…"
+                className="min-w-0 flex-1 rounded border b-4 bg-2 px-2 h-7 text-sm text-default"
+                value={query}
+                onChange={(event) => {
+                  setQuery(event.target.value)
+                  resetScroll()
+                }}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') {
+                    event.preventDefault()
+                    event.stopPropagation()
+                    closeSearch()
+                  }
+                }}
+              />
+            )}
+            <ActionButton
+              Element="button"
+              type="button"
+              ref={toggle}
+              variant="secondary"
+              size="sm"
+              iconOnly
+              aria-expanded={query !== null}
+              aria-label={query === null ? 'Search projects' : 'Close search'}
+              onClick={() => (query === null ? setQuery('') : closeSearch())}
+            >
+              <CustomIcon
+                aria-hidden="true"
+                className="w-5"
+                name={query === null ? 'search' : 'close'}
+              />
+            </ActionButton>
+            <div className={styles.projectActions}>{buttons}</div>
+          </div>
+          {projects.length ? (
+            <ul ref={list} className="overflow-y-auto">
+              {projects.map((project) => (
+                <ProjectRow key={project.id} project={project} />
+              ))}
+            </ul>
+          ) : (
+            <p className="text-2" role="status">
+              {loading ? 'Loading projects…' : 'No matching projects'}
+            </p>
+          )}
+        </div>
+      )}
     </section>
   )
 }
