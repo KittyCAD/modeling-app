@@ -20,7 +20,9 @@ export interface PersonalContributionAdapter {
       namespace: string
       manifest: PluginManifest
       invoke: PluginRuntime['invoke']
+      invokeData: PluginRuntime['invokeData']
       hasCallback: PluginRuntime['hasCallback']
+      granted: (permission: string) => boolean
       owner: PersonalContributionOwner
       contributions: readonly GuestContribution[]
     }
@@ -62,7 +64,10 @@ export function prepareContributions(
       namespace,
       manifest,
       invoke: runtime.invoke,
+      invokeData: runtime.invokeData,
       hasCallback: runtime.hasCallback,
+      granted: (permission) =>
+        manifest.permissions.includes(permission) && grants.has(permission),
       owner,
       contributions: runtime.contributions,
     })
