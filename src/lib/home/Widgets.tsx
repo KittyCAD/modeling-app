@@ -15,7 +15,10 @@ import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { PATHS } from '@src/lib/routePaths'
 import { reportRejection } from '@src/lib/trap'
-import { matchesWorkspace } from '@src/lib/workspaces/matching'
+import {
+  matchesWorkspace,
+  type WorkspaceCandidate,
+} from '@src/lib/workspaces/matching'
 import { workspaceDefinitionsFacet } from '@src/lib/workspaces/registry/contract'
 import {
   newWorkspaceTabHistory,
@@ -45,16 +48,25 @@ type Target =
   | { job: string }
   | { plugin: string }
 
+function destinationFor(
+  section: Section,
+  candidates: readonly WorkspaceCandidate[]
+) {
+  return destinations[section].find((id) =>
+    candidates.some(
+      (candidate) =>
+        candidate.workspace.id === id &&
+        matchesWorkspace(candidate, { tab: { scope: 'global' } })
+    )
+  )
+}
+
 function useOpenWorkspace(section: Section) {
   const { registry } = useApp()
   return (params?: Target) => {
-    const candidates = registry.get(workspaceDefinitionsFacet)
-    const workspace = destinations[section].find((id) =>
-      candidates.some(
-        (candidate) =>
-          candidate.workspace.id === id &&
-          matchesWorkspace(candidate, { tab: { scope: 'global' } })
-      )
+    const workspace = destinationFor(
+      section,
+      registry.get(workspaceDefinitionsFacet)
     )
     // An unknown workspace would silently fall back to the default workspace.
     if (!workspace) {
@@ -74,11 +86,21 @@ function useOpenWorkspace(section: Section) {
 }
 
 export function WelcomeArea() {
+  useSignals()
+  const { registry } = useApp()
+  const manufacture = destinationFor(
+    'Manufacture',
+    registry.observe(workspaceDefinitionsFacet).value
+  )
   return (
     <div className={styles.welcomeArea}>
       <div className={styles.widgetGrid}>
         <DesignWidget />
-        <ManufactureWidget />
+        {manufacture && (
+          <Widget section="Manufacture" icon="clipboardCheckmark">
+            <ManufactureWidget />
+          </Widget>
+        )}
         <ExtendWidget />
         <InterfaceWidget />
       </div>
@@ -127,22 +149,29 @@ function RecentWork({
   children,
   startLabel,
   start,
+  beforeActions,
+  startAction = (
+    <button type="button" className={styles.action} onClick={start}>
+      {startLabel}
+    </button>
+  ),
   browseLabel,
   browse,
 }: {
   children: ReactNode
   startLabel: string
   start: () => void
+  beforeActions?: ReactNode
+  startAction?: ReactNode
   browseLabel: string
   browse: () => void
 }) {
   return (
     <div className={styles.body}>
-      <div className={styles.list}>{children}</div>
+      {children && <div className={styles.list}>{children}</div>}
+      {beforeActions}
       <div className={styles.footer}>
-        <button type="button" className={styles.action} onClick={start}>
-          {startLabel}
-        </button>
+        {startAction}
         <button type="button" className={styles.action} onClick={browse}>
           {browseLabel}
         </button>
@@ -244,42 +273,48 @@ const tones = {
   complete: 'text-succeed-80 dark:text-succeed-30',
 }
 
-function ManufactureWidget() {
+export function ManufactureWidget({
+  children,
+  startAction,
+}: {
+  children?: ReactNode
+  startAction?: ReactNode
+}) {
   useSignals()
   const open = useOpenWorkspace('Manufacture')
   const { registry } = useApp()
   const jobs = registry.observe(factoryJobsFacet).value
   const notice = registry.observe(factoryJobsNoticeFacet).value
   return (
-    <Widget section="Manufacture" icon="clipboardCheckmark">
-      <RecentWork
-        startLabel="Submit Factory Job"
-        start={() => open({ action: 'new-job' })}
-        browseLabel="Recent Jobs"
-        browse={() => open()}
-      >
-        {jobs.length ? (
-          jobs.map((job) => (
-            <button
-              type="button"
-              key={job.id}
-              title={job.title}
-              className={`${styles.action} ${styles.job} flex shrink-0 items-center justify-between gap-2`}
-              onClick={() => open({ job: job.id })}
+    <RecentWork
+      beforeActions={children}
+      startLabel="Submit Factory Job"
+      start={() => open({ action: 'new-job' })}
+      startAction={startAction}
+      browseLabel="Recent Jobs"
+      browse={() => open()}
+    >
+      {jobs.length ? (
+        jobs.map((job) => (
+          <button
+            type="button"
+            key={job.id}
+            title={job.title}
+            className={`${styles.action} ${styles.job} flex shrink-0 items-center justify-between gap-2`}
+            onClick={() => open({ job: job.id })}
+          >
+            <span className="max-w-full truncate">{job.title}</span>
+            <span
+              className={`max-w-full shrink-0 ${job.tone ? tones[job.tone] : 'text-2'}`}
             >
-              <span className="max-w-full truncate">{job.title}</span>
-              <span
-                className={`max-w-full shrink-0 ${job.tone ? tones[job.tone] : 'text-2'}`}
-              >
-                {job.status}
-              </span>
-            </button>
-          ))
-        ) : (
-          <p className="p-2 text-2">{notice ?? 'No recent jobs.'}</p>
-        )}
-      </RecentWork>
-    </Widget>
+              {job.status}
+            </span>
+          </button>
+        ))
+      ) : children && !notice ? null : (
+        <p className="p-2 text-2">{notice ?? 'No recent jobs.'}</p>
+      )}
+    </RecentWork>
   )
 }
 
@@ -319,7 +354,6 @@ function ExtendWidget() {
 }
 
 const guides = [
-  { title: 'API Docs', url: 'https://zoo.dev/docs/developer-tools/api' },
   {
     title: 'Connect an AI Assistant (MCP)',
     url: 'https://zoo.dev/docs/developer-tools/mcp',
@@ -339,12 +373,15 @@ function InterfaceWidget() {
   return (
     <Widget section="Interface" icon="layout">
       <div className={styles.tiles}>
+        <button type="button" className={styles.action} onClick={() => open()}>
+          Explore APIs
+        </button>
         <button
           type="button"
           className={styles.action}
           onClick={() => open({ action: 'new-token' })}
         >
-          Create API Token
+          Get API Token
         </button>
         <button type="button" className={styles.action} onClick={() => open()}>
           Manage API Tokens

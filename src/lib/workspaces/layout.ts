@@ -28,6 +28,8 @@ export interface Workspace {
   defaultScope: Scope
   fileRules?: readonly (typeof WorkspaceFileRule.Type)[]
   layout: Layout
+  /** Keep these placements and their sizes while their plugin is disabled. */
+  optionalAreas?: readonly Pick<LayoutLeaf, 'areaId' | 'scope'>[]
   statusBar?: StatusLayout
   defaultVersion: number
 }
@@ -386,6 +388,89 @@ function upgradeManufacture(root: Layout, preset: Layout): Layout {
   }
 }
 
+// Upgrade the two old Interface presets. Custom layouts can still include
+// Integrations. Preserve their order and the user's chosen placements.
+function upgradeInterfaceLayout(root: Layout, preset: Layout): Layout {
+  if (
+    root.kind !== 'split' ||
+    root.id !== 'api' ||
+    root.direction !== 'horizontal' ||
+    root.children.length !== 2 ||
+    preset.kind !== 'split'
+  )
+    return root
+  const [setup, activity] = root.children
+  function stack(node: Layout, id: string, ids: string[]) {
+    return (
+      node.kind === 'split' &&
+      node.id === id &&
+      node.direction === 'vertical' &&
+      node.children.length === ids.length &&
+      node.children.every(
+        (child, i) =>
+          child.kind === 'area' &&
+          child.id === ids[i] &&
+          child.areaId === ids[i] &&
+          child.collapsed ===
+            (ids[i] === 'api.integrations' && ids.length === 3)
+      )
+    )
+  }
+  if (
+    !stack(activity, 'api-activity', ['api.playground', 'api.usage']) ||
+    !(
+      stack(setup, 'api-setup', ['api.integrations', 'api.tokens']) ||
+      stack(setup, 'api-setup', ['api.tokens', 'api.integrations']) ||
+      stack(setup, 'api-setup', [
+        'api.recipes',
+        'api.tokens',
+        'api.integrations',
+      ])
+    )
+  )
+    return root
+  const [sidebar, main] = root.sizes
+  return sidebar === 34 && main === 66
+    ? preset
+    : { ...preset, sizes: [main, sidebar] }
+}
+
+// The reference map reuses the Playground placement. Keep just one copy
+// when a saved layout also includes the old Recipes pane.
+function mergeApiPanes(root: Layout): Layout {
+  const items = leaves(root)
+  const legacy = items.filter((item) => item.areaId === 'api.recipes')
+  if (!legacy.length) return root
+  const reuse = items.some((item) => item.areaId === 'api.playground')
+    ? undefined
+    : legacy[0]
+  function visit(node: Layout): Layout | undefined {
+    if (node.kind === 'area') {
+      if (node.areaId !== 'api.recipes') return node
+      return node === reuse
+        ? { ...node, areaId: 'api.playground', scope: 'global' }
+        : undefined
+    }
+    const children: Layout[] = []
+    const sizes: number[] = []
+    node.children.forEach((child, i) => {
+      const next = visit(child)
+      if (next) {
+        children.push(next)
+        sizes.push(node.sizes[i])
+      }
+    })
+    if (!children.length) return
+    if (children.length === 1 && node.children.length > 1) return children[0]
+    return {
+      ...node,
+      children,
+      sizes: sizes.some(Boolean) ? sizes : sizes.map(() => 1),
+    }
+  }
+  return visit(root) ?? root
+}
+
 export type Arrangement = ReturnType<typeof createArrangement>
 export function createArrangement(
   workspace: Workspace,
@@ -399,6 +484,11 @@ export function createArrangement(
     (namespace ? JSON.stringify([namespace, workspace.id]) : workspace.id)
   let layout = structuredClone(workspace.layout)
   let statusBar = workspace.statusBar ?? emptyStatus
+  const optional =
+    workspace.optionalAreas?.map(({ areaId, scope }) => ({
+      id: areaId,
+      scope,
+    })) ?? []
   const bindings = () => (typeof areas === 'function' ? areas() : areas)
   let writable = true
   try {
@@ -418,6 +508,10 @@ export function createArrangement(
         workspace.defaultVersion === 5 &&
         parsed.defaultVersion === 4 &&
         workspace.layout.id === 'manufacture'
+      const upgradeInterface =
+        workspace.layout.id === 'api' &&
+        workspace.defaultVersion === 3 &&
+        [1, 2].includes(parsed.defaultVersion)
       const upgradeBrowser =
         upgradeDesign ||
         (workspace.id === 'design' &&
@@ -432,6 +526,7 @@ export function createArrangement(
       if (
         parsed.workspace === workspace.id &&
         (upgradeBrowser ||
+          upgradeInterface ||
           upgradeFactory ||
           parsed.defaultVersion === workspace.defaultVersion) &&
         restored &&
@@ -440,6 +535,8 @@ export function createArrangement(
         let updated = upgradeFactory
           ? upgradeManufacture(restored, workspace.layout)
           : restored
+        if (upgradeInterface)
+          updated = upgradeInterfaceLayout(updated, workspace.layout)
         if (upgradeBrowser && parsed.defaultVersion < 6)
           updated = stackDesignFiles(updated)
         if (
@@ -468,6 +565,7 @@ export function createArrangement(
   } catch {
     writable = false
   }
+  layout = mergeApiPanes(layout)
   let saved = layout
   type Snapshot = { root: Layout; statusBar: StatusLayout }
   const current = signal<Snapshot>({
@@ -503,8 +601,9 @@ export function createArrangement(
   function apply(next: Snapshot) {
     current.value = next
     if (draft.peek() || !writable || !storage) return
-    const available = bindings()
-    if (!knownAreas(next.root, available) || !knownAreas(saved, available)) {
+    const installed = bindings()
+    const known = installed && [...installed, ...optional]
+    if (!knownAreas(next.root, known) || !knownAreas(saved, known)) {
       problem.value =
         'An Area is unavailable. The saved arrangement has been preserved.'
       return
@@ -599,7 +698,7 @@ export function createArrangement(
     },
     reset: (definition: Workspace) =>
       record({
-        root: structuredClone(definition.layout),
+        root: mergeApiPanes(structuredClone(definition.layout)),
         statusBar: definition.statusBar ?? emptyStatus,
       }),
   }

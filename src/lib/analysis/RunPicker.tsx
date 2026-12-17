@@ -1,6 +1,7 @@
 import { useSelector } from '@xstate/react'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
+import type { RunRequest } from '@src/lib/analysis/runs'
 import type { Services } from '@src/lib/analysis/AnalysisArea'
 import { findReports, type ProjectReport } from '@src/lib/analysis/reports'
 import { reportSummary } from '@src/lib/analysis/summary'
@@ -10,14 +11,8 @@ import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import type { ZookeeperManagerActor } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import styles from './Analysis.module.css'
 
-export type RunRequest = {
-  run: string
-  brief: string
-  question: string
-  requestedAt: number
-}
-
 type Props = Services & {
+  lifetime: AbortSignal
   opening: OpenProjectSession
   reports: ProjectReport[]
   pending: RunRequest[]
@@ -146,6 +141,7 @@ export function RunPicker({
   opening,
   reports,
   pending,
+  lifetime,
   selected,
   select,
   actor,
@@ -157,7 +153,8 @@ export function RunPicker({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const refreshing = useRef(false)
-  const wasWorking = useRef(working)
+  // A turn may have finished while the pane was closed.
+  const wasWorking = useRef(working || pending.length > 0)
   // A chat reply can arrive before the open project's file tree catches up.
   // Use the reply only as a signal, never as a path to open.
   const announced = useSelector(
@@ -175,7 +172,7 @@ export function RunPicker({
   const refresh = useCallback(async () => {
     if (!projects || !operations || refreshing.current) return
     const current = () =>
-      !opening.signal.aborted && projects.currentSession.peek() === opening
+      !lifetime.aborted && projects.currentSession.peek() === opening
     if (!current()) return
     refreshing.current = true
     setBusy(true)
@@ -187,11 +184,7 @@ export function RunPicker({
       if (!current()) return
       const path = fsZds.join(contents.path, 'analysis')
       if (!(await operations.exists(path)) || !current()) return
-      const directory = await getProjectContents(
-        operations,
-        path,
-        opening.signal
-      )
+      const directory = await getProjectContents(operations, path, lifetime)
       if (!current()) return
       const known = new Set(projects.listFiles().map((entry) => entry.path))
       for (const item of findReports([directory])) {
@@ -212,9 +205,9 @@ export function RunPicker({
       if (current()) setError('Could not refresh analysis runs. Try again.')
     } finally {
       refreshing.current = false
-      if (!opening.signal.aborted) setBusy(false)
+      if (!lifetime.aborted) setBusy(false)
     }
-  }, [opening, projects, operations, cloud])
+  }, [opening, projects, operations, cloud, lifetime])
   const waiting = pending.length > 0
   useEffect(() => {
     const finished = wasWorking.current && !working

@@ -14,6 +14,7 @@ import { recentProjectHref } from '@src/lib/workspaces/tabs'
 import { RecentJobs } from '@src/lib/manufacturing/RecentJobs'
 import { GlobalFactoryArea } from '@src/lib/manufacturing/FactoryArea'
 import manufacture from '@src/lib/manufacturing/registry'
+import { workspaceGuide } from '@src/lib/assemblyInstructions/registry/workspaceGuide'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import {
   navigationFacet,
@@ -24,6 +25,7 @@ import { resolveWorkspace } from '@src/lib/workspaces/matching'
 import {
   createArrangement,
   leaves,
+  updateLayout,
   validLayout,
   type Layout,
 } from '@src/lib/workspaces/layout'
@@ -62,6 +64,7 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
       'factory.jobs',
       'factory.part',
       'factory.make',
+      'home.manufacture',
     ])
     const home = resolveWorkspace(definitions.value, {
       tab: { scope: 'global' },
@@ -140,6 +143,64 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
     expect(areas.value).toEqual([])
     expect(definitions.value).toEqual([])
     expect(registry.optional(factoryService)).toBeUndefined()
+  }
+})
+
+it('saves Manufacture changes with Assembly Instructions off and restores the guide in place', async () => {
+  registry = new Registry()
+  const guide = slot([workspaceGuide])
+  await registry.configure([manufacture, guide])
+  const areas = registry.observe(workspaceAreasFacet)
+  const workspaces = registry.get(workspaceDefinitionsFacet)
+  expect(workspaces).toHaveLength(4)
+  for (const { workspace } of workspaces) {
+    const otherAreas = leaves(workspace.layout)
+      .filter((item) => item.id !== 'guide')
+      .map(({ areaId, scope }) => ({ id: areaId, scope }))
+    let stored: string | null = null
+    const open = () =>
+      createArrangement(
+        workspace,
+        undefined,
+        {
+          getItem: () => stored,
+          setItem: (_, value) => {
+            stored = value
+          },
+        },
+        () => [...otherAreas, ...areas.value]
+      )
+    const tab = open()
+    tab.set(
+      updateLayout(tab.get(), 'guide', (node) => ({ ...node, collapsed: true }))
+    )
+    await registry.replace(guide, [])
+    expect(
+      areas.value.some((entry) => entry.id.startsWith('assembly-guide'))
+    ).toBe(false)
+    tab.set(
+      updateLayout(tab.get(), 'history', (node) => ({
+        ...node,
+        collapsed: true,
+      }))
+    )
+    expect(tab.problem.value).toBeUndefined()
+    const reopened = open()
+    expect(reopened.get()).toEqual(tab.get())
+    reopened.set(
+      updateLayout(reopened.get(), 'job', (node) => ({
+        ...node,
+        collapsed: true,
+      }))
+    )
+    expect(reopened.problem.value).toBeUndefined()
+    await registry.replace(guide, [workspaceGuide])
+    const restored = leaves(open().get())
+    expect(
+      restored.filter((node) => node.collapsed).map((node) => node.id)
+    ).toEqual(['guide', 'job', 'history'])
+    const type = restored.find((node) => node.id === 'guide')?.areaId
+    expect(areas.value.some((entry) => entry.id === type)).toBe(true)
   }
 })
 

@@ -1,6 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { contribute, factory, type InputOf } from 'plankton'
 import { createElement, lazy, Suspense } from 'react'
+import { createRunHistory } from '@src/lib/analysis/runs'
 import { AnalysisShortcut } from '@src/lib/analysis/AnalysisShortcut'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
@@ -14,6 +15,10 @@ import { observeService } from '@src/registry/inputs'
 
 const AnalysisArea = lazy(() => import('@src/lib/analysis/AnalysisArea'))
 
+const Start = lazy(async () => ({
+  default: (await import('@src/lib/analysis/AnalysisStarters')).EmptyAnalysis,
+}))
+
 const analysis = factory({
   dependencies: {
     operations: observeService(fileOperationsService),
@@ -22,6 +27,8 @@ const analysis = factory({
     editors: observeService(editorsService),
   },
   create: ({ operations, projects, editors, cloud }) => {
+    const lifetime = new AbortController()
+    const historyFor = createRunHistory(lifetime.signal)
     const area: InputOf<typeof workspaceAreasFacet> = {
       id: 'analysis',
       label: 'Analysis',
@@ -29,12 +36,14 @@ const analysis = factory({
       scope: 'project',
       Component: function ProjectAnalysis(props) {
         useSignals()
+        const history = historyFor(props.opening)
         return createElement(
           Suspense,
           { fallback: null },
           createElement(AnalysisArea, {
             ...props,
-            key: props.opening.project.value.contents.path,
+            key: history.key,
+            history,
             operations: operations.current.value,
             cloud: cloud.current.value,
             projects: projects.current.value,
@@ -44,8 +53,17 @@ const analysis = factory({
       },
     }
     return {
+      dispose: () => lifetime.abort(),
       items: [
         contribute(workspaceAreasFacet, () => area),
+        contribute(workspaceAreasFacet, () => ({
+          id: 'home.analysis',
+          fallbackFor: area.id,
+          label: area.label,
+          icon: area.icon,
+          scope: 'global' as const,
+          Component: Start,
+        })),
         contribute(appHeaderEndItemsFacet, () => ({
           id: 'analysis.open',
           order: 740,

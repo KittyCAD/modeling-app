@@ -624,6 +624,10 @@ export function WorkspaceHost({
   const [source, pick] = useState<string>()
   const arranging = arrangement?.arranging.value ?? false
   const { choices, disabled } = areaChoices(areas, context.scope, available)
+  for (const { areaId, scope } of arrangement?.definition.optionalAreas ?? []) {
+    if (!areas.some((a) => a.id === areaId && a.scope === scope))
+      disabled.add(areaId)
+  }
   if (leaves(layout).every((a) => disabled.has(a.areaId))) disabled.clear()
   const items = leaves(layout).filter((a) => !disabled.has(a.areaId))
   const owners = useRef<PresentationOwners>(new Map())

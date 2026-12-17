@@ -15,6 +15,7 @@ import { saveWithDownloadLink } from '@src/lib/browserSaveFile'
 import { exportSave } from '@src/lib/exportSave'
 import { plotLabel, reportSummary } from '@src/lib/analysis/summary'
 import { MarkdownText } from '@src/components/MarkdownText'
+import type { RunHistory } from '@src/lib/analysis/runs'
 import type { Services } from '@src/lib/analysis/AnalysisArea'
 import {
   type ProjectReport,
@@ -42,6 +43,7 @@ type Props = Services &
     opening: OpenProjectSession
     report: ProjectReport
     actor?: ZookeeperManagerActor
+    history: RunHistory
     brief?: string
   }
 
@@ -56,6 +58,7 @@ export function Report({
   opening,
   report,
   actor,
+  history,
   brief,
   operations,
   projects,
@@ -74,8 +77,8 @@ export function Report({
   const content = useRef<HTMLDivElement>(null)
   const [exporting, setExporting] = useState(false)
   const images = useRef(new Map<string, Blob>())
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState('')
+  const saveState = history.plotSave(report.id)
+  const { saving, error } = saveState.value
   const exchanges = useSelector(
     actor,
     (state) => state?.context.conversation?.exchanges
@@ -113,41 +116,45 @@ export function Report({
   }, [operations, report, revision, buffer])
 
   async function save(files = unsaved) {
-    if (!operations || !projects || saving) return
-    setSaving(true)
-    setError('')
+    if (!operations || !projects || saveState.peek().saving) return
+    const current = () =>
+      !history.lifetime.aborted &&
+      projects.currentSession.peek() === opening &&
+      opening.project.peek().metadata.readWriteAccess
+    if (!current()) return
+    saveState.value = { saving: true }
+    let failure: string | undefined
     try {
       for (const file of files) {
         const path = fsZds.join(root, folder, file.name)
+        if (!current()) return
+        history.attempted.add(folder + file.name)
         await assertProjectPathWithoutSymlinks(operations, root, path)
-        if (
-          opening.signal.aborted ||
-          projects.currentSession.peek() !== opening ||
-          !opening.project.peek().metadata.readWriteAccess
-        )
+        if (!current()) {
+          history.attempted.delete(folder + file.name)
           return
+        }
         await operations.createFile(path, Uint8Array.from(file.data))
+        if (history.lifetime.aborted) return
         const problem = projects.applyFileMutation(opening, {
           type: 'created',
           path,
         })
         if (problem) {
-          setError(problem.message)
+          failure = problem.message
           return
         }
       }
     } catch (cause) {
-      setError(
+      failure =
         cause instanceof Error ? cause.message : 'Could not save the plots.'
-      )
     } finally {
-      setSaving(false)
+      saveState.value = { saving: false, error: failure }
     }
   }
 
   // Save new replies once. Opening historical reports never writes to the project.
   // Leave failed or replayed attachments available for an explicit retry.
-  const attempted = useRef(new Set<string>())
   const text = buffer ?? stored
   const summary = useMemo(
     () =>
@@ -159,7 +166,8 @@ export function Report({
       !brief ||
       typeof text !== 'string' ||
       !text.trim() ||
-      saving ||
+      saveState.peek().saving ||
+      history.lifetime.aborted ||
       !operations ||
       !projects ||
       !project.metadata.readWriteAccess
@@ -168,12 +176,9 @@ export function Report({
     const fresh = unsaved.filter(
       (file) =>
         deliveries.get(file.name)?.requested &&
-        !attempted.current.has(file.name)
+        !history.attempted.has(folder + file.name)
     )
-    if (fresh.length) {
-      for (const file of fresh) attempted.current.add(file.name)
-      void save(fresh)
-    }
+    if (fresh.length) void save(fresh)
   })
   if (text instanceof Error)
     return (

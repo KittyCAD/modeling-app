@@ -1,7 +1,4 @@
 import { useSignals } from '@preact/signals-react/runtime'
-import { Beam } from '@src/lib/analysis/AnalysisStarters'
-import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
-import { reportRejection } from '@src/lib/trap'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
 import { libraryProjectWorkspaceFacet } from '@src/lib/home/registry/contract'
@@ -24,54 +21,6 @@ export function EmptyViews() {
 
 export function EmptyCode() {
   return <div className={styles.empty}>Select a file to edit its code.</div>
-}
-
-export function EmptyAnalysis() {
-  return (
-    <div className={styles.empty}>
-      <Beam />
-      <div>
-        <h2 className="mt-0 mb-1 text-base font-semibold text-default">
-          What do you want to test?
-        </h2>
-        <p>Open a KCL or STEP model to run an analysis.</p>
-      </div>
-    </div>
-  )
-}
-
-export function EmptyManufacture() {
-  useSignals()
-  const { registry } = useApp()
-  const library = registry.optional(workspaceTabsService)?.library
-  const selection = library?.management.value
-  const target = selection?.options.find((item) => item.id === 'manufacture')
-  return (
-    <div className={styles.empty}>
-      {selection &&
-      target &&
-      library?.active.value?.definition.id !== target.id ? (
-        <button
-          type="button"
-          className="m-0 flex items-center justify-center gap-1 rounded-md border-0 bg-primary px-3 py-2 font-medium text-white hover:brightness-110"
-          onClick={() =>
-            void Promise.resolve(selection.select(target.id)).catch(
-              reportRejection
-            )
-          }
-        >
-          Manufacture your design
-          <CustomIcon
-            name="arrowRight"
-            className="h-4 w-4 shrink-0"
-            aria-hidden
-          />
-        </button>
-      ) : (
-        <p>Open a model to prepare a quote.</p>
-      )}
-    </div>
-  )
 }
 
 export function EmptyChat() {

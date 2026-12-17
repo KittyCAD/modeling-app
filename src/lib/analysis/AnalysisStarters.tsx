@@ -1,6 +1,22 @@
 import { useId } from 'react'
 import styles from './Analysis.module.css'
 
+export function EmptyAnalysis() {
+  return (
+    <div className={styles.area}>
+      <div className={styles.empty}>
+        <Beam />
+        <div className="max-w-64">
+          <h2 className="mt-0 mb-1 text-base font-semibold text-default">
+            What do you want to test?
+          </h2>
+          <p>Open a KCL or STEP model to run an analysis.</p>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 const starters = [
   {
     label: 'Bending',

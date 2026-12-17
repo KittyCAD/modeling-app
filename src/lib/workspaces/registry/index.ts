@@ -29,7 +29,11 @@ import {
 } from '@src/lib/appHeader/registry/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import type { Workspace } from '@src/lib/workspaces/layout'
-import { designLayout, area } from '@src/lib/workspaces/presets'
+import {
+  designLayout,
+  designToolAreas,
+  area,
+} from '@src/lib/workspaces/presets'
 import { lazy, createElement, Suspense, useContext } from 'react'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import {
@@ -72,6 +76,7 @@ function design(scope: Workspace['defaultScope']): WorkspaceCandidate {
       defaultScope: scope,
       defaultVersion: { global: 2, project: 7, file: 9 }[scope],
       layout: designLayout(scope),
+      optionalAreas: designToolAreas(scope !== 'global'),
       fileRules:
         scope === 'file'
           ? [
@@ -99,31 +104,21 @@ function interfaceWorkspace(
       }[scope],
       label: 'Interface',
       defaultScope: scope,
-      defaultVersion: 1,
+      defaultVersion: 3,
       layout: {
         kind: 'split',
         id: 'api',
         direction: 'horizontal',
-        sizes: [34, 66],
+        sizes: [70, 30],
         children: [
-          {
-            kind: 'split',
-            id: 'api-setup',
-            direction: 'vertical',
-            sizes: [45, 32, 23],
-            children: [
-              area('api.recipes', 'global'),
-              area('api.tokens', 'global'),
-              area('api.integrations', 'global', 'api.integrations', true),
-            ],
-          },
+          area('api.playground', 'global'),
           {
             kind: 'split',
             id: 'api-activity',
             direction: 'vertical',
-            sizes: [66, 34],
+            sizes: [40, 60],
             children: [
-              area('api.playground', 'global'),
+              area('api.tokens', 'global'),
               area('api.usage', 'global'),
             ],
           },
@@ -148,6 +143,7 @@ export const presets: WorkspaceCandidate[] = [
       defaultScope: 'file',
       defaultVersion: 1,
       layout: designLayout('code'),
+      optionalAreas: designToolAreas(true),
     },
   },
   interfaceWorkspace('global'),

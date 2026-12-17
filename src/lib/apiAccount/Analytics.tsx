@@ -13,6 +13,15 @@ import {
 } from '@src/lib/apiAccount/analyticsData'
 import styles from './Analytics.module.css'
 
+const guidance = {
+  requests:
+    'Each request is one job or question sent to Zoo. The app also makes requests in the background.',
+  spend:
+    'Spend adds up the prices Zoo reported in US dollars. Requests without a price are left out.',
+  failures:
+    'These requests returned an error. Open API usage and check the status for that day to see what happened.',
+}
+
 const metrics = [
   { id: 'requests', label: 'Requests' },
   { id: 'spend', label: 'Spend' },
@@ -32,7 +41,7 @@ const tickDate = new Intl.DateTimeFormat(undefined, {
 
 function valueLabel(metric: Metric, counts: Counts) {
   if (metric.id !== 'spend') return counts[metric.id].toLocaleString()
-  if (counts.requests && counts.unpriced === counts.requests) return 'N/A'
+  if (counts.requests && counts.unpriced === counts.requests) return 'No prices'
   return dollars.format(counts.spend)
 }
 
@@ -47,6 +56,10 @@ function UsageChart({
 }) {
   const [index, setIndex] = useState(data.dates.length - 1)
   const { days, total } = useMemo(() => summarize(data), [data])
+  const missingPrices =
+    metric.id === 'spend' &&
+    total.requests > 0 &&
+    total.unpriced === total.requests
   const peak = Math.max(...days.map((day) => day[metric.id]))
   const selected = days[index]
   const detail =
@@ -55,6 +68,7 @@ function UsageChart({
       : valueLabel(metric, selected) + (selected.partial ? ' (partial)' : '')
   return (
     <>
+      <p className="m-0 text-sm text-2">{guidance[metric.id]}</p>
       <div role="group" aria-label="Chart metric" className={styles.metrics}>
         {metrics.map((item) => (
           <button
@@ -69,10 +83,15 @@ function UsageChart({
           </button>
         ))}
       </div>
-      {total.requests ? (
+      {missingPrices ? (
+        <p role="status" className="m-0 text-sm">
+          Zoo hasn’t listed prices for these requests. The cost is unknown. Try
+          another date range or check individual requests in API usage.
+        </p>
+      ) : total.requests ? (
         <div className={styles.figure}>
           <div className={styles.legend}>
-            <span>{metric.label} per day</span>
+            <span>{metric.label} per day · Select a day to see its total</span>
             <span>
               {tickDate.format(selected.date)} <strong>{detail}</strong>
             </span>
@@ -139,11 +158,11 @@ function UsageChart({
         </div>
       ) : (
         <p role="status" className="my-auto py-5 text-center text-2">
-          No recorded API calls in this period.
+          No recorded API calls in this period. Try a longer period.
         </p>
       )}
       <div className={styles.notes}>
-        {total.unpriced > 0 && (
+        {total.unpriced > 0 && !missingPrices && (
           <span>
             Spend excludes {total.unpriced.toLocaleString()} unpriced{' '}
             {total.unpriced === 1 ? 'call' : 'calls'}.
@@ -152,8 +171,10 @@ function UsageChart({
         {total.pending > 0 && (
           <span>{total.pending.toLocaleString()} pending.</span>
         )}
-        {metric.id === 'failures' && (
-          <span>Failures include HTTP 4xx and 5xx responses.</span>
+        {data.next && (
+          <span>
+            Striped days are incomplete. Load more to include older requests.
+          </span>
         )}
       </div>
     </>
@@ -213,8 +234,8 @@ export function Analytics({ token }: { token: string }) {
           {data?.next ? (
             <div className={styles.more}>
               <span>
-                Partial history · {data.calls.size.toLocaleString()}{' '}
-                {data.calls.size === 1 ? 'call' : 'calls'}
+                Partial history · Latest {data.calls.size.toLocaleString()}{' '}
+                requests
               </span>
               {!failed && (
                 <button
@@ -227,7 +248,7 @@ export function Analytics({ token }: { token: string }) {
               )}
             </div>
           ) : (
-            <span>Personal API activity</span>
+            <span>Your account totals · Choose what to compare</span>
           )}
           <select
             aria-label="Analytics period"
@@ -270,6 +291,9 @@ export function AnalyticsArea() {
   return user ? (
     <Analytics key={user.id} token={auth.token.value} />
   ) : (
-    <p className="p-5 text-sm">Sign in to see your API activity.</p>
+    <p className="p-5 text-sm">
+      Sign in to compare daily requests, prices and failures for your Zoo
+      account.
+    </p>
   )
 }

@@ -2,12 +2,14 @@ import '@src/lib/projectSession/next/testFeature'
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { signal } from '@preact/signals-core'
 import { MakePart } from '@src/lib/manufacturing/MakePart'
+import { factoryJobsFacet } from '@src/lib/home/registry/contract'
+import { GlobalFactoryArea } from '@src/lib/manufacturing/FactoryArea'
 import { createFactoryAccount } from '@src/lib/manufacturing/account'
 import { factoryService } from '@src/lib/manufacturing/registry/contract'
 import workspaces from '@src/lib/workspaces/registry'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { area } from '@src/lib/workspaces/presets'
-import { provide, Registry } from 'plankton'
+import { contribute, provide, Registry } from 'plankton'
 import { afterEach, expect, it, vi } from 'vitest'
 import editors from '@src/lib/editors/registry'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -86,9 +88,13 @@ it('freezes the live KCL buffer and imported bytes, leaving the rest of the proj
   expect(writeFile).not.toHaveBeenCalled()
 })
 
+const options = { materials: ['6061 Aluminum'], finishes: ['As machined'] }
+
 async function makeFromDesign(activePath = 'flange.kcl') {
   registry = new Registry()
   const account = createFactoryAccount('test', false, 'Personal')
+  vi.spyOn(account, 'options').mockResolvedValue(options)
+  vi.spyOn(account, 'catalog').mockResolvedValue({ ...options, addresses: [] })
   const submit = vi.spyOn(account, 'submit')
   const projects = createProjectSessionService({
     readFile: vi.fn(async () => new TextEncoder().encode('insert')),
@@ -98,6 +104,9 @@ async function makeFromDesign(activePath = 'flange.kcl') {
     provide(projectSessionService, projects),
     editors,
     workspaces,
+    contribute(factoryJobsFacet, () => [
+      { id: 'previous', title: 'Bracket', status: 'In production' },
+    ]),
     provide(factoryService, signal({ account, generation: 1 })),
   ])
   const opening = projects.openProject({
@@ -130,13 +139,15 @@ async function makeFromDesign(activePath = 'flange.kcl') {
     .fn<(id: string) => Promise<void>>()
     .mockResolvedValue(undefined)
   tabs.library.management.value = {
-    options: ['manufacture-kcl', 'manufacture-file'].map((id) => ({
-      id,
-      label: 'Manufacture',
-      defaultVersion: 4,
-      defaultScope: 'file',
-      layout: area('job', 'project', 'factory.part'),
-    })),
+    options: ['manufacture-kcl', 'manufacture-file', 'manufacture'].map(
+      (id) => ({
+        id,
+        label: 'Manufacture',
+        defaultVersion: 4,
+        defaultScope: 'file',
+        layout: area('job', 'project', 'factory.part'),
+      })
+    ),
     select,
   }
   const editor = requireSuccess(
@@ -148,9 +159,31 @@ async function makeFromDesign(activePath = 'flange.kcl') {
   return { account, submit, visit, select, editor, show }
 }
 
+async function enterSpecs() {
+  await screen.findByRole('option', { name: '6061 Aluminum' })
+  for (const [label, value] of Object.entries({
+    Material: '6061 Aluminum',
+    Finish: 'As machined',
+    Quantity: '7',
+  }))
+    fireEvent.change(screen.getByLabelText(label), { target: { value } })
+}
+
 it('opens the exact active part and its imports for review, without submitting', async () => {
   const { account, submit, select, editor, show } = await makeFromDesign()
   show()
+  expect(
+    screen.getByRole('button', { name: /Bracket.*In production/ })
+  ).toHaveAttribute('type', 'button')
+  expect(screen.getByRole('button', { name: 'Recent Jobs' })).toHaveAttribute(
+    'type',
+    'button'
+  )
+  expect(
+    screen.queryByRole('button', { name: 'Submit Factory Job' })
+  ).toBeNull()
+  await enterSpecs()
+  expect(account.draft.peek()).toEqual({})
   fireEvent.click(
     screen.getByRole('button', { name: 'Manufacture your design' })
   )
@@ -160,6 +193,11 @@ it('opens the exact active part and its imports for review, without submitting',
   await vi.waitFor(() => expect(select).toHaveBeenCalledWith('manufacture-kcl'))
   const { part, projectRoot } = account.draft.peek()
   expect(projectRoot).toBe('/Bracket')
+  expect(account.draft.peek().fields).toEqual({
+    material: '6061 Aluminum',
+    finish: 'As machined',
+    quantity: '7',
+  })
   expect(part?.entry).toBe('flange.kcl')
   expect(part?.files.map((file) => file.path)).toEqual([
     'flange.kcl',
@@ -167,6 +205,59 @@ it('opens the exact active part and its imports for review, without submitting',
   ])
   expect(await part?.files[0].data.text()).toBe('unsaved flange')
   expect(submit).not.toHaveBeenCalled()
+  account.dispose()
+})
+
+it.each(['Design', 'Manufacture'])(
+  'keeps Design quote choices when a part is dropped in %s',
+  async (where) => {
+    const { account, select, submit } = await makeFromDesign()
+    const tabs = registry.required(workspaceTabsService)
+    tabs.visitHome('/home', 'home', 'home', 'Design')
+    const view = render(<MakePart />)
+    await enterSpecs()
+    const drop = async (label: string) => {
+      fireEvent.drop(screen.getByText(label), {
+        dataTransfer: { files: [new File(['part'], 'link.step')] },
+      })
+      await screen.findByText('link.step')
+    }
+    if (where === 'Design') await drop('Drop a model')
+    expect(account.draft.peek()).toEqual({})
+    expect(account.catalog).not.toHaveBeenCalled()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Manufacture your design' })
+    )
+    await vi.waitFor(() => expect(select).toHaveBeenCalledWith('manufacture'))
+    view.unmount()
+    render(<GlobalFactoryArea />)
+    if (where === 'Manufacture') await drop('Drop a part or assembly here')
+    expect(await screen.findByLabelText('Material')).toHaveValue(
+      '6061 Aluminum'
+    )
+    expect(screen.getByLabelText('Finish')).toHaveValue('As machined')
+    expect(screen.getByLabelText('Quantity')).toHaveValue(7)
+    expect(account.draft.peek().part?.entry).toBe('link.step')
+    expect(submit).not.toHaveBeenCalled()
+    account.dispose()
+  }
+)
+
+it('can retry loading options without losing a selected file', async () => {
+  const { account } = await makeFromDesign()
+  vi.mocked(account.options).mockRejectedValueOnce(new Error('Offline'))
+  render(<MakePart />)
+  const retry = await screen.findByRole('button', { name: 'Retry' })
+  fireEvent.change(screen.getByLabelText('Part file'), {
+    target: { files: [new File(['gear'], 'gear.stp')] },
+  })
+  await screen.findByText('gear.stp')
+  fireEvent.click(retry)
+  await screen.findByLabelText('Finish')
+  expect(screen.getByText('gear.stp')).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'Remove file' }))
+  expect(screen.getByRole('button', { name: 'Choose file' })).toBeVisible()
+  expect(account.draft.peek()).toEqual({})
   account.dispose()
 })
 
