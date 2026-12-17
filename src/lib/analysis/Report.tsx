@@ -195,13 +195,23 @@ export function Report({
   const view = views.includes(preferredView) ? preferredView : views[0]
   const fullReport = view === 'Full report'
 
+  function chooseView(next: ReportView) {
+    if (content.current && view !== next) content.current.scrollTop = 0
+    onViewChange(next)
+  }
+
   const exportPdf = async () => {
     if (!operations || exporting) return
     const snapshots = []
     for (const { name, caption } of plots) {
       const blob = images.current.get(name)
       if (!blob) {
-        toast.error('Load all images in Solver plots before exporting the PDF.')
+        chooseView('Solver plots')
+        toast.error(
+          fullReport
+            ? 'Load the missing plot, then return to Full report to export the full PDF.'
+            : 'Load the missing plot before exporting the PDF.'
+        )
         return
       }
       snapshots.push({ caption, blob })
@@ -229,7 +239,13 @@ export function Report({
         })
       } else {
         const pdf = new Blob([file.contents], { type: 'application/pdf' })
-        saveWithDownloadLink(pdf, file.name, toastId)
+        saveWithDownloadLink(pdf, file.name, toastId, {
+          message:
+            'PDF ready. Check your browser’s downloads for “' +
+            file.name +
+            '”.',
+          duration: 6000,
+        })
       }
     } catch (cause) {
       console.error('Analysis PDF export failed', cause)
@@ -250,11 +266,7 @@ export function Report({
               type="button"
               key={item}
               aria-pressed={view === item}
-              onClick={() => {
-                if (content.current && view !== item)
-                  content.current.scrollTop = 0
-                onViewChange(item)
-              }}
+              onClick={() => chooseView(item)}
             >
               {item}
             </button>

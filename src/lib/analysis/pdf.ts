@@ -111,8 +111,8 @@ export async function analysisPdf({
             {
               text: limit,
               margin: [9, 5, 9, 5],
-              color: '#783e0a',
-              fillColor: '#fff3de',
+              color: '#333333',
+              fillColor: '#eeeeee',
             },
           ],
         ],
