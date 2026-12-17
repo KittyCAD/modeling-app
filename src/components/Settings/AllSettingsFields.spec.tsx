@@ -10,7 +10,16 @@ vi.mock('@src/lib/boot', () => ({
     settings: {
       useSettings: () => ({
         app: {
-          theme: new Setting({ defaultValue: 'dark', validate: () => true }),
+          theme: new Setting({
+            defaultValue: 'dark',
+            validate: () => true,
+            hideOnLevel: 'project',
+          }),
+          namedViews: new Setting({
+            defaultValue: {},
+            validate: () => true,
+            hideOnLevel: 'user',
+          }),
         },
         plugins: {
           slicer: new Setting({ defaultValue: false, validate: () => true }),
@@ -78,9 +87,23 @@ test('a setting link opens its category instead of App', () => {
   expect(screen.queryByTestId('theme')).toBeNull()
 })
 
+test('skips categories with only stored data when following a project category link', () => {
+  render(
+    <MemoryRouter initialEntries={['/settings?tab=project#category-app']}>
+      <AllSettingsFields searchParamTab="project" projectPath="/project" />
+    </MemoryRouter>
+  )
+  expect(screen.queryByRole('button', { name: /^app$/i })).toBeNull()
+  expect(screen.getByRole('button', { name: /modeling/i })).toHaveAttribute(
+    'aria-current',
+    'true'
+  )
+  expect(screen.getByTestId('defaultUnit')).toBeVisible()
+})
+
 test('read-only projects still allow category navigation', () => {
   render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={['/settings?tab=project#settings-about']}>
       <AllSettingsFields
         searchParamTab="project"
         projectPath="/project"
