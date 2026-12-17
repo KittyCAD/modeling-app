@@ -10,7 +10,7 @@ export function NewChatButton({
       type="button"
       aria-label={label}
       title={label}
-      className="m-0 flex h-6 shrink-0 items-center gap-1 self-end rounded border-0 bg-transparent px-1.5 py-0 text-xs font-medium text-2 hover:bg-3 hover:text-default"
+      className="m-0 flex h-6 shrink-0 items-center gap-1 rounded border-0 bg-transparent px-1.5 py-0 text-xs font-medium text-2 hover:bg-3 hover:text-default"
       onClick={onClick}
     >
       <svg
