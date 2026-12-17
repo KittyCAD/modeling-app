@@ -973,7 +973,7 @@ pub(crate) fn std_ty(path: &str, fn_name: &str) -> (PrimitiveType, StdFnProps) {
         ("assembly", "Part") => (PrimitiveType::Part, StdFnProps::default("std::assembly::Part")),
         ("assembly::lang", "PartInstance") => (
             PrimitiveType::PartInstance,
-            StdFnProps::default("std::assembly::PartInstance"),
+            StdFnProps::default("std::assembly::lang::PartInstance"),
         ),
         _ => unreachable!(),
     }
