@@ -9,7 +9,8 @@ import {
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { sceneSelectionAdapter } from '@src/lib/kcl/scene/selectionAdapter'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
-import type { EntityType } from '@kittycad/lib'
+import type { EntityType, WebSocketResponse } from '@kittycad/lib'
+import type { EngineCommand } from '@src/lang/std/artifactGraph'
 import { signal } from '@preact/signals-core'
 import type { KclManager } from '@src/lang/KclManager'
 import { legacyLocalRendererHost } from '@src/clientSideScene/localRenderer/legacyHost'
@@ -164,6 +165,7 @@ function fixture(
     0.1,
     10000
   ),
+  selectedIds?: string[],
   claimInitialCameraFrame?: () => boolean
 ) {
   const manager = Object.assign(new EventTarget(), {
@@ -178,7 +180,23 @@ function fixture(
       return this.isExecutingSignal.value
     },
     systemDeps: { settings: {} },
-    engineCommandManager: { sendSceneCommand: vi.fn() },
+    engineCommandManager: {
+      sendSceneCommand: vi.fn().mockResolvedValue(
+        selectedIds
+          ? {
+              resp: {
+                type: 'modeling',
+                data: {
+                  modeling_response: {
+                    type: 'select_get',
+                    data: { entity_ids: selectedIds },
+                  },
+                },
+              },
+            }
+          : undefined
+      ),
+    },
     rustContext: {
       defaultPlanes: { xy: 'plane-xy', yz: 'plane-yz', xz: 'plane-xz' },
       export: vi
@@ -446,6 +464,191 @@ describe('local GLB loading', () => {
     }
   }
 
+  it('projects an existing selection when its local renderer is remounted', async () => {
+    const f = fixture(new PerspectiveCamera(), ['plane-xy'])
+    try {
+      f.gpu.planeRenderer.updateDefaultPlanes(
+        f.manager.rustContext.defaultPlanes
+      )
+      f.renderer.setDefaultPlaneVisibility({ xy: true, yz: false, xz: false })
+      const targets = f.gpu.planeRenderer.planes.get('plane-xy')?.meshes
+      expect(targets?.length).toBeGreaterThan(0)
+      await vi.waitFor(() =>
+        expect(
+          f.gpu.selectionHighlightRenderer.setSelection
+        ).toHaveBeenLastCalledWith(targets)
+      )
+    } finally {
+      f.renderer.dispose()
+    }
+  })
+
+  it.each<EntityType>(['solid3d', 'object'])(
+    'restores a retained body highlight with the %s filter without picking again',
+    async (filter) => {
+      const f = fixture(new PerspectiveCamera(), ['body-b'])
+      f.manager.selectionFilter.value = [filter]
+      f.manager.engineCommandManager.sendSceneCommand.mockImplementation(
+        async (
+          request: EngineCommand
+        ): Promise<WebSocketResponse | undefined> => {
+          if (request.type !== 'modeling_cmd_req') return undefined
+          const command = request.cmd
+          if (command.type === 'select_get')
+            return {
+              success: true,
+              request_id: request.cmd_id,
+              resp: {
+                type: 'modeling',
+                data: {
+                  modeling_response: {
+                    type: 'select_get',
+                    data: { entity_ids: ['body-b'] },
+                  },
+                },
+              },
+            }
+          if (command.type === 'query_entity_type')
+            return {
+              success: true,
+              request_id: request.cmd_id,
+              resp: {
+                type: 'modeling',
+                data: {
+                  modeling_response: {
+                    type: 'query_entity_type',
+                    data: {
+                      reference: {
+                        type: 'face',
+                        face_id: command.entity_id,
+                        topology_fallback: {
+                          parent_id:
+                            command.entity_id === 'face-a'
+                              ? 'body-a'
+                              : 'body-b',
+                          primitive_index: 0,
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            }
+          return undefined
+        }
+      )
+      f.manager.rustContext.export.mockResolvedValue([
+        triangleGlb([['face-a'], ['face-b1', 'face-b2']]),
+      ])
+      try {
+        f.done()
+        await vi.waitFor(() => {
+          const selectedFaces: Mesh[] = []
+          f.state.currentModel?.traverse((object) => {
+            if (object instanceof Mesh && object.userData.bodyMeshIndex === 1)
+              selectedFaces.push(object)
+          })
+          expect(selectedFaces).toHaveLength(2)
+          expect(
+            f.gpu.selectionHighlightRenderer.setSelection
+          ).toHaveBeenLastCalledWith(selectedFaces)
+        })
+        expect(f.gpu.integerIdPicker.pick).not.toHaveBeenCalled()
+      } finally {
+        f.renderer.dispose()
+      }
+    }
+  )
+
+  it('does not apply a delayed body lookup to a replacement model', async () => {
+    const f = fixture(new PerspectiveCamera(), ['body'])
+    const pending = Promise.withResolvers<WebSocketResponse>()
+    const queried = Promise.withResolvers<undefined>()
+    const response = (face: string): WebSocketResponse => ({
+      success: true,
+      request_id: 'body-query',
+      resp: {
+        type: 'modeling',
+        data: {
+          modeling_response: {
+            type: 'query_entity_type',
+            data: {
+              reference: {
+                type: 'face',
+                face_id: face,
+                topology_fallback: { parent_id: 'body', primitive_index: 0 },
+              },
+            },
+          },
+        },
+      },
+    })
+    f.manager.engineCommandManager.sendSceneCommand.mockImplementation(
+      async (
+        request: EngineCommand
+      ): Promise<WebSocketResponse | undefined> => {
+        if (request.type !== 'modeling_cmd_req') return undefined
+        if (request.cmd.type === 'select_get')
+          return {
+            success: true,
+            request_id: request.cmd_id,
+            resp: {
+              type: 'modeling',
+              data: {
+                modeling_response: {
+                  type: 'select_get',
+                  data: { entity_ids: ['body'] },
+                },
+              },
+            },
+          }
+        if (request.cmd.type === 'query_entity_type') {
+          if (request.cmd.entity_id === 'old-face') {
+            queried.resolve(undefined)
+            return pending.promise
+          }
+          return response('new-face')
+        }
+        return undefined
+      }
+    )
+    const install = (id: string) => {
+      const model = new Group()
+      const face = new Mesh()
+      face.userData = { faceUuid: id, bodyMeshIndex: 0 }
+      model.add(face)
+      f.state.currentModel = model
+      f.state.loadedSceneGeneration =
+        f.manager.engineSceneGenerationSignal.value
+      f.state.rebuildSelectionTargets()
+      return face
+    }
+    try {
+      const old = install('old-face')
+      await queried.promise
+      const current = install('new-face')
+      await vi.waitFor(() =>
+        expect(
+          f.gpu.selectionHighlightRenderer.setSelection
+        ).toHaveBeenLastCalledWith([current])
+      )
+      pending.resolve(response('old-face'))
+      await pending.promise
+      await new Promise((resolve) => setTimeout(resolve, 0))
+      expect(
+        f.gpu.selectionHighlightRenderer.setSelection
+      ).toHaveBeenLastCalledWith([current])
+      expect(
+        f.gpu.selectionHighlightRenderer.setSelection.mock.calls.some(
+          ([targets]) => targets.includes(old)
+        )
+      ).toBe(false)
+    } finally {
+      pending.resolve(response('old-face'))
+      f.renderer.dispose()
+    }
+  })
+
   it('lets the new picking adapter use the existing local GPU handler through ConnectionManager', async () => {
     const f = planeFixture()
     const commands = new ConnectionManager({
@@ -622,6 +825,8 @@ describe('local GLB loading', () => {
     'hovers the face without the engine but clicks select its body with the %s filter',
     async (type) => {
       const f = selectionFixture()
+      await Promise.resolve()
+      f.manager.engineCommandManager.sendSceneCommand.mockClear()
       f.manager.selectionFilter.value = [type]
       expect((await f.pick())?.unreliableModelingResponse?.data.entity_id).toBe(
         'face'
@@ -805,7 +1010,7 @@ describe('local GLB loading', () => {
       .mockReturnValueOnce(true)
       .mockReturnValue(false)
     const camera = new PerspectiveCamera(45, 1, 0.1, 10000)
-    const first = fixture(camera, claimInitialCameraFrame)
+    const first = fixture(camera, undefined, claimInitialCameraFrame)
     first.done()
     await vi.waitFor(() =>
       expect(first.renderer.isLoadedSceneCurrent()).toBe(true)
@@ -813,7 +1018,7 @@ describe('local GLB loading', () => {
     expect(resetCameraPosition).toHaveBeenCalledOnce()
     first.renderer.dispose()
 
-    const reattached = fixture(camera, claimInitialCameraFrame)
+    const reattached = fixture(camera, undefined, claimInitialCameraFrame)
     camera.position.set(10, 20, 30)
     reattached.done()
     await vi.waitFor(() =>
@@ -830,6 +1035,7 @@ describe('local GLB loading', () => {
     const claimInitialCameraFrame = vi.fn(() => false)
     const f = fixture(
       new PerspectiveCamera(45, 1, 0.1, 10000),
+      undefined,
       claimInitialCameraFrame
     )
     try {
@@ -1117,20 +1323,32 @@ function offsetPlane(): Extract<Artifact, { type: 'plane' }> {
   }
 }
 
-function triangleGlb(): ModelingAppFile {
+function triangleGlb(bodyFaces?: string[][]): ModelingAppFile {
   const vertices = new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0])
   const json = JSON.stringify({
     asset: { version: '2.0' },
-    // Engine exports carry this; here it describes no faces or edges. Like the
-    // engine, it omits every empty array except curves3D.
     extensionsUsed: ['KITTYCAD_boundary_representation'],
     extensions: {
-      KITTYCAD_boundary_representation: { curves3D: [] },
+      KITTYCAD_boundary_representation: {
+        curves3D: [],
+        faces: bodyFaces?.flat().map((uuid) => ({
+          surface: [0, 1],
+          extras: { KITTYCAD: { uuid } },
+        })),
+      },
     },
     scene: 0,
-    scenes: [{ nodes: [0] }],
-    nodes: [{ mesh: 0 }],
-    meshes: [{ primitives: [{ attributes: { POSITION: 0 }, material: 0 }] }],
+    scenes: [{ nodes: bodyFaces?.map((_, i) => i) ?? [0] }],
+    nodes: bodyFaces?.map((_, mesh) => ({ mesh })) ?? [{ mesh: 0 }],
+    meshes: (bodyFaces ?? [[undefined]]).map((faces) => ({
+      primitives: faces.map((uuid) => ({
+        attributes: { POSITION: 0 },
+        material: 0,
+        extras: uuid && {
+          KITTYCAD: { faceIndex: bodyFaces?.flat().indexOf(uuid) },
+        },
+      })),
+    })),
     materials: [
       { pbrMetallicRoughness: { metallicFactor: 0.3, roughnessFactor: 0.4 } },
     ],
