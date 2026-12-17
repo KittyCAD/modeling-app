@@ -24,6 +24,7 @@
 }
 
 .button.iconOnly {
+  --secondary-button-bg: transparent;
   flex: none;
   width: var(--button-height);
   padding: 0;
@@ -68,7 +69,8 @@
 }
 
 .button.secondary {
-  @apply bg-2 text-default;
+  @apply text-default;
+  background-color: var(--secondary-button-bg, oklch(var(--_surface-2)));
 }
 
 .button.zookeeper {

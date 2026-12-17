@@ -73,6 +73,7 @@
 
 @container designArea (width < 25rem) {
   .jobActions button {
+    --secondary-button-bg: transparent;
     width: var(--button-height);
     padding: 0;
   }
@@ -83,6 +84,7 @@
 }
 
 .toolbar:has(input) .projectActions button {
+  --secondary-button-bg: transparent;
   width: var(--button-height);
   padding: 0;
 }
@@ -103,6 +105,7 @@
 
 @container designArea (width < 32rem) {
   .projectActions button {
+    --secondary-button-bg: transparent;
     width: var(--button-height);
     padding: 0;
   }
