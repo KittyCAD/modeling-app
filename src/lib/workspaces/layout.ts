@@ -234,7 +234,7 @@ export function validLayout(root: Layout, scope: Scope): boolean {
 // Pre-Design tabs stored the editor by itself. Wrap that tree once so its
 // placements, split weights and status links survive the new browser column.
 function previousDesignLayout(workspace: Workspace): Layout | undefined {
-  if (workspace.id === 'modeling' && workspace.defaultVersion === 7)
+  if (workspace.id === 'modeling' && workspace.defaultVersion === 8)
     return modeling
   if (workspace.id === 'project' && workspace.defaultVersion === 6)
     return withFiles(presetArea('ttc', 'project'))
@@ -340,8 +340,10 @@ export function createArrangement(
         let updated = tools
         if (upgradeBrowser) {
           updated =
-            parsed.defaultVersion === 6
-              ? updateLayout(tools, 'left-toolbar', designToolbar)
+            parsed.defaultVersion >= 6
+              ? updateLayout(tools, 'left-toolbar', (node) =>
+                  designToolbar(node, parsed.defaultVersion)
+                )
               : stackDesignFiles(tools)
         }
         layout = validLayout(updated, workspace.defaultScope) ? updated : tools

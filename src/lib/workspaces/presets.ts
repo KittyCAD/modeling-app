@@ -63,31 +63,48 @@ export function designTools(chat: Layout = area('ttc', 'project')): Layout {
   }
 }
 
-// Only retire the original collapsed rows. Keep expanded, moved or added Areas.
-export function designToolbar(node: Layout): Layout {
+// The v6 toolbar follows the Files move. Keep each pane paired with its weight.
+export function designToolbar(node: Layout, version = 6): Layout {
   if (
     node.kind !== 'split' ||
     node.id !== 'left-toolbar' ||
     node.direction !== 'vertical'
   )
     return node
-  const keep = (_: unknown, index: number) => {
-    const child = node.children[index]
-    if (child.kind !== 'area' || !child.collapsed) return true
-    if (
-      index === 2 &&
-      child.id === 'variables' &&
-      child.areaId === 'kcl.variables'
-    )
-      return false
-    if (index === 3 && child.id === 'logs' && child.areaId === 'kcl.logs')
-      return false
-    return true
+  const order = node.children
+    .map((_, index) => index)
+    .filter((index) => {
+      const child = node.children[index]
+      if (version >= 7 || child.kind !== 'area' || !child.collapsed) return true
+      if (
+        index === 2 &&
+        child.id === 'variables' &&
+        child.areaId === 'kcl.variables'
+      )
+        return false
+      if (index === 3 && child.id === 'logs' && child.areaId === 'kcl.logs')
+        return false
+      return true
+    })
+
+  const code = node.children[1]
+  const last = node.children.length - 1
+  const views = node.children[last]
+  if (
+    code?.kind === 'area' &&
+    code.id === 'code' &&
+    code.areaId === 'editors.code' &&
+    views?.kind === 'area' &&
+    views.id === 'named-views' &&
+    views.areaId === 'kcl.named-views'
+  ) {
+    order.pop()
+    order.splice(1, 0, last)
   }
   return {
     ...node,
-    children: node.children.filter(keep),
-    sizes: node.sizes.filter(keep),
+    children: order.map((index) => node.children[index]),
+    sizes: order.map((index) => node.sizes[index]),
   }
 }
 
