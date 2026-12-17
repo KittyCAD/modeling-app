@@ -9,7 +9,7 @@ import {
   type Signal,
   signal,
 } from '@preact/signals-core'
-import { CodeMirrorView } from '@src/lib/editors/CodeMirrorView'
+import { CodeArea } from '@src/lib/editors/CodeMirrorView'
 import { watchEditorCapabilities } from '@src/lib/editors/capabilities'
 import { createEditorClassification } from '@src/lib/editors/classification'
 import { createCodeSurface } from '@src/lib/editors/codeSurface'
@@ -352,8 +352,9 @@ const extension: Factory = defineFactory({
       label: 'Code',
       matches: '*',
       priority: -100,
-      Component: ({ context, active }) =>
-        createElement(CodeMirrorView, {
+      Component: ({ context, active, editor }) =>
+        createElement(CodeArea, {
+          editor,
           ...context,
           active,
         }),
