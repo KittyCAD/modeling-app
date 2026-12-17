@@ -28,7 +28,13 @@ import {
   appHeaderEndItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
-import { home, modeling, area, withFiles } from '@src/lib/workspaces/presets'
+import {
+  home,
+  modeling,
+  area,
+  withFiles,
+  statusBar,
+} from '@src/lib/workspaces/presets'
 import { lazy, createElement, Suspense, useContext } from 'react'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
@@ -43,13 +49,6 @@ const Tabs = lazy(async () => ({
   default: (await import('@src/lib/workspaces/WorkspaceTabs')).WorkspaceTabs,
 }))
 
-const statusBar = {
-  start: [],
-  end: [
-    { kind: 'launcher', areaType: 'activity', companionId: 'activity.unread' },
-  ],
-  hidden: [],
-} as const
 export const presets: WorkspaceCandidate[] = [
   {
     workspace: {
@@ -59,25 +58,6 @@ export const presets: WorkspaceCandidate[] = [
       defaultScope: 'global',
       defaultVersion: 1,
       layout: home,
-    },
-  },
-  {
-    workspace: {
-      statusBar,
-      id: 'home',
-      label: 'Deprecated Home',
-      defaultScope: 'global',
-      defaultVersion: 2,
-      layout: {
-        kind: 'split',
-        id: 'home',
-        direction: 'horizontal',
-        sizes: [26, 74],
-        children: [
-          area('home.welcome', 'global'),
-          area('home.libraries', 'global'),
-        ],
-      },
     },
   },
   {

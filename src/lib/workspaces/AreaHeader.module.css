@@ -120,6 +120,45 @@
 .canvasColor {
   background: var(--canvas);
 }
+.activeTab {
+  position: relative;
+  background-image: linear-gradient(
+    to bottom,
+    oklch(var(--_primary) / 5%),
+    transparent 95%
+  );
+}
+
+.activeTab::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border: 1px solid oklch(var(--_primary) / 30%);
+  border-bottom: 0;
+  border-radius: inherit;
+  mask-image: linear-gradient(
+    to bottom,
+    black,
+    rgb(0 0 0 / 65%) 55%,
+    transparent
+  );
+}
+
+.activeTab::after {
+  content: "";
+  position: absolute;
+  pointer-events: none;
+  bottom: 0;
+  inset-inline: -8px;
+  height: 8px;
+  background:
+    radial-gradient(circle at top left, transparent 7.5px, var(--canvas) 8px)
+    left bottom / 8px 8px no-repeat,
+    radial-gradient(circle at top right, transparent 7.5px, var(--canvas) 8px)
+    right bottom / 8px 8px no-repeat;
+}
+
 .pattern {
   width: round(down, calc(100% + var(--gutter)), var(--step));
   height: round(down, calc(100% + var(--gutter)), var(--step));
@@ -131,11 +170,11 @@
 .tile {
   border-radius: var(--area-radius);
 }
-.tile:not(header) {
+.tile:not(header, .area) {
   outline: 1px solid rgb(0 0 0 / 4%);
   outline-offset: -1px;
 }
-:global(.dark) .tile {
+:global(.dark) .tile:not(header, .area) {
   outline-color: rgb(255 255 255 / 5%);
 }
 .destination {
@@ -171,4 +210,62 @@
   inset: 1px;
   border-radius: var(--area-radius);
   background: #658aff;
+}
+
+.surface:active-view-transition .tile {
+  view-transition-name: match-element;
+  border-radius: 0;
+  outline: none;
+}
+
+.surface::view-transition {
+  overflow: clip;
+}
+
+.surface::view-transition-group(*) {
+  animation-duration: 100ms;
+  animation-timing-function: ease-in-out;
+  clip-path: inset(0 round var(--area-radius));
+}
+
+.surface::view-transition-group(root) {
+  clip-path: none;
+}
+
+.surface::view-transition-old(*),
+.surface::view-transition-new(*) {
+  width: 100%;
+  height: 100%;
+  object-fit: none;
+  object-position: center;
+  background-color: oklch(var(--_surface-default));
+  animation: none;
+  mix-blend-mode: normal;
+}
+
+.surface::view-transition-old(root),
+.surface::view-transition-new(root) {
+  background-color: var(--canvas);
+}
+
+@keyframes revealPanel {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.surface::view-transition-new(*) {
+  animation: revealPanel 22ms ease-in-out both;
+}
+
+.surface:active-view-transition-type(collapse)::view-transition-new(toggled),
+.surface:active-view-transition-type(expand)::view-transition-new(*) {
+  animation-delay: 78ms;
+}
+
+.surface:active-view-transition-type(expand)::view-transition-new(toggled) {
+  animation-delay: 0ms;
 }

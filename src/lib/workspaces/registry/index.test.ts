@@ -13,7 +13,7 @@ import {
   validLayout,
 } from '@src/lib/workspaces/layout'
 import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
-import { area } from '@src/lib/workspaces/presets'
+import { area, libraryView } from '@src/lib/workspaces/presets'
 
 async function setup(registry: Registry) {
   const features = slot([projectExplorer])
@@ -124,13 +124,13 @@ it('lets a connected conversation inspect current Area providers only while its 
   expect((await inspect()).status).toBe('rejected')
 })
 
-it('opens the dashboard by default and keeps the original Home arrangement available', () => {
+it('opens the dashboard for Home and links to the retired Home preset', () => {
   const context = { tab: { scope: 'global' as const } }
   const current = resolveWorkspace(presets, context)
-  const original = resolveWorkspace(presets, context, 'home')
+  expect(resolveWorkspace(presets, context, 'home')).toBe(current)
   expect(current?.label).toBe('Home')
-  expect(original?.label).toBe('Deprecated Home')
-  if (!current || !original) throw new Error('Missing Home preset')
+  expect(current?.id).toBe('home.dashboard')
+  if (!current) throw new Error('Missing Home preset')
   expect(validLayout(current.layout, 'global')).toBe(true)
   expect(current.layout).toMatchObject({
     direction: 'vertical',
@@ -147,8 +147,12 @@ it('opens the dashboard by default and keeps the original Home arrangement avail
     'manufacturing',
     'interface',
   ])
-  expect(leaves(original.layout).map((item) => item.areaId)).toEqual([
-    'home.welcome',
-    'home.libraries',
-  ])
+})
+
+it('keeps the dedicated library view out of the Home picker', () => {
+  expect(presets.map(({ workspace }) => workspace.id)).not.toContain(
+    libraryView.id
+  )
+  expect(validLayout(libraryView.layout, 'global')).toBe(true)
+  expect(libraryView.layout).toMatchObject({ areaId: 'home.libraries' })
 })

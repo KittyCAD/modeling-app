@@ -7,8 +7,8 @@
 }
 
 .area textarea:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -2px;
+  outline: 1px solid var(--primary);
+  outline-offset: -1px;
 }
 
 .conversation {

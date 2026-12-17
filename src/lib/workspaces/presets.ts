@@ -1,4 +1,4 @@
-import type { Layout, LayoutLeaf } from '@src/lib/workspaces/layout'
+import type { Layout, LayoutLeaf, Workspace } from '@src/lib/workspaces/layout'
 export function area(
   id: string,
   scope: LayoutLeaf['scope'],
@@ -7,6 +7,23 @@ export function area(
 ): LayoutLeaf {
   return { kind: 'area', id, scope, areaId, collapsed }
 }
+export const statusBar = {
+  start: [],
+  end: [
+    { kind: 'launcher', areaType: 'activity', companionId: 'activity.unread' },
+  ],
+  hidden: [],
+} as const
+
+export const libraryView: Workspace = {
+  id: 'home.library',
+  label: 'Libraries',
+  defaultScope: 'global',
+  defaultVersion: 1,
+  statusBar,
+  layout: area('home.libraries', 'global'),
+}
+
 export const home: Layout = {
   kind: 'split',
   id: 'home-dashboard',
