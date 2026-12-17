@@ -119,7 +119,7 @@ it('executes Drawings through a geometry-only connection and releases it when ac
       provideWasmPromise(() => Promise.resolve(wasm)),
     ])
     await waitForProjectShellSettled(registry, signalForSetup)
-    expect(drawingModeAvailable()).toBe(false)
+    expect(drawingModeAvailable()).toBe(true)
 
     flags.value = new Set()
     await waitForProjectShellSettled(registry, signalForSetup)
