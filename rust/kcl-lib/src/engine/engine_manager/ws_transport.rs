@@ -436,6 +436,97 @@ impl WebSocketTransport {
         Ok(())
     }
 
+    async fn request_inline_preview(
+        &self,
+        max_bytes: u64,
+        source_range: SourceRange,
+        deadline: Instant,
+    ) -> Result<Vec<u8>, String> {
+        let request_id = Uuid::new_v4();
+        let request = WebSocketRequest::PreviewExport {
+            request_id,
+            entity_ids: Vec::new(),
+            max_bytes: Some(max_bytes),
+            compression: Some(kcmc::shared::CompressionType::Zstd),
+        };
+        tokio::time::timeout(
+            PREVIEW_RESPONSE_TIMEOUT,
+            self.inner_fire_modeling_cmd(request_id, source_range, request, HashMap::new()),
+        )
+        .await
+        .map_err(|_| "3DM preview timed out while sending the request".to_owned())?
+        .map_err(|error| error.to_string())?;
+        // The engine can keep this credit while it is still working toward an
+        // eligible batch. End the wait when the enclosing execution completes.
+        let response = self.wait_for_response(request_id, source_range, deadline).await;
+        self.responses.responses.write().await.shift_remove(&request_id);
+        match response.map_err(|error| error.to_string())? {
+            WebSocketResponse::Success(SuccessWebSocketResponse {
+                resp: OkWebSocketResponseData::Export { files },
+                ..
+            }) => files
+                .into_iter()
+                .next()
+                .map(|file| file.contents)
+                .ok_or_else(|| "Engine returned no 3DM file".to_owned()),
+            WebSocketResponse::Failure(failure) => Err(failure
+                .errors
+                .into_iter()
+                .next()
+                .map_or_else(|| "3DM preview failed".to_owned(), |error| error.message)),
+            _ => Err("Expected a preview export".to_owned()),
+        }
+    }
+
+    async fn wait_for_response(
+        &self,
+        cmd_id: Uuid,
+        source_range: SourceRange,
+        deadline: Instant,
+    ) -> Result<WebSocketResponse, KclError> {
+        while Instant::now() < deadline {
+            let notified = self.response_ready.notified();
+            tokio::pin!(notified);
+            // Register before checking state so a response cannot be missed.
+            notified.as_mut().enable();
+            let guard = self.socket_health.read().await;
+            if *guard == SocketHealth::Inactive {
+                if let Some(error) = self.pending_error(source_range).await {
+                    return Err(error);
+                }
+                // Get the API call ID from session data if available
+                let session_data = self.session_data.read().await;
+                let api_call_id = session_data.as_ref().map(|session| session.api_call_id.to_string());
+                let api_call_id_msg = self.connection_id_message(session_data.as_ref());
+
+                return Err(KclError::new_engine_hangup(
+                    KclErrorDetails::new(
+                        format!("Modeling command failed: websocket closed early{}", api_call_id_msg),
+                        vec![source_range],
+                    ),
+                    api_call_id,
+                ));
+            }
+            drop(guard);
+
+            // We cannot pop here or it will break the artifact graph.
+            if let Some(resp) = self.responses.responses.read().await.get(&cmd_id) {
+                return Ok(resp.clone());
+            }
+            if tokio::time::timeout_at(deadline, notified).await.is_err() {
+                break;
+            }
+        }
+
+        // Get the API call ID from session data if available for timeout error
+        let api_call_id_msg = self.connection_id_message(self.session_data.read().await.as_ref());
+
+        Err(KclError::new_engine(KclErrorDetails::new(
+            format!("Modeling command timed out `{cmd_id}`{}", api_call_id_msg),
+            vec![source_range],
+        )))
+    }
+
     async fn close_with_timeout(&self, timeout: Duration) {
         let _ = self.shutdown_tx.try_send(());
         let _ = tokio::time::timeout(timeout, async {
@@ -547,47 +638,48 @@ impl EngineTransport for WebSocketTransport {
             Instant::now() + Duration::from_secs(600)
         };
 
-        while Instant::now() < deadline {
-            let notified = self.response_ready.notified();
-            tokio::pin!(notified);
-            // Register before checking state so a response cannot be missed.
-            notified.as_mut().enable();
-            let guard = self.socket_health.read().await;
-            if *guard == SocketHealth::Inactive {
-                if let Some(error) = self.pending_error(source_range).await {
-                    return Err(error);
+        self.wait_for_response(cmd_id, source_range, deadline).await
+    }
+
+    async fn execute_kcl_with_previews(
+        &self,
+        cmd_id: Uuid,
+        source_range: SourceRange,
+        cmd: WebSocketRequest,
+        preview: &crate::ExecutionPreview,
+    ) -> Result<WebSocketResponse, KclError> {
+        self.inner_fire_modeling_cmd(cmd_id, source_range, cmd, HashMap::new())
+            .await?;
+        let deadline = Instant::now() + Duration::from_secs(600);
+        let mut in_flight = false;
+        let response = {
+            let relay = async {
+                loop {
+                    if (preview.claim)() {
+                        in_flight = true;
+                        let snapshot = self
+                            .request_inline_preview(preview.max_bytes, source_range, deadline)
+                            .await;
+                        in_flight = false;
+                        (preview.publish)(snapshot);
+                    }
+                    tokio::time::sleep(Duration::from_millis(25)).await;
                 }
-                // Get the API call ID from session data if available
-                let session_data = self.session_data.read().await;
-                let api_call_id = session_data.as_ref().map(|session| session.api_call_id.to_string());
-                let api_call_id_msg = self.connection_id_message(session_data.as_ref());
-
-                return Err(KclError::new_engine_hangup(
-                    KclErrorDetails::new(
-                        format!("Modeling command failed: websocket closed early{}", api_call_id_msg),
-                        vec![source_range],
-                    ),
-                    api_call_id,
-                ));
+            };
+            tokio::select! {
+                biased;
+                response = self.wait_for_response(cmd_id, source_range, deadline) => response,
+                _ = relay => Err(KclError::new_engine(KclErrorDetails::new(
+                    "3DM preview relay exited before KCL execution finished".to_owned(),
+                    vec![source_range],
+                ))),
             }
-            drop(guard);
-
-            // We cannot pop here or it will break the artifact graph.
-            if let Some(resp) = self.responses.responses.read().await.get(&cmd_id) {
-                return Ok(resp.clone());
-            }
-            if tokio::time::timeout_at(deadline, notified).await.is_err() {
-                break;
-            }
+        };
+        if in_flight {
+            // Return the browser's credit so the relay can send the completed model.
+            (preview.publish)(Err("KCL execution finished before the next preview".to_owned()));
         }
-
-        // Get the API call ID from session data if available for timeout error
-        let api_call_id_msg = self.connection_id_message(self.session_data.read().await.as_ref());
-
-        Err(KclError::new_engine(KclErrorDetails::new(
-            format!("Modeling command timed out `{cmd_id}`{}", api_call_id_msg),
-            vec![source_range],
-        )))
+        response
     }
 
     async fn close(&self) -> Result<(), TransportCloseError> {

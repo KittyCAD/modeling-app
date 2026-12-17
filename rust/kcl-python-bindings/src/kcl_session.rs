@@ -235,13 +235,8 @@ impl KclSession {
     /// SolidWorks export requires remote KCL execution and must be enabled for the account or organization.
     pub async fn export_sldprt(&self) -> PyResult<Vec<RawFile>> {
         let SessionConnection { ctx, project } = self.executed_kcl.connection().await?;
-        let project = project.ok_or_else(|| {
-            if ctx.is_mock() {
-                PyException::new_err("SolidWorks export requires a hosted modeling session")
-            } else {
-                PyException::new_err("SolidWorks export is unavailable in a progressive preview session")
-            }
-        })?;
+        let project =
+            project.ok_or_else(|| PyException::new_err("SolidWorks export requires a hosted modeling session"))?;
         let format = Export3dFormat::Kcl(KclExportFormat::Sldprt(SldprtExportOptions::default()));
         spawn_py(async move {
             let result = ctx
@@ -263,11 +258,10 @@ impl KclSession {
 /// Omitted values retain the client's existing environment defaults.
 /// `headers` adds HTTP and WebSocket handshake headers. A supplied User-Agent replaces the default.
 ///
-/// `progressive_preview` is `(max_bytes, claim, publish)`. The bindings interpret KCL locally
-/// and send modeling commands to a live engine, so they can request previews between batches.
-/// SolidWorks export is unavailable in this mode.
-/// `max_bytes` caps the uncompressed 3DM size in bytes. After a nonempty modeling batch succeeds,
-/// `claim()` is called if the export throttle permits. Return `True` to request a snapshot.
+/// `progressive_preview` is `(max_bytes, claim, publish)`. While the engine interprets KCL,
+/// the bindings pass preview requests over the session's existing WebSocket.
+/// `max_bytes` caps the uncompressed 3DM size in bytes. Return `True` from `claim()` to request
+/// a snapshot when the engine reaches an eligible batch boundary.
 /// `publish(data, None)` receives 3DM bytes on success. `publish(None, diagnostic)` reports an export failure
 /// without interrupting execution. A Zstandard frame starts with the bytes `28 B5 2F FD` (hex).
 /// Both callbacks run synchronously on a Rust runtime thread with Python attached. Use
@@ -323,11 +317,10 @@ pub async fn new_kcl_session(
 /// Omitted values retain the client's existing environment defaults.
 /// `headers` adds HTTP and WebSocket handshake headers. A supplied User-Agent replaces the default.
 ///
-/// `progressive_preview` is `(max_bytes, claim, publish)`. The bindings interpret KCL locally
-/// and send modeling commands to a live engine, so they can request previews between batches.
-/// SolidWorks export is unavailable in this mode.
-/// `max_bytes` caps the uncompressed 3DM size in bytes. After a nonempty modeling batch succeeds,
-/// `claim()` is called if the export throttle permits. Return `True` to request a snapshot.
+/// `progressive_preview` is `(max_bytes, claim, publish)`. While the engine interprets KCL,
+/// the bindings pass preview requests over the session's existing WebSocket.
+/// `max_bytes` caps the uncompressed 3DM size in bytes. Return `True` from `claim()` to request
+/// a snapshot when the engine reaches an eligible batch boundary.
 /// `publish(data, None)` receives 3DM bytes on success. `publish(None, diagnostic)` reports an export failure
 /// without interrupting execution. A Zstandard frame starts with the bytes `28 B5 2F FD` (hex).
 /// Both callbacks run synchronously on a Rust runtime thread with Python attached. Use

@@ -447,13 +447,13 @@ struct ExecutedKcl {
     filename: String,
 }
 
-/// Execute locally for mock sessions or to observe progressive batches.
+/// Mock sessions use the local interpreter. Live sessions execute on the engine.
 async fn execute_in_context(
     ctx: &ExecutorContext,
     state: &mut ExecState,
     program: &Program,
 ) -> Result<(kcl_lib::ExecOutcome, Option<KclProject>), kcl_lib::KclErrorWithOutputs> {
-    if ctx.is_mock() || ctx.engine_batch.execution_preview.is_some() {
+    if ctx.is_mock() {
         let (env_ref, _) = ctx.run(program, state).await?;
         state
             .clone()
