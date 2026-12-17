@@ -65,7 +65,7 @@ function DirectoryProjectLibrarySettingsDetails({
           })
         }
         onBlur={() => commitLibrary()}
-        className="h-8 min-w-0 flex-1 rounded-sm border border-chalkboard-30 bg-transparent px-1 text-sm dark:border-chalkboard-70"
+        className="h-7 min-w-0 flex-1 rounded-sm border border-chalkboard-30 bg-transparent px-2 text-xs dark:border-chalkboard-70"
         data-testid={
           index === 0 ? 'project-directory-input' : 'project-library-path'
         }
@@ -75,7 +75,7 @@ function DirectoryProjectLibrarySettingsDetails({
         type="button"
         tabIndex={0}
         onClick={toSync(chooseLibraryPath, reportRejection)}
-        className="h-8 w-8 shrink-0 justify-center !p-0"
+        className="h-7 w-7 shrink-0 justify-center !p-0"
         iconStart={{
           icon: 'folder',
           bgClassName: '!bg-transparent',
@@ -296,7 +296,7 @@ export function ProjectLibrariesSettingInput({
                     updateDraftField(index, 'title', event.target.value)
                   }
                   onBlur={() => commit(draftLibraries)}
-                  className="h-8 min-w-0 w-full rounded-sm border border-chalkboard-30 bg-transparent px-1 text-sm dark:border-chalkboard-70"
+                  className="h-7 min-w-0 w-full rounded-sm border border-chalkboard-30 bg-transparent px-2 text-xs dark:border-chalkboard-70"
                   data-testid="project-library-title"
                 />
                 <ActionButton
@@ -304,7 +304,7 @@ export function ProjectLibrariesSettingInput({
                   type="button"
                   tabIndex={0}
                   onClick={() => removeLibrary(index)}
-                  className="h-8 w-8 shrink-0 justify-center !p-0"
+                  className="h-7 w-7 shrink-0 justify-center !p-0"
                   iconStart={{
                     icon: 'trash',
                     bgClassName: '!bg-transparent',

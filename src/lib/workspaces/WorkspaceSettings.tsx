@@ -10,7 +10,7 @@ import type {
 const button =
   'm-0 inline-flex h-7 items-center justify-center gap-1 rounded-md border b-4 bg-default px-2 text-xs text-default hover:bg-3/50 focus-visible:outline focus-visible:outline-primary disabled:opacity-50'
 const field =
-  'm-0 w-full rounded-md border b-4 bg-default px-2 py-1.5 text-sm text-default'
+  'm-0 w-full h-7 rounded-md border b-4 bg-default px-2 text-xs text-default'
 
 export function WorkspaceSettings({ library }: { library: WorkspaceLibrary }) {
   useSignals()
@@ -165,7 +165,7 @@ function WorkspaceManager({
         {scope === 'file' && (
           <div className="flex gap-2">
             <select
-              className={field}
+              className={`${field} max-w-[220px]`}
               aria-label="Available for"
               value={rule}
               onChange={(e) => {
