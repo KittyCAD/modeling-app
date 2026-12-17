@@ -6,14 +6,13 @@ import { computed, effect, signal, untracked } from '@preact/signals-core'
 import { KCLError } from '@src/lang/errors'
 import { isTopLevelModule } from '@src/lang/util'
 import type { ExecState } from '@src/lang/wasm'
-import fsZds from '@src/lib/fs-zds'
 import type {
   Executor,
   ExecutionInput,
 } from '@src/lib/executors/registry/contract'
 import type { KclExecutionCapability } from '@src/lib/kcl/execution/executor'
 import type { KclSession } from '@src/lib/kcl/modeling/session'
-import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/behavior'
+import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
 import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
 import { isErr } from '@src/lib/trap'
 
@@ -24,6 +23,7 @@ export interface KclViewExecutionState {
   readonly stale: boolean
   readonly result?: ExecState
   readonly error?: Error
+  readonly failedSources?: KclSourceSnapshot
 }
 
 /**
@@ -84,7 +84,7 @@ export function createKclViewExecution(
     controller?.abort()
     const lifetime = new AbortController()
     controller = lifetime
-    state.value = { ...state.peek(), running: true, error: undefined }
+    state.value = { running: true, result: state.peek().result }
     void session
       .execute(input.sources, lifetime.signal, input.configuration)
       .then(
@@ -93,7 +93,12 @@ export function createKclViewExecution(
           completedRevision = input.revision
           if (!isErr(result)) published = input
           state.value = isErr(result)
-            ? { ...state.peek(), running: false, error: result }
+            ? {
+                ...state.peek(),
+                running: false,
+                error: result,
+                failedSources: input.sources,
+              }
             : { running: false, result: result.result }
         },
         (cause) => {
@@ -102,6 +107,7 @@ export function createKclViewExecution(
           state.value = {
             ...state.peek(),
             running: false,
+            failedSources: input.sources,
             error: isErr(cause)
               ? cause
               : new Error('KCL scene execution failed', { cause }),
@@ -126,23 +132,34 @@ export function createKclViewExecution(
     )
   )
   return {
-    state: computed(() => ({
-      ...state.value,
-      revision: completedRevision,
-      running: state.value.running || executor.result(capability).value.running,
-      error: executor.result(capability).value.error ?? state.value.error,
-      stale:
-        executor.result(capability).value.stale ||
-        published?.sources !== executor.output.value.get(capability)?.sources ||
-        !Object.is(published?.revision, readRevision()),
-    })),
+    state: computed<KclViewExecutionState>(() => {
+      const capture = executor.result(capability).value
+      const native = state.value
+      return {
+        ...native,
+        revision: completedRevision,
+        running: native.running || capture.running,
+        error: capture.error ?? native.error,
+        failedSources: capture.error ? undefined : native.failedSources,
+        stale:
+          capture.stale ||
+          published?.sources !==
+            executor.output.value.get(capability)?.sources ||
+          !Object.is(published?.revision, readRevision()),
+      }
+    }),
     sourceLocationForError: (
       error: Error
     ): ModelingSourceLocation | undefined => {
-      if (!(error instanceof KCLError) || state.peek().error !== error) return
-      const snapshot = retained?.sources
-      if (!snapshot || !isTopLevelModule(error.sourceRange)) return
-      const bytes = snapshot.files.get(fsZds.join(snapshot.src))
+      const { error: nativeError, failedSources } = state.peek()
+      if (
+        !(error instanceof KCLError) ||
+        nativeError !== error ||
+        !failedSources ||
+        !isTopLevelModule(error.sourceRange)
+      )
+        return
+      const bytes = failedSources.files.get(failedSources.src)
       if (!bytes) return
       const source = new TextDecoder().decode(bytes)
       const isCurrent = () =>

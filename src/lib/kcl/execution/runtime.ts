@@ -7,7 +7,12 @@ import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { Program } from '@src/lang/wasm'
-import { KCLError } from '@src/lang/errors'
+import {
+  compilationIssuesToDiagnostics,
+  kclErrorsToDiagnostics,
+  KCLError,
+  KclParseFailure,
+} from '@src/lang/errors'
 import {
   executionDiagnosticMessages,
   executionWarningMessages,
@@ -164,11 +169,20 @@ export async function createKclRuntime(
         return yield* Effect.fail(
           new Error('The KCL entrypoint is missing from its snapshot')
         )
-      const ast = parse(new TextDecoder().decode(source), wasm)
+      const code = new TextDecoder().decode(source)
+      const ast = parse(code, wasm)
+      if (ast instanceof KCLError) {
+        if (!disposed) logs.value = executionDiagnosticMessages([ast])
+        return yield* Effect.fail(
+          new KclParseFailure(kclErrorsToDiagnostics([ast], code))
+        )
+      }
       if (isErr(ast)) return yield* Effect.fail(ast)
       if (!resultIsOk(ast)) {
         if (!disposed) logs.value = executionDiagnosticMessages(ast.errors)
-        return yield* Effect.fail(new Error('Fix KCL syntax before executing'))
+        return yield* Effect.fail(
+          new KclParseFailure(compilationIssuesToDiagnostics(ast.errors, code))
+        )
       }
       attemptedProgram.value = ast.program
       const annotation = getSettingsAnnotation(ast.program, wasm)

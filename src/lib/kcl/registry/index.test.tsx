@@ -36,10 +36,8 @@ import { kclExecutionSettingsExtension } from '@src/lib/kcl/scene/executionSetti
 import { staleExecutionError } from '@src/lang/executionInterruption'
 import { KclScene } from '@src/lib/kcl/modeling/KclScene'
 import { modelingTestContext } from '@src/lib/kcl/modeling/testContext'
-import type {
-  ModelingBehavior,
-  ModelingSourceLocation,
-} from '@src/lib/kcl/modeling/behavior'
+import type { ModelingBehavior } from '@src/lib/kcl/modeling/behavior'
+import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
 import { kclExecutionSettingsService } from '@src/lib/kcl/scene/executionSettingsContract'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import { openKclScene } from '@src/lib/kcl/scene/open'

@@ -5,8 +5,8 @@ import { inputs, observe, observeService } from '@src/registry/inputs'
 import type {
   ModelingBehaviorFactory,
   ModelingBehaviorHost,
-  ModelingSourceLocation,
 } from '@src/lib/kcl/modeling/behavior'
+import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/revealSource'
 import type {
   createModelingInteractions,
   ModelingInteractionAccess,

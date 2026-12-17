@@ -1,7 +1,6 @@
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { trackSelectionModifiers } from '@src/lib/selectionModifiers'
-import { getResolvedTheme } from '@src/lib/theme'
 import { bindMachinePicking } from '@src/lib/kcl/machine/picking'
 import type { KeymapTree, KeymapScope } from '@src/registry/contracts/keymap'
 import { createToolbarCommands } from '@src/registry/extensions/commands/toolbarCommands'
@@ -254,12 +253,8 @@ export async function openMachineModelingOwner(
       () => stopSketchSubscription?.()
     )
     const stopTheme = scene.sceneInfra.themeChange.add(() => {
-      model.sceneEntitiesManager.updateSegmentBaseColor(
-        getResolvedTheme(scene.sceneInfra.theme)
-      )
       const current = sketchSnapshot.peek()?.context
       if (current) refreshSketchSolveScale(current)
-      scene.sceneInfra.resumeRendering()
     })
     rollback.push(stopTheme)
     const done = (event: Event) =>
@@ -422,10 +417,7 @@ export async function openMachineModelingOwner(
         const snapshot = actor.getSnapshot()
         if (snapshot.matches('sketchSolveMode'))
           actor.send({ type: 'Exit sketch' })
-        else if (
-          snapshot.matches('Sketch') ||
-          snapshot.matches('Sketch no face')
-        )
+        else if (snapshot.matches('Sketch no face'))
           actor.send({ type: 'Cancel' })
         else return
         await waitFor(
@@ -471,19 +463,10 @@ export async function openMachineModelingOwner(
             snapshot.status !== 'active' ||
             snapshot.matches('idle') ||
             snapshot.matches('Sketch no face') ||
-            snapshot.matches('sketchSolveMode') ||
-            (snapshot.matches('Sketch') &&
-              Object.values(snapshot.children).every(
-                (child) => child?.getSnapshot().status !== 'active'
-              ))
+            snapshot.matches('sketchSolveMode')
         )
-        const snapshot = actor.getSnapshot()
-        if (snapshot.matches('sketchSolveMode') || snapshot.matches('Sketch')) {
-          actor.send({
-            type: snapshot.matches('sketchSolveMode')
-              ? 'Exit sketch'
-              : 'Cancel',
-          })
+        if (actor.getSnapshot().matches('sketchSolveMode')) {
+          actor.send({ type: 'Exit sketch' })
           await waitFor(
             actor,
             (snapshot) =>
