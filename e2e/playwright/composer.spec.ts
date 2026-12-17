@@ -44,10 +44,29 @@ test(
     await page.getByTestId('arg-name-units').click()
     await page.getByRole('option', { name: /^Inches/ }).click()
     await expect(title).toHaveValue('Shelf bracket')
-    await title.press('Enter')
+    const creation = Promise.withResolvers<void>()
+    await page.route('**/user/projects', async (route) => {
+      if (route.request().method() === 'POST') await creation.promise
+      await route.fallback()
+    })
+    const logo = page.getByRole('img', { name: 'Zoo', exact: true })
+    const activity = page.getByRole('region', { name: 'Zookeeper activity' })
+    const promptPosition = await prompt.boundingBox()
+    try {
+      await expect(logo).toBeVisible()
+      await title.press('Enter')
+      await expect(activity.getByRole('status')).toHaveText('Creating project…')
+      await expect(logo).toBeHidden()
+      expect(await prompt.boundingBox()).toEqual(promptPosition)
+    } finally {
+      creation.resolve()
+    }
     await expect(project).toHaveValue('Shelf bracket')
     await expect(page).toHaveURL(/workspace=home\.preview/)
     await expect(prompt).toHaveValue('')
+    await page.getByRole('button', { name: 'New chat', exact: true }).click()
+    await expect(project).toHaveValue('New project')
+    await expect(logo).toBeVisible()
   }
 )
 
