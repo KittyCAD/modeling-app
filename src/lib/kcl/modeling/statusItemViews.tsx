@@ -103,6 +103,7 @@ export function UnitsItem({ context }: { context: ModelingViewContext }) {
         setViewFileUnits(context, unit)
           .then((error) => {
             if (isErr(error)) toast.error(error.message)
+            else toast.success(`Updated per-file units to ${unit}.`)
           })
           .catch(reportRejection)
       }}

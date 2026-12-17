@@ -2616,6 +2616,12 @@ export function getSelectionCountByType(
           break
         }
         case 'region':
+          incrementOrInitializeSelectionType(
+            inlineArtifact?.type === 'path' &&
+              inlineArtifact.subType === 'region'
+              ? 'pathRegion'
+              : 'engineRegion'
+          )
           break
       }
     } else if (inlineArtifact?.type === 'helix') {
