@@ -1,7 +1,7 @@
 import { ListSearch } from '@src/lib/designAreas/ListSearch'
 import { useListSort } from '@src/lib/designAreas/ListSort'
 import { ActionButton } from '@src/components/ActionButton'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { isDesktop } from '@src/lib/isDesktop'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
@@ -63,7 +63,7 @@ function PreviewButton({
   label: string
   primary?: boolean
   size?: 'sm' | 'md' | 'lg'
-  icon: CustomIconName
+  icon?: CustomIconName
 }) {
   return (
     <ActionButton
@@ -75,7 +75,7 @@ function PreviewButton({
       variant={primary ? 'primary' : 'secondary'}
       size={size}
     >
-      <CustomIcon name={icon} aria-hidden="true" />
+      {icon && <CustomIcon name={icon} aria-hidden="true" />}
       <span>{label}</span>
     </ActionButton>
   )
@@ -114,6 +114,12 @@ export function Manufacturing() {
   )
   const screenshots = `${isDesktop() ? '.' : ''}/kcl-samples/screenshots`
   const [empty, setEmpty] = useState(false)
+  const [expandedId, setExpandedId] = useState<number>()
+  const actionBar = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (expandedId !== undefined)
+      actionBar.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [expandedId])
   return (
     <>
       <AreaMenu>
@@ -124,6 +130,7 @@ export function Manufacturing() {
           size="sm"
           onClick={() => {
             setQuery('')
+            setExpandedId(undefined)
             setEmpty(!empty)
           }}
         >
@@ -157,6 +164,7 @@ export function Manufacturing() {
                 label="Search manufacturing jobs"
                 query={query}
                 onChange={(value) => {
+                  setExpandedId(undefined)
                   setQuery(value)
                   resetScroll()
                 }}
@@ -182,15 +190,30 @@ export function Manufacturing() {
             )}
             <ul hidden={!matches.length} ref={list} className="overflow-y-auto">
               {sorted.map((job) => (
-                <li key={job.id}>
-                  <div className={`${styles.row} ${styles.jobRow} hover:bg-2`}>
+                <li
+                  key={job.id}
+                  className={styles.entry}
+                  data-expanded={expandedId === job.id}
+                >
+                  <div className={`${styles.row} ${styles.jobRow}`}>
                     <span className={`${styles.thumbnail} bg-2`}>
                       <img src={`${screenshots}/${job.thumbnail}.png`} alt="" />
                     </span>
-                    <div className={`${styles.jobDetails} text-xs`}>
-                      <p className="text-2 tabular-nums">Job #{job.id}</p>
-                      <p>{job.name}</p>
-                    </div>
+                    <button
+                      type="button"
+                      className={`${styles.rowToggle} ${styles.jobDetails} text-xs`}
+                      aria-expanded={expandedId === job.id}
+                      onClick={() =>
+                        setExpandedId(
+                          expandedId === job.id ? undefined : job.id
+                        )
+                      }
+                    >
+                      <span className="block text-2 tabular-nums">
+                        Job #{job.id}
+                      </span>
+                      <span className="block">{job.name}</span>
+                    </button>
                     <dl className={`${styles.jobDates} text-xs tabular-nums`}>
                       <JobDate label="Submitted" value={job.submitted} />
                       <JobDate label="Last Updated" value={job.modified} />
@@ -206,6 +229,15 @@ export function Manufacturing() {
                       {job.status}
                     </span>
                   </div>
+                  {expandedId === job.id && (
+                    <div ref={actionBar} className="flex justify-end p-2 pt-1">
+                      <PreviewButton
+                        primary
+                        size="sm"
+                        label="View Job Details"
+                      />
+                    </div>
+                  )}
                 </li>
               ))}
             </ul>
