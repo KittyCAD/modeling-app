@@ -27,7 +27,10 @@ import { firstPromptKey } from '@src/lib/zookeeper/components/composerDraft'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { leaves } from '@src/lib/workspaces/layout'
 import { discardDictation } from '@src/lib/zookeeper/components/ComposerDictation'
-import { ZookeeperConversationInput } from '@src/lib/zookeeper/components/ZookeeperConversation'
+import {
+  getHomePromptTop,
+  ZookeeperConversationInput,
+} from '@src/lib/zookeeper/components/ZookeeperConversation'
 import {
   composerLauncherService,
   homeComposerPrompts,
@@ -285,7 +288,12 @@ function HomeComposerContent() {
         project.cloudProjectId
           ? { kind: 'cloud' as const, id: project.cloudProjectId }
           : { kind: 'local' as const, path: project.path }
-      discard = handoff.store(project.path, { text, mode, attachments })
+      discard = handoff.store(project.path, {
+        text,
+        mode,
+        attachments,
+        composerTop: getHomePromptTop(container.current),
+      })
       const opened = await navigation.openNewProject(ref)
       if (!opened) discard()
       return opened

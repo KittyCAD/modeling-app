@@ -71,6 +71,7 @@ export function ProjectZookeeperConnection({
 }) {
   useSignals()
   const chat = useContext(ProjectZookeeperContext)
+  const composerOrigin = chat?.composerOrigin
   const { registry } = useApp()
   const homePrompts = registry.optional(homeComposerPrompts)
   const model = chat?.model
@@ -288,8 +289,10 @@ export function ProjectZookeeperConnection({
     const controller = connection.controller
     const detach = connection.attach({ model, editor, activeGroup })
     const prompt = homePrompts?.take(path)
-    if (prompt)
+    if (prompt) {
+      if (composerOrigin) composerOrigin.current = prompt.composerTop
       controller.sendOrQueue(prompt.text, prompt.mode, prompt.attachments)
+    }
     output.value = controller
     const stopKey = effect(() => {
       if (!homePrompts) return
@@ -311,6 +314,7 @@ export function ProjectZookeeperConnection({
     account,
     selection,
     commands,
+    composerOrigin,
     auth,
     billing,
     editor,
@@ -362,6 +366,7 @@ export function ProjectZookeeperPane({
         {loggedIn ? 'Starting Zookeeper…' : 'Sign in to use Zookeeper'}
       </p>
     )
+  const existingChat = hasStartedConversation(controller)
   return (
     <ZookeeperSelectionModel.Provider value={document?.editor}>
       <ZookeeperPane
@@ -371,13 +376,14 @@ export function ProjectZookeeperPane({
           onCommand,
           onNewChat: navigation.newChat,
           home: preview,
+          existingChat,
           homeMode: preview ? sessions?.reasoning.value : undefined,
           projectPicker:
             (preview || modeling) && project ? (
               <HomeProjectPicker
                 project={project}
                 locked={modeling}
-                existingChat={hasStartedConversation(controller)}
+                existingChat={existingChat}
               />
             ) : undefined,
         }}

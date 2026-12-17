@@ -4,7 +4,7 @@ import type { Editor } from '@src/lib/editors/registry/contract'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { ModelingDocument } from '@src/lib/kcl/modeling/document'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
-import { createContext } from 'react'
+import { createContext, type RefObject } from 'react'
 
 export const ProjectZookeeperContext = createContext<
   | {
@@ -14,7 +14,8 @@ export const ProjectZookeeperContext = createContext<
       editableCopy: ProjectConversationInputs['editableCopy']
       editor: ReadonlySignal<Editor | undefined>
       controller: ReadonlySignal<ZookeeperSessionController | undefined>
-      document: ReadonlySignal<ModelingDocument | undefined>
+      composerOrigin: RefObject<number | undefined>
+      model: ReadonlySignal<ZookeeperModel | undefined>
     }
   | undefined
 >(undefined)

@@ -18,7 +18,8 @@ import { isImageMimetype } from '@src/lib/mimeTypes'
 import { fileNameHasExtension, getEXTWithPeriod } from '@src/lib/paths'
 import { dataUrlToFile } from '@src/lib/screenshot'
 import { getSelectionTypeDisplayText } from '@src/lib/selections'
-import { err, reportRejection, trap } from '@src/lib/trap'
+import { useReducedMotion } from '@src/lib/settings/ReduceMotionContext'
+import { err, reportRejection } from '@src/lib/trap'
 import { isNonNullable } from '@src/lib/utils'
 import { parseZookeeperActivity } from '@src/lib/zookeeper/activityMessages'
 import {
@@ -33,6 +34,7 @@ import { ComposerLogo } from '@src/lib/zookeeper/components/ComposerLogo'
 import styles from './Composer.module.css'
 import { useComposerDraft } from '@src/lib/zookeeper/components/composerDraft'
 import { NewChatButton } from '@src/lib/zookeeper/components/NewChatButton'
+import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
 import { ZookeeperAttachment } from '@src/lib/zookeeper/components/ZookeeperAttachment'
 import { ZookeeperAttachmentPreview } from '@src/lib/zookeeper/components/ZookeeperAttachmentPreview'
 import { ZookeeperConnectionErrorBanner } from '@src/lib/zookeeper/components/ZookeeperConnectionErrorBanner'
@@ -75,6 +77,7 @@ export interface ZookeeperConversationProps {
     onCommand?: () => void
     onNewChat?: () => void
     home?: boolean
+    existingChat?: boolean
     projectPicker?: ReactNode
     homeMode?: MlCopilotModeId
   }
@@ -1053,6 +1056,12 @@ export const ZookeeperConversationInput = (
   )
 }
 
+export function getHomePromptTop(container: HTMLElement | null) {
+  return container
+    ?.querySelector('textarea[data-zookeeper-composer]')
+    ?.getBoundingClientRect().top
+}
+
 export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const refScroll = useRef<HTMLDivElement>(null)
   const shouldFollowActivityRef = useRef(true)
@@ -1192,6 +1201,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const home = props.composer?.home
   const emptyHome =
     home &&
+    !props.composer?.existingChat &&
     !hasMessages &&
     !props.queue.length &&
     !props.isProcessing &&
@@ -1212,12 +1222,46 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const shouldShowWelcomeMessage =
     !home && !floating && isNonNullable(props.welcomeMessage)
 
+  const column = useRef<HTMLDivElement>(null)
+  const origin = useContext(ProjectZookeeperContext)?.composerOrigin
+  const reducedMotion = useReducedMotion()
+  useLayoutEffect(() => {
+    if (!home || emptyHome || origin?.current === undefined) return
+    const start = origin.current
+    origin.current = undefined
+    const element = column.current
+    if (!element || reducedMotion) return
+    // A new project's Area can mount before its Workspace gives it a size.
+    let slide: Animation | undefined
+    const observer = new ResizeObserver(() => {
+      if (!element.clientHeight) return
+      observer.disconnect()
+      const end = getHomePromptTop(element)
+      if (end === undefined || end <= start) return
+      slide = element.animate(
+        [
+          { transform: `translateY(${start - end}px)` },
+          { transform: 'translateY(0)' },
+        ],
+        { duration: 320, easing: 'ease' }
+      )
+    })
+    observer.observe(element)
+    return () => {
+      observer.disconnect()
+      slide?.cancel()
+    }
+  }, [home, emptyHome, origin, reducedMotion])
+
   return (
     <div
       className={`relative min-h-0 min-w-0 ${emptyHome ? 'my-auto max-h-full overflow-auto' : ''} ${floating && !promptOnly ? 'h-[min(30rem,65vh)]' : ''} ${promptOnly ? '' : 'flex-1'}`}
     >
       <div className={promptOnly ? undefined : 'absolute inset-0'}>
-        <div className="flex h-full flex-col overflow-y-auto">
+        <div
+          ref={column}
+          className={`flex h-full flex-col overflow-y-auto ${home ? 'mx-auto w-full max-w-[572px]' : ''}`}
+        >
           <div
             className={
               promptOnly
@@ -1348,7 +1392,9 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
                       ) : lastExchange &&
                         !isEndOfStream &&
                         props.isProcessing ? (
-                        <div className="absolute z-10 bottom-0 h-[1px] bg-ml-green animate-shimmer w-full" />
+                        <div
+                          className={`absolute z-10 bottom-0 h-[1px] bg-ml-green animate-shimmer ${home ? 'inset-x-4' : 'inset-x-0'}`}
+                        />
                       ) : null}
                     </>
                   ) : null}
@@ -1419,7 +1465,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
           <div
             className={
               home
-                ? `${styles.home} mx-auto flex w-full max-w-[572px] shrink-0 flex-col gap-6 p-4`
+                ? `${styles.home} flex shrink-0 flex-col gap-6 p-4`
                 : 'flex shrink-0 flex-col border-t b-4'
             }
           >
@@ -1432,7 +1478,11 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               disabled={props.disabled || props.isLoading}
               hasPromptCompleted={props.hasPromptCompleted}
               needsReconnect={props.needsReconnect}
-              onProcess={props.onProcess}
+              onProcess={(...args) => {
+                if (emptyHome && origin)
+                  origin.current = getHomePromptTop(column.current)
+                return props.onProcess(...args)
+              }}
               initialMlCopilotMode={
                 props.composer?.homeMode ?? props.initialMlCopilotMode
               }

@@ -65,7 +65,12 @@ export const composerLauncher = factory({
   },
 })
 
-type HomePrompt = { text: string; mode?: string; attachments: File[] }
+type HomePrompt = {
+  text: string
+  mode?: string
+  attachments: File[]
+  composerTop?: number
+}
 export interface ChatView {
   activeGroup: ReadonlySignal<EditorAreaGroup | undefined>
   model?: ReadonlySignal<ZookeeperModel | undefined>
