@@ -79,6 +79,26 @@ export const presets: WorkspaceCandidate[] = [
   },
   {
     workspace: {
+      statusBar,
+      id: 'account',
+      label: 'Account',
+      defaultScope: 'global',
+      defaultVersion: 1,
+      layout: {
+        kind: 'split',
+        id: 'account',
+        direction: 'horizontal',
+        sizes: [42, 58],
+        children: [
+          area('account.profile', 'global'),
+          area('account.billing', 'global'),
+        ],
+      },
+    },
+  },
+  {
+    workspace: {
+      statusBar,
       id: 'api',
       label: 'API',
       defaultScope: 'global',
