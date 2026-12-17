@@ -7,7 +7,7 @@ import { baseUnitsUnion } from '@src/lib/settings/settingsTypes'
 import type { ProjectsCommandSchema } from '@src/lib/homeProjects/commands'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
-import { Logo } from '@src/components/Logo'
+import { Spinner } from '@src/components/Spinner'
 import { useApp } from '@src/lib/boot'
 import {
   DEFAULT_PROJECT_NAME,
@@ -20,6 +20,7 @@ import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
 import { err } from '@src/lib/trap'
 import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
 import { HomeProjectPicker } from '@src/lib/zookeeper/components/HomeProjectPicker'
+import { ComposerLogo } from '@src/lib/zookeeper/components/ComposerLogo'
 import { firstPromptKey } from '@src/lib/zookeeper/components/composerDraft'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { leaves } from '@src/lib/workspaces/layout'
@@ -30,6 +31,12 @@ import {
   homeComposerPrompts,
 } from '@src/lib/zookeeper/registry/composer'
 import { routerService } from '@src/registry/contracts/router'
+
+type ProjectActivity = {
+  revision: number
+  kind: 'working' | 'error'
+  message: string
+}
 
 async function validateTitle({ data }: { data: { name?: string } }) {
   const title = data.name?.trim()
@@ -65,20 +72,24 @@ export function HomeComposer() {
     if (collapsed) discardDictation()
   }, [collapsed])
   const signedIn = app.auth.isLoggedIn.value
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState('')
-  const creating = useRef(false)
+  const [projectActivity, setProjectActivity] = useState<ProjectActivity>()
+  const creating = useRef<number>(undefined)
   const container = useRef<HTMLDivElement>(null)
-  const focusHome = sessions?.focusHome.value
+  const homeChat = sessions?.homeChat.value
+  const activity =
+    projectActivity?.revision === homeChat?.revision
+      ? projectActivity
+      : undefined
+  const busy = activity?.kind === 'working'
   useEffect(() => {
-    if (!sessions || !focusHome || collapsed || !signedIn || busy) return
+    if (!sessions || !homeChat?.focus || collapsed || !signedIn || busy) return
     // The tab switch can remount Home before the browser paints it.
     const frame = requestAnimationFrame(() => {
       container.current?.querySelector('textarea')?.focus()
-      sessions.setFocusHome(false)
+      sessions.clearHomeFocus()
     })
     return () => cancelAnimationFrame(frame)
-  }, [sessions, focusHome, collapsed, signedIn, busy])
+  }, [sessions, homeChat, collapsed, signedIn, busy])
   const launcher = app.registry.optional(composerLauncherService)
   useLayoutEffect(
     () =>
@@ -145,10 +156,8 @@ export function HomeComposer() {
       (candidate) => commandKey(candidate) === 'projects:Create project'
     )
     const name = command?.args?.name
-    if (!command || name?.inputType !== 'string') {
-      setError('The Create project command is unavailable.')
-      return
-    }
+    if (!command || name?.inputType !== 'string')
+      return new Error('The Create project command is unavailable.')
 
     // Use the normal command form, but open the result as a Home preview.
     const details = Promise.withResolvers<
@@ -193,35 +202,46 @@ export function HomeComposer() {
     mode: string | undefined,
     attachments: File[]
   ): Promise<boolean> {
-    if (creating.current || !app.auth.isLoggedIn.peek()) return false
-    if (!app.getCreateProjectLibraryTargets().length) {
-      setError('Add a writable project library before starting a design.')
+    const handoff = app.registry.required(homeComposerPrompts)
+    const { revision } = handoff.homeChat.peek()
+    if (creating.current === revision || !app.auth.isLoggedIn.peek())
       return false
-    }
     const router = app.registry.required(routerService)
     const from = router.location.peek()
-    const details = await askForProject()
-    if (
-      !details ||
-      router.location.peek() !== from ||
-      app.auth.token.peek() !== token ||
-      !app.auth.isLoggedIn.peek()
-    )
+    const isCurrent = () =>
+      handoff.homeChat.peek().revision === revision &&
+      router.location.peek() === from &&
+      app.auth.token.peek() === token &&
+      app.auth.isLoggedIn.peek()
+    const showError = (message: string) => {
+      if (isCurrent()) setProjectActivity({ revision, kind: 'error', message })
+    }
+    if (!app.getCreateProjectLibraryTargets().length) {
+      showError('Add a writable project library before starting a design.')
       return false
+    }
+    const details = await askForProject()
+    if (!details || !isCurrent()) return false
+    if (details instanceof Error) {
+      showError(details.message)
+      return false
+    }
 
     const targets = app.getCreateProjectLibraryTargets()
     const target = details.libraryId
       ? targets.find((t) => t.library.id === details.libraryId)
       : targets[0]
     if (!target) {
-      setError('The selected project library is no longer available.')
+      showError('The selected project library is no longer available.')
       return false
     }
 
-    const handoff = app.registry.required(homeComposerPrompts)
-    creating.current = true
-    setBusy(true)
-    setError('')
+    creating.current = revision
+    setProjectActivity({
+      revision,
+      kind: 'working',
+      message: 'Creating project…',
+    })
     let discard: (() => void) | undefined
     try {
       const title = details.name
@@ -248,16 +268,10 @@ export function HomeComposer() {
         },
       })
       if (!project?.default_file) {
-        setError('Could not create the project. Your prompt is still here.')
+        showError('Could not create the project. Your prompt is still here.')
         return false
       }
-      if (
-        router.location.peek() !== from ||
-        app.auth.token.peek() !== token ||
-        !app.auth.isLoggedIn.peek()
-      ) {
-        return false
-      }
+      if (!isCurrent()) return false
       const ref =
         target.library.type === CLOUD_PROJECT_LIBRARY_TYPE &&
         project.cloudProjectId
@@ -270,22 +284,43 @@ export function HomeComposer() {
     } catch (cause) {
       err(cause)
       discard?.()
-      setError('Could not open the new project. Your prompt is still here.')
+      showError('Could not open the new project. Your prompt is still here.')
       return false
     } finally {
-      creating.current = false
-      setBusy(false)
+      if (creating.current === revision) creating.current = undefined
+      setProjectActivity((current) =>
+        current?.revision === revision && current.kind === 'working'
+          ? undefined
+          : current
+      )
     }
   }
 
   return (
     <div className="grid min-h-0 flex-1 overflow-y-auto p-4">
       <div ref={container} className="m-auto w-full max-w-[540px]">
-        <Logo
-          role="img"
-          aria-label="Zoo"
-          className="mx-auto mb-6 block h-auto w-[126px] max-w-full text-primary"
-        />
+        <div className="relative h-[66px]">
+          <ComposerLogo visible={!activity} />
+          <section
+            aria-label="Zookeeper activity"
+            className="absolute inset-0 flex items-end overflow-y-auto px-2 pb-2 text-xs text-2"
+          >
+            {activity && (
+              <p
+                role={busy ? 'status' : 'alert'}
+                className="flex items-center gap-2"
+              >
+                {busy && (
+                  <Spinner
+                    aria-hidden="true"
+                    className="size-3 shrink-0 text-ml-green motion-reduce:[&>circle]:animate-none"
+                  />
+                )}
+                {activity.message}
+              </p>
+            )}
+          </section>
+        </div>
         <ZookeeperConversationInput
           draftKey={firstPromptKey()}
           composer={{
@@ -312,16 +347,6 @@ export function HomeComposer() {
           queue={[]}
           onRemoveFromQueue={() => {}}
         />
-        {busy && (
-          <p role="status" className="px-2 text-sm">
-            Creating project...
-          </p>
-        )}
-        {error && (
-          <p role="alert" className="px-2 text-sm">
-            {error}
-          </p>
-        )}
         {!signedIn && (
           <p role="status" className="px-2 text-sm">
             Sign in to start a design with Zookeeper.
