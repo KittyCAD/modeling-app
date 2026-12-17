@@ -2,13 +2,18 @@ import { Socket } from '@src/lib/socket'
 import { withZookeeperWebSocketURL } from '@src/lib/withBaseURL'
 import { decodeZookeeperSocketMessage } from '@src/lib/zookeeper/replayProtocol'
 import { parseMlCopilotModesResult } from '@src/lib/zookeeper/zookeeperManagerMachine'
-import { createProjectLibraryArgument } from '@src/lib/homeProjects/commands'
-import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
+import { commandKey } from '@src/lib/commandUtils'
+import { baseUnitsUnion } from '@src/lib/settings/settingsTypes'
+import type { ProjectsCommandSchema } from '@src/lib/homeProjects/commands'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { Logo } from '@src/components/Logo'
 import { useApp } from '@src/lib/boot'
-import { DEFAULT_PROJECT_NAME, PROJECT_ENTRYPOINT } from '@src/lib/constants'
+import {
+  DEFAULT_PROJECT_NAME,
+  MAX_PROJECT_NAME_LENGTH,
+  PROJECT_ENTRYPOINT,
+} from '@src/lib/constants'
 import { DEFAULT_KCL_VERSION } from '@src/lib/kclVersion'
 import { CLOUD_PROJECT_LIBRARY_TYPE } from '@src/lib/projectLibraries'
 import { getProjectDirectoryNameFromTitle } from '@src/lib/projectName'
@@ -25,6 +30,15 @@ import {
   homeComposerPrompts,
 } from '@src/lib/zookeeper/registry/composer'
 import { routerService } from '@src/registry/contracts/router'
+
+async function validateTitle({ data }: { data: { name?: string } }) {
+  const title = data.name?.trim()
+  if (!title) return 'Enter a project title.'
+  const folder = getProjectDirectoryNameFromTitle(title, DEFAULT_PROJECT_NAME)
+  if (folder.length > MAX_PROJECT_NAME_LENGTH)
+    return `Project names can have up to ${MAX_PROJECT_NAME_LENGTH} characters.`
+  return true
+}
 
 export function HomeComposer() {
   useSignals()
@@ -123,73 +137,84 @@ export function HomeComposer() {
     }
   }, [signedIn, token])
 
+  function askForProject() {
+    const commands = app.commands
+    const state = commands.actor.getSnapshot()
+    if (!state.matches('Closed')) return
+    const command = state.context.commands.find(
+      (candidate) => commandKey(candidate) === 'projects:Create project'
+    )
+    const name = command?.args?.name
+    if (!command || name?.inputType !== 'string') {
+      setError('The Create project command is unavailable.')
+      return
+    }
+
+    // Use the normal command form, but open the result as a Home preview.
+    const details = Promise.withResolvers<
+      ProjectsCommandSchema['Create project'] | undefined
+    >()
+    commands.send({ type: 'Open' })
+    const subscription = commands.actor.subscribe((snapshot) => {
+      if (snapshot.matches('Closed')) {
+        subscription.unsubscribe()
+        details.resolve(undefined)
+      }
+    })
+    commands.send({
+      type: 'Select command',
+      data: {
+        command: {
+          ...command,
+          commandBarAnchor: container,
+          args: {
+            ...command.args,
+            name: { ...name, defaultValue: '', validation: validateTitle },
+          },
+          onSubmit(record) {
+            if (typeof record?.name !== 'string') return
+            details.resolve({
+              name: record.name.trim(),
+              libraryId:
+                typeof record.libraryId === 'string'
+                  ? record.libraryId
+                  : undefined,
+              units: baseUnitsUnion.find((unit) => unit === record.units),
+            })
+          },
+        },
+      },
+    })
+    return details.promise
+  }
+
   async function start(
     text: string,
     mode: string | undefined,
-    attachments: File[],
-    libraryId?: string
+    attachments: File[]
   ): Promise<boolean> {
     if (creating.current || !app.auth.isLoggedIn.peek()) return false
-    const targets = app.getCreateProjectLibraryTargets()
+    if (!app.getCreateProjectLibraryTargets().length) {
+      setError('Add a writable project library before starting a design.')
+      return false
+    }
     const router = app.registry.required(routerService)
     const from = router.location.peek()
-    if (!libraryId && targets.length > 1) {
-      const current = app.currentProjectLibraryIdSignal.peek()
-      const initial =
-        targets.find((t) => t.library.id === current) ?? targets[0]
-      const library = createProjectLibraryArgument(
-        () =>
-          targets.map(({ library }) => ({
-            name: library.commandLabel ?? library.title,
-            value: library.id,
-            isCurrent: library.id === initial.library.id,
-          })),
-        () => initial.library.id
-      )
-      return new Promise((resolve) => {
-        const commands = app.commands
-        commands.send({ type: 'Open' })
-        let submitted = false
-        const subscription = commands.actor.subscribe((snapshot) => {
-          if (snapshot.matches('Closed')) {
-            subscription.unsubscribe()
-            if (!submitted) resolve(false)
-          }
-        })
-        commands.send({
-          type: 'Select command',
-          data: {
-            command: {
-              name: 'Create project',
-              commandBarAnchor: container,
-              groupId: 'projects',
-              scopes: GLOBAL_COMMAND_SCOPES,
-              needsReview: false,
-              args: {
-                libraryId: { ...library, prepopulate: false, required: true },
-              },
-              onSubmit(record) {
-                submitted = true
-                if (
-                  router.location.peek() !== from ||
-                  app.auth.token.peek() !== token ||
-                  typeof record?.libraryId !== 'string'
-                ) {
-                  resolve(false)
-                  return
-                }
-                resolve(start(text, mode, attachments, record.libraryId))
-              },
-            },
-          },
-        })
-      })
-    }
-    const target = libraryId
-      ? targets.find((t) => t.library.id === libraryId)
+    const details = await askForProject()
+    if (
+      !details ||
+      router.location.peek() !== from ||
+      app.auth.token.peek() !== token ||
+      !app.auth.isLoggedIn.peek()
+    )
+      return false
+
+    const targets = app.getCreateProjectLibraryTargets()
+    const target = details.libraryId
+      ? targets.find((t) => t.library.id === details.libraryId)
       : targets[0]
     if (!target) {
-      setError('Add a writable project library before starting a design.')
+      setError('The selected project library is no longer available.')
       return false
     }
 
@@ -199,10 +224,10 @@ export function HomeComposer() {
     setError('')
     let discard: (() => void) | undefined
     try {
-      const title = app.projectLibraries.defaultProjectName
-      const units = app.settings.current
-        .peek()
-        .modeling.defaultUnit.getFallback('project')
+      const title = details.name
+      const units =
+        details.units ??
+        app.settings.current.peek().modeling.defaultUnit.getFallback('project')
       const project = await target.createProject.run({
         library: target.library,
         requestedProjectName: getProjectDirectoryNameFromTitle(
