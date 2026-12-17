@@ -4172,11 +4172,9 @@ impl Node<MemberExpression> {
                     ))
                 })?;
                 let mut operations_by_tag: HashMap<_, indexmap::IndexSet<_>> = HashMap::new();
-                for (source, _) in sources.iter() {
-                    for operation in [source.profile, source.occurrence] {
-                        if let Some(name) = exec_state.topology_tag(operation) {
-                            operations_by_tag.entry(name).or_default().insert(operation);
-                        }
+                for operation in sources.taggable_operations() {
+                    if let Some(name) = exec_state.topology_tag(operation) {
+                        operations_by_tag.entry(name).or_default().insert(operation);
                     }
                 }
                 let value = operations_by_tag

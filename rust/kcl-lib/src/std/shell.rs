@@ -15,6 +15,7 @@ use crate::execution::ExecState;
 use crate::execution::KclValue;
 use crate::execution::ModelingCmdMeta;
 use crate::execution::Solid;
+use crate::execution::topology_sources::GeneratedFaceKind;
 use crate::execution::types::ArrayLen;
 use crate::execution::types::RuntimeType;
 use crate::std::Args;
@@ -119,7 +120,13 @@ async fn inner_shell(
                 vec![args.source_range],
             )));
         };
-        exec_state.apply_shell_face_report(&mut solids[0], id.into(), change_report.as_ref());
+        exec_state.apply_generated_face_report(
+            &mut solids[0],
+            id.into(),
+            GeneratedFaceKind::ShellInner,
+            args.source_range,
+            change_report.as_ref(),
+        );
     } else {
         exec_state
             .batch_modeling_cmd(ModelingCmdMeta::from_args(exec_state, &args), shell)

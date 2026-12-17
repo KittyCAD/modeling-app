@@ -53,9 +53,30 @@ pub(crate) struct ExtrusionFaceSource {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum GeneratedFaceKind {
+    Chamfer,
+    Fillet,
+    ShellInner,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum GeneratedFrom {
+    Edge { owner: Uuid, id: Uuid },
+    Face { owner: Uuid, id: Uuid },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) struct GeneratedFaceSource {
+    pub occurrence: ArtifactId,
+    pub kind: GeneratedFaceKind,
+    pub operation_range: SourceRange,
+    pub source: GeneratedFrom,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum FaceSource {
     Sweep(ExtrusionFaceSource),
-    ShellInner(OwnedFace),
+    Generated(GeneratedFaceSource),
 }
 
 #[derive(Debug, Default, PartialEq, Eq)]
@@ -86,11 +107,23 @@ impl BodyFaceSources {
         })
     }
 
-    pub(crate) fn shell_inner_faces(&self) -> impl Iterator<Item = (&OwnedFace, &[Uuid])> {
-        self.faces_by_source.iter().filter_map(|(source, faces)| match source {
-            FaceSource::ShellInner(outside) => Some((outside, faces.as_slice())),
-            FaceSource::Sweep(_) => None,
+    pub(crate) fn generated_faces(&self) -> impl Iterator<Item = (&GeneratedFaceSource, &[Uuid])> {
+        self.faces_by_source.iter().filter_map(|(source, faces)| {
+            let FaceSource::Generated(source) = source else {
+                return None;
+            };
+            Some((source, faces.as_slice()))
         })
+    }
+
+    pub(crate) fn taggable_operations(&self) -> impl Iterator<Item = ArtifactId> + '_ {
+        self.faces_by_source
+            .keys()
+            .flat_map(|source| match source {
+                FaceSource::Sweep(source) => [Some(source.profile), Some(source.occurrence)],
+                FaceSource::Generated(source) => [Some(source.occurrence), None],
+            })
+            .flatten()
     }
 
     pub(crate) fn live_extrusions(&self) -> indexmap::IndexSet<ArtifactId> {
@@ -154,32 +187,53 @@ pub(super) fn subtraction_sources(
     remap_face_sources(report, inputs, output_owners, None)
 }
 
-pub(super) fn shell_face_sources(
+pub(super) fn generated_face_sources(
     report: &ChangeReport,
     owner: Uuid,
     input: &BodyFaceSources,
+    occurrence: ArtifactId,
+    kind: GeneratedFaceKind,
+    operation_range: SourceRange,
 ) -> Option<BodyFaceSources> {
-    remap_face_sources(report, &[(owner, input)], &[owner], Some(owner))?.shift_remove(&owner)
+    remap_face_sources(
+        report,
+        &[(owner, input)],
+        &[owner],
+        Some((owner, occurrence, kind, operation_range)),
+    )?
+    .shift_remove(&owner)
 }
 
 fn remap_face_sources(
     report: &ChangeReport,
     inputs: &[(Uuid, &BodyFaceSources)],
     output_owners: &[Uuid],
-    shell_owner: Option<Uuid>,
+    generating_operation: Option<(Uuid, ArtifactId, GeneratedFaceKind, SourceRange)>,
 ) -> Option<IndexMap<Uuid, BodyFaceSources>> {
     let mut successors: HashMap<OwnedFace, Vec<OwnedFace>> = HashMap::new();
     let mut generated = IndexMap::new();
     for change in &report.changes {
         if let TopologyChange::Generated { sources, output } = change {
-            let owner = shell_owner?;
+            let (owner, occurrence, kind, operation_range) = generating_operation?;
             let [source] = sources.as_slice() else { return None };
-            let outside = owned_face(source)?;
-            let inside = owned_face(output)?;
-            if outside.0 != owner || inside.0 != owner || outside == inside {
+            let (output_owner, output) = owned_face(output)?;
+            if source.owner != Some(owner) || output_owner != owner || source.id == output {
                 return None;
             }
-            if generated.insert(inside, outside).is_some() {
+            let source = match (kind, source.entity_type) {
+                (GeneratedFaceKind::Chamfer | GeneratedFaceKind::Fillet, EntityType::Edge) => {
+                    GeneratedFrom::Edge { owner, id: source.id }
+                }
+                (GeneratedFaceKind::ShellInner, EntityType::Face) => GeneratedFrom::Face { owner, id: source.id },
+                _ => return None,
+            };
+            let source = GeneratedFaceSource {
+                occurrence,
+                kind,
+                operation_range,
+                source,
+            };
+            if generated.insert((owner, output), source).is_some() {
                 return None;
             }
             continue;
@@ -233,7 +287,7 @@ fn remap_face_sources(
     for ((owner, face), source) in generated {
         bodies
             .get_mut(&owner)?
-            .record_source(face, FaceSource::ShellInner(source));
+            .record_source(face, FaceSource::Generated(source));
     }
     Some(bodies)
 }

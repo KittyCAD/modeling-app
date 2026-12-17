@@ -17,6 +17,8 @@ use crate::execution::EntityCloneInfo;
 use crate::execution::FaceParentSolid;
 use crate::execution::KclVersion;
 use crate::execution::Solid;
+use crate::execution::topology_sources::GeneratedFaceKind;
+use crate::parsing::ast::types::TagNode;
 use crate::std::Args;
 
 /// Developer toggle for the KCL 3.0 behavior where edge cuts (fillets and
@@ -195,6 +197,62 @@ impl ExecState {
         } else {
             self.batch_end_cmd(meta, cmd).await
         }
+    }
+
+    pub(crate) async fn edge_cut_cmd(
+        &mut self,
+        mut meta: ModelingCmdMeta<'_>,
+        cmd: ModelingCmd,
+        solid: &mut Solid,
+        tag: Option<&TagNode>,
+    ) -> Result<(), KclError> {
+        use kcmc::ok_response::OkModelingCmdResponse;
+        use kcmc::shared::{CutTypeV2, EdgeCutVersion};
+
+        let treatment = match &cmd {
+            ModelingCmd::Solid3dCutEdges(params) if params.version == EdgeCutVersion::V2 && !params.use_legacy => {
+                Some(&params.cut_type)
+            }
+            ModelingCmd::Solid3dCutEdgeReferences(params)
+                if params.version == EdgeCutVersion::V2 && !params.use_legacy =>
+            {
+                Some(&params.cut_type)
+            }
+            _ => None,
+        };
+        let kind = match treatment {
+            Some(CutTypeV2::Chamfer { .. }) => Some(GeneratedFaceKind::Chamfer),
+            Some(CutTypeV2::Fillet { .. }) => Some(GeneratedFaceKind::Fillet),
+            _ => None,
+        };
+        if let Some(kind) = kind
+            && self.experimental_features_allowed()
+            && self.edge_cuts_are_immediate()
+            && self.body_face_sources(solid).is_some()
+            && !meta.ctx.no_engine_commands().await
+        {
+            let occurrence = meta.id(self.id_generator()).into();
+            let operation_range = meta.source_range;
+            let response = self.send_modeling_cmd_with_report(meta, cmd, true).await?;
+            let report = match response {
+                OkWebSocketResponseData::Modeling {
+                    modeling_response:
+                        OkModelingCmdResponse::Solid3dCutEdges(_) | OkModelingCmdResponse::Solid3dCutEdgeReferences(_),
+                    change_report,
+                } => change_report,
+                _ => None,
+            };
+            if self.apply_generated_face_report(solid, occurrence, kind, operation_range, report.as_ref())
+                && let Some(tag) = tag
+            {
+                self.record_topology_tag(occurrence, tag);
+            }
+            return Ok(());
+        }
+
+        self.batch_edge_cut_cmd(meta, cmd).await?;
+        self.invalidate_body_topology(solid.id);
+        Ok(())
     }
 
     /// Add a modeling command to the batch that gets executed at the end of the

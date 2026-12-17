@@ -561,3 +561,6 @@ mod live_copies;
 
 #[path = "live_shell.rs"]
 mod live_shell;
+
+#[path = "live_treatments.rs"]
+mod live_treatments;
