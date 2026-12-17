@@ -1077,6 +1077,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     ) ?? false
 
   const previousScrollState = useRef({
+    draftKey: props.draftKey,
     length: 0,
     isEndOfStream: false,
     lastResponseCount: 0,
@@ -1094,18 +1095,39 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
   const nextExchangeKey = useRef(0)
 
   useLayoutEffect(() => {
+    historyAnchor.current = undefined
+    shouldFollowActivityRef.current = true
+    const scroll = refScroll.current
+    if (!scroll || !hasMessages) return
+
+    // Recent Chats can select a cached conversation before its Area is visible.
+    const showLatest = () =>
+      scroll.scrollTo({ top: scroll.scrollHeight, behavior: 'instant' })
+    if (scroll.clientHeight || typeof ResizeObserver === 'undefined') {
+      showLatest()
+      return
+    }
+    const observer = new ResizeObserver(() => {
+      if (!scroll.clientHeight) return
+      observer.disconnect()
+      showLatest()
+    })
+    observer.observe(scroll)
+    return () => observer.disconnect()
+  }, [props.draftKey, hasMessages])
+
+  useLayoutEffect(() => {
     const previous = previousScrollState.current
+    const switchedChat = previous.draftKey !== props.draftKey
     previousScrollState.current = {
+      draftKey: props.draftKey,
       length: exchangesLength,
       isEndOfStream,
       lastResponseCount,
       hasStructuredActivity,
     }
     const scroll = refScroll.current
-    if (!scroll || exchangesLength === 0) {
-      historyAnchor.current = undefined
-      return
-    }
+    if (!scroll || switchedChat || !previous.length || !exchangesLength) return
     const anchor = historyAnchor.current
     if (anchor) {
       if (props.isLoadingOlderMessages) return
@@ -1141,6 +1163,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
     isEndOfStream,
     lastResponseCount,
     hasStructuredActivity,
+    props.draftKey,
     props.conversation,
     props.isLoadingOlderMessages,
   ])
