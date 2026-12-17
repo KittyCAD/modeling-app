@@ -1,3 +1,4 @@
+import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import { Facet } from 'plankton'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { ComponentType } from 'react'
@@ -37,3 +38,9 @@ export const workspaceAreasFacet = new Facet<
   AreaContribution,
   readonly AreaContribution[]
 >('workspaces.areas', (values) => values)
+
+/** Definitions describe available presets. Each Tab owns its live arrangement. */
+export const workspaceDefinitionsFacet = new Facet<
+  WorkspaceCandidate | readonly WorkspaceCandidate[],
+  readonly WorkspaceCandidate[]
+>('workspaces.definitions', (values) => values.flat())
