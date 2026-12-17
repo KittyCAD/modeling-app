@@ -8,11 +8,12 @@
 }
 
 .content {
+  --content-inset: clamp(0.5rem, 4cqi, 1.5rem);
   display: grid;
   gap: 0.75rem;
   max-width: 52rem;
   margin-inline: auto;
-  padding: clamp(0.5rem, 4cqi, 1.5rem);
+  padding: var(--content-inset);
   grid-template-columns: minmax(0, 1fr);
 }
 
@@ -217,7 +218,16 @@
   object-fit: cover;
 }
 
+.shortcutScroll {
+  height: 100%;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-gutter: stable both-edges;
+}
+
 .shortcuts {
+  max-width: calc(min(100cqi, 52rem) - 2 * var(--content-inset));
+  padding-inline: 0;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
 }
 
