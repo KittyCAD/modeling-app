@@ -343,6 +343,17 @@ sketch001 = sketch(on = XY) {
     await expect(
       viewer.getByRole('button', { name: 'Start Sketch' })
     ).toBeVisible({ timeout: 30000 })
+    const more = viewer.getByRole('button', { name: 'More', exact: true })
+    const less = viewer.getByRole('button', { name: 'Less', exact: true })
+    const extrude = viewer.getByRole('button', { name: 'Extrude', exact: true })
+    await expect(extrude).toBeHidden()
+    await more.click()
+    await expect(extrude).toBeVisible()
+    await expect(extrude).toBeEnabled()
+    await expect(less).toHaveAttribute('aria-expanded', 'true')
+    await less.click()
+    await expect(extrude).toBeHidden()
+    await expect(more).toHaveAttribute('aria-expanded', 'false')
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
     await prompt.fill(
       'Let me draw rectangles alongside the circles in sketch001.'
