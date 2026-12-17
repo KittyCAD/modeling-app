@@ -8,6 +8,7 @@ import fsZds from '@src/lib/fs-zds'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import type { ZookeeperManagerActor } from '@src/lib/zookeeper/zookeeperManagerMachine'
+import styles from './Analysis.module.css'
 
 export type RunRequest = { run: string; brief: string; question: string }
 
@@ -21,13 +22,56 @@ type Props = Services & {
   working: boolean
 }
 
-function RunOption({
+type RunSelection = {
+  active: boolean
+  onClick: () => void
+}
+
+function RunButton({
+  label,
+  title,
+  part,
+  active,
+  onClick,
+}: RunSelection & { label: string; title: string; part?: string }) {
+  const name = [label, title, part].filter(Boolean).join(' · ')
+  const button = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    if (active) button.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [active])
+  return (
+    <li>
+      <button
+        ref={button}
+        type="button"
+        className={styles.run}
+        aria-pressed={active}
+        aria-label={name}
+        title={name}
+        onClick={onClick}
+      >
+        <span className="shrink-0 text-xs tabular-nums text-2">{label}</span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate font-medium">{title}</span>
+          {part && <span className={styles.part}>{part}</span>}
+        </span>
+        {active && (
+          <CustomIcon
+            name="checkmark"
+            className="h-4 w-4 shrink-0 text-primary"
+            aria-hidden
+          />
+        )}
+      </button>
+    </li>
+  )
+}
+
+function SavedRun({
   report,
   number,
-}: {
-  report: ProjectReport
-  number: number
-}) {
+  ...selection
+}: RunSelection & { report: ProjectReport; number: number }) {
   const [title, setTitle] = useState('')
   useEffect(() => {
     let cancelled = false
@@ -36,9 +80,9 @@ function RunOption({
       .then((text) => {
         if (cancelled) return
         const heading = text.match(/^#\s+(.+)$/m)?.[1]
-        const name = heading && reportContent(heading).textContent?.trim()
-        const [part, ...load] = name?.split(': ') ?? []
-        setTitle(load.length ? load.join(': ') + ' · ' + part : (part ?? ''))
+        setTitle(
+          heading ? (reportContent(heading).textContent?.trim() ?? '') : ''
+        )
       })
       .catch(() => {
         if (!cancelled) setTitle('')
@@ -47,10 +91,14 @@ function RunOption({
       cancelled = true
     }
   }, [report])
+  const [part, ...load] = title.split(': ')
   return (
-    <option value={report.id} title={report.report.path}>
-      Run {number} · {title || report.job.slice(0, 8)}
-    </option>
+    <RunButton
+      {...selection}
+      label={'Run ' + number}
+      title={load.join(': ') || part || report.job.slice(0, 8)}
+      part={load.length ? part : undefined}
+    />
   )
 }
 
@@ -136,28 +184,14 @@ export function RunPicker({
 
   if (!reports.length && !waiting && !missing && !error) return null
   return (
-    <>
-      <div className="flex shrink-0 items-center gap-2 border-b b-4 p-2">
-        <select
-          aria-label="Analysis report"
-          className="min-w-0 flex-1 truncate rounded border b-4 bg-2 p-1 text-default"
-          value={selected}
-          onChange={(event) => select(event.target.value)}
-        >
-          <option value="">New analysis</option>
-          {pending.map((request) => (
-            <option key={request.run} value={request.run}>
-              Requested · {request.question}
-            </option>
-          ))}
-          {reports.map((item, index) => (
-            <RunOption
-              key={item.id}
-              report={item}
-              number={reports.length - index}
-            />
-          ))}
-        </select>
+    <section className={styles.runs} aria-label="Analysis runs">
+      <div className="flex shrink-0 items-center justify-between px-2 py-1">
+        <h3 className="m-0 px-1 text-xs font-semibold">
+          Runs{' '}
+          <span className="ml-1 font-normal tabular-nums text-2">
+            {reports.length + pending.length}
+          </span>
+        </h3>
         <button
           type="button"
           className="m-0 rounded border-0 bg-transparent p-1 text-2 hover:bg-3 disabled:opacity-50"
@@ -169,11 +203,33 @@ export function RunPicker({
           <CustomIcon name="refresh" className="h-4 w-4" aria-hidden />
         </button>
       </div>
-      {error && (
-        <p role="alert" className="px-3 pt-2 text-xs">
-          {error}
-        </p>
-      )}
-    </>
+      <div className="min-h-0 overflow-y-auto overscroll-contain px-2 pb-2">
+        {error && (
+          <p role="alert" className="px-1 pb-1 text-xs">
+            {error}
+          </p>
+        )}
+        <ul className="m-0 grid grid-cols-1 list-none gap-1 p-0">
+          {pending.map((request) => (
+            <RunButton
+              key={request.run}
+              label="Requested"
+              title={request.question}
+              active={selected === request.run}
+              onClick={() => select(request.run)}
+            />
+          ))}
+          {reports.map((item, index) => (
+            <SavedRun
+              key={item.id}
+              report={item}
+              number={reports.length - index}
+              active={selected === item.id}
+              onClick={() => select(item.id)}
+            />
+          ))}
+        </ul>
+      </div>
+    </section>
   )
 }

@@ -151,6 +151,78 @@ export default function AnalysisArea({
           </button>
         )}
       </AreaMenu>
+      <div className={styles.content}>
+        {report ? (
+          <Report
+            key={report.report.path}
+            opening={opening}
+            report={report}
+            actor={controller?.actor}
+            brief={current?.brief}
+            {...services}
+          />
+        ) : (
+          <div className={styles.prompt}>
+            <Beam />
+            {waiting ? (
+              <>
+                <h2 className="text-base font-semibold">
+                  Continue in Zookeeper
+                </h2>
+                <p className="break-words">{waiting.question}</p>
+                <p role="status" className="text-2">
+                  Answer any follow-up questions in chat. The report and plots
+                  will appear here when Zookeeper saves the results.
+                </p>
+                <button
+                  type="button"
+                  className="self-start rounded border b-4 bg-2 px-3 py-1 text-default"
+                  onClick={() => select('')}
+                >
+                  New analysis
+                </button>
+              </>
+            ) : (
+              <>
+                <div>
+                  <h2 className="text-base font-semibold">
+                    What do you want to test?
+                  </h2>
+                  {model && (
+                    <p className="truncate text-xs text-2" title={model}>
+                      {model}
+                    </p>
+                  )}
+                </div>
+                <textarea
+                  rows={3}
+                  className="w-full grow resize-none rounded-md border b-4 bg-2 p-3 text-default placeholder:text-2"
+                  aria-label="Analysis question"
+                  aria-describedby={hintId}
+                  placeholder="How far will the tip bend under a 100 N load?"
+                  value={question}
+                  onChange={(event) => setQuestion(event.target.value)}
+                />
+                <p id={hintId} className={styles.hint}>
+                  Zookeeper can ask about loads, supports and materials in chat,
+                  then save a report and plots in this project.
+                </p>
+                <button
+                  type="button"
+                  disabled={!!reason}
+                  onClick={ask}
+                  className="m-0 flex items-center justify-center gap-2 rounded-md border-0 bg-primary px-3 py-2 font-medium text-white hover:brightness-110 disabled:opacity-50"
+                >
+                  <CustomIcon name="sparkles" className="h-4 w-4" aria-hidden />{' '}
+                  Ask Zookeeper
+                </button>
+                {reason && <p className="text-xs text-2">{reason}</p>}
+                {error && <p role="alert">{error}</p>}
+              </>
+            )}
+          </div>
+        )}
+      </div>
       <RunPicker
         opening={opening}
         reports={reports}
@@ -161,74 +233,6 @@ export default function AnalysisArea({
         working={!!working}
         {...services}
       />
-      {report ? (
-        <Report
-          key={report.report.path}
-          opening={opening}
-          report={report}
-          actor={controller?.actor}
-          brief={current?.brief}
-          {...services}
-        />
-      ) : (
-        <div className={styles.prompt}>
-          <Beam />
-          {waiting ? (
-            <>
-              <h2 className="text-base font-semibold">Continue in Zookeeper</h2>
-              <p className="break-words">{waiting.question}</p>
-              <p role="status" className="text-2">
-                Answer any follow-up questions in chat. The report and plots
-                will appear here when Zookeeper saves the results.
-              </p>
-              <button
-                type="button"
-                className="self-start rounded border b-4 bg-2 px-3 py-1 text-default"
-                onClick={() => select('')}
-              >
-                New analysis
-              </button>
-            </>
-          ) : (
-            <>
-              <div>
-                <h2 className="text-base font-semibold">
-                  What do you want to test?
-                </h2>
-                {model && (
-                  <p className="truncate text-xs text-2" title={model}>
-                    {model}
-                  </p>
-                )}
-              </div>
-              <textarea
-                rows={3}
-                className="w-full grow resize-none rounded-md border b-4 bg-2 p-3 text-default placeholder:text-2"
-                aria-label="Analysis question"
-                aria-describedby={hintId}
-                placeholder="How far will the tip bend under a 100 N load?"
-                value={question}
-                onChange={(event) => setQuestion(event.target.value)}
-              />
-              <p id={hintId} className={styles.hint}>
-                Zookeeper can ask about loads, supports and materials in chat,
-                then save a report and plots in this project.
-              </p>
-              <button
-                type="button"
-                disabled={!!reason}
-                onClick={ask}
-                className="m-0 flex items-center justify-center gap-2 rounded-md border-0 bg-primary px-3 py-2 font-medium text-white hover:brightness-110 disabled:opacity-50"
-              >
-                <CustomIcon name="sparkles" className="h-4 w-4" aria-hidden />{' '}
-                Ask Zookeeper
-              </button>
-              {reason && <p className="text-xs text-2">{reason}</p>}
-              {error && <p role="alert">{error}</p>}
-            </>
-          )}
-        </div>
-      )}
     </div>
   )
 }

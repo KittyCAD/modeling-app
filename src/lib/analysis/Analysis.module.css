@@ -1,6 +1,44 @@
 .area {
   container: analysis / size;
-  @apply flex h-full min-h-0 flex-col overflow-auto text-sm;
+  @apply flex h-full min-h-0 flex-col overflow-hidden text-sm;
+}
+
+.content {
+  container: analysis / size;
+  @apply flex min-h-0 flex-1 flex-col overflow-auto;
+}
+
+.runs {
+  @apply flex shrink-0 flex-col border-t b-4;
+  max-height: clamp(5.5rem, 34cqh, 16rem);
+}
+
+.run {
+  @apply m-0 flex w-full items-center gap-2 rounded-md border border-transparent bg-2 px-2 py-1.5 text-left text-sm text-default hover:bg-3;
+  @apply focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary;
+}
+
+.run[aria-pressed="true"] {
+  @apply border-primary/60 bg-primary/10;
+}
+
+.part {
+  @apply block truncate text-xs text-2;
+}
+
+@container analysis (width < 16rem) {
+  .run {
+    @apply gap-1 px-1.5 text-xs;
+  }
+}
+
+@container analysis (height < 30rem) {
+  .run {
+    @apply py-1 text-xs;
+  }
+  .part {
+    display: none;
+  }
 }
 
 .prompt {

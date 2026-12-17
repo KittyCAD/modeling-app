@@ -9,6 +9,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from '@testing-library/react'
 import { Registry, slot } from 'plankton'
 import type { ContextType } from 'react'
@@ -353,43 +354,45 @@ it('keeps both reports when consecutive prompts reuse a solve, even after reopen
       projects.applyFileMutation(opening, { type: 'created', path })
     })
   add(first)
-  await screen.findByText('Original load')
+  const runs = () =>
+    within(screen.getByRole('region', { name: 'Analysis runs' }))
+  const firstRun = () =>
+    runs().getByRole('button', { name: 'Run 1 · Original load' })
+  await screen.findByRole('heading', { name: 'Original load' })
   fireEvent.click(screen.getByRole('button', { name: 'New analysis' }))
   const second = ask()
   expect(second).not.toBe(first)
-  const picker = () =>
-    screen.getByRole<HTMLSelectElement>('combobox', { name: 'Analysis report' })
-  const waiting = picker().value
-  fireEvent.change(picker(), {
-    target: {
-      value: screen.getByRole<HTMLOptionElement>('option', {
-        name: /Run 1.*Original load/,
-      }).value,
-    },
+  const waiting = runs().getByRole('button', {
+    name: 'Requested · Repeat this case',
   })
-  await screen.findByText('Original load')
-  fireEvent.change(picker(), { target: { value: waiting } })
+  expect(waiting).toHaveAttribute('aria-pressed', 'true')
+  fireEvent.click(firstRun())
+  await screen.findByRole('heading', { name: 'Original load' })
+  expect(waiting).toHaveAttribute('aria-pressed', 'false')
+  fireEvent.click(waiting)
   expect(screen.getByText('Continue in Zookeeper')).toBeVisible()
   add(second)
-  await screen.findByText('Revised load')
+  await screen.findByRole('heading', { name: 'Revised load' })
+  expect(runs().queryByText('Requested')).toBeNull()
   expect(projects.listFiles().map((entry) => entry.path)).toEqual([
     first,
     second,
   ])
   mounted.unmount()
   render(area)
-  await screen.findByText('Revised load')
-  expect(
-    screen.getByRole('option', { name: /Run 2.*Revised load/ })
-  ).toBeVisible()
-  fireEvent.change(picker(), {
-    target: {
-      value: screen.getByRole<HTMLOptionElement>('option', {
-        name: /Run 1.*Original load/,
-      }).value,
-    },
+  await screen.findByRole('heading', { name: 'Revised load' })
+  expect(screen.queryByRole('combobox', { name: 'Analysis report' })).toBeNull()
+  const items = runs().getAllByRole('listitem')
+  expect(items).toHaveLength(2)
+  const latest = within(items[0]).getByRole('button', {
+    name: 'Run 2 · Revised load',
   })
-  await screen.findByText('Original load')
+  expect(latest).toHaveAttribute('aria-pressed', 'true')
+  expect(items[1]).toContainElement(firstRun())
+  fireEvent.click(firstRun())
+  await screen.findByRole('heading', { name: 'Original load' })
+  expect(firstRun()).toHaveAttribute('aria-pressed', 'true')
+  expect(latest).toHaveAttribute('aria-pressed', 'false')
 })
 
 it('refreshes a stale cloud run list when the turn ends and ignores unrelated reports while waiting', async () => {
@@ -438,10 +441,10 @@ it('refreshes a stale cloud run list when the turn ends and ignores unrelated re
   await screen.findByText('Link: vertical load')
   expect(checkForUpdates).toHaveBeenCalledWith('cloud-id', expect.any(Function))
   expect(
-    screen.getByRole('option', { name: 'Run 2 · vertical load · Link' })
+    screen.getByRole('button', { name: 'Run 2 · vertical load · Link' })
   ).toBeInTheDocument()
   expect(
-    screen.getByRole('option', { name: 'Run 1 · static pull · Link' })
+    screen.getByRole('button', { name: 'Run 1 · static pull · Link' })
   ).toBeInTheDocument()
   expect(createFile).not.toHaveBeenCalled()
   const refresh = screen.getByRole('button', { name: 'Refresh analysis runs' })
@@ -655,7 +658,11 @@ it('shows only the headline results, warnings and plots ahead of the full legacy
   expect(
     await screen.findByRole('heading', { name: 'Clevis link' })
   ).toBeVisible()
-  expect(screen.getByText('4.905 kN static pull')).toBeVisible()
+  expect(
+    within(screen.getByRole('article', { name: 'Analysis results' })).getByText(
+      '4.905 kN static pull'
+    )
+  ).toBeVisible()
   const results = screen.getAllByRole('definition')[0]
   expect(results).toHaveTextContent('106.7 MPa')
   expect(screen.getAllByRole('definition')[1]).toHaveTextContent('0.00701 mm')
@@ -697,13 +704,18 @@ it('shows only the headline results, warnings and plots ahead of the full legacy
   expect(generate.mock.calls[1][0].details).toBe(report)
   expect(createFile).not.toHaveBeenCalled()
   fireEvent.click(screen.getByRole('button', { name: 'New analysis' }))
-  expect(screen.getByRole('textbox')).toBeVisible()
-  fireEvent.change(screen.getByRole('combobox', { name: 'Analysis report' }), {
-    target: { value: job },
+  const draft = screen.getByRole('textbox')
+  fireEvent.change(draft, { target: { value: 'Compare the other bore' } })
+  const run = screen.getByRole('button', {
+    name: 'Run 1 · 4.905 kN static pull · Clevis link',
   })
+  expect(run).toHaveAttribute('aria-pressed', 'false')
+  fireEvent.click(run)
   expect(
     await screen.findByRole('heading', { name: 'Clevis link' })
   ).toBeVisible()
+  fireEvent.click(screen.getByRole('button', { name: 'New analysis' }))
+  expect(screen.getByRole('textbox')).toHaveValue('Compare the other bore')
 })
 
 it('keeps the answer and limits visible without treating inputs or a failed solve as results', () => {
