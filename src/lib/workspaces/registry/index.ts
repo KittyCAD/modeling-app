@@ -29,12 +29,11 @@ import {
 } from '@src/lib/appHeader/registry/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import {
-  home,
-  legacyHome,
+  homeComposer,
+  homePreview,
   modeling,
   area,
   withFiles,
-  statusBar,
 } from '@src/lib/workspaces/presets'
 import { lazy, createElement, Suspense, useContext } from 'react'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
@@ -57,11 +56,13 @@ const Tabs = lazy(async () => ({
 }))
 
 export const presets: WorkspaceCandidate[] = [
+  { workspace: homeComposer },
+  { priority: -1, workspace: homePreview },
   {
     workspace: {
       statusBar,
-      id: 'home.dashboard',
-      label: 'Home',
+      id: 'home',
+      label: 'Libraries',
       defaultScope: 'global',
       defaultVersion: 1,
       layout: home,

@@ -41,6 +41,7 @@ export function bindMachinePicking({
   sketchSnapshot,
   commandState,
   readOnly,
+  preview,
   wasm,
   isInputBlocked,
 }: {
@@ -53,6 +54,7 @@ export function bindMachinePicking({
   >
   commandState: ReadonlySignal<SnapshotFrom<typeof commandBarMachine>>
   readOnly: ReadonlySignal<boolean>
+  preview?: ReadonlySignal<boolean>
   wasm: ModuleType
   /** Block picks after the editing owner starts shutting down. */
   isInputBlocked: () => boolean
@@ -108,6 +110,12 @@ export function bindMachinePicking({
   )
   const send = (event: ModelingMachineEvent) => {
     if (isInputBlocked()) return
+    if (
+      preview?.peek() &&
+      event.type !== 'Set selection' &&
+      event.type !== 'Set mouse state'
+    )
+      return
     if (
       scene.selection.internalPicking.peek() &&
       [

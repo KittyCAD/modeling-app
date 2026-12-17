@@ -1,5 +1,5 @@
-import styles from './AllSettingsFields.module.css'
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { ZookeeperSettings } from '@src/lib/zookeeper/components/ZookeeperSettings'
 import { WorkspaceSettings } from '@src/lib/workspaces/WorkspaceSettings'
 import { ActionButton } from '@src/components/ActionButton'
 import type { Feature } from '@kittycad/lib'
@@ -239,10 +239,44 @@ export const AllSettingsFields = forwardRef(
                             : 'Replay Onboarding'}
                         </ActionButton>
                       </SettingsSection>
-                      <SettingsSection
-                        stacked
-                        title="Reset settings"
-                        description={`Restore settings to their default values. Your settings are saved in
+                    )
+                  })}
+              </Fragment>
+            ))}
+          {searchParamTab === 'user' && (
+            <ZookeeperSettings files={app.fileOperations} />
+          )}
+          <h2 id="settings-resets" className="text-2xl mt-6 font-bold">
+            Resets
+          </h2>
+          <SettingsSection
+            title="Onboarding"
+            description="Replay the onboarding process"
+          >
+            <ActionButton
+              Element="button"
+              aria-busy={isOnboardingStartPending}
+              disabled={isOnboardingStartPending}
+              onClick={() => {
+                void restartOnboarding().catch(reportOnboardingStartFailure)
+              }}
+              className="disabled:cursor-wait disabled:opacity-70"
+              iconStart={{
+                icon: 'refresh',
+                size: 'sm',
+                className: `p-1 ${
+                  isOnboardingStartPending ? 'animate-spin' : ''
+                }`,
+              }}
+            >
+              {isOnboardingStartPending
+                ? 'Starting Onboarding...'
+                : 'Replay Onboarding'}
+            </ActionButton>
+          </SettingsSection>
+          <SettingsSection
+            title="Reset settings"
+            description={`Restore settings to their default values. Your settings are saved in
                     ${
                       isDesktop()
                         ? ' a file in the app data folder for your OS.'

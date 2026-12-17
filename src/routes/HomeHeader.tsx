@@ -70,7 +70,7 @@ export function HomeHeader({
           <div className="flex flex-col gap-1">
             {library && showLibraryBackLink && (
               <Link
-                to={allLibrariesHref}
+                to={PATHS.HOME + '?workspace=home'}
                 className="inline-flex items-center gap-1 text-sm text-chalkboard-70 underline underline-offset-2 dark:text-chalkboard-30"
               >
                 <CustomIcon

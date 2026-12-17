@@ -1,0 +1,81 @@
+import { useSignals } from '@preact/signals-react/runtime'
+import { CustomIcon } from '@src/components/CustomIcon'
+import { useApp } from '@src/lib/boot'
+import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
+import type { Project } from '@src/lib/projectSession/next/types'
+import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
+import { recentChatsService } from '@src/lib/zookeeper/registry/recentChats'
+import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
+import { useRecentChatNavigation } from '@src/lib/zookeeper/components/useRecentChatNavigation'
+import { conversationProjectPath } from '@src/lib/zookeeper/registry/projectConversations'
+import {
+  draftAccount,
+  moveFirstPrompt,
+} from '@src/lib/zookeeper/components/composerDraft'
+
+export function HomeProjectPicker({
+  project,
+  locked = false,
+  existingChat = false,
+}: {
+  project?: Project
+  locked?: boolean
+  existingChat?: boolean
+}) {
+  useSignals()
+  const { registry } = useApp()
+  const navigation = useRecentChatNavigation()
+  const projects = (
+    registry.optional(recentChatsService)?.projects.value ??
+    registry.observe(homeProjectEntriesFacet).value
+  ).filter(
+    (entry) =>
+      entry.readWriteAccess && (entry.localProjectPath || entry.remoteProjectId)
+  )
+  const path = project?.contents.path
+  const current = path
+    ? projects.find((entry) => conversationProjectPath(entry) === path)
+    : undefined
+  const title = project?.metadata.title ?? 'New project'
+  if (locked)
+    return (
+      <div
+        title={title}
+        className="flex min-w-0 items-center gap-1 rounded px-1.5 py-1 text-xs text-2"
+      >
+        <CustomIcon
+          name="lockClosed"
+          className="h-4 w-4 shrink-0"
+          aria-label="Project locked"
+          role="img"
+        />
+        <span className="truncate">{title}</span>
+      </div>
+    )
+  return (
+    <SearchablePicker
+      label="Project"
+      buttonLabel="Choose project"
+      placement="area"
+      value={current?.id ?? (path ? 'current' : 'new')}
+      fallbackLabel={title}
+      options={[
+        { id: 'new', label: 'New project', icon: 'plus' },
+        ...projects.map((entry) => ({
+          id: entry.id,
+          label: getHomeProjectDisplayName(entry),
+        })),
+      ]}
+      onChange={(id) => {
+        const next = projects.find((entry) => entry.id === id)
+        const destination = next && conversationProjectPath(next)
+        if (destination === path) return
+        const account = draftAccount()
+        void navigation.open(next).then((opened) => {
+          if (opened && !existingChat && draftAccount() === account)
+            moveFirstPrompt(path, destination)
+        })
+      }}
+    />
+  )
+}

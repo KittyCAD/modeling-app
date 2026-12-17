@@ -168,49 +168,80 @@ async function setup(bridge = false) {
     saving,
   }
 }
-it.each([
-  { outcome: 'clears the error for the saved document', editAgain: false },
-  { outcome: 'keeps newer edits dirty', editAgain: true },
-])('retrying a failed upload $outcome', async ({ editAgain }) => {
+it.each([false, true])(
+  'rejoins a project updated behind the editor without losing local edits (dirty=%s)',
+  async (dirty) => {
+    const { cloud, projects, session, editors, editor, saving } = await setup()
+    stop()
+    if (dirty) editor.dispatch({ changes: { from: 0, insert: 'local ' } })
+    const files = archive('compact mug')
+    vi.mocked(api.getRemoteProject).mockResolvedValue(
+      remoteSnapshot('2', files)
+    )
+    vi.mocked(parseProjectArchive).mockResolvedValue(files)
+    await cloud.refreshProject('one')
+    expect(editor.contents.peek()).toBe(dirty ? 'local original' : 'original')
+
+    stop = watchCloudEditorSession({
+      cloud,
+      projects,
+      session,
+      editors,
+      saving,
+    })
+    expect(editor.contents.peek()).toBe(
+      dirty ? 'local original' : 'compact mug'
+    )
+    expect(saving.state(editor).peek().dirty).toBe(dirty)
+    expect(api.updateRemoteProject).not.toHaveBeenCalled()
+  }
+)
+
+it('reads a background write into an open editor even when storage already acknowledged the event revision', async () => {
+  vi.useFakeTimers()
   const { cloud, editor, saving } = await setup()
-  editor.dispatch({ changes: { from: 0, insert: 'saved ' } })
-  vi.mocked(api.updateRemoteProject).mockRejectedValueOnce(
-    new Error('Upload failed')
-  )
-  expect(await saving.save(editor)).toBeInstanceOf(Error)
-  expect(saving.state(editor).peek().dirty).toBe(true)
-  const retry = cloud.retry('one')
-  if (editAgain) editor.dispatch({ changes: { from: 0, insert: 'new ' } })
-  await retry
-  expect(editor.contents.peek()).toBe(
-    editAgain ? 'new saved original' : 'saved original'
-  )
-  expect(saving.state(editor).peek().dirty).toBe(editAgain)
-  if (!editAgain) expect(saving.state(editor).peek().error).toBeUndefined()
+  await vi.advanceTimersByTimeAsync(1)
+  const path = cloud.pathFor('one') + '/main.kcl'
+  const files = archive('compact mug')
+  const saved = remoteSnapshot('2', files)
+  vi.mocked(api.updateRemoteProject).mockResolvedValue(saved)
+  await cloud.batch(path, (backing) => backing.writeFile(path, files[0].data))
+  vi.mocked(api.getRemoteProject).mockResolvedValue(saved)
+  cloudServices.notifyRemoteChange('one')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(editor.contents.peek()).toBe('compact mug')
+  expect(saving.state(editor).peek().dirty).toBe(false)
+  expect(api.downloadRemoteProjectArchive).toHaveBeenCalledOnce()
+  expect(api.updateRemoteProject).toHaveBeenCalledOnce()
 })
 
-it('checks metadata during a prompt and downloads the new revision when it finishes', async () => {
-  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-  const { editor } = await setup()
-  const files = archive('finished turn')
-  vi.mocked(api.getRemoteProject)
-    .mockClear()
-    .mockResolvedValue(remoteSnapshot('2', files))
-  vi.mocked(api.downloadRemoteProjectArchive).mockClear()
+it('checks only the notified project and catches up again when the stream reconnects', async () => {
+  vi.useFakeTimers()
+  const { editor, saving } = await setup()
+  await vi.advanceTimersByTimeAsync(1)
+  vi.mocked(api.getRemoteProject).mockClear()
+  const files = archive('compact mug')
+  vi.mocked(api.getRemoteProject).mockResolvedValue(remoteSnapshot('2', files))
   vi.mocked(parseProjectArchive).mockResolvedValue(files)
-  try {
-    zookeeperPromptRunningSignal.value = true
-    window.dispatchEvent(new Event('focus'))
-    await vi.advanceTimersByTimeAsync(0)
-    expect(api.getRemoteProject).toHaveBeenCalled()
-    expect(api.downloadRemoteProjectArchive).not.toHaveBeenCalled()
-    expect(editor.contents.peek()).toBe('original')
-  } finally {
-    zookeeperPromptRunningSignal.value = false
-  }
-  await vi.advanceTimersByTimeAsync(0)
-  expect(editor.contents.peek()).toBe('finished turn')
+  cloudServices.notifyRemoteChange('another')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(api.getRemoteProject).not.toHaveBeenCalled()
+
+  cloudServices.notifyRemoteChange('one')
+  cloudServices.notifyRemoteChange('one')
+  await vi.advanceTimersByTimeAsync(1)
+  expect(api.getRemoteProject).toHaveBeenCalledOnce()
+  expect(editor.contents.peek()).toBe('compact mug')
+  expect(saving.state(editor).peek().dirty).toBe(false)
+  editor.dispatch({ changes: { from: 0, insert: 'local ' } })
+  vi.mocked(api.getRemoteProject).mockResolvedValue(remoteSnapshot('3'))
+  cloudServices.notifyRemoteChange()
+  await vi.advanceTimersByTimeAsync(1)
+  expect(api.getRemoteProject).toHaveBeenCalledTimes(2)
+  expect(editor.contents.peek()).toBe('local compact mug')
+  expect(saving.state(editor).peek().dirty).toBe(true)
 })
+
 it('updates clean buffers, baselines, and the file list together after a remote change', async () => {
   const { cloud, projects, editor, saving } = await setup()
   const files = [...archive('remote edit'), file('nested/added.md', 'new file')]

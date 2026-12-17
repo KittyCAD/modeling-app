@@ -112,8 +112,8 @@
   }
 }
 
-.canvas,
-.activeTab {
+.canvas {
+  overflow: clip;
   --canvas: #e4e5e6;
 }
 :global(.dark) :is(.canvas, .activeTab) {

@@ -14,6 +14,7 @@ import {
   DefaultLayoutPaneID,
   defaultLayoutConfig,
 } from '@src/lib/layout/configs/default'
+import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 import { setZookeeperConversationInProjectTomlContents } from '@src/lib/projectTomlMetadata'
 import { expect, test } from '@e2e/playwright/base-test'
 import {
@@ -30,65 +31,92 @@ import {
 } from '@e2e/playwright/lib/cloudProjectTestUtils'
 import type { ConversationResultsPage } from '@kittycad/lib'
 import { decode } from '@msgpack/msgpack'
-import type { Page } from '@playwright/test'
+import type { BrowserContext, Page } from '@playwright/test'
 
 const projectId = '12902000-0000-4000-8000-000000000091'
+const otherProjectId = '12902000-0000-4000-8000-000000000093'
+
+async function mockSavedCloudChat(context: BrowserContext, page: Page) {
+  const conversationId = '12902000-0000-4000-8000-000000000094'
+  const title = 'Gear rack'
+  const prompt = 'Add relief holes'
+  const settings = setZookeeperConversationInProjectTomlContents(
+    projectToml(title),
+    CLOUD_ENVIRONMENT,
+    conversationId
+  )
+  if (settings instanceof Error) throw settings
+  await mockClientErrorReports(context)
+  await mockCloudStorage(context, {
+    additionalProjects: [
+      {
+        id: otherProjectId,
+        title,
+        revision: '1',
+        files: {
+          'main.kcl': '@settings(kclVersion = 3.0)\n',
+          'project.toml': settings,
+        },
+      },
+    ],
+  })
+  await context.route('**/user/project-libraries**', (route) =>
+    route.fulfill({ json: { items: [], next_page: null } })
+  )
+  await page.route('**/ml/conversations?**', (route) =>
+    route.fulfill({
+      json: {
+        items: [
+          {
+            id: conversationId,
+            first_prompt: prompt,
+            created_at: '2026-01-01T00:00:00Z',
+            updated_at: '2026-01-01T00:00:00Z',
+            user_id: '12902000-0000-4000-8000-000000000001',
+          },
+        ],
+      } satisfies ConversationResultsPage,
+    })
+  )
+  await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+}
+
+test(
+  'Recent Chats shows another project’s saved chat when opening a project URL and after reload',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ context, page }, testInfo) => {
+    await mockSavedCloudChat(context, page)
+    await setup(context, page, testInfo, [PROJECT_SHELL_FEATURE], {
+      reload: false,
+    })
+    async function expectProjectAndChat() {
+      await expect(
+        page.getByRole('heading', { name: 'Cloud memory model' })
+      ).toBeVisible({ timeout: 45_000 })
+      await expect(
+        page
+          .getByRole('region', { name: 'Recent Chats' })
+          .getByRole('button', { name: /Gear rack.*Add relief holes/ })
+      ).toBeVisible({ timeout: 15_000 })
+    }
+    await page.goto(`/project/${projectId}`)
+    await expectProjectAndChat()
+    await page.reload()
+    await expectProjectAndChat()
+  }
+)
 
 test.describe(
   'Modeling project drawer',
   { tag: ['@web', '@zookeeper'] },
   () => {
-    const otherProjectId = '12902000-0000-4000-8000-000000000093'
     const drawer = (page: Page) =>
       page.getByRole('complementary', { name: 'Project drawer' })
     const otherProject = (page: Page) =>
       drawer(page).getByRole('button', { name: 'Open Gear rack' })
 
     test.beforeEach(async ({ context, page }, testInfo) => {
-      const conversationId = '12902000-0000-4000-8000-000000000094'
-      const title = 'Gear rack'
-      const prompt = 'Add relief holes'
-      const settings = setZookeeperConversationInProjectTomlContents(
-        projectToml(title),
-        CLOUD_ENVIRONMENT,
-        conversationId
-      )
-      if (settings instanceof Error) throw settings
-      await mockClientErrorReports(context)
-      await mockCloudStorage(context, {
-        // File units stay disabled until the modeling scene is ready.
-        mockModeling: !testInfo.tags.includes('@live-modeling'),
-        additionalProjects: [
-          {
-            id: otherProjectId,
-            title,
-            revision: '1',
-            files: {
-              'main.kcl': '@settings(kclVersion = 3.0)\n',
-              'project.toml': settings,
-            },
-          },
-        ],
-      })
-      await context.route('**/user/project-libraries**', (route) =>
-        route.fulfill({ json: { items: [], next_page: null } })
-      )
-      await page.route('**/ml/conversations?**', (route) =>
-        route.fulfill({
-          json: {
-            items: [
-              {
-                id: conversationId,
-                first_prompt: prompt,
-                created_at: '2026-01-01T00:00:00Z',
-                updated_at: '2026-01-01T00:00:00Z',
-                user_id: '12902000-0000-4000-8000-000000000001',
-              },
-            ],
-          } satisfies ConversationResultsPage,
-        })
-      )
-      await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+      await mockSavedCloudChat(context, page)
       await setup(context, page, testInfo, [], { reload: false })
 
       await page.goto(`/project/${projectId}`)

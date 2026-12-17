@@ -4,22 +4,20 @@ import {
   stopZookeeperManagerActor,
   ZookeeperManagerTransitions,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
-import { expect, it, vi, onTestFinished } from 'vitest'
-import { provide, Registry } from 'plankton'
-import { createTestSettings } from '@src/lib/kcl/testFixtures'
-import { createProjectSessionService } from '@src/lib/projectSession/next/session'
-import { settingsService } from '@src/registry/contracts/settings'
-import workspaces from '@src/lib/workspaces/registry'
-import { isWorkspaceLibrary } from '@src/lib/workspaces/library'
-import { workspaceSettings } from '@src/lib/workspaces/registry/settings'
-import {
-  workspaceDefinitionsFacet,
-  workspaceTabsService,
-} from '@src/lib/workspaces/registry/contract'
-import { projectClientCommandsService } from '@src/lib/zookeeper/registry/contract'
-import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
+import type {
+  ApplicationAutomation,
+  ApplicationAction,
+} from '@src/lib/zookeeper/clientCommands'
+import { computed } from '@preact/signals-core'
+import { expect, it, vi } from 'vitest'
 import { createWorkspaceCommands } from '@src/lib/workspaces/registry/clientCommands'
-import { createArrangement, type Workspace } from '@src/lib/workspaces/layout'
+import {
+  createArrangement,
+  leaves,
+  updateLayout,
+  type Workspace,
+} from '@src/lib/workspaces/layout'
+import { createWorkspaceLibrary } from '@src/lib/workspaces/library'
 import { matchesWorkspace } from '@src/lib/workspaces/matching'
 import { area, withFiles } from '@src/lib/workspaces/presets'
 
@@ -33,7 +31,7 @@ const definition: Workspace = {
   layout: code,
 }
 
-function setup() {
+function setup(automation?: ApplicationAutomation) {
   const data = new Map<string, string>()
   const storage = {
     getItem: (key: string) => data.get(key) ?? null,
@@ -58,6 +56,7 @@ function setup() {
   }
   const account = { token: 'private' }
   const commands = createWorkspaceCommands({
+    automation,
     context: () => context,
     confirm,
     getApiToken: () => account.token,
@@ -109,123 +108,35 @@ function connect(commands: ClientCommandTransport) {
   return { catalog, request, inspect }
 }
 
-it('publishes command edits through user Settings and rejects a stale edit after a Settings change', async () => {
-  const registry = new Registry()
-  const settings = createTestSettings()
-  const field = workspaceSettings.layout.workspaces.createSetting()
-  settings.current.value.layout.workspaces = field
-  vi.spyOn(settings, 'send').mockImplementation((event) => {
-    if (
-      event.type === 'set.layout.workspaces' &&
-      event.data.level === 'user' &&
-      isWorkspaceLibrary(event.data.value)
-    )
-      field.user = event.data.value
+it('applies layout and status changes immediately, one undo step each', async () => {
+  const { active, request, inspect, storage } = setup()
+  active.setStatus({
+    start: [{ kind: 'item', itemId: 'settings' }],
+    end: [],
+    hidden: [],
   })
-  await registry.configure([workspaces, provide(settingsService, settings)])
-  onTestFinished(() => registry.dispose())
-  const tabs = registry.required(workspaceTabsService)
-  const projects = createProjectSessionService({
-    readFile: vi.fn(),
-    writeFile: vi.fn(),
-  })
-  const opening = projects.openProject({
-    contents: { name: 'Project', path: '/project', children: [] },
-    metadata: { title: 'Project', readWriteAccess: true },
-  })
-  tabs.visitProject(
-    {
-      scope: 'file',
-      file: { project: { kind: 'local', path: '/project' }, path: 'main.kcl' },
-    },
-    opening,
-    projects.retain
-  )
-  const tabId = tabs.activeId.peek()
-  if (!tabId) throw new Error('Missing project Tab')
-  const arrangement = createArrangement(definition)
-  tabs.connectSelection(() => ({
-    tabId,
-    arrangement,
-    workspace: definition,
-    options: [definition],
-    select: vi.fn(),
-  }))
-  const { request, inspect } = connect(
-    registry.required(projectClientCommandsService).connect({
-      opening,
-      activeGroup: () => undefined,
-      isCurrent: () => true,
-      getApiToken: () => 'private',
-      confirm: () => true,
-    })
-  )
-  const created = await request('create', {
-    token: await inspect(),
-    name: 'Review',
-  })
-  expect(created.status).toBe('succeeded')
-  expect(field.user).toMatchObject([{ label: 'Review', layout: code }])
-  const token = await inspect()
-  field.user = field.current.map((w) => ({ ...w, label: 'From Settings' }))
-  const result = await request('update', {
-    token,
-    workspace_id: created.result?.id,
-    name: 'Stale',
-  })
-  expect(result.status).toBe('rejected')
-  expect(
-    registry.get(workspaceDefinitionsFacet).map((c) => c.workspace.label)
-  ).toContain('From Settings')
-  expect(arrangement.get()).toEqual(code)
-})
-
-it('uses the destination scope for preset name conflicts', async () => {
-  const { request, inspect } = setup()
-  const name = 'Code'
-  expect(
-    (await request('create', { token: await inspect(), name })).status
-  ).toBe('rejected')
-  const created = await request('create', {
-    token: await inspect(),
-    scope: 'global',
-    name,
-    layout_json: JSON.stringify(area('feed', 'global', 'activity')),
-  })
-  expect(created.status).toBe('succeeded')
-})
-
-it('advertises authoring tools and stages a layout that the user can cancel or submit', async () => {
-  const { catalog, active, request, inspect, storage } = setup()
-  expect(catalog.commands).toContainEqual(
-    expect.objectContaining({ id: 'workspaces.preview' })
-  )
-  const info = await request('inspect')
-  expect(info.result).toMatchObject({
-    active: 'code',
-    layout: code,
-    areas: expect.arrayContaining([
-      expect.objectContaining({ areaId: 'files', scope: 'project' }),
-    ]),
-  })
-  expect(JSON.stringify(info)).not.toContain('private')
-  const preview = {
-    token: info.result?.token,
-    layout_json: JSON.stringify(split),
-  }
-  expect(await request('preview', preview)).toMatchObject({
-    status: 'succeeded',
-    result: { draft: true },
-  })
-  expect(active.get()).toEqual(split)
-  expect(active.arranging.value).toBe(true)
-  expect(createArrangement(definition, undefined, storage).get()).toEqual(code)
-  active.cancel()
-  expect(active.get()).toEqual(code)
-  expect((await request('preview', preview)).status).toBe('rejected')
-  await request('preview', { ...preview, token: await inspect() })
-  active.submit()
+  const change = { token: await inspect(), layout_json: JSON.stringify(split) }
+  expect((await request('apply', change)).status).toBe('succeeded')
+  expect(active.arranging.value).toBe(false)
   expect(createArrangement(definition, undefined, storage).get()).toEqual(split)
+  expect((await request('apply', change)).status).toBe('rejected')
+  const info = await request('inspect')
+  const widget = JSON.stringify(['item', 'settings'])
+  expect(
+    (await request('unpin', { token: info.result?.token, widget })).status
+  ).toBe('succeeded')
+  expect(active.statusBar.value.hidden).toEqual(['settings'])
+  expect(
+    (await request('pin', { token: await inspect(), widget, side: 'end' }))
+      .status
+  ).toBe('succeeded')
+  expect(active.statusBar.value.end).toEqual([
+    { kind: 'item', itemId: 'settings' },
+  ])
+  active.undo()
+  expect(active.statusBar.value.hidden).toEqual(['settings'])
+  active.undo()
+  expect(active.statusBar.value.start).toHaveLength(1)
   active.undo()
   expect(active.get()).toEqual(code)
 })
@@ -276,12 +187,12 @@ it.each([
   { ...code, areaId: 'unknown' },
   { ...code, extra: true },
 ])(
-  'rejects invalid or unavailable placements before opening Arrange (%#)',
+  'rejects invalid or unavailable placements before changing the layout (%#)',
   async (layout) => {
     const { request, inspect, active } = setup()
     expect(
       (
-        await request('preview', {
+        await request('apply', {
           token: await inspect(),
           layout_json: JSON.stringify(layout),
         })
@@ -406,17 +317,199 @@ it('advertises and executes Workspace commands through a Zookeeper connection', 
         client_command_request: {
           request_id: 'preview',
           catalog_revision: 1,
-          command_id: 'workspaces.preview',
+          command_id: 'workspaces.apply',
           arguments: { token, layout_json: JSON.stringify(split) },
         },
       },
       'msgpack'
     )
     await vi.waitFor(() => expect(active.get()).toEqual(split))
-    expect(active.arranging.value).toBe(true)
+    expect(active.arranging.value).toBe(false)
   } finally {
     stopZookeeperManagerActor(actor)
     vi.unstubAllGlobals()
     ControllableSetupWebSocket.instances = []
+  }
+})
+
+function workspaceSession() {
+  const actions: ApplicationAction[] = []
+  const session = { conversation: 'original', proactive: true, current: true }
+  const state = setup({
+    isCurrent: () => session.current,
+    conversation: () => session.conversation,
+    proactive: () => session.proactive,
+    acceptTab: vi.fn(),
+    record: (action) => actions.push(action),
+  })
+  state.commands.beginTurn()
+  return { ...state, actions, session }
+}
+
+it('shares an Area change with Workspace Undo, Redo and the originating conversation', async () => {
+  const { commands, actions, active } = workspaceSession()
+  expect(commands.snapshot()).toMatchObject({
+    active: 'code',
+    areas: expect.arrayContaining([
+      expect.objectContaining({ areaId: 'files', placement: 'left' }),
+    ]),
+  })
+  await commands.openArea('files', 'proactive')
+  const available = computed(() => actions[0].canUndo?.())
+  expect(available.value).toBe(true)
+  expect(leaves(active.get()).map((item) => item.areaId)).toEqual([
+    'files',
+    'editors.code',
+  ])
+  active.undo()
+  expect(available.value).toBe(false)
+  expect(active.get()).toEqual(code)
+  expect(await commands.openArea('files', 'standing')).toBeInstanceOf(Error)
+  active.redo()
+  expect(available.value).toBe(true)
+  expect(commands.snapshot()?.undone).toEqual([])
+  expect(actions[0].undo?.()).toBe(true)
+  expect(active.get()).toEqual(code)
+  expect(await commands.openArea('files', 'explicit')).not.toBeInstanceOf(Error)
+})
+
+it('respects a manual collapse across conversations and reloads until an explicit request', async () => {
+  const { commands, active, session, library, storage } = workspaceSession()
+  active.set(split)
+  active.set(
+    updateLayout(split, 'files', (item) => ({ ...item, collapsed: true }))
+  )
+  commands.beginTurn()
+  expect(commands.snapshot()?.manuallyCollapsed).toEqual(['files'])
+  expect(await commands.openArea('files', 'standing')).toBeInstanceOf(Error)
+  expect(await commands.openArea('files', 'proactive')).toBeInstanceOf(Error)
+  session.conversation = 'other'
+  commands.beginTurn()
+  expect(await commands.openArea('files', 'proactive')).toBeInstanceOf(Error)
+  const restored = createArrangement(definition, undefined, storage)
+  library.active.value = restored
+  expect(await commands.openArea('files', 'proactive')).toBeInstanceOf(Error)
+  await commands.openArea('files', 'explicit')
+  expect(restored.get()).toEqual(split)
+})
+
+it('refuses unrequested edits while disabled and discards changes after leaving the tab', async () => {
+  const { session, commands, active, inspect, request } = workspaceSession()
+  session.proactive = false
+  expect(await commands.openArea('files', 'standing')).toBeInstanceOf(Error)
+  expect(await commands.openArea('files', 'proactive')).toBeInstanceOf(Error)
+  await commands.openArea('files', 'explicit')
+  expect(leaves(active.get())).toHaveLength(2)
+  session.proactive = true
+  expect(
+    (
+      await request('apply', {
+        token: await inspect(),
+        layout_json: JSON.stringify(code),
+      })
+    ).status
+  ).toBe('rejected')
+  const token = await inspect()
+  session.current = false
+  expect(
+    (
+      await request('apply', {
+        token,
+        intent: 'explicit',
+        layout_json: JSON.stringify(code),
+      })
+    ).status
+  ).toBe('rejected')
+  expect(leaves(active.get())).toHaveLength(2)
+})
+
+it('undoing an Area opening keeps a later widget edit and rebases its history', async () => {
+  const { commands, actions, active } = workspaceSession()
+  await commands.openArea('files', 'proactive')
+  const manuallyPinned = {
+    start: [{ kind: 'item', itemId: 'settings' }],
+    end: [],
+    hidden: [],
+  } as const
+  active.setStatus(manuallyPinned)
+  expect(actions[0].undo?.()).toBe(true)
+  expect(active.statusBar.value).toEqual(manuallyPinned)
+  expect(active.get()).toEqual(code)
+  active.undo()
+  expect(active.get()).toEqual(code)
+  expect(active.statusBar.value.start).toHaveLength(0)
+})
+
+it('does not undo an opening if the user changed that Area', async () => {
+  const { commands, active, actions } = workspaceSession()
+  await commands.openArea('files', 'proactive')
+  const first = leaves(active.get())[0]
+  const edited = updateLayout(active.get(), first.id, () => ({
+    ...first,
+    collapsed: true,
+  }))
+  active.set(edited)
+  expect(actions[0].undo?.()).toBe(false)
+  expect(active.get()).toEqual(edited)
+})
+
+it('switches Workspaces with the same Undo and Redo history as the activity entry', async () => {
+  const { library, active, select, request, inspect, actions, commands } =
+    workspaceSession()
+  const design = { ...definition, id: 'design', layout: split }
+  const next = createArrangement(design)
+  library.management.value = { options: [definition, design], select }
+  select.mockImplementation((id: string) => {
+    library.active.value = id === 'code' ? active : next
+  })
+  const result = await request('select', {
+    token: await inspect(),
+    workspace_id: 'design',
+  })
+  expect(result.status).toBe('succeeded')
+  expect(library.active.peek()).toBe(next)
+  await commands.openArea('activity', 'explicit')
+  expect(actions[1].undo?.()).toBe(true)
+  expect(actions[0].undo?.()).toBe(true)
+  expect(library.active.peek()).toBe(active)
+  expect(active.canRedo()).toBe(true)
+  active.redo()
+  expect(library.active.peek()).toBe(next)
+  expect(actions[0].canUndo?.()).toBe(true)
+  expect(next.canRedo()).toBe(true)
+  next.redo()
+  expect(leaves(next.get()).some((item) => item.areaId === 'activity')).toBe(
+    true
+  )
+})
+
+it('uses the live canvas dimensions to place new Areas and refuses unusable splits', async () => {
+  const canvas = document.createElement('div')
+  canvas.dataset.layoutSurface = ''
+  document.body.append(canvas)
+  try {
+    const bounds = vi.spyOn(canvas, 'getBoundingClientRect')
+    const { commands, active } = workspaceSession()
+    bounds.mockReturnValue(new DOMRect(6, 42, 220, 150))
+    expect(await commands.openArea('files', 'proactive')).toBeInstanceOf(Error)
+    expect(active.get()).toEqual(code)
+    bounds.mockReturnValue(new DOMRect(6, 42, 1498, 769))
+    expect(await commands.openArea('files', 'proactive')).not.toBeInstanceOf(
+      Error
+    )
+    expect(leaves(active.get()).map((item) => item.areaId)).toEqual([
+      'files',
+      'editors.code',
+    ])
+    bounds.mockReturnValue(new DOMRect(6, 42, 360, 600))
+    expect(await commands.openArea('activity', 'proactive')).not.toBeInstanceOf(
+      Error
+    )
+    expect(active.get()).toMatchObject({
+      kind: 'split',
+      children: [{ kind: 'split', direction: 'vertical' }, code],
+    })
+  } finally {
+    canvas.remove()
   }
 })

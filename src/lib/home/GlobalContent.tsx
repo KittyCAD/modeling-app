@@ -19,10 +19,7 @@ export function LibraryLinks() {
   const actions = registry.required(homeProjectActionsService)
   return (
     <div className="flex h-full flex-col gap-2 overflow-auto p-3 text-sm">
-      <WorkspaceTabLink
-        to={`${PATHS.HOME}?workspace=${legacyHome.id}`}
-        state={newWorkspaceTabHistory}
-      >
+      <Link to={PATHS.HOME + '?workspace=home'} state={newWorkspaceTabHistory}>
         Browse all libraries
       </WorkspaceTabLink>
       {entries.map((entry) => {
