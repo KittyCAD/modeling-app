@@ -195,9 +195,13 @@ test.describe('Query parameter command', { tag: '@web' }, () => {
     await test.step(
       'Open the created sample',
       async () => {
+        await expect(page.getByTestId('app-header-project-name')).toHaveText(
+          sampleTitle,
+          { timeout: sampleLoadTimeout }
+        )
         await expect(page.getByTestId('app-header-file-name')).toHaveAttribute(
           'title',
-          'socket-head-cap-screw/main.kcl',
+          'main.kcl',
           {
             timeout: sampleLoadTimeout,
           }

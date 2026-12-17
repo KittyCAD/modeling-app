@@ -143,13 +143,13 @@ for (const localRenderer of [false, true]) {
       )
       if (!project) throw new Error('Missing project')
       await scene.waitForModelReady()
-      const editedCode = `${solidCode}appearance(body, color = "#ff00dd")\n`
+      const editedCode = `${solidCode}appearance(body, color = "#00ff00")\n`
       await editThroughUI(page, editedCode)
       await expect.poll(() => storage.read(root)).toBe(editedCode)
       await flushEditorAndThumbnailSaves(page)
       await expectStoredThumbnail(storage, root)
       await storage.goHome()
-      const revisionBeforeReopening = project.revision
+      const previousThumbnail = project.files['thumbnail.png']
 
       // Exercise the same projection and isometric fit as a normal reopen.
       // The fixture's usual zoom-only path fits the local camera synchronously.
@@ -158,15 +158,20 @@ for (const localRenderer of [false, true]) {
         IS_PLAYWRIGHT_KEY
       )
       await storage.home.openProject(title)
-      // A normal reopen omits the Playwright scene hooks. Wait for the
-      // connected viewport and the persisted render from this opening.
+      // A normal reopen adopts the cloud snapshot without uploading a preview.
+      // Change the color so only the newly framed image can pass the pixel check.
       await scene.connectionEstablished()
       await expect(scene.streamWrapper.locator('video')).toHaveCount(
         localRenderer ? 0 : 1
       )
+      await expect(scene.startEditSketchBtn).toBeEnabled()
+      await expect(page.getByTestId('local-renderer-loading')).toBeHidden()
+      const magenta = editedCode.replace('#00ff00', '#ff00dd')
+      await editThroughUI(page, magenta)
+      await expect.poll(() => storage.read(root)).toBe(magenta)
       await expect
-        .poll(() => project.revision, { timeout: 15_000 })
-        .not.toBe(revisionBeforeReopening)
+        .poll(() => project.files['thumbnail.png'], { timeout: 15_000 })
+        .not.toEqual(previousThumbnail)
       await storage.goHome()
 
       const thumbnail = project.files['thumbnail.png']

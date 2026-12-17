@@ -129,6 +129,23 @@ it('keeps cloud snapshot adoption from publishing a preview and accepts a later 
   expect(captureThumbnail).toHaveBeenCalledOnce()
 })
 
+it('captures the first local edit after reopening an adopted cloud model', () => {
+  const first = trackScene({})
+  first.finish('body = 1')
+  const [capture] = captureThumbnail.mock.calls[0]
+  capture.onWrite?.('written')
+  first.stop()
+  captureThumbnail.mockClear()
+
+  const reopened = trackScene({})
+  reopened.finish('body = 1', { adopted: true })
+  expect(captureThumbnail).not.toHaveBeenCalled()
+  reopened.finish('body = 2')
+  expect(captureThumbnail).toHaveBeenCalledOnce()
+  expect(captureThumbnail.mock.calls[0][0].isCurrent()).toBe(true)
+  reopened.stop()
+})
+
 it('skips unchanged source after a write even when the scene is replaced', () => {
   const state: ProjectThumbnailState = {}
   const original = trackScene(state)
