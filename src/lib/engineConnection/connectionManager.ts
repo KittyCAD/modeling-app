@@ -1512,6 +1512,18 @@ export class ConnectionManager extends EventTarget {
     for (const listener of this.commandLogListeners) listener()
   }
 
+  /** A scene handoff waits for both modeling and viewport commands. */
+  async drainPendingCommands() {
+    await Promise.allSettled(
+      Object.values(this.pendingCommands).map(({ promise }) => promise)
+    )
+  }
+
+  clearSceneHistory() {
+    this.clearCommandLogs()
+    this.responseMap = {}
+  }
+
   clearCommandLogs() {
     this.commandLogs = []
     for (const listener of this.commandLogListeners) listener()

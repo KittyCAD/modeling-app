@@ -106,6 +106,8 @@ export interface EditorSurfaceProps {
   editor: Editor
   instance: EditorViewInstance
   active: boolean
+  /** Shared by successive documents occupying one surface. Omit for independent surfaces. */
+  presentationLifetime?: AbortSignal
 }
 export interface EditorViewProps<C> extends EditorSurfaceProps {
   context: C

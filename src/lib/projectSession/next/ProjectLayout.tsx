@@ -91,11 +91,13 @@ export function ProjectLayout({
   settings,
   actionLibrary,
   files: Files,
+  projectLifetime,
 }: {
   panes?: ProjectShellInputs['panes']['value']
   active?: EditorViewInstance
   editors: EditorsService
   settings: SettingsRegistryService
+  projectLifetime: AbortSignal
   actionLibrary: ActionLibrary
   files: React.ComponentType<AreaTypeComponentProps & ProjectPaneContext>
 }) {
@@ -215,6 +217,7 @@ export function ProjectLayout({
                 editors={editors}
                 instance={active}
                 modeId="kcl.modeling"
+                presentationLifetime={projectLifetime}
               />
             </Suspense>
           )
@@ -264,7 +267,7 @@ export function ProjectLayout({
         },
       },
     }
-  }, [editors, showDebugPanel, Files])
+  }, [projectLifetime, editors, showDebugPanel, Files])
 
   return (
     <PaneContext.Provider

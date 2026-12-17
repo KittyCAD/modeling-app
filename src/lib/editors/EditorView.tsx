@@ -39,11 +39,13 @@ export function EditorView({
   instance,
   editors,
   active = true,
+  presentationLifetime,
   modeId,
 }: {
   instance: EditorViewInstance
   editors: EditorsService
   active?: boolean
+  presentationLifetime?: AbortSignal
   modeId?: string
 }) {
   const root = useRef<HTMLDivElement>(null)
@@ -82,6 +84,7 @@ export function EditorView({
           editor={instance.editor}
           instance={instance}
           active={active}
+          presentationLifetime={presentationLifetime}
         />
       ) : (
         <p className="p-3 text-sm">
