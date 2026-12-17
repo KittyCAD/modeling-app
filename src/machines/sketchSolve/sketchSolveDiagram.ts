@@ -1,7 +1,7 @@
 import type {
+  ApiConstraint,
   ApiObject,
   SceneGraphDelta,
-  SegmentCtor,
 } from '@rust/kcl-lib/bindings/FrontendApi'
 import { toggleSketchExtension } from '@src/editor/plugins/sketch'
 import type { KclManager } from '@src/lang/KclManager'
@@ -12,6 +12,7 @@ import {
 } from '@src/lang/wasm'
 import { SKETCH_FILE_VERSION } from '@src/lib/constants'
 import { jsAppSettings } from '@src/lib/settings/settingsUtils'
+import { toastToolbar } from '@src/lib/toolbarToast'
 import { roundOff } from '@src/lib/utils'
 import {
   distance2d,
@@ -25,12 +26,11 @@ import type {
 } from '@src/machines/modelingSharedTypes'
 import {
   buildCircularSizeDimensionConstraintInput,
+  findMatchingDimensionConstraint,
   getLinePoints,
   isArcSegment,
   isCircleSegment,
-  isControlPointSplineSegment,
   isLineSegment,
-  isOwnedLineSegment,
   isPointSegment,
   pointToCoords2d,
 } from '@src/machines/sketchSolve/constraints/constraintUtils'
@@ -38,7 +38,6 @@ import { findClosestApiObjects } from '@src/machines/sketchSolve/interaction/int
 import { getCurrentSketchObjectsById } from '@src/machines/sketchSolve/sceneGraphUtils'
 import { toastSketchSolveError } from '@src/machines/sketchSolve/sketchSolveErrors'
 import {
-  buildSegmentCtorFromObject,
   CHILD_TOOL_DONE_EVENT,
   cleanupSketchSolveGroup,
   clearDraftEntities,
@@ -67,6 +66,7 @@ import {
   updateSketchOutcome,
 } from '@src/machines/sketchSolve/sketchSolveImpl'
 import { applyOrEquipConstraintToolFromToolbar } from '@src/machines/sketchSolve/tools/constraintToolbarAction'
+import { buildConstructionSegmentEdits } from '@src/machines/sketchSolve/tools/constructionTool'
 import { getConstraintToolPreparedApply } from '@src/machines/sketchSolve/tools/constraintToolHelpers'
 import {
   type ConstraintToolName,
@@ -307,6 +307,18 @@ export const sketchSolveMachine = setup({
     'send unequip to tool': ({ context }) => {
       sendToActorIfActive(context.childTool, { type: 'unequip' })
     },
+    'invalidate editing tool': ({ context, event }) => {
+      if (
+        (context.sketchSolveToolName === 'dimensionTool' ||
+          context.sketchSolveToolName === 'constructionTool') &&
+        (event.type === 'sketch source changed' ||
+          (event.type === 'update sketch outcome' &&
+            event.data.sceneGraphDelta.invalidates_ids &&
+            event.data.origin !== context.sketchSolveToolName))
+      ) {
+        sendToActorIfActive(context.childTool, { type: 'invalidate' })
+      }
+    },
     'send escape to tool': ({ context }) => {
       sendToActorIfActive(context.childTool, { type: 'escape' })
     },
@@ -490,16 +502,30 @@ export const sketchSolveMachine = setup({
   id: 'Sketch Solve Mode',
   initial: 'move and select',
   on: {
-    exit: {
-      target: '#Sketch Solve Mode.exiting with cleanup',
-      actions: [
-        'clear sketch solve scale refresh',
-        'send unequip to tool',
-        'send tool unequipped to parent',
-      ],
-      description:
-        'the outside world can request that sketch mode exit, but it needs to handle its own teardown first.',
-    },
+    exit: [
+      {
+        guard: ({ context }) =>
+          (context.sketchSolveToolName === 'dimensionTool' ||
+            context.sketchSolveToolName === 'constructionTool') &&
+          context.childTool?.getSnapshot().status === 'active',
+        target: '#Sketch Solve Mode.exiting editing tool',
+        actions: [
+          'clear sketch solve scale refresh',
+          'send unequip to tool',
+          'send tool unequipped to parent',
+        ],
+      },
+      {
+        target: '#Sketch Solve Mode.exiting with cleanup',
+        actions: [
+          'clear sketch solve scale refresh',
+          'send unequip to tool',
+          'send tool unequipped to parent',
+        ],
+        description:
+          'the outside world can request that sketch mode exit, but it needs to handle its own teardown first.',
+      },
+    ],
     'sketch source changed': {
       guard: ({ context, event }) => {
         const sketch =
@@ -514,6 +540,7 @@ export const sketchSolveMachine = setup({
       },
       target: '#Sketch Solve Mode.exiting',
       actions: [
+        'invalidate editing tool',
         'clear hover callbacks',
         'clear draft entities',
         'send tool unequipped to parent',
@@ -538,6 +565,7 @@ export const sketchSolveMachine = setup({
         // Rust already replaced the file. Its old draft IDs must never be used
         // to delete objects or recast source into the refreshed document.
         actions: [
+          'invalidate editing tool',
           ({ context, event }) =>
             context.kclManager.syncSketchSolveOutcome(
               event.data.sourceDelta.text,
@@ -549,7 +577,7 @@ export const sketchSolveMachine = setup({
         ],
       },
       {
-        actions: 'update sketch outcome',
+        actions: ['invalidate editing tool', 'update sketch outcome'],
         description: 'Refreshes the active sketch while it still exists.',
       },
     ],
@@ -690,6 +718,10 @@ export const sketchSolveMachine = setup({
                 if (!constraint) {
                   return
                 }
+                if (findMatchingDimensionConstraint(constraint, objects)) {
+                  toastToolbar('That dimension already exists.')
+                  return
+                }
                 const result = await context.rustContext.addConstraint(
                   0,
                   context.sketchId,
@@ -745,18 +777,23 @@ export const sketchSolveMachine = setup({
                     (id): ConstraintSegment =>
                       id === ORIGIN_TARGET ? 'ORIGIN' : id
                   )
+            const constraint: Extract<ApiConstraint, { type: 'Distance' }> = {
+              type: 'Distance',
+              distance: { value: distance, units },
+              segments: pointsForDistance,
+              source: {
+                expr: distance.toString(),
+                is_literal: true,
+              },
+            }
+            if (findMatchingDimensionConstraint(constraint, objects)) {
+              toastToolbar('That dimension already exists.')
+              return
+            }
             const result = await context.rustContext.addConstraint(
               0,
               context.sketchId,
-              {
-                type: 'Distance',
-                distance: { value: distance, units },
-                segments: pointsForDistance,
-                source: {
-                  expr: distance.toString(),
-                  is_literal: true,
-                },
-              },
+              constraint,
               jsAppSettings(context.kclManager.systemDeps.settings),
               true
             )
@@ -767,127 +804,35 @@ export const sketchSolveMachine = setup({
     },
     construction: {
       actions: ({ self, context, event }) => {
+        if (context.sketchSolveToolName === 'constructionTool') {
+          sendToActorIfActive(self, { type: 'unequip tool' })
+          return
+        }
         void runSketchSolveToolbarAction(
           'toggle construction geometry',
           async () => {
             const keepSelection = event.keepSelection ?? false
-            const selectedIds = getObjectSelectionIds(context.selectedIds)
-            const objects =
-              context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects || []
-
-            if (selectedIds.length === 0) {
-              return
-            }
-
-            const segmentsToEdit: Array<{
-              id: number
-              ctor: SegmentCtor
-            }> = []
-
-            for (const id of selectedIds) {
-              const obj = objects[id]
-              if (!obj || obj.kind.type !== 'Segment') {
-                continue
-              }
-
-              if (
-                obj.kind.segment.type !== 'Line' &&
-                obj.kind.segment.type !== 'Arc' &&
-                obj.kind.segment.type !== 'Circle' &&
-                obj.kind.segment.type !== 'ControlPointSpline'
-              ) {
-                continue
-              }
-
-              if (isOwnedLineSegment(obj)) {
-                continue
-              }
-
-              const baseCtor = buildSegmentCtorFromObject(obj, objects)
-              if (!baseCtor) {
-                continue
-              }
-
-              const currentConstruction =
-                isLineSegment(obj) ||
-                isArcSegment(obj) ||
-                isCircleSegment(obj) ||
-                isControlPointSplineSegment(obj)
-                  ? obj.kind.segment.construction
-                  : false
-
-              const newConstruction = !currentConstruction
-
-              if (baseCtor.type === 'Line') {
-                segmentsToEdit.push({
-                  id,
-                  ctor: {
-                    ...baseCtor,
-                    construction: newConstruction,
-                  },
-                })
-              } else if (baseCtor.type === 'Arc') {
-                segmentsToEdit.push({
-                  id,
-                  ctor: {
-                    ...baseCtor,
-                    construction: newConstruction,
-                  },
-                })
-              } else if (baseCtor.type === 'Circle') {
-                segmentsToEdit.push({
-                  id,
-                  ctor: {
-                    ...baseCtor,
-                    construction: newConstruction,
-                  },
-                })
-              } else if (baseCtor.type === 'ControlPointSpline') {
-                segmentsToEdit.push({
-                  id,
-                  ctor: {
-                    ...baseCtor,
-                    construction: newConstruction,
-                  },
-                })
-              }
-            }
-
+            const segmentsToEdit = buildConstructionSegmentEdits(
+              getObjectSelectionIds(context.selectedIds),
+              context.sketchExecOutcome?.sceneGraphDelta.new_graph.objects ?? []
+            )
             if (segmentsToEdit.length === 0) {
+              sendToActorIfActive(self, {
+                type: 'equip tool',
+                data: { tool: 'constructionTool' },
+                keepSelection,
+              })
               return
             }
-
-            const result = await context.rustContext
-              .editSegments(
-                0,
-                context.sketchId,
-                segmentsToEdit,
-                jsAppSettings(context.kclManager.systemDeps.settings),
-                true,
-                []
-              )
-              .catch((err) => {
-                console.error('failed to toggle construction geometry', err)
-                toastSketchSolveError(err)
-                return null
-              })
-
-            if (result) {
-              sendToActorIfActive(self, {
-                type: 'update selected ids',
-                data: keepSelection
-                  ? { duringAreaSelectIds: [] }
-                  : { selectedIds: [], duringAreaSelectIds: [] },
-              })
-              sendToActorIfActive(self, {
-                type: 'update sketch outcome',
-                data: {
-                  sourceDelta: result.kclSource,
-                  sceneGraphDelta: result.sceneGraphDelta,
-                  checkpointId: result.checkpointId ?? null,
-                },
-              })
-            }
+            const result = await context.rustContext.editSegments(
+              SKETCH_FILE_VERSION,
+              context.sketchId,
+              segmentsToEdit,
+              jsAppSettings(context.kclManager.systemDeps.settings),
+              true,
+              []
+            )
+            sendToolbarConstraintOutcome(self, result, keepSelection)
           }
         )
       },
@@ -1122,6 +1067,16 @@ export const sketchSolveMachine = setup({
 
       description:
         'Intermediate state while the current tool is cleaning up before spawning a new tool.',
+    },
+
+    'exiting editing tool': {
+      on: {
+        exit: {},
+        [CHILD_TOOL_DONE_EVENT]: {
+          target: 'exiting with cleanup',
+          actions: 'clear child tool',
+        },
+      },
     },
 
     'exiting with cleanup': {
