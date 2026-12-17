@@ -258,8 +258,8 @@ async fn check_cross_drilled_cylinder(ctx: &ExecutorContext) {
         let solid = initial.test_program_memory[name].as_solid().unwrap();
         let sources = initial_state.body_face_sources(solid).unwrap();
         let mut walls = sources
-            .faces_by_source
-            .keys()
+            .iter()
+            .map(|(source, _)| source)
             .filter(|source| matches!(source.role, ExtrusionFaceRole::Wall { .. }));
         let wall = *walls.next().expect("one input cylinder wall");
         assert!(walls.next().is_none());
@@ -269,8 +269,8 @@ async fn check_cross_drilled_cylinder(ctx: &ExecutorContext) {
     let tool = initial.test_program_memory["tool"].as_solid().unwrap();
     let tool_sources = initial_state.body_face_sources(tool).unwrap();
     let tool_caps: Vec<_> = tool_sources
-        .faces_by_source
-        .keys()
+        .iter()
+        .map(|(source, _)| source)
         .copied()
         .filter(|source| matches!(source.role, ExtrusionFaceRole::StartCap | ExtrusionFaceRole::EndCap))
         .collect();
@@ -488,8 +488,8 @@ async fn check_outputs(
             .body_face_sources(solid)
             .unwrap_or_else(|| panic!("missing topology sources for body {} in {variable}", solid.id));
         let source = *store
-            .faces_by_source
-            .keys()
+            .iter()
+            .map(|(source, _)| source)
             .find(|source| {
                 matches!(source.role, ExtrusionFaceRole::Wall { segment, .. } if segment == front.id)
                     && source.occurrence == base.artifact_id
@@ -558,3 +558,6 @@ async fn send(ctx: &ExecutorContext, cmd: ModelingCmd) -> Result<OkModelingCmdRe
 }
 #[path = "live_copies.rs"]
 mod live_copies;
+
+#[path = "live_shell.rs"]
+mod live_shell;

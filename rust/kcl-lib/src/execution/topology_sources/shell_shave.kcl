@@ -1,0 +1,36 @@
+@settings(kclVersion = 3.0, defaultLengthUnit = mm, experimentalFeatures = allow)
+
+baseSketch = sketch(on = XY) {
+  line1 = line(start = [var -15mm, var -15mm], end = [var 15mm, var -15mm])
+  line2 = line(start = [var 15mm, var -15mm], end = [var 15mm, var 15mm])
+  line3 = line(start = [var 15mm, var 15mm], end = [var -15mm, var 15mm])
+  line4 = line(start = [var -15mm, var 15mm], end = [var -15mm, var -15mm])
+  coincident([line1.end, line2.start])
+  coincident([line2.end, line3.start])
+  coincident([line3.end, line4.start])
+  coincident([line4.end, line1.start])
+}
+baseRegion = region(segments = [baseSketch.line1, baseSketch.line2, baseSketch.line3, baseSketch.line4])
+base = extrude(baseRegion, length = 12mm)
+outer = wallsOf(base, from = baseRegion, segment = baseSketch.line1)
+cap = capsOf(base, from = extrudeIndex(0), side = END)
+tray = shell(base, thickness = 3mm, faces = [END])[0]
+inner = innerFacesOf(tray, correspondingTo = outer)
+rim = capsOf(tray, from = extrudeIndex(0), side = END)
+noInsideCap = innerFacesOf(tray, correspondingTo = cap)
+
+shave = sketch(on = XY) {
+  line1 = line(start = [var -17mm, var -17mm], end = [var 17mm, var -17mm])
+  line2 = line(start = [var 17mm, var -17mm], end = [var 17mm, var -14mm])
+  line3 = line(start = [var 17mm, var -14mm], end = [var -17mm, var -14mm])
+  line4 = line(start = [var -17mm, var -14mm], end = [var -17mm, var -17mm])
+  coincident([line1.end, line2.start])
+  coincident([line2.end, line3.start])
+  coincident([line3.end, line4.start])
+  coincident([line4.end, line1.start])
+}
+shaveRegion = region(segments = [shave.line1, shave.line2, shave.line3, shave.line4])
+tool = extrude(shaveRegion, length = 16mm) |> translate(z = -2mm)
+trimmed = subtract([tray], tools = [tool])[0]
+liveOuter = wallsOf(trimmed, from = baseRegion, segment = baseSketch.line1)
+survivingInner = innerFacesOf(trimmed, correspondingTo = outer)

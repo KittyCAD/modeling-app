@@ -114,6 +114,31 @@ fn source_index(exec: &mut ExecState, args: &Args) -> Result<usize, KclError> {
     occurrence_index(index.n, args)
 }
 
+pub(super) fn inner_faces_of(exec: &mut ExecState, args: Args) -> Result<KclValue, KclError> {
+    use crate::execution::types::ArrayLen;
+
+    let solid: Box<Solid> = args.get_unlabeled_kw_arg("solid", &RuntimeType::solid(), exec)?;
+    let corresponding_to: KclValue = args.get_kw_arg(
+        "correspondingTo",
+        &RuntimeType::Array(Box::new(RuntimeType::face()), ArrayLen::None),
+        exec,
+    )?;
+    let sources: IndexSet<_> = corresponding_to
+        .into_array()
+        .into_iter()
+        .map(|face| match face {
+            KclValue::Face { value } => Ok((value.parent_solid.solid_id, value.id)),
+            _ => Err(query_error(&args, "Expected a set of outside faces.")),
+        })
+        .collect::<Result<_, _>>()?;
+    let ids = live_sources(exec, &solid, &args)?
+        .shell_inner_faces()
+        .filter(|(outside, _)| sources.contains(*outside))
+        .flat_map(|(_, faces)| faces.iter().copied())
+        .collect();
+    face_values(ids, &solid, exec, &args)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

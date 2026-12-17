@@ -59,6 +59,7 @@ use crate::execution::topology_sources::BodyFaceSources;
 use crate::execution::topology_sources::BodySources;
 use crate::execution::topology_sources::TopologySources;
 use crate::execution::topology_sources::copied_face_sources;
+use crate::execution::topology_sources::shell_face_sources;
 use crate::execution::topology_sources::subtraction_sources;
 use crate::execution::types::NumericType;
 use crate::id::IncIdGenerator;
@@ -655,6 +656,29 @@ impl ExecState {
                 Some(sources) => store.publish_body(output.into(), sources),
                 None => store.invalidate(output.into()),
             }
+        }
+    }
+
+    pub(crate) fn apply_shell_face_report(
+        &mut self,
+        solid: &mut super::Solid,
+        operation: ArtifactId,
+        report: Option<&ChangeReport>,
+    ) -> bool {
+        let output = report.and_then(|report| {
+            let input = self.body_face_sources(solid)?;
+            shell_face_sources(report, solid.id, input)
+        });
+        self.invalidate_body_topology(solid.id);
+        if let Some(output) = output {
+            solid.value_id = operation.into();
+            self.mod_local
+                .artifacts
+                .topology_sources
+                .publish_body((&*solid).into(), output);
+            true
+        } else {
+            false
         }
     }
 
