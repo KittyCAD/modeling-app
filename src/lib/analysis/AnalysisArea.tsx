@@ -37,6 +37,7 @@ export default function AnalysisArea({
   )
   const [selected, select] = useState<string>()
   const [previous, setPrevious] = useState<{ ids: string[]; brief: string }>()
+  const hintId = useId()
   const [question, setQuestion] = useState('')
   const [error, setError] = useState('')
   const result =
@@ -192,13 +193,14 @@ export default function AnalysisArea({
               </div>
               <textarea
                 rows={3}
-                className="w-full resize-y rounded-md border b-4 bg-2 p-2 text-default placeholder:text-2"
+                className="w-full grow resize-none rounded-md border b-4 bg-2 p-3 text-default placeholder:text-2"
                 aria-label="Analysis question"
+                aria-describedby={hintId}
                 placeholder="How far will the tip bend under a 100 N load?"
                 value={question}
                 onChange={(event) => setQuestion(event.target.value)}
               />
-              <p className="text-xs leading-snug text-2">
+              <p id={hintId} className={styles.hint}>
                 Zookeeper can ask about loads, supports and materials in chat,
                 then save a report and plots in this project.
               </p>
@@ -206,7 +208,7 @@ export default function AnalysisArea({
                 type="button"
                 disabled={!!reason}
                 onClick={ask}
-                className="flex items-center justify-center gap-2 self-start rounded-md border-0 bg-primary px-3 py-1.5 font-medium text-white hover:brightness-110 disabled:opacity-50"
+                className="m-0 flex items-center justify-center gap-2 rounded-md border-0 bg-primary px-3 py-2 font-medium text-white hover:brightness-110 disabled:opacity-50"
               >
                 <CustomIcon name="sparkles" className="h-4 w-4" aria-hidden />{' '}
                 Ask Zookeeper
