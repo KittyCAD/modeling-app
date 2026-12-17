@@ -93,17 +93,33 @@
   @apply m-0 border-l-2 border-warn-60 bg-warn-60/10 px-2 py-1.5 text-xs leading-snug;
 }
 
+.visual {
+  @apply space-y-2;
+}
+
+@container analysis (height < 34rem) {
+  .report > header {
+    order: -2;
+  }
+  .visual {
+    order: -1;
+  }
+}
+
 .plots {
   @apply grid items-start gap-3;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
 }
 
-.details {
-  @apply border-t b-4 text-sm;
+.views {
+  @apply mx-2 mt-2 flex min-w-0 shrink-0 gap-0.5 rounded-md border-0 bg-2 p-0.5;
 }
-
-.details summary {
-  @apply cursor-pointer py-2 text-xs font-medium text-2 hover:text-default;
+.views button {
+  @apply m-0 min-w-0 flex-auto rounded border-0 bg-transparent px-1 py-1 text-xs text-2 hover:bg-3/50;
+  @apply focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary;
+}
+.views button[aria-pressed="true"] {
+  @apply bg-3 font-medium text-default;
 }
 
 @container analysis (width < 20rem) {
@@ -130,6 +146,9 @@
 }
 .document p {
   @apply mb-2;
+}
+.document table {
+  overflow-wrap: normal;
 }
 .document :is(th, td) {
   @apply border-b b-4 px-2 py-1 text-left align-top;

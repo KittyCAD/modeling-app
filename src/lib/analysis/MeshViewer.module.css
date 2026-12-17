@@ -29,7 +29,7 @@
 }
 .viewer:not(.modal .viewer) .stage {
   flex: none;
-  height: clamp(10rem, 76cqw, 21rem);
+  height: clamp(7rem, min(76cqw, 100cqh - 12rem), 21rem);
 }
 .legend {
   @apply mx-auto flex w-full max-w-sm flex-col gap-1 px-3 py-2 text-2;

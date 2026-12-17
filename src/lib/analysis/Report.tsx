@@ -32,7 +32,11 @@ import styles from './Analysis.module.css'
 
 const MeshViewer = lazy(() => import('@src/lib/analysis/MeshViewer'))
 
+export type ReportView = '3D' | 'Solver plots' | 'Full report'
+
 type Props = Services & {
+  preferredView: ReportView
+  onViewChange: (view: ReportView) => void
   opening: OpenProjectSession
   report: ProjectReport
   actor?: ZookeeperManagerActor
@@ -43,6 +47,8 @@ const isPng = (data: Uint8Array | number[]) =>
   [137, 80, 78, 71, 13, 10, 26, 10].every((byte, i) => data[i] === byte)
 
 export function Report({
+  preferredView,
+  onViewChange,
   opening,
   report,
   actor,
@@ -61,7 +67,7 @@ export function Report({
   )?.contents.value
   const [stored, setStored] = useState<string | Error>()
   const [revision, retry] = useState(0)
-  const [expanded, setExpanded] = useState(false)
+  const content = useRef<HTMLDivElement>(null)
   const [exporting, setExporting] = useState(false)
   const images = useRef(new Map<string, Blob>())
   const [saving, setSaving] = useState(false)
@@ -182,19 +188,20 @@ export function Report({
     )
   const saved = new Set(report.plots.map((entry) => entry.name))
   const plots = reportPlots(text, [...saved, ...deliveries.keys()])
-  const compact =
-    meshes.size > 0 ||
-    plots.length > 0 ||
-    summary.metrics.length > 0 ||
-    summary.takeaway
-  const includeDetails = expanded || !compact
+  const views: ReportView[] = []
+  if (meshes.size) views.push('3D')
+  if (plots.length) views.push('Solver plots')
+  views.push('Full report')
+  const view = views.includes(preferredView) ? preferredView : views[0]
+  const fullReport = view === 'Full report'
+
   const exportPdf = async () => {
     if (!operations || exporting) return
     const snapshots = []
     for (const { name, caption } of plots) {
       const blob = images.current.get(name)
       if (!blob) {
-        toast.error('Load all plots before exporting the PDF.')
+        toast.error('Load all images in Solver plots before exporting the PDF.')
         return
       }
       snapshots.push({ caption, blob })
@@ -207,7 +214,7 @@ export function Report({
         id: report.job,
         summary,
         plots: snapshots,
-        details: includeDetails ? text : undefined,
+        details: fullReport ? text : undefined,
       })
       if (opening.signal.aborted) {
         toast.dismiss(toastId)
@@ -231,22 +238,38 @@ export function Report({
       setExporting(false)
     }
   }
-  const PlotGroup = meshes.size > 0 ? 'details' : 'div'
-  const fullReport = (
-    <MarkdownText
-      as="div"
-      text={text}
-      className={styles.document}
-      allowImages={false}
-    />
-  )
   return (
     <article
       aria-label="Analysis results"
       className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col"
     >
-      <div className={styles.report}>
-        {compact && (
+      {views.length > 1 && (
+        <fieldset className={styles.views} aria-label="Analysis view">
+          {views.map((item) => (
+            <button
+              type="button"
+              key={item}
+              aria-pressed={view === item}
+              onClick={() => {
+                if (content.current && view !== item)
+                  content.current.scrollTop = 0
+                onViewChange(item)
+              }}
+            >
+              {item}
+            </button>
+          ))}
+        </fieldset>
+      )}
+      <div className={styles.report} ref={content}>
+        {fullReport ? (
+          <MarkdownText
+            as="div"
+            text={text}
+            className={styles.document}
+            allowImages={false}
+          />
+        ) : (
           <>
             {summary.title && (
               <header>
@@ -278,42 +301,44 @@ export function Report({
             {summary.limit && <p className={styles.limit}>{summary.limit}</p>}
           </>
         )}
+        {/* Keep the camera state and PDF image sources when switching views. */}
         {meshes.size > 0 && (
-          <Suspense fallback={<p role="status">Opening 3D results…</p>}>
-            <MeshViewer
-              files={meshes}
-              actor={actor}
-              opening={opening}
-              operations={operations}
-              job={report.job}
-              title={summary.title}
-              subtitle={summary.subtitle}
-            />
-          </Suspense>
-        )}
-        {unsaved.length > 0 && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-2 p-2 text-xs">
-            <span>
-              {unsaved.length === 1
-                ? '1 plot in chat'
-                : unsaved.length + ' plots in chat'}
-            </span>
-            {project.metadata.readWriteAccess && operations && projects && (
-              <button
-                type="button"
-                className="rounded border b-4 bg-default px-2 py-1 text-default hover:bg-3"
-                disabled={saving}
-                onClick={() => void save()}
-              >
-                {saving ? 'Saving…' : 'Save plots to project'}
-              </button>
-            )}
+          <div className={styles.visual} hidden={view !== '3D'}>
+            <Suspense fallback={<p role="status">Opening 3D results…</p>}>
+              <MeshViewer
+                files={meshes}
+                actor={actor}
+                opening={opening}
+                operations={operations}
+                job={report.job}
+                title={summary.title}
+                subtitle={summary.subtitle}
+              />
+            </Suspense>
           </div>
         )}
-        {error && <p role="alert">{error}</p>}
         {plots.length > 0 && (
-          <PlotGroup className={meshes.size ? styles.details : undefined}>
-            {meshes.size > 0 && <summary>Solver plots</summary>}
+          <div className={styles.visual} hidden={view !== 'Solver plots'}>
+            {unsaved.length > 0 && (
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded bg-2 p-2 text-xs">
+                <span>
+                  {unsaved.length === 1
+                    ? '1 plot in chat'
+                    : unsaved.length + ' plots in chat'}
+                </span>
+                {project.metadata.readWriteAccess && operations && projects && (
+                  <button
+                    type="button"
+                    className="rounded border b-4 bg-default px-2 py-1 text-default hover:bg-3"
+                    disabled={saving}
+                    onClick={() => void save()}
+                  >
+                    {saving ? 'Saving…' : 'Save plots to project'}
+                  </button>
+                )}
+              </div>
+            )}
+            {error && <p role="alert">{error}</p>}
             <div className={styles.plots}>
               {plots.map((block) => {
                 const delivery = deliveries.get(block.name)
@@ -368,18 +393,7 @@ export function Report({
                 )
               })}
             </div>
-          </PlotGroup>
-        )}
-        {compact ? (
-          <details
-            className={styles.details}
-            onToggle={(event) => setExpanded(event.currentTarget.open)}
-          >
-            <summary>Full report</summary>
-            {expanded && fullReport}
-          </details>
-        ) : (
-          fullReport
+          </div>
         )}
       </div>
       {operations && (
@@ -393,7 +407,7 @@ export function Report({
           <CustomIcon name="download" className="h-4 w-4" aria-hidden />
           {exporting
             ? 'Exporting...'
-            : expanded
+            : fullReport
               ? 'Export full PDF'
               : 'Export PDF'}
         </button>
