@@ -69,7 +69,7 @@ import {
   EDITOR_SAVE_DEBOUNCE_MS,
   DEFAULT_EXPERIMENTAL_FEATURES,
 } from '@src/lib/constants'
-import { getOperationKey } from '@src/lib/featureTree/featureTreeOperationTree'
+import { getOperationKey } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import { DEFAULT_KCL_VERSION } from '@src/lib/kclVersion'
 import { markdownMessageElement } from '@src/lib/markdown'
 import { markOnce } from '@src/lib/performance'
@@ -665,9 +665,7 @@ export class KclManager extends File {
         if (requestedDocumentVersion !== this._documentVersion) {
           return
         }
-        const isInSketchMode =
-          this.modelingState?.matches('Sketch') ||
-          this.modelingState?.matches('sketchSolveMode')
+        const isInSketchMode = this.modelingState?.matches('sketchSolveMode')
 
         if (isCodeTheSame(code, this.code)) {
           this.markFileCodeAsSynced(code)
@@ -2584,11 +2582,6 @@ export class KclManager extends File {
         this._engineSceneGeneration.value = execState.engineSceneGeneration
       }
 
-      if (!isInterrupted) {
-        this.sceneInfra.modelingSend({
-          type: 'code edit during sketch',
-        })
-      }
       EngineDebugger.addLog({
         label: 'executeAst',
         message: 'execution done',
@@ -3168,12 +3161,11 @@ export class KclManager extends File {
   async updateTheme(newTheme: Themes, updateEngine = true) {
     const resolvedTheme = getResolvedTheme(newTheme)
     const settings = getSettingsFromActorContext(this.systemDeps.settings)
-    const opposingTheme = applySceneOverlayTheme(
+    applySceneOverlayTheme(
       this.sceneInfra,
       newTheme,
       settings.modeling.viewportRendering.current
     )
-    this.sceneEntitiesManager.updateSegmentBaseColor(opposingTheme)
     this.setEditorTheme(resolvedTheme)
     if (updateEngine && this.engineCommandManager.connection) {
       return this.engineCommandManager.setTheme(newTheme).catch(reportRejection)
@@ -3328,7 +3320,6 @@ export class KclManager extends File {
         const controls = this.sceneInfra.camControls
         if (
           controls.engineCameraProjection !== value &&
-          !this.modelingState?.matches('Sketch') &&
           !this.modelingState?.matches('sketchSolveMode')
         ) {
           controls.engineCameraProjection = value
@@ -3837,9 +3828,6 @@ export class KclManager extends File {
       return
     }
     if (!this.modelingState || !sceneEntitiesManager) {
-      return
-    }
-    if (this.modelingState.matches({ Sketch: 'Change Tool' })) {
       return
     }
     this._isAllTextSelected = viewUpdate.state.selection.ranges.some(

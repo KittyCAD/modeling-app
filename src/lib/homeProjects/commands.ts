@@ -635,6 +635,9 @@ export function createProjectCommands({
         if (target) {
           return target.actions.rename(target.project, record.newName)
         }
+        if (getHomeProjectActions && getHomeProjectEntries) {
+          return new Error('This project is no longer available to rename.')
+        }
 
         // Only redirect back to the project when not on the home page
         const hash = window.location.hash
@@ -663,6 +666,8 @@ export function createProjectCommands({
         inputType: 'options',
         required: true,
         options: () => projectOptions('rename'),
+        valueSummary: (value) =>
+          projectDisplayNameFromCommandValue(value, 'rename'),
       },
       newName: {
         displayName: 'New title',

@@ -1,3 +1,5 @@
+import { projectHistoryObservation } from '@src/lib/projectSession/next/history'
+import { inputs } from '@src/registry/inputs'
 import { matchesEditor } from '@src/lib/editors/matching'
 import { ReadOnlyIndicator } from '@src/lib/editors/ReadOnlyIndicator'
 import type { EditorView as NativeEditorView } from '@codemirror/view'
@@ -18,7 +20,10 @@ import {
 import { createEditorContextBoundary } from '@src/lib/editors/contextBoundary'
 import { defaultEditorExtensions } from '@src/lib/editors/defaults'
 import { createEditorDocument } from '@src/lib/editors/document'
-import { createEditorHistory } from '@src/lib/editors/history'
+import {
+  createEditorHistory,
+  type HistoryCommand,
+} from '@src/lib/editors/history'
 import { createEditorCleanup } from '@src/lib/editors/lifecycle'
 import { createEditorModes } from '@src/lib/editors/modes'
 import {
@@ -53,6 +58,7 @@ import { createElement } from 'react'
 
 /** All resources for an editor share one owner, including while contributed code initializes it. */
 interface EditorRecord {
+  historyCommand: HistoryCommand | undefined
   projectLifetime: AbortSignal | undefined
   editor: Editor
   language: ReturnType<typeof createEditorClassification>
@@ -66,12 +72,14 @@ const extension: Factory = defineFactory({
     editors: editorsObservations,
     nextProjectSession: nextProjectSessionObservations,
     fileOperations: fileOperationsObservations,
+    history: inputs({ projectHistoryObservation }),
   },
   key: 'editors',
   create: ({
     editors: editorsInputs,
     nextProjectSession: nextProjectSessionInputs,
     fileOperations: fileOperationsInputs,
+    history: historyInputs,
   }) => {
     const editors = signal<readonly Editor[]>([])
     const records = new Map<symbol, EditorRecord>()
@@ -180,12 +188,30 @@ const extension: Factory = defineFactory({
         if (blocked) return blocked
         if (disposed) return new Error('The editors service is closed')
         // A later project selection must not adopt resources being constructed for this opening.
-        const lifetime =
+        const opening =
           nextProjectSessionInputs.projectSessionService.current.value?.currentSession.peek()
-            ?.signal
+        const projectHistory =
+          opening &&
+          historyInputs.projectHistoryObservation.current.value?.forSession(
+            opening
+          )
+        const lifetime = opening?.signal
         const resources = createEditorCleanup()
         const source = signal(src)
-        const backing = createEditorDocument(contents, () => !readOnly.peek())
+        const backing: ReturnType<typeof createEditorDocument> =
+          createEditorDocument(
+            contents,
+            () => !readOnly.peek(),
+            projectHistory && {
+              isolate: () => projectHistory.shouldIsolate(backing.document),
+              record: (discarded) =>
+                projectHistory.record(backing.document, discarded),
+              replayed: (direction) =>
+                projectHistory.replayed(direction, backing.document),
+            }
+          )
+        if (projectHistory)
+          resources.onDispose(() => projectHistory.forget(backing.document))
         resources.onDispose(backing.dispose)
         const text = backing.document.contents
         const language = createEditorClassification(source, text, languages)
@@ -214,6 +240,7 @@ const extension: Factory = defineFactory({
         try {
           // Register before contributed code runs, so project shutdown can release partial initialization.
           records.set(editor.id, {
+            historyCommand: projectHistory?.run,
             projectLifetime: lifetime,
             editor,
             source,
@@ -279,7 +306,19 @@ const extension: Factory = defineFactory({
         closeEditor(id)
       },
     }
-    const history = createEditorHistory(presentations)
+    const history = createEditorHistory(presentations, (editor) => {
+      // Focused commands belong to the opening captured when the editor was created.
+      if (editor) return records.get(editor.id)?.historyCommand
+      const opening = nextProjectSessionInputs.projectSessionService.current
+        .peek()
+        ?.currentSession.peek()
+      return (
+        opening &&
+        historyInputs.projectHistoryObservation.current
+          .peek()
+          ?.forSession(opening).run
+      )
+    })
     const _editorViewsContribution: InputOf<typeof editorViewsFacet> =
       defineEditorView((host) => {
         const view = createCodeSurface(host, codeExtensions, (callback) =>
@@ -316,7 +355,7 @@ const extension: Factory = defineFactory({
     > = {
       id: 'editors.defaults',
       matches: '*',
-      extensions: defaultEditorExtensions,
+      extensions: (host) => defaultEditorExtensions(host, history.run),
     } satisfies InputOf<typeof codeEditorsExtensionFacet>
     return {
       items: [

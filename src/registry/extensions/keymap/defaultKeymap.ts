@@ -15,7 +15,6 @@ import {
   MODE_MODELING_KEYMAP_SCOPE,
   MODE_SKETCH_NO_FACE_KEYMAP_SCOPE,
   MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
-  MODE_SKETCHING_KEYMAP_SCOPE,
   MODELING_DIALOG_FOCUSED_KEYMAP_SCOPE,
   PROJECT_EXPLORER_FOCUSED_KEYMAP_SCOPE,
 } from '@src/registry/contracts/keymap'
@@ -26,7 +25,6 @@ import { contribute } from 'plankton'
 const BASE_KEYMAP_SOURCE = 'Base'
 const FILE_KEYMAP_SCOPES = [
   MODE_MODELING_KEYMAP_SCOPE,
-  MODE_SKETCHING_KEYMAP_SCOPE,
   MODE_SKETCH_NO_FACE_KEYMAP_SCOPE,
   MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
 ]
@@ -217,11 +215,7 @@ export const defaultKeymap: KeymapDocument = {
     {
       id: 'modeling.select-all-in-current-sketch',
       title: 'Select all in current sketch',
-      when: [
-        MODE_SKETCHING_KEYMAP_SCOPE,
-        MODE_SKETCH_NO_FACE_KEYMAP_SCOPE,
-        MODE_SKETCH_SOLVE_KEYMAP_SCOPE,
-      ],
+      when: [MODE_SKETCH_NO_FACE_KEYMAP_SCOPE, MODE_SKETCH_SOLVE_KEYMAP_SCOPE],
       keystrokes: ['mod+a'],
       command: APP_COMMAND_IDS.modeling.selectAllInCurrentSketch,
     },
