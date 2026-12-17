@@ -2,7 +2,7 @@ import { projectHistoryButtons } from '@e2e/playwright/lib/editorTestUtils'
 import { expect, test } from '@e2e/playwright/zoo-test'
 
 test(
-  'Edits an imported function call, cancels a draft, and undoes the whole edit',
+  'Renders a function edit with auto-render off, cancels a draft, and undoes the edit',
   { tag: ['@web', '@localRenderer'] },
   async ({
     page,
@@ -70,6 +70,9 @@ pillar = makePost(height = 10mm, doubled = false, caption = "original")
     expect(await fs.readFile(mainPath, { encoding: 'utf-8' })).toBe(code)
     await expect(undo).toBeDisabled()
 
+    await page.evaluate(() =>
+      window.app.singletons.kclManager.setEditorAutomaticallyRender(false)
+    )
     await operation.dblclick()
     await modelingDialog.fillInput('height', '6mm + 6mm')
     await modelingDialog.fillInput('doubled', 'true')
@@ -79,6 +82,9 @@ pillar = makePost(height = 10mm, doubled = false, caption = "original")
       modelingDialog.locator.getByText("Can't calculate")
     ).toHaveCount(0)
     await scene.waitForExecutionDoneAfter(() => modelingDialog.submit())
+    await page.evaluate(() =>
+      window.app.singletons.kclManager.setEditorAutomaticallyRender(true)
+    )
     await editor.expectEditor.toContain('height = 6mm + 6mm')
     await editor.expectEditor.toContain('doubled = true')
     await editor.expectEditor.toContain('caption = "edited"')

@@ -290,12 +290,14 @@ export async function prepareToEditFunctionCall({
       kclManager.updateCodeEditor(
         code,
         {
-          shouldExecute: true,
+          shouldExecute: false,
           shouldWriteToDisk: true,
           shouldAddToHistory: true,
         },
         { annotations: [isolateHistory.of('full')] }
       )
+      if (kclManager.code !== code) return staleError()
+      return kclManager.executeCode(code)
     },
   }
   return { command, argDefaultValues }
