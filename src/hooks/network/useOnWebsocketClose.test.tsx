@@ -3,6 +3,7 @@ import { Connection } from '@src/lib/engineConnection/connection'
 import { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
+import { signal } from '@preact/signals-core'
 import { renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 
@@ -45,6 +46,7 @@ function setup(geometryOnly = true) {
     onUnexpectedClose,
     infiniteDetectionLoopCallback: vi.fn(),
     engineCommandManager: manager,
+    hasPendingEditorExecution: signal(false),
     abnormalCloseRetries: { current: 0 },
   }
   const hook = renderHook((props) => useOnWebsocketClose(props), {
@@ -89,17 +91,40 @@ it('reports a hidden local close immediately but only reconnects once when visib
 })
 
 it('leaves a replacement connection alone', () => {
-  const { callback, manager, close, show } = setup()
+  const { callback, manager, close, show, options } = setup()
   close()
   manager.started = true
+  options.hasPendingEditorExecution.value = true
   show()
   expect(callback).not.toHaveBeenCalled()
 })
 
+it('reconnects while hidden if the prompt ends before the edit executes', () => {
+  const { callback, close, options } = setup()
+  zookeeperPromptRunningSignal.value = true
+  options.hasPendingEditorExecution.value = true
+  zookeeperPromptRunningSignal.value = false
+  close()
+  expect(callback).toHaveBeenCalledExactlyOnceWith('1005', false)
+})
+
+it('resumes a deferred reconnect once when an edit arrives while hidden', () => {
+  const { callback, close, options, show } = setup()
+  close()
+  expect(callback).not.toHaveBeenCalled()
+  options.hasPendingEditorExecution.value = true
+  expect(callback).toHaveBeenCalledExactlyOnceWith('1005', false)
+  options.hasPendingEditorExecution.value = false
+  options.hasPendingEditorExecution.value = true
+  show()
+  expect(callback).toHaveBeenCalledOnce()
+})
+
 it('drops a pending reconnect on unmount', () => {
-  const { callback, close, show, unmount } = setup()
+  const { callback, close, show, unmount, options } = setup()
   close()
   unmount()
+  options.hasPendingEditorExecution.value = true
   show()
   expect(callback).not.toHaveBeenCalled()
 })

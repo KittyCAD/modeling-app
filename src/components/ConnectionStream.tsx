@@ -308,6 +308,7 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
         setShowManualConnect(true)
       },
       engineCommandManager,
+      hasPendingEditorExecution: kclManager.hasPendingEditorExecution,
       abnormalCloseRetries,
     }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -316,6 +317,7 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
       numberOfConnectionAttempts,
       props.authToken,
       reportEngineDisconnect,
+      kclManager,
       settings,
       abnormalCloseRetries,
     ]

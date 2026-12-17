@@ -10,6 +10,7 @@ import {
   WebSocketCloseCode,
 } from '@src/lib/engineConnection/utils'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
+import type { ReadonlySignal } from '@preact/signals-core'
 import { useEffect, useRef } from 'react'
 
 export interface IUseOnWebsocketClose {
@@ -21,6 +22,7 @@ export interface IUseOnWebsocketClose {
     code: string | undefined
   ) => void
   engineCommandManager: ConnectionManager
+  hasPendingEditorExecution: ReadonlySignal<boolean>
   abnormalCloseRetries: React.RefObject<number>
 }
 
@@ -35,6 +37,7 @@ export function useOnWebsocketClose({
   infiniteDetectionLoopCallback,
   terminalErrorCallback,
   engineCommandManager,
+  hasPendingEditorExecution,
   abnormalCloseRetries,
 }: IUseOnWebsocketClose) {
   const deferred = useRef<{ code: string | undefined } | null>(null)
@@ -47,8 +50,13 @@ export function useOnWebsocketClose({
   )
 
   useEffect(() => {
-    const onVisible = () => {
-      if (!deferred.current || document.visibilityState !== 'visible') return
+    const resumeDeferredReconnect = () => {
+      if (!deferred.current) return
+      if (
+        document.visibilityState !== 'visible' &&
+        !hasPendingEditorExecution.peek()
+      )
+        return
       const { code } = deferred.current
       deferred.current = null
       if (
@@ -102,6 +110,7 @@ export function useOnWebsocketClose({
           engineCommandManager.geometryOnly &&
           engineCommandManager.connection?.connected &&
           !engineCommandManager.hasPendingWork &&
+          !hasPendingEditorExecution.peek() &&
           !zookeeperPromptRunningSignal.value
         ) {
           deferred.current = { code }
@@ -112,14 +121,18 @@ export function useOnWebsocketClose({
       callback(code, reconnectRequested)
     }
 
-    document.addEventListener('visibilitychange', onVisible)
+    const unsubscribe = hasPendingEditorExecution.subscribe(
+      resumeDeferredReconnect
+    )
+    document.addEventListener('visibilitychange', resumeDeferredReconnect)
     engineCommandManager.addEventListener(
       EngineConnectionManagerEvents.WebsocketClosed,
       onWebsocketClose as EventListener
     )
 
     return () => {
-      document.removeEventListener('visibilitychange', onVisible)
+      unsubscribe()
+      document.removeEventListener('visibilitychange', resumeDeferredReconnect)
       engineCommandManager.removeEventListener(
         EngineConnectionManagerEvents.WebsocketClosed,
         onWebsocketClose as EventListener
@@ -131,6 +144,7 @@ export function useOnWebsocketClose({
     infiniteDetectionLoopCallback,
     terminalErrorCallback,
     engineCommandManager,
+    hasPendingEditorExecution,
     abnormalCloseRetries,
   ])
 }

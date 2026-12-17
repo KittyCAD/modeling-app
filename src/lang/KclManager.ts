@@ -769,7 +769,7 @@ export class KclManager extends File {
   /** Only the executing editor may change the shared engine scene. */
   private sceneSettingsActive = signal(false)
   private disposeSettings: (() => void) | undefined
-  private _automaticallyRenderEnabled = true
+  private readonly _automaticallyRenderEnabled = signal(true)
   private readonly _lastKnownFileCode = signal('')
   public writeCausedByAppCheckedInFileTreeFileSystemWatcher = false
   private readonly deferredReloads = new Map<
@@ -1361,11 +1361,11 @@ export class KclManager extends File {
 
   setEditorAutomaticallyRender(shouldAutomaticallyRender: boolean) {
     if (this.viewHost) return
-    if (this._automaticallyRenderEnabled === shouldAutomaticallyRender) {
+    if (this._automaticallyRenderEnabled.peek() === shouldAutomaticallyRender) {
       return
     }
 
-    this._automaticallyRenderEnabled = shouldAutomaticallyRender
+    this._automaticallyRenderEnabled.value = shouldAutomaticallyRender
     this._editorView.dispatch({
       effects: [
         executionCompartment.reconfigure(
@@ -1446,12 +1446,26 @@ export class KclManager extends File {
   })
 
   private editorOwnershipVersion = 0
+  private readonly pendingEditorExecution = signal<DeferredEditorExecution>()
+
+  /** Include the debounce interval before the engine starts tracking execution. */
+  readonly hasPendingEditorExecution = computed(() => {
+    const request = this.pendingEditorExecution.value
+    return (
+      !!request &&
+      (request.forceExecution || this._automaticallyRenderEnabled.value) &&
+      this.systemDeps.projectPath.value === request.requestedProjectPath &&
+      this._userDocumentVersion === request.requestedUserDocumentVersion &&
+      this._code.value === request.newCode
+    )
+  })
   private cancelThumbnailCapture: (() => void) | undefined
   private scenePreferencesChangedDuringExecution = false
 
   /** Release the shared engine and Rust context before reusing this editor. */
   async stopExecutionForProjectSwitch(): Promise<void> {
     ++this.editorOwnershipVersion
+    this.pendingEditorExecution.value = undefined
     this.executeIsStale = null
     if (!this.isExecuting) return
     this.cancelAllExecutions()
@@ -1463,7 +1477,7 @@ export class KclManager extends File {
   private scheduleEditorExecution(request: EditorExecutionRequest) {
     if (this.closed) return
     if (
-      (this._automaticallyRenderEnabled || request.forceExecution) &&
+      (this._automaticallyRenderEnabled.peek() || request.forceExecution) &&
       this.isExecuting &&
       !this.engineCommandManager.isReconnectPending
     ) {
@@ -1475,16 +1489,27 @@ export class KclManager extends File {
       this.engineCommandManager.rejectAllModelingCommands()
     }
     // Capture ownership before the delay, not when the callback starts.
-    this.deferredExecution({
+    const pending = {
       ...request,
       requestedOwnershipVersion: this.editorOwnershipVersion,
       requestedPath: this.path,
       requestedProjectPath: this.systemDeps.projectPath.peek(),
-    })
+    }
+    this.pendingEditorExecution.value = pending
+    this.deferredExecution(pending)
   }
 
   private deferredExecution = deferredCallback(
-    (request: DeferredEditorExecution) => this.runEditorExecution(request),
+    async (request: DeferredEditorExecution) => {
+      try {
+        await this.runEditorExecution(request)
+      } finally {
+        // A newer edit can be waiting while this execution finishes.
+        if (this.pendingEditorExecution.peek() === request) {
+          this.pendingEditorExecution.value = undefined
+        }
+      }
+    },
     1000
   )
 
@@ -1510,7 +1535,7 @@ export class KclManager extends File {
       this.code === newCode
     if (
       !isCurrent() ||
-      (!forceExecution && !this._automaticallyRenderEnabled)
+      (!forceExecution && !this._automaticallyRenderEnabled.peek())
     ) {
       return
     }
@@ -1997,7 +2022,7 @@ export class KclManager extends File {
     const shouldAutomaticallyRender = this.viewHost
       ? true
       : this.getAutomaticallyRenderSetting()
-    this._automaticallyRenderEnabled = shouldAutomaticallyRender
+    this._automaticallyRenderEnabled.value = shouldAutomaticallyRender
 
     return [
       baseEditorExtensions(),
@@ -2115,6 +2140,7 @@ export class KclManager extends File {
     providedEditor.endLiveOperationUpdates()
     providedEditor.isExecuting = false
     providedEditor.editorOwnershipVersion += 1
+    providedEditor.pendingEditorExecution.value = undefined
     providedEditor.cancelThumbnailCapture?.()
     providedEditor.cancelThumbnailCapture = undefined
     providedEditor.path = file.path
@@ -2264,6 +2290,7 @@ export class KclManager extends File {
     if (this.closed) return
     this.closed = true
     this.editorOwnershipVersion += 1
+    this.pendingEditorExecution.value = undefined
     this.cancelThumbnailCapture?.()
     this.cancelThumbnailCapture = undefined
     this.notifyExecutionCompletion('cleanup')
