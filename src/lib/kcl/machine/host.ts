@@ -80,6 +80,7 @@ interface Dependencies {
   project: ProjectSystemDeps['project']
   projectPath: ProjectSystemDeps['projectPath']
   projectContents?: () => FileEntry | undefined
+  refreshSketchSource?: () => Promise<void>
   projectLifetime?: AbortSignal
   canExportSolidWorks?: () => boolean
 }
@@ -126,14 +127,31 @@ export async function openMachineModelingOwner(
       manager,
       context.settings.actor,
       0,
-      undefined,
+      async () => {
+        if (!deps.refreshSketchSource) return
+        const before = context.editor.state.doc
+        await deps.refreshSketchSource()
+        if (document.deferred)
+          throw new Error('Finish editing KCL before adding sketch geometry.')
+        if (before !== context.editor.state.doc)
+          await model.flushPendingEditorExecution()
+      },
       scene.runtime.nativeContextHost
     )
     rollback.push(() => rust.destroy())
     const document = createModelingDocumentAdapter(
       context.editor,
       lease.source,
-      () => {
+      (text) => {
+        const current = actor.getSnapshot()
+        if (
+          current.matches('sketchSolveMode') ||
+          current.matches('animating to sketch solve mode')
+        ) {
+          // The manager's direct-edit handler updates sketch geometry and
+          // detects removal. A full scene execution would first exit the tool.
+          return lease.editSketchSource(text)
+        }
         void invalidate().catch(reportRejection)
       }
     )

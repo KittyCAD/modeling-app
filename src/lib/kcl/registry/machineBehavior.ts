@@ -1,3 +1,7 @@
+import { observations as storageInput } from '@src/lib/projectSession/storage'
+import { observations as savingInput } from '@src/lib/save/registry/contract'
+import { readTextFile } from '@src/lib/fileSystem/readTextFile'
+import { refreshSketchSource } from '@src/lib/kcl/machine/refreshSketchSource'
 import { observations as authInput } from '@src/lib/auth/registry/contract'
 import { factory, provide } from 'plankton'
 import { inputs, observe, observeService } from '@src/registry/inputs'
@@ -30,6 +34,8 @@ export const machineBehaviorExtension = factory({
     authInput,
     featuresInput,
     filesInput,
+    storageInput,
+    savingInput,
     projectInput,
     keymapInput,
     machinesInput,
@@ -40,6 +46,8 @@ export const machineBehaviorExtension = factory({
     authInput,
     featuresInput,
     filesInput,
+    storageInput,
+    savingInput,
     projectInput,
     keymapInput,
     machinesInput,
@@ -57,6 +65,26 @@ export const machineBehaviorExtension = factory({
           return createMachineBehavior(context, {
             commands: commandsInput.commandSystemService.required(),
             projectLifetime: opening?.signal,
+            refreshSketchSource: async () => {
+              const saving = savingInput.editorSaveService.current.peek()
+              if (!opening || !saving) return
+              const root = opening.project.peek().contents.path
+              const storage = storageInput.projectStorageProvidersFacet
+                .peek()
+                .map((resolve) => resolve(root))
+                .find(Boolean)
+              await refreshSketchSource(
+                context.editor,
+                opening.signal,
+                saving,
+                storage,
+                (path) =>
+                  readTextFile(
+                    filesInput.fileOperationsService.required(),
+                    path
+                  )
+              )
+            },
             contextualCommands:
               commandsInput.contextualCommandsService.required(),
             kclExecutionSettings: nativeSettings,
