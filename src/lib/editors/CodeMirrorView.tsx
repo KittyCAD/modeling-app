@@ -1,5 +1,8 @@
+import { AreaMenu, AreaMenuTarget } from '@src/lib/workspaces/AreaMenu'
+import type { Editor } from '@src/lib/editors/registry/contract'
+import type { ComponentProps } from 'react'
 import type { Signal } from '@preact/signals-core'
-import { useEffect, useRef } from 'react'
+import { lazy, Suspense, useContext, useEffect, useRef } from 'react'
 import type { EditorView as NativeEditorView } from '@codemirror/view'
 import styles from './CodeMirrorView.module.css'
 
@@ -31,5 +34,30 @@ export function CodeMirrorView({
   }, [view, active])
   return (
     <div ref={parent} className={`code-mirror-override ${styles.surface}`} />
+  )
+}
+
+const CodeHeaderMenu = lazy(() =>
+  import('@src/lib/editors/CodeHeaderMenu').then(({ CodeHeaderMenu }) => ({
+    default: CodeHeaderMenu,
+  }))
+)
+
+export function CodeArea({
+  editor,
+  ...surface
+}: ComponentProps<typeof CodeMirrorView> & { editor: Editor }) {
+  const header = useContext(AreaMenuTarget)
+  return (
+    <>
+      {header && (
+        <AreaMenu>
+          <Suspense fallback={null}>
+            <CodeHeaderMenu editor={editor} view={surface.view} />
+          </Suspense>
+        </AreaMenu>
+      )}
+      <CodeMirrorView {...surface} />
+    </>
   )
 }
