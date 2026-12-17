@@ -1,4 +1,5 @@
-import { getFileRoute } from '@src/lib/paths'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { projectRoute } from '@src/lib/routePaths'
 import { selectCommand } from '@src/lib/commandUtils'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 
@@ -67,7 +68,7 @@ async function createFreshWebLayoutProject(app: App) {
     return Promise.reject(new Error('Unable to create a blank project.'))
   }
 
-  return project.default_file
+  return project.path
 }
 
 /**
@@ -203,7 +204,7 @@ export function useQueryParamEffects() {
         return
       }
 
-      void navigate(getFileRoute(importedProject.default_file))
+      void navigate(projectRoute(importedProject.path))
     })().catch((error) => {
       if (cancelled) {
         return
@@ -235,21 +236,21 @@ export function useQueryParamEffects() {
       !isDesktop() &&
       commandData.groupId === 'application' &&
       commandData.name === 'set-layout' &&
-      !app.project
+      !app.registry.required(projectSessionService).currentSession.peek()
 
     if (shouldCreateWebLayoutProject) {
       let cancelled = false
       pendingWebLayoutProjectCreation ??= createFreshWebLayoutProject(app)
 
       void pendingWebLayoutProjectCreation
-        .then((defaultFile) => {
+        .then((projectPath) => {
           if (cancelled) {
             return
           }
 
           void navigate(
             {
-              pathname: getFileRoute(defaultFile),
+              pathname: projectRoute(projectPath),
               search: searchParams.toString(),
             },
             { replace: true }
@@ -330,7 +331,7 @@ export function useQueryParamEffects() {
           return
         }
 
-        void navigate(getFileRoute(importedProject.default_file))
+        void navigate(projectRoute(importedProject.path))
       })().catch((error) => {
         if (cancelled) {
           return

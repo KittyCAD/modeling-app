@@ -1,3 +1,4 @@
+import { projectRoute } from '@src/lib/routePaths'
 import { setTimeout as delay } from 'node:timers/promises'
 import {
   projectHistoryButtons,
@@ -88,17 +89,11 @@ async function createThroughHome(
   await home.projectButtonNew.click()
   if (title !== undefined) await home.projectTextName.fill(title)
   await home.projectButtonContinue.click()
-  await expect(page).toHaveURL(/\/file\/.*main\.kcl$/)
-  await page.waitForFunction(() => {
-    const project = window.app.project
-    const editor = project?.executingEditor.peek()
-    return (
-      editor != null &&
-      editor.path === project?.projectIORefSignal.peek().default_file
-    )
-  })
+  await expect(page).toHaveURL(/\/(?:project|local)\/[^/?#]+(?:\?|$)/)
   await expect(page.locator('.cm-content').first()).toBeVisible()
-  const root = await page.evaluate(() => window.app.project?.path)
+  const root = await page
+    .getByTestId('project-sidebar-toggle')
+    .getAttribute('title')
   if (!root) throw new Error('Created project did not open')
   return root
 }
@@ -2274,11 +2269,12 @@ for (const kind of storageKinds) {
             await page.clock.resume()
           }
         }
-        await expect(page).toHaveURL(/\/file\/.*main\.kcl$/)
-        await expect(
-          page.getByRole('button', { name: `${title} / main.kcl caret down` })
-        ).toBeVisible()
-        const root = await page.evaluate(() => window.app.project!.path)
+        await expect(page).toHaveURL(/\/(?:project|local)\/[^/?#]+(?:\?|$)/)
+        const menu = page.getByTestId('project-sidebar-toggle')
+        await expect(menu).toContainText(title)
+        await expect(menu).toContainText('main.kcl')
+        const root = await menu.getAttribute('title')
+        if (!root) throw new Error('Created project did not open')
         await expect
           .poll(() => storage.read(root))
           .toMatch(/^@settings\([^)]*\)\s*$/)
@@ -2452,8 +2448,7 @@ for (const kind of storageKinds) {
             firstRoot,
             `${solidCode}// Direct project load\n`
           )
-          const main = await storage.fs.join(firstRoot, 'main.kcl')
-          await storage.navigate(`/file/${encodeURIComponent(main)}`)
+          await storage.navigate(projectRoute(firstRoot))
           await expectEditor(page, `${solidCode}// Direct project load\n`)
           await expect
             .poll(() =>

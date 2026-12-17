@@ -50,7 +50,7 @@ export type ProjectFileMutation =
   | { type: 'created'; path: string }
   | { type: 'renamed'; source: string; destination: string }
 
-/** Project selection for `/local/:path` and `/project/:id`; the legacy `/file/:id` route retains its separate project service. */
+/** Project selection for `/local/:path` and `/project/:id`. */
 export interface ProjectSessionService {
   /** Selected opening for the project UI; async operations capture this value once rather than selecting a project again after awaiting. */
   readonly currentSession: ReadonlySignal<OpenProjectSession | undefined>

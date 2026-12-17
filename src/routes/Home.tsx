@@ -22,7 +22,7 @@ import {
   autoUpdateReadySignal,
 } from '@src/lib/autoUpdate'
 import { BillingTransition } from '@src/lib/billing'
-import { useApp, useSingletons } from '@src/lib/boot'
+import { useApp } from '@src/lib/boot'
 import { cloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { createRouteCommands } from '@src/lib/commandBarConfigs/routeCommandConfig'
 import { selectCommand } from '@src/lib/commandUtils'
@@ -98,8 +98,6 @@ import type { HTMLProps, ReactNode } from 'react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useHotkeys } from 'react-hotkeys-hook'
 import {
-  // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useLocation).
-  useLocation,
   // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useNavigate).
   useNavigate,
   // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: home navigation, library selection, and query-based sorting (useParams).
@@ -306,7 +304,6 @@ const Home = () => {
   const app = useApp()
   const { auth, billing, commands, settings, registry } = app
   const keymap = registry.optional(keymapService)
-  const { kclManager } = useSingletons()
   const settingsActor = settings.actor
   useQueryParamEffects()
   useEffect(() => {
@@ -319,7 +316,6 @@ const Home = () => {
     }
   }, [keymap])
   const navigate = useNavigate()
-  const location = useLocation()
   const [readWriteProjectDir, setReadWriteProjectDir] = useState<{
     value: boolean
     error: unknown
@@ -541,8 +537,6 @@ const Home = () => {
   useEffect(() => {
     const { RouteTelemetryCommand, RouteSettingsCommand } = createRouteCommands(
       navigate,
-      location,
-      '',
       [HOME_COMMAND_SCOPE]
     )
     commands.send({
@@ -559,7 +553,7 @@ const Home = () => {
         },
       })
     }
-  }, [navigate, location, commands])
+  }, [navigate, commands])
 
   // Only create the native file menus on desktop
   useEffect(() => {
@@ -663,11 +657,9 @@ const Home = () => {
     })
   useMenuListener(cb)
 
-  // Cancel all KCL executions while on the home page
   useEffect(() => {
     markOnce('code/didLoadHome')
-    kclManager.cancelAllExecutions()
-  }, [kclManager])
+  }, [])
   useHotkeys('backspace', (e) => {
     e.preventDefault()
   })

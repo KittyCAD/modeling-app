@@ -88,8 +88,7 @@ test.describe(
       await page.routeWebSocket('**/ws/ml/copilot**', () => {})
       await setup(context, page, testInfo, [], { reload: false })
 
-      const file = encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)
-      await page.goto(`/file/${file}`)
+      await page.goto(`/project/${projectId}`)
       await showProjectDrawer(page)
       await expectSavedChat(page)
     })
@@ -533,8 +532,7 @@ test(
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
     await setup(context, page, testInfo)
-    const root = `/__zoo_cloud__/${projectId}`
-    await page.goto(`/file/${encodeURIComponent(`${root}/main.kcl`)}`)
+    await page.goto(`/project/${projectId}`)
     await waitForAppLoad(page)
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     await openLayoutPanes(page, DefaultLayoutPaneID.Files)
@@ -600,9 +598,7 @@ test(
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
     await setup(context, page, testInfo)
-    await page.goto(
-      `/file/${encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)}`
-    )
+    await page.goto(`/project/${projectId}`)
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     const release = await page.evaluateHandle(() => {
       const project = window.app.project
@@ -658,9 +654,7 @@ test(
     await mockClientErrorReports(context)
     await mockCloudStorage(context)
     await setup(context, page, testInfo)
-    await page.goto(
-      `/file/${encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)}`
-    )
+    await page.goto(`/project/${projectId}`)
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     await pauseAppClock(page)
     const probes = await page.evaluateHandle((projectId) => {
@@ -740,9 +734,7 @@ test(
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
     await setup(context, page, testInfo)
-    await page.goto(
-      `/file/${encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)}`
-    )
+    await page.goto(`/project/${projectId}`)
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     const promptState = await page.evaluateHandle(
       () => window.zookeeperPromptRunningSignal
@@ -806,7 +798,7 @@ for (const kind of ['file', 'directory']) {
         '@settings(kclVersion = 3.0)\n// handle\n'
       await setup(context, page, testInfo)
       const root = `/__zoo_cloud__/${projectId}`
-      await page.goto(`/file/${encodeURIComponent(`${root}/main.kcl`)}`)
+      await page.goto(`/project/${projectId}`)
       await waitForAppLoad(page)
       await page.locator('.cm-content').first().waitFor({ state: 'visible' })
       await openLayoutPanes(page, DefaultLayoutPaneID.Files)
@@ -915,7 +907,7 @@ test(
       )
       return root
     })
-    await page.goto(`/file/${encodeURIComponent(`${root}/main.kcl`)}`)
+    await page.goto(`/local/${encodeURIComponent(root)}`)
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     await openLayoutPanes(page, DefaultLayoutPaneID.Files)
     const note = page.getByRole('treeitem', { name: 'note.md', exact: true })

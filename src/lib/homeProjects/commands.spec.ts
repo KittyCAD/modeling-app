@@ -636,9 +636,7 @@ describe('project command config', () => {
       })
 
       expect(homeProjectActions.open).toHaveBeenCalledWith(homeProject)
-      expect(window.location.hash).toBe(
-        '#/file/%2Fclient-projects%2Fbracket%2Fmain.kcl'
-      )
+      expect(window.location.hash).toBe('#/local/%2Fclient-projects%2Fbracket')
       expect(homeProjectActions.rename).toHaveBeenCalledWith(
         homeProject,
         'Updated Client Bracket'
@@ -884,16 +882,13 @@ describe('project command config', () => {
     )
     if (!duplicate) throw new Error('Duplicate project command is missing')
     const previousHash = window.location.hash
-    window.location.hash =
-      '#/file/' + encodeURIComponent(`${project.projectPath}/main.kcl`)
+    window.location.hash = '#/project/model'
     try {
       await duplicate.onSubmit({
         project: project.id,
         library: targetLibrary.id,
       })
-      expect(window.location.hash).toBe(
-        '#/file/%2F__zoo_cloud__%2Fcopy%2Fmain.kcl'
-      )
+      expect(window.location.hash).toBe('#/project/copy')
     } finally {
       window.location.hash = previousHash
     }

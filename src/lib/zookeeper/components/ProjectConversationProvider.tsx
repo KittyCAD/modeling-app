@@ -1,6 +1,6 @@
-import { computed, type ReadonlySignal } from '@preact/signals-core'
+import { effect, computed, type ReadonlySignal } from '@preact/signals-core'
 import { useSignal } from '@preact/signals-react'
-import { lazy, Suspense, useMemo, type ReactNode } from 'react'
+import { useEffect, lazy, Suspense, useMemo, type ReactNode } from 'react'
 import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { ProjectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
@@ -27,6 +27,14 @@ export function ProjectConversationProvider({
   children: ReactNode
 }) {
   const controller = useSignal<ZookeeperSessionController>()
+  useEffect(
+    () =>
+      effect(() => {
+        const current = controller.value
+        if (current) return inputs.prompts.value?.attach(current)
+      }),
+    [controller, inputs]
+  )
   const chat = useMemo(
     () => ({
       opening,

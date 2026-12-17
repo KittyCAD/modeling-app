@@ -1,10 +1,9 @@
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import { newKclFile } from '@src/lang/project'
-import type { App } from '@src/lib/app'
 import { selectCommand } from '@src/lib/commandUtils'
 import fsZds from '@src/lib/fs-zds'
 import { isErr, reportRejection } from '@src/lib/trap'
 import { Spinner } from '@src/components/Spinner'
-import { useAbsoluteFilePath } from '@src/hooks/useAbsoluteFilePath'
 import { useApp } from '@src/lib/boot'
 import { SEARCH_PARAM_ZOOKEEPER_PROMPT_KEY } from '@src/lib/constants'
 import { modifiedColdPlate } from '@src/lib/exampleKcl'
@@ -63,11 +62,13 @@ const onboardingComponents: Record<DesktopOnboardingPath, React.JSX.Element> = {
 
 function useOnboardingProjectIO() {
   const app = useApp()
-  return { projectName: app.project?.name, app }
+  const projectPath = app.registry.required(projectSessionService)
+    .currentProject.value?.contents.path
+  return { projectPath, app }
 }
 
 function Welcome() {
-  const { projectName, app } = useOnboardingProjectIO()
+  const { projectPath, app } = useOnboardingProjectIO()
   const thisOnboardingStatus: DesktopOnboardingPath = '/desktop'
 
   // Ensure panes are closed
@@ -75,21 +76,17 @@ function Welcome() {
 
   // Things that happen when we load this route
   useEffect(() => {
-    if (!projectName) {
+    if (!projectPath) {
       return
     }
     // Navigate to the `main.kcl` file
     app.projectSession
       .openFile(
-        fsZds.join(
-          app.projectLibraries.projectDirectoryPath,
-          projectName,
-          'main.kcl'
-        ),
-        onboardingProjectOpenOptions(app, projectName, thisOnboardingStatus)
+        fsZds.join(projectPath, 'main.kcl'),
+        onboardingProjectOpenOptions(projectPath, thisOnboardingStatus)
       )
       .catch(reportRejection)
-  }, [app, projectName])
+  }, [app, projectPath])
 
   return (
     <div className="cursor-not-allowed fixed inset-0 z-50 grid items-end justify-center p-2">
@@ -109,9 +106,10 @@ function Welcome() {
 }
 
 function Scene() {
-  const { projectName, app } = useOnboardingProjectIO()
+  const { projectPath, app } = useOnboardingProjectIO()
   const thisOnboardingStatus: DesktopOnboardingPath = '/desktop/scene'
-  const currentFilePath = useAbsoluteFilePath()
+  const [query] = useSearchParams()
+  const currentFilePath = query.get('file')
   const isBlankFileOpen = Boolean(currentFilePath?.endsWith('blank.kcl'))
   const [isBlankSceneReady, setIsBlankSceneReady] = useState(isBlankFileOpen)
 
@@ -126,20 +124,21 @@ function Scene() {
 
   // Things that happen when we load this route
   useEffect(() => {
-    if (!projectName) {
+    if (!projectPath) {
       return
     }
     if (isBlankFileOpen) {
       return
     }
-    const project = app.project
+    const sessions = app.registry.required(projectSessionService)
+    const project = sessions.currentSession.peek()
     if (!project) return
     let cancelled = false
     setIsBlankSceneReady(false)
     // Create if necessary and navigate to the `blank.kcl` file
     app.wasmPromise
       .then((wasm) => {
-        if (cancelled || app.project !== project) return []
+        if (cancelled || sessions.currentSession.peek() !== project) return []
         const contents = newKclFile(
           undefined,
           app.settings.actor.getSnapshot().context.modeling.defaultUnit.current,
@@ -147,22 +146,18 @@ function Scene() {
         )
         if (isErr(contents)) return Promise.reject(contents)
         return app.projectOperations.writeFiles(
-          project.path,
+          projectPath,
           [{ path: 'blank.kcl', contents }],
           { overwrite: true }
         )
       })
       .then(async (paths) => {
-        if (cancelled || app.project !== project) return
+        if (cancelled || sessions.currentSession.peek() !== project) return
         await app.projectLibraries.refreshProjects()
-        if (cancelled || app.project !== project) return
+        if (cancelled || sessions.currentSession.peek() !== project) return
         await app.projectSession.openFile(paths[0], {
-          ...onboardingProjectOpenOptions(
-            app,
-            projectName,
-            thisOnboardingStatus
-          ),
-          projectPath: project.path,
+          ...onboardingProjectOpenOptions(projectPath, thisOnboardingStatus),
+          projectPath,
         })
         if (!cancelled) setIsBlankSceneReady(true)
       })
@@ -170,7 +165,7 @@ function Scene() {
     return () => {
       cancelled = true
     }
-  }, [app, projectName, isBlankFileOpen])
+  }, [app, projectPath, isBlankFileOpen])
 
   return (
     <div className="pointer-events-none fixed inset-0 z-50 grid items-end justify-center p-2">
@@ -291,7 +286,7 @@ function ZookeeperPrompt() {
 }
 
 function FeatureTreePane() {
-  const { projectName, app } = useOnboardingProjectIO()
+  const { projectPath, app } = useOnboardingProjectIO()
   const thisOnboardingStatus: DesktopOnboardingPath =
     '/desktop/feature-tree-pane'
   const generatedFileName = 'main.kcl'
@@ -304,20 +299,16 @@ function FeatureTreePane() {
 
   // navigate to the "generated" file
   useEffect(() => {
-    if (!projectName) {
+    if (!projectPath) {
       return
     }
     app.projectSession
       .openFile(
-        fsZds.join(
-          app.projectLibraries.projectDirectoryPath,
-          projectName,
-          generatedFileName
-        ),
-        onboardingProjectOpenOptions(app, projectName, thisOnboardingStatus)
+        fsZds.join(projectPath, generatedFileName),
+        onboardingProjectOpenOptions(projectPath, thisOnboardingStatus)
       )
       .catch(reportRejection)
-  }, [app, projectName])
+  }, [app, projectPath])
 
   return (
     <div className="cursor-not-allowed fixed inset-0 z-[99] p-8 grid justify-center items-end">
@@ -427,7 +418,7 @@ function OtherPanes() {
 }
 
 function PromptToEdit() {
-  const { projectName, app } = useOnboardingProjectIO()
+  const { projectPath, app } = useOnboardingProjectIO()
   const thisOnboardingStatus: DesktopOnboardingPath = '/desktop/prompt-to-edit'
 
   // Highlight the zookeeper button if it's present
@@ -436,20 +427,16 @@ function PromptToEdit() {
   // Open the zookeeper pane
   // Navigate to the sample file
   useEffect(() => {
-    if (!projectName) {
+    if (!projectPath) {
       return
     }
     app.projectSession
       .openFile(
-        fsZds.join(
-          app.projectLibraries.projectDirectoryPath,
-          projectName,
-          'main.kcl'
-        ),
-        onboardingProjectOpenOptions(app, projectName, thisOnboardingStatus)
+        fsZds.join(projectPath, 'main.kcl'),
+        onboardingProjectOpenOptions(projectPath, thisOnboardingStatus)
       )
       .catch(reportRejection)
-  }, [app, projectName])
+  }, [app, projectPath])
 
   return (
     <div className="cursor-not-allowed fixed inset-0 z-50 p-8 grid justify-center items-center">
@@ -543,7 +530,7 @@ function PromptToEditPrompt() {
 }
 
 function PromptToEditResult() {
-  const { projectName, app } = useOnboardingProjectIO()
+  const { projectPath, app } = useOnboardingProjectIO()
   const thisOnboardingStatus: DesktopOnboardingPath =
     '/desktop/prompt-to-edit-result'
 
@@ -551,25 +538,25 @@ function PromptToEditResult() {
   useOnboardingPanes([DefaultLayoutPaneID.Code])
 
   useEffect(() => {
-    if (!projectName) {
+    if (!projectPath) {
       return
     }
     // Navigate to the `main.kcl` file
     app.projectOperations
       .writeFiles(
-        fsZds.join(app.projectLibraries.projectDirectoryPath, projectName),
+        projectPath,
         [{ path: 'main.kcl', contents: modifiedColdPlate }],
         { overwrite: true }
       )
       .then(async () => {
         await app.projectLibraries.refreshProjects()
         await app.projectSession.openFile(
-          fsZds.join(app.projectLibraries.projectDirectoryPath, projectName),
-          onboardingProjectOpenOptions(app, projectName, thisOnboardingStatus)
+          projectPath,
+          onboardingProjectOpenOptions(projectPath, thisOnboardingStatus)
         )
       })
       .catch(reportRejection)
-  }, [app, projectName])
+  }, [app, projectPath])
 
   return (
     <div className="cursor-not-allowed fixed inset-0 z-[99] p-8 grid justify-center items-end">
@@ -713,15 +700,11 @@ export const desktopOnboardingRoutes: DesktopOnboardingRoute[] = [
 ]
 
 function onboardingProjectOpenOptions(
-  app: App,
-  projectName: string,
+  projectPath: string,
   onboardingStatus: string
 ) {
   return {
-    projectPath: fsZds.join(
-      app.projectLibraries.projectDirectoryPath,
-      projectName
-    ),
+    projectPath,
     subRoute: joinRouterPaths(String(PATHS.ONBOARDING), onboardingStatus),
   }
 }

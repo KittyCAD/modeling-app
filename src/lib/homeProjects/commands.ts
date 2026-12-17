@@ -1,4 +1,4 @@
-import { getFileRoute } from '@src/lib/paths'
+import { projectRoute, projectRouteFromFile } from '@src/lib/routePaths'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import type { ProjectSessionService } from '@src/registry/contracts/projectSession'
 import fsZds from '@src/lib/fs-zds'
@@ -247,12 +247,14 @@ export function createProjectCommands({
     })
   }
 
-  const navigateToProjectFile = (filePath: string) => {
+  const navigateToProjectFile = (filePath: string, root?: string) => {
     if (typeof window === 'undefined') {
       return
     }
 
-    const targetPath = getFileRoute(filePath)
+    const targetPath = root
+      ? projectRoute(root)
+      : projectRouteFromFile(filePath)
     if (window.location.hash) {
       window.location.hash = targetPath
       return
@@ -365,7 +367,7 @@ export function createProjectCommands({
         if (target) {
           return target.actions.open(target.project).then((result) => {
             if (result?.defaultFile) {
-              navigateToProjectFile(result.defaultFile)
+              navigateToProjectFile(result.defaultFile, result.localProjectPath)
             }
           })
         }
@@ -440,7 +442,7 @@ export function createProjectCommands({
             })
           ).then((project) => {
             if (project?.default_file) {
-              navigateToProjectFile(project.default_file)
+              navigateToProjectFile(project.default_file, project.path)
             }
           })
         }
@@ -519,7 +521,7 @@ export function createProjectCommands({
         .duplicateToLibrary(target.project, target.duplicateTarget.library.id)
         .then((result) => {
           if (isCurrentHomeProject(target.project) && result?.defaultFile) {
-            navigateToProjectFile(result.defaultFile)
+            navigateToProjectFile(result.defaultFile, result.localProjectPath)
           }
         })
     },

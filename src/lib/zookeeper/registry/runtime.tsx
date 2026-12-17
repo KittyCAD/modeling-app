@@ -7,7 +7,7 @@ import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import { observations as layoutObservations } from '@src/lib/layout/registry/contract'
 import { AreaType, type AreaTypeComponentProps } from '@src/lib/layout/types'
 import { getOpenPanes } from '@src/lib/layout/utils'
-import { getFileRoute } from '@src/lib/paths'
+import { projectRoute } from '@src/lib/routePaths'
 import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
 import {
   defineEngineSceneViewExtension,
@@ -858,7 +858,10 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
         () => fileOperationsInputs.projectOperationsService.current.value
       ),
     })
-    const selection = createConversationSelection(runtime.session)
+    const projectController = signal<ZookeeperSessionController>()
+    const selection = createConversationSelection(
+      computed(() => projectController.value ?? runtime.session.value)
+    )
     const catalog = createConversationCatalog()
     const accountId = computed(() => {
       const auth = authInputs.authService.current.value
@@ -1003,7 +1006,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
 
         const navigationId = uuidv4()
         drawerNavigationId = navigationId
-        await router.navigate(getFileRoute(result.defaultFile), {
+        await router.navigate(projectRoute(result.localProjectPath ?? path), {
           state: { zookeeperProjectSwitch: navigationId },
         })
         if (projectSwitch.peek() !== request) return
@@ -1085,7 +1088,7 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
     )
     const pendingPrompt = signal<{
       id: string
-      file: string
+      projectPath: string
       prompt: string
       fromKey: string
     }>()
@@ -1124,16 +1127,8 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
             pendingPrompt.value = undefined
             return
           }
-          const project =
-            projectSessionInputs.projectSession.current.value?.project.value
-          const controller = runtime.session.value
-          if (
-            !controller ||
-            controller.projectPath !== runtime.currentProject.value?.path ||
-            project?.executingFileEntry?.value?.path !== request.file
-          ) {
-            return
-          }
+          const controller = projectController.value
+          if (controller?.projectPath !== request.projectPath) return
           pendingPrompt.value = undefined
           layout.peek()?.openPane(DefaultLayoutPaneID.Zookeeper)
           const mode = settingsInputs.settingsService.current
@@ -1211,17 +1206,24 @@ export const zookeeperRuntimeRegistryItem: Factory = defineFactory({
           Component: ProjectDrawer,
         })),
         provide(zookeeperQuickPromptService, {
-          async openWithPrompt(file, prompt) {
+          attach(controller) {
+            projectController.value = controller
+            return () => {
+              if (projectController.peek() === controller)
+                projectController.value = undefined
+            }
+          },
+          async openWithPrompt(projectPath, prompt) {
             const router = routerInputs.routerService.required()
             const request = {
               id: crypto.randomUUID(),
-              file,
+              projectPath,
               prompt,
               fromKey: router.getLocation().key,
             }
             pendingPrompt.value = request
             try {
-              await router.navigate(getFileRoute(file), {
+              await router.navigate(projectRoute(projectPath), {
                 state: { zookeeperQuickPrompt: request.id },
               })
             } catch (error) {

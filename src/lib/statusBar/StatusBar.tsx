@@ -11,11 +11,9 @@ import type { ReactNode } from 'react'
 export function StatusBar({
   globalItems,
   localItems,
-  activeFileRoutePath,
 }: {
   globalItems: StatusBarItemType[]
   localItems: StatusBarItemType[]
-  activeFileRoutePath?: string
 }) {
   return (
     <StatusBarFrame
@@ -25,11 +23,7 @@ export function StatusBar({
       <menu id="statusbar-globals" className="flex items-stretch">
         {globalItems.map((item, index, arr) => (
           <Fragment key={item.id}>
-            <StatusBarItem
-              {...item}
-              position="left"
-              activeFileRoutePath={activeFileRoutePath}
-            />
+            <StatusBarItem {...item} position="left" />
             {index < arr.length - 1 && (
               <div className="w-[1px] self-stretch bg-chalkboard-30 dark:bg-chalkboard-80" />
             )}
@@ -39,11 +33,7 @@ export function StatusBar({
       <menu id="statusbar-locals" className="flex items-stretch">
         {localItems.map((item, index, arr) => (
           <Fragment key={item.id}>
-            <StatusBarItem
-              {...item}
-              position="right"
-              activeFileRoutePath={activeFileRoutePath}
-            />
+            <StatusBarItem {...item} position="right" />
             {index < arr.length - 1 && (
               <div className="w-[1px] self-stretch bg-chalkboard-30 dark:bg-chalkboard-80" />
             )}
@@ -83,7 +73,6 @@ export const defaultStatusBarItemClassNames =
 function StatusBarItem(
   props: StatusBarItemType & {
     position: 'left' | 'middle' | 'right'
-    activeFileRoutePath?: string
   }
 ) {
   const location = useLocation()
@@ -167,11 +156,7 @@ function StatusBarItem(
         <ActionButton
           Element={props.element}
           to={
-            props.href instanceof Function
-              ? props.href(location, {
-                  activeFileRoutePath: props.activeFileRoutePath,
-                })
-              : props.href
+            props.href instanceof Function ? props.href(location) : props.href
           }
           iconStart={
             'icon' in props

@@ -37,24 +37,9 @@ function isSettingsTab(tab: string | null): tab is SettingsTab {
   )
 }
 
-/** Legacy routes supply their project settings and engine-restart behavior. */
-export const Settings = () => {
-  useSignals()
-  const app = useApp()
-  const location = useLocation()
-  const project = app.project?.projectIORefSignal.value
-  return (
-    <SettingsView
-      projectPath={
-        location.pathname.startsWith(`${PATHS.FILE}/`)
-          ? project?.path
-          : undefined
-      }
-      projectReadOnly={project?.readWriteAccess === false}
-      RestartButton={SettingRestartButton}
-    />
-  )
-}
+export const Settings = () => (
+  <SettingsView projectPath={undefined} RestartButton={SettingRestartButton} />
+)
 
 /** Shared settings screen; project-level editing is available only for an owned project settings context. */
 export const SettingsView = ({

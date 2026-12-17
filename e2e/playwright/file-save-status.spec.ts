@@ -13,9 +13,7 @@ test(
     const release = Promise.withResolvers<undefined>()
     let fail = true
     try {
-      await page.goto(
-        `/file/${encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)}`
-      )
+      await page.goto(`/project/${projectId}`)
       const editor = page.locator('.cm-content').first()
       await editor.waitFor({ state: 'visible', timeout: 60_000 })
       const header = page.getByTestId('app-header')

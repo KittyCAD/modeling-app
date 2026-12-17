@@ -11,14 +11,17 @@ import { editorsService } from '@src/lib/editors/registry/contract'
 import type * as FsZdsModule from '@src/lib/fs-zds'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { PATHS } from '@src/lib/paths'
-import type { ZDSProject } from '@src/lib/projectSession'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import type { Project } from '@src/lib/projectSession/next/types'
 import { readProject } from '@src/lib/projectSession/next/utils'
 import projectSessionExtension, {
   createProjectSessionExtension,
 } from '@src/lib/projectSession/registry'
-import { fileLoader, localLoader, projectLoader } from '@src/lib/routeLoaders'
+import {
+  redirectFileBookmark,
+  localLoader,
+  projectLoader,
+} from '@src/lib/routeLoaders'
 import { loadAndValidateSettings } from '@src/lib/settings/settingsUtils'
 import { factory, provide, Registry } from 'plankton'
 import {
@@ -46,7 +49,6 @@ vi.mock('@src/lib/app', () => ({
     static getDefaultSystems() {
       return {}
     }
-    beginFileRouteLoad = vi.fn(() => vi.fn())
     registry = {
       get: vi.fn(),
       required: vi.fn(),
@@ -83,7 +85,7 @@ const prepareSettings = vi.fn(
     applyToSession: vi.fn((_lifetime: AbortSignal) => undefined),
   })
 )
-describe('fileLoader legacy web bookmarks', () => {
+describe('redirectFileBookmark legacy web bookmarks', () => {
   beforeEach(() => {
     vi.clearAllMocks()
   })
@@ -92,11 +94,11 @@ describe('fileLoader legacy web bookmarks', () => {
     async (id) => {
       const app = new App(App.getDefaultSystems())
       const request = new Request(
-        `https://app.zoo.dev${PATHS.FILE}/${encodeURIComponent(id)}`
+        `https://app.zoo.dev/file/${encodeURIComponent(id)}`
       )
 
       // React Router decodes the :id segment before calling the loader.
-      const result = await fileLoader({
+      const result = await redirectFileBookmark({
         app,
       })({
         request,
@@ -104,7 +106,7 @@ describe('fileLoader legacy web bookmarks', () => {
           id,
         },
         context: undefined,
-        unstable_pattern: `${PATHS.FILE}/:id`,
+        unstable_pattern: '/file/:id/*',
       })
       expect(result).toBeInstanceOf(Response)
       if (!(result instanceof Response)) {
@@ -116,102 +118,30 @@ describe('fileLoader legacy web bookmarks', () => {
       expect(loadAndValidateSettings).not.toHaveBeenCalled()
     }
   )
-  it('opens another file in the current project without reloading settings or the project', async () => {
+  it.each([
+    [
+      'local:/projects/Part A/main.kcl',
+      '/local/%2Fprojects%2FPart%20A/settings?tab=user&file=main.kcl',
+    ],
+    ['cloud:api-id', '/project/api-id/settings?tab=user'],
+    [
+      '/__zoo_cloud__/api-id/nested/part.kcl',
+      '/project/api-id/settings?tab=user&file=nested%2Fpart.kcl',
+    ],
+    ['..', '/home'],
+  ])('recovers the project and dialog for %s', async (id, destination) => {
     const app = new App(App.getDefaultSystems())
-    const openEditor = vi.fn(async () => undefined)
-    const registryRequired = vi.spyOn(app.registry, 'required')
-    app.project = {
-      path: '/project',
-      openEditor,
-    } as unknown as ZDSProject
-    Object.defineProperty(app, 'fileOperations', {
-      value: {
-        exists: vi.fn(async () => true),
-      },
-    })
-    const id = '/project/other.kcl'
-    await fileLoader({
-      app,
-    })({
+    const result = await redirectFileBookmark({ app })({
       request: new Request(
-        `https://app.zoo.dev/file/${encodeURIComponent(id)}`
+        'https://app.zoo.dev/file/example/settings?tab=user'
       ),
-      params: {
-        id,
-      },
+      params: { id, '*': 'settings' },
       context: undefined,
-      unstable_pattern: '/file/:id',
-    })
-    expect(openEditor).toHaveBeenCalledWith(
-      id,
-      app.singletons.kclManager,
-      undefined,
-      true,
-      expect.any(Function),
-      {
-        deferModeling: true,
-      }
-    )
-    expect(loadAndValidateSettings).not.toHaveBeenCalled()
-    expect(registryRequired).not.toHaveBeenCalled()
-  })
-  it('canonicalizes an explicit local id without requesting cloud services', async () => {
-    const app = new App(App.getDefaultSystems())
-    const registryRequired = vi.spyOn(app.registry, 'required')
-    const id = 'local:/projects/example/main.kcl'
-    const result = await fileLoader({
-      app,
-    })({
-      request: new Request(
-        `https://app.zoo.dev/file/${encodeURIComponent(id)}/onboarding/desktop/scene?mode=test`
-      ),
-      params: {
-        id,
-      },
-      context: undefined,
-      unstable_pattern: '/file/:id',
+      unstable_pattern: '/file/:id/*',
     })
     expect(result).toBeInstanceOf(Response)
-    expect((result as Response).headers.get('Location')).toBe(
-      '/file/%2Fprojects%2Fexample%2Fmain.kcl/onboarding/desktop/scene?mode=test'
-    )
-    expect(registryRequired).not.toHaveBeenCalled()
-    expect(loadAndValidateSettings).not.toHaveBeenCalled()
-  })
-  it('refreshes a direct cloud file route before loading project settings', async () => {
-    const app = new App(App.getDefaultSystems())
-    const refreshed = Promise.withResolvers<undefined>()
-    const refreshProject = vi.fn(() => refreshed.promise)
-    const openProject = vi.fn()
-    vi.spyOn(app.registry, 'required').mockReturnValue({
-      root: '/__zoo_cloud__',
-      idFor: () => 'one',
-      refreshProject,
-      openProject,
-    })
-    const id = '/__zoo_cloud__/one/parts/main.kcl'
-    const loading = fileLoader({
-      app,
-    })({
-      request: new Request(
-        `https://app.zoo.dev/file/${encodeURIComponent(id)}`
-      ),
-      params: {
-        id,
-      },
-      context: undefined,
-      unstable_pattern: '/file/:id',
-    })
-    await vi.waitFor(() =>
-      expect(refreshProject).toHaveBeenCalledWith('one', expect.any(Function))
-    )
-    expect(loadAndValidateSettings).not.toHaveBeenCalled()
-    const finished = expect(loading).rejects.toThrow(
-      'Unexpected project lookup'
-    )
-    refreshed.resolve(undefined)
-    await finished
-    expect(openProject).not.toHaveBeenCalled()
+    expect((result as Response).headers.get('Location')).toBe(destination)
+    expect(readProject).not.toHaveBeenCalled()
   })
 })
 describe('local directory loader', () => {
@@ -336,7 +266,6 @@ describe('local directory loader', () => {
       openProject.mock.results[0].value.signal
     )
     expect(closeProject).not.toHaveBeenCalled()
-    expect(vi.spyOn(app, 'beginFileRouteLoad')).not.toHaveBeenCalled()
     expect(loadAndValidateSettings).not.toHaveBeenCalled()
     expect(readProject).toHaveBeenCalledWith(operations, data.contents.path, {
       signal: request.signal,
@@ -344,6 +273,16 @@ describe('local directory loader', () => {
     })
   })
   it.each([
+    {
+      requested: 'other.kcl',
+      configured: 'main.kcl',
+      expected: 'other.kcl',
+    },
+    {
+      requested: '../outside.kcl',
+      configured: 'main.kcl',
+      expected: 'main.kcl',
+    },
     {
       configured: 'nested/notes.md',
       expected: 'nested/notes.md',
@@ -357,8 +296,8 @@ describe('local directory loader', () => {
       expected: 'main.kcl',
     },
   ])(
-    'opens $expected as an editor (configured: $configured)',
-    async ({ configured, expected }) => {
+    'opens $expected for configured $configured and requested $requested',
+    async ({ configured, expected, requested }) => {
       const { app, data, editors, operations } = await setup()
       data.metadata.defaultFile = configured
       data.contents.children = [
@@ -388,7 +327,10 @@ describe('local directory loader', () => {
       await localLoader({
         app,
       })({
-        request: new Request('https://app.zoo.dev/local/test'),
+        request: new Request(
+          'https://app.zoo.dev/local/test' +
+            (requested ? '?file=' + encodeURIComponent(requested) : '')
+        ),
         params: {
           path: data.contents.path,
         },

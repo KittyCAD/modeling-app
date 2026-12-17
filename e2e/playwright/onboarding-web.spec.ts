@@ -54,9 +54,7 @@ for (const loadDelay of [0, 7_000]) {
 
       try {
         await page.goto(
-          `/file/${encodeURIComponent(
-            `/__zoo_cloud__/${TUTORIAL_PROJECT_ID}/main.kcl`
-          )}/onboarding/desktop/scene`
+          `/project/${TUTORIAL_PROJECT_ID}/onboarding/desktop/scene`
         )
         if (loadDelay) {
           await requested.promise
@@ -71,7 +69,7 @@ for (const loadDelay of [0, 7_000]) {
       await waitForAppLoad(page)
 
       await expect(page).toHaveURL(
-        /__zoo_cloud__.*%2Fblank\.kcl\/onboarding\/desktop\/scene/,
+        /\/project\/[^/]+\/onboarding\/desktop\/scene\?file=blank\.kcl/,
         { timeout: 15_000 }
       )
       await expect(page.getByRole('heading', { name: 'Scene' })).toBeVisible()
@@ -95,7 +93,9 @@ for (const loadDelay of [0, 7_000]) {
       )
       await page.reload()
       await waitForAppLoad(page)
-      await expect(page).toHaveURL(/%2Fblank\.kcl\/onboarding\/desktop\/scene/)
+      await expect(page).toHaveURL(
+        /\/onboarding\/desktop\/scene\?file=blank\.kcl/
+      )
       await expect(page.getByTestId('onboarding-next')).toBeVisible()
     }
   )
@@ -129,9 +129,9 @@ liveTest.describe('Local onboarding with real API routes', () => {
         )
         .toBe('mm')
 
-      const blankRoute = `/file/${encodeURIComponent(blankPath)}/onboarding/desktop/scene`
+      const blankRoute = `/local/${encodeURIComponent(projectPath)}/onboarding/desktop/scene?file=blank.kcl`
       await page.goto(
-        `/file/${encodeURIComponent(mainPath)}/onboarding/desktop/scene`
+        `/local/${encodeURIComponent(projectPath)}/onboarding/desktop/scene`
       )
       await waitForAppLoad(page)
 
@@ -161,7 +161,7 @@ liveTest.describe('Local onboarding with real API routes', () => {
       await next.click()
       await expect(page).toHaveURL(
         new URL(
-          `/file/${encodeURIComponent(blankPath)}/onboarding/desktop/toolbar`,
+          `/local/${encodeURIComponent(projectPath)}/onboarding/desktop/toolbar`,
           page.url()
         ).href
       )

@@ -3,7 +3,6 @@ import type { KclManager } from '@src/lang/KclManager'
 import type { BillingRegistryService } from '@src/lib/billing'
 import { billingService } from '@src/lib/billing/registry/contract'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
-import { getFileRoute } from '@src/lib/paths'
 import type { FileEntry, Project } from '@src/lib/project'
 import {
   CLOUD_PROJECT_LIBRARY_TYPE,
@@ -15,7 +14,10 @@ import {
 import type { ZDSProject } from '@src/lib/projectSession'
 import type { ProjectOperationsService } from '@src/lib/projectSession/projectOperations'
 import type { ZookeeperProjectDrawer } from '@src/lib/zookeeper/components/ZookeeperProjectDrawer'
-import { ZOOKEEPER_PROJECT_DRAWER } from '@src/lib/zookeeper/registry/contract'
+import {
+  ZOOKEEPER_PROJECT_DRAWER,
+  zookeeperQuickPromptService,
+} from '@src/lib/zookeeper/registry/contract'
 import type {
   ZookeeperSessionController,
   LegacyZookeeperSessionControllerDependencies,
@@ -220,6 +222,69 @@ async function startRuntime(
   return { ...loader, runtime }
 }
 
+it.each([
+  ['/projects/Bracket A', '/local/%2Fprojects%2FBracket%20A'],
+  ['/__zoo_cloud__/bracket', '/project/bracket'],
+])(
+  'delivers a Home prompt once to the matching opening at %s',
+  async (path, destination) => {
+    const router = createRouterRegistryService()
+    router.setLocation({
+      ...router.getLocation(),
+      pathname: '/home',
+      key: 'home',
+    })
+    const navigate = vi.fn(
+      async (to: To | number, options?: NavigateOptions) => {
+        if (typeof to !== 'string') throw new Error('Expected a project URL')
+        router.setLocation({
+          ...router.getLocation(),
+          pathname: to,
+          key: 'opened',
+          state: options?.state,
+        })
+      }
+    )
+    router.setNavigate(navigate)
+    const registry = new Registry()
+    try {
+      await registry.configure([
+        zookeeperRuntimeRegistryItem,
+        provide(routerService, router),
+      ])
+      const prompts = registry.required(zookeeperQuickPromptService)
+      const sendOrQueue = vi.fn()
+      const previous = prompts.attach({
+        ...createController('/other').controller,
+        sendOrQueue,
+      })
+      await prompts.openWithPrompt(path, 'Add a hole')
+      expect(router.getLocation().pathname).toBe(destination)
+      expect(sendOrQueue).not.toHaveBeenCalled()
+      const detach = prompts.attach({
+        ...createController(path).controller,
+        sendOrQueue,
+      })
+      previous()
+      expect(sendOrQueue).toHaveBeenCalledExactlyOnceWith(
+        'Add a hole',
+        undefined,
+        []
+      )
+      detach()
+      const close = prompts.attach({
+        ...createController(path).controller,
+        sendOrQueue,
+      })
+      expect(sendOrQueue).toHaveBeenCalledOnce()
+      expect(navigate).toHaveBeenCalledOnce()
+      close()
+    } finally {
+      await registry.dispose()
+    }
+  }
+)
+
 it('keeps the latest drawer preview until that project is rendered', async () => {
   const { services, currentProject, projectFixture } = createServices()
   const stopExecution = vi.fn(async () => {})
@@ -257,7 +322,7 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
   const router = createRouterRegistryService()
   const navigate = vi.fn(async (to: To | number, options?: NavigateOptions) => {
     if (typeof to !== 'string') throw new Error('Expected a file route')
-    const isBracket = to === getFileRoute(bracket.defaultFile)
+    const isBracket = to === '/local/%2Fbracket'
     if (isBracket) await finishBracketNavigation.promise
     const path = isBracket ? bracket.localProjectPath : housing.localProjectPath
     const opened = createProject(path)
@@ -338,9 +403,7 @@ it('keeps the latest drawer preview until that project is rendered', async () =>
     expect(preview()).toBeVisible()
 
     await act(async () => openHousing.resolve(housing))
-    expect(router.getLocation().pathname).toBe(
-      getFileRoute(housing.defaultFile)
-    )
+    expect(router.getLocation().pathname).toBe('/local/%2Fhousing')
     expect(preview()).toBeVisible()
     await act(async () => loadHousingModel.resolve(undefined))
     expect(

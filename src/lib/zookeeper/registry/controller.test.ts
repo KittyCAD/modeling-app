@@ -607,6 +607,7 @@ describe('Zookeeper session controller', () => {
     )
     expect(h.reloadFiles).toHaveBeenCalledOnce()
     expect(h.readFolders).not.toHaveBeenCalled()
+    expect(h.navigateToFile).not.toHaveBeenCalled()
   })
 
   it('leaves a newly dirty editor alone when a batch save is acknowledged', async () => {

@@ -1,8 +1,8 @@
+import { projectRouteFromFile } from '@src/lib/routePaths'
 import { APP_NAME } from '@src/lib/constants'
 import fsZds, { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import {
   fileNameHasExtension,
-  getFileRoute,
   getFilePathRelativeToProject,
   getProjectRelativeFilePath,
   getRouterSearchFromRequestUrl,
@@ -512,10 +512,10 @@ describe('testing fileNameHasExtension', () => {
   })
 })
 
-describe('getFileRoute', () => {
-  it('encodes a local file path as one route segment', () => {
-    expect(getFileRoute('/documents/Offline worker/main.kcl')).toBe(
-      '/file/%2Fdocuments%2FOffline%20worker%2Fmain.kcl'
+describe('projectRouteFromFile', () => {
+  it('opens the parent directory of a local entrypoint', () => {
+    expect(projectRouteFromFile('/documents/Offline worker/main.kcl')).toBe(
+      '/local/%2Fdocuments%2FOffline%20worker'
     )
   })
 })

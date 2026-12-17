@@ -154,8 +154,10 @@ test.describe('Query parameter command', { tag: '@web' }, () => {
   }) => {
     await page.goto('/?cmd=set-layout&groupId=application&layoutId=ttc')
 
-    // Home creates and opens a project before the file route applies its layout.
-    await page.waitForURL('**/file/**', { waitUntil: 'domcontentloaded' })
+    // Home creates and opens a project before the project route applies its layout.
+    await page.waitForURL(/\/(?:local|project)\//, {
+      waitUntil: 'domcontentloaded',
+    })
 
     await expect
       .poll(() =>

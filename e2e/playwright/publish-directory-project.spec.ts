@@ -252,7 +252,7 @@ test.describe('Aquarium publication', { tag: ['@desktop'] }, () => {
 
     await page.reload()
     await homePage.openProject('Directory publish source')
-    await expect(page).toHaveURL(/\/file\/.*main\.kcl/, {
+    await expect(page).toHaveURL(/\/local\/[^/?#]+/, {
       timeout: FLOW_TIMEOUT,
     })
     await expect(page.getByTestId('publish-button')).toBeEnabled({

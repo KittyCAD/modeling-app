@@ -151,7 +151,7 @@ describe('Onboarding utility functions', () => {
         expect(unselected.run).not.toHaveBeenCalled()
       }
       expect(navigate).toHaveBeenCalledWith(
-        `/file/${encodeURIComponent(testCase.defaultFile)}/onboarding/desktop`
+        `/local/${encodeURIComponent(testCase.defaultFile.slice(0, -9))}/onboarding/desktop`
       )
     })
 
