@@ -5,11 +5,9 @@ import {
 } from '@src/lib/kcl/registry/renderCommands'
 import { useSignals } from '@preact/signals-react/runtime'
 import { useSelector } from '@xstate/react'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { ClientSideSceneView } from '@src/clientSideScene/ClientSideSceneView'
-import { ActionButton } from '@src/components/ActionButton'
 import { ModelingMachineToolbar } from '@src/components/Toolbar/ModelingMachineToolbar'
-import type { ToolbarViewEntry } from '@src/components/Toolbar/ToolbarView'
 import ModelingDialog from '@src/components/ModelingDialog/ModelingDialog'
 import { ModelingMachineContext } from '@src/machines/modelingMachineContext'
 import { NetworkHealthState } from '@src/hooks/useNetworkStatus'
@@ -20,34 +18,6 @@ import type { MachineModelingOwner } from '@src/lib/kcl/machine/host'
 import type { ModelingBehaviorContext } from '@src/lib/kcl/modeling/behavior'
 import { toolbarToastsSignal } from '@src/lib/toolbarToast'
 import type { LegacyProjectMetadata } from '@src/lib/project'
-
-function PreviewSketchButton({
-  items,
-}: {
-  items: readonly ToolbarViewEntry[]
-}) {
-  const sketch = items.find((item) => item !== 'break' && item.id === 'sketch')
-  if (!sketch || sketch === 'break' || !('onClick' in sketch)) return null
-  return (
-    <ActionButton
-      Element="button"
-      type="button"
-      tabIndex={0}
-      aria-label={sketch.title}
-      className="pointer-events-auto mt-2 h-7 gap-1 rounded bg-2 pl-1 shadow-sm hover:bg-3 disabled:opacity-50"
-      iconStart={{
-        icon: sketch.icon,
-        iconColor: sketch.iconColor,
-        bgClassName: '!bg-transparent',
-      }}
-      title={sketch.disabledReason ?? sketch.tooltipTitle}
-      disabled={sketch.disabled}
-      onClick={sketch.onClick}
-    >
-      {sketch.title}
-    </ActionButton>
-  )
-}
 
 /** Reuse the file route's machine-driven views with the manager, commands, and scene owned by this editor view. */
 export function MachineModelingView({
@@ -63,6 +33,7 @@ export function MachineModelingView({
   const project = useRef<LegacyProjectMetadata | undefined>(undefined)
   project.current = owner.model.systemDeps.project.value
   const container = useRef<HTMLDivElement>(null)
+  const [toolbarExpanded, setToolbarExpanded] = useState(false)
   const platform = usePlatform()
   const current = commands.context.selectedCommand
   const ownsCommand = current?.machineActor === owner.actor
@@ -112,9 +83,15 @@ export function MachineModelingView({
             isStreamReady={owner.scene.isConnected()}
             isStreamAcceptingInput={owner.scene.isConnected()}
             host={{
-              ToolbarComponent: preview ? PreviewSketchButton : undefined,
+              previewToolbar: preview
+                ? {
+                    expanded: toolbarExpanded,
+                    toggle: () => setToolbarExpanded((expanded) => !expanded),
+                    openCommand: owner.openPreviewCommand,
+                  }
+                : undefined,
               toolbarConfig: owner.toolbarConfig,
-              registeredCommands: owner.commandDefinitions.value,
+              registeredCommands: owner.toolbarCommands.value,
               activeDialogCommandKey: dialogOpen
                 ? commandKey(current)
                 : undefined,

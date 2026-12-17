@@ -32,6 +32,7 @@ import {
   type ModelingCommandSchema,
 } from '@src/lib/commandBarConfigs/modelingCommandConfig'
 import { createMachineCommand } from '@src/lib/createMachineCommand'
+import { commandKey } from '@src/lib/commandUtils'
 import type {
   ModelExportTarget,
   ModelExportAction,
@@ -363,8 +364,7 @@ export async function openMachineModelingOwner(
         }
       },
     }
-    const commandDefinitions = computed(() => {
-      if (preview.value) return []
+    const toolbarCommands = computed(() => {
       void model.kclProgramVersionSignal.value
       const actorCommands = [
         ...commonCommands,
@@ -387,6 +387,9 @@ export async function openMachineModelingOwner(
         ? actorCommands.map((command) => ({ ...command, disabled: true }))
         : actorCommands
     })
+    const commandDefinitions = computed(() =>
+      preview.value ? [] : toolbarCommands.value
+    )
     const commandScope = computed(
       () =>
         toolbarModeNameToKeymapScope[
@@ -483,6 +486,20 @@ export async function openMachineModelingOwner(
         !scene.selection.model.value
       )
         return 'Wait for the model to finish loading.'
+    }
+    function openPreviewCommand(id: string) {
+      if (
+        !preview.peek() ||
+        sketchDisabledReason() ||
+        !commandsActor.getSnapshot().matches('Closed')
+      )
+        return
+      const command = toolbarCommands
+        .peek()
+        .find((item) => commandKey(item) === id)
+      if (command?.groupId !== 'modeling' || command.disabled) return
+      commands.send({ type: 'Open' })
+      commands.send({ type: 'Select command', data: { command } })
     }
     const toolbarConfig = buildToolbarConfig(commands, {
       showExperimentalFeatures: deps.userFeatures.has(
@@ -723,6 +740,8 @@ export async function openMachineModelingOwner(
       commands,
       commandSource,
       commandDefinitions,
+      toolbarCommands,
+      openPreviewCommand,
       modelExportActions,
       toolbarConfig,
       dispose: () => (closing ??= dispose()),
