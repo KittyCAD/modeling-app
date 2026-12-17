@@ -509,12 +509,14 @@ export async function openMachineModelingOwner(
       commandSource,
       commandDefinitions,
       modelExportActions,
-      toolbarConfig: buildToolbarConfig(commands, {
-        showExperimentalFeatures: deps.userFeatures.has(
-          EXPERIMENTAL_POINT_AND_CLICK_FLAG,
-          false
-        ),
-      }),
+      toolbarConfig: computed(() =>
+        buildToolbarConfig(commands, {
+          showExperimentalFeatures: deps.userFeatures.has(
+            EXPERIMENTAL_POINT_AND_CLICK_FLAG,
+            false
+          ),
+        })
+      ),
       dispose: () => (closing ??= dispose()),
     }
   } catch (cause) {
