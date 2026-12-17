@@ -20,6 +20,39 @@
   }
 }
 
+.report {
+  @apply mx-auto flex w-full max-w-3xl shrink-0 flex-col gap-3 p-3;
+  overflow-wrap: anywhere;
+}
+
+.metrics {
+  @apply m-0 grid gap-2 border-y b-4 py-2;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9rem), 1fr));
+}
+
+.limit {
+  @apply m-0 border-l-2 border-warn-60 bg-warn-60/10 px-2 py-1.5 text-xs leading-snug;
+}
+
+.plots {
+  @apply grid items-start gap-3;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}
+
+.details {
+  @apply border-t b-4 text-sm;
+}
+
+.details summary {
+  @apply cursor-pointer py-2 text-xs font-medium text-2 hover:text-default;
+}
+
+@container analysis (width < 16rem) {
+  .report {
+    @apply gap-2 p-2;
+  }
+}
+
 .document {
   @apply overflow-x-auto leading-relaxed;
 }

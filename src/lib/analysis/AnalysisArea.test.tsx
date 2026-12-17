@@ -16,7 +16,8 @@ import { afterEach, expect, it, vi } from 'vitest'
 import AnalysisArea from '@src/lib/analysis/AnalysisArea'
 import { showAnalysis } from '@src/lib/analysis/AnalysisShortcut'
 import analysis from '@src/lib/analysis/registry'
-import { deliveredPlots, reportBlocks } from '@src/lib/analysis/reports'
+import { reportSummary } from '@src/lib/analysis/summary'
+import { deliveredPlots, reportPlots } from '@src/lib/analysis/reports'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { createProjectSessionService } from '@src/lib/projectSession/next/session'
@@ -131,10 +132,10 @@ it('resolves replay references for this job only and includes omitted plots once
   })
   expect(plots.get('stress.png')?.file.data).toEqual(png)
   expect(
-    reportBlocks(
-      '![Stress](stress.png)\n![x](../outside.png)\n![y](https://bad.example/x.png)',
+    reportPlots(
+      '![Stress](stress.png)\n![Repeat](stress.png)\n![x](../outside.png)\n![y](https://bad.example/x.png)',
       plots.keys()
-    ).filter((block) => 'name' in block)
+    )
   ).toEqual([
     { name: 'stress.png', caption: 'Stress' },
     { name: 'disp.png', caption: 'disp.png' },
@@ -253,6 +254,9 @@ it('attaches a brief, follows a new project report, and saves only matching imag
   expect(text).toContain('analysis/<job_id>/report.md')
   expect(text).toContain('![Caption](filename.png)')
   expect(text).toContain('Wait for answers')
+  expect(text).toContain('| Quantity | Result | Location |')
+  expect(text).toContain('## Takeaway')
+  expect(text.indexOf('## Plots')).toBeLessThan(text.indexOf('## Details'))
   expect(screen.getByText('Continue in Zookeeper')).toBeTruthy()
   exchanges.unshift(
     {
@@ -342,4 +346,120 @@ it('leaves old plots in chat until requested and recovers from missing report fi
   await screen.findByText('Plot already exists')
   expect(createFile).toHaveBeenCalledTimes(1)
   expect(projects.listFiles().map((entry) => entry.name)).toEqual(['report.md'])
+})
+
+it('shows only the headline results, warnings and plots ahead of the full legacy report', async () => {
+  vi.stubGlobal(
+    'URL',
+    class extends URL {
+      static createObjectURL = () => 'blob:stress'
+      static revokeObjectURL = vi.fn()
+    }
+  )
+  const { projects, opening, readFile, createFile } = setup()
+  const report = [
+    '# Clevis link: 4.905 kN static pull',
+    '**Model revision:** 0123456789abcdef',
+    '## Inputs',
+    '| Quantity | Value |',
+    '| --- | --- |',
+    '| Load | 4.905 kN |',
+    '',
+    '## Results',
+    'Static pull',
+    '',
+    '| Quantity | Result | Location / check |',
+    '| --- | --- | --- |',
+    '| Peak von Mises stress | **106.7 MPa** | Bore |',
+    '| Maximum total displacement | 0.00701 mm | Rim |',
+    '| Support reaction | −4,905 N | Support |',
+    '',
+    '![Stress (MPa), undeformed geometry](stress.png)',
+    '![Stress (MPa), undeformed geometry](stress.png)',
+    '',
+    '## Interpretation and limits',
+    'Capacity is undetermined. Do not approve a lift. Additional modeling is required.',
+  ].join('\n')
+  readFile.mockResolvedValue(new TextEncoder().encode(report))
+  act(() => {
+    projects.applyFileMutation(opening, {
+      type: 'created',
+      path: folder + 'report.md',
+    })
+  })
+  expect(
+    await screen.findByRole('heading', { name: 'Clevis link' })
+  ).toBeVisible()
+  expect(screen.getByText('4.905 kN static pull')).toBeVisible()
+  const results = screen.getAllByRole('definition')[0]
+  expect(results).toHaveTextContent('106.7 MPa')
+  expect(screen.getAllByRole('definition')[1]).toHaveTextContent('0.00701 mm')
+  expect(
+    screen.getByText('Capacity is undetermined. Do not approve a lift.')
+  ).toBeVisible()
+  expect(
+    await screen.findByRole('button', {
+      name: 'Enlarge Stress (MPa), undeformed geometry',
+    })
+  ).toBeVisible()
+  expect(screen.getByText('Stress (MPa)')).toBeVisible()
+  const details = screen.getByText('Full report')
+  expect(details.closest('details')).not.toHaveAttribute('open')
+  expect(screen.queryByText(/0123456789abcdef/)).toBeNull()
+  fireEvent.click(details)
+  expect(await screen.findByText('−4,905 N')).toBeVisible()
+  expect(screen.getByText(/0123456789abcdef/)).toBeVisible()
+  expect(createFile).not.toHaveBeenCalled()
+  fireEvent.click(screen.getByRole('button', { name: 'New analysis' }))
+  expect(screen.getByRole('textbox')).toBeVisible()
+  fireEvent.change(screen.getByRole('combobox', { name: 'Analysis report' }), {
+    target: { value: job },
+  })
+  expect(
+    await screen.findByRole('heading', { name: 'Clevis link' })
+  ).toBeVisible()
+})
+
+it('keeps the answer and limits visible without treating inputs or a failed solve as results', () => {
+  const summary = reportSummary(
+    [
+      '# Plate: reverse load',
+      '## Inputs',
+      '| Quantity | Value |',
+      '| --- | --- |',
+      '| Force | 25 N |',
+      '',
+      '## Takeaway',
+      'The solver failed to converge.',
+      '## Limits',
+      '- No displacement can be reported.',
+      '- Do not use this run.',
+      '',
+      '## Details',
+      'Mesh diagnostics',
+    ].join('\n')
+  )
+  expect(summary).toEqual({
+    title: 'Plate',
+    subtitle: 'reverse load',
+    metrics: [],
+    takeaway: 'The solver failed to converge.',
+    limit: 'No displacement can be reported. Do not use this run.',
+  })
+})
+
+it('keeps plain reports readable when there are no plots or structured results', async () => {
+  const { projects, opening, readFile, exchanges } = setup()
+  exchanges.length = 0
+  readFile.mockResolvedValue(
+    new TextEncoder().encode('# Load case\n\nMesh generation failed.')
+  )
+  act(() => {
+    projects.applyFileMutation(opening, {
+      type: 'created',
+      path: folder + 'report.md',
+    })
+  })
+  expect(await screen.findByText('Mesh generation failed.')).toBeVisible()
+  expect(screen.queryByText('Full report')).toBeNull()
 })

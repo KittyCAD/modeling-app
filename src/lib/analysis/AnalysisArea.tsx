@@ -1,6 +1,7 @@
 import { useSignals } from '@preact/signals-react/runtime'
 import { useSelector } from '@xstate/react'
 import { useContext, useId, useMemo, useState } from 'react'
+import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Report } from '@src/lib/analysis/Report'
 import { findReports } from '@src/lib/analysis/reports'
@@ -112,7 +113,23 @@ export default function AnalysisArea({
 
   return (
     <div className={styles.area}>
-      {reports.length > 0 && (
+      <AreaMenu>
+        {report && (
+          <button
+            type="button"
+            aria-label="New analysis"
+            title="New analysis"
+            className="m-0 rounded border-0 bg-transparent p-1 text-default hover:bg-3"
+            onClick={() => {
+              select('')
+              setPrevious(undefined)
+            }}
+          >
+            <CustomIcon name="plus" className="h-4 w-4" aria-hidden />
+          </button>
+        )}
+      </AreaMenu>
+      {reports.length > 0 && (!report || reports.length > 1) && (
         <div className="flex shrink-0 items-center gap-2 border-b b-4 p-2">
           <select
             aria-label="Analysis report"
@@ -132,18 +149,6 @@ export default function AnalysisArea({
               </option>
             ))}
           </select>
-          {report && (
-            <button
-              type="button"
-              className="flex items-center gap-1 rounded border-0 bg-2 px-2 py-1 text-default hover:bg-3"
-              onClick={() => {
-                select('')
-                setPrevious(undefined)
-              }}
-            >
-              <CustomIcon name="plus" className="h-4 w-4" aria-hidden /> New
-            </button>
-          )}
         </div>
       )}
       {report ? (

@@ -15,21 +15,29 @@ Replace <job_id> with the complete UUID of the actual solver execution, not the 
 or chat ID. Use the same ID as results/summary.json and the returned plots' execution_job_id.
 Use a separate folder per solver run. Do not edit zoo-sim or unrelated files. Follow this schema:
 
-# Short descriptive title
-Model and revision if known, solver, job ID, status and date
-## Question
-The engineering question and acceptance criterion, if supplied.
-## Inputs
-Material, boundary conditions, loads and assumptions with units. Identify the selected regions.
+# Part name: load case
+Use a short title, including the load and units when applicable. Follow it immediately with the results.
 ## Results
-Key measured quantities with units, locations, and comparison to the criterion where justified.
-For each returned PNG use one standalone Markdown line in the following form, with a meaningful caption
-(quantity, load case, units and any deformation scale) and the EXACT attachment basename:
+Use a Markdown table with exactly these columns. Put the one or two most important measurements first.
+| Quantity | Result | Location |
+| --- | --- | --- |
+Use a short label, value with units and a short location per row. Put secondary checks under Details.
+If the solve failed, omit the table and state the failure and cause in the Takeaway. Never present invalid values.
+## Takeaway
+One sentence of at most 20 words answering the question. Compare against a supplied criterion only when justified.
+## Limits
+One short sentence with the most important limitation or missing criterion. Keep all necessary safety warnings.
+## Plots
+For each returned PNG use one standalone Markdown line with the EXACT attachment basename:
 ![Caption](filename.png)
-The Analysis pane pairs the returned images with the report. Do not embed base64, remote URLs, paths
-outside this folder, or placeholder plots. Explicitly note any missing images.
-## Interpretation and limits
-Answer the question, identify uncertainty and describe the next check if needed.
+Caption only the quantity and units. Put nonstandard plot scales and any plot-specific caveats in Details.
+Do not repeat captions in prose, embed base64, include remote URLs, reference paths outside this folder,
+or add placeholder plots. Mention a missing requested plot only if it affects the answer.
+## Details
+Keep this section compact. Record the question, criterion, assumptions, material, loads, supports, selected
+regions, mesh, solver and status. Include necessary limitations, validation checks and the next check.
+Keep model revisions, execution ID and date here only. Avoid delivery logs and repeated values.
+Do not add a preamble, restate the table in prose or describe the reporting process.
 
 Verify the report was saved and tell the user its path in chat.`
 
