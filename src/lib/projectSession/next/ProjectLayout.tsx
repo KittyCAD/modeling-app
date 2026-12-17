@@ -65,12 +65,14 @@ const PaneContext = createContext<ProjectPaneContext & { codeOpen: boolean }>({
 export function ProjectLayout({
   active,
   panes,
+  paneToolbars,
   editors,
   settings,
   actionLibrary,
   files: Files,
   projectLifetime,
 }: {
+  paneToolbars?: ProjectShellInputs['paneToolbars']['value']
   panes?: ProjectShellInputs['panes']['value']
   active?: EditorAreaGroup
   editors: EditorsService
@@ -136,8 +138,13 @@ export function ProjectLayout({
   }, [reveal, active, editors, layoutActions])
 
   useEffect(
-    () => panes?.attach({ toggle: layoutActions.toggle, showDebugPanel }),
-    [panes, layoutActions, showDebugPanel]
+    () =>
+      panes?.attach({
+        toggle: layoutActions.toggle,
+        showDebugPanel,
+        openPanes: getOpenPanes({ rootLayout: layout }),
+      }),
+    [panes, layoutActions, showDebugPanel, layout]
   )
 
   const areaLibrary = useMemo<AreaLibrary>(() => {
@@ -271,6 +278,7 @@ export function ProjectLayout({
     >
       <LayoutRootNode
         layout={layout}
+        paneToolbars={paneToolbars}
         paneShortcuts={panes?.shortcuts.value}
         getLayout={layoutActions.get}
         setLayout={layoutActions.set}
