@@ -2228,15 +2228,8 @@ export class LocalRenderer {
     this.gpu?.integerIdPicker.clearModel()
     this.gpu?.selectionHighlightRenderer.clearModel()
     this.clearHover()
-    this.showNativePreviewNotice(
-      this.executionPreviewModel
-        ? 'Build failed · partial preview'
-        : this.currentModel
-          ? 'Build failed · previous successful model'
-          : 'Build failed · no preview available'
-    )
+    this.showNativePreviewNotice('Preview unavailable')
     this.nativePreviewNotice?.setAttribute('role', 'status')
-    this.nativePreviewNotice?.classList.add('border', 'border-destroy-50')
     this.invalidateBaseRender()
     this.settle()
   }
