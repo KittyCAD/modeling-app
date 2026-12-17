@@ -44,8 +44,7 @@ export function useViewControlMenuItems() {
     settingsValues.app.allowOrbitInSketchMode.current
   )
 
-  const sketching =
-    modelingState.matches('Sketch') || modelingState.matches('sketchSolveMode')
+  const sketching = modelingState.matches('sketchSolveMode')
   const showSketchGrid = settingsValues.modeling.showSketchGrid.current
   const snapToGrid = settingsValues.modeling.snapToGrid.current
   const gizmoType = settingsValues.modeling.gizmoType.current

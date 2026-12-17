@@ -102,6 +102,7 @@ After reviewing, tell the human what should be smoke tested and whether the PR's
 - Use property-based testing with `fast-check` for unit-testable logic with many possible permutations.
 - Component tests should prefer user-visible queries (`screen.getByRole`, `screen.getByText`) when practical. `data-testid` is fine for controls or generated content without a stable accessible label.
 - Keep mocks narrow and reset state in `beforeEach` or `afterEach` when tests touch localStorage, timers, singleton modules, or machine actors.
+- When adding API-driven UI, check whether live responses can disrupt existing Playwright flows. Use a narrow mock where needed, such as the empty announcement feed in [the shared Playwright setup](../e2e/playwright/lib/appSetup.ts). Provide explicit API responses in tests that exercise the new UI.
 - For e2e tests (Playwright), prefer writing a `@web`-tagged test unless it is specifically covering `@desktop` functionality.
 - Include the `@browsers` tag on `@web` tests that are regression tests to be run against all supported browsers.
 

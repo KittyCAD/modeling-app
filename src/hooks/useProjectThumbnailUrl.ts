@@ -1,4 +1,7 @@
-import { PROJECT_IMAGE_NAME } from '@src/lib/constants'
+import {
+  PROJECT_ARTIFACTS_DIRECTORY,
+  PROJECT_IMAGE_NAME,
+} from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
 import { projectThumbnailRevision } from '@src/lib/projectThumbnailRevision'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -30,7 +33,11 @@ export function useProjectThumbnailUrl(
     thumbnail?.type === 'local'
       ? thumbnail.path
       : !thumbnail && projectPath && revision
-        ? fsZds.join(projectPath, PROJECT_IMAGE_NAME)
+        ? fsZds.join(
+            projectPath,
+            PROJECT_ARTIFACTS_DIRECTORY,
+            PROJECT_IMAGE_NAME
+          )
         : undefined
 
   useEffect(() => {
@@ -43,7 +50,24 @@ export function useProjectThumbnailUrl(
 
     async function setupImageUrl() {
       try {
-        const imageData = await fileOperations.readFile(thumbnailPath)
+        const imageData = await fileOperations
+          .readFile(thumbnailPath)
+          .catch((error: unknown) => {
+            // Older projects may still have their only preview at the root.
+            if (
+              !projectPath ||
+              thumbnailPath !==
+                fsZds.join(
+                  projectPath,
+                  PROJECT_ARTIFACTS_DIRECTORY,
+                  PROJECT_IMAGE_NAME
+                )
+            )
+              return Promise.reject(error)
+            return fileOperations.readFile(
+              fsZds.join(projectPath, PROJECT_IMAGE_NAME)
+            )
+          })
         if (disposed || imageData.byteLength === 0) return
         const blob = new Blob([new Uint8Array(imageData)], {
           type: 'image/png',
@@ -64,7 +88,7 @@ export function useProjectThumbnailUrl(
         URL.revokeObjectURL(createdImageUrl)
       }
     }
-  }, [fileOperations, localThumbnailPath, revision])
+  }, [fileOperations, localThumbnailPath, projectPath, revision])
 
   return remoteUrl ?? imageUrl
 }

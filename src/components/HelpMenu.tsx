@@ -1,6 +1,6 @@
 import { Popover } from '@headlessui/react'
 import { CustomIcon } from '@src/components/CustomIcon'
-import { defaultStatusBarItemClassNames } from '@src/components/StatusBar/StatusBar'
+import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
 import Tooltip from '@src/components/Tooltip'
 import { useMenuListener } from '@src/hooks/useMenu'
 import { useApp } from '@src/lib/boot'

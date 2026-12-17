@@ -11,8 +11,8 @@ import {
   defaultGlobalStatusBarItems,
   defaultLocalStatusBarItems,
 } from '@src/components/StatusBar/defaultStatusBarItems'
-import { StatusBar } from '@src/components/StatusBar/StatusBar'
-import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
+import { StatusBar } from '@src/lib/statusBar/StatusBar'
+import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import { WasmErrToast } from '@src/components/WasmErrToast'
 import { useEngineConnectionSubscriptions } from '@src/hooks/useEngineConnectionSubscriptions'
 import { useHotKeyListener } from '@src/hooks/useHotKeyListener'
@@ -38,7 +38,7 @@ import {
   filterStatusBarItemsForScopes,
   statusBarGlobalItemsFacet,
   statusBarLocalItemsFacet,
-} from '@src/registry/contracts/statusBar'
+} from '@src/lib/statusBar/registry/contract'
 import { useApplyRememberedOnboardingWorkflow } from '@src/routes/Onboarding/utils'
 import { useEffect, useState } from 'react'
 import toast from 'react-hot-toast'

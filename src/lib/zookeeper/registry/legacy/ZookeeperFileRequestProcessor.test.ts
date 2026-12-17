@@ -28,7 +28,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
 })
 
-function setupProcessor(storage: 'local' | 'cloud') {
+function setupProcessor(storage: 'local' | 'cloud', withModel = true) {
   const project = {
     name: 'demo',
     path: '/workspace/demo',
@@ -39,13 +39,16 @@ function setupProcessor(storage: 'local' | 'cloud') {
   const editor = {
     code: 'initial',
     path: '/workspace/demo/main.kcl',
-    updateCodeEditor: vi.fn(),
-    scheduleCurrentCodeExecution: vi.fn(),
-    engineCommandManager: { modelingSend: vi.fn() },
-    modelingState: undefined as
-      | { matches: (value: string) => boolean }
-      | undefined,
-    zookeeperManagerMachineBulkManipulatingFileSystem: false,
+    applyProjectCode: vi.fn(),
+    clearModelSelection: vi.fn(),
+    refreshAfterEdit: vi.fn(() => 'scheduled'),
+    holds: 0,
+    deferFileReload() {
+      this.holds++
+      return () => {
+        this.holds--
+      }
+    },
   }
   const applyEdits = vi.fn(
     async (
@@ -70,10 +73,12 @@ function setupProcessor(storage: 'local' | 'cloud') {
     isEditorCurrent: () => state.editorCurrent,
     isBackground: () => false,
     isSessionCurrent: () => state.sessionCurrent,
-    kclManager: editor as unknown as KclManager,
-    history: history as unknown as ZookeeperEditPatchHistory,
+    kclManager: withModel ? (editor as unknown as KclManager) : undefined,
+    history: withModel
+      ? (history as unknown as ZookeeperEditPatchHistory)
+      : undefined,
     projectOperations: { applyEdits },
-    session,
+    session: withModel ? session : { refreshProject: session.refreshProject },
     onEditApplied: onApplied,
   })
   processors.push(processor)
@@ -173,12 +178,12 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
     expect(s.applyEdits.mock.calls[0][1]).toEqual([
       { path: '/workspace/demo/main.kcl', contents: 'edit-1' },
     ])
-    expect(s.editor.updateCodeEditor).toHaveBeenCalledWith(
+    expect(s.editor.applyProjectCode).toHaveBeenCalledWith(
       'edit-1',
-      expect.objectContaining({
-        shouldWriteToDisk: false,
-        shouldExecute: false,
-      })
+      'grouped',
+      {
+        fromZooKeeper: true,
+      }
     )
     expect(s.onApplied).toHaveBeenCalledOnce()
   })
@@ -201,8 +206,8 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
     await s.idle()
     expect(s.applyEdits).not.toHaveBeenCalled()
     expect(s.history.reserve).not.toHaveBeenCalled()
-    expect(s.editor.updateCodeEditor).not.toHaveBeenCalled()
-    expect(s.editor.engineCommandManager.modelingSend).not.toHaveBeenCalled()
+    expect(s.editor.applyProjectCode).not.toHaveBeenCalled()
+    expect(s.editor.clearModelSelection).not.toHaveBeenCalled()
     expect(s.onApplied).not.toHaveBeenCalled()
   })
 
@@ -329,9 +334,7 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
       await s.idle()
       expect(s.onApplied).toHaveBeenCalledOnce()
       expect(s.history.cancel).toHaveBeenCalledWith({ exchangeId: 1 })
-      expect(s.editor.zookeeperManagerMachineBulkManipulatingFileSystem).toBe(
-        false
-      )
+      expect(s.editor.holds).toBe(0)
     }
   )
 
@@ -364,7 +367,7 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
       await disposal
       expect(s.history.complete).toHaveBeenCalledOnce()
       expect(s.session.refreshProject).not.toHaveBeenCalled()
-      expect(s.editor.updateCodeEditor).not.toHaveBeenCalled()
+      expect(s.editor.applyProjectCode).not.toHaveBeenCalled()
       expect(s.onApplied).not.toHaveBeenCalled()
     }
   )
@@ -410,7 +413,7 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
       expect(s.session.refreshProject).not.toHaveBeenCalled()
       expect(s.onApplied).not.toHaveBeenCalled()
       expect(s.session.openFile).not.toHaveBeenCalled()
-      expect(s.editor.updateCodeEditor).not.toHaveBeenCalled()
+      expect(s.editor.applyProjectCode).not.toHaveBeenCalled()
       expect(s.applyEdits.mock.calls[0][0]).toBe('/workspace/demo')
     }
   )
@@ -444,6 +447,23 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
     await s.idle()
   })
 
+  it('applies KCL edits from a turn that started on Markdown without opening a Modeling view', async () => {
+    const s = setupProcessor('local', false)
+    s.enqueue(1, {
+      files: { 'part.kcl': 'part = 42' },
+      activePath: '/workspace/demo/notes.md',
+    })
+    await s.idle()
+    expect(s.applyEdits).toHaveBeenCalledWith(
+      '/workspace/demo',
+      [{ path: '/workspace/demo/part.kcl', contents: 'part = 42' }],
+      expect.any(Function)
+    )
+    expect(s.session.refreshProject).toHaveBeenCalledOnce()
+    expect(s.onApplied).toHaveBeenCalledOnce()
+    expect(s.session.openFile).not.toHaveBeenCalled()
+  })
+
   it('opens the default file after deleting the active file and awaits navigation', async () => {
     const s = setup()
     const opened = gate()
@@ -475,7 +495,7 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
     s.editor.path = '/workspace/demo/other.kcl'
     writing.resolve(undefined)
     await s.idle()
-    expect(s.editor.updateCodeEditor).not.toHaveBeenCalled()
+    expect(s.editor.applyProjectCode).not.toHaveBeenCalled()
     expect(s.session.openFile).not.toHaveBeenCalled()
   })
 
@@ -488,22 +508,13 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
     expect(s.applyEdits.mock.calls[0][1][0].contents).toBe('edit-2')
   })
 
-  it.each(['Sketch', 'sketchSolveMode', 'idle'])(
-    'reloads the model explicitly after completing edits in %s',
-    async (mode) => {
-      const s = setup()
-      s.editor.modelingState = { matches: (value) => value === mode }
-      s.enqueue(1)
-      await s.idle()
-      if (mode === 'sketchSolveMode')
-        expect(s.editor.engineCommandManager.modelingSend).toHaveBeenCalledWith(
-          { type: 'Exit sketch' }
-        )
-      else
-        expect(s.editor.scheduleCurrentCodeExecution).toHaveBeenCalledWith(
-          mode !== 'Sketch',
-          { updateThumbnail: true }
-        )
-    }
-  )
+  it('refreshes the editor once the edit has been applied', async () => {
+    const s = setup()
+    s.enqueue(1)
+    await s.idle()
+    expect(s.editor.refreshAfterEdit).toHaveBeenCalledOnce()
+    expect(s.editor.applyProjectCode).toHaveBeenCalledBefore(
+      s.editor.refreshAfterEdit
+    )
+  })
 })

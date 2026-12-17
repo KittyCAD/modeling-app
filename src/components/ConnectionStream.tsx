@@ -140,8 +140,6 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
     (e) => {
       if (!isNetworkOkay) return
       if (!videoRef.current) return
-      // If we're in sketch mode, don't send a engine-side select event
-      if (modelingMachineState.matches('Sketch')) return
 
       // If we're mousing up from a camera drag, don't send a select event
       if (sceneInfra.camControls.wasDragging === true) return
@@ -170,7 +168,6 @@ export const ConnectionStream = (props: ConnectionStreamProps) => {
         if (
           !isNetworkOkay ||
           !videoRef.current ||
-          modelingMachineState.matches('Sketch') ||
           sceneInfra.camControls.wasDragging === true ||
           !btnName(e.nativeEvent).left
         ) {

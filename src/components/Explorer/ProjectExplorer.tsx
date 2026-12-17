@@ -1,5 +1,11 @@
 import { beginProjectMutation } from '@src/lib/projectSession/pendingProjectMutations'
 import { isZooKeeperEditingLocked } from '@src/lib/zookeeper/zookeeperPromptState'
+import type { KCLError } from '@src/lang/errors'
+import type { KclManager } from '@src/lang/KclManager'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import type { CommandSystemService } from '@src/registry/contracts/commands'
+import type { KeymapService } from '@src/registry/contracts/keymap'
+import type { ProjectExplorerRowContextMenuItem } from '@src/registry/contracts/projectExplorer'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import {
@@ -165,21 +171,7 @@ async function refreshOpenProject(app: App) {
  * the selection logic of the tree since add file will be based on your
  * selection within the tree.
  */
-export const ProjectExplorer = ({
-  wasmInstance,
-  project,
-  file,
-  createFilePressed,
-  createFolderPressed,
-  refreshExplorerPressed,
-  collapsePressed,
-  onRowClicked,
-  onRowDoubleClicked,
-  onRowEnter,
-  readOnly,
-  canNavigate,
-  overrideApplicationProjectDirectory,
-}: {
+type ProjectExplorerProps = {
   wasmInstance: ModuleType
   project: Project
   file: FileEntry | undefined
@@ -193,14 +185,87 @@ export const ProjectExplorer = ({
   readOnly: boolean
   canNavigate: boolean
   overrideApplicationProjectDirectory?: string
-}) => {
+}
+
+export interface ProjectExplorerHost {
+  commands: CommandSystemService
+  fileOperations: FileOperationsRegistryService
+  keymap?: KeymapService
+  rowContextMenuItems: readonly ProjectExplorerRowContextMenuItem[]
+  errors: KCLError[]
+  defaultUnit: Parameters<typeof newKclFile>[1]
+  isCurrent: () => boolean
+  refresh: () => Promise<void>
+  rename: (from: string, to: string) => Promise<unknown>
+  open: (path: string) => Promise<unknown>
+  openCreatedFile?: (path: string) => Promise<unknown>
+  reopenAfterMove?: boolean
+  remove: (path: string, wasActive: boolean, fallback: string) => Promise<void>
+  flush: () => Promise<boolean>
+  recordMove?: (
+    event: Parameters<KclManager['addGlobalHistoryEvent']>[0]
+  ) => void
+}
+
+export function ProjectExplorer(props: ProjectExplorerProps) {
   useSignals()
   const app = useApp()
-  const { commands, fileOperations, registry } = app
-  const keymap = registry.optional(keymapService)
-  const rowContextMenuItems = registry.observe(
-    projectExplorerRowContextMenuItemsFacet
-  ).value
+  const { commands, fileOperations, registry, project } = app
+  const { kclManager } = useSingletons()
+  const host: ProjectExplorerHost = {
+    commands,
+    fileOperations,
+    keymap: registry.optional(keymapService),
+    rowContextMenuItems: registry.observe(
+      projectExplorerRowContextMenuItemsFacet
+    ).value,
+    errors: kclManager.errorsSignal.value,
+    defaultUnit:
+      app.settings.get().modeling.defaultUnit.current ??
+      DEFAULT_DEFAULT_LENGTH_UNIT,
+    isCurrent: () => app.project === project,
+    refresh: () => refreshOpenProject(app),
+    rename: (from, to) => app.projectSession.rename(from, to),
+    reopenAfterMove: true,
+    open: (path) =>
+      app.projectSession.openFile(path, { projectPath: props.project.path }),
+    remove: async (path, wasActive, fallback) => {
+      if (!project || app.project !== project) return
+      const deletion = await app.projectSession.deleteEntry(path)
+      if (isErr(deletion)) return Promise.reject(deletion)
+      if (!deletion || app.project !== project) return
+      if (wasActive)
+        await app.projectSession.openFile(fallback, {
+          projectPath: props.project.path,
+        })
+      if (app.project === project)
+        project.executingEditor
+          .peek()
+          ?.addGlobalHistoryEvent(fsFileDeletion(deletion))
+    },
+    flush: () => kclManager.flushWriteToFile(),
+    recordMove: (event) => kclManager.addGlobalHistoryEvent(event),
+  }
+  return <ProjectExplorerTree {...props} host={host} />
+}
+
+export function ProjectExplorerTree({
+  wasmInstance,
+  project,
+  file,
+  createFilePressed,
+  createFolderPressed,
+  refreshExplorerPressed,
+  collapsePressed,
+  onRowClicked,
+  onRowDoubleClicked,
+  onRowEnter,
+  readOnly,
+  canNavigate,
+  overrideApplicationProjectDirectory,
+  host,
+}: ProjectExplorerProps & { host: ProjectExplorerHost }) {
+  const { commands, fileOperations, keymap, rowContextMenuItems, errors } = host
   const rowContextMenuContext = useMemo<
     Omit<ProjectExplorerRowContextMenuItemContext, 'row'>
   >(
@@ -211,10 +276,8 @@ export const ProjectExplorer = ({
     }),
     [project, file, readOnly]
   )
-  const { kclManager } = useSingletons()
   const [lastRecursiveMoveTarget, setLastRecursiveMoveTarget] =
     useState<string>()
-  const errors = kclManager.errorsSignal.value
   const applicationProjectDirectory =
     overrideApplicationProjectDirectory || getParentAbsolutePath(project.path)
 
@@ -294,12 +357,12 @@ export const ProjectExplorer = ({
     setIsFileTreeMutationPending(isPending)
   }, [])
   async function runFileTreeMutation(run: () => Promise<unknown>) {
-    if (isZooKeeperEditingLocked(project.path)) return
+    if (!host.isCurrent() || isZooKeeperEditingLocked(project.path)) return
     const finishMutation = beginProjectMutation(project.path)
     setFileTreeMutationPending(true)
     try {
       await run()
-      await refreshOpenProject(app)
+      await host.refresh()
     } catch (error) {
       trap(error)
     } finally {
@@ -327,22 +390,22 @@ export const ProjectExplorer = ({
     const { src: sourcePath, target: targetPath } = result
     void runFileTreeMutation(async () => {
       const activePath = file?.path
-      await app.projectSession.rename(sourcePath, targetPath)
+      await host.rename(sourcePath, targetPath)
       setLastRecursiveMoveTarget(targetPath)
       if (
+        host.reopenAfterMove &&
         activePath &&
         isPathWithinFileExplorerEntry(activePath, sourcePath) &&
         canNavigate &&
-        app.project?.path === project.path
+        host.isCurrent()
       ) {
-        await app.projectSession.openFile(
-          fsZds.join(targetPath, fsZds.relative(sourcePath, activePath)),
-          { projectPath: project.path }
+        await host.open(
+          fsZds.join(targetPath, fsZds.relative(sourcePath, activePath))
         )
       }
       toast.success('Moved successfully')
     })
-    kclManager.addGlobalHistoryEvent(
+    host.recordMove?.(
       fsMoveFile({
         src: sourcePath,
         target: targetPath,
@@ -408,12 +471,12 @@ export const ProjectExplorer = ({
     isFileTreeInteractionDisabled,
     startCreatingEntry,
   ])
+  const lastRefreshRequest = useRef(refreshExplorerPressed)
   useEffect(() => {
-    if (refreshExplorerPressed <= 0) {
-      return
-    }
-    refreshOpenProject(app).catch(reportRejection)
-  }, [refreshExplorerPressed, app])
+    if (lastRefreshRequest.current === refreshExplorerPressed) return
+    lastRefreshRequest.current = refreshExplorerPressed
+    host.refresh().catch(reportRejection)
+  }, [refreshExplorerPressed, host])
   useEffect(() => {
     if (collapsePressed <= 0) {
       return
@@ -1072,22 +1135,13 @@ export const ProjectExplorer = ({
             const shouldWeNavigate =
               isPathWithinFileExplorerEntry(file?.path, child.path) &&
               canNavigate
-            const current = app.project
             void runFileTreeMutation(async () => {
-              if (!current) return
-              const deletion = await app.projectSession.deleteEntry(child.path)
-              if (isErr(deletion)) return Promise.reject(deletion)
-              if (!deletion) return
-              if (app.project !== current) return
-              if (shouldWeNavigate)
-                await app.projectSession.openFile(project.default_file, {
-                  projectPath: project.path,
-                })
-              if (deletion && app.project === current)
-                current.executingEditor
-                  .peek()
-                  ?.addGlobalHistoryEvent(fsFileDeletion(deletion))
-              toast.success('Deleted successfully')
+              await host.remove(
+                child.path,
+                shouldWeNavigate,
+                project.default_file
+              )
+              if (host.isCurrent()) toast.success('Deleted successfully')
             })
           },
           onOpenInNewWindow: () => {
@@ -1171,24 +1225,18 @@ export const ProjectExplorer = ({
                     requestedName
                   )
                   const shouldWeNavigate =
-                    oldPath !== undefined &&
-                    newPath !== undefined &&
+                    host.reopenAfterMove &&
                     isPathWithinFileExplorerEntry(file?.path, oldPath) &&
                     canNavigate
                   if (shouldWeNavigate && file && file.path) {
                     void runFileTreeMutation(async () => {
-                      await app.projectSession.rename(oldPath, newPath)
-                      if (app.project?.path === project.path)
-                        await app.projectSession.openFile(
-                          file.path.replace(oldPath, newPath),
-                          {
-                            projectPath: project.path,
-                          }
-                        )
+                      await host.rename(oldPath, newPath)
+                      if (host.isCurrent())
+                        await host.open(file.path.replace(oldPath, newPath))
                     })
                   } else {
                     void runFileTreeMutation(() =>
-                      app.projectSession.rename(oldPath, newPath)
+                      host.rename(oldPath, newPath)
                     )
                   }
 
@@ -1218,12 +1266,7 @@ export const ProjectExplorer = ({
                 fileName
               )
               const contents = fileName.endsWith(FILE_EXT)
-                ? newKclFile(
-                    undefined,
-                    app.settings.get().modeling.defaultUnit.current ??
-                      DEFAULT_DEFAULT_LENGTH_UNIT,
-                    wasmInstance
-                  )
+                ? newKclFile(undefined, host.defaultUnit, wasmInstance)
                 : ''
               if (isErr(contents)) {
                 trap(contents)
@@ -1231,8 +1274,8 @@ export const ProjectExplorer = ({
               }
               if (fileName.endsWith(FILE_EXT) && file && canNavigate) {
                 // Create the KCL file and navigate to (open) it in the editor.
-                void kclManager
-                  .flushWriteToFile()
+                void host
+                  .flush()
                   .then((saved) => {
                     if (!saved) return
                     void runFileTreeMutation(async () => {
@@ -1246,10 +1289,8 @@ export const ProjectExplorer = ({
                         contents
                       )
                       toast.success('Successfully created file.')
-                      if (app.project?.path === project.path)
-                        await app.projectSession.openFile(createdPath, {
-                          projectPath: project.path,
-                        })
+                      if (host.isCurrent())
+                        await (host.openCreatedFile ?? host.open)(createdPath)
                     })
                   })
                   .catch(reportRejection)
@@ -1273,6 +1314,7 @@ export const ProjectExplorer = ({
               // If your router loader is within the file you are renaming then reroute to the new path on disk
               // If you are renaming a file you are not loaded into, do not reload!
               const shouldWeNavigate =
+                host.reopenAfterMove &&
                 requestedAbsoluteFilePathWithExtension === file?.path &&
                 canNavigate
               void runFileTreeMutation(async () => {
@@ -1280,11 +1322,9 @@ export const ProjectExplorer = ({
                   getParentAbsolutePath(row.path),
                   fileName
                 )
-                await app.projectSession.rename(row.path, destination)
-                if (shouldWeNavigate && app.project?.path === project.path)
-                  await app.projectSession.openFile(destination, {
-                    projectPath: project.path,
-                  })
+                await host.rename(row.path, destination)
+                if (shouldWeNavigate && host.isCurrent())
+                  await host.open(destination)
               })
             }
           },
@@ -1436,7 +1476,7 @@ export const ProjectExplorer = ({
   )
   return (
     <div
-      className="h-full relative overflow-y-auto overflow-x-hidden"
+      className="h-full relative overflow-y-auto overflow-x-hidden mr-[6px]"
       ref={projectExplorerRef}
     >
       <div
@@ -1465,7 +1505,7 @@ export const ProjectExplorer = ({
           if (isFileTreeInteractionDisabled) {
             return
           }
-          if (handleExternalDragEvent(e)) {
+          if (handleExternalDragEvent(e) && !readOnly) {
             externalDragCounter.current++
             setIsExternalDragOver(true)
           }
@@ -1475,7 +1515,7 @@ export const ProjectExplorer = ({
             return
           }
           if (handleExternalDragEvent(e)) {
-            e.dataTransfer.dropEffect = 'copy'
+            e.dataTransfer.dropEffect = readOnly ? 'none' : 'copy'
           } else if (
             !readOnly &&
             e.dataTransfer.types.includes(FILE_EXPLORER_DRAG_TYPE)
@@ -1517,7 +1557,7 @@ export const ProjectExplorer = ({
           if (handleExternalDragEvent(e)) {
             externalDragCounter.current = 0
             setIsExternalDragOver(false)
-            if (e.dataTransfer.items.length > 0) {
+            if (!readOnly && e.dataTransfer.items.length > 0) {
               void handleExternalFileDrop(e.dataTransfer, dragOverTarget)
             }
             setDragOverTarget(null)

@@ -1,5 +1,4 @@
 import type { KclMigrationRequest } from '@kittycad/lib'
-import { exitSketchBeforePrompt } from '@src/machines/modelingMachineBinding'
 import {
   computed,
   effect,
@@ -7,7 +6,10 @@ import {
   signal,
   untracked,
 } from '@preact/signals-core'
-import type { ZookeeperSessionEditor } from '@src/lib/zookeeper/editorCapabilities'
+import type {
+  ModelingEditor,
+  ResolveSelectionReferences,
+} from '@src/lib/kcl/modeling/document'
 import { type ZDSProject } from '@src/lib/projectSession'
 import { BillingTransition } from '@src/lib/billing'
 import type { BillingRegistryService } from '@src/lib/billing/registry/contract'
@@ -41,6 +43,7 @@ import {
   updateZooKeeperProjectActivity,
   zookeeperPromptRunningSignal,
 } from '@src/lib/zookeeper/zookeeperPromptState'
+import { projectBuffersAreSaved } from '@src/lib/projectSession/projectBuffersAreSaved'
 import { collectProjectFiles } from '@src/lib/projectSession/projectFiles'
 import {
   pendingProjectMutations,
@@ -82,7 +85,7 @@ interface PendingTurn extends QuickPromptPreview {
   sending?: boolean
 }
 
-export interface ZookeeperSessionControllerDependencies {
+export interface LegacyZookeeperSessionControllerDependencies {
   apiToken: string
   renderBackgroundThumbnail?: (
     projectPath: string,
@@ -97,7 +100,7 @@ export interface ZookeeperSessionControllerDependencies {
   conversationStore: ZookeeperConversationStore
   fileOperations: FileOperationsRegistryService
   libraryProjects?: ReadonlySignal<readonly HomeProjectEntry[]>
-  kclManager: ZookeeperSessionEditor
+  kclManager: ModelingEditor
   project: ReadonlySignal<ZDSProject | undefined>
   projectId: string | undefined
   projectReference: Project
@@ -107,6 +110,29 @@ export interface ZookeeperSessionControllerDependencies {
   >
   projectOperations: Pick<ProjectOperationsService, 'applyEdits'>
 }
+
+interface ProjectHost {
+  identity: () => object | undefined
+  project: () => Project | undefined
+  activeEditor: () => ModelingEditor | null | undefined
+  activeFile: () => FileEntry | undefined
+  activeSource: () => { file: FileEntry; code: string } | undefined
+  reloadFiles: (isCurrent: () => boolean) => Promise<void>
+}
+export type ZookeeperSessionControllerDependencies =
+  | LegacyZookeeperSessionControllerDependencies
+  | (Omit<
+      LegacyZookeeperSessionControllerDependencies,
+      'kclManager' | 'project' | 'session' | 'background'
+    > & {
+      background?: never
+      projectHost: ProjectHost
+      session: Pick<ProjectSessionService, 'refreshProject'>
+      refreshCloudStorage: (
+        isCurrent: () => boolean,
+        revision?: string
+      ) => Promise<unknown>
+    })
 
 export interface QueuedMessage {
   id: string
@@ -127,13 +153,18 @@ type QueuedProjectContext = {
   file: FileEntry
   code?: string
   path: string
-  editor: ZookeeperSessionEditor
-  fileNames: ZookeeperSessionEditor['execState']['filenames']
+  editor?: ModelingEditor
+  fileNames: ModelingEditor['fileNames']
+}
+
+type PromptProjectContext = QueuedProjectContext & {
+  live?: ZDSProject
+  shell: boolean
 }
 
 function projectContextFor(
   project: ZDSProject,
-  editor: ZookeeperSessionEditor
+  editor: ModelingEditor
 ): QueuedProjectContext {
   return {
     project: project.projectIORefSignal.value,
@@ -141,7 +172,7 @@ function projectContextFor(
     code: editor.codeSignal?.value ?? editor.code,
     path: editor.path,
     editor,
-    fileNames: { ...editor.execState.filenames },
+    fileNames: { ...editor.fileNames },
   }
 }
 
@@ -171,7 +202,7 @@ export interface ZookeeperSessionController {
   openConversation(conversationId: string): Promise<void>
   dispose(): Promise<void>
   reconnect(): void
-  rebindEditor(kclManager: ZookeeperSessionEditor): Promise<void>
+  rebindEditor(kclManager: ModelingEditor): Promise<void>
   migrateKcl(): void
   restoreMigration(requestId: string): Promise<void>
   removeQueued(id: string): void
@@ -319,10 +350,15 @@ class SessionController implements ZookeeperSessionController {
   private lastCloudChange?: CloudProjectToolChange
   private readonly cloudToolCalls = new Set<string>()
 
-  private legacyHistory: ZookeeperEditPatchHistory
+  private editor?: ModelingEditor
+  private legacyHistory?: ZookeeperEditPatchHistory
   private legacyFileRequestProcessor: ZookeeperFileRequestProcessor
 
   constructor(private readonly deps: ZookeeperSessionControllerDependencies) {
+    this.editor =
+      'projectHost' in deps
+        ? (deps.projectHost.activeEditor() ?? undefined)
+        : deps.kclManager
     this.apiToken = deps.apiToken
     this.projectId = deps.projectId
     this.projectPath = deps.projectReference.path
@@ -374,16 +410,20 @@ class SessionController implements ZookeeperSessionController {
 
     this.stopProjectEffect = effect(() => {
       const project = this.getReadyZdsProject()
-      if (project) {
-        this.lastReadyProjectContext = projectContextFor(
-          project,
-          deps.kclManager
-        )
+      const scoped = this.shellContext()
+      const model =
+        'projectHost' in deps
+          ? (deps.projectHost.activeEditor() ?? undefined)
+          : this.editor
+      if (model !== this.editor)
+        void untracked(() => this.rebindEditor(model)).catch(reportRejection)
+      if (project && this.editor) {
+        this.lastReadyProjectContext = projectContextFor(project, this.editor)
       }
 
       untracked(() => {
         const snapshot = this.actor.getSnapshot()
-        if (project)
+        if (project || scoped)
           this.continueCheck(snapshot, this.resumeInterruptedTurnPending)
         this.flushQueue(snapshot)
       })
@@ -393,11 +433,13 @@ class SessionController implements ZookeeperSessionController {
   }
 
   private createEditHistory() {
+    if (!this.editor) return
     return new ZookeeperEditPatchHistory(
-      this.deps.kclManager,
+      this.editor,
       this.deps.fileOperations,
       (path) =>
-        this.getReadyZdsProject()?.projectIORefSignal.value.path === path
+        (this.shellContext()?.project.path ??
+          this.getReadyZdsProject()?.projectIORefSignal.value.path) === path
     )
   }
 
@@ -408,6 +450,11 @@ class SessionController implements ZookeeperSessionController {
       getProject: () => this.getProject(),
       history: this.legacyHistory,
       isEditorCurrent: () => {
+        if ('projectHost' in deps)
+          return (
+            deps.projectHost.activeEditor() === this.editor &&
+            !!deps.projectHost.identity()
+          )
         const project = this.getZdsProject()
         const editor = project?.executingEditor.value
         return (
@@ -416,9 +463,10 @@ class SessionController implements ZookeeperSessionController {
             (this.active && (editor === null || editor === undefined)))
         )
       },
-      isBackground: () => this.getReadyZdsProject() === undefined,
+      isBackground: () =>
+        !('projectHost' in deps) && this.getReadyZdsProject() === undefined,
       isSessionCurrent: () => this.active,
-      kclManager: deps.kclManager,
+      kclManager: this.editor,
       session: deps.session,
       projectOperations: deps.projectOperations,
       onProjectFilesChanged: () => this.thumbnailRender?.abort(),
@@ -468,8 +516,8 @@ class SessionController implements ZookeeperSessionController {
     })
   }
 
-  async rebindEditor(kclManager: ZookeeperSessionEditor): Promise<void> {
-    if (!this.active || this.deps.kclManager === kclManager) {
+  async rebindEditor(kclManager: ModelingEditor | undefined): Promise<void> {
+    if (!this.active || this.editor === kclManager) {
       return
     }
     if (this.rebindInFlight) {
@@ -489,7 +537,7 @@ class SessionController implements ZookeeperSessionController {
   }
 
   private async performRebind(
-    kclManager: ZookeeperSessionEditor
+    kclManager: ModelingEditor | undefined
   ): Promise<void> {
     if (this.actor.getSnapshot().context.awaitingResponse) {
       await waitFor(
@@ -511,9 +559,9 @@ class SessionController implements ZookeeperSessionController {
       return
     }
     this.stopFileWriteProgressEffect?.()
-    this.legacyHistory.finishPending()
-    this.legacyHistory.dispose()
-    this.deps.kclManager = kclManager
+    this.legacyHistory?.finishPending()
+    this.legacyHistory?.dispose()
+    this.editor = kclManager
     this.projectReference =
       this.getZdsProject()?.projectIORefSignal.value ?? this.projectReference
     this.legacyHistory = this.createEditHistory()
@@ -619,9 +667,10 @@ class SessionController implements ZookeeperSessionController {
       attachments,
       quickConversationId,
       migration,
-      context: project
-        ? projectContextFor(project, this.deps.kclManager)
-        : this.lastReadyProjectContext,
+      context:
+        project && this.editor
+          ? projectContextFor(project, this.editor)
+          : this.lastReadyProjectContext,
     }
     this.queueSignal.value = [...this.queueSignal.peek(), message]
     const snapshot = this.actor.getSnapshot()
@@ -665,7 +714,10 @@ class SessionController implements ZookeeperSessionController {
     if (this.restoringMigration) return
     const project = this.getZdsProject()
     const { conversationId } = this.actor.getSnapshot().context
-    const storage = this.deps.session.storageFor(this.projectPath)
+    const storage =
+      'projectHost' in this.deps
+        ? undefined
+        : this.deps.session.storageFor(this.projectPath)
     const token = this.apiToken
     const isCurrent = () => {
       const snapshot = this.actor.getSnapshot()
@@ -678,7 +730,7 @@ class SessionController implements ZookeeperSessionController {
         this.active &&
         this.apiToken === token &&
         this.getZdsProject() === project &&
-        storage.writeAvailability.peek().writable &&
+        storage?.writeAvailability.peek().writable === true &&
         snapshot.context.conversationId === conversationId &&
         original?.requestId === requestId &&
         original.projectId === this.migrationProjectId() &&
@@ -782,12 +834,20 @@ class SessionController implements ZookeeperSessionController {
   }
 
   steer(id: string) {
-    if (!this.active) {
+    if (
+      !this.active ||
+      !this.queueSignal.peek().some((message) => message.id === id)
+    )
       return
-    }
     this.stopPendingResume()
     this.steeredId = id
-    this.actor.send({ type: ZookeeperManagerTransitions.Interrupt })
+    const snapshot = this.actor.getSnapshot()
+    if (snapshot.context.awaitingResponse) {
+      this.actor.send({ type: ZookeeperManagerTransitions.Interrupt })
+    } else if (this.isReadyForPrompt(snapshot)) {
+      this.activeSubmission = undefined
+      this.flushQueue(snapshot)
+    }
   }
 
   cancel() {
@@ -941,12 +1001,12 @@ class SessionController implements ZookeeperSessionController {
         return
       }
       startingFreshConversation = true
-      this.legacyHistory.finishPending()
+      this.legacyHistory?.finishPending()
       void this.legacyFileRequestProcessor.reset().then(() => {
         if (!isCurrentOperation()) {
           return
         }
-        this.legacyHistory.reset()
+        this.legacyHistory?.reset()
         this.actor.send({
           type: ZookeeperManagerTransitions.CacheSetupAndConnect,
           refParentSend: this.actor.send,
@@ -995,10 +1055,10 @@ class SessionController implements ZookeeperSessionController {
     }
 
     this.updateBilling(false)
-    this.legacyHistory.finishPending()
+    this.legacyHistory?.finishPending()
     const workerDisposal = this.legacyFileRequestProcessor
       .dispose()
-      .finally(() => this.legacyHistory.dispose())
+      .finally(() => this.legacyHistory?.dispose())
     this.disposal = Promise.allSettled([
       workerDisposal,
       this.cloudRefreshQueue,
@@ -1015,6 +1075,7 @@ class SessionController implements ZookeeperSessionController {
   }
 
   private getZdsProject(): ZDSProject | undefined {
+    if ('projectHost' in this.deps) return
     const project = this.deps.project.value
     return project?.projectIORefSignal.value.path === this.projectPath
       ? project
@@ -1023,29 +1084,61 @@ class SessionController implements ZookeeperSessionController {
 
   private getReadyZdsProject(): ZDSProject | undefined {
     const project = this.getZdsProject()
-    return project?.executingEditor.value === this.deps.kclManager &&
-      project.executingFileEntry.value.path === this.deps.kclManager.path
+    return project &&
+      this.editor &&
+      project.executingEditor.value === this.editor &&
+      project.executingFileEntry.value.path === this.editor.path
       ? project
       : undefined
   }
 
+  private shellContext(): QueuedProjectContext | undefined {
+    if (!('projectHost' in this.deps)) return
+    const host = this.deps.projectHost
+    const project = host.project()
+    const source = host.activeSource()
+    const model = host.activeEditor()
+    const file = source?.file ?? host.activeFile()
+    if (!project || !file || !host.identity()) return
+    const editor = model?.path === file.path ? model : undefined
+    return {
+      project,
+      file,
+      path: file.path,
+      code: source?.code ?? editor?.code,
+      editor,
+      fileNames: editor?.fileNames ?? {},
+    }
+  }
+
   private getProject(): Project {
     return (
-      this.getZdsProject()?.projectIORefSignal.value ?? this.projectReference
+      ('projectHost' in this.deps
+        ? this.deps.projectHost.project()
+        : this.getZdsProject()?.projectIORefSignal.value) ??
+      this.projectReference
     )
   }
 
-  private projectInputs(fallback?: QueuedProjectContext) {
+  private projectInputs(
+    fallback?: QueuedProjectContext
+  ): PromptProjectContext | undefined {
+    if ('projectHost' in this.deps) {
+      const shell = this.shellContext()
+      if (shell) return { ...shell, live: undefined, shell: true }
+      return
+    }
     const live = this.getReadyZdsProject()
-    if (live) return { ...projectContextFor(live, this.deps.kclManager), live }
+    if (live && this.editor)
+      return { ...projectContextFor(live, this.editor), live, shell: false }
     if (fallback && !this.getZdsProject())
-      return { ...fallback, live: undefined }
+      return { ...fallback, live: undefined, shell: false }
   }
 
   private collectFiles(
     { project, path, fileNames }: QueuedProjectContext,
     contents: string,
-    skipUnreadableFiles?: boolean
+    options: { kclOnly?: boolean; skipUnreadableFiles?: boolean } = {}
   ) {
     return collectProjectFiles({
       fileOperations: this.deps.fileOperations,
@@ -1053,7 +1146,7 @@ class SessionController implements ZookeeperSessionController {
       selectedFilePath: path,
       fileNames,
       projectContext: project,
-      ...(skipUnreadableFiles === false ? { skipUnreadableFiles: false } : {}),
+      ...options,
     })
   }
 
@@ -1063,8 +1156,8 @@ class SessionController implements ZookeeperSessionController {
   ): Promise<boolean> {
     let context = this.projectInputs(message.context)
     if (!context) return false
-    if (context.live) {
-      const exit = exitSketchBeforePrompt(context.editor, this.lifetime.signal)
+    if ((context.live || context.shell) && context.editor) {
+      const exit = context.editor.exitSketchBeforePrompt(this.lifetime.signal)
       if (exit) {
         await exit
         const current = this.projectInputs(message.context)
@@ -1113,7 +1206,7 @@ class SessionController implements ZookeeperSessionController {
   private async submitPrompt(
     message: QueuedPrompt,
     isCurrent: () => boolean,
-    context: QueuedProjectContext & { live?: ZDSProject }
+    context: PromptProjectContext
   ): Promise<boolean> {
     const {
       text: prompt,
@@ -1131,30 +1224,65 @@ class SessionController implements ZookeeperSessionController {
       code: capturedCode,
     } = context
     let editorCode = capturedCode ?? ''
-    const selections = zdsProject
-      ? (kclManager.modelingState?.context.selectionRanges ?? null)
-      : null
-    const isValidContext = () =>
-      (zdsProject &&
-        this.isProjectEpochCurrent(
-          zdsProject,
-          loaderFile.path,
-          editorPath,
-          editorCode
-        )) ||
-      (!this.getZdsProject() && message.context !== undefined)
+    const selections =
+      (zdsProject || context.shell) && kclManager
+        ? kclManager.currentSelections
+        : null
+    const isValidContext = () => {
+      if (context.shell) {
+        const current = this.shellContext()
+        return (
+          current?.path === editorPath &&
+          current.code === capturedCode &&
+          current.editor === kclManager
+        )
+      }
+      return (
+        (zdsProject &&
+          this.isProjectEpochCurrent(
+            zdsProject,
+            loaderFile.path,
+            editorPath,
+            editorCode
+          )) ||
+        (!this.getZdsProject() && message.context !== undefined)
+      )
+    }
+    const savedRevision = () =>
+      !('projectHost' in this.deps) &&
+      !migration &&
+      project.cloudProjectId &&
+      zdsProject &&
+      this.actor.getSnapshot().context.cloudProjectSave &&
+      projectBuffersAreSaved(zdsProject)
+        ? this.deps.session.storageFor(project.path).savedRevision?.()
+        : undefined
+    let revision = savedRevision()
     let projectFiles: Awaited<ReturnType<typeof collectProjectFiles>>
-    let wasmInstance: Awaited<ZookeeperSessionEditor['wasmInstancePromise']>
+    let resolveReferences: ResolveSelectionReferences | undefined
     try {
-      if (!zdsProject) {
+      if (!zdsProject && !context.shell) {
         editorCode = await readTextFile(this.deps.fileOperations, editorPath)
       }
       const promptInputs = await Promise.all([
-        this.collectFiles(context, editorCode, migration ? false : undefined),
-        kclManager.wasmInstancePromise,
+        this.collectFiles(context, editorCode, {
+          ...(migration && { skipUnreadableFiles: false }),
+          ...(revision && { kclOnly: true }),
+        }),
+        kclManager?.prepareSelectionReferences(),
       ])
       projectFiles = promptInputs[0]
-      wasmInstance = promptInputs[1]
+      if (revision) {
+        const activeBytes = await this.deps.fileOperations.readFile(editorPath)
+        if (
+          new TextDecoder().decode(activeBytes) !== editorCode ||
+          savedRevision() !== revision
+        ) {
+          revision = undefined
+          projectFiles = await this.collectFiles(context, editorCode)
+        }
+      }
+      resolveReferences = promptInputs[1]
     } catch (error: unknown) {
       if (!this.active || !isCurrent() || !isValidContext()) {
         return false
@@ -1171,16 +1299,18 @@ class SessionController implements ZookeeperSessionController {
       return false
     }
 
-    if (zdsProject) {
-      const exit = exitSketchBeforePrompt(kclManager, this.lifetime.signal)
+    if ((zdsProject || context.shell) && kclManager) {
+      const exit = kclManager.exitSketchBeforePrompt(this.lifetime.signal)
       if (exit) {
         await exit
+        const current = this.projectInputs(message.context)
         if (
           !this.active ||
           !isCurrent() ||
-          this.getReadyZdsProject() !== zdsProject ||
-          this.deps.kclManager !== kclManager ||
-          kclManager.path !== editorPath
+          !current ||
+          current.live !== zdsProject ||
+          current.editor !== kclManager ||
+          current.path !== editorPath
         )
           return false
         return this.process(message, isCurrent)
@@ -1202,17 +1332,21 @@ class SessionController implements ZookeeperSessionController {
       type: ZookeeperManagerTransitions.MessageSend,
       prompt,
       projectForPromptOutput: project,
+      savedCloudRevision: revision,
       applicationProjectDirectory: getParentAbsolutePath(project.path),
       fileSelectedDuringPrompting: {
         entry: loaderFile,
         content: editorCode,
       },
       projectFiles,
-      selections: this.getReadyZdsProject() === zdsProject ? selections : null,
-      artifactGraph: zdsProject ? kclManager.artifactGraph : new Map(),
-      kclManager,
-      engineCommandManager: kclManager.engineCommandManager,
-      wasmInstance,
+      artifactGraph:
+        (zdsProject || context.shell) && kclManager
+          ? kclManager.artifactGraph
+          : new Map(),
+      engineApiCallId: kclManager?.engineApiCallId,
+      ...(resolveReferences
+        ? { selections, resolveReferences }
+        : { selections: null }),
       mode,
       additionalFiles: attachments,
       ...(migration ? { migration } : {}),
@@ -1364,19 +1498,18 @@ class SessionController implements ZookeeperSessionController {
     )
       return
     this.thumbnailEditPending = false
-    if (!this.deps.renderBackgroundThumbnail) return
+    const deps = this.deps
+    if ('projectHost' in deps || !deps.renderBackgroundThumbnail) return
 
     this.thumbnailRender?.abort()
     const job = new AbortController()
     this.thumbnailRender = job
     const finish = beginProjectThumbnailGeneration(this.projectPath)
-    void this.deps
+    void deps
       .renderBackgroundThumbnail(this.projectPath, this.apiToken, job.signal)
       .then(async (bytes) => {
         if (!bytes || job.signal.aborted) return
-        await this.deps.session
-          .storageFor(this.projectPath)
-          .writeThumbnail(bytes)
+        await deps.session.storageFor(this.projectPath).writeThumbnail(bytes)
       })
       .catch((error: unknown) => {
         if (!job.signal.aborted)
@@ -1394,7 +1527,7 @@ class SessionController implements ZookeeperSessionController {
   /** Remove this path with registry/legacy after the Zookeeper tool rollout. */
   private handleLegacyContentUpdates(snapshot: ZookeeperSnapshot) {
     try {
-      this.legacyHistory.handleActorSnapshot(snapshot)
+      this.legacyHistory?.handleActorSnapshot(snapshot)
     } catch (error: unknown) {
       console.error('Failed to update Zookeeper history.', error)
     }
@@ -1419,27 +1552,42 @@ class SessionController implements ZookeeperSessionController {
 
     this.cloudToolCalls.add(change.callId)
     const generation = this.clearOperationGeneration
+    const opening = this.getZdsProject()
     const isCurrent = () =>
       this.active &&
       this.cloudRefreshQueue === refresh &&
       this.clearOperationGeneration === generation &&
-      this.getProject().cloudProjectId === change.projectId
-    const storage = this.deps.session.storageFor(project.path)
+      this.getProject().cloudProjectId === change.projectId &&
+      (!change.refreshLatest ||
+        (opening !== undefined &&
+          this.getZdsProject() === opening &&
+          projectBuffersAreSaved(opening)))
+    const deps = this.deps
     let filesRefreshed = false
     const refresh: Promise<void> = (this.cloudRefreshQueue ?? Promise.resolve())
       .catch(reportRejection)
       .then(async () => {
         if (!isCurrent()) return
-        await storage.refresh(isCurrent, change.revision)
+        if ('projectHost' in deps) {
+          await deps.refreshCloudStorage(isCurrent, change.revision)
+          if (isCurrent()) await deps.projectHost.reloadFiles(isCurrent)
+          return
+        }
+        // A later editor save may already have superseded the worker receipt.
+        const updated = await deps.session
+          .storageFor(this.projectPath)
+          .refresh(
+            isCurrent,
+            change.refreshLatest ? undefined : change.revision
+          )
+        if (updated && !updated.refreshed) return
         filesRefreshed = true
         if (!isCurrent()) return
         const project = this.getReadyZdsProject()
-        if (!project) return
+        if (!project || !this.editor) return
         await project.reloadFilesFromStorage(isCurrent)
         if (!isCurrent()) return
-        if (
-          !(await this.deps.fileOperations.exists(this.deps.kclManager.path))
-        ) {
+        if (!(await this.deps.fileOperations.exists(this.editor.path))) {
           const currentProject = this.getProject()
           if (!isCurrent()) return
           if (
@@ -1449,7 +1597,7 @@ class SessionController implements ZookeeperSessionController {
           )
             return
           if (!isCurrent()) return
-          await this.deps.session.openFile(currentProject.default_file, {
+          await deps.session.openFile(currentProject.default_file, {
             projectPath: currentProject.path,
           })
         }
@@ -1681,9 +1829,10 @@ class SessionController implements ZookeeperSessionController {
 
     const context = this.projectInputs(this.lastReadyProjectContext)
     if (!context) return
-    const exit = context.live
-      ? exitSketchBeforePrompt(context.editor, this.lifetime.signal)
-      : undefined
+    const exit =
+      context.live || context.shell
+        ? context.editor?.exitSketchBeforePrompt(this.lifetime.signal)
+        : undefined
     if (exit) {
       this.continueCheckInFlight = true
       const generation = ++this.continueCheckGeneration
@@ -1718,7 +1867,7 @@ class SessionController implements ZookeeperSessionController {
     const generation = ++this.continueCheckGeneration
     this.isResumingInterruptedTurnSignal.value = true
     const collect = () =>
-      zdsProject
+      zdsProject || context.shell
         ? this.collectFiles(context, context.code ?? '')
         : readTextFile(this.deps.fileOperations, path).then((code) =>
             this.collectFiles(context, code)
@@ -1744,9 +1893,10 @@ class SessionController implements ZookeeperSessionController {
           this.resumeInterruptedTurnPending = true
           return
         }
-        const exit = zdsProject
-          ? exitSketchBeforePrompt(editor, this.lifetime.signal)
-          : undefined
+        const exit =
+          zdsProject || context.shell
+            ? editor?.exitSketchBeforePrompt(this.lifetime.signal)
+            : undefined
         if (exit) {
           this.resumeInterruptedTurnPending = true
           return exit
@@ -1759,9 +1909,8 @@ class SessionController implements ZookeeperSessionController {
             ? `cloud:${project.cloudProjectId}`
             : `local:${project.projectId ?? project.path}`,
           projectFiles,
-          engineApiCallId: zdsProject
-            ? editor.engineCommandManager.apiCallId
-            : undefined,
+          engineApiCallId:
+            zdsProject || context.shell ? editor?.engineApiCallId : undefined,
           activeFile: activeFileRelativeToProject({
             currentFileEntry: file,
             applicationProjectDirectory: getParentAbsolutePath(project.path),
@@ -1815,8 +1964,8 @@ class SessionController implements ZookeeperSessionController {
   ) {
     return (
       this.getReadyZdsProject() === project &&
-      this.deps.kclManager.path === editorPath &&
-      this.deps.kclManager.code === editorCode &&
+      this.editor?.path === editorPath &&
+      this.editor.code === editorCode &&
       project.executingFileEntry.value.path === filePath
     )
   }
@@ -1840,8 +1989,7 @@ class SessionController implements ZookeeperSessionController {
         : queue.findIndex((message) => message.id === this.steeredId)
     const nextIndex = steeredIndex === -1 ? 0 : steeredIndex
     const next = queue[nextIndex]
-    if (!this.getReadyZdsProject() && (this.getZdsProject() || !next.context))
-      return
+    if (!this.projectInputs(next.context)) return
     const submission = {
       messageId: next.id,
     }

@@ -1,4 +1,5 @@
-import { computed, effect, signal } from '@preact/signals-core'
+import { modelingPaneTarget } from '@src/lib/kcl/registry/modelingPaneTarget'
+import { computed, signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
 import { DisabledControlTooltip } from '@src/components/DisabledControlTooltip'
 import { ActionButton } from '@src/components/ActionButton'
@@ -32,20 +33,20 @@ import {
 import { observations as settings } from '@src/registry/contracts/settings'
 import { contribute, factory } from 'plankton'
 
+type ExportView = Pick<ModelingBehaviorHost, 'presentation'>
+
 /** Export and Make resolve the chosen or focused view when the command is selected. */
 export const modelingViewActions = factory({
   key: 'kcl-modeling-view-actions',
   dependencies: {
     settings,
+    paneTarget: modelingPaneTarget,
     contextual: observeService(contextualCommandsService),
     editors: observeService(editorsService),
     commands: observeService(commandSystemService),
   },
-  create: ({ settings, contextual, editors, commands }) => {
-    const mounted = signal(new Map<EditorViewInstance, ModelingBehaviorHost>())
-    // Header menus move DOM focus outside the viewport. Keep the last Modeling
-    // view for project-menu actions without keeping its keyboard shortcuts active.
-    let lastActiveView: EditorViewInstance | undefined
+  create: ({ settings, paneTarget, contextual, editors, commands }) => {
+    const mounted = signal(new Map<EditorViewInstance, ExportView>())
     function modelTarget(view: EditorViewInstance) {
       return mounted.value.get(view)?.presentation.value?.modelExportActions
     }
@@ -124,12 +125,7 @@ export const modelingViewActions = factory({
           if (!reasonFor(view)) return modelTarget(view)?.prepare(action)
         }
         const eligible = views.filter((view) => !reasonFor(view))
-        const target =
-          lastActiveView && eligible.includes(lastActiveView)
-            ? lastActiveView
-            : eligible.length === 1
-              ? eligible[0]
-              : undefined
+        const target = paneTarget.preferred(eligible)
         if (!eligible.length) return
         if (target) {
           const command = commandFor(target)
@@ -210,19 +206,14 @@ export const modelingViewActions = factory({
       )
     }
     return {
-      start: () =>
-        effect(() => {
-          const view = contextual.current.value?.active.value?.view
-          if (view && mounted.value.has(view)) lastActiveView = view
-        }),
       exports: {
-        attach(view: EditorViewInstance, behavior: ModelingBehaviorHost) {
+        attach(view: EditorViewInstance, behavior: ExportView) {
           mounted.value = new Map(mounted.peek()).set(view, behavior)
           return () => {
             if (mounted.peek().get(view) !== behavior) return
             const remaining = new Map(mounted.peek())
             remaining.delete(view)
-            if (lastActiveView === view) lastActiveView = undefined
+            paneTarget.forget(view)
             mounted.value = remaining
           }
         },

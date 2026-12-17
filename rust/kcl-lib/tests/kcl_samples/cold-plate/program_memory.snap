@@ -269,10 +269,10 @@ description: Variables in memory after executing cold-plate.kcl
                   1.71875
                 ],
                 "from": [
-                  2.6875000000000093,
-                  1.2500781253448379
+                  2.6874999999999996,
+                  1.2500097656640994
                 ],
-                "radius": 0.56330238424205,
+                "radius": 0.5633592612936041,
                 "tag": {
                   "commentStart": 15877,
                   "end": 15881,
@@ -282,8 +282,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "arc1"
                 },
                 "to": [
-                  3.3124999999999907,
-                  1.2500781253448379
+                  3.3125000000000004,
+                  1.2500097656640994
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -294,8 +294,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  3.3124999999999907,
-                  1.2500781253448379
+                  3.3125000000000004,
+                  1.2500097656640994
                 ],
                 "tag": {
                   "commentStart": 15988,
@@ -306,8 +306,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "line2"
                 },
                 "to": [
-                  3.3124999999999907,
-                  0.6250781253448379
+                  3.3125000000000004,
+                  0.6250097656640994
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -319,14 +319,14 @@ description: Variables in memory after executing cold-plate.kcl
                 },
                 "ccw": true,
                 "center": [
-                  3.000000000000006,
+                  3.0,
                   0.625
                 ],
                 "from": [
-                  3.3124999999999907,
-                  0.6250781253448379
+                  3.3125000000000004,
+                  0.6250097656640994
                 ],
-                "radius": 0.31250000976569553,
+                "radius": 0.31250000015258955,
                 "tag": {
                   "commentStart": 16069,
                   "end": 16073,
@@ -336,8 +336,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "arc3"
                 },
                 "to": [
-                  2.6875000000000218,
-                  0.6250781253448378
+                  2.6874999999999996,
+                  0.6250097656640994
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -348,8 +348,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  2.6875000000000218,
-                  0.6250781253448378
+                  2.6874999999999996,
+                  0.6250097656640994
                 ],
                 "tag": {
                   "commentStart": 16180,
@@ -360,8 +360,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "line4"
                 },
                 "to": [
-                  2.6875000000000093,
-                  1.2500781253448379
+                  2.6874999999999996,
+                  1.2500097656640994
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -400,12 +400,12 @@ description: Variables in memory after executing cold-plate.kcl
             },
             "start": {
               "from": [
-                2.6875000000000093,
-                1.2500781253448379
+                2.6874999999999996,
+                1.2500097656640994
               ],
               "to": [
-                2.6875000000000093,
-                1.2500781253448379
+                2.6874999999999996,
+                1.2500097656640994
               ],
               "units": "in",
               "tag": null,
@@ -525,10 +525,10 @@ description: Variables in memory after executing cold-plate.kcl
                   1.71875
                 ],
                 "from": [
-                  2.6875000000000093,
-                  1.2500781253448379
+                  2.6874999999999996,
+                  1.2500097656640994
                 ],
-                "radius": 0.56330238424205,
+                "radius": 0.5633592612936041,
                 "tag": {
                   "commentStart": 15877,
                   "end": 15881,
@@ -538,8 +538,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "arc1"
                 },
                 "to": [
-                  3.3124999999999907,
-                  1.2500781253448379
+                  3.3125000000000004,
+                  1.2500097656640994
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -550,8 +550,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  3.3124999999999907,
-                  1.2500781253448379
+                  3.3125000000000004,
+                  1.2500097656640994
                 ],
                 "tag": {
                   "commentStart": 15988,
@@ -562,8 +562,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "line2"
                 },
                 "to": [
-                  3.3124999999999907,
-                  0.6250781253448379
+                  3.3125000000000004,
+                  0.6250097656640994
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -575,14 +575,14 @@ description: Variables in memory after executing cold-plate.kcl
                 },
                 "ccw": true,
                 "center": [
-                  3.000000000000006,
+                  3.0,
                   0.625
                 ],
                 "from": [
-                  3.3124999999999907,
-                  0.6250781253448379
+                  3.3125000000000004,
+                  0.6250097656640994
                 ],
-                "radius": 0.31250000976569553,
+                "radius": 0.31250000015258955,
                 "tag": {
                   "commentStart": 16069,
                   "end": 16073,
@@ -592,8 +592,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "arc3"
                 },
                 "to": [
-                  2.6875000000000218,
-                  0.6250781253448378
+                  2.6874999999999996,
+                  0.6250097656640994
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -604,8 +604,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  2.6875000000000218,
-                  0.6250781253448378
+                  2.6874999999999996,
+                  0.6250097656640994
                 ],
                 "tag": {
                   "commentStart": 16180,
@@ -616,8 +616,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "line4"
                 },
                 "to": [
-                  2.6875000000000093,
-                  1.2500781253448379
+                  2.6874999999999996,
+                  1.2500097656640994
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -656,12 +656,12 @@ description: Variables in memory after executing cold-plate.kcl
             },
             "start": {
               "from": [
-                2.6875000000000093,
-                1.2500781253448379
+                2.6874999999999996,
+                1.2500097656640994
               ],
               "to": [
-                2.6875000000000093,
-                1.2500781253448379
+                2.6874999999999996,
+                1.2500097656640994
               ],
               "units": "in",
               "tag": null,
@@ -781,10 +781,10 @@ description: Variables in memory after executing cold-plate.kcl
                   1.71875
                 ],
                 "from": [
-                  2.6875000000000093,
-                  1.2500781253448379
+                  2.6874999999999996,
+                  1.2500097656640994
                 ],
-                "radius": 0.56330238424205,
+                "radius": 0.5633592612936041,
                 "tag": {
                   "commentStart": 15877,
                   "end": 15881,
@@ -794,8 +794,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "arc1"
                 },
                 "to": [
-                  3.3124999999999907,
-                  1.2500781253448379
+                  3.3125000000000004,
+                  1.2500097656640994
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -806,8 +806,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  3.3124999999999907,
-                  1.2500781253448379
+                  3.3125000000000004,
+                  1.2500097656640994
                 ],
                 "tag": {
                   "commentStart": 15988,
@@ -818,8 +818,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "line2"
                 },
                 "to": [
-                  3.3124999999999907,
-                  0.6250781253448379
+                  3.3125000000000004,
+                  0.6250097656640994
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -831,14 +831,14 @@ description: Variables in memory after executing cold-plate.kcl
                 },
                 "ccw": true,
                 "center": [
-                  3.000000000000006,
+                  3.0,
                   0.625
                 ],
                 "from": [
-                  3.3124999999999907,
-                  0.6250781253448379
+                  3.3125000000000004,
+                  0.6250097656640994
                 ],
-                "radius": 0.31250000976569553,
+                "radius": 0.31250000015258955,
                 "tag": {
                   "commentStart": 16069,
                   "end": 16073,
@@ -848,8 +848,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "arc3"
                 },
                 "to": [
-                  2.6875000000000218,
-                  0.6250781253448378
+                  2.6874999999999996,
+                  0.6250097656640994
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -860,8 +860,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  2.6875000000000218,
-                  0.6250781253448378
+                  2.6874999999999996,
+                  0.6250097656640994
                 ],
                 "tag": {
                   "commentStart": 16180,
@@ -872,8 +872,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "line4"
                 },
                 "to": [
-                  2.6875000000000093,
-                  1.2500781253448379
+                  2.6874999999999996,
+                  1.2500097656640994
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -912,12 +912,12 @@ description: Variables in memory after executing cold-plate.kcl
             },
             "start": {
               "from": [
-                2.6875000000000093,
-                1.2500781253448379
+                2.6874999999999996,
+                1.2500097656640994
               ],
               "to": [
-                2.6875000000000093,
-                1.2500781253448379
+                2.6874999999999996,
+                1.2500097656640994
               ],
               "units": "in",
               "tag": null,
@@ -1037,10 +1037,10 @@ description: Variables in memory after executing cold-plate.kcl
                   1.71875
                 ],
                 "from": [
-                  2.6875000000000093,
-                  1.2500781253448379
+                  2.6874999999999996,
+                  1.2500097656640994
                 ],
-                "radius": 0.56330238424205,
+                "radius": 0.5633592612936041,
                 "tag": {
                   "commentStart": 15877,
                   "end": 15881,
@@ -1050,8 +1050,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "arc1"
                 },
                 "to": [
-                  3.3124999999999907,
-                  1.2500781253448379
+                  3.3125000000000004,
+                  1.2500097656640994
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -1062,8 +1062,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  3.3124999999999907,
-                  1.2500781253448379
+                  3.3125000000000004,
+                  1.2500097656640994
                 ],
                 "tag": {
                   "commentStart": 15988,
@@ -1074,8 +1074,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "line2"
                 },
                 "to": [
-                  3.3124999999999907,
-                  0.6250781253448379
+                  3.3125000000000004,
+                  0.6250097656640994
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -1087,14 +1087,14 @@ description: Variables in memory after executing cold-plate.kcl
                 },
                 "ccw": true,
                 "center": [
-                  3.000000000000006,
+                  3.0,
                   0.625
                 ],
                 "from": [
-                  3.3124999999999907,
-                  0.6250781253448379
+                  3.3125000000000004,
+                  0.6250097656640994
                 ],
-                "radius": 0.31250000976569553,
+                "radius": 0.31250000015258955,
                 "tag": {
                   "commentStart": 16069,
                   "end": 16073,
@@ -1104,8 +1104,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "arc3"
                 },
                 "to": [
-                  2.6875000000000218,
-                  0.6250781253448378
+                  2.6874999999999996,
+                  0.6250097656640994
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -1116,8 +1116,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  2.6875000000000218,
-                  0.6250781253448378
+                  2.6874999999999996,
+                  0.6250097656640994
                 ],
                 "tag": {
                   "commentStart": 16180,
@@ -1128,8 +1128,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "line4"
                 },
                 "to": [
-                  2.6875000000000093,
-                  1.2500781253448379
+                  2.6874999999999996,
+                  1.2500097656640994
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -1168,12 +1168,12 @@ description: Variables in memory after executing cold-plate.kcl
             },
             "start": {
               "from": [
-                2.6875000000000093,
-                1.2500781253448379
+                2.6874999999999996,
+                1.2500097656640994
               ],
               "to": [
-                2.6875000000000093,
-                1.2500781253448379
+                2.6874999999999996,
+                1.2500097656640994
               ],
               "units": "in",
               "tag": null,
@@ -1295,10 +1295,10 @@ description: Variables in memory after executing cold-plate.kcl
               1.71875
             ],
             "from": [
-              2.6875000000000093,
-              1.2500781253448379
+              2.6874999999999996,
+              1.2500097656640994
             ],
-            "radius": 0.56330238424205,
+            "radius": 0.5633592612936041,
             "tag": {
               "commentStart": 15877,
               "end": 15881,
@@ -1308,8 +1308,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "arc1"
             },
             "to": [
-              3.3124999999999907,
-              1.2500781253448379
+              3.3125000000000004,
+              1.2500097656640994
             ],
             "type": "Arc",
             "units": "in"
@@ -1320,8 +1320,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              3.3124999999999907,
-              1.2500781253448379
+              3.3125000000000004,
+              1.2500097656640994
             ],
             "tag": {
               "commentStart": 15988,
@@ -1332,8 +1332,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line2"
             },
             "to": [
-              3.3124999999999907,
-              0.6250781253448379
+              3.3125000000000004,
+              0.6250097656640994
             ],
             "type": "ToPoint",
             "units": "in"
@@ -1345,14 +1345,14 @@ description: Variables in memory after executing cold-plate.kcl
             },
             "ccw": true,
             "center": [
-              3.000000000000006,
+              3.0,
               0.625
             ],
             "from": [
-              3.3124999999999907,
-              0.6250781253448379
+              3.3125000000000004,
+              0.6250097656640994
             ],
-            "radius": 0.31250000976569553,
+            "radius": 0.31250000015258955,
             "tag": {
               "commentStart": 16069,
               "end": 16073,
@@ -1362,8 +1362,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "arc3"
             },
             "to": [
-              2.6875000000000218,
-              0.6250781253448378
+              2.6874999999999996,
+              0.6250097656640994
             ],
             "type": "Arc",
             "units": "in"
@@ -1374,8 +1374,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              2.6875000000000218,
-              0.6250781253448378
+              2.6874999999999996,
+              0.6250097656640994
             ],
             "tag": {
               "commentStart": 16180,
@@ -1386,8 +1386,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line4"
             },
             "to": [
-              2.6875000000000093,
-              1.2500781253448379
+              2.6874999999999996,
+              1.2500097656640994
             ],
             "type": "ToPoint",
             "units": "in"
@@ -1426,12 +1426,12 @@ description: Variables in memory after executing cold-plate.kcl
         },
         "start": {
           "from": [
-            2.6875000000000093,
-            1.2500781253448379
+            2.6874999999999996,
+            1.2500097656640994
           ],
           "to": [
-            2.6875000000000093,
-            1.2500781253448379
+            2.6874999999999996,
+            1.2500097656640994
           ],
           "units": "in",
           "tag": null,
@@ -1554,10 +1554,10 @@ description: Variables in memory after executing cold-plate.kcl
                   1.71875
                 ],
                 "from": [
-                  2.6875000000000093,
-                  1.2500781253448379
+                  2.6874999999999996,
+                  1.2500097656640994
                 ],
-                "radius": 0.56330238424205,
+                "radius": 0.5633592612936041,
                 "tag": {
                   "commentStart": 15877,
                   "end": 15881,
@@ -1567,8 +1567,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "arc1"
                 },
                 "to": [
-                  3.3124999999999907,
-                  1.2500781253448379
+                  3.3125000000000004,
+                  1.2500097656640994
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -1579,8 +1579,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  3.3124999999999907,
-                  1.2500781253448379
+                  3.3125000000000004,
+                  1.2500097656640994
                 ],
                 "tag": {
                   "commentStart": 15988,
@@ -1591,8 +1591,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "line2"
                 },
                 "to": [
-                  3.3124999999999907,
-                  0.6250781253448379
+                  3.3125000000000004,
+                  0.6250097656640994
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -1604,14 +1604,14 @@ description: Variables in memory after executing cold-plate.kcl
                 },
                 "ccw": true,
                 "center": [
-                  3.000000000000006,
+                  3.0,
                   0.625
                 ],
                 "from": [
-                  3.3124999999999907,
-                  0.6250781253448379
+                  3.3125000000000004,
+                  0.6250097656640994
                 ],
-                "radius": 0.31250000976569553,
+                "radius": 0.31250000015258955,
                 "tag": {
                   "commentStart": 16069,
                   "end": 16073,
@@ -1621,8 +1621,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "arc3"
                 },
                 "to": [
-                  2.6875000000000218,
-                  0.6250781253448378
+                  2.6874999999999996,
+                  0.6250097656640994
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -1633,8 +1633,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  2.6875000000000218,
-                  0.6250781253448378
+                  2.6874999999999996,
+                  0.6250097656640994
                 ],
                 "tag": {
                   "commentStart": 16180,
@@ -1645,8 +1645,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "line4"
                 },
                 "to": [
-                  2.6875000000000093,
-                  1.2500781253448379
+                  2.6874999999999996,
+                  1.2500097656640994
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -1685,12 +1685,12 @@ description: Variables in memory after executing cold-plate.kcl
             },
             "start": {
               "from": [
-                2.6875000000000093,
-                1.2500781253448379
+                2.6874999999999996,
+                1.2500097656640994
               ],
               "to": [
-                2.6875000000000093,
-                1.2500781253448379
+                2.6874999999999996,
+                1.2500097656640994
               ],
               "units": "in",
               "tag": null,
@@ -1810,10 +1810,10 @@ description: Variables in memory after executing cold-plate.kcl
                   1.71875
                 ],
                 "from": [
-                  2.6875000000000093,
-                  1.2500781253448379
+                  2.6874999999999996,
+                  1.2500097656640994
                 ],
-                "radius": 0.56330238424205,
+                "radius": 0.5633592612936041,
                 "tag": {
                   "commentStart": 15877,
                   "end": 15881,
@@ -1823,8 +1823,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "arc1"
                 },
                 "to": [
-                  3.3124999999999907,
-                  1.2500781253448379
+                  3.3125000000000004,
+                  1.2500097656640994
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -1835,8 +1835,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  3.3124999999999907,
-                  1.2500781253448379
+                  3.3125000000000004,
+                  1.2500097656640994
                 ],
                 "tag": {
                   "commentStart": 15988,
@@ -1847,8 +1847,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "line2"
                 },
                 "to": [
-                  3.3124999999999907,
-                  0.6250781253448379
+                  3.3125000000000004,
+                  0.6250097656640994
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -1860,14 +1860,14 @@ description: Variables in memory after executing cold-plate.kcl
                 },
                 "ccw": true,
                 "center": [
-                  3.000000000000006,
+                  3.0,
                   0.625
                 ],
                 "from": [
-                  3.3124999999999907,
-                  0.6250781253448379
+                  3.3125000000000004,
+                  0.6250097656640994
                 ],
-                "radius": 0.31250000976569553,
+                "radius": 0.31250000015258955,
                 "tag": {
                   "commentStart": 16069,
                   "end": 16073,
@@ -1877,8 +1877,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "arc3"
                 },
                 "to": [
-                  2.6875000000000218,
-                  0.6250781253448378
+                  2.6874999999999996,
+                  0.6250097656640994
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -1889,8 +1889,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  2.6875000000000218,
-                  0.6250781253448378
+                  2.6874999999999996,
+                  0.6250097656640994
                 ],
                 "tag": {
                   "commentStart": 16180,
@@ -1901,8 +1901,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "line4"
                 },
                 "to": [
-                  2.6875000000000093,
-                  1.2500781253448379
+                  2.6874999999999996,
+                  1.2500097656640994
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -1941,12 +1941,12 @@ description: Variables in memory after executing cold-plate.kcl
             },
             "start": {
               "from": [
-                2.6875000000000093,
-                1.2500781253448379
+                2.6874999999999996,
+                1.2500097656640994
               ],
               "to": [
-                2.6875000000000093,
-                1.2500781253448379
+                2.6874999999999996,
+                1.2500097656640994
               ],
               "units": "in",
               "tag": null,
@@ -2066,10 +2066,10 @@ description: Variables in memory after executing cold-plate.kcl
                   1.71875
                 ],
                 "from": [
-                  2.6875000000000093,
-                  1.2500781253448379
+                  2.6874999999999996,
+                  1.2500097656640994
                 ],
-                "radius": 0.56330238424205,
+                "radius": 0.5633592612936041,
                 "tag": {
                   "commentStart": 15877,
                   "end": 15881,
@@ -2079,8 +2079,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "arc1"
                 },
                 "to": [
-                  3.3124999999999907,
-                  1.2500781253448379
+                  3.3125000000000004,
+                  1.2500097656640994
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -2091,8 +2091,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  3.3124999999999907,
-                  1.2500781253448379
+                  3.3125000000000004,
+                  1.2500097656640994
                 ],
                 "tag": {
                   "commentStart": 15988,
@@ -2103,8 +2103,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "line2"
                 },
                 "to": [
-                  3.3124999999999907,
-                  0.6250781253448379
+                  3.3125000000000004,
+                  0.6250097656640994
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -2116,14 +2116,14 @@ description: Variables in memory after executing cold-plate.kcl
                 },
                 "ccw": true,
                 "center": [
-                  3.000000000000006,
+                  3.0,
                   0.625
                 ],
                 "from": [
-                  3.3124999999999907,
-                  0.6250781253448379
+                  3.3125000000000004,
+                  0.6250097656640994
                 ],
-                "radius": 0.31250000976569553,
+                "radius": 0.31250000015258955,
                 "tag": {
                   "commentStart": 16069,
                   "end": 16073,
@@ -2133,8 +2133,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "arc3"
                 },
                 "to": [
-                  2.6875000000000218,
-                  0.6250781253448378
+                  2.6874999999999996,
+                  0.6250097656640994
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -2145,8 +2145,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  2.6875000000000218,
-                  0.6250781253448378
+                  2.6874999999999996,
+                  0.6250097656640994
                 ],
                 "tag": {
                   "commentStart": 16180,
@@ -2157,8 +2157,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "line4"
                 },
                 "to": [
-                  2.6875000000000093,
-                  1.2500781253448379
+                  2.6874999999999996,
+                  1.2500097656640994
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -2197,12 +2197,12 @@ description: Variables in memory after executing cold-plate.kcl
             },
             "start": {
               "from": [
-                2.6875000000000093,
-                1.2500781253448379
+                2.6874999999999996,
+                1.2500097656640994
               ],
               "to": [
-                2.6875000000000093,
-                1.2500781253448379
+                2.6874999999999996,
+                1.2500097656640994
               ],
               "units": "in",
               "tag": null,
@@ -2322,10 +2322,10 @@ description: Variables in memory after executing cold-plate.kcl
                   1.71875
                 ],
                 "from": [
-                  2.6875000000000093,
-                  1.2500781253448379
+                  2.6874999999999996,
+                  1.2500097656640994
                 ],
-                "radius": 0.56330238424205,
+                "radius": 0.5633592612936041,
                 "tag": {
                   "commentStart": 15877,
                   "end": 15881,
@@ -2335,8 +2335,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "arc1"
                 },
                 "to": [
-                  3.3124999999999907,
-                  1.2500781253448379
+                  3.3125000000000004,
+                  1.2500097656640994
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -2347,8 +2347,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  3.3124999999999907,
-                  1.2500781253448379
+                  3.3125000000000004,
+                  1.2500097656640994
                 ],
                 "tag": {
                   "commentStart": 15988,
@@ -2359,8 +2359,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "line2"
                 },
                 "to": [
-                  3.3124999999999907,
-                  0.6250781253448379
+                  3.3125000000000004,
+                  0.6250097656640994
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -2372,14 +2372,14 @@ description: Variables in memory after executing cold-plate.kcl
                 },
                 "ccw": true,
                 "center": [
-                  3.000000000000006,
+                  3.0,
                   0.625
                 ],
                 "from": [
-                  3.3124999999999907,
-                  0.6250781253448379
+                  3.3125000000000004,
+                  0.6250097656640994
                 ],
-                "radius": 0.31250000976569553,
+                "radius": 0.31250000015258955,
                 "tag": {
                   "commentStart": 16069,
                   "end": 16073,
@@ -2389,8 +2389,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "arc3"
                 },
                 "to": [
-                  2.6875000000000218,
-                  0.6250781253448378
+                  2.6874999999999996,
+                  0.6250097656640994
                 ],
                 "type": "Arc",
                 "units": "in"
@@ -2401,8 +2401,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "sourceRange": []
                 },
                 "from": [
-                  2.6875000000000218,
-                  0.6250781253448378
+                  2.6874999999999996,
+                  0.6250097656640994
                 ],
                 "tag": {
                   "commentStart": 16180,
@@ -2413,8 +2413,8 @@ description: Variables in memory after executing cold-plate.kcl
                   "value": "line4"
                 },
                 "to": [
-                  2.6875000000000093,
-                  1.2500781253448379
+                  2.6874999999999996,
+                  1.2500097656640994
                 ],
                 "type": "ToPoint",
                 "units": "in"
@@ -2453,12 +2453,12 @@ description: Variables in memory after executing cold-plate.kcl
             },
             "start": {
               "from": [
-                2.6875000000000093,
-                1.2500781253448379
+                2.6874999999999996,
+                1.2500097656640994
               ],
               "to": [
-                2.6875000000000093,
-                1.2500781253448379
+                2.6874999999999996,
+                1.2500097656640994
               ],
               "units": "in",
               "tag": null,
@@ -2513,7 +2513,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 2.6875000000000093,
+                        "n": 2.6874999999999996,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2523,7 +2523,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500781253448379,
+                        "n": 1.2500097656640994,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2535,7 +2535,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 3.3124999999999907,
+                        "n": 3.3125000000000004,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2545,7 +2545,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500781253448379,
+                        "n": 1.2500097656640994,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2677,7 +2677,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 3.3124999999999845,
+                        "n": 3.3125000000000004,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2687,7 +2687,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250781253448379,
+                        "n": 0.6250097656640994,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2699,7 +2699,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 2.6875000000000155,
+                        "n": 2.6874999999999996,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2709,7 +2709,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250781253448379,
+                        "n": 0.6250097656640994,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2841,7 +2841,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -0.00000000000000000002389312529640224,
+                        "n": 0.000000000000000000001247404979586432,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2851,7 +2851,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.000000000000000006240380445503733,
+                        "n": -0.000000000000000000018626706320576568,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2970,7 +2970,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 3.3124999999999907,
+                        "n": 3.3125000000000004,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2980,7 +2980,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500781253448379,
+                        "n": 1.2500097656640994,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -2992,7 +2992,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 3.3124999999999907,
+                        "n": 3.3125000000000004,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3002,7 +3002,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250781253448379,
+                        "n": 0.6250097656640994,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3098,7 +3098,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 2.6875000000000093,
+                        "n": 2.6874999999999996,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3108,7 +3108,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250781253448379,
+                        "n": 0.6250097656640994,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3120,7 +3120,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 2.6875000000000093,
+                        "n": 2.6874999999999996,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3130,7 +3130,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500781253448379,
+                        "n": 1.2500097656640994,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3234,10 +3234,10 @@ description: Variables in memory after executing cold-plate.kcl
                     1.71875
                   ],
                   "from": [
-                    2.6875000000000093,
-                    1.2500781253448379
+                    2.6874999999999996,
+                    1.2500097656640994
                   ],
-                  "radius": 0.56330238424205,
+                  "radius": 0.5633592612936041,
                   "tag": {
                     "commentStart": 15877,
                     "end": 15881,
@@ -3247,8 +3247,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "arc1"
                   },
                   "to": [
-                    3.3124999999999907,
-                    1.2500781253448379
+                    3.3125000000000004,
+                    1.2500097656640994
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -3259,8 +3259,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    3.3124999999999907,
-                    1.2500781253448379
+                    3.3125000000000004,
+                    1.2500097656640994
                   ],
                   "tag": {
                     "commentStart": 15988,
@@ -3271,8 +3271,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line2"
                   },
                   "to": [
-                    3.3124999999999907,
-                    0.6250781253448379
+                    3.3125000000000004,
+                    0.6250097656640994
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -3284,14 +3284,14 @@ description: Variables in memory after executing cold-plate.kcl
                   },
                   "ccw": true,
                   "center": [
-                    3.000000000000006,
+                    3.0,
                     0.625
                   ],
                   "from": [
-                    3.3124999999999907,
-                    0.6250781253448379
+                    3.3125000000000004,
+                    0.6250097656640994
                   ],
-                  "radius": 0.31250000976569553,
+                  "radius": 0.31250000015258955,
                   "tag": {
                     "commentStart": 16069,
                     "end": 16073,
@@ -3301,8 +3301,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "arc3"
                   },
                   "to": [
-                    2.6875000000000218,
-                    0.6250781253448378
+                    2.6874999999999996,
+                    0.6250097656640994
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -3313,8 +3313,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    2.6875000000000218,
-                    0.6250781253448378
+                    2.6874999999999996,
+                    0.6250097656640994
                   ],
                   "tag": {
                     "commentStart": 16180,
@@ -3325,8 +3325,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line4"
                   },
                   "to": [
-                    2.6875000000000093,
-                    1.2500781253448379
+                    2.6874999999999996,
+                    1.2500097656640994
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -3365,12 +3365,12 @@ description: Variables in memory after executing cold-plate.kcl
               },
               "start": {
                 "from": [
-                  2.6875000000000093,
-                  1.2500781253448379
+                  2.6874999999999996,
+                  1.2500097656640994
                 ],
                 "to": [
-                  2.6875000000000093,
-                  1.2500781253448379
+                  2.6874999999999996,
+                  1.2500097656640994
                 ],
                 "units": "in",
                 "tag": null,
@@ -3418,7 +3418,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.000000000000000000024312080947383117,
+                        "n": -0.0000000000000000000008301181883197269,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3428,7 +3428,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.0000000000000000000000000000000000000000000000000000000000006052854703857126,
+                        "n": 0.00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000005450188595210433,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -3555,10 +3555,10 @@ description: Variables in memory after executing cold-plate.kcl
             1.71875
           ],
           "from": [
-            2.6875000000000093,
-            1.2500781253448379
+            2.6874999999999996,
+            1.2500097656640994
           ],
-          "radius": 0.56330238424205,
+          "radius": 0.5633592612936041,
           "tag": {
             "commentStart": 15877,
             "end": 15881,
@@ -3568,8 +3568,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "arc1"
           },
           "to": [
-            3.3124999999999907,
-            1.2500781253448379
+            3.3125000000000004,
+            1.2500097656640994
           ],
           "type": "Arc",
           "units": "in"
@@ -3580,8 +3580,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            3.3124999999999907,
-            1.2500781253448379
+            3.3125000000000004,
+            1.2500097656640994
           ],
           "tag": {
             "commentStart": 15988,
@@ -3592,8 +3592,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line2"
           },
           "to": [
-            3.3124999999999907,
-            0.6250781253448379
+            3.3125000000000004,
+            0.6250097656640994
           ],
           "type": "ToPoint",
           "units": "in"
@@ -3605,14 +3605,14 @@ description: Variables in memory after executing cold-plate.kcl
           },
           "ccw": true,
           "center": [
-            3.000000000000006,
+            3.0,
             0.625
           ],
           "from": [
-            3.3124999999999907,
-            0.6250781253448379
+            3.3125000000000004,
+            0.6250097656640994
           ],
-          "radius": 0.31250000976569553,
+          "radius": 0.31250000015258955,
           "tag": {
             "commentStart": 16069,
             "end": 16073,
@@ -3622,8 +3622,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "arc3"
           },
           "to": [
-            2.6875000000000218,
-            0.6250781253448378
+            2.6874999999999996,
+            0.6250097656640994
           ],
           "type": "Arc",
           "units": "in"
@@ -3634,8 +3634,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            2.6875000000000218,
-            0.6250781253448378
+            2.6874999999999996,
+            0.6250097656640994
           ],
           "tag": {
             "commentStart": 16180,
@@ -3646,8 +3646,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line4"
           },
           "to": [
-            2.6875000000000093,
-            1.2500781253448379
+            2.6874999999999996,
+            1.2500097656640994
           ],
           "type": "ToPoint",
           "units": "in"
@@ -3686,12 +3686,12 @@ description: Variables in memory after executing cold-plate.kcl
       },
       "start": {
         "from": [
-          2.6875000000000093,
-          1.2500781253448379
+          2.6874999999999996,
+          1.2500097656640994
         ],
         "to": [
-          2.6875000000000093,
-          1.2500781253448379
+          2.6874999999999996,
+          1.2500097656640994
         ],
         "units": "in",
         "tag": null,
@@ -4150,7 +4150,7 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              0.000000000000000000018274912584780813,
+              -0.000000000000000000002529867718180575,
               1.25
             ],
             "tag": {
@@ -4199,14 +4199,14 @@ description: Variables in memory after executing cold-plate.kcl
             },
             "ccw": true,
             "center": [
-              0.9999999999999973,
-              0.6250781193968374
+              1.0,
+              0.625009764923969
             ],
             "from": [
               0.6875,
               0.625
             ],
-            "radius": 0.31250000976422143,
+            "radius": 0.31250000015256596,
             "tag": {
               "commentStart": 4710,
               "end": 4714,
@@ -4216,8 +4216,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "arc3"
             },
             "to": [
-              1.312500007323362,
-              0.6250390612906845
+              1.3125000001144276,
+              0.6250048826589029
             ],
             "type": "Arc",
             "units": "in"
@@ -4228,8 +4228,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              1.312500000000001,
-              0.6250390612915998
+              1.3125000001144276,
+              0.6250048826589029
             ],
             "tag": {
               "commentStart": 4821,
@@ -4240,8 +4240,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line4"
             },
             "to": [
-              1.312500000000001,
-              1.2500390612915997
+              1.3125,
+              1.2500048826589047
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4252,8 +4252,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              1.312500000000001,
-              1.2500390612915997
+              1.3125,
+              1.2500048826589047
             ],
             "tag": {
               "commentStart": 4902,
@@ -4264,8 +4264,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line5"
             },
             "to": [
-              2.6875000000000013,
-              1.2500390612915997
+              2.6875,
+              1.2500048826589047
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4276,8 +4276,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              2.6875000000000013,
-              1.2500390612915997
+              2.6875,
+              1.2500048826589047
             ],
             "tag": {
               "commentStart": 4983,
@@ -4288,8 +4288,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line6"
             },
             "to": [
-              2.6875000000000013,
-              0.6250390612915998
+              2.6875,
+              0.6250048826589047
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4301,14 +4301,14 @@ description: Variables in memory after executing cold-plate.kcl
             },
             "ccw": true,
             "center": [
-              2.9999999999999996,
-              0.6250781243636977
+              3.0,
+              0.6250097655455963
             ],
             "from": [
-              2.6875000000000013,
-              0.6250390612915998
+              2.6875,
+              0.6250048826589047
             ],
-            "radius": 0.31250000244147597,
+            "radius": 0.31250000003814815,
             "tag": {
               "commentStart": 5064,
               "end": 5068,
@@ -4318,8 +4318,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "arc7"
             },
             "to": [
-              3.3125000013750387,
-              0.6250523072552162
+              3.312500000021485,
+              0.6250065384134553
             ],
             "type": "Arc",
             "units": "in"
@@ -4330,8 +4330,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              3.312500000000001,
-              0.6250523072553298
+              3.312500000021485,
+              0.6250065384134553
             ],
             "tag": {
               "commentStart": 5175,
@@ -4342,8 +4342,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line8"
             },
             "to": [
-              3.312500000000001,
-              1.2500523072553298
+              3.3125,
+              1.2500065384134555
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4354,8 +4354,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              3.312500000000001,
-              1.2500523072553298
+              3.3125,
+              1.2500065384134555
             ],
             "tag": {
               "commentStart": 5256,
@@ -4366,8 +4366,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line9"
             },
             "to": [
-              4.000000000000001,
-              1.2500523072553298
+              4.0,
+              1.2500065384134555
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4378,8 +4378,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              4.000000000000001,
-              1.2500523072553298
+              4.0,
+              1.2500065384134555
             ],
             "tag": {
               "commentStart": 5334,
@@ -4390,8 +4390,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line10"
             },
             "to": [
-              4.046864802988306,
-              1.047058543758406
+              4.046864802988305,
+              1.0470127749165314
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4403,14 +4403,14 @@ description: Variables in memory after executing cold-plate.kcl
             },
             "ccw": true,
             "center": [
-              4.655867849261463,
-              1.1875587180767853
+              4.655848812952176,
+              1.1875954045493309
             ],
             "from": [
-              4.046864802988306,
-              1.047058543758406
+              4.046864802988305,
+              1.0470127749165314
             ],
-            "radius": 0.6250000074827834,
+            "radius": 0.6250000001169184,
             "tag": {
               "commentStart": 5413,
               "end": 5418,
@@ -4420,8 +4420,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "arc11"
             },
             "to": [
-              4.6559111200594945,
-              0.5625587120918915
+              4.655854221737887,
+              0.5625954044558165
             ],
             "type": "Arc",
             "units": "in"
@@ -4432,8 +4432,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              4.655911120059081,
-              0.5625587180767895
+              4.655854221737887,
+              0.5625954044558165
             ],
             "tag": {
               "commentStart": 5528,
@@ -4444,8 +4444,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line12"
             },
             "to": [
-              5.655911120059081,
-              0.5625587180767895
+              5.655854221737886,
+              0.5625954045493307
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4456,8 +4456,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              5.655911120059081,
-              0.5625587180767895
+              5.655854221737886,
+              0.5625954045493307
             ],
             "tag": {
               "commentStart": 5610,
@@ -4468,8 +4468,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line13"
             },
             "to": [
-              5.655911120059081,
-              -0.00004192739120217362
+              5.655854221737886,
+              -0.000005240918661089097
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4480,8 +4480,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              5.655911120059081,
-              -0.00004192739120217362
+              5.655854221737886,
+              -0.000005240918661089097
             ],
             "tag": {
               "commentStart": 5689,
@@ -4492,8 +4492,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line14"
             },
             "to": [
-              -5.6559111200634895,
-              -0.000041927391202173635
+              -5.655854221778064,
+              -0.000005240918661089126
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4504,8 +4504,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              -5.6559111200634895,
-              -0.000041927391202173635
+              -5.655854221778064,
+              -0.000005240918661089126
             ],
             "tag": {
               "commentStart": 5766,
@@ -4516,8 +4516,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line15"
             },
             "to": [
-              -5.6559111200634895,
-              0.5625587180767895
+              -5.655854221778064,
+              0.5625954045493307
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4528,8 +4528,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              -5.6559111200634895,
-              0.5625587180767895
+              -5.655854221778064,
+              0.5625954045493307
             ],
             "tag": {
               "commentStart": 5847,
@@ -4540,8 +4540,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line16"
             },
             "to": [
-              -4.6559111200634895,
-              0.5625587180767895
+              -4.655854221778064,
+              0.5625954045493307
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4553,14 +4553,14 @@ description: Variables in memory after executing cold-plate.kcl
             },
             "ccw": true,
             "center": [
-              -4.655867849261175,
-              1.1875587180767821
+              -4.6558488129496505,
+              1.1875954045493309
             ],
             "from": [
-              -4.6559111200634895,
-              0.5625587180767895
+              -4.655854221778064,
+              0.5625954045493307
             ],
-            "radius": 0.6250000014978825,
+            "radius": 0.6250000000234047,
             "tag": {
               "commentStart": 5931,
               "end": 5936,
@@ -4570,8 +4570,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "arc16"
             },
             "to": [
-              -4.046864808820024,
-              1.04705854510256
+              -4.046864803079423,
+              1.0470127749266283
             ],
             "type": "Arc",
             "units": "in"
@@ -4582,8 +4582,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              -4.046864802988306,
-              1.0470585437571553
+              -4.046864803079423,
+              1.0470127749266283
             ],
             "tag": {
               "commentStart": 6049,
@@ -4594,8 +4594,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line17"
             },
             "to": [
-              -4.000000000000001,
-              1.2500523072540792
+              -4.0,
+              1.250006538402518
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4606,8 +4606,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              -4.000000000000001,
-              1.2500523072540792
+              -4.0,
+              1.250006538402518
             ],
             "tag": {
               "commentStart": 6130,
@@ -4618,8 +4618,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line18"
             },
             "to": [
-              -3.312500000000001,
-              1.2500523072540792
+              -3.3125,
+              1.250006538402518
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4630,8 +4630,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              -3.312500000000001,
-              1.2500523072540792
+              -3.3125,
+              1.250006538402518
             ],
             "tag": {
               "commentStart": 6211,
@@ -4642,8 +4642,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line19"
             },
             "to": [
-              -3.312500000000001,
-              0.6250523072540793
+              -3.3125,
+              0.6250065384025182
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4655,14 +4655,14 @@ description: Variables in memory after executing cold-plate.kcl
             },
             "ccw": true,
             "center": [
-              -2.9999999999999996,
-              0.6250781243641712
+              -3.0,
+              0.6250097655435879
             ],
             "from": [
-              -3.312500000000001,
-              0.6250523072540793
+              -3.3125,
+              0.6250065384025182
             ],
-            "radius": 0.3125000010664384,
+            "radius": 0.3125000000166631,
             "tag": {
               "commentStart": 6295,
               "end": 6300,
@@ -4672,8 +4672,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "arc20"
             },
             "to": [
-              -2.6875000013750387,
-              0.6250390612935282
+              -2.687500000021485,
+              0.625004882659583
             ],
             "type": "Arc",
             "units": "in"
@@ -4684,8 +4684,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              -2.6875000000000013,
-              0.6250390612933565
+              -2.687500000021485,
+              0.625004882659583
             ],
             "tag": {
               "commentStart": 6410,
@@ -4696,8 +4696,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line21"
             },
             "to": [
-              -2.6875000000000013,
-              1.2500390612933565
+              -2.6875,
+              1.2500048826595827
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4708,8 +4708,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              -2.6875000000000013,
-              1.2500390612933565
+              -2.6875,
+              1.2500048826595827
             ],
             "tag": {
               "commentStart": 6494,
@@ -4720,8 +4720,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line22"
             },
             "to": [
-              -1.312500000000001,
-              1.2500390612933565
+              -1.3125,
+              1.2500048826595827
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4732,8 +4732,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              -1.312500000000001,
-              1.2500390612933565
+              -1.3125,
+              1.2500048826595827
             ],
             "tag": {
               "commentStart": 6578,
@@ -4744,8 +4744,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line23"
             },
             "to": [
-              -1.312500000000001,
-              0.6250390612933565
+              -1.3125,
+              0.6250048826595827
             ],
             "type": "ToPoint",
             "units": "in"
@@ -4757,14 +4757,14 @@ description: Variables in memory after executing cold-plate.kcl
             },
             "ccw": true,
             "center": [
-              -0.9999999999999966,
-              0.6250781193966022
+              -1.0,
+              0.6250097649238645
             ],
             "from": [
-              -1.312500000000001,
-              0.6250390612933565
+              -1.3125,
+              0.6250048826595827
             ],
-            "radius": 0.31250000244086124,
+            "radius": 0.3125000000381384,
             "tag": {
               "commentStart": 6662,
               "end": 6667,
@@ -4774,8 +4774,8 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "arc24"
             },
             "to": [
-              -0.6875000073233591,
-              0.6250000000018309
+              -0.6875000001144276,
+              0.6250000000000034
             ],
             "type": "Arc",
             "units": "in"
@@ -4786,8 +4786,8 @@ description: Variables in memory after executing cold-plate.kcl
               "sourceRange": []
             },
             "from": [
-              -0.6875,
-              0.625
+              -0.6875000001144276,
+              0.6250000000000034
             ],
             "tag": {
               "commentStart": 6777,
@@ -4822,7 +4822,7 @@ description: Variables in memory after executing cold-plate.kcl
               "value": "line26"
             },
             "to": [
-              -0.00000000000000000041132016653330544,
+              0.000000000000000000004690080980697838,
               1.25
             ],
             "type": "ToPoint",
@@ -4862,11 +4862,11 @@ description: Variables in memory after executing cold-plate.kcl
         },
         "start": {
           "from": [
-            0.000000000000000000018274912584780813,
+            -0.000000000000000000002529867718180575,
             1.25
           ],
           "to": [
-            0.000000000000000000018274912584780813,
+            -0.000000000000000000002529867718180575,
             1.25
           ],
           "units": "in",
@@ -5012,7 +5012,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 4.046864802988307,
+                        "n": 4.046864802988305,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5022,7 +5022,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.0470585437584061,
+                        "n": 1.0470127749165314,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5034,7 +5034,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 4.655911120059081,
+                        "n": 4.655854221737886,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5044,7 +5044,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.5625587180767921,
+                        "n": 0.5625954045493303,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5056,7 +5056,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "center": [
                       {
-                        "n": 4.655867849261464,
+                        "n": 4.655848812952176,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5066,7 +5066,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.1875587180767855,
+                        "n": 1.187595404549331,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5176,7 +5176,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": -4.6559111200634895,
+                        "n": -4.655854221778064,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5186,7 +5186,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.5625587180767925,
+                        "n": 0.5625954045493305,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5198,7 +5198,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": -4.046864802988307,
+                        "n": -4.046864802988305,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5208,7 +5208,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.0470585437571556,
+                        "n": 1.0470127749055942,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5220,7 +5220,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "center": [
                       {
-                        "n": -4.655867849261175,
+                        "n": -4.6558488129496505,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5230,7 +5230,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.187558718076785,
+                        "n": 1.1875954045493309,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5340,7 +5340,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": -3.3125000000000013,
+                        "n": -3.3125,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5350,7 +5350,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250523072540793,
+                        "n": 0.6250065384025182,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5362,7 +5362,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": -2.6875000000000018,
+                        "n": -2.6875,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5372,7 +5372,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250390612933565,
+                        "n": 0.6250048826595827,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5394,7 +5394,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250781243641714,
+                        "n": 0.6250097655435879,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5504,7 +5504,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": -1.3125000000000029,
+                        "n": -1.3125,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5514,7 +5514,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250390612933565,
+                        "n": 0.6250048826595827,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5526,7 +5526,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.6875000000000011,
+                        "n": -0.6875,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5548,7 +5548,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "center": [
                       {
-                        "n": -0.9999999999999983,
+                        "n": -1.0,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5558,7 +5558,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250781193966021,
+                        "n": 0.6250097649238646,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5668,7 +5668,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 0.6875000000000011,
+                        "n": 0.6875,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5690,7 +5690,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.3125000000000029,
+                        "n": 1.3125,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5700,7 +5700,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250390612915998,
+                        "n": 0.6250048826589047,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5712,7 +5712,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "center": [
                       {
-                        "n": 0.9999999999999984,
+                        "n": 1.0,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5722,7 +5722,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250781193968374,
+                        "n": 0.6250097649239691,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5832,7 +5832,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "arc": {
                     "start": [
                       {
-                        "n": 2.6875000000000018,
+                        "n": 2.6875,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5842,7 +5842,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250390612915998,
+                        "n": 0.6250048826589047,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5854,7 +5854,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 3.3125000000000013,
+                        "n": 3.3125,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5864,7 +5864,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250523072553298,
+                        "n": 0.6250065384134555,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5886,7 +5886,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250781243636977,
+                        "n": 0.6250097655455963,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -5996,7 +5996,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 0.000000000000000000018274912584780813,
+                        "n": -0.000000000000000000002529867718180575,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6124,7 +6124,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 4.000000000000001,
+                        "n": 4.0,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6134,7 +6134,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500523072553298,
+                        "n": 1.2500065384134555,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6146,7 +6146,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 4.046864802988306,
+                        "n": 4.046864802988305,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6156,7 +6156,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.047058543758406,
+                        "n": 1.0470127749165314,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6252,7 +6252,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 4.655911120059081,
+                        "n": 4.655854221737886,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6262,7 +6262,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.5625587180767895,
+                        "n": 0.5625954045493307,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6274,7 +6274,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 5.655911120059081,
+                        "n": 5.655854221737886,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6284,7 +6284,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.5625587180767895,
+                        "n": 0.5625954045493307,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6380,7 +6380,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 5.655911120059081,
+                        "n": 5.655854221737886,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6390,7 +6390,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.5625587180767895,
+                        "n": 0.5625954045493307,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6402,7 +6402,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 5.655911120059081,
+                        "n": 5.655854221737886,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6412,7 +6412,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": -0.00004192739120217362,
+                        "n": -0.000005240918661089097,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6508,7 +6508,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 5.655911120059081,
+                        "n": 5.655854221737886,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6518,7 +6518,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": -0.00004192739120217364,
+                        "n": -0.00000524091866108911,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6530,7 +6530,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": -5.6559111200634895,
+                        "n": -5.655854221778064,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6540,7 +6540,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": -0.000041927391202173635,
+                        "n": -0.000005240918661089126,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6636,7 +6636,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -5.6559111200634895,
+                        "n": -5.655854221778064,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6646,7 +6646,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": -0.00004192739120217359,
+                        "n": -0.000005240918661089141,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6658,7 +6658,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": -5.6559111200634895,
+                        "n": -5.655854221778064,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6668,7 +6668,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.5625587180767895,
+                        "n": 0.5625954045493307,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6764,7 +6764,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -5.6559111200634895,
+                        "n": -5.655854221778064,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6774,7 +6774,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.5625587180767895,
+                        "n": 0.5625954045493307,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6786,7 +6786,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": -4.6559111200634895,
+                        "n": -4.655854221778064,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6796,7 +6796,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.5625587180767895,
+                        "n": 0.5625954045493307,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6892,7 +6892,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -4.046864802988306,
+                        "n": -4.046864802988305,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6902,7 +6902,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.0470585437571553,
+                        "n": 1.0470127749055942,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6914,7 +6914,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": -4.000000000000001,
+                        "n": -4.0,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -6924,7 +6924,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500523072540792,
+                        "n": 1.250006538402518,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7020,7 +7020,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -4.000000000000001,
+                        "n": -4.0,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7030,7 +7030,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500523072540792,
+                        "n": 1.250006538402518,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7042,7 +7042,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": -3.312500000000001,
+                        "n": -3.3125,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7052,7 +7052,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500523072540792,
+                        "n": 1.250006538402518,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7148,7 +7148,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -3.312500000000001,
+                        "n": -3.3125,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7158,7 +7158,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500523072540792,
+                        "n": 1.250006538402518,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7170,7 +7170,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": -3.312500000000001,
+                        "n": -3.3125,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7180,7 +7180,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250523072540793,
+                        "n": 0.6250065384025182,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7404,7 +7404,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -2.6875000000000013,
+                        "n": -2.6875,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7414,7 +7414,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250390612933565,
+                        "n": 0.6250048826595827,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7426,7 +7426,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": -2.6875000000000013,
+                        "n": -2.6875,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7436,7 +7436,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500390612933565,
+                        "n": 1.2500048826595827,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7532,7 +7532,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -2.6875000000000013,
+                        "n": -2.6875,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7542,7 +7542,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500390612933565,
+                        "n": 1.2500048826595827,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7554,7 +7554,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.312500000000001,
+                        "n": -1.3125,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7564,7 +7564,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500390612933565,
+                        "n": 1.2500048826595827,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7660,7 +7660,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": -1.312500000000001,
+                        "n": -1.3125,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7670,7 +7670,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500390612933565,
+                        "n": 1.2500048826595827,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7682,7 +7682,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": -1.312500000000001,
+                        "n": -1.3125,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7692,7 +7692,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250390612933565,
+                        "n": 0.6250048826595827,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -7938,7 +7938,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": -0.00000000000000000041132016653330544,
+                        "n": 0.000000000000000000004690080980697838,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8044,7 +8044,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.312500000000001,
+                        "n": 1.3125,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8054,7 +8054,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250390612915998,
+                        "n": 0.6250048826589047,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8066,7 +8066,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 1.312500000000001,
+                        "n": 1.3125,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8076,7 +8076,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500390612915997,
+                        "n": 1.2500048826589047,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8172,7 +8172,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 1.312500000000001,
+                        "n": 1.3125,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8182,7 +8182,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500390612915997,
+                        "n": 1.2500048826589047,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8194,7 +8194,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 2.6875000000000013,
+                        "n": 2.6875,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8204,7 +8204,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500390612915997,
+                        "n": 1.2500048826589047,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8300,7 +8300,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 2.6875000000000013,
+                        "n": 2.6875,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8310,7 +8310,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500390612915997,
+                        "n": 1.2500048826589047,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8322,7 +8322,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 2.6875000000000013,
+                        "n": 2.6875,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8332,7 +8332,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250390612915998,
+                        "n": 0.6250048826589047,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8428,7 +8428,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 3.312500000000001,
+                        "n": 3.3125,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8438,7 +8438,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 0.6250523072553298,
+                        "n": 0.6250065384134555,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8450,7 +8450,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 3.312500000000001,
+                        "n": 3.3125,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8460,7 +8460,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500523072553298,
+                        "n": 1.2500065384134555,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8556,7 +8556,7 @@ description: Variables in memory after executing cold-plate.kcl
                   "line": {
                     "start": [
                       {
-                        "n": 3.312500000000001,
+                        "n": 3.3125,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8566,7 +8566,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500523072553298,
+                        "n": 1.2500065384134555,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8578,7 +8578,7 @@ description: Variables in memory after executing cold-plate.kcl
                     ],
                     "end": [
                       {
-                        "n": 4.000000000000001,
+                        "n": 4.0,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8588,7 +8588,7 @@ description: Variables in memory after executing cold-plate.kcl
                         }
                       },
                       {
-                        "n": 1.2500523072553298,
+                        "n": 1.2500065384134555,
                         "ty": {
                           "type": "Known",
                           "value": {
@@ -8687,7 +8687,7 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    0.000000000000000000018274912584780813,
+                    -0.000000000000000000002529867718180575,
                     1.25
                   ],
                   "tag": {
@@ -8736,14 +8736,14 @@ description: Variables in memory after executing cold-plate.kcl
                   },
                   "ccw": true,
                   "center": [
-                    0.9999999999999973,
-                    0.6250781193968374
+                    1.0,
+                    0.625009764923969
                   ],
                   "from": [
                     0.6875,
                     0.625
                   ],
-                  "radius": 0.31250000976422143,
+                  "radius": 0.31250000015256596,
                   "tag": {
                     "commentStart": 4710,
                     "end": 4714,
@@ -8753,8 +8753,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "arc3"
                   },
                   "to": [
-                    1.312500007323362,
-                    0.6250390612906845
+                    1.3125000001144276,
+                    0.6250048826589029
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -8765,25 +8765,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.312500007323362,
-                    0.6250390612906845
-                  ],
-                  "tag": null,
-                  "to": [
-                    1.312500000000001,
-                    0.6250390612915998
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    1.312500000000001,
-                    0.6250390612915998
+                    1.3125000001144276,
+                    0.6250048826589029
                   ],
                   "tag": {
                     "commentStart": 4821,
@@ -8794,8 +8777,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line4"
                   },
                   "to": [
-                    1.312500000000001,
-                    1.2500390612915997
+                    1.3125,
+                    1.2500048826589047
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -8806,8 +8789,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    1.312500000000001,
-                    1.2500390612915997
+                    1.3125,
+                    1.2500048826589047
                   ],
                   "tag": {
                     "commentStart": 4902,
@@ -8818,8 +8801,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line5"
                   },
                   "to": [
-                    2.6875000000000013,
-                    1.2500390612915997
+                    2.6875,
+                    1.2500048826589047
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -8830,8 +8813,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    2.6875000000000013,
-                    1.2500390612915997
+                    2.6875,
+                    1.2500048826589047
                   ],
                   "tag": {
                     "commentStart": 4983,
@@ -8842,8 +8825,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line6"
                   },
                   "to": [
-                    2.6875000000000013,
-                    0.6250390612915998
+                    2.6875,
+                    0.6250048826589047
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -8855,14 +8838,14 @@ description: Variables in memory after executing cold-plate.kcl
                   },
                   "ccw": true,
                   "center": [
-                    2.9999999999999996,
-                    0.6250781243636977
+                    3.0,
+                    0.6250097655455963
                   ],
                   "from": [
-                    2.6875000000000013,
-                    0.6250390612915998
+                    2.6875,
+                    0.6250048826589047
                   ],
-                  "radius": 0.31250000244147597,
+                  "radius": 0.31250000003814815,
                   "tag": {
                     "commentStart": 5064,
                     "end": 5068,
@@ -8872,8 +8855,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "arc7"
                   },
                   "to": [
-                    3.3125000013750387,
-                    0.6250523072552162
+                    3.312500000021485,
+                    0.6250065384134553
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -8884,25 +8867,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    3.3125000013750387,
-                    0.6250523072552162
-                  ],
-                  "tag": null,
-                  "to": [
-                    3.312500000000001,
-                    0.6250523072553298
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    3.312500000000001,
-                    0.6250523072553298
+                    3.312500000021485,
+                    0.6250065384134553
                   ],
                   "tag": {
                     "commentStart": 5175,
@@ -8913,8 +8879,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line8"
                   },
                   "to": [
-                    3.312500000000001,
-                    1.2500523072553298
+                    3.3125,
+                    1.2500065384134555
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -8925,8 +8891,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    3.312500000000001,
-                    1.2500523072553298
+                    3.3125,
+                    1.2500065384134555
                   ],
                   "tag": {
                     "commentStart": 5256,
@@ -8937,8 +8903,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line9"
                   },
                   "to": [
-                    4.000000000000001,
-                    1.2500523072553298
+                    4.0,
+                    1.2500065384134555
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -8949,8 +8915,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    4.000000000000001,
-                    1.2500523072553298
+                    4.0,
+                    1.2500065384134555
                   ],
                   "tag": {
                     "commentStart": 5334,
@@ -8961,8 +8927,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line10"
                   },
                   "to": [
-                    4.046864802988306,
-                    1.047058543758406
+                    4.046864802988305,
+                    1.0470127749165314
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -8974,14 +8940,14 @@ description: Variables in memory after executing cold-plate.kcl
                   },
                   "ccw": true,
                   "center": [
-                    4.655867849261463,
-                    1.1875587180767853
+                    4.655848812952176,
+                    1.1875954045493309
                   ],
                   "from": [
-                    4.046864802988306,
-                    1.047058543758406
+                    4.046864802988305,
+                    1.0470127749165314
                   ],
-                  "radius": 0.6250000074827834,
+                  "radius": 0.6250000001169184,
                   "tag": {
                     "commentStart": 5413,
                     "end": 5418,
@@ -8991,8 +8957,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "arc11"
                   },
                   "to": [
-                    4.6559111200594945,
-                    0.5625587120918915
+                    4.655854221737887,
+                    0.5625954044558165
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -9003,25 +8969,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    4.6559111200594945,
-                    0.5625587120918915
-                  ],
-                  "tag": null,
-                  "to": [
-                    4.655911120059081,
-                    0.5625587180767895
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    4.655911120059081,
-                    0.5625587180767895
+                    4.655854221737887,
+                    0.5625954044558165
                   ],
                   "tag": {
                     "commentStart": 5528,
@@ -9032,8 +8981,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line12"
                   },
                   "to": [
-                    5.655911120059081,
-                    0.5625587180767895
+                    5.655854221737886,
+                    0.5625954045493307
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -9044,8 +8993,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    5.655911120059081,
-                    0.5625587180767895
+                    5.655854221737886,
+                    0.5625954045493307
                   ],
                   "tag": {
                     "commentStart": 5610,
@@ -9056,8 +9005,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line13"
                   },
                   "to": [
-                    5.655911120059081,
-                    -0.00004192739120217362
+                    5.655854221737886,
+                    -0.000005240918661089097
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -9068,8 +9017,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    5.655911120059081,
-                    -0.00004192739120217362
+                    5.655854221737886,
+                    -0.000005240918661089097
                   ],
                   "tag": {
                     "commentStart": 5689,
@@ -9080,8 +9029,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line14"
                   },
                   "to": [
-                    -5.6559111200634895,
-                    -0.000041927391202173635
+                    -5.655854221778064,
+                    -0.000005240918661089126
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -9092,8 +9041,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -5.6559111200634895,
-                    -0.000041927391202173635
+                    -5.655854221778064,
+                    -0.000005240918661089126
                   ],
                   "tag": {
                     "commentStart": 5766,
@@ -9104,8 +9053,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line15"
                   },
                   "to": [
-                    -5.6559111200634895,
-                    0.5625587180767895
+                    -5.655854221778064,
+                    0.5625954045493307
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -9116,8 +9065,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -5.6559111200634895,
-                    0.5625587180767895
+                    -5.655854221778064,
+                    0.5625954045493307
                   ],
                   "tag": {
                     "commentStart": 5847,
@@ -9128,8 +9077,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line16"
                   },
                   "to": [
-                    -4.6559111200634895,
-                    0.5625587180767895
+                    -4.655854221778064,
+                    0.5625954045493307
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -9141,14 +9090,14 @@ description: Variables in memory after executing cold-plate.kcl
                   },
                   "ccw": true,
                   "center": [
-                    -4.655867849261175,
-                    1.1875587180767821
+                    -4.6558488129496505,
+                    1.1875954045493309
                   ],
                   "from": [
-                    -4.6559111200634895,
-                    0.5625587180767895
+                    -4.655854221778064,
+                    0.5625954045493307
                   ],
-                  "radius": 0.6250000014978825,
+                  "radius": 0.6250000000234047,
                   "tag": {
                     "commentStart": 5931,
                     "end": 5936,
@@ -9158,8 +9107,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "arc16"
                   },
                   "to": [
-                    -4.046864808820024,
-                    1.04705854510256
+                    -4.046864803079423,
+                    1.0470127749266283
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -9170,25 +9119,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -4.046864808820024,
-                    1.04705854510256
-                  ],
-                  "tag": null,
-                  "to": [
-                    -4.046864802988306,
-                    1.0470585437571553
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    -4.046864802988306,
-                    1.0470585437571553
+                    -4.046864803079423,
+                    1.0470127749266283
                   ],
                   "tag": {
                     "commentStart": 6049,
@@ -9199,8 +9131,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line17"
                   },
                   "to": [
-                    -4.000000000000001,
-                    1.2500523072540792
+                    -4.0,
+                    1.250006538402518
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -9211,8 +9143,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -4.000000000000001,
-                    1.2500523072540792
+                    -4.0,
+                    1.250006538402518
                   ],
                   "tag": {
                     "commentStart": 6130,
@@ -9223,8 +9155,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line18"
                   },
                   "to": [
-                    -3.312500000000001,
-                    1.2500523072540792
+                    -3.3125,
+                    1.250006538402518
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -9235,8 +9167,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -3.312500000000001,
-                    1.2500523072540792
+                    -3.3125,
+                    1.250006538402518
                   ],
                   "tag": {
                     "commentStart": 6211,
@@ -9247,8 +9179,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line19"
                   },
                   "to": [
-                    -3.312500000000001,
-                    0.6250523072540793
+                    -3.3125,
+                    0.6250065384025182
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -9260,14 +9192,14 @@ description: Variables in memory after executing cold-plate.kcl
                   },
                   "ccw": true,
                   "center": [
-                    -2.9999999999999996,
-                    0.6250781243641712
+                    -3.0,
+                    0.6250097655435879
                   ],
                   "from": [
-                    -3.312500000000001,
-                    0.6250523072540793
+                    -3.3125,
+                    0.6250065384025182
                   ],
-                  "radius": 0.3125000010664384,
+                  "radius": 0.3125000000166631,
                   "tag": {
                     "commentStart": 6295,
                     "end": 6300,
@@ -9277,8 +9209,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "arc20"
                   },
                   "to": [
-                    -2.6875000013750387,
-                    0.6250390612935282
+                    -2.687500000021485,
+                    0.625004882659583
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -9289,25 +9221,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -2.6875000013750387,
-                    0.6250390612935282
-                  ],
-                  "tag": null,
-                  "to": [
-                    -2.6875000000000013,
-                    0.6250390612933565
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    -2.6875000000000013,
-                    0.6250390612933565
+                    -2.687500000021485,
+                    0.625004882659583
                   ],
                   "tag": {
                     "commentStart": 6410,
@@ -9318,8 +9233,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line21"
                   },
                   "to": [
-                    -2.6875000000000013,
-                    1.2500390612933565
+                    -2.6875,
+                    1.2500048826595827
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -9330,8 +9245,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -2.6875000000000013,
-                    1.2500390612933565
+                    -2.6875,
+                    1.2500048826595827
                   ],
                   "tag": {
                     "commentStart": 6494,
@@ -9342,8 +9257,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line22"
                   },
                   "to": [
-                    -1.312500000000001,
-                    1.2500390612933565
+                    -1.3125,
+                    1.2500048826595827
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -9354,8 +9269,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -1.312500000000001,
-                    1.2500390612933565
+                    -1.3125,
+                    1.2500048826595827
                   ],
                   "tag": {
                     "commentStart": 6578,
@@ -9366,8 +9281,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line23"
                   },
                   "to": [
-                    -1.312500000000001,
-                    0.6250390612933565
+                    -1.3125,
+                    0.6250048826595827
                   ],
                   "type": "ToPoint",
                   "units": "in"
@@ -9379,14 +9294,14 @@ description: Variables in memory after executing cold-plate.kcl
                   },
                   "ccw": true,
                   "center": [
-                    -0.9999999999999966,
-                    0.6250781193966022
+                    -1.0,
+                    0.6250097649238645
                   ],
                   "from": [
-                    -1.312500000000001,
-                    0.6250390612933565
+                    -1.3125,
+                    0.6250048826595827
                   ],
-                  "radius": 0.31250000244086124,
+                  "radius": 0.3125000000381384,
                   "tag": {
                     "commentStart": 6662,
                     "end": 6667,
@@ -9396,8 +9311,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "arc24"
                   },
                   "to": [
-                    -0.6875000073233591,
-                    0.6250000000018309
+                    -0.6875000001144276,
+                    0.6250000000000034
                   ],
                   "type": "Arc",
                   "units": "in"
@@ -9408,25 +9323,8 @@ description: Variables in memory after executing cold-plate.kcl
                     "sourceRange": []
                   },
                   "from": [
-                    -0.6875000073233591,
-                    0.6250000000018309
-                  ],
-                  "tag": null,
-                  "to": [
-                    -0.6875,
-                    0.625
-                  ],
-                  "type": "ToPoint",
-                  "units": "in"
-                },
-                {
-                  "__geoMeta": {
-                    "id": "[uuid]",
-                    "sourceRange": []
-                  },
-                  "from": [
-                    -0.6875,
-                    0.625
+                    -0.6875000001144276,
+                    0.6250000000000034
                   ],
                   "tag": {
                     "commentStart": 6777,
@@ -9461,7 +9359,7 @@ description: Variables in memory after executing cold-plate.kcl
                     "value": "line26"
                   },
                   "to": [
-                    -0.00000000000000000041132016653330544,
+                    0.000000000000000000004690080980697838,
                     1.25
                   ],
                   "type": "ToPoint",
@@ -9501,11 +9399,11 @@ description: Variables in memory after executing cold-plate.kcl
               },
               "start": {
                 "from": [
-                  0.000000000000000000018274912584780813,
+                  -0.000000000000000000002529867718180575,
                   1.25
                 ],
                 "to": [
-                  0.000000000000000000018274912584780813,
+                  -0.000000000000000000002529867718180575,
                   1.25
                 ],
                 "units": "in",
@@ -9649,7 +9547,7 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            0.000000000000000000018274912584780813,
+            -0.000000000000000000002529867718180575,
             1.25
           ],
           "tag": {
@@ -9698,14 +9596,14 @@ description: Variables in memory after executing cold-plate.kcl
           },
           "ccw": true,
           "center": [
-            0.9999999999999973,
-            0.6250781193968374
+            1.0,
+            0.625009764923969
           ],
           "from": [
             0.6875,
             0.625
           ],
-          "radius": 0.31250000976422143,
+          "radius": 0.31250000015256596,
           "tag": {
             "commentStart": 4710,
             "end": 4714,
@@ -9715,8 +9613,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "arc3"
           },
           "to": [
-            1.312500007323362,
-            0.6250390612906845
+            1.3125000001144276,
+            0.6250048826589029
           ],
           "type": "Arc",
           "units": "in"
@@ -9727,8 +9625,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            1.312500000000001,
-            0.6250390612915998
+            1.3125000001144276,
+            0.6250048826589029
           ],
           "tag": {
             "commentStart": 4821,
@@ -9739,8 +9637,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line4"
           },
           "to": [
-            1.312500000000001,
-            1.2500390612915997
+            1.3125,
+            1.2500048826589047
           ],
           "type": "ToPoint",
           "units": "in"
@@ -9751,8 +9649,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            1.312500000000001,
-            1.2500390612915997
+            1.3125,
+            1.2500048826589047
           ],
           "tag": {
             "commentStart": 4902,
@@ -9763,8 +9661,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line5"
           },
           "to": [
-            2.6875000000000013,
-            1.2500390612915997
+            2.6875,
+            1.2500048826589047
           ],
           "type": "ToPoint",
           "units": "in"
@@ -9775,8 +9673,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            2.6875000000000013,
-            1.2500390612915997
+            2.6875,
+            1.2500048826589047
           ],
           "tag": {
             "commentStart": 4983,
@@ -9787,8 +9685,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line6"
           },
           "to": [
-            2.6875000000000013,
-            0.6250390612915998
+            2.6875,
+            0.6250048826589047
           ],
           "type": "ToPoint",
           "units": "in"
@@ -9800,14 +9698,14 @@ description: Variables in memory after executing cold-plate.kcl
           },
           "ccw": true,
           "center": [
-            2.9999999999999996,
-            0.6250781243636977
+            3.0,
+            0.6250097655455963
           ],
           "from": [
-            2.6875000000000013,
-            0.6250390612915998
+            2.6875,
+            0.6250048826589047
           ],
-          "radius": 0.31250000244147597,
+          "radius": 0.31250000003814815,
           "tag": {
             "commentStart": 5064,
             "end": 5068,
@@ -9817,8 +9715,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "arc7"
           },
           "to": [
-            3.3125000013750387,
-            0.6250523072552162
+            3.312500000021485,
+            0.6250065384134553
           ],
           "type": "Arc",
           "units": "in"
@@ -9829,8 +9727,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            3.312500000000001,
-            0.6250523072553298
+            3.312500000021485,
+            0.6250065384134553
           ],
           "tag": {
             "commentStart": 5175,
@@ -9841,8 +9739,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line8"
           },
           "to": [
-            3.312500000000001,
-            1.2500523072553298
+            3.3125,
+            1.2500065384134555
           ],
           "type": "ToPoint",
           "units": "in"
@@ -9853,8 +9751,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            3.312500000000001,
-            1.2500523072553298
+            3.3125,
+            1.2500065384134555
           ],
           "tag": {
             "commentStart": 5256,
@@ -9865,8 +9763,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line9"
           },
           "to": [
-            4.000000000000001,
-            1.2500523072553298
+            4.0,
+            1.2500065384134555
           ],
           "type": "ToPoint",
           "units": "in"
@@ -9877,8 +9775,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            4.000000000000001,
-            1.2500523072553298
+            4.0,
+            1.2500065384134555
           ],
           "tag": {
             "commentStart": 5334,
@@ -9889,8 +9787,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line10"
           },
           "to": [
-            4.046864802988306,
-            1.047058543758406
+            4.046864802988305,
+            1.0470127749165314
           ],
           "type": "ToPoint",
           "units": "in"
@@ -9902,14 +9800,14 @@ description: Variables in memory after executing cold-plate.kcl
           },
           "ccw": true,
           "center": [
-            4.655867849261463,
-            1.1875587180767853
+            4.655848812952176,
+            1.1875954045493309
           ],
           "from": [
-            4.046864802988306,
-            1.047058543758406
+            4.046864802988305,
+            1.0470127749165314
           ],
-          "radius": 0.6250000074827834,
+          "radius": 0.6250000001169184,
           "tag": {
             "commentStart": 5413,
             "end": 5418,
@@ -9919,8 +9817,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "arc11"
           },
           "to": [
-            4.6559111200594945,
-            0.5625587120918915
+            4.655854221737887,
+            0.5625954044558165
           ],
           "type": "Arc",
           "units": "in"
@@ -9931,8 +9829,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            4.655911120059081,
-            0.5625587180767895
+            4.655854221737887,
+            0.5625954044558165
           ],
           "tag": {
             "commentStart": 5528,
@@ -9943,8 +9841,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line12"
           },
           "to": [
-            5.655911120059081,
-            0.5625587180767895
+            5.655854221737886,
+            0.5625954045493307
           ],
           "type": "ToPoint",
           "units": "in"
@@ -9955,8 +9853,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            5.655911120059081,
-            0.5625587180767895
+            5.655854221737886,
+            0.5625954045493307
           ],
           "tag": {
             "commentStart": 5610,
@@ -9967,8 +9865,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line13"
           },
           "to": [
-            5.655911120059081,
-            -0.00004192739120217362
+            5.655854221737886,
+            -0.000005240918661089097
           ],
           "type": "ToPoint",
           "units": "in"
@@ -9979,8 +9877,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            5.655911120059081,
-            -0.00004192739120217362
+            5.655854221737886,
+            -0.000005240918661089097
           ],
           "tag": {
             "commentStart": 5689,
@@ -9991,8 +9889,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line14"
           },
           "to": [
-            -5.6559111200634895,
-            -0.000041927391202173635
+            -5.655854221778064,
+            -0.000005240918661089126
           ],
           "type": "ToPoint",
           "units": "in"
@@ -10003,8 +9901,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            -5.6559111200634895,
-            -0.000041927391202173635
+            -5.655854221778064,
+            -0.000005240918661089126
           ],
           "tag": {
             "commentStart": 5766,
@@ -10015,8 +9913,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line15"
           },
           "to": [
-            -5.6559111200634895,
-            0.5625587180767895
+            -5.655854221778064,
+            0.5625954045493307
           ],
           "type": "ToPoint",
           "units": "in"
@@ -10027,8 +9925,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            -5.6559111200634895,
-            0.5625587180767895
+            -5.655854221778064,
+            0.5625954045493307
           ],
           "tag": {
             "commentStart": 5847,
@@ -10039,8 +9937,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line16"
           },
           "to": [
-            -4.6559111200634895,
-            0.5625587180767895
+            -4.655854221778064,
+            0.5625954045493307
           ],
           "type": "ToPoint",
           "units": "in"
@@ -10052,14 +9950,14 @@ description: Variables in memory after executing cold-plate.kcl
           },
           "ccw": true,
           "center": [
-            -4.655867849261175,
-            1.1875587180767821
+            -4.6558488129496505,
+            1.1875954045493309
           ],
           "from": [
-            -4.6559111200634895,
-            0.5625587180767895
+            -4.655854221778064,
+            0.5625954045493307
           ],
-          "radius": 0.6250000014978825,
+          "radius": 0.6250000000234047,
           "tag": {
             "commentStart": 5931,
             "end": 5936,
@@ -10069,8 +9967,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "arc16"
           },
           "to": [
-            -4.046864808820024,
-            1.04705854510256
+            -4.046864803079423,
+            1.0470127749266283
           ],
           "type": "Arc",
           "units": "in"
@@ -10081,8 +9979,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            -4.046864802988306,
-            1.0470585437571553
+            -4.046864803079423,
+            1.0470127749266283
           ],
           "tag": {
             "commentStart": 6049,
@@ -10093,8 +9991,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line17"
           },
           "to": [
-            -4.000000000000001,
-            1.2500523072540792
+            -4.0,
+            1.250006538402518
           ],
           "type": "ToPoint",
           "units": "in"
@@ -10105,8 +10003,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            -4.000000000000001,
-            1.2500523072540792
+            -4.0,
+            1.250006538402518
           ],
           "tag": {
             "commentStart": 6130,
@@ -10117,8 +10015,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line18"
           },
           "to": [
-            -3.312500000000001,
-            1.2500523072540792
+            -3.3125,
+            1.250006538402518
           ],
           "type": "ToPoint",
           "units": "in"
@@ -10129,8 +10027,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            -3.312500000000001,
-            1.2500523072540792
+            -3.3125,
+            1.250006538402518
           ],
           "tag": {
             "commentStart": 6211,
@@ -10141,8 +10039,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line19"
           },
           "to": [
-            -3.312500000000001,
-            0.6250523072540793
+            -3.3125,
+            0.6250065384025182
           ],
           "type": "ToPoint",
           "units": "in"
@@ -10154,14 +10052,14 @@ description: Variables in memory after executing cold-plate.kcl
           },
           "ccw": true,
           "center": [
-            -2.9999999999999996,
-            0.6250781243641712
+            -3.0,
+            0.6250097655435879
           ],
           "from": [
-            -3.312500000000001,
-            0.6250523072540793
+            -3.3125,
+            0.6250065384025182
           ],
-          "radius": 0.3125000010664384,
+          "radius": 0.3125000000166631,
           "tag": {
             "commentStart": 6295,
             "end": 6300,
@@ -10171,8 +10069,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "arc20"
           },
           "to": [
-            -2.6875000013750387,
-            0.6250390612935282
+            -2.687500000021485,
+            0.625004882659583
           ],
           "type": "Arc",
           "units": "in"
@@ -10183,8 +10081,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            -2.6875000000000013,
-            0.6250390612933565
+            -2.687500000021485,
+            0.625004882659583
           ],
           "tag": {
             "commentStart": 6410,
@@ -10195,8 +10093,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line21"
           },
           "to": [
-            -2.6875000000000013,
-            1.2500390612933565
+            -2.6875,
+            1.2500048826595827
           ],
           "type": "ToPoint",
           "units": "in"
@@ -10207,8 +10105,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            -2.6875000000000013,
-            1.2500390612933565
+            -2.6875,
+            1.2500048826595827
           ],
           "tag": {
             "commentStart": 6494,
@@ -10219,8 +10117,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line22"
           },
           "to": [
-            -1.312500000000001,
-            1.2500390612933565
+            -1.3125,
+            1.2500048826595827
           ],
           "type": "ToPoint",
           "units": "in"
@@ -10231,8 +10129,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            -1.312500000000001,
-            1.2500390612933565
+            -1.3125,
+            1.2500048826595827
           ],
           "tag": {
             "commentStart": 6578,
@@ -10243,8 +10141,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line23"
           },
           "to": [
-            -1.312500000000001,
-            0.6250390612933565
+            -1.3125,
+            0.6250048826595827
           ],
           "type": "ToPoint",
           "units": "in"
@@ -10256,14 +10154,14 @@ description: Variables in memory after executing cold-plate.kcl
           },
           "ccw": true,
           "center": [
-            -0.9999999999999966,
-            0.6250781193966022
+            -1.0,
+            0.6250097649238645
           ],
           "from": [
-            -1.312500000000001,
-            0.6250390612933565
+            -1.3125,
+            0.6250048826595827
           ],
-          "radius": 0.31250000244086124,
+          "radius": 0.3125000000381384,
           "tag": {
             "commentStart": 6662,
             "end": 6667,
@@ -10273,8 +10171,8 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "arc24"
           },
           "to": [
-            -0.6875000073233591,
-            0.6250000000018309
+            -0.6875000001144276,
+            0.6250000000000034
           ],
           "type": "Arc",
           "units": "in"
@@ -10285,8 +10183,8 @@ description: Variables in memory after executing cold-plate.kcl
             "sourceRange": []
           },
           "from": [
-            -0.6875,
-            0.625
+            -0.6875000001144276,
+            0.6250000000000034
           ],
           "tag": {
             "commentStart": 6777,
@@ -10321,7 +10219,7 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "line26"
           },
           "to": [
-            -0.00000000000000000041132016653330544,
+            0.000000000000000000004690080980697838,
             1.25
           ],
           "type": "ToPoint",
@@ -10361,11 +10259,11 @@ description: Variables in memory after executing cold-plate.kcl
       },
       "start": {
         "from": [
-          0.000000000000000000018274912584780813,
+          -0.000000000000000000002529867718180575,
           1.25
         ],
         "to": [
-          0.000000000000000000018274912584780813,
+          -0.000000000000000000002529867718180575,
           1.25
         ],
         "units": "in",
@@ -16876,6 +16774,20 @@ description: Variables in memory after executing cold-plate.kcl
             "value": "outerCircle"
           },
           "type": "extrudeArc"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": {
+            "commentStart": 18146,
+            "end": 18157,
+            "moduleId": 0,
+            "start": 18146,
+            "type": "TagDeclarator",
+            "value": "innerCircle"
+          },
+          "type": "extrudeArc"
         }
       ],
       "sketch": {
@@ -17032,6 +16944,20 @@ description: Variables in memory after executing cold-plate.kcl
             "start": 18055,
             "type": "TagDeclarator",
             "value": "outerCircle"
+          },
+          "type": "extrudeArc"
+        },
+        {
+          "faceId": "[uuid]",
+          "id": "[uuid]",
+          "sourceRange": [],
+          "tag": {
+            "commentStart": 18146,
+            "end": 18157,
+            "moduleId": 0,
+            "start": 18146,
+            "type": "TagDeclarator",
+            "value": "innerCircle"
           },
           "type": "extrudeArc"
         }

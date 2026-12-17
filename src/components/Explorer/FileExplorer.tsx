@@ -156,6 +156,8 @@ function FileExplorerRowContextMenu({
   rowContextMenuItems,
   rowContextMenuContext,
 }: FileExplorerRowContextMenuProps) {
+  const readOnly = rowContextMenuContext?.readOnly ?? false
+  const readOnlyReason = readOnly ? 'This project is read-only.' : undefined
   const extensionItems = rowContextMenuItems.flatMap((item) => {
     const context = { ...rowContextMenuContext, row }
     if (item.isVisible && !item.isVisible(context)) {
@@ -194,24 +196,38 @@ function FileExplorerRowContextMenu({
               <ContextMenuItem
                 key="create-file"
                 data-testid="context-menu-create-file"
+                disabled={readOnly}
+                disabledReason={readOnlyReason}
                 onClick={row.onCreateFile}
               >
                 Create new file
               </ContextMenuItem>,
             ]
           : []),
-        <ContextMenuItem data-testid="context-menu-rename" onClick={onRename}>
+        <ContextMenuItem
+          data-testid="context-menu-rename"
+          disabled={readOnly}
+          disabledReason={readOnlyReason}
+          onClick={onRename}
+        >
           Rename
         </ContextMenuItem>,
-        <ContextMenuItem data-testid="context-menu-delete" onClick={onDelete}>
+        <ContextMenuItem
+          data-testid="context-menu-delete"
+          disabled={readOnly}
+          disabledReason={readOnlyReason}
+          onClick={onDelete}
+        >
           Delete
         </ContextMenuItem>,
         <ContextMenuItem data-testid="context-menu-copy" onClick={onCopy}>
           Copy
         </ContextMenuItem>,
         <ContextMenuItem
-          disabled={!isCopying}
-          disabledReason="Copy a file or folder before pasting."
+          disabled={readOnly || !isCopying}
+          disabledReason={
+            readOnlyReason ?? 'Copy a file or folder before pasting.'
+          }
           data-testid="context-menu-paste"
           onClick={onPaste}
         >
@@ -370,6 +386,7 @@ export const FileExplorerRowElement = ({
   onDeleteEnd: () => void
   onExternalDragOverRow?: (entry: FileExplorerEntry | null) => void
 }) => {
+  const canDrag = !isInteractionDisabled && !rowContextMenuContext?.readOnly
   const dragPreviewId = `drag-preview-${row.key}`
 
   // Removes the drag preview element from the DOM
@@ -461,9 +478,9 @@ export const FileExplorerRowElement = ({
             }
           : undefined
       }
-      draggable={!isInteractionDisabled}
+      draggable={canDrag}
       onDragOver={(event) => {
-        if (isInteractionDisabled) {
+        if (!canDrag) {
           return
         }
         event.preventDefault()
@@ -514,7 +531,7 @@ export const FileExplorerRowElement = ({
         cancelOpening()
       }}
       onDragStart={(event) => {
-        if (isInteractionDisabled) {
+        if (!canDrag) {
           event.preventDefault()
           return
         }
@@ -539,7 +556,7 @@ export const FileExplorerRowElement = ({
       }}
       onDrop={(event) => {
         cancelOpening()
-        if (isInteractionDisabled) {
+        if (!canDrag) {
           return
         }
         event.preventDefault()

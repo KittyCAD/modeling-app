@@ -86,6 +86,7 @@ export default function ProjectSidebarMenu({
   onOpenSettings,
   onGoHome,
   onAddFile,
+  onRenameProject,
   commands,
   machineApiEnabled,
   machineCount,
@@ -99,6 +100,7 @@ export default function ProjectSidebarMenu({
   onOpenSettings: () => void
   onGoHome: () => void
   onAddFile: () => void
+  onRenameProject?: () => void
   commands: Pick<CommandSystemService, 'actor' | 'send'>
   machineApiEnabled: boolean
   machineCount: number
@@ -151,6 +153,18 @@ export default function ProjectSidebarMenu({
   const projectMenuItems = useMemo<Exclude<ProjectMenuItem, null>[]>(
     () => {
       const items: ProjectMenuItem[] = [
+        {
+          id: 'rename-project',
+          Element: 'button' as const,
+          tabIndex: 0,
+          children: (
+            <span className={projectMenuItemLabelClassName}>
+              Rename project
+            </span>
+          ),
+          disabled: !onRenameProject,
+          onClick: onRenameProject,
+        },
         {
           id: 'settings',
           Element: 'button' as const,
@@ -370,6 +384,7 @@ export default function ProjectSidebarMenu({
       contributedProjectMenuItems,
       commands.actor,
       onAddFile,
+      onRenameProject,
       machineCount,
       projectArchiveKeybinding,
       projectSettingsKeybinding,

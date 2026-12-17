@@ -1,3 +1,4 @@
+import { editorSelectionLinksService } from '@src/lib/editors/selectionBridges/contract'
 import { createActor } from 'xstate'
 import { commandBarMachine } from '@src/machines/commandBarMachine'
 import { MachineManager } from '@src/lib/MachineManager'
@@ -194,6 +195,27 @@ it.each([false, true])(
           name: 'Modeling view status',
         })
       ).toHaveLength(2)
+      editors.bindMode?.(first, 'editors.code')
+      const code = editors.observeBinding?.(first, 'editors.code')
+      await vi.waitFor(() => expect(code?.peek()?.type).toBe('ready'))
+      const binding = code?.peek()
+      if (binding?.type !== 'ready') return expect.fail('Code did not bind')
+      const dock = render(
+        <binding.Component editor={editor} instance={first} active />
+      )
+      const links = registry.required(editorSelectionLinksService)
+      await vi.waitFor(() =>
+        expect(
+          links.connections.peek().map((link) => link.target.viewId)
+        ).toEqual(expect.arrayContaining([first.id, second.id]))
+      )
+      dock.unmount()
+      expect(links.connections.peek()).toEqual([])
+      const reopened = render(
+        <binding.Component editor={editor} instance={first} active />
+      )
+      await vi.waitFor(() => expect(links.connections.peek()).toHaveLength(2))
+      reopened.unmount()
       const nativeSettings = registry.required(kclExecutionSettingsService)
       for (const [options] of vi.mocked(openKclScene).mock.calls) {
         expect(options.wasm).toBe(wasm)
@@ -303,7 +325,12 @@ it.each([false, true])(
       if (next.type !== 'ready')
         return expect.fail('New Modeling view did not bind')
       const thirdMounted = render(
-        <next.Component editor={editor} instance={third} active />
+        <next.Component
+          editor={editor}
+          instance={third}
+          active
+          presentationLifetime={new AbortController().signal}
+        />
       )
       await vi.waitFor(() => expect(resources).toHaveLength(3))
       const fresh = resources[2]
@@ -324,6 +351,9 @@ it.each([false, true])(
         expect(fresh.runtime.execute).toHaveBeenCalledTimes(local ? 1 : 2)
       })
       thirdMounted.unmount()
+      await vi.waitFor(() =>
+        expect(fresh.dispose).toHaveBeenCalledWith('handoff')
+      )
       mounted.unmount()
       expect(resources[0].dispose).not.toHaveBeenCalled()
       await act(async () => {

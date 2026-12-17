@@ -25,7 +25,7 @@ export const PROJECT_FOLDER = 'zoo-design-studio-projects'
  * @link - https://zoo.dev/docs/kcl
  * */
 export const FILE_EXT = '.kcl'
-export const MAX_TEXT_FILE_BYTES = 1024 * 1024
+export const MAX_EDITOR_TEXT_FILE_BYTES = 10 * 1024 * 1024
 export const EXPERIMENTAL_POINT_AND_CLICK_FLAG: Feature =
   'sketch_experimental_features'
 export const LEGACY_SKETCH_MODE_REMOVED_MESSAGE =
@@ -34,8 +34,9 @@ export const LEGACY_SKETCH_MODE_REMOVED_MESSAGE =
 export const PROJECT_ENTRYPOINT = `main${FILE_EXT}` as const
 /** Save editor buffers after this much uninterrupted inactivity. */
 export const EDITOR_SAVE_DEBOUNCE_MS = 1_500
-/** Thumbnail file name */
-export const PROJECT_IMAGE_NAME = `thumbnail.png`
+/** Store files the app can regenerate here, relative to the local project root. */
+export const PROJECT_ARTIFACTS_DIRECTORY = '.zoo'
+export const PROJECT_IMAGE_NAME = 'thumbnail.png'
 /** The default name given to new kcl files in a project */
 export const DEFAULT_FILE_NAME = 'Untitled'
 /** The default name for a tutorial project */
@@ -349,6 +350,7 @@ export const OAUTH2_DEVICE_CLIENT_ID = '2af127fb-e14e-400a-9c57-a9ed08d1a5b7'
 export type EnvironmentConfiguration = {
   domain: string // same name as the file development for development.json
   token: string // authentication token from signing in. Can be empty string
+  apiSubdomain?: string // optional override for API subdomain
   kittycadWebSocketUrl?: string // optional override for Engine WebSocket URL
   zookeeperWebSocketUrl?: string // optional override for Zookeeper WebSocket URL
   /** Legacy key accepted for existing environment files. */
@@ -361,6 +363,7 @@ export type EnvironmentConfiguration = {
  */
 export type EnvironmentConfigurationRuntime = {
   domain: string // same name as the file development for development.json
+  apiSubdomain?: string // optional override for API subdomain
   kittycadWebSocketUrl?: string // optional override for Engine WebSocket URL
   zookeeperWebSocketUrl?: string // optional override for Zookeeper WebSocket URL
   /** Legacy key accepted for existing environment files. */

@@ -28,14 +28,12 @@ export function exitSketchBeforePrompt(
   if (!actor) return
   type ModelingSnapshot = SnapshotFrom<typeof modelingMachine>
   const isOpening = (state: ModelingSnapshot) =>
-    state.matches('animating to plane') ||
-    state.matches('animating to existing sketch') ||
     state.matches('animating to sketch solve mode') ||
     state.matches('animating to existing sketch solve')
   const exit = (state: ModelingSnapshot) => {
     if (state.matches('sketchSolveMode')) {
       actor.send({ type: 'Exit sketch' })
-    } else if (state.matches('Sketch') || state.matches('Sketch no face')) {
+    } else if (state.matches('Sketch no face')) {
       actor.send({ type: 'Cancel' })
     } else {
       return

@@ -11,7 +11,6 @@ import type { ImportSelector } from '@rust/kcl-lib/bindings/ImportSelector'
 import type { ItemVisibility } from '@rust/kcl-lib/bindings/ItemVisibility'
 import {
   type ArrayExpression,
-  type BinaryExpression,
   type CallExpressionKw,
   type Expr,
   type ExpressionStatement,
@@ -24,7 +23,6 @@ import {
   type PipeExpression,
   type PipeSubstitution,
   type Program,
-  type UnaryExpression,
   type VariableDeclaration,
   type VariableDeclarator,
   formatNumberLiteral,
@@ -306,53 +304,6 @@ export function createAnnotation(
       createObjectProperty(key, value)
     ),
   }
-}
-
-export function createUnaryExpression(
-  argument: UnaryExpression['argument'],
-  operator: UnaryExpression['operator'] = '-'
-): Node<UnaryExpression> {
-  return {
-    type: 'UnaryExpression',
-    start: 0,
-    end: 0,
-    moduleId: 0,
-    outerAttrs: [],
-    preComments: [],
-    commentStart: 0,
-
-    operator,
-    argument,
-  }
-}
-
-export function createBinaryExpression([left, operator, right]: [
-  BinaryExpression['left'],
-  BinaryExpression['operator'],
-  BinaryExpression['right'],
-]): Node<BinaryExpression> {
-  return {
-    type: 'BinaryExpression',
-    start: 0,
-    end: 0,
-    moduleId: 0,
-    outerAttrs: [],
-    preComments: [],
-    commentStart: 0,
-
-    operator,
-    left,
-    right,
-  }
-}
-
-export function createBinaryExpressionWithUnary([left, right]: [
-  BinaryExpression['left'],
-  BinaryExpression['right'],
-]): Node<BinaryExpression> {
-  if (right.type === 'UnaryExpression' && right.operator === '-')
-    return createBinaryExpression([left, '-', right.argument])
-  return createBinaryExpression([left, '+', right])
 }
 
 export function createImportAsSelector(name: string): ImportSelector {

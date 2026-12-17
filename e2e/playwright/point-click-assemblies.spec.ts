@@ -16,6 +16,7 @@ import {
 } from '@e2e/playwright/lib/testPaths'
 import { expect, test } from '@e2e/playwright/zoo-test'
 import type { BrowserContext, Page } from '@playwright/test'
+import { MAX_EDITOR_TEXT_FILE_BYTES } from '@src/lib/constants'
 import { isStepFile } from '@src/lib/fileExtensions'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 
@@ -298,7 +299,7 @@ test.describe(
             ),
             fs.writeFile(
               await fs.join(bracketDir, 'main.kcl'),
-              new TextEncoder().encode('')
+              new TextEncoder().encode('@settings(kclVersion = 3.0)\n')
             ),
           ])
         })
@@ -551,7 +552,7 @@ test.describe(
                 // Valid trailing whitespace pushes the STEP file beyond the editor's size limit.
                 new TextEncoder().encode(
                   (await fsp.readFile(testsInputPath('cube.step'), 'utf-8')) +
-                    ' '.repeat(1024 * 1024)
+                    ' '.repeat(MAX_EDITOR_TEXT_FILE_BYTES)
                 )
               ),
               fs.writeFile(
@@ -579,9 +580,6 @@ test.describe(
               exact: true,
             })
           ).toBeVisible()
-          await expect(
-            page.getByText('Failed to open cube.step:', { exact: false })
-          ).not.toBeVisible()
           await insertPartIntoAssembly(
             'cube.step',
             'cube',

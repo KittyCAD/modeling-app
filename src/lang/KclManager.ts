@@ -1,4 +1,6 @@
+import { exitSketchBeforePrompt } from '@src/machines/modelingMachineBinding'
 import { isZooKeeperEditingLocked } from '@src/lib/zookeeper/zookeeperPromptState'
+import type { ResolveSelectionReferences } from '@src/lib/kcl/modeling/document'
 import { applySceneOverlayTheme } from '@src/lib/kcl/scene/applyPreferences'
 import type { ModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
 import { observeLegacySceneExecutionSettings } from '@src/lib/kcl/scene/legacyExecutionSettings'
@@ -70,7 +72,7 @@ import {
   EDITOR_SAVE_DEBOUNCE_MS,
   DEFAULT_EXPERIMENTAL_FEATURES,
 } from '@src/lib/constants'
-import { getOperationKey } from '@src/lib/featureTree/featureTreeOperationTree'
+import { getOperationKey } from '@src/lib/kcl/featureTree/featureTreeOperationTree'
 import { DEFAULT_KCL_VERSION } from '@src/lib/kclVersion'
 import { markdownMessageElement } from '@src/lib/markdown'
 import { markOnce } from '@src/lib/performance'
@@ -90,6 +92,7 @@ import {
 } from '@src/editor/historyConfig'
 import { EngineDebugger } from '@src/lib/debugger'
 import {
+  getSelectionReferences,
   type handleSelectionBatch as handleSelectionBatchFn,
   processCodeMirrorRanges,
   type processCodeMirrorRanges as processCodeMirrorRangesFn,
@@ -667,9 +670,7 @@ export class KclManager extends File {
         if (requestedDocumentVersion !== this._documentVersion) {
           return
         }
-        const isInSketchMode =
-          this.modelingState?.matches('Sketch') ||
-          this.modelingState?.matches('sketchSolveMode')
+        const isInSketchMode = this.modelingState?.matches('sketchSolveMode')
 
         if (isCodeTheSame(code, this.code)) {
           this.markFileCodeAsSynced(code)
@@ -689,15 +690,8 @@ export class KclManager extends File {
         // save while the editor already contains a newer committed edit or preview.
         if (isCodeTheSame(code, this._lastKnownFileCode.peek())) return
 
-        // Zookeeper history needs to record the active-file edit against the
-        // editor's pre-write text, so don't let the watcher preemptively reload
-        // it or report its intermediate editor state as an unsaved local edit.
-        if (
-          this.zookeeperManagerMachineBulkManipulatingFileSystem ||
-          this.zookeeperHistoryRecordingInProgress
-        ) {
-          return
-        }
+        // A grouped edit must record history against the pre-write buffer.
+        if (this.deferredReloads.size) return
 
         if (this.hasUnsavedLocalChanges()) {
           console.warn(
@@ -781,13 +775,82 @@ export class KclManager extends File {
   private _automaticallyRenderEnabled = true
   private readonly _lastKnownFileCode = signal('')
   public writeCausedByAppCheckedInFileTreeFileSystemWatcher = false
-  public zookeeperManagerMachineBulkManipulatingFileSystem = false
-  /**
-   * Zookeeper needs to record history against the editor state captured before
-   * its file writes land, so file watchers must not reload the active editor
-   * while the pending history entry is being assembled.
-   */
-  public zookeeperHistoryRecordingInProgress = false
+  private readonly deferredReloads = new Map<
+    symbol,
+    'project-write' | 'history'
+  >()
+
+  /** Independent writers and history groups may finish in either order. */
+  deferFileReload(reason: 'project-write' | 'history') {
+    const token = Symbol()
+    this.deferredReloads.set(token, reason)
+    return () => {
+      this.deferredReloads.delete(token)
+    }
+  }
+
+  get projectWriteInProgress() {
+    return Array.from(this.deferredReloads.values()).includes('project-write')
+  }
+
+  get fileNames() {
+    return this.execState.filenames
+  }
+  get currentSelections() {
+    return this.modelingState?.context.selectionRanges ?? null
+  }
+  get engineApiCallId() {
+    return this.engineCommandManager.apiCallId
+  }
+
+  async prepareSelectionReferences(): Promise<ResolveSelectionReferences> {
+    const wasmInstance = await this.wasmInstancePromise
+    return (input) =>
+      getSelectionReferences({
+        ...input,
+        defaultPlaneSelections: [],
+        kclManager: this,
+        engineCommandManager: this.engineCommandManager,
+        wasmInstance,
+      })
+  }
+
+  clearModelSelection() {
+    this.engineCommandManager.modelingSend({
+      type: 'Set selection',
+      data: { selection: {}, selectionType: 'singleCodeCursor' },
+    })
+  }
+
+  /** Grouped edits are persisted and recorded by the caller as one project operation. */
+  applyProjectCode(
+    code: string,
+    history: 'grouped' | 'reset',
+    options?: Pick<UpdateCodeEditorOptions, 'fromZooKeeper'>
+  ) {
+    this.updateCodeEditor(code, {
+      fromZooKeeper: options?.fromZooKeeper,
+      shouldAddToHistory: false,
+      shouldClearHistory: history === 'reset',
+      shouldExecute: false,
+      shouldResetCamera: true,
+      shouldWriteToDisk: history === 'reset',
+    })
+  }
+
+  exitSketchBeforePrompt(signal: AbortSignal) {
+    return exitSketchBeforePrompt(this, signal)
+  }
+
+  refreshAfterEdit() {
+    if (this.modelingState?.matches('sketchSolveMode')) {
+      this.engineCommandManager.modelingSend({ type: 'Exit sketch' })
+      return 'exited-sketch' as const
+    }
+    this.scheduleCurrentCodeExecution(true, { updateThumbnail: true })
+    return 'scheduled' as const
+  }
+
   /**
     Indicator Promise that is pending while a live write is happening.
     If this value isn't `null`, don't watch for file system writes it was probably us!
@@ -2587,11 +2650,6 @@ export class KclManager extends File {
         this._engineSceneGeneration.value = execState.engineSceneGeneration
       }
 
-      if (!isInterrupted) {
-        this.sceneInfra.modelingSend({
-          type: 'code edit during sketch',
-        })
-      }
       EngineDebugger.addLog({
         label: 'executeAst',
         message: 'execution done',
@@ -3182,12 +3240,11 @@ export class KclManager extends File {
   async updateTheme(newTheme: Themes, updateEngine = true) {
     const resolvedTheme = getResolvedTheme(newTheme)
     const settings = getSettingsFromActorContext(this.systemDeps.settings)
-    const opposingTheme = applySceneOverlayTheme(
+    applySceneOverlayTheme(
       this.sceneInfra,
       newTheme,
       settings.modeling.viewportRendering.current
     )
-    this.sceneEntitiesManager.updateSegmentBaseColor(opposingTheme)
     this.setEditorTheme(resolvedTheme)
     if (updateEngine && this.engineCommandManager.connection) {
       return this.engineCommandManager.setTheme(newTheme).catch(reportRejection)
@@ -3342,7 +3399,6 @@ export class KclManager extends File {
         const controls = this.sceneInfra.camControls
         if (
           controls.engineCameraProjection !== value &&
-          !this.modelingState?.matches('Sketch') &&
           !this.modelingState?.matches('sketchSolveMode')
         ) {
           controls.engineCameraProjection = value
@@ -3856,9 +3912,6 @@ export class KclManager extends File {
       return
     }
     if (!this.modelingState || !sceneEntitiesManager) {
-      return
-    }
-    if (this.modelingState.matches({ Sketch: 'Change Tool' })) {
       return
     }
     this._isAllTextSelected = viewUpdate.state.selection.ranges.some(

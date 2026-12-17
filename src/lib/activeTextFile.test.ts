@@ -1,6 +1,7 @@
-import { MAX_TEXT_FILE_BYTES } from '@src/lib/constants'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
+const TEN_MIB = 10 * 1024 * 1024
 
 const mocks = vi.hoisted(() => ({
   readFile:
@@ -136,35 +137,65 @@ describe('text file detection', () => {
 
   it('rejects oversized files before reading them', async () => {
     mocks.stat.mockResolvedValueOnce({
-      size: MAX_TEXT_FILE_BYTES + 1,
+      size: TEN_MIB + 1,
     })
     await mod.openActiveTextFile(fileOperations, '/proj/large.log')
     expect(mocks.readFile).not.toHaveBeenCalled()
     expect(mod.activeTextFileSignal.value).toMatchObject({
-      status: 'error',
-      error: 'Text files larger than 1 MiB cannot be edited.',
+      status: 'too-large',
     })
   })
 
   it('rejects files that grow past the limit between stat and read', async () => {
-    mocks.readFile.mockResolvedValueOnce(
-      new Uint8Array(MAX_TEXT_FILE_BYTES + 1).fill(97)
-    )
+    mocks.readFile.mockResolvedValueOnce(new Uint8Array(TEN_MIB + 1).fill(97))
     await mod.openActiveTextFile(fileOperations, '/proj/growing.log')
     expect(mod.activeTextFileSignal.value).toMatchObject({
-      status: 'error',
-      error: 'Text files larger than 1 MiB cannot be edited.',
+      status: 'too-large',
     })
   })
 
   it('accepts a file exactly at the size limit', async () => {
-    const text = 'a'.repeat(MAX_TEXT_FILE_BYTES)
-    mocks.stat.mockResolvedValueOnce({ size: MAX_TEXT_FILE_BYTES })
+    const text = 'a'.repeat(TEN_MIB)
+    mocks.stat.mockResolvedValueOnce({ size: TEN_MIB })
     mocks.readFile.mockResolvedValueOnce(text)
     await mod.openActiveTextFile(fileOperations, '/proj/boundary.txt')
     expect(mod.activeTextFileSignal.value).toMatchObject({
       status: 'ready',
       text,
+    })
+  })
+
+  it('reuses approval only up to the accepted file size', async () => {
+    const path = '/proj/large.csv'
+    const text = 'a'.repeat(TEN_MIB + 1)
+    mocks.stat.mockResolvedValue({ size: text.length })
+    mocks.readFile.mockResolvedValue(text)
+
+    await mod.openActiveTextFile(fileOperations, path, {
+      approvedBytes: text.length,
+    })
+    await mod.openActiveTextFile(fileOperations, path)
+    expect(mod.activeTextFileSignal.value).toMatchObject({
+      status: 'ready',
+    })
+
+    mocks.readFile.mockResolvedValueOnce(`${text}a`)
+    await mod.openActiveTextFile(fileOperations, path)
+    expect(mod.activeTextFileSignal.value).toMatchObject({
+      status: 'too-large',
+      size: text.length + 1,
+    })
+
+    await mod.openActiveTextFile(fileOperations, path, {
+      approvedBytes: text.length + 1,
+    })
+    mod.adoptStorageTextSnapshot(
+      '/proj',
+      new Map([[path, new Uint8Array(text.length + 2)]])
+    )
+    expect(mod.activeTextFileSignal.value).toMatchObject({
+      status: 'too-large',
+      size: text.length + 2,
     })
   })
 })
@@ -510,6 +541,22 @@ describe('switching files', () => {
       expect(mocks.writeFile).not.toHaveBeenCalled()
     }
   )
+
+  it('applies the editor size limit to a cloud replacement', async () => {
+    const path = '/proj/note.md'
+    await mod.openActiveTextFile(fileOperations, path)
+
+    mod.adoptStorageTextSnapshot(
+      '/proj',
+      new Map([[path, new Uint8Array(TEN_MIB + 1)]])
+    )
+
+    expect(mod.activeTextFileSignal.value).toMatchObject({
+      path,
+      status: 'too-large',
+      text: '',
+    })
+  })
 
   it('does not warn when a cloud conflict confirms an already accepted text save', async () => {
     vi.useFakeTimers()
