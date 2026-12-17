@@ -1,3 +1,5 @@
+import { useListSort } from '@src/lib/designAreas/ListSort'
+import { ActionButton } from '@src/components/ActionButton'
 import { useState } from 'react'
 import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
@@ -5,13 +7,26 @@ import styles from './DesignAreas.module.css'
 
 const jobs = [
   {
-    id: '1048',
+    id: 1048,
+    modified: Date.parse('2026-12-16'),
     name: 'Slotted bracket',
     status: 'In review',
     icon: 'stopwatch',
   },
-  { id: '1045', name: 'Fan housing', status: 'In production', icon: 'gear' },
-  { id: '1039', name: 'Bearing mount', status: 'Shipped', icon: 'exportModel' },
+  {
+    id: 1045,
+    modified: Date.parse('2026-12-17'),
+    name: 'Fan housing',
+    status: 'In production',
+    icon: 'gear',
+  },
+  {
+    id: 1039,
+    modified: Date.parse('2026-12-11'),
+    name: 'Bearing mount',
+    status: 'Shipped',
+    icon: 'exportModel',
+  },
 ] as const
 
 const shortcuts = [
@@ -26,39 +41,45 @@ const shortcuts = [
 function PreviewButton({
   label,
   icon,
+  primary = false,
+  size = 'md',
 }: {
   label: string
+  primary?: boolean
+  size?: 'sm' | 'md' | 'lg'
   icon: CustomIconName
 }) {
   return (
-    <button
+    <ActionButton
+      Element="button"
       type="button"
       aria-disabled="true"
-      title="Design preview only"
-      className="m-0 flex items-center gap-2 px-3 py-2 text-left text-sm font-medium b-4 hover:bg-2"
+      title={label}
+      aria-label={label}
+      variant={primary ? 'primary' : 'secondary'}
+      size={size}
     >
-      <CustomIcon
-        name={icon}
-        aria-hidden="true"
-        className="w-5 shrink-0 text-2"
-      />
-      {label}
-    </button>
+      <CustomIcon name={icon} aria-hidden="true" />
+      <span>{label}</span>
+    </ActionButton>
   )
 }
 
 export function Manufacturing() {
+  const { sorted, list, controls } = useListSort(jobs, (job) => job.id)
   const [empty, setEmpty] = useState(false)
   return (
     <>
       <AreaMenu>
-        <button
+        <ActionButton
+          Element="button"
           type="button"
-          className={styles.toggle}
+          variant="ghost"
+          size="sm"
           onClick={() => setEmpty(!empty)}
         >
           {empty ? 'Show sample jobs' : 'Show empty state'}
-        </button>
+        </ActionButton>
       </AreaMenu>
       <section
         aria-label="Manufacturing"
@@ -73,17 +94,33 @@ export function Manufacturing() {
             />
             <h2 className="text-sm font-medium">Want to manufacture a part?</h2>
             <PreviewButton
+              primary
               label="Go to the Manufacturing Portal"
               icon="arrowRight"
             />
           </div>
         ) : (
-          <div className={`${styles.content} ${styles.compact}`}>
-            <h2 className={`${styles.heading} text-sm font-semibold`}>
-              Manufacturing jobs
-            </h2>
-            <ul>
-              {jobs.map((job) => (
+          <div
+            className={`${styles.content} ${styles.compact} ${styles.listArea}`}
+          >
+            <div className={`${styles.heading} ${styles.toolbar}`}>
+              {controls}
+              <div className={styles.jobActions}>
+                <PreviewButton
+                  size="sm"
+                  label="Manufacturing Portal"
+                  icon="arrowRight"
+                />
+                <PreviewButton
+                  size="sm"
+                  primary
+                  label="Submit a New Job"
+                  icon="plus"
+                />
+              </div>
+            </div>
+            <ul ref={list} className="overflow-y-auto">
+              {sorted.map((job) => (
                 <li
                   key={job.id}
                   className="flex flex-wrap items-center justify-between gap-2 border-b b-4/50 py-3"
@@ -103,10 +140,6 @@ export function Manufacturing() {
                 </li>
               ))}
             </ul>
-            <div className="flex flex-wrap gap-2">
-              <PreviewButton label="Manufacturing Portal" icon="arrowRight" />
-              <PreviewButton label="Submit a New Job" icon="plus" />
-            </div>
           </div>
         )}
       </section>
@@ -122,7 +155,7 @@ export function Interface() {
     >
       <div className={`${styles.content} ${styles.shortcuts}`}>
         {shortcuts.map(([label, icon]) => (
-          <PreviewButton key={label} label={label} icon={icon} />
+          <PreviewButton size="lg" key={label} label={label} icon={icon} />
         ))}
       </div>
     </section>

@@ -1,10 +1,13 @@
+import { ActionButton } from '@src/components/ActionButton'
 import { useEffect, useRef, useState } from 'react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { Link } from 'react-router-dom'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useProjectThumbnailUrl } from '@src/hooks/useProjectThumbnailUrl'
 import { useApp } from '@src/lib/boot'
-import { getSortFunction } from '@src/lib/sorting'
+import { selectCommand } from '@src/lib/commandUtils'
+import { IMPORT_PROJECT_COMMAND } from '@src/lib/homeProjects/importProject'
+import { useListSort } from '@src/lib/designAreas/ListSort'
 import {
   recentProjectHref,
   newWorkspaceTabHistory,
@@ -16,6 +19,20 @@ import {
   homeProjectLoadingLibraryIdsFacet,
 } from '@src/registry/contracts/homeProjects'
 import styles from './DesignAreas.module.css'
+
+const projectActions = [
+  [
+    'Create Project',
+    'folderPlus',
+    { groupId: 'projects', name: 'Create project' },
+  ],
+  ['Import Project', 'importFolder', IMPORT_PROJECT_COMMAND],
+  [
+    'Duplicate Project',
+    'clone',
+    { groupId: 'projects', name: 'Duplicate project' },
+  ],
+] as const
 
 const syncDetails = {
   local: '',
@@ -104,15 +121,19 @@ function ProjectRow({ project }: { project: HomeProjectEntry }) {
   )
 }
 
-export default function Cad() {
+export default function Design() {
   useSignals()
-  const { registry } = useApp()
+  const { registry, commands } = useApp()
   const [query, setQuery] = useState<string | null>(null)
-  const list = useRef<HTMLUListElement>(null)
   const toggle = useRef<HTMLButtonElement>(null)
   const search = query?.trim().toLocaleLowerCase()
   const entries = registry.observe(homeProjectEntriesFacet).value
-  const projects = (
+  const {
+    sorted: projects,
+    list,
+    controls,
+    resetScroll,
+  } = useListSort(
     search
       ? entries.filter(({ title, name }) =>
           [title, name].some((value) =>
@@ -120,22 +141,22 @@ export default function Cad() {
           )
         )
       : entries
-  ).toSorted(getSortFunction('modified:desc'))
+  )
   function closeSearch() {
     setQuery(null)
-    if (list.current) list.current.scrollTop = 0
+    resetScroll()
     toggle.current?.focus()
   }
   const loading =
     registry.observe(homeProjectLoadingLibraryIdsFacet).value.length > 0
   return (
     <section
-      aria-label="CAD"
+      aria-label="Design"
       className={`${styles.body} bg-default text-default`}
     >
-      <div className={`${styles.content} ${styles.compact} ${styles.cad}`}>
-        <div className={styles.heading}>
-          <h2 className="truncate text-sm font-semibold">Recent projects</h2>
+      <div className={`${styles.content} ${styles.compact} ${styles.listArea}`}>
+        <div className={`${styles.heading} ${styles.toolbar}`}>
+          {controls}
           {query !== null && (
             <input
               type="search"
@@ -146,7 +167,7 @@ export default function Cad() {
               value={query}
               onChange={(event) => {
                 setQuery(event.target.value)
-                if (list.current) list.current.scrollTop = 0
+                resetScroll()
               }}
               onKeyDown={(event) => {
                 if (event.key === 'Escape') {
@@ -157,10 +178,13 @@ export default function Cad() {
               }}
             />
           )}
-          <button
+          <ActionButton
+            Element="button"
             type="button"
             ref={toggle}
-            className={`${styles.searchToggle} hover:bg-2`}
+            variant="secondary"
+            size="sm"
+            iconOnly
             aria-expanded={query !== null}
             aria-label={query === null ? 'Search projects' : 'Close search'}
             onClick={() => (query === null ? setQuery('') : closeSearch())}
@@ -170,7 +194,31 @@ export default function Cad() {
               className="w-5"
               name={query === null ? 'search' : 'close'}
             />
-          </button>
+          </ActionButton>
+          <div className={styles.projectActions}>
+            {projectActions.map(([label, icon, command]) => (
+              <ActionButton
+                Element="button"
+                key={label}
+                type="button"
+                aria-label={label}
+                title={label}
+                onClick={() => selectCommand(commands, command)}
+                variant={
+                  command.name === 'Create project' ? 'primary' : 'secondary'
+                }
+                size="sm"
+                className="whitespace-nowrap"
+              >
+                <CustomIcon
+                  name={icon}
+                  aria-hidden="true"
+                  className="w-4 shrink-0"
+                />
+                <span>{label}</span>
+              </ActionButton>
+            ))}
+          </div>
         </div>
         {projects.length ? (
           <ul ref={list} className="overflow-y-auto">
@@ -184,7 +232,7 @@ export default function Cad() {
               ? 'Loading projects…'
               : search
                 ? 'No matching projects'
-                : 'No recent projects'}
+                : 'No projects'}
           </p>
         )}
       </div>

@@ -5,11 +5,18 @@ import { Link } from 'react-router-dom'
 
 import type { ActionIconProps } from '@src/components/ActionIcon'
 import { ActionIcon } from '@src/components/ActionIcon'
-import { getActionButtonClasses } from '@src/components/actionButtonStyles'
+import {
+  getActionButtonClasses,
+  type ActionButtonVariant,
+  type ActionButtonSize,
+} from '@src/components/actionButtonStyles'
 import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
 import { PATHS } from '@src/lib/routePaths'
 
 interface BaseActionButtonProps {
+  variant?: ActionButtonVariant
+  size?: ActionButtonSize
+  iconOnly?: boolean
   iconStart?: ActionIconProps
   iconEnd?: ActionIconProps
   className?: string
@@ -49,8 +56,12 @@ export type ActionButtonProps =
   | ActionButtonAsExternal
   | ActionButtonAsElement
 
-export const ActionButton = forwardRef((props: ActionButtonProps, ref) => {
+export const ActionButton = forwardRef((input: ActionButtonProps, ref) => {
+  const { variant, size, iconOnly, ...props } = input
   const classNames = getActionButtonClasses({
+    variant,
+    size,
+    iconOnly,
     hasIconStart: Boolean(props.iconStart),
     hasIconEnd: Boolean(props.iconEnd),
     className: props.className,
@@ -74,7 +85,7 @@ export const ActionButton = forwardRef((props: ActionButtonProps, ref) => {
           ref={ref as ForwardedRef<HTMLButtonElement>}
           className={classNames}
           htmlFor={props.htmlFor}
-          tabIndex={-1}
+          tabIndex={variant ? undefined : -1}
           {...rest}
         >
           {iconStart && <ActionIcon {...iconStart} />}

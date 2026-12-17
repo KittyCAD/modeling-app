@@ -1,3 +1,4 @@
+import { ActionButton } from '@src/components/ActionButton'
 import { Logo } from '@src/components/Logo'
 import styles from './Composer.module.css'
 
@@ -23,16 +24,15 @@ const icons = {
 
 function Tool({ label }: { label: keyof typeof icons }) {
   return (
-    <button
+    <ActionButton
+      Element="button"
       type="button"
       aria-disabled="true"
       aria-label={label}
       title={label}
-      className={
-        label === 'Send message'
-          ? 'bg-3 text-default'
-          : 'bg-transparent text-2 hover:bg-2'
-      }
+      variant={label === 'Send message' ? 'zookeeper' : 'secondary'}
+      size="sm"
+      iconOnly
     >
       <svg
         width="16"
@@ -47,7 +47,7 @@ function Tool({ label }: { label: keyof typeof icons }) {
       >
         <path d={icons[label]} />
       </svg>
-    </button>
+    </ActionButton>
   )
 }
 
@@ -62,16 +62,19 @@ export function Composer() {
         <ul>
           {chats.map(([title, preview]) => (
             <li key={title} className="min-w-0">
-              <button
+              <ActionButton
+                Element="button"
                 type="button"
                 aria-disabled="true"
-                className="w-full bg-transparent text-left hover:bg-3/50"
+                variant="ghost"
+                size="lg"
+                className="w-full text-left"
               >
                 <span className="block truncate text-sm font-medium">
                   {title}
                 </span>
                 <span className="block truncate text-xs text-2">{preview}</span>
-              </button>
+              </ActionButton>
             </li>
           ))}
         </ul>
