@@ -8,6 +8,7 @@ import { batch, computed, signal } from '@preact/signals-core'
 import * as Schema from 'effect/Schema'
 import {
   area as presetArea,
+  designToolbar,
   designTools,
   modeling,
   stackDesignFiles,
@@ -249,9 +250,10 @@ export function validLayout(root: Layout, scope: Scope): boolean {
 // Pre-Design tabs stored the editor by itself. Wrap that tree once so its
 // placements, split weights and status links survive the new browser column.
 function previousDesignLayout(workspace: Workspace): Layout | undefined {
-  if (workspace.defaultVersion !== 6) return
-  if (workspace.id === 'modeling') return modeling
-  if (workspace.id === 'project') return withFiles(presetArea('ttc', 'project'))
+  if (workspace.id === 'modeling' && workspace.defaultVersion === 7)
+    return modeling
+  if (workspace.id === 'project' && workspace.defaultVersion === 6)
+    return withFiles(presetArea('ttc', 'project'))
 }
 
 function addLibraries(root: Layout): Layout {
@@ -353,7 +355,13 @@ export function createArrangement(
           upgradeDesign && parsed.defaultVersion < 4
             ? upgradeDesignTools(restored, parsed.defaultVersion)
             : restored
-        const updated = upgradeBrowser ? stackDesignFiles(tools) : tools
+        let updated = tools
+        if (upgradeBrowser) {
+          updated =
+            parsed.defaultVersion === 6
+              ? updateLayout(tools, 'left-toolbar', designToolbar)
+              : stackDesignFiles(tools)
+        }
         layout = validLayout(updated, workspace.defaultScope) ? updated : tools
         if (parsed.version === 4) statusBar = parsed.statusBar
       } else writable = false

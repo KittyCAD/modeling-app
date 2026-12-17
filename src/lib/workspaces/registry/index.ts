@@ -67,7 +67,7 @@ function design(scope: Workspace['defaultScope']): WorkspaceCandidate {
       id: { global: 'design', project: 'project', file: 'modeling' }[scope],
       label: 'Design',
       defaultScope: scope,
-      defaultVersion: scope === 'global' ? 2 : 6,
+      defaultVersion: { global: 2, project: 6, file: 7 }[scope],
       layout: designLayout(scope),
       fileRules:
         scope === 'file'

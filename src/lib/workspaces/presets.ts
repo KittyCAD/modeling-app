@@ -63,6 +63,34 @@ export function designTools(chat: Layout = area('ttc', 'project')): Layout {
   }
 }
 
+// Only retire the original collapsed rows. Keep expanded, moved or added Areas.
+export function designToolbar(node: Layout): Layout {
+  if (
+    node.kind !== 'split' ||
+    node.id !== 'left-toolbar' ||
+    node.direction !== 'vertical'
+  )
+    return node
+  const keep = (_: unknown, index: number) => {
+    const child = node.children[index]
+    if (child.kind !== 'area' || !child.collapsed) return true
+    if (
+      index === 2 &&
+      child.id === 'variables' &&
+      child.areaId === 'kcl.variables'
+    )
+      return false
+    if (index === 3 && child.id === 'logs' && child.areaId === 'kcl.logs')
+      return false
+    return true
+  }
+  return {
+    ...node,
+    children: node.children.filter(keep),
+    sizes: node.sizes.filter(keep),
+  }
+}
+
 // Design originally kept Files in the next column or in the modeling toolbar.
 // Only move those placements so a rearranged sidebar stays as the user left it.
 export function stackDesignFiles(root: Layout): Layout {
@@ -108,11 +136,11 @@ export function stackDesignFiles(root: Layout): Layout {
   const children = [...content.children]
   const sizes = [...content.sizes]
   if (column.kind === 'split') {
-    children[index] = {
+    children[index] = designToolbar({
       ...column,
       children: column.children.filter((item) => item !== entry),
       sizes: column.sizes.filter((_, i) => i !== 2),
-    }
+    })
   } else {
     if (!children[index + 1]) return root
     sizes[index + 1] += sizes[index]
