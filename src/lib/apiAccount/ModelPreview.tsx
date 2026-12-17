@@ -8,10 +8,12 @@ export function Download({
   blob,
   name,
   label,
+  primary = false,
 }: {
   blob: Blob
   name: string
   label: string
+  primary?: boolean
 }) {
   const [url, setUrl] = useState('')
   useEffect(() => {
@@ -20,7 +22,11 @@ export function Download({
     return () => URL.revokeObjectURL(link)
   }, [blob])
   return (
-    <a className={styles.link} href={url || undefined} download={name}>
+    <a
+      className={primary ? styles.primary : styles.link}
+      href={url || undefined}
+      download={name}
+    >
       {label}
     </a>
   )

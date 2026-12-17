@@ -2,6 +2,7 @@ import type { Client } from '@kittycad/lib'
 import * as Schema from 'effect/Schema'
 
 export const recipes = [
+  { id: 'design', label: 'Build a configurator', method: 'Local' },
   { id: 'convert', label: 'Convert STEP to STL', method: 'POST' },
   { id: 'mass', label: 'Calculate mass', method: 'POST' },
   { id: 'volume', label: 'Measure volume', method: 'POST' },
@@ -9,7 +10,7 @@ export const recipes = [
   { id: 'export', label: 'Generate and export KCL', method: 'CLI' },
 ] as const
 export type Recipe = (typeof recipes)[number]
-export type Endpoint = Exclude<Recipe['id'], 'export'>
+export type Endpoint = Exclude<Recipe['id'], 'export' | 'design'>
 
 export function endpoint(id: Endpoint, density: number) {
   switch (id) {

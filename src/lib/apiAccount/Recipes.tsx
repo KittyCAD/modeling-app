@@ -13,11 +13,18 @@ import {
   newWorkspaceTabHistory,
   recentProjectHref,
 } from '@src/lib/workspaces/tabs'
-import type { Playgrounds } from '@src/lib/apiAccount/playgrounds'
+import {
+  assistantPrompt,
+  type Playgrounds,
+} from '@src/lib/apiAccount/playgrounds'
 import { recipes } from '@src/lib/apiAccount/recipeRequest'
 import styles from './Playground.module.css'
 
-const prompts = [
+const designPrompts = [
+  'Show me this plate in editable KCL.',
+  'How can I generate a family of sizes?',
+]
+const apiPrompts = [
   'Show me the API equivalent of what I just did.',
   'How do I automate this for 500 files?',
 ]
@@ -29,7 +36,10 @@ export function RecipesArea({ targets }: { targets: Playgrounds }) {
   const projects = registry.observe(homeProjectEntriesFacet).value
   const actions = registry.optional(homeProjectActionsService)
   const [selected, select] = useState('')
-  const [prompt, setPrompt] = useState('')
+  const part = target?.id === 'design' ? targets.part : undefined
+  const prompts = part ? designPrompts : apiPrompts
+  const [selectedPrompt, setPrompt] = useState('')
+  const prompt = prompts.includes(selectedPrompt) ? selectedPrompt : ''
   const [copied, setCopied] = useState('')
   const options = projects.filter(
     (p) =>
@@ -40,10 +50,14 @@ export function RecipesArea({ targets }: { targets: Playgrounds }) {
   const project = options.find((p) => p.id === selected)
   const href = project && recentProjectHref(project, 'project')
   const task = target?.label
-  const draft =
-    prompt +
-    (task ? '\n\nTask: ' + task + '.' : '') +
-    ' Use the Zoo API or CLI and show runnable code. Explain the steps without changing my project.'
+  const draft = part
+    ? assistantPrompt(
+        part,
+        prompt + ' Show the code for review without changing my project.'
+      )
+    : prompt +
+      (task ? '\n\nTask: ' + task + '.' : '') +
+      ' Use the Zoo API or CLI and show runnable code. Explain the steps without changing my project.'
   async function copyText() {
     try {
       await navigator.clipboard.writeText(draft)
@@ -65,10 +79,44 @@ export function RecipesArea({ targets }: { targets: Playgrounds }) {
               aria-pressed={target?.id === item.id}
               onClick={() => targets.select(item)}
             >
-              <span className={styles.method} data-method={item.method}>
-                {item.method}
-              </span>
-              <span>{item.label}</span>
+              {item.id === 'design' ? (
+                <>
+                  <svg
+                    width="32"
+                    height="32"
+                    viewBox="-20 -20 40 40"
+                    className="shrink-0 text-primary"
+                    aria-hidden="true"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="1.5"
+                  >
+                    <circle r="18" />
+                    <circle r="7" />
+                    {[0, 60, 120, 180, 240, 300].map((angle) => (
+                      <circle
+                        key={angle}
+                        cx="13"
+                        r="1.9"
+                        transform={'rotate(' + angle + ')'}
+                      />
+                    ))}
+                  </svg>
+                  <span className="flex flex-col gap-0.5">
+                    <strong>{item.label}</strong>
+                    <span className="text-xs text-2">
+                      From a part to a web app
+                    </span>
+                  </span>
+                </>
+              ) : (
+                <>
+                  <span className={styles.method} data-method={item.method}>
+                    {item.method}
+                  </span>
+                  <span>{item.label}</span>
+                </>
+              )}
               <CustomIcon
                 name="arrowRight"
                 className="ml-auto h-4 w-4 shrink-0"
@@ -108,8 +156,13 @@ export function RecipesArea({ targets }: { targets: Playgrounds }) {
           {prompt && (
             <>
               <p className="m-0 text-xs text-2">
-                {task ? task + '. ' : ''}Open a project to review the draft in
-                Zookeeper, or copy it to a chat.
+                {part
+                  ? 'The draft includes the current plate dimensions. '
+                  : task
+                    ? task + '. '
+                    : ''}
+                Open a project to review the draft in Zookeeper, or copy it to a
+                chat.
               </p>
               {options.length > 0 && (
                 <select

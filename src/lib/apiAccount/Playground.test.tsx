@@ -59,13 +59,14 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function setup() {
+function setup(recipe: 'convert' | 'design' = 'convert') {
   render(
     <MemoryRouter>
       <RecipesArea targets={targets} />
       <PlaygroundArea targets={targets} />
     </MemoryRouter>
   )
+  if (recipe === 'convert') click(/Convert STEP to STL/)
 }
 function click(name: string | RegExp) {
   fireEvent.click(screen.getByRole('button', { name }))
@@ -257,4 +258,67 @@ it('rejects missing geometry and lets the user retry a failed conversion', async
   )
   click('Run')
   expect(await screen.findByRole('alert')).toHaveTextContent('valid solid')
+})
+
+it('hands the current dimensions to both assistants and SDKs without sending anything', () => {
+  setup('design')
+  expect(screen.getByText('205.9 g')).toBeVisible()
+  expect(
+    screen.getByRole('link', { name: 'Download web app' })
+  ).toHaveAttribute('download', 'flange.html')
+  fireEvent.change(screen.getByRole('slider', { name: 'Bolt holes' }), {
+    target: { value: '7' },
+  })
+  fireEvent.change(screen.getByRole('combobox', { name: 'Material' }), {
+    target: { value: 'Brass' },
+  })
+  expect(screen.getByText('642.2 g')).toBeVisible()
+  click('AI assistant')
+  const prompt = screen.getByLabelText('MCP prompt')
+  expect(prompt).toHaveTextContent('7 equally spaced')
+  expect(prompt).toHaveTextContent('642.2 g')
+  click('SDK')
+  for (const name of ['Python', 'TypeScript']) {
+    click(name)
+    const code = screen.getByLabelText(name)
+    expect(code).toHaveTextContent('8500')
+    expect(code).toHaveTextContent('642.2')
+    expect(code).not.toHaveTextContent('never-print-this')
+  }
+  click(/family of sizes/)
+  fireEvent.change(screen.getByLabelText('Zookeeper project'), {
+    target: { value: 'p' },
+  })
+  function draft() {
+    const link = screen.getByRole('link', { name: 'Open draft' })
+    return new URL(
+      link.getAttribute('href') ?? '',
+      'http://localhost'
+    ).searchParams.get('zookeeper-prompt')
+  }
+  expect(draft()).toContain('7 equally spaced')
+  expect(draft()).toContain('brass')
+  expect(draft()).not.toContain('never-print-this')
+  click(/Check my connection/)
+  expect(screen.queryByRole('link', { name: 'Open draft' })).toBeNull()
+  click(/Build a configurator/)
+  expect(screen.getByText('642.2 g')).toBeVisible()
+  click('Reset')
+  expect(draft()).toContain('6 equally spaced')
+  expect(screen.getByText('205.9 g')).toBeVisible()
+  expect(send).not.toHaveBeenCalled()
+})
+
+it('keeps part edits separate and drafts only for the focused Playground', () => {
+  setup('design')
+  const first = screen.getByRole('slider', { name: 'Bore' })
+  fireEvent.change(first, { target: { value: '46' } })
+  const other = render(<PlaygroundArea targets={targets} />)
+  expect(targets.part?.bore).toBe(34)
+  fireEvent.focus(first)
+  expect(targets.part?.bore).toBe(46)
+  fireEvent.focus(screen.getAllByRole('slider', { name: 'Bore' })[1])
+  expect(targets.part?.bore).toBe(34)
+  other.unmount()
+  expect(targets.part?.bore).toBe(46)
 })

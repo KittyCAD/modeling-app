@@ -169,3 +169,98 @@
     @apply py-1.5;
   }
 }
+
+.design {
+  display: grid;
+  grid-template-columns: minmax(0, 1.45fr) minmax(13.5rem, 1fr);
+  @apply min-w-0 flex-1 gap-4;
+}
+.scene {
+  @apply flex flex-col min-w-0 rounded-lg border b-4 overflow-hidden bg-2/50;
+}
+.preview {
+  contain: size;
+  @apply min-h-0 flex-1;
+  background-image: radial-gradient(
+    color-mix(in srgb, currentColor 11%, transparent) 0.7px,
+    transparent 0.85px
+  );
+  background-size: 15px 15px;
+}
+.preview > div,
+.preview > div > div:first-child {
+  @apply border-0;
+}
+.measurement,
+.material,
+.handoff,
+.dimension {
+  @apply flex items-center justify-between gap-2 min-w-0 text-xs;
+}
+.measurement {
+  @apply text-2 px-3 py-2 bg-2 border-t b-4;
+}
+.measurement strong {
+  @apply text-xl text-default tabular-nums font-medium;
+}
+.parameters {
+  @apply flex flex-col min-w-0 justify-center gap-2.5;
+}
+.dimension {
+  @apply flex-wrap gap-y-0.5;
+}
+.dimension span:nth-child(2) {
+  @apply text-default font-mono text-xs;
+}
+.dimension input {
+  @apply w-full m-0 cursor-pointer;
+  @apply accent-primary;
+}
+.material {
+  @apply flex-wrap mt-1;
+}
+.material select {
+  @apply text-xs py-1;
+}
+.reset,
+button.link {
+  @apply bg-transparent p-0 border-0 m-0 text-xs hover:text-primary;
+}
+.reset {
+  @apply text-2;
+}
+.takeaway {
+  @apply flex flex-col gap-3 pt-3 border-t b-4;
+}
+.handoff {
+  @apply rounded-md bg-2/60 p-3 gap-3;
+}
+.handoff p {
+  @apply my-1 text-2 leading-snug max-w-prose;
+}
+.handoff .primary {
+  @apply shrink-0 text-center;
+}
+.takeaway .code {
+  min-height: 11rem;
+}
+@container playground (width < 31rem) {
+  .design {
+    @apply flex flex-col;
+  }
+  .scene {
+    min-height: 16rem;
+  }
+  .handoff {
+    @apply flex-wrap;
+  }
+}
+@container playground (min-width: 55rem) {
+  .design {
+    @apply gap-6;
+    grid-template-columns: minmax(0, 2fr) minmax(16rem, 1fr);
+  }
+  .parameters {
+    @apply gap-4;
+  }
+}

@@ -22,12 +22,14 @@ type Model = Pick<ChatExample, 'name' | 'color' | 'geometry'>
 
 function createViewer(
   canvas: HTMLCanvasElement,
-  context: WebGL2RenderingContext
+  context: WebGL2RenderingContext,
+  initialZoom: number
 ) {
   const renderer = new WebGLRenderer({ canvas, context })
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
   const scene = new Scene()
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0.1, 20)
+  camera.zoom = initialZoom
   camera.up.set(0, 0, 1)
   camera.position.set(4, -5, 4.3)
   const controls = new OrbitControls(camera, canvas)
@@ -51,7 +53,10 @@ function createViewer(
 
   const render = () => renderer.render(scene, camera)
   controls.addEventListener('change', render)
-  const resize = new ResizeObserver(() => {
+  // Resize the drawing buffer after the observer's layout pass.
+  let frame: number | undefined
+  function resizeBuffer() {
+    frame = undefined
     const { clientWidth: width, clientHeight: height } = canvas
     if (!width || !height) return
     const scale = 0.57 / Math.min(width, height)
@@ -62,6 +67,9 @@ function createViewer(
     camera.updateProjectionMatrix()
     renderer.setSize(width, height, false)
     render()
+  }
+  const resize = new ResizeObserver(() => {
+    frame ??= requestAnimationFrame(resizeBuffer)
   })
   resize.observe(canvas)
 
@@ -74,7 +82,7 @@ function createViewer(
   }
 
   return {
-    show(example: Model) {
+    show(example: Model, preserveView: boolean) {
       clearModel()
       material.color.setHex(example.color)
       const bounds = new Box3()
@@ -89,12 +97,13 @@ function createViewer(
       const scale = 1 / bounds.getSize(new Vector3()).length()
       model.scale.setScalar(scale)
       bounds.getCenter(model.position).multiplyScalar(-scale)
-      controls.reset()
+      if (!preserveView) controls.reset()
       render()
     },
     reset: () => controls.reset(),
     dispose() {
       resize.disconnect()
+      if (frame !== undefined) cancelAnimationFrame(frame)
       controls.removeEventListener('change', render)
       controls.dispose()
       clearModel()
@@ -108,9 +117,13 @@ function createViewer(
 export function SampleViewer({
   example,
   title = 'Viewer',
+  preserveView = false,
+  initialZoom = 1,
 }: {
   example: Model
   title?: string
+  preserveView?: boolean
+  initialZoom?: number
 }) {
   const canvas = useRef<HTMLCanvasElement>(null)
   const viewer = useRef<ReturnType<typeof createViewer> | null>(null)
@@ -125,13 +138,16 @@ export function SampleViewer({
       setUnavailable(true)
       return
     }
-    viewer.current = createViewer(node, context)
+    viewer.current = createViewer(node, context, initialZoom)
     return () => {
       viewer.current?.dispose()
       viewer.current = null
     }
-  }, [])
-  useEffect(() => viewer.current?.show(example), [example])
+  }, [initialZoom])
+  useEffect(
+    () => viewer.current?.show(example, preserveView),
+    [example, preserveView, initialZoom]
+  )
 
   return (
     <div className="flex h-full min-h-0 flex-col border-l b-4">
