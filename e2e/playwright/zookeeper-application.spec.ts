@@ -265,6 +265,44 @@ async function mockChat(
 }
 
 test(
+  'switching between completed chats in Recent Chats shows the latest reply',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page, context }, info) => {
+    const { project } = await mockCloudStorage(context)
+    await mockChat(page, (socket) => {
+      const answer =
+        'Check the mounting holes.\n\n'.repeat(40) + 'Checks complete.'
+      socket.send(JSON.stringify({ end_of_stream: { whole_response: answer } }))
+    })
+    await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+    await page.goto(`/project/${project.id}`)
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    const transcript = page.getByTestId('zookeeper-conversation-scroll')
+    const recent = page.getByRole('region', { name: 'Recent Chats' })
+    const lastLine = transcript.getByText('Checks complete.')
+    async function ask(question: string) {
+      await prompt.fill(question)
+      await page.getByRole('button', { name: 'Send', exact: true }).click()
+      await expect(transcript).toContainText(question)
+      await expect(transcript).toContainText('Checks complete.')
+    }
+    await ask('Check the bracket')
+    await page.getByRole('button', { name: 'New chat', exact: true }).click()
+    await ask('Check the base plate')
+    await transcript.evaluate((node) => node.scrollTo(0, 0))
+    await expect(lastLine).not.toBeInViewport()
+    await recent.getByRole('button', { name: /Check the bracket/ }).click()
+    await expect(transcript).toContainText('Check the bracket')
+    await expect(lastLine).toBeInViewport()
+
+    await page.getByRole('button', { name: 'Collapse Zookeeper' }).click()
+    await recent.getByRole('button', { name: /Check the base plate/ }).click()
+    await expect(transcript).toContainText('Check the base plate')
+    await expect(lastLine).toBeInViewport()
+  }
+)
+
+test(
   'Zookeeper selects Corner Rectangle and switches tools in the same Home sketch',
   { tag: ['@web', '@zookeeper'] },
   async ({ page, context }, info) => {
