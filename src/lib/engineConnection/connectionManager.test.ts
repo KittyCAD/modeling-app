@@ -1677,6 +1677,45 @@ describe('ConnectionManager', () => {
     }
   )
 
+  it.each(['resolved', 'rejected'])(
+    'clears the preview timeout when the command is %s',
+    async (settlement) => {
+      vi.useFakeTimers()
+      const { manager } = reconnectHarness()
+      const timerCount = vi.getTimerCount()
+      const preview = manager
+        .sendCommand(
+          'preview',
+          {
+            command: { type: 'preview_export', request_id: 'preview' },
+            range: [0, 0, 0],
+            idToRangeMap: {},
+          },
+          true
+        )
+        .catch(() => undefined)
+      expect(vi.getTimerCount()).toBe(timerCount + 1)
+
+      if (settlement === 'rejected') {
+        manager.rejectPendingCommand({ cmdId: 'preview' })
+      } else {
+        manager.createMessageHandler()(
+          new MessageEvent('message', {
+            data: JSON.stringify({
+              success: true,
+              request_id: 'preview',
+              resp: { type: 'export', data: { files: [] } },
+            }),
+          })
+        )
+      }
+
+      await preview
+      expect(manager.pendingCommands).toEqual({})
+      expect(vi.getTimerCount()).toBe(timerCount)
+    }
+  )
+
   it.each([
     {
       type: 'modeling_cmd_req',

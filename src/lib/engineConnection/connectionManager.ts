@@ -1199,9 +1199,12 @@ export class ConnectionManager extends EventTarget {
 
     const { promise, resolve, reject } = promiseFactory<any>()
     let isSettled = false
+    let commandTimeout: ReturnType<typeof setTimeout> | undefined
     const commandConnection = this.connection
 
-    const checkReconnectAfterSettlement = () => {
+    const onSettlement = () => {
+      isSettled = true
+      clearTimeout(commandTimeout)
       // The response handler resolves or rejects the command
       // before deleting it from pendingCommands.
       // Deferring the check lets that synchronous cleanup finish first.
@@ -1214,13 +1217,11 @@ export class ConnectionManager extends EventTarget {
 
     const wrappedResolved = (value: any) => {
       resolve(value)
-      isSettled = true
-      checkReconnectAfterSettlement()
+      onSettlement()
     }
     const wrappedReject = (value: any) => {
       reject(value)
-      isSettled = true
-      checkReconnectAfterSettlement()
+      onSettlement()
     }
 
     if (this.pendingCommands[id]) {
@@ -1253,7 +1254,7 @@ export class ConnectionManager extends EventTarget {
     }
 
     if (timeoutPendingCommand) {
-      setTimeout(() => {
+      commandTimeout = setTimeout(() => {
         if (!isSettled) {
           // TODO: Send this to a logging or error tracking service
           const errorMessage = `sendCommand rejected, you hit the timeout: ${JSON.stringify(message.command)}`
