@@ -21,6 +21,36 @@ test.beforeEach(async ({ context, page }, info) => {
 })
 
 test(
+  'the Zoo mark draws in place and returns to the static logo with reduced motion',
+  { tag: ['@web', '@zookeeper'] },
+  async ({ page }) => {
+    const logo = page.getByRole('img', { name: 'Zoo', exact: true })
+    const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(logo).toBeVisible()
+    const position = await prompt.boundingBox()
+    const artwork = () =>
+      logo
+        .locator('path:visible')
+        .evaluateAll((paths) =>
+          paths.map((path) => path.getBoundingClientRect().width)
+        )
+    await expect(logo.locator('path:visible').first()).toBeVisible()
+    const still = await artwork()
+
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await expect.poll(artwork).not.toEqual(still)
+    const firstFrame = await artwork()
+    await expect.poll(artwork).not.toEqual(firstFrame)
+    expect(await prompt.boundingBox()).toEqual(position)
+
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect.poll(artwork).toEqual(still)
+    expect(await prompt.boundingBox()).toEqual(position)
+  }
+)
+
+test(
   'New project asks for a title before sending and preserves the draft on cancel',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
