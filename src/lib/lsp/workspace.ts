@@ -5,8 +5,6 @@ import {
   serverCompletion,
   hoverTooltips,
   signatureHelp,
-  renameKeymap,
-  formatKeymap,
   formatDocument,
   type WorkspaceFile,
 } from '@codemirror/lsp-client'
@@ -188,11 +186,7 @@ export function startClient(
     extensions: [
       {
         editorExtension: Prec.highest(
-          keymap.of([
-            ...renameKeymap,
-            ...formatKeymap,
-            { key: 'Tab', run: acceptCompletion },
-          ])
+          keymap.of([{ key: 'Tab', run: acceptCompletion }])
         ),
       },
       serverCompletion(),
