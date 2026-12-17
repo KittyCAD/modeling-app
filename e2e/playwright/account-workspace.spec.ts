@@ -5,10 +5,11 @@ import { PROJECT_SHELL_FEATURE } from '@src/lib/projectSession/next/feature'
 
 test(
   'Manage Zoo account opens movable Account and Billing areas and preserves the Home tab',
-  { tag: ['@web'] },
+  { tag: ['@web', '@zookeeper'] },
   async ({ context, page }, info) => {
     await mockCloudStorage(context)
-    await setup(context, page, info, [PROJECT_SHELL_FEATURE])
+    await page.routeWebSocket('**/ws/ml/copilot**', () => {})
+    await setup(context, page, info, [PROJECT_SHELL_FEATURE], { reload: false })
     const responses: Record<string, unknown> = {
       '/user/oauth2/providers': ['github'],
       '/user/email-marketing-consent': {
@@ -54,7 +55,7 @@ test(
       '/user/factory/invoices': { items: [] },
     }
     await page.route(
-      (url) => Object.hasOwn(responses, url.pathname),
+      /\/user\/(oauth2\/providers|email-marketing-consent|payment\/(subscriptions|balance|methods|invoices)|factory\/invoices)(\?|$)/,
       (route) =>
         route.fulfill({
           json: responses[new URL(route.request().url()).pathname],
@@ -64,14 +65,58 @@ test(
     await page.getByTestId('user-sidebar-toggle').click()
     await page.getByRole('button', { name: 'Manage Zoo account' }).click()
     await expect(page).toHaveURL(/\/home\?workspace=account/)
+    await page.getByRole('button', { name: 'Edit details' }).waitFor()
+    await expect(page.getByText('$16.25')).toBeVisible()
+    await expect(page.getByText('INV-0132')).toBeVisible()
+    const tabs = page.getByRole('navigation', { name: 'Workspace tabs' })
+    await expect(
+      tabs.getByRole('link', { name: 'Home', exact: true })
+    ).toBeVisible()
+    await expect(
+      tabs.getByRole('link', { name: 'Account', exact: true })
+    ).toHaveCount(1)
+    await tabs.getByRole('link', { name: 'Home', exact: true }).click()
+    await page.getByTestId('user-sidebar-toggle').click()
+    await page.getByRole('button', { name: 'Manage Zoo account' }).click()
+    await expect(
+      tabs.getByRole('link', { name: 'Account', exact: true })
+    ).toHaveCount(1)
+    await page.getByRole('button', { name: 'Edit details' }).click()
+    const firstName = page.getByLabel('First name', { exact: true })
+    await firstName.fill('Test profile')
+    await page.setViewportSize({ width: 760, height: 580 })
+    await expect(firstName).toHaveValue('Test profile')
+    for (const title of ['Account', 'Billing']) {
+      const area = page.getByRole('region', { name: title, exact: true })
+      await expect(area).toBeVisible()
+      expect(
+        await area.evaluate((el) => el.scrollWidth <= el.clientWidth)
+      ).toBe(true)
+    }
+    await page
+      .getByRole('region', { name: 'Billing', exact: true })
+      .getByRole('combobox', { name: 'Area type' })
+      .fill('Account')
+    await page.getByRole('option', { name: 'Account', exact: true }).click()
+    await expect(
+      page.getByRole('region', { name: 'Account', exact: true })
+    ).toHaveCount(2)
     await expect(
       page.getByRole('button', { name: 'Edit details' })
     ).toBeVisible()
-    await expect(page.getByText('$16.25')).toBeVisible()
-    await expect(page.getByText('INV-0132')).toBeVisible()
+    await expect(firstName).toHaveValue('Test profile')
+    await page
+      .getByRole('region', { name: 'Account', exact: true })
+      .last()
+      .getByRole('combobox', { name: 'Area type' })
+      .fill('Billing')
+    await page.getByRole('option', { name: 'Billing', exact: true }).click()
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click()
+    await page.setViewportSize({ width: 1280, height: 800 })
     await page.reload()
+    await page.getByRole('button', { name: 'Edit details' }).waitFor()
     await expect(page.getByText(/4321/)).toBeVisible()
-    await page.getByRole('button', { name: 'Show workspaces' }).click()
+    await page.getByRole('combobox', { name: 'Workspace', exact: true }).click()
     await page.getByRole('option', { name: 'Home', exact: true }).click()
     await expect(
       page.getByRole('textbox', { name: 'Ask Zookeeper' })

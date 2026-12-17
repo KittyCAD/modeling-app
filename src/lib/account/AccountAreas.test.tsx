@@ -74,6 +74,7 @@ beforeEach(() => {
       return Response.json({
         modeling_app: {
           name: 'pro',
+          monthly_pay_as_you_go_api_credits: 7200,
           price: { type: 'flat', price: 50, interval: 'month' },
         },
       })
@@ -170,10 +171,50 @@ it('saves profile edits without dropping usage preferences or changing the login
   expect(body).not.toHaveProperty('email')
 })
 
+it('waits for confirmation and preserves concurrent profile edits when changing paid usage', async () => {
+  render(
+    <>
+      <AccountArea />
+      <BillingArea />
+    </>
+  )
+  await screen.findByText('INV-1')
+  await screen.findByText(/Confirmation pending/i)
+  const updates = () =>
+    request.mock.calls.filter(([, init]) => init?.method === 'PUT')
+  fireEvent.click(screen.getByRole('switch', { name: 'Pay-as-you-go usage' }))
+  expect(updates()).toHaveLength(0)
+  const profile = Promise.withResolvers<Response>()
+  request.mockImplementationOnce(() => profile.promise)
+  fireEvent.click(screen.getByRole('button', { name: 'Edit details' }))
+  fireEvent.change(screen.getByLabelText('First name'), {
+    target: { value: 'Alicia' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Save changes' }))
+  await waitFor(() => expect(updates()).toHaveLength(1))
+  fireEvent.click(screen.getByRole('button', { name: 'Turn off' }))
+  await act(async () => {
+    profile.resolve(Response.json({ ...user, first_name: 'Alicia' }))
+  })
+  await waitFor(() => expect(updates()).toHaveLength(2))
+  expect(JSON.parse(String(updates()[1][1]?.body))).toMatchObject({
+    first_name: 'Alicia',
+    allow_pay_as_you_go: false,
+  })
+  expect(
+    screen.getByRole('switch', { name: 'Pay-as-you-go usage' })
+  ).not.toBeChecked()
+  expect(screen.getByText('Alicia Chen')).toBeVisible()
+})
+
 it('keeps a paid plan’s last card, totals credits, and pages invoices without exposing unsafe links', async () => {
   render(<BillingArea />)
   expect(await screen.findByText('$15.50')).toBeVisible()
   expect(await screen.findByText(/9209/)).toBeVisible()
+  expect(await screen.findByText(/120 minutes/)).toBeVisible()
+  expect(
+    screen.getByRole('link', { name: /Cancel subscription/ })
+  ).toHaveAttribute('href', expect.stringMatching(/\/account\/downgrade$/))
   expect(screen.getByRole('button', { name: /Remove card/ })).toBeDisabled()
   expect(await screen.findByText('INV-1')).toBeVisible()
   expect(screen.queryByRole('link', { name: /PDF/ })).toBeNull()
