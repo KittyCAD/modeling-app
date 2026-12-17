@@ -425,13 +425,14 @@ export class App implements AppSubsystems {
   private stopSubsystems() {
     if (this.hasStoppedSubsystems) return
     this.hasStoppedSubsystems = true
-    this.closeProject()
+    this.registry.optional(projectSessionService)?.closeProject()
+    this.closeLegacyProject()
     this.singletons.kclManager.close()
     this.unsubscribeFromActiveWasmInstance?.()
     this.unsubscribeFromActiveWasmInstance = undefined
   }
   closeProject() {
-    this.registry.optional(projectSessionService)?.closeProject()
+    this.registry.optional(projectSessionService)?.suspend()
     this.closeLegacyProject()
   }
   closeLegacyProject() {

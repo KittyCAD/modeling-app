@@ -65,7 +65,7 @@ export interface ProjectSessionService {
   retain: (session: OpenProjectSession) => (() => void) | Error
   /** Drop selection and retire the previous opening if it has no other owners. */
   suspend: () => void
-  /** Replace data only for the still-selected `session`; reject a different root or cloud project ID. */
+  /** Replace data only for a live, owned `session`; reject a different root or cloud project ID. */
   updateProject: (
     session: OpenProjectSession,
     project: Project

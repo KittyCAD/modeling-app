@@ -13,7 +13,11 @@ import {
 } from '@src/registry/contracts/homeProjects'
 import type { Registry } from 'plankton'
 import { computed } from '@preact/signals-core'
-import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
+import { editorSaveService } from '@src/lib/save/registry/contract'
+import {
+  editorsService,
+  type EditorViewInstance,
+} from '@src/lib/editors/registry/contract'
 import { commandSystemService } from '@src/registry/contracts/commands'
 import { settingsService } from '@src/registry/contracts/settings'
 import {
@@ -42,6 +46,8 @@ export function projectConversationInputs(registry: Registry) {
     projectOperations: computed(() =>
       registry.optional(projectOperationsService)
     ),
+    editors: computed(() => registry.required(editorsService)),
+    saving: computed(() => registry.optional(editorSaveService)),
     projects: computed(() => registry.required(projectSessionService)),
     settings: computed(() => registry.required(settingsService)),
     files: computed(() => registry.required(fileOperationsService)),

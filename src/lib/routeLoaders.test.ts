@@ -251,7 +251,7 @@ describe('local directory loader', () => {
       unstable_pattern: '/local/:path',
     })
     expect(result).toBe(openProject.mock.results[0].value)
-    expect(openProject).toHaveBeenCalledExactlyOnceWith(data)
+    expect(openProject).toHaveBeenCalledExactlyOnceWith(data, { reuse: true })
     expect(prepareSettings).toHaveBeenCalledWith(
       {
         name: data.contents.name,

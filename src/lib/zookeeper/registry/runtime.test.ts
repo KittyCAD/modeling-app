@@ -1,3 +1,4 @@
+import { createProjectSessionService } from '@src/lib/projectSession/next/session'
 import { signal } from '@preact/signals-core'
 import type { KclManager } from '@src/lang/KclManager'
 import type { BillingRegistryService } from '@src/lib/billing'
@@ -327,26 +328,38 @@ it('keeps Home prompts running independently and reconnects the original project
     const start = vi.fn((deps: ZookeeperSessionControllerDependencies) =>
       deps.projectReference.path === '/A' ? firstController : secondController
     )
+    const projects = createProjectSessionService(testFileOperations)
     async function open(path: string, prompt?: string) {
       if (prompt)
         await prompts.openWithPrompt(path, prompt, { type: 'local', path })
       const lifetime = new AbortController()
-      const opening = { path }
+      const opening = projects.openProject(
+        {
+          contents: { name: path, path, children: [] },
+          metadata: { title: path, readWriteAccess: true },
+        },
+        { reuse: true }
+      )
       const deps = {
         projectReference: { path },
         projectHost: { identity: () => opening },
-        session: {},
       } as Extract<
         ZookeeperSessionControllerDependencies,
         { projectHost: unknown }
       >
-      const controller = await sessions.connect(deps, start, lifetime.signal)
+      const controller = await sessions.connect(
+        deps,
+        start,
+        lifetime.signal,
+        () => projects.retain(opening)
+      )
       if (!controller) throw new Error('Missing project conversation')
       const detach = prompts.attach(controller)
       return {
         controller,
         opening,
         leave() {
+          projects.suspend()
           detach()
           lifetime.abort()
         },
@@ -356,11 +369,13 @@ it('keeps Home prompts running independently and reconnects the original project
     const first = start.mock.calls[0][0]
     if (!('projectHost' in first)) throw new Error('Expected shell host')
     a.leave()
+    expect(a.opening.signal.aborted).toBe(false)
     expect(first.projectHost.identity()).toBeUndefined()
     const b = await open('/B', 'Make a hinge')
     b.leave()
     const returned = await open('/A')
     expect(start).toHaveBeenCalledTimes(2)
+    expect(returned.opening).toBe(a.opening)
     expect(returned.controller).toBe(a.controller)
     expect(first.projectHost.identity()).toBe(returned.opening)
     expect(firstController.sendOrQueue).toHaveBeenCalledExactlyOnceWith(
@@ -383,6 +398,10 @@ it('keeps Home prompts running independently and reconnects the original project
     expect(sessions.forPath('/A')).toBe(a.controller)
     await registry.dispose()
     expect(firstController.dispose).toHaveBeenCalledOnce()
+    expect(b.opening.signal.aborted).toBe(true)
+    expect(a.opening.signal.aborted).toBe(false)
+    projects.suspend()
+    expect(a.opening.signal.aborted).toBe(true)
   } finally {
     await registry.dispose()
   }

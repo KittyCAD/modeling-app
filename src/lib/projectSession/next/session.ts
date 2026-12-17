@@ -153,8 +153,8 @@ export function createProjectSessionService(
     },
     suspend: () => select(),
     updateProject: (session, project) => {
-      const current = currentSession.peek()
-      if (current !== session || current.signal.aborted)
+      const current = openings.get(session)?.session
+      if (!current || current.signal.aborted)
         return new Error('The project opening is no longer active')
       const previous = current.project.peek()
       if (

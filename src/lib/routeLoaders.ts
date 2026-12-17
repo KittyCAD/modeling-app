@@ -178,11 +178,11 @@ async function loadProjectSession(
   if (!ownsServices()) return redirect(PATHS.HOME)
   const session = batch(() => {
     if (source.type === 'cloud') app.closeProject()
-    const projectSession = projects.openProject(project)
+    const projectSession = projects.openProject(project, { reuse: true })
     return prepared.applyToSession(projectSession.signal) ?? projectSession
   })
   if (isErr(session)) {
-    projects.closeProject()
+    projects.suspend()
     return Promise.reject(session)
   }
   const error = await openInitialProjectEditor(
