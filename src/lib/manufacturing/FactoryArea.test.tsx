@@ -1,4 +1,5 @@
 import '@src/lib/projectSession/next/testFeature'
+import { readFileSync } from 'node:fs'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { WorkspaceSelectionContext } from '@src/lib/workspaces/WorkspacePicker'
 import { Client } from '@kittycad/lib'
@@ -117,7 +118,7 @@ it('installs removable Manufacture workspaces for Home and KCL without taking ov
   }
 })
 
-it('handles a dropped part, reviews and edits the draft locally, and writes only after explicit confirmation', async () => {
+it('handles a dropped STEP assembly, reviews and edits the draft locally, and writes only after explicit confirmation', async () => {
   registry = new Registry()
   const account = createFactoryAccount('test', false, 'Personal')
   await registry.configure([
@@ -151,16 +152,20 @@ it('handles a dropped part, reviews and edits the draft locally, and writes only
     )
   const initial = show()
   const drop = (files: File[]) =>
-    fireEvent.drop(screen.getByText('Drop a part here'), {
+    fireEvent.drop(screen.getByText('Drop a part or assembly here'), {
       dataTransfer: { files },
     })
-  const file = new File(['ISO-10303-21;'], 'shaft.STP')
+  const assembly = readFileSync(
+    'rust/kcl-lib/tests/kcl_samples/multi-axis-robot/exported_step.step',
+    'utf8'
+  )
+  const file = new File([assembly], 'robot.STP')
   drop([file, file])
-  expect(await screen.findByRole('alert')).toHaveTextContent('one part')
+  expect(await screen.findByRole('alert')).toHaveTextContent('one model file')
   drop([new File(['test'], 'wrong.txt')])
   expect(await screen.findByText(/Choose a STEP/)).toBeVisible()
   drop([file])
-  expect(await screen.findByText('shaft.STP')).toBeVisible()
+  expect(await screen.findByText('robot.STP')).toBeVisible()
   await screen.findByText('Review job')
   for (const [name, value] of Object.entries({
     Material: 'Aluminum',
@@ -197,7 +202,7 @@ it('handles a dropped part, reviews and edits the draft locally, and writes only
   expect(await screen.findByText('Quote requested')).toBeVisible()
   expect(writes()).toHaveLength(2)
   expect(account.jobs.value[0]).toMatchObject({
-    title: 'shaft.STP',
+    title: 'robot.STP',
     id: 'job-5',
   })
   expect(

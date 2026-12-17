@@ -92,7 +92,9 @@ export function PartPicker({
   function chooseFile(files: FileList | null) {
     if (busy) return
     if (!files || files.length !== 1) {
-      setError('Choose one part per Factory job.')
+      setError(
+        'Choose one model file. For a KCL assembly with imports, open its project instead.'
+      )
       return
     }
     const file = files[0]
@@ -143,8 +145,8 @@ export function PartPicker({
                 <span className="min-w-0 break-all">{selected}</span>
               </div>
               <span className="text-2">
-                Choose a single solid. This captures a copy with your current
-                edits and imports.
+                Use a part or assembly. The copy includes your current edits and
+                imports.
               </span>
               <button
                 className={styles.primary}
@@ -152,13 +154,13 @@ export function PartPicker({
                 disabled={busy}
                 onClick={chooseProjectPart}
               >
-                Use this part
+                Use this model
               </button>
             </>
           ) : (
             <span className="text-2">
               {paths.size
-                ? 'Select a KCL or STEP part in Project Files.'
+                ? 'Select a KCL or STEP model in Project Files.'
                 : 'This project has no KCL or STEP files.'}
             </span>
           )}
@@ -190,9 +192,9 @@ export function PartPicker({
         }}
       >
         <CustomIcon name="model" className="h-9 w-9 text-primary" aria-hidden />
-        <strong>Drop a part here</strong>
+        <strong>Drop a part or assembly here</strong>
         <span className="text-2">
-          One STEP, STP or standalone KCL file with a single solid body
+          STEP, STP or standalone KCL. For KCL with imports, open the project.
         </span>
         <input
           hidden

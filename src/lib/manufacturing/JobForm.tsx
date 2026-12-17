@@ -339,9 +339,13 @@ export function JobForm({
             </button>
           )}
         </div>
-        {part.files.map(({ path, data }) => (
+        {part.files.map(({ path, data }, index) => (
           <div key={path} className={styles.row}>
-            <span className="min-w-0 flex-1 break-all">{path}</span>
+            <span className="min-w-0 flex-1 break-all">
+              {index === 0 && path !== part.entry
+                ? part.entry + ' (sent as ' + path + ')'
+                : path}
+            </span>
             <span className="text-xs text-2">
               {data.size.toLocaleString()} bytes
             </span>

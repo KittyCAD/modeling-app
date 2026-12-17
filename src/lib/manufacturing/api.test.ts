@@ -20,6 +20,7 @@ afterEach(() => {
 const order: Order = {
   part: {
     source: 'Plate',
+    entry: 'main.kcl',
     capturedAt: new Date(),
     files: [
       { path: 'main.kcl', data: new Blob(['plate']) },
@@ -80,6 +81,24 @@ it('captures only the selected entry and its relative imports once, without foll
   expect(
     await capturePart('Plate', 'part.step', async () => new Blob(), imports)
   ).toBeInstanceOf(Error)
+})
+
+it('keeps the selected assembly as the entry when its components sort before it', async () => {
+  const part = await capturePart(
+    'Assembly',
+    'parts/plate.kcl',
+    async (path) => new Blob([path]),
+    async (file) =>
+      (await file.text()) === 'parts/plate.kcl' ? ['bolt.kcl', 'base.kcl'] : []
+  )
+  if (part instanceof Error) throw part
+  expect(part.entry).toBe('parts/plate.kcl')
+  expect(part.files.map((file) => file.path)).toEqual([
+    'main.kcl',
+    'bolt.kcl',
+    'base.kcl',
+  ])
+  expect(await part.files[0].data.text()).toBe('parts/plate.kcl')
 })
 
 it('sends one multipart request with the reviewed files, exact catalog choices and pinned address revision', async () => {

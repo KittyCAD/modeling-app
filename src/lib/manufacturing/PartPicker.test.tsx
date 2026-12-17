@@ -59,12 +59,12 @@ it('freezes the live KCL buffer and imported bytes, leaving the rest of the proj
     <PartPicker binding={{ opening, activePath }} select={select} />
   )
   const view = render(picker())
-  expect(screen.queryByText('Use this part')).toBeNull()
+  expect(screen.queryByText('Use this model')).toBeNull()
   view.rerender(picker('notes.txt'))
-  expect(screen.queryByText('Use this part')).toBeNull()
+  expect(screen.queryByText('Use this model')).toBeNull()
   view.rerender(picker('main.kcl'))
   expect(screen.getByText('main.kcl')).toBeVisible()
-  fireEvent.click(screen.getByRole('button', { name: 'Use this part' }))
+  fireEvent.click(screen.getByRole('button', { name: 'Use this model' }))
   editor.dispatch({
     changes: { from: 0, to: editor.state.doc.length, insert: 'updated' },
   })

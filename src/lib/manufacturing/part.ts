@@ -5,6 +5,7 @@ import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 
 export interface Part {
   source: string
+  entry: string
   capturedAt: Date
   files: { path: string; data: Blob }[]
 }
@@ -73,12 +74,32 @@ export async function capturePart(
       paths.add(posix.join(posix.dirname(path), name))
     }
   }
-  // Factory opens main.kcl or the first KCL path in byte order. Never let a
-  // dependency silently become the model the factory will manufacture.
-  const kcl = files.filter((file) => /\.kcl$/i.test(file.path))
-  if (kcl.length > 1 && entry !== 'main.kcl')
-    return new Error(
-      'Use main.kcl for a multi-file part or export the selected model as STEP.'
+  // Factory opens main.kcl or the first KCL file in byte order. Preserve
+  // the selected entry and relative imports in the copy sent to Factory.
+  if (
+    entry !== 'main.kcl' &&
+    files.slice(1).some(({ path }) => /\.kcl$/i.test(path))
+  ) {
+    const directory = posix.dirname(entry)
+    const imports = files.slice(1).map(({ path, data }) => ({
+      path: posix.relative(directory, path),
+      data,
+    }))
+    if (
+      imports.some(
+        ({ path }) =>
+          path.startsWith('../') || path.toLowerCase() === 'main.kcl'
+      )
     )
-  return { source, files, capturedAt: new Date() }
+      return new Error(
+        'This model imports files outside its folder or another main.kcl. Export it as STEP instead.'
+      )
+    return {
+      source,
+      entry,
+      files: [{ path: 'main.kcl', data: files[0].data }, ...imports],
+      capturedAt: new Date(),
+    }
+  }
+  return { source, entry, files, capturedAt: new Date() }
 }
