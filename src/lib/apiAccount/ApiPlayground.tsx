@@ -1,14 +1,17 @@
-import { signal } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useEffect, useRef, useState, useMemo, type ReactNode } from 'react'
+import { useEffect, useRef, useState, useMemo } from 'react'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { useApp } from '@src/lib/boot'
 import { authService } from '@src/lib/auth/registry/contract'
 import { withAPIBaseURL } from '@src/lib/withBaseURL'
 import { createKCClient } from '@src/lib/kcClient'
 import { AreaMenu } from '@src/lib/workspaces/AreaMenu'
-import { openExternalBrowserIfDesktop } from '@src/lib/openWindow'
-import type { Playgrounds } from '@src/lib/apiAccount/playgrounds'
+import { Code, External } from '@src/lib/apiAccount/Examples'
+import { Configurator } from '@src/lib/apiAccount/Configurator'
+import {
+  createPlayground,
+  type Playgrounds,
+} from '@src/lib/apiAccount/playgrounds'
 import {
   recipes,
   endpoint,
@@ -26,62 +29,6 @@ const sample = new Blob([mount], { type: 'application/octet-stream' })
 const kcl = new Blob([bracket], { type: 'text/plain' })
 const host = withAPIBaseURL('').replace(/\/+$/, '')
 const docs = 'https://zoo.dev/docs/developer-tools/'
-
-function External({ href, children }: { href: string; children: ReactNode }) {
-  return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={openExternalBrowserIfDesktop(href)}
-      className={styles.link}
-    >
-      {children}
-      <CustomIcon
-        name="arrowRight"
-        className="h-3 w-3 -rotate-45"
-        aria-hidden
-      />
-    </a>
-  )
-}
-
-function Code({ text, language }: { text: string; language: string }) {
-  const [copy, setCopy] = useState('')
-  async function copyText() {
-    try {
-      await navigator.clipboard.writeText(text)
-      setCopy('Copied')
-    } catch {
-      setCopy('Select and copy manually')
-    }
-  }
-  return (
-    <div className={styles.code} data-command={language === 'CLI command'}>
-      <button
-        type="button"
-        className={styles.copy}
-        aria-label={'Copy ' + language}
-        title={'Copy ' + language}
-        onClick={() => void copyText()}
-        onBlur={() => setCopy('')}
-      >
-        <CustomIcon
-          name={copy === 'Copied' ? 'checkmark' : 'clipboard'}
-          className="h-4 w-4"
-          aria-hidden
-        />
-        <span aria-live="polite">{copy}</span>
-      </button>
-      <textarea
-        aria-label={language}
-        readOnly
-        spellCheck={false}
-        value={text}
-      />
-    </div>
-  )
-}
 
 function ExportKcl() {
   const [format, setFormat] = useState('step')
@@ -430,17 +377,21 @@ function Playground({
 }) {
   useSignals()
   const [file, setFile] = useState<File>()
-  const [selection] = useState(() =>
-    signal<(typeof recipes)[number]>(recipes[0])
-  )
-  useEffect(() => targets.attach(selection), [targets, selection])
+  const [playground] = useState(createPlayground)
+  const { selection, part } = playground
+  const area = useRef<HTMLDivElement>(null)
+  useEffect(() => targets.attach(playground), [targets, playground])
   const item = selection.value
+  useEffect(() => {
+    if (area.current) area.current.scrollTop = 0
+  }, [item.id])
   return (
     <div
       className={styles.area}
+      ref={area}
       data-reading-surface
-      onFocusCapture={() => targets.focus(selection)}
-      onPointerDownCapture={() => targets.focus(selection)}
+      onFocusCapture={() => targets.focus(playground)}
+      onPointerDownCapture={() => targets.focus(playground)}
     >
       <AreaMenu>
         <External href={docs + 'api'}>API docs</External>
@@ -462,10 +413,21 @@ function Playground({
             ))}
           </select>
           <span className="text-xs text-2">
-            {item.method === 'CLI' ? 'Terminal' : host}
+            {item.id === 'design'
+              ? 'Local preview · No API calls'
+              : item.method === 'CLI'
+                ? 'Terminal'
+                : host}
           </span>
         </div>
-        {item.id === 'export' ? (
+        {item.id === 'design' ? (
+          <Configurator
+            part={part.value}
+            change={(next) => {
+              part.value = next
+            }}
+          />
+        ) : item.id === 'export' ? (
           <ExportKcl />
         ) : (
           <Request
