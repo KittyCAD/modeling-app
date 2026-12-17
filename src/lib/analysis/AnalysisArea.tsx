@@ -5,7 +5,8 @@ import type { MeshSettings } from '@src/lib/analysis/mesh'
 import { CustomIcon } from '@src/components/CustomIcon'
 import { Report, type ReportView } from '@src/lib/analysis/Report'
 import { projectReports } from '@src/lib/analysis/reports'
-import { RunPicker, type RunRequest } from '@src/lib/analysis/RunPicker'
+import { RunPicker } from '@src/lib/analysis/RunPicker'
+import type { RunHistory } from '@src/lib/analysis/runs'
 import type { CloudStorageService } from '@src/lib/cloudProjects/registry/contract'
 import { analysisRequest } from '@src/lib/analysis/request'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
@@ -27,8 +28,9 @@ export type Services = {
 export default function AnalysisArea({
   opening,
   active,
+  history,
   ...services
-}: ProjectAreaProps & Services) {
+}: ProjectAreaProps & Services & { history: RunHistory }) {
   useSignals()
   const chat = useContext(ProjectZookeeperContext)
   const controller =
@@ -46,15 +48,19 @@ export default function AnalysisArea({
         : [],
     [opening, services.operations, project.contents.children]
   )
-  const [selected, select] = useState<string>()
+  const [selected, select] = useState<string | undefined>(() => {
+    const latest = history.requests.peek()[0]
+    return latest && latest.requestedAt >= (reports[0]?.time ?? 0)
+      ? latest.run
+      : undefined
+  })
   const [view, setView] = useState<ReportView>('3D')
   const [mesh, setMesh] = useState<MeshSettings>({ wireframe: false })
-  const [history, setHistory] = useState<{ requests: RunRequest[] }>()
   const hintId = useId()
   const input = useRef<HTMLTextAreaElement>(null)
   const [question, setQuestion] = useState('')
   const [error, setError] = useState('')
-  const requests = history?.requests ?? []
+  const requests = history.requests.value
   const pending = requests.filter(
     (request) => !reports.some((item) => item.run === request.run)
   )
@@ -65,9 +71,7 @@ export default function AnalysisArea({
       : (reports.find(
           (item) => item.id === selected || (selected && item.run === selected)
         ) ?? reports[0])
-  const current = requests.find(
-    (request) => request.run === selected && request.run === report?.run
-  )
+  const current = requests.find((request) => request.run === report?.run)
 
   const editor = active?.editor
   const entry = editor?.src.value
@@ -105,7 +109,7 @@ export default function AnalysisArea({
       !model ||
       !chat ||
       !controller ||
-      opening.signal.aborted ||
+      history.lifetime.aborted ||
       chat.controller.peek() !== controller ||
       chat.editor.peek() !== editor ||
       editor?.src.peek() !== entry ||
@@ -120,17 +124,15 @@ export default function AnalysisArea({
         mode.project ?? mode.user,
         request.attachments
       )
-      setHistory({
-        requests: [
-          {
-            run: request.run,
-            requestedAt: request.requestedAt,
-            brief: request.attachments[0].name,
-            question: question.trim() || model,
-          },
-          ...requests,
-        ],
-      })
+      history.requests.value = [
+        {
+          run: request.run,
+          requestedAt: request.requestedAt,
+          brief: request.attachments[0].name,
+          question: question.trim() || model,
+        },
+        ...history.requests.peek(),
+      ]
       select(request.run)
       setQuestion('')
       setError('')
@@ -154,6 +156,7 @@ export default function AnalysisArea({
             settings={mesh}
             onSettingsChange={setMesh}
             actor={controller?.actor}
+            history={history}
             brief={current?.brief}
             {...services}
           />
@@ -224,6 +227,7 @@ export default function AnalysisArea({
         opening={opening}
         reports={reports}
         pending={pending}
+        lifetime={history.lifetime}
         selected={report?.id ?? waiting?.run ?? ''}
         select={select}
         actor={controller?.actor}

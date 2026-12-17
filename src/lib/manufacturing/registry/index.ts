@@ -122,6 +122,17 @@ const areas: AreaContribution[] = [
         .ProjectMakePartArea,
     })),
   },
+  {
+    id: 'home.manufacture',
+    fallbackFor: 'factory.make',
+    scope: 'global',
+    label: 'Manufacture',
+    icon: 'clipboardCheckmark',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/manufacturing/FactoryArea'))
+        .GlobalMakePartArea,
+    })),
+  },
 ]
 
 function manufactureWorkspace(
@@ -130,6 +141,9 @@ function manufactureWorkspace(
 ): WorkspaceCandidate {
   const hasProject = scope !== 'global'
   const modeling = id === 'manufacture-kcl'
+  const guide = hasProject
+    ? area('guide', 'project', 'assembly-guide')
+    : area('guide', 'global', 'assembly-guide.start')
   return {
     priority: -1,
     workspace: {
@@ -137,6 +151,7 @@ function manufactureWorkspace(
       label: 'Manufacture',
       defaultScope: scope,
       defaultVersion: 5,
+      optionalAreas: [guide],
       fileRules: modeling
         ? [{ kind: 'extension', extension: '.kcl' }]
         : undefined,
@@ -161,9 +176,7 @@ function manufactureWorkspace(
           modeling
             ? area('viewer', 'file', 'kcl.modeling')
             : area('viewer', 'global', 'factory.viewer'),
-          hasProject
-            ? area('guide', 'project', 'assembly-guide')
-            : area('guide', 'global', 'assembly-guide.start'),
+          guide,
           {
             kind: 'split',
             id: 'factory',

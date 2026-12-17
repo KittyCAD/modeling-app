@@ -3,7 +3,7 @@ import type * as Browser from '@src/lib/home/Browser'
 import { LibrariesArea } from '@src/lib/home/LibrariesArea'
 import { createElement, lazy } from 'react'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
-import { area } from '@src/lib/workspaces/presets'
+import { area, designToolAreas } from '@src/lib/workspaces/presets'
 import { contribute } from 'plankton'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import {
@@ -83,14 +83,6 @@ const homeAreas: AreaContribution[] = [
     'EmptyViews'
   ),
   starter('home.code', 'editors.code', 'Code', 'code', 'EmptyCode'),
-  starter('home.analysis', 'analysis', 'Analysis', 'ruler', 'EmptyAnalysis'),
-  starter(
-    'home.manufacture',
-    'factory.make',
-    'Manufacture',
-    'clipboardCheckmark',
-    'EmptyManufacture'
-  ),
   starter('home.ttc', 'ttc', 'Zookeeper', 'sparkles', 'EmptyChat'),
   {
     id: 'home.composer',
@@ -134,6 +126,7 @@ export default withProjectShellFeature(
           label: 'Homebase',
           defaultScope: 'global',
           defaultVersion: 1,
+          optionalAreas: designToolAreas(false),
           layout: {
             kind: 'split',
             id: 'homebase',

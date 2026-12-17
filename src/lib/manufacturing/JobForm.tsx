@@ -5,6 +5,7 @@ import {
   completeAddress,
   type Catalog,
   type Delivery,
+  type FactoryOptions,
   type Order,
   type Outcome,
 } from '@src/lib/manufacturing/api'
@@ -167,44 +168,60 @@ function DeliveryFields({ catalog, input }: DetailProps) {
   )
 }
 
+export function Specifications({
+  catalog,
+  input,
+  optional = false,
+}: {
+  catalog: FactoryOptions
+  input: DetailProps['input']
+  optional?: boolean
+}) {
+  return (
+    <>
+      <label>
+        Material
+        <select required={!optional} {...input('material')}>
+          <option disabled={!optional} value="">
+            {optional ? 'Choose…' : 'Select material'}
+          </option>
+          {catalog.materials.map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Finish
+        <select required={!optional} {...input('finish')}>
+          <option disabled={!optional} value="">
+            {optional ? 'Choose…' : 'Select finish'}
+          </option>
+          {catalog.finishes.map((name) => (
+            <option key={name}>{name}</option>
+          ))}
+        </select>
+      </label>
+      <label>
+        Quantity
+        <input
+          required
+          type="number"
+          min={1}
+          step={1}
+          {...input('quantity', '1')}
+        />
+      </label>
+    </>
+  )
+}
+
 function Details({ catalog, input }: DetailProps) {
   return (
     <>
       <section className={styles.stack}>
         <h3 className={styles.caption}>Specifications</h3>
         <div className={styles.fields}>
-          <label>
-            Material
-            <select required {...input('material')}>
-              <option disabled value="">
-                Select material
-              </option>
-              {catalog.materials.map((name) => (
-                <option key={name}>{name}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Finish
-            <select required {...input('finish')}>
-              <option disabled value="">
-                Select finish
-              </option>
-              {catalog.finishes.map((name) => (
-                <option key={name}>{name}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Quantity
-            <input
-              required
-              type="number"
-              min={1}
-              step={1}
-              {...input('quantity', '1')}
-            />
-          </label>
+          <Specifications catalog={catalog} input={input} />
           <label>
             Notes (optional)
             <textarea

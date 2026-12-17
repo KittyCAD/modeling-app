@@ -114,7 +114,11 @@ function Request({
                 key={JSON.stringify([root, binding?.activePath])}
                 binding={binding}
                 select={(part, projectRoot) => {
-                  draft.value = { part, projectRoot }
+                  draft.value = {
+                    part,
+                    projectRoot,
+                    fields: draft.peek().fields,
+                  }
                 }}
               />
             ) : account ? (
@@ -173,6 +177,10 @@ function projectBinding({ opening, active }: ProjectAreaProps) {
 export function ProjectFactoryArea(props: ProjectAreaProps) {
   useSignals()
   return <FactoryArea binding={projectBinding(props)} />
+}
+
+export function GlobalMakePartArea() {
+  return <MakePart />
 }
 
 export function ProjectMakePartArea(props: ProjectAreaProps) {

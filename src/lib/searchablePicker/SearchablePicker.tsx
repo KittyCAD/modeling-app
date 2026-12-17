@@ -39,18 +39,14 @@ export function SearchablePicker({
 }) {
   const input = useRef<HTMLInputElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
-  const [query, setQuery] = useState('')
+  const [query, setQuery] = useState<string>()
   const selected = options.find((option) => option.id === value)
+  const caption = selected?.label ?? fallbackLabel
   const icon = selected?.icon ?? (placement === 'area' ? 'layout' : undefined)
-  const search = query.trim().toLowerCase()
+  const search = query?.trim().toLowerCase() ?? ''
   const filtered = options.filter((option) =>
     option.label.toLowerCase().includes(search)
   )
-
-  function selectText() {
-    input.current?.focus({ preventScroll: true })
-    input.current?.select()
-  }
 
   return (
     <Combobox
@@ -71,8 +67,11 @@ export function SearchablePicker({
               className="absolute inset-0 m-0 flex cursor-pointer items-center justify-between rounded-md border-0 bg-transparent px-1.5 text-2 hover:bg-transparent"
               onMouseDown={(event) => event.preventDefault()}
               onClick={(event) => {
-                if (open) event.preventDefault()
-                selectText()
+                if (open) {
+                  event.preventDefault()
+                  input.current?.select()
+                }
+                input.current?.focus({ preventScroll: true })
               }}
             >
               {open ? (
@@ -92,16 +91,19 @@ export function SearchablePicker({
               {...noAutofillInputProps}
               ref={input}
               aria-label={label}
-              displayValue={() => selected?.label ?? fallbackLabel}
-              placeholder={`Search ${label.toLowerCase()}`}
-              className={`relative ${open || icon ? 'ml-7' : 'ml-2'} mr-6 h-full min-w-0 flex-1 truncate border-0 bg-transparent p-0 text-sm font-medium text-default outline-none focus:ring-0 ${open ? 'cursor-text' : 'cursor-pointer'}`}
-              onClick={() => {
-                if (open) selectText()
-                else trigger.current?.click()
+              aria-description={open ? undefined : caption}
+              displayValue={() => (query === undefined && !open ? caption : '')}
+              placeholder={open ? `Search ${label.toLowerCase()}` : caption}
+              className={`relative ${open || icon ? 'ml-7' : 'ml-2'} mr-6 h-full min-w-0 flex-1 truncate border-0 bg-transparent p-0 text-sm font-medium text-default outline-none focus:ring-0 ${open ? 'cursor-text' : 'cursor-pointer select-none caret-transparent placeholder:text-default placeholder:opacity-100'}`}
+              onMouseDown={(event) => {
+                if (!open) event.preventDefault()
               }}
-              onFocus={(event) => event.currentTarget.select()}
+              onClick={() => {
+                if (!open) trigger.current?.click()
+              }}
+              onFocus={() => setQuery('')}
               onChange={(event) => setQuery(event.currentTarget.value)}
-              onBlur={() => setQuery('')}
+              onBlur={() => setQuery(undefined)}
               onKeyDown={(event) => {
                 if (event.key === 'Escape') setQuery('')
               }}
@@ -114,7 +116,7 @@ export function SearchablePicker({
                   key={option.id}
                   value={option.id}
                   className={({ active }) =>
-                    `flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 ${active ? 'bg-3' : ''}`
+                    `flex cursor-pointer select-none items-center gap-2 rounded-md px-2 py-1.5 ${active ? 'bg-3' : ''}`
                   }
                 >
                   {({ selected }) => (

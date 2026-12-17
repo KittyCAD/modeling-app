@@ -138,8 +138,6 @@ export function usePartPicker({ binding, select }: PickerProps) {
 }
 
 export function PartPicker({ binding, select }: PickerProps) {
-  const [dragging, setDragging] = useState(false)
-  const input = useRef<HTMLInputElement>(null)
   const {
     selected,
     chooseProjectPart,
@@ -186,58 +184,93 @@ export function PartPicker({ binding, select }: PickerProps) {
           )}
         </section>
       )}
-      <div
-        className={styles.drop}
-        data-dragging={dragging}
-        onDragOver={(event) => {
-          event.preventDefault()
-          event.stopPropagation()
-          event.dataTransfer.dropEffect = 'copy'
-          setDragging(true)
-        }}
-        onDragLeave={(event) => {
-          if (
-            !(
-              event.relatedTarget instanceof Node &&
-              event.currentTarget.contains(event.relatedTarget)
-            )
-          )
-            setDragging(false)
-        }}
-        onDrop={(event) => {
-          event.preventDefault()
-          event.stopPropagation()
-          setDragging(false)
-          chooseFile(event.dataTransfer.files)
-        }}
-      >
-        <CustomIcon name="model" className="h-9 w-9 text-primary" aria-hidden />
-        <strong>Drop a part or assembly here</strong>
-        <span className="text-2">
-          STEP, STP or standalone KCL. For KCL with imports, open the project.
-        </span>
-        <input
-          hidden
-          ref={input}
-          type="file"
-          aria-label="Part file"
-          accept=".step,.stp,.kcl"
-          onChange={(event) => {
-            chooseFile(event.target.files)
-            event.target.value = ''
-          }}
-        />
-        <button
-          className={selected ? styles.secondary : styles.primary}
-          type="button"
-          disabled={busy}
-          onClick={() => input.current?.click()}
-        >
-          Choose file
-        </button>
-      </div>
+      <PartDropzone
+        chooseFile={chooseFile}
+        busy={busy}
+        secondary={!!selected}
+      />
       {busy && <div role="status">Reading part…</div>}
       {error && <div role="alert">{error}</div>}
+    </div>
+  )
+}
+
+export function PartDropzone({
+  chooseFile,
+  busy,
+  secondary,
+  compact,
+}: {
+  chooseFile: (files: FileList | null) => void
+  busy: boolean
+  secondary?: boolean
+  compact?: boolean
+}) {
+  const [dragging, setDragging] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  return (
+    <div
+      className={compact ? styles.quickDrop : styles.drop}
+      data-dragging={dragging}
+      onDragOver={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        event.dataTransfer.dropEffect = 'copy'
+        setDragging(true)
+      }}
+      onDragLeave={(event) => {
+        if (
+          !(
+            event.relatedTarget instanceof Node &&
+            event.currentTarget.contains(event.relatedTarget)
+          )
+        )
+          setDragging(false)
+      }}
+      onDrop={(event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        setDragging(false)
+        chooseFile(event.dataTransfer.files)
+      }}
+    >
+      {compact ? (
+        <span>
+          <strong>Drop a model</strong>
+          <span className="block text-xs text-2">STEP or standalone KCL</span>
+        </span>
+      ) : (
+        <>
+          <CustomIcon
+            name="model"
+            className="h-9 w-9 text-primary"
+            aria-hidden
+          />
+          <strong>Drop a part or assembly here</strong>
+          <span className="text-2">
+            STEP, STP or standalone KCL. For KCL with imports, open the project.
+          </span>
+        </>
+      )}
+      <input
+        hidden
+        ref={input}
+        type="file"
+        aria-label="Part file"
+        accept=".step,.stp,.kcl"
+        onChange={(event) => {
+          chooseFile(event.target.files)
+          event.target.value = ''
+        }}
+      />
+      <button
+        className={secondary || compact ? styles.secondary : styles.primary}
+        type="button"
+        disabled={busy}
+        onClick={() => input.current?.click()}
+      >
+        Choose file
+      </button>
     </div>
   )
 }

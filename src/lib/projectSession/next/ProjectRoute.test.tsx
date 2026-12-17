@@ -10,7 +10,6 @@ import { useState } from 'react'
 import userEvent from '@testing-library/user-event'
 import { area } from '@src/lib/workspaces/presets'
 import type { Layout } from '@src/lib/workspaces/layout'
-import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
 import { HomeWorkspace, WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import '@src/lib/projectSession/next/testFeature'
@@ -19,13 +18,12 @@ import {
   workspaceTabHistory,
 } from '@src/lib/workspaces/tabs'
 import homeAreas from '@src/lib/home/registry'
+import analysis from '@src/lib/analysis/registry'
+import manufacture from '@src/lib/manufacturing/registry'
 import apiAreas from '@src/lib/apiAccount/registry'
 import projectExplorer from '@src/lib/projectExplorer/registry'
 import workspaces from '@src/lib/workspaces/registry'
-import {
-  workspaceDefinitionsFacet,
-  workspaceTabsService,
-} from '@src/lib/workspaces/registry/contract'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
 import { settingsService } from '@src/registry/contracts/settings'
 import {
   commandsFacet,
@@ -838,22 +836,7 @@ describe('project screen', () => {
       if (previous === null) window.localStorage.removeItem(key)
       else window.localStorage.setItem(key, previous)
     })
-    await services.replace(menuEntries, [
-      workspaces,
-      contribute(
-        workspaceDefinitionsFacet,
-        (): WorkspaceCandidate => ({
-          priority: -1,
-          workspace: {
-            id: 'manufacture',
-            label: 'Manufacture',
-            defaultScope: 'global',
-            defaultVersion: 1,
-            layout: area('home.libraries', 'global'),
-          },
-        })
-      ),
-    ])
+    await services.replace(menuEntries, [workspaces, analysis, manufacture])
     const router = createMemoryRouter([{ path: '/home', element: <Home /> }], {
       initialEntries: ['/home'],
     })
@@ -874,14 +857,19 @@ describe('project screen', () => {
       'Project Files',
       'Feature Tree',
       '3D Viewer',
-      'Analysis',
-      'Manufacture',
       'Zookeeper',
       'Welcome',
     ]) {
       expect(screen.getByRole('region', { name })).toBeVisible()
     }
+    for (const name of ['Analysis', 'Manufacture']) {
+      expect(
+        screen.getByRole('button', { name: 'Expand ' + name })
+      ).toHaveAttribute('aria-expanded', 'false')
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Analysis' }))
     expect(await screen.findByText('What do you want to test?')).toBeVisible()
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Manufacture' }))
     expect(screen.queryByText(/is unavailable/)).toBeNull()
     fireEvent.click(
       await screen.findByRole('button', { name: 'Manufacture your design' })
@@ -908,7 +896,8 @@ describe('project screen', () => {
     expect(router.state.location.search).toBe('?sort_by=name&workspace=api')
     expect(screen.queryByText('Project browser')).toBeNull()
     await act(() => router.navigate(-1))
-    expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveValue(
+    expect(screen.getByRole('combobox', { name: 'Workspace' })).toHaveAttribute(
+      'placeholder',
       'Design'
     )
     expect(screen.getByText('Project browser')).toBeVisible()
@@ -1014,15 +1003,15 @@ describe('project screen', () => {
     const option = await screen.findByRole('option', { name: 'Interface' })
     expect(screen.queryByRole('option', { name: 'Code' })).toBeNull()
     fireEvent.click(option)
-    expect(await header.findByDisplayValue('Interface')).toBeVisible()
+    expect(await header.findByPlaceholderText('Interface')).toBeVisible()
     expect(
-      await screen.findByRole('region', { name: 'API Playground' })
+      await screen.findByRole('region', { name: 'API reference' })
     ).toBeVisible()
     expect(router.state.location.search).toContain('file=main.kcl')
     expect(tabs.activeId.peek()).toBe(tabId)
     fireEvent.click(header.getByRole('button', { name: 'Show workspaces' }))
     fireEvent.click(await screen.findByRole('option', { name: 'Design' }))
-    expect(await header.findByDisplayValue('Design')).toBeVisible()
+    expect(await header.findByPlaceholderText('Design')).toBeVisible()
     expect(screen.getByRole('region', { name: 'Project Files' })).toBeVisible()
     expect(tabs.activeId.peek()).toBe(tabId)
     router.dispose()

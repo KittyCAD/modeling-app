@@ -11,10 +11,11 @@ import {
   waitFor,
   within,
 } from '@testing-library/react'
-import { Registry, slot } from 'plankton'
+import { provide, Registry, slot } from 'plankton'
 import type { ContextType } from 'react'
 import { Mesh, WebGLRenderer } from 'three'
 import { afterEach, expect, it, vi } from 'vitest'
+import { createRunHistory } from '@src/lib/analysis/runs'
 import AnalysisArea from '@src/lib/analysis/AnalysisArea'
 import { showAnalysis } from '@src/lib/analysis/AnalysisShortcut'
 import analysis from '@src/lib/analysis/registry'
@@ -34,7 +35,11 @@ import {
 } from '@src/lib/workspaces/presets'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import { ProjectZookeeperContext } from '@src/lib/zookeeper/components/ProjectZookeeperContext'
-import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import {
+  fileOperationsService,
+  type FileOperationsRegistryService,
+} from '@src/registry/contracts/fileOperations'
+import { projectSessionService } from '@src/lib/projectSession/next/contract'
 
 vi.mock('@src/lib/boot', () => ({}))
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
@@ -56,10 +61,19 @@ it('installs a project area and opens it once beside Zookeeper, retaining the De
   const areas = registry.observe(workspaceAreasFacet)
   const buttons = registry.observe(appHeaderEndItemsFacet)
   await registry.replace(extensions, analysis)
-  expect(areas.value).toMatchObject([{ id: 'analysis', scope: 'project' }])
+  expect(areas.value).toMatchObject([
+    { id: 'analysis', scope: 'project' },
+    { id: 'home.analysis', scope: 'global', fallbackFor: 'analysis' },
+  ])
   expect(buttons.value).toMatchObject([{ id: 'analysis.open' }])
   const design = designLayout('file')
-  expect(showAnalysis(design)).toBe(design)
+  const opened = showAnalysis(design)
+  expect(leaves(opened).slice(-3)).toEqual([
+    area('analysis', 'project'),
+    area('factory.make', 'project', 'factory.make', true),
+    area('ttc', 'project'),
+  ])
+  expect(showAnalysis(opened)).toBe(opened)
   const chat = area('ttc', 'project')
   const make = area('factory.make', 'project')
   expect(
@@ -84,7 +98,15 @@ it('installs a project area and opens it once beside Zookeeper, retaining the De
   const stack = designTools()
   expect(showAnalysis(stack)).toMatchObject({
     direction: 'horizontal',
-    children: [stack, { areaId: 'ttc' }],
+    children: [
+      {
+        children: [
+          { areaId: 'analysis', collapsed: false },
+          { areaId: 'factory.make', collapsed: true },
+        ],
+      },
+      { areaId: 'ttc' },
+    ],
   })
   expect(showAnalysis(make)).toMatchObject({
     direction: 'horizontal',
@@ -107,7 +129,10 @@ it('installs a project area and opens it once beside Zookeeper, retaining the De
   expect(areas.value).toEqual([])
   expect(buttons.value).toEqual([])
   await registry.replace(extensions, analysis)
-  expect(areas.value).toMatchObject([{ id: 'analysis', scope: 'project' }])
+  expect(areas.value).toMatchObject([
+    { id: 'analysis', scope: 'project' },
+    { id: 'home.analysis', scope: 'global', fallbackFor: 'analysis' },
+  ])
   await registry.dispose()
 })
 
@@ -244,8 +269,11 @@ function setup(cloudProject?: string) {
       current: signal({ app: { zookeeperMode: { user: 'mode' } } }),
     }),
   } as unknown as ContextType<typeof ProjectZookeeperContext>
+  const lifetime = new AbortController()
+  const historyFor = createRunHistory(lifetime.signal)
   const area = (
     <AnalysisArea
+      history={historyFor(opening)}
       opening={opening}
       active={active}
       operations={operations}
@@ -254,13 +282,18 @@ function setup(cloudProject?: string) {
       Files={() => null}
     />
   )
-  const mounted = render(
+  const pane = (
     <ProjectZookeeperContext.Provider value={chat}>
       {area}
     </ProjectZookeeperContext.Provider>
   )
+  const mounted = render(pane)
   return {
     opening,
+    chat,
+    active,
+    operations,
+    lifetime,
     projects,
     area,
     mounted,
@@ -444,6 +477,92 @@ function requestFolder(prompt: string) {
   return match[1]
 }
 
+it('keeps a pending run across remounts and saves the matching plot once across panes', async ({
+  onTestFinished,
+}) => {
+  const {
+    mounted,
+    opening,
+    projects,
+    exchanges,
+    sendOrQueue,
+    createFile,
+    chat,
+    active,
+    operations,
+  } = setup()
+  mounted.unmount()
+  const registry = new Registry()
+  onTestFinished(() => registry.dispose())
+  const plugin = slot([analysis])
+  await registry.configure([
+    plugin,
+    provide(fileOperationsService, operations),
+    provide(projectSessionService, projects),
+  ])
+  const pane = () => {
+    const area = registry
+      .get(workspaceAreasFacet)
+      .find((item) => item.id === 'analysis')
+    if (area?.scope !== 'project') throw new Error('Analysis is missing')
+    return (
+      <ProjectZookeeperContext.Provider value={chat}>
+        <area.Component opening={opening} active={active} Files={() => null} />
+      </ProjectZookeeperContext.Provider>
+    )
+  }
+  const first = render(pane())
+  fireEvent.change(await screen.findByRole('textbox'), {
+    target: { value: 'Pull 100 N' },
+  })
+  fireEvent.click(screen.getByRole('button', { name: 'Ask Zookeeper' }))
+  const [prompt, , [brief]] = sendOrQueue.mock.calls[0]
+  const target = '/Bracket/' + requestFolder(prompt) + job + '/'
+  first.unmount()
+  const reopened = render(pane())
+  expect(
+    screen.getByRole('button', { name: 'Requested · Pull 100 N' })
+  ).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByText('Continue in Zookeeper')).toBeVisible()
+  reopened.unmount()
+  exchanges.unshift({
+    request: {
+      type: 'user',
+      content: prompt,
+      additional_files: [
+        { name: brief.name, mimetype: 'text/plain', data: [] },
+      ],
+    },
+    responses: [],
+    deltasAggregated: '',
+  })
+  projects.applyFileMutation(opening, {
+    type: 'created',
+    path: target + 'report.md',
+  })
+  const both = render(
+    <>
+      {pane()}
+      {pane()}
+    </>
+  )
+  await waitFor(() =>
+    expect(createFile).toHaveBeenCalledWith(
+      target + 'stress.png',
+      Uint8Array.from(png)
+    )
+  )
+  expect(createFile).toHaveBeenCalledOnce()
+  expect(sendOrQueue).toHaveBeenCalledOnce()
+  expect(screen.queryByText('Requested just now')).toBeNull()
+  both.unmount()
+  await registry.replace(plugin, [])
+  await registry.replace(plugin, [analysis])
+  render(pane())
+  expect(await screen.findByRole('heading', { name: 'Tip load' })).toBeVisible()
+  expect(createFile).toHaveBeenCalledOnce()
+})
+
 it('keeps both reports when consecutive prompts reuse a solve, even after reopening', async () => {
   const { projects, opening, exchanges, sendOrQueue, readFile, mounted, area } =
     setup()
@@ -593,6 +712,21 @@ it('does not import reports from a late refresh after the project changes', asyn
   expect(opening.signal.aborted).toBe(true)
   expect(readDirectory).not.toHaveBeenCalled()
   expect(projects.listFiles()).toHaveLength(0)
+})
+
+it('stops refreshing when Analysis is disabled without closing the project', async () => {
+  const { lifetime, opening, checkForUpdates, readDirectory } =
+    setup('cloud-id')
+  fireEvent.click(screen.getByRole('button', { name: 'Ask Zookeeper' }))
+  await act(async () => {
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Refresh analysis runs' })
+    )
+    expect(checkForUpdates).toHaveBeenCalledOnce()
+    lifetime.abort()
+  })
+  expect(opening.signal.aborted).toBe(false)
+  expect(readDirectory).not.toHaveBeenCalled()
 })
 
 it('lets you switch starters without sending or losing your own details', () => {

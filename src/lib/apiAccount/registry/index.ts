@@ -1,6 +1,5 @@
-import { createElement, lazy } from 'react'
-import { contribute, factory } from 'plankton'
-import { createPlaygrounds } from '@src/lib/apiAccount/playgrounds'
+import { lazy } from 'react'
+import { contribute } from 'plankton'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import {
   workspaceAreasFacet,
@@ -45,45 +44,19 @@ const apiAreas: AreaContribution[] = [
       default: (await import('@src/lib/apiAccount/Analytics')).AnalyticsArea,
     })),
   },
-]
-const Recipes = lazy(async () => ({
-  default: (await import('@src/lib/apiAccount/Recipes')).RecipesArea,
-}))
-const Playground = lazy(async () => ({
-  default: (await import('@src/lib/apiAccount/ApiPlayground')).PlaygroundArea,
-}))
-
-// Share the focused Playground only between these two Areas in this registry.
-const playgrounds = factory({
-  key: 'api.playgrounds',
-  create: () => {
-    const targets = createPlaygrounds()
-    const areas: AreaContribution[] = [
-      {
-        id: 'api.recipes',
-        scope: 'global',
-        label: 'API Recipes',
-        icon: 'clipboard',
-        Component: () => createElement(Recipes, { targets }),
-      },
-      {
-        id: 'api.playground',
-        scope: 'global',
-        label: 'API Playground',
-        icon: 'play',
-        Component: () => createElement(Playground, { targets }),
-      },
-    ]
-    return {
-      items: areas.map((area) => contribute(workspaceAreasFacet, () => area)),
-    }
+  {
+    // Preserve the placement ID in existing user-defined workspaces.
+    id: 'api.playground',
+    scope: 'global',
+    label: 'API reference',
+    icon: 'layout',
+    Component: lazy(async () => ({
+      default: (await import('@src/lib/apiAccount/ApiReference')).ApiReference,
+    })),
   },
-})
+]
 
 export default withProjectShellFeature(
-  [
-    ...apiAreas.map((area) => contribute(workspaceAreasFacet, () => area)),
-    playgrounds,
-  ],
+  apiAreas.map((area) => contribute(workspaceAreasFacet, () => area)),
   'apiAccount.areas'
 )

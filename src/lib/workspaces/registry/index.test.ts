@@ -116,10 +116,13 @@ it('stacks Project Files below Libraries throughout Design and keeps the modelin
       children:
         tab.scope === 'global'
           ? [
-              area('analysis', 'global', 'home.analysis'),
-              area('factory.make', 'global', 'home.manufacture'),
+              area('analysis', 'global', 'home.analysis', true),
+              area('factory.make', 'global', 'home.manufacture', true),
             ]
-          : [area('analysis', 'project'), area('factory.make', 'project')],
+          : [
+              area('analysis', 'project', 'analysis', true),
+              area('factory.make', 'project', 'factory.make', true),
+            ],
     })
     expect(leaves(chat)).toEqual(
       tab.scope === 'global'
@@ -147,6 +150,10 @@ it('resets each Design arrangement without replacing custom panes on load', () =
     expect(tab.get()).toEqual(custom)
     tab.reset(workspace)
     expect(open().get()).toEqual(workspace.layout)
+    const tools = leaves(tab.get()).filter(
+      (item) => item.id === 'analysis' || item.id === 'factory.make'
+    )
+    expect(tools.map((item) => item.collapsed)).toEqual([true, true])
     const ids = leaves(tab.get()).map((item) => item.areaId)
     expect(ids).toContain(
       workspace.id === 'modeling' ? 'kcl.feature-tree' : 'home.feature-tree'
@@ -446,13 +453,163 @@ it('offers one Interface workspace alongside Design on Home, projects and files'
     expect(resolveWorkspace(choices, { tab })).toEqual(design.workspace)
     expect(validLayout(tools.workspace.layout, tab.scope)).toBe(true)
     expect(leaves(tools.workspace.layout)).toEqual([
-      area('api.recipes', 'global'),
-      area('api.tokens', 'global'),
-      area('api.integrations', 'global', 'api.integrations', true),
       area('api.playground', 'global'),
+      area('api.tokens', 'global'),
       area('api.usage', 'global'),
     ])
   }
+})
+
+it.each(['api', 'interface-project', 'interface-file'])(
+  'upgrades the old %s sidebar and keeps saved split weights and status',
+  (id) => {
+    const workspace = presets.find((p) => p.workspace.id === id)!.workspace
+    const root: Layout = {
+      kind: 'split',
+      id: 'api',
+      direction: 'horizontal',
+      sizes: [39, 61],
+      children: [
+        {
+          kind: 'split',
+          id: 'api-setup',
+          direction: 'vertical',
+          sizes: [45, 32, 23],
+          children: [
+            area('api.recipes', 'global'),
+            area('api.tokens', 'global'),
+            area('api.integrations', 'global', 'api.integrations', true),
+          ],
+        },
+        {
+          kind: 'split',
+          id: 'api-activity',
+          direction: 'vertical',
+          sizes: [66, 34],
+          children: [
+            area('api.playground', 'global'),
+            area('api.usage', 'global'),
+          ],
+        },
+      ],
+    }
+    const storage = {
+      getItem: () =>
+        JSON.stringify({
+          version: 4,
+          workspace: id,
+          defaultVersion: 1,
+          root,
+          statusBar: workspace.statusBar,
+        }),
+      setItem: vi.fn(),
+    }
+    const arrangement = createArrangement(
+      workspace,
+      undefined,
+      storage,
+      leaves(workspace.layout).map((item) => ({
+        id: item.areaId,
+        scope: item.scope,
+      }))
+    )
+    expect(arrangement.get()).toEqual({ ...workspace.layout, sizes: [61, 39] })
+    expect(arrangement.statusBar.value).toEqual(workspace.statusBar)
+    arrangement.reset(workspace)
+    expect(storage.setItem).toHaveBeenCalledOnce()
+    expect(arrangement.problem.value).toBeUndefined()
+  }
+)
+
+it('moves the v2 Interface preset to the map and leaves customized panes intact', () => {
+  const workspace = presets.find((p) => p.workspace.id === 'api')!.workspace
+  const root: Layout = {
+    kind: 'split',
+    id: 'api',
+    direction: 'horizontal',
+    sizes: [34, 66],
+    children: [
+      {
+        kind: 'split',
+        id: 'api-setup',
+        direction: 'vertical',
+        sizes: [58, 42],
+        children: [
+          area('api.integrations', 'global'),
+          area('api.tokens', 'global'),
+        ],
+      },
+      {
+        kind: 'split',
+        id: 'api-activity',
+        direction: 'vertical',
+        sizes: [72, 28],
+        children: [
+          area('api.playground', 'global'),
+          area('api.usage', 'global'),
+        ],
+      },
+    ],
+  }
+  const restore = (saved: Layout) =>
+    createArrangement(workspace, undefined, {
+      getItem: () =>
+        JSON.stringify({
+          version: 3,
+          workspace: workspace.id,
+          defaultVersion: 2,
+          root: saved,
+        }),
+      setItem: vi.fn(),
+    })
+  expect(restore(root).get()).toEqual(workspace.layout)
+  const custom = updateLayout(root, 'api.usage', () =>
+    area('my-chart', 'global', 'api.analytics')
+  )
+  const arrangement = restore(custom)
+  expect(arrangement.get()).toEqual(custom)
+  arrangement.reset(workspace)
+  expect(arrangement.get()).toEqual(workspace.layout)
+  expect(arrangement.problem.value).toBeUndefined()
+})
+
+it('preserves custom API reference placements and replaces a standalone Recipes placement on reset', () => {
+  const saved = area('only', 'global', 'api.recipes')
+  const workspace = {
+    id: 'user.global.example',
+    label: 'My tools',
+    defaultScope: 'global',
+    defaultVersion: 1,
+    layout: saved,
+  } as const
+  const root: Layout = {
+    kind: 'split',
+    id: 'custom',
+    direction: 'horizontal',
+    sizes: [12, 33, 55],
+    children: [
+      saved,
+      area('my-tokens', 'global', 'api.tokens', true),
+      area('preserved', 'global', 'api.playground'),
+    ],
+  }
+  const arrangement = createArrangement(workspace, undefined, {
+    getItem: () =>
+      JSON.stringify({
+        version: 3,
+        workspace: workspace.id,
+        defaultVersion: 1,
+        root,
+      }),
+    setItem: vi.fn(),
+  })
+  expect(arrangement.get()).toEqual({
+    ...root,
+    children: root.children.slice(1),
+    sizes: [33, 55],
+  })
+  arrangement.reset(workspace)
+  expect(arrangement.get()).toEqual(area('only', 'global', 'api.playground'))
 })
 
 it('keeps a Tab and its draft when the provider of a placed Area is replaced', async ({
@@ -471,7 +628,6 @@ it('keeps a Tab and its draft when the provider of a placed Area is replaced', a
     'api.usage',
     'api.integrations',
     'api.analytics',
-    'api.recipes',
     'api.playground',
   ])
   expect(companions.value).toEqual([])

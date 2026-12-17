@@ -14,6 +14,8 @@ import toast from 'react-hot-toast'
 import { createMemoryRouter, RouterProvider } from 'react-router-dom'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import home from '@src/lib/home/registry'
+import analysis from '@src/lib/analysis/registry'
+import manufacture from '@src/lib/manufacturing/registry'
 import {
   factoryJobsFacet,
   personalPluginsFacet,
@@ -43,6 +45,7 @@ vi.mock('@src/lib/boot', () => ({
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
 
 beforeEach(() => {
+  localStorage.removeItem('zds.workspace.design')
   registry = new Registry()
 })
 afterEach(async () => {
@@ -161,7 +164,8 @@ it('switches between Homebase previews and keeps sample chats local', async () =
 })
 
 it('places all four widgets under a single Welcome Area header', async () => {
-  await setup()
+  const { providers } = await setup()
+  await act(() => registry.replace(providers, [manufacture, analysis]))
   const welcome = within(screen.getByRole('region', { name: 'Welcome Area' }))
   expect(welcome.getAllByRole('combobox', { name: 'Area type' })).toHaveLength(
     1
@@ -193,10 +197,46 @@ it('places all four widgets under a single Welcome Area header', async () => {
   ).toBeVisible()
 })
 
+it('withdraws and restores the Homebase choices and Design starters with their plugins', async () => {
+  const { router, providers } = await setup()
+  const user = userEvent.setup()
+  async function checkChoices(hasAnalysis: boolean, hasManufacture: boolean) {
+    const welcome = within(screen.getByRole('region', { name: 'Welcome Area' }))
+    expect(!!welcome.queryByRole('group', { name: 'Manufacture' })).toBe(
+      hasManufacture
+    )
+    await user.click(welcome.getByRole('button', { name: 'Show area types' }))
+    expect(!!screen.queryByRole('option', { name: 'Analysis' })).toBe(
+      hasAnalysis
+    )
+    expect(!!screen.queryByRole('option', { name: 'Manufacture' })).toBe(
+      hasManufacture
+    )
+    await user.keyboard('{Escape}')
+  }
+  await checkChoices(false, false)
+  await act(() => registry.replace(providers, [analysis]))
+  await checkChoices(true, false)
+  await act(() => registry.replace(providers, [manufacture]))
+  await checkChoices(false, true)
+  await act(() => registry.replace(providers, [analysis, manufacture]))
+  await checkChoices(true, true)
+  await act(() => router.navigate('/home?workspace=design'))
+  click('Expand Analysis')
+  click('Expand Manufacture')
+  await screen.findByText('What do you want to test?')
+  await act(() => registry.replace(providers, []))
+  expect(screen.queryByRole('region', { name: 'Analysis' })).toBeNull()
+  expect(screen.queryByRole('region', { name: 'Manufacture' })).toBeNull()
+  expect(screen.queryByText(/is unavailable/)).toBeNull()
+  await act(() => registry.replace(providers, [analysis, manufacture]))
+  expect(await screen.findByText('What do you want to test?')).toBeVisible()
+  expect(screen.getByRole('region', { name: 'Manufacture' })).toBeVisible()
+})
+
 it('offers a starting action in all four widgets and keeps Homebase open in its own Tab', async () => {
   const { router, providers } = await setup()
   expect(screen.getByText('No recent projects.')).toBeVisible()
-  expect(screen.getByText('No recent jobs.')).toBeVisible()
   click('New Design')
   expect(send).toHaveBeenCalledWith({
     type: 'Find and select command',
@@ -208,12 +248,14 @@ it('offers a starting action in all four widgets and keeps Homebase open in its 
       destination('extend'),
     ])
   )
+  expect(screen.getByText('No recent jobs.')).toBeVisible()
   for (const [name, search] of [
     ['All Projects', '?workspace=design'],
     ['Recent Jobs', '?workspace=manufacture'],
     ['Submit Factory Job', '?workspace=manufacture&action=new-job'],
     ['Create a Plugin', '?workspace=extend&action=new-plugin'],
-    ['Create API Token', '?workspace=api&action=new-token'],
+    ['Explore APIs', '?workspace=api'],
+    ['Get API Token', '?workspace=api&action=new-token'],
   ]) {
     click(name)
     expect(router.state.location.search).toBe(search)
@@ -284,11 +326,39 @@ it('links the most recently modified accessible projects to their own project ro
   expect(links[0]).toHaveAttribute('href', '/project/one%2Ftwo')
 })
 
+it('opens the same Factory job from Design without starting a new quote', async () => {
+  const { router, providers } = await setup()
+  await act(() =>
+    registry.replace(providers, [
+      manufacture,
+      contribute(factoryJobsFacet, () => [
+        { id: 'part & 1', title: 'Mount', status: 'Awaiting quote' },
+      ]),
+    ])
+  )
+  await act(() => router.navigate('/home?workspace=design'))
+  click('Expand Manufacture')
+  const pane = within(
+    await screen.findByRole('region', { name: 'Manufacture' })
+  )
+  const job = await pane.findByRole('button', { name: /Mount.*Awaiting quote/ })
+  expect(
+    pane.queryByRole('button', { name: 'Open Manufacture workspace' })
+  ).toBeNull()
+  expect(pane.getByRole('button', { name: 'Recent Jobs' })).toBeVisible()
+  expect(pane.getByRole('button', { name: 'Submit Factory Job' })).toBeVisible()
+  fireEvent.click(job)
+  expect(router.state.location.search).toBe(
+    '?workspace=manufacture&job=part+%26+1'
+  )
+})
+
 it('hands off the selected job or plugin and handles destinations appearing and disappearing', async () => {
   const { router, providers } = await setup()
   const unavailable = vi.spyOn(toast, 'error').mockReturnValue('unavailable')
-  click('Open Manufacture workspace')
-  expect(unavailable).toHaveBeenCalledOnce()
+  expect(
+    screen.queryByRole('button', { name: 'Open Manufacture workspace' })
+  ).toBeNull()
   expect(router.state.location.search).toBe('?workspace=homebase')
   const items = [
     destination('manufacture'),
@@ -314,7 +384,7 @@ it('hands off the selected job or plugin and handles destinations appearing and 
   await act(() => registry.replace(providers, []))
   expect(screen.queryByText('Mount')).toBeNull()
   click('Open Extend workspace')
-  expect(unavailable).toHaveBeenCalledTimes(2)
+  expect(unavailable).toHaveBeenCalledOnce()
   await act(() => registry.replace(providers, items))
   click('Open Extend workspace')
   expect(router.state.location.search).toBe('?workspace=extend')

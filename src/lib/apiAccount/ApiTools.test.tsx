@@ -75,11 +75,26 @@ it('groups requests by local day, drops duplicates and stops paging at the start
     expect.stringContaining('$0.025')
   )
   fireEvent.change(day, { target: { value: '0' } })
-  expect(day).toHaveAttribute('aria-valuetext', expect.stringContaining('N/A'))
+  expect(day).toHaveAttribute(
+    'aria-valuetext',
+    expect.stringContaining('No prices')
+  )
   fireEvent.click(screen.getByRole('button', { name: 'Failures 1' }))
-  expect(
-    screen.getByText('Failures include HTTP 4xx and 5xx responses.')
-  ).toBeVisible()
+  expect(screen.getByText(/Open API usage and check the status/)).toBeVisible()
+})
+
+it('distinguishes missing prices from a zero bill', async () => {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn().mockResolvedValueOnce(Response.json({ items: [call('one', 200)] }))
+  )
+  render(<Analytics token="test" />)
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Spend No prices' })
+  )
+  expect(screen.getByRole('status')).toHaveTextContent('cost is unknown')
+  expect(screen.queryByRole('slider')).toBeNull()
+  expect(screen.queryByText('$0.00')).toBeNull()
 })
 
 it('marks a partial range and resumes from the next page without double counting', async () => {
@@ -169,12 +184,24 @@ it('keeps setup choices local to each copy and only copies the selected command'
     'href',
     'https://zoo.dev/docs/developer-tools/mcp'
   )
+  expect(first.getByText('Make a bracket with two holes.')).toBeVisible()
+  expect(first.getByText('ZOO_API_TOKEN')).not.toBeVisible()
+  expect(first.getByText('uvx zoo-mcp')).not.toBeVisible()
+  fireEvent.click(first.getByText('Add your API token'))
+  expect(first.getByText('ZOO_API_TOKEN')).toBeVisible()
+  expect(first.getByText(/Keep the key out of chat/)).toBeVisible()
+  fireEvent.click(second.getByText('Add Zoo to chat'))
+  expect(first.getByText('ZOO_API_TOKEN')).toBeVisible()
   fireEvent.click(first.getByText('Terminal'))
+  expect(first.getByText('STL for printing')).toBeVisible()
+  fireEvent.click(first.getByText('Sign in'))
   fireEvent.click(first.getByLabelText('Copy zoo auth login'))
   expect(await first.findByText('Copied')).toBeInTheDocument()
   expect(writeText).toHaveBeenCalledWith('zoo auth login')
   expect(second.getByText('uvx zoo-mcp')).toBeVisible()
   fireEvent.click(first.getByText('Editor'))
+  expect(first.getByText('KCL suggestion')).toBeVisible()
+  fireEvent.click(first.getByText('Install the extension'))
   fireEvent.click(first.getByLabelText(/Copy code --install-extension/))
   expect(await first.findByRole('alert')).toHaveTextContent('copy it manually')
   expect(
