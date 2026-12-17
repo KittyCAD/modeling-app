@@ -11,9 +11,15 @@ export const home: Layout = {
   kind: 'split',
   id: 'home-dashboard',
   direction: 'vertical',
-  sizes: [69.781, 30.219],
+  sizes: [65.044, 34.956],
   children: [
-    area('composer', 'global'),
+    {
+      kind: 'split',
+      id: 'home-chat',
+      direction: 'horizontal',
+      sizes: [18.918, 81.082],
+      children: [area('recent-chats', 'global'), area('composer', 'global')],
+    },
     {
       kind: 'split',
       id: 'home-tools',

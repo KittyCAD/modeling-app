@@ -85,8 +85,13 @@
   fill: var(--cell);
   stroke: var(--edge);
 }
+.area > header {
+  isolation: isolate;
+}
 .tile {
   border-radius: var(--area-radius);
+}
+.tile:not(header) {
   outline: 1px solid rgb(0 0 0 / 8%);
   outline-offset: -1px;
 }

@@ -15,6 +15,7 @@ export interface PickerOption {
   id: string
   label: string
   icon?: CustomIconName
+  scope?: string
 }
 
 /** The caller owns the selection. Search text lasts only while the list is open. */
@@ -133,6 +134,16 @@ export function SearchablePicker({
                       >
                         {option.label}
                       </span>
+                      {option.scope &&
+                        options.some(
+                          (other) =>
+                            other.label === option.label &&
+                            other.scope !== option.scope
+                        ) && (
+                          <span className="text-xs text-2 capitalize">
+                            {option.scope}
+                          </span>
+                        )}
                       {selected && (
                         <CustomIcon
                           name="checkmark"

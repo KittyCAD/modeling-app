@@ -132,7 +132,16 @@ it('opens the dashboard by default and keeps the original Home arrangement avail
   expect(original?.label).toBe('Deprecated Home')
   if (!current || !original) throw new Error('Missing Home preset')
   expect(validLayout(current.layout, 'global')).toBe(true)
+  expect(current.layout).toMatchObject({
+    direction: 'vertical',
+    sizes: [65.044, 34.956],
+    children: [
+      { direction: 'horizontal', sizes: [18.918, 81.082] },
+      { direction: 'horizontal', sizes: [36.366, 33.155, 30.479] },
+    ],
+  })
   expect(leaves(current.layout).map((item) => item.areaId)).toEqual([
+    'recent-chats',
     'composer',
     'cad',
     'manufacturing',

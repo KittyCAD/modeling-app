@@ -63,3 +63,28 @@ it('reselects a search on a second click and clears the filter on Escape', async
   expect(screen.getAllByRole('option')).toHaveLength(2)
   expect(select).not.toHaveBeenCalled()
 })
+
+it('distinguishes same-name Areas by scope in the menu only', async () => {
+  const user = userEvent.setup()
+  const select = vi.fn()
+  render(
+    <SearchablePicker
+      label="Area"
+      buttonLabel="Show areas"
+      placement="area"
+      value="composer"
+      options={[
+        { id: 'ttc', label: 'Zookeeper', scope: 'project' },
+        { id: 'composer', label: 'Zookeeper', scope: 'global' },
+      ]}
+      onChange={select}
+    />
+  )
+  expect(screen.getByRole('combobox')).toHaveValue('Zookeeper')
+  await user.click(screen.getByRole('button', { name: 'Show areas' }))
+  expect(
+    screen.getByRole('option', { name: /Zookeeper global/i })
+  ).toBeVisible()
+  await user.click(screen.getByRole('option', { name: /Zookeeper project/i }))
+  expect(select).toHaveBeenCalledWith('ttc')
+})
