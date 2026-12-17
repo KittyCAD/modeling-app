@@ -12,6 +12,7 @@ import { MakeathonAnnouncement } from '@src/components/MakeathonAnnouncement'
 import Tooltip from '@src/components/Tooltip'
 import { noAutofillInputProps } from '@src/lib/autofill'
 import { useApp, useSingletons } from '@src/lib/boot'
+import { isStepFile } from '@src/lib/fileExtensions'
 import { isImageMimetype } from '@src/lib/mimeTypes'
 import { fileNameHasExtension, getEXTWithPeriod } from '@src/lib/paths'
 import { dataUrlToFile } from '@src/lib/screenshot'
@@ -48,6 +49,8 @@ import {
 } from 'react'
 
 const MAX_INLINE_PASTE_LENGTH = 5_000
+const STEP_RECONSTRUCTION_PROMPT =
+  'Use the step-reconstruction skill to rebuild the attached STEP as editable parametric KCL. Preserve existing work. Check the geometry and flag approximations.'
 
 export const SHOW_ZOOKEEPER_REASONING_MODE_DROPDOWN = true
 export type { QueuedMessage }
@@ -85,6 +88,7 @@ export interface ZookeeperConversationProps {
   hasPromptCompleted: boolean
   userAvatarSrc?: string
   showMakeathonAnnouncement?: boolean
+  draftKey?: string
   defaultPrompt?: string
   initialMlCopilotMode?: MlCopilotModeId // resolved from settings/server metadata
   onMlCopilotModeChange?: (mode: MlCopilotModeId | undefined) => void
@@ -353,6 +357,7 @@ interface ZookeeperConversationInputProps {
   hasPromptCompleted: ZookeeperConversationProps['hasPromptCompleted']
   disabled?: boolean
   needsReconnect: boolean
+  draftKey?: string
   defaultPrompt?: string
   hasAlreadySentPrompts: boolean
   initialMlCopilotMode?: MlCopilotModeId
@@ -401,6 +406,16 @@ export const ZookeeperConversationInput = (
 
   // Without this the cursor ends up at the start of the text
   useEffect(() => setValue(props.defaultPrompt || ''), [props.defaultPrompt])
+
+  const stepFiles = attachments.filter(({ file }) => isStepFile(file.name))
+  const [lastDraftKey, setLastDraftKey] = useState(props.draftKey)
+  if (lastDraftKey !== props.draftKey) {
+    setLastDraftKey(props.draftKey)
+    if (stepFiles.length > 0) {
+      setAttachments([])
+      setValue('')
+    }
+  }
 
   // A user pick is local to the current project/chat scope. When that scope
   // changes, resume following the resolved setting/server default.
@@ -469,6 +484,13 @@ export const ZookeeperConversationInput = (
     { isPastedText = false }: { isPastedText?: boolean } = {}
   ) => {
     if (!files.length) return
+    if (
+      stepFiles.length === 1 &&
+      value === STEP_RECONSTRUCTION_PROMPT &&
+      files.some((file) => isStepFile(file.name))
+    ) {
+      setValue('')
+    }
     setAttachments((current) => {
       const next = [...current]
       for (const file of files) {
@@ -562,6 +584,12 @@ export const ZookeeperConversationInput = (
   }
 
   const onRemoveAttachment = (index: number) => {
+    if (
+      value === STEP_RECONSTRUCTION_PROMPT &&
+      isStepFile(attachments[index]?.file.name)
+    ) {
+      setValue('')
+    }
     setAttachments((current) => current.filter((_, i) => i !== index))
   }
 
@@ -665,6 +693,7 @@ export const ZookeeperConversationInput = (
           </div>
         )}
         <input
+          key={props.draftKey}
           ref={fileInputRef}
           type="file"
           multiple
@@ -695,7 +724,7 @@ export const ZookeeperConversationInput = (
             {attachments.map(({ file, isPastedText }, index) => (
               <div
                 key={`${file.name}-${file.lastModified}-${file.size}`}
-                className={`relative flex items-center gap-1 rounded bg-chalkboard-10 dark:bg-chalkboard-90 border border-chalkboard-20 dark:border-chalkboard-80 text-xs ${isImageMimetype(file.type) ? '' : 'py-1 pl-2 pr-8'}`}
+                className={`relative flex max-w-full items-center gap-1 rounded bg-chalkboard-10 dark:bg-chalkboard-90 border border-chalkboard-20 dark:border-chalkboard-80 text-xs ${isImageMimetype(file.type) ? '' : 'py-1 pl-2 pr-8'}`}
                 title={file.name}
               >
                 <ZookeeperAttachment
@@ -724,6 +753,20 @@ export const ZookeeperConversationInput = (
                 </button>
               </div>
             ))}
+            {!value && stepFiles.length === 1 && (
+              <ActionButton
+                Element="button"
+                type="button"
+                className="h-7 whitespace-nowrap disabled:opacity-60"
+                disabled={props.disabled}
+                onClick={() => {
+                  setValue(STEP_RECONSTRUCTION_PROMPT)
+                  refDiv.current?.focus()
+                }}
+              >
+                Convert to KCL
+              </ActionButton>
+            )}
           </div>
         )}
         <div
@@ -1144,6 +1187,7 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
               onRemoveFromQueue={props.onRemoveFromQueue}
               modeOptions={props.modeOptions}
               modeScopeKey={props.modeScopeKey}
+              draftKey={props.draftKey}
             />
           </div>
         </div>

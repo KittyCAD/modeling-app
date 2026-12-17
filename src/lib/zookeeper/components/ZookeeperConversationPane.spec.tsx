@@ -26,6 +26,7 @@ import {
   KCL_MIGRATION_PROMPT,
   recordMigrationRestoreCandidate,
 } from '@src/lib/zookeeper/kclMigrationRestore'
+import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import type {
   Conversation,
@@ -371,6 +372,9 @@ describe('ZookeeperConversationPane', () => {
     expect(props.initialMlCopilotMode).toBe('project-mode')
     expect(props.modeOptions).toBe(modeOptions)
     expect(props.modeScopeKey).toBe('/projects/cube')
+    expect(props.draftKey).toBe(
+      conversationKey('/projects/cube', 'conversation-id')
+    )
     expect(props.userAvatarSrc).toBe('avatar.png')
   })
 

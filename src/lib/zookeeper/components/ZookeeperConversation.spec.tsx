@@ -1898,8 +1898,11 @@ describe('ZookeeperConversation', () => {
       return new File([content], name, { type })
     }
 
-    const renderConversation = (handleProcess = vi.fn(), disabled = false) => {
-      return render(
+    const conversationWithAttachments = (
+      handleProcess: ZookeeperConversationProps['onProcess'],
+      overrides: Partial<ZookeeperConversationProps> = {}
+    ) => {
+      return (
         <>
           <ZookeeperConversation
             isLoading={false}
@@ -1908,18 +1911,21 @@ describe('ZookeeperConversation', () => {
             onReconnect={() => {}}
             onCancel={() => {}}
             needsReconnect={false}
-            disabled={disabled}
             hasPromptCompleted={true}
             contexts={[]}
             isProcessing={false}
             queue={[]}
             onRemoveFromQueue={() => {}}
             onSteer={() => {}}
+            {...overrides}
           />
           <TestEngineSceneStreamLayers />
         </>
       )
     }
+
+    const renderConversation = (handleProcess = vi.fn(), disabled = false) =>
+      render(conversationWithAttachments(handleProcess, { disabled }))
 
     beforeEach(() => {
       vi.clearAllMocks()
@@ -2251,6 +2257,105 @@ describe('ZookeeperConversation', () => {
       expect(
         screen.queryByRole('img', { name: 'Attachment preview' })
       ).not.toBeInTheDocument()
+    })
+
+    test('stages an editable STEP reconstruction and sends the original file only on submit', () => {
+      const onProcess = vi.fn()
+      render(
+        conversationWithAttachments(onProcess, {
+          initialMlCopilotMode: 'deep',
+          modeOptions: SERVER_MODE_OPTIONS,
+        })
+      )
+      const input = screen.getByRole('textbox')
+      const part = createMockFile('front_panel-1.prt.1.STEP', '')
+      fireEvent.drop(input, {
+        dataTransfer: { files: [part], types: ['Files'] },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Convert to KCL' }))
+
+      expect(input).toHaveFocus()
+      const prompt = (input as HTMLTextAreaElement).value
+      expect(prompt).toContain('step-reconstruction')
+      expect(prompt).toContain('parametric KCL')
+      expect(onProcess).not.toHaveBeenCalled()
+      const edited = `${prompt} Keep the mounting holes.`
+      fireEvent.change(input, { target: { value: edited } })
+      fireEvent.click(screen.getByTestId('ml-ephant-conversation-input-button'))
+
+      expect(onProcess).toHaveBeenCalledExactlyOnceWith(edited, 'deep', [part])
+      expect(onProcess.mock.calls[0][2][0]).toBe(part)
+      expect(input).toHaveValue('')
+      expect(screen.queryByTitle(part.name)).not.toBeInTheDocument()
+    })
+
+    test('suggests conversion for one STEP source without replacing typed text', () => {
+      const { container } = renderConversation()
+      const picker = container.querySelector('input[type="file"]')!
+      const input = screen.getByRole('textbox')
+      const convert = () =>
+        screen.queryByRole('button', { name: 'Convert to KCL' })
+      const part = createMockFile('a.stp', 'model/step')
+      const other = createMockFile('b.step', 'application/octet-stream')
+      const notes = createMockFile('a.step.txt', 'text/plain')
+      fireEvent.change(picker, { target: { files: [notes] } })
+      expect(convert()).toBeNull()
+      fireEvent.change(input, {
+        target: { value: 'Measure the hole spacing.' },
+      })
+      fireEvent.change(picker, { target: { files: [part] } })
+      expect(convert()).toBeNull()
+      expect(input).toHaveValue('Measure the hole spacing.')
+
+      fireEvent.change(input, { target: { value: '' } })
+      fireEvent.click(convert()!)
+      fireEvent.change(picker, { target: { files: [other] } })
+      expect(input).toHaveValue('')
+      expect(convert()).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Remove b.step' }))
+      fireEvent.click(convert()!)
+      fireEvent.click(screen.getByRole('button', { name: 'Remove a.stp' }))
+      expect(input).toHaveValue('')
+      expect(convert()).toBeNull()
+      fireEvent.change(picker, { target: { files: [part] } })
+      fireEvent.click(convert()!)
+      fireEvent.change(input, { target: { value: 'Check the thickness.' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Remove a.stp' }))
+      expect(input).toHaveValue('Check the thickness.')
+    })
+
+    test('discards a STEP draft on chat switch without replaying the initial prompt', () => {
+      const onProcess = vi.fn()
+      const chat = (draftKey: string) =>
+        conversationWithAttachments(onProcess, {
+          draftKey,
+          defaultPrompt: 'Make a gear.',
+        })
+      const { rerender } = render(chat('a'))
+      const input = screen.getByRole('textbox')
+      expect(input).toHaveValue('Make a gear.')
+      fireEvent.change(input, { target: { value: '' } })
+      const file = createMockFile('bracket.stp', 'model/step')
+      fireEvent.drop(input, {
+        dataTransfer: { files: [file], types: ['Files'] },
+      })
+      fireEvent.click(screen.getByRole('button', { name: 'Convert to KCL' }))
+      rerender(chat('a'))
+      expect(
+        screen.getByRole('button', { name: 'Remove bracket.stp' })
+      ).toBeVisible()
+      rerender(chat('b'))
+      expect(screen.queryByTitle(file.name)).toBeNull()
+      expect(input).toHaveValue('')
+      fireEvent.change(input, { target: { value: 'New request' } })
+      rerender(chat('c'))
+      expect(screen.getByRole('textbox')).toHaveValue('New request')
+      fireEvent.click(screen.getByTestId('ml-ephant-conversation-input-button'))
+      expect(onProcess).toHaveBeenCalledExactlyOnceWith(
+        'New request',
+        undefined,
+        []
+      )
     })
 
     test('sends dropped and picked attachments with their original filenames', async () => {

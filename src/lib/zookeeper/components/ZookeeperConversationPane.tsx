@@ -12,6 +12,7 @@ import {
   getMigrationOriginal,
   getRestorableMigrationOriginal,
 } from '@src/lib/zookeeper/kclMigrationRestore'
+import { conversationKey } from '@src/lib/zookeeper/registry/contract'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import type { MlCopilotModeId } from '@src/lib/zookeeper/zookeeperManagerMachine'
 import {
@@ -308,6 +309,7 @@ export const ZookeeperConversationPane = (props: {
         onMlCopilotModeChange={props.onMlCopilotModeChange}
         modeOptions={modeOptions}
         modeScopeKey={controller.projectPath}
+        draftKey={conversationKey(controller.projectPath, conversationId)}
       />
     </>
   )
