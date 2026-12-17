@@ -1595,6 +1595,108 @@ export default {
       }
     ]
   },
+  "drawing::place": {
+    "name": "place",
+    "preferredName": "drawing::place",
+    "qualName": "std::drawing::place",
+    "moduleName": "drawing",
+    "returnType": null,
+    "addedIn": "4.0",
+    "summary": "Position a projected view by its center, measured right and down from the top left of the paper. Group placements with `drawing::sheetLayout`.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": false,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "projection",
+        "ty": "Orientation",
+        "docs": "Orientation of the projected model.",
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "at",
+        "ty": "Point2d",
+        "docs": "Center of the view in paper coordinates.",
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "scale",
+        "ty": "number",
+        "docs": "Paper length divided by model length. Omit or use zero to fit automatically.",
+        "required": false,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "section",
+        "ty": "number",
+        "docs": "Section depth as a percentage of model depth. Zero shows the uncut view.",
+        "required": false,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
+  "drawing::sheetLayout": {
+    "name": "sheetLayout",
+    "preferredName": "drawing::sheetLayout",
+    "qualName": "std::drawing::sheetLayout",
+    "moduleName": "drawing",
+    "returnType": null,
+    "addedIn": "4.0",
+    "summary": "Group projected views on a sheet. The same placements can be reused on other sheets.",
+    "deprecated": false,
+    "deprecatedSince": null,
+    "experimental": false,
+    "docHidden": false,
+    "args": [
+      {
+        "name": "sheet",
+        "ty": "Sheet",
+        "docs": "Sheet that receives the views.",
+        "required": true,
+        "special": true,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      },
+      {
+        "name": "views",
+        "ty": "[any]",
+        "docs": "Ordered list of placements.",
+        "required": true,
+        "special": false,
+        "experimental": false,
+        "addedIn": null,
+        "deprecated": false,
+        "deprecatedSince": null,
+        "removedIn": null
+      }
+    ]
+  },
   "drawing::standardSheet": {
     "name": "standardSheet",
     "preferredName": "drawing::standardSheet",
