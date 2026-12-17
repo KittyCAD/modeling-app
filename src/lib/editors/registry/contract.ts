@@ -234,9 +234,6 @@ export interface EditorsService {
   setLanguage: (id: symbol, languageId: string | undefined) => Error | undefined
   /** Observe the compatible Areas and selection of one presentation, independently of React mounts. */
   areaState: (instance: EditorAreaGroup) => ReadonlySignal<EditorAreaState>
-  /** Docked hosts reveal Areas in separate panes within a single group. */
-  docked?: ReadonlySignal<boolean>
-  attachDockedHost?: () => () => void
   /** Retain another surface of this presentation for a simultaneously visible pane. */
   bindArea?: (instance: EditorAreaGroup, areaId: string) => void
   observeBinding?: (

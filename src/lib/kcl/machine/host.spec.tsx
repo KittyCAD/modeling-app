@@ -91,9 +91,20 @@ it.each(['local', 'streamed'] as const)(
   }
 )
 
-it.each([false, true])(
-  'reveals source and applies Feature Tree fixes in the owning editor (docked: %s)',
-  async (docked) => {
+it.each(['standalone', 'project'])(
+  'reveals source and applies Feature Tree fixes in the owning %s editor',
+  async (host) => {
+    const projects = createProjectSessionService({
+      readFile: vi.fn(async () => new Uint8Array()),
+      writeFile: vi.fn(async () => {}),
+    })
+    const opening =
+      host === 'project'
+        ? projects.openProject({
+            contents: { name: 'example', path: '/', children: [] },
+            metadata: { title: 'Example', readWriteAccess: true },
+          })
+        : undefined
     const kcl = (text: string) => '@settings(kclVersion = 3.0)\n' + text
     const opened = await openMachineTestView('streamed', kcl('lastGood = 42'))
     const { view, owner, native, behavior, deps } = opened
@@ -109,15 +120,15 @@ it.each([false, true])(
       element: signal(undefined),
       codeView,
     }
-    const tabs = signal<readonly EditorAreaGroup[]>(docked ? [codeTab] : [])
+    const tabs = signal<readonly EditorAreaGroup[]>(opening ? [codeTab] : [])
     const bindArea = vi.fn()
     const revealArea = vi.fn()
     const editors = {
       areaGroups: tabs,
-      docked: signal(docked),
+      areaGroupsForProject: () => tabs.value,
       bindArea,
       areaState: () =>
-        signal({ selected: { id: docked ? 'kcl.modeling' : 'editors.code' } }),
+        signal({ selected: { id: opening ? 'kcl.modeling' : 'editors.code' } }),
       createAreaGroup: () => {
         tabs.value = [codeTab]
         return codeTab
@@ -127,7 +138,7 @@ it.each([false, true])(
     const revealSource = createModelingSourceNavigation({
       editor: view.editor,
       editors,
-      projects: undefined,
+      projects,
       files: deps.fileOperations,
       onDispose: () => {},
     })
@@ -178,7 +189,7 @@ it.each([false, true])(
       expect(screen.getByRole('button', { name: /lastGood/ })).toBeVisible()
 
       fireEvent.click(screen.getByRole('button', { name: 'View error' }))
-      if (docked) {
+      if (opening) {
         expect(bindArea).toHaveBeenCalledWith(codeTab, 'editors.code')
         expect(revealArea).toHaveBeenCalledWith(codeTab.id, 'editors.code')
       } else {
@@ -213,6 +224,7 @@ it.each([false, true])(
       ).not.toBeInTheDocument()
       expect(execution.state.value.readOnly).toBe(true)
     } finally {
+      projects.closeProject()
       cleanupReact()
       execution.dispose()
       await opened.dispose()

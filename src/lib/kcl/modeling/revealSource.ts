@@ -22,12 +22,12 @@ export interface ModelingSourceLocation {
   apply?: (view: EditorView) => void
 }
 
-// Creating or revealing a Code tab schedules its mount in the editor pane.
+// A reveal can precede the Code surface mounting in its Area.
 async function waitForCodeView(
   editors: EditorsService,
   instance: EditorAreaGroup,
   signal: AbortSignal,
-  docked: boolean
+  isTarget: () => boolean
 ) {
   const ready = Promise.withResolvers<EditorView | undefined>()
   const cancel = () => ready.resolve(undefined)
@@ -36,12 +36,7 @@ async function waitForCodeView(
   const stop = effect(() => {
     const view = instance.codeView.value
     if (view) ready.resolve(view)
-    else if (
-      !editors.areaGroups.value.includes(instance) ||
-      (docked
-        ? !editors.docked?.value
-        : editors.areaState(instance).value.selected?.id !== 'editors.code')
-    )
+    else if (!editors.areaGroups.value.includes(instance) || !isTarget())
       cancel()
   })
   try {
@@ -65,7 +60,7 @@ export function createModelingSourceNavigation({
   files: FileOperationsRegistryService
   onDispose: (dispose: () => void) => void
 }) {
-  const opening = projects?.currentSession.peek()
+  const opening = editors.openingFor(editor) ?? projects?.currentSession.peek()
   let closed = false
   let pending: AbortController | undefined
   onDispose(() => {
@@ -106,30 +101,40 @@ export function createModelingSourceNavigation({
         trap(target)
         return
       }
-      const docked = editors.docked?.peek() ?? false
+      // Project Workspaces share the document's primary group across Areas.
+      // Standalone tabs each display one selection, so preserve other selections.
+      const existing = opening
+        ? editors
+            .areaGroupsForProject(opening)
+            .find((group) => group.editor === target)
+        : editors.areaGroups
+            .peek()
+            .find(
+              (group) =>
+                group.editor === target &&
+                editors.areaState(group).peek().selected?.id === 'editors.code'
+            )
       const instance =
-        editors.areaGroups
-          .peek()
-          .find(
-            (view) =>
-              view.editor === target &&
-              (docked ||
-                editors.areaState(view).peek().selected?.id === 'editors.code')
-          ) ?? editors.createAreaGroup(target, 'editors.code')
+        existing ?? editors.createAreaGroup(target, 'editors.code')
       if (isErr(instance)) {
         trap(instance)
         return
       }
       if (request.signal.aborted) return
-      if (docked) {
+      if (opening) {
         editors.bindArea?.(instance, 'editors.code')
         editors.revealArea(instance.id, 'editors.code')
       } else editors.revealArea(instance.id)
+      const binding = editors.observeBinding?.(instance, 'editors.code')
       const code = await waitForCodeView(
         editors,
         instance,
         request.signal,
-        docked
+        () =>
+          opening
+            ? editors.areaGroupsForProject(opening).includes(instance) &&
+              binding?.value?.type !== 'error'
+            : editors.areaState(instance).value.selected?.id === 'editors.code'
       )
       if (!code || request.signal.aborted) return
       if (!code.state.doc.eq(code.state.toText(source))) {

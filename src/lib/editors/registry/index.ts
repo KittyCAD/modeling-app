@@ -120,15 +120,7 @@ const extension: Factory = defineFactory({
     const areaToReveal = signal<{ id: symbol; areaId?: string } | undefined>(
       undefined
     )
-    const dockedHosts = signal(0)
     const service: EditorsService = {
-      docked: computed(() => dockedHosts.value > 0),
-      attachDockedHost: () => {
-        dockedHosts.value += 1
-        return () => {
-          dockedHosts.value -= 1
-        }
-      },
       editors,
       openingFor: (editor) => records.get(editor.id)?.opening,
       areaGroups: presentations,

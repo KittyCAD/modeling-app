@@ -89,7 +89,6 @@ export interface ModelingViewContext {
   measurement: ReturnType<typeof createMeasurementToolService>
   physicalAnalysis: ReturnType<typeof createPhysicalAnalysisService>
   statusItems: ReadonlySignal<readonly ModelingStatusItem[]>
-  docked?: ReadonlySignal<boolean>
   readonly document?: ModelingBehaviorHost['document']
 }
 /** The view factory retains acquisition and disposal; presentation receives projections. */

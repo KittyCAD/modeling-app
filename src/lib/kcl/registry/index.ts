@@ -412,7 +412,6 @@ export const kclEditorsExtension = factory({
         modelExportTarget: computed(
           () => behavior.presentation.value?.modelExportActions
         ),
-        docked: editorsInput.editorsService.required().docked,
         get document() {
           return behavior.document
         },

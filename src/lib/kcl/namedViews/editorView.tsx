@@ -9,7 +9,8 @@ import type { createModelingPaneTarget } from '@src/lib/kcl/registry/modelingPan
 import { defineEditorArea } from '@src/lib/editors/areas'
 import type { ModelingBehavior } from '@src/lib/kcl/modeling/behavior'
 import type { ModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
-import { lazy, Suspense } from 'react'
+import { WorkspaceEditorContext } from '@src/lib/workspaces/WorkspaceEditorContext'
+import { lazy, Suspense, useContext } from 'react'
 
 const ReferenceViews = lazy(() =>
   import('@src/lib/kcl/namedViews/NamedViewsContents').then(
@@ -29,7 +30,7 @@ export function createNamedViewsArea(
     ReturnType<typeof createModelingPaneTarget>,
     'projectViews' | 'modelingViews' | 'preferred'
   >,
-  editors: () => Pick<EditorsService, 'selectArea' | 'revealArea' | 'docked'>
+  editors: () => Pick<EditorsService, 'selectArea' | 'revealArea'>
 ) {
   const owners = new WeakMap<EditorAreaGroup, ReturnType<typeof createSlot>>()
   function createSlot() {
@@ -47,7 +48,6 @@ export function createNamedViewsArea(
       const modeling = computed(target.modelingViews)
       const destination = computed(() => {
         if (!target.projectViews().includes(instance)) return
-        if (editors().docked?.value) return instance
         const panes = modeling.value
         return panes.length ? target.preferred(panes) : instance
       })
@@ -55,18 +55,25 @@ export function createNamedViewsArea(
         const view = destination.value
         return view && slot(view).value
       })
-      return { destination, owner, modeling }
+      return { destination, owner, modeling, local: slot(instance) }
     })({
       id: 'kcl.named-views',
       label: 'Named Views',
       icon: 'namedView',
       priority: -145,
       matches: ({ languageId }) => languageId === 'kcl',
-      Component: function NamedViewsEditor({ context }) {
+      Component: function NamedViewsEditor({ context, instance }) {
         useSignals()
-        const owner = context.owner.value
-        const destination = context.destination.value
+        const workspace = useContext(WorkspaceEditorContext)
+        const owner = workspace ? context.local.value : context.owner.value
+        const destination = workspace ? instance : context.destination.value
         const showModeling = () => {
+          if (workspace) {
+            if (workspace !== instance || context.local.peek() !== owner)
+              return false
+            editors().revealArea(instance.id, 'kcl.modeling')
+            return true
+          }
           if (
             !destination ||
             context.destination.peek() !== destination ||
@@ -74,10 +81,7 @@ export function createNamedViewsArea(
           )
             return false
           const service = editors()
-          if (
-            !service.docked?.peek() &&
-            !context.modeling.peek().includes(destination)
-          ) {
+          if (!context.modeling.peek().includes(destination)) {
             const error = service.selectArea(destination.id, 'kcl.modeling')
             if (error) reportRejection(error)
             if (!target.modelingViews().includes(destination)) return false
@@ -100,7 +104,7 @@ export function createNamedViewsArea(
               />
             </Suspense>
           )
-        if (context.modeling.value.length > 0) {
+        if (!workspace && context.modeling.value.length > 0) {
           return (
             <p className="p-2">
               {context.modeling.value.length === 1

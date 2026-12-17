@@ -1,3 +1,4 @@
+import { WorkspaceEditorContext } from '@src/lib/workspaces/WorkspaceEditorContext'
 import { areaChoices } from '@src/lib/workspaces/matching'
 import { useSignals } from '@preact/signals-react/runtime'
 import { Fragment, Suspense, useLayoutEffect, useRef, useState } from 'react'
@@ -413,16 +414,20 @@ export function WorkspaceHost({
     owners.current = nextOwners
   })
   return (
-    <Tree
-      node={layout}
-      host={{
-        context,
-        areas: choices,
-        disabled,
-        primary: primary?.id,
-        duplicates,
-        change: (id, change) => update(updateLayout(layout, id, change)),
-      }}
-    />
+    <WorkspaceEditorContext.Provider
+      value={context.scope === 'global' ? undefined : context.active}
+    >
+      <Tree
+        node={layout}
+        host={{
+          context,
+          areas: choices,
+          disabled,
+          primary: primary?.id,
+          duplicates,
+          change: (id, change) => update(updateLayout(layout, id, change)),
+        }}
+      />
+    </WorkspaceEditorContext.Provider>
   )
 }

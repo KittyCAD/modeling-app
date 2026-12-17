@@ -38,7 +38,6 @@ export function ProjectLayout({
   files: React.ComponentType<ProjectPaneContext>
 }) {
   useSignals()
-  useEffect(() => editors.attachDockedHost?.(), [editors])
   const values = settings.current.value
   const configs = values.layout.configs.currentSignal.value
   const project = opening.project.value
@@ -80,12 +79,12 @@ export function ProjectLayout({
   const reveal = editors.areaToReveal.value
   useEffect(() => {
     if (
-      reveal?.areaId === 'editors.code' &&
+      reveal?.areaId &&
       reveal.id === active?.id &&
       arrangement &&
       editors.consumeAreaReveal?.(reveal)
     )
-      arrangement.set(revealArea(arrangement.get(), 'editors.code'))
+      arrangement.set(revealArea(arrangement.get(), reveal.areaId))
   }, [reveal, arrangement, active, editors])
   if (!arrangement || !layout)
     return <p role="status">No compatible Workspace is available.</p>

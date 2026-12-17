@@ -1,11 +1,13 @@
 import { isPlaywright } from '@src/lib/isPlaywright'
+import { WorkspaceEditorContext } from '@src/lib/workspaces/WorkspaceEditorContext'
+import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import { ModelingStatusBar } from '@src/lib/kcl/modeling/ModelingStatusBar'
 import type { ModelingViewRuntime as ModelingViewContext } from '@src/lib/kcl/registry/contract'
 import { KclViewControls } from '@src/lib/kcl/modeling/KclViewControls'
 import { useSignals } from '@preact/signals-react/runtime'
 import { LocalWebGPUSceneView } from '@src/clientSideScene/localRenderer/LocalWebGPUSceneView'
 import { KclConnectionStatus } from '@src/lib/kcl/modeling/KclConnectionStatus'
-import { useEffect, useRef, Suspense } from 'react'
+import { useContext, useEffect, useRef, Suspense } from 'react'
 
 const hiddenPlanes = { xy: false, xz: false, yz: false }
 
@@ -14,9 +16,11 @@ const hiddenPlanes = { xy: false, xz: false, yz: false }
  */
 export function KclScene({
   context,
+  instance,
   presentationLifetime,
 }: {
   context: ModelingViewContext
+  instance?: EditorAreaGroup
   presentationLifetime?: AbortSignal
 }) {
   useSignals()
@@ -37,7 +41,7 @@ export function KclScene({
     }
   }, [resource])
   const behavior = context.behavior.presentation.value
-  const docked = context.docked?.value
+  const workspace = useContext(WorkspaceEditorContext)
   const BehaviorView = behavior?.Component
   const preferences = resource?.preferences.localRenderer.value
   const selection = resource?.selection
@@ -57,8 +61,9 @@ export function KclScene({
       return behavior.attachCommands(viewport.current)
   }, [behavior])
   useEffect(() => {
-    if (docked) return behavior?.offerCommandsInPalette?.()
-  }, [behavior, docked])
+    if (workspace && workspace === instance)
+      return behavior?.offerCommandsInPalette?.()
+  }, [behavior, workspace, instance])
   return (
     <div className="flex h-full min-h-0 w-full flex-col">
       <div
@@ -106,9 +111,7 @@ export function KclScene({
         )}
         <KclConnectionStatus session={session} />
       </div>
-      {/* TODO: Restore <ModelingStatusBar context={context} /> in the project
-          shell as users transition to independent Modeling views. */}
-      {!docked && <ModelingStatusBar context={context} />}
+      {!workspace && <ModelingStatusBar context={context} />}
     </div>
   )
 }
