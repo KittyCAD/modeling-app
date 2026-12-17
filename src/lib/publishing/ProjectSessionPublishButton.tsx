@@ -25,6 +25,7 @@ import { useMemo } from 'react'
 
 export function ProjectSessionPublishButton({
   session,
+  hasValidModel,
   cloud,
   editors,
   saving,
@@ -39,6 +40,7 @@ export function ProjectSessionPublishButton({
   keymap,
   markdownEditor,
 }: {
+  hasValidModel: boolean
   session: OpenProjectSession
   cloud: CloudStorageService
   editors: Pick<EditorsService, 'editors'>
@@ -117,6 +119,7 @@ export function ProjectSessionPublishButton({
       workflow={workflow}
       draftKey={JSON.stringify([username, project.contents.path])}
       disabled={
+        !hasValidModel ||
         !wasm ||
         offline ||
         session.signal.aborted ||

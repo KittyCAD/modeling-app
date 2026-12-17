@@ -1,3 +1,4 @@
+import { computed } from '@preact/signals-core'
 import { useProjectLayoutActions } from '@src/lib/projectSession/next/useProjectLayoutActions'
 import { useEditorSelection } from '@src/lib/editors/useEditorSelection'
 import { ProjectConversationProvider } from '@src/lib/zookeeper/components/ProjectConversationProvider'
@@ -49,6 +50,18 @@ export function ProjectView({
   const selection = useEditorSelection(editors, session)
   const active = selection.active.value
   const model = active && inputs.modelingContexts.value?.value.get(active)
+  const hasValidModel = useMemo(
+    () =>
+      computed(() => {
+        const runtime = model?.session.resource.value?.runtime
+        return (
+          !!runtime?.ast.value?.body.length &&
+          !runtime.failed.value &&
+          !runtime.executing.value
+        )
+      }),
+    [model]
+  )
   const modelingStatus = modelingStatusBarItems(model)
   const projects = inputs.projects.value
   const settings = inputs.settings.value
@@ -94,7 +107,7 @@ export function ProjectView({
       data-native-file-menu={nativeFileMenuCreated}
     >
       <ProjectHeaderSessionContext.Provider
-        value={{ session, activeEditor: active?.editor }}
+        value={{ session, activeEditor: active?.editor, hasValidModel }}
       >
         <AppHeader items={inputs.header} appearance="project-shell" />
       </ProjectHeaderSessionContext.Provider>
@@ -137,7 +150,7 @@ function ProjectStatusBar({
   modelingStatus: ReturnType<typeof modelingStatusBarItems>
 }) {
   useSignals()
-  const { contents, metadata } = session.project.value
+  const { metadata } = session.project.value
   return (
     <StatusBar
       globalItems={[
@@ -148,21 +161,10 @@ function ProjectStatusBar({
             window.electron?.appRestart()
           },
         }),
-        ...modelingStatus.start,
         ...filterStatusBarItemsForScopes(inputs.globalStatusItems.value, [
           'project',
         ]),
-        ...(!session.project.value.storage
-          ? [
-              {
-                id: 'project-path',
-                element: 'text',
-                label: contents.path,
-                className: 'max-w-[50vw] [&>span]:truncate',
-                toolTip: { children: contents.path },
-              } satisfies StatusBarItemType,
-            ]
-          : []),
+        ...modelingStatus.start,
       ]}
       localItems={[
         ...(!metadata.readWriteAccess

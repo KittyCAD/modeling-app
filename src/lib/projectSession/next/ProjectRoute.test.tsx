@@ -1363,7 +1363,7 @@ describe('project screen', () => {
         name: 'Bracket',
       })
     ).toBeInTheDocument()
-    expect(screen.getByRole('contentinfo')).toHaveTextContent(
+    expect(screen.getByRole('contentinfo')).not.toHaveTextContent(
       '/projects/Bracket'
     )
     expect(screen.getByText('View-only')).toBeInTheDocument()
@@ -1412,14 +1412,20 @@ describe('project screen', () => {
       { initialEntries: ['/project/cloud-id'] }
     )
     render(<RouterProvider router={router} />)
-    expect(screen.getByTestId('app-header')).toHaveClass('bg-2')
+    expect(screen.getByTestId('app-header')).toHaveClass(
+      'bg-chalkboard-10',
+      'dark:bg-chalkboard-90'
+    )
     await act(async () => {
       fireEvent.click(screen.getByRole('link', { name: 'Projects' }))
     })
     expect(projects.currentSession.value).toBeUndefined()
     expect(router.state.navigation.state).toBe('loading')
     expect(screen.getByTestId('app-header')).toBeVisible()
-    expect(screen.getByTestId('app-header')).toHaveClass('bg-2')
+    expect(screen.getByTestId('app-header')).toHaveClass(
+      'bg-chalkboard-10',
+      'dark:bg-chalkboard-90'
+    )
     expect(screen.getByRole('status')).toHaveTextContent(
       'Loading Design Studio...'
     )
