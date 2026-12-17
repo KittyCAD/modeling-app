@@ -1,4 +1,5 @@
 import {
+  act,
   cleanup,
   fireEvent,
   render,
@@ -12,14 +13,70 @@ import { RecentChats } from '@src/lib/designAreas/RecentChats'
 import { Composer } from '@src/lib/designAreas/Composer'
 import Design from '@src/lib/designAreas/Design'
 import { Manufacturing, Interface } from '@src/lib/designAreas/DesignAreas'
-import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
+import {
+  type HomeProjectEntry,
+  homeProjectEntriesFacet,
+  homeProjectSettledLibraryIdsFacet,
+  homeProjectActionsService,
+} from '@src/registry/contracts/homeProjects'
+import { projectOperationsService } from '@src/registry/contracts/fileOperations'
+import {
+  projectLibraryRealizationsService,
+  projectLibraryTypesFacet,
+} from '@src/registry/contracts/projectLibraries'
+import { routerService } from '@src/registry/contracts/router'
+import { settingsService } from '@src/registry/contracts/settings'
+import { projectSearchFocusRequest } from '@src/lib/searchFocusRequests'
+import { signal } from '@preact/signals-core'
+import { ProjectSearchBar } from '@src/components/ProjectSearchBar'
+import { LibraryLinks } from '@src/lib/home/GlobalContent'
 
 const send = vi.fn()
+const navigate = vi.fn()
+const invalidate = vi.fn()
+const refresh = vi.fn()
+const pending = signal(0)
 
-const entries = [
+const actions = {
+  canOpen: vi.fn((_project: HomeProjectEntry, _hasHref: boolean) => true),
+  canDuplicateToLibrary: vi.fn((_project: HomeProjectEntry) => true),
+  canRename: vi.fn((project: HomeProjectEntry) => project.readWriteAccess),
+  rename: vi.fn(async (_project: HomeProjectEntry, _name: string) => {}),
+  canDelete: vi.fn((_project: HomeProjectEntry) => true),
+  delete: vi.fn(async (_project: HomeProjectEntry) => {}),
+  watchRemoteThumbnail: vi.fn(),
+  pendingActions: signal(new Map<string, string>()),
+}
+const libraries = {
+  currentSignal: signal([
+    { type: 'directory', title: 'Local', path: '/projects' },
+  ]),
+}
+const settings = { current: signal({ app: { libraries } }) }
+const types = new Map([
+  [
+    'cloud',
+    {
+      homeSection: { title: 'Cloud' },
+      operations: { refresh: { run: refresh } },
+      libraries: [
+        { id: 'personal', type: 'cloud', title: 'Personal Cloud' },
+        {
+          id: 'factory',
+          type: 'cloud',
+          title: 'Factory',
+          hiddenByDefault: true,
+        },
+      ],
+    },
+  ],
+])
+const entries: HomeProjectEntry[] = [
   {
     id: 'a',
     name: 'Bearing',
+    readWriteAccess: true,
+    libraryIds: ['default-project-directory'],
     source: 'local',
     status: 'synced',
     modified: 100,
@@ -29,6 +86,8 @@ const entries = [
   {
     id: 'b',
     name: 'Hub',
+    readWriteAccess: true,
+    libraryIds: ['personal'],
     source: 'remote',
     status: 'cloud-only',
     modified: Date.parse('2026-12-15'),
@@ -42,9 +101,26 @@ vi.mock('@src/lib/boot', () => ({
     commands: { send },
     registry: {
       observe: (facet: unknown) => ({
-        value: facet === homeProjectEntriesFacet ? entries : [],
+        value:
+          facet === homeProjectEntriesFacet
+            ? entries
+            : facet === projectLibraryTypesFacet
+              ? types
+              : facet === homeProjectSettledLibraryIdsFacet
+                ? ['default-project-directory', 'personal']
+                : [],
       }),
-      required: () => ({ watchRemoteThumbnail: vi.fn() }),
+      optional: (service: unknown) =>
+        service === projectLibraryRealizationsService
+          ? { invalidate }
+          : undefined,
+      required: (service: unknown) => {
+        if (service === projectOperationsService) return { pending }
+        if (service === homeProjectActionsService) return actions
+        if (service === settingsService) return settings
+        if (service === routerService) return { navigate }
+        throw new Error('Unexpected service')
+      },
     },
   }),
 }))
@@ -52,27 +128,473 @@ vi.mock('@src/hooks/useProjectThumbnailUrl', () => ({
   useProjectThumbnailUrl: () => '',
 }))
 
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  actions.pendingActions.value = new Map()
+  pending.value = 0
+  invalidate.mockClear()
+  refresh.mockReset()
+  actions.canRename.mockReset()
+  actions.rename.mockReset()
+  actions.canDelete.mockReset()
+  actions.delete.mockClear()
+  actions.canOpen.mockReset()
+  actions.canDuplicateToLibrary.mockReset()
+  send.mockClear()
+  navigate.mockReset()
+  projectSearchFocusRequest.value = 0
+})
 
-it('lists the latest library projects first with their workspace links', () => {
+it('filters hidden libraries in Design, Libraries and the project picker while keeping shared entries', async () => {
+  const user = userEvent.setup()
+  entries.push(
+    {
+      ...entries[1],
+      id: 'hidden',
+      name: 'Factory part',
+      libraryIds: ['factory'],
+    },
+    {
+      ...entries[1],
+      id: 'both',
+      name: 'Shared part',
+      libraryIds: ['factory', 'personal'],
+    }
+  )
+  try {
+    render(
+      <MemoryRouter>
+        <Design />
+        <LibraryLinks />
+        <Composer />
+      </MemoryRouter>
+    )
+    expect(screen.getAllByText('Shared part')).toHaveLength(2)
+    expect(screen.queryByText('Factory part')).toBeNull()
+    await user.click(
+      screen.getByRole('combobox', { name: 'Zookeeper project' })
+    )
+    expect(screen.getByRole('option', { name: 'Shared part' })).toBeVisible()
+    expect(screen.queryByRole('option', { name: 'Factory part' })).toBeNull()
+  } finally {
+    entries.splice(-2)
+  }
+})
+
+it('filters by any checked library and keeps the controls available when all libraries are off', async () => {
+  const user = userEvent.setup()
+  entries.push({
+    ...entries[1],
+    id: 'both',
+    name: 'Shared part',
+    libraryIds: ['personal', 'default-project-directory'],
+  })
+  try {
+    render(
+      <MemoryRouter>
+        <Design />
+        <Design />
+      </MemoryRouter>
+    )
+    const [first, second] = screen
+      .getAllByRole('region', { name: 'Design' })
+      .map((region) => within(region))
+    const trigger = first.getByRole('button', { name: 'Filter libraries' })
+    await user.click(trigger)
+    const local = await screen.findByRole('checkbox', { name: 'Local' })
+    const cloud = screen.getByRole('checkbox', { name: 'Personal Cloud' })
+    expect(local).toBeChecked()
+    expect(cloud).toBeChecked()
+    expect(screen.queryByRole('checkbox', { name: 'Factory' })).toBeNull()
+    await user.click(cloud)
+    expect(first.queryByText('Hub')).toBeNull()
+    expect(first.getByText('Bearing')).toBeVisible()
+    expect(first.getAllByText('Shared part')).toHaveLength(1)
+    expect(second.getByText('Hub')).toBeVisible()
+    await user.click(local)
+    expect(first.getByRole('status')).toHaveTextContent('No libraries selected')
+    expect(first.queryByRole('listitem')).toBeNull()
+    expect(trigger).toBeVisible()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    await user.click(trigger)
+    await user.click(
+      await screen.findByRole('checkbox', { name: 'Personal Cloud' })
+    )
+    expect(first.getByText('Hub')).toBeVisible()
+    expect(first.getByText('Shared part')).toBeVisible()
+    expect(first.queryByText('Bearing')).toBeNull()
+  } finally {
+    entries.pop()
+  }
+})
+
+it('applies library filters alongside search and sorting', async () => {
+  const user = userEvent.setup()
   render(
     <MemoryRouter>
       <Design />
     </MemoryRouter>
   )
-  const [hub, bearing] = screen.getAllByRole('link')
+  const search = screen.getByRole('searchbox')
+  const sort = screen.getByRole('combobox', { name: 'Sort by' })
+  await user.selectOptions(sort, 'name')
+  await user.type(search, 'Hub')
+  await user.click(screen.getByRole('button', { name: 'Filter libraries' }))
+  await user.click(
+    await screen.findByRole('checkbox', { name: 'Personal Cloud' })
+  )
+  expect(screen.getByRole('status')).toHaveTextContent('No matching projects')
+  expect(search).toHaveValue('Hub')
+  expect(sort).toHaveValue('name')
+  await user.keyboard(' ')
+  expect(screen.getByText('Hub')).toBeVisible()
+})
+
+it('expands one project at a time and prefills only that source for duplication', async () => {
+  const user = userEvent.setup()
+  render(
+    <MemoryRouter>
+      <Design />
+    </MemoryRouter>
+  )
+  const hub = screen.getByRole('button', { name: /Hub/ })
+  const bearing = screen.getByRole('button', { name: /Bearing/ })
+  expect(screen.queryByText('Duplicate Project')).toBeNull()
+  expect(screen.queryByText('Open Project')).toBeNull()
+  await user.click(bearing)
+  expect(bearing).toHaveAttribute('aria-expanded', 'true')
+  hub.focus()
+  await user.keyboard('{Enter}')
+  expect(hub).toHaveAttribute('aria-expanded', 'true')
+  expect(bearing).toHaveAttribute('aria-expanded', 'false')
+  expect(navigate).not.toHaveBeenCalled()
+  expect(send).not.toHaveBeenCalled()
+  await user.tab()
+  expect(screen.getByRole('button', { name: 'Rename project' })).toHaveFocus()
+  await user.tab()
+  expect(screen.getByRole('button', { name: 'Delete Project' })).toHaveFocus()
+  await user.tab()
+  expect(
+    screen.getByRole('button', { name: 'Duplicate Project' })
+  ).toHaveFocus()
+  await user.keyboard('{Enter}')
+  expect(send).toHaveBeenCalledWith({
+    type: 'Find and select command',
+    data: {
+      groupId: 'projects',
+      name: 'Duplicate project',
+      argDefaultValues: { project: 'b' },
+    },
+  })
+  expect(navigate).not.toHaveBeenCalled()
+  await user.tab()
+  expect(screen.getByRole('button', { name: 'Open Project' })).toHaveFocus()
+  await user.click(hub)
+  expect(hub).toHaveAttribute('aria-expanded', 'false')
+  expect(screen.queryByText('Duplicate Project')).toBeNull()
+  expect(screen.queryByText('Open Project')).toBeNull()
+})
+
+it('renames the expanded project inline without opening it and cancels with Escape', async () => {
+  const user = userEvent.setup()
+  render(
+    <MemoryRouter>
+      <Design />
+    </MemoryRouter>
+  )
+  const pencil = () => screen.getByRole('button', { name: 'Rename project' })
+  expect(screen.queryByRole('button', { name: 'Rename project' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: /Hub/ }))
+  await user.click(pencil())
+  const field = screen.getByRole('textbox', { name: 'Project name' })
+  expect(field).toHaveFocus()
+  expect(field).toHaveValue('Hub')
+  await user.keyboard('Discarded{Escape}')
+  expect(screen.queryByRole('textbox', { name: 'Project name' })).toBeNull()
+  expect(actions.rename).not.toHaveBeenCalled()
+  await user.click(pencil())
+  await user.keyboard('   {Enter}')
+  expect(actions.rename).not.toHaveBeenCalled()
+  const input = screen.getByRole('textbox', { name: 'Project name' })
+  expect(input).toBeInvalid()
+  await user.clear(input)
+  await user.type(input, 'Rotor{Enter}')
+  expect(actions.rename).toHaveBeenCalledExactlyOnceWith(entries[1], 'Rotor')
+  expect(screen.queryByRole('textbox', { name: 'Project name' })).toBeNull()
+  expect(screen.getByRole('button', { name: /Hub/ })).toHaveAttribute(
+    'aria-expanded',
+    'true'
+  )
+  expect(navigate).not.toHaveBeenCalled()
+})
+
+it('rechecks project permissions before saving an inline rename', async () => {
+  const user = userEvent.setup()
+  render(
+    <MemoryRouter>
+      <Design />
+    </MemoryRouter>
+  )
+  await user.click(screen.getByRole('button', { name: /Bearing/ }))
+  await user.click(screen.getByRole('button', { name: 'Rename project' }))
+  await user.keyboard('Wheel')
+  actions.canRename.mockReturnValue(false)
+  await user.click(screen.getByRole('button', { name: 'Rename project' }))
+  expect(actions.rename).not.toHaveBeenCalled()
+  expect(screen.getByRole('textbox', { name: 'Project name' })).toBeInvalid()
+  await user.click(screen.getByRole('button', { name: 'Cancel' }))
+  expect(screen.getByRole('button', { name: 'Rename project' })).toBeDisabled()
+})
+
+it('checks opening permissions and destination availability independently', () => {
+  actions.canOpen.mockImplementation(
+    (project, hasHref) => project.id !== 'a' && hasHref
+  )
+  actions.canDuplicateToLibrary.mockImplementation(
+    (project) => project.id === 'a'
+  )
+  render(
+    <MemoryRouter>
+      <Design />
+    </MemoryRouter>
+  )
+  fireEvent.click(screen.getByRole('button', { name: /Bearing/ }))
+  expect(actions.canOpen).toHaveBeenCalledWith(entries[0], true)
+  expect(screen.getByRole('button', { name: 'Open Project' })).toBeDisabled()
+  expect(
+    screen.getByRole('button', { name: 'Duplicate Project' })
+  ).toBeEnabled()
+  fireEvent.click(screen.getByRole('button', { name: /Hub/ }))
+  const duplicate = screen.getByRole('button', { name: 'Duplicate Project' })
+  expect(duplicate).toBeDisabled()
+  expect(duplicate).toHaveAccessibleDescription(
+    'No destination library is available.'
+  )
+  fireEvent.click(duplicate)
+  expect(send).not.toHaveBeenCalled()
+  expect(screen.getByRole('button', { name: 'Open Project' })).toBeEnabled()
+})
+
+it('requires confirmation to delete the expanded project and allows cancellation', async () => {
+  const user = userEvent.setup()
+  render(
+    <MemoryRouter>
+      <Design />
+    </MemoryRouter>
+  )
+  expect(screen.queryByRole('button', { name: 'Delete Project' })).toBeNull()
+  await user.click(screen.getByRole('button', { name: /Hub/ }))
+  const trash = screen.getByRole('button', { name: 'Delete Project' })
+  expect(trash).toHaveTextContent('Delete Project')
+  await user.click(trash)
+  const dialog = await screen.findByRole('dialog', { name: 'Delete Project' })
+  expect(dialog).toHaveTextContent('permanently delete the project "Hub"')
+  expect(actions.delete).not.toHaveBeenCalled()
+  await user.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(actions.delete).not.toHaveBeenCalled()
+  await user.click(trash)
+  await user.click(screen.getByRole('button', { name: 'Delete' }))
+  expect(actions.delete).toHaveBeenCalledExactlyOnceWith(entries[1])
+  expect(navigate).not.toHaveBeenCalled()
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
+
+it('keeps deletion disabled for a protected project', () => {
+  actions.canDelete.mockReturnValue(false)
+  render(
+    <MemoryRouter>
+      <Design />
+    </MemoryRouter>
+  )
+  fireEvent.click(screen.getByRole('button', { name: /Bearing/ }))
+  const trash = screen.getByRole('button', { name: 'Delete Project' })
+  expect(trash).toBeDisabled()
+  fireEvent.click(trash)
+  expect(screen.queryByRole('dialog')).toBeNull()
+  expect(actions.delete).not.toHaveBeenCalled()
+})
+
+it('refreshes just the visible libraries while preserving the search and guarding repeat clicks', async () => {
+  const user = userEvent.setup()
+  render(
+    <MemoryRouter>
+      <Design />
+    </MemoryRouter>
+  )
+  const search = screen.getByRole('searchbox')
+  await user.type(search, 'Hub')
+  const button = screen.getByRole('button', { name: 'Refresh projects' })
+  await user.tab()
+  expect(button).toHaveFocus()
+  await user.tab()
+  expect(screen.getByRole('button', { name: 'Filter libraries' })).toHaveFocus()
+  await user.tab()
+  expect(screen.getByRole('button', { name: 'Import Project' })).toHaveFocus()
+  act(() => {
+    pending.value = 1
+  })
+  expect(button).toBeDisabled()
+  act(() => {
+    pending.value = 0
+  })
+  await user.click(button)
+  expect(button).toBeDisabled()
+  expect(invalidate).toHaveBeenCalledExactlyOnceWith({
+    libraryId: 'default-project-directory',
+  })
+  expect(refresh).toHaveBeenCalledExactlyOnceWith({
+    library: expect.objectContaining({ id: 'personal' }),
+  })
+  expect(search).toHaveValue('Hub')
+})
+
+it('disables all row actions while a project is busy and restores them when it is ready', async () => {
+  const user = userEvent.setup()
+  render(
+    <MemoryRouter>
+      <Design />
+    </MemoryRouter>
+  )
+  const hub = screen.getByRole('button', { name: /Hub/ })
+  await user.click(hub)
+  const open = screen.getByRole('button', { name: 'Open Project' })
+  const duplicate = screen.getByRole('button', { name: 'Duplicate Project' })
+  act(() => {
+    actions.pendingActions.value = new Map([['b', 'Deleting']])
+  })
+  expect(screen.getByText('Deleting')).toBeVisible()
+  expect(hub).toHaveAccessibleName(/Deleting/)
+  expect(screen.getByRole('button', { name: 'Rename project' })).toBeDisabled()
+  expect(hub).toHaveAccessibleDescription(
+    'Wait for the current project action to finish.'
+  )
+  expect(open).toBeDisabled()
+  expect(duplicate).toBeDisabled()
+  expect(screen.getByRole('button', { name: 'Delete Project' })).toBeDisabled()
+  act(() => {
+    actions.pendingActions.value = new Map()
+  })
+  expect(open).toBeEnabled()
+  expect(duplicate).toBeEnabled()
+})
+
+it('prevents repeat activation until workspace navigation settles', async () => {
+  const pending = Promise.withResolvers<undefined>()
+  navigate.mockReturnValueOnce(pending.promise)
+  render(
+    <MemoryRouter>
+      <Design />
+    </MemoryRouter>
+  )
+  fireEvent.click(screen.getByRole('button', { name: /Hub/ }))
+  const open = screen.getByRole('button', { name: 'Open Project' })
+  fireEvent.click(open)
+  expect(open).toBeDisabled()
+  expect(
+    screen.getByRole('button', { name: 'Duplicate Project' })
+  ).toBeDisabled()
+  fireEvent.click(open)
+  expect(navigate).toHaveBeenCalledTimes(1)
+  expect(navigate).toHaveBeenCalledWith('/project/hub', {
+    state: { newWorkspaceTab: true },
+  })
+  await act(async () => {
+    pending.resolve(undefined)
+  })
+  expect(open).toBeEnabled()
+})
+
+it('allows opening view-only cloud projects and surfaces sync and shared history warnings', () => {
+  entries.push(
+    { ...entries[1], name: 'Readonly', id: 'readonly', readWriteAccess: false },
+    {
+      ...entries[0],
+      name: 'Copy',
+      id: 'copy',
+      duplicateProjectIdPaths: ['/other'],
+      syncFailure: { message: 'Upload failed', at: '2026-12-15T00:00:00Z' },
+    }
+  )
+  try {
+    render(
+      <MemoryRouter>
+        <Design />
+      </MemoryRouter>
+    )
+    fireEvent.click(screen.getByRole('button', { name: /Readonly.*View-only/ }))
+    expect(screen.getByRole('button', { name: 'Open Project' })).toBeEnabled()
+    const copy = screen.getByRole('button', { name: /Copy/ })
+    expect(
+      screen.getByRole('button', { name: 'Rename project' })
+    ).toBeDisabled()
+    expect(copy).toHaveAccessibleName(/Cloud sync blocked.*Shared history/)
+    expect(copy).toHaveAccessibleDescription(/Upload failed/)
+  } finally {
+    entries.splice(-2)
+  }
+})
+
+it('routes project search to the focused Area, falling back to the first project search', () => {
+  render(
+    <MemoryRouter>
+      <RecentChats />
+      <div data-area-id="first">
+        <Design />
+      </div>
+      <div data-area-id="second">
+        <Design />
+      </div>
+      <div data-area-id="legacy">
+        <ProjectSearchBar setQuery={vi.fn()} />
+      </div>
+    </MemoryRouter>
+  )
+  const [first, second] = screen.getAllByRole('searchbox', {
+    name: 'Search projects',
+  })
+  const focusSearch = () =>
+    act(() => {
+      projectSearchFocusRequest.value += 1
+    })
+  screen.getByRole('searchbox', { name: 'Search recent chats' }).focus()
+  focusSearch()
+  expect(first).toHaveFocus()
+  screen.getAllByRole('button', { name: 'Create Project' })[1].focus()
+  focusSearch()
+  expect(second).toHaveFocus()
+  const legacy = screen.getByPlaceholderText('Search projects')
+  legacy.focus()
+  focusSearch()
+  expect(legacy).toHaveFocus()
+})
+
+it('lists the latest library projects first and opens local workspaces on request', async () => {
+  render(
+    <MemoryRouter>
+      <Design />
+    </MemoryRouter>
+  )
+  const [hub, bearing] = screen.getAllByRole('listitem')
   expect(hub.textContent).toContain('Hub3 files')
   expect(within(hub).getByText('Cloud')).toBeTruthy()
-  expect(within(hub).getByRole('term')).toHaveTextContent('Last Edited')
+  expect(within(hub).getByText('Last Edited')).toBeVisible()
   expect(within(hub).getByRole('time')).toHaveAttribute(
     'datetime',
-    new Date(entries[1].modified).toISOString()
+    new Date('2026-12-15').toISOString()
   )
   expect(within(bearing).getByText('Local')).toBeTruthy()
   expect(within(bearing).getByText('Synced')).toBeTruthy()
-  expect(hub.getAttribute('href')).toContain('/project/hub')
   expect(bearing.textContent).toContain('Bearing1 file')
-  expect(bearing.getAttribute('href')).toContain('/local/')
+  const user = userEvent.setup()
+  await user.click(within(bearing).getByRole('button'))
+  await user.click(
+    within(bearing).getByRole('button', { name: 'Open Project' })
+  )
+  expect(navigate).toHaveBeenCalledWith('/local/%2Fbearing', {
+    state: { newWorkspaceTab: true },
+  })
 })
 
 it('previews an empty Design Area independently and restores its projects', () => {
@@ -95,10 +617,10 @@ it('previews an empty Design Area independently and restores its projects', () =
   expect(within(first).queryByText('Duplicate Project')).toBeNull()
   expect(within(first).getByText('Create Project')).toBeTruthy()
   expect(within(first).getByText('Import Project')).toBeTruthy()
-  expect(within(first).queryByRole('link')).toBeNull()
-  expect(within(second).getAllByRole('link')).toHaveLength(2)
+  expect(within(first).queryByRole('listitem')).toBeNull()
+  expect(within(second).getAllByRole('listitem')).toHaveLength(2)
   fireEvent.click(within(first).getByText('Show projects'))
-  expect(within(first).getAllByRole('link')).toHaveLength(2)
+  expect(within(first).getAllByRole('listitem')).toHaveLength(2)
 })
 
 it('switches the job preview for one copy at a time', () => {
@@ -263,22 +785,22 @@ it('shows all projects and all matches without pagination and resets on Escape',
         <Design />
       </MemoryRouter>
     )
-    expect(screen.getAllByRole('link')).toHaveLength(13)
+    expect(screen.getAllByRole('listitem')).toHaveLength(13)
     expect(screen.getByText('Bearing')).toBeTruthy()
     const input = screen.getByRole('searchbox', {
       name: 'Search projects',
     })
     input.focus()
     fireEvent.change(input, { target: { value: ' bEaR ' } })
-    expect(screen.getByRole('link').textContent).toContain('Bearing')
+    expect(screen.getByRole('listitem').textContent).toContain('Bearing')
     fireEvent.change(input, { target: { value: 'missing' } })
     expect(screen.getByText('No matching projects')).toBeTruthy()
     fireEvent.change(input, { target: { value: 'plate' } })
-    expect(screen.getAllByRole('link')).toHaveLength(11)
+    expect(screen.getAllByRole('listitem')).toHaveLength(11)
     fireEvent.keyDown(input, { key: 'Escape' })
     expect(input).toHaveValue('')
     expect(input).toHaveFocus()
-    expect(screen.getAllByRole('link')).toHaveLength(13)
+    expect(screen.getAllByRole('listitem')).toHaveLength(13)
   } finally {
     entries.splice(-extra.length)
   }
@@ -291,7 +813,7 @@ it('filters Design projects by displayed dates, file counts, locations and sync 
     </MemoryRouter>
   )
   const search = screen.getByRole('searchbox', { name: 'Search projects' })
-  const [hub] = screen.getAllByRole('link')
+  const [hub] = screen.getAllByRole('listitem')
   const edited = within(hub).getByRole('time').textContent
   for (const [value, name] of [
     [edited, 'Hub'],
@@ -303,7 +825,7 @@ it('filters Design projects by displayed dates, file counts, locations and sync 
     ['Synced', 'Bearing'],
   ]) {
     fireEvent.change(search, { target: { value } })
-    expect(screen.getByRole('link')).toHaveTextContent(name)
+    expect(screen.getByRole('listitem')).toHaveTextContent(name)
   }
 })
 
@@ -315,18 +837,17 @@ it('sorts Design projects by name', () => {
   )
   const sort = screen.getByRole('combobox', { name: 'Sort by' })
   expect(screen.getByDisplayValue('Recent')).toBe(sort)
-  expect(screen.getAllByRole('link')[0].textContent).toContain('Hub')
+  expect(screen.getAllByRole('listitem')[0].textContent).toContain('Hub')
   fireEvent.change(sort, { target: { value: 'name' } })
   expect(screen.getByDisplayValue('Alphabetical')).toBe(sort)
-  expect(screen.getAllByRole('link')[0].textContent).toContain('Bearing')
+  expect(screen.getAllByRole('listitem')[0].textContent).toContain('Bearing')
   fireEvent.click(screen.getByRole('button', { name: 'Sort descending' }))
-  expect(screen.getAllByRole('link')[0].textContent).toContain('Hub')
+  expect(screen.getAllByRole('listitem')[0].textContent).toContain('Hub')
 })
 
 it.each([
   ['Create Project', 'Create project'],
   ['Import Project', 'Import project'],
-  ['Duplicate Project', 'Duplicate project'],
 ])('opens the Libraries command for %s during search', (label, name) => {
   render(
     <MemoryRouter>
@@ -340,6 +861,46 @@ it.each([
     data: { groupId: 'projects', name },
   })
 })
+
+it.each([false, true])(
+  'offers sample creation separately from normal creation with empty preview=%s',
+  async (empty) => {
+    const user = userEvent.setup()
+    render(
+      <MemoryRouter>
+        <Design />
+      </MemoryRouter>
+    )
+    if (empty) await user.click(screen.getByText('Show empty state'))
+    const options = screen.getByRole('button', {
+      name: 'More project creation options',
+    })
+    await user.click(options)
+    expect(
+      await screen.findByRole('menuitem', {
+        name: 'Create Project from Sample',
+      })
+    ).toBeVisible()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(send).not.toHaveBeenCalled()
+    await user.click(options)
+    await user.click(
+      await screen.findByRole('menuitem', {
+        name: 'Create Project from Sample',
+      })
+    )
+    expect(send).toHaveBeenCalledExactlyOnceWith({
+      type: 'Find and select command',
+      data: {
+        groupId: 'application',
+        name: 'create-a-sample',
+        argDefaultValues: { source: 'kcl-samples' },
+      },
+    })
+    expect(screen.queryByRole('menu')).toBeNull()
+  }
+)
 
 it('shows submission and update dates in order for each job', () => {
   render(<Manufacturing />)

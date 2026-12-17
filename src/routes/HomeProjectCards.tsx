@@ -4,6 +4,7 @@ import { MarkdownText } from '@src/components/MarkdownText'
 import Tooltip from '@src/components/Tooltip'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
 import { PATHS } from '@src/lib/paths'
+import { legacyHome } from '@src/lib/workspaces/presets'
 import {
   getProjectLibrarySummaryDescription,
   getProjectLibrarySummaryTooltip,
@@ -40,6 +41,7 @@ export interface ProjectLibraryDragController {
 }
 
 interface ProjectLibraryPreviewRowProps {
+  legacyHomeSelected?: boolean
   library: ProjectLibrary
   projects: HomeProjectEntry[]
   query: string
@@ -49,10 +51,6 @@ interface ProjectLibraryPreviewRowProps {
   onDuplicateToLibrary: (project: HomeProjectEntry) => void
   projectLibraryDrag?: ProjectLibraryDragController
   projectLibraryTypes?: ReadonlyMap<string, ProjectLibraryTypeContribution>
-}
-
-function getProjectLibraryRoute(library: ProjectLibrary) {
-  return `${PATHS.LIBRARY}/${encodeURIComponent(library.id)}`
 }
 
 function projectCountLabel(count: number) {
@@ -71,6 +69,7 @@ export function ProjectLibraryMenuSlot({
 }
 
 export function ProjectLibraryPreviewRow({
+  legacyHomeSelected,
   library,
   projects,
   query,
@@ -81,6 +80,10 @@ export function ProjectLibraryPreviewRow({
   projectLibraryDrag,
   projectLibraryTypes,
 }: ProjectLibraryPreviewRowProps) {
+  const libraryRoute = {
+    pathname: `${PATHS.LIBRARY}/${encodeURIComponent(library.id)}`,
+    search: legacyHomeSelected ? `?workspace=${legacyHome.id}` : '',
+  }
   const previewProjects =
     query.length > 0
       ? projects
@@ -105,7 +108,7 @@ export function ProjectLibraryPreviewRow({
     >
       <div className="group flex items-center gap-3 rounded-sm border border-transparent py-1 hover:border-primary/30 hover:bg-primary/5">
         <Link
-          to={getProjectLibraryRoute(library)}
+          to={libraryRoute}
           className="flex min-w-0 flex-1 items-center gap-3 !no-underline"
           data-testid="project-library-link"
         >
@@ -131,7 +134,7 @@ export function ProjectLibraryPreviewRow({
           </span>
         </Link>
         <Link
-          to={getProjectLibraryRoute(library)}
+          to={libraryRoute}
           className="hidden flex-none select-none text-xs text-chalkboard-70 !no-underline dark:text-chalkboard-30 sm:block"
         >
           {projectCountLabel(projects.length)}
@@ -141,7 +144,7 @@ export function ProjectLibraryPreviewRow({
           projectLibraryTypes={projectLibraryTypes}
         />
         <Link
-          to={getProjectLibraryRoute(library)}
+          to={libraryRoute}
           aria-label={`Open ${library.title} library`}
           className="flex flex-none !no-underline"
         >

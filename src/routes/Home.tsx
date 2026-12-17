@@ -1,5 +1,6 @@
-import { homeWorkspaceFor } from '@src/lib/home/registry/workspace'
-import { HomeWorkspace } from '@src/lib/home/HomeWorkspace'
+import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { legacyHome, libraryView } from '@src/lib/workspaces/presets'
+import { HomeWorkspace } from '@src/lib/workspaces/WorkspaceHost'
 import { HomeAppHeader } from '@src/routes/HomeAppHeader'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ActionButton } from '@src/components/ActionButton'
@@ -29,6 +30,10 @@ import { createRouteCommands } from '@src/lib/commandBarConfigs/routeCommandConf
 import { selectCommand } from '@src/lib/commandUtils'
 import { canReadWriteDirectory } from '@src/lib/desktop'
 import { removeDragPreviewElement, setDragPreview } from '@src/lib/dragPreview'
+import {
+  homeLibraries,
+  projectsInLibraries,
+} from '@src/lib/homeProjects/visibility'
 import { getHomeProjectDisplayName } from '@src/lib/homeProjects'
 import {
   IMPORT_PROJECT_COMMAND,
@@ -68,7 +73,6 @@ import {
 import {
   getHomeProjectEntriesForLibrary,
   getProjectLibraryCreateProjectOperation,
-  getProjectLibraryOperation,
   type ProjectLibraryTypeContribution,
   projectLibraryRealizationsService,
   projectLibraryTypesFacet,
@@ -80,6 +84,7 @@ import {
   statusBarLocalItemsFacet,
 } from '@src/lib/statusBar/registry/contract'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
+import { refreshProjectLibraries } from '@src/lib/homeProjects/RefreshProjectsButton'
 import { HomeHeader } from '@src/routes/HomeHeader'
 import {
   type ProjectCardDragProps,
@@ -368,11 +373,9 @@ const Home = () => {
     projectLibraryRealizationsService
   )
   const homeProjectActions = registry.required(homeProjectActionsService)
-  const visibleProjectLibraries = projectLibraries.filter(
-    ({ type, hiddenByDefault }) =>
-      !hiddenByDefault &&
-      (type === DIRECTORY_PROJECT_LIBRARY_TYPE ||
-        projectLibraryTypes.get(type)?.homeSection)
+  const visibleProjectLibraries = homeLibraries(
+    projectLibraries,
+    projectLibraryTypes
   )
   const librarySections = [...projectLibraryTypes.values()]
     .toSorted((a, b) => (a.order ?? 0) - (b.order ?? 0))
@@ -416,37 +419,14 @@ const Home = () => {
     !visibleLibraries.some(({ id }) => loadingLibraryIds.includes(id))
   const refreshProjectList = () => {
     if (!projectsLoaded) return
-    void Promise.all(
-      visibleLibraries.map((library) => {
-        const operation = getProjectLibraryOperation(
-          projectLibraryTypes.get(library.type),
-          library,
-          'refresh'
-        )
-        if (operation)
-          return Promise.resolve(
-            operation.run({
-              library,
-            })
-          )
-        projectLibraryRealizations?.invalidate({
-          libraryId: library.id,
-        })
-        return Promise.resolve()
-      })
-    )
-      .then((results) => {
-        for (const result of results) trap(result)
-      })
-      .catch(reportRejection)
+    return refreshProjectLibraries(registry, visibleLibraries)
   }
   const scopedHomeProjectEntries =
     libraryId && !selectedProjectLibrary
       ? []
-      : homeProjectEntries.filter((project) =>
-          project.libraryIds?.some((id) =>
-            visibleLibraries.some((library) => library.id === id)
-          )
+      : projectsInLibraries(
+          homeProjectEntries,
+          new Set(visibleLibraries.map(({ id }) => id))
         )
   const home = useMemo(() => homeWorkspaceFor(registry), [registry])
   const tabs = home.tabs.value
@@ -464,6 +444,8 @@ const Home = () => {
       : undefined,
     platform()
   )
+  const legacyHomeSelected =
+    !!tabs && searchParams.get('workspace') === legacyHome.id
   const sort = searchParams.get('sort_by') ?? 'modified:desc'
   const sidebarButtonClasses = '!justify-start text-left'
   const duplicateProjectToLibrary = useCallback(
@@ -840,6 +822,11 @@ const Home = () => {
           library={selectedProjectLibrary}
           isOverview={!libraryId}
           showLibraryBackLink={Boolean(selectedProjectLibrary)}
+          allLibrariesHref={
+            tabs
+              ? `${PATHS.HOME}?workspace=${legacyHomeSelected ? legacyHome.id : libraryView.id}`
+              : PATHS.HOME
+          }
           libraryMenu={
             selectedProjectLibrary && (
               <ProjectLibraryMenuSlot
@@ -851,7 +838,13 @@ const Home = () => {
           query={query}
           setQuery={setQuery}
           sort={sort}
-          setSearchParams={setSearchParams}
+          setSearchParams={({ sort_by }) =>
+            setSearchParams((current) => {
+              const next = new URLSearchParams(current)
+              next.set('sort_by', sort_by)
+              return next
+            })
+          }
           readWriteProjectDir={readWriteProjectDir}
           projectSearchKeybinding={projectSearchKeybinding}
           libraryDetails={
@@ -890,6 +883,8 @@ const Home = () => {
             />
           ) : (
             <ProjectLibraryOverview
+              legacyHomeSelected={legacyHomeSelected}
+              projectShellEnabled={projectShellEnabled}
               libraries={visibleLibraries}
               searchResults={searchResults ?? []}
               projects={scopedHomeProjectEntries}
@@ -956,6 +951,8 @@ function ProjectsLoading() {
   )
 }
 interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
+  legacyHomeSelected: boolean
+  projectShellEnabled: boolean
   libraries: ProjectLibrary[]
   searchResults: HomeProjectEntry[]
   projects: HomeProjectEntry[]
@@ -976,6 +973,8 @@ interface ProjectLibraryOverviewProps extends HTMLProps<HTMLDivElement> {
   }[]
 }
 function ProjectLibraryOverview({
+  legacyHomeSelected,
+  projectShellEnabled,
   libraries,
   searchResults,
   projects,
@@ -1020,6 +1019,8 @@ function ProjectLibraryOverview({
     projects,
   }: (typeof libraryRows)[number]) => (
     <ProjectLibraryPreviewRow
+      legacyHomeSelected={legacyHomeSelected}
+      projectShellEnabled={projectShellEnabled}
       key={library.id}
       library={library}
       projects={projects}

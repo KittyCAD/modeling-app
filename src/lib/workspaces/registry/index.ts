@@ -30,6 +30,7 @@ import {
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import {
   home,
+  legacyHome,
   modeling,
   area,
   withFiles,
@@ -66,6 +67,7 @@ export const presets: WorkspaceCandidate[] = [
       layout: home,
     },
   },
+  { workspace: legacyHome },
   {
     workspace: {
       statusBar,

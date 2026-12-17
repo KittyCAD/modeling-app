@@ -2,7 +2,7 @@ import { useSignals } from '@preact/signals-react/runtime'
 import { useState } from 'react'
 import { SearchablePicker } from '@src/lib/searchablePicker/SearchablePicker'
 import { useApp } from '@src/lib/boot'
-import { homeProjectEntriesFacet } from '@src/registry/contracts/homeProjects'
+import { visibleHomeProjects } from '@src/lib/homeProjects/visibility'
 import { ActionButton } from '@src/components/ActionButton'
 import { Logo } from '@src/components/Logo'
 import styles from './Composer.module.css'
@@ -46,7 +46,7 @@ function Tool({ label }: { label: keyof typeof icons }) {
 function ProjectPicker() {
   useSignals()
   const { registry } = useApp()
-  const projects = registry.observe(homeProjectEntriesFacet).value
+  const projects = visibleHomeProjects(registry).projects
   const [projectId, setProjectId] = useState('')
   return (
     <SearchablePicker
