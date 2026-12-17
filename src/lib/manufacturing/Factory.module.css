@@ -8,6 +8,20 @@
   @apply text-sm text-default;
   overflow-wrap: anywhere;
 }
+.make {
+  @apply mx-auto flex min-h-full max-w-2xl flex-col justify-center gap-1.5 px-3 py-2;
+}
+.make .primary {
+  @apply w-full;
+}
+@container factory (width >= 24rem) {
+  .make {
+    @apply flex-row flex-wrap items-center justify-between;
+  }
+  .make .primary {
+    @apply w-auto self-center;
+  }
+}
 .main,
 .sections,
 .stack {

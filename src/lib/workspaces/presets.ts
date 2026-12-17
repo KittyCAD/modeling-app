@@ -54,8 +54,12 @@ export function designTools(chat: Layout = area('ttc', 'project')): Layout {
     kind: 'split',
     id: 'design-tools',
     direction: 'vertical',
-    sizes: [50, 50],
-    children: [area('analysis', 'project'), chat],
+    sizes: [44, 14, 42],
+    children: [
+      area('analysis', 'project'),
+      area('factory.make', 'project'),
+      chat,
+    ],
   }
 }
 

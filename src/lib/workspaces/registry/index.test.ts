@@ -83,9 +83,17 @@ it('offers one Design choice and keeps the full modeling layout beside Libraries
     ).toMatchObject({
       kind: 'split',
       direction: 'vertical',
-      children: [area('analysis', 'project'), area('ttc', 'project')],
+      children: [
+        area('analysis', 'project'),
+        area('factory.make', 'project'),
+        area('ttc', 'project'),
+      ],
     })
-    expect(rest.filter((item) => item.areaId !== 'analysis')).toEqual(
+    expect(
+      rest.filter(
+        (item) => item.areaId !== 'analysis' && item.areaId !== 'factory.make'
+      )
+    ).toEqual(
       tab.scope === 'file'
         ? leaves(modeling)
         : [
@@ -127,6 +135,7 @@ it('adds Libraries once to saved Modeling layouts and respects subsequent edits'
       .slice(0, -1)
       .map((item) => item.areaId),
     'analysis',
+    'factory.make',
     'ttc',
   ])
   first.set(first.get())
@@ -166,6 +175,24 @@ it('upgrades a saved Design sidebar once and preserves custom sizes and later re
   expect(upgraded).toEqual({ ...workspace.layout, sizes: root.sizes })
   expect(open(upgraded)).toEqual(upgraded)
   expect(open(root, 3)).toEqual(root)
+  const tools = {
+    kind: 'split',
+    direction: 'vertical',
+    id: 'custom',
+    sizes: [60, 40],
+    children: [
+      area('placed', 'project', 'analysis'),
+      area('chat', 'project', 'ttc'),
+    ],
+  } as const
+  const sidebar = open(tools, 3)
+  expect(leaves(sidebar).map((item) => item.areaId)).toEqual([
+    'analysis',
+    'factory.make',
+    'ttc',
+  ])
+  expect(open(sidebar, 3)).toEqual(sidebar)
+  expect(open(tools, 4)).toEqual(tools)
 })
 
 it('pairs recipes and playground with tokens, setup and usage', () => {

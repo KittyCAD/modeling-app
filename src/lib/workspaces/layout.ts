@@ -248,7 +248,7 @@ export function validLayout(root: Layout, scope: Scope): boolean {
 // Pre-Design tabs stored the editor by itself. Wrap that tree once so its
 // placements, split weights and status links survive the new browser column.
 function previousDesignLayout(workspace: Workspace): Layout | undefined {
-  if (workspace.defaultVersion !== 3) return
+  if (workspace.defaultVersion !== 4) return
   if (workspace.id === 'modeling') return modeling
   if (workspace.id === 'project') return withFiles(presetArea('ttc', 'project'))
 }
@@ -264,14 +264,41 @@ function addLibraries(root: Layout): Layout {
   }
 }
 
-// Upgrade only the original chat placement. Keep manually placed Analysis panes
-// and respect layouts where the user removed or replaced Zookeeper.
-function addAnalysis(root: Layout): Layout {
+// Preserve manual placements and split weights. A sidebar created via the
+// Analysis shortcut can have generated IDs instead of the default preset IDs.
+function upgradeDesignTools(root: Layout, version: number): Layout {
   const items = leaves(root)
-  if (items.some((item) => item.areaId === 'analysis')) return root
-  const chat = items.find((item) => item.id === 'ttc' && item.areaId === 'ttc')
-  if (!chat) return root
-  const updated = updateLayout(root, chat.id, designTools)
+  if (items.some((item) => item.areaId === 'factory.make')) return root
+  const analysis = items.find((item) => item.areaId === 'analysis')
+  if (!analysis) {
+    if (version >= 3) return root
+    const chat = items.find(
+      (item) => item.id === 'ttc' && item.areaId === 'ttc'
+    )
+    if (!chat) return root
+    const updated = updateLayout(root, chat.id, designTools)
+    return validLayout(updated, 'file') ? updated : root
+  }
+  function insert(node: Layout): Layout {
+    if (node.kind === 'area') return node
+    const [top, bottom] = node.children
+    if (
+      node.direction === 'vertical' &&
+      node.children.length === 2 &&
+      top.id === analysis?.id &&
+      bottom.kind === 'area' &&
+      bottom.areaId === 'ttc'
+    ) {
+      const [a, b] = node.sizes
+      return {
+        ...node,
+        children: [top, presetArea('factory.make', 'project'), bottom],
+        sizes: [a * 0.86, (a + b) * 0.14, b * 0.86],
+      }
+    }
+    return { ...node, children: node.children.map(insert) }
+  }
+  const updated = insert(root)
   return validLayout(updated, 'file') ? updated : root
 }
 
@@ -299,8 +326,8 @@ export function createArrangement(
       const parsed = Schema.decodeUnknownSync(document)(JSON.parse(raw))
       const previous = previousDesignLayout(workspace)
       const beforeLibraries = previous && parsed.defaultVersion === 1
-      const beforeAnalysis =
-        previous && (beforeLibraries || parsed.defaultVersion === 2)
+      const upgradeDesign =
+        previous && [1, 2, 3].includes(parsed.defaultVersion)
       const candidate =
         parsed.version === 1
           ? migrateV1(beforeLibraries ? previous : layout, parsed.root)
@@ -309,19 +336,22 @@ export function createArrangement(
         beforeLibraries && candidate ? addLibraries(candidate) : candidate
       if (
         parsed.workspace === workspace.id &&
-        (beforeAnalysis ||
-          parsed.defaultVersion === workspace.defaultVersion) &&
+        (upgradeDesign || parsed.defaultVersion === workspace.defaultVersion) &&
         restored &&
         validLayout(restored, workspace.defaultScope)
       ) {
-        layout = beforeAnalysis ? addAnalysis(restored) : restored
+        layout = upgradeDesign
+          ? upgradeDesignTools(restored, parsed.defaultVersion)
+          : restored
         if (parsed.version === 4) statusBar = parsed.statusBar
       } else writable = false
     } else if (legacy) {
       const previous = previousDesignLayout(workspace)
       const migrated = migrateV1(previous ?? layout, migrateV6(legacy))
       if (migrated)
-        layout = previous ? addAnalysis(addLibraries(migrated)) : migrated
+        layout = previous
+          ? upgradeDesignTools(addLibraries(migrated), 1)
+          : migrated
     }
   } catch {
     writable = false
