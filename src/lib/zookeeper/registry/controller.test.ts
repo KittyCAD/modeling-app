@@ -1,3 +1,4 @@
+import { beginProjectMutation } from '@src/lib/projectSession/pendingProjectMutations'
 import type { KclManager } from '@src/lang/KclManager'
 import { createProjectForTest } from '@src/lib/projectTestUtils'
 import fsZds from '@src/lib/fs-zds'
@@ -40,6 +41,8 @@ const workerMocks = vi.hoisted(() => ({
     reset: ReturnType<typeof vi.fn>
   }>,
 }))
+
+const exitSketchBeforePrompt = vi.fn()
 
 vi.mock('@src/lib/wasm_lib_wrapper', () => ({}))
 
@@ -103,7 +106,10 @@ import {
   ZookeeperManagerStates,
   ZookeeperManagerTransitions,
 } from '@src/lib/zookeeper/zookeeperManagerMachine'
-import { zookeeperPromptRunningSignal } from '@src/lib/zookeeper/zookeeperPromptState'
+import {
+  isZooKeeperEditingLocked,
+  zookeeperPromptRunningSignal,
+} from '@src/lib/zookeeper/zookeeperPromptState'
 
 type TestState =
   | 'other'
@@ -253,6 +259,7 @@ function createHarness({
     prepareSelectionReferences: async () => async () => [],
     clearModelSelection: vi.fn(),
     refreshAfterEdit: vi.fn(),
+    exitSketchBeforePrompt,
     deferFileReload: () => () => {},
     path: loaderFile.path,
     wasmInstancePromise: Promise.resolve({}),
@@ -775,6 +782,7 @@ describe('Zookeeper session controller', () => {
     try {
       h.actor.emit('wait-for-continue-check', context)
       await waitFor(() => expect(h.refreshProject).toHaveBeenCalledOnce())
+      expect(isZooKeeperEditingLocked(projectPath)).toBe(true)
       vi.useFakeTimers()
       await vi.advanceTimersByTimeAsync(7_000)
       expect(sentEvents(h.actor, ZookeeperManagerStates.ContinueCheck)).toEqual(
@@ -788,6 +796,7 @@ describe('Zookeeper session controller', () => {
           sentEvents(h.actor, ZookeeperManagerStates.ContinueCheck)
         ).toHaveLength(1)
       )
+      expect(isZooKeeperEditingLocked(projectPath)).toBe(false)
     } finally {
       gate.resolve(undefined)
       vi.useRealTimers()
@@ -940,6 +949,30 @@ describe('Zookeeper session controller', () => {
     })
   })
 
+  it('waits for sketch cleanup and collects the updated source before sending', async () => {
+    const { actor, controller, kclManager } = createHarness()
+    const cleanup = Promise.withResolvers<undefined>()
+    exitSketchBeforePrompt.mockReturnValueOnce(cleanup.promise)
+    controller.sendOrQueue('add two holes', undefined, [])
+    actor.emit('ready-await', { awaitingResponse: false })
+    expect(exitSketchBeforePrompt).toHaveBeenCalledOnce()
+    expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+    expect(sentEvents(actor, ZookeeperManagerTransitions.MessageSend)).toEqual(
+      []
+    )
+
+    kclManager.code = 'width = 42'
+    cleanup.resolve(undefined)
+    await waitFor(() => {
+      expect(
+        sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+      ).toHaveLength(1)
+    })
+    expect(projectFilesMocks.collect).toHaveBeenCalledWith(
+      expect.objectContaining({ selectedFileContents: 'width = 42' })
+    )
+  })
+
   it.each([undefined, 'remote-one'])(
     'queues a full migration snapshot after ordinary prompts (%s)',
     async (cloudProjectId) => {
@@ -1076,6 +1109,55 @@ describe('Zookeeper session controller', () => {
       ).toHaveLength(1)
     })
     expect(controller.queue.value).toHaveLength(0)
+  })
+
+  it.each([false, true])(
+    'waits for the project import before collecting a prompt (cancelled: %s)',
+    async (cancelled) => {
+      const { actor, controller } = createHarness({ actorState: 'ready-await' })
+      const finishImport = beginProjectMutation(projectPath)
+      const finishOtherProject = beginProjectMutation('/other-project')
+      try {
+        controller.sendOrQueue('use the imported parts', undefined, [])
+        await flushPromises()
+        expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+        if (cancelled) controller.cancel()
+        finishImport()
+        if (cancelled) {
+          await flushPromises()
+          expect(projectFilesMocks.collect).not.toHaveBeenCalled()
+          expect(
+            sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+          ).toHaveLength(0)
+        } else {
+          await vi.waitFor(() =>
+            expect(
+              sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+            ).toHaveLength(1)
+          )
+          expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
+        }
+      } finally {
+        finishImport()
+        finishOtherProject()
+      }
+    }
+  )
+
+  it('recollects files if an import starts and finishes during snapshot collection', async () => {
+    const firstCollection = Promise.withResolvers<[]>()
+    projectFilesMocks.collect.mockReturnValueOnce(firstCollection.promise)
+    const { actor, controller } = createHarness({ actorState: 'ready-await' })
+    controller.sendOrQueue('use all project files', undefined, [])
+    expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
+    beginProjectMutation(projectPath)()
+    firstCollection.resolve([])
+    await vi.waitFor(() =>
+      expect(
+        sentEvents(actor, ZookeeperManagerTransitions.MessageSend)
+      ).toHaveLength(1)
+    )
+    expect(projectFilesMocks.collect).toHaveBeenCalledTimes(2)
   })
 
   it('does not submit a queued prompt removed during project collection', async () => {
@@ -1441,6 +1523,37 @@ describe('Zookeeper session controller', () => {
     ).toHaveLength(0)
   })
 
+  it('recollects resume files if a sketch opens during collection', async () => {
+    const collectedFiles = Promise.withResolvers<[]>()
+    const cleanup = Promise.withResolvers<undefined>()
+    projectFilesMocks.collect.mockReturnValueOnce(collectedFiles.promise)
+    exitSketchBeforePrompt
+      .mockReturnValueOnce(undefined)
+      .mockReturnValueOnce(cleanup.promise)
+    const { actor, controller, kclManager } = createHarness()
+    actor.emit('wait-for-continue-check', {
+      conversation: interruptedConversation,
+    })
+    controller.resumeInterruptedTurn()
+    expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
+
+    collectedFiles.resolve([])
+    await flushPromises()
+    expect(exitSketchBeforePrompt).toHaveBeenCalledTimes(2)
+    expect(sentEvents(actor, ZookeeperManagerStates.ContinueCheck)).toEqual([])
+    kclManager.code = 'width = 42'
+    cleanup.resolve(undefined)
+
+    await waitFor(() => {
+      expect(
+        sentEvents(actor, ZookeeperManagerStates.ContinueCheck)
+      ).toHaveLength(1)
+    })
+    expect(projectFilesMocks.collect).toHaveBeenLastCalledWith(
+      expect.objectContaining({ selectedFileContents: 'width = 42' })
+    )
+  })
+
   it('drops a stale ContinueCheck after project ownership changes', async () => {
     const collectedFiles = Promise.withResolvers<[]>()
     projectFilesMocks.collect.mockReturnValueOnce(collectedFiles.promise)
@@ -1627,6 +1740,7 @@ describe('Zookeeper session controller', () => {
         awaitingResponse: true,
         conversation: interruptedConversation,
       })
+      expect(isZooKeeperEditingLocked(projectPath)).toBe(true)
       if (priorNetworkDrop) {
         actor.emit('await', {
           abruptlyClosed: true,
@@ -1635,10 +1749,12 @@ describe('Zookeeper session controller', () => {
       }
       actor.emit('await', {
         abruptlyClosed: true,
+        awaitingResponse: true,
         setupFailed: true,
         accessDeniedCode: 'missing_payment_method',
         conversation: interruptedConversation,
       })
+      expect(isZooKeeperEditingLocked(projectPath)).toBe(false)
       actor.emit('wait-for-continue-check', {
         conversation: interruptedConversation,
       })
@@ -1769,6 +1885,20 @@ describe('Zookeeper session controller', () => {
     ).toHaveLength(0)
   })
 
+  it('locks through cancellation until the last file write finishes', () => {
+    const { actor, controller } = createHarness()
+    const processor = workerMocks.processors[0]
+    actor.emit('ready', { awaitingResponse: true })
+    controller.cancel()
+    expect(isZooKeeperEditingLocked(projectPath)).toBe(true)
+    processor.hasPendingRequests = true
+    actor.emit('ready-await', { awaitingResponse: false })
+    expect(isZooKeeperEditingLocked(projectPath)).toBe(true)
+    processor.hasPendingRequests = false
+    processor.onQueueIdle()
+    expect(isZooKeeperEditingLocked(projectPath)).toBe(false)
+  })
+
   it('waits for pending file writes before automatically resuming', async () => {
     const { actor } = createHarness()
     const processor = workerMocks.processors.at(-1)
@@ -1791,14 +1921,23 @@ describe('Zookeeper session controller', () => {
 
     expect(projectFilesMocks.collect).not.toHaveBeenCalled()
 
-    processor.hasPendingRequests = false
-    processor.onQueueIdle()
-    await flushPromises()
+    const finishImport = beginProjectMutation(projectPath)
+    try {
+      processor.hasPendingRequests = false
+      processor.onQueueIdle()
+      await flushPromises()
+      expect(projectFilesMocks.collect).not.toHaveBeenCalled()
 
-    expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
-    expect(
-      sentEvents(actor, ZookeeperManagerStates.ContinueCheck)
-    ).toHaveLength(1)
+      finishImport()
+      await vi.waitFor(() =>
+        expect(
+          sentEvents(actor, ZookeeperManagerStates.ContinueCheck)
+        ).toHaveLength(1)
+      )
+      expect(projectFilesMocks.collect).toHaveBeenCalledOnce()
+    } finally {
+      finishImport()
+    }
   })
 
   it('invalidates a pending resume after leaving the continue state', async () => {
@@ -1879,6 +2018,8 @@ describe('Zookeeper session controller', () => {
       awaitingResponse: true,
       conversationId: 'active-conversation',
     })
+    expect(isZooKeeperEditingLocked(projectPath)).toBe(true)
+    expect(isZooKeeperEditingLocked('/other-project')).toBe(false)
     const lookupCount = vi.mocked(conversationStore.readHistory).mock.calls
       .length
     actor.send.mockClear()
@@ -1893,6 +2034,7 @@ describe('Zookeeper session controller', () => {
     await disposal
 
     expect(actor.listenerCount).toBe(0)
+    expect(isZooKeeperEditingLocked(projectPath)).toBe(false)
     expect(managerMocks.stop).toHaveBeenCalledOnce()
     expect(managerMocks.stop).toHaveBeenCalledWith(actor)
     expect(workerMocks.histories[0].dispose).toHaveBeenCalledOnce()

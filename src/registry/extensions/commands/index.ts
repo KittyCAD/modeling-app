@@ -1,3 +1,4 @@
+import { isZooKeeperEditingLocked } from '@src/lib/zookeeper/zookeeperPromptState'
 import { inputs, observeService } from '@src/registry/inputs'
 import { projectSessionService as nextProjectSessionService } from '@src/lib/projectSession/next/contract'
 import { projectHistoryObservation } from '@src/lib/projectSession/next/history'
@@ -47,10 +48,16 @@ export const createCommandsExtension = (
     dependencies: {
       commands: commandsObservations,
       machines,
+      projectSession: projectSessionObservations,
       wasm: wasmObservations,
     },
     key: 'commands-extension',
-    create: ({ commands: commandsInputs, machines, wasm: wasmInputs }) => {
+    create: ({
+      commands: commandsInputs,
+      machines,
+      projectSession,
+      wasm: wasmInputs,
+    }) => {
       const commandsSignal = commandsInputs.commandsFacet
       const contextual = createContextualCommands()
       const paletteOpen = signal(false)
@@ -99,6 +106,13 @@ export const createCommandsExtension = (
         commandBarActor = createActor(commandBarMachine, {
           input: {
             commands: [],
+            isProjectEditingLocked: () =>
+              isZooKeeperEditingLocked(
+                projectSession.projectSession.current
+                  .peek()
+                  ?.project.peek()
+                  ?.projectIORefSignal.peek().path
+              ),
             wasmInstancePromise: wasmPromise,
             machineManager,
           },
@@ -250,7 +264,10 @@ export const toolbarCommandsItem = defineFactory({
       items: [
         ...[
           ...createToolbarCommands(
-            getExecutingEditor,
+            () => {
+              const editor = getExecutingEditor()
+              return editor?.isProjectEditingLocked() ? undefined : editor
+            },
             () => userFeaturesInputs.userFeaturesService.current.value
           ),
           ...createAppCommands(getExecutingEditor, () => {

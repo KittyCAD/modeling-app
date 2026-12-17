@@ -1,3 +1,4 @@
+import { useProjectEditingLocked } from '@src/lib/zookeeper/useProjectEditingLocked'
 import { useSignals } from '@preact/signals-react/runtime'
 import { ContextMenuItem } from '@src/components/ContextMenu'
 import { RowItemWithIconMenuAndToggle } from '@src/components/RowItemWithIconMenuAndToggle'
@@ -42,8 +43,10 @@ type BodiesHost = Pick<
 export function BodiesPane(props: AreaTypeComponentProps) {
   const { kclManager } = useSingletons()
   const modeling = useModelingContext()
+  const editingLocked = useProjectEditingLocked()
   return (
     <LayoutPanel
+      inert={editingLocked}
       title={props.layout.label}
       id={`${props.layout.id}-pane`}
       className="border-none"

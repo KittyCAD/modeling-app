@@ -1,3 +1,4 @@
+import { useProjectEditingLocked } from '@src/lib/zookeeper/useProjectEditingLocked'
 import { cameraShortcutHints } from '@src/lib/cameraViewCommands'
 import {
   keymapService,
@@ -32,6 +33,7 @@ export function useViewControlMenuItems() {
   const cameraScopeMetadata = registry.observe(keymapScopesFacet).value
   const { kclManager } = useSingletons()
   const { state: modelingState, send: modelingSend } = useModelingContext()
+  const editingLocked = useProjectEditingLocked()
   const planeOrFaceId = getSelectedSketchTarget(
     modelingState.context.selectionRanges
   )
@@ -126,7 +128,7 @@ export function useViewControlMenuItems() {
       <ContextMenuDivider />,
       <ContextMenuItem
         onClick={() => {
-          if (planeOrFaceId) {
+          if (planeOrFaceId && !kclManager.isProjectEditingLocked()) {
             kclManager.sceneInfra.modelingSend({
               type: 'Enter sketch',
               data: { forceNewSketch: true, keepDefaultPlaneVisibility: true },
@@ -135,7 +137,7 @@ export function useViewControlMenuItems() {
             void selectSketchPlane(planeOrFaceId, kclManager)
           }
         }}
-        disabled={!planeOrFaceId}
+        disabled={!planeOrFaceId || editingLocked}
       >
         Start sketch on selection
       </ContextMenuItem>,
@@ -181,6 +183,7 @@ export function useViewControlMenuItems() {
       cameraKeymap,
       cameraScopes,
       cameraScopeMetadata,
+      editingLocked,
       planeOrFaceId,
       firstValidSelection,
       modelingSend,

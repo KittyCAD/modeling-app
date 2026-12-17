@@ -1,3 +1,5 @@
+import { beginProjectMutation } from '@src/lib/projectSession/pendingProjectMutations'
+import { isZooKeeperEditingLocked } from '@src/lib/zookeeper/zookeeperPromptState'
 import type { KCLError } from '@src/lang/errors'
 import type { KclManager } from '@src/lang/KclManager'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -355,7 +357,8 @@ export function ProjectExplorerTree({
     setIsFileTreeMutationPending(isPending)
   }, [])
   async function runFileTreeMutation(run: () => Promise<unknown>) {
-    if (!host.isCurrent()) return
+    if (!host.isCurrent() || isZooKeeperEditingLocked(project.path)) return
+    const finishMutation = beginProjectMutation(project.path)
     setFileTreeMutationPending(true)
     try {
       await run()
@@ -363,6 +366,7 @@ export function ProjectExplorerTree({
     } catch (error) {
       trap(error)
     } finally {
+      finishMutation()
       setFileTreeMutationPending(false)
     }
   }
@@ -821,15 +825,10 @@ export function ProjectExplorerTree({
     if (readOnly || isFileTreeInteractionDisabledRef.current) {
       return
     }
-    const supportedFiles: {
-      file: File
-      relativePath: string
-    }[] = []
     // Collect all entries/files synchronously first
     // DataTransferItemList becomes invalid after async operations
     const entries: FileSystemEntry[] = []
     const fallbackFiles: File[] = []
-    const failedEntryNames: string[] = []
     const items = Array.from(dataTransfer.items)
     for (const item of items) {
       if (item.kind !== 'file') {
@@ -846,6 +845,22 @@ export function ProjectExplorerTree({
       }
     }
 
+    if (!entries.length && !fallbackFiles.length) return
+    await runFileTreeMutation(() =>
+      importDroppedFiles(entries, fallbackFiles, target)
+    )
+  }
+
+  async function importDroppedFiles(
+    entries: FileSystemEntry[],
+    fallbackFiles: File[],
+    target: FileExplorerEntry | null
+  ) {
+    const supportedFiles: {
+      file: File
+      relativePath: string
+    }[] = []
+    const failedEntryNames: string[] = []
     // Now process entries asynchronously
     for (const entry of entries) {
       try {
@@ -877,48 +892,46 @@ export function ProjectExplorerTree({
 
     // Copy supported files to the target directory
     if (supportedFiles.length > 0) {
-      await runFileTreeMutation(async () => {
-        const targetPath = getDropTargetPath(target, project.path)
-        const createdDirs = new Set<string>()
-        for (const { file, relativePath } of supportedFiles) {
-          try {
-            const destinationDirPath = relativePath
-              ? joinOSPaths(targetPath, relativePath)
-              : targetPath
-            if (relativePath && !createdDirs.has(destinationDirPath)) {
-              await ensureDirectory(fileOperations, destinationDirPath)
-              createdDirs.add(destinationDirPath)
-            }
-            const { path: destinationPath } = await getNextFileName({
-              fileOperations,
-              entryName: file.name,
-              baseDir: destinationDirPath,
-              wasmInstance,
-              preserveUnknownExtension: true,
-            })
-            const arrayBuffer = await file.arrayBuffer()
-            await fileOperations.writeFile(
-              destinationPath,
-              new Uint8Array(arrayBuffer)
-            )
-          } catch (e) {
-            console.error('Failed to copy file:', file.name, e)
-            toast.error(`Failed to import ${file.name}.`)
+      const targetPath = getDropTargetPath(target, project.path)
+      const createdDirs = new Set<string>()
+      for (const { file, relativePath } of supportedFiles) {
+        try {
+          const destinationDirPath = relativePath
+            ? joinOSPaths(targetPath, relativePath)
+            : targetPath
+          if (relativePath && !createdDirs.has(destinationDirPath)) {
+            await ensureDirectory(fileOperations, destinationDirPath)
+            createdDirs.add(destinationDirPath)
           }
+          const { path: destinationPath } = await getNextFileName({
+            fileOperations,
+            entryName: file.name,
+            baseDir: destinationDirPath,
+            wasmInstance,
+            preserveUnknownExtension: true,
+          })
+          const arrayBuffer = await file.arrayBuffer()
+          await fileOperations.writeFile(
+            destinationPath,
+            new Uint8Array(arrayBuffer)
+          )
+        } catch (e) {
+          console.error('Failed to copy file:', file.name, e)
+          toast.error(`Failed to import ${file.name}.`)
         }
+      }
 
-        // Open the target folder so the user can see the imported files
-        if (target?.children) {
-          const newOpenedRows = {
-            ...openedRowsRef.current,
-          }
-          newOpenedRows[target.key] = true
-          setOpenedRows(newOpenedRows)
+      // Open the target folder so the user can see the imported files
+      if (target?.children) {
+        const newOpenedRows = {
+          ...openedRowsRef.current,
         }
-        toast.success(
-          `Imported ${supportedFiles.length} file${supportedFiles.length > 1 ? 's' : ''}.`
-        )
-      })
+        newOpenedRows[target.key] = true
+        setOpenedRows(newOpenedRows)
+      }
+      toast.success(
+        `Imported ${supportedFiles.length} file${supportedFiles.length > 1 ? 's' : ''}.`
+      )
     }
   }
   const handleDragOverTarget = useCallback(

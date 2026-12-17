@@ -92,6 +92,7 @@ export function createAppCommands(
 
   function deleteSelection() {
     const kclManager = getExecutingEditor()
+    if (kclManager?.isProjectEditingLocked()) return
     const state = kclManager?.modelingState
     if (!kclManager || !state) {
       return new Error('No active modeling context')

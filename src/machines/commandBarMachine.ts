@@ -1,3 +1,4 @@
+import { canUseCommandDuringZooKeeper } from '@src/lib/zookeeper/commandAvailability'
 import type { MachineManager } from '@src/lib/MachineManager'
 import type {
   Command,
@@ -62,6 +63,7 @@ function handleCommandSubmitResult(commandName: string, result: unknown) {
 
 export type CommandBarInput = {
   commands: Command[]
+  isProjectEditingLocked?: () => boolean
   wasmInstancePromise: Promise<ModuleType>
   machineManager: MachineManager
 }
@@ -148,6 +150,16 @@ export type CommandBarMachineEvent =
       data: { [x: string]: CommandArgumentWithName<unknown> }
     }
 
+function commandForSelection(
+  context: CommandBarContext,
+  event: Extract<CommandBarMachineEvent, { type: 'Find and select command' }>
+) {
+  return context.commands.find(
+    (command) =>
+      command.name === event.data.name && command.groupId === event.data.groupId
+  )
+}
+
 export const commandBarMachine = setup({
   types: {
     context: {} as CommandBarContext,
@@ -183,7 +195,14 @@ export const commandBarMachine = setup({
     }),
     'Execute command': ({ context, event }) => {
       const { selectedCommand } = context
-      if (!selectedCommand) return
+      if (
+        !selectedCommand ||
+        !canUseCommandDuringZooKeeper(
+          selectedCommand,
+          context.isProjectEditingLocked?.() ?? false
+        )
+      )
+        return
       if (
         (selectedCommand?.args && event.type === 'Submit command') ||
         event.type === 'xstate.done.actor.validateArguments'
@@ -350,10 +369,7 @@ export const commandBarMachine = setup({
       selectedCommand: ({ context, event }) => {
         if (event.type !== 'Find and select command')
           return context.selectedCommand
-        const found = context.commands.find(
-          (cmd) =>
-            cmd.name === event.data.name && cmd.groupId === event.data.groupId
-        )
+        const found = commandForSelection(context, event)
 
         return found ? prepareSelectedCommand(found) : context.selectedCommand
       },
@@ -744,6 +760,7 @@ export const commandBarMachine = setup({
   context: ({ input }) => ({
     ...input,
     commands: input.commands || [],
+    isProjectEditingLocked: input.isProjectEditingLocked,
     selectedCommand: undefined,
     currentArgument: undefined,
     selectionRanges: {
@@ -774,6 +791,11 @@ export const commandBarMachine = setup({
     'Selecting command': {
       on: {
         'Select command': {
+          guard: ({ context, event }) =>
+            canUseCommandDuringZooKeeper(
+              event.data.command,
+              context.isProjectEditingLocked?.() ?? false
+            ),
           target: 'Command selected',
           actions: ['Set selected command', 'Initialize arguments to submit'],
         },
@@ -948,6 +970,13 @@ export const commandBarMachine = setup({
     },
 
     'Find and select command': {
+      guard: ({ context, event }) => {
+        if (!context.isProjectEditingLocked?.()) return true
+        const command = commandForSelection(context, event)
+        return (
+          command !== undefined && canUseCommandDuringZooKeeper(command, true)
+        )
+      },
       target: '.Command selected',
       actions: ['Find and select command', 'Initialize arguments to submit'],
     },

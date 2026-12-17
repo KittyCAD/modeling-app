@@ -124,6 +124,7 @@ async function setup() {
   const scopes = signal(DEFAULT_COMMAND_SCOPES)
   const router = createRouterRegistryService()
   const app = {
+    projectSignal: signal(undefined),
     settings,
     project: { executingPath: '/project/main.kcl' },
     layout: { openPane: vi.fn() },

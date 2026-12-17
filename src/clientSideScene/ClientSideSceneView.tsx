@@ -105,10 +105,19 @@ const ClientSideSceneContent = ({
     if (sceneInfra.labelRenderer.domElement.parentElement !== element)
       element.appendChild(sceneInfra.labelRenderer.domElement)
 
-    const onMouseMove = toSync(sceneInfra.onMouseMove, reportRejection)
-    const onMouseUp = toSync(sceneInfra.onMouseUp, reportRejection)
+    const onMouseMove = toSync(async (event: MouseEvent) => {
+      if (!kclManager.isProjectEditingLocked())
+        await sceneInfra.onMouseMove(event)
+    }, reportRejection)
+    const onMouseUp = toSync(async (event: MouseEvent) => {
+      if (!kclManager.isProjectEditingLocked())
+        await sceneInfra.onMouseUp(event)
+    }, reportRejection)
+    const onMouseDown = (event: MouseEvent) => {
+      if (!kclManager.isProjectEditingLocked()) sceneInfra.onMouseDown(event)
+    }
     element.addEventListener('mousemove', onMouseMove)
-    element.addEventListener('mousedown', sceneInfra.onMouseDown)
+    element.addEventListener('mousedown', onMouseDown)
     element.addEventListener('mouseup', onMouseUp)
 
     const resizeCanvas = () => resizeSceneCanvas(sceneInfra)
@@ -123,7 +132,7 @@ const ClientSideSceneContent = ({
 
     return () => {
       element.removeEventListener('mousemove', onMouseMove)
-      element.removeEventListener('mousedown', sceneInfra.onMouseDown)
+      element.removeEventListener('mousedown', onMouseDown)
       element.removeEventListener('mouseup', onMouseUp)
       if (!container) {
         sceneEntitiesManager.tearDownSketch({ removeAxis: true })

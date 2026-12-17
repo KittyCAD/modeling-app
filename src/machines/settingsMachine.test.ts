@@ -1,3 +1,4 @@
+import { updateZooKeeperProjectActivity } from '@src/lib/zookeeper/zookeeperPromptState'
 import { effect } from '@preact/signals-core'
 import { MachineManager } from '@src/lib/MachineManager'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
@@ -121,6 +122,37 @@ function createColorSettingsHarness() {
     },
   }
 }
+
+it('blocks setting and resetting project overrides while still saving user preferences', async () => {
+  const harness = createColorSettingsHarness()
+  const { actor, writes } = harness
+  const path = '/projects/first'
+  const idle = () => waitFor(actor, (snapshot) => snapshot.matches('idle'))
+  await idle()
+  const { modeling } = actor.getSnapshot().context
+  modeling.defaultUnit.project = 'in'
+  updateZooKeeperProjectActivity(path, true)
+  try {
+    actor.send({
+      type: 'set.modeling.defaultUnit',
+      data: { level: 'project', value: 'mm' },
+    })
+    await idle()
+    actor.send({ type: 'Reset settings', level: 'project' })
+    await idle()
+    expect(modeling.defaultUnit.project).toBe('in')
+    expect(writes).toHaveLength(0)
+
+    harness.setColor('#FF0000')
+    await vi.waitFor(() => expect(writes).toHaveLength(1))
+    expect(writes[0]).toMatchObject({ path: undefined, user: '#FF0000' })
+    writes[0].finish()
+    await idle()
+  } finally {
+    updateZooKeeperProjectActivity(path, false)
+    harness.stop()
+  }
+})
 
 describe('backface color persistence', () => {
   it.each([false, true])(

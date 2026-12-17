@@ -1,5 +1,5 @@
 import { batch } from '@preact/signals-core'
-import type { ActorRefFrom, SnapshotFrom } from 'xstate'
+import { waitFor, type ActorRefFrom, type SnapshotFrom } from 'xstate'
 import type {
   modelingMachine,
   ModelingMachineEvent,
@@ -15,7 +15,36 @@ export interface ModelingMachineStateHost {
 
 // Each host has one active binding. Store its cleanup function so a new binding
 // can detach the previous one before publishing to the same host.
-const bindings = new WeakMap<ModelingMachineStateHost, () => void>()
+const bindings = new WeakMap<
+  Pick<ModelingMachineStateHost, 'modelingState'>,
+  { actor: ActorRefFrom<typeof modelingMachine>; dispose: () => void }
+>()
+
+export function exitSketchBeforePrompt(
+  host: Pick<ModelingMachineStateHost, 'modelingState'>,
+  signal: AbortSignal
+) {
+  const actor = bindings.get(host)?.actor
+  if (!actor) return
+  type ModelingSnapshot = SnapshotFrom<typeof modelingMachine>
+  const isOpening = (state: ModelingSnapshot) =>
+    state.matches('animating to sketch solve mode') ||
+    state.matches('animating to existing sketch solve')
+  const exit = (state: ModelingSnapshot) => {
+    if (state.matches('sketchSolveMode')) {
+      actor.send({ type: 'Exit sketch' })
+    } else if (state.matches('Sketch no face')) {
+      actor.send({ type: 'Cancel' })
+    } else {
+      return
+    }
+    return waitFor(actor, (snapshot) => snapshot.matches('idle'), { signal })
+  }
+  const state = actor.getSnapshot()
+  return isOpening(state)
+    ? waitFor(actor, (snapshot) => !isOpening(snapshot), { signal }).then(exit)
+    : exit(state)
+}
 
 /**
  * Keep the host's state and selection in sync with the actor, and forward events
@@ -37,7 +66,7 @@ export function bindModelingMachine(
   host: ModelingMachineStateHost
 ) {
   // Call the previous binding's cleanup function, if this host already has one.
-  bindings.get(host)?.()
+  bindings.get(host)?.dispose()
   let disposed = false
   let unsubscribe = () => {}
   const dispose = () => {
@@ -45,7 +74,7 @@ export function bindModelingMachine(
     disposed = true
     unsubscribe()
     // Cleanup from an older binding must not clear a replacement's state.
-    if (bindings.get(host) !== dispose) return
+    if (bindings.get(host)?.dispose !== dispose) return
     bindings.delete(host)
     batch(() => {
       host.modelingSend = () => {}
@@ -53,7 +82,7 @@ export function bindModelingMachine(
       host.selectionRanges = { graphSelections: [], otherSelections: [] }
     })
   }
-  bindings.set(host, dispose)
+  bindings.set(host, { actor, dispose })
   host.modelingSend = (event) => {
     if (!disposed) actor.send(event)
   }

@@ -1,3 +1,4 @@
+import { isZooKeeperEditingLocked } from '@src/lib/zookeeper/zookeeperPromptState'
 import { buildDialogReturnUrl } from '@src/lib/routePaths'
 import { Dialog } from '@headlessui/react'
 import { useSignals } from '@preact/signals-react/runtime'
@@ -191,7 +192,10 @@ export const SettingsView = ({
               />
               <fieldset
                 className="contents"
-                disabled={searchParamTab === 'project' && projectReadOnly}
+                disabled={
+                  searchParamTab === 'project' &&
+                  (projectReadOnly || isZooKeeperEditingLocked(projectPath))
+                }
               >
                 <AllSettingsFields
                   searchParamTab={searchParamTab}

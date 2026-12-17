@@ -1,3 +1,6 @@
+import { useProjectEditorReadOnly } from '@src/lib/zookeeper/useProjectEditingLocked'
+import { EditorState } from '@codemirror/state'
+import { EditorView } from '@codemirror/view'
 import { useSignalEffect } from '@preact/signals-react'
 import { useSignals } from '@preact/signals-react/runtime'
 import { layoutPaneToolbarsFacet } from '@src/lib/layout/registry/contract'
@@ -54,6 +57,16 @@ export function OpenedProject() {
   }, [app.fileOperations])
   const { auth, billing, settings, layout, project, registry } = app
   const { kclManager } = useSingletons()
+  const readOnly = useProjectEditorReadOnly()
+  const editorPath = kclManager.path
+  useEffect(() => {
+    kclManager.editorView.dispatch({
+      effects: kclManager.storageReadOnlyCompartment.reconfigure([
+        EditorState.readOnly.of(readOnly),
+        EditorView.editable.of(!readOnly),
+      ]),
+    })
+  }, [kclManager, editorPath, readOnly])
   const defaultAreaLibrary = useDefaultAreaLibrary()
   const defaultActionLibrary = useDefaultActionLibrary()
   const { state: modelingState } = useModelingContext()

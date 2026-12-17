@@ -178,7 +178,13 @@ describe.each(['local', 'cloud'] as const)('legacy edits (%s)', (storage) => {
     expect(s.applyEdits.mock.calls[0][1]).toEqual([
       { path: '/workspace/demo/main.kcl', contents: 'edit-1' },
     ])
-    expect(s.editor.applyProjectCode).toHaveBeenCalledWith('edit-1', 'grouped')
+    expect(s.editor.applyProjectCode).toHaveBeenCalledWith(
+      'edit-1',
+      'grouped',
+      {
+        fromZooKeeper: true,
+      }
+    )
     expect(s.onApplied).toHaveBeenCalledOnce()
   })
 

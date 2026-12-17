@@ -1,3 +1,4 @@
+import { updateZooKeeperProjectActivity } from '@src/lib/zookeeper/zookeeperPromptState'
 import { signal } from '@preact/signals-core'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { ProjectSettings } from '@src/lib/settings/ProjectSettings'
@@ -94,7 +95,7 @@ it('uses captured project settings without reading a legacy project or modeling 
   router.dispose()
 })
 
-it('keeps project-level settings available in the legacy file route', () => {
+it('locks only project settings in the legacy file route while Zookeeper works', () => {
   registry = new Registry()
   allowLegacyProject = true
   legacyProject = {
@@ -110,4 +111,21 @@ it('keeps project-level settings available in the legacy file route', () => {
   )
   expect(screen.getByText('This project')).toBeVisible()
   expect(screen.getByText('Editing project settings')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Change setting' })).toBeEnabled()
+  const projectPath = '/projects/Legacy'
+  act(() => updateZooKeeperProjectActivity(projectPath, true))
+  try {
+    expect(
+      screen.getByRole('button', { name: 'Change setting' })
+    ).toBeDisabled()
+    fireEvent.click(screen.getByText('User'))
+    expect(screen.getByRole('button', { name: 'Change setting' })).toBeEnabled()
+    fireEvent.click(screen.getByText('This project'))
+    expect(
+      screen.getByRole('button', { name: 'Change setting' })
+    ).toBeDisabled()
+  } finally {
+    act(() => updateZooKeeperProjectActivity(projectPath, false))
+  }
+  expect(screen.getByRole('button', { name: 'Change setting' })).toBeEnabled()
 })

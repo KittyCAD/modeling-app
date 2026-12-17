@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
+import { canUseCommandDuringZooKeeper } from '@src/lib/zookeeper/commandAvailability'
 import { isCommandVisibleInSearch } from '@src/components/CommandBar/commandSearchVisibility'
 import type { Command } from '@src/lib/commandTypes'
 import { GLOBAL_COMMAND_SCOPES } from '@src/registry/contracts/commands'
@@ -59,4 +60,20 @@ describe('isCommandVisibleInSearch', () => {
       true
     )
   })
+})
+
+it('keeps camera commands available and hides environment switches while editing is locked', () => {
+  const top = command({ name: 'Top view', groupId: 'standardViews' })
+  const environment = command({
+    name: 'switch-environments',
+    groupId: 'application',
+  })
+  const visible = (locked: boolean) =>
+    [top, environment].filter(
+      (item) =>
+        isCommandVisibleInSearch(item, false) &&
+        canUseCommandDuringZooKeeper(item, locked)
+    )
+  expect(visible(true)).toEqual([top])
+  expect(visible(false)).toEqual([top, environment])
 })

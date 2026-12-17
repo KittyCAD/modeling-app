@@ -240,6 +240,7 @@ export function NamedViewCreate({
 }
 
 export function NamedViewsContents({
+  inert,
   execState,
   active,
   activate,
@@ -248,6 +249,7 @@ export function NamedViewsContents({
   showModeling = () => true,
 }: {
   showModeling?: () => boolean
+  inert?: boolean
   execState: ExecState | undefined
   active: ActiveView | null
   activate: (target: ActivationTarget) => void
@@ -268,7 +270,7 @@ export function NamedViewsContents({
     if (showModeling()) management?.edit(view)
   }
   return (
-    <section className="overflow-auto pb-8">
+    <section className="overflow-auto pb-8" inert={inert}>
       <ul className="py-0.5" aria-label="Named views">
         {rows.map((row, index) => {
           const manageableView =

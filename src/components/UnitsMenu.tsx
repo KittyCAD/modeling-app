@@ -1,3 +1,4 @@
+import { useProjectEditingLocked } from '@src/lib/zookeeper/useProjectEditingLocked'
 import { UnitsMenuView } from '@src/components/UnitsMenuView'
 import { use, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
@@ -9,6 +10,7 @@ import { err } from '@src/lib/trap'
 
 export function UnitsMenu() {
   const { kclManager } = useSingletons()
+  const editingLocked = useProjectEditingLocked()
   const wasmInstance = use(kclManager.wasmInstancePromise)
   const [fileSettings, setFileSettings] = useState(kclManager.fileSettings)
   const currentUnit =
@@ -25,8 +27,10 @@ export function UnitsMenu() {
 
   return (
     <UnitsMenuView
+      disabled={editingLocked}
       currentUnit={currentUnit}
       onUnitChange={(unit) => {
+        if (kclManager.isProjectEditingLocked()) return
         const newCode = changeDefaultUnits(kclManager.code, unit, wasmInstance)
         if (err(newCode)) {
           toast.error(`Failed to set per-file units: ${newCode.message}`)

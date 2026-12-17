@@ -6,6 +6,7 @@ import {
 import { app } from '@src/lib/boot'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import type { FileEntry, Project } from '@src/lib/project'
+import { updateZooKeeperProjectActivity } from '@src/lib/zookeeper/zookeeperPromptState'
 import { platform } from '@src/lib/utils'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import {
@@ -453,6 +454,68 @@ describe('ProjectExplorer', () => {
       expect(screen.getByTestId('delete-confirmation')).toBeInTheDocument()
     })
   })
+  it.each(['rename', 'delete'] as const)(
+    'discards an open %s dialog when the project becomes locked',
+    async (operation) => {
+      project.children = [oneFile]
+      const current = vi.spyOn(app, 'project', 'get').mockReturnValue({
+        path: project.path,
+      } as NonNullable<typeof app.project>)
+      const rename = vi.fn(async () => {})
+      const remove = vi.fn(async () => undefined)
+      const session = {
+        ...app.projectSession,
+        rename,
+        deleteEntry: remove,
+      }
+      const restoreSession = vi
+        .spyOn(app, 'projectSession', 'get')
+        .mockReturnValue(session)
+      let locked = false
+      try {
+        render(
+          <ProjectExplorer
+            wasmInstance={wasmInstance}
+            project={project}
+            file={oneFile}
+            createFilePressed={-1}
+            createFolderPressed={-1}
+            refreshExplorerPressed={-1}
+            collapsePressed={-1}
+            onRowClicked={vi.fn()}
+            onRowEnter={vi.fn()}
+            readOnly={false}
+            canNavigate={false}
+          />
+        )
+        fireEvent.contextMenu(
+          screen.getByRole('treeitem', { name: 'main.kcl' })
+        )
+        fireEvent.click(await screen.findByTestId(`context-menu-${operation}`))
+        const control = await screen.findByTestId(
+          operation === 'rename' ? 'file-rename-field' : 'delete-confirmation'
+        )
+        if (operation === 'rename') {
+          fireEvent.change(control, { target: { value: 'renamed.kcl' } })
+        }
+        act(() => updateZooKeeperProjectActivity(project.path, true))
+        locked = true
+        if (operation === 'rename') {
+          fireEvent.keyUp(control, { key: 'Enter' })
+        } else {
+          fireEvent.click(control)
+        }
+        expect(control).not.toBeInTheDocument()
+        expect(rename).not.toHaveBeenCalled()
+        expect(remove).not.toHaveBeenCalled()
+      } finally {
+        if (locked)
+          act(() => updateZooKeeperProjectActivity(project.path, false))
+        current.mockRestore()
+        restoreSession.mockRestore()
+      }
+    }
+  )
   it('should define default keymap bindings for project explorer file operations', () => {
     expect(defaultKeymap.bindings).toEqual(
       expect.arrayContaining([

@@ -19,6 +19,7 @@ import {
 } from '@src/lib/kcl/namedViews/legacyActivation'
 import type { AreaTypeComponentProps } from '@src/lib/layout'
 import { reportRejection } from '@src/lib/trap'
+import { useProjectEditingLocked } from '@src/lib/zookeeper/useProjectEditingLocked'
 
 export {
   canManageNamedView,
@@ -34,7 +35,9 @@ export function KclNamedViewsPane(props: AreaTypeComponentProps) {
     kclManager.isExecutingSignal.value ?? false
   )
   const { state } = useModelingContext()
-  const disabled = cannotReachEngine || isSketchSessionOpen(state)
+  const editingLocked = useProjectEditingLocked()
+  const disabled =
+    editingLocked || cannotReachEngine || isSketchSessionOpen(state)
   const commandState = app.commands.useState()
   const management = namedViewManagement({
     model: kclManager,
@@ -67,6 +70,7 @@ export function KclNamedViewsPane(props: AreaTypeComponentProps) {
         }
       />
       <NamedViewsContents
+        inert={editingLocked}
         execState={execState}
         active={activeViewSignal.value}
         activate={(target) => {

@@ -1368,3 +1368,75 @@ test(
     expect(remote.uploads).toHaveLength(initialUploads)
   }
 )
+
+test(
+  'ZooKeeper locks editing across file navigation until the turn ends',
+  { tag: ['@web', '@browsers', '@zookeeper'] },
+  async ({ context, page }, testInfo) => {
+    await mockClientErrorReports(context)
+    const remote = await mockCloudStorage(context)
+    remote.project.files['part.kcl'] =
+      '@settings(kclVersion = 3.0)\ncolor = "#ff00ff"\n'
+    let finish: () => void = () => {
+      throw new Error('No prompt received')
+    }
+    await page.routeWebSocket('**/ws/ml/copilot**', (socket) => {
+      socket.onMessage((message) => {
+        const request =
+          typeof message === 'string' ? JSON.parse(message) : decode(message)
+        if (request.type === 'list_modes') {
+          socket.send(
+            JSON.stringify({
+              conversation_id: {
+                conversation_id: '12902000-0000-4000-8000-000000000092',
+              },
+            })
+          )
+        }
+        if (request.type === 'ping') socket.send('{"pong":{}}')
+        if (request.type === 'user')
+          finish = () =>
+            socket.send('{"end_of_stream":{"whole_response":"Done"}}')
+      })
+    })
+    await setup(context, page, testInfo, [], { reload: false })
+    await page.goto(
+      '/file/' + encodeURIComponent(`/__zoo_cloud__/${projectId}/main.kcl`)
+    )
+    await expect(page.getByTestId('stream')).toBeVisible({ timeout: 30000 })
+    await openLayoutPanes(
+      page,
+      DefaultLayoutPaneID.Zookeeper,
+      DefaultLayoutPaneID.Files
+    )
+    await page
+      .getByTestId('ml-ephant-conversation-input')
+      .fill('Describe this project')
+    await page.getByTestId('ml-ephant-conversation-input-button').click()
+    const banner = page.getByRole('status').filter({
+      hasText: 'View-only while Zookeeper is working',
+    })
+    await expect(banner).toBeVisible()
+
+    await page.getByRole('treeitem', { name: 'parts', exact: true }).click()
+    await page.getByRole('treeitem', { name: 'note.md', exact: true }).click()
+    await openLayoutPanes(page, DefaultLayoutPaneID.Code)
+    const note = page.locator('.cm-content').filter({ hasText: 'original' })
+    await expect(note).toHaveAttribute('contenteditable', 'false')
+    await note.click()
+    await page.keyboard.type('blocked edit')
+    await expect(note).toHaveText('original')
+
+    await page.getByRole('treeitem', { name: 'part.kcl', exact: true }).click()
+    await expect(page).toHaveURL(/part\.kcl/)
+    expect(remote.project.files['parts/note.md']).toBe('original')
+    await expect(banner).toBeVisible()
+    const editor = page.locator('.cm-content:has(input[type=color])')
+    await expect(editor).toHaveAttribute('contenteditable', 'false')
+    await expect(editor.locator('input[type=color]')).toBeDisabled()
+    finish()
+    await expect(banner).toBeHidden()
+    await expect(editor).toHaveAttribute('contenteditable', 'true')
+    await expect(editor.locator('input[type=color]')).toBeEnabled()
+  }
+)

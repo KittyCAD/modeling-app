@@ -1,3 +1,4 @@
+import { useProjectEditingLocked } from '@src/lib/zookeeper/useProjectEditingLocked'
 import { useDialogReset } from '@src/components/ModelingDialog/useDialogReset'
 import { useApp } from '@src/lib/boot'
 import { isModelingDialogCommand } from '@src/lib/commandUtils'
@@ -13,11 +14,13 @@ export function ModelingDialogViewExtension({
   modelingState,
   modelingSend,
 }: EngineSceneViewExtensionProps) {
+  const editingLocked = useProjectEditingLocked()
   const containerRef = useRef<HTMLDivElement>(null)
   const { commands, settings, wasmPromise, registry } = useApp()
   const state = commands.useState()
   const resetting = useDialogReset(commands.actor)
   if (
+    editingLocked ||
     resetting ||
     state.matches('Closed') ||
     !isModelingDialogCommand(state.context.selectedCommand)

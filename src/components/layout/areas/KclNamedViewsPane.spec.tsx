@@ -2,7 +2,7 @@ import { signal } from '@preact/signals-core'
 import type { ModulePath } from '@rust/kcl-lib/bindings/ModulePath'
 import type { NamedViewResolutionFailure } from '@rust/kcl-lib/bindings/NamedViewResolutionFailure'
 import type { ResolvedNamedView } from '@rust/kcl-lib/bindings/ResolvedNamedView'
-import { act, render, screen, within } from '@testing-library/react'
+import { act, fireEvent, render, screen, within } from '@testing-library/react'
 
 import {
   canManageNamedView,
@@ -16,15 +16,26 @@ import {
   activeViewSignal,
   resetNamedViewSession,
 } from '@src/lib/kcl/namedViews/legacyActivation'
+import { updateZooKeeperProjectActivity } from '@src/lib/zookeeper/zookeeperPromptState'
 import { namedViewsPaneConfig } from '@src/lib/layout/configs/default'
 import { initialiseWasmNode } from '@src/lang/wasmUtilsNode'
 import { getKclDefaultViewName } from '@src/lib/wasm_lib_wrapper'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 
+const projectSignal = signal<{ path: string } | undefined>()
+let canManageViews = false
+
 vi.mock('@src/lib/boot', () => ({
   useApp: () => ({
+    projectSignal,
     commands: {
-      useState: () => ({ context: { commands: [] } }),
+      useState: () => ({
+        context: {
+          commands: canManageViews
+            ? [{ groupId: 'modeling', name: 'Named View' }]
+            : [],
+        },
+      }),
     },
   }),
   useSingletons: vi.fn(),
@@ -42,6 +53,8 @@ beforeAll(async () => {
 
 afterEach(() => {
   vi.clearAllMocks()
+  projectSignal.value = undefined
+  canManageViews = false
   resetNamedViewSession()
 })
 
@@ -179,6 +192,36 @@ it('renders numbered rows with Default View first and module-qualified duplicate
     'data-active',
     'true'
   )
+})
+
+it('can close the pane while Zookeeper locks named view actions', () => {
+  const path = '/project'
+  projectSignal.value = { path }
+  canManageViews = true
+  vi.mocked(useSingletons).mockReturnValue({
+    kclManager: {
+      execStateSignal: signal(emptyExecState()),
+      isExecutingSignal: signal(false),
+    },
+  } as unknown as ReturnType<typeof useSingletons>)
+  const close = vi.fn()
+  updateZooKeeperProjectActivity(path, true)
+  try {
+    render(
+      <KclNamedViewsPane
+        layout={namedViewsPaneConfig}
+        areaConfig={{ hide: () => false }}
+        onClose={close}
+      />
+    )
+    expect(screen.getByTestId('named-view-create')).toBeDisabled()
+    const closeButton = screen.getByRole('button', { name: 'Close' })
+    expect(closeButton.closest('[inert]')).toBeNull()
+    fireEvent.click(closeButton)
+    expect(close).toHaveBeenCalledOnce()
+  } finally {
+    act(() => updateZooKeeperProjectActivity(path, false))
+  }
 })
 
 describe('viewRows', () => {

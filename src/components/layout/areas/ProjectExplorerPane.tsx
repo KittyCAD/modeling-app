@@ -1,3 +1,4 @@
+import { useProjectEditorReadOnly } from '@src/lib/zookeeper/useProjectEditingLocked'
 import { selectCommand } from '@src/lib/commandUtils'
 import { useSignals } from '@preact/signals-react/runtime'
 import { FilesPane } from '@src/lib/projectExplorer/FilesPane'
@@ -25,10 +26,7 @@ export function ProjectExplorerPane(props: AreaTypeComponentProps) {
   const { kclManager } = useSingletons()
   const wasmInstance = use(kclManager.wasmInstancePromise)
   const metadata = project?.projectIORefSignal.value
-  const readOnly = project
-    ? !app.projectSession.storageFor(project.path).writeAvailability.value
-        .writable
-    : false
+  const readOnly = useProjectEditorReadOnly()
   const projects = useMemo(() => (metadata ? [metadata] : []), [metadata])
   const projectRef = useRef(project?.projectIORefSignal)
   const [theProject, setTheProject] = useState<Project | null>(null)

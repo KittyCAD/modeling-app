@@ -394,7 +394,8 @@ export class ZookeeperFileRequestProcessor {
           ) {
             kclManager.applyProjectCode(
               activeFileOutput.requestedCode,
-              shouldRecordHistory ? 'grouped' : 'reset'
+              shouldRecordHistory ? 'grouped' : 'reset',
+              { fromZooKeeper: true }
             )
           }
           if (activeFileDeleted && kclManager.path === activeFilePath) {

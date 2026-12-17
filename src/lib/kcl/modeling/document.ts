@@ -40,6 +40,7 @@ export function createModelingEditor(model: KclManager) {
     prepareSelectionReferences: model.prepareSelectionReferences.bind(model),
     clearModelSelection: model.clearModelSelection.bind(model),
     refreshAfterEdit: model.refreshAfterEdit.bind(model),
+    exitSketchBeforePrompt: model.exitSketchBeforePrompt.bind(model),
     deferFileReload: model.deferFileReload.bind(model),
     applyProjectCode: model.applyProjectCode.bind(model),
     captureEditorHistoryState: model.captureEditorHistoryState.bind(model),

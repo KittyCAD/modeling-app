@@ -1,3 +1,5 @@
+import { exitSketchBeforePrompt } from '@src/machines/modelingMachineBinding'
+import { isZooKeeperEditingLocked } from '@src/lib/zookeeper/zookeeperPromptState'
 import type { ResolveSelectionReferences } from '@src/lib/kcl/modeling/document'
 import { applySceneOverlayTheme } from '@src/lib/kcl/scene/applyPreferences'
 import type { ModelingDocumentAdapter } from '@src/lib/kcl/machine/document'
@@ -245,6 +247,7 @@ interface EditorFileSaveSnapshot extends EditorFileSave {
 }
 
 type UpdateCodeEditorOptions = {
+  fromZooKeeper?: boolean
   shouldExecute: boolean
   shouldSyncRust: boolean
   shouldClearHistory: boolean
@@ -820,14 +823,23 @@ export class KclManager extends File {
   }
 
   /** Grouped edits are persisted and recorded by the caller as one project operation. */
-  applyProjectCode(code: string, history: 'grouped' | 'reset') {
+  applyProjectCode(
+    code: string,
+    history: 'grouped' | 'reset',
+    options?: Pick<UpdateCodeEditorOptions, 'fromZooKeeper'>
+  ) {
     this.updateCodeEditor(code, {
+      fromZooKeeper: options?.fromZooKeeper,
       shouldAddToHistory: false,
       shouldClearHistory: history === 'reset',
       shouldExecute: false,
       shouldResetCamera: true,
       shouldWriteToDisk: history === 'reset',
     })
+  }
+
+  exitSketchBeforePrompt(signal: AbortSignal) {
+    return exitSketchBeforePrompt(this, signal)
   }
 
   refreshAfterEdit() {
@@ -2003,13 +2015,15 @@ export class KclManager extends File {
       baseEditorExtensions(),
       this.storageReadOnlyCompartment.of([]),
       EditorState.transactionFilter.of((transaction) => {
+        if (!transaction.docChanged) return transaction
+        const external = transaction.annotation(updateOutsideEditorEvent.type)
+        if (!external && this.isProjectEditingLocked()) return []
         const loadingContents =
-          transaction.annotation(updateOutsideEditorEvent.type) &&
+          external &&
           transaction.effects.some(
             (effect) => effect.is(requestWriteToFile) && !effect.value
           )
-        return transaction.docChanged &&
-          this.storage?.writeAvailability.peek().writable === false &&
+        return this.storage?.writeAvailability.peek().writable === false &&
           !loadingContents
           ? []
           : transaction
@@ -2924,9 +2938,15 @@ export class KclManager extends File {
     await this.executeAst({ ast, ...options })
   }
 
+  isProjectEditingLocked() {
+    return isZooKeeperEditingLocked(this.systemDeps.projectPath.peek())
+  }
+
   async format() {
+    if (this.editorView.state.readOnly || this.isProjectEditingLocked()) return
     const originalCode = this.code
     const ast = await this.safeParse(originalCode)
+    if (this.editorView.state.readOnly || this.isProjectEditingLocked()) return
     if (!ast) {
       this.clearAst()
       return
@@ -2936,7 +2956,12 @@ export class KclManager extends File {
       console.error(code)
       return
     }
-    if (originalCode === code) return
+    if (
+      originalCode === code ||
+      this.editorView.state.readOnly ||
+      this.isProjectEditingLocked()
+    )
+      return
 
     // Update the code state and the editor.
     this.updateCodeEditor(code, { shouldExecute: true })
@@ -3632,6 +3657,7 @@ export class KclManager extends File {
     this.updateCodeEditor(
       code,
       {
+        fromZooKeeper: true,
         shouldAddToHistory: true,
         shouldClearHistory: false,
         shouldExecute: true,
@@ -3645,10 +3671,12 @@ export class KclManager extends File {
     )
   }
   undo() {
+    if (this.editorView.state.readOnly || this.isProjectEditingLocked()) return
     if (this.viewHost) this.viewHost.document.undo()
     else this._globalHistoryView.undo(this._editorView)
   }
   redo() {
+    if (this.editorView.state.readOnly || this.isProjectEditingLocked()) return
     if (this.viewHost) this.viewHost.document.redo()
     else this._globalHistoryView.redo(this._editorView)
   }
@@ -3813,6 +3841,8 @@ export class KclManager extends File {
     this._convertToVariableCallback = callback
   }
   convertToVariable() {
+    if (this.editorView.state.readOnly || this.isProjectEditingLocked())
+      return false
     if (this._convertToVariableEnabled) {
       this._convertToVariableCallback()
       return true
@@ -4113,7 +4143,8 @@ export class KclManager extends File {
     )
     if (
       resolvedOptions.shouldWriteToDisk &&
-      this.storage?.writeAvailability.peek().writable === false
+      (this.storage?.writeAvailability.peek().writable === false ||
+        (!resolvedOptions.fromZooKeeper && this.isProjectEditingLocked()))
     )
       return
 

@@ -6,6 +6,8 @@ import {
 } from '@src/lib/commandBarConfigs/settingsCommandConfig'
 import type { Command } from '@src/lib/commandTypes'
 import type { ProjectSettingsTarget } from '@src/lib/settings/project'
+import { beginProjectMutation } from '@src/lib/projectSession/pendingProjectMutations'
+import { isZooKeeperEditingLocked } from '@src/lib/zookeeper/zookeeperPromptState'
 import type { ProjectLibrarySetting } from '@src/lib/projectLibraries'
 import { Setting } from '@src/lib/settings/Setting'
 import type { ResolvedExtensionSettings } from '@src/lib/settings/extensionSettings'
@@ -99,6 +101,22 @@ export type SettingsMachineContext = SettingsMachineInput & {
   pendingBackfaceColors: Partial<Record<SettingsLevel, SettingsMachineEvent>>
 }
 
+function projectSettingsBlocked(
+  project: ProjectSettingsTarget | undefined,
+  level: SettingsLevel | undefined
+) {
+  return (
+    level === 'project' &&
+    (project?.readWriteAccess === false ||
+      isZooKeeperEditingLocked(project?.path))
+  )
+}
+
+function settingsLevel(event: SettingsMachineEvent): SettingsLevel | undefined {
+  if (event.type === 'Reset settings') return event.level
+  return 'data' in event ? event.data.level : undefined
+}
+
 export type SettingsActorType = ActorRefFrom<typeof settingsMachine>
 
 type SettingsLoadInput = Omit<
@@ -187,10 +205,7 @@ export const settingsMachine = setup({
       // Without this, when a user changes the file, it'd
       // create a detection loop with the file-system watcher.
       if (input.doNotPersist) return
-      if (
-        input.level === 'project' &&
-        input.context.currentProject?.readWriteAccess === false
-      )
+      if (projectSettingsBlocked(input.context.currentProject, input.level))
         return
 
       const {
@@ -209,14 +224,26 @@ export const settingsMachine = setup({
       backfaceColor.user = input.context.backfaceColorToPersist.user
       backfaceColor.project = input.context.backfaceColorToPersist.project
 
-      await saveSettings(
-        fileOperations,
-        wasmInstancePromise,
-        { ...settings, modeling: { ...settings.modeling, backfaceColor } },
-        extensionSettings,
-        input.level === 'user' ? undefined : currentProject?.path,
-        input.level === 'user' ? undefined : currentProject?.signal
-      )
+      const projectPath =
+        input.level === 'user' ||
+        projectSettingsBlocked(currentProject, 'project')
+          ? undefined
+          : currentProject?.path
+      const finishMutation = projectPath
+        ? beginProjectMutation(projectPath)
+        : undefined
+      try {
+        await saveSettings(
+          fileOperations,
+          wasmInstancePromise,
+          { ...settings, modeling: { ...settings.modeling, backfaceColor } },
+          extensionSettings,
+          projectPath,
+          projectPath ? currentProject?.signal : undefined
+        )
+      } finally {
+        finishMutation?.()
+      }
 
       if (input.toastCallback) {
         input.toastCallback()
@@ -320,7 +347,10 @@ export const settingsMachine = setup({
   },
   actions: {
     toastSuccess: ({ context, event }) => {
-      if (!('data' in event)) {
+      if (
+        !('data' in event) ||
+        projectSettingsBlocked(context.currentProject, event.data.level)
+      ) {
         return
       }
       const settingPath =
@@ -393,11 +423,7 @@ export const settingsMachine = setup({
     }),
     resetSettings: assign(({ context, event }) => {
       if (!('level' in event)) return {}
-      if (
-        event.level === 'project' &&
-        context.currentProject?.readWriteAccess === false
-      )
-        return {}
+      if (projectSettingsBlocked(context.currentProject, event.level)) return {}
 
       console.log('Resetting settings at level', event.level)
 
@@ -417,8 +443,12 @@ export const settingsMachine = setup({
         },
       }
     }),
-    toastSettingsReset: ({ event }) => {
-      if (event.type !== 'Reset settings') return
+    toastSettingsReset: ({ context, event }) => {
+      if (
+        event.type !== 'Reset settings' ||
+        projectSettingsBlocked(context.currentProject, event.level)
+      )
+        return
       toast.success(`Your ${event.level}-level settings were reset.`)
     },
     setAllSettings: assign(({ event, context }) =>
@@ -428,11 +458,14 @@ export const settingsMachine = setup({
     ),
     setSettingAtLevel: assign(({ context, event }) => {
       if (!('data' in event)) return {}
-      if (
-        event.data.level === 'project' &&
-        context.currentProject?.readWriteAccess === false
-      )
-        return {}
+      if (projectSettingsBlocked(context.currentProject, event.data.level)) {
+        if (context.pendingBackfaceColors.project !== event) return {}
+        const pendingBackfaceColors = { ...context.pendingBackfaceColors }
+        delete pendingBackfaceColors.project
+        context.modeling.backfaceColor.project =
+          context.backfaceColorToPersist.project
+        return { pendingBackfaceColors, modeling: { ...context.modeling } }
+      }
       const colorChange = backfaceColorChange(event)
       if (colorChange) {
         const { level, value } = colorChange
@@ -475,14 +508,11 @@ export const settingsMachine = setup({
       return newContext
     }),
     deferEventUntilSettingsPersist: assign(({ context, event }) => {
+      if (projectSettingsBlocked(context.currentProject, settingsLevel(event)))
+        return {}
       const deferredEvents = [...context.deferredEvents]
       const change = backfaceColorChange(event)
       if (!change) return { deferredEvents: [...deferredEvents, event] }
-      if (
-        change.level === 'project' &&
-        context.currentProject?.readWriteAccess === false
-      )
-        return {}
       const previous = deferredEvents.at(-1)
       const previousChange = previous && backfaceColorChange(previous)
       // Coalesce adjacent saves without crossing lifecycle/reset events or
@@ -795,12 +825,7 @@ export const settingsMachine = setup({
           ],
         },
         input: ({ context, event }) => {
-          let level: SettingsLevel | undefined
-          if (event.type === 'Reset settings') {
-            level = event.level
-          } else if ('data' in event && 'level' in event.data) {
-            level = event.data.level
-          }
+          const level = settingsLevel(event)
           if (
             event.type === 'set.app.namedViews' &&
             'toastCallback' in event.data

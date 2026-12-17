@@ -1,3 +1,4 @@
+import { useProjectEditingLocked } from '@src/lib/zookeeper/useProjectEditingLocked'
 import { useSignals } from '@preact/signals-react/runtime'
 import type { CameraOrbitType } from '@rust/kcl-lib/bindings/CameraOrbitType'
 import { ModelingMachineContext } from '@src/machines/modelingMachineContext'
@@ -39,6 +40,7 @@ export const ModelingMachineProvider = ({
 }) => {
   useSignals()
   const app = useApp()
+  const editingLocked = useProjectEditingLocked()
   const { machineManager, commands, settings, layout, project, registry } = app
   const { kclManager } = useSingletons()
   const wasmInstance = use(kclManager.wasmInstancePromise)
@@ -114,6 +116,7 @@ export const ModelingMachineProvider = ({
     } else if (data.menuLabel === 'View.Panes.Zookeeper') {
       layout.openPane(DefaultLayoutPaneID.Zookeeper)
     } else if (data.menuLabel === 'Design.Start sketch') {
+      if (kclManager.isProjectEditingLocked()) return
       modelingSend({
         type: 'Enter sketch',
         data: { forceNewSketch: true },
@@ -131,17 +134,18 @@ export const ModelingMachineProvider = ({
     toolbarModeNameToKeymapScope[toolbarConfigurationName]
   const keymap = registry.required(keymapService)
   useEffect(() => {
+    if (editingLocked && toolbarConfigurationName !== 'modeling') return
     keymap.applyScope(toolbarModeKeymapScope)
     return () => {
       keymap.removeScope(toolbarModeKeymapScope)
     }
-  }, [keymap, toolbarModeKeymapScope])
+  }, [keymap, toolbarModeKeymapScope, toolbarConfigurationName, editingLocked])
 
   // Assumes all commands are network commands
   useSketchModeMenuEnableDisable(
     toolbarConfigurationName,
     overallState,
-    kclManager.isExecutingSignal.value,
+    kclManager.isExecutingSignal.value || editingLocked,
     isStreamReady,
     [
       { menuLabel: 'View.Standard views' },
@@ -264,7 +268,7 @@ export const ModelingMachineProvider = ({
     commandBarConfig,
     getDefaultDescription: modelingStdLibCommandSummary,
     scopes: MODELING_COMMAND_SCOPES,
-    isExecuting: kclManager.isExecutingSignal.value,
+    isExecuting: kclManager.isExecutingSignal.value || editingLocked,
     // TODO for when sketch tools are in the toolbar: This was added when we used one "Cancel" event,
     // but we need to support "SketchCancel" and basically
     // make this function take the actor or state so it

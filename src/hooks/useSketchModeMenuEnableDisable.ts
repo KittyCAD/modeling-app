@@ -63,5 +63,5 @@ export function useSketchModeMenuEnableDisable(
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
-  }, [currentMode, commandList])
+  }, [currentMode, commandList, isExecuting, overallState, isStreamReady])
 }

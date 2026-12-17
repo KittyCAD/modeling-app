@@ -1,3 +1,5 @@
+import { canUseCommandDuringZooKeeper } from '@src/lib/zookeeper/commandAvailability'
+import { useProjectEditingLocked } from '@src/lib/zookeeper/useProjectEditingLocked'
 import { Dialog, Popover } from '@headlessui/react'
 import CommandBarArgument from '@src/components/CommandBar/CommandBarArgument'
 import CommandBarReview from '@src/components/CommandBar/CommandBarReview'
@@ -25,6 +27,7 @@ import { createPortal } from 'react-dom'
 import { useLocation } from 'react-router-dom'
 
 export const CommandBar = () => {
+  const editingLocked = useProjectEditingLocked()
   const { pathname } = useLocation()
   const { commands: cmd, project, registry } = useApp()
   const commandScopes = registry.optional(commandScopeService)
@@ -62,6 +65,12 @@ export const CommandBar = () => {
       reviewValidationDetails,
     },
   } = commandBarState
+  const selectedCommandBlocked =
+    selectedCommand &&
+    !canUseCommandDuringZooKeeper(selectedCommand, editingLocked)
+  useEffect(() => {
+    if (selectedCommandBlocked) cmd.send({ type: 'Close' })
+  }, [cmd, selectedCommandBlocked])
   const isPaletteVisible =
     isCommandBarOpen && !isModelingDialogCommand(selectedCommand)
   const wasPaletteVisible = useRef(isPaletteVisible)
@@ -173,7 +182,7 @@ export const CommandBar = () => {
     }
   }
 
-  if (!isPaletteVisible) return null
+  if (!isPaletteVisible || selectedCommandBlocked) return null
 
   const commandBar = (
     <WrapperComponent
@@ -203,6 +212,7 @@ export const CommandBar = () => {
           <CommandComboBox
             options={commands.filter(
               (command: Command) =>
+                canUseCommandDuringZooKeeper(command, editingLocked) &&
                 isCommandVisibleInSearch(command) &&
                 isCommandSearchable(command, effectiveCommandScopes)
             )}
