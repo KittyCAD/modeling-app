@@ -1,3 +1,4 @@
+import { docsCommand, searchDocumentation } from '@src/lib/docs/command'
 import { confirmInstructionChange } from '@src/lib/zookeeper/components/ConfirmInstructionChange'
 import { isRecord } from '@src/lib/utils'
 import type { Registry } from 'plankton'
@@ -50,6 +51,7 @@ type Options = Parameters<Provider['connect']>[0] & {
 
 const commands: ClientCommandDefinition[] = [
   ...applicationCommands,
+  docsCommand,
   {
     id: 'application.area',
     title: 'Run an Area action',
@@ -204,6 +206,14 @@ export function connectApplication(
         return new ClientCommandError(
           'There are no active personal instructions granting permission.'
         )
+      if (id === docsCommand.id) {
+        const result = await searchDocumentation(args)
+        return isCurrent()
+          ? result
+          : new ClientCommandError(
+              'The originating response or tab is no longer active.'
+            )
+      }
       const readOnly =
         id === 'application.search' || id === 'workspaces.inspect'
       const sketchRequest =
