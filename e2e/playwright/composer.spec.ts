@@ -26,6 +26,9 @@ test(
   async ({ page }) => {
     const settings = page.getByTestId('settings-link')
     const toggle = page.getByTestId('reduceMotion').getByRole('checkbox')
+    const close = page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'close' })
     const logo = page.getByRole('img', { name: 'Zoo', exact: true })
     const artwork = () => logo.locator('svg:visible').getAttribute('viewBox')
     const staticLogo = await artwork()
@@ -36,7 +39,7 @@ test(
     await expect(toggle).not.toBeChecked()
     await toggle.press('Space')
     await expect(toggle).toBeChecked()
-    await page.keyboard.press('Escape')
+    await close.click()
     await expect(toggle).toBeHidden()
 
     const expectStillComposer = async () => {
@@ -59,6 +62,13 @@ test(
     await expectStillComposer()
     await settings.click()
     await expect(toggle).toBeChecked()
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await toggle.press('Space')
+    await expect(toggle).not.toBeChecked()
+    await close.click()
+    await expectStillComposer()
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await expect.poll(artwork).not.toBe(staticLogo)
   }
 )
 
