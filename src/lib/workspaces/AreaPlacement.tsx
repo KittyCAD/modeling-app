@@ -126,7 +126,19 @@ export function createAreaPlacement() {
       return () => {
         if (slots.get(id) === element) {
           slots.delete(id)
-          areas.get(id)?.remove()
+          const area = areas.get(id)
+          const focused = document.activeElement
+          // A split can replace the slot while keeping the same mounted Area.
+          if (focused instanceof HTMLElement && area?.contains(focused)) {
+            queueMicrotask(() => {
+              if (
+                focused.isConnected &&
+                document.activeElement === document.body
+              )
+                focused.focus({ preventScroll: true })
+            })
+          }
+          area?.remove()
         }
       }
     },
