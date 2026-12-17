@@ -5,6 +5,13 @@
 
 .logo {
   display: block;
+  aspect-ratio: 438 / 145;
+  overflow: hidden;
+}
+
+.logo > span {
+  display: block;
+  height: 100%;
 }
 
 .logo[data-hidden] {
@@ -16,31 +23,8 @@
     transition: display 240ms allow-discrete;
   }
 
-  .logo path {
-    --letter-delay: 0ms;
-    opacity: 1;
-    transition: opacity 100ms ease var(--letter-delay);
-  }
-
-  .logo path:nth-of-type(2),
-  .logo path:nth-of-type(3) {
-    --letter-delay: 70ms;
-  }
-
-  .logo path:nth-of-type(4),
-  .logo path:nth-of-type(5) {
-    --letter-delay: 140ms;
-  }
-
-  .logo[data-hidden] path {
-    opacity: 0;
-    transition-delay: calc(140ms - var(--letter-delay));
-  }
-
-  @starting-style {
-    .logo:not([data-hidden]) path {
-      opacity: 0;
-    }
+  .logo:not([data-fallback]) > svg {
+    display: none;
   }
 }
 
