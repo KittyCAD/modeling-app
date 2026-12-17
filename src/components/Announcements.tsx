@@ -1,10 +1,17 @@
 import { type Announcement, meta } from '@kittycad/lib'
 import { MarkdownText } from '@src/components/MarkdownText'
+import { AnnouncementPopup } from '@src/lib/announcements/AnnouncementPopup'
 import { collectApiPages } from '@src/lib/apiPagination'
 import { createKCClient } from '@src/lib/kcClient'
 import { useEffect, useState } from 'react'
 
-export function Announcements({ token }: { token?: string }) {
+export function Announcements({
+  token,
+  popupUserId,
+}: {
+  token?: string
+  popupUserId?: string
+}) {
   const [announcements, setAnnouncements] = useState<Announcement[]>([])
 
   useEffect(() => {
@@ -34,13 +41,23 @@ export function Announcements({ token }: { token?: string }) {
     }
   }, [token])
 
-  if (announcements.length === 0) {
-    return null
-  }
+  // The API returns active announcements newest first. Dismissal should never
+  // reveal a backlog of older popups.
+  const popup = announcements.find((item) => item.tag === 'zds_popup')
+  const banners = announcements.filter(
+    (item) => item.tag !== 'zds_popup' && item.tag !== 'zds_hotspot'
+  )
 
   return (
     <>
-      {announcements.map((announcement) => (
+      {popup && popupUserId && (
+        <AnnouncementPopup
+          key={popupUserId + '.' + popup.id}
+          announcement={popup}
+          userId={popupUserId}
+        />
+      )}
+      {banners.map((announcement) => (
         <AnnouncementBanner key={announcement.id} announcement={announcement} />
       ))}
     </>
