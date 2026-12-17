@@ -270,7 +270,7 @@ export const FeatureTreePaneContents = memo(() => {
         if (!project) return
         const file = fsZds.relative(project.path, importedPath)
         await router.navigate(
-          projectRoute(addressForProjectDirectory(fsZds, project.path)) +
+          projectRoute(addressForProjectDirectory(project.path)) +
             '?' +
             new URLSearchParams({ file }).toString()
         )

@@ -213,7 +213,7 @@ export const redirectFileBookmark =
       (child && /^onboarding\/desktop(?:\/[a-z-]+)?$/.test(child))
         ? '/' + child
         : ''
-    const mounted = mountedCloudPath(fsZds, target)
+    const mounted = mountedCloudPath(target)
     let route: string
     if (mounted !== undefined || !/^(?:[a-z]:)?[\\/]/i.test(target)) {
       const id = mounted?.projectId ?? target.replace(/^cloud:/, '')

@@ -1,4 +1,4 @@
-import { cloudMountRoot } from '@src/lib/cloudProjects/runtime/paths'
+import { CLOUD_MOUNT_ROOT } from '@src/lib/cloudProjects/runtime/paths'
 import { isErr, reportRejection } from '@src/lib/trap'
 import {
   downloadDeletedCloudEntries,
@@ -73,7 +73,7 @@ export function createCloudProjectRuntime(
   paths: IZooDesignStudioFS,
   config: () => CloudApiConfig
 ) {
-  const root = cloudMountRoot(paths)
+  const root = paths.resolve(CLOUD_MOUNT_ROOT)
   const memory = createMemoryFileSystem(paths)
   let pendingRequests = 0
   const saves = signal<ReadonlyMap<string, CloudSaveState>>(new Map())

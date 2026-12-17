@@ -257,7 +257,7 @@ export const projectSessionExtension = defineFactory({
           options.projectPath ??
           (path.endsWith('.kcl') ? fsZds.dirname(path) : path)
         const target =
-          projectRoute(addressForProjectDirectory(fsZds, root)) +
+          projectRoute(addressForProjectDirectory(root)) +
           (options.subRoute ?? '')
         const settings = settingsInputs.settingsService.current.value?.get()
         const isStaleOnboardingNavigation = Boolean(

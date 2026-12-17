@@ -1,7 +1,7 @@
-import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
+import fsZds from '@src/lib/fs-zds'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import type { ProjectAddress } from '@src/lib/projectSession/address'
-import { webSafePathSplit } from '@src/lib/pathUtils'
+import { webSafePathSplit, webSafeJoin } from '@src/lib/pathUtils'
 const EXCLUDED_PROJECT_PATH_PARTS = new Set([
   '._meta',
   '.git',
@@ -30,26 +30,22 @@ export function isExcludedProjectPath(targetPath: string) {
   )
 }
 
-export function cloudMountRoot(paths: Pick<IZooDesignStudioFS, 'resolve'>) {
-  return paths.resolve('/__zoo_cloud__')
-}
+export const CLOUD_MOUNT_ROOT = '/__zoo_cloud__'
 
 /** File-only operations and old bookmarks can refer to a mounted project or one of its files. */
-export function mountedCloudPath(
-  paths: Pick<IZooDesignStudioFS, 'resolve' | 'relative' | 'sep'>,
-  path: string
-) {
-  const relative = getContainedRelativePath(paths, cloudMountRoot(paths), path)
+export function mountedCloudPath(path: string) {
+  const relative = getContainedRelativePath(
+    { relative: fsZds.relative, sep: fsZds.sep },
+    fsZds.resolve(CLOUD_MOUNT_ROOT),
+    path
+  )
   if (relative === undefined) return undefined
-  const [projectId, ...file] = relative.split(paths.sep)
-  return { projectId, file: file.join('/') }
+  const [projectId, ...file] = relative.split(fsZds.sep)
+  return { projectId, file: webSafeJoin(file) }
 }
 
-export function addressForProjectDirectory(
-  paths: Pick<IZooDesignStudioFS, 'resolve' | 'relative' | 'sep'>,
-  path: string
-): ProjectAddress {
-  const mounted = mountedCloudPath(paths, path)
+export function addressForProjectDirectory(path: string): ProjectAddress {
+  const mounted = mountedCloudPath(path)
   return mounted?.projectId
     ? { type: 'cloud', projectId: mounted.projectId }
     : { type: 'local', path }
