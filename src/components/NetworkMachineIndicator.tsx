@@ -1,6 +1,6 @@
 import { computed } from '@preact/signals-core'
 import { useSignals } from '@preact/signals-react/runtime'
-import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
+import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import { useApp } from '@src/lib/boot'
 import type { components } from '@src/lib/machine-api'
 

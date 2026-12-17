@@ -13,6 +13,8 @@ import {
   writeEnvironmentConfigurationToken,
   writeEnvironmentConfigurationKittycadWebSocketUrl,
   writeEnvironmentConfigurationZookeeperWebSocketUrl,
+  readEnvironmentConfigurationApiSubdomain,
+  writeEnvironmentConfigurationApiSubdomain,
   readEnvironmentConfigurationFile,
   readEnvironmentConfigurationToken,
   readEnvironmentFile,
@@ -772,6 +774,12 @@ describe('desktop utilities', () => {
         environment: ' development ',
       },
       {
+        setter: writeEnvironmentConfigurationApiSubdomain,
+        field: 'apiSubdomain',
+        value: 'value',
+        environment: ' development ',
+      },
+      {
         setter: writeEnvironmentConfigurationZookeeperWebSocketUrl,
         field: 'zookeeperWebSocketUrl',
         value: 'value',
@@ -781,6 +789,7 @@ describe('desktop utilities', () => {
     const original = {
       domain: 'existing-domain',
       token: 'old-token',
+      apiSubdomain: 'api-pr-3072',
       kittycadWebSocketUrl: 'old-engine',
       zookeeperWebSocketUrl: 'old-zookeeper',
     }
@@ -871,5 +880,23 @@ describe('desktop utilities', () => {
       mockElectron.packageJson.name = ''
       expect(actual).toBe(expected)
     })
+  })
+
+  it.each([
+    ['https://api-pr-3072.dev.zoo.dev', 'api-pr-3072'],
+    ['api/path', ''],
+  ])('validates a stored API override: %s', async (value, expected) => {
+    mockElectron.exists.mockResolvedValue(true)
+    mockElectron.readFile.mockResolvedValue(
+      JSON.stringify({ apiSubdomain: value })
+    )
+    mockElectron.packageJson.name = 'zoo-modeling-app'
+    expect(
+      await readEnvironmentConfigurationApiSubdomain(
+        testFileOperations,
+        'dev.zoo.dev'
+      )
+    ).toBe(expected)
+    mockElectron.packageJson.name = ''
   })
 })

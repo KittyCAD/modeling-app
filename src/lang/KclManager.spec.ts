@@ -460,10 +460,6 @@ describe('KclManager settings ownership', () => {
         )
         const settings = app.settings.get()
         settings.modeling.useLocalRenderer.user = useLocalRenderer
-        const updateSegmentBaseColor = vi.spyOn(
-          kclManager.sceneEntitiesManager,
-          'updateSegmentBaseColor'
-        )
 
         for (const geometryOnly of [true, false]) {
           kclManager.engineCommandManager.connection = {
@@ -474,9 +470,7 @@ describe('KclManager settings ownership', () => {
             settings.modeling.viewportRendering.user = mode
             await kclManager.updateTheme(Themes.Light, false)
             // Both renderers draw these styles on black, so sketches get light colors.
-            expect(updateSegmentBaseColor).toHaveBeenLastCalledWith(
-              Themes.Light
-            )
+            expect(kclManager.sceneInfra.theme).toBe(Themes.Light)
           }
         }
       } finally {
@@ -893,7 +887,7 @@ describe('KclManager settings ownership', () => {
     }
   )
 
-  it.each(['Sketch', 'sketchSolveMode'])(
+  it.each(['sketchSolveMode'])(
     'does not reapply camera projection during %s',
     async (mode) => {
       const { app, kclManager } = createKclManagerTestHarness()
@@ -3921,12 +3915,77 @@ describe('KclManager diagnostics', () => {
     expect(kclManager.code).toBe('authoritative')
   })
 
+  it.each(['sketchSolveMode', 'idle'])(
+    'refreshes a project edit in %s',
+    (mode) => {
+      const { kclManager } = createKclManagerTestHarness('original')
+      kclManager.modelingState = {
+        matches: (value: unknown) => value === mode,
+      } as unknown as NonNullable<KclManager['modelingState']>
+      const send = vi
+        .spyOn(kclManager.engineCommandManager, 'modelingSend')
+        .mockImplementation(() => {})
+      const execute = vi
+        .spyOn(kclManager, 'scheduleCurrentCodeExecution')
+        .mockImplementation(() => {})
+      const update = vi
+        .spyOn(kclManager, 'updateCodeEditor')
+        .mockImplementation(() => {})
+      kclManager.applyProjectCode('edit', 'grouped')
+      expect(update).toHaveBeenCalledWith(
+        'edit',
+        expect.objectContaining({
+          shouldWriteToDisk: false,
+          shouldExecute: false,
+          shouldClearHistory: false,
+        })
+      )
+      const result = kclManager.refreshAfterEdit()
+      if (mode === 'sketchSolveMode') {
+        expect(result).toBe('exited-sketch')
+        expect(send).toHaveBeenCalledWith({ type: 'Exit sketch' })
+        expect(execute).not.toHaveBeenCalled()
+      } else {
+        expect(result).toBe('scheduled')
+        expect(execute).toHaveBeenCalledWith(true, { updateThumbnail: true })
+      }
+    }
+  )
+
+  it('resumes file reloads only after every writer and history group releases its hold', async () => {
+    const { kclManager } = createKclManagerTestHarness('original')
+    const first = kclManager.deferFileReload('project-write')
+    const second = kclManager.deferFileReload('project-write')
+    const history = kclManager.deferFileReload('history')
+    first()
+    first()
+    expect(kclManager.projectWriteInProgress).toBe(true)
+    second()
+    expect(kclManager.projectWriteInProgress).toBe(false)
+    kclManager.path = '/tmp/main.kcl'
+    const internals = kclManager as unknown as {
+      markFileCodeAsSynced(code: string): void
+      systemDeps: { projectPath: { value: string } }
+    }
+    internals.systemDeps.projectPath.value = '/tmp'
+    internals.markFileCodeAsSynced('original')
+    vi.spyOn(kclManager.textFileIO, 'read').mockResolvedValue('updated')
+    const watch = kclManager.onWatchEvent.at(-1)
+    watch?.('change', kclManager.path)
+    await flushPromises()
+    expect(kclManager.code).toBe('original')
+    history()
+    watch?.('change', kclManager.path)
+    await flushPromises()
+    expect(kclManager.code).toBe('updated')
+  })
+
   it('does not reload Zookeeper disk watcher updates into the active editor', async () => {
     const { kclManager } = createKclManagerTestHarness('from disk')
     const updateCodeEditorSpy = vi.spyOn(kclManager, 'updateCodeEditor')
 
     kclManager.path = '/tmp/kcl-manager-zookeeper-watch-test.kcl'
-    kclManager.zookeeperManagerMachineBulkManipulatingFileSystem = true
+    kclManager.deferFileReload('project-write')
     ;(kclManager as any).systemDeps.projectPath.value = '/tmp/project'
     ;(kclManager as any).markFileCodeAsSynced('from disk')
 
@@ -3951,7 +4010,7 @@ describe('KclManager diagnostics', () => {
     }
 
     kclManager.path = '/tmp/kcl-manager-zookeeper-watch-test.kcl'
-    kclManager.zookeeperManagerMachineBulkManipulatingFileSystem = true
+    kclManager.deferFileReload('project-write')
     testInternals.systemDeps.projectPath.value = '/tmp/project'
     testInternals.markFileCodeAsSynced('from disk')
 
@@ -4037,7 +4096,7 @@ describe('KclManager diagnostics', () => {
     }
 
     kclManager.path = '/tmp/kcl-manager-zookeeper-history-pending-test.kcl'
-    kclManager.zookeeperHistoryRecordingInProgress = true
+    kclManager.deferFileReload('history')
     testInternals.systemDeps.projectPath.value = '/tmp/project'
     testInternals.markFileCodeAsSynced('from disk')
 

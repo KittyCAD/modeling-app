@@ -62,7 +62,6 @@ const extension = factory({
       () => editorsInputs.editorsService.current.value,
       () => files.fileOperationsService.current.value,
       saving.service,
-      saving.withSourceLock,
       saving.focus,
       {
         defaultExtension: (editor, viewId) => {

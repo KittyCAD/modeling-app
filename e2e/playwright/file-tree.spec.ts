@@ -2,7 +2,11 @@ import { createProject } from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import { PLAYWRIGHT_TEST_SCOPE_KEY } from '@e2e/playwright/lib/appSetup'
 import { expect, test } from '@e2e/playwright/zoo-test'
-import { FILE_EXT, PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
+import {
+  FILE_EXT,
+  MAX_EDITOR_TEXT_FILE_BYTES,
+  PROJECT_SETTINGS_FILE_NAME,
+} from '@src/lib/constants'
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import * as nodeFsP from 'fs/promises'
@@ -44,7 +48,12 @@ test(
         await fs.join(projectPath, 'unsupported.bin'),
         new Uint8Array([0])
       )
+      await fs.writeFile(
+        await fs.join(projectPath, 'large.csv'),
+        new Uint8Array(MAX_EDITOR_TEXT_FILE_BYTES + 1).fill(97)
+      )
     })
+    await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.openProject(projectName)
     await toolbar.openPane(DefaultLayoutPaneID.Files)
     await toolbar.closePane(DefaultLayoutPaneID.Code)
@@ -79,6 +88,13 @@ test(
         .locator('#code-pane')
         .getByRole('button', { name: 'Import in current file', exact: true })
     ).not.toBeVisible()
+
+    await fileTree.openFile('large.csv')
+    await expect(
+      page.getByText(
+        'This file is too large to show in the editor. Try asking Zookeeper to read it.'
+      )
+    ).toBeVisible()
 
     await fileTree.openFile('config')
     await expect(textEditor).toHaveText('No extension')

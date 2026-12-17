@@ -1,7 +1,6 @@
 import type { KCLNode } from '@src/lang/queryAst'
 import { filterArtifacts, getFaceCodeRef } from '@src/lang/std/artifactGraph'
 import type {
-  ArrayExpression,
   ArtifactGraph,
   BinaryExpression,
   CallExpressionKw,
@@ -14,7 +13,6 @@ import type {
 import { isArray, isOverlap } from '@src/lib/utils'
 import type { Selections } from '@src/machines/modelingSharedTypes'
 
-import type { Point3d } from '@rust/kcl-lib/bindings/ModelingCmd'
 import type { Node } from '@rust/kcl-lib/bindings/Node'
 import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
 
@@ -69,32 +67,6 @@ export function updatePathToNodePostExprInjection(
   const clone = structuredClone(pathToNode)
   clone[1][0] = bodyIndex + 1
   return clone
-}
-
-export function updateSketchDetailsNodePaths({
-  sketchEntryNodePath,
-  sketchNodePaths,
-  planeNodePath,
-  exprInsertIndex,
-}: {
-  sketchEntryNodePath: PathToNode
-  sketchNodePaths: Array<PathToNode>
-  planeNodePath: PathToNode
-  exprInsertIndex: number
-}) {
-  return {
-    updatedSketchEntryNodePath: updatePathToNodePostExprInjection(
-      sketchEntryNodePath,
-      exprInsertIndex
-    ),
-    updatedSketchNodePaths: sketchNodePaths.map((path) =>
-      updatePathToNodePostExprInjection(path, exprInsertIndex)
-    ),
-    updatedPlaneNodePath: updatePathToNodePostExprInjection(
-      planeNodePath,
-      exprInsertIndex
-    ),
-  }
 }
 
 export function isCursorInSketchCommandRange(
@@ -159,14 +131,6 @@ export function isSketchBlock(expr: KCLNode): expr is Node<CallExpressionKw> & {
   }
 }
 
-export function isCallExpressionKw(e: any): e is CallExpressionKw {
-  return e && e.type === 'CallExpressionKw'
-}
-
-export function isArrayExpression(e: any): e is ArrayExpression {
-  return e && e.type === 'ArrayExpression'
-}
-
 export function isLiteral(e: any): e is Literal {
   return e && e.type === 'Literal'
 }
@@ -188,22 +152,6 @@ export function findKwArg(
 }
 
 /**
-Search the keyword arguments from a call for an argument with this label,
-returns the index of the argument as well.
-*/
-export function findKwArgWithIndex(
-  label: string,
-  call: CallExpressionKw
-): { expr: Expr; argIndex: number } | undefined {
-  const index = call.arguments.findIndex((arg) => {
-    return arg.label?.name === label
-  })
-  return index >= 0
-    ? { expr: call.arguments[index].arg, argIndex: index }
-    : undefined
-}
-
-/**
 Search the keyword arguments from a call for an argument with one of these labels.
 */
 export function findKwArgAny(
@@ -213,23 +161,6 @@ export function findKwArgAny(
   return call.arguments.find((arg) => {
     return labels.includes(arg.label?.name || '')
   })?.arg
-}
-
-/**
-Search the keyword arguments from a call for an argument with one of these labels.
-*/
-export function findKwArgAnyIndex(
-  labels: string[],
-  call: CallExpressionKw
-): number | undefined {
-  const index = call.arguments.findIndex((arg) => {
-    return labels.includes(arg.label?.name || '')
-  })
-  if (index == -1) {
-    return undefined
-  } else {
-    return index
-  }
 }
 
 export function isAbsolute(call: CallExpressionKw): boolean {
@@ -248,44 +179,4 @@ export function isLiteralValueNumber(
   )
 }
 
-export function crossProduct(a: Point3d, b: Point3d): Point3d {
-  return {
-    x: a.y * b.z - a.z * b.y,
-    y: a.z * b.x - a.x * b.z,
-    z: a.x * b.y - a.y * b.x,
-  }
-}
-
 export type Coords2d = [number, number]
-
-export function isLiteralArrayOrStatic(
-  val: Expr | [Expr, Expr] | [Expr, Expr, Expr] | undefined
-): boolean {
-  if (!val) return false
-
-  if (isArray(val)) {
-    const a = val[0]
-    const b = val[1]
-    return isLiteralArrayOrStatic(a) && isLiteralArrayOrStatic(b)
-  }
-  return (
-    val.type === 'Literal' ||
-    (val.type === 'UnaryExpression' && val.argument.type === 'Literal')
-  )
-}
-
-export function isNotLiteralArrayOrStatic(
-  val: Expr | [Expr, Expr] | [Expr, Expr, Expr]
-): boolean {
-  if (isArray(val)) {
-    const a = val[0]
-    const b = val[1]
-    return isNotLiteralArrayOrStatic(a) && isNotLiteralArrayOrStatic(b)
-  }
-  return (
-    (val.type !== 'Literal' && val.type !== 'UnaryExpression') ||
-    (val.type === 'UnaryExpression' && val.argument.type !== 'Literal')
-  )
-}
-
-export type PathToNodeMap = { [key: number]: PathToNode }

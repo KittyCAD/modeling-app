@@ -85,7 +85,7 @@ import {
   promiseFactory,
   uuidv4,
 } from '@src/lib/utils'
-import { withKittycadWebSocketURL } from '@src/lib/withBaseURL'
+import { engineWebSocketURL } from '@src/lib/engineConnection/endpoint'
 import type { SettingsActorType } from '@src/machines/settingsMachine'
 import { ClientErrorCode, reportClientError } from '@src/lib/clientErrors'
 
@@ -694,29 +694,18 @@ export class ConnectionManager extends EventTarget {
     kclVersion?: KclVersion,
     receiveVideo = !geometryOnly
   ) {
-    const versionQuery =
-      kclVersion === undefined
-        ? ''
-        : `&kcl_version=${encodeURIComponent(kclVersion)}`
-    if (geometryOnly) {
-      // No video either, but the engine frames camera moves such as zoom to
-      // fit for this size.
-      const resolution = validateStreamDimensions(this.streamDimensions)
-        ? ''
-        : `&video_res_width=${this.streamDimensions.width}&video_res_height=${this.streamDimensions.height}`
-      return withKittycadWebSocketURL(
-        `?geometry_only=true&webrtc=false${resolution}${versionQuery}`
-      )
-    }
-    let additionalSettings = `&post_effect=${this.settings.viewportRendering}`
-    additionalSettings +=
-      '&show_grid=' + (this.settings.showScaleGrid ? 'true' : 'false')
-    if (!receiveVideo) additionalSettings += '&webrtc=false'
-    additionalSettings += versionQuery
-    const url = withKittycadWebSocketURL(
-      `?video_res_width=${this.streamDimensions.width}&video_res_height=${this.streamDimensions.height}${additionalSettings}`
-    )
-    return url
+    // Geometry-only sessions still use the viewport dimensions to frame camera moves.
+    const includeSize =
+      !geometryOnly || !validateStreamDimensions(this.streamDimensions)
+    return engineWebSocketURL({
+      geometry_only: geometryOnly ? true : undefined,
+      webrtc: geometryOnly || !receiveVideo ? false : undefined,
+      video_res_width: includeSize ? this.streamDimensions.width : undefined,
+      video_res_height: includeSize ? this.streamDimensions.height : undefined,
+      post_effect: geometryOnly ? undefined : this.settings.viewportRendering,
+      show_grid: geometryOnly ? undefined : this.settings.showScaleGrid,
+      kcl_version: kclVersion,
+    })
   }
 
   setViewportRendering(mode: PostEffectType) {
@@ -1510,6 +1499,18 @@ export class ConnectionManager extends EventTarget {
   addCommandLog(message: CommandLog) {
     this.commandLogs = [...this.commandLogs.slice(-500), message]
     for (const listener of this.commandLogListeners) listener()
+  }
+
+  /** A scene handoff waits for both modeling and viewport commands. */
+  async drainPendingCommands() {
+    await Promise.allSettled(
+      Object.values(this.pendingCommands).map(({ promise }) => promise)
+    )
+  }
+
+  clearSceneHistory() {
+    this.clearCommandLogs()
+    this.responseMap = {}
   }
 
   clearCommandLogs() {
