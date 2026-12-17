@@ -17,9 +17,11 @@ import type { ZookeeperProjectDrawer } from '@src/lib/zookeeper/components/Zooke
 import {
   ZOOKEEPER_PROJECT_DRAWER,
   zookeeperQuickPromptService,
+  projectConnectionsService,
 } from '@src/lib/zookeeper/registry/contract'
 import type {
   ZookeeperSessionController,
+  ZookeeperSessionControllerDependencies,
   LegacyZookeeperSessionControllerDependencies,
 } from '@src/lib/zookeeper/registry/controller'
 import {
@@ -288,6 +290,103 @@ it.each([
     }
   }
 )
+
+it('keeps Home prompts running independently and reconnects the original project on return', async () => {
+  const registry = new Registry()
+  const router = createRouterRegistryService()
+  let navigation = 0
+  router.setNavigate(async (to: To | number, options?: NavigateOptions) => {
+    router.setLocation({
+      ...router.getLocation(),
+      pathname: String(to),
+      key: String(++navigation),
+      state: options?.state,
+    })
+  })
+  try {
+    await registry.configure([
+      zookeeperRuntimeRegistryItem,
+      provide(routerService, router),
+    ])
+    const prompts = registry.required(zookeeperQuickPromptService)
+    const sessions = registry.required(projectConnectionsService)
+    function runningController(path: string) {
+      const hasPendingWork = signal(false)
+      const { controller, dispose } = createController(path)
+      return {
+        ...controller,
+        dispose,
+        hasPendingWork,
+        sendOrQueue: vi.fn(() => {
+          hasPendingWork.value = true
+        }),
+      }
+    }
+    const firstController = runningController('/A')
+    const secondController = runningController('/B')
+    const start = vi.fn((deps: ZookeeperSessionControllerDependencies) =>
+      deps.projectReference.path === '/A' ? firstController : secondController
+    )
+    async function open(path: string, prompt?: string) {
+      if (prompt)
+        await prompts.openWithPrompt(path, prompt, { type: 'local', path })
+      const lifetime = new AbortController()
+      const opening = { path }
+      const deps = {
+        projectReference: { path },
+        projectHost: { identity: () => opening },
+        session: {},
+      } as Extract<
+        ZookeeperSessionControllerDependencies,
+        { projectHost: unknown }
+      >
+      const controller = await sessions.connect(deps, start, lifetime.signal)
+      if (!controller) throw new Error('Missing project conversation')
+      const detach = prompts.attach(controller)
+      return {
+        controller,
+        opening,
+        leave() {
+          detach()
+          lifetime.abort()
+        },
+      }
+    }
+    const a = await open('/A', 'Sketch a bracket')
+    const first = start.mock.calls[0][0]
+    if (!('projectHost' in first)) throw new Error('Expected shell host')
+    a.leave()
+    expect(first.projectHost.identity()).toBeUndefined()
+    const b = await open('/B', 'Make a hinge')
+    b.leave()
+    const returned = await open('/A')
+    expect(start).toHaveBeenCalledTimes(2)
+    expect(returned.controller).toBe(a.controller)
+    expect(first.projectHost.identity()).toBe(returned.opening)
+    expect(firstController.sendOrQueue).toHaveBeenCalledExactlyOnceWith(
+      'Sketch a bracket',
+      undefined,
+      []
+    )
+    expect(secondController.sendOrQueue).toHaveBeenCalledExactlyOnceWith(
+      'Make a hinge',
+      undefined,
+      []
+    )
+    expect(firstController.dispose).not.toHaveBeenCalled()
+    expect(secondController.dispose).not.toHaveBeenCalled()
+    secondController.hasPendingWork.value = false
+    await vi.waitFor(() =>
+      expect(secondController.dispose).toHaveBeenCalledOnce()
+    )
+    expect(sessions.forPath('/B')).toBeUndefined()
+    expect(sessions.forPath('/A')).toBe(a.controller)
+    await registry.dispose()
+    expect(firstController.dispose).toHaveBeenCalledOnce()
+  } finally {
+    await registry.dispose()
+  }
+})
 
 it('keeps the latest drawer preview until that project is rendered', async () => {
   const { services, currentProject, projectFixture } = createServices()
