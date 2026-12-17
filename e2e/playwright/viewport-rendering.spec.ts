@@ -235,8 +235,9 @@ hide(profile)
       window.app.settings.actor.getSnapshot().matches('idle')
     )
     await expect.poll(geometryOnly).toBe(false)
-    await scene.settled()
+    // The open Settings dialog hides the sketch toolbar from accessibility queries.
     await page.getByTestId('settings-close-button').click()
+    await scene.settled()
 
     modes.length = 0
     await page.reload()
