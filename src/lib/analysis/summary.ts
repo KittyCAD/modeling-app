@@ -1,11 +1,15 @@
 import { renderSafeMarkdown } from '@src/lib/markdown'
 
+export function reportContent(text: string) {
+  const template = document.createElement('template')
+  template.innerHTML = renderSafeMarkdown(text, { allowImages: false })
+  return template.content
+}
+
 // Read the same headings and cells as the full report. Never infer a safety
 // decision from the solver status, convert units, or evaluate Markdown links.
 export function reportSummary(text: string) {
-  const template = document.createElement('template')
-  template.innerHTML = renderSafeMarkdown(text, { allowImages: false })
-  const content = template.content
+  const content = reportContent(text)
   const heading = content.querySelector('h1')?.textContent?.trim() ?? ''
   const [title, ...load] = heading.split(': ')
   const sections = Array.from(content.querySelectorAll('h2, h3'))

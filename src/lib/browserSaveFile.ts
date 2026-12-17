@@ -49,7 +49,7 @@ const errorName = (err: unknown) => {
   return ''
 }
 
-const saveWithDownloadLink = (
+export const saveWithDownloadLink = (
   blob: Blob,
   suggestedName: string,
   toastId: string
