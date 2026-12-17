@@ -1,7 +1,16 @@
-import { contribute } from 'plankton'
-import { workspaceDefinitionsFacet } from '@src/lib/workspaces/registry/contract'
-import { modeling, area, withFiles } from '@src/lib/workspaces/presets'
+import { editorsService } from '@src/lib/editors/registry/contract'
+import { editorSaveService } from '@src/lib/save/registry/contract'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
+import { area, modeling, withFiles } from '@src/lib/workspaces/presets'
+import {
+  workspaceDefinitionsFacet,
+  workspaceTabsService,
+} from '@src/lib/workspaces/registry/contract'
+import { createTabActions } from '@src/lib/workspaces/tabActions'
+import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import { routerService } from '@src/registry/contracts/router'
+import { observeService } from '@src/registry/inputs'
+import { contribute, factory, provide } from 'plankton'
 export const presets: readonly WorkspaceCandidate[] = [
   {
     workspace: {
@@ -38,6 +47,30 @@ export const presets: readonly WorkspaceCandidate[] = [
   },
 ]
 
-export default presets.map((candidate) =>
-  contribute(workspaceDefinitionsFacet, () => candidate)
-)
+const tabLifetime = factory({
+  dependencies: {
+    router: observeService(routerService),
+    editors: observeService(editorsService),
+    save: observeService(editorSaveService),
+  },
+  create: ({ router, editors, save }) => {
+    const store = createWorkspaceTabs()
+    const actions = createTabActions(
+      store,
+      () => router.current.value,
+      () => editors.current.value,
+      () => save.current.value
+    )
+    const tabs = Object.assign(store, actions)
+    return {
+      items: [provide(workspaceTabsService, tabs)],
+      dispose: tabs.dispose,
+    }
+  },
+})
+export default [
+  ...presets.map((candidate) =>
+    contribute(workspaceDefinitionsFacet, () => candidate)
+  ),
+  tabLifetime,
+]

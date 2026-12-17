@@ -1,13 +1,15 @@
-import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
-import { Facet } from 'plankton'
 import type { CustomIconName } from '@src/components/CustomIcon'
-import type { ComponentType } from 'react'
 import type {
   EditorAreaContribution,
   EditorAreaGroup,
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
+import type { createTabActions } from '@src/lib/workspaces/tabActions'
+import type { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
+import { Facet, service } from 'plankton'
+import type { ComponentType } from 'react'
 export type ProjectAreaProps = {
   opening: OpenProjectSession
   active?: EditorAreaGroup
@@ -48,3 +50,7 @@ export const workspaceDefinitionsFacet = new Facet<
   WorkspaceCandidate | readonly WorkspaceCandidate[],
   readonly WorkspaceCandidate[]
 >('workspaces.definitions', (values) => values.flat())
+
+export const workspaceTabsService = service<
+  ReturnType<typeof createWorkspaceTabs> & ReturnType<typeof createTabActions>
+>('workspaces.tabs')
