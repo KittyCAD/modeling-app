@@ -193,7 +193,6 @@
 }
 .measurement,
 .material,
-.handoff,
 .dimension {
   @apply flex items-center justify-between gap-2 min-w-0 text-xs;
 }
@@ -222,27 +221,65 @@
 .material select {
   @apply text-xs py-1;
 }
-.reset,
-button.link {
-  @apply bg-transparent p-0 border-0 m-0 text-xs hover:text-primary;
-}
 .reset {
-  @apply text-2;
+  @apply bg-transparent p-0 border-0 m-0 text-xs hover:text-primary text-2;
 }
-.takeaway {
-  @apply flex flex-col gap-3 pt-3 border-t b-4;
+.actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  @apply gap-2;
 }
-.handoff {
-  @apply rounded-md bg-2/60 p-3 gap-3;
+.actions section {
+  @apply min-w-0 flex flex-col gap-1.5 px-3 py-2 rounded-lg border b-4 bg-2/50;
 }
-.handoff p {
-  @apply my-1 text-2 leading-snug max-w-prose;
+.actions h3 {
+  @apply flex items-center gap-1.5 m-0 text-sm font-semibold;
 }
-.handoff .primary {
-  @apply shrink-0 text-center;
+.actions h3 svg {
+  @apply w-4 h-4 shrink-0 text-primary;
 }
-.takeaway .code {
+.actions button,
+.actions a[download] {
+  @apply inline-flex justify-center items-center text-xs font-medium text-default bg-3 hover:bg-4 rounded border-0 m-0 px-2 py-1 no-underline;
+}
+.actions button[aria-pressed="true"] {
+  @apply bg-primary/15 ring-1 ring-inset ring-primary/60;
+}
+.actions .row {
+  @apply gap-1.5;
+}
+.design[hidden] {
+  display: none;
+}
+.detail {
+  @apply flex min-w-0 flex-1 flex-col gap-2.5;
+}
+.detail .code {
   min-height: 11rem;
+}
+.guides {
+  @apply flex flex-wrap items-center gap-x-3 gap-y-1 text-xs border-t b-4 pt-2;
+}
+@container playground (width < 31rem) {
+  .actions section {
+    @apply px-2 py-1.5;
+  }
+  .actions h3 {
+    @apply text-xs;
+  }
+  .actions h3 svg {
+    display: none;
+  }
+}
+@container playground (width < 20rem) {
+  .actions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+@container playground (min-width: 70rem) {
+  .actions {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
 }
 @container playground (width < 31rem) {
   .design {
@@ -250,9 +287,6 @@ button.link {
   }
   .scene {
     min-height: 16rem;
-  }
-  .handoff {
-    @apply flex-wrap;
   }
 }
 @container playground (min-width: 55rem) {

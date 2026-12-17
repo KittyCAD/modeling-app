@@ -1,3 +1,4 @@
+import { CustomIcon } from '@src/components/CustomIcon'
 import { useMemo, useState, useRef, useLayoutEffect } from 'react'
 import {
   type Flange,
@@ -20,32 +21,15 @@ import { Code, External } from '@src/lib/apiAccount/Examples'
 import type { Language } from '@src/lib/apiAccount/exampleCode'
 import styles from './Playground.module.css'
 
-const destinations = ['Web app', 'AI assistant', 'SDK'] as const
+type Detail = 'MCP' | Language
 const docs = 'https://zoo.dev/docs/developer-tools/'
 
-function Sdk({ part }: { part: Flange }) {
-  const [language, setLanguage] = useState<Language>('Python')
+function Sdk({ part, language }: { part: Flange; language: Language }) {
   const python = language === 'Python'
   const example = sdkExample(part, language)
   return (
     <>
       <div className={styles.row}>
-        <button
-          className={styles.tab}
-          type="button"
-          aria-pressed={python}
-          onClick={() => setLanguage('Python')}
-        >
-          Python
-        </button>
-        <button
-          className={styles.tab}
-          type="button"
-          aria-pressed={!python}
-          onClick={() => setLanguage('TypeScript')}
-        >
-          TypeScript
-        </button>
         <code>
           {python ? 'pip install kittycad' : 'npm install @kittycad/lib'}
         </code>
@@ -73,74 +57,93 @@ function Sdk({ part }: { part: Flange }) {
   )
 }
 
-function Takeaway({ part }: { part: Flange }) {
-  const [destination, setDestination] =
-    useState<(typeof destinations)[number]>('Web app')
+function exportStl(part: Flange) {
+  const url = URL.createObjectURL(new Blob([stl(part)], { type: 'model/stl' }))
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = 'flange.stl'
+  anchor.click()
+  setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
+
+function DesignActions({
+  part,
+  detail,
+  select,
+}: {
+  part: Flange
+  detail?: Detail
+  select: (detail: Detail) => void
+}) {
   const page = useMemo(
     () => new Blob([configurator(part)], { type: 'text/html;charset=utf-8' }),
     [part]
   )
-  const prompt = assistantPrompt(part)
-  const panel = useRef<HTMLDivElement>(null)
-  const previous = useRef(destination)
-  useLayoutEffect(() => {
-    if (previous.current !== destination) {
-      panel.current?.scrollIntoView({ block: 'nearest' })
-      previous.current = destination
-    }
-  }, [destination])
+  const profile = useMemo(
+    () => new Blob([drawing(part)], { type: 'application/dxf' }),
+    [part]
+  )
+
   return (
-    <div ref={panel} className={styles.takeaway}>
-      <div className={styles.row} role="group" aria-label="Use this design">
-        <strong className="mr-auto text-sm">Use this design</strong>
-        {destinations.map((item) => (
+    <div className={styles.actions} role="group" aria-label="Use this design">
+      <section>
+        <h3>
+          <CustomIcon name="layout" aria-hidden />
+          Share a web app
+        </h3>
+        <div className={styles.row}>
+          <Download blob={page} name="flange.html" label="Download web app" />
+          <External href={docs + 'components/web-view'}>
+            3D embed guide
+          </External>
+        </div>
+      </section>
+      <section>
+        <h3>
+          <CustomIcon name="sparkles" aria-hidden />
+          AI assistant · Zoo MCP
+        </h3>
+        <div className={styles.row}>
           <button
             type="button"
-            className={styles.tab}
-            key={item}
-            aria-pressed={item === destination}
-            onClick={() => {
-              setDestination(item)
-            }}
+            aria-pressed={detail === 'MCP'}
+            onClick={() => select('MCP')}
           >
-            {item}
+            Codex or Claude prompt
           </button>
-        ))}
-      </div>
-      {destination === 'Web app' ? (
-        <div className={styles.handoff}>
-          <div>
-            <strong>Share an interactive drawing</strong>
-            <p>
-              Anyone can adjust this plate and export a DXF offline. All they
-              need is a browser.
-            </p>
-            <External href={docs + 'components/web-view'}>
-              Explore 3D embeds
-            </External>
-          </div>
-          <Download
-            blob={page}
-            name="flange.html"
-            label="Download web app"
-            primary
-          />
+          <External href={docs + 'mcp'}>Set up MCP</External>
         </div>
-      ) : destination === 'AI assistant' ? (
-        <>
-          <div className={styles.row}>
-            <strong>Rebuild this plate in editable KCL</strong>
-            <External href={docs + 'mcp'}>Set up Zoo MCP</External>
-          </div>
-          <p className="m-0 text-xs text-2">
-            Copy this prompt into Codex or Claude with Zoo MCP connected. It
-            follows the dimensions above.
-          </p>
-          <Code language="MCP prompt" text={prompt} key={prompt} />
-        </>
-      ) : (
-        <Sdk part={part} />
-      )}
+      </section>
+      <section>
+        <h3>
+          <CustomIcon name="code" aria-hidden />
+          Automate with an SDK
+        </h3>
+        <div className={styles.row}>
+          {(['Python', 'TypeScript'] as const).map((language) => (
+            <button
+              type="button"
+              key={language}
+              aria-pressed={detail === language}
+              onClick={() => select(language)}
+            >
+              {language}
+            </button>
+          ))}
+        </div>
+      </section>
+      <section>
+        <h3>
+          <CustomIcon name="exportModel" aria-hidden />
+          Export CAD files
+        </h3>
+        <div className={styles.row}>
+          <Download blob={profile} name="flange.dxf" label="Download DXF" />
+          <button type="button" onClick={() => exportStl(part)}>
+            Download STL
+          </button>
+        </div>
+      </section>
     </div>
   )
 }
@@ -161,13 +164,48 @@ export function Configurator({
     }),
     [part]
   )
-  const profile = useMemo(
-    () => new Blob([drawing(part)], { type: 'application/dxf' }),
-    [part]
-  )
+  const [detail, setDetail] = useState<Detail>()
+  const panel = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (detail) panel.current?.scrollIntoView({ block: 'nearest' })
+  }, [detail])
   return (
     <>
-      <div className={styles.design}>
+      <DesignActions
+        part={part}
+        detail={detail}
+        select={(next) => setDetail(detail === next ? undefined : next)}
+      />
+      {detail && (
+        <div ref={panel} className={styles.detail}>
+          <div className={styles.row}>
+            <strong className="text-sm mr-auto">
+              {detail === 'MCP'
+                ? 'Create editable KCL with Zoo MCP'
+                : detail + ' · Check the mass of this plate'}
+            </strong>
+            <button
+              type="button"
+              className={styles.control}
+              onClick={() => setDetail(undefined)}
+            >
+              Back to design
+            </button>
+          </div>
+          {detail === 'MCP' ? (
+            <>
+              <p className="m-0 text-xs text-2">
+                Copy this prompt into Codex or Claude with Zoo MCP connected. It
+                includes your current dimensions and material.
+              </p>
+              <Code language="MCP prompt" text={assistantPrompt(part)} />
+            </>
+          ) : (
+            <Sdk part={part} language={detail} />
+          )}
+        </div>
+      )}
+      <div className={styles.design} hidden={!!detail}>
         <div className={styles.scene}>
           <div className={styles.preview}>
             <SampleViewer
@@ -233,29 +271,12 @@ export function Configurator({
           </span>
         </div>
       </div>
-      <div className={styles.row}>
-        <span className="mr-auto text-2">
-          {part.holes} × Ø{drill} on a Ø{pitch} mm bolt circle
+      {!detail && (
+        <span className="text-xs text-2">
+          {part.holes} × Ø{drill} on a Ø{pitch} mm bolt circle · The web app
+          includes an offline drawing and DXF export.
         </span>
-        <Download blob={profile} name="flange.dxf" label="Download DXF" />
-        <button
-          type="button"
-          className={styles.link}
-          onClick={() => {
-            const url = URL.createObjectURL(
-              new Blob([stl(part)], { type: 'model/stl' })
-            )
-            const anchor = document.createElement('a')
-            anchor.href = url
-            anchor.download = 'flange.stl'
-            anchor.click()
-            setTimeout(() => URL.revokeObjectURL(url), 1000)
-          }}
-        >
-          Download STL
-        </button>
-      </div>
-      <Takeaway part={part} />
+      )}
     </>
   )
 }
