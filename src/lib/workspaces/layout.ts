@@ -249,6 +249,9 @@ export function validLayout(root: Layout, scope: Scope): boolean {
   }
   return visit(root)
 }
+export function arrangementKey(workspace: Workspace, namespace?: string) {
+  return namespace ? JSON.stringify([namespace, workspace.id]) : workspace.id
+}
 export type Arrangement = ReturnType<typeof createArrangement>
 export function createArrangement(
   workspace: Workspace,
@@ -257,9 +260,7 @@ export function createArrangement(
   areas?: Bindings | (() => Bindings),
   namespace?: string
 ) {
-  const key =
-    'zds.workspace.' +
-    (namespace ? JSON.stringify([namespace, workspace.id]) : workspace.id)
+  const key = 'zds.workspace.' + arrangementKey(workspace, namespace)
   let removedComposer = false
   const manualCollapses = new Set<string>()
   let layout = structuredClone(workspace.layout)

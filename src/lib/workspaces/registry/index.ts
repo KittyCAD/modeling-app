@@ -30,9 +30,9 @@ import {
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import {
   homeComposer,
+  homePreview,
   modeling,
   area,
-  recentChats,
   withFiles,
 } from '@src/lib/workspaces/presets'
 import { lazy, createElement, Suspense, useContext } from 'react'
@@ -57,26 +57,7 @@ const Tabs = lazy(async () => ({
 
 export const presets: WorkspaceCandidate[] = [
   { workspace: homeComposer },
-  {
-    priority: -1,
-    workspace: {
-      id: 'home.preview',
-      label: 'Home',
-      defaultScope: 'file',
-      defaultVersion: 1,
-      layout: {
-        kind: 'split',
-        id: 'home-preview',
-        direction: 'horizontal',
-        sizes: [20, 35, 45],
-        children: [
-          recentChats,
-          area('ttc', 'project'),
-          area('modeling-scene', 'file', 'kcl.modeling'),
-        ],
-      },
-    },
-  },
+  { priority: -1, workspace: homePreview },
   {
     workspace: {
       statusBar,

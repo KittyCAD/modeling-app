@@ -35,17 +35,20 @@ export function useRecentChatNavigation() {
   }
   async function openProject(
     project: ChatProject,
-    conversationId?: string,
-    asHome = home
+    {
+      conversationId,
+      newProject,
+    }: { conversationId?: string; newProject?: boolean }
   ) {
     if (!tabs || !router || !sessions) return false
-    const { href, state } = chatDestination(tabs, project, asHome)
+    const { href, state } = chatDestination(tabs, project, home)
     sessions.select(project, conversationId)
     const request = sessions.selection.peek()
-    await router.navigate(href, { state })
+    await router.navigate(href, {
+      state: newProject ? { ...state, newHomeProject: true } : state,
+    })
     if (sessions.selection.peek() !== request) return false
     reveal('ttc')
-    if (asHome) reveal('kcl.modeling')
     return true
   }
   async function navigate(project?: HomeProjectEntry, conversationId?: string) {
@@ -70,7 +73,7 @@ export function useRecentChatNavigation() {
         ? { kind: 'cloud' as const, id: project.remoteProjectId }
         : undefined
     if (!ref) return false
-    return openProject(ref, conversationId)
+    return openProject(ref, { conversationId })
   }
   function open(project?: HomeProjectEntry, conversationId?: string) {
     return navigate(project, conversationId).catch((error) => {
@@ -91,5 +94,11 @@ export function useRecentChatNavigation() {
     )
     reveal('ttc')
   }
-  return { open, newChat, openProject, activeKey: sessions?.activeKey.value }
+  return {
+    open,
+    newChat,
+    openNewProject: (project: ChatProject) =>
+      openProject(project, { newProject: true }),
+    activeKey: sessions?.activeKey.value,
+  }
 }

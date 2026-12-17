@@ -24,6 +24,25 @@ export const homeComposer: Workspace = {
     children: [recentChats, area('home.composer', 'global')],
   },
 }
+function projectHome(preview: boolean): Workspace {
+  const children = [recentChats, area('ttc', 'project')]
+  if (preview) children.push(area('modeling-scene', 'file', 'kcl.modeling'))
+  return {
+    id: 'home.preview',
+    label: 'Home',
+    defaultScope: 'file',
+    defaultVersion: 1,
+    layout: {
+      kind: 'split',
+      id: 'home-preview',
+      direction: 'horizontal',
+      sizes: preview ? [20, 35, 45] : [22, 78],
+      children,
+    },
+  }
+}
+export const newProjectHome = projectHome(false)
+export const homePreview = projectHome(true)
 const files = area('files', 'project')
 export function withFiles(main: Layout): Layout {
   return {
