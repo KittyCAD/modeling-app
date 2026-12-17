@@ -375,11 +375,20 @@ export const kclEditorsExtension = factory({
           }
         })
       )
+      let postEffect = preferences.appearance.peek().viewportRendering
       onDispose(
         effect(() => {
           const renderer = choosePresentation()
+          const nextEffect = preferences.appearance.value.viewportRendering
           untracked(() => {
-            if (presentation.peek() === renderer) return
+            // Stream post-effects are negotiated at connection time. Replace the
+            // scene deliberately instead of recovering from a closed data channel.
+            if (
+              presentation.peek() === renderer &&
+              (renderer === 'local' || postEffect === nextEffect)
+            )
+              return
+            postEffect = nextEffect
             // Publish the renderer and replace the attempt before native execution
             // observes the new revision. All views still lease the same executor.
             batch(() => {
