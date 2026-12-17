@@ -3,6 +3,7 @@ import { markProjectThumbnailWritten } from '@src/lib/projectThumbnailRevision'
 import { readTextFile } from '@src/lib/fileSystem/readTextFile'
 import { writeFileWithParents } from '@src/lib/fileSystem/writeFile'
 import type { UserResponse } from '@kittycad/lib'
+import { users } from '@kittycad/lib'
 import type { Configuration } from '@rust/kcl-lib/bindings/Configuration'
 import type { ProjectConfiguration } from '@rust/kcl-lib/bindings/ProjectConfiguration'
 import type { JsonValue } from '@rust/kcl-lib/bindings/serde_json/JsonValue'
@@ -47,7 +48,7 @@ import {
 } from '@src/lib/gitignore'
 import { isDesktop } from '@src/lib/isDesktop'
 import { isPlaywright } from '@src/lib/isPlaywright'
-import { fetchUserProfile } from '@src/lib/auth/userProfile'
+import { createKCClient, kcCall } from '@src/lib/kcClient'
 import { getRelativePathIfContained } from '@src/lib/paths'
 import type { FileEntry, FileMetadata, Project } from '@src/lib/project'
 import {
@@ -1393,7 +1394,8 @@ export const setState = async (state: Project | undefined): Promise<void> => {
 }
 
 export const getUser = async (token: string): Promise<UserResponse> => {
-  const res = await fetchUserProfile(token)
+  const client = createKCClient(token)
+  const res = await kcCall(() => users.get_user_self({ client }))
   if (res instanceof Error) {
     return Promise.reject(res)
   }
