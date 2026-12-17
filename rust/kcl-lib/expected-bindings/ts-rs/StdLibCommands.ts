@@ -8616,7 +8616,7 @@ export default {
     "moduleName": "sketch",
     "returnType": "number(Length)",
     "addedIn": null,
-    "summary": "Compute the length of the provided line segment.",
+    "summary": "Compute the length of the provided segment.",
     "deprecated": false,
     "deprecatedSince": null,
     "experimental": false,
@@ -8625,7 +8625,7 @@ export default {
       {
         "name": "tag",
         "ty": "TaggedEdge",
-        "docs": "The line segment being queried by its tag.",
+        "docs": "The segment being queried by its tag.",
         "required": true,
         "special": true,
         "experimental": false,
