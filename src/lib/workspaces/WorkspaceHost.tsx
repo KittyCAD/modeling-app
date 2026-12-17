@@ -66,6 +66,7 @@ import {
 import { routerService } from '@src/registry/contracts/router'
 import {
   createArrangement,
+  areaVisibility,
   leaves,
   updateLayout,
   type LayoutLeaf,
@@ -626,20 +627,6 @@ function ExpandedSplit({ node, host }: { node: Split; host: TreeHost }) {
       })}
     </PanelGroup>
   )
-}
-
-// Resolve automatic visibility without writing history or overriding a user's toggle.
-function areaVisibility(root: Layout, areas: readonly AreaContribution[]) {
-  let layout = root
-  for (const item of leaves(root)) {
-    if (!item.autoCollapse) continue
-    const area = areas.find((a) => a.id === item.areaId)
-    if (area?.scope !== 'global' || !area.empty) continue
-    const collapsed = area.empty.value
-    if (collapsed !== item.collapsed)
-      layout = updateLayout(layout, item.id, () => ({ ...item, collapsed }))
-  }
-  return layout
 }
 
 export function WorkspaceHost({

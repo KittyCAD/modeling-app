@@ -1,3 +1,4 @@
+import type { AreaAutomation } from '@src/lib/workspaces/areaAutomation'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { CustomIconName } from '@src/components/CustomIcon'
 import type { createTabActions } from '@src/lib/workspaces/tabActions'
@@ -31,6 +32,7 @@ export type AreaContribution =
   | EditorAreaContribution
   | {
       scope: 'project'
+      zookeeper?: AreaAutomation
       id: string
       label: string
       icon: CustomIconName
@@ -38,6 +40,7 @@ export type AreaContribution =
     }
   | {
       scope: 'global'
+      zookeeper?: AreaAutomation
       id: string
       label: string
       icon: CustomIconName

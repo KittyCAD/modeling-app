@@ -1,3 +1,4 @@
+import { visiblePrompt } from '@src/lib/zookeeper/applicationContext'
 import {
   parseCloudProjectToolChange,
   type CloudProjectToolChange,
@@ -1035,7 +1036,10 @@ export function appendReplayMessages(
     if ('type' in responseReplay && responseReplay.type === 'user') {
       if (isMlCopilotUserRequest(responseReplay)) {
         exchanges.push({
-          request: responseReplay,
+          request: {
+            ...responseReplay,
+            content: visiblePrompt(responseReplay.content),
+          },
           responses: [],
           deltasAggregated: '',
         })
@@ -1103,7 +1107,12 @@ function appendReceivedUser(
     return exchanges
   return [
     ...exchanges,
-    { request, responses: [], deltasAggregated: '', startedAt: new Date() },
+    {
+      request: { ...request, content: visiblePrompt(request.content) },
+      responses: [],
+      deltasAggregated: '',
+      startedAt: new Date(),
+    },
   ]
 }
 
@@ -2297,6 +2306,20 @@ export const zookeeperManagerMachine = setup({
       }
 
       let wireRequest: MlCopilotClientMessageWithDiscoveredMode = request
+      if (
+        !event.migration &&
+        context.clientCommands?.preparePrompt &&
+        request.correlation_id
+      ) {
+        const content = await context.clientCommands.preparePrompt(
+          request.content,
+          request.correlation_id,
+          context.conversationId ?? ''
+        )
+        if (args.signal.aborted)
+          return Promise.reject(new Error('Prompt cancelled'))
+        wireRequest = { ...request, content }
+      }
       if (event.migration) {
         if (!requestData.activeFile) {
           return Promise.reject(

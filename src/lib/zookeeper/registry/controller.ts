@@ -1,3 +1,6 @@
+import { getApplicationInstructions } from '@src/lib/zookeeper/applicationInstructions'
+import { withApplicationContext } from '@src/lib/zookeeper/applicationContext'
+import type { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
 import type { KclMigrationRequest } from '@kittycad/lib'
 import {
   computed,
@@ -119,6 +122,7 @@ export type ZookeeperSessionControllerDependencies =
       background?: never
       /** Omit to resume the latest chat, use null for a new chat. */
       initialConversationId?: string | null
+      activity?: ReturnType<typeof createApplicationActivity>
       clientCommands?: ClientCommandTransport
       projectHost: ProjectHost
       session: Pick<ProjectSessionService, 'refreshProject'>
@@ -171,6 +175,7 @@ interface QuickPromptPreview {
 }
 
 export interface ZookeeperSessionController {
+  readonly activity?: ReturnType<typeof createApplicationActivity>
   readonly actor: ZookeeperManagerActor
   readonly conversationIds: ReadonlySignal<readonly string[]>
   readonly currentConversationId: ReadonlySignal<string | undefined>
@@ -358,6 +363,10 @@ class SessionController implements ZookeeperSessionController {
   private legacyHistory?: ZookeeperEditPatchHistory
   private legacyFileRequestProcessor: ZookeeperFileRequestProcessor
 
+  get activity() {
+    return 'projectHost' in this.deps ? this.deps.activity : undefined
+  }
+
   constructor(private readonly deps: ZookeeperSessionControllerDependencies) {
     this.editor =
       'projectHost' in deps
@@ -385,11 +394,19 @@ class SessionController implements ZookeeperSessionController {
       'projectHost' in deps
         ? deps.clientCommands
         : deps.libraryProjects
-          ? createProjectReferenceCommands({
-              entries: deps.libraryProjects,
-              fileOperations: deps.fileOperations,
-              getApiToken: () => this.apiToken,
-            })
+          ? {
+              ...createProjectReferenceCommands({
+                entries: deps.libraryProjects,
+                fileOperations: deps.fileOperations,
+                getApiToken: () => this.apiToken,
+              }),
+              async preparePrompt(prompt: string) {
+                const { mode, instructions } = await getApplicationInstructions(
+                  deps.fileOperations
+                )
+                return withApplicationContext(prompt, { mode, instructions })
+              },
+            }
           : undefined
     this.actor = createZookeeperManagerActor(
       deps.apiToken,

@@ -1,3 +1,4 @@
+import { workspaceAreas } from '@src/lib/workspaces/matching'
 import { projectKey } from '@src/lib/workspaces/projectDefinitions'
 import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 import { modeling, area, withFiles } from '@src/lib/workspaces/presets'
@@ -173,13 +174,7 @@ export function ProjectLayout({
       <WorkspaceHost
         key={workspace?.id}
         layout={layout}
-        areas={
-          workspace?.id === 'home.preview'
-            ? areas.filter((area) =>
-                ['ttc', 'zookeeper.recent', 'kcl.modeling'].includes(area.id)
-              )
-            : areas
-        }
+        areas={workspaceAreas(areas, workspace?.id)}
         context={{
           scope: active ? 'file' : 'project',
           opening,

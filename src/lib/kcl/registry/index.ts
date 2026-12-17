@@ -447,6 +447,40 @@ export const kclEditorsExtension = factory({
       return context
     })({
       id: 'kcl.modeling',
+      zookeeper: {
+        placement: 'right',
+        state(group) {
+          const view = group && contexts.peek().get(group)
+          if (!view) return
+          return {
+            interaction: view.interactions.active.peek()?.id,
+            preview: view.preview?.peek(),
+            selected: view.selection.items.peek().length,
+            measuring: view.measurement.isOpen.peek(),
+            analyzing: view.physicalAnalysis.isOpen.peek(),
+          }
+        },
+        actions: [
+          {
+            id: 'measure',
+            label: 'Opened Measure',
+            description: 'Show the measurement tool for the current geometry.',
+            run(group) {
+              const view = group && contexts.peek().get(group)
+              const scene = view?.session.resource.peek()
+              if (
+                !scene ||
+                !view ||
+                scene.runtime.executing.peek() ||
+                view.interactions.active.peek()?.id !== 'kcl.modeling' ||
+                !scene.selection.model.peek()
+              )
+                return new Error('Wait for the model to finish loading.')
+              view.measurement.open()
+            },
+          },
+        ],
+      },
       independentSurface: true,
       focusPriority: 100,
       label: 'Modeling',

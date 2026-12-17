@@ -1,4 +1,5 @@
 import { workspaceTabsService } from '@src/lib/workspaces/registry/contract'
+import { ZookeeperSettings } from '@src/lib/zookeeper/components/ZookeeperSettings'
 import { WorkspaceSettings } from '@src/lib/workspaces/WorkspaceSettings'
 import { ActionButton } from '@src/components/ActionButton'
 import type { Feature } from '@kittycad/lib'
@@ -164,6 +165,9 @@ export const AllSettingsFields = forwardRef(
                   )}
               </Fragment>
             ))}
+          {searchParamTab === 'user' && (
+            <ZookeeperSettings files={app.fileOperations} />
+          )}
           <h2 id="settings-resets" className="text-2xl mt-6 font-bold">
             Resets
           </h2>
