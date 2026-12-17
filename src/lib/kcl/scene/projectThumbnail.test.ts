@@ -2,6 +2,7 @@ import { posix } from 'node:path'
 import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { createTestKclScene } from '@src/lib/kcl/testFixtures'
+import type { Project } from '@src/lib/projectSession/next/types'
 import { createProjectThumbnail } from '@src/lib/screenshot'
 import { SceneExecutionEvents } from '@src/lib/kcl/scene/execution'
 import {
@@ -14,8 +15,13 @@ vi.mock('@src/lib/screenshot', () => ({ createProjectThumbnail: vi.fn() }))
 
 const root = '/bracket'
 const entrypoint = '/bracket/design.kcl'
-const project = {
-  contents: { path: root, name: 'bracket', children: [] },
+const main = { path: '/bracket/main.kcl', name: 'main.kcl', children: null }
+const project: Project = {
+  contents: {
+    path: root,
+    name: 'bracket',
+    children: [main, { path: entrypoint, name: 'design.kcl', children: null }],
+  },
   metadata: {
     title: 'Bracket',
     readWriteAccess: true,
@@ -27,16 +33,21 @@ const captureThumbnail = vi.mocked(createProjectThumbnail)
 beforeEach(() => {
   captureThumbnail.mockReset()
   vi.spyOn(fsZds, 'join').mockImplementation((...parts) => posix.join(...parts))
+  vi.spyOn(fsZds, 'extname').mockImplementation((path) => posix.extname(path))
 })
 
-function trackScene(state: ProjectThumbnailState, source = () => entrypoint) {
+function trackScene(
+  state: ProjectThumbnailState,
+  source = () => entrypoint,
+  opening = project
+) {
   const scene = createTestKclScene('streamed', {
     snapshotForThumbnail: async () => null,
   })
   let selected = { code: '', adopted: false }
   const stop = trackProjectThumbnail(
     scene,
-    () => project,
+    () => opening,
     () => ({ path: source(), ...selected }),
     testFileOperations,
     () => undefined,
@@ -64,7 +75,7 @@ function trackScene(state: ProjectThumbnailState, source = () => entrypoint) {
 }
 
 it('only publishes a successful entrypoint frame while its scene is current', () => {
-  let source = '/bracket/main.kcl'
+  let source = main.path
   const { scene, finish, stop } = trackScene({}, () => source)
   finish('part = 2')
   source = entrypoint
@@ -82,6 +93,29 @@ it('only publishes a successful entrypoint frame while its scene is current', ()
   expect(cancel).toHaveBeenCalled()
   finish('part = 3')
   expect(captureThumbnail).toHaveBeenCalledOnce()
+})
+
+it('captures a fallback KCL file and discards its pending preview when main.kcl appears', () => {
+  const part = {
+    path: '/bracket/parts/part.KCL',
+    name: 'part.KCL',
+    children: null,
+  }
+  const opening: Project = {
+    contents: {
+      ...project.contents,
+      children: [{ path: '/bracket/parts', name: 'parts', children: [part] }],
+    },
+    metadata: { ...project.metadata, defaultFile: 'missing.kcl' },
+  }
+  const { finish } = trackScene({}, () => part.path, opening)
+  finish('part = 2')
+  expect(captureThumbnail).toHaveBeenCalledOnce()
+  const [capture] = captureThumbnail.mock.calls[0]
+  expect(capture.isCurrent()).toBe(true)
+
+  opening.contents.children.push(main)
+  expect(capture.isCurrent()).toBe(false)
 })
 
 it('keeps cloud snapshot adoption from publishing a preview and accepts a later edit', () => {

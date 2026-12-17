@@ -1,14 +1,43 @@
 import fsZds from '@src/lib/fs-zds'
+import { FILE_EXT, PROJECT_ENTRYPOINT } from '@src/lib/constants'
 import { getContainedRelativePath } from '@src/lib/fileSystem/pathContainment'
 import type { FileEntry } from '@src/lib/project'
 import type { ProjectFileMutation } from '@src/lib/projectSession/next/contract'
-import type { ProjectDirectory } from '@src/lib/projectSession/next/types'
+import type {
+  Project,
+  ProjectDirectory,
+} from '@src/lib/projectSession/next/types'
 
 const paths = {
   relative: (from: string, to: string) => fsZds.relative(from, to),
   get sep() {
     return fsZds.sep
   },
+}
+
+export function listProjectFiles(entries: readonly FileEntry[]): FileEntry[] {
+  const files: FileEntry[] = []
+  const visit = (children: readonly FileEntry[]) => {
+    for (const entry of children) {
+      if (entry.children === null) files.push(entry)
+      else visit(entry.children)
+    }
+  }
+  visit(entries)
+  return files
+}
+
+export function resolveProjectEntrypoint({ contents, metadata }: Project) {
+  const files = listProjectFiles(contents.children)
+  const configured = metadata.defaultFile
+    ? fsZds.join(contents.path, metadata.defaultFile)
+    : undefined
+  const main = fsZds.join(contents.path, PROJECT_ENTRYPOINT)
+  return (
+    files.find((file) => file.path === configured) ??
+    files.find((file) => file.path === main) ??
+    files.find((file) => fsZds.extname(file.path).toLowerCase() === FILE_EXT)
+  )
 }
 
 /** Apply confirmed file membership changes while retaining unaffected entries and directory metadata. */

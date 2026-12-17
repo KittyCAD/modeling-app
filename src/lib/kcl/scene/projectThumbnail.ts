@@ -1,11 +1,11 @@
 import { isCodeTheSame } from '@src/lib/codeEditor'
-import { PROJECT_ENTRYPOINT } from '@src/lib/constants'
 import fsZds from '@src/lib/fs-zds'
 import type { KclSceneResource } from '@src/lib/kcl/scene/open'
 import {
   SceneExecutionEvents,
   type SceneExecutionDoneDetail,
 } from '@src/lib/kcl/scene/execution'
+import { resolveProjectEntrypoint } from '@src/lib/projectSession/next/fileTree'
 import type { Project } from '@src/lib/projectSession/next/types'
 import type { ProjectStorage } from '@src/lib/projectSession/storage'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
@@ -33,18 +33,19 @@ export function trackProjectThumbnail(
     cancel?.()
     if (localHost) localHost.captureThumbnail = undefined
     const detail = (event as CustomEvent<SceneExecutionDoneDetail>).detail
-    const { contents, metadata, storage: address } = project()
+    const opening = project()
+    const { contents, metadata, storage: address } = opening
     const root = contents.path
-    const path = fsZds.join(root, metadata.defaultFile || PROJECT_ENTRYPOINT)
     const selected = source()
     if (
       !detail.successful ||
       detail.hasErrors ||
       detail.isInterrupted ||
-      !metadata.readWriteAccess ||
-      selected.path !== path
+      !metadata.readWriteAccess
     )
       return
+    const path = resolveProjectEntrypoint(opening)?.path
+    if (!path || selected.path !== path) return
     const rendered = runtime.sources.peek()
     if (!rendered || fsZds.join(rendered.src) !== path) return
     const bytes = rendered.files.get(path)
@@ -67,14 +68,16 @@ export function trackProjectThumbnail(
     // another run started, the Editor switched files, or write access changed.
     const current = () => {
       const live = source()
+      const liveProject = project()
       return (
         runtime.executionRevision.peek() === revision &&
         !runtime.executing.peek() &&
         live.path === path &&
         !live.adopted &&
         isCodeTheSame(code, live.code) &&
-        project().contents.path === root &&
-        project().metadata.readWriteAccess &&
+        liveProject.contents.path === root &&
+        liveProject.metadata.readWriteAccess &&
+        resolveProjectEntrypoint(liveProject)?.path === path &&
         (target?.writeAvailability.peek().writable ?? true)
       )
     }
