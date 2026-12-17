@@ -273,7 +273,7 @@ test(
       await expect(async () => {
         const thumbnail = PNG.sync.read(
           Buffer.from(
-            await fs.readFile(path.join(bracketDir, PROJECT_IMAGE_NAME))
+            await fs.readFile(path.join(bracketDir, '.zoo', PROJECT_IMAGE_NAME))
           )
         )
         expect(thumbnail.width).toBeGreaterThan(0)
