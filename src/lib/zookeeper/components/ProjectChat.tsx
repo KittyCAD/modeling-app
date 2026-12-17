@@ -1,7 +1,7 @@
 import { lazy, type ComponentProps } from 'react'
-import type * as ProjectZookeeper from './ProjectZookeeper'
+import type * as ProjectZookeeper from '@src/lib/zookeeper/components/ProjectZookeeper'
 
-const load = () => import('./ProjectZookeeper')
+const load = () => import('@src/lib/zookeeper/components/ProjectZookeeper')
 const Connection = lazy(async () => ({
   default: (await load()).ProjectZookeeperConnection,
 }))
