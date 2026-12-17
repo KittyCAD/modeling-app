@@ -1,3 +1,4 @@
+import { expectActiveFile } from '@e2e/playwright/lib/editorTestUtils'
 import { TEST_CODE_TRIGGER_ENGINE_EXPORT_ERROR } from '@e2e/playwright/storageStates'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import { expect, test } from '@e2e/playwright/zoo-test'
@@ -38,7 +39,7 @@ test.describe('Regression tests', { tag: '@web' }, () => {
         } else if (index > 0) {
           await fileTree.openFile(fileName)
         }
-        await expect(page).toHaveURL(new RegExp(`${fileName}$`))
+        await expectActiveFile(page, fileName)
         await scene.settled()
         await toolbar.startSketchPlaneSelection()
         const [clickPlane] = scene.makeMouseHelpers(0.5, 0.6, {

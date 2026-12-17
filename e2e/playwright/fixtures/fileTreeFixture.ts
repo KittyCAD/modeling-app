@@ -20,15 +20,9 @@ export class FileTreeFixture {
       await this.page.getByTestId('create-file-button').click()
       await this.page.getByTestId('file-rename-field').fill(name)
       await this.page.keyboard.press('Enter')
-      await expect
-        .poll(() =>
-          this.page.evaluate((name) => {
-            const current = window.app.project?.executingPath
-            const basename = current ? window.fsZds.basename(current) : ''
-            return basename === name || basename === `${name}.kcl`
-          }, name)
-        )
-        .toBe(true)
+      await expect(this.page.getByTestId('app-header-file-name')).toHaveText(
+        name.endsWith('.kcl') ? name : `${name}.kcl`
+      )
       await expect(this.page.locator(editorSelector)).toBeEditable()
     })
   }

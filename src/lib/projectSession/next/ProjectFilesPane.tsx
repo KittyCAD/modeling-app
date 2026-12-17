@@ -1,3 +1,5 @@
+import { pendingFileOpen } from '@src/lib/projectSession/next/pendingFileOpen'
+import type { FileEntry } from '@src/lib/project'
 import { batch, computed } from '@preact/signals-core'
 import type { ProjectHistory } from '@src/lib/projectSession/next/history'
 import type { ProjectStorage } from '@src/lib/projectSession/storage'
@@ -12,7 +14,12 @@ import {
 import { withCreationPlaceholders } from '@src/components/Explorer/placeholders'
 import { isPathWithinFileExplorerEntry } from '@src/components/Explorer/utils'
 import { selectCommand } from '@src/lib/commandUtils'
-import { DEFAULT_DEFAULT_LENGTH_UNIT, FILE_EXT } from '@src/lib/constants'
+import {
+  DEFAULT_DEFAULT_LENGTH_UNIT,
+  FILE_EXT,
+  PROJECT_SETTINGS_FILE_NAME,
+  SETTINGS_FILE_NAME,
+} from '@src/lib/constants'
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
 import type { EditorsService } from '@src/lib/editors/registry/contract'
 import fsZds from '@src/lib/fs-zds'
@@ -51,7 +58,7 @@ export function createProjectPaneFiles(
       !session.project.value.metadata.readWriteAccess ||
       storage?.writeAvailability.value.writable === false
   )
-  let openRequest: AbortController | undefined
+  const openRequest = pendingFileOpen(session.signal)
   let latestRefresh = 0
   const refresh = async () => {
     if (!isCurrent()) return
@@ -73,27 +80,31 @@ export function createProjectPaneFiles(
   }
   const open = async (path: string, areaId?: string) => {
     if (!isCurrent()) return
-    openRequest?.abort()
+    openRequest.peek()?.abort()
     const controller = new AbortController()
-    openRequest = controller
-    const signal = AbortSignal.any([session.signal, controller.signal])
-    const editor = await loadProjectEditor(
-      path,
-      editors,
-      () => projects,
-      () => files,
-      {
-        reuseExisting: true,
-        signal,
-      }
-    )
-    if (signal.aborted || !isCurrent()) return
-    if (isErr(editor)) return Promise.reject(editor)
-    const view =
-      editors.areaGroups.peek().find((view) => view.editor === editor) ??
-      editors.createAreaGroup(editor)
-    if (isErr(view)) return Promise.reject(view)
-    editors.revealArea(view.id, areaId)
+    openRequest.value = controller
+    try {
+      const signal = AbortSignal.any([session.signal, controller.signal])
+      const editor = await loadProjectEditor(
+        path,
+        editors,
+        () => projects,
+        () => files,
+        {
+          reuseExisting: true,
+          signal,
+        }
+      )
+      if (signal.aborted || !isCurrent()) return
+      if (isErr(editor)) return Promise.reject(editor)
+      const view =
+        editors.areaGroups.peek().find((view) => view.editor === editor) ??
+        editors.createAreaGroup(editor)
+      if (isErr(view)) return Promise.reject(view)
+      editors.revealArea(view.id, areaId)
+    } finally {
+      if (openRequest.peek() === controller) openRequest.value = undefined
+    }
   }
   const openCreatedFile = async (path: string) => {
     if (!isCurrent()) return
@@ -290,6 +301,21 @@ export function createProjectPaneFiles(
   }
 }
 
+function visibleEntries(entries: FileEntry[]): FileEntry[] {
+  return entries
+    .filter(
+      ({ name, children }) =>
+        !name.startsWith('.') &&
+        (children !== null ||
+          (name !== PROJECT_SETTINGS_FILE_NAME && name !== SETTINGS_FILE_NAME))
+    )
+    .map((entry) =>
+      entry.children
+        ? { ...entry, children: visibleEntries(entry.children) }
+        : entry
+    )
+}
+
 export function ProjectFilesPane({
   session,
   editors,
@@ -338,13 +364,18 @@ export function ProjectFilesPane({
   const readOnly = actions.readOnly.value
   const visible = useRef(active)
   visible.current = active
+  const showAllFiles =
+    settings.current.value.app.showAllFiles.currentSignal.value
   const { entries, project } = useMemo(() => {
     const entries = projects.listFiles()
+    const project = projectPaneData(snapshot, entries)
+    if (!showAllFiles)
+      project.children = visibleEntries(snapshot.contents.children)
     return {
       entries,
-      project: withCreationPlaceholders(projectPaneData(snapshot, entries)),
+      project: withCreationPlaceholders(project),
     }
-  }, [projects, snapshot])
+  }, [projects, snapshot, showAllFiles])
   const open = (
     entry: { path: string; children: unknown },
     revealCode = false

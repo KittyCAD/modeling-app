@@ -7,7 +7,7 @@ import {
   type Arrangement,
 } from '@src/lib/workspaces/layout'
 
-type AreaTarget = { id: string; scope: 'global' | 'project' }
+type AreaTarget = { id: string; scope: 'global' | 'project' | 'file' }
 
 /** The active Workspace owns placement. Features can reveal an Area without
  * keeping a reference to its component or to another Tab's arrangement. */

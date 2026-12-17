@@ -464,29 +464,26 @@ for (const [source, destination] of [
       await expect(page.locator('.cm-content').first()).toContainText(
         '// original'
       )
-      await expect
-        .poll(() =>
-          page.evaluate((sourceRoot) => {
-            const root = window.app.project?.projectIORefSignal.value?.path
-            return Boolean(root && root !== sourceRoot)
-          }, storage.root)
-        )
-        .toBe(true)
-      const copy = await page.evaluate(async () => {
-        const root = window.app.project?.projectIORefSignal.value?.path
-        if (!root) throw new Error('No duplicated project is open')
-        const read = async (path: string) =>
-          new TextDecoder().decode(
-            await window.app.fileOperations.readFile(
-              window.fsZds.join(root, path)
+      const project = page.getByTestId('project-sidebar-toggle')
+      await expect(project).toHaveAttribute('title', /.+/)
+      await expect(project).not.toHaveAttribute('title', storage.root)
+      const copy = await page.evaluate(
+        async (root) => {
+          if (!root) throw new Error('No duplicated project is open')
+          const read = async (path: string) =>
+            new TextDecoder().decode(
+              await window.app.fileOperations.readFile(
+                window.fsZds.join(root, path)
+              )
             )
-          )
-        return {
-          root,
-          toml: await read('project.toml'),
-          note: await read('parts/note.md'),
-        }
-      })
+          return {
+            root,
+            toml: await read('project.toml'),
+            note: await read('parts/note.md'),
+          }
+        },
+        await project.getAttribute('title')
+      )
       expect(copy.root).not.toBe(storage.root)
       expect(copy.note).toBe('nested bytes')
       expect(copy.toml).not.toContain(originalId)

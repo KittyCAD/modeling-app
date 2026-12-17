@@ -598,23 +598,25 @@ test(
   async ({ context, page }, testInfo) => {
     await mockClientErrorReports(context)
     const remote = await mockCloudStorage(context)
+    remote.project.files['dependency.kcl'] = '@settings(kclVersion = 3.0)\n'
     await setup(context, page, testInfo)
     await page.goto(`/project/${projectId}`)
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
-    const release = await page.evaluateHandle(() => {
-      const project = window.app.project
-      if (!project) throw new Error('Missing project')
-      const original = project.reloadFilesFromStorage.bind(project)
-      const gate = Promise.withResolvers<undefined>()
-      project.reloadFilesFromStorage = async (...args) => {
-        await gate.promise
-        return original(...args)
-      }
-      return () => {
-        project.reloadFilesFromStorage = original
-        gate.resolve(undefined)
-      }
-    })
+    const release = await page
+      .getByTestId('native-file-menu')
+      .evaluateHandle((element) => {
+        const files = element.playwrightProject!.session.files
+        const read = files.readBytes
+        const gate = Promise.withResolvers<undefined>()
+        files.readBytes = async (path) => {
+          if (path === 'dependency.kcl') await gate.promise
+          return read(path)
+        }
+        return () => {
+          files.readBytes = read
+          gate.resolve(undefined)
+        }
+      })
     try {
       remote.project.files['main.kcl'] =
         '@settings(kclVersion = 3.0)\n// first external save\n'
@@ -763,16 +765,16 @@ test(
       'remote while busy'
     )
 
-    await page.evaluate(() =>
-      window.app.singletons.kclManager.updateCodeEditor(
-        '@settings(kclVersion = 3.0)\n// unsaved local edits\n',
-        {
-          shouldExecute: false,
-          shouldWriteToDisk: false,
-          shouldResetCamera: false,
-        }
-      )
-    )
+    await page.getByTestId('native-file-menu').evaluate((element) => {
+      const editor = element.playwrightProject!.editor!
+      editor.dispatch({
+        changes: {
+          from: 0,
+          to: editor.state.doc.length,
+          insert: '@settings(kclVersion = 3.0)\n// unsaved local edits\n',
+        },
+      })
+    })
     remote.project.files['main.kcl'] =
       '@settings(kclVersion = 3.0)\n// competing remote edits\n'
     remote.project.revision = 'remote-dirty'
@@ -812,72 +814,51 @@ for (const kind of ['file', 'directory']) {
       // Exercise navigation when deleting the executing file or its parent folder.
       await handle.click()
       await expectActiveFile(page, 'parts/handle.kcl')
-      const history = await page.evaluateHandle(() => {
-        const manager = window.app.singletons.kclManager
-        const original = manager.addGlobalHistoryEvent.bind(manager)
-        let recorded = 0
-        manager.addGlobalHistoryEvent = (...args) => {
-          recorded += 1
-          return original(...args)
-        }
-        return {
-          count: () => recorded,
-          restore: () => {
-            manager.addGlobalHistoryEvent = original
-          },
-        }
-      })
       const target = kind === 'file' ? handle : parts
-      try {
-        await target.click({ button: 'right' })
-        await page.getByTestId('context-menu-delete').click()
-        await page.getByTestId('delete-confirmation').click()
-        await expect(target).not.toBeVisible()
-        await expectActiveFile(page, 'main.kcl')
-        await expect.poll(() => remote.deletions.length).toBe(1)
-        expect(remote.deletions[0].paths.toSorted()).toEqual(
-          (kind === 'file'
-            ? ['parts/handle.kcl']
-            : ['parts/handle.kcl', 'parts/note.md']
-          ).toSorted()
-        )
-        expect(remote.uploads).toContain(remote.deletions[0].parentRevision)
-        expect(remote.project.files['main.kcl']).toBe(
-          '@settings(kclVersion = 3.0)\n'
-        )
-        expect(await history.evaluate((h) => h.count())).toBe(1)
-        expect(
-          await page.evaluate(async () => {
-            const storage = await navigator.storage.getDirectory()
-            try {
-              const userData = await storage.getDirectoryHandle('userData')
-              const archive = await userData.getDirectoryHandle('archive')
-              await archive.getDirectoryHandle('__zoo_cloud__')
-              return true
-            } catch (error) {
-              if (
-                error instanceof DOMException &&
-                error.name === 'NotFoundError'
-              )
-                return false
-              throw error
-            }
-          })
-        ).toBe(false)
-        await page.reload({ waitUntil: 'domcontentloaded' })
-        await page.locator('.cm-content').first().waitFor({ state: 'visible' })
-        await expect
-          .poll(() =>
-            page.evaluate(
-              (path) => window.app.fileOperations.exists(path),
-              `${root}/${kind === 'file' ? 'parts/handle.kcl' : 'parts'}`
-            )
+      const { undo } = projectHistoryButtons(page)
+      await expect(undo).toBeDisabled()
+      await target.click({ button: 'right' })
+      await page.getByTestId('context-menu-delete').click()
+      await page.getByTestId('delete-confirmation').click()
+      await expect(target).not.toBeVisible()
+      await expectActiveFile(page, 'main.kcl')
+      await expect.poll(() => remote.deletions.length).toBe(1)
+      expect(remote.deletions[0].paths.toSorted()).toEqual(
+        (kind === 'file'
+          ? ['parts/handle.kcl']
+          : ['parts/handle.kcl', 'parts/note.md']
+        ).toSorted()
+      )
+      expect(remote.uploads).toContain(remote.deletions[0].parentRevision)
+      expect(remote.project.files['main.kcl']).toBe(
+        '@settings(kclVersion = 3.0)\n'
+      )
+      await expect(undo).toBeEnabled()
+      expect(
+        await page.evaluate(async () => {
+          const storage = await navigator.storage.getDirectory()
+          try {
+            const userData = await storage.getDirectoryHandle('userData')
+            const archive = await userData.getDirectoryHandle('archive')
+            await archive.getDirectoryHandle('__zoo_cloud__')
+            return true
+          } catch (error) {
+            if (error instanceof DOMException && error.name === 'NotFoundError')
+              return false
+            throw error
+          }
+        })
+      ).toBe(false)
+      await page.reload({ waitUntil: 'domcontentloaded' })
+      await page.locator('.cm-content').first().waitFor({ state: 'visible' })
+      await expect
+        .poll(() =>
+          page.evaluate(
+            (path) => window.app.fileOperations.exists(path),
+            `${root}/${kind === 'file' ? 'parts/handle.kcl' : 'parts'}`
           )
-          .toBe(false)
-      } finally {
-        // The page may have reloaded, replacing the captured manager.
-        await history.evaluate((h) => h.restore()).catch(() => {})
-      }
+        )
+        .toBe(false)
     }
   )
 }
@@ -912,9 +893,8 @@ test(
     await page.locator('.cm-content').first().waitFor({ state: 'visible' })
     await openLayoutPanes(page, DefaultLayoutPaneID.Files)
     const note = page.getByRole('treeitem', { name: 'note.md', exact: true })
-    const historyBefore = await page.evaluate(
-      () => window.app.singletons.kclManager.globalHistoryView.undoDepth
-    )
+    const { undo, redo } = projectHistoryButtons(page)
+    await expect(undo).toBeDisabled()
     await note.click({ button: 'right' })
     await page.getByTestId('context-menu-delete').click()
     await page.getByTestId('delete-confirmation').click()
@@ -928,12 +908,7 @@ test(
         root
       )
     ).toBe(false)
-    expect(
-      await page.evaluate(
-        () => window.app.singletons.kclManager.globalHistoryView.undoDepth
-      )
-    ).toBe(historyBefore + 1)
-    const { undo, redo } = projectHistoryButtons(page)
+    await expect(undo).toBeEnabled()
     await undo.click()
     await expect(note).toBeVisible()
     expect(
@@ -948,13 +923,7 @@ test(
     await page.reload({ waitUntil: 'domcontentloaded' })
     await waitForAppLoad(page)
     await expect(page.locator('.cm-content').first()).toBeVisible()
-    await expect
-      .poll(() =>
-        page.evaluate(
-          () => window.app.singletons.kclManager.globalHistoryView.undoDepth
-        )
-      )
-      .toBe(0)
+    await expect(undo).toBeDisabled()
     expect(
       await page.evaluate(
         (root) =>
@@ -1095,20 +1064,20 @@ test(
       .toBe(0)
     const uploadsBeforeEditing = remote.uploads.length
     const edit = async (comment: string) =>
-      page.evaluate((comment) => {
-        window.app.singletons.kclManager.updateCodeEditor(
-          `@settings(kclVersion = 3.0)\n// ${comment}\n`,
-          {
-            shouldExecute: false,
-            shouldWriteToDisk: true,
-            shouldResetCamera: false,
-          }
-        )
+      page.getByTestId('native-file-menu').evaluate((element, comment) => {
+        const editor = element.playwrightProject!.editor!
+        editor.dispatch({
+          changes: {
+            from: 0,
+            to: editor.state.doc.length,
+            insert: `@settings(kclVersion = 3.0)\n// ${comment}\n`,
+          },
+        })
       }, comment)
     await edit('first')
-    await page.evaluate(async () => {
+    await page.getByTestId('native-file-menu').evaluate(async (element) => {
       await window.app.projectSession.writeThumbnail(
-        window.app.project!.path,
+        element.playwrightProject!.session.project.peek().contents.path,
         new TextEncoder().encode('first thumbnail')
       )
     })
@@ -1127,9 +1096,9 @@ test(
       .toBe(0)
     expect(remote.uploads).toHaveLength(uploadsBeforeEditing + 1)
     expect(remote.project.files['thumbnail.png']).toBe('first thumbnail')
-    await page.evaluate(async () => {
+    await page.getByTestId('native-file-menu').evaluate(async (element) => {
       await window.app.projectSession.writeThumbnail(
-        window.app.project!.path,
+        element.playwrightProject!.session.project.peek().contents.path,
         new TextEncoder().encode('idle thumbnail')
       )
     })
@@ -1164,7 +1133,9 @@ test(
       page,
       ...[DefaultLayoutPaneID.Code, DefaultLayoutPaneID.Files]
     )
-    const originalProject = await page.evaluateHandle(() => window.app.project)
+    const originalProject = await page
+      .getByTestId('native-file-menu')
+      .evaluateHandle((element) => element.playwrightProject!.session)
     const releaseBuffer = await holdFileRead(page, 'other.kcl')
     const save = Promise.withResolvers<undefined>()
     let blockedSave = false
@@ -1177,16 +1148,16 @@ test(
     })
     const releaseModeling = await holdModelingOpen(page)
     try {
-      await page.evaluate(() =>
-        window.app.singletons.kclManager.updateCodeEditor(
-          '@settings(kclVersion = 3.0)\n// outgoing edit\n',
-          {
-            shouldExecute: false,
-            shouldWriteToDisk: true,
-            shouldResetCamera: false,
-          }
-        )
-      )
+      await page.getByTestId('native-file-menu').evaluate((element) => {
+        const editor = element.playwrightProject!.editor!
+        editor.dispatch({
+          changes: {
+            from: 0,
+            to: editor.state.doc.length,
+            insert: '@settings(kclVersion = 3.0)\n// outgoing edit\n',
+          },
+        })
+      })
       await page
         .getByRole('treeitem', { name: 'other.kcl', exact: true })
         .click()
@@ -1194,7 +1165,10 @@ test(
         page.getByRole('status', { name: 'Loading file' })
       ).toBeVisible()
       await expect(
-        page.locator('#code-mirror-override').locator('..')
+        page
+          .locator('.cm-content')
+          .first()
+          .locator('xpath=ancestor::*[@inert][1]')
       ).toHaveAttribute('inert', '')
       await releaseBuffer.evaluate((release) => release())
       await expect(page.locator('.cm-content').first()).toContainText(
@@ -1206,20 +1180,22 @@ test(
       ).toBeHidden()
       expect(
         await originalProject.evaluate(
-          (project) => window.app.project === project
+          (session) =>
+            document.querySelector('[data-testid="native-file-menu"]')
+              ?.playwrightProject?.session === session
         )
       ).toBe(true)
       await expect.poll(() => blockedSave).toBe(true)
-      await page.evaluate(() =>
-        window.app.singletons.kclManager.updateCodeEditor(
-          '@settings(kclVersion = 3.0)\n// target buffer edited\n',
-          {
-            shouldExecute: false,
-            shouldWriteToDisk: false,
-            shouldSyncRust: true,
-          }
-        )
-      )
+      await page.getByTestId('native-file-menu').evaluate((element) => {
+        const editor = element.playwrightProject!.editor!
+        editor.dispatch({
+          changes: {
+            from: 0,
+            to: editor.state.doc.length,
+            insert: '@settings(kclVersion = 3.0)\n// target buffer edited\n',
+          },
+        })
+      })
       await page
         .getByRole('treeitem', { name: 'main.kcl', exact: true })
         .click()
@@ -1292,8 +1268,6 @@ test(
       })
       .toBe(0)
     const initialUploads = remote.uploads.length
-    // A save temporarily unwatches the editor; refresh must still apply its source.
-    await page.evaluate(() => window.app.singletons.kclManager.unwatch())
     remote.project.files['main.kcl'] =
       '@settings(kclVersion = 3.0)\nwidth = 42\n'
     remote.project.files['new/data.bin'] = 'binary import'
@@ -1326,7 +1300,9 @@ test(
             deleted: await window.app.fileOperations.exists(
               `${root}/parts/note.md`
             ),
-            id: window.app.project?.projectIORefSignal.value.cloudProjectId,
+            id: document
+              .querySelector('[data-testid="native-file-menu"]')
+              ?.playwrightProject?.session.project.peek().storage?.projectId,
           }),
           root
         )
@@ -1353,8 +1329,16 @@ test(
       },
     })
     await expect
-      .poll(() => page.evaluate(() => window.app.project?.files.length))
-      .toBe(0)
+      .poll(() =>
+        page
+          .getByTestId('native-file-menu')
+          .evaluate((element) =>
+            element
+              .playwrightProject!.session.project.peek()
+              .contents.children.some((file) => file.name === 'main.kcl')
+          )
+      )
+      .toBe(false)
     expect(
       await page.evaluate(
         async (root) => window.app.fileOperations.exists(`${root}/main.kcl`),
