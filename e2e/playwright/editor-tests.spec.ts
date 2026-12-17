@@ -1,3 +1,4 @@
+import { projectHistoryButtons } from '@e2e/playwright/lib/editorTestUtils'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import { expectRenderedDiagnosticText } from '@e2e/playwright/lib/textAssertions'
 import { TEST_COLORS } from '@e2e/playwright/lib/imageAssertions'
@@ -1273,8 +1274,7 @@ test(
     const fileToDelete = fileTreeFixture.file('fileToDelete.kcl')
     const deleteMenuItem = page.getByRole('button', { name: 'Delete' })
     const deleteConfirmation = page.getByTestId('delete-confirmation')
-    const undoButton = page.getByRole('button', { name: 'arrow turn left' })
-    const redoButton = page.getByRole('button', { name: 'arrow turn right' })
+    const { undo: undoButton, redo: redoButton } = projectHistoryButtons(page)
 
     await test.step('Open project and edit main.kcl', async () => {
       await homePage.openProject('History Project')

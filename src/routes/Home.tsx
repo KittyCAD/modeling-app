@@ -9,7 +9,7 @@ import {
   defaultGlobalStatusBarItems,
   defaultLocalStatusBarItems,
 } from '@src/components/StatusBar/defaultStatusBarItems'
-import { StatusBar } from '@src/components/StatusBar/StatusBar'
+import { StatusBar } from '@src/lib/statusBar/StatusBar'
 import Tooltip from '@src/components/Tooltip'
 import { useMenuListener } from '@src/hooks/useMenu'
 import {
@@ -78,7 +78,7 @@ import {
   filterStatusBarItemsForScopes,
   statusBarGlobalItemsFacet,
   statusBarLocalItemsFacet,
-} from '@src/registry/contracts/statusBar'
+} from '@src/lib/statusBar/registry/contract'
 import { APP_COMMAND_IDS } from '@src/registry/extensions/commands/appCommands'
 import { HomeHeader } from '@src/routes/HomeHeader'
 import {
@@ -347,6 +347,7 @@ const Home = () => {
   }, [app, directory])
   const [nativeFileMenuCreated, setNativeFileMenuCreated] = useState(false)
   const apiToken = auth.useToken()
+  const userId = auth.useUser()?.id
   const networkMachineStatus = useNetworkMachineStatus()
   const homeProjectEntries = registry.observe(homeProjectEntriesFacet).value
   const projectStatuses = useProjectStatuses(
@@ -784,7 +785,18 @@ const Home = () => {
           </ul>
           <ul className="flex flex-col">
             <li className="contents">
-              <Announcements token={apiToken} />
+              <Announcements
+                token={apiToken}
+                suspendShortcuts={keymap?.suspendListening}
+                popupUserId={
+                  location.pathname === PATHS.HOME &&
+                  !query &&
+                  commands.actor.getSnapshot().matches('Closed') &&
+                  !needsToOnboard(onboardingStatus)
+                    ? userId
+                    : undefined
+                }
+              />
             </li>
             {homeSidebarItems
               .filter((item) => item.isVisible?.() ?? true)

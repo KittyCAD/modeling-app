@@ -159,12 +159,20 @@ test.describe('Aquarium publication', { tag: ['@desktop'] }, () => {
         contentType: 'application/json',
         body: JSON.stringify({
           items: [
+            ...Array.from({ length: 10 }, (_, index) => ({
+              id: `additional-category-${index}`,
+              slug: `additional-category-${index}`,
+              display_name: `Additional category ${index + 1}`,
+              description: 'An additional project category for testing scroll.',
+              sort_order: index,
+              is_active: true,
+            })),
             {
               id: categoryId,
               slug: 'fixtures',
               display_name: 'Fixtures',
               description: 'Projects used by end-to-end tests.',
-              sort_order: 1,
+              sort_order: 10,
               is_active: true,
             },
           ],
@@ -254,11 +262,28 @@ test.describe('Aquarium publication', { tag: ['@desktop'] }, () => {
     await expect(
       page.getByRole('heading', { name: 'Publish project' })
     ).toBeVisible()
-    await page.getByLabel('Title*').fill(publicationTitle)
-    await page
-      .getByTestId('publish-project-description-editor')
-      .fill('A project published from a directory library.')
-    await page.getByRole('checkbox', { name: /Fixtures/ }).check()
+    await page.setViewportSize({ width: 1200, height: 560 })
+    const publishButton = page.getByTestId('publish-button')
+    const title = page.getByLabel('Title*')
+    const description = page.getByTestId('publish-project-description-editor')
+    const descriptionText = 'A project published from a directory library.'
+    const longDescription = Array.from(
+      { length: 20 },
+      () => descriptionText
+    ).join(' ')
+    const lastCategory = page.getByRole('checkbox', { name: /Fixtures/ })
+
+    await title.fill(publicationTitle)
+    await description.fill(longDescription)
+    await lastCategory.check()
+    await publishButton.click()
+    await expect(description).toBeHidden()
+    await publishButton.click()
+
+    await expect(title).toHaveValue(publicationTitle)
+    await expect(description).toHaveText(longDescription)
+    await expect(lastCategory).toBeChecked()
+    await description.fill(descriptionText)
     await page.getByRole('button', { name: 'Submit for review' }).click()
 
     await expect

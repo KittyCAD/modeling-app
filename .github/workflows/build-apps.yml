@@ -2,6 +2,7 @@ name: build-apps
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   push:
     branches:
       - main
@@ -20,6 +21,7 @@ concurrency:
 
 jobs:
   build-wasm:
+    if: ${{ github.event.pull_request.draft != true }}
     uses: ./.github/workflows/build-wasm.yml
 
   prepare-files:

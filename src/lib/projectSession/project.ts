@@ -533,7 +533,6 @@ export class ZDSProject {
         editor.scheduleCurrentCodeExecution(false, { updateThumbnail: false })
         await editor.flushPendingEditorExecution()
       } else if (
-        !editor.modelingState?.matches('Sketch') &&
         getAutomaticallyRenderEnabledFromSettings(
           getSettingsFromActorContext(this.app.settings.actor)
         )

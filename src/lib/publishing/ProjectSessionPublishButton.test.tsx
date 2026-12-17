@@ -114,7 +114,9 @@ async function setup({ available = true, cloudProject = false } = {}) {
   const Component = item.Component
   function Header({ opening }: { opening?: OpenProjectSession }) {
     return (
-      <ProjectHeaderSessionContext.Provider value={opening}>
+      <ProjectHeaderSessionContext.Provider
+        value={opening ? { session: opening } : undefined}
+      >
         <Component className="" />
       </ProjectHeaderSessionContext.Provider>
     )

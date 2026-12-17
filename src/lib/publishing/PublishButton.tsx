@@ -117,11 +117,13 @@ export const PublishButton = memo(function PublishButton({
   return (
     <PublishControl
       workflow={workflow}
+      draftKey={JSON.stringify([username, project.path])}
       disabled={
         editor.isAstBodyEmpty(editor.astSignal.value) || editor.hasErrors()
       }
+      token={token}
+      username={username}
       isCheckingUser={isCheckingUser}
-      publishRequiresUsername={!isCheckingUser && !!token && !username?.trim()}
       willCloneProjectToCloud={willCloneProjectToCloud}
       accountUrl={withSiteBaseURL('/account')}
       projectStatus={status}

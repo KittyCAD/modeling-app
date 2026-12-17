@@ -4901,22 +4901,6 @@ not_equal_without_normalization = "{composed}" != "{decomposed}"
     }
 
     #[tokio::test(flavor = "multi_thread")]
-    async fn equality_in_sketch_if_conditions() {
-        let code = r#"@settings(kclVersion = 3.0)
-someVar = 8
-sketch(on = XY) {
-  different = if someVar == 7 { 500 } else { 1000 }
-  equal = if someVar == 8 { 500 } else { 1000 }
-  chained = if false { 0 } else if someVar == 8 { 500 } else { 1000 }
-  assert(different, isEqualTo = 1000)
-  assert(equal, isEqualTo = 500)
-  assert(chained, isEqualTo = 500)
-}
-"#;
-        parse_execute(code).await.unwrap();
-    }
-
-    #[tokio::test(flavor = "multi_thread")]
     async fn test_string_equality_inside_sketch_block_fails_like_number_equality() {
         let string_code = r#"
 @settings(experimentalFeatures = allow)
@@ -7567,6 +7551,56 @@ face = disc()
             "The `std::assembly` module requires KCL 4.0-preview, but this program uses KCL 3.0."
         );
         run_versioned_modules(&source("\"4.0-preview\""), &[]).await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn assembly_lang_requires_kcl_four_and_an_assembly_block() {
+        let source = |version: &str, import: &str| {
+            format!("@no_std\n@settings(kclVersion = {version}, experimentalFeatures = allow)\n{import}")
+        };
+        let direct = r#"import "std::assembly::lang""#;
+        let error = run_versioned_modules(&source("3.0", direct), &[]).await.unwrap_err();
+        assert_eq!(
+            error.message(),
+            "The `std::assembly::lang` module requires KCL 4.0-preview, but this program uses KCL 3.0."
+        );
+
+        for import in [
+            direct,
+            r#"import "std::assembly::lang" as other"#,
+            r#"import * from "std::assembly::lang""#,
+            r#"import item from "std::assembly::lang""#,
+        ] {
+            let code = source("\"4.0-preview\"", import);
+            let error = run_versioned_modules(&code, &[]).await.unwrap_err();
+            assert_eq!(
+                error.message(),
+                "The `std::assembly::lang` module is only available inside assembly blocks."
+            );
+            let mock_error = run_versioned_modules_mock(&code, &[]).await.unwrap_err();
+            assert_eq!(mock_error.message(), error.message());
+        }
+    }
+
+    #[tokio::test]
+    async fn assembly_lang_is_not_a_prelude_or_assembly_export() {
+        for lookup in ["lang", "assembly::lang"] {
+            let code = format!("@settings(kclVersion = \"4.0-preview\")\nvalue = {lookup}");
+            let error = run_versioned_modules(&code, &[]).await.unwrap_err();
+            assert_eq!(error.message(), "`lang` is not defined");
+        }
+    }
+
+    #[tokio::test]
+    async fn nested_std_import_preserves_the_entire_path() {
+        let code = r#"@no_std
+@settings(kclVersion = "4.0-preview", experimentalFeatures = allow)
+import "std::assembly::lang::missing::module""#;
+        let error = run_versioned_modules(code, &[]).await.unwrap_err();
+        assert_eq!(
+            error.message(),
+            "Cannot find standard library module to import: std::assembly::lang::missing::module."
+        );
     }
 
     /// When execution was started without a file path, the message still

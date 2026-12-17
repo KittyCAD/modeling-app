@@ -5,8 +5,10 @@ import { CustomIcon, type CustomIconName } from '@src/components/CustomIcon'
 import {
   PublishDialog,
   type PublishDialogMarkdownEditorKeymap,
+  type PublishDraft,
 } from '@src/lib/publishing/PublishDialog'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
+import { createUsernameCheck } from '@src/lib/auth/userProfile'
 import type {
   CurrentProjectPublicationDetails,
   ProjectPublishSubmission,
@@ -19,9 +21,11 @@ import toast from 'react-hot-toast'
 /** Publication UI receives account state and a source-bound workflow, without legacy services. */
 export interface PublishControlProps {
   workflow: PublicationWorkflow
+  draftKey: string
   disabled: boolean
+  token: string
+  username?: string
   isCheckingUser: boolean
-  publishRequiresUsername: boolean
   willCloneProjectToCloud: boolean
   accountUrl: string
   projectStatus: ProjectStatus | null
@@ -38,15 +42,18 @@ export function PublishControl(props: PublishControlProps) {
 
 function PublishPopoverContent({
   workflow,
+  draftKey,
   disabled,
+  token,
+  username,
   isCheckingUser,
-  publishRequiresUsername,
   willCloneProjectToCloud,
   accountUrl,
   projectStatus: fetchedProjectStatus,
   markdownEditorKeymap,
   open,
 }: PublishControlProps & { open: boolean }) {
+  const [drafts, setDrafts] = useState<Record<string, PublishDraft>>({})
   const [publicationDetails, setPublicationDetails] =
     useState<CurrentProjectPublicationDetails | null>(null)
   const [isLoadingPublicationDetails, setIsLoadingPublicationDetails] =
@@ -55,6 +62,7 @@ function PublishPopoverContent({
     workflow: PublicationWorkflow
     status: ProjectStatus
   } | null>(null)
+  const [tokenWithUsername, setTokenWithUsername] = useState<string>()
   const activeWorkflow = useRef<PublicationWorkflow | undefined>(workflow)
   const requestVersion = useRef(0)
   const submissionVersion = useRef(0)
@@ -90,6 +98,24 @@ function PublishPopoverContent({
       active = false
     }
   }, [workflow, open])
+
+  const cachedUsernameMissing = !isCheckingUser && !!token && !username?.trim()
+  const publishRequiresUsername =
+    cachedUsernameMissing && tokenWithUsername !== token
+  useEffect(() => {
+    if (!open || !cachedUsernameMissing || token === 'localhost') return
+
+    const { refresh, cancel } = createUsernameCheck(token, (hasUsername) =>
+      setTokenWithUsername(hasUsername ? token : undefined)
+    )
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.removeEventListener('focus', refresh)
+      cancel()
+    }
+  }, [open, token, cachedUsernameMissing])
+
   const handlePublish = async (submission: ProjectPublishSubmission) => {
     const submissionRequest = ++submissionVersion.current
     ++requestVersion.current
@@ -148,6 +174,17 @@ function PublishPopoverContent({
       </Popover.Button>
       {open && (
         <PublishDialog
+          key={draftKey}
+          draft={drafts[draftKey] ?? {}}
+          onDraftChange={(update) =>
+            setDrafts((current) => ({
+              ...current,
+              [draftKey]:
+                typeof update === 'function'
+                  ? update(current[draftKey] ?? {})
+                  : update,
+            }))
+          }
           onSubmit={handlePublish}
           initialTitle={''}
           publishDisabled={isCheckingUser || publishRequiresUsername}
