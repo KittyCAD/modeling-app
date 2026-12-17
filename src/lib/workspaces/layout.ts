@@ -157,7 +157,17 @@ function migrateV1(
   saved: V1Node,
   collapsed = false
 ): Layout | undefined {
-  if (layout.id !== saved.id) return
+  // New presets can wrap the entire former layout in a split with another Area.
+  if (layout.id !== saved.id) {
+    if (layout.kind !== 'split') return
+    const index = layout.children.findIndex((child) => child.id === saved.id)
+    if (index < 0) return
+    const migrated = migrateV1(layout.children[index], saved, collapsed)
+    if (!migrated) return
+    const children = [...layout.children]
+    children[index] = migrated
+    return { ...layout, children }
+  }
   if (layout.kind === 'area') {
     if (
       saved.kind === 'split' &&

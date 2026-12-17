@@ -4,10 +4,10 @@ const Zookeeper = lazy(async () => ({
   default: (await import('@src/lib/zookeeper/components/ProjectZookeeper'))
     .ProjectZookeeperPane,
 }))
-export const zookeeperArea: AreaContribution = {
+export const zookeeperArea = {
   id: 'ttc',
   scope: 'project',
   label: 'Zookeeper',
   icon: 'sparkles',
   Component: Zookeeper,
-}
+} satisfies AreaContribution

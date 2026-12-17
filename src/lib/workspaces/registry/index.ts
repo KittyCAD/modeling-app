@@ -1,7 +1,12 @@
 import { editorsService } from '@src/lib/editors/registry/contract'
 import { editorSaveService } from '@src/lib/save/registry/contract'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
-import { area, modeling, withFiles } from '@src/lib/workspaces/presets'
+import {
+  area,
+  modeling,
+  withFiles,
+  withProjectDrawer,
+} from '@src/lib/workspaces/presets'
 import {
   workspaceDefinitionsFacet,
   workspaceTabsService,
@@ -18,7 +23,7 @@ export const presets: readonly WorkspaceCandidate[] = [
       label: 'Project',
       defaultScope: 'project',
       defaultVersion: 1,
-      layout: withFiles(area('ttc', 'project')),
+      layout: withProjectDrawer(withFiles(area('ttc', 'project'))),
     },
   },
   {
@@ -29,7 +34,7 @@ export const presets: readonly WorkspaceCandidate[] = [
       label: 'Modeling',
       defaultScope: 'file',
       defaultVersion: 1,
-      layout: modeling,
+      layout: withProjectDrawer(modeling),
       fileRules: [
         { kind: 'language', id: 'kcl' },
         { kind: 'extension', extension: '.kcl' },
