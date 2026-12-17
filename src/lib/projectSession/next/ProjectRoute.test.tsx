@@ -42,6 +42,7 @@ import { createProjectShellRoutes } from '@src/lib/projectSession/next/routes'
 import { workspaceAreasFacet } from '@src/lib/workspaces/registry/contract'
 import userEvent from '@testing-library/user-event'
 import projectExplorer from '@src/lib/projectExplorer/registry'
+import { workspaceVisibility } from '@src/lib/workspaces/registry/visibility'
 import workspaces from '@src/lib/workspaces/registry'
 import { codeSurface, requireSuccess } from '@src/lib/editors/testViews'
 import accountMenu from '@src/lib/auth/registry/accountMenu'
@@ -200,6 +201,7 @@ describe('project screen', () => {
       menuEntries,
       projectExplorer,
       workspaces,
+      workspaceVisibility,
       editorsExtension,
       accountMenu,
       appLogoExtension,
@@ -587,6 +589,55 @@ describe('project screen', () => {
       )
       expect(appRestart).toHaveBeenCalledOnce()
     } finally {
+      window.electron = original
+    }
+  })
+  it('opens Project Files on repeated native menu requests and ignores a replaced opening', () => {
+    const original = window.electron
+    const listeners = new Set<
+      (data: { menuLabel: 'View.Panes.Project files' }) => void
+    >()
+    const openFiles = () =>
+      act(() => {
+        for (const listener of listeners)
+          listener({ menuLabel: 'View.Panes.Project files' })
+      })
+    window.electron = {
+      os: { isMac: true },
+      menuOn: (
+        listener: (data: { menuLabel: 'View.Panes.Project files' }) => void
+      ) => {
+        listeners.add(listener)
+        return () => listeners.delete(listener)
+      },
+    } as unknown as Window['electron']
+    try {
+      const session = openProject('Bracket')
+      render(
+        <MemoryRouter>
+          <ProjectView inputs={inputs()} session={session} />
+        </MemoryRouter>
+      )
+      const files = () =>
+        screen.queryByRole('region', { name: 'Project Files' })
+      const collapse = () =>
+        fireEvent.click(
+          screen.getByRole('button', { name: 'Collapse Project Files' })
+        )
+      collapse()
+      expect(files()).toBeNull()
+      openFiles()
+      expect(files()).toBeVisible()
+      openFiles()
+      expect(files()).toBeVisible()
+      collapse()
+      act(() => {
+        openProject('Other')
+      })
+      openFiles()
+      expect(files()).toBeNull()
+    } finally {
+      localStorage.removeItem('zds.workspace.project')
       window.electron = original
     }
   })

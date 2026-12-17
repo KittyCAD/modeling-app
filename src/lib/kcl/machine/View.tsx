@@ -1,3 +1,4 @@
+import { useMenuListener } from '@src/hooks/useMenu'
 import { findKeymapItemForCommand } from '@src/registry/contracts/keymap'
 import {
   KCL_RENDER_COMMAND,
@@ -30,6 +31,11 @@ export function MachineModelingView({
   context: ModelingBehaviorContext
 }) {
   useSignals()
+  useMenuListener(({ menuLabel }) => {
+    if (menuLabel === 'Design.Start sketch') {
+      owner.actor.send({ type: 'Enter sketch', data: { forceNewSketch: true } })
+    }
+  })
   const modelingSnapshot = owner.modelingSnapshot.value
   const commands = useSelector(owner.commands.actor, (snapshot) => snapshot)
   const project = useRef<LegacyProjectMetadata | undefined>(undefined)

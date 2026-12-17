@@ -159,54 +159,52 @@ test.describe('fault-build-only recovery', { tag: '@streamRenderer' }, () => {
       .poll(async () => (await presentedModel(page)).foregroundPixels)
       .toBeGreaterThan(1000)
     const originalForeground = (await presentedModel(page)).foregroundPixels
-    const original = await page.evaluateHandle(async (code) => {
-      const editor = window.app.project?.executingEditor.value
-      if (!editor) throw new Error('No active editor')
-      const module = await editor.rustContext.wasmInstancePromise
-      if (!editor.rustContext.hasOpenedProject)
-        throw new Error('No initialized real Rust project')
-      for (const capability of ['Context', 'default', 'initSync']) {
-        if (Reflect.has(module, capability))
-          throw new Error(`Public Wasm module exposes ${capability}`)
-      }
-      return {
-        editor,
-        module,
-        wrapper: editor.rustContext,
-        path: editor.path,
-        parsed: module.parse_wasm(code),
-      }
-    }, modelCode)
+    const original = await scene.streamWrapper.evaluateHandle(
+      async (element, code) => {
+        const view = element.playwrightModeling
+        const runtime = element.playwrightScene?.runtime
+        const editor = view?.executor.editor
+        const path = editor?.src.value
+        if (!view || !runtime || !editor || !path)
+          throw new Error('No active model')
+        const module = await view.wasm
+        for (const capability of ['Context', 'default', 'initSync']) {
+          if (Reflect.has(module, capability))
+            throw new Error(`Public Wasm module exposes ${capability}`)
+        }
+        // Hold only the OPFS write. The real Editor, autosave and executor still
+        // see the edit, but recovery cannot get those bytes from disk.
+        const acquired = Promise.withResolvers<undefined>()
+        const release = Promise.withResolvers<undefined>()
+        const saving = navigator.locks.request(`zds-opfs-write:${path}`, () => {
+          acquired.resolve(undefined)
+          return release.promise
+        })
+        await acquired.promise
+        return {
+          editor,
+          runtime,
+          module,
+          path,
+          parsed: module.parse_wasm(code),
+          release: () => {
+            release.resolve(undefined)
+            return saving
+          },
+        }
+      },
+      modelCode
+    )
     try {
       const unsavedCode = `${modelCode}\n// unsaved source survives a real Wasm panic\n`
-      await original.evaluate(({ editor }, unsavedCode) => {
-        // Update the unsaved buffer through the production edit path.
-        editor.updateCodeEditor(unsavedCode, {
-          shouldWriteToDisk: false,
-          shouldExecute: false,
-          shouldSyncRust: true,
-        })
-      }, unsavedCode)
-      await expect
-        .poll(() =>
-          original.evaluate(async ({ editor, wrapper }) => {
-            const file: unknown = await wrapper.getFileState(editor.id)
-            return typeof file === 'object' && file !== null && 'text' in file
-              ? file.text
-              : undefined
-          })
-        )
-        .toBe(unsavedCode)
-      await original.evaluate(async ({ editor, wrapper }, unsavedCode) => {
-        function isPanicHook(value: unknown): value is () => void {
-          return typeof value === 'function'
-        }
-        const disk = await window.fsZds.readFile(editor.path, 'utf8')
+      await editor.codeContent.fill(unsavedCode)
+      await waitForExecutedModel(page, unsavedCode)
+      await original.evaluate(async ({ module, path }, unsavedCode) => {
+        const disk = await window.fsZds.readFile(path, 'utf8')
         if (disk === unsavedCode)
           throw new Error('The pre-crash edit was already saved, not unsaved')
-        const module = await wrapper.wasmInstancePromise
         const panic: unknown = Reflect.get(module, 'e2e_panic')
-        if (!isPanicHook(panic))
+        if (typeof panic !== 'function')
           throw new Error(
             'Build the isolated e2e-fault-injection package first'
           )
@@ -219,49 +217,58 @@ test.describe('fault-build-only recovery', { tag: '@streamRenderer' }, () => {
       await expect
         .poll(
           () =>
-            original.evaluate(async ({ editor, wrapper, module: previous }) => {
-              const module = await wrapper.wasmInstancePromise
+            scene.streamWrapper.evaluate(async (element, previous) => {
+              const view = element.playwrightModeling
+              const runtime = element.playwrightScene?.runtime
               return (
-                window.app.project?.executingEditor.value === editor &&
-                editor.rustContext === wrapper &&
-                module !== previous &&
-                wrapper.hasOpenedProject
+                !!view &&
+                !!runtime &&
+                view.executor.editor === previous.editor &&
+                runtime !== previous.runtime &&
+                (await view.wasm) !== previous.module
               )
-            }),
+            }, original),
           { timeout: 30_000 }
         )
         .toBe(true)
-      // CodeMirror's empty-line BRs add newlines to DOM innerText. Compare the
-      // real document bytes, not that presentation serialization.
-      expect(await original.evaluate(({ editor }) => editor.code)).toBe(
-        unsavedCode
-      )
+      await waitForExecutedModel(page, unsavedCode)
       await expect(editor.codeContent).toContainText(
         '// unsaved source survives a real Wasm panic'
       )
-      const restored = await original.evaluate(
-        async ({ editor, wrapper, path }) => ({
-          samePath: editor.path === path,
-          file: await wrapper.getFileState(editor.id),
-          project: await wrapper.getProjectState(),
-        })
-      )
-      expect(restored.samePath).toBe(true)
+      const restored = await scene.streamWrapper.evaluate(async (element) => {
+        const runtime = element.playwrightScene!.runtime
+        const editor = element.playwrightModeling!.executor.editor
+        const sources = runtime.sources.value!
+        const native = await runtime.nativeContextHost.create()
+        return {
+          path: editor.src.value,
+          code: editor.contents.value,
+          file: await native.get_file(0, 0),
+          imported: new TextDecoder().decode(
+            sources.files.get(
+              window.fsZds.join(
+                window.fsZds.dirname(sources.src),
+                'dimensions.kcl'
+              )
+            )
+          ),
+          disk: await window.fsZds.readFile(sources.src, 'utf8'),
+        }
+      })
+      expect(restored.path).toBe(await original.evaluate(({ path }) => path))
+      expect(restored.code).toBe(unsavedCode)
       expect(restored.file).toMatchObject({ text: unsavedCode })
-      expect(restored.project).toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ text: unsavedCode }),
-          expect.objectContaining({ text: dimensionsCode }),
-        ])
-      )
+      expect(restored.imported).toBe(dimensionsCode)
+      expect(restored.disk).toBe(modelCode)
+      await original.evaluate(({ release }) => release())
 
       const editedCode = unsavedCode.replace(
         'radiusValue = 10mm',
         'radiusValue = 15mm'
       )
       expect(
-        await original.evaluate(async ({ wrapper }, code) => {
-          const module = await wrapper.wasmInstancePromise
+        await scene.streamWrapper.evaluate(async (element, code) => {
+          const module = await element.playwrightModeling!.wasm
           return module.parse_wasm(code)
         }, modelCode)
       ).toEqual(await original.evaluate(({ parsed }) => parsed))
@@ -290,6 +297,7 @@ test.describe('fault-build-only recovery', { tag: '@streamRenderer' }, () => {
         contentType: 'application/json',
       })
     } finally {
+      await original.evaluate(({ release }) => release())
       await original.dispose()
     }
   })

@@ -38,10 +38,10 @@ test(
 
     // The artifact graph identifies the wall made by revolving the slope.
     // Its identity is independent of mesh ordering and of the GPU pick.
-    const slopeFace = await page.evaluate(
-      (offset) => {
+    const slopeFace = await page.getByTestId('stream').evaluate(
+      (element, offset) => {
         const artifacts = [
-          ...window.app.singletons.kclManager.artifactGraph.values(),
+          ...element.playwrightScene!.runtime.state.value.artifactGraph.values(),
         ]
         const original = artifacts.find(
           (a) =>
