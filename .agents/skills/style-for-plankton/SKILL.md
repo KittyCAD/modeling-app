@@ -1,6 +1,6 @@
 ---
 name: style-for-plankton
-description: Style or review Zoo Design Studio (ZDS) Workspace Areas and shared workspace chrome in modeling-app. Use for visual hierarchy, ActionButton variants, spacing, responsive lists, search and sort controls, thumbnails, empty states, dark mode contrast, focus behavior, and Zookeeper chat layout, motion and scrolling.
+description: Style or review Zoo Design Studio (ZDS) Workspace Areas and shared workspace chrome in modeling-app. Use for visual hierarchy, ActionButton variants, spacing, scrollbar margins, responsive lists, search and sort controls, thumbnails, empty states, dark mode contrast, focus behavior, and Zookeeper chat layout, motion and scrolling.
 ---
 
 # Style for Plankton
@@ -27,7 +27,14 @@ Inspect `src/lib/workspaces/geometry.ts`, `AreaHeader.module.css`, `WorkspaceHos
 - When focus enters an Area, add a faint Zoo Blue glow along its upper edge. Keep the focused control's own visible ring. On fine pointers with hover, fade in the collapse control on Area hover or focus within. Reserve its space and keep it visible on touch devices.
 - Use short transitions for feedback (140ms for the focus glow, collapse control and list hover, 150ms for picker feedback). Respect reduced motion and avoid animating layout dimensions.
 - Let the host supply the title, icon, picker and collapse affordance. Avoid a second title in the body. Put header actions such as a requested demo toggle in `AreaMenu`. Keep task controls in the body.
-- Use native scrolling. The host reveals scrollbars on scroll and fades them after inactivity. Preserve reduced-motion and forced-color behavior. Avoid per-Area timers or permanently hiding scrollbars.
+
+## Scrollbars and Area margins
+
+- Let the native scroll viewport span the Area so the scrollbar sits at the outside edge. Center the content inside it. The host reveals scrollbars on scroll and fades them after inactivity. Preserve reduced-motion and forced-color behavior. Avoid per-Area timers or permanently hiding scrollbars.
+- For vertically scrolling lists, grids and conversations, use `scrollbar-width: thin` and `scrollbar-gutter: stable both-edges` on the element that actually scrolls. Apply this at narrow widths too. A faded scrollbar can still occupy space.
+- Use the existing left inset as the target on both sides. Count the gutter toward that inset. Center the content with `margin-inline: auto` and size it from the outer Area container. Let a wider native gutter set the minimum inset on both sides. Avoid hard-coded scrollbar widths, which vary by platform and can be zero for overlay scrollbars.
+- See `.shortcutScroll` and `.shortcuts` in `src/lib/designAreas/DesignAreas.module.css`. Interface caps its grid at `calc(min(100cqi, 52rem) - 2 * var(--content-inset))` and removes inline padding from the grid. For pinned toolbars, see how `.listArea` extends the list to the edges and centers each row.
+- Measure the left and right margins from the Area edges to the content. Hold width constant and vary height until scrolling starts and stops. Check a narrow pane, each column transition and a pane wider than the content cap. The content should stay centered and aligned with pinned controls.
 
 ## Dark mode and neutral contrast
 
@@ -85,7 +92,7 @@ For the live project pane, read [Zookeeper in a project](references/zookeeper.md
 
 Use container queries on the Area's available space. Two copies can have different widths on the same screen.
 
-- Let data lists fill wide Areas. Use a bounded measure for focused content such as the Zookeeper prompt. For compact lists, start with 10px horizontal and 6px vertical insets and a 4px gap. Keep the toolbar pinned above a scrolling list using grid rows `auto minmax(0, 1fr)`. Balance scrollbar gutters on both edges. Let long lists scroll without an arbitrary display limit.
+- Let data lists fill wide Areas. Use a bounded measure for focused content such as the Zookeeper prompt. For compact lists, start with 10px horizontal and 6px vertical insets and a 4px gap. Keep the toolbar pinned above a scrolling list using grid rows `auto minmax(0, 1fr)`. Let long lists scroll without an arbitrary display limit.
 - Stack date labels in `text-2` above the values in the default text color. Use `text-xs tabular-nums` for both lines. Design uses Last Edited. Manufacturing uses Submitted and Last Updated.
 - Keep row margins even. Put breathing room inside the row, especially after the last value. Match thumbnail left, top and bottom insets (4px). In Design and Manufacturing, omit row dividers. Use spacing, rounded hover surfaces (10px), medium-weight names and smaller secondary metadata to distinguish entries. Keep thumbnails proportional.
 - Keep useful information as width shrinks. Design's wide order is thumbnail, name, edited date, file count, location. Below 41rem the date moves under the name. Below 30rem count stacks above location. Below 23rem details stack beside the image. Below 17rem place the full-width 4:3 thumbnail above all text. Grow rows with their content and keep the image visible. Use these transitions where the content needs them.
