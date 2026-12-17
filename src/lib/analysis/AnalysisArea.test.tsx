@@ -12,6 +12,7 @@ import {
 } from '@testing-library/react'
 import { Registry, slot } from 'plankton'
 import type { ContextType } from 'react'
+import { Mesh, WebGLRenderer } from 'three'
 import { afterEach, expect, it, vi } from 'vitest'
 import AnalysisArea from '@src/lib/analysis/AnalysisArea'
 import { showAnalysis } from '@src/lib/analysis/AnalysisShortcut'
@@ -254,6 +255,52 @@ function setup() {
     controller,
   }
 }
+
+it('switches the same colored result between faces and wireframe without a solid underlay', async () => {
+  const draw = vi.spyOn(WebGLRenderer.prototype, 'render')
+  const { projects, opening, exchanges } = setup()
+  const data = [
+    ...new TextEncoder().encode(
+      'v 0 0 0 1 0 0\nv 1 0 0 0 1 0\nv 0 1 0 0 0 1\nf 1 2 3'
+    ),
+  ]
+  exchanges.push(
+    ...conversation(
+      ...['von_mises.obj', 'displacement.obj'].map((name) => ({
+        ...plot,
+        name,
+        mimetype: 'model/obj',
+        data,
+      }))
+    )
+  )
+  act(() => {
+    projects.applyFileMutation(opening, {
+      type: 'created',
+      path: folder + 'report.md',
+    })
+  })
+  const mesh = await screen.findByRole('button', { name: 'Mesh' })
+  const faces = screen.getByRole('button', { name: 'Faces' })
+  const expectMode = (wireframe: boolean) => {
+    const meshes: Mesh[] = []
+    draw.mock.lastCall?.[0].traverseVisible((object) => {
+      if (object instanceof Mesh) meshes.push(object)
+    })
+    expect(meshes).toMatchObject([
+      { material: { wireframe, vertexColors: true } },
+    ])
+    expect(mesh).toHaveAttribute('aria-pressed', String(wireframe))
+    expect(faces).toHaveAttribute('aria-pressed', String(!wireframe))
+  }
+  expectMode(false)
+  fireEvent.click(mesh)
+  expectMode(true)
+  fireEvent.click(screen.getByRole('button', { name: 'Displacement' }))
+  expectMode(true)
+  fireEvent.click(faces)
+  expectMode(false)
+})
 
 it('attaches a brief, follows a new project report, and saves only matching images for use without chat', async () => {
   const objectURL = vi.fn(() => 'blob:test')

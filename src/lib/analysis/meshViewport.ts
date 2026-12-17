@@ -79,24 +79,14 @@ export function createResultView(
   controls.maxZoom = 30
   controls.update()
   controls.saveState()
-  const fill = new MeshBasicMaterial({
+  const material = new MeshBasicMaterial({
     vertexColors: true,
     side: DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: 1,
     polygonOffsetUnits: 1,
   })
-  const lines = new MeshBasicMaterial({
-    wireframe: true,
-    color: 0x101727,
-    transparent: true,
-    opacity: 0.26,
-    depthWrite: false,
-    side: DoubleSide,
-  })
-  const mesh = new Mesh(new BufferGeometry(), fill)
-  const wire = new Mesh(mesh.geometry, lines)
-  mesh.add(wire)
+  const mesh = new Mesh(new BufferGeometry(), material)
   const marker = new Mesh(
     new SphereGeometry(0.014),
     new MeshBasicMaterial({ color: 0xffffff, depthTest: false })
@@ -193,17 +183,18 @@ export function createResultView(
       marker.visible = false
       outline.geometry.dispose()
       // A section has interpolated triangles with no physical crease at their boundaries.
-      outline.visible = !frame
+      outline.visible = !frame && !material.wireframe
       outline.geometry = frame
         ? new BufferGeometry()
         : new EdgesGeometry(shape, 38)
-      wire.geometry = mesh.geometry = shape
+      mesh.geometry = shape
       current = 'xyz' in source ? source : undefined
       probe()
       resize()
     },
-    edges(enabled: boolean) {
-      wire.visible = enabled
+    setWireframe(enabled: boolean) {
+      material.wireframe = enabled
+      outline.visible = !enabled && !current
       draw()
     },
     reset() {
@@ -219,8 +210,7 @@ export function createResultView(
       controls.removeEventListener('change', draw)
       controls.dispose()
       mesh.geometry.dispose()
-      fill.dispose()
-      lines.dispose()
+      material.dispose()
       outline.geometry.dispose()
       outline.material.dispose()
       marker.material.dispose()
