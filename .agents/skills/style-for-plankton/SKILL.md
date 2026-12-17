@@ -1,6 +1,6 @@
 ---
 name: style-for-plankton
-description: Style or review Zoo Design Studio (ZDS) Workspace Areas and shared workspace chrome in modeling-app. Use for visual hierarchy, ActionButton variants, spacing, responsive lists, thumbnails, toolbars, empty states, and theme or interaction polish.
+description: Style or review Zoo Design Studio (ZDS) Workspace Areas and shared workspace chrome in modeling-app. Use for visual hierarchy, ActionButton variants, spacing, responsive lists, thumbnails, toolbars, empty states, dark mode contrast, and interaction states.
 ---
 
 # Style for Plankton
@@ -19,18 +19,37 @@ Paths below are relative to the active modeling-app checkout. Follow its current
 
 Inspect `src/lib/workspaces/geometry.ts`, `AreaHeader.module.css`, `WorkspaceHost.tsx`, `WorkspaceTabs.tsx`, and `src/lib/searchablePicker/SearchablePicker.tsx`.
 
-- Match outer Workspace padding to the interior gutter (4px). Use shared geometry for the 12px Area radius, drag previews and snapping. Preserve the larger invisible resize target. Keep the inset outline faint (4% black in light mode, 5% white in dark mode).
-- Use the shared canvas color for gutters and the active tab (`#131416` in dark mode). Round the tab's top corners and let its bottom meet the gutter.
-- Make the 36px Area header continuous with the body. Omit the solid fill and bottom divider. Use a faint neutral gradient that fades to transparent. Give collapsed rails and auto-revealed overlay headers a `bg-default` surface for readability.
+- Match outer Workspace padding to the interior gutter (4px). Use shared geometry for the 12px Area radius, drag previews and snapping. Preserve the larger invisible resize target. Keep expanded Areas and their headers free of inset outlines. Reserve the faint inset outline (4% black in light mode, 5% white in dark mode) for collapsed rails and preview tiles.
+- Use the same canvas color for gutters, dividers and the active tab base. In dark mode the canvas (`#222325`) is lighter than the Area fill (about `#1A1A1A`). In light mode the canvas (`#E4E5E6`) is darker than the Area fill. Match the dark Arrange grid cells to the Area fill.
+- Keep the active tab's rounded top corners and curved joins into the gutter. Fade the 5% Zoo Blue tint and 1px blue border at 30% opacity toward the open bottom edge.
+- Keep the 36px Area header continuous with the body, without a solid fill or bottom divider. Fade the neutral gradient to transparent from 2% opacity on unfocused dark headers and 3% on focused dark headers and all light headers. Give collapsed rails and auto-revealed overlay headers a `bg-default` surface for readability.
 - Use a 13px medium title with slightly tighter tracking (−0.01em). Size the idle picker to the label so its subdued caret sits next to the title. Truncate long titles, brighten the caret on hover or focus, and let the field expand for search.
 - When focus enters an Area, add a faint Zoo Blue glow along its upper edge. Keep the focused control's own visible ring. On fine pointers with hover, fade in the collapse control on Area hover or focus within. Reserve its space and keep it visible on touch devices.
 - Use short transitions for feedback (140ms for the focus glow, collapse control and list hover, 150ms for picker feedback). Respect reduced motion and avoid animating layout dimensions.
 - Let the host supply the title, icon, picker and collapse affordance. Avoid a second title in the body. Put header actions such as a requested demo toggle in `AreaMenu`. Keep task controls in the body.
 - Use native scrolling. The host reveals scrollbars on scroll and fades them after inactivity. Preserve reduced-motion and forced-color behavior. Avoid per-Area timers or permanently hiding scrollbars.
 
-## Buttons and color
+## Dark mode and neutral contrast
 
-Follow `docs/design-system/appearance.md`. Prefer `bg-default`, `bg-2`, `bg-3`, `text-default`, `text-2` and reserve subtle `b-4/50` separators for boundaries that need them. Use background contrast to define buttons. Reserve gradients and decorative emphasis for intentional focal points.
+Use light mode as the reference for the visual weight of grays. Compare the same control in the same state against its actual background. When tuning neutrals, preserve the Area fill, gutters, primary text, light theme and saturated accents such as Zoo Blue, Zookeeper green and job status colors.
+
+Follow `docs/design-system/appearance.md`. Check the Workspace overrides in `src/lib/workspaces/AreaHeader.module.css` alongside the defaults in `src/semanticColors.css`. Keep dark adjustments scoped to Areas and collapsed rails. Reuse the semantic utilities so each component inherits the right values.
+
+| Role | Dark Workspace treatment | Light contrast | Dark contrast |
+| --- | --- | ---: | ---: |
+| Secondary button fill, field fill, row and Area title hover | `bg-2` at 26% OKLCH lightness | 1.11:1 | 1.12:1 |
+| Secondary, ghost and icon button hover | `bg-3` at 32.5% OKLCH lightness | 1.38:1 | 1.40:1 |
+| Secondary labels and icons | `text-2` using chalkboard-50 | 6.32:1 | 7.12:1 |
+
+These approximate ratios compare each role with a plain Area background. Use the fill ratios for visual comparison only. Check text, icons and focus indicators separately against the surfaces directly behind them, including on hover and press.
+
+- Keep tertiary text quieter with `text-3` (chalkboard-60). Use `b-4` and `b-5` for neutral edges (33% and 26% dark OKLCH lightness). Use `b-4/50` for a faint separator where needed.
+- Keep Area titles transparent at rest. Preserve the separate Zoo Blue focus glow and visible keyboard focus. The Zookeeper prompt uses a 1px inset blue focus outline.
+- Compare rendered states in both themes. Useful checks include Interface buttons, Recent Chats previews, Design rows and sort controls, the Area picker and the Zookeeper field. Check portaled menus separately because they may inherit the global palette.
+
+## Buttons
+
+Use background contrast to define buttons. Reserve gradients and decorative emphasis for intentional focal points.
 
 Use `src/components/ActionButton.tsx` with an explicit `variant`. Omitting it selects legacy styling. Check `actionButtonStyles.ts` and `ActionButton.module.css` before adding overrides.
 
