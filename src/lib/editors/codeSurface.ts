@@ -5,7 +5,7 @@ import {
   Transaction,
   type Extension,
 } from '@codemirror/state'
-import { EditorView } from '@codemirror/view'
+import { EditorView, tooltips } from '@codemirror/view'
 import { isolateHistory } from '@codemirror/commands'
 import {
   signal,
@@ -35,10 +35,17 @@ export function createCodeSurface(
   let sending = false
   let updating = false
   let closed = false
+  // Completion documentation can extend past the pane's clipping boundary.
+  const tooltipParent = document.createElement('div')
+  tooltipParent.className = 'code-mirror-override absolute top-0'
   const view = new EditorView({
     state: EditorState.create({
       doc: editor.state.doc,
-      extensions: [compartment.of([]), editing.of([])],
+      extensions: [
+        compartment.of([]),
+        editing.of([]),
+        tooltips({ parent: tooltipParent }),
+      ],
     }),
     dispatchTransactions: (transactions) => {
       if (
@@ -104,6 +111,13 @@ export function createCodeSurface(
       })
     })
   )
+  host.onDispose(
+    effect(() => {
+      if (!mounted.value) return
+      view.dom.ownerDocument.body.appendChild(tooltipParent)
+      return () => tooltipParent.remove()
+    })
+  )
   view.dom.dataset.editorCode = ''
   host.onDispose(
     editor.subscribe((update) => {
@@ -152,7 +166,7 @@ export function createCodeSurface(
       const existing = instances.get(definition)
       if (existing) return [existing.extension]
       const resources = createEditorCleanup()
-      let extension: Extension | Error
+      let extension: Extension | ReadonlySignal<Extension> | Error
       try {
         const provided = definition.extensions
         extension =
@@ -176,6 +190,18 @@ export function createCodeSurface(
         trap(extension)
         return []
       }
+      if ('peek' in extension) {
+        const instance = { extension: extension.peek(), resources }
+        instances.set(definition, instance)
+        resources.onDispose(
+          extension.subscribe((next) => {
+            if (instance.extension === next) return
+            instance.extension = next
+            schedule()
+          })
+        )
+        return [instance.extension]
+      }
       instances.set(definition, { extension, resources })
       return [extension]
     })
@@ -188,19 +214,18 @@ export function createCodeSurface(
     current = next
   }
   let queued = false
-  host.onDispose(
-    matching.subscribe(() => {
-      if (!updating) {
-        untracked(apply)
-        return
-      }
-      if (queued) return
-      queued = true
-      queueMicrotask(() => {
-        queued = false
-        apply()
-      })
+  function schedule() {
+    if (!updating) {
+      untracked(apply)
+      return
+    }
+    if (queued) return
+    queued = true
+    queueMicrotask(() => {
+      queued = false
+      apply()
     })
-  )
+  }
+  host.onDispose(matching.subscribe(schedule))
   return { view, mounted }
 }

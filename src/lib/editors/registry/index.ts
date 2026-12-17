@@ -34,7 +34,10 @@ import {
   editorTabIndicatorsFacet,
 } from '@src/lib/editors/registry/contract'
 import { defineEditorView } from '@src/lib/editors/views'
-import { observations as nextProjectSessionObservations } from '@src/lib/projectSession/next/contract'
+import {
+  observations as nextProjectSessionObservations,
+  type OpenProjectSession,
+} from '@src/lib/projectSession/next/contract'
 import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import { isErr } from '@src/lib/trap'
 import { keymapEventOwnersFacet } from '@src/registry/contracts/keymap'
@@ -50,7 +53,7 @@ import { createElement } from 'react'
 /** All resources for an editor share one owner, including while contributed code initializes it. */
 interface EditorRecord {
   historyCommand: HistoryCommand | undefined
-  projectLifetime: AbortSignal | undefined
+  opening: OpenProjectSession | undefined
   editor: Editor
   language: ReturnType<typeof createEditorClassification>
   source: Signal<string | undefined>
@@ -124,6 +127,7 @@ const extension: Factory = defineFactory({
         }
       },
       editors,
+      openingFor: (editor) => records.get(editor.id)?.opening,
       views: presentations,
       viewsForProject: (
         opening = nextProjectSessionInputs.projectSessionService.current.value
@@ -131,8 +135,7 @@ const extension: Factory = defineFactory({
       ) =>
         opening && !opening.signal.aborted
           ? presentations.value.filter(
-              (view) =>
-                records.get(view.editor.id)?.projectLifetime === opening.signal
+              (view) => service.openingFor(view.editor) === opening
             )
           : [],
       viewToReveal,
@@ -245,7 +248,7 @@ const extension: Factory = defineFactory({
           // Register before contributed code runs, so project shutdown can release partial initialization.
           records.set(editor.id, {
             historyCommand: projectHistory?.run,
-            projectLifetime: lifetime,
+            opening,
             editor,
             source,
             language,

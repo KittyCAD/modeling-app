@@ -1,3 +1,4 @@
+import { kclLanguageServer } from '@src/lib/kcl/registry/languageServer'
 import correspondenceExtension from '@src/lib/kcl/correspondence/registry'
 import { modelingCorrespondenceEndpoint } from '@src/lib/kcl/correspondence/modelEndpoint'
 import { createModelingNamedViews } from '@src/lib/kcl/namedViews/modelingSession'
@@ -505,6 +506,7 @@ export default [
   withProjectShellFeature(
     [
       kclEditorsExtension,
+      kclLanguageServer,
       machineBehaviorExtension,
       ...defaultModelingStatusItems.map((item) =>
         contribute(modelingStatusItemsFacet, () => item)

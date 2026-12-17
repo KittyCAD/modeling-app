@@ -161,7 +161,9 @@ export interface CodeEditorExtension {
   lifetime?: 'surface' | 'attached'
   id: string
   matches: EditorMatcher
-  extensions: Extension | ((host: CodeEditorHost) => Extension | Error)
+  extensions:
+    | Extension
+    | ((host: CodeEditorHost) => Extension | ReadonlySignal<Extension> | Error)
 }
 
 /** A backing or extension can prohibit document edits across every presentation. */
@@ -201,6 +203,8 @@ export interface EditorNaming {
 /** Owns open editors independently of executors and mounted editor panes. */
 export interface EditorsService {
   editors: ReadonlySignal<readonly Editor[]>
+  /** The opening captured at creation, independent of project selection. */
+  openingFor: (editor: Editor) => OpenProjectSession | undefined
   views: ReadonlySignal<readonly EditorViewInstance[]>
   /** Live views owned by this opening. Defaults to the current project opening. */
   viewsForProject: (
