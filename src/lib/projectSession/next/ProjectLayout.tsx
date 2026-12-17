@@ -1,7 +1,4 @@
-import type {
-  AreaContribution,
-  AreaRail,
-} from '@src/lib/workspaces/registry/contract'
+import type { AreaContribution } from '@src/lib/workspaces/registry/contract'
 
 import { createArrangement, revealArea } from '@src/lib/workspaces/layout'
 import {
@@ -16,6 +13,7 @@ import type {
   EditorsService,
   EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
+import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 
@@ -34,7 +32,7 @@ export function ProjectLayout({
   files: Files,
 }: {
   opening: OpenProjectSession
-  rails?: readonly AreaRail[]
+  rails?: ProjectShellInputs['rails']['value']
   areas: readonly AreaContribution[]
   definitions: readonly WorkspaceCandidate[]
   active?: EditorAreaGroup

@@ -30,9 +30,9 @@ import {
 } from '@src/lib/workspaces/registry/contract'
 export function projectShellInputs(registry: Registry) {
   return {
-    rails: registry.observe(workspaceRailsFacet),
     areas: registry.observe(workspaceAreasFacet),
     definitions: registry.observe(workspaceDefinitionsFacet),
+    rails: registry.observe(workspaceRailsFacet),
     session: computed(
       () => registry.optional(projectSessionService)?.currentSession.value
     ),
