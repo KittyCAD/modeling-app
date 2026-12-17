@@ -180,10 +180,20 @@ it('pairs replayed meshes with the solver run and keeps them out of PDF plots', 
   expect(invalid.meshes.has('von_mises.obj')).toBe(false)
 })
 
-function setup() {
+function setup(cloudProject?: string) {
+  const checkForUpdates = vi.fn(async () => ({
+    changed: true,
+    refreshed: true,
+  }))
+  const readDirectory = vi.fn(async (_path: string): Promise<string[]> => [])
   const createFile = vi.fn(async () => {})
   const operations = {
-    stat: async () => ({ kind: 'file' }),
+    stat: async (path: string) => ({
+      kind:
+        path.endsWith('.md') || path.endsWith('.png') ? 'file' : 'directory',
+    }),
+    exists: async () => true,
+    readDirectory,
     createFile,
   } as unknown as FileOperationsRegistryService
   const readFile = vi.fn(async (path: string) =>
@@ -195,6 +205,9 @@ function setup() {
   )
   const projects = createProjectSessionService({ readFile, writeFile: vi.fn() })
   const opening = projects.openProject({
+    storage: cloudProject
+      ? { type: 'cloud', projectId: cloudProject }
+      : undefined,
     contents: { name: 'Bracket', path: '/Bracket', children: [] },
     metadata: { title: 'Bracket', readWriteAccess: true },
   })
@@ -234,6 +247,7 @@ function setup() {
       opening={opening}
       active={active}
       operations={operations}
+      cloud={{ checkForUpdates }}
       projects={projects}
       Files={() => null}
     />
@@ -251,6 +265,8 @@ function setup() {
     exchanges,
     createFile,
     readFile,
+    readDirectory,
+    checkForUpdates,
     sendOrQueue,
     controller,
   }
@@ -302,6 +318,163 @@ it('switches the same colored result between faces and wireframe without a solid
   expectMode(false)
 })
 
+function requestFolder(prompt: string) {
+  const match = prompt.match(
+    /(analysis\/run-\d{13}-[a-f0-9-]{36}\/)<job_id>\/report\.md/
+  )
+  if (!match) throw new Error('Missing analysis output directory')
+  return match[1]
+}
+
+it('keeps both reports when consecutive prompts reuse a solve, even after reopening', async () => {
+  const { projects, opening, exchanges, sendOrQueue, readFile, mounted, area } =
+    setup()
+  exchanges.length = 0
+  const ask = () => {
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: 'Repeat this case' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Ask Zookeeper' }))
+    return (
+      '/Bracket/' +
+      requestFolder(sendOrQueue.mock.lastCall?.[0]) +
+      job +
+      '/report.md'
+    )
+  }
+  const first = ask()
+  readFile.mockImplementation(async (path: string) =>
+    new TextEncoder().encode(
+      path === first ? '# Original load' : '# Revised load'
+    )
+  )
+  const add = (path: string) =>
+    act(() => {
+      projects.applyFileMutation(opening, { type: 'created', path })
+    })
+  add(first)
+  await screen.findByText('Original load')
+  fireEvent.click(screen.getByRole('button', { name: 'New analysis' }))
+  const second = ask()
+  expect(second).not.toBe(first)
+  const picker = () =>
+    screen.getByRole<HTMLSelectElement>('combobox', { name: 'Analysis report' })
+  const waiting = picker().value
+  fireEvent.change(picker(), {
+    target: {
+      value: screen.getByRole<HTMLOptionElement>('option', {
+        name: /Run 1.*Original load/,
+      }).value,
+    },
+  })
+  await screen.findByText('Original load')
+  fireEvent.change(picker(), { target: { value: waiting } })
+  expect(screen.getByText('Continue in Zookeeper')).toBeVisible()
+  add(second)
+  await screen.findByText('Revised load')
+  expect(projects.listFiles().map((entry) => entry.path)).toEqual([
+    first,
+    second,
+  ])
+  mounted.unmount()
+  render(area)
+  await screen.findByText('Revised load')
+  expect(
+    screen.getByRole('option', { name: /Run 2.*Revised load/ })
+  ).toBeVisible()
+  fireEvent.change(picker(), {
+    target: {
+      value: screen.getByRole<HTMLOptionElement>('option', {
+        name: /Run 1.*Original load/,
+      }).value,
+    },
+  })
+  await screen.findByText('Original load')
+})
+
+it('refreshes a stale cloud run list when the turn ends and ignores unrelated reports while waiting', async () => {
+  const {
+    projects,
+    opening,
+    exchanges,
+    controller,
+    sendOrQueue,
+    readFile,
+    readDirectory,
+    checkForUpdates,
+    createFile,
+  } = setup('cloud-id')
+  exchanges.length = 0
+  fireEvent.click(screen.getByRole('button', { name: 'Ask Zookeeper' }))
+  const target = requestFolder(sendOrQueue.mock.calls[0][0])
+  const run = target.slice('analysis/'.length, -1)
+  const analysis = '/Bracket/analysis'
+  readDirectory.mockImplementation(async (path) => {
+    if (path === analysis) return [run, job]
+    if (path === analysis + '/' + run) return [job]
+    return ['report.md']
+  })
+  readFile.mockImplementation(async (path) =>
+    new TextEncoder().encode(
+      path === folder + 'report.md'
+        ? '# Link: static pull'
+        : '# Link: vertical load'
+    )
+  )
+  act(() => {
+    controller.conversationDetails.value = new Map([
+      ['example', { status: 'working' }],
+    ])
+    projects.applyFileMutation(opening, {
+      type: 'created',
+      path: folder + 'report.md',
+    })
+  })
+  expect(screen.getByText('Continue in Zookeeper')).toBeVisible()
+  expect(checkForUpdates).not.toHaveBeenCalled()
+  act(() => {
+    controller.conversationDetails.value = new Map()
+  })
+  await screen.findByText('Link: vertical load')
+  expect(checkForUpdates).toHaveBeenCalledWith('cloud-id', expect.any(Function))
+  expect(
+    screen.getByRole('option', { name: 'Run 2 · vertical load · Link' })
+  ).toBeInTheDocument()
+  expect(
+    screen.getByRole('option', { name: 'Run 1 · static pull · Link' })
+  ).toBeInTheDocument()
+  expect(createFile).not.toHaveBeenCalled()
+  const refresh = screen.getByRole('button', { name: 'Refresh analysis runs' })
+  checkForUpdates.mockRejectedValueOnce(new Error('Offline'))
+  fireEvent.click(refresh)
+  expect(await screen.findByRole('alert')).toHaveTextContent(
+    'Could not refresh'
+  )
+  expect(projects.listFiles()).toHaveLength(2)
+  fireEvent.click(refresh)
+  await waitFor(() => expect(refresh).toBeEnabled())
+  expect(screen.queryByRole('alert')).toBeNull()
+  expect(projects.listFiles()).toHaveLength(2)
+})
+
+it('does not import reports from a late refresh after the project changes', async () => {
+  const { projects, opening, checkForUpdates, readDirectory } =
+    setup('cloud-id')
+  fireEvent.click(screen.getByRole('button', { name: 'Ask Zookeeper' }))
+  const refresh = screen.getByRole('button', { name: 'Refresh analysis runs' })
+  await act(async () => {
+    fireEvent.click(refresh)
+    expect(checkForUpdates).toHaveBeenCalledTimes(1)
+    projects.openProject({
+      contents: { name: 'Other', path: '/Other', children: [] },
+      metadata: { title: 'Other', readWriteAccess: true },
+    })
+  })
+  expect(opening.signal.aborted).toBe(true)
+  expect(readDirectory).not.toHaveBeenCalled()
+  expect(projects.listFiles()).toHaveLength(0)
+})
+
 it('attaches a brief, follows a new project report, and saves only matching images for use without chat', async () => {
   const objectURL = vi.fn(() => 'blob:test')
   vi.stubGlobal(
@@ -335,7 +508,10 @@ it('attaches a brief, follows a new project report, and saves only matching imag
     reader.onload = () => resolve(String(reader.result))
     reader.readAsText(brief)
   })
-  expect(text).toContain('analysis/<job_id>/report.md')
+  const output = requestFolder(prompt)
+  expect(text).toContain(output + '<job_id>/report.md')
+  expect(text).toContain('Never edit, rename, delete or replace previous runs')
+  const target = '/Bracket/' + output + job + '/'
   expect(text).toContain('![Caption](filename.png)')
   expect(text).toContain('Wait for answers')
   expect(text).toContain('von_mises.obj')
@@ -368,7 +544,7 @@ it('attaches a brief, follows a new project report, and saves only matching imag
   act(() => {
     projects.applyFileMutation(opening, {
       type: 'created',
-      path: folder + 'report.md',
+      path: target + 'report.md',
     })
   })
   expect(await screen.findByRole('heading', { name: 'Tip load' })).toBeTruthy()
@@ -378,7 +554,7 @@ it('attaches a brief, follows a new project report, and saves only matching imag
   expect(document.querySelector('img[src^="https:"]')).toBeNull()
   await waitFor(() =>
     expect(createFile).toHaveBeenCalledWith(
-      folder + 'stress.png',
+      target + 'stress.png',
       Uint8Array.from(png)
     )
   )
@@ -390,7 +566,7 @@ it('attaches a brief, follows a new project report, and saves only matching imag
   readFile.mockClear()
   render(area)
   await screen.findByRole('button', { name: 'Enlarge Stress (MPa)' })
-  expect(readFile).toHaveBeenCalledWith(folder + 'stress.png')
+  expect(readFile).toHaveBeenCalledWith(target + 'stress.png')
   expect(screen.queryByText('Save plots to project')).toBeNull()
 })
 

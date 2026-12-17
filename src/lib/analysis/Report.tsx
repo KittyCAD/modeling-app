@@ -17,7 +17,7 @@ import { plotLabel, reportSummary } from '@src/lib/analysis/summary'
 import { MarkdownText } from '@src/components/MarkdownText'
 import type { Services } from '@src/lib/analysis/AnalysisArea'
 import {
-  type AnalysisReport,
+  type ProjectReport,
   deliveredResults,
   reportPlots,
 } from '@src/lib/analysis/reports'
@@ -34,7 +34,7 @@ const MeshViewer = lazy(() => import('@src/lib/analysis/MeshViewer'))
 
 type Props = Services & {
   opening: OpenProjectSession
-  report: AnalysisReport
+  report: ProjectReport
   actor?: ZookeeperManagerActor
   brief?: string
 }
@@ -75,8 +75,8 @@ export function Report({
     (state) => state?.context.attachmentFetches
   )
   const { plots: deliveries, meshes } = useMemo(
-    () => deliveredResults(report.id, exchanges ?? [], fetches ?? {}, brief),
-    [exchanges, fetches, report.id, brief]
+    () => deliveredResults(report.job, exchanges ?? [], fetches ?? {}, brief),
+    [exchanges, fetches, report.job, brief]
   )
   const unsaved = Array.from(deliveries.values())
     .map((item) => item.file)
@@ -88,24 +88,19 @@ export function Report({
   useEffect(() => {
     if (!operations || buffer !== undefined) return
     let cancelled = false
-    async function read() {
-      if (!operations) return
-      await assertProjectPathWithoutSymlinks(
-        operations,
-        root,
-        report.report.path
-      )
-      const text = await opening.files.read(folder + 'report.md')
-      if (!cancelled) setStored(text)
-    }
-    void read().catch(() => {
-      if (!cancelled)
-        setStored(new Error('Could not read the analysis report.'))
-    })
+    void report
+      .read()
+      .then((text) => {
+        if (!cancelled) setStored(text)
+      })
+      .catch(() => {
+        if (!cancelled)
+          setStored(new Error('Could not read the analysis report.'))
+      })
     return () => {
       cancelled = true
     }
-  }, [operations, opening, report.report, root, folder, revision, buffer])
+  }, [operations, report, revision, buffer])
 
   async function save(files = unsaved) {
     if (!operations || !projects || saving) return
@@ -209,7 +204,7 @@ export function Report({
     try {
       const { analysisPdf } = await import('@src/lib/analysis/pdf')
       const file = await analysisPdf({
-        id: report.id,
+        id: report.job,
         summary,
         plots: snapshots,
         details: includeDetails ? text : undefined,
@@ -290,7 +285,7 @@ export function Report({
               actor={actor}
               opening={opening}
               operations={operations}
-              job={report.id}
+              job={report.job}
               title={summary.title}
               subtitle={summary.subtitle}
             />

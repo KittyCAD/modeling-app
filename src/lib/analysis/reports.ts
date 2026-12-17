@@ -1,4 +1,7 @@
 import type { MlCopilotFile } from '@kittycad/lib'
+import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
+import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+import { assertProjectPathWithoutSymlinks } from '@src/lib/fileSystem/projectPath'
 import type { FileEntry } from '@src/lib/project'
 import {
   type Exchange,
@@ -9,23 +12,74 @@ import {
 const jobId = /^[a-f\d]{8}-(?:[a-f\d]{4}-){3}[a-f\d]{12}$/i
 const isPlot = (name: string) => /^[a-z\d_-][a-z\d._ -]*\.png$/i.test(name)
 
+const runFolder = /^run-(\d{13})-([a-f\d-]{36})$/i
+
+// The request owns its directory. The solver ID only identifies the returned files.
+// Older projects use the solver ID directly below analysis/.
 export function findReports(entries: FileEntry[]) {
   const folders = entries.find((entry) => entry.name === 'analysis')?.children
-  return (folders ?? []).flatMap(({ name, children }) => {
-    if (!jobId.test(name) || !children) return []
+  const reports: AnalysisReport[] = []
+  function add(folder: FileEntry, run?: string, time?: number) {
+    const { name, children } = folder
+    if (!jobId.test(name) || !children) return
     const report = children.find((f) => f.name === 'report.md' && !f.children)
-    if (!report) return []
-    return [
-      {
-        id: name,
-        report,
-        plots: children.filter((f) => !f.children && isPlot(f.name)),
-      },
-    ]
-  })
+    if (!report) return
+    reports.push({
+      id: run ? run + '/' + name : name,
+      job: name,
+      run,
+      time: time ?? report.metadata?.created ?? 0,
+      report,
+      plots: children.filter((f) => !f.children && isPlot(f.name)),
+    })
+  }
+  for (const folder of folders ?? []) {
+    const match = runFolder.exec(folder.name)
+    if (match && jobId.test(match[2])) {
+      for (const job of folder.children ?? [])
+        add(job, folder.name, Number(match[1]))
+    } else {
+      add(folder)
+    }
+  }
+  return reports
+    .reverse()
+    .sort((a, b) => Number(!!b.run) - Number(!!a.run) || b.time - a.time)
 }
 
-export type AnalysisReport = ReturnType<typeof findReports>[number]
+export interface AnalysisReport {
+  id: string
+  job: string
+  run?: string
+  time: number
+  report: FileEntry
+  plots: FileEntry[]
+}
+
+export function projectReports(
+  opening: OpenProjectSession,
+  operations: FileOperationsRegistryService,
+  entries: FileEntry[]
+) {
+  return findReports(entries).map((item) => {
+    // Share an in-flight read without retaining the contents of every historical run.
+    let pending: Promise<string> | undefined
+    function read() {
+      pending ??= assertProjectPathWithoutSymlinks(
+        operations,
+        opening.project.peek().contents.path,
+        item.report.path
+      )
+        .then(() => opening.files.read('analysis/' + item.id + '/report.md'))
+        .finally(() => {
+          pending = undefined
+        })
+      return pending
+    }
+    return { ...item, read }
+  })
+}
+export type ProjectReport = ReturnType<typeof projectReports>[number]
 
 // Only assistant deliveries carrying this solver execution's identity may supply plots or meshes.
 // A replay can contain a reference instead of the original bytes.

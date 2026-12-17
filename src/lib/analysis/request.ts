@@ -1,5 +1,7 @@
 // Keep the conversation short. The attachment travels with the model question across follow-up turns.
-const brief = `Use Zoo's kcl-simulation workflow to answer the user's question for the indicated project model.
+const brief = (
+  folder: string
+) => `Use Zoo's kcl-simulation workflow to answer the user's question for the indicated project model.
 Check the model and existing context first. Ask one or two short questions in chat for missing information
 that materially affects the result (e.g. material, load magnitude, direction and application surface,
 constraints, fluid conditions or acceptance limit). Wait for answers before solving. Confirm consequential
@@ -16,7 +18,10 @@ Never invent inputs, values, units, filenames, or safety conclusions. If blocked
 what is missing in chat. If a job fails, identify the stage and diagnostic, with no fabricated results.
 
 Save one UTF-8 Markdown file in the project using the project editing tools:
-analysis/<job_id>/report.md
+${folder}/<job_id>/report.md
+This exact request folder is reserved for this prompt, including follow-up answers. Even if a prior
+solve is reused, always create a new report here. Never edit, rename, delete or replace previous runs,
+their reports or plots. Check the target first. If it already exists, stop and tell the user in chat.
 Replace <job_id> with the complete UUID of the actual solver execution, not the inspection, mesh, case
 or chat ID. Use the same ID as results/summary.json and the returned plots' execution_job_id.
 Use a separate folder per solver run. Do not edit zoo-sim or unrelated files. Follow this schema:
@@ -48,14 +53,20 @@ Do not add a preamble, restate the table in prose or describe the reporting proc
 Verify the report was saved and tell the user its path in chat.`
 
 export function analysisRequest(model: string, question: string) {
-  const name = 'Analysis brief (' + crypto.randomUUID() + ').txt'
+  const id = crypto.randomUUID()
+  const run = 'run-' + Date.now() + '-' + id
+  const folder = 'analysis/' + run
+  const name = 'Analysis brief (' + id + ').txt'
   return {
+    run,
     prompt: [
       'Analyze ' +
         JSON.stringify(model) +
-        ' and save a Markdown report with plots. Attach the structural result meshes and fields as specified in the attached analysis brief.',
+        ' and save a new report in ' +
+        folder +
+        '/<job_id>/report.md. Preserve all earlier runs. Attach plots, structural meshes and fields as specified in the attached analysis brief.',
       question.trim() || 'Ask me what I want to test.',
     ].join('\n'),
-    attachments: [new File([brief], name, { type: 'text/plain' })],
+    attachments: [new File([brief(folder)], name, { type: 'text/plain' })],
   }
 }
