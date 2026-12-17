@@ -674,6 +674,7 @@ describe('cloud project loader', () => {
     const path = '/__zoo_cloud__/api-id'
     const cloud = {
       openProject: vi.fn(async () => path),
+      isReadOnlyProject: vi.fn(() => false),
       projects: signal([{ id: 'api-id', title: 'Cloud bracket' }]),
     }
     vi.spyOn(app.registry, 'required').mockImplementation((token) =>
@@ -703,36 +704,43 @@ describe('cloud project loader', () => {
     }
   }
 
-  it('opens the API ID through cloud storage and loads its initial editor from the returned mount', async () => {
-    const { app, registry, cloud, readFile } = await setupCloud()
-    try {
-      await projectLoader({ app })({
-        request: new Request('https://app.zoo.dev/project/api-id'),
-        params: { id: 'api-id' },
-        context: undefined,
-        unstable_pattern: '/project/:id',
-      })
-      expect(cloud.openProject).toHaveBeenCalledWith('api-id')
-      const session = registry
-        .required(projectSessionService)
-        .currentSession.peek()!
-      expect(session.project.peek().storage).toEqual({
-        type: 'cloud',
-        projectId: 'api-id',
-      })
-      expect(session.project.peek().metadata.title).toBe('Cloud bracket')
-      const editor = registry.required(editorsService).editors.peek()[0]
-      expect(editor.src.peek()).toBe('/__zoo_cloud__/api-id/main.kcl')
-      expect(editor.contents.peek()).toBe('cloud file contents')
-      expect(registry.required(editorsService).views.peek()[0].editor).toBe(
-        editor
-      )
-      expect(readFile).toHaveBeenCalledWith('/__zoo_cloud__/api-id/main.kcl')
-      expect(loadAndValidateSettings).not.toHaveBeenCalled()
-    } finally {
-      await registry.dispose()
+  it.each([false, true])(
+    'opens the cloud mount and initial editor with cloud read-only access %s',
+    async (readOnly) => {
+      const { app, registry, cloud, readFile } = await setupCloud()
+      cloud.isReadOnlyProject.mockReturnValue(readOnly)
+      try {
+        await projectLoader({ app })({
+          request: new Request('https://app.zoo.dev/project/api-id'),
+          params: { id: 'api-id' },
+          context: undefined,
+          unstable_pattern: '/project/:id',
+        })
+        expect(cloud.openProject).toHaveBeenCalledWith('api-id')
+        const session = registry
+          .required(projectSessionService)
+          .currentSession.peek()!
+        expect(session.project.peek().storage).toEqual({
+          type: 'cloud',
+          projectId: 'api-id',
+        })
+        expect(session.project.peek().metadata).toMatchObject({
+          title: 'Cloud bracket',
+          readWriteAccess: !readOnly,
+        })
+        const editor = registry.required(editorsService).editors.peek()[0]
+        expect(editor.src.peek()).toBe('/__zoo_cloud__/api-id/main.kcl')
+        expect(editor.contents.peek()).toBe('cloud file contents')
+        expect(registry.required(editorsService).views.peek()[0].editor).toBe(
+          editor
+        )
+        expect(readFile).toHaveBeenCalledWith('/__zoo_cloud__/api-id/main.kcl')
+        expect(loadAndValidateSettings).not.toHaveBeenCalled()
+      } finally {
+        await registry.dispose()
+      }
     }
-  })
+  )
 
   it.each(['cancel', 'failure'] as const)(
     'preserves the selected project after opening %s',

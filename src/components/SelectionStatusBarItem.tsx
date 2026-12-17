@@ -1,5 +1,5 @@
 import { CustomIcon } from '@src/components/CustomIcon'
-import { defaultStatusBarItemClassNames } from '@src/components/StatusBar/StatusBar'
+import { defaultStatusBarItemClassNames } from '@src/lib/statusBar/StatusBar'
 import Tooltip from '@src/components/Tooltip'
 import type { ComponentType } from 'react'
 import { useState } from 'react'

@@ -1,5 +1,6 @@
 import { Popover } from '@headlessui/react'
 import type { MarkdownEditorActions } from '@kittycad/ui-components'
+import { PublishControl } from '@src/lib/publishing/PublishControl'
 import {
   PublishDialog,
   type PublishDraft,
@@ -56,6 +57,42 @@ describe('PublishDialog', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals()
+  })
+
+  it('accepts a saved username on refocus and keeps the draft', async () => {
+    let username: string | undefined
+    const getProfile = vi.fn(() => Response.json({ username }))
+    vi.mocked(fetch).mockImplementation(async (input) =>
+      String(input).endsWith('/user')
+        ? getProfile()
+        : Response.json({ items: [category], next_page: null })
+    )
+    render(
+      <PublishControl
+        workflow={{ loadDetails: async () => null, submit: vi.fn() }}
+        draftKey="bracket"
+        disabled={false}
+        token="test-token"
+        isCheckingUser={false}
+        willCloneProjectToCloud={false}
+        accountUrl="https://zoo.dev/account"
+        projectStatus={null}
+      />
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Publish' }))
+    await screen.findByRole('checkbox', { name: /Robotics/ })
+    expect(getProfile).toHaveBeenCalledTimes(1)
+    const submit = screen.getByRole('button', { name: 'Submit for review' })
+    expect(submit).toBeDisabled()
+    fireEvent.change(screen.getByLabelText('Title*'), {
+      target: { value: 'My bracket' },
+    })
+
+    username = 'zoonaut'
+    fireEvent.focus(window)
+
+    await waitFor(() => expect(submit).toBeEnabled())
+    expect(screen.getByLabelText('Title*')).toHaveValue('My bracket')
   })
 
   it('restores an edited draft when reopened and clears it after submission', async () => {

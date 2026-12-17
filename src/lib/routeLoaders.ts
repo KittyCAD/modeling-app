@@ -209,6 +209,9 @@ async function loadProjectSession(
           storage: { type: 'cloud', projectId: source.id },
           metadata: {
             ...loadedProject.metadata,
+            readWriteAccess:
+              loadedProject.metadata.readWriteAccess &&
+              !source.cloud.isReadOnlyProject(source.id),
             title:
               source.cloud.projects.peek().find((item) => item.id === source.id)
                 ?.title || loadedProject.metadata.title,

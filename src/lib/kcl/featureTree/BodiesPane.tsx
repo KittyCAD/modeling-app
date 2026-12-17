@@ -5,6 +5,8 @@ import { RowItemWithIconMenuAndToggle } from '@src/components/RowItemWithIconMen
 import { VisibilityToggle } from '@src/components/VisibilityToggle'
 import { LayoutPanel, LayoutPanelHeader } from '@src/components/layout/Panel'
 import { useModelingContext } from '@src/hooks/useModelingContext'
+import type { KclManager } from '@src/lang/KclManager'
+import type { ModelingMachineContextValue } from '@src/machines/modelingMachineContext'
 import { toUtf16 } from '@src/lang/errors'
 import { sourceRangeFromRust } from '@src/lang/sourceRange'
 import {
@@ -30,17 +32,19 @@ import toast from 'react-hot-toast'
 
 type SolidArtifact = Artifact & { type: 'compositeSolid' | 'sweep' | 'pattern' }
 
+type BodiesHost = Pick<
+  ModelingMachineContextValue,
+  'actor' | 'context' | 'send'
+> & {
+  kclManager: KclManager
+  readOnly: boolean
+}
+
 export function BodiesPane(props: AreaTypeComponentProps) {
   useSignals()
   const tracking = useIsFollowingZooKeeper()
   const { kclManager } = useSingletons()
-  const execState = kclManager.execStateSignal.value
-  const hideOperations = useMemo(
-    () => indexHideOperations(execState.operations),
-    [execState.operations]
-  )
-  const bodies = buildFeatureTreeBodies(execState.artifactGraph, hideOperations)
-
+  const modeling = useModelingContext()
   return (
     <LayoutPanel
       inert={tracking}
@@ -53,21 +57,24 @@ export function BodiesPane(props: AreaTypeComponentProps) {
         icon="model"
         title={props.layout.label}
       />
-      <BodiesList bodies={bodies} />
+      <BodiesContents host={{ ...modeling, kclManager, readOnly: false }} />
     </LayoutPanel>
   )
 }
 
-function BodiesList({
-  bodies,
-}: {
-  bodies: ReturnType<typeof buildFeatureTreeBodies>
-}) {
+export function BodiesContents({ host }: { host: BodiesHost }) {
+  useSignals()
+  const execState = host.kclManager.execStateSignal.value
+  const hideOperations = useMemo(
+    () => indexHideOperations(execState.operations),
+    [execState.operations]
+  )
+  const bodies = buildFeatureTreeBodies(execState.artifactGraph, hideOperations)
   return (
     <section className="overflow-auto mr-1 pb-8">
       <ul>
         {bodies.map(({ id, ...props }, i) => (
-          <BodyItem key={id || i} {...props} />
+          <BodyItem key={id || i} {...props} host={host} />
         ))}
       </ul>
     </section>
@@ -81,6 +88,7 @@ function BodyItem({
   hideOperation,
   engineEntityId,
   patternIndex,
+  host,
 }: {
   label: string
   artifact: SolidArtifact
@@ -88,13 +96,15 @@ function BodyItem({
   hideOperation?: HideOperation
   engineEntityId?: string
   patternIndex?: number
+  host: BodiesHost
 }) {
-  const { kclManager } = useSingletons()
   const {
+    kclManager,
+    readOnly,
     actor: modelingActor,
     context: modelingContext,
     send: modelingSend,
-  } = useModelingContext()
+  } = host
 
   const sourceRange = sourceRangeFromRust(artifact.codeRef.range)
   const codeRef = getCodeRefsByArtifactId(artifact.id, artifactGraph)?.[0] ?? {
@@ -121,6 +131,7 @@ function BodyItem({
       kclManager.editorState.selection.main.to <=
         toUtf16(sourceRange[1], kclManager.code)
   const onSelect = () => {
+    if (readOnly) return
     if (engineEntityId) {
       modelingSend({
         type: 'Set selection',
@@ -153,42 +164,48 @@ function BodyItem({
         onClick={onSelect}
         onContextMenu={() => onSelect()}
         isSelected={isSelected}
-        menuItems={[
-          <ContextMenuItem
-            onClick={handleDelete}
-            data-testid="context-menu-delete"
-          >
-            Delete
-          </ContextMenuItem>,
-        ]}
+        menuItems={
+          readOnly
+            ? []
+            : [
+                <ContextMenuItem
+                  onClick={handleDelete}
+                  data-testid="context-menu-delete"
+                >
+                  Delete
+                </ContextMenuItem>,
+              ]
+        }
         Toggle={
-          <VisibilityToggle
-            visible={hideOperation === undefined}
-            onVisibilityChange={() => {
-              if (hideOperation === undefined) {
-                onHide({
-                  ast: kclManager.ast,
-                  artifactGraph: kclManager.artifactGraph,
-                  modelingActor,
-                  objects: selections,
-                })
-              } else {
-                onUnhide({
-                  hideOperation,
-                  targetArtifact: artifact,
-                  kclManager,
-                })
-                  .then((result) => {
-                    if (err(result)) {
-                      toast.error(result.message || 'Error while unhiding.')
-                    }
+          !readOnly && (
+            <VisibilityToggle
+              visible={hideOperation === undefined}
+              onVisibilityChange={() => {
+                if (hideOperation === undefined) {
+                  onHide({
+                    ast: kclManager.ast,
+                    artifactGraph: kclManager.artifactGraph,
+                    modelingActor,
+                    objects: selections,
                   })
-                  .catch((e) => {
-                    toast.error(e.message || 'Error while unhiding.')
+                } else {
+                  onUnhide({
+                    hideOperation,
+                    targetArtifact: artifact,
+                    kclManager,
                   })
-              }
-            }}
-          />
+                    .then((result) => {
+                      if (err(result)) {
+                        toast.error(result.message || 'Error while unhiding.')
+                      }
+                    })
+                    .catch((e) => {
+                      toast.error(e.message || 'Error while unhiding.')
+                    })
+                }
+              }}
+            />
+          )
         }
       >
         {label}

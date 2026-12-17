@@ -1,5 +1,5 @@
 import type { UserResponse } from '@kittycad/lib'
-import { oauth2, users } from '@kittycad/lib'
+import { oauth2 } from '@kittycad/lib'
 import env, {
   updateEnvironment,
   getApiSubdomainOverride,
@@ -7,6 +7,7 @@ import env, {
   updateEnvironmentZookeeperWebSocketUrl,
   generateDomainsFromBaseDomain,
 } from '@src/env'
+import { fetchUserProfile } from '@src/lib/auth/userProfile'
 import {
   COOKIE_NAME_PREFIX,
   IS_PLAYWRIGHT_KEY,
@@ -399,7 +400,7 @@ async function getUser(input: {
 
   if (!token) return Promise.reject(new Error(NO_TOKEN_FOUND_MESSAGE))
 
-  const me = await kcCall(() => users.get_user_self({ client }))
+  const me = await kcCall(() => fetchUserProfile(client))
   if (me instanceof Error) return Promise.reject(me)
 
   // Necessary here because we use Kurt's API key in CI

@@ -8,6 +8,7 @@ import {
   type PublishDraft,
 } from '@src/lib/publishing/PublishDialog'
 import type { ProjectStatus } from '@src/hooks/useProjectStatus'
+import { createUsernameCheck } from '@src/lib/auth/userProfile'
 import type {
   CurrentProjectPublicationDetails,
   ProjectPublishSubmission,
@@ -22,8 +23,9 @@ export interface PublishControlProps {
   workflow: PublicationWorkflow
   draftKey: string
   disabled: boolean
+  token: string
+  username?: string
   isCheckingUser: boolean
-  publishRequiresUsername: boolean
   willCloneProjectToCloud: boolean
   accountUrl: string
   projectStatus: ProjectStatus | null
@@ -42,8 +44,9 @@ function PublishPopoverContent({
   workflow,
   draftKey,
   disabled,
+  token,
+  username,
   isCheckingUser,
-  publishRequiresUsername,
   willCloneProjectToCloud,
   accountUrl,
   projectStatus: fetchedProjectStatus,
@@ -59,6 +62,7 @@ function PublishPopoverContent({
     workflow: PublicationWorkflow
     status: ProjectStatus
   } | null>(null)
+  const [tokenWithUsername, setTokenWithUsername] = useState<string>()
   const activeWorkflow = useRef<PublicationWorkflow | undefined>(workflow)
   const requestVersion = useRef(0)
   const submissionVersion = useRef(0)
@@ -94,6 +98,24 @@ function PublishPopoverContent({
       active = false
     }
   }, [workflow, open])
+
+  const cachedUsernameMissing = !isCheckingUser && !!token && !username?.trim()
+  const publishRequiresUsername =
+    cachedUsernameMissing && tokenWithUsername !== token
+  useEffect(() => {
+    if (!open || !cachedUsernameMissing || token === 'localhost') return
+
+    const { refresh, cancel } = createUsernameCheck(token, (hasUsername) =>
+      setTokenWithUsername(hasUsername ? token : undefined)
+    )
+    refresh()
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.removeEventListener('focus', refresh)
+      cancel()
+    }
+  }, [open, token, cachedUsernameMissing])
+
   const handlePublish = async (submission: ProjectPublishSubmission) => {
     const submissionRequest = ++submissionVersion.current
     ++requestVersion.current

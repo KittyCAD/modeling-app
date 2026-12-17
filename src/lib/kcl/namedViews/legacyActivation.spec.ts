@@ -326,11 +326,17 @@ it('applies a named view from a separate pane to the last active Modeling camera
     projectViews,
     (view) => view === a || view === b
   )
-  const navigation = { setView: vi.fn(), revealView: vi.fn() }
+  const navigation = {
+    setView: vi.fn(),
+    revealView: vi.fn(),
+    docked: signal(false),
+  }
   const mode = createNamedViewsEditorMode(target, () => navigation)
   const stop = target.start()
   const left = modelingTab(execStateWith({ views: ['Left preset'] }))
-  const right = modelingTab(execStateWith({ views: ['Right preset'] }))
+  const right = modelingTab(
+    execStateWith({ views: ['Right preset', 'Another right preset'] })
+  )
   const behavior = { presentation: signal(undefined) }
   const detachA = mode.attach(a, { views: left.views, behavior })
   const detachB = mode.attach(b, { views: right.views, behavior })
@@ -371,6 +377,31 @@ it('applies a named view from a separate pane to the last active Modeling camera
     await flush()
     expect(left.controls.setCameraToAxis).toHaveBeenCalledOnce()
     expect(right.controls.setCameraToAxis).toHaveBeenCalledOnce()
+    // Docking beside the right file must override the last focus on the left.
+    act(() => {
+      navigation.docked.value = true
+    })
+    const Docked = mode.contribution.bind({
+      instance: b,
+      editor: b.editor,
+      onDispose: () => {},
+    })
+    if (Docked instanceof Error) throw Docked
+    const { unmount: unmountDock } = render(
+      createElement(Docked, { instance: b, editor: b.editor, active: true })
+    )
+    try {
+      fireEvent.click(
+        await screen.findByRole('button', {
+          name: 'Apply Another right preset',
+        })
+      )
+      await flush()
+      expect(navigation.revealView).toHaveBeenLastCalledWith(b.id)
+      expect(right.controls.setCameraToAxis).toHaveBeenCalledTimes(2)
+    } finally {
+      unmountDock()
+    }
   } finally {
     unmount()
     stop()
