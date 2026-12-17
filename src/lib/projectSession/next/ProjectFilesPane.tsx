@@ -27,6 +27,7 @@ import type {
   ProjectSessionService,
 } from '@src/lib/projectSession/next/contract'
 import type { EditorViewInstance } from '@src/lib/editors/registry/contract'
+import { pendingFileRemovals } from '@src/lib/projectSession/next/pendingFileRemovals'
 import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { PROJECT_ARCHIVE_COMMAND } from '@src/lib/projectSession/registry/menuCommands'
 import type { EditorSave } from '@src/lib/save/registry/contract'
@@ -174,21 +175,48 @@ export function createProjectPaneFiles(
     })
   }
 
-  const prepareRemoval = async (path: string) => {
+  const removeWhileReadOnly = async <T,>(
+    path: string,
+    removeFromStorage: () => Promise<T>
+  ) => {
     const allowed = safeMutation(path)
-    if (isErr(allowed)) return Promise.reject(allowed)
-    if (!allowed) return
-    const related = editors.editors
-      .peek()
-      .filter((editor) =>
-        isPathWithinFileExplorerEntry(editor.src.peek(), path)
-      )
-    for (const editor of related) if (!(await flush(editor))) return
-    if (!isCurrent()) return
-    return () => {
-      for (const editor of related)
-        if (isPathWithinFileExplorerEntry(editor.src.peek(), path))
+    if (isErr(allowed)) {
+      return Promise.reject(allowed)
+    }
+    if (!allowed) {
+      return
+    }
+
+    const pending = pendingFileRemovals(session)
+    const removal = { path }
+    pending.value = [...pending.peek(), removal]
+    const related = () =>
+      editors.editors
+        .peek()
+        .filter((editor) =>
+          isPathWithinFileExplorerEntry(editor.src.peek(), path)
+        )
+    try {
+      for (const editor of related()) {
+        if (!(await flush(editor))) {
+          return
+        }
+      }
+      if (!isCurrent()) {
+        return
+      }
+      const result = await removeFromStorage()
+      if (!isCurrent()) {
+        return
+      }
+      batch(() => {
+        for (const editor of related()) {
           editors.closeEditor(editor.id)
+        }
+      })
+      return { result }
+    } finally {
+      pending.value = pending.peek().filter((entry) => entry !== removal)
     }
   }
   const remove: ProjectExplorerHost['remove'] = async (
@@ -196,36 +224,40 @@ export function createProjectPaneFiles(
     wasActive,
     fallback
   ) => {
-    const closeEditors = await prepareRemoval(path)
-    if (!closeEditors || !isCurrent()) return
-    if (history) {
-      const deletion = storage
-        ? await storage.removeWithHistory(path)
-        : await files.removeWithSnapshot(path).then((snapshot) => ({
+    const removed = await removeWhileReadOnly(path, async () => {
+      if (!history) {
+        return files.remove(path)
+      }
+      return storage
+        ? storage.removeWithHistory(path)
+        : files.removeWithSnapshot(path).then((snapshot) => ({
             undo: () => files.replayDeletion(snapshot, true),
             redo: () => files.replayDeletion(snapshot, false),
           }))
-      history.record({
+    })
+    if (!removed || !isCurrent()) {
+      return
+    }
+    const deletion = removed.result
+    if (deletion) {
+      history?.record({
         undo: async () => {
-          if (!isCurrent()) return false
+          if (!isCurrent()) {
+            return false
+          }
           await deletion.undo()
           await refresh().catch(reportRejection)
           return true
         },
         redo: async () => {
-          const closeEditors = await prepareRemoval(path)
-          if (!closeEditors || !isCurrent()) return false
-          await deletion.redo()
-          if (isCurrent()) closeEditors()
+          if (!(await removeWhileReadOnly(path, () => deletion.redo()))) {
+            return false
+          }
           await refresh().catch(reportRejection)
           return true
         },
       })
-    } else {
-      await files.remove(path)
     }
-    if (!isCurrent()) return
-    closeEditors()
     await refresh()
     if (!wasActive || !isCurrent()) return
     const next =

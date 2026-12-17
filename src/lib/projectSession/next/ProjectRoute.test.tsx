@@ -56,7 +56,14 @@ import { createProjectSessionExtension } from '@src/lib/projectSession/registry'
 import type { Project } from '@src/lib/projectSession/next/types'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
+import { projectHistoryService } from '@src/lib/projectSession/next/history'
+import { saveExtension } from '@src/lib/save/registry'
+import {
+  editorOnSaveFacet,
+  editorSaveService,
+} from '@src/lib/save/registry/contract'
 import { ProjectRoute } from '@src/lib/projectSession/next/ProjectRoute'
+import { getProjectContents } from '@src/lib/projectSession/next/utils'
 import { ProjectView } from '@src/lib/projectSession/next/ProjectView'
 import {
   act,
@@ -663,9 +670,12 @@ describe('project screen', () => {
 
   const starterKcl = '@settings(kclVersion = 3.0)\n'
 
-  async function renderFilesPane(session: OpenProjectSession) {
+  async function renderFilesPane(
+    session: OpenProjectSession,
+    shellInputs = inputs()
+  ) {
     const shell = {
-      ...inputs(),
+      ...shellInputs,
       wasm: signal(
         Promise.resolve({
           change_kcl_version: () => starterKcl,
@@ -860,6 +870,158 @@ describe('project screen', () => {
         expect(await readDisk(destination, 'utf8')).toBe('original')
         await expect(stat(part.path)).rejects.toHaveProperty('code', 'ENOENT')
       } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    }
+  )
+
+  it.each(['succeeds', 'fails'])(
+    'protects descendant editors while a sidebar deletion %s',
+    async (outcome) => {
+      const root = await mkdtemp(join(tmpdir(), 'project-sidebar-delete-'))
+      const saveGate = Promise.withResolvers<undefined>()
+      const deleteGate = Promise.withResolvers<undefined>()
+      const redoGate = Promise.withResolvers<undefined>()
+      try {
+        const folder = join(root, 'parts')
+        const notes = join(folder, 'nested', 'notes.txt')
+        const other = join(root, 'other.txt')
+        await mkdir(join(folder, 'nested'), { recursive: true })
+        await writeFile(notes, 'before')
+        await writeFile(other, 'unrelated')
+        const saveFile = vi.fn(async (src: string, contents: string) => {
+          await saveGate.promise
+          await testFileOperations.writeFile(src, contents)
+          return undefined
+        })
+        await services.replace(menuEntries, [
+          saveExtension,
+          contribute(editorOnSaveFacet, () => ({
+            id: 'test-sidebar-deletion-save',
+            matches: '*' as const,
+            onSave: ({ src, contents }) => saveFile(src, contents),
+          })),
+        ])
+        const projects = services.required(projectSessionService)
+        const session = projects.openProject({
+          contents: await getProjectContents(testFileOperations, root),
+          metadata: { title: 'Bracket', readWriteAccess: true },
+        })
+        const history = services
+          .required(projectHistoryService)
+          .forSession(session)
+        const saving = services.required(editorSaveService)
+        const editors = services.required(editorsService)
+        const editor = requireSuccess(editors.openEditor(notes, 'before'))
+        const otherEditor = requireSuccess(
+          editors.openEditor(other, 'unrelated')
+        )
+        editors.revealView(requireSuccess(editors.createView(editor)).id)
+        const code = codeSurface(editors, editor)
+        const append = (surface: typeof code, insert: string) =>
+          surface.dispatch({
+            changes: { from: surface.state.doc.length, insert },
+          })
+        const expectEditBlocked = (surface: typeof code, contents: string) => {
+          act(() => append(surface, ' late'))
+          expect(surface.state.doc.toString()).toBe(contents)
+          expect(surface.contentDOM).toHaveAttribute('contenteditable', 'false')
+        }
+        append(code, ' saved')
+        expect(saving.state(editor).peek().dirty).toBe(true)
+
+        const removeWithSnapshot = vi.fn(async (path: string) => {
+          await deleteGate.promise
+          if (outcome === 'fails') {
+            return Promise.reject(new Error('Deletion failed'))
+          }
+          return testFileOperations.removeWithSnapshot(path)
+        })
+        const replayDeletion = vi.fn<typeof testFileOperations.replayDeletion>(
+          async (snapshot, restore) => {
+            if (!restore) {
+              await redoGate.promise
+            }
+            await testFileOperations.replayDeletion(snapshot, restore)
+          }
+        )
+        await renderFilesPane(session, {
+          ...inputs(),
+          files: signal({
+            ...testFileOperations,
+            removeWithSnapshot,
+            replayDeletion,
+          }),
+        })
+        fireEvent.contextMenu(
+          await screen.findByRole('treeitem', { name: 'parts' })
+        )
+        fireEvent.click(await screen.findByTestId('context-menu-delete'))
+        fireEvent.click(await screen.findByTestId('delete-confirmation'))
+
+        await vi.waitFor(() =>
+          expect(saveFile).toHaveBeenCalledWith(notes, 'before saved')
+        )
+        expectEditBlocked(code, 'before saved')
+        expect(editor.contents.peek()).toBe('before saved')
+        expect(otherEditor.readOnly.peek()).toBe(false)
+
+        await act(async () => saveGate.resolve(undefined))
+        await vi.waitFor(() =>
+          expect(removeWithSnapshot).toHaveBeenCalledWith(folder)
+        )
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expectEditBlocked(code, 'before saved')
+        expect(editor.contents.peek()).toBe('before saved')
+
+        await act(async () => deleteGate.resolve(undefined))
+        if (outcome === 'fails') {
+          await vi.waitFor(() =>
+            expect(code.contentDOM).toHaveAttribute('contenteditable', 'true')
+          )
+          act(() => append(code, ' after failure'))
+          expect(editor.contents.peek()).toBe('before saved after failure')
+          expect(saving.state(editor).peek().dirty).toBe(true)
+          expect(await readDisk(notes, 'utf8')).toBe('before saved')
+          return
+        }
+
+        await vi.waitFor(() => expect(editor.signal.aborted).toBe(true))
+        expect(editors.editors.peek()).toContain(otherEditor)
+        await act(async () => {
+          expect(await history.run('undo')).toBe(true)
+        })
+        const contents = await readDisk(notes, 'utf8')
+        expect(contents).toBe('before saved')
+        const restored = requireSuccess(editors.openEditor(notes, contents))
+        const restoredCode = codeSurface(editors, restored)
+
+        await act(async () => {
+          const redo = history.run('redo')
+          try {
+            await vi.waitFor(() =>
+              expect(replayDeletion).toHaveBeenLastCalledWith(
+                expect.anything(),
+                false
+              )
+            )
+            expectEditBlocked(restoredCode, contents)
+            expect(restored.contents.peek()).toBe(contents)
+          } finally {
+            redoGate.resolve(undefined)
+            expect(await redo).toBe(true)
+          }
+        })
+        expect(restored.signal.aborted).toBe(true)
+        await expect(stat(notes)).rejects.toHaveProperty('code', 'ENOENT')
+        await act(async () => {
+          expect(await history.run('undo')).toBe(true)
+        })
+        expect(await readDisk(notes, 'utf8')).toBe(contents)
+      } finally {
+        saveGate.resolve(undefined)
+        deleteGate.resolve(undefined)
+        redoGate.resolve(undefined)
         await rm(root, { recursive: true, force: true })
       }
     }
