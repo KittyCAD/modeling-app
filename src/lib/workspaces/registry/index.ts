@@ -22,10 +22,15 @@ import {
   appHeaderStartItemsFacet,
   appHeaderEndItemsFacet,
 } from '@src/lib/appHeader/registry/contract'
-import { modeling, area, withFiles } from '@src/lib/workspaces/presets'
 import { lazy, createElement, Suspense, useContext } from 'react'
 import { createWorkspaceTabs } from '@src/lib/workspaces/tabs'
 import type { WorkspaceCandidate } from '@src/lib/workspaces/matching'
+import {
+  area,
+  modeling,
+  withFiles,
+  withProjectDrawer,
+} from '@src/lib/workspaces/presets'
 import {
   workspaceDefinitionsFacet,
   workspaceTabsService,
@@ -76,7 +81,7 @@ export const presets: WorkspaceCandidate[] = [
       label: 'Project',
       defaultScope: 'project',
       defaultVersion: 1,
-      layout: withFiles(area('ttc', 'project')),
+      layout: withProjectDrawer(withFiles(area('ttc', 'project'))),
     },
   },
   {
@@ -87,7 +92,7 @@ export const presets: WorkspaceCandidate[] = [
       label: 'Modeling',
       defaultScope: 'file',
       defaultVersion: 1,
-      layout: modeling,
+      layout: withProjectDrawer(modeling),
       fileRules: [
         { kind: 'language', id: 'kcl' },
         { kind: 'extension', extension: '.kcl' },

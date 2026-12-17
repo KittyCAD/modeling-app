@@ -4,6 +4,7 @@ import {
   navigationFacet,
 } from '@src/lib/workspaces/registry/contract'
 import { statusBarGlobalItemsFacet } from '@src/lib/statusBar/registry/contract'
+import { workspaceVisibilityService } from '@src/lib/workspaces/registry/visibility'
 import { projectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
 import { modelingViewContextsService } from '@src/lib/kcl/registry/contract'
 import { wasmPromiseFacet } from '@src/registry/contracts/wasm'
@@ -39,6 +40,7 @@ export function projectShellInputs(registry: Registry) {
     navigation: registry.observe(navigationFacet),
     areas: registry.observe(workspaceAreasFacet),
     definitions: registry.observe(workspaceDefinitionsFacet),
+    visibility: computed(() => registry.optional(workspaceVisibilityService)),
     session: computed(
       () => registry.optional(projectSessionService)?.currentSession.value
     ),

@@ -9,11 +9,12 @@ import {
 import fsZds from '@src/lib/fs-zds'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import { useSignals } from '@preact/signals-react/runtime'
-import { useEffect, useMemo, useRef } from 'react'
+import { useLayoutEffect, useEffect, useMemo, useRef } from 'react'
 import type {
   EditorsService,
   EditorAreaGroup,
 } from '@src/lib/editors/registry/contract'
+import type { ProjectShellInputs } from '@src/lib/projectSession/next/shellInputs'
 import { WorkspaceHost } from '@src/lib/workspaces/WorkspaceHost'
 import type { SettingsRegistryService } from '@src/registry/contracts/settings'
 
@@ -24,6 +25,7 @@ export interface ProjectPaneContext {
 export function ProjectLayout({
   selected,
   opening,
+  visibility,
   areas,
   definitions,
   active,
@@ -33,6 +35,7 @@ export function ProjectLayout({
 }: {
   selected?: ReturnType<typeof useWorkspace>
   opening: OpenProjectSession
+  visibility?: ProjectShellInputs['visibility']['value']
   areas: readonly AreaContribution[]
   definitions: readonly WorkspaceCandidate[]
   active?: EditorAreaGroup
@@ -84,6 +87,10 @@ export function ProjectLayout({
     selected?.tabId && workspace && fallback
       ? selected.tabs?.arrangement(selected.tabId, workspace.id, () => fallback)
       : fallback
+  useLayoutEffect(
+    () => arrangement && visibility?.attach(arrangement),
+    [arrangement, visibility]
+  )
   const layout = arrangement?.get()
   const reveal = editors.areaToReveal.value
   useEffect(() => {
