@@ -89,6 +89,7 @@ export interface UserContext {
 }
 
 export type Events =
+  | { type: 'User updated'; user: UserResponse }
   | {
       type: 'Log out'
     }
@@ -197,6 +198,10 @@ export const authMachine = setup({
     },
     loggedIn: {
       on: {
+        'User updated': {
+          guard: ({ context, event }) => context.user?.id === event.user.id,
+          actions: assign({ user: ({ event }) => event.user }),
+        },
         'Log out': {
           target: 'loggingOut',
         },
