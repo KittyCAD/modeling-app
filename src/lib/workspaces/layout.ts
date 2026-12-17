@@ -10,6 +10,7 @@ import {
   area as presetArea,
   designTools,
   modeling,
+  stackDesignFiles,
   withFiles,
 } from '@src/lib/workspaces/presets'
 import { LayoutType, type Layout as LegacyLayout } from '@src/lib/layout/types'
@@ -248,7 +249,7 @@ export function validLayout(root: Layout, scope: Scope): boolean {
 // Pre-Design tabs stored the editor by itself. Wrap that tree once so its
 // placements, split weights and status links survive the new browser column.
 function previousDesignLayout(workspace: Workspace): Layout | undefined {
-  if (workspace.defaultVersion !== 4) return
+  if (workspace.defaultVersion !== 6) return
   if (workspace.id === 'modeling') return modeling
   if (workspace.id === 'project') return withFiles(presetArea('ttc', 'project'))
 }
@@ -327,7 +328,14 @@ export function createArrangement(
       const previous = previousDesignLayout(workspace)
       const beforeLibraries = previous && parsed.defaultVersion === 1
       const upgradeDesign =
-        previous && [1, 2, 3].includes(parsed.defaultVersion)
+        previous &&
+        parsed.defaultVersion >= 1 &&
+        parsed.defaultVersion < workspace.defaultVersion
+      const upgradeBrowser =
+        upgradeDesign ||
+        (workspace.id === 'design' &&
+          workspace.defaultVersion === 2 &&
+          parsed.defaultVersion === 1)
       const candidate =
         parsed.version === 1
           ? migrateV1(beforeLibraries ? previous : layout, parsed.root)
@@ -336,13 +344,17 @@ export function createArrangement(
         beforeLibraries && candidate ? addLibraries(candidate) : candidate
       if (
         parsed.workspace === workspace.id &&
-        (upgradeDesign || parsed.defaultVersion === workspace.defaultVersion) &&
+        (upgradeBrowser ||
+          parsed.defaultVersion === workspace.defaultVersion) &&
         restored &&
         validLayout(restored, workspace.defaultScope)
       ) {
-        layout = upgradeDesign
-          ? upgradeDesignTools(restored, parsed.defaultVersion)
-          : restored
+        const tools =
+          upgradeDesign && parsed.defaultVersion < 4
+            ? upgradeDesignTools(restored, parsed.defaultVersion)
+            : restored
+        const updated = upgradeBrowser ? stackDesignFiles(tools) : tools
+        layout = validLayout(updated, workspace.defaultScope) ? updated : tools
         if (parsed.version === 4) statusBar = parsed.statusBar
       } else writable = false
     } else if (legacy) {
@@ -350,7 +362,7 @@ export function createArrangement(
       const migrated = migrateV1(previous ?? layout, migrateV6(legacy))
       if (migrated)
         layout = previous
-          ? upgradeDesignTools(addLibraries(migrated), 1)
+          ? stackDesignFiles(upgradeDesignTools(addLibraries(migrated), 1))
           : migrated
     }
   } catch {
