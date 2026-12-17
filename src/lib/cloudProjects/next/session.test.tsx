@@ -4,8 +4,6 @@ import '@src/lib/projectSession/next/testFeature'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { appHeaderEndItemsFacet } from '@src/lib/appHeader/registry/contract'
 import { EditorsPane } from '@src/lib/editors/EditorsPane'
-import { OPEN_EDITOR_COMMAND } from '@src/lib/editors/commands'
-import { commandsFacet } from '@src/registry/contracts/commands'
 import { codeSurface } from '@src/lib/editors/testViews'
 import { editorTabIndicatorsFacet } from '@src/lib/editors/registry/contract'
 import { LayoutType } from '@src/lib/layout/types'
@@ -21,7 +19,10 @@ import { afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { createCloudProjectsServices } from '@src/lib/cloudProjects/service'
 import * as api from '@src/lib/cloudProjects/runtime/api'
 import { parseProjectArchive } from '@src/lib/cloudProjects/runtime/archive'
-import { watchCloudEditorSession } from '@src/lib/cloudProjects/next/session'
+import {
+  isAdoptedCloudSource,
+  watchCloudEditorSession,
+} from '@src/lib/cloudProjects/next/session'
 import { createFileOperationsServices } from '@src/registry/extensions/fileOperations'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import type * as ArchiveModule from '@src/lib/cloudProjects/runtime/archive'
@@ -30,6 +31,7 @@ import { readProject } from '@src/lib/projectSession/next/utils'
 import { createProjectSessionExtension } from '@src/lib/projectSession/registry'
 import { projectSessionService } from '@src/lib/projectSession/next/contract'
 import editorsExtension from '@src/lib/editors/registry'
+import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
 import {
   editorNamingService,
   editorsService,
@@ -140,11 +142,11 @@ async function setup(bridge = false) {
   })
   const editors = registry.required(editorsService)
   const editor = requireSuccess(
-    editors.openEditor(
+    await loadProjectEditor(
       `${root}/main.kcl`,
-      new TextDecoder().decode(
-        await fileServices.operations.readFile(`${root}/main.kcl`)
-      )
+      editors,
+      () => projects,
+      () => fileServices.operations
     )
   )
   const saving = registry.required(editorSaveService)
@@ -176,6 +178,25 @@ it('updates clean buffers, baselines, and the file list together after a remote 
   expect(saving.state(editor).peek().dirty).toBe(false)
   expect(projects.listFiles().map((file) => file.name)).toContain('added.md')
   expect(api.updateRemoteProject).not.toHaveBeenCalled()
+})
+it('marks cloud loads and thumbnail-only adoptions until a local edit', async () => {
+  const { cloud, editor } = await setup()
+  const code = editor.contents.peek()
+  expect(isAdoptedCloudSource(editor)).toBe(true)
+  editor.dispatch({
+    changes: { from: 0, to: editor.state.doc.length, insert: 'local edit' },
+  })
+  expect(isAdoptedCloudSource(editor)).toBe(false)
+  editor.undo()
+  expect(editor.contents.peek()).toBe(code)
+  expect(isAdoptedCloudSource(editor)).toBe(false)
+
+  const files = [...archive(code), file('thumbnail.png', 'preview')]
+  vi.mocked(api.getRemoteProject).mockResolvedValue(remoteSnapshot('2', files))
+  vi.mocked(parseProjectArchive).mockResolvedValue(files)
+  await cloud.checkForUpdates('one', () => true)
+  expect(editor.contents.peek()).toBe(code)
+  expect(isAdoptedCloudSource(editor)).toBe(true)
 })
 it.each(['first save', 'rename'])(
   'persists a nested %s through the cloud backing and reopens its uploaded contents',
@@ -240,15 +261,7 @@ it.each(['first save', 'rename'])(
       expect(editor.contents.peek()).toBe('unsaved edits')
       expect(saving.state(editor).peek().dirty).toBe(true)
     } else expect(saving.state(editor).peek().dirty).toBe(false)
-    const arg = registry
-      .get(commandsFacet)
-      .find(({ id }) => id === OPEN_EDITOR_COMMAND.id)?.args?.src
-    if (arg?.inputType !== 'options' || typeof arg.options !== 'function')
-      throw new Error('Expected Open Editor source options')
-    expect(arg.options({ argumentsToSubmit: {} })).toContainEqual({
-      name: 'parts/drafts/notes.txt',
-      value: destination,
-    })
+    expect(projects.listFiles().map(({ path }) => path)).toContain(destination)
     expect(reads).not.toHaveBeenCalled()
     expect(api.getRemoteProject).not.toHaveBeenCalled()
     expect(api.downloadRemoteProjectArchive).not.toHaveBeenCalled()

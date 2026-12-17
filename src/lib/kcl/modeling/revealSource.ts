@@ -2,12 +2,22 @@ import { effect } from '@preact/signals-core'
 import { EditorSelection } from '@codemirror/state'
 import { sourceRangeToUtf16 } from '@src/lang/errors'
 import { loadProjectEditor } from '@src/lib/editors/loadProjectEditor'
-import { getOrCreateCodeView } from '@src/lib/editors/getOrCreateCodeView'
+import { revealCodeView } from '@src/lib/editors/revealCodeView'
 import type { Editor, EditorsService } from '@src/lib/editors/registry/contract'
-import type { ModelingSourceLocation } from '@src/lib/kcl/modeling/behavior'
+import type { EditorView } from '@codemirror/view'
+import type { SourceRange } from '@rust/kcl-lib/bindings/SourceRange'
 import type { ProjectSessionService } from '@src/lib/projectSession/next/contract'
 import { isErr, trap } from '@src/lib/trap'
 import type { FileOperationsRegistryService } from '@src/registry/contracts/fileOperations'
+
+/** A selected location is meaningful only for the execution that supplied its text. */
+export interface ModelingSourceLocation {
+  path?: string
+  range: SourceRange
+  source: string
+  isCurrent: () => boolean
+  apply?: (view: EditorView) => void
+}
 
 export function createModelingSourceNavigation({
   editor,
@@ -29,7 +39,13 @@ export function createModelingSourceNavigation({
     closed = true
     pending?.abort()
   })
-  return async ({ path, range, source, isCurrent }: ModelingSourceLocation) => {
+  return async ({
+    path,
+    range,
+    source,
+    isCurrent,
+    apply,
+  }: ModelingSourceLocation) => {
     if (closed || editor.signal.aborted || !isCurrent()) return
     pending?.abort()
     const request = new AbortController()
@@ -57,15 +73,12 @@ export function createModelingSourceNavigation({
         trap(target)
         return
       }
-      const instance = getOrCreateCodeView(editors, target)
-      if (isErr(instance)) {
-        trap(instance)
+      const code = await revealCodeView(editors, target, request.signal)
+      if (!code || request.signal.aborted) return
+      if (isErr(code)) {
+        trap(code)
         return
       }
-      if (request.signal.aborted) return
-      editors.revealView(instance.id)
-      const code = instance.codeView.peek()
-      if (!code) return
       if (!code.state.doc.eq(code.state.toText(source))) {
         trap(
           new Error('Render the model again to locate the current KCL source.')
@@ -80,6 +93,13 @@ export function createModelingSourceNavigation({
         ),
         scrollIntoView: true,
       })
+      if (
+        apply &&
+        !request.signal.aborted &&
+        !target.readOnly.peek() &&
+        !code.state.readOnly
+      )
+        apply(code)
     } finally {
       stop()
       if (pending === request) pending = undefined

@@ -2,7 +2,11 @@ import { createProject } from '@e2e/playwright/lib/projectSupport'
 import { executorInputPath } from '@e2e/playwright/lib/testPaths'
 import { PLAYWRIGHT_TEST_SCOPE_KEY } from '@e2e/playwright/lib/appSetup'
 import { expect, test } from '@e2e/playwright/zoo-test'
-import { FILE_EXT, PROJECT_SETTINGS_FILE_NAME } from '@src/lib/constants'
+import {
+  FILE_EXT,
+  MAX_EDITOR_TEXT_FILE_BYTES,
+  PROJECT_SETTINGS_FILE_NAME,
+} from '@src/lib/constants'
 import type { PromisifiedZooDesignStudioFS } from '@src/lib/fs-zds/interface'
 import { DefaultLayoutPaneID } from '@src/lib/layout/configs/default'
 import * as nodeFsP from 'fs/promises'
@@ -25,6 +29,7 @@ test(
   async ({ folderSetupFn, fs, homePage, toolbar, page, fileTree }) => {
     const projectName = 'text-files'
     const encoder = new TextEncoder()
+    const csvRow = 'Bracket,2,Standard hardware for the base plate assembly\n'
     const { dir } = await folderSetupFn(async (dir) => {
       const projectPath = await fs.join(dir, projectName)
       await fs.mkdir(projectPath, { recursive: true })
@@ -44,7 +49,20 @@ test(
         await fs.join(projectPath, 'unsupported.bin'),
         new Uint8Array([0])
       )
+      await fs.writeFile(
+        await fs.join(projectPath, 'large.csv'),
+        encoder.encode(
+          csvRow.repeat(
+            Math.floor(MAX_EDITOR_TEXT_FILE_BYTES / csvRow.length) + 1
+          )
+        )
+      )
+      await fs.writeFile(
+        await fs.join(projectPath, 'sample.step'),
+        encoder.encode('ISO-10303-21;\nEND-ISO-10303-21;\n')
+      )
     })
+    await page.setBodyDimensions({ width: 1200, height: 800 })
     await homePage.openProject(projectName)
     await toolbar.openPane(DefaultLayoutPaneID.Files)
     await toolbar.closePane(DefaultLayoutPaneID.Code)
@@ -80,6 +98,10 @@ test(
         .getByRole('button', { name: 'Import in current file', exact: true })
     ).not.toBeVisible()
 
+    await fileTree.openFile('large.csv')
+    await page.getByRole('button', { name: 'Open anyway', exact: true }).click()
+    await expect(textEditor).toContainText(csvRow.trimEnd())
+
     await fileTree.openFile('config')
     await expect(textEditor).toHaveText('No extension')
     await toolbar.closePane(DefaultLayoutPaneID.Code)
@@ -90,6 +112,13 @@ test(
     ).toHaveAttribute('aria-selected', 'true')
     await tree.press('Enter')
     await expect(textEditor).toHaveText('No extension')
+
+    await fileTree.openFile('sample.step')
+    await expect(textEditor).toContainText('ISO-10303-21;')
+    await page
+      .locator('#code-pane')
+      .getByRole('button', { name: 'Import in current file', exact: true })
+      .click({ trial: true })
 
     await fileTree.openFile('main.kcl')
     await expect(page.locator('.cm-content[data-language="kcl"]')).toBeVisible()

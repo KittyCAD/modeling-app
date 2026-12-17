@@ -5,7 +5,7 @@ import {
 } from '@src/components/ModelingDialog/ModelingDialogView'
 import { ModelingArgumentFields } from '@src/components/ModelingDialog/ModelingArgumentFields'
 import { useSignals } from '@preact/signals-react/runtime'
-import type { EditorView } from '@codemirror/view'
+import type { OpenCodePreview } from '@src/lib/editors/codePreview'
 import type { RefObject } from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { DialogSelectionList } from '@src/components/ModelingDialog/DialogSelectionList'
@@ -19,6 +19,7 @@ import type { CommandScopeService } from '@src/registry/contracts/commands'
 import type { EngineSceneViewExtensionProps } from '@src/registry/contracts/engineScene'
 import {
   type DialogField,
+  type SelectionArgument,
   getDialogFields,
   hasValue,
   initializeArguments,
@@ -37,6 +38,7 @@ export default function ModelingDialog({
   commandScopes,
   selectionRanges,
   modelingSend,
+  bindSelectionField,
   openCodePreview,
 }: {
   containerRef: RefObject<HTMLElement | null>
@@ -47,7 +49,11 @@ export default function ModelingDialog({
   commandScopes?: CommandScopeService
   selectionRanges: Selections
   modelingSend: EngineSceneViewExtensionProps['modelingSend']
-  openCodePreview?: () => EditorView | Error
+  bindSelectionField?: (field: {
+    name: string
+    arg: SelectionArgument
+  }) => () => void
+  openCodePreview?: OpenCodePreview
 }) {
   useSignals()
   const state = commands.useState()
@@ -81,6 +87,13 @@ export default function ModelingDialog({
     selectionRanges,
     modelingSend,
   })
+  useEffect(() => {
+    if (selection.activeName && selection.activeArg?.inputType === 'selection')
+      return bindSelectionField?.({
+        name: selection.activeName,
+        arg: selection.activeArg,
+      })
+  }, [bindSelectionField, selection.activeName, selection.activeArg])
   const context = {
     ...state.context,
     argumentsToSubmit: {

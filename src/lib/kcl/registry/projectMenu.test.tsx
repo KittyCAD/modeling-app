@@ -6,6 +6,7 @@ import { signal } from '@preact/signals-core'
 import type { Command } from '@src/lib/commandTypes'
 import type {
   EditorViewInstance,
+  EditorViewState,
   EditorsService,
 } from '@src/lib/editors/registry/contract'
 import { editorsService } from '@src/lib/editors/registry/contract'
@@ -56,6 +57,25 @@ async function setup() {
   const close = vi.fn()
   const views = signal<readonly EditorViewInstance[]>([])
   const owners = new Map<EditorViewInstance, AbortSignal>()
+  const editors: Pick<
+    EditorsService,
+    'views' | 'viewsForProject' | 'viewState'
+  > = {
+    views,
+    viewState: () =>
+      signal<EditorViewState>({
+        available: [],
+        selected: {
+          id: 'kcl.modeling',
+          label: 'Modeling',
+          matches: () => true,
+          bind: () => () => null,
+        },
+        binding: { type: 'unbound' as const },
+      }),
+    viewsForProject: (opening = session): readonly EditorViewInstance[] =>
+      views.value.filter((view) => owners.get(view) === opening.signal),
+  }
   const captureActions = vi.fn()
   const registry = new Registry()
   disposers.push(() => registry.dispose())
@@ -66,11 +86,7 @@ async function setup() {
       })
     ),
     provideWasmPromise(() => new Promise<ModuleType>(() => {})),
-    provide(editorsService, {
-      views,
-      viewsForProject: (opening = session): readonly EditorViewInstance[] =>
-        views.value.filter((view) => owners.get(view) === opening.signal),
-    } as EditorsService),
+    provide(editorsService, editors as EditorsService),
     provide(settingsService, settings),
     factory({
       dependencies: { actions: modelingViewActions },
@@ -88,10 +104,15 @@ async function setup() {
   const contextual = registry.required(contextualCommandsService)
   function addView(source: string | undefined, lifetime = session.signal) {
     const path = signal(source)
+    const element = document.createElement('button')
+    document.body.append(element)
+    disposers.push(async () => element.remove())
     const instance = {
       id: Symbol(),
-      editor: { src: path },
-    } as EditorViewInstance
+      editor: { src: path } as EditorViewInstance['editor'],
+      element: signal(element),
+      codeView: signal(undefined),
+    } satisfies EditorViewInstance
     const ready = signal(true)
     const exportModel = vi.fn()
     const makePart = vi.fn()
@@ -117,9 +138,6 @@ async function setup() {
           prepare,
         },
       } satisfies ModelingBehaviorPresentation),
-      error: signal(undefined),
-      closeDialog: () => {},
-      dispose: async () => {},
     })
     const sourceHandle = contextual.register({
       view: instance,
@@ -134,7 +152,10 @@ async function setup() {
       exportModel,
       makePart,
       prepare,
-      focus: sourceHandle.activate,
+      focus: () => {
+        element.focus()
+        sourceHandle.activate()
+      },
       blur: sourceHandle.deactivate,
       dispose() {
         detach()
@@ -230,23 +251,30 @@ it('exports the chosen view without changing which same-file view has command fo
   expect(first.exportModel).not.toHaveBeenCalled()
 })
 
-it('remembers the last Modeling view for Export after focus leaves the viewport', async () => {
-  const { addView, commands, contextual, show } = await setup()
-  const first = addView('/part/main.kcl')
-  const second = addView('/part/main.kcl')
-  first.focus()
-  second.focus()
-  second.blur()
-  expect(contextual.active.peek()).toBeUndefined()
-  show()
-  fireEvent.click(screen.getByRole('button', { name: 'Export 3D model' }))
-  expect(
-    commands.getSnapshot().context.selectedCommand?.args
-  ).not.toHaveProperty('view')
-  commands.getSnapshot().context.selectedCommand?.onSubmit({ format: 'step' })
-  expect(second.exportModel).toHaveBeenCalledWith({ format: 'step' })
-  expect(first.exportModel).not.toHaveBeenCalled()
-})
+it.each(['Export', 'Make'] as const)(
+  'remembers a pane click for %s after focus leaves the viewport',
+  async (action) => {
+    vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue('Electron')
+    const { addView, commands, contextual, show } = await setup()
+    const first = addView('/part/main.kcl')
+    const second = addView('/part/main.kcl')
+    fireEvent.pointerDown(first.instance.element.peek())
+    fireEvent.pointerDown(second.instance.element.peek())
+    expect(contextual.active.peek()).toBeUndefined()
+    show(action.toLowerCase())
+    const button = screen.getByRole('button', {
+      name: action === 'Export' ? 'Export 3D model' : 'Make current part',
+    })
+    button.focus()
+    fireEvent.click(button)
+    expect(
+      commands.getSnapshot().context.selectedCommand?.args
+    ).not.toHaveProperty('view')
+    commands.getSnapshot().context.selectedCommand?.onSubmit({ format: 'step' })
+    expect(second.prepare).toHaveBeenCalledWith(action)
+    expect(first.prepare).not.toHaveBeenCalled()
+  }
+)
 
 it.each(['shortcut', 'palette', 'project menu'] as const)(
   'keeps the view selected by the %s when focus later changes',

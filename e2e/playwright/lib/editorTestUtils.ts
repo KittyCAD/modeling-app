@@ -1,5 +1,13 @@
 import { expect, type Page } from '@playwright/test'
 
+export function projectHistoryButtons(page: Page) {
+  const controls = page.getByTestId('app-header-undo-redo')
+  return {
+    undo: controls.getByRole('button', { name: 'Undo', exact: true }),
+    redo: controls.getByRole('button', { name: 'Redo', exact: true }),
+  }
+}
+
 export async function holdFileRead(page: Page, name: string) {
   return page.evaluateHandle((name) => {
     const file = window.app.project?.files.find(

@@ -8,7 +8,10 @@ import {
 } from '@src/lang/modifyAst/modelingCodemod'
 import { recast } from '@src/lang/wasm'
 import { modelingCommandCodemods } from '@src/lib/commandBarConfigs/modelingCommandCodemods'
-import { codePreviewFor } from '@src/lib/editors/codePreview'
+import {
+  codePreviewFor,
+  type OpenCodePreview,
+} from '@src/lib/editors/codePreview'
 import type { ResolvedTheme } from '@src/lib/theme'
 import { isErr, trap } from '@src/lib/trap'
 import type {
@@ -31,10 +34,11 @@ export function useCodePreview({
   model: KclManager
   commands: CommandBarActorType
   theme: ResolvedTheme
-  openEditor?: () => EditorView | Error
+  openEditor?: OpenCodePreview
 }) {
   const [view, setView] = useState<EditorView>()
   const owner = useRef({}).current
+  const opening = useRef<AbortController | undefined>(undefined)
   const preview = view ? codePreviewFor(view) : undefined
   const isOpen = preview?.value?.owner === owner
   const command = context.selectedCommand
@@ -52,6 +56,7 @@ export function useCodePreview({
 
   useEffect(() => {
     return () => {
+      opening.current?.abort()
       if (preview?.peek()?.owner === owner) preview.value = undefined
     }
   }, [preview, owner, path, command])
@@ -150,6 +155,32 @@ export function useCodePreview({
     theme,
   ])
 
+  async function openPreview(open: OpenCodePreview) {
+    opening.current?.abort()
+    const request = new AbortController()
+    opening.current = request
+    try {
+      const next = await open(request.signal)
+      if (
+        !next ||
+        request.signal.aborted ||
+        model.path !== path ||
+        commands.getSnapshot().context.selectedCommand !== command
+      )
+        return
+      if (isErr(next)) {
+        trap(next)
+        return
+      }
+      codePreviewFor(next).value = { owner, theme, status: 'loading' }
+      setView(next)
+    } catch (error) {
+      if (!request.signal.aborted) trap(error)
+    } finally {
+      if (opening.current === request) opening.current = undefined
+    }
+  }
+
   return {
     available: Boolean(openEditor && codemod),
     isOpen,
@@ -157,13 +188,7 @@ export function useCodePreview({
       if (isOpen && preview) {
         preview.value = undefined
       } else if (codemod && openEditor) {
-        const next = openEditor()
-        if (isErr(next)) {
-          trap(next)
-          return
-        }
-        codePreviewFor(next).value = { owner, theme, status: 'loading' }
-        setView(next)
+        void openPreview(openEditor)
       }
     },
   }

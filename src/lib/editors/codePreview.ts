@@ -2,6 +2,10 @@ import type { EditorView } from '@codemirror/view'
 import { signal, type Signal } from '@preact/signals-core'
 import type { ResolvedTheme } from '@src/lib/theme'
 
+export type OpenCodePreview = (
+  signal: AbortSignal
+) => EditorView | Error | undefined | Promise<EditorView | Error | undefined>
+
 export type CodePreview = {
   owner: object
   theme: ResolvedTheme

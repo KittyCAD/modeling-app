@@ -63,7 +63,8 @@ export const ModelingPageProvider = ({
   children: React.ReactNode
 }) => {
   useSignals()
-  const { auth, commands, settings, project, registry } = useApp()
+  const { auth, commands, settings, project, projectSignal, registry } =
+    useApp()
   const { kclManager } = useSingletons()
   const wasmInstance = use(kclManager.wasmInstancePromise)
   const navigate = useNavigate()
@@ -241,6 +242,9 @@ export const ModelingPageProvider = ({
       },
       specialPropsForInsertCommand: { providedOptions },
       getProject: () => project?.projectIORefSignal.peek(),
+      isCurrentEditor: () =>
+        projectSignal.peek() === project &&
+        project?.executingEditor.peek() === kclManager,
       wasmInstance,
     })
     // eslint-disable-next-line react-hooks/exhaustive-deps -- TODO: blanket-ignored fix me!
