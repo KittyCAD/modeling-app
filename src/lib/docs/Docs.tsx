@@ -111,12 +111,45 @@ function Article({
   )
 }
 
-export default function Docs() {
+export type DocsReader = {
+  element: HTMLElement
+  show: (url: string) => Error | undefined
+}
+
+export default function Docs({
+  register,
+}: {
+  register?: (reader: DocsReader) => () => void
+}) {
   const [history, setHistory] = useState<View[]>([home])
   const view = history[history.length - 1]
   const { page, query, topic, limit = 40 } = view
   const open = (next: View) => setHistory((previous) => [...previous, next])
   const input = useRef<HTMLInputElement>(null)
+  const root = useRef<HTMLDivElement>(null)
+  useLayoutEffect(() => {
+    if (!root.current || !register) return
+    return register({
+      element: root.current,
+      show(url) {
+        const target = url.startsWith('https://zoo.dev/docs/')
+          ? byPath.get(url.slice('https://zoo.dev'.length))
+          : undefined
+        if (url && !target)
+          return new Error(
+            'Use a Zoo documentation URL returned by docs.search.'
+          )
+        setHistory((previous) => {
+          const current = previous[previous.length - 1]
+          if (
+            target ? current.page === target && !current.hash : current === home
+          )
+            return previous
+          return [...previous, target ? { page: target, query: '' } : home]
+        })
+      },
+    })
+  }, [register])
   const search = (value: string) => {
     if (!value.trim() && !page && !query) return
     if (!value && query) {
@@ -144,7 +177,7 @@ export default function Docs() {
     if (found) open({ page: found, query: '' })
   }
   return (
-    <div className={styles.area} data-reading-surface>
+    <div ref={root} className={styles.area} data-reading-surface>
       <div className={styles.toolbar}>
         {history.length > 1 && (
           <ActionButton
