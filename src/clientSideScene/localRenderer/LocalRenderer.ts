@@ -2259,7 +2259,7 @@ export class LocalRenderer {
     this.nativeFinalExportFailed = false
     this.pickingSuspendedForPreview = false
     this.executionVersion += 1
-    this.stopNativePreviewWorker()
+    if (this.nativePreviewBusy) this.stopNativePreviewWorker()
     this.nativePreviewUnavailable = false
     this.previewSizeLimitReached = false
     this.nativePreviewFailures = 0
@@ -2300,15 +2300,8 @@ export class LocalRenderer {
     this.gpu?.integerIdPicker.clearModel()
     this.gpu?.selectionHighlightRenderer.clearModel()
     this.clearHover()
-    this.showNativePreviewNotice(
-      this.executionPreviewModel
-        ? 'Build failed · partial preview'
-        : this.currentModel
-          ? 'Build failed · previous successful model'
-          : 'Build failed · no preview available'
-    )
+    this.showNativePreviewNotice('Preview unavailable')
     this.nativePreviewNotice?.setAttribute('role', 'status')
-    this.nativePreviewNotice?.classList.add('border', 'border-destroy-50')
     this.invalidateBaseRender()
     this.settle()
   }
@@ -2344,7 +2337,7 @@ export class LocalRenderer {
 
     // A cache hit leaves the engine scene as it was, so keep the loaded model.
     if (this.isLoadedSceneCurrent()) {
-      this.stopNativePreviewWorker()
+      if (this.nativePreviewBusy) this.stopNativePreviewWorker()
       if (this.executionPreviewModel) this.clearExecutionPreview()
       this.rebuildSelectionTargets()
       this.settle()
@@ -2413,7 +2406,7 @@ export class LocalRenderer {
     this.syncPlaneScale()
     // An empty execution has no GLB to export, but must clear the old model.
     if (this.host.artifacts().size === 0) {
-      this.stopNativePreviewWorker()
+      if (this.nativePreviewBusy) this.stopNativePreviewWorker()
       this.clearModel()
       this.pickingSuspendedForPreview = false
       this.rebuildSelectionTargets()
@@ -2461,7 +2454,7 @@ export class LocalRenderer {
         return
       }
 
-      this.stopNativePreviewWorker()
+      if (this.nativePreviewBusy) this.stopNativePreviewWorker()
       const previewFrame = this.capturePreviewFrame()
       this.clearModel()
 

@@ -53,6 +53,7 @@ export interface Editor {
   readonly signal: AbortSignal
   dispatch: (...specs: TransactionSpec[]) => void
   subscribe: (listener: (update: EditorUpdate) => void) => () => void
+  /** Replay this document only. User commands may coordinate several documents. */
   undo: () => boolean
   redo: () => boolean
 }

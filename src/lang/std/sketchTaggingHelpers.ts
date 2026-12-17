@@ -10,6 +10,7 @@ import {
   findUniqueName,
 } from '@src/lang/create'
 import { getNodeFromPath } from '@src/lang/queryAst'
+import { isTaggableSketchSegment } from '@src/lang/std/sketchSegmentFunctions'
 import type { AddTagInfo } from '@src/lang/std/stdTypes'
 import { findKwArg } from '@src/lang/util'
 import {
@@ -22,39 +23,11 @@ import { err } from '@src/lib/trap'
 import type { ModuleType } from '@src/lib/wasm_lib_wrapper'
 import type { EdgeCutInfo } from '@src/machines/modelingSharedTypes'
 
-const SKETCH_TAGGABLE_HELPERS = [
-  'arc',
-  'arcTo',
-  'line',
-  'lineTo',
-  'circleThreePoint',
-  'circle',
-  'xLine',
-  'yLine',
-  'xLineTo',
-  'yLineTo',
-  'angledLine',
-  'angledLineOfXLength',
-  'angledLineOfYLength',
-  'angledLineThatIntersects',
-  'angledLineToX',
-  'angledLineToY',
-  'tangentialArc',
-  'tangentialArcTo',
-  'startProfile',
-] as const
-
-export function isTaggableSketchSegment(name: string): boolean {
-  return SKETCH_TAGGABLE_HELPERS.includes(
-    name as (typeof SKETCH_TAGGABLE_HELPERS)[number]
-  )
-}
-
 type AddTagFn = (
   a: AddTagInfo
 ) => { modifiedAst: Node<Program>; tag: string } | Error
 
-export function addTagKw(prefix = 'seg'): AddTagFn {
+function addTagKw(prefix = 'seg'): AddTagFn {
   return ({ node, pathToNode, wasmInstance }) => {
     const _node = { ...node }
     const callExpr = getNodeFromPath<Node<CallExpressionKw>>(

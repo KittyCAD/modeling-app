@@ -1732,6 +1732,31 @@ describe('local GLB loading', () => {
     f.renderer.dispose()
   })
 
+  it('reuses an idle worker after loading the final model and starting another execution', async () => {
+    const worker = stubPreviewWorker()
+    const f = fixture()
+    f.manager.engineCommandManager.sendCommand.mockResolvedValue(
+      nativeExportResponse()
+    )
+    f.manager.isExecutingSignal.value = true
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    worker.onmessage?.(previewWorkerResult(worker))
+
+    f.done()
+    await f.renderer.modelLoadSettled
+    expect(worker.terminate).not.toHaveBeenCalled()
+
+    f.manager.isExecutingSignal.value = true
+    f.state.nextExecutionPreviewAt = 0
+    await f.state.captureExecutionPreview(previewCheckpoint)
+    expect(Worker).toHaveBeenCalledOnce()
+    expect(worker.postMessage).toHaveBeenCalledTimes(2)
+
+    f.renderer.dispose()
+    expect(worker.terminate).toHaveBeenCalledOnce()
+  })
+
   it('keeps the scene empty if execution fails after removing the last body', async () => {
     const worker = stubPreviewWorker()
     const f = fixture()
@@ -1850,9 +1875,7 @@ describe('local GLB loading', () => {
     f.gpu.scene.add(preview)
     f.done(false)
     expect(f.state.executionPreviewModel).toBe(preview)
-    expect(f.state.nativePreviewNotice?.textContent).toBe(
-      'Build failed · partial preview'
-    )
+    expect(f.state.nativePreviewNotice?.textContent).toBe('Preview unavailable')
     f.renderer.setPickingEnabled(true)
     expect(await f.pick(true)).toEqual({})
     expect(f.picker.pick).not.toHaveBeenCalled()
@@ -1865,9 +1888,7 @@ describe('local GLB loading', () => {
     f.manager.diagnosticsSignal.value = [{ severity: 'error' }]
     expect(f.gpu.planeRenderer.planes.has('offset')).toBe(false)
     expect(f.gpu.planeRenderer.planes.has('plane-xy')).toBe(true)
-    expect(f.state.nativePreviewNotice?.textContent).toBe(
-      'Build failed · no preview available'
-    )
+    expect(f.state.nativePreviewNotice?.textContent).toBe('Preview unavailable')
     f.renderer.dispose()
   })
 
@@ -1884,7 +1905,9 @@ describe('local GLB loading', () => {
     expect(f.state.currentModel).toBeNull()
     expect(await f.pick(true)).toEqual({})
     expect(f.picker.pick).not.toHaveBeenCalled()
-    expect(f.state.nativePreviewNotice?.textContent).toContain('Build failed')
+    expect(f.state.nativePreviewNotice?.textContent).toContain(
+      'Preview unavailable'
+    )
     f.renderer.dispose()
   })
 
@@ -1895,9 +1918,7 @@ describe('local GLB loading', () => {
     const previous = f.state.currentModel
     f.manager.diagnosticsSignal.value = [{ severity: 'error' }]
     expect(f.state.currentModel).toBe(previous)
-    expect(f.state.nativePreviewNotice?.textContent).toBe(
-      'Build failed · previous successful model'
-    )
+    expect(f.state.nativePreviewNotice?.textContent).toBe('Preview unavailable')
     f.manager.path = '/new-file.kcl'
     f.manager.dispatchEvent(new CustomEvent('file-changed'))
     expect(f.state.currentModel).toBeNull()
@@ -2056,9 +2077,7 @@ describe('local GLB loading', () => {
     const result = previewWorkerResult(worker)
     onmessage(result)
     expect(f.state.executionPreviewModel).not.toBeNull()
-    expect(f.state.nativePreviewNotice?.textContent).toBe(
-      'Build failed · partial preview'
-    )
+    expect(f.state.nativePreviewNotice?.textContent).toBe('Preview unavailable')
     expect(f.manager.rustContext.export).not.toHaveBeenCalled()
     f.manager.path = '/other.kcl'
     f.manager.dispatchEvent(new CustomEvent('file-changed'))

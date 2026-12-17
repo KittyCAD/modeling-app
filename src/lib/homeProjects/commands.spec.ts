@@ -962,4 +962,34 @@ describe('project command config', () => {
       },
     ])
   })
+
+  it('rejects renaming a cloud project removed after selection', () => {
+    const id = 'cloud:cloud-id'
+    const entries = signal<HomeProjectEntry[]>([
+      {
+        id,
+        name: 'cloud-id',
+        title: 'Cloud Bracket',
+        source: 'remote',
+        status: 'cloud-only',
+        readWriteAccess: true,
+      },
+    ])
+    const dependencies = createCommandDependencies()
+    const actions = createHomeProjectActions()
+    const rename = createProjectCommands({
+      ...dependencies,
+      getHomeProjectActions: () => actions,
+      getHomeProjectEntries: () => entries.value,
+    }).find((command) => command.name === 'Rename project')!
+
+    expect(projectOptions(rename, 'oldName')[0].value).toBe(id)
+    entries.value = []
+
+    const result = rename.onSubmit({ oldName: id, newName: 'New title' })
+    expect(dependencies.projectOperations.renameProject).not.toHaveBeenCalled()
+    expect(result).toEqual(
+      new Error('This project is no longer available to rename.')
+    )
+  })
 })

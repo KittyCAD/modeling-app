@@ -488,6 +488,7 @@ export type CommandArgument<
     }
   | {
       inputType: 'path'
+      hideInputLabel?: boolean
       defaultValue?:
         | OutputType
         | ((

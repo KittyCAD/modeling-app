@@ -1,4 +1,5 @@
 import { batch } from '@preact/signals-core'
+import { readBrowserApiSubdomain } from '@src/env'
 import { projectSettingsService } from '@src/lib/settings/registry/contract'
 import type { Project as NextProject } from '@src/lib/projectSession/next/types'
 import fsZds from '@src/lib/fs-zds'
@@ -134,8 +135,13 @@ export const projectLoader =
         { signal: request.signal }
       )
       request.signal.throwIfAborted()
-      if (!isDesktop() && state.matches('loggedOut'))
+      if (!isDesktop() && state.matches('loggedOut')) {
+        if (readBrowserApiSubdomain()) {
+          const search = new URLSearchParams({ callbackUrl: request.url })
+          return redirect(`${PATHS.SIGN_IN}?${search}`)
+        }
         return redirect(generateSignInUrl(request.url))
+      }
     }
     const projectShellEnabled = await canOpenProjectShell(app, request.signal)
     const cloud = app.registry.required(cloudStorageService)

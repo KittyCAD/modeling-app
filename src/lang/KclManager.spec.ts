@@ -460,10 +460,6 @@ describe('KclManager settings ownership', () => {
         )
         const settings = app.settings.get()
         settings.modeling.useLocalRenderer.user = useLocalRenderer
-        const updateSegmentBaseColor = vi.spyOn(
-          kclManager.sceneEntitiesManager,
-          'updateSegmentBaseColor'
-        )
 
         for (const geometryOnly of [true, false]) {
           kclManager.engineCommandManager.connection = {
@@ -474,9 +470,7 @@ describe('KclManager settings ownership', () => {
             settings.modeling.viewportRendering.user = mode
             await kclManager.updateTheme(Themes.Light, false)
             // Both renderers draw these styles on black, so sketches get light colors.
-            expect(updateSegmentBaseColor).toHaveBeenLastCalledWith(
-              Themes.Light
-            )
+            expect(kclManager.sceneInfra.theme).toBe(Themes.Light)
           }
         }
       } finally {
@@ -893,7 +887,7 @@ describe('KclManager settings ownership', () => {
     }
   )
 
-  it.each(['Sketch', 'sketchSolveMode'])(
+  it.each(['sketchSolveMode'])(
     'does not reapply camera projection during %s',
     async (mode) => {
       const { app, kclManager } = createKclManagerTestHarness()

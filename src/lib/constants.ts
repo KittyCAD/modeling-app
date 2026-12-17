@@ -25,7 +25,7 @@ export const PROJECT_FOLDER = 'zoo-design-studio-projects'
  * @link - https://zoo.dev/docs/kcl
  * */
 export const FILE_EXT = '.kcl'
-export const MAX_TEXT_FILE_BYTES = 1024 * 1024
+export const MAX_EDITOR_TEXT_FILE_BYTES = 10 * 1024 * 1024
 export const EXPERIMENTAL_POINT_AND_CLICK_FLAG: Feature =
   'sketch_experimental_features'
 export const LEGACY_SKETCH_MODE_REMOVED_MESSAGE =
@@ -349,6 +349,7 @@ export const OAUTH2_DEVICE_CLIENT_ID = '2af127fb-e14e-400a-9c57-a9ed08d1a5b7'
 export type EnvironmentConfiguration = {
   domain: string // same name as the file development for development.json
   token: string // authentication token from signing in. Can be empty string
+  apiSubdomain?: string // optional override for API subdomain
   kittycadWebSocketUrl?: string // optional override for Engine WebSocket URL
   zookeeperWebSocketUrl?: string // optional override for Zookeeper WebSocket URL
   /** Legacy key accepted for existing environment files. */
@@ -361,6 +362,7 @@ export type EnvironmentConfiguration = {
  */
 export type EnvironmentConfigurationRuntime = {
   domain: string // same name as the file development for development.json
+  apiSubdomain?: string // optional override for API subdomain
   kittycadWebSocketUrl?: string // optional override for Engine WebSocket URL
   zookeeperWebSocketUrl?: string // optional override for Zookeeper WebSocket URL
   /** Legacy key accepted for existing environment files. */
