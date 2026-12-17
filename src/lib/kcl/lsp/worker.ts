@@ -31,7 +31,7 @@ export function openKclLanguageWorker(
   const stop = serveFileReads(channel.port1, {
     ...files,
     listFiles: async (path) =>
-      ((await files.listFiles?.(path)) ?? []).filter((file) =>
+      (await files.listFiles(path)).filter((file) =>
         file.toLowerCase().endsWith('.kcl')
       ),
   })

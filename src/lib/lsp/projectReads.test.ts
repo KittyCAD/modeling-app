@@ -51,7 +51,7 @@ it('keeps case-sensitive cloud buffers distinct with Windows path semantics', as
   expect(await read('c:/Cloud/project/parts/Part.kcl')).toBe('unsaved Part.kcl')
   expect(await read('c:/Cloud/project/parts/PART.kcl')).toBe('parts\\PART.kcl')
   expect(await files.exists('c:/Cloud/project/PARTS/part.kcl')).toBe(false)
-  expect(await files.listFiles?.(root)).toEqual([
+  expect(await files.listFiles(root)).toEqual([
     `${folder}\\Part.kcl`,
     `${folder}\\part.kcl`,
   ])

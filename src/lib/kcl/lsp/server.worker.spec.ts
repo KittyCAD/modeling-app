@@ -10,9 +10,13 @@ const originalOnmessage = globalThis.onmessage
 
 const mocks = vi.hoisted(() => ({
   order: [] as string[],
-  run: vi.fn(async () => {
-    mocks.order.push('lsp-run')
-  }),
+  run: vi.fn(
+    async (_config: {
+      files: { getAllFiles: (path: string) => Promise<string> }
+    }) => {
+      mocks.order.push('lsp-run')
+    }
+  ),
   setFlags: vi.fn(() => {
     mocks.order.push('set-flags')
   }),
@@ -23,7 +27,9 @@ const mocks = vi.hoisted(() => ({
 }))
 
 vi.mock('@src/lib/fileSystem/workerBridge', () => ({
-  createFileReadClient: vi.fn(),
+  createFileReadClient: () => ({
+    listFiles: async (root: string) => [root + '/parts/side.kcl'],
+  }),
 }))
 
 vi.mock('@rust/kcl-wasm-lib/pkg/kcl_wasm_lib?wasm-factory', () => ({
@@ -31,14 +37,16 @@ vi.mock('@rust/kcl-wasm-lib/pkg/kcl_wasm_lib?wasm-factory', () => ({
     Context: class {},
     default: mocks.wasmInit,
     initSync: vi.fn(),
-    LspServerConfig: class {},
+    LspServerConfig: class {
+      constructor(
+        _input: unknown,
+        _output: unknown,
+        readonly files: { getAllFiles: (path: string) => Promise<string> }
+      ) {}
+    },
     lsp_run_kcl: mocks.run,
     set_kcl_runtime_flags: mocks.setFlags,
   }),
-}))
-
-vi.mock('@src/lang/std/fileSystemManager', () => ({
-  projectFsManager: { setOperations: vi.fn() },
 }))
 
 describe('KCL LSP worker initialization', () => {
@@ -84,6 +92,10 @@ describe('KCL LSP worker initialization', () => {
       await vi.waitFor(() => {
         expect(mocks.run).toHaveBeenCalledTimes(1)
       })
+      const [config] = mocks.run.mock.calls[0]
+      expect(await config.files.getAllFiles('/one')).toBe(
+        '["/one/parts/side.kcl"]'
+      )
       expect(mocks.order).toEqual(['wasm-init', 'set-flags', 'lsp-run'])
       expect(mocks.setFlags).toHaveBeenCalledWith(
         JSON.stringify(kclRuntimeFlags)

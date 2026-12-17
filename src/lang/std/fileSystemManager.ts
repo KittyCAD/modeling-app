@@ -1,4 +1,3 @@
-import type { FileReadOperations } from '@src/lib/fileSystem/workerBridge'
 import type { Abortable } from 'events'
 import type { ObjectEncodingOptions, OpenMode } from 'fs'
 import type { IZooDesignStudioFS } from '@src/lib/fs-zds/interface'
@@ -11,35 +10,10 @@ import opfs from '@src/lib/fs-zds/opfs'
 /// project since it is solely used by the std lib when executing code.
 export class FileSystemManager {
   private _fs: IZooDesignStudioFS
-  private operations: FileReadOperations
   private _dir: string | null = null
 
   constructor(fs: IZooDesignStudioFS) {
     this._fs = fs
-    this.operations = {
-      readFile: (path) => fs.readFile(path),
-      exists: async (path) => {
-        try {
-          await fs.stat(path)
-          return true
-        } catch (error) {
-          if (
-            error === 'ENOENT' ||
-            (error &&
-              typeof error === 'object' &&
-              'code' in error &&
-              error.code === 'ENOENT')
-          )
-            return false
-          return Promise.reject(error)
-        }
-      },
-      readDirectory: (path) => fs.readdir(path),
-    }
-  }
-
-  setOperations(operations: FileReadOperations) {
-    this.operations = operations
   }
 
   get dir() {
@@ -99,7 +73,7 @@ export class FileSystemManager {
       | null
   ): Promise<string | Uint8Array<ArrayBufferLike>> {
     const filePath = this.join(this.dir, targetPath)
-    const data = await this.operations.readFile(filePath)
+    const data = await this._fs.readFile(filePath)
     const encoding = typeof options === 'string' ? options : options?.encoding
     return encoding ? new TextDecoder(encoding).decode(data) : data
   }
@@ -109,20 +83,31 @@ export class FileSystemManager {
    */
   async exists(targetPath: string): Promise<boolean> {
     const file = this.join(this.dir, targetPath)
-    return this.operations.exists(file)
+    try {
+      await this._fs.stat(file)
+      return true
+    } catch (error) {
+      if (
+        error === 'ENOENT' ||
+        (error &&
+          typeof error === 'object' &&
+          'code' in error &&
+          error.code === 'ENOENT')
+      )
+        return false
+      return Promise.reject(error)
+    }
   }
 
   /**
    * Called from WASM.
    */
-  async getAllFiles(targetPath: string): Promise<string> {
+  async getAllFiles(targetPath: string): Promise<string[]> {
     const filepath = this.join(this.dir, targetPath)
-    return JSON.stringify((await this.operations.listFiles?.(filepath)) ?? [])
+    return [...(await this._fs.readdir(filepath))]
   }
 }
 
-// A similar initialization happens in @src/index.ts. It has to happen here too
-// because this code runs in a web worker.
 const fsInstance =
   typeof window !== 'undefined' && window.electron !== undefined
     ? electronfs.impl

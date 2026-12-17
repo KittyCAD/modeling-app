@@ -124,6 +124,17 @@ async function setup(enabled = true) {
         name: 'project',
         children: [
           { name: 'main.kcl', path: path + '/main.kcl', children: null },
+          {
+            name: 'parts',
+            path: path + '/parts',
+            children: [
+              {
+                name: 'side.kcl',
+                path: path + '/parts/side.kcl',
+                children: null,
+              },
+            ],
+          },
         ],
       },
     })
@@ -177,6 +188,11 @@ it('shares completions, edits and versioned diagnostics across Code surfaces', a
   const { registry, workers, editors } = await setup()
   try {
     const editor = requireSuccess(editors.openEditor('/one/main.kcl', 'ext'))
+    expect(await workers[0].files.listFiles('/one')).toEqual([
+      '/one/main.kcl',
+      '/one/parts/side.kcl',
+    ])
+    expect(await workers[0].files.listFiles('/other')).toEqual([])
     const first = requireSuccess(editors.createView(editor))
     const second = requireSuccess(editors.createView(editor))
     const view = first.codeView.peek()!

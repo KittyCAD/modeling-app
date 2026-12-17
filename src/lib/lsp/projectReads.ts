@@ -48,8 +48,6 @@ export function projectReads(
   }
   return {
     exists: async (path) => !!find(path),
-    readDirectory: async (path) =>
-      (find(path)?.children ?? []).map((entry) => entry.name),
     listFiles: async (path) => {
       const files: string[] = []
       const visit = (entry: FileEntry) => {
