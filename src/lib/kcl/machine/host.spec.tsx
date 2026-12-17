@@ -124,6 +124,8 @@ it.each(['standalone', 'project'])(
     const bindArea = vi.fn()
     const revealArea = vi.fn()
     const editors = {
+      openingFor: (editor: typeof view.editor) =>
+        editor === view.editor ? opening : undefined,
       areaGroups: tabs,
       areaGroupsForProject: () => tabs.value,
       bindArea,
