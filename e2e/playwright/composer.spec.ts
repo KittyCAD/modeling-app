@@ -51,7 +51,7 @@ test(
 )
 
 test(
-  'Home brings in the tools, then briefly highlights Send while the Zoo mark draws',
+  'Home draws Zoo before revealing the prompt, tools and highlighted Send',
   { tag: ['@web', '@zookeeper'] },
   async ({ page }) => {
     const prompt = page.getByRole('textbox', { name: 'Ask Zookeeper' })
@@ -70,7 +70,19 @@ test(
     await prompt.clear()
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await page.reload({ waitUntil: 'domcontentloaded' })
-    await expect(prompt).toBeVisible()
+    const promptVisible = () =>
+      prompt.evaluate((field) => field.checkVisibility({ checkOpacity: true }))
+    await expect
+      .poll(() => logo.locator('path:visible').count(), {
+        intervals: [50],
+        timeout: 20_000,
+      })
+      .toBeGreaterThan(0)
+    expect(await promptVisible()).toBe(false)
+    await expect.poll(promptVisible, { intervals: [50] }).toBe(true)
+    await expect(
+      page.getByRole('button', { name: 'Choose project' })
+    ).toBeHidden()
     await expect(attach).toBeAttached()
     await expect(attach).toBeHidden()
     await prompt.fill('Design a small hinge')
