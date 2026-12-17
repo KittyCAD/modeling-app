@@ -592,7 +592,8 @@ it.each([false, true])(
     })
     const settings = createTestSettings()
     settings.current.peek().modeling.useLocalRenderer.user = local
-    const wasm = await import('@rust/kcl-wasm-lib/pkg/kcl_wasm_lib')
+    // The mocked scenes only compare module identity. CI runs unit tests before building Wasm.
+    const wasm = {} as ModuleType
     const activeWasm = signal<Promise<ModuleType>>(Promise.resolve(wasm))
     const registry = new Registry()
     await registry.configure([
