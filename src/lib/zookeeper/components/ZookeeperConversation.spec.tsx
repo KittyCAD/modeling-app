@@ -230,7 +230,7 @@ describe('ZookeeperConversation', () => {
     { workspace: 'Home', home: true },
     { workspace: 'Modeling', home: false },
   ])(
-    'the $workspace composer hides reasoning effort while typing and keeps the selection',
+    'the $workspace composer lets you change reasoning effort while drafting a prompt',
     ({ home }) => {
       const { prompt, onProcess } = renderComposer([], {
         composer: { autoFocus: true, home },
@@ -238,13 +238,11 @@ describe('ZookeeperConversation', () => {
         modeOptions: SERVER_MODE_OPTIONS,
       })
       const effort = { name: 'Reasoning effort' }
+      fireEvent.change(prompt, { target: { value: 'Make a bracket' } })
       fireEvent.click(screen.getByRole('button', effort))
       fireEvent.click(screen.getByRole('button', { name: /Deep/ }))
-      fireEvent.change(prompt, { target: { value: 'a' } })
-      expect(screen.queryByRole('button', effort)).not.toBeInTheDocument()
-      fireEvent.change(prompt, { target: { value: '' } })
+      expect(prompt).toHaveValue('Make a bracket')
       expect(screen.getByRole('button', effort)).toHaveTextContent('Deep')
-      fireEvent.change(prompt, { target: { value: 'Make a bracket' } })
       fireEvent.keyDown(prompt, { key: 'Enter' })
       expect(onProcess).toHaveBeenCalledWith('Make a bracket', 'deep', [])
       expect(screen.getByRole('button', effort)).toHaveTextContent('Deep')
