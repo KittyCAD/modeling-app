@@ -127,3 +127,59 @@ In a writable Project, open Zookeeper and try one of these requests.
 Area moves and status-bar pinning changes take effect immediately. Use Workspace Undo to reverse them. Finish an existing draft before asking for another change. Creating or editing a personal definition saves it immediately. Switching Workspaces uses the active Tab. Deleting a personal definition and saving a new copy to the Project each ask for confirmation.
 
 The [Workspace client commands](registry/clientCommands.ts) use the same Area choices as the header picker. Zookeeper starts with `workspaces.inspect` and uses the returned token for one change. If the Tab, file, layout, account, or personal library changes, Zookeeper must inspect again.
+
+## Give Zookeeper personal instructions
+
+Go to **Settings → User → Zookeeper**. Expand **View default system prompt** to
+read [Zoo's instructions](../zookeeper/defaultInstructions.md). Choose **Append
+personal instructions** to keep Zoo's defaults and add your preferences, or
+**Replace default system prompt** to write your own. Choose **Save instructions**.
+**Use default system prompt** keeps your text available for later.
+
+On desktop, you can also edit `zookeeper.md` beside the app settings file.
+The browser keeps the text in local storage. Changes apply to your next message
+in any project, including an existing chat. If the file is missing or unreadable,
+ZDS warns you and uses Zoo's default. If the file changes while you edit it in
+Settings, discard your draft to reload the latest version.
+
+For example, try “When explaining KCL, put Code beside Modeling. Use millimeters
+unless the project specifies other units.” A direct request can override a
+preference for one task. Use the project's `AGENTS.md` for project conventions.
+It can suggest a layout, but it can't grant permission to change one.
+Ask Zookeeper to remember a preference to review the proposed personal
+instructions in full. You must approve the change before ZDS saves it.
+
+ZDS sends the active instructions and Workspace context with each user message.
+They may be stored with the conversation. Keep secrets out of your instructions.
+The composer, conversation replay and Recent Chats show the original prompt.
+
+## Control Zookeeper's actions
+
+Zookeeper can open a compatible Area, switch Workspaces, or show a tool. It can
+reopen a closed Area. A manual collapse stays in effect until you ask to expand
+the Area. Moving or closing Areas requires a direct request or standing permission
+in your personal instructions. Disable **Allow proactive Workspace changes** to
+require a direct request for all layout changes. Zookeeper can still show tools
+and open Settings.
+
+Ask to review a command before it runs, or provide just the inputs you know.
+ZDS opens the normal form for missing inputs and keeps required confirmations.
+Zookeeper can change supported display, editor, layout and modeling preferences
+on request. For other preferences it opens Settings so you can make the change.
+
+If you're using a tool, finish or cancel it and choose **Continue** in the chat.
+Zookeeper gets a fresh view of the Workspace before continuing. A background
+conversation cannot change the active tab.
+
+Expand the actions below a reply to undo an individual change, or use **Undo
+all** to reverse the available changes in order from newest to oldest. ZDS keeps
+subsequent manual edits and reports changes it couldn't undo. Workspace Undo
+and Redo share the same layout history. Undo also tells Zookeeper to avoid
+repeating that change in this conversation until you request it or use Redo.
+Layouts persist across reloads. Undo history lasts for the session.
+
+Each [Area contribution](areaAutomation.ts) can provide a placement hint,
+lightweight view state, and actions for Zookeeper. Keep state free of file
+contents and secrets. ZDS advertises actions for compatible closed Areas too.
+For example, Project Files can reveal a file, Code can scroll to a line, and
+Modeling can open Measure. Use the command palette for changes to project data.
