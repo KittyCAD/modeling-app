@@ -880,6 +880,37 @@ describe('project screen', () => {
     expect(rail).toBeChecked()
   })
 
+  it('disables sidebar file changes and still opens files in a view-only project', async () => {
+    const session = openProject('Bracket', [
+      { name: 'main.kcl', path: '/projects/Bracket/main.kcl', children: null },
+      { name: 'parts', path: '/projects/Bracket/parts', children: [] },
+    ])
+    await renderFilesPane(session)
+    expect(screen.getByText('View-only')).toBeVisible()
+    const pane = within(
+      await screen.findByRole('region', { name: 'Project Files' })
+    )
+    expect(pane.getByRole('button', { name: 'New file' })).toBeDisabled()
+    expect(pane.getByRole('button', { name: 'New folder' })).toBeDisabled()
+
+    const file = await pane.findByRole('treeitem', { name: 'main.kcl' })
+    expect(file).toHaveAttribute('draggable', 'false')
+    fireEvent.click(file)
+    expect(
+      await screen.findByRole('tab', { name: 'main.kcl' })
+    ).toHaveAttribute('aria-selected', 'true')
+    fireEvent.contextMenu(file)
+    fireEvent.click(await screen.findByTestId('context-menu-copy'))
+
+    const folder = pane.getByRole('treeitem', { name: 'parts' })
+    fireEvent.contextMenu(folder)
+    const nestedCreate = await screen.findByTestId('context-menu-create-file')
+    expect(nestedCreate).toBeDisabled()
+    expect(screen.getByTestId('context-menu-rename')).toBeDisabled()
+    expect(screen.getByTestId('context-menu-delete')).toBeDisabled()
+    expect(screen.getByTestId('context-menu-paste')).toBeDisabled()
+  })
+
   it('shows the captured project without reading or writing files', () => {
     const session = openProject('Bracket', [
       {

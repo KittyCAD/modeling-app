@@ -1492,7 +1492,7 @@ export function ProjectExplorerTree({
           if (isFileTreeInteractionDisabled) {
             return
           }
-          if (handleExternalDragEvent(e)) {
+          if (handleExternalDragEvent(e) && !readOnly) {
             externalDragCounter.current++
             setIsExternalDragOver(true)
           }
@@ -1502,7 +1502,7 @@ export function ProjectExplorerTree({
             return
           }
           if (handleExternalDragEvent(e)) {
-            e.dataTransfer.dropEffect = 'copy'
+            e.dataTransfer.dropEffect = readOnly ? 'none' : 'copy'
           } else if (
             !readOnly &&
             e.dataTransfer.types.includes(FILE_EXPLORER_DRAG_TYPE)
@@ -1544,7 +1544,7 @@ export function ProjectExplorerTree({
           if (handleExternalDragEvent(e)) {
             externalDragCounter.current = 0
             setIsExternalDragOver(false)
-            if (e.dataTransfer.items.length > 0) {
+            if (!readOnly && e.dataTransfer.items.length > 0) {
               void handleExternalFileDrop(e.dataTransfer, dragOverTarget)
             }
             setDragOverTarget(null)
