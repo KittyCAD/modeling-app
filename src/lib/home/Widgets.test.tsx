@@ -176,9 +176,11 @@ it('places all four widgets under a single Welcome Area header', async () => {
   const user = userEvent.setup()
   await user.click(welcome.getByRole('button', { name: 'Show area types' }))
   expect(screen.getByRole('option', { name: 'Welcome Area' })).toBeVisible()
+  // The Manufacture shortcut can be placed independently of the Welcome widgets.
+  expect(screen.getByRole('option', { name: 'Manufacture' })).toBeVisible()
   expect(
     screen.queryByRole('option', {
-      name: /^(Design|Manufacture|Extend|Interface)$/,
+      name: /^(Design|Extend|Interface)$/,
     })
   ).toBeNull()
   await user.keyboard('{Escape}')
