@@ -58,6 +58,11 @@ test(
     const attach = page.getByTestId('ml-ephant-attachments-button')
     const send = page.getByTestId('ml-ephant-conversation-input-button')
     const logo = page.getByRole('img', { name: 'Zoo', exact: true })
+    // The shared setup starts with reduced motion.
+    await expect(attach).toBeVisible()
+    await expect(send).toBeVisible()
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.reload({ waitUntil: 'domcontentloaded' })
     await expect(prompt).toBeVisible()
     await expect(attach).toBeAttached()
     await expect(attach).toBeHidden()
@@ -73,9 +78,11 @@ test(
         )
     const atReveal = await artwork()
     expect(atReveal.length).toBeGreaterThan(0)
-    await send.evaluate((button) =>
-      Promise.all(button.getAnimations().map((animation) => animation.finished))
-    )
+    await send.evaluate(async (button) => {
+      await Promise.all(
+        button.getAnimations().map((animation) => animation.finished)
+      )
+    })
     expect(await artwork()).toEqual(atReveal)
     await expect(prompt).toHaveValue('Design a small hinge')
   }
