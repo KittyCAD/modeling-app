@@ -249,7 +249,7 @@ cloud = patternCircular3d(body, instances = 10, axis = X, center = [20, 2, 20])
     )
   })
 
-  test('if you click the format button it formats your code and executes so lints are still there', async ({
+  test('formatting from the Code Editor menu reruns diagnostics', async ({
     page,
     homePage,
     editor: editorFixture,
@@ -278,7 +278,8 @@ cloud = patternCircular3d(body, instances = 10, axis = X, center = [20, 2, 20])
       page.getByText('Identifiers should be lowerCamelCase').first()
     ).toBeVisible()
 
-    await page.getByRole('button', { name: 'Format code', exact: true }).click()
+    await page.getByRole('button', { name: 'Code Editor menu' }).click()
+    await page.getByRole('menuitem', { name: 'Format code' }).click()
 
     await debugFixture.open()
     await debugFixture.expectCommandLog('[data-message-type="execution-done"]')

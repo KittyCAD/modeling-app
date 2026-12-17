@@ -1,3 +1,5 @@
+import { CodeHeaderMenu } from '@src/lib/projectSession/next/CodeHeaderMenu'
+import { FeatureTreeMenu } from '@src/lib/kcl/featureTree/FeatureTreeMenu'
 import { pendingFileOpen } from '@src/lib/projectSession/next/pendingFileOpen'
 import { codeErrors } from '@src/lib/editors/diagnostics'
 import { EditorView as CodeMirror } from '@codemirror/view'
@@ -182,6 +184,7 @@ export function ProjectLayout({
       options: {
         closeWith?: DefaultLayoutPaneID
         header?: 'primary' | 'nested'
+        Menu?: typeof CodeHeaderMenu
       } = {}
     ) => ({
       hide: () => false,
@@ -203,7 +206,17 @@ export function ProjectLayout({
             <LayoutPanelHeader
               id={layout.id}
               icon={icon}
-              Menu={<span className="contents" ref={setActions} />}
+              Menu={
+                <>
+                  {options.Menu && active && !loading && (
+                    <options.Menu
+                      editor={active.editor}
+                      view={active.codeView.value}
+                    />
+                  )}
+                  <span className="contents" ref={setActions} />
+                </>
+              }
               title={layout.label}
               className={
                 options.header === 'primary' ? 'min-h-[37px]' : undefined
@@ -259,7 +272,10 @@ export function ProjectLayout({
         },
       },
       [AreaType.Code]: {
-        ...dock('editors.code', 'code', { header: 'primary' }),
+        ...dock('editors.code', 'code', {
+          header: 'primary',
+          Menu: CodeHeaderMenu,
+        }),
         useNotifications() {
           useSignals()
           const { active } = useContext(PaneContext)
@@ -284,6 +300,7 @@ export function ProjectLayout({
       [AreaType.FeatureTree]: dock('kcl.feature-tree', 'model', {
         header: 'primary',
         closeWith: DefaultLayoutPaneID.FeatureTree,
+        Menu: FeatureTreeMenu,
       }),
       [AreaType.Bodies]: dock('kcl.bodies', 'model', { header: 'nested' }),
       [AreaType.NamedViews]: dock('kcl.named-views', 'namedView'),

@@ -1,5 +1,8 @@
 import type { FileEntry } from '@src/lib/project'
-import { createKclImportCommand } from '@src/lib/kclCommands'
+import {
+  createKclImportCommand,
+  createParameterCommand,
+} from '@src/lib/kclCommands'
 import { createActiveSelection } from '@src/lib/kcl/modeling/selection'
 import type { SceneExecutionSettings } from '@src/lib/kcl/scene/executionSettings'
 import { trackSelectionModifiers } from '@src/lib/selectionModifiers'
@@ -348,21 +351,29 @@ export async function openMachineModelingOwner(
         }
       },
     }
+    const isCurrentEditor = () =>
+      !closed &&
+      !context.editor.signal.aborted &&
+      !context.editor.readOnly.peek() &&
+      !deps.projectLifetime?.aborted &&
+      context.scene.peek() === scene
     const commandDefinitions = computed(() => {
       void model.kclProgramVersionSignal.value
       const actorCommands = [
         ...commonCommands,
         {
+          ...createParameterCommand(model, isCurrentEditor, () => ({
+            model,
+            selectionRanges: modelingSnapshot.peek().context.selectionRanges,
+          })),
+          scopes: [MODE_MODELING_COMMAND_SCOPE] as const,
+        },
+        {
           ...createKclImportCommand({
             kclManager: model,
             wasmInstance: wasm,
             getProject: deps.projectContents ?? (() => undefined),
-            isCurrentEditor: () =>
-              !closed &&
-              !context.editor.signal.aborted &&
-              !context.editor.readOnly.peek() &&
-              !deps.projectLifetime?.aborted &&
-              context.scene.peek() === scene,
+            isCurrentEditor,
           }),
           scopes: [MODE_MODELING_COMMAND_SCOPE] as const,
         },
