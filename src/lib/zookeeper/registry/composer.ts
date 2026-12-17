@@ -1,3 +1,4 @@
+import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
 import { signal, type ReadonlySignal } from '@preact/signals-core'
 import type { ZookeeperSessionController } from '@src/lib/zookeeper/registry/controller'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
@@ -80,6 +81,7 @@ export interface ChatConnection {
 type Selection = { project: ChatProject; conversationId: string | null }
 
 export function createComposerSessions() {
+  const activity = createApplicationActivity()
   const pending = new Map<string, HomePrompt>()
   const connections = signal<readonly ChatConnection[]>([])
   const activeKey = signal<string>()
@@ -89,6 +91,7 @@ export function createComposerSessions() {
 
   let lastSelection: Selection | undefined
   return {
+    activity,
     activeKey,
     homeChat,
     startHomeChat() {
@@ -152,6 +155,7 @@ export function createComposerSessions() {
       return prompt
     },
     dispose(this: void) {
+      activity.clear()
       pending.clear()
       for (const item of connections.peek()) item.close()
     },

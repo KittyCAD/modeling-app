@@ -1,5 +1,8 @@
 import type { ReadonlySignal } from '@preact/signals-core'
-import type { ClientCommandTransport } from '@src/lib/zookeeper/clientCommands'
+import type {
+  ApplicationAutomation,
+  ClientCommandTransport,
+} from '@src/lib/zookeeper/clientCommands'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { OpenProjectSession } from '@src/lib/projectSession/next/contract'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
@@ -73,6 +76,7 @@ export const zookeeperQuickPromptService = service<{
 
 export const projectClientCommandsService = service<{
   connect: (context: {
+    automation?: ApplicationAutomation
     opening: OpenProjectSession
     activeGroup: () => EditorAreaGroup | undefined
     isCurrent: () => boolean

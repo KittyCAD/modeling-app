@@ -1,7 +1,7 @@
-import { lazy, createElement } from 'react'
-import { contribute, factory } from 'plankton'
-import { useSignals } from '@preact/signals-react/runtime'
-import { inputs, observe, observeService } from '@src/registry/inputs'
+import { fileTreeAutomation } from '@src/lib/projectExplorer/areaAutomation'
+import { createElement } from 'react'
+import { contribute } from 'plankton'
+import { withProjectShellFeature } from '@src/lib/projectSession/next/feature'
 import {
   workspaceAreasFacet,
   type ProjectAreaProps,
@@ -19,10 +19,14 @@ import { commandSystemService } from '@src/registry/contracts/commands'
 import { settingsService } from '@src/registry/contracts/settings'
 import { keymapService } from '@src/registry/contracts/keymap'
 
-const Pane = lazy(async () => ({
-  default: (await import('@src/lib/projectSession/next/ProjectFilesPane'))
-    .ProjectFilesPane,
-}))
+const projectFilesArea: AreaContribution = {
+  id: 'files',
+  zookeeper: fileTreeAutomation,
+  scope: 'project',
+  label: 'Project Files',
+  icon: 'folder',
+  Component: ({ Files, active }) => createElement(Files, { active }),
+}
 
 export default factory({
   key: 'project-explorer.area',

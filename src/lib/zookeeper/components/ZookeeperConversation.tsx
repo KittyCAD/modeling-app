@@ -1,3 +1,4 @@
+import { ApplicationActivity } from '@src/lib/zookeeper/components/ApplicationActivity'
 import { createContext, useContext } from 'react'
 import type { ModelingEditor } from '@src/lib/kcl/modeling/document'
 import { Popover } from '@headlessui/react'
@@ -1172,6 +1173,17 @@ export const ZookeeperConversation = (props: ZookeeperConversationProps) => {
             attachmentFetches={props.attachmentFetches}
             onFetchAttachment={props.onFetchAttachment}
           />
+          {exchange.request?.type === 'user' &&
+            exchange.request.correlation_id && (
+              <ApplicationActivity
+                requestId={exchange.request.correlation_id}
+                follow={
+                  isLastResponse
+                    ? { scroll: refScroll, enabled: shouldFollowActivityRef }
+                    : undefined
+                }
+              />
+            )}
         </div>
       )
     }

@@ -1,3 +1,5 @@
+import { connectApplication } from '@src/lib/zookeeper/applicationAutomation'
+import { createApplicationActivity } from '@src/lib/zookeeper/applicationActivity'
 import type { EditorAreaGroup } from '@src/lib/editors/registry/contract'
 import type { ReadonlySignal } from '@preact/signals-core'
 import type { ProjectConversationInputs } from '@src/lib/zookeeper/registry/projectConversationInputs'
@@ -141,51 +143,73 @@ export function ProjectZookeeperConnection({
         if (isErr(error)) return Promise.reject(error)
         return project.peek()
       }
-      const controller = createZookeeperSessionController({
-        initialConversationId: initial,
-        apiToken: auth.token.peek() ?? '',
-        billing,
-        conversationStore: makeProjectZookeeperConversationStore(
-          files,
-          path,
-          getEnvironmentNameFromEnv(env())
-        ),
-        fileOperations: files,
-        projectId,
-        projectReference,
-        projectOperations,
-        session: { refreshProject },
-        clientCommands: commands?.connect({
-          opening,
-          activeGroup: () => view.peek()?.activeGroup.peek(),
-          isCurrent: () =>
-            active &&
-            !!view.peek() &&
-            !!project.peek() &&
-            auth.isLoggedIn.peek(),
-          getApiToken: () => auth.token.peek() ?? '',
-          confirm: (message) => window.confirm(message),
-        }),
-        projectHost: {
-          isDetached: () => active && !opening.signal.aborted && !view.value,
-          identity: () => (project.value ? opening : undefined),
-          project: () => project.value,
-          activeEditor: currentModel,
-          activeSource: () => {
-            const active = view.value?.editor?.value
-            const path = active?.src.value
-            const file =
-              path && projects.listFiles().find((entry) => entry.path === path)
-            return project.value && active && file
-              ? { file, code: active.contents.value }
-              : undefined
-          },
-          activeFile: () => {
-            const path = currentModel()?.path
-            return projects.listFiles().find((entry) => entry.path === path)
+      const activity = homePrompts?.activity ?? createApplicationActivity()
+      const controller: ZookeeperSessionController =
+        createZookeeperSessionController({
+          activity,
+          initialConversationId: initial,
+          apiToken: auth.token.peek() ?? '',
+          billing,
+          conversationStore: makeProjectZookeeperConversationStore(
+            files,
+            path,
+            getEnvironmentNameFromEnv(env())
+          ),
+          fileOperations: files,
+          projectId,
+          projectReference,
+          projectOperations,
+          session: { refreshProject },
+          clientCommands:
+            commands &&
+            connectApplication(commands, {
+              registry,
+              activity,
+              files,
+              conversationId: () => controller.currentConversationId.peek(),
+              isResponding: () =>
+                controller.actor.getSnapshot().context.awaitingResponse,
+              resume: () =>
+                controller.sendOrQueue(
+                  'Continue the paused action after checking the current Workspace and model.',
+                  undefined,
+                  []
+                ),
+              opening,
+              activeGroup: () => view.peek()?.activeGroup.peek(),
+              isCurrent: () =>
+                active &&
+                !!view.peek() &&
+                !!project.peek() &&
+                auth.isLoggedIn.peek(),
+              getApiToken: () => auth.token.peek() ?? '',
+              confirm: (message) => window.confirm(message),
+            }),
+          projectHost: {
+            isDetached: () => active && !opening.signal.aborted && !view.value,
+            identity: () => (project.value ? opening : undefined),
+            project: () => project.value,
+            activeEditor: currentModel,
+            activeSource: () => {
+              const active = view.value?.editor?.value
+              const path = active?.src.value
+              const file =
+                path &&
+                projects.listFiles().find((entry) => entry.path === path)
+              return project.value && active && file
+                ? { file, code: active.contents.value }
+                : undefined
+            },
+            activeFile: () => {
+              const path = currentModel()?.path
+              return projects.listFiles().find((entry) => entry.path === path)
+            },
+            reloadFiles: async (isCurrent) => {
+              if (isCurrent()) await refreshProject()
+            },
           },
           refreshCloudStorage: async (isCurrent, revision) => {
-            const storage = storageProviders.value
+            const storage = inputs.storage.value
               .map((resolve) => resolve(path))
               .find(Boolean)
             if (!storage)
@@ -194,18 +218,7 @@ export function ProjectZookeeperConnection({
               )
             await storage.refresh(isCurrent, revision)
           },
-        },
-        refreshCloudStorage: async (isCurrent, revision) => {
-          const storage = inputs.storage.value
-            .map((resolve) => resolve(path))
-            .find(Boolean)
-          if (!storage)
-            return Promise.reject(
-              new Error('The project storage is unavailable')
-            )
-          await storage.refresh(isCurrent, revision)
-        },
-      })
+        })
       const release = projects.retain(opening)
       let expiry: ReturnType<typeof setTimeout> | undefined
       const stopAuth = effect(() => {
@@ -313,7 +326,7 @@ export function ProjectZookeeperConnection({
     projects,
     readOnly,
     inputs.storage,
-    inputs.projectClientCommands,
+    registry,
     settings,
   ])
   return null

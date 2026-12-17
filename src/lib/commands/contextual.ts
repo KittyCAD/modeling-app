@@ -77,5 +77,5 @@ export function createContextualCommands(
 }
 export type ContextualCommandsService = Pick<
   ReturnType<typeof createContextualCommands>,
-  'register' | 'clear' | 'active' | 'commandSource'
+  'register' | 'clear' | 'active' | 'paletteFallback'
 >
