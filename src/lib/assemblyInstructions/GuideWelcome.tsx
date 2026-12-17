@@ -28,7 +28,7 @@ export function GuideWelcome({
           Zookeeper uses your model to show which part goes in next. Play each
           step in 3D and look inside with a section cut.
         </p>
-        <div className="flex max-w-full flex-col items-start gap-2 text-sm text-2">
+        <div className="flex w-full flex-col items-start gap-2 text-sm text-2">
           {children(descriptionId)}
         </div>
       </div>

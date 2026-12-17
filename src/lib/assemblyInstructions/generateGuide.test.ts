@@ -5,6 +5,11 @@ import {
   generateAssemblyGuide,
   guideProgress,
 } from '@src/lib/assemblyInstructions/generateGuide'
+import {
+  assemblyGuideRequest,
+  guideSample,
+  projectGuides,
+} from '@src/lib/assemblyInstructions/guidePrompt'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import type { PageEngine } from '@src/lib/javascriptPages/engine'
@@ -53,4 +58,43 @@ it('allows a retry as soon as Zookeeper returns and ignores the withdrawn provid
   } finally {
     await registry.dispose()
   }
+})
+
+it('keeps the original and numbered guides and skips unfinished folders', () => {
+  const file = (name: string, path: string) => ({ name, path, children: null })
+  const original = file('guide.md', '/model/instructions/guide.md')
+  const second = file('guide.md', '/model/instructions/guide-2/guide.md')
+  const instructions = {
+    name: 'instructions',
+    path: '/model/instructions',
+    children: [
+      original,
+      {
+        name: 'guide-2',
+        path: '/model/instructions/guide-2',
+        children: [second],
+      },
+      { name: 'guide-3', path: '/model/instructions/guide-3', children: [] },
+    ],
+  }
+  expect(projectGuides([instructions])).toEqual({
+    guides: [
+      { number: 2, path: second.path },
+      { number: 1, path: original.path },
+    ],
+    next: 4,
+  })
+  expect(projectGuides([])).toEqual({ guides: [], next: 1 })
+})
+
+it('uses the sample for blank details and keeps nested assembly links relative to the new guide', async () => {
+  const request = assemblyGuideRequest('models/left arm.kcl', [], {
+    number: 2,
+    details: '  \n ',
+  })
+  expect(request.prompt).toContain(guideSample)
+  const brief = await request.attachments[0].text()
+  expect(brief).toContain('[Assembly](<../../models/left%20arm.kcl>)')
+  expect(brief).toContain('instructions/guide-2/steps/')
+  expect(brief).not.toContain('instructions/steps/')
 })

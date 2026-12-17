@@ -10,6 +10,7 @@ import type { ProjectSessionService } from '@src/registry/contracts/projectSessi
 import {
   assemblyGuideEntry,
   assemblyGuideRequest,
+  type GuideOptions,
 } from '@src/lib/assemblyInstructions/guidePrompt'
 import { readAssembly } from '@src/lib/assemblyInstructions/model'
 import type { GuideSources } from '@src/lib/assemblyInstructions/markdownGuide'
@@ -149,7 +150,8 @@ export async function prepareGuideRequest(
   entry: string,
   contents: string,
   assembly: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  options?: GuideOptions
 ) {
   const geometry = await engine.geometry({
     ...sources,
@@ -167,5 +169,5 @@ export async function prepareGuideRequest(
   }))
   model.dispose()
   signal.throwIfAborted()
-  return assemblyGuideRequest(assembly, parts)
+  return assemblyGuideRequest(assembly, parts, options)
 }
