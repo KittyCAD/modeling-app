@@ -10,6 +10,11 @@ import { createContext, type RefObject } from 'react'
 /** The project conversation may borrow selection and editing from the current Modeling view. */
 export interface ZookeeperModel {
   model: KclManager
+  sketchToolbar?: (
+    tool: string,
+    sketchName?: string,
+    isCurrent?: () => boolean
+  ) => Promise<Error | undefined>
   signal: AbortSignal
   selection: ReadonlySignal<Selections>
 }

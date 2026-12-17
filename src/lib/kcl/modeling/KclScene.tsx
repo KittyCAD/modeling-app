@@ -23,7 +23,9 @@ export function KclScene({ context }: { context: ModelingViewContext }) {
   const resource = session.resource.value
   const behavior = context.behavior.presentation.value
   const docked = context.docked?.value
-  const preview = context.preview?.value
+  const preview =
+    context.preview?.value &&
+    context.interactions.active.value?.id !== 'kcl.sketch'
   const BehaviorView = behavior?.Component
   const preferences = resource?.preferences.localRenderer.value
   const selection = resource?.selection
