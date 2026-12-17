@@ -551,7 +551,7 @@ export const ZookeeperConversationInput = (
         .catch(reportRejection)
       return
     }
-    submit(value)
+    submit(completions.visiblePrompt)
   }
   function submit(value: string) {
     if (!value && attachments.length === 0) return
@@ -777,7 +777,8 @@ export const ZookeeperConversationInput = (
   const home = props.composer?.home
   const newChat = props.composer?.onNewChat
   const highlightSend =
-    !props.disabled && (value.trim().length > 0 || attachments.length > 0)
+    !props.disabled &&
+    (completions.visiblePrompt.trim().length > 0 || attachments.length > 0)
   const fieldClassName = home
     ? `${styles.field} ${styles.homeField} bg-transparent px-3 py-2 text-[13px] leading-5 placeholder:text-2`
     : `min-h-0 bg-transparent text-sm ${props.composer ? styles.field : ''}`
@@ -881,7 +882,8 @@ export const ZookeeperConversationInput = (
                 )
               completions.changed()
             }}
-            value={value}
+            value={completions.visiblePrompt}
+            data-command-open={completions.commandOpen || undefined}
             ref={refDiv}
             placeholder={
               props.isProcessing
