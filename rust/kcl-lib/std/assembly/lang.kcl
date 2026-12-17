@@ -5,3 +5,11 @@
 
 @no_std
 @settings(kclVersion = "4.0-preview")
+
+/// A concrete instance of a part.
+@(impl = std_rust, added_in = "4.0")
+export type PartInstance
+
+/// Create a concrete instance of a Part for use in an assembly
+@(impl = std_rust, added_in = "4.0")
+export fn partInstance(@definition: Part): PartInstance {}

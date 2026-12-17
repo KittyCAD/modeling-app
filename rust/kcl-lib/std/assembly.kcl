@@ -4,3 +4,12 @@
 
 @no_std
 @settings(kclVersion = "4.0-preview")
+
+/// An abstract part definition.
+@(impl = std_rust, added_in = "4.0")
+export type Part
+
+/// Define an abstract Part from a Solid.
+/// Concrete instances of this Part can be made in an Assembly.
+@(impl = std_rust, added_in = "4.0")
+export fn part(@body: Solid): Part {}

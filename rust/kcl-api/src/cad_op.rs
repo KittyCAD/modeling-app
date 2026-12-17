@@ -215,6 +215,12 @@ pub enum OpKclValue {
     Solid {
         value: Box<OpSolid>,
     },
+    Part {
+        value: Box<OpPart>,
+    },
+    PartInstance {
+        value: Box<OpPartInstance>,
+    },
     Helix {
         value: Box<OpHelix>,
     },
@@ -256,6 +262,40 @@ pub struct OpSolid {
 }
 
 impl OpSolid {
+    pub fn new(artifact_id: ArtifactId) -> Self {
+        Self { artifact_id }
+    }
+
+    pub fn artifact_id(&self) -> ArtifactId {
+        self.artifact_id
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS, JsonSchema)]
+#[ts(export_to = "Operation.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct OpPart {
+    artifact_id: ArtifactId,
+}
+
+impl OpPart {
+    pub fn new(artifact_id: ArtifactId) -> Self {
+        Self { artifact_id }
+    }
+
+    pub fn artifact_id(&self) -> ArtifactId {
+        self.artifact_id
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, ts_rs::TS, JsonSchema)]
+#[ts(export_to = "Operation.ts")]
+#[serde(rename_all = "camelCase")]
+pub struct OpPartInstance {
+    artifact_id: ArtifactId,
+}
+
+impl OpPartInstance {
     pub fn new(artifact_id: ArtifactId) -> Self {
         Self { artifact_id }
     }
