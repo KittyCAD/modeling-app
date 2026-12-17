@@ -29,6 +29,7 @@ test(
   async ({ folderSetupFn, fs, homePage, toolbar, page, fileTree }) => {
     const projectName = 'text-files'
     const encoder = new TextEncoder()
+    const csvRow = 'Bracket,2,Standard hardware for the base plate assembly\n'
     const { dir } = await folderSetupFn(async (dir) => {
       const projectPath = await fs.join(dir, projectName)
       await fs.mkdir(projectPath, { recursive: true })
@@ -50,7 +51,15 @@ test(
       )
       await fs.writeFile(
         await fs.join(projectPath, 'large.csv'),
-        new Uint8Array(MAX_EDITOR_TEXT_FILE_BYTES + 1).fill(97)
+        encoder.encode(
+          csvRow.repeat(
+            Math.floor(MAX_EDITOR_TEXT_FILE_BYTES / csvRow.length) + 1
+          )
+        )
+      )
+      await fs.writeFile(
+        await fs.join(projectPath, 'sample.step'),
+        encoder.encode('ISO-10303-21;\nEND-ISO-10303-21;\n')
       )
     })
     await page.setBodyDimensions({ width: 1200, height: 800 })
@@ -90,11 +99,8 @@ test(
     ).not.toBeVisible()
 
     await fileTree.openFile('large.csv')
-    await expect(
-      page.getByText(
-        'This file is too large to show in the editor. Try asking Zookeeper to read it.'
-      )
-    ).toBeVisible()
+    await page.getByRole('button', { name: 'Open anyway', exact: true }).click()
+    await expect(textEditor).toContainText(csvRow.trimEnd())
 
     await fileTree.openFile('config')
     await expect(textEditor).toHaveText('No extension')
@@ -106,6 +112,13 @@ test(
     ).toHaveAttribute('aria-selected', 'true')
     await tree.press('Enter')
     await expect(textEditor).toHaveText('No extension')
+
+    await fileTree.openFile('sample.step')
+    await expect(textEditor).toContainText('ISO-10303-21;')
+    await page
+      .locator('#code-pane')
+      .getByRole('button', { name: 'Import in current file', exact: true })
+      .click({ trial: true })
 
     await fileTree.openFile('main.kcl')
     await expect(page.locator('.cm-content[data-language="kcl"]')).toBeVisible()

@@ -1,4 +1,4 @@
-import { addPlaceHoldersForNewFileAndFolder } from '@src/components/Explorer/placeholders'
+import { withCreationPlaceholders } from '@src/components/Explorer/placeholders'
 import type { Project } from '@src/lib/project'
 
 export function getProjectExplorerProjectWithPlaceholders({
@@ -12,11 +12,5 @@ export function getProjectExplorerProjectWithPlaceholders({
     projects?.find((p) => p.name === loadedProject.name) ??
     (projects === undefined ? loadedProject : null)
 
-  if (!sourceProject) {
-    return null
-  }
-
-  const duplicated = structuredClone(sourceProject)
-  addPlaceHoldersForNewFileAndFolder(duplicated.children, duplicated.path)
-  return duplicated
+  return sourceProject ? withCreationPlaceholders(sourceProject) : null
 }

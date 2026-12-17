@@ -67,6 +67,7 @@ export function modelingTestContext(
     element: globalThis.document.createElement('div'),
     resource: signal<KclSceneResource | undefined>(resource),
     state: signal<KclSession['state']['value']>({ type: 'ready' }),
+    isParked: () => false,
     replaceScene: vi.fn(),
     reconnect: vi.fn(),
     execute: vi.fn<KclSession['execute']>(
@@ -99,6 +100,7 @@ export function modelingTestContext(
     interactions: createModelingInteractions(() => context, signal([])),
     executor: execution.executor,
     session,
+    attachScene: session.attach,
     viewExecution: {
       state: viewState,
       run: vi.fn(),

@@ -29,7 +29,7 @@ export function createNamedViewsEditorMode(
     ReturnType<typeof createModelingPaneTarget>,
     'projectViews' | 'modelingViews' | 'preferred'
   >,
-  editors: () => Pick<EditorsService, 'setView' | 'revealView'>
+  editors: () => Pick<EditorsService, 'setView' | 'revealView' | 'docked'>
 ) {
   const owners = new WeakMap<
     EditorViewInstance,
@@ -50,6 +50,7 @@ export function createNamedViewsEditorMode(
       const modeling = computed(target.modelingViews)
       const destination = computed(() => {
         if (!target.projectViews().includes(instance)) return
+        if (editors().docked?.value) return instance
         const panes = modeling.value
         return panes.length ? target.preferred(panes) : instance
       })
@@ -75,7 +76,10 @@ export function createNamedViewsEditorMode(
           )
             return false
           const service = editors()
-          if (!context.modeling.peek().includes(destination)) {
+          if (
+            !service.docked?.peek() &&
+            !context.modeling.peek().includes(destination)
+          ) {
             const error = service.setView(destination.id, 'kcl.modeling')
             if (error) reportRejection(error)
             if (!target.modelingViews().includes(destination)) return false

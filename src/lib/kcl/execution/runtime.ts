@@ -30,7 +30,10 @@ import {
 } from '@src/lang/wasm'
 import type { ConnectionManager } from '@src/lib/engineConnection/connectionManager'
 import fsZds from '@src/lib/fs-zds'
-import type { KclSourceSnapshot } from '@src/lib/kcl/execution/sources'
+import {
+  type KclSourceSnapshot,
+  publishedSources,
+} from '@src/lib/kcl/execution/sources'
 import {
   type SceneExecutionDoneDetail,
   SceneExecutionEvents,
@@ -209,12 +212,7 @@ export async function createKclRuntime(
         logs.value = executionWarningMessages(result.issues)
         failed.value = false
       })
-      sources.value = {
-        src: snapshot.src,
-        files: new Map(
-          [...files].map(([path, bytes]) => [path, bytes.slice()])
-        ),
-      }
+      sources.value = publishedSources(snapshot, files)
       return result
     }).pipe(
       // Native error output can contain newly created planes/artifacts. Preserve

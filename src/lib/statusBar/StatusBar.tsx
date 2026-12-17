@@ -1,7 +1,7 @@
 import { Popover } from '@headlessui/react'
 import { ActionButton } from '@src/components/ActionButton'
 import { ActionIcon } from '@src/components/ActionIcon'
-import type { StatusBarItemType } from '@src/components/StatusBar/statusBarTypes'
+import type { StatusBarItemType } from '@src/lib/statusBar/statusBarTypes'
 import Tooltip, { type TooltipProps } from '@src/components/Tooltip'
 // eslint-disable-next-line zds/no-react-router-hooks -- URL-state migration: status-bar links receive router location (useLocation).
 import { useLocation } from 'react-router-dom'
@@ -159,30 +159,7 @@ function StatusBarItem(
         </Popover>
       )
     case 'text':
-      return (
-        <div
-          role="tooltip"
-          className={`${defaultStatusBarItemClassNames} ${props.className}`}
-          data-testid={props['data-testid']}
-        >
-          {'icon' in props && props.icon && (
-            <ActionIcon
-              icon={props.icon}
-              iconClassName={props.icon === 'loading' ? 'animate-spin' : ''}
-              bgClassName="bg-transparent dark:bg-transparent"
-            />
-          )}
-          {'label' in props && props.label && !props.hideLabel && (
-            <span>{props.label}</span>
-          )}
-          {(props.toolTip || (props.label && props.hideLabel)) && (
-            <Tooltip
-              {...(props.toolTip || { children: props.label })}
-              position={tooltipPosition}
-            />
-          )}
-        </div>
-      )
+      return <StatusBarTextItem {...props} tooltipPosition={tooltipPosition} />
     case 'link':
     case 'externalLink':
     default:
@@ -219,4 +196,39 @@ function StatusBarItem(
         </ActionButton>
       )
   }
+}
+
+export function StatusBarTextItem({
+  icon,
+  label,
+  hideLabel,
+  toolTip,
+  className,
+  tooltipPosition,
+  'data-testid': testId,
+}: Extract<StatusBarItemType, { element: 'text' }> & {
+  tooltipPosition: TooltipProps['position']
+}) {
+  return (
+    <div
+      role="tooltip"
+      className={`${defaultStatusBarItemClassNames} ${className}`}
+      data-testid={testId}
+    >
+      {icon && (
+        <ActionIcon
+          icon={icon}
+          iconClassName={icon === 'loading' ? 'animate-spin' : ''}
+          bgClassName="bg-transparent dark:bg-transparent"
+        />
+      )}
+      {label && !hideLabel && <span>{label}</span>}
+      {(toolTip || (label && hideLabel)) && (
+        <Tooltip
+          {...(toolTip || { children: label })}
+          position={tooltipPosition}
+        />
+      )}
+    </div>
+  )
 }

@@ -14,6 +14,8 @@ import { moduleFsViaModuleImport, StorageName } from '@src/lib/fs-zds'
 import { createModelingSourceNavigation } from '@src/lib/kcl/modeling/revealSource'
 import { testFileOperations } from '@src/lib/fileSystem/testScheduler'
 import { LayoutType } from '@src/lib/layout/types'
+import { StateEffect } from '@codemirror/state'
+import { showTooltip } from '@codemirror/view'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import {
   factory as defineFactory,
@@ -94,6 +96,25 @@ describe('EditorsPane', () => {
     cleanup()
     await registry.dispose()
   })
+  it('shows CodeMirror tooltips outside the pane only while the Code view is mounted', () => {
+    const editor = openView('/project/model.kcl', 'extr')
+    const view = codeSurface(service, editor)
+    const pane = render(<EditorsPane editors={service} layout={layout} />)
+    const dom = document.createElement('div')
+    view.dispatch({
+      effects: StateEffect.appendConfig.of(
+        showTooltip.of({
+          pos: 0,
+          create: () => ({ dom }),
+        })
+      ),
+    })
+    expect(document.body).toContainElement(dom)
+    expect(pane.container).not.toContainElement(dom)
+    pane.unmount()
+    expect(dom).not.toBeInTheDocument()
+  })
+
   it('reveals the existing Code view and selects the executed source range', async () => {
     const source = '// résumé\r\nanswer = 42'
     const document = openView('/project/model.kcl', source)
@@ -459,6 +480,26 @@ describe('EditorsPane', () => {
       codeSurface(service, first).dom
     )
   })
+  it('keeps a manual tab choice after a reveal and selects its nearest neighbor on close', () => {
+    const first = openView('/project/first.kcl', '')
+    const second = openView('/project/second.kcl', '')
+    openView('/project/third.kcl', '')
+    openView('/project/fourth.kcl', '')
+    render(<EditorsPane editors={service} layout={layout} />)
+    act(() => service.revealView(service.views.peek()[0].id))
+    const tab = (name: string) => screen.getByRole('tab', { name })
+    expect(tab('first.kcl')).toHaveAttribute('aria-selected', 'true')
+    fireEvent.click(tab('second.kcl'))
+    act(() => {
+      service.closeEditor(first.id)
+    })
+    expect(tab('second.kcl')).toHaveAttribute('aria-selected', 'true')
+    act(() => {
+      service.closeEditor(second.id)
+    })
+    expect(tab('third.kcl')).toHaveAttribute('aria-selected', 'true')
+  })
+
   it('keeps selection by editor identity when another tab closes', async () => {
     const first = openView('/project/first.kcl', '')
     const second = openView('/project/second.kcl', '')

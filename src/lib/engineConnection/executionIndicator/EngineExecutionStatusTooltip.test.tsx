@@ -1,7 +1,7 @@
 import { signal } from '@preact/signals-core'
 import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { EngineExecutionStatusTooltip } from './EngineExecutionStatusTooltip'
+import { EngineExecutionStatusTooltip } from '@src/lib/engineConnection/executionIndicator/EngineExecutionStatusTooltip'
 
 afterEach(() => {
   cleanup()
