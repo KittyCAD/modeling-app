@@ -1,3 +1,5 @@
+import { gatherKclProjectSource } from '@src/lib/kclProjectSource'
+import { createProjectForTest } from '@src/unitTestUtils'
 import { ModelingFeatureTree } from '@src/lib/kcl/featureTree/ModelingFeatureTree'
 import { EditorView } from '@codemirror/view'
 import { observeFeatureTreeExecution } from '@src/lib/kcl/featureTree/modelingExecution'
@@ -658,6 +660,37 @@ it.each([
     }
   }
 )
+it('includes only reachable KCL imports when exporting an executor-owned project', async () => {
+  const source =
+    '@settings(kclVersion = 3.0)\nimport depth from "depth.kcl"\nanswer = depth\n'
+  const dependency = '@settings(kclVersion = 3.0)\nexport depth = 5mm\n'
+  const view = await openMachineTestView('streamed', source, {
+    sourcePath: '/project/main.kcl',
+    imports: {
+      '/project/depth.kcl': dependency,
+      '/project/scratch.kcl': 'unrelated = 1',
+    },
+  })
+  try {
+    view.owner.model.systemDeps.project = signal(
+      createProjectForTest('/project')
+    )
+    const bundle = await gatherKclProjectSource(view.owner.model)
+    expect(bundle.entrypoint).toBe('main.kcl')
+    expect(
+      bundle.files.map(({ path, contents }) => [
+        path,
+        new TextDecoder().decode(Uint8Array.from(contents)),
+      ])
+    ).toEqual([
+      ['main.kcl', source],
+      ['depth.kcl', dependency],
+    ])
+  } finally {
+    await view.dispose()
+  }
+})
+
 it('uses updated project metadata on the next export without replacing the machine', async () => {
   const view = await openMachineTestView()
   await view.owner.dispose()
