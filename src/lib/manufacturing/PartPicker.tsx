@@ -20,20 +20,17 @@ export interface Binding {
   activePath?: string
 }
 
-export function PartPicker({
-  binding,
-  select,
-}: {
+interface PickerProps {
   binding?: Binding
   select: (part: Part, projectRoot?: string) => void
-}) {
+}
+
+export function usePartPicker({ binding, select }: PickerProps) {
   useSignals()
   const app = useApp()
-  const [dragging, setDragging] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const task = useRef<AbortController | undefined>(undefined)
-  const input = useRef<HTMLInputElement>(null)
   useEffect(() => () => task.current?.abort(), [])
   const project = binding?.opening.project.value
   const root = project?.contents.path
@@ -129,6 +126,29 @@ export function PartPicker({
       root
     )
   }
+  return {
+    selected,
+    chooseProjectPart,
+    chooseFile,
+    busy,
+    error,
+    project,
+    hasParts: paths.size > 0,
+  }
+}
+
+export function PartPicker({ binding, select }: PickerProps) {
+  const [dragging, setDragging] = useState(false)
+  const input = useRef<HTMLInputElement>(null)
+  const {
+    selected,
+    chooseProjectPart,
+    chooseFile,
+    busy,
+    error,
+    project,
+    hasParts,
+  } = usePartPicker({ binding, select })
   return (
     <div className={styles.sections}>
       {binding && (
@@ -159,7 +179,7 @@ export function PartPicker({
             </>
           ) : (
             <span className="text-2">
-              {paths.size
+              {hasParts
                 ? 'Select a KCL or STEP model in Project Files.'
                 : 'This project has no KCL or STEP files.'}
             </span>
