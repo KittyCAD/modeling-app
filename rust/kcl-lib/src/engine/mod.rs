@@ -96,7 +96,6 @@ pub struct ExecutionPreview {
     pub max_bytes: u64,
     pub claim: Box<dyn Fn() -> bool + Send + Sync>,
     pub publish: Box<dyn Fn(Result<Vec<u8>, String>) + Send + Sync>,
-    pub next_export_at: tokio::sync::Mutex<Option<std::time::Instant>>,
 }
 
 impl std::fmt::Debug for ExecutionPreview {
@@ -150,7 +149,6 @@ impl EngineBatchContext {
     pub fn fresh(&self) -> Self {
         Self {
             expected_session: self.expected_session.clone(),
-            execution_preview: self.execution_preview.clone(),
             ..Self::new()
         }
     }

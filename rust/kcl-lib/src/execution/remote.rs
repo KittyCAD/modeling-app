@@ -95,16 +95,20 @@ impl ExecutorContext {
         } else {
             GridScaleBehavior::ScaleWithZoom
         };
-        let mut graphics_batch = self.engine_batch.clone();
-        graphics_batch.execution_preview = None;
         self.engine
-            .reapply_settings(&graphics_batch, &self.settings, range, state.id_generator(), grid_scale)
+            .reapply_settings(
+                &self.engine_batch,
+                &self.settings,
+                range,
+                state.id_generator(),
+                grid_scale,
+            )
             .await
             .map_err(|err| KclErrorWithOutputs::from_error_outcome(err, outcome.clone()))?;
         if !self.settings.geometry_only && self.settings.enable_ssao {
             self.engine
                 .send_modeling_cmd(
-                    &graphics_batch,
+                    &self.engine_batch,
                     state.next_uuid(),
                     range,
                     &kittycad_modeling_cmds::ModelingCmd::from(

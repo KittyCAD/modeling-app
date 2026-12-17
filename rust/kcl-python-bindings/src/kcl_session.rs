@@ -217,9 +217,10 @@ impl KclSession {
     pub async fn preview_export(&self, max_bytes: u64) -> PyResult<Py<pyo3::types::PyBytes>> {
         let ctx = self.executed_kcl.context().await?;
         spawn_py(async move {
-            let result = ctx.engine.preview_export(&ctx.engine_batch, max_bytes).await;
-            ctx.engine.take_responses().await;
-            let file = result
+            let file = ctx
+                .engine
+                .preview_export(&ctx.engine_batch, max_bytes)
+                .await
                 .map_err(into_kcl_exception)?
                 .into_iter()
                 .next()
@@ -423,7 +424,6 @@ async fn new_kcl_session_impl(
                     }
                 })
             }),
-            next_export_at: tokio::sync::Mutex::new(None),
         }));
     }
     let result = execute_in_context(&ctx, &mut state, &program).await;

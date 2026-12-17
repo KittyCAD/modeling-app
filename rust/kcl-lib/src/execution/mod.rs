@@ -2283,8 +2283,7 @@ impl ExecutorContext {
     async fn send_execution_boundary(&self, cmd: ModelingCmd) -> Result<(), KclError> {
         // A separate, empty queue keeps these commands outside all modeling batches.
         // Their IDs must not consume or collide with the model's stable artifact IDs.
-        let mut batch = self.engine_batch.fresh();
-        batch.execution_preview = None;
+        let batch = self.engine_batch.fresh();
         self.engine
             .send_modeling_cmd(&batch, uuid::Uuid::new_v4(), SourceRange::synthetic(), &cmd)
             .await
@@ -2623,11 +2622,9 @@ impl ExecutorContext {
         } else {
             GridScaleBehavior::ScaleWithZoom
         };
-        let mut batch = self.engine_batch.clone();
-        batch.execution_preview = None;
         self.engine
             .reapply_settings(
-                &batch,
+                &self.engine_batch,
                 &self.settings,
                 Default::default(),
                 exec_state.id_generator(),

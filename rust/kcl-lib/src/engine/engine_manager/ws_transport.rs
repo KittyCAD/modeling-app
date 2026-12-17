@@ -69,6 +69,29 @@ type WebSocketTcpWrite = futures::stream::SplitSink<tokio_tungstenite::WebSocket
 const CLOSE_HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(1);
 const PREVIEW_RESPONSE_TIMEOUT: Duration = Duration::from_secs(2);
 
+#[derive(Default)]
+struct PreviewReplies(tokio::sync::Mutex<HashMap<Uuid, oneshot::Sender<WebSocketResponse>>>);
+
+impl PreviewReplies {
+    async fn register(&self, id: Uuid) -> oneshot::Receiver<WebSocketResponse> {
+        let (send, receive) = oneshot::channel();
+        self.0.lock().await.insert(id, send);
+        receive
+    }
+
+    async fn route(&self, reply: WebSocketResponse) -> Option<WebSocketResponse> {
+        if let Some(id) = reply.request_id()
+            && let Some(send) = self.0.lock().await.remove(&id)
+        {
+            // Keep the route until the reply arrives or the socket closes.
+            // A timed-out caller drops its receiver, so its reply is discarded here.
+            let _ = send.send(reply);
+            return None;
+        }
+        Some(reply)
+    }
+}
+
 /// Sends requests to the engine over its Modeling API WebSocket.
 /// Used on native platforms, does not work in browser WASM sandbox.
 pub struct WebSocketTransport {
@@ -77,6 +100,7 @@ pub struct WebSocketTransport {
     engine_req_tx: mpsc::Sender<ToEngineReq>,
     shutdown_tx: mpsc::Sender<()>,
     responses: ResponseInformation,
+    preview_replies: Arc<PreviewReplies>,
     response_ready: Arc<tokio::sync::Notify>,
     pending_errors: Arc<RwLock<Vec<KclError>>>,
     session_data: Arc<RwLock<Option<ModelingSessionData>>>,
@@ -170,6 +194,8 @@ impl WebSocketTransport {
         let mut tcp_read = TcpRead { stream: tcp_read };
 
         let response_information_for_read = response_information.clone();
+        let preview_replies = Arc::<PreviewReplies>::default();
+        let preview_replies_for_read = preview_replies.clone();
         let session_data_for_read = session_data.clone();
         let pending_errors_for_read = pending_errors.clone();
         let socket_health_tcp_read = socket_health.clone();
@@ -180,6 +206,9 @@ impl WebSocketTransport {
             loop {
                 match tcp_read.read().await {
                     Ok(ws_resp) => {
+                        let Some(ws_resp) = preview_replies_for_read.route(ws_resp).await else {
+                            continue;
+                        };
                         // If we got a batch response, add all the inner responses.
                         let id = ws_resp.request_id();
                         match &ws_resp {
@@ -280,6 +309,7 @@ impl WebSocketTransport {
                     Err(e) => {
                         pending_errors_for_read.write().await.push(e.into_kcl_error());
                         *socket_health_tcp_read.write().await = SocketHealth::Inactive;
+                        preview_replies_for_read.0.lock().await.clear();
                         response_ready_for_read.notify_waiters();
                         return;
                     }
@@ -289,6 +319,7 @@ impl WebSocketTransport {
         Self {
             shutdown_tx,
             responses: response_information,
+            preview_replies,
             response_ready,
             pending_errors,
             session_data,
@@ -436,6 +467,45 @@ impl WebSocketTransport {
         Ok(())
     }
 
+    async fn send_preview_request(
+        &self,
+        request_id: Uuid,
+        source_range: SourceRange,
+        request: WebSocketRequest,
+        deadline: Instant,
+    ) -> Result<WebSocketResponse, KclError> {
+        let receive = self.preview_replies.register(request_id).await;
+        let send_deadline = deadline.min(Instant::now() + PREVIEW_RESPONSE_TIMEOUT);
+        tokio::time::timeout_at(
+            send_deadline,
+            self.inner_fire_modeling_cmd(request_id, source_range, request, HashMap::new()),
+        )
+        .await
+        .map_err(|_| {
+            KclError::new_engine(KclErrorDetails::new(
+                "3DM preview timed out while sending the request".to_owned(),
+                vec![source_range],
+            ))
+        })??;
+
+        match tokio::time::timeout_at(deadline, receive).await {
+            Ok(Ok(response)) => Ok(response),
+            Ok(Err(_)) => Err(self.pending_error(source_range).await.unwrap_or_else(|| {
+                KclError::new_engine_hangup(
+                    KclErrorDetails::new(
+                        "WebSocket closed before the 3DM preview arrived".to_owned(),
+                        vec![source_range],
+                    ),
+                    None,
+                )
+            })),
+            Err(_) => Err(KclError::new_engine(KclErrorDetails::new(
+                format!("3DM preview timed out `{request_id}`"),
+                vec![source_range],
+            ))),
+        }
+    }
+
     async fn request_inline_preview(
         &self,
         execution_id: Uuid,
@@ -451,18 +521,12 @@ impl WebSocketTransport {
             compression: Some(kcmc::shared::CompressionType::Zstd),
             execution_id: Some(execution_id),
         };
-        tokio::time::timeout(
-            PREVIEW_RESPONSE_TIMEOUT,
-            self.inner_fire_modeling_cmd(request_id, source_range, request, HashMap::new()),
-        )
-        .await
-        .map_err(|_| "3DM preview timed out while sending the request".to_owned())?
-        .map_err(|error| error.to_string())?;
-        // The engine can keep this credit while it is still working toward an
-        // eligible batch. End the wait when the enclosing execution completes.
-        let response = self.wait_for_response(request_id, source_range, deadline).await;
-        self.responses.responses.write().await.shift_remove(&request_id);
-        match response.map_err(|error| error.to_string())? {
+        // A preview can stay pending while Engine works toward an eligible batch.
+        match self
+            .send_preview_request(request_id, source_range, request, deadline)
+            .await
+            .map_err(|error| error.to_string())?
+        {
             WebSocketResponse::Success(SuccessWebSocketResponse {
                 resp: OkWebSocketResponseData::Export { files },
                 ..
@@ -550,6 +614,7 @@ impl WebSocketTransport {
         self.tcp_read_handle.abort();
         self.tcp_write_handle.abort();
         *self.socket_health.write().await = SocketHealth::Inactive;
+        self.preview_replies.0.lock().await.clear();
         self.response_ready.notify_waiters();
     }
 }
@@ -619,28 +684,15 @@ impl EngineTransport for WebSocketTransport {
         cmd: WebSocketRequest,
         id_to_source_range: HashMap<Uuid, SourceRange>,
     ) -> Result<WebSocketResponse, KclError> {
-        let deadline = if matches!(cmd, WebSocketRequest::PreviewExport { .. }) {
-            // A preview is best effort. Include time spent waiting for the socket writer.
-            let deadline = Instant::now() + PREVIEW_RESPONSE_TIMEOUT;
-            tokio::time::timeout_at(
-                deadline,
-                self.inner_fire_modeling_cmd(cmd_id, source_range, cmd, id_to_source_range),
-            )
+        if matches!(cmd, WebSocketRequest::PreviewExport { .. }) {
+            return self
+                .send_preview_request(cmd_id, source_range, cmd, Instant::now() + PREVIEW_RESPONSE_TIMEOUT)
+                .await;
+        }
+        self.inner_fire_modeling_cmd(cmd_id, source_range, cmd, id_to_source_range)
+            .await?;
+        self.wait_for_response(cmd_id, source_range, Instant::now() + Duration::from_secs(600))
             .await
-            .map_err(|_| {
-                KclError::new_engine(KclErrorDetails::new(
-                    "3DM preview timed out while sending the request".to_owned(),
-                    vec![source_range],
-                ))
-            })??;
-            deadline
-        } else {
-            self.inner_fire_modeling_cmd(cmd_id, source_range, cmd, id_to_source_range)
-                .await?;
-            Instant::now() + Duration::from_secs(600)
-        };
-
-        self.wait_for_response(cmd_id, source_range, deadline).await
     }
 
     async fn execute_kcl_with_previews(
@@ -737,23 +789,18 @@ mod tests {
         }
     }
 
-    fn transport_with_pending_errors(
-        pending_errors: Vec<KclError>,
-        send_result: anyhow::Result<()>,
-    ) -> WebSocketTransport {
+    fn test_transport(pending_errors: Vec<KclError>) -> (WebSocketTransport, mpsc::Receiver<ToEngineReq>) {
         let read = tokio::spawn(std::future::pending::<()>());
-        let (engine_req_tx, mut engine_req_rx) = mpsc::channel::<ToEngineReq>(1);
-        let write = tokio::spawn(async move {
-            let request = engine_req_rx.recv().await.expect("a request should be sent");
-            let _ = request.request_sent.send(send_result);
-        });
+        let write = tokio::spawn(std::future::pending::<()>());
+        let (engine_req_tx, engine_req_rx) = mpsc::channel::<ToEngineReq>(1);
         let (shutdown_tx, _shutdown_rx) = mpsc::channel(1);
-        WebSocketTransport {
+        let transport = WebSocketTransport {
             tcp_read_handle: read.abort_handle(),
             tcp_write_handle: write.abort_handle(),
             engine_req_tx,
             shutdown_tx,
             responses: ResponseInformation::new(Arc::new(RwLock::new(Default::default()))),
+            preview_replies: Arc::default(),
             response_ready: Arc::default(),
             pending_errors: Arc::new(RwLock::new(pending_errors)),
             session_data: Arc::new(RwLock::new(Some(ModelingSessionData {
@@ -761,7 +808,97 @@ mod tests {
             }))),
             socket_health: Arc::new(RwLock::new(SocketHealth::Inactive)),
             upgrade_request_id: None,
-        }
+        };
+        (transport, engine_req_rx)
+    }
+
+    fn transport_with_pending_errors(
+        pending_errors: Vec<KclError>,
+        send_result: anyhow::Result<()>,
+    ) -> WebSocketTransport {
+        let (mut transport, mut requests) = test_transport(pending_errors);
+        transport.tcp_write_handle.abort();
+        transport.tcp_write_handle = tokio::spawn(async move {
+            let request = requests.recv().await.expect("a request should be sent");
+            let _ = request.request_sent.send(send_result);
+        })
+        .abort_handle();
+        transport
+    }
+
+    fn preview_reply(id: Uuid) -> WebSocketResponse {
+        WebSocketResponse::success(
+            Some(id),
+            OkWebSocketResponseData::Export {
+                files: vec![kcmc::websocket::RawFile {
+                    name: "preview.3dm".to_owned(),
+                    contents: vec![1, 2, 3],
+                }],
+            },
+        )
+    }
+
+    #[tokio::test]
+    async fn remote_execution_publishes_outstanding_preview_before_returning() {
+        let (transport, mut requests) = test_transport(vec![]);
+        *transport.socket_health.write().await = SocketHealth::Active;
+        let execution_id = Uuid::new_v4();
+        let project = serde_json::from_value(serde_json::json!({"entrypoint": "main.kcl", "files": []})).unwrap();
+        let request =
+            WebSocketRequest::exec_kcl_project(execution_id, project, kcmc::exec_kcl::ExecKclParams::default());
+        let (publish, mut published) = mpsc::unbounded_channel();
+        let preview = crate::ExecutionPreview {
+            max_bytes: 1024,
+            claim: Box::new(|| true),
+            publish: Box::new(move |result| publish.send(result).unwrap()),
+        };
+        let execution = transport.execute_kcl_with_previews(execution_id, SourceRange::default(), request, &preview);
+        let respond = async {
+            let upload = requests.recv().await.unwrap();
+            assert!(
+                matches!(upload.req, WebSocketRequest::ExecKclProject { request_id, .. } if request_id == execution_id)
+            );
+            upload.request_sent.send(Ok(())).unwrap();
+            let snapshot = requests.recv().await.unwrap();
+            let WebSocketRequest::PreviewExport {
+                request_id,
+                execution_id: Some(target),
+                max_bytes: Some(1024),
+                ..
+            } = snapshot.req
+            else {
+                panic!("expected an execution-scoped preview request");
+            };
+            assert_eq!(target, execution_id);
+            snapshot.request_sent.send(Ok(())).unwrap();
+
+            // Model completion is readable before the preview is delivered.
+            transport
+                .responses
+                .add(
+                    execution_id,
+                    WebSocketResponse::success(Some(execution_id), OkWebSocketResponseData::Pong {}),
+                )
+                .await;
+            transport.response_ready.notify_waiters();
+            tokio::task::yield_now().await;
+            assert!(
+                transport
+                    .preview_replies
+                    .route(preview_reply(request_id))
+                    .await
+                    .is_none()
+            );
+        };
+        let (result, ()) = tokio::time::timeout(Duration::from_secs(2), async { tokio::join!(execution, respond) })
+            .await
+            .expect("remote execution and preview should both finish");
+
+        assert_eq!(result.unwrap().request_id(), Some(execution_id));
+        assert_eq!(published.try_recv().unwrap().unwrap(), vec![1, 2, 3]);
+        assert!(matches!(published.try_recv(), Err(mpsc::error::TryRecvError::Empty)));
+        assert!(matches!(requests.try_recv(), Err(mpsc::error::TryRecvError::Empty)));
+        assert_eq!(transport.responses.responses.read().await.len(), 1);
     }
 
     #[tokio::test]
@@ -825,6 +962,15 @@ mod tests {
         .unwrap_err();
         assert!(reply.message().contains("timed out"), "{reply:?}");
         assert_eq!(*transport.socket_health.read().await, SocketHealth::Active);
+        assert!(
+            transport
+                .preview_replies
+                .route(preview_reply(request_id))
+                .await
+                .is_none()
+        );
+        assert!(transport.preview_replies.0.lock().await.is_empty());
+        assert!(transport.responses.responses.read().await.is_empty());
     }
 
     #[tokio::test]
@@ -888,6 +1034,7 @@ mod tests {
             engine_req_tx,
             shutdown_tx,
             responses: ResponseInformation::new(Arc::new(RwLock::new(Default::default()))),
+            preview_replies: Arc::default(),
             response_ready: Arc::default(),
             pending_errors: Arc::new(RwLock::new(Vec::new())),
             session_data: Arc::new(RwLock::new(None)),
@@ -920,6 +1067,7 @@ mod tests {
             engine_req_tx,
             shutdown_tx,
             responses: ResponseInformation::new(Arc::new(RwLock::new(Default::default()))),
+            preview_replies: Arc::default(),
             response_ready: Arc::default(),
             pending_errors: Arc::new(RwLock::new(Vec::new())),
             session_data: Arc::new(RwLock::new(None)),
